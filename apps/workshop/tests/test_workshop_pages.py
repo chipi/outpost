@@ -1844,11 +1844,17 @@ def view_checks(page, tag):
           page.evaluate("[...document.querySelectorAll('.vw-compose .vw-stage')].map(s => Math.round(s.getBoundingClientRect().right) <= document.querySelector('.u-centre').getBoundingClientRect().right)") == [True, True]
           and page.evaluate("document.documentElement.scrollHeight") == page.evaluate("innerHeight"))
     page.click('[data-view-button="colour"]')
+    page.wait_for_selector("#cap-p [data-readout=nearest]", timeout=15000)
+    r = page.evaluate("""(() => ({ cap: document.querySelector('#cap-p [data-readout=nearest]').textContent, viewerClass: document.querySelector('#cap-p [data-readout=nearest]').classList.contains('vw-readout-stat'),
+        once: document.querySelectorAll('[data-readout=nearest]').length, inStats: !!document.querySelector('#viewer .vw-stats [data-readout=nearest]'), mark: document.querySelectorAll('#viewer canvas.vw-nearov').length }))()""")
+    check(f"{tag}: the caption has the viewer's own nearest readout, as the viewer wrote it, placed by the page (one element, out of the viewer's Stats), and the Nearest mark is on the depth frame",
+          re.fullmatch(r"nearest ([0-9]+\.[0-9]{2} m(, (left|centre|right))?|: no reading)", r["cap"]) is not None and r["viewerClass"] and r["once"] == 1 and not r["inStats"] and r["mark"] == 1, r)
     page.click(".vw-ov-btn")
     pop = page.evaluate("""(() => { const p = document.querySelector('.vw-pop'), r = p.getBoundingClientRect(), c = document.querySelector('.u-centre').getBoundingClientRect();
         return { shown: !p.hidden && getComputedStyle(p).display !== 'none', expanded: document.querySelector('.vw-ov-btn').getAttribute('aria-expanded'),
-                 inside: r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.left >= c.left - 1 && r.right <= c.right + 1, names: [...p.querySelectorAll('label')].map(l => l.textContent.trim()) }; })()""")
-    check(f"{tag}: the Overlays popover opens inside the centre column with the four switches", pop["shown"] and pop["expanded"] == "true" and pop["inside"] and pop["names"] == ["Boxes", "Labels", "Grid", "Region"], pop)
+                 inside: r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.left >= c.left - 1 && r.right <= c.right + 1, names: [...p.querySelectorAll('label')].map(l => l.textContent.trim()), nearestOn: p.querySelector('input[data-ov=nearest]').checked }; })()""")
+    check(f"{tag}: the Overlays popover opens inside the centre column with the five switches, Nearest on as the mockup has it", pop["shown"] and pop["expanded"] == "true" and pop["inside"]
+          and pop["names"] == ["Boxes", "Labels", "Grid", "Region", "Nearest"] and pop["nearestOn"], pop)
     page.keyboard.press("Escape")
     check(f"{tag}: Escape closes the Overlays popover", page.get_attribute(".vw-ov-btn", "aria-expanded") == "false" and not page.is_visible(".vw-pop"))
 
@@ -2053,6 +2059,10 @@ def detection_checks(page, base):
     page.wait_for_function("window.viewer.counters.detections > 3", timeout=20000)
     check("Detection: switching it on makes the viewer draw the boxes on one overlay over the colour image, with the model in its summary",
           page.locator("#viewer .vw-overlay").count() == 1 and sha[:12] in page.inner_text("#viewer .vw-det-summary") and page.locator("#viewer .vw-det input").count() == 1)
+    page.wait_for_selector("#moment [data-readout=best]", timeout=15000)
+    best = page.inner_text("#moment [data-readout=best]")
+    check("Detection: the moment has the viewer's own best box readout (its first box, as the reader ordered them), placed under the numbers, and the page wrote nothing in it",
+          re.fullmatch(r"best box ([a-z_]+ [0-9.]+( \u00b7 [0-9.]+ m)?|: none)", best) is not None and page.locator("[data-readout=best]").count() == 1 and page.evaluate("document.querySelector('[data-readout=best]').classList.contains('vw-readout-stat')"), best)
     page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='detections.threshold'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", "0.6")
     page.wait_for_function("document.querySelector('#control-status').textContent.includes('detections.threshold = 0.6')", timeout=15000)
     page.wait_for_function("window.viewer.debug.overlay && window.viewer.debug.overlay.total === 1", timeout=15000)

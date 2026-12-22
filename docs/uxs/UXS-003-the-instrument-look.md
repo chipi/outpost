@@ -174,9 +174,10 @@ And with them:
   one frame at a time with the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side)
   and Overlays button in the view toolbar under the frame, and every Workshop page was audited at
   390 px for sideways scroll, 44 px targets and clipping. Not built from the mockup on that page:
-  the nearest and best-box readouts (the viewer's, not built); the frame's width is capped for a
-  4:3 picture whatever the camera's, so a wider picture is smaller than the mockup's; on a phone
-  the viewer's own stats panel sits between the frame and its toolbar.
+  the viewer makes one element for each readout, so the nearest is in the caption only and the
+  moment has the best box but no Nearest row (and no "derived" tag); the frame's width is capped
+  for a 4:3 picture whatever the camera's, so a wider picture is smaller than the mockup's; on a
+  phone the viewer's own stats panel sits between the frame and its toolbar.
 
 ## Not covered
 

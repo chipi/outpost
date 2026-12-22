@@ -481,3 +481,8 @@ a.ui-btn { text-decoration: none; }
   #viewer .vw-pop label { min-height: var(--tap-min); }
   .viewtools .vw-seg { flex-wrap: wrap; }
 }
+
+/* the viewer's readouts, placed by the unit page: the nearest in the caption's sentence, the best box under the moment's numbers */
+.caption .vw-readout-stat { display: inline; padding: 0; border: 0; font: inherit; color: var(--text-1); }
+.kv dd.wide { grid-column: 1 / -1; text-align: left; }
+.kv dd.wide .vw-readout-stat { padding: 0; border: 0; color: var(--text-1); }

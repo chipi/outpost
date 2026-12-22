@@ -363,7 +363,7 @@ async function liveView(view, right, parts, lv, unit) {
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else if (ownMachine(reader.ws)) viewerBox.append(needsReaderMachine('live view', ownMachine(reader.ws)));
   else {
-    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: true });
+    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: { nearest: true } });
     const bar = viewerBox.querySelector('.vw-viewbar');   // the viewer makes its toolbar first in its own box; the unit page puts it under the frame
     if (bar) {
       viewModes.append(bar);
@@ -682,6 +682,10 @@ async function liveView(view, right, parts, lv, unit) {
   const b = (v) => h('b', null, v);
   // the one stream the pills, the caption and the lanes show: the first depth stream the reader is sending, else the first stream; its numbers as received
   const focus = (m) => { const n = Object.keys(m.streams); return n.find((x) => kinds[x] === 'depth_image') ?? n[0] ?? null; };
+  // the viewer's readouts (`overlays`: "nearest 0.53 m, left", "best box ...") are its own elements, made when the first numbers come; the page places them, the nearest in the
+  // caption and the best box in the moment, and writes nothing in them
+  const readouts = {};
+  const readout = (k) => (readouts[k] ??= viewerBox.querySelector(`[data-readout="${k}"]`));
   function paintLive() {
     const m = viewer && viewer.stats, names = m ? Object.keys(m.streams) : [];
     const idle = active !== null && active.length === 0;
@@ -693,7 +697,7 @@ async function liveView(view, right, parts, lv, unit) {
       : !m ? [h('em', null, 'Waiting'), ' for the reader\'s numbers'] : [h('em', null, names.join(', ') || 'no stream'), ' running'];
     const line = !viewer ? 'The reader has no browser address, or it is on the machine the reader runs on.' : idle ? 'Switch a stream on under Streams, on the left.'
       : !m ? 'The reader sends its stats twice a second.'
-        : [typeof one.rate_hz === 'number' ? [b(num(one.rate_hz)), ` fps (${name})`] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null,
+        : [typeof one.rate_hz === 'number' ? [b(num(one.rate_hz)), ` fps (${name})`] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null, readout('nearest'),
           overlay ? [b(overlay.shown), ` of ${overlay.total} boxes shown (confidence from ${overlay.min})`] : null,
           [b(one.drops || 0), ' dropped since start']].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
     put(capHead.querySelector('.caption'), h('h1', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, line));
@@ -701,7 +705,7 @@ async function liveView(view, right, parts, lv, unit) {
     put(momentBox, !m ? h('p', { class: 'muted' }, 'Waiting for the reader\'s numbers.') : [
       dl('Time', m.time_ns ? new Date(m.time_ns / 1e6).toISOString().slice(11, 23) : '-'),
       Object.entries(m.streams).map(([n, x]) => [dl(n, `${num(x.rate_hz, 1)} Hz`), dl(`${n} frames`, String(x.frames)), dl(`${n} dropped`, String(x.drops)), typeof x.fill === 'number' ? dl(`${n} valid`, `${num(x.fill * 100)} %`) : null]),
-      overlay ? dl('Boxes', `${overlay.shown} of ${overlay.total}`) : null]);
+      overlay ? dl('Boxes', `${overlay.shown} of ${overlay.total}`) : null, readout('best') ? h('dd', { class: 'wide' }, readout('best')) : null]);
   }
   if (viewer) viewer.onStats((m) => { strip.addStats(m, focus(m)); paintLive(); });
   strip.setLanes(viewer ? null : 'Nothing to show: this page draws no live view, so it receives no numbers.');
