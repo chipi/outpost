@@ -723,9 +723,9 @@ open. One more is the design's:
 - **The vertical field of view is a physics check that agrees.** The maker's 54 deg (OAK) and
   42 deg (D435f) follow from the 69 deg horizontal and the image shapes, 4208 x 3120 and 1920 x
   1080: 54.005 and 42.2 deg (the detections amendment's 54.5 is for an exact 4:3
-  image; the sensor's 4208 x 3120 is a little wider). That also says the OAK's figure is for the sensor's full 4:3 frame,
-  not for a 1080p crop of it. The diagonal (81 and 77 deg) was not made a fact: the D435f's
-  computes to 76.5, on the edge of the rounding.
+  image; the sensor's 4208 x 3120 is a little wider). That also says the OAK's figure is for the
+  sensor's full frame, not for a 1080p crop of it. The diagonal (81 and 77 deg) was not made a
+  fact: the D435f's computes to 76.5, on the edge of the rounding.
 - **Apple's page gives the main camera no field of view and does not say its 24 mm is an
   equivalent.** The only field of view on the page is the Ultra Wide's 120 deg. The lesson holds
   the equivalent frame (36 mm) and the 4:3 shape as assumptions with their why, and shows no
