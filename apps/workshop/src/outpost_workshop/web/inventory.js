@@ -1,6 +1,6 @@
 // Inventory (PRD-007 FR1): the units, searched, faceted, sorted and paged by the API (`GET /units`), drawn here. The counts on the chips, the order, the page and
 // the Live words are the API's; this file turns clicks into a query and the answer into elements. The view is kept in the address (history.replaceState).
-import { api, badge, chipOf, click, fail, h, icon, link, pageButtons, pills, plural, shell, sensorHref, unitHref, put } from './common.js';
+import { api, badge, chipOf, click, dotWord, fail, h, icon, link, pageButtons, pills, plural, shell, unitHref, put } from './common.js';
 import { getStarted } from './getstarted.js';
 
 const main = shell('Inventory', null, {
@@ -9,9 +9,9 @@ const main = shell('Inventory', null, {
   notShown: 'whether a device is plugged in this second (the Live column is the readers\' last answer; Discover asks them now)',
 });
 
-const DEFAULTS = { q: '', kind: '', maker: '', where: '', status: '', sensor: '', sort: 'label', dir: 'asc', limit: '20', page: '1' };
+const DEFAULTS = { q: '', kind: '', maker: '', where: '', status: '', live: '', sensor: '', sort: 'label', dir: 'asc', limit: '20', page: '1' };
 const state = { ...DEFAULTS, ...Object.fromEntries([...new URLSearchParams(location.search)].filter(([k]) => k in DEFAULTS)) };
-const FILTERS = ['kind', 'maker', 'where', 'status', 'sensor'];
+const FILTERS = ['kind', 'maker', 'where', 'status', 'live', 'sensor'];
 const COLUMNS = [['label', 'Label'], ['sensor', 'Sensor'], ['maker', 'Maker'], ['kind', 'Kind'], ['where', 'Where'], ['since', 'Since'], ['live', 'Live'], ['status', 'Status']];
 const STATUSES = ['ok', 'unsure', 'broken', 'problem'];
 // an address the page did not write (a typo, an old bookmark) falls back to the default rather than asking the API for a value it refuses
@@ -31,6 +31,7 @@ const statusSeg = h('div', { class: 'seg', id: 'f-status', role: 'group', 'aria-
 const makerSel = h('select', { class: 'ui-input', id: 'f-maker', 'aria-label': 'Maker' });
 const whereSel = h('select', { class: 'ui-input', id: 'f-where', 'aria-label': 'Where' });
 const sensorChip = h('span', { class: 'sensor-filter', id: 'f-sensor', hidden: true });
+const summary = h('p', { class: 'sumline', id: 'summary', 'aria-label': 'Summary' });
 const clearAll = h('button', { class: 'ui-btn', type: 'button', id: 'clear', hidden: true }, 'Clear filters');
 const sortSel = h('select', { class: 'ui-input', id: 'sort-select', 'aria-label': 'Sort by' }, COLUMNS.map(([k, t]) => h('option', { value: k }, t)));
 const sortDir = h('button', { class: 'ui-btn', type: 'button', id: 'sort-dir', 'aria-label': 'Reverse the order' });
@@ -44,10 +45,11 @@ const started = h('section', { class: 'gs card', id: 'get-started', 'aria-label'
 const lab = (text, el, cls) => h('label', { class: cls }, h('span', null, text), el);
 main.classList.add('wide');
 put(main,
-  h('h1', null, 'Inventory'),
+  h('div', { class: 'pagehead' }, h('h1', null, 'Inventory'), summary),
   started,
-  h('div', { class: 'inv-bar' }, lab('Search', search, 'grow'), lab('Maker', makerSel), lab('Where', whereSel), sensorChip, clearAll, h('span', { class: 'sortbox' }, lab('Sort', sortSel), sortDir)),
-  h('div', { class: 'inv-facets' }, h('div', { class: 'fgroup' }, h('span', { class: 'flabel' }, 'Kind'), kindChips), h('div', { class: 'fgroup' }, h('span', { class: 'flabel' }, 'Status'), statusSeg)),
+  h('div', { class: 'inv-controls' },
+    h('div', { class: 'inv-bar' }, search, makerSel, whereSel, h('div', { class: 'fgroup' }, h('span', { class: 'flabel' }, 'Status'), statusSeg), sensorChip, clearAll, h('span', { class: 'sortbox' }, lab('Sort', sortSel), sortDir)),
+    h('div', { class: 'inv-facets' }, h('div', { class: 'fgroup' }, h('span', { class: 'flabel' }, 'Kind'), kindChips))),
   list,
   h('div', { class: 'inv-foot' }, count, checked, h('span', { class: 'grow' }), sizeSel, pager));
 
@@ -71,12 +73,22 @@ whereSel.addEventListener('change', () => change({ where: whereSel.value }));
 sizeSel.addEventListener('change', () => change({ limit: sizeSel.value }));
 sortSel.addEventListener('change', () => change({ sort: sortSel.value, dir: 'asc' }));
 sortDir.addEventListener('click', () => change({ dir: state.dir === 'asc' ? 'desc' : 'asc' }));
-clearAll.addEventListener('click', () => { search.value = ''; change({ q: '', kind: '', maker: '', where: '', status: '', sensor: '' }); });
+clearAll.addEventListener('click', () => { search.value = ''; change({ q: '', kind: '', maker: '', where: '', status: '', live: '', sensor: '' }); });
 
 const chip = chipOf(state, (patch) => change(patch));
 
+// "N units · N stale · N without a reader": the counts are the API's facets over every unit; the last two are the Live filter, pressed again to drop it
+function drawSummary(r) {
+  const live = r.facets.live ?? {};
+  const btn = (key, n, text, title) => (n ? click(h('button', { type: 'button', 'data-live-filter': key, 'aria-pressed': String(state.live === key), title }, h('b', { class: 'num' }, n), ' ' + text), () => change({ live: state.live === key ? '' : key })) : null);
+  const items = [h('span', null, h('b', { class: 'num' }, r.total), ' ' + (r.total === 1 ? 'unit' : 'units')),
+    btn('stale', live.stale, 'stale', 'Show only the units whose record differs from the device'), btn('no_reader', live.no_reader, live.no_reader === 1 ? 'without a reader' : 'without a reader', 'Show only the units no reader has')].filter(Boolean);
+  put(summary, items.flatMap((x, i) => [i ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '\u00b7') : null, x]));
+}
+
 function drawFacets(r) {
   const m = r.facets_matching;
+  drawSummary(r);
   put(kindChips, chip('kind', '', 'all kinds', null), Object.entries(m.kind).map(([k, n]) => chip('kind', k, r.kind_words[k]?.short ?? k, n, { icon: r.kind_words[k] ? icon(r.kind_words[k].icon) : null, title: k })));
   const states = Object.keys(m.status).sort((a, b) => STATUSES.indexOf(a) - STATUSES.indexOf(b));
   put(statusSeg, chip('status', '', 'any status', null), states.map((s) => chip('status', s, s, m.status[s])));
@@ -90,22 +102,22 @@ function drawFacets(r) {
 }
 
 const LIVE = {
-  live: ['live', 'live', 'its reader has its serial now'],
+  live: ['ok', 'live', 'its reader has its serial now'],
   stale: ['stale', 'stale', 'its reader has it, and the unit record differs from the device (firmware or calibration)'],
-  no_reader: ['neutral', 'no reader', 'no reader has a device with its serial'],
+  no_reader: ['offline', 'no reader', 'no reader has a device with its serial'],
   offline: ['offline', 'offline', 'a reader did not answer, so a device with its serial may be behind it'],
 };
 
 function liveCell(u) {
   const e = LIVE[u.live];
-  return e ? h('span', { title: e[2], 'data-live': u.live }, badge(e[0], e[1])) : h('span', { class: 'muted', 'data-live': 'unchecked', title: 'the readers have not been checked yet' }, '–');
+  return e ? dotWord(e[0], e[1], { title: e[2], 'data-live': u.live }) : h('span', { class: 'muted', 'data-live': 'unchecked', title: 'the readers have not been checked yet' }, '–');
 }
 
 function sensorCell(u) {
   if (!u.sensor_name) return h('span', null, u.sensor ?? 'none named', ' ', h('span', { class: 'why' }, '(no page)'));
   const pic = u.pictures[0];
-  return h('span', { class: 'sensor-cell' }, h('span', { class: 'thumb' }, pic ? h('img', { src: pic, alt: '', width: 36, height: 24, loading: 'lazy', decoding: 'async' }) : null),
-    h('span', { class: 'sensor-name', title: u.sensor_name }, link(u.sensor_name, sensorHref(u.sensor)), u.sensor_status !== 'draft' ? [' ', h('span', { 'data-sensor-status': u.sensor }, badge(u.sensor_badge, u.sensor_status))] : null));
+  return h('span', { class: 'sensor-cell' }, h('span', { class: 'thumb' }, pic ? h('img', { src: pic, alt: '', width: 24, height: 24, loading: 'lazy', decoding: 'async' }) : null),
+    h('span', { class: 'sensor-name', title: u.sensor_name }, u.sensor_name, u.sensor_status !== 'draft' ? [' ', h('span', { 'data-sensor-status': u.sensor }, badge(u.sensor_badge, u.sensor_status))] : null));
 }
 
 function row(u, words) {
@@ -118,7 +130,7 @@ function row(u, words) {
     h('td', { 'data-label': 'Where', class: 'c-where', title: u.where }, u.where),
     h('td', { 'data-label': 'Since', class: 'c-since' }, u.since ?? ''),
     h('td', { 'data-label': 'Live', class: 'c-live' }, liveCell(u)),
-    h('td', { 'data-label': 'Status', class: 'c-status', title: u.problems.join('\n') || null }, badge(u.badge, u.problems.length ? 'problem' : u.status)));
+    h('td', { 'data-label': 'Status', class: 'c-status', title: u.problems.join('\n') || null }, !u.problems.length && u.status === 'ok' ? dotWord('ok', 'ok') : badge(u.badge, u.problems.length ? 'problem' : u.status)));
 }
 
 function sortHeader([key, text]) {

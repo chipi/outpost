@@ -103,10 +103,21 @@ ul.links { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1)
    the page's footer; under 720 px each unit is a card */
 .page.wide { max-width: none; }
 .page > #units { padding: 0; }
-.inv-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: end; }
+.page > .pagehead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); border-bottom-color: var(--line); }
+.pagehead h1 { padding: 0; border: 0; }
+.page > .inv-controls { display: grid; gap: var(--sp-2); }
+.inv-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; }
 .inv-bar label { display: grid; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-2); }
-.inv-bar .grow { flex: 1 1 24em; }
-.inv-bar select.ui-input { width: auto; min-width: 9em; }
+.inv-bar > .ui-input[type="search"] { flex: 1 1 16em; min-width: 12em; width: auto; }
+.inv-bar select.ui-input { width: auto; min-width: 9em; max-width: 14em; }
+.sumline button { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.sumline button:hover { color: var(--text-1); text-decoration: underline; }
+.sumline button[aria-pressed="true"] { color: var(--accent-text); }
+.sumline .sep { color: var(--text-3); }
+.dotw { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; --c: var(--status-neutral); }
+.dotw i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.dotw[data-status="ok"] { --c: var(--status-ok); } .dotw[data-status="warn"] { --c: var(--status-warn); } .dotw[data-status="stale"] { --c: var(--status-stale); }
+.dotw[data-status="offline"] { --c: var(--status-offline); } .dotw[data-status="unknown"] { --c: var(--status-unknown); } .dotw[data-status="info"] { --c: var(--status-info); }
 .inv-bar .sortbox { display: none; gap: var(--sp-2); align-items: end; }
 .sensor-filter { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .inv-facets { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; }
@@ -129,11 +140,11 @@ table.inv th[aria-sort="ascending"], table.inv th[aria-sort="descending"] { colo
 table.inv { table-layout: fixed; }
 table.inv th[data-col="label"] { width: 9em; } table.inv th[data-col="maker"] { width: 14em; } table.inv th[data-col="kind"] { width: 25em; } table.inv th[data-col="where"] { width: 14em; }
 table.inv th[data-col="since"] { width: 9em; } table.inv th[data-col="live"] { width: 10em; } table.inv th[data-col="status"] { width: 8.5em; }
-table.inv td { padding-block: var(--sp-1); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.inv td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sensor-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap; }
 .sensor-cell { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.thumb { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 40px; height: 28px; padding: 2px; border-radius: var(--radius-1); background: var(--surface-paper); }
+.thumb { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; padding: 2px; border-radius: var(--radius-1); background: var(--surface-paper); }
 .thumb:empty { background: transparent; }
 .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .kind-tag { display: inline-flex; align-items: center; gap: var(--sp-1); height: 20px; padding: 0 var(--sp-2); margin: 1px var(--sp-1) 1px 0; border: 1px solid var(--line-subtle); border-radius: var(--radius-pill); color: var(--text-2); font-size: var(--fs-2); }
@@ -152,23 +163,25 @@ table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap
 @media (max-width: 1299.98px) { table.inv .c-maker, table.inv th[data-col="maker"] { display: none; } }  /* the sensor's name says the maker; the room goes to the other columns */
 @media (max-width: 719.98px) {
   .inv-bar .sortbox { display: flex; }
+  .inv-bar .flabel, .inv-facets .flabel, .inv-bar .sortbox label > span { display: none; }  /* the controls carry their own aria-label; a phone has no room for the words over them */
+  .inv-bar .sortbox label { flex: 1 1 auto; }
   .inv-bar .grow { flex-basis: 100%; }
   .inv-bar label { flex: 1 1 8em; }
   .fchip { min-height: var(--tap-min); }
   .seg { height: auto; min-height: var(--tap-min); flex-wrap: wrap; }
   table.list.inv thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  table.list.inv tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--line-subtle); border-radius: 0; }
+  table.list.inv tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-3); border: 0; border-bottom: 1px solid var(--line-subtle); border-radius: 0; }
   table.list.inv { table-layout: auto; }
   table.list.inv td { display: block; width: auto; padding: 0; border: 0; overflow: visible; white-space: normal; }
   table.list.inv td::before { content: none; }
   table.list.inv .c-label { flex: 1 1 0; font-weight: 500; font-size: var(--fs-base); }
-  table.list.inv .c-status { order: 1; }
-  table.list.inv .c-sensor { order: 2; flex: 1 0 100%; }
-  table.list.inv .c-kind { order: 3; }
-  table.list.inv .c-where { order: 4; color: var(--text-2); }
-  table.list.inv .c-since { order: 5; color: var(--text-2); }
-  table.list.inv .c-since:not(:empty)::before { content: "since "; }
-  table.list.inv .c-live { order: 6; }
+  table.list.inv .c-live { order: 1; }
+  table.list.inv .c-status { order: 2; }
+  table.list.inv .c-sensor { order: 3; flex: 1 0 100%; }
+  table.list.inv .c-kind { order: 4; flex: none; }
+  table.list.inv .c-where { order: 5; flex: 1 1 7em; color: var(--text-2); }
+  table.list.inv .c-since { order: 6; flex: none; color: var(--text-2); }
+  .sumline button { min-height: var(--tap-min); }
   table.list.inv .c-maker { display: none; }
   table.list.inv .c-sensor { white-space: nowrap; overflow: hidden; }
 }

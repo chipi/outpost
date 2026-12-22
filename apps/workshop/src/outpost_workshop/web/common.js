@@ -33,6 +33,9 @@ export function badge(status, word) {
   return h('span', { class: 'ui-badge', 'data-status': status }, h('span', { class: 'ui-glyph', 'aria-hidden': 'true' }, glyph(status)), word ?? label(status));
 }
 
+// a state as a dot and its word, quiet (a status in a list that is fine or merely a fact): the dot is the status colour, the word is never left out
+export const dotWord = (status, word, extra = {}) => h('span', { class: 'dotw', 'data-status': status, ...extra }, h('i', { 'aria-hidden': 'true' }), word);
+
 // an external link is an https:// one (a sensor page is validated so, a reader's own words are not): anything else is shown as text, never as a link that could run
 export const link = (text, href, external = false) => (external && !/^https:\/\/[^\s/?#]/.test(href) ? h('span', { class: 'why' }, text, ' (not a link)')
   : h('a', { href, ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, text));

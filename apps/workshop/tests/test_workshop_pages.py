@@ -553,6 +553,31 @@ def inventory_checks(browser, base, scratch):
             check(f"{tag}: Maker and Where are selects with the API's counts, 'all makers' and 'anywhere' carrying none",
                   page.evaluate("[...document.querySelectorAll('#f-maker option')].map(o => o.textContent)") == ["all makers"] + [f"{v} ({n})" for v, n in fm["maker"].items()]
                   and page.evaluate("[...document.querySelectorAll('#f-where option')].map(o => o.textContent)") == ["anywhere"] + [f"{v.replace('_', ' ')} ({n})" for v, n in fm["where"].items()])
+            # ---- the header's summary: the API's counts, the last two the Live filter
+            live_n = every["facets"]["live"]
+            check(f"{tag}: the header says '{total} units · {live_n['stale']} stale · {live_n['no_reader']} without a reader', the API's counts",
+                  re.sub(r"\s+", " ", page.inner_text("#summary")) == f"{total} units \u00b7 {live_n['stale']} stale \u00b7 {live_n['no_reader']} without a reader"
+                  and [b.get_attribute("data-live-filter") for b in page.locator("#summary button").all()] == ["stale", "no_reader"], page.inner_text("#summary"))
+            page.click("#summary [data-live-filter=stale]")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
+            check(f"{tag}: 'stale' in the header filters by the API's live=stale and is pressed; pressed again it drops the filter",
+                  rows_of(page) == labels("live=stale&sort=label&dir=asc&limit=20&offset=0") == ["STALE-1"] and page.get_attribute("#summary [data-live-filter=stale]", "aria-pressed") == "true"
+                  and page.evaluate("location.search") == "?live=stale", [rows_of(page), page.evaluate("location.search")])
+            page.click("#summary [data-live-filter=stale]")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
+            page.click("#summary [data-live-filter=no_reader]")
+            page.wait_for_function(f"document.querySelector('#count').textContent.includes(' of {live_n['no_reader']} units')")
+            check(f"{tag}: 'without a reader' filters to the units no reader has", rows_of(page) == labels("live=no_reader&sort=label&dir=asc&limit=20&offset=0") and "live=no_reader" in page.evaluate("location.search"), rows_of(page)[:3])
+            page.click("#clear")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
+            # ---- the controls: search, Maker, Where and Status on one line, the kind chips under them: two rows at most
+            tops = page.evaluate("[...document.querySelectorAll('#q, #f-maker, #f-where, #f-status, #f-kind .fchip')].map(e => Math.round(e.getBoundingClientRect().top / 12))")
+            check(f"{tag}: the search, the selects, the status and the kind chips fit two rows at 1440 px", len(set(tops)) <= 2, sorted(set(tops)))
+            # ---- 20 rows and the page's own furniture fit 1440 x 900 with no scroll
+            fit = page.evaluate("[document.documentElement.scrollHeight, innerHeight, document.querySelectorAll('table.list tbody tr').length]")
+            check(f"{tag}: 20 rows fit a 1440 x 900 screen with no page scroll", fit[2] == 20 and fit[0] <= fit[1], fit)
+            cells = page.evaluate("[...document.querySelectorAll('td.c-live')].map(c => [!!c.querySelector('.dotw'), !!c.querySelector('.ui-badge')])")
+            check(f"{tag}: the Live words are dot words, none a filled badge", cells and all(c == [True, False] for c in cells), cells[:3])
             # ---- a click on a chip: the rows and every other chip's count follow, and the address says so
             page.click("#f-kind .fchip[data-fk='kind=depth_image']")
             page.wait_for_function("document.querySelector('#f-kind .fchip[aria-pressed=true]')?.dataset.fk === 'kind=depth_image' && !document.querySelector('#count').textContent.includes('30 units')")
@@ -642,8 +667,9 @@ def inventory_checks(browser, base, scratch):
             check(f"{tag}: sorted by Live the live unit comes before the stale one and the one with no reader", rows_of(page)[:2] == ["LIVE-1", "STALE-1"] or rows_of(page).index("LIVE-1") < rows_of(page).index("STALE-1") < rows_of(page).index("D435F-1"), rows_of(page)[:4])
             page.wait_for_function("(() => { const i = document.querySelector('tr[data-unit=D435F-1] img'); return i && i.complete && i.naturalWidth > 0; })()")
             img = page.evaluate("(() => { const i = document.querySelector('tr[data-unit=\"D435F-1\"] img'); return i && [i.getAttribute('src'), i.naturalWidth, i.width, i.alt]; })()")
-            check(f"{tag}: a unit whose sensor page has a picture shows it as a thumbnail of at most 36 x 24 px, from the API's relative address, loaded", img and img[0] == api["D435F-1"]["pictures"][0] and img[1] > 0 and 0 < img[2] <= 36 and img[3] == ""
-                  and not img[0].startswith("/"), img)
+            thumb = page.evaluate("(() => { const r = document.querySelector('tr[data-unit=D435F-1] .thumb').getBoundingClientRect(); return [r.width, r.height]; })()")
+            check(f"{tag}: a unit whose sensor page has a picture shows it in a 28 px thumbnail, from the API's relative address, loaded", img and img[0] == api["D435F-1"]["pictures"][0] and img[1] > 0 and 0 < img[2] <= 28 and img[3] == ""
+                  and not img[0].startswith("/") and thumb == [28, 28], [img, thumb])
             check(f"{tag}: a unit whose sensor has no page has no thumbnail", page.locator("tr[data-unit=GHOST-1] img").count() == 0)
             ctx.close()
             if SHOTS:
@@ -677,6 +703,17 @@ def inventory_checks(browser, base, scratch):
             check(f"{tag}: Inventory at 390 px has no console error or failed request", not problems, problems)
             if SHOTS:
                 page.screenshot(path=str(SHOTS / f"inventory-filtered-{scheme}-390.png"), full_page=True)
+            ctx.close()
+            ctx, page, problems = open_page(browser, base + "/", scheme, width=390)
+            page.wait_for_selector("table.list tbody tr")
+            settle(page)
+            ph = page.evaluate("""(() => { const tr = document.querySelector('tr[data-unit=D435F-1]'), top = (el) => Math.round(el.getBoundingClientRect().top);
+                return {h: document.querySelector('#units').getBoundingClientRect().height, n: document.querySelectorAll('table.list tbody tr').length, label: top(tr.querySelector('.c-label')), status: top(tr.querySelector('.c-status')),
+                        kind: top(tr.querySelector('.c-kind')), where: top(tr.querySelector('.c-where')), since: top(tr.querySelector('.c-since')), card: tr.getBoundingClientRect().height,
+                        sort: !!document.querySelector('.sortbox') && getComputedStyle(document.querySelector('.sortbox')).display !== 'none'}; })()""")
+            check(f"{tag}: a phone card has the label and status on its first line, kinds, place and date on its second, and a Sort control",
+                  ph["label"] == ph["status"] and ph["kind"] == ph["where"] == ph["since"] and ph["kind"] > ph["label"] and ph["sort"], ph)
+            check(f"{tag}: 20 cards stand in about the mockup's height: its cards are about 2100 px for units of one or two kinds, this fixture's units have three and wrap to a fourth line (at most 2400)", ph["n"] == 20 and ph["h"] <= 2400, ph)
             ctx.close()
             if SHOTS:
                 ctx, page, problems = open_page(browser, base + "/", scheme, width=390)
@@ -738,12 +775,14 @@ def checks(browser, base):
         ghost = page.inner_text("table.list tbody tr:has-text('GHOST-1')")
         ghost_why = page.get_attribute("table.list tbody tr:has-text('GHOST-1') td.c-status", "title")
         check(f"{scheme}: the unit naming a removed sensor says problem, and the API's reason is the badge's tooltip", "problem" in ghost and ghost_why == units["units"][2]["problems"][0], [ghost, ghost_why])
-        check(f"{scheme}: a unit's label links to /units/{{label}} and its sensor to the sensor page",
-              page.get_attribute("table.list a:has-text('OAK-1')", "href") == "units/OAK-1" and page.get_attribute("table.list a:has-text('Luxonis')", "href") == "sensors/oak")
+        check(f"{scheme}: a unit's label is its one link, to /units/{{label}}; the sensor's name is plain text",
+              page.get_attribute("table.list a:has-text('OAK-1')", "href") == "units/OAK-1" and page.locator("table.list a:has-text('Luxonis')").count() == 0
+              and page.evaluate("[...document.querySelectorAll('table.list tbody tr')].every(r => r.querySelectorAll('a').length === 1)"))
         check(f"{scheme}: Inventory does not repeat 'draft' on every row: a model page is named only when it is not a draft",
               page.locator("[data-sensor-status]").count() == 0 and {u["sensor_status"] for u in units["units"]} == {"draft", None}, [u["sensor_status"] for u in units["units"]])
-        check(f"{scheme}: a status is a badge with a glyph and a word",
-              page.evaluate("!!document.querySelector('table.list .ui-badge[data-status=ok] .ui-glyph') && document.querySelector('table.list .ui-badge[data-status=ok]').innerText.includes('ok')"))
+        check(f"{scheme}: ok is a dot and the word, not a filled badge; a problem is still a badge with a glyph and a word",
+              page.evaluate("(() => { const ok = document.querySelector('table.list td.c-status .dotw[data-status=ok]'); return !!ok && ok.innerText.trim() === 'ok' && !!ok.querySelector('i') && !document.querySelector('table.list td.c-status .ui-badge[data-status=ok]')"
+                            " && !!document.querySelector('table.list tr[data-unit=GHOST-1] .ui-badge .ui-glyph'); })()"))
         page.fill("#q", "luxonis")
         page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
         check(f"{scheme}: search is the API's: 'luxonis' leaves the OAK unit (the unit with no page has no maker)", page.inner_text("#count") == "1\u20131 of 1 unit (3 in the file)", page.inner_text("#count"))
