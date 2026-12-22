@@ -862,7 +862,7 @@ def checks(browser, base):
     check("Sensors Kinds: what holds for every kind is behind the '?' of the header: shut until it is pressed", shut and page.is_visible("#all-kinds") and page.get_attribute("button.help", "aria-expanded") == "true")
     page.click("button.help")
     check("Sensors: each card keeps its own live and benched lines, with the API's reasons", all(page.locator(f"[data-kind-detail={c}] [data-column=live]").count() == 1
-          and page.locator(f"[data-kind-detail={c}] [data-column=benched]").count() == 1 for c in with_models) and rng_m["benched"]["why"] in rng and "not yet" in page.inner_text("[data-kind-detail=range] [data-column=benched]"))
+          and page.locator(f"[data-kind-detail={c}] [data-column=benched]").count() == 1 for c in with_models) and rng_m["benched"]["why"] in rng and "yes" in page.inner_text("[data-kind-detail=range] [data-column=benched]") and "not yet" in page.inner_text("[data-kind-detail=imu] [data-column=benched]"))
     shown = page.evaluate("[...document.querySelectorAll('[data-model-status]')].map(e => [e.dataset.modelStatus, e.innerText, e.querySelector('.ui-badge').dataset.status])")
     listed = {m["id"]: m["status"] for k in kinds["kinds"] for m in k["models"]}
     check("Sensors: every model shows the status of its page beside it, a draft as 'draft' in the unknown badge and none as ok",

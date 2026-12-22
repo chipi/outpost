@@ -121,9 +121,13 @@
         "why": "libs/sensorsim does not exist (RFC-0042 section 3.6)"
       },
       "benches": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no bench file in sensors/benches/<kind>/"
+        "state": "built",
+        "what": "the file (RFC-0042 section 3.5): the EV3 ultrasonic's distance bench on the bench rig, a wall at 0.2, 0.5, 1 and 2 m, the truth the simulator's, one range rule and a score; `outpost-runner bench run` (its simulator session) is not built yet, so no session has run it",
+        "where": "sensors/benches/range/ev3-us-distance.json",
+        "needs": [
+          "range_error_mm",
+          "penalty_mm"
+        ]
       },
       "conformance_test": {
         "state": "not built",
@@ -144,8 +148,8 @@
           "why": "no simulator adapter for any sensor kind yet (RFC-0042 section 3.6 describes libs/sensorsim; it does not exist)"
         },
         "benched": {
-          "value": false,
-          "why": "no bench file in sensors/benches/range/"
+          "value": true,
+          "why": "sensors/benches/range/ holds a bench file (the EV3 ultrasonic's distance bench); no session has run it yet"
         }
       }
     },

@@ -30,14 +30,14 @@ def write(root: Path, folder: str, raw) -> None:
 
 class RealPages(unittest.TestCase):
     def test_every_page_of_the_folder_validates(self):
-        folders = sorted(p.name for p in SENSORS.iterdir() if p.is_dir())
+        folders = sorted(p.name for p in SENSORS.iterdir() if p.is_dir() and p.name != "benches")
         self.assertTrue(folders)
         for sid in folders:
             self.assertEqual(sp.load_sensor(SENSORS / sid / "sensor.json")["id"], sid)
 
     def test_catalog_of_the_folder(self):
         # read from the folder, not listed here: a page added by a reviewed change needs no edit of this test
-        self.assertEqual(set(sp.catalog(SENSORS)), {p.name for p in SENSORS.iterdir() if p.is_dir()})
+        self.assertEqual(set(sp.catalog(SENSORS)), {p.name for p in SENSORS.iterdir() if p.is_dir() and p.name != "benches"})
 
     def test_the_pages_status_is_the_repositorys_own_claim_and_a_verified_one_holds_its_check(self):
         for sid, raw in sp.catalog(SENSORS).items():

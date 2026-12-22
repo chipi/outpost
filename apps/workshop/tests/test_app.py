@@ -160,7 +160,7 @@ class Sensors(Base):
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.shutdown)
         with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/api/v1/sensors") as r:
-            self.assertEqual({s["id"] for s in json.load(r)["sensors"]}, {p.name for p in REPO_SENSORS.iterdir() if p.is_dir()})
+            self.assertEqual({s["id"] for s in json.load(r)["sensors"]}, {p.name for p in REPO_SENSORS.iterdir() if p.is_dir() and p.name != "benches"})
 
 
 class Status(Base):
@@ -716,10 +716,12 @@ class Kinds(Base):
         self.assertIn("no reader configured", by["range"]["offered_now"]["why"])
 
     def test_benched_is_the_tables_and_a_folder_of_bench_files_does_not_change_it(self):
-        (self.sensors / "benches" / "range").mkdir(parents=True)
-        (self.sensors / "benches" / "range" / "sweep.json").write_text("{}")  # the repository's test checks the table against its own folder
+        (self.sensors / "benches" / "colour").mkdir(parents=True)
+        (self.sensors / "benches" / "colour" / "sweep.json").write_text("{}")  # the repository's test checks the table against its own folder
         by = {k["kind"]: k["maturity"]["benched"] for k in self.j("/api/v1/kinds")[1]["kinds"]}
-        self.assertIs(by["range"]["value"], False)
+        self.assertIs(by["colour"]["value"], False)
+        self.assertEqual(by["colour"]["why"], api.sensorpage.KIND_TABLE["colour"]["maturity"]["benched"]["why"])
+        self.assertIs(by["range"]["value"], True)      # the table's: the repository holds sensors/benches/range/ev3-us-distance.json
         self.assertEqual(by["range"]["why"], api.sensorpage.KIND_TABLE["range"]["maturity"]["benched"]["why"])
 
     def test_every_kind_has_its_meaning_and_its_parts_from_the_table_and_the_api_gives_them(self):

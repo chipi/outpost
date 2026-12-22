@@ -222,10 +222,10 @@ def load_sensor(path) -> dict:
 
 def catalog(root) -> dict:
     """The sensors the folder holds, by id: every `<root>/<folder>/sensor.json`, each checked. A folder named other than its page's id,
-    or a folder without a page, or two pages with one id, is refused: the folder is the only list."""
+    or a folder without a page, or two pages with one id, is refused: the folder is the only list. `benches` holds the benches (RFC-0042 section 3.2), not a model."""
     root = Path(root)
     pages = {}
-    for folder in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
+    for folder in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith((".", "_")) and p.name != "benches"):
         page = folder / "sensor.json"
         if not page.is_file():
             raise ValueError(f"{folder}: no sensor.json (a folder under {root} is one sensor model)")
