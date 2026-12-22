@@ -154,8 +154,8 @@ table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap
   .inv-bar .sortbox { display: flex; }
   .inv-bar .grow { flex-basis: 100%; }
   .inv-bar label { flex: 1 1 8em; }
-  .fchip { min-height: 32px; }
-  .seg { height: auto; min-height: 32px; flex-wrap: wrap; }
+  .fchip { min-height: var(--tap-min); }
+  .seg { height: auto; min-height: var(--tap-min); flex-wrap: wrap; }
   table.list.inv thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.list.inv tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-3); border: 0; border-bottom: 1px solid var(--line-subtle); border-radius: 0; }
   table.list.inv { table-layout: auto; }
@@ -462,3 +462,22 @@ a.mo:hover { border-color: var(--line-strong); }
 code.cmd { display: block; padding: var(--sp-1) var(--sp-2); background: var(--surface-field); border: 1px solid var(--line-subtle); border-radius: var(--radius-2); overflow-wrap: anywhere; white-space: pre-wrap; }
 #no-reader { gap: var(--sp-2); padding: var(--sp-3); }
 a.ui-btn { text-decoration: none; }
+
+/* a phone (regular density, UXS-003): every control is a 44 px target, the one-line sentences wrap, and the viewer's switch wraps to rows */
+.tap { display: flex; align-items: center; }
+@media (max-width: 719.98px) {
+  .top .ui-switcher-toggle, .top .ui-crumbs-menu, .top .ui-btn--icon { min-height: var(--tap-min); min-width: var(--tap-min); }
+  .seg button, .tabs [role="tab"], .more > summary, details > summary { min-height: var(--tap-min); }
+  details > summary { display: list-item; box-sizing: border-box; padding-block: var(--sp-3); }
+  .tap { min-height: var(--tap-min); min-width: var(--tap-min); }
+  .fchip { min-width: var(--tap-min); justify-content: center; }
+  .setting input[type="range"] { min-height: var(--tap-min); }
+  .toolbar .check, .stream .sname, .gs-body label { min-height: var(--tap-min); }
+  .stream .sname { align-items: center; }
+  .why-line .what { white-space: normal; overflow: visible; }
+  .top .ui-crumbs { white-space: normal; }
+  .top .ui-crumbs b { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  #viewer .vw-btn, #viewer .vw-num, #viewer input[type="range"], .viewtools .vw-btn { min-height: var(--tap-min); }
+  #viewer .vw-pop label { min-height: var(--tap-min); }
+  .viewtools .vw-seg { flex-wrap: wrap; }
+}

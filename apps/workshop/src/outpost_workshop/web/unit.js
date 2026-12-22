@@ -428,9 +428,10 @@ async function liveView(view, right, parts, lv, unit) {
     const id = 'set-' + s.name.replace(/[^A-Za-z0-9_-]/g, '_');
     let input;
     if (s.type === 'bool') {
-      input = h('input', { type: 'checkbox', role: 'switch', id, 'aria-label': s.what });
-      input.checked = !!s.value;
-      input.addEventListener('change', guarded(() => apply({ [s.name]: input.checked })));
+      const box = h('input', { type: 'checkbox', role: 'switch', id, 'aria-label': s.what });
+      box.checked = !!s.value;
+      box.addEventListener('change', guarded(() => apply({ [s.name]: box.checked })));
+      input = h('label', { class: 'tap' }, box);   // the label is the target a finger finds: 44 px on a phone
     } else if (s.type === 'enum') {
       input = h('select', { class: 'ui-input', id, 'aria-label': s.what }, s.values.map((v) => h('option', { value: v }, v)));
       input.value = s.value;

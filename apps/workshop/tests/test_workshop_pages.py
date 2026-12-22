@@ -269,6 +269,8 @@ def snap(browser, url, name, act=None):
             settle(page)
             w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
             check(f"{name} {scheme} {width}: no sideways scroll, no console error or failed request", w[0] <= w[1] and not problems, [w, problems])
+            if width == 390:
+                phone_audit(page, f"phone {name} {scheme}")
             if SHOTS:
                 SHOTS.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(SHOTS / f"{name}-{scheme}-{width}.png"), full_page=True)
@@ -311,6 +313,13 @@ def shell_checks(browser, base):
                     check(f"shell {tag}: the crumbs end in the page's own thing", bar["last"] is not None and thing.lower() in bar["last"].lower(), bar["last"])
                 check(f"shell {tag}: the footer says Live, Derived, Not shown and never Example", bar["prov"][0] == "Live:" and bar["prov"][-1] == "Not shown:" and "Example" not in bar["provText"], bar["prov"])
                 check(f"shell {tag}: density is {'compact' if width > 720 else 'regular'}", bar["density"] == ("compact" if width > 720 else "regular"), bar["density"])
+                if width == 390:
+                    phone_audit(page, f"phone {tag}")
+                    if name == "sensors":
+                        page.click("#tab-kinds")
+                        page.wait_for_selector("#kinds-pane:not([hidden])")
+                        settle(page)
+                        phone_audit(page, f"phone {tag} (Kinds tab)")
                 if width == 1440:
                     check(f"shell {tag}: the app switcher is not collapsed", page.evaluate("!document.querySelector('.ui-switcher').hasAttribute('data-compact')"),
                           page.evaluate("[...document.querySelector('header.top').children].map(c => [c.dataset.slot || c.tagName, c.clientWidth, c.scrollWidth, Math.round(c.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().bottom)])"))
@@ -1759,7 +1768,7 @@ PHONE_AUDIT = """(() => {
     const taps = 'button, select, input:not([type=hidden]), textarea, summary, [role=tab], [role=switch], a.ui-btn, .ui-switcher a, .ui-crumbs-menu';
     for (const e of document.querySelectorAll(taps)) {
       if (!vis(e) || e.closest('.vw-panels canvas')) continue;
-      const box = (e.matches('input[type=checkbox], input[type=radio]') && e.closest('label')) || e;
+      const box = (e.matches('input[type=checkbox], input[type=radio]') && [...e.labels].sort((x, y) => y.getBoundingClientRect().height - x.getBoundingClientRect().height)[0]) || e;
       const r = box.getBoundingClientRect();
       if (r.height < 43.5 || (r.width < 43.5 && !e.matches('select, input[type=range], input[type=text], input[type=search], input[type=number], textarea'))) small.push(name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     }
@@ -1768,7 +1777,7 @@ PHONE_AUDIT = """(() => {
       const r = e.getBoundingClientRect(), c = getComputedStyle(e);
       if (r.right > innerWidth + 1 || r.left < -1) { if (!e.closest('.scrolls, .moments, .tabs, pre, table')) out.push(name(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); continue; }
       const cuts = c.overflowX === 'hidden' || c.overflowX === 'clip' || c.textOverflow === 'ellipsis';
-      if (cuts && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && !e.matches('canvas, svg, img, .vw-stage, .photo, .thumb, .frame, .lanes .ch')) clipped.push(name(e) + ' ' + e.scrollWidth + '>' + e.clientWidth);
+      if (cuts && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && !e.matches('canvas, svg, img, .vw-stage, .photo, .thumb, .frame, .lanes .ch, thead')) clipped.push(name(e) + ' ' + e.scrollWidth + '>' + e.clientWidth);
     }
     const sw = document.querySelector('.ui-switcher');
     return { scroll: [document.documentElement.scrollWidth, innerWidth], small, clipped, out, compact: !!sw && sw.hasAttribute('data-compact'), density: document.documentElement.dataset.density };
@@ -1782,6 +1791,12 @@ def phone_audit(page, tag):
     check(f"{tag}: at 390 px there is no sideways scroll, the bar is collapsed and the density regular", a["scroll"][0] <= a["scroll"][1] and a["compact"] and a["density"] == "regular", a)
     check(f"{tag}: at 390 px every control is a 44 px tap target", not a["small"], a["small"][:8])
     check(f"{tag}: at 390 px nothing is clipped or beyond the window's edge", not a["clipped"] and not a["out"], [a["clipped"][:6], a["out"][:6]])
+
+
+def phone_order(page, tag):
+    """The mockup's order on a phone: the view, the strip, the moment and settings, then the unit."""
+    tops = page.evaluate("['.u-centre', '.u-strip', '.u-right', '.u-left'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top + scrollY))")
+    check(f"{tag}: at 390 px the panes stack as the mockup does: the view, the strip, the right pane, the unit", tops == sorted(set(tops)), tops)
 
 
 def fits_screen(page, tag):
@@ -1929,6 +1944,9 @@ def unit_page_checks(browser, base, scratch):
                 check(f"{tag}: each stream switch off and on is a session Moment, newer than the setting change", len(streams_ev) >= 3 and len(streams_ev) % 2 == 1 and streams_ev[-1] == "Setting changed"
                       and set(streams_ev[:-1]) == {"Streams switched"}, streams_ev)
             check(f"{tag}: the unit page has no console error or failed request", not problems, problems)
+            if width == 390:
+                phone_audit(page, f"phone {tag}")
+                phone_order(page, f"phone {tag}")
             shot(page, "live", scheme, width)
             page.click("[data-level=lanes]")
             page.wait_for_function("Number(document.querySelector('#lanes').dataset.samples) >= 2", timeout=20000)
@@ -1972,6 +1990,9 @@ def unit_page_checks(browser, base, scratch):
                     check(f"{tag}: Details still gives the record's fields, and there is no Link or Reader row", "Link" not in page.inner_text("#details dl") and "Reader" not in page.inner_text("#details dl")
                           and "Serial" in page.inner_text("#details"), page.inner_text("#details"))
                 check(f"{tag}: the page has no console error or failed request", not problems or all("units/GHOST-1" in p or "removed" in p for p in problems), problems)
+                if width == 390:
+                    phone_audit(page, f"phone {tag}")
+                    phone_order(page, f"phone {tag}")
                 shot(page, state, scheme, width)
                 ctx.close()
 
@@ -1999,6 +2020,9 @@ def unit_page_checks(browser, base, scratch):
                           and len(d["checks"]) == 2 and re.match(r"Firmware \S+ differs record 0.9.0 · device 1.0.0$", d["checks"][0]) and re.match(r"Calibration \S+ same record ", d["checks"][1]) and d["rerecord"] and d["viewer"] >= 2, d)
                     check(f"{tag}: the checks come first in the right column when the record is stale", d["checksFirst"], d)
                 check(f"{tag}: the page has no console error or failed request", not problems, problems)
+                if width == 390:
+                    phone_audit(page, f"phone {tag}")
+                    phone_order(page, f"phone {tag}")
                 shot(page, "stale", scheme, width)
                 ctx.close()
     finally:
