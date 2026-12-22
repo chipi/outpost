@@ -359,7 +359,8 @@ SCHEMA = {
     "subsystems": "any",
 }
 TOP = {"profile_version", "id", "label", "kind", "factsheet", "control", "plugins", "models", "variants", *SCHEMA}
-REQUIRED = ("profile_version", "id", "label", "kind", "factsheet", "footprint", "locomotion", "plugins", "control")
+# `locomotion` is not required: a robot with no drive (the bench rig, RFC-0042 amendment of 2026-12-22) has none, and NEEDS still gives a block that is there its plugin
+REQUIRED = ("profile_version", "id", "label", "kind", "factsheet", "footprint", "plugins", "control")
 
 
 def _is_number(v) -> bool:
@@ -594,7 +595,7 @@ def _check_odometry(odo: dict, where: str) -> None:
 def _check_numbers(p: dict, where: str) -> None:
     fs = parse_factsheet(p["factsheet"])
     pp = fs.get("physicalParameters") or {}
-    loco = p["locomotion"]
+    loco = p.get("locomotion") or {}
     top, ang = pp.get("maximumSpeed"), pp.get("maximumAngularSpeed")
     cruise, slowest = loco.get("cruise_mps"), loco.get("slowest_mps")
     if top is not None and cruise is not None and cruise > top:
