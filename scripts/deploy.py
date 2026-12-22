@@ -517,6 +517,10 @@ def smoke(s: dict, browser: bool = True, extra: list | None = None, one_origin: 
               f"record_kinds: {kinds}")
         st, c = js(f"http://127.0.0.1:{s['workshop_port']}/api/v1/catalogs")
         check("the Workshop is healthy (it has no health route: /api/v1/catalogs answers)", st == 200 and isinstance(c, dict) and "catalogs" in c, c)
+        # RFC-0049 L-2: a missing --lessons folder stops the Workshop, but a lessons/ with no lesson in it, or whose lessons are all refused, starts and lists none
+        st, ls = js(f"http://127.0.0.1:{s['workshop_port']}/api/v1/lessons")
+        n_lessons = len(ls["lessons"]) if st == 200 and isinstance(ls, dict) and isinstance(ls.get("lessons"), list) else 0
+        check("the Workshop lists at least one lesson (the image carries lessons/)", n_lessons >= 1, ls if st != 200 or n_lessons == 0 else "")
         for name in [loopback_names(s["viewer_port"])[0], *hosts]:
             hdr = {"Host": name}
             st, _ = _get(viewer + "/workshop/", headers=hdr)

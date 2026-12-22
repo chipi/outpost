@@ -554,6 +554,8 @@ with tempfile.TemporaryDirectory() as tmp:
                     body = {"sensors": []}
             elif path == "/api/v1/catalogs":
                 code, body = (404, {}) if Standin.mode == "no-workshop" else (200, {"catalogs": []})
+            elif path == "/api/v1/lessons":
+                code, body = (404, {}) if Standin.mode == "no-workshop" else (200, {"lessons": [] if Standin.mode == "no-lessons" else [{"id": "stereo-depth"}]})
             raw = json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Length", str(len(raw)))
@@ -590,6 +592,13 @@ with tempfile.TemporaryDirectory() as tmp:
     Standin.mode = "no-workshop"
     ok_s, out_s = smoke_out(hosts=[X3])
     check("a Workshop that does not answer fails the smoke", not ok_s and "FAIL the Workshop is healthy" in out_s, out_s[-400:])
+    Standin.mode = "no-lessons"
+    ok_s, out_s = smoke_out(hosts=[X3])
+    check("a Workshop that answers /api/v1/lessons with no lesson (an image without lessons/) fails the smoke, naming the folder", not ok_s and "FAIL the Workshop lists at least one lesson" in out_s
+          and "SMOKE FAIL" in out_s, out_s[-500:])
+    Standin.mode = "good"
+    ok_s, out_s = smoke_out(hosts=[X3])
+    check("... and one that lists a lesson passes it, and a stack with no Workshop does not ask", ok_s and "PASS the Workshop lists at least one lesson" in out_s and "lesson" not in smoke_out()[1], out_s[-500:])
     Standin.mode = "old-observatory"
     ok_s, out_s = smoke_out(hosts=[X3])
     check("an Observatory whose health does not list `alive` fails the smoke when the Workshop is in the stack (its reader's heartbeat would count as rejects)",
