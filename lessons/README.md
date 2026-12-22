@@ -12,16 +12,19 @@ read. `stereo-depth` (the OAK's and the D435f's stereo, three levels, nominal va
 first lesson, step L-1, extended to the D435f at L-6. `scanning-lidar` (the RPLIDAR C1, three
 levels: `basics`, `geometry`, `uncertainty`) is step L-7. `echo-ranging` (the EV3 ultrasonic, one
 level) is the minimal lesson that holds that sensor's physics check, step L-2; the rest of the
-ultrasonic lesson is later (L-9).
+ultrasonic lesson is later (L-9). `tof-zones` (the VL53L8CX's zones and the iPhone's LiDAR by
+measurement, three levels, step L-8) credits ST's datasheet and Apple's pages in its `sources`; it
+has no `compare` block, because the comparison is stereo-shaped, and its levels are `basics`,
+`geometry` (the zones) and `uncertainty` (the limits).
 
 A lesson's `checks` entry says which fact of a sensor page it can compute, by the rule `fact_precision`
 (agrees when the computed value, rounded to the fact's own figures, equals the fact) or `implication`
 (states what a fact implies and judges nothing). The Workshop shows the result beside the fact.
 
-`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging"]}`) is the order the
-Learn list follows (RFC-0049 section 4: the OAK's stereo first). The lint refuses an order that
-names a lesson with no folder, a lesson folder it does not name, a name given twice and a file that
-is missing or malformed, so a new lesson step must add its id here.
+`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones"]}`) is the
+order the Learn list follows (RFC-0049 section 4: the OAK's stereo first). The lint refuses an order
+that names a lesson with no folder, a lesson folder it does not name, a name given twice and a file
+that is missing or malformed, so a new lesson step must add its id here.
 
 A lesson that covers several sensors reads each one's page: a fact input's `keys` names another
 fact for a sensor (`hfov` is the OAK's `mono_hfov_deg` and the D435f's `depth_hfov_vga_deg`), an

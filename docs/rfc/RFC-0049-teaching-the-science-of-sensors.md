@@ -2,7 +2,8 @@
 
 **Status:** Proposed, 2026-12-21; steps L-0, L-1, L-2 and L-6 built 2026-12-22 (the loader, the lint,
 the constants, the stereo lesson for the OAK and the D435f, the lesson routes, the comparison and the
-two physics checks; no screen), the rest not built.
+two physics checks; no screen), the lidar lesson of L-7 and the time-of-flight zones lesson of L-8
+built 2026-12-22, the rest not built.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -469,8 +470,8 @@ is built before UXS-003 settles; the data steps do not wait.
 | L-5 | The first run on a real OAK: steps at 1, 2 and 4 m against a tape | the run's results file is the evidence; not a CI test |
 | L-6 (built 2026-12-22, no screen) | The D435f: its baseline and its VGA depth field of view are facts on `sensors/d435`, quoted from the maker's datasheet (Table 3-49, the D435/D435i/D435f/D435if/D436 column); the stereo lesson covers `d435` (`sensors`, a fact input's `keys`, an input's `sensors`, a level's `only` block); `GET /lessons/{id}/compare` and the lesson's `compare` block. What is sourced: `B` 0.05 m, `hfov` 75 deg (VGA, at 2 m). What is assumed, the same for both sensors: the image width 640 px, the disparity error 0.125 px, the disparity read 20 px, and the distances | `test_lesson_d435.py` (the facts), `test_lesson_sensors.py` (the lesson over several sensors), `test_lesson_compare.py` (the D435f's render and the comparison); lint and examples for both sensors |
 | L-7 (built 2026-12-22, no screen) | The lidar lesson `scanning-lidar` (direct time of flight, the angular step, the gap between points at 1, 4 and 12 m, the blind range, axial and radial error), after `stereo-depth` in `order.json`. The scan rate and the rest were read from the maker's Spec page (`https://www.slamtec.com/en/c1/spec`) as facts on `sensors/lidar`, each with its quote. What is sourced: the range, the blind range, the sample rate, the coverage, the scan rate (typical, lowest, highest), the angular resolution, the range accuracy and the range resolution, and the speed of light (NIST). What is assumed: the round trip's 2, and the distances 1 and 4 m. Two physics checks: the angular resolution (`cover * freq / rate`, `fact_precision`: 0.72 deg, agrees) and the range resolution as a round-trip time (`implication`: about 100 ps). New with it: a `geometry` level, and `ns` and `ps` in the unit table | `test_lesson_lidar.py` (the facts, the lesson and its numbers, the routes); lint, examples; the viewer's scan panel is built (the `scan2d` channel, section 2.2) |
-| L-8 | The iPhone: its LiDAR by measurement (it is not stereo: no Z² curve) and the inertial lesson (IMU, EV3 gyro, iPhone); drift is shown from a recorded or live `imu` stream where a reader has one | lint, examples, checks |
-| L-9 | The rest: echo ranging (the EV3 and NXT ultrasonic), zone time of flight, reflection and contact | lint, examples, checks |
+| L-8 (the zones lesson built 2026-12-22, no screen; the inertial lesson not built) | The iPhone: its LiDAR by measurement (it is not stereo: no Z² curve) and the inertial lesson (IMU, EV3 gyro, iPhone); drift is shown from a recorded or live `imu` stream where a reader has one. **Built:** `lessons/tof-zones` for `tof` (the STMicroelectronics VL53L8CX, 8x8 zones) and `iphone15pro` (its `lidar` stream): light's round trip, a zone's footprint, the limits. What is sourced: on `sensors/tof`, quoted from ST's datasheet DS14161 Rev 12, the nearest range, the detection volume (45 degrees each way), the 64 zones, the characterised rates (15 Hz in 8x8, 30 Hz in 4x4), the 8x8 accuracy near and far, three ranges of Table 19 and the SPAD receiver; on `sensors/iphone15pro`, one more fact, Apple's "Night mode portraits enabled by LiDAR Scanner". What is assumed: the distances 1 and 3 m, a 50 mm object, and, for the phone only, 5 m, the one distance Apple states for a LiDAR Scanner, which is in the press release for the 2020 iPad Pro and not for the iPhone 15 Pro. What Apple does not publish: any range, resolution, point count, field of view or accuracy of the LiDAR Scanner, so the phone has no footprint and no physics check; its error waits for a measurement. Two implications on `tof`: what the 65 degree diagonal implies per side against the 45 degree detection volume, and the picoseconds the 11 mm accuracy implies. No `compare` block (see the amendment below) | `test_lesson_tof.py`: the facts and their quotes, the lesson's numbers, both renders, the sources, the checks, both pages list it, the order; lint and examples |
+| L-9 | The rest: echo ranging (the EV3 and NXT ultrasonic), reflection and contact (the zone time of flight is built, in L-8) | lint, examples, checks |
 | L-10 | The notebook export | the exported script compiles, and the examples it prints equal the lesson's |
 | L-11 | With V5b and V8 (not this RFC): the experiment as a session, the Observatory link, evidence on a setting | named when those are built |
 
@@ -578,3 +579,43 @@ open. One more is the design's:
 - **One lesson, one `hfov`, two fact keys.** The vocabulary term `lens.hfov_deg` belongs to the
   `image` kind (a colour lens), so it could not name both depth fields of view; a fact input's
   `keys` does.
+
+## Amendment, 2026-12-22: what the time-of-flight zones lesson showed
+
+- **Apple publishes next to nothing about the iPhone's LiDAR.** Its tech-specs page (read
+  2026-12-22) lists "LiDAR Scanner" among the sensors and uses it for one camera feature, "Night
+  mode portraits enabled by LiDAR Scanner". It gives no range, resolution, field of view, point
+  count or accuracy. The only distance Apple states for a LiDAR Scanner is "up to 5 meters away" in
+  the press release for the 2020 iPad Pro, a different device; the lesson holds it as an `assumed`
+  input that says so. The Apple developer pages for ARKit's `sceneDepth` could not be read here
+  (they need a browser), so the depth image's size is not a fact of the page either. The iPhone's
+  error is therefore found by measurement, as this RFC always said, and the phone has no footprint,
+  no physics check and no comparison until then.
+- **The datasheet's two fields of view differ, and are not an error.** The "65 degree diagonal
+  square FoV" of the features and the 45 degree "detection volume" of Table 2 are not the same view:
+  by pinhole geometry a square view with a 65 degree diagonal is 48.5 degrees per side, and one 45
+  degrees each way has a 60.7 degree diagonal. The datasheet's own note says the detection volume
+  depends on the environment, the target, the ambient light and the settings, and was measured with
+  a white 88 percent target at 1 m in the dark. The lesson uses 45 degrees for the footprint (it is
+  the measured one) and states the 65 degree figure's implication, 48.5 degrees per side, as an
+  implication without a verdict.
+- **The comparison block is stereo-shaped.** `compare` names a disparity error, a disparity read, a
+  focal length and a depth, and the route draws a table of error against distance. The footprint of
+  a zone at 1 and 3 m is a different quantity, and the phone has no field of view to put in it, so
+  the lesson has no `compare` block and `GET /lessons/tof-zones/compare` answers `404
+  no_comparison`. A comparison of footprints needs the route to name its formulas by role, which is
+  not built.
+- **The zones are the `geometry` level.** L-7 added `geometry` to `LEVELS`; the lesson's levels are
+  `basics`, `geometry` (a zone's footprint, a grid of distances in space) and `uncertainty` (the
+  limits), the same ids as `scanning-lidar`. No id was added by this lesson.
+- **The datasheet says SPAD and histogram, not "direct time of flight".** The ranging method is
+  written as the maker's words (the receiver is a SPAD array, histograms are used), and the lesson
+  says that the pages read do not name direct or indirect time of flight. Pages 1 to 36 of the 45
+  were read; the last pages are ordering information and the revision history.
+- **No datasheet figure exists for a shiny target or for multipath.** The limits level says so and
+  gives none; it uses the maker's ranges for a white (88 percent) and a grey (17 percent) target in
+  the dark and in the maker's daylight-equivalent ambient condition, and the maker's accuracy.
+- **Units and a unit-less fact.** The picosecond timing the accuracy implies cannot be written in
+  microseconds; `ns` and `ps` came into the lesson unit table with L-7 and are shared. A fact with
+  no unit (the zone count, `null`) cannot be a lesson input, so `zones_8x8_total` carries the
+  unit `1`.

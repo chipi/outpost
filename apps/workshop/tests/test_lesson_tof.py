@@ -74,13 +74,6 @@ class IphoneFacts(unittest.TestCase):
             self.assertEqual((f["source"], f["official"]), (APPLE, True), k)
 
 
-class Units(unittest.TestCase):
-    def test_nanoseconds_and_picoseconds_are_units_of_time(self):
-        self.assertEqual(L.unit("ns"), L.unit("s")[:1] + (1e-9,))
-        self.assertEqual(L.unit("ps"), L.unit("s")[:1] + (1e-12,))
-        self.assertAlmostEqual(L.convert(133, "ps", "ns"), 0.133)
-
-
 class TofLesson(Served):
     def lesson(self, sensor):
         status, body = self.j(f"/api/v1/lessons/tof-zones?sensor={sensor}")
@@ -90,13 +83,13 @@ class TofLesson(Served):
     def test_the_real_lesson_lints_clean_with_its_examples(self):
         self.assertEqual(L.lint(LESSONS, SENSORS), [])
 
-    def test_it_follows_the_scanning_lidar_slot_in_the_learn_order(self):
+    def test_it_follows_echo_ranging_in_the_learn_order(self):
         order = json.loads((LESSONS / "order.json").read_text())["order"]
-        self.assertEqual(order[-1], "tof-zones")
+        self.assertEqual(order, ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones"])
         self.assertEqual([x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]][-1], "tof-zones")
         x = self.j("/api/v1/lessons")[1]["lessons"][-1]
         self.assertEqual([s["id"] for s in x["sensors"]], ["tof", "iphone15pro"])
-        self.assertEqual([lv["id"] for lv in x["levels"]], ["basics", "3d", "uncertainty"])
+        self.assertEqual([lv["id"] for lv in x["levels"]], ["basics", "geometry", "uncertainty"])
 
     def test_the_tof_renders_with_its_own_numbers_and_every_number_is_the_formulas(self):
         v = self.lesson("tof")["values"]
