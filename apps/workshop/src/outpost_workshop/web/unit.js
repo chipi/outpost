@@ -10,7 +10,7 @@
 // The page is UXS-003's: the unit left (badges and reasons, kinds, the streams, the details), the camera view in the middle (a caption from the stats numbers, the
 // viewer, a row of tabs for Record, Presets, Learning the camera and the unit's runs), the moment, the settings, the checks and the calibration right, and under them
 // Moments (the unit's stored events and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened). Pills in the bar.
-import { api, badge, fail, h, link, post, sensorHref, shell, table, put } from './common.js';
+import { api, badge, fail, h, icon, link, post, sensorHref, shell, table, put } from './common.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const label = decodeURIComponent(location.pathname.split('/').pop());
@@ -43,13 +43,6 @@ const utc = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 const short = (v) => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v.slice(0, 12) : v);
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
-
-// a kind's glyph is the kind table's own path data (`icon`), as Inventory draws it
-function kindIcon(d, size = 14) {
-  const svg = svgEl('svg', { viewBox: '0 0 16 16', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'kind-icon' });
-  svg.append(svgEl('path', { d }));
-  return svg;
-}
 
 // the words the bar and the empty view say for a unit no reader has (`live.state`, the Live column's words and `unplugged`)
 const DOWN = { offline: 'reader offline', unplugged: 'unit unplugged', no_reader: 'no reader' };
@@ -226,7 +219,7 @@ async function load() {
         photo ? h('div', { class: 'photo' }, h('img', { src: photo, alt: `${u.sensor_name || u.sensor}, picture of its model` })) : null,
         h('h1', null, u.label), h('div', { class: 'model' }, [u.maker, u.sensor_name || u.sensor].filter(Boolean).join(' ')),
         h('div', { class: 'chips', id: 'unit-chips' }, chips),
-        h('div', { class: 'u-kinds', id: 'unit-kinds' }, u.kinds.map((k) => h('span', { 'data-kind': k, title: k }, kindWords[k] ? kindIcon(kindWords[k].icon) : null, kindWords[k] ? kindWords[k].short : k)))),
+        h('div', { class: 'u-kinds', id: 'unit-kinds' }, u.kinds.map((k) => h('span', { 'data-kind': k, title: k }, kindWords[k] ? icon(kindWords[k].icon) : null, kindWords[k] ? kindWords[k].short : k)))),
       lv.reader ? h('section', { class: 'u-sec', id: 'streams-section' }, h('h2', null, 'Streams ', streamCount), streamsBox) : null,
       h('section', { class: 'u-sec', id: 'details' }, h('h2', null, 'Details'), h('dl', { class: 'kv' },
         fact('Model', u.sensor_name ? link(u.sensor_name, sensorHref(u.sensor)) : text(u.sensor)),
