@@ -829,6 +829,8 @@ def sensors_checks(browser, scratch):
         for scheme in ("dark", "light"):
             ctx, page, problems = open_page(browser, base + "/sensors/d435", scheme)
             page.wait_for_selector("#facts table.list tbody tr")
+            # the picture loads on its own after the facts: wait until it has (complete, with a width), as the inventory's thumbnail check does
+            page.wait_for_function("(() => { const i = document.querySelector('#picture img'); return i && i.complete && i.naturalWidth > 0; })()")
             check(f"{scheme}: the sensor page has the picture the page names, served by the picture route, with its credit under it and as the tooltip",
                   page.get_attribute("#picture img", "src") == d435["pictures"][0] and pic["credit"] in page.inner_text("#picture figcaption") and page.get_attribute("#picture img", "title") == pic["credit"]
                   and page.evaluate("document.querySelector('#picture img').naturalWidth") > 0, page.inner_text("#picture"))
