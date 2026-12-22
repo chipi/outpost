@@ -25,6 +25,27 @@
       "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/InfraredSensor.html",
       "read_at": "2026-12-18",
       "archive": false
+    },
+    {
+      "title": "EV3 Help: Using the Infrared Sensor",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared.html",
+      "read_at": "2026-12-22",
+      "archive": false
+    },
+    {
+      "title": "EV3 Help: Using the Infrared Sensor Proximity Mode",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Proximity.html",
+      "read_at": "2026-12-22",
+      "archive": false
+    },
+    {
+      "title": "EV3 Help: Using the Infrared Sensor Beacon Mode",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Beacon.html",
+      "read_at": "2026-12-22",
+      "archive": false
     }
   ],
   "facts": {
@@ -68,6 +89,96 @@
       "quote": "Heading Numeric -25 to 25 The beacon heading. 0 means the beacon is directly in front of the sensor",
       "locator": "Outputs table of the Infrared Sensor block",
       "read_at": "2026-12-18",
+      "official": true
+    },
+    "proximity_from_reflection": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The sensor sends out an IR burst at different levels. Following the burst the sensor evaluates the reflected level of IR and translates this into a relative distance.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 13 Infrared seeker sensor, page 26 of 31, Proximity mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "peak_sensitivity_nm": {
+      "value": 900,
+      "unit": "nm",
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The relative wave length sensitive is shown in the figure below. As can be seen the sensor is most sensitive around 900 nm.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 13 Infrared seeker sensor, page 26 of 31, the relative wavelength sensitivity figure",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "beacon_distance_by_amplitude": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The IR sensor determines the relative distance by evaluating the amplitude of the received IR and the angle by evaluating the difference in amplitude between the two turned IR receivers in the front of the sensor.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 13 Infrared seeker sensor, page 26 of 31, IR seeker mode",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "blind_range_cm": {
+      "value": 1,
+      "unit": "cm",
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Proximity.html",
+      "quote": "The Infrared Sensor cannot detect Proximity to an object that is very close to the sensor (closer than about 1 cm or half an inch).",
+      "locator": "Using the Infrared Sensor Proximity Mode, Tips and Tricks (the page says \"about\")",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "proximity_not_a_distance": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Proximity.html",
+      "quote": "The Proximity value does not correspond directly to a specific distance. The value will depend on the color and material of the object in front of the sensor, and other factors.",
+      "locator": "Using the Infrared Sensor Proximity Mode, Tips and Tricks",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "light_objects_reflect_better": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Proximity.html",
+      "quote": "The distance that the robot stops before reaching an object will depend a lot on the color of the object. This is because light colored objects reflect (infrared) light better than dark objects.",
+      "locator": "Using the Infrared Sensor Proximity Mode, Example 1, Tips and Tricks",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "beacon_proximity_only_for_beacon": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Proximity.html",
+      "quote": "The Beacon mode of the Infrared Sensor also provides Proximity data, but only for detecting proximity to the IR Beacon.",
+      "locator": "Using the Infrared Sensor Proximity Mode, Tips and Tricks",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "beacon_values_not_distances": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared_Beacon.html",
+      "quote": "The values for Proximity and Heading do not correspond directly to specific distances and angles. The values will depend on the strength of the signal and other factors.",
+      "locator": "Using the Infrared Sensor Beacon Mode, Tips and Tricks",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "sunlight_interferes": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Infrared.html",
+      "quote": "Sunlight can also interfere with the infrared signals, although normal room light should not affect it.",
+      "locator": "Using the Infrared Sensor, Tips and Tricks",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "proximity_undetected_value": {
+      "value": 100,
+      "unit": "1",
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/InfraredSensor.html",
+      "quote": "The Proximity will be 100 if the beacon or object is not detected at all.",
+      "locator": "Outputs table of the Infrared Sensor block: a relative scale, in no unit",
+      "read_at": "2026-12-22",
       "official": true
     }
   },

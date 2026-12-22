@@ -25,6 +25,13 @@
       "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/TouchSensor.html",
       "read_at": "2026-12-18",
       "archive": false
+    },
+    {
+      "title": "EV3 Help: Using the Touch Sensor",
+      "kind": "help-page",
+      "url": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Touch.html",
+      "read_at": "2026-12-22",
+      "archive": false
     }
   ],
   "facts": {
@@ -51,6 +58,60 @@
       "quote": "0 = Released 1 = Pressed 2 = Bumped",
       "locator": "Inputs table of the Touch Sensor block; the list is in the order of the numbers 0 to 2",
       "read_at": "2026-12-18",
+      "official": true
+    },
+    "implemented_as_analog": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The sensor consists of a basic mechanical switch which can either be pressed or released. Given the simplicity of the sensor, this sensor is also implemented as a pure analog sensor.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 11 Touch sensor, page 23 of 31",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "brick_reads_ad_value_continuously": {
+      "value": true,
+      "unit": null,
+      "source": "https://le-www-live-s.legocdn.com/sc/media/files/ev3-developer-kit/lego-mindstorms-ev3-hardware-developer-kit-07df94a42c1aacf8f7430deeb35e6c11.zip",
+      "quote": "The EV3 P-brick continuously reads the AD-value on pin 6 and through evaluating this value it is able to determined if the touch sensor is activated or not.",
+      "locator": "LEGO MINDSTORMS EV3 Hardware Developer Kit.pdf, section 11 Touch sensor, page 23 of 31; the kit gives no rate",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "cannot_measure_force_or_travel": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Touch.html",
+      "quote": "It cannot measure how far or how hard the button is pressed in.",
+      "locator": "Using the Touch Sensor, the opening paragraphs",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "bumped_is_press_then_release": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Touch.html",
+      "quote": "Bumped Logic True if the button has been pressed and released in the past. The next Bumped occurrence will then require a new press and release.",
+      "locator": "Using the Touch Sensor, Touch Sensor Data table",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "bumped_remembers": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Touch.html",
+      "quote": "Using Bumped, the Touch Sensor remembers that it was pressed and released in the past.",
+      "locator": "Using the Touch Sensor, Example 7, Tips and Tricks",
+      "read_at": "2026-12-22",
+      "official": true
+    },
+    "pressed_missed_between_tests": {
+      "value": true,
+      "unit": null,
+      "source": "https://ev3-help-online.api.education.lego.com/Retail/en-us/UsingSensors_Touch.html",
+      "quote": "This is because the loop tests the sensor only briefly after the two Move blocks have completed. If you press and release the sensor while the Move blocks are running, the Pressed state will not be seen.",
+      "locator": "Using the Touch Sensor, Example 7, Tips and Tricks",
+      "read_at": "2026-12-22",
       "official": true
     }
   },

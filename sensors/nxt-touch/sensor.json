@@ -29,6 +29,15 @@
       "locator": "the product text under the item's name",
       "read_at": "2026-12-18",
       "official": true
+    },
+    "reacts_to_touch_and_release": {
+      "value": true,
+      "unit": null,
+      "source": "https://web.archive.org/web/20130913202448/http://mindstorms.lego.com:80/en-us/products/9843.aspx",
+      "quote": "The Touch Sensor reacts to touch and release, enabling your LEGO® MINDSTORMS® NXT robotic creation to \"feel\" like never before!",
+      "locator": "the product text under the item's name",
+      "read_at": "2026-12-22",
+      "official": true
     }
   },
   "pictures": [],
