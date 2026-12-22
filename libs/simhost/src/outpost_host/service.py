@@ -10,7 +10,7 @@ it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.
     POST /place          {robot, start?, scene?, force?}                            202 {"state": "placing"}; 409 as /down; 422 cannot_place
     POST /truth-token    {robot}                                                    200 {"truth_token"}: once per `up`, to the caller of an `up` with `referee: false` (ADR-0040 amendment 5)
     GET  /status         {"robots": {R: {"state": down|starting|up|placing|failed, "reason"?, "environment"?, "op"?, "sensors"?}}, "lock": {held, holder}}
-                         `sensors` ({R: {name: {name, ws, control, recordings, recordings_dir, device, contract}}}) is there only for a `real` robot whose profile names a sensor page with a driver (outpost_host.reader); a reader that could not start is `{name, state: "failed", reason}` and the robot is up;
+                         `sensors` ({R: {name: {name, ws, control, recordings, recordings_dir, device, contract, unit?}}}; `unit` is `{label, serial, model, page}`, the Workshop's unit behind the reader, only when one was found) is there only for a `real` robot whose profile names a sensor page with a driver (outpost_host.reader); a reader that could not start is `{name, state: "failed", reason}` and the robot is up;
                          the /environments row alone has `face` ({socket}), only when the simulated camera's face runs as the service's program (outpost_host.face, for a robot whose profile names a sensor page with a driver, on a host with a camera socket and a truth)
 
 `up` and `place` answer at once and work in a thread; `/status` is how a caller waits. `op` is there while a thread works (`down` is one: the state

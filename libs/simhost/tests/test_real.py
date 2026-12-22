@@ -234,7 +234,7 @@ stub_reader.chmod(stub_reader.stat().st_mode | stat.S_IXUSR)
 
 page = tmp / "catalog" / "sensors" / "fakecam"
 page.mkdir(parents=True)
-(page / "sensor.json").write_text(json.dumps({"sensor_version": 1, "id": "fakecam", "driver": "stubcam"}))
+(page / "sensor.json").write_text(json.dumps({"sensor_version": 1, "id": "fakecam", "driver": "stubcam", "name": "Stub Cam"}))
 UNIT = {"sensor": "fakecam", "serial": "SN-77", "hardware_revision": None, "firmware": None, "where": {"robot": "nxt-shooterbot", "port": "usb1"}, "since": "2026-12-01", "acquired": None,
         "status": "ok", "history": [], "calibration": {}, "notes": ""}
 (tmp / "units.json").write_text(json.dumps({"U-1": UNIT}))
@@ -275,6 +275,7 @@ r = row(url, NXT)
 mine = (r.get("sensors") or {}).get(NXT, {}).get(NXT, {})
 check("d6: the row says the robot's gate (the brick's) and publishes the reader's addresses", r.get("gate") == "192.0.2.5:8001" and mine.get("ws") == "ws://127.0.0.1:1" and mine.get("control", "").startswith("127.0.0.1:")
       and mine.get("device") == {"maker": "Stub", "model": "stubcam", "serial": "SN-77"}, r)
+check("f: a real robot's reader row carries the unit behind it: the units file's label, its serial, the page's name as its model, the page", mine.get("unit") == {"label": "U-1", "serial": "SN-77", "model": "Stub Cam", "page": "fakecam"}, mine)
 pid = int((folder / f"outpost-sensor-{NXT}.pid").read_text())
 cmd = command_of(pid) or ""
 check("d6: the reader got the page's driver as --device, the unit's serial as --serial, the robot's gate as --gate and free ports (0); no setting",
@@ -304,6 +305,7 @@ wait(lambda: status(url3, NXT).get("state") in ("up", "failed"))
 f = (row(url3, NXT).get("sensors") or {}).get(NXT, {}).get(NXT, {})
 check("d6: a reader that exits 1 does not stop the robot coming up: it is up with its gate, and its row says failed, with the reader's own line", status(url3, NXT).get("state") == "up"
       and row(url3, NXT).get("gate") == "192.0.2.5:8001" and f.get("state") == "failed" and "cannot start the reader: DeviceError: no device" in f.get("reason", ""), (status(url3, NXT), f))
+check("f: ... the failed row keeps the unit, which was found before the reader failed", f.get("unit") == {"label": "U-1", "serial": "SN-77", "model": "Stub Cam", "page": "fakecam"}, f)
 call(url3 + "/down", {"robot": NXT})
 check("d6: ... and down takes it down, nothing of the reader left", wait(lambda: status(url3, NXT).get("state") == "down") and not list((tmp / "state-failing" / "host" / f"{NXT}-real").glob("outpost-sensor*.pid")))
 svc3.shutdown()
@@ -312,7 +314,7 @@ call(url4 + "/up", {"robot": NXT, "environment": "real"})
 wait(lambda: status(url4, NXT).get("state") in ("up", "failed"))
 f = (row(url4, NXT).get("sensors") or {}).get(NXT, {}).get(NXT, {})
 check("d6: a camera with no unit on its port: the robot is up, the row says which port, and no reader process was started", status(url4, NXT).get("state") == "up" and f.get("state") == "failed"
-      and "usb1" in f.get("reason", "") and not list((tmp / "state-nounit" / "host" / f"{NXT}-real").glob("outpost-sensor*")), (status(url4, NXT), f))
+      and "usb1" in f.get("reason", "") and "unit" not in f and not list((tmp / "state-nounit" / "host" / f"{NXT}-real").glob("outpost-sensor*")), (status(url4, NXT), f))
 call(url4 + "/down", {"robot": NXT})
 wait(lambda: status(url4, NXT).get("state") == "down")
 svc4.shutdown()

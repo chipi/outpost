@@ -80,7 +80,8 @@ def names_a_driver(job) -> bool:
 
 
 def _plan(job) -> dict | None:
-    """None: this entry has no reader. `{"device", "serial"}` to start one, or `{"reason"}` when the profile names one that cannot be started."""
+    """None: this entry has no reader. `{"device", "serial", "unit"}` to start one, or `{"reason"}` when the profile names one that cannot be started (with `unit` when the unit was found:
+    a unit with no serial is a failure after it was found, and the row names it)."""
     if job.environment != "real":
         return None
     found = _sensors_of(job, "real")
@@ -92,12 +93,13 @@ def _plan(job) -> dict | None:
     if "reason" in row:
         return {"reason": f"sensors.{row['sensor']}: {row['reason']}"}
     if not row["serial"]:      # no guessing on a robot: the first device found may be another one (the desk, with no --gate, keeps that)
-        return {"reason": f"the unit at port {row['port']!r} has no serial: the reader would guess the device"}
-    return {"device": row["driver"], "serial": row["serial"]}
+        return {"reason": f"the unit at port {row['port']!r} has no serial: the reader would guess the device", "unit": row["unit"]}
+    return {"device": row["driver"], "serial": row["serial"], "unit": row["unit"]}
 
 
-def _failed(job, reason: str) -> dict:
-    return {job.robot: {job.robot: {"name": job.robot, "state": "failed", "reason": " ".join(str(reason).split())[:500]}}}
+def _failed(job, reason: str, unit: dict | None = None) -> dict:
+    """The failed row; `unit` (`{label, serial, model, page}`) only when the failure came after the unit was found, so the page can still name the camera that did not start."""
+    return {job.robot: {job.robot: {"name": job.robot, "state": "failed", "reason": " ".join(str(reason).split())[:500], **({"unit": unit} if unit else {})}}}
 
 
 def _read_address(job) -> dict | None:
@@ -108,12 +110,22 @@ def _read_address(job) -> dict | None:
     return doc if isinstance(doc, dict) and doc.get("contract") == CONTRACT else None
 
 
-def _sensors(job, doc: dict) -> dict:
+def _unit_of(job) -> dict | None:
+    """The unit `_plan` would find for the entry now (an adopted row's: the record keeps no unit); None when there is none or the profile or units cannot be read."""
+    try:
+        plan = _plan(job)
+    except Exception:
+        return None
+    return plan.get("unit") if plan else None
+
+
+def _sensors(job, doc: dict, unit: dict | None = None) -> dict:
     """What the row and /status give for the robot's readers: `{<robot>: {<reader name>: {...}}}`, the reader's addresses, the folder its recordings go to (what the run's
     merge, TruthCopy.add_part, reads a recording from: the service and the runner are on one machine), and its device and contract as its address file states them. One
     reader per robot is all that is built (`_plan` refuses more); the shape holds several, and the folder here is then per reader."""
     return {job.robot: {doc["name"]: {"name": doc["name"], "ws": doc["ws"], "control": doc["control"], "recordings": doc["recordings"],
-                                      "recordings_dir": str(job.state / STATE / "recordings"), "device": doc.get("device"), "contract": doc["contract"]}}}
+                                      "recordings_dir": str(job.state / STATE / "recordings"), "device": doc.get("device"), "contract": doc["contract"],
+                                      **({"unit": unit} if unit else {})}}}
 
 
 def _is_reader(job, pid: int) -> bool:
@@ -140,7 +152,7 @@ class Reader:
             return None
         if "reason" in plan:
             job.report("the sensor reader cannot be started")
-            return _failed(job, plan["reason"])
+            return _failed(job, plan["reason"], plan.get("unit"))
         try:
             return self._start(job, running, plan)
         except Exception as exc:        # a camera that will not open, a program that is not built, a gate address that is missing: the robot stays up
@@ -148,7 +160,7 @@ class Reader:
                 self.stop(job)
             except Exception:
                 pass
-            return _failed(job, str(exc))
+            return _failed(job, str(exc), plan.get("unit"))
 
     def _start(self, job, running, plan: dict) -> dict:
         gate = running.addresses.get("gate") if running is not None else None
@@ -170,7 +182,7 @@ class Reader:
                 raise RuntimeError(f"{PROGRAM} exited {code}: {self._line(job)}")
             doc = _read_address(job)
             if doc is not None and doc.get("pid") == proc.pid and self._ready(doc):
-                return _sensors(job, doc)
+                return _sensors(job, doc, plan.get("unit"))
             time.sleep(0.2)
         raise RuntimeError(f"{PROGRAM} did not answer within {self.ready_s:g} s (its address file {address}): {self._line(job)}")
 
@@ -222,7 +234,7 @@ class Reader:
         """The sensors of the reader an earlier service left running, or None when it is not (still) that reader: the pid file's process is outpost-sensor for this
         entry, its address file names the same pid, and its control seam answers hello. Nothing is signalled here. A record of a failure adopts the failed row."""
         if isinstance(record, dict) and record.get("failed"):
-            return _failed(job, record["failed"])
+            return _failed(job, record["failed"], _unit_of(job))
         try:
             pid = int((job.state / f"{_name(job)}.pid").read_text().strip() or 0)
         except (OSError, ValueError):
@@ -233,4 +245,4 @@ class Reader:
         hello = _rpc(doc["control"], "hello")
         if not (isinstance(hello, dict) and hello.get("protocol") == PROGRAM and hello.get("contract") == CONTRACT):
             return None
-        return _sensors(job, doc)
+        return _sensors(job, doc, _unit_of(job))

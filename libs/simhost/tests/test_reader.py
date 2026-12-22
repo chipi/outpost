@@ -68,7 +68,7 @@ atexit.register(cleanup)
 FAKE_SERIAL = "FAKE0001"       # libs/sensor's fake device's own serial
 page = tmp / "catalog" / "sensors" / "fakecam"
 page.mkdir(parents=True)
-(page / "sensor.json").write_text(json.dumps({"sensor_version": 1, "id": "fakecam", "driver": "fake"}))
+(page / "sensor.json").write_text(json.dumps({"sensor_version": 1, "id": "fakecam", "driver": "fake", "name": "Fake Cam"}))
 
 
 def unit(robot: str, port: str, serial: str | None) -> dict:
@@ -227,6 +227,10 @@ def untouched(robot: str, env: str = "real") -> bool:
     return not list(folder(robot, env).glob("outpost-sensor*")) and not list(folder(robot, env).glob("reader*"))
 
 
+def unit_of(label: str, serial) -> dict:
+    return {"label": label, "serial": serial, "model": "Fake Cam", "page": "fakecam"}
+
+
 def failed_row(entry, robot):
     return ((entry.get("sensors") or {}).get(robot) or {}).get(robot, {})
 
@@ -258,12 +262,13 @@ r = row(url, "r2")
 s = failed_row(r, "r2")
 check("/environments gives the reader by name under its robot: name, ws, control, recordings, the folder its recordings go to (what the run's merge reads), device and contract",
       r["up"] and set(r.get("sensors", {})) == {"r2"} and set(r["sensors"]["r2"]) == {"r2"}
-      and set(s) == {"name", "ws", "control", "recordings", "recordings_dir", "device", "contract"} and s["name"] == "r2" and s["contract"] == 1
+      and set(s) == {"name", "ws", "control", "recordings", "recordings_dir", "device", "contract", "unit"} and s["name"] == "r2" and s["contract"] == 1
       and s["ws"].startswith("ws://127.0.0.1:") and s["control"].startswith("127.0.0.1:") and s["recordings"].startswith("http://127.0.0.1:")
       and s["recordings_dir"] == str(folder("r2") / "reader" / "recordings")
       and set(s["device"] or {}) == {"maker", "model", "serial"}, r)
 check("... its device is the address file's own, and its serial is the one the unit on the port has", s.get("device") == json.loads(Path(token("r2")).read_text())["device"]
       and s["device"]["serial"] == FAKE_SERIAL, s)
+check("... and the unit behind it (the units file's, by robot and port): its label, serial, and model (the page's name), and the page", s.get("unit") == unit_of("U-r2", FAKE_SERIAL), s)
 check("... /status gives them too", call(url + "/status")["robots"]["r2"].get("sensors") == {"r2": {"r2": s}}, call(url + "/status")["robots"]["r2"])
 check("... and the gate's address is still the driver's", r["gate"] == "127.0.0.1:1111", r)
 pid = pid_of("r2")
@@ -310,7 +315,7 @@ st = up(url2, "r4")
 f = failed_row(row(url2, "r4"), "r4")
 check("a reader that exits 1: the robot is UP, with the line the reader printed as the reason in its row, found at once", st["state"] == "up" and row(url2, "r4")["up"] is True
       and f.get("state") == "failed" and "cannot start the reader: DeviceError: no device" in f.get("reason", "") and "exited 1" in f["reason"] and time.monotonic() - t0 < 20, (st, f))
-check("... the row has no address, and /status carries the failed row too", set(f) == {"name", "state", "reason"} and call(url2 + "/status")["robots"]["r4"].get("sensors") == row(url2, "r4")["sensors"], f)
+check("... the row has no address, and /status carries the failed row too", set(f) == {"name", "state", "reason", "unit"} and f["unit"] == unit_of("U-r4", "SN-R4") and call(url2 + "/status")["robots"]["r4"].get("sensors") == row(url2, "r4")["sensors"], f)
 check("... the robot's driver was NOT taken down, and nothing of the reader is left", ("down", "r4") not in drv2.calls and not list(folder("r4").glob("outpost-sensor-r4.pid")) and not Path(token("r4")).exists(),
       (drv2.calls, sorted(p.name for p in folder("r4").iterdir())))
 check("... the service says it", any("r4" in m and "sensor reader failed" in m and "up without it" in m for m in said2), said2)
@@ -332,6 +337,7 @@ st = up(url2, "r4")
 f = failed_row(row(url2, "r4"), "r4")
 check("a reader that never writes its address file: the robot is up, the row says it at the bound, and the reader is stopped", st["state"] == "up" and f.get("state") == "failed"
       and "within 1.5 s" in f.get("reason", "") and not list(folder("r4").glob("outpost-sensor-r4.pid")), (st, f))
+check("... a failure after the unit was found keeps the unit, so the page can still name the camera that did not start", f.get("unit") == unit_of("U-r4", "SN-R4"), f)
 svc2.shutdown()
 
 svc2, url2 = start(Reader())
@@ -339,10 +345,11 @@ st = up(url2, "r5")
 f = failed_row(row(url2, "r5"), "r5")
 check("a sensor on a port no unit is on: the robot is up, the row says which port and robot, and no reader was started", st["state"] == "up" and f.get("state") == "failed" and "usb9" in f.get("reason", "")
       and "r5" in f["reason"] and untouched("r5"), (st, f))
+check("... and no unit: none was found", "unit" not in f, f)
 st = up(url2, "r6")
 f = failed_row(row(url2, "r6"), "r6")
 check("a profile that names two sensors with a driver: the robot is up, the row says one reader per robot is built, and none is picked", st["state"] == "up" and f.get("state") == "failed"
-      and "cam" in f.get("reason", "") and "cam2" in f["reason"] and "one reader per robot" in f["reason"] and untouched("r6"), (st, f))
+      and "cam" in f.get("reason", "") and "cam2" in f["reason"] and "one reader per robot" in f["reason"] and untouched("r6") and "unit" not in f, (st, f))
 svc2.shutdown()
 
 svc2, url2 = start(Reader())
@@ -350,9 +357,10 @@ st = up(url2, "r10")
 f = failed_row(row(url2, "r10"), "r10")
 check("a unit with no serial on a robot: no reader is started on the first device it finds; the robot is up and the row says the unit has no serial", st["state"] == "up" and f.get("state") == "failed"
       and "has no serial" in f.get("reason", "") and "guess" in f["reason"] and "usb1" in f["reason"] and untouched("r10"), (st, f))
+check("... that failure came after the unit was found, so its row names the unit (serial None)", f.get("unit") == unit_of("U-r10", None), f)
 st = up(url2, "r8")
 f = failed_row(row(url2, "r8"), "r8")
-check("a profile that cannot be read does not fail the up: the robot is up and the reader's row says why", st["state"] == "up" and row(url2, "r8")["up"] is True and f.get("state") == "failed" and f.get("reason"), (st, f))
+check("a profile that cannot be read does not fail the up: the robot is up and the reader's row says why", st["state"] == "up" and row(url2, "r8")["up"] is True and f.get("state") == "failed" and f.get("reason") and "unit" not in f, (st, f))
 st = up(url2, "r9")
 f = failed_row(row(url2, "r9"), "r9")
 check("a malformed registration does not fail the up either: the robot is up and the reader's row names the registration", st["state"] == "up" and f.get("state") == "failed" and "bogus" in f.get("reason", ""), (st, f))
