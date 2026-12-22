@@ -474,6 +474,8 @@ a.ui-btn { text-decoration: none; }
   .setting input[type="range"] { min-height: var(--tap-min); }
   .toolbar .check, .stream .sname, .gs-body label { min-height: var(--tap-min); }
   .stream .sname { align-items: center; }
+  .stream .sname { flex-wrap: wrap; }   /* on a phone the format wraps under the name: nothing cut, the audit's rule */
+  .stream .fmt { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; min-width: 0; }
   .why-line .what { white-space: normal; overflow: visible; }
   .top .ui-crumbs { white-space: normal; }
   .top .ui-crumbs b { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
