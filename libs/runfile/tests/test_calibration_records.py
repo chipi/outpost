@@ -167,7 +167,7 @@ PROFILES = {p.parent.name: validate_profile(json.loads(p.read_text())) for p in 
 RECS = records()
 by_robot = {r: {env: [rec for rb, e, _, rec in RECS if rb == r and e == env] for env in ENVS} for r in PROFILES}
 
-check("the repo has the five robots' profiles", sorted(PROFILES) == ["duck", "ev3-base", "ev3-spike3r", "ev3-track3r", "nxt-shooterbot"], sorted(PROFILES))
+check("the repo has the six robots' profiles (the bench rig is one: it has no drive and no battery)", sorted(PROFILES) == ["bench-rig", "duck", "ev3-base", "ev3-spike3r", "ev3-track3r", "nxt-shooterbot"], sorted(PROFILES))
 
 # shape and names, on every record of the repo
 for robot, env, f, rec in RECS:
@@ -252,8 +252,8 @@ duck_real = broken(robot="duck", conditions={})
 check("LEGO battery: the duck's real record is not asked for the LEGO battery", problems(duck_real, robot="duck") == [], problems(duck_real, robot="duck"))
 sim_lego = broken(conditions={})
 check("LEGO battery: a sim record names no battery (the simulator has none)", problems(sim_lego, env="sim") == [], problems(sim_lego, env="sim"))
-check("LEGO battery: the LEGO robots are the nxt- and ev3- ones, not the duck",
-      all(robot_is_lego(r) for r in PROFILES if r != "duck") and not robot_is_lego("duck"))
+check("LEGO battery: the LEGO robots are the nxt- and ev3- ones, not the duck or the bench rig",
+      all(robot_is_lego(r) for r in PROFILES if r not in ("duck", "bench-rig")) and not robot_is_lego("duck"))
 
 # names exist, on a fixture profile
 FIX = {"variants": {"real": {}, "sim": {"error_budget": {"terms": {"plan_loss_m": {"value": 0.1}}}}}, "locomotion": {"yaw_max_rad_s": 1.85, "label": "x"}}
