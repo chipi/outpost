@@ -286,6 +286,15 @@ def discover_groups(page, base, what):
     nums = page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)")
     check(f"Discover ({what}): the summary says the API's numbers", nums == ([str(c["devices"])] + [str(c[k]) for k in ("new_unit", "known_unit", "new_model", "stale") if c[k]] if c["devices"] else []), [nums, c])
     check(f"Discover ({what}): the pill says how many devices were seen", page.inner_text("[data-slot=pills] .num") == str(c["devices"]), page.inner_text("[data-slot=pills]"))
+    r = get_json(base, "/discover")
+    looked = page.inner_text("#looked")
+    when = page.evaluate("t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false})", r["checked_at"])
+    words = (f"{r['readers_answered']} of {r['readers_total']} readers answered" if r["readers_total"] else "no reader configured")
+    check(f"Discover ({what}): 'Looked at' says when the API looked and how many readers answered, and the count links to Drivers",
+          re.fullmatch(r"Looked at \d\d:\d\d:\d\d · " + re.escape(words), looked) is not None and page.get_attribute("#looked a", "href") == "drivers"
+          and abs(int(looked[10:12]) * 60 + int(looked[13:15]) - (int(when[0:2]) * 60 + int(when[3:5]))) <= 1, [looked, when, words])
+    band = page.evaluate("[...document.querySelectorAll('[data-group] > h2')].map(h => [getComputedStyle(h).textTransform, getComputedStyle(h).backgroundColor !== 'rgba(0, 0, 0, 0)', h.textContent])")
+    check(f"Discover ({what}): each group's heading is a band with its count, in capitals, then what to do", all(b[0] == "uppercase" and b[1] and re.search(r"\d", b[2]) for b in band), band)
 
 
 def shell_checks(browser, base):
@@ -362,7 +371,12 @@ def first_run_checks(browser, scratch, procs):
     drivers = get_json(base, "/drivers")
     steps = page.evaluate("[...document.querySelectorAll('#get-started [data-step]')].map(s => [s.dataset.step, s.dataset.done])")
     check("first run: Inventory with no unit says so, and Get started has two steps, neither done: no reader named, no unit", "The units file holds no unit." in page.inner_text("#units")
-          and steps == [["1", "false"], ["2", "false"]] and drivers["configured"] is False and get_json(base, "/units")["total"] == 0, [steps, drivers["configured"]])
+          and steps == [["1", "false"], ["2", "false"], ["3", "false"]] and drivers["configured"] is False and get_json(base, "/units")["total"] == 0, [steps, drivers["configured"]])
+    order = page.evaluate("(() => { const g = document.querySelector('#get-started').getBoundingClientRect(), b = document.querySelector('.inv-bar').getBoundingClientRect(); return [g.top, g.bottom, b.top]; })()")
+    acts = page.evaluate("[...document.querySelectorAll('#get-started [data-step]')].map(s => { const a = s.querySelector('.gs-act a'); return [s.classList.contains('now'), a.textContent, a.getAttribute('href')]; })")
+    check("first run: Get started is above the filter bar, its steps are numbered, the first not done one is the current one, and each step has its link on the right",
+          order[1] <= order[2] and acts == [[True, "Drivers \u2192", "drivers"], [False, "Discover \u2192", "discover"], [False, "Add in Discover \u2192", "discover"]]
+          and page.evaluate("[...document.querySelectorAll('#get-started .gs-n')].map(n => n.textContent)") == ["1", "2", "3"], [order, acts])
     cmd = page.inner_text("#get-started [data-cmd=start]")
     docs = page.evaluate("[...document.querySelectorAll('#get-started a')].map(a => [a.getAttribute('href'), a.target])")
     check("first run: step 1 shows the reader's command with placeholders, the installation entry that names it and a link to the docs",
@@ -371,7 +385,7 @@ def first_run_checks(browser, scratch, procs):
     check("first run: nothing says how far along it is, no 'step N of N'", not re.search(r"step \d+ of \d+", page.inner_text("main"), re.I), page.inner_text("main")[:300])
     check("first run: Inventory has no console error or failed request", not problems, problems)
     ctx.close()
-    snap(browser, base + "/", "first-run-inventory")
+    snap(browser, base + "/", "first-run-inventory", act=lambda page: page.wait_for_selector("#get-started [data-step]"))
     ctx, page, problems = open_page(browser, base + "/drivers")
     page.wait_for_selector("#no-reader")
     check("first run: Drivers with no reader says so with the API's note, the command and the entry, and has no list", "no reader configured" in page.inner_text("#no-reader")
@@ -402,17 +416,21 @@ def first_run_checks(browser, scratch, procs):
     ctx, page, problems = open_page(browser, base + "/")
     page.wait_for_selector("#get-started [data-step]")
     steps = page.evaluate("[...document.querySelectorAll('#get-started [data-step]')].map(s => [s.dataset.step, s.dataset.done])")
-    check("first run: with a reader named step 1 is done (the API's /drivers.configured) and step 2 is not (no unit), and the command is no longer shown",
-          get_json(base, "/drivers")["configured"] is True and steps == [["1", "true"], ["2", "false"]] and "done" in page.inner_text("[data-step='1']")
-          and page.locator("#get-started [data-reader-start]").count() == 0, [steps, page.inner_text("#get-started")])
+    drivers = get_json(base, "/drivers")
+    now = page.evaluate("[...document.querySelectorAll('#get-started [data-step].now')].map(s => s.dataset.step)")
+    check("first run: with a reader named step 1 is done (the API's /drivers.configured), step 2 is done when the readers list a device (the same answer's summary.devices, no second probe), step 3 is not (no unit) and is the current one, and the command is no longer shown",
+          drivers["configured"] is True and drivers["summary"]["devices"] > 0 and steps == [["1", "true"], ["2", "true"], ["3", "false"]] and now == ["3"] and "done" in page.inner_text("[data-step='1']")
+          and page.locator("#get-started [data-reader-start]").count() == 0, [steps, now, page.inner_text("#get-started")])
     ctx.close()
-    snap(browser, base + "/", "first-run-inventory-reader")
+    snap(browser, base + "/", "first-run-inventory-reader", act=lambda page: page.wait_for_selector("#get-started [data-step]"))
     summary = get_json(base, "/drivers")["summary"]
     ctx, page, problems = open_page(browser, base + "/drivers")
     page.wait_for_selector("section[data-reader]")
     check("Drivers: the summary says the readers, how many answered and how many did not, the API's numbers, and the pill the readers",
-          summary == {"readers": 1, "answered": 1, "not_answering": 0} and page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)") == ["1", "1", "0"]
+          summary == {"readers": 1, "answered": 1, "not_answering": 0, "devices": 1} and page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)") == ["1", "1", "0"]
           and page.inner_text("[data-slot=pills] .num") == "1", page.inner_text("#summary"))
+    line = page.evaluate("(() => { const h = document.querySelector('main h1').getBoundingClientRect(), s = document.querySelector('#summary').getBoundingClientRect(); return [(h.top + h.bottom) / 2, (s.top + s.bottom) / 2]; })()")
+    check("Drivers: the summary is on the title's line", abs(line[0] - line[1]) < 12, line)
     ctx.close()
     snap(browser, base + "/drivers", "drivers-reachable")
     snap(browser, base + "/discover", "discover-new-model-first")
@@ -426,9 +444,20 @@ def first_run_checks(browser, scratch, procs):
     check("Drivers: the readers are a list on the left, in the API's order, the first one chosen and its detail on the right",
           page.evaluate("[...document.querySelectorAll('[data-reader-item]')].map(a => [a.dataset.readerItem, a.getAttribute('aria-current')])") == [[names[0], "true"], [names[1], "false"]]
           and page.get_attribute("section[data-reader]", "data-reader") == names[0], names)
-    check("Drivers: the summary of two readers with one that does not answer is the API's", summary == {"readers": 2, "answered": 1, "not_answering": 1}
+    check("Drivers: the summary of two readers with one that does not answer is the API's", summary == {"readers": 2, "answered": 1, "not_answering": 1, "devices": 1}
           and page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)") == ["2", "1", "1"] and "not answering" in page.inner_text("#summary"), page.inner_text("#summary"))
-    gone = {r["name"]: r for r in get_json(base, "/drivers")["readers"]}["gone"]
+    dj = get_json(base, "/drivers")
+    fake = dj["readers"][0]
+    words = dj["kind_words"]
+    offers = page.evaluate("[...document.querySelectorAll('[data-offers] .kind-tag')].map(t => [t.textContent, !!t.querySelector('svg')])")
+    check("Drivers: the reader's offers are chips with the kind's icon and short word, the API's kind_words", offers == [[words.get(k, {}).get("short", k), bool(words.get(k))] for k in fake["kinds"]] and offers, [offers, fake["kinds"]])
+    rows = page.evaluate("[...document.querySelectorAll('[data-protocol] dt')].map(t => [t.textContent, t.nextElementSibling.textContent])")
+    check("Drivers: protocol, contract and version are three label and value rows, then the offers' kind ids, the reader's own words",
+          rows == [["Protocol", fake["hello"]["protocol"]], ["Contract", str(fake["hello"]["contract"])], ["Version", fake["hello"]["version"]], ["Offers (kind ids)", ", ".join(fake["kinds"])]], rows)
+    dots = page.evaluate("[...document.querySelectorAll('[data-drivers] tbody tr')].map(r => [r.querySelector('.dr-dot').textContent.trim(), [...r.querySelectorAll('.kind-tag')].map(t => t.textContent), r.querySelectorAll('.ui-badge').length])")
+    want = [[("ok" if d["status"] == "ok" else d["status"]), [words.get(k, {}).get("short", k) for k in d["kinds"]], 0] for d in fake["drivers"]]
+    check("Drivers: a driver's status is a dot and its word (the reader's detail under it), its kinds are short words with icons, and no badge is left in the table", dots == want, [dots, want])
+    gone = {r["name"]: r for r in dj["readers"]}["gone"]
     check("Drivers: a reader that does not answer says so and why in the list", gone["why"] in page.inner_text("[data-reader-item=gone]") and "unreachable" in page.inner_text("[data-reader-item=gone]"), page.inner_text("[data-reader-item=gone]"))
     page.click("[data-reader-item=gone]")
     page.wait_for_selector("section[data-reader=gone]")
@@ -449,6 +478,10 @@ def first_run_checks(browser, scratch, procs):
             check("Drivers at 1440 px: the list is left of the detail, side by side", box["l"][1] <= box["d"][0] + 1 and abs(box["l"][2] - box["d"][2]) < 2, box)
         else:
             check("Drivers at 390 px: the list is stacked over the detail", box["l"][3] <= box["d"][2] + 1 and box["l"][0] == box["d"][0], box)
+            rows = page.evaluate("[...document.querySelectorAll('[data-drivers] tbody tr')].map(r => r.getBoundingClientRect().height)")
+            hl = page.evaluate("(() => { const [a, b] = [...document.querySelectorAll('[data-reader-item]')].map(x => getComputedStyle(x).backgroundColor); return [a, b, document.documentElement.scrollHeight]; })()")
+            check("Drivers at 390 px: the table is a stacked list (a driver is a few lines, not a card of a line a cell), the chosen reader's row is highlighted and the page is not much taller than the mockup's",
+                  max(rows) < 110 and hl[0] != hl[1] and hl[2] < 1300, [rows, hl])
         ctx.close()
     snap(browser, base + "/drivers", "drivers-two")
     snap(browser, base + "/drivers?reader=gone", "drivers-unreachable")
@@ -461,6 +494,19 @@ def first_run_checks(browser, scratch, procs):
           and page.get_attribute("[data-offer=known_unit] [data-k=open]", "href") == "units/STALE-1", page.inner_text("[data-offer=known_unit]"))
     ctx.close()
     snap(browser, base + "/discover", "discover-known-stale")
+    ctx, page, problems = open_page(browser, base + "/discover")
+    page.wait_for_selector("[data-offer=known_unit]")
+    colors = page.evaluate("(() => { const b = document.querySelector('[data-offer=known_unit] [data-k=rerecord]'), o = document.querySelector('[data-offer=known_unit] [data-k=open]'); return [b.textContent, getComputedStyle(b).backgroundColor, getComputedStyle(o).backgroundColor]; })()")
+    check("Discover: a stale known unit has an orange Re-record button beside Open LABEL; one that matches its record has none", colors[0] == "Re-record" and colors[1] != colors[2]
+          and page.inner_text("[data-offer=known_unit] [data-k=open]") == "Open STALE-1", colors)
+    page.click("[data-offer=known_unit] [data-k=rerecord]")
+    page.wait_for_selector("#rerecorded")
+    after = get_json(base, "/discover")["offers"][0]
+    check("Discover: Re-record writes the device's values into the record through the unit route and says what changed, and the row then matches its record",
+          "firmware 0.0.1 to 1.0.0" in page.inner_text("#dv-recorded") and after["stale"]["stale"] is False and page.locator("[data-offer=known_unit] [data-k=rerecord]").count() == 0
+          and json.loads((scratch / "stale-units.json").read_text())["STALE-1"]["firmware"] == "1.0.0", [page.inner_text("#dv-recorded"), after["stale"], page.locator("[data-offer=known_unit] [data-k=rerecord]").count(), json.loads((scratch / "stale-units.json").read_text())["STALE-1"]["firmware"]])
+    check("Discover: Re-record has no console error or failed request", not problems, problems)
+    ctx.close()
 
 
 
@@ -815,11 +861,11 @@ def checks(browser, base):
     ctx, page, problems = open_page(browser, base + "/drivers")
     page.wait_for_selector("section[data-reader]")
     r = page.inner_text("section[data-reader=fake]")
-    check("Drivers: the reader is named, reachable, and its contract and device are the API's", "reachable" in r and "contract 1" in r and "depth_image" in r, r)
+    check("Drivers: the reader is named, reachable, and its contract and device are the API's", "reachable" in r and re.search(r"Contract\s+1\b", r) and "depth_image" in r, r)
     listed = {d["name"]: d for d in get_json(base, "/drivers")["readers"][0]["drivers"]}
     rows = page.evaluate("[...document.querySelectorAll('[data-drivers=fake] tbody tr')].map(r => [...r.children].map(c => c.innerText))")
     check("Drivers: the reader's own drivers are listed from its drivers.list, with status, API and kinds", {r[0] for r in rows} == set(listed) and "fake" in listed
-          and any(r[0] == "fake" and r[1].split("\n")[-1] == "ok" and "depth_image" in r[3] for r in rows) and all(r[1] != "" for r in rows), rows)
+          and any(r[0] == "fake" and r[1].split("\n")[-1] == "ok" and get_json(base, "/drivers")["kind_words"]["depth_image"]["short"] in r[3] for r in rows) and all(r[1] != "" for r in rows), rows)
     check("Drivers: it does not say the Workshop's own environment lacks a distribution", page.locator("#installed").count() == 0 and "not installed" not in page.inner_text("main"), page.inner_text("main")[:300])
     check("Drivers has no console error or failed request", not problems, problems)
     ctx.close()
@@ -1162,6 +1208,13 @@ def lidar_checks(browser, scratch):
         check("C1 Discover: the offer says how the device was found (here a named port, not a USB-id candidate) and the page draws it",
               "named, not found by USB ids" in offer["found_by"] and "named, not found by USB ids" in page.inner_text("#found-by") and "how it was found" in offer["draft"]["notes"], page.inner_text("#found-by"))
         check("C1 Discover: the draft has no factory calibration (the device has none) and the page shows no hash", "factory_calibration" not in offer["draft"] and "not read" in page.inner_text("[data-offer=new_unit] dl"))
+        how = get_json(base, "/discover")["offers"][0]
+        check("C1 Discover: the row has a tag beside the device from the offer's found_by_kind (here named), the reader's sentence on hover",
+              how["found_by_kind"] == "named" and page.inner_text("[data-offer=new_unit] .dv-how") == "named" and page.get_attribute("[data-offer=new_unit] .dv-how .tag", "title") == how["found_by"], how)
+        page.click("[data-offer=new_unit] [data-k=add]")
+        page.click("[data-offer=new_unit] [data-k=cancel]")
+        check("C1 Discover: Cancel closes the Add form and writes nothing", page.is_hidden("[data-panel=add]") and page.get_attribute("[data-offer=new_unit] [data-k=add]", "aria-expanded") == "false"
+              and "LIDAR-1" not in units_path.read_text(), units_path.read_text())
         page.click("[data-offer=new_unit] [data-k=add]")
         page.fill("#new-label", "LIDAR-1")
         page.fill("#new-where", "the test desk")

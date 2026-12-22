@@ -963,7 +963,7 @@ class Workshop:
             p["drivers"], p["drivers_why"] = self._drivers_of(p)
         answered = sum(1 for p in readers if p["reachable"])
         return {"configured": bool(readers), "readers": readers, "kind_words": {k: {"short": v["short"], "icon": v["icon"]} for k, v in sensorpage.KIND_TABLE.items()},
-                "summary": {"readers": len(readers), "answered": answered, "not_answering": len(readers) - answered},
+                "summary": {"readers": len(readers), "answered": answered, "not_answering": len(readers) - answered, "devices": sum(len(p["devices"]) for p in readers if p["reachable"])},
                 "note": None if readers else "no reader configured: the drivers are the reader's, not the Workshop's; start a reader and name it under `readers` in the installation file to see them"}
 
     def _drivers_of(self, probe: dict):

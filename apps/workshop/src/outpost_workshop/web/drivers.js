@@ -1,7 +1,7 @@
 // Drivers (UXS-003): the readers the Workshop was started with, as a list and the selected reader's detail beside it: what it says over its control seam (its address,
 // devices, protocol) and its own drivers (its `drivers.list`; the Workshop registers none and looks at none of its own environment) (`GET /drivers`). The summary is the
-// API's `summary`; the chosen reader is kept in the address (`?reader=`).
-import { api, badge, fail, h, pills, put, readerStart, shell, table } from './common.js';
+// API's `summary`; the kinds' short words and icons are its `kind_words`; the chosen reader is kept in the address (`?reader=`).
+import { api, badge, fail, h, icon, pills, put, readerStart, shell, table } from './common.js';
 
 const main = shell('Drivers', null, {
   real: 'what each reader answers now over its control seam, and its own drivers.list',
@@ -10,15 +10,19 @@ const main = shell('Drivers', null, {
 });
 let chosen = new URLSearchParams(location.search).get('reader');
 
-const state = (r) => (r.reachable ? badge('ok', 'reachable') : badge('offline', 'unreachable'));
+// a state is a dot in its status colour and its word, never the colour alone
+const dot = (status, word) => h('span', { class: 'dr-dot', 'data-status': status }, word);
+const state = (r) => (r.reachable ? dot('ok', 'reachable') : dot('offline', 'unreachable'));
+let words = {};
+const kindTag = (k) => h('span', { class: 'kind-tag', title: k, 'data-kind': k }, words[k] ? icon(words[k].icon, 12) : null, words[k]?.short ?? k);
 const section = (title, ...kids) => h('div', { class: 'dr-sec' }, h('h3', null, title), kids);
 
 function drivers(r) {
   if (!r.drivers) return section('Its drivers', h('p', { class: 'muted', 'data-drivers-why': r.name }, r.drivers_why));
   return h('div', { class: 'dr-sec', 'data-drivers': r.name }, h('h3', null, 'Its drivers'),
     table(['Driver', 'Status', 'API', 'Kinds'], r.drivers.map((d) => [h('span', { class: 'mono' }, d.name),
-      h('span', null, d.status === 'ok' ? badge('ok', 'ok') : badge('neutral', d.status), d.detail ? h('div', { class: 'why' }, d.detail) : null),
-      d.api ?? '', d.kinds.join(', ')])));
+      h('span', null, dot(d.status === 'ok' ? 'ok' : 'neutral', d.status), d.detail ? h('div', { class: 'why' }, d.detail) : null),
+      d.api ?? '', d.kinds.map(kindTag)])));
 }
 
 function detail(r) {
@@ -26,10 +30,13 @@ function detail(r) {
   if (!r.reachable) return h('section', { class: 'dr-detail', 'data-reader': r.name }, head, h('p', { class: 'why', 'data-why': '' }, r.why));
   const who = (d) => h('span', null, d.identity.maker, ' ', d.identity.model, ' ', h('span', { class: 'mono' }, d.identity.serial ?? ''));
   return h('section', { class: 'dr-detail', 'data-reader': r.name }, head,
+    h('div', { class: 'dr-sec', 'data-offers': r.name }, h('h3', null, 'Offers'), h('div', { class: 'dr-offers' }, r.kinds.length ? r.kinds.map(kindTag) : h('span', { class: 'muted' }, 'no stream'))),
     section('Devices', r.devices.length ? table(['Device', 'Name', 'Firmware', 'Browser face'], r.devices.map((d) => [who(d), d.name, d.identity.firmware ?? '', 'ws port ' + d.ws_port]))
       : h('p', { class: 'muted' }, 'It owns no device.')),
     drivers(r),
-    section('Protocol, contract, version', h('p', { class: 'muted' }, `${r.hello.protocol}, contract ${r.hello.contract}, version ${r.hello.version}; offers ${r.kinds.join(', ') || 'no stream'}`)));
+    h('div', { class: 'dr-sec', 'data-protocol': r.name }, h('h3', null, 'Protocol, contract, version'),
+      h('dl', { class: 'dr-dl' }, [['Protocol', r.hello.protocol], ['Contract', r.hello.contract], ['Version', r.hello.version], ['Offers (kind ids)', r.kinds.join(', ') || 'no stream']]
+        .flatMap(([k, v]) => [h('dt', null, k), h('dd', { class: 'mono' }, v)]))));
 }
 
 function draw(r) {
@@ -52,14 +59,15 @@ async function load() {
   try {
     const r = await api('drivers');
     const s = r.summary;
+    words = r.kind_words;
     pills([[s.readers, s.readers === 1 ? 'reader' : 'readers']]);
     if (!r.configured) {
       put(main, h('h1', null, 'Drivers'), h('div', { class: 'card', id: 'no-reader' }, h('p', null, badge('neutral', 'no reader configured'), ' ', r.note), readerStart()));
       return;
     }
-    put(main, h('h1', null, 'Drivers'),
+    put(main, h('header', { class: 'dv-head' }, h('h1', null, 'Drivers'),
       h('p', { class: 'sumline', id: 'summary' }, h('span', null, h('b', { class: 'num' }, s.readers), ' ', s.readers === 1 ? 'reader' : 'readers'), h('span', { 'aria-hidden': 'true' }, '·'),
-        h('span', null, h('b', { class: 'num' }, s.answered), ' answered'), h('span', { 'aria-hidden': 'true' }, '·'), h('span', null, h('b', { class: 'num' }, s.not_answering), ' not answering')),
+        h('span', null, h('b', { class: 'num' }, s.answered), ' answered'), h('span', { 'aria-hidden': 'true' }, '·'), h('span', null, h('b', { class: 'num' }, s.not_answering), ' not answering'))),
       h('div', { class: 'dr-split card', id: 'dr-split' }));
     draw(r);
   } catch (e) { fail(main, e); }

@@ -12,6 +12,9 @@ const main = shell('Discover', null, {
 const who = (d) => `${d.identity.maker} ${d.identity.model}`;
 const whoFull = (d) => `${who(d)}, serial ${d.identity.serial}`;
 let accepted = null;
+let recorded = null;
+const HOW = { usb: 'USB', named: 'named', other: 'other' };
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
 function whereOf(kind, place, port) {
   if (kind === 'robot') return { robot: place, port };
@@ -38,10 +41,12 @@ function modelCell(sensor, status) {
 }
 
 function row(o, state, sensor, status, actions, panels, note) {
+  const how = o.found_by_kind ? h('span', { class: 'tag how', title: o.found_by }, HOW[o.found_by_kind] ?? o.found_by_kind) : null;
   const d = o.device;
   return h('div', { class: 'dv-item', 'data-offer': o.offer, 'data-reader': o.reader },
     h('div', { class: 'dv-row' },
       h('div', { class: 'dv-dev' }, h('b', { title: who(d) }, who(d)), h('small', { class: 'mono' }, `${d.identity.serial} · reader ${o.reader}`)),
+      h('span', { class: 'dv-how' }, how),
       modelCell(sensor, status),
       h('span', { class: 'dv-state' }, state),
       h('span', { class: 'dv-act' }, actions)),
@@ -57,6 +62,9 @@ function newUnit(o) {
   const port = h('input', { class: 'ui-input', id: 'new-port', placeholder: 'port (a robot only)' });
   const note = h('p', { class: 'muted', id: 'accept-status', role: 'status' });
   const add = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'accept' }, 'Add to the inventory');
+  const cancel = h('button', { class: 'ui-btn', type: 'button', 'data-k': 'cancel' }, 'Cancel');
+  const opener = btn('Add to inventory', 'add', 'ui-btn ui-btn--primary');
+  cancel.addEventListener('click', () => { form.hidden = true; opener.setAttribute('aria-expanded', 'false'); note.textContent = ''; note.classList.remove('error'); });
   add.addEventListener('click', async () => {
     try {
       if (!label.value.trim() || !place.value.trim()) throw new Error('give the unit a label and say where it is');
@@ -68,7 +76,7 @@ function newUnit(o) {
     } catch (e) { note.textContent = e.message; note.classList.add('error'); }
   });
   const form = h('div', { class: 'dv-x', 'data-panel': 'add', hidden: true },
-    h('div', { class: 'toolbar' }, h('label', null, 'Label', label), h('label', null, 'Where', kind), h('label', null, 'Place', place), h('label', null, 'Port', port), add), note);
+    h('div', { class: 'toolbar' }, h('label', null, 'Label', label), h('label', null, 'Where', kind), h('label', null, 'Place', place), h('label', null, 'Port', port), add, cancel), note);
   const d = o.draft;
   const details = h('div', { class: 'dv-x', 'data-panel': 'details', hidden: true },
     h('p', null, `${whoFull(o.device)}: a ${o.sensor.name} (reader ${o.reader}).`),
@@ -78,14 +86,29 @@ function newUnit(o) {
     h('dl', { class: 'facts' }, [['Serial', d.serial], ['Firmware', d.firmware], ['Hardware revision', d.hardware_revision], ['Calibration sha256', d.factory_calibration && d.factory_calibration.sha256],
       ['Notes', d.notes]].flatMap(([k, v]) => [h('dt', null, k), h('dd', { class: k === 'Notes' ? '' : 'mono' }, v || 'not read')])));
   return row(o, badge('info', 'not in the inventory'), o.sensor, h('span', { 'data-sensor-status': o.sensor.id }, badge(o.sensor.badge, o.sensor.status)),
-    [opens(form, btn('Add to inventory', 'add', 'ui-btn ui-btn--primary')), opens(details, btn('Details', 'det'))], [form, details]);
+    [opens(form, opener), opens(details, btn('Details', 'det'))], [form, details]);
+}
+
+// the unit's record says a firmware or a calibration the device no longer has: the operator may write the device's into the record (the unit page's button, the same route)
+function rerecord(o, why) {
+  const b = h('button', { class: 'ui-btn ui-btn--warn', type: 'button', 'data-k': 'rerecord', title: 'Write what the device says now into the record; the old values stay in its history' }, 'Re-record');
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      const r = await post(`units/${encodeURIComponent(o.unit)}/record`, {});
+      recorded = { unit: o.unit, text: `Recorded from the device: ${r.recorded.map((c) => `${c.name} ${c.was} to ${c.now}`).join('; ')}. The old values are in the history.` };
+      await load();
+    } catch (e) { why.textContent = e.message; why.classList.add('error'); b.disabled = false; }
+  });
+  return b;
 }
 
 function known(o) {
   const s = o.stale;
+  const failed = h('p', { class: 'why dv-note', role: 'status', id: 'rerecord-error' });
   const details = h('div', { class: 'dv-x', 'data-panel': 'details', hidden: true }, h('p', null, `${whoFull(o.device)} (reader ${o.reader}) is in the inventory: nothing to add.`), found(o));
   return row(o, s.stale ? badge('stale', 'stale') : badge('ok', 'matches its record'), o.sensor.name ? o.sensor : null, null,
-    [h('a', { class: 'ui-btn', href: unitHref(o.unit), 'data-k': 'open' }, `Open ${o.unit}`), opens(details, btn('Details', 'det'))], [details],
+    [s.stale ? rerecord(o, failed) : null, h('a', { class: 'ui-btn', href: unitHref(o.unit), 'data-k': 'open' }, `Open ${o.unit}`), opens(details, btn('Details', 'det'))], [details, failed],
     s.reasons.length ? h('p', { class: 'why dv-note' }, s.reasons.join('; ')) : null);
 }
 
@@ -135,11 +158,14 @@ async function load() {
     pills([[c.devices, c.devices === 1 ? 'device seen' : 'devices seen']]);
     const empty = r.offers.find((o) => o.offer === 'nothing');
     put(main,
-      h('header', { class: 'dv-head' }, h('h1', null, 'Discover'), sumline(c), h('span', { class: 'grow' }), h('button', { class: 'ui-btn', type: 'button', id: 'rescan' }, 'Look again')),
+      h('header', { class: 'dv-head' }, h('h1', null, 'Discover'), sumline(c), h('span', { class: 'grow' }),
+        h('span', { class: 'dv-looked', id: 'looked' }, `Looked at ${clock(r.checked_at)} \u00b7 `, link(r.readers_total ? `${r.readers_answered} of ${r.readers_total} readers answered` : 'no reader configured', 'drivers')),
+        h('button', { class: 'ui-btn', type: 'button', id: 'rescan' }, 'Look again')),
+      recorded ? h('p', { id: 'dv-recorded', role: 'status' }, h('span', { id: 'rerecorded' }, badge('ok', 'recorded')), ' ', link(recorded.unit, unitHref(recorded.unit)), ': ', recorded.text) : null,
       accepted ? h('p', { id: 'dv-msg', role: 'status' }, h('span', { id: 'accepted' }, badge('ok', 'added')), ' ', link(accepted, unitHref(accepted)), ' is in the inventory.') : null,
       GROUPS.map(([key, title, todo, make]) => (c[key] ? group(key, title, todo, c[key], r.offers.filter((o) => o.offer === key).map(make)) : null)),
       empty ? group('nothing', 'Nothing seen', empty.summary, c.nothing, nothing(empty), { 'data-offer': 'nothing' }) : null);
-    document.getElementById('rescan').addEventListener('click', () => { accepted = null; load(); });
+    document.getElementById('rescan').addEventListener('click', () => { accepted = null; recorded = null; load(); });
   } catch (e) { fail(main, e); }
 }
 load();

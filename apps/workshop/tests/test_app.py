@@ -733,7 +733,7 @@ class Drivers(Base):
         self.assertIn("did not list its drivers", r["drivers_why"])
 
     def test_the_summary_counts_the_readers_the_ones_that_answered_and_the_ones_that_did_not(self):
-        self.assertEqual(self.j("/api/v1/drivers")[1]["summary"], {"readers": 0, "answered": 0, "not_answering": 0})
+        self.assertEqual(self.j("/api/v1/drivers")[1]["summary"], {"readers": 0, "answered": 0, "not_answering": 0, "devices": 0})
         up, down = FakeReader(), FakeReader()
         port = down.port
         down.shutdown()
@@ -742,7 +742,7 @@ class Drivers(Base):
             self.addCleanup(r.server_close)
             self.addCleanup(r.shutdown)
         self.start({"up": ("127.0.0.1", up.port), "gone": ("127.0.0.1", port)})
-        self.assertEqual(self.j("/api/v1/drivers")[1]["summary"], {"readers": 2, "answered": 1, "not_answering": 1})
+        self.assertEqual(self.j("/api/v1/drivers")[1]["summary"], {"readers": 2, "answered": 1, "not_answering": 1, "devices": 1})  # the one device is the reader that answered's
 
     def test_a_reader_that_is_down_is_listed_unreachable_with_the_reason(self):
         reader = FakeReader()
