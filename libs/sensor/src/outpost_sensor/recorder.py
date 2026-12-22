@@ -520,6 +520,8 @@ class Recorder:
                 skipped = f"not compacted: {free} bytes free is less than the live file's {live} bytes" if free < live else None
                 sink.end({"reason": reason, "why": why, "stopped_utc": _utc().isoformat(timespec="milliseconds"), "duration_s": round(elapsed, 3),
                           "frames": dict(s.frames), "dropped_frames": s.dropped, **({"error": error} if error else {}), **({"compaction": skipped} if skipped else {})})
+                if skipped:
+                    sink.release()
             except Exception:
                 log.exception("run %s could not be ended cleanly", sink.key)
                 sink.abandon()
