@@ -18,10 +18,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
-from runfile import sensorreaders
+from runfile import sensorreaders, validate
 from runfile.sensorreaders import ID, catalog_roots
+
+
+PATH = re.compile(r"(?<![\w.])/(?:[^\s'\":,;()]+/)+([^\s'\":,;()/]+)")
+
+
+def scrub(text) -> str:
+    """An error sentence with each absolute path cut to its last part: a run's record is read on other machines and says nothing of where this one keeps its files."""
+    return PATH.sub(lambda m: m.group(1), str(text))
 
 
 def blob_id(path: Path) -> str:
@@ -41,16 +50,16 @@ def page_entry(sid: str, roots) -> dict:
         return {"id": sid, "error": f"{sid!r} is not a sensor page's id"}
     found = [r / sid / "sensor.json" for r in roots if (r / sid / "sensor.json").is_file()]
     if not found:
-        return {"id": sid, "error": f"no catalog has a page for sensor {sid!r} (looked in {', '.join(str(r) for r in roots)})"}
+        return {"id": sid, "error": f"no catalog has a page for sensor {sid!r} (looked in {len(roots)} catalogs)"}
     if len(found) > 1:
-        return {"id": sid, "error": f"sensor {sid!r} is in more than one catalog ({', '.join(str(p.parent) for p in found)}): which one is meant is not guessed"}
+        return {"id": sid, "error": f"sensor {sid!r} is in more than one catalog ({len(found)} of {len(roots)} catalogs): which one is meant is not guessed"}
     try:
         raw = json.loads(found[0].read_text())
         if not isinstance(raw, dict):
             raise ValueError("not a JSON object")
         return {"id": sid, "revision": raw.get("revision"), "blob": blob_id(found[0])}
     except (OSError, ValueError) as exc:
-        return {"id": sid, "error": f"{found[0]} cannot be read: {exc}"}
+        return {"id": sid, "error": scrub(f"{found[0].name} cannot be read: {exc}")}
 
 
 def _units_table(units) -> tuple:
@@ -60,11 +69,11 @@ def _units_table(units) -> tuple:
     try:
         raw = json.loads(Path(units).read_text())
     except FileNotFoundError:
-        return None, f"the units file {units} is not there: no unit could be found"
+        return None, f"the units file {Path(units).name} is not there: no unit could be found"
     except (OSError, ValueError) as exc:
-        return None, f"the units file {units} cannot be read: {exc}"
+        return None, scrub(f"the units file {Path(units).name} cannot be read: {exc}")
     if not isinstance(raw, dict):
-        return None, f"the units file {units} is not a JSON object: no unit could be found"
+        return None, f"the units file {Path(units).name} is not a JSON object: no unit could be found"
     return raw, None
 
 
@@ -91,7 +100,13 @@ def for_unit(label: str, record, roots) -> dict:
     if not isinstance(record, dict):
         return {"sensors": [], "units": [{"error": f"unit {label!r} is not an object in the units file"}]}
     page = record.get("sensor")
-    return {"sensors": [page_entry(page, roots)] if isinstance(page, str) else [], "units": [unit_entry(label, record)]}
+    return {"sensors": [_valid("sensors", page_entry(page, roots))] if isinstance(page, str) else [], "units": [_valid("units", unit_entry(label, record))]}
+
+
+def _valid(key: str, entry: dict) -> dict:
+    """`entry` if the run format would accept it in `key`, else an `error` entry that says why: the record the writers write always passes `validate`."""
+    why = validate.provenance_error({key: [entry]})
+    return entry if why is None else {"error": scrub(f"an entry of {key} the run format refuses ({why}): {json.dumps(entry, default=str)[:120]}")}
 
 
 def block(robot: str, sensors, roots, units) -> dict | None:
@@ -107,7 +122,7 @@ def block(robot: str, sensors, roots, units) -> dict | None:
                 named[page].append(port)
     if not named:
         return None
-    out = {"sensors": [page_entry(sid, roots) for sid in sorted(named)], "units": []}
+    out = {"sensors": [_valid("sensors", page_entry(sid, roots)) for sid in sorted(named)], "units": []}
     if any(named.values()):
         table, why = _units_table(units)
         if why:
@@ -117,6 +132,7 @@ def block(robot: str, sensors, roots, units) -> dict | None:
             for page in sorted(named):
                 for port in sorted(set(named[page])):
                     entry = _unit(robot, page, port, table)
+                    entry = _valid("units", entry) if entry is not None else None
                     if entry is not None and json.dumps(entry, sort_keys=True) not in seen:
                         seen.add(json.dumps(entry, sort_keys=True))
                         out["units"].append(entry)

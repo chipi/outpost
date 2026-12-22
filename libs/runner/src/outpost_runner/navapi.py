@@ -88,7 +88,7 @@ READS = ("map", "state", "objects", "inventory", "site_pose")   # what the navig
 SHARED_SENSORS = Path(__file__).resolve().parents[4] / "sensors"      # the repository's sensor pages (RFC-0043 section 3.1)
 
 
-def provenance_field(robot: str, evaluator) -> dict:
+def provenance_field(runner, evaluator) -> dict:
     """`{"provenance": block}` for the official run's record (RFC-0043 section 3.4, integration step e), or {} when no sensor of the evaluator's profile names a page. The referee writes it
     and the navigator is never told: the installation and the units file are not the navigator's (ADR-0022). Whatever goes wrong here is said in the block, never raised: a goal still starts."""
     try:
@@ -96,9 +96,9 @@ def provenance_field(robot: str, evaluator) -> dict:
             inst = installation.load(required=False)
         except installation.InstallationError:
             inst = None            # an installation that does not parse is the host service's to refuse; here the units are simply not named
-        block = provenance.for_robot(inst, robot, evaluator, SHARED_SENSORS)
+        block = provenance.for_robot(inst, runner.robot_name, evaluator, SHARED_SENSORS)
     except Exception as exc:       # noqa: BLE001 - the run starts whatever the pages and the units are
-        return {"provenance": {"error": f"{type(exc).__name__}: {exc}"}}
+        return {"provenance": {"error": provenance.scrub(f"{type(exc).__name__}: {exc}")}}
     return {"provenance": block} if block else {}
 
 
@@ -127,7 +127,7 @@ class GoalWatch:
                               self.truth_log.nearest if self.truth_log else no_truth,
                               run={"evaluator_profile": self.evaluator, "evaluator_scene": runner.evaluator_scene,
                                    "evaluator_truth": self.evaluator_truth, "build": self.build, **({"map": map_record} if map_record else {}),
-                                   **provenance_field(runner.robot_name, evaluator),
+                                   **provenance_field(runner, evaluator),
                                    **({"evaluator_layout": layout} if (layout := evaluator_layout(runner.scene.path, runner.data)) else {})})
         self.guard = TruthGuard(guardrails, profile=evaluator, scene=runner.scene) if runner.has_truth else None
         self.broken = None

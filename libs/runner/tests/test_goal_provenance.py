@@ -137,6 +137,31 @@ try:
     run = goal("named")
     check("an installation that names no units and no data folder: an error entry, the goal runs", "error" in ((run.get("provenance") or {}).get("units") or [{}])[0], run.get("provenance"))
 
+    saved = fake.NAME
+    class Bare(types.SimpleNamespace):
+        pass
+    bare = types.SimpleNamespace(out=tmp / "bo", data=tmp / "bd", payload_data=tmp / "bp", has_truth=False, host=types.SimpleNamespace(source=tmp / "h", kind="pollen-duck-sim", truth_port=None),
+                                 variant="real", evaluator_scene=None, scene=types.SimpleNamespace(path=None))     # no robot_name
+    evaluator = types.SimpleNamespace(meta={"path": "p.json", "checksum": "sha256:0", "version": None, "profile_version": 3}, plugins=types.SimpleNamespace(data={}))
+    watch = navapi.GoalWatch(bare, "rover/apartment/gb", [], evaluator)
+    err = (watch.copy.run or {}).get("provenance", {})
+    check("a runner with no robot name still starts the goal: the record says so in `provenance.error`", "error" in err, watch.copy.run)
+
+    # whatever the block holds, the record the referee writes passes the run format's own check
+    from runfile import mcapio, validate
+    odd = {"": dict(UNIT, where={"robot": "rover", "port": "9"}), "US-2": UNIT}
+    units.write_text(json.dumps(odd))
+    odd_sensors = {"a": {"kind": "range", "sensor": "ev3-us", "port": "9"}, "b": {"kind": "range", "sensor": "ev3-us", "port": "4"}}
+    blk = provenance.block("rover", odd_sensors, [REPO / "sensors"], units)
+    rec = mcapio.new_run("rover/lab/r1", {"name": "rover"}, "lab", "goal-run", 1_700_000_000_000_000_000, provenance=blk)
+    check("an empty unit label becomes an error entry and the record passes validate", validate.check(0.0, "run", rec, 0.0) is None
+          and any("error" in u for u in blk["units"]), (validate.check(0.0, "run", rec, 0.0), blk))
+    for bad in ({"sensor": "ev3-us", "serial": 5, "where": {"robot": "rover", "port": "4"}}, {"sensor": "ev3-us", "firmware": ["x"], "where": {"robot": "rover", "port": "4"}}):
+        units.write_text(json.dumps({"U": bad}))
+        blk = provenance.block("rover", odd_sensors, [REPO / "sensors"], units)
+        rec = mcapio.new_run("rover/lab/r1", {"name": "rover"}, "lab", "goal-run", 1_700_000_000_000_000_000, provenance=blk)
+        check(f"a unit record with a field of the wrong type gives a block that passes validate: {sorted(bad)}", validate.check(0.0, "run", rec, 0.0) is None, (validate.check(0.0, "run", rec, 0.0), blk))
+
     real_build = provenance.for_robot
     provenance.for_robot = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
     run = goal("named")

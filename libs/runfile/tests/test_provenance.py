@@ -100,7 +100,7 @@ for label, setup in (("missing", lambda: units.unlink()), ("not JSON", lambda: u
     setup()
     e = provenance.block("rover", SENSORS, roots, units)
     check(f"a units file that is {label}: `units` is one error entry, the pages are still recorded",
-          e["units"] == [{"error": e["units"][0]["error"]}] and str(units) in e["units"][0]["error"] and [s["id"] for s in e["sensors"]] == ["d435", "ev3-us"], e)
+          e["units"] == [{"error": e["units"][0]["error"]}] and units.name in e["units"][0]["error"] and [s["id"] for s in e["sensors"]] == ["d435", "ev3-us"], e)
 none = provenance.block("rover", SENSORS, roots, None)
 check("no units file named: the same, an error entry that says so", len(none["units"]) == 1 and "no units file is named" in none["units"][0]["error"], none)
 check("no sensor has a port: no unit can be looked for, so a units file that is not there is no error",
@@ -122,6 +122,18 @@ check("for_robot reads the shared folder it is given, the installation's units, 
       provenance.for_robot(inst, "rover", type("P", (), {"data": {"sensors": SENSORS}})(), shared) == provenance.block("rover", SENSORS, provenance.sensorreaders.catalog_roots(inst, shared), units))
 check("for_robot with no installation and no data folder: an error entry, not an exception",
       provenance.for_robot(None, "rover", {"sensors": SENSORS}, shared)["units"][0]["error"].startswith("no units file is named"))
+
+# error sentences name a file by its basename, not the machine's path
+for setup in (lambda: units.write_text("{nope"), lambda: units.unlink()):
+    setup()
+    sentence = provenance.block("rover", SENSORS, roots, units)["units"][0]["error"]
+    check("a units error names the file, not the folder it is in", "units.json" in sentence and str(units.parent) not in sentence, sentence)
+page(shared, "broken2", text="{x")
+sentence = provenance.block("rover", {"x": {"kind": "range", "sensor": "broken2", "port": "1"}}, roots, None)["sensors"][0]["error"]
+check("a page error names the file, not the folder it is in", "sensor.json" in sentence and str(shared) not in sentence, sentence)
+gone = provenance.block("rover", {"x": {"kind": "range", "sensor": "ghost2", "port": "1"}}, roots, None)["sensors"][0]["error"]
+check("a page in no catalog says which catalogs by name, not by path", str(tmp) not in gone and "ghost2" in gone, gone)
+units.write_text(json.dumps(UNITS))
 
 # one unit and its page (a Workshop recording: the stand has no robot and no port)
 one = provenance.for_unit("CAM-1", UNITS["CAM-1"], roots)
