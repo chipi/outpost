@@ -14,15 +14,16 @@ levels: `basics`, `geometry`, `uncertainty`) is step L-7. `echo-ranging` (the EV
 ultrasonic, three levels: `basics`, `geometry` and `uncertainty`) began as the minimal lesson that
 holds the EV3's physics check, step L-2, and was widened in place at L-9 (its id, its place in
 `order.json` and its check kept); its facts are LEGO's own, each with its quote, and it has no
-`compare` block, because the NXT has no beam to compare. `tof-zones` (the VL53L8CX's zones and the iPhone's LiDAR by
-measurement, three levels, step L-8) credits ST's datasheet and Apple's pages in its `sources`; it
-has no `compare` block, because the comparison is stereo-shaped, and its levels are `basics`,
-`geometry` (the zones) and `uncertainty` (the limits). `inertial` (the CEVA BNO085, the iPhone 15
-Pro's IMU and the EV3 gyro, three levels, the inertial part of step L-8) credits CEVA's datasheet,
-LEGO's kit and help page and Apple's page; its `basics` is what an accelerometer and a gyro measure,
-`geometry` is a bias integrated into an angle, `uncertainty` is noise against bias and fusion. It
-has two `implication` checks (the angle between two readings at the top of the range) and no
-`compare` block. Its bias and noise are `assumed` inputs, because no maker of the three states them.
+`compare` block, because the NXT has no beam to compare. `tof-zones` (the VL53L8CX's zones and the
+iPhone's LiDAR by measurement, three levels, step L-8) credits ST's datasheet and Apple's pages in
+its `sources`; it has no `compare` block, because the comparison is stereo-shaped, and its levels
+are `basics`, `geometry` (the zones) and `uncertainty` (the limits). `inertial` (the CEVA BNO085,
+the iPhone 15 Pro's IMU and the EV3 gyro, three levels, the inertial part of step L-8) credits
+CEVA's datasheet, LEGO's kit and help page and Apple's page; its `basics` is what an accelerometer
+and a gyro measure, `geometry` is a bias integrated into an angle, `uncertainty` is noise against
+bias and fusion. It has two `implication` checks (the angle between two readings at the top of the
+range) and no `compare` block. Its bias and noise are `assumed` inputs, because no maker of the
+three states them.
 
 `light-and-colour` (the EV3 colour sensor, the NXT colour sensor and the NXT light sensor, three
 levels, step L-14) credits LEGO's EV3 and NXT hardware developer kits, the EV3 Help pages and the
@@ -34,9 +35,9 @@ say so in its `sources`.
 `camera-image` (the OAK's and the D435f's colour cameras and the iPhone's main camera, three levels:
 `basics`, `geometry`, `uncertainty`, step L-13) credits the OAK's datasheet, RealSense's D400
 datasheet and Apple's page in its `sources`. It has no `compare` block (the comparison is
-stereo-shaped), two `fact_precision` checks (the vertical field of view of the OAK and of the D435f),
-and, for the phone alone, a parallel set of formulas ending in `_p`: Apple gives a pixel count and a
-focal length, not a field of view, so its chain starts from two assumed inputs.
+stereo-shaped), two `fact_precision` checks (the vertical field of view of the OAK and of the
+D435f), and, for the phone alone, a parallel set of formulas ending in `_p`: Apple gives a pixel
+count and a focal length, not a field of view, so its chain starts from two assumed inputs.
 
 A lesson's `checks` entry says which fact of a sensor page it can compute, by the rule
 `fact_precision` (agrees when the computed value, rounded to the fact's own figures, equals the
@@ -44,8 +45,8 @@ fact) or `implication` (states what a fact implies and judges nothing). The Work
 result beside the fact.
 
 `detections` (the OAK-D Lite's on-camera detector: boxes, a box's size and distance, the confidence
-threshold; three levels: `basics`, `geometry`, `uncertainty`, step L-12) quotes only Luxonis' own pages,
-holds no model accuracy and types no checksum, and has no `compare` block.
+threshold; three levels: `basics`, `geometry`, `uncertainty`, step L-12) quotes only Luxonis' own
+pages, holds no model accuracy and types no checksum, and has no `compare` block.
 
 `order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones",
 "inertial", "detections", "camera-image", "light-and-colour"]}`) is the order the Learn list
