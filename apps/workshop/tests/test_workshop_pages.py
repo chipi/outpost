@@ -2867,6 +2867,7 @@ def palette_list_checks(browser, base):
         check(f"palette {scheme}: no verb that needs a unit page or a Discover page is listed on Inventory", not [v for v in verbs if v.startswith(("stream.", "rec.", "tab.", "unit.", "discover."))], verbs)
         if PALETTE_SHOTS:
             PALETTE_SHOTS.mkdir(parents=True, exist_ok=True)
+            page.wait_for_timeout(500)  # the box fades in
             page.screenshot(path=str(PALETTE_SHOTS / f"inventory-{scheme}-1440.png"))
         page.keyboard.type("go to sensors")
         titles = pal_titles(page)
@@ -2916,6 +2917,7 @@ def palette_list_checks(browser, base):
         check(f"palette {scheme} 390: the box is inside the window", box[0] >= 0 and box[1] <= 390, box)
         phone_audit(page, f"phone palette inventory {scheme}")
         if PALETTE_SHOTS:
+            page.wait_for_timeout(500)  # the box fades in
             page.screenshot(path=str(PALETTE_SHOTS / f"inventory-{scheme}-390.png"))
         check(f"palette {scheme} 390: no console error or failed request", not problems, problems)
         ctx.close()
@@ -2956,6 +2958,7 @@ def palette_unit_checks(browser, base):
                   and "rec.stop" not in verbs and "unit.rerecord" not in verbs, verbs)
             if PALETTE_SHOTS:
                 PALETTE_SHOTS.mkdir(parents=True, exist_ok=True)
+                page.wait_for_timeout(500)  # the box fades in
                 page.screenshot(path=str(PALETTE_SHOTS / f"unit-{scheme}-{width}.png"))
             if width == 390:
                 check(f"palette unit {scheme} 390: the page does not scroll sideways with the palette open", page.evaluate("document.documentElement.scrollWidth <= innerWidth"),
