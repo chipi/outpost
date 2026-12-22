@@ -509,6 +509,21 @@ class Discover(Desk):
 
 
 
+    def test_counts_say_how_many_of_each_offer_and_how_many_are_stale(self):
+        (o,) = self.offers()
+        self.assertEqual(self.j("/api/v1/discover")[1]["counts"], {"devices": 0, "known_unit": 0, "new_unit": 0, "new_model": 0, "stale": 0, "nothing": 1})
+        self.start_with(ControlFake(serial="KNOWN", firmware="2.0.0"), ControlFake(serial="NEW"), ControlFake(serial="NEW2"), ControlFake(serial="X", model="Strange 9"))
+        self.assertEqual(self.j("/api/v1/discover")[1]["counts"], {"devices": 4, "known_unit": 1, "new_unit": 2, "new_model": 1, "stale": 1, "nothing": 0})
+        self.start_with(ControlFake(serial="KNOWN", firmware="1.0.0"))
+        self.assertEqual(self.j("/api/v1/discover")[1]["counts"]["stale"], 0)
+
+    def test_an_offer_carries_the_pictures_of_its_models_page(self):
+        self.start_with(ControlFake(serial="KNOWN"), ControlFake(serial="NEW"), ControlFake(serial="X", model="Strange 9"))
+        known, new, model = self.offers()
+        self.assertEqual(known["sensor"], {"id": "tst", "name": "Test tst", "pictures": []})
+        self.assertEqual(new["sensor"]["pictures"], [])
+        self.assertNotIn("sensor", model)
+
     def test_all_four_can_be_offered_at_once_from_several_readers(self):
         self.start_with(ControlFake(serial="KNOWN"), ControlFake(serial="NEW"), ControlFake(serial="X", model="Strange 9"))
         self.assertEqual([o["offer"] for o in self.offers()], ["known_unit", "new_unit", "new_model"])

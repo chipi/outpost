@@ -724,12 +724,14 @@ class Workshop:
                 if row is not None:
                     sha, none = self._calibration(p["name"])
                     offers.append({**base, "offer": "known_unit", "unit": row["label"], "stale": stale_check(row["_record"], ident, sha, none),
+                                   "sensor": {"id": row["sensor"], "name": row["sensor_name"], "pictures": self._picture_urls(pages.get(row["sensor"]))},
                                    "summary": f"{row['label']} is in the inventory; nothing to add"})
                     continue
                 page = next((pg for pg in pages.values() if model_matches(pg, ident)), None)
                 if page is not None:
                     sha, _ = self._calibration(p["name"])
-                    offers.append({**base, "offer": "new_unit", "sensor": {"catalog": labels[page["id"]], "id": page["id"], "name": page["name"], "status": page["status"], "badge": PAGE_BADGE[page["status"]]},
+                    offers.append({**base, "offer": "new_unit", "sensor": {"catalog": labels[page["id"]], "id": page["id"], "name": page["name"], "status": page["status"], "badge": PAGE_BADGE[page["status"]],
+                                              "pictures": self._picture_urls(page)},
                                    "draft": draft_unit(page, p["name"], d, sha, self._available_modes(p["name"])),
                                    "needs": ["label", "where"], "summary": f"a new {page['name']}: give it a label and say where it is"})
                     continue
@@ -748,7 +750,10 @@ class Workshop:
             how = "Start a reader with the camera plugged in: outpost-sensor serve --device DRIVER --name NAME --control-port CONTROL --ws-port WS --recordings-port RECORDINGS; then name the reader under `readers` in the installation file (runfile.installation, $OUTPOST_INSTALLATION or --installation): {\"readers\": {\"NAME\": {\"control\": CONTROL, \"ws\": WS, \"recordings\": RECORDINGS}}}."
             offers.append({"offer": "nothing", "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} for p in probes], "how": how,
                            "drivers": listed, "summary": "no reader sees a device" if probes else "no reader is configured"})
-        return {"offers": offers, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}
+        counts = {o: sum(1 for x in offers if x["offer"] == o) for o in ("known_unit", "new_unit", "new_model", "nothing")}
+        counts["devices"] = counts["known_unit"] + counts["new_unit"] + counts["new_model"]
+        counts["stale"] = sum(1 for x in offers if x["offer"] == "known_unit" and x["stale"]["stale"])
+        return {"offers": offers, "counts": counts, "readers": [{k: p[k] for k in ("name", "address", "reachable", "why")} | {"devices": len(p["devices"])} for p in probes]}
 
     def _private_path(self) -> str | None:
         p = self.catalogs.private
@@ -946,7 +951,8 @@ class Workshop:
         readers = self._probes()
         for p in readers:
             p["drivers"], p["drivers_why"] = self._drivers_of(p)
-        return {"configured": bool(readers), "readers": readers,
+        answered = sum(1 for p in readers if p["reachable"])
+        return {"configured": bool(readers), "readers": readers, "summary": {"readers": len(readers), "answered": answered, "not_answering": len(readers) - answered},
                 "note": None if readers else "no reader configured: the drivers are the reader's, not the Workshop's; start a reader and name it under `readers` in the installation file to see them"}
 
     def _drivers_of(self, probe: dict):
