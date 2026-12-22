@@ -244,6 +244,10 @@ with sync_playwright() as p:
           page.evaluate("!document.querySelector('[data-age]') && [...document.querySelectorAll('[data-needs-fresh]')].every((b) => !b.disabled) && document.getElementById('goal-fresh').hidden"))
     page.evaluate("window.__mc.S.es.close(); window.__mc.S.robots[0].state_at = Date.now() - 12000; window.__mc.tickFreshness();")
     wait(page, "!!document.querySelector('#robot-duck-1 .ui-stale-age')")
+    st = page.evaluate("""() => ({light: document.querySelector('#robot-duck-1 .rlight').dataset.light, cap: document.getElementById('mapcap-h').textContent,
+        line: document.querySelector('#robot-duck-1 .rstate').textContent})""")
+    check("stale everywhere: the light says stale, the row's line starts with it, the caption says how old the state is",
+          st["light"] == "stale" and st["line"].startswith("stale") and "'s state is" in st["cap"] and "s old" in st["cap"], st)
     stale = page.evaluate("""() => { const v = document.querySelector('#robot-duck-1 .ui-stale-value'), k = document.querySelector('#robot-duck-1 .kv');
         return {opacity: getComputedStyle(v).opacity, age: document.querySelector('#robot-duck-1 [data-age]').textContent, fresh: k.dataset.fresh}; }""")
     check("a stale robot's values are dimmed", float(stale["opacity"]) < 1, stale)
@@ -266,6 +270,12 @@ with sync_playwright() as p:
     check("an offline robot's age is the offline status: its own glyph (not stale's clock) and word", off["status"] == "offline" and (off["text"] or "").startswith(glyphs[0])
           and glyphs[0] != glyphs[1] and "stale" not in (off["text"] or ""), [off, glyphs])
     check("a robot silent for 30 s or more is offline, its Run disabled", off["fresh"] == "offline" and off["run"], off)
+    agree = page.evaluate("""() => { const row = document.querySelector('#robot-duck-1'); return {light: row.querySelector('.rlight').dataset.light,
+        dot: row.querySelector('.dot').classList.contains('on'), line: row.querySelector('.rstate').textContent, count: document.getElementById('p-online-n').textContent,
+        total: window.__mc.S.robots.length, cap: document.getElementById('mapcap-h').textContent}; }""")
+    check("offline everywhere: the light, the dot, the row's line, the bar's count and the caption say what the age says (UXS-003's failure states)",
+          agree["light"] == "off" and not agree["dot"] and agree["line"].startswith("not answering") and int(agree["count"]) == agree["total"] - 1
+          and "is not answering" in agree["cap"], agree)
     with soft("offline: a click on stop-robot"):
         with page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/v1/robots/duck-1/stop"), timeout=4000):
             page.click("#stop-robot", timeout=4000)

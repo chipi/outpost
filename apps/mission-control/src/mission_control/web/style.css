@@ -129,7 +129,7 @@ a.open { display: inline-block; padding: 6px var(--sp-1); font-size: var(--fs-2)
 .rstate { font-size: var(--fs-2); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rlight { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2); color: var(--text-2); white-space: nowrap; }
 .rlight::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--tone, var(--status-offline)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone, var(--status-offline)) 22%, transparent); }
-.rlight[data-light="ok"] { --tone: var(--status-ok); } .rlight[data-light="run"] { --tone: var(--status-info); } .rlight[data-light="held"] { --tone: var(--status-warn); }
+.rlight[data-light="ok"] { --tone: var(--status-ok); } .rlight[data-light="run"] { --tone: var(--status-info); } .rlight[data-light="held"] { --tone: var(--status-warn); } .rlight[data-light="stale"] { --tone: var(--status-stale); }
 #robot-list .rmore { grid-column: 2 / -1; }
 #robot-list .rdetail { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-3) calc(48px + 2 * var(--sp-3)); background: var(--surface-selected); border-top: 1px solid var(--line-subtle); }
 #robot-list .robotcard:not(.chosen) .rmore, #robot-list .robotcard:not(.chosen) .rdetail { display: none; }
@@ -604,10 +604,20 @@ li[data-status="error"] .val { color: var(--status-error-on); }
   color: var(--text-1); background: var(--surface-field, var(--surface-0)); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-2, 6px); }
 .goalform textarea#say:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
 .goalform .small { font-size: var(--fs-2); }
-.goalform details.fold, #mapcard details.fold { border: 1px solid var(--line-subtle, var(--line)); border-radius: var(--radius-2, 6px); }
-.goalform details.fold > summary, #mapcard details.fold > summary { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); cursor: pointer; min-height: 36px; }
-.goalform details.fold > summary .sum, #mapcard details.fold > summary .sum { color: var(--text-2); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.goalform details.fold .foldbody, #mapcard details.fold .foldbody { display: grid; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-3); }
+/* One fold, as in the mockup (UXS-003), for every fold of the goal column and the map's: a hairline above, the chevron, the title, and
+   what is inside summed up on the right in the hint's colour. The details folds and the Library, Areas and Events panel heads look alike. */
+.goalform details.fold, #mapcard details.fold { border-top: 1px solid var(--line-subtle, var(--line)); }
+.goalform details.fold > summary, #mapcard details.fold > summary { list-style: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; cursor: pointer; min-height: 36px; }
+.goalform details.fold > summary::-webkit-details-marker, #mapcard details.fold > summary::-webkit-details-marker { display: none; }
+.goalform details.fold > summary .chev, #mapcard details.fold > summary .chev { flex: none; width: 12px; height: 12px; margin: 0; color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
+.goalform details.fold[open] > summary .chev, #mapcard details.fold[open] > summary .chev { transform: rotate(90deg); }
+.goalform details.fold > summary b, #mapcard details.fold > summary b { font-weight: 500; white-space: nowrap; }
+.goalform details.fold > summary .sum, #mapcard details.fold > summary .sum { margin-left: auto; min-width: 0; text-align: right; color: var(--text-3); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goalform details.fold .foldbody, #mapcard details.fold .foldbody { display: grid; gap: var(--sp-2); padding: 0 0 var(--sp-3) 20px; }
+#library > .panelhead, #areas > .panelhead, #log > .panelhead { background: none; border-bottom: 0; color: var(--text-1); font-size: var(--fs-base); font-weight: 500; letter-spacing: 0; text-transform: none; }
+#library > .panelhead:hover, #areas > .panelhead:hover, #log > .panelhead:hover { background: var(--surface-section-hover); }
+#library > .panelhead .chev, #areas > .panelhead .chev, #log > .panelhead .chev { color: var(--text-3); }
+#library > .panelhead .sum, #areas > .panelhead .sum, #log > .panelhead .sum { color: var(--text-3); font-size: var(--fs-2); font-weight: 400; }
 .goalform .act { padding-top: var(--sp-1); }
 
 /* the chosen robot: its row stays the selected colour, its details sit below on the panel's surface as a labelled list, the environment and the page link

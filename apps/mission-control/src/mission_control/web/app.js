@@ -260,6 +260,7 @@ function tickFreshness() {
   for (const r of S.robots) { const f = freshOf(r); if (r.fresh_seen !== f) changed = true; }
   if (changed) { renderRobots(); return; }
   for (const el of document.querySelectorAll("[data-age]")) { const r = S.robots.find((x) => x.id === el.dataset.age); if (r) el.textContent = ageText(r); }
+  if (robot() && freshOf(robot()) !== "fresh") paintMapCaption();      // its age counts up in the caption
   applyFreshness();
 }
 setInterval(tickFreshness, 1000);
@@ -570,8 +571,12 @@ function environmentRow(r) {
 }
 // A row of the robot list: its picture, its name, a light with a word, and one line of state; the selected robot's row opens on the rest (its lock,
 // mode, battery, pose, site, holder, environment and the link to its page), which every row used to show at once.
+// The light, the dot, the bar's count and the caption read freshOf, as the age in the details does: a robot the server still lists as online
+// but silent for 30 s is offline everywhere on the page, and one whose state is old is stale (the mockup's failure states, UXS-003).
 function robotLight(r) {
-  if (!r.online) return ["off", "offline"];
+  const fr = freshOf(r);
+  if (fr === "offline") return ["off", "offline"];
+  if (fr === "stale") return ["stale", "stale"];
   if (r.goal_run) return ["run", "running"];
   const holder = (r.lock || {}).holder;
   return holder ? ["held", "held"] : ["ok", "online"];
@@ -582,8 +587,9 @@ function robotThumb(r) {
   return h("span", { class: "thumb", "aria-hidden": "true" }, h("img", { src: `${API}/robots/${encodeURIComponent(r.id)}/image${q}`, alt: "", width: "48", height: "48", loading: "lazy" }));
 }
 function robotStateLine(r) {
-  const st = r.status || {};
-  return [r.environment || (r.real ? "real" : null), r.goal_run ? "goal #" + r.goal_run : st.mode,
+  const st = r.status || {}, fr = freshOf(r);
+  const age = fr === "offline" ? "not answering" : fr === "stale" ? "stale" : null;     // the number is in the details and the caption, which tick
+  return [age, r.environment || (r.real ? "real" : null), r.goal_run ? "goal #" + r.goal_run : st.mode,
           st.battery_pct != null ? Math.round(st.battery_pct) + " %" : null].filter(Boolean).join(" · ") || "no state yet";
 }
 // one labelled line of the chosen robot's details: the label in its column, the value beside it
@@ -595,11 +601,11 @@ function robotCard(r) {
     onclick: guard(() => selectRobot(r.id)) },
     robotThumb(r),
     h("span", { class: "rmain" },
-      h("span", { class: "name" }, h("span", { class: "dot" + (r.online ? " on" : "") }), r.label, " ", h("span", { class: "faint mono" }, r.id), r.real ? " " : null, realBadge(r)),
+      h("span", { class: "name" }, h("span", { class: "dot" + (fr !== "offline" ? " on" : "") }), r.label, " ", h("span", { class: "faint mono" }, r.id), r.real ? " " : null, realBadge(r)),
       h("span", { class: "rstate" }, robotStateLine(r))),
     h("span", { class: "rlight", "data-light": light }, word),
     h("div", { class: "kv rmore" + (fr === "fresh" ? "" : " ui-stale"), "data-fresh": fr },
-      kvRow("state", h("b", { class: "online" }, r.online ? "online" : "offline"), st.mode ? h("span", { class: dim }, " · mode " + st.mode) : null),
+      kvRow("state", h("b", { class: "online" }, r.online && fr !== "offline" ? "online" : "offline"), st.mode ? h("span", { class: dim }, " · mode " + st.mode) : null),
       kvRow("lock", h("b", { class: "lock" }, lockText(r))),
       kvRow("battery", h("b", { class: "mono " + dim }, st.battery_pct != null ? Math.round(st.battery_pct) + " %" : "-")),
       kvRow("pose", h("b", { class: "mono " + dim, ...(p ? {} : { title: "The robot reports no pose" }) }, p ? `${p.x.toFixed(2)}, ${p.y.toFixed(2)}` : noPoseWhy(r)),
@@ -635,17 +641,19 @@ function paintMapCaption() {
   const r = robot(), box = $("mapcap");
   box.hidden = !r;
   if (!r) return;
-  const holder = (r.lock || {}).holder;
-  const doing = !r.online ? "is offline" : r.goal_run ? `is running goal #${r.goal_run}` : holder ? `is held by ${holder}` : "is idle";
-  const where = r.real ? ", the real robot" : r.environment ? ` in ${r.environment}` : "";
-  syncKids($("mapcap-h"), h("em", {}, r.label), ` ${doing}${where}`);
-  const tail = !r.online ? "Its last state is shown; nothing can be sent to it." : r.goal_run ? "Its goal runs below; STOP is in the bar."
-    : "Tap the map for a point goal, or say what it should do.";
+  const holder = (r.lock || {}).holder, fr = freshOf(r), a = ageS(r), secs = a == null ? "" : ` for ${Math.round(a)} s`;
+  const doing = fr === "offline" ? "is not answering" : fr === "stale" ? `'s state is ${Math.round(a)} s old`
+    : r.goal_run ? `is running goal #${r.goal_run}` : holder ? `is held by ${holder}` : "is idle";
+  const where = fr !== "fresh" ? "" : r.real ? ", the real robot" : r.environment ? ` in ${r.environment}` : "";
+  syncKids($("mapcap-h"), h("em", {}, r.label), `${fr === "stale" ? "" : " "}${doing}${where}`);
+  const tail = fr === "offline" ? `Nothing from it${secs}; its last state is shown and nothing can be sent to it. STOP is still sent.`
+    : fr === "stale" ? "Mission Control is still asking; a goal waits until the state is fresh. STOP is still sent."
+    : r.goal_run ? "Its goal runs below; STOP is in the bar." : "Tap the map for a point goal, or say what it should do.";
   $("mapcap-p").textContent = `${robotStateLine(r)}; lock ${lockText(r)}. ${tail}`;
 }
 function renderRobots() {
   // the bar's pill (UXS-003 rule 4, the number first): how many robots answer now
-  const on = S.robots.filter((r) => r.online).length;
+  const on = S.robots.filter((r) => freshOf(r) !== "offline").length;
   $("p-online").hidden = !S.robots.length; $("p-online-n").textContent = String(on);
   paintMapCaption();
   paintProv();

@@ -142,7 +142,7 @@ And with them:
   chosen robot and what it does, one sentence of its state), **the robot's runs under the map** as
   cards and **the provenance footer** (Live: the robots from this machine's gates; Not shown: an
   offline robot's state now, or the runs when no Observatory is named). The right column's folds
-  were built before this page. Not built: the mockup's preview switch of the failure states.
+  were built before this page.
   **An advisor's review against the mockup (2026-12-22) and its fixes, built:** a STOP the robot
   did not confirm says "STOP NOT CONFIRMED" in the alert that stays until dismissed, as a STOP
   not sent does (it was a toast gone in 7 s; the per-robot STOP, STOP ALL and an alarm's STOP); an
@@ -155,7 +155,16 @@ And with them:
   phone STOP ALL is left and the robot's STOP right, as on a desktop and in the mockup (the
   operator, 2026-12-22); STOP, its answers and an alarm's STOP name the robot by its label, with
   its id when two robots share one ("STOP Microduck", "STOP Fake robot (fake-2)"), the id in the
-  tooltip. Not done: one fold style in the goal column.
+  tooltip. **Built 2026-12-22, the last of the mockup's list:** one fold in the goal column and
+  under the map (a hairline above, the chevron, the title, the summary on the right: Set it
+  yourself, Expect and limits, Name and folder, Library, Areas and objects, Events, Place and
+  layers); the mockup's preview of the failure states as staged screenshots
+  (`scripts/look_shots.py`: control-stopfail-staged, control-stopunconfirmed-staged,
+  control-stale-staged, control-offline-staged), not as a switch on the live page, where a
+  pretend STOP failure could be taken for a real one; and what those shots showed: a robot the
+  page judged offline by its age still had the light "online", the bar's count and the caption
+  "is idle". The light, the dot, the row's line, the count and the caption now follow the same
+  freshness as the age ("Microduck is not answering", "Microduck's state is 13 s old").
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
 - **The Workshop's shell** (built 2026-12-22, step 1 of its rebuild): on every Workshop page the

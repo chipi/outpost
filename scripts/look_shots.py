@@ -48,6 +48,7 @@ VIEWS = [
     ("control", "drawer", (390,)),
     ("control", "real", (1440, 390)), ("control", "realpage", (1440, 390)), ("control", "objects", (1440, 390)), ("control", "objectgoal", (1440, 390)),
     ("control", "cancelling-staged", (1440, 390)), ("control", "stopfail-staged", (1440, 390)), ("control", "alarm", (1440, 390)),
+    ("control", "stopunconfirmed-staged", (1440, 390)), ("control", "stale-staged", (1440, 390)), ("control", "offline-staged", (1440, 390)),
     ("control", "nxt-overview", (1440, 390)), ("control", "nxt-robot", (1440, 390)), ("control", "nxt-body", (1440, 390)), ("control", "nxt-modules", (1440, 390)),
 ]
 NOT_COVERED = [
@@ -58,13 +59,16 @@ NOT_COVERED = [
     "second press are the page's own, no second press is made",
     "control-cancelling-staged: STAGED. The fake ends a run at once, so the page's GETs of the newest run are rewritten to running with cancel_requested_at set; the server's run is cancelled",
     "control-stopfail-staged: STAGED. The STOP is answered with a 502 by the browser's route and never reaches the server; the banner is the page's own",
+    "control-stopunconfirmed-staged: STAGED. The STOP is answered 'sent, not confirmed' by the browser's route and never reaches the server; the alert is the page's own",
+    "control-stale-staged, control-offline-staged: STAGED. The page's event stream is closed and the robot's last state is dated 12 s (stale) or 40 s (offline) ago in "
+    "the page, as test_look_page does; the robot itself is fresh. These and the two STOP shots are the mockup's preview of the failure states, as screenshots",
     "control-alarm: not staged, but not a robot fault either: the fake's battery is run down under the server's low_battery rule, so the alarm is the real rule's",
     "control-nxt-*: the registered NXT (robots/nxt-shooterbot, a pointer robot file made in code) in the SIM variant only, behind nxt-web --sim in the apartment; the real variant "
     "(nxt-web --fake, its colour sensor and robotd-lite part) is not shot; the NXT runs in a second Mission Control of its own (so the duck views keep their robot list), at its root, not behind the Observatory's /control/; "
     "no drive, no STOP, no obstacle stop; skipped with a SKIP line when the NXT meshes (`make build-robot ROBOT=lego`) or nxt-web's venv (`make sync-gate`) are missing",
     "control-objects, control-objectgoal: the objects are merged into the site by the sites store as a run's survey would (no survey is run); the name is typed in the page",
 ]
-STAGED_VIEWS = ("real", "realpage", "objects", "objectgoal", "cancelling-staged", "stopfail-staged", "alarm")
+STAGED_VIEWS = ("real", "realpage", "objects", "objectgoal", "cancelling-staged", "stopfail-staged", "stopunconfirmed-staged", "stale-staged", "offline-staged", "alarm")
 NXT_VIEWS = ("nxt-overview", "nxt-robot", "nxt-body", "nxt-modules")
 GATE = Path(os.environ.get("OUTPOST_GATE", REPO / "robots" / "nxt-shooterbot" / ".venv" / "bin" / "outpost-gate"))
 SHOTS_SITE = "Shots flat"                        # the site the staged views pick; take_all makes it when it takes the views (the guides make their own)
@@ -284,6 +288,23 @@ def stage_stop_failed(page):
     page.unroute("**/api/v1/robots/duck-1/stop")
 
 
+def stage_stop_unconfirmed(page):
+    """The STOP NOT CONFIRMED alert: a STOP the server answers as sent and not confirmed by the robot (an intercepted reply); nothing is sent to it."""
+    pick_robot(page, "duck-1")
+    page.route("**/api/v1/robots/duck-1/stop", lambda r: r.fulfill(status=200, content_type="application/json",
+                                                                    body='{"ok": true, "stop": {"robot": "duck-1", "confirmed": false}}'))
+    page.click("#stop-robot")
+    page.wait_for_function("!document.getElementById('stop-fail').hidden", timeout=10000)
+    page.unroute("**/api/v1/robots/duck-1/stop")
+
+
+def stage_silent(page, age_s):
+    """A robot that stopped answering, in the page only: its event stream closed and its last state dated age_s ago (12 s is stale, 40 s offline)."""
+    pick_robot(page, "duck-1")
+    page.evaluate(f"(() => {{ const mc = window.__mc, r = mc.S.robots.find((x) => x.id === 'duck-1'); mc.S.es.close(); r.state_at = Date.now() - {age_s * 1000}; mc.tickFreshness(); }})()")
+    page.wait_for_function("!!document.querySelector('#robot-duck-1 [data-age]')", timeout=10000)
+
+
 def stage_alarm(page):
     """An alarm in the alarm list, raised by the fake itself: a battery run down (the fake loses charge with the distance it has moved) under the
     server's own low_battery rule, so the alarm is the real one, not an emitted event."""
@@ -337,6 +358,10 @@ def take_control(page, view, base, mc_base, desc):
             stage_cancelling(page, mc_base)
         elif view == "stopfail-staged":
             stage_stop_failed(page)
+        elif view == "stopunconfirmed-staged":
+            stage_stop_unconfirmed(page)
+        elif view in ("stale-staged", "offline-staged"):
+            stage_silent(page, 12 if view == "stale-staged" else 40)
         elif view == "alarm":
             stage_alarm(page)
 
