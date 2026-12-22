@@ -1,0 +1,381 @@
+{
+  "lesson_version": 1,
+  "id": "detections",
+  "title": "Detections: boxes, classes and a confidence, from a camera's own processor",
+  "sensors": [
+    "oak"
+  ],
+  "sources": [
+    {
+      "input": "tops"
+    },
+    {
+      "input": "tops_ai"
+    },
+    {
+      "input": "classes"
+    },
+    {
+      "input": "hfov"
+    },
+    {
+      "input": "maker_pct"
+    },
+    {
+      "input": "W"
+    },
+    {
+      "input": "Wm"
+    },
+    {
+      "input": "S"
+    },
+    {
+      "input": "Z1"
+    },
+    {
+      "input": "Z2"
+    },
+    {
+      "input": "Z4"
+    },
+    {
+      "input": "w_read"
+    },
+    {
+      "input": "dw"
+    },
+    {
+      "input": "c_a"
+    },
+    {
+      "input": "c_b"
+    },
+    {
+      "input": "t1"
+    },
+    {
+      "input": "t2"
+    },
+    {
+      "input": "t3"
+    },
+    {
+      "input": "n"
+    },
+    {
+      "text": "Written for the Workshop (RFC-0049 step L-9) from the sources listed here; the pinhole and error arithmetic is elementary and no outside text was adapted. Luxonis, \"OAK-D Lite\" hardware page, https://docs.luxonis.com/hardware/products/OAK-D%20Lite, read 2026-12-22: the chip is rated \"4 TOPS of processing power (1.4 TOPS for AI)\" (section \"RVC2 inside\"), and the colour camera's field of view is \"IMX214 Type Color DFOV / HFOV / VFOV 81° / 69° / 54°\" (camera sensors table)."
+    },
+    {
+      "text": "Luxonis, \"DetectionNetwork\", https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/detection_network/, read 2026-12-22: the node \"extends the NeuralNetwork by also performing on-camera parsing (decoding) step, which parses the NN output (byte array) into bounding boxes, labels, and confidence values\"; and, of the threshold, \"Detection confidence must be greater than specified threshold to be added to the list\" (Reference, setConfidenceThreshold)."
+    },
+    {
+      "text": "Luxonis, \"ImgDetections\", https://docs.luxonis.com/software-v3/depthai/depthai-components/messages/img_detections/, read 2026-12-22: \"A detection model doesn't see your preview. The camera crops and scales a small image for it, for example 512 × 512 px.\"; the confidence is the \"Score of the detection, from 0 to 1.\" (table \"What ImgDetections stores\"). The pages read for this lesson do not say that the score is a probability or that it is calibrated."
+    },
+    {
+      "text": "Luxonis, \"SpatialDetectionNetwork\", https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/spatial_detection_network/, read 2026-12-22: \"The depth map is aligned with the input frame.\"; \"This gives us a set of depth values, which are then combined with the selected method (Median by default) to get the final depth value.\"; \"The scaled bounding box may include parts of the background, which can skew the depth calculation.\" (Configuring Spatial Detection, Common mistakes)."
+    },
+    {
+      "text": "Luxonis, \"YOLOv6 Nano\" model page, https://models.luxonis.com/luxonis/yolov6-nano/aim_RFFiRGVUcFAVE894kxRbRm, read 2026-12-22: \"It was trained on the COCO data set. It is capable of detecting objects of 80 classes.\" The page gives an accuracy figure and a throughput for input sizes other than the one this lab pins; none of them is used here."
+    },
+    {
+      "text": "The lab's own sensor reader, libs/sensor/CONTRACT.md, section \"Detections (V7)\": a box is never published without the sha256 of the model that made it, and the driver refuses to start a model whose archive hashes to another value than its pin."
+    }
+  ],
+  "levels": [
+    {
+      "id": "basics",
+      "title": "Beginner",
+      "file": "basics.md"
+    },
+    {
+      "id": "geometry",
+      "title": "A box in the image and in space",
+      "file": "geometry.md"
+    },
+    {
+      "id": "uncertainty",
+      "title": "How wrong, and what the confidence means",
+      "file": "uncertainty.md"
+    }
+  ],
+  "inputs": {
+    "tops": {
+      "from": "fact",
+      "key": "rvc2_tops_total",
+      "unit": "TOPS"
+    },
+    "tops_ai": {
+      "from": "fact",
+      "key": "rvc2_tops_ai",
+      "unit": "TOPS"
+    },
+    "classes": {
+      "from": "fact",
+      "key": "detection_model_classes",
+      "unit": "1"
+    },
+    "hfov": {
+      "from": "fact",
+      "key": "colour_hfov_deg",
+      "unit": "deg"
+    },
+    "maker_pct": {
+      "from": "fact",
+      "key": "depth_error_below_4m_pct",
+      "unit": "%"
+    },
+    "W": {
+      "from": "assumed",
+      "value": 640,
+      "unit": "px",
+      "why": "the width of the colour image the reader asks of the camera; a unit's own stream replaces it (RFC-0049 L-3)"
+    },
+    "Wm": {
+      "from": "assumed",
+      "value": 512,
+      "unit": "px",
+      "why": "the width of the picture the lab's pinned model reads, named by the model's variant in the reader's contract; it is not a figure of the maker's page for the camera"
+    },
+    "S": {
+      "from": "assumed",
+      "value": 0.5,
+      "unit": "m",
+      "why": "the width of the object in the worked example, chosen for the lesson; no class of the model has a size"
+    },
+    "Z1": {
+      "from": "assumed",
+      "value": 1,
+      "unit": "m",
+      "why": "a near distance for the worked example"
+    },
+    "Z2": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "m",
+      "why": "a middle distance for the worked example"
+    },
+    "Z4": {
+      "from": "assumed",
+      "value": 4,
+      "unit": "m",
+      "why": "the farthest distance of the maker's depth claim, 'below 4m: below 2% absolute depth error'"
+    },
+    "w_read": {
+      "from": "assumed",
+      "value": 80,
+      "unit": "px",
+      "why": "a box width, made up for the example of turning a box into a distance; a live box replaces it (RFC-0049 L-3)"
+    },
+    "dw": {
+      "from": "assumed",
+      "value": 2,
+      "unit": "px",
+      "why": "how far a box edge may lie from the object's true edge, the lesson's own choice; the maker gives no accuracy for a box"
+    },
+    "c_a": {
+      "from": "assumed",
+      "value": 0.87,
+      "unit": "1",
+      "why": "a confidence made up for a box the model is surer of; not a measurement"
+    },
+    "c_b": {
+      "from": "assumed",
+      "value": 0.55,
+      "unit": "1",
+      "why": "a confidence made up for a doubtful box, close to the thresholds below; not a measurement"
+    },
+    "t1": {
+      "from": "assumed",
+      "value": 0.3,
+      "unit": "1",
+      "why": "a low threshold for the worked example"
+    },
+    "t2": {
+      "from": "assumed",
+      "value": 0.5,
+      "unit": "1",
+      "why": "the threshold in Luxonis' own DetectionNetwork example, setConfidenceThreshold(0.5); an example in the maker's page, not a recommendation"
+    },
+    "t3": {
+      "from": "assumed",
+      "value": 0.7,
+      "unit": "1",
+      "why": "a high threshold for the worked example"
+    },
+    "n": {
+      "from": "assumed",
+      "value": 100,
+      "unit": "1",
+      "why": "a count of boxes for the thought experiment on what a calibrated confidence would mean"
+    }
+  },
+  "formulas": {
+    "ai_share": {
+      "expr": "tops_ai / tops",
+      "unit": "%"
+    },
+    "f": {
+      "expr": "W / (2 * tan(radians(hfov) / 2))",
+      "unit": "px"
+    },
+    "w1": {
+      "expr": "f * S / Z1",
+      "unit": "px"
+    },
+    "w2": {
+      "expr": "f * S / Z2",
+      "unit": "px"
+    },
+    "w4": {
+      "expr": "f * S / Z4",
+      "unit": "px"
+    },
+    "frac4": {
+      "expr": "w4 / W",
+      "unit": "%"
+    },
+    "scale": {
+      "expr": "Wm / W",
+      "unit": "1"
+    },
+    "wm4": {
+      "expr": "w4 * scale",
+      "unit": "px"
+    },
+    "Z_box": {
+      "expr": "f * S / w_read",
+      "unit": "m"
+    },
+    "err2": {
+      "expr": "maker_pct * Z2",
+      "unit": "mm"
+    },
+    "dzb1": {
+      "expr": "Z1 * Z1 * dw / (f * S)",
+      "unit": "mm"
+    },
+    "dzb2": {
+      "expr": "Z2 * Z2 * dw / (f * S)",
+      "unit": "mm"
+    },
+    "dzb4": {
+      "expr": "Z4 * Z4 * dw / (f * S)",
+      "unit": "mm"
+    },
+    "cross": {
+      "expr": "maker_pct * f * S / dw",
+      "unit": "m"
+    },
+    "ma1": {
+      "expr": "c_a - t1",
+      "unit": "1"
+    },
+    "ma2": {
+      "expr": "c_a - t2",
+      "unit": "1"
+    },
+    "ma3": {
+      "expr": "c_a - t3",
+      "unit": "1"
+    },
+    "mb1": {
+      "expr": "c_b - t1",
+      "unit": "1"
+    },
+    "mb2": {
+      "expr": "c_b - t2",
+      "unit": "1"
+    },
+    "mb3": {
+      "expr": "c_b - t3",
+      "unit": "1"
+    },
+    "right_if": {
+      "expr": "n * c_b",
+      "unit": "1"
+    },
+    "wrong_if": {
+      "expr": "n - right_if",
+      "unit": "1"
+    }
+  },
+  "examples": [
+    {
+      "given": {
+        "tops": 4.0,
+        "tops_ai": 1.4,
+        "classes": 80.0,
+        "hfov": 69.0,
+        "maker_pct": 2.0,
+        "W": 640,
+        "Wm": 512,
+        "S": 0.5,
+        "Z1": 1,
+        "Z2": 2,
+        "Z4": 4,
+        "w_read": 80,
+        "dw": 2,
+        "c_a": 0.87,
+        "c_b": 0.55,
+        "t1": 0.3,
+        "t2": 0.5,
+        "t3": 0.7,
+        "n": 100
+      },
+      "expect": {
+        "ai_share": 35.0,
+        "f": 465.6029,
+        "w1": 232.8014,
+        "w2": 116.4007,
+        "w4": 58.20036,
+        "frac4": 9.093806,
+        "scale": 0.8,
+        "wm4": 46.56029,
+        "Z_box": 2.910018,
+        "err2": 40.0,
+        "dzb1": 8.591012,
+        "dzb2": 34.36405,
+        "dzb4": 137.4562,
+        "cross": 2.328014,
+        "ma1": 0.57,
+        "ma2": 0.37,
+        "ma3": 0.17,
+        "mb1": 0.25,
+        "mb2": 0.05,
+        "mb3": -0.15,
+        "right_if": 55.0,
+        "wrong_if": 45.0
+      },
+      "tolerance": 1e-06
+    }
+  ],
+  "checks": [
+    {
+      "sensor": "oak",
+      "fact": "colour_vfov_deg",
+      "inputs": {
+        "hfov": {
+          "from": "fact",
+          "key": "colour_hfov_deg",
+          "unit": "deg"
+        },
+        "W": {
+          "from": "assumed",
+          "value": 640,
+          "unit": "px",
+          "why": "the width of a 4:3 colour image; the aspect ratio is what the check needs"
+        },
+        "H": {
+          "from": "assumed",
+          "value": 480,
+          "unit": "px",
+          "why": "the height of the same image"
+        }
+      },
+      "expr": "2 * degrees(atan(tan(radians(hfov) / 2) * H / W))",
+      "unit": "deg",
+      "agree": "implication"
+    }
+  ]
+}

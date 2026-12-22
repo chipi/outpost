@@ -4,6 +4,7 @@
     "scanning-lidar",
     "echo-ranging",
     "tof-zones",
-    "inertial"
+    "inertial",
+    "detections"
   ]
 }

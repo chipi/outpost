@@ -112,9 +112,9 @@ class Detections(Served):
         self.assertAlmostEqual(v["scale"]["value"], WM / W)
         self.assertAlmostEqual(v["wm4"]["value"], F * S / 4 * WM / W, places=9)
 
-    def test_a_box_of_a_known_object_gives_a_distance_and_a_wrong_size_gives_a_wrong_one(self):
+    def test_a_box_of_a_known_object_gives_a_distance_from_its_size(self):
         v = self.body()["values"]
-        self.assertAlmostEqual(v["Z_box"]["value"], F * S / 100, places=9)
+        self.assertAlmostEqual(v["Z_box"]["value"], F * S / 80, places=9)
         self.assertEqual(v["Z_box"]["unit"], "m")
 
     def test_the_depth_bound_is_the_makers_percentage_of_the_distance(self):
@@ -187,7 +187,7 @@ class Detections(Served):
         (c,) = checks
         self.assertEqual((c["fact"], c["verdict"], c["unit"]), ("colour_vfov_deg", "implies", "deg"))
         self.assertAlmostEqual(c["computed"], 2 * math.degrees(math.atan(math.tan(math.radians(HFOV) / 2) * H / W)), places=9)
-        self.assertAlmostEqual(c["computed"], 54.9, places=1)
+        self.assertAlmostEqual(c["computed"], 54.5, places=1)
         self.assertEqual(c["fact_value"], 54)
 
     def test_the_lesson_has_no_comparison_because_the_comparison_is_stereo_shaped(self):
