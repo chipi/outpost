@@ -4,6 +4,7 @@ tests/fixtures/debrief), the claim's shape, and the route (GET .../debrief: a fi
 Run: cd apps/observatory && uv run python tests/test_debrief.py"""
 
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -339,6 +340,32 @@ with tempfile.TemporaryDirectory() as tmp:
               {k: (v["verdict"], v.get("basis")) for k, v in mine.items()})
         check("the route gives the analysis's own answer to analysis_clean, and the facts rules run on truth",
               {"analysis_clean", "belief_drift", "stood_still"} <= set(mine) and mine["belief_drift"]["verdict"] is None, sorted(mine))
+        calls = []
+        real_now = server._debrief_now
+        server._debrief_now = lambda d, r: calls.append(r) or real_now(d, r)
+        try:
+            server._debriefs.clear()
+            asked = {"key": key, "scene": "apartment"}
+            first = server.run_debrief(data, run_dir, asked)
+            again = server.run_debrief(data, run_dir, asked)
+            check("a second ask of the same run is the kept answer: computed once", len(calls) == 1 and again == first, len(calls))
+            mc = run_dir / "run.mcap"
+            os.utime(mc, ns=(mc.stat().st_atime_ns, mc.stat().st_mtime_ns + 10**9))
+            server.run_debrief(data, run_dir, asked)
+            check("a run file that changed is read again", len(calls) == 2, len(calls))
+            old = D.RULES["stood_still"]
+            D.RULES["stood_still"] = D.Rule(old.id, old.version + 1, old.fn, old.needs, old.rule)
+            try:
+                server.run_debrief(data, run_dir, asked)
+            finally:
+                D.RULES["stood_still"] = old
+            check("a new rule version is read again", len(calls) == 3, len(calls))
+            sc = data / "scenes" / "apartment" / "scene.json"
+            os.utime(sc, ns=(sc.stat().st_atime_ns, sc.stat().st_mtime_ns + 10**9))
+            server.run_debrief(data, run_dir, asked)
+            check("a rewritten scene file is read again", len(calls) == 4, len(calls))
+        finally:
+            server._debrief_now = real_now
         status, body = get(f"/api/v1/runs/{live_run}/debrief")
         check("a live run: 409, a debrief is of a finished run", status == 409 and "finished run" in body.get("error", ""), (status, body))
         status, body = get(f"/api/v1/runs/{kept_run}")

@@ -1,7 +1,8 @@
 # RFC-0050: The run debrief: a run told in sentences, each with its evidence
 
 **Status:** Accepted, 2026-12-22: revised the same day after an advisor's review, and the
-operator's go on section 5's answers. Built: D-0 (section 4.1); D-1 to D-3 are not.
+operator's go on section 5's answers. Built: D-0 (section 4.1) and D-1 (sections 4.2 and 4.3);
+D-2 and D-3 are not.
 **Date:** 2026-12-22
 **From:** the operator's P3 (2026-12-22): "P3 as first thing after all UX work is done", the page
 shown as a mockup on 2026-12-21 and accepted with [UXS-003](../uxs/UXS-003-the-instrument-look.md)
@@ -251,7 +252,7 @@ data folder, then these rules from that recording. Nothing of the drone is built
   at {t} s, on try {k}; it was known from {k0} s.", "Knew where the fridge was from {k0} s, but
   never stood at it: {k} tries.", "Never saw the object it looked for." (the object's own kind
   stands where "fridge" is). The mockup's "walking {m} m" needs the frames: D-1.
-- **Not cached**: the route reads the whole run on each request; the index cache is D-1's.
+- **Not cached**: the route reads the whole run on each request; D-1 keeps it (section 4.3).
 
 ### 4.2 D-1, the profile a run was judged by (built 2026-12-22)
 
@@ -272,6 +273,36 @@ sides of a before-and-after comparison.
 - Runs from before 2026-12-22 have no copy: their thresholds are exact only while the
   repository's profile still has the checksum they recorded.
 
+### 4.3 D-1, the rules on truth and the scene (built 2026-12-23)
+
+- **`hazard_margin`**: the true position's closest approach to the scene's drops. Weak inside the
+  judging profile's `error_budget.drop_lethal_m`, the ring the robot's own planner treats as
+  lethal around a drop. The operator's choice (2026-12-23), over `cliff_stop_m` (the mockup's
+  0.60 m): over the 73 duck apartment runs with truth, 18 came inside 0.35 m of the stairs and
+  43 inside 0.60 m, many passing sideways as the navigator allows. A verdict only from an exact
+  profile; otherwise the distance is a fact. Only the duck's profile has the key.
+- **`rooms_entered`**: in an exploration, which of the scene's rooms the truth entered, with no
+  threshold (inside the room's rectangle or not). A run to a place is not judged by rooms.
+- **`analysis_clean`**: the found anomalies' own answer: held when nothing was found, and it says
+  how many of the detectors could run ("found nothing, but only 3 of its 6 detectors could
+  run").
+- **`belief_drift`** and **`stood_still`**: facts (section 5, answer 1: no profile key gives
+  them a verdict). The belief's median distance from the truth over the first and last 20 s and
+  at worst; the share of the run with no speed and no turn commanded.
+- **Facts**: a claim with no verdict goes in the answer's `facts`, never in held or weak, and is
+  never the headline's pick.
+- **`basis`**: the route reads the data folder's scene file; a claim from it is
+  `scene-unrecorded` unless the run recorded that file's checksum and it is unchanged
+  (`scenefile.changed_since`). The data folder's explorations record none, so their scene claims
+  are dashed.
+- **Kept**: in memory, the last 32 runs asked, as the found anomalies are, keyed by the run's
+  files, its scene file, the judging profile's file and every rule's and detector's version.
+  Section 3.4 says "in the derived index, as the analysis's findings are": the findings are kept in
+  memory, not in the index, so the debrief is too. A new rule version recomputes the whole
+  debrief, not only its own claims.
+- **Not built**: the mockup's "walking {m} m" (no rule reads the gait yet); a threshold for
+  belief drift or standing still (none in any profile); the drawing of a dashed claim (D-2's page).
+
 ## 5. The open questions, answered (the operator, 2026-12-22)
 
 The operator asked an advisor to review this RFC and advise on its questions. The operator's go on
@@ -285,9 +316,8 @@ the four proposed answers, 2026-12-22: yes.
 3. **Compare.** Its own RFC; off the bar (section 2).
 4. **The first other kind.** The DJI Mini 4 Pro (section 3.7); no arm is planned.
 
-Still open: whether the Observatory's container can read the installation's profile store. If it
-cannot, D-1 (the first rule with a threshold, section 4.1) needs a mount of the store or a copy of
-the profile kept with the run.
+The question this left open, whether the Observatory's container can read the installation's
+profile store: it cannot, and the operator chose a copy kept with the run (section 4.2).
 
 ## Not covered
 

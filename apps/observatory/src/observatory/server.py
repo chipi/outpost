@@ -352,11 +352,49 @@ def found_anomalies(data: Path, run: dict, run_dir: Path, chosen: tuple | None =
     return out
 
 
-def run_debrief(data: Path, run_dir: Path) -> dict:
+DEBRIEF_KEEP = 32               # this many debriefs are kept, one per run; the one asked longest ago goes first
+_debriefs: dict = {}            # run key -> (what it was computed from, the answer)
+_debriefs_lock = threading.Lock()
+
+
+def run_debrief(data: Path, run_dir: Path, run: dict | None = None) -> dict:
     """The debrief's route (RFC-0050 section 3.4): the rules of observatory.debrief over the finished run, read whole, with the data folder's
     scene file for the run's scene (its basis "recorded" only when it is the one the run recorded, scenefile.changed_since) and the profile
-    the run was judged by (anomalies.judged_profile: the copy the run keeps first). Computed on request (the index cache is D-1's). A run that
-    cannot be read: {"available": false, "why"}."""
+    the run was judged by (anomalies.judged_profile: the copy the run keeps first). Computed on request and kept, as the found anomalies are
+    (`run`, the catalog's record, gives the key): keyed by the run's files, its scene file, the judging profile's file and the rules' and
+    detectors' versions, so a run that grows, a rewritten scene or profile, or a new rule version is read again. A run that cannot be read:
+    {"available": false, "why"}."""
+    from observatory import anomalies, debrief
+    from runfile import mcapio
+    from runfile.validate import BrokenRun
+
+    made = slot = None
+    if run is not None and run.get("key"):
+        try:
+            judged_path = anomalies.judged_profile(run, robots.ROOT).get("path")
+            own = Path(data) / "scenes" / str(run.get("scene") or "") / "scene.json"
+            made = (_stamp(sorted(Path(run_dir).iterdir())), _stamp([own, *([judged_path] if judged_path else [])]),
+                    tuple((r.id, r.version) for r in debrief.RULES.values()), tuple((d.id, d.version) for d in anomalies.DETECTORS.values()))
+            slot = run["key"]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            made = slot = None
+        if slot is not None:
+            with _debriefs_lock:
+                kept = _debriefs.pop(slot, None)
+                if kept is not None:
+                    _debriefs[slot] = kept
+                    if kept[0] == made:
+                        return kept[1]
+    out = _debrief_now(data, run_dir)
+    if slot is not None and out.get("available"):
+        with _debriefs_lock:
+            _debriefs[slot] = (made, out)
+            while len(_debriefs) > DEBRIEF_KEEP:
+                _debriefs.pop(next(iter(_debriefs)))
+    return out
+
+
+def _debrief_now(data: Path, run_dir: Path) -> dict:
     from observatory import anomalies, debrief
     from runfile import mcapio
     from runfile.validate import BrokenRun
@@ -901,7 +939,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if what == "debrief":
             if run.get("status") == "live":
                 raise HttpError(409, "the run is live: a debrief is of a finished run")
-            return self._json(run_debrief(cat.data, ld.dir))
+            return self._json(run_debrief(cat.data, ld.dir, run))
         if what == "clearance":
             if n == 0:
                 return self._json({"available": False, "why": "the run has no ticks yet"})
