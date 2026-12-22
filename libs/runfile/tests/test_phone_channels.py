@@ -125,4 +125,10 @@ check("PartFollower takes the four channels, with their schema and bytes", [g[0]
       and all(g[4] == r[2]["data"] and g[2]["name"] == r[2]["schema"] for g, r in zip(got, RECORDS)), [g[0] for g in got])
 check("PartFollower reports no error for them", pf.take_errors() == [])
 
+# ---- a decoder builds its message class once (a 100 Hz imu must not rebuild a descriptor pool per message) -----------------------------------
+IMU = (imumsg.MESSAGES, imumsg.FILE, imumsg.NAME)
+check("sensorstats.message_class returns the same class twice", sensorstats.message_class() is sensorstats.message_class())
+check("the Imu class is the same twice", sensorstats.message_class(*IMU) is sensorstats.message_class(*IMU))
+check("the Imu and the PhoneStatus classes are two", sensorstats.message_class(*IMU) is not sensorstats.message_class(phonestatus.MESSAGES, phonestatus.FILE, phonestatus.NAME))
+
 check.done()

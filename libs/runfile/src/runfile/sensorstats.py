@@ -90,10 +90,17 @@ def descriptor_set(messages: dict = MESSAGES, file_name: str = FILE) -> bytes:
     return out.SerializeToString()
 
 
+_CLASSES = {}      # (file, name) -> the class: a table is one per file name (a dict is not hashable, so not an lru_cache's key)
+
+
 def message_class(messages: dict = MESSAGES, file_name: str = FILE, name: str = NAME):
-    pool = descriptor_pool.DescriptorPool()
-    pool.Add(_file(messages, file_name))
-    return message_factory.GetMessageClass(pool.FindMessageTypeByName(f"{PACKAGE}.{name}"))
+    """The message class of a table, built once per (file, name): a decoder at 100 Hz must not build a descriptor pool per message."""
+    key = (file_name, name)
+    if key not in _CLASSES:
+        pool = descriptor_pool.DescriptorPool()
+        pool.Add(_file(messages, file_name))
+        _CLASSES[key] = message_factory.GetMessageClass(pool.FindMessageTypeByName(f"{PACKAGE}.{name}"))
+    return _CLASSES[key]
 
 
 def _dict(msg) -> dict:

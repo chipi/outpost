@@ -5,6 +5,7 @@ built with sensorstats.py's functions; `tests/test_phone_channels.py` loads that
 equal, byte for byte. Change one and the test fails until the other is changed.
 """
 
+# Never load this file's descriptor into one DescriptorPool with another channel's: each defines outpost.Header, outpost.Timestamp and the rest (duplicate symbols); every channel has its own schema.
 from runfile import sensorstats
 from runfile.sensorstats import BOOL, DOUBLE, INT64, MESSAGE, STRING
 
