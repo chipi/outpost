@@ -3,9 +3,10 @@
 // bool is a switch, an enum a select, a range a slider with its unit, each with a short line (its sentence and its source) and, on demand, the full
 // sentence, what it controls in the vocabulary, its values and its source. Learning the camera (V6) is the reader's numbers, a held depth frame and the
 // numbers beside the live ones, and a note; the reader computes every number and the difference and verdict of a held one (`stats.compare`), this page only draws them. Whether the unit is stale
-// (its firmware or calibration differs from its record) is the API's answer; it never blocks the view. Record and Snapshot are the reader's
-// (it writes the file, in its recordings folder); this page asks and shows what the reader says, and a replay is the viewer's file source
-// reading the recording from the reader's own recordings address (the Workshop gives the address and forwards nothing). The page writes nothing.
+// (its firmware or calibration differs from its record) is the API's answer; it never blocks the view. Record and Snapshot open a run (RFC-0042's
+// amendment of 2026-12-22): this page names the unit and the preset, the Workshop builds the run's header and the reader writes the run into the data folder.
+// The unit's runs are the Workshop's own answer (`GET /units/{label}/runs`, read through the Observatory's API), each opened in the Observatory's page;
+// only a plain-file recording from before (the reader's own folder) is replayed here, from the reader's recordings address. The page writes nothing.
 import { api, badge, fail, h, link, post, sensorHref, shell, table, put } from './common.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
@@ -114,12 +115,13 @@ async function liveView(card, reader, unit) {
   const learnBox = h('div', { id: 'learn', class: 'controls' });
   const recordBox = h('div', { id: 'record-controls', class: 'controls' });
   const recordingsBox = h('div', { id: 'recordings' });
+  const olderBox = h('div', { id: 'older-recordings' });
   const replayBox = h('div', { id: 'replay' });
   const faultNote = h('p', { class: 'error', id: 'reader-fault', role: 'alert', hidden: true });
   // the order of the work: look, change a setting, see what moved, keep it (record), and the saved presets; the unit's own record, its history and its calibration follow the card
   card.append(h('p', { class: 'muted' }, `Reader ${reader.name}: ${dev.maker} ${dev.model}, serial ${dev.serial}.`), faultNote, viewerBox,
     h('h3', null, 'Controls'), controls, status, h('h3', null, 'Learning the camera'), learnBox,
-    h('h3', null, 'Record'), recordBox, h('h3', null, 'Recordings'), recordingsBox, replayBox, h('h3', null, 'Presets'), presets);
+    h('h3', null, 'Record'), recordBox, h('h3', null, 'This unit\'s runs'), recordingsBox, olderBox, replayBox, h('h3', null, 'Presets'), presets);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else if (ownMachine(reader.ws)) viewerBox.append(needsReaderMachine('live view', ownMachine(reader.ws)));
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
@@ -127,6 +129,7 @@ async function liveView(card, reader, unit) {
   const chosenMode = new Map();   // stream -> the mode the operator picked for it (a mode's key), for a stream that is not running
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
   let hasSettings = true;   // false for a device that declares none (the lidar): no preset can be saved, and the Presets section says so
+  let appliedPreset = null;   // the sha256 of the preset the operator applied and has not changed since: a recording names it in its run
   let depthless = false;   // true for a device that offers no depth stream: Hold and the numbers compare a depth frame and a region of it
 
   const say = (msg, bad = false) => { status.textContent = msg; status.classList.toggle('error', bad); };
@@ -306,8 +309,9 @@ async function liveView(card, reader, unit) {
       h('p', { class: 'muted' }, 'This threshold is the device\'s: it changes which boxes the camera sends. The viewer\'s own confidence floor only hides boxes in the page.'));
   }
 
-  async function apply(values) {
+  async function apply(values, presetSha = null) {
     const r = await rpc('settings.apply', { settings: values });
+    appliedPreset = presetSha;
     say(`Applied ${Object.entries(values).map(([k, v]) => `${k} = ${v}`).join(', ')}.`);
     const seq = ++drawSeq;
     const [streams, caps, origins, dump] = await Promise.all([rpc('streams.list'), rpc('device.capabilities'), originsOf(), dumpOf()]);
@@ -318,7 +322,7 @@ async function liveView(card, reader, unit) {
     const r = await api('presets?sensor=' + encodeURIComponent(unit.sensor));
     put(presets, r.presets.length ? r.presets.map((p) => {
       const go = h('button', { class: 'ui-btn', type: 'button' }, 'Apply');
-      go.addEventListener('click', guarded(() => apply(p.settings)));
+      go.addEventListener('click', guarded(() => apply(p.settings, p.sha256)));
       return h('div', { class: 'control', 'data-preset': p.sha256 }, h('span', { class: 'mono' }, p.sha256.slice(0, 12)), go,
         h('span', { class: 'why' }, Object.entries(p.settings).map(([k, v]) => `${k} = ${v}`).join(', '), p.note ? ` (${p.note})` : ''),
         p.maker_dump ? h('span', { class: 'why', 'data-k': 'preset-dump', title: p.maker_dump.sha256 }, `maker's dump ${p.maker_dump.sha256.slice(0, 12)} (${p.maker_dump.format})`) : null);
@@ -412,7 +416,7 @@ async function liveView(card, reader, unit) {
   if (viewer) viewer.onStats(refreshNumbers); else holdBtn.disabled = true;
   refreshNumbers();
 
-  // ---- Record, Snapshot, the recordings and a replay: the reader writes; this page asks and shows what the reader says
+  // ---- Record, Snapshot, the unit's runs and older recordings: the reader writes a run, this page names the unit and shows what the Workshop says
   const rate = h('select', { class: 'ui-input', id: 'rec-rate', 'aria-label': 'Frames recorded a second' },
     [['5', '5 a second (default)'], ['10', '10 a second'], ['2', '2 a second'], ['1', '1 a second'], ['0', 'every frame']].map(([v, t]) => h('option', { value: v }, t)));
   const startBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'rec-start' }, 'Record');
@@ -430,9 +434,10 @@ async function liveView(card, reader, unit) {
     rate.disabled = s.recording;
   };
   const describe = (s) => s.recording
-    ? `Recording ${s.name}: ${s.elapsed_s.toFixed(1)} s of at most ${s.cap_s} s, ${s.decimate_hz ? `${s.decimate_hz} a second` : 'every frame'}; ${frames(s.frames)}${s.dropped_frames ? `; ${s.dropped_frames} dropped (the disk is slow)` : ''}; ${mb(s.bytes)} so far.`
-    : s.last ? `${s.last.name}: ${s.last.why} (${s.last.reason}) after ${s.last.duration_s.toFixed(1)} s; ${frames(s.last.frames)}; ${mb(s.last.bytes)}${s.last.error ? `; ${s.last.error}` : ''}.`
-      : `Not recording. Recordings go to ${s.folder}${s.folder_set ? ' (set with --recordings)' : ''}${s.folder_exists ? '' : ' (not there yet)'}.`;
+    ? `Recording ${s.run || s.name}: ${s.elapsed_s.toFixed(1)} s of at most ${s.cap_s} s, ${s.decimate_hz ? `${s.decimate_hz} a second` : 'every frame'}; ${frames(s.frames)}${s.dropped_frames ? `; ${s.dropped_frames} dropped (the disk is slow)` : ''}; ${mb(s.bytes)} so far.`
+    : s.compacting ? 'Stopped: the run is being compressed; it is listed when it is done.'
+      : s.last ? `${s.last.run || s.last.name}: ${s.last.why} (${s.last.reason}) after ${s.last.duration_s.toFixed(1)} s; ${frames(s.last.frames)}; ${mb(s.last.bytes)}${s.last.error ? `; ${s.last.error}` : ''}.`
+        : 'Not recording. A recording is a run: it is written to the data folder and listed below.';
 
   async function pollRecording() {
     clearTimeout(polling);
@@ -440,41 +445,60 @@ async function liveView(card, reader, unit) {
       const s = await rpc('record.status');
       recording(s);
       sayRec(describe(s), !s.recording && !!s.last && s.last.reason !== 'stopped' && s.last.reason !== 'cap');
-      if (s.recording) polling = setTimeout(pollRecording, 500);
-      else await drawRecordings();
+      if (s.recording || s.compacting) polling = setTimeout(pollRecording, 500);
+      else await drawRuns(s.last && s.last.run);
     } catch (e) { sayRec(e.message, true); }
   }
 
+  // what a recording or a snapshot is told: the unit it is of, the preset in force and the note (the Workshop builds the run's header from them)
+  const runParams = () => ({ unit: unit.label, ...(appliedPreset ? { preset: appliedPreset } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) });   // the note of Learning the camera
   startBtn.addEventListener('click', guardedRec(async () => {
     const streams = (await rpc('streams.list')).active;
     if (!streams.length) throw new Error('no stream is running: switch one on under Controls first');
-    const params = { streams, decimate_hz: Number(rate.value), ...(note.value.trim() ? { note: note.value.trim() } : {}) };   // the note of Learning the camera
-    recording(await rpc('record.start', params));
+    recording(await rpc('record.start', { streams, decimate_hz: Number(rate.value), ...runParams() }));
     await pollRecording();
   }));
   stopBtn.addEventListener('click', guardedRec(async () => { await rpc('record.stop'); await pollRecording(); }));
   snapBtn.addEventListener('click', guardedRec(async () => {
     const streams = (await rpc('streams.list')).active;
     if (!streams.length) throw new Error('no stream is running: switch one on under Controls first');
-    const s = await rpc('snapshot', { streams });
-    sayRec(`Snapshot ${s.name}: ${s.streams.join(', ')}, ${mb(s.bytes)}.`);
-    await drawRecordings();
+    const s = await rpc('snapshot', { streams, ...runParams() });
+    sayRec(`Snapshot ${s.run}: ${s.streams.join(', ')}, ${mb(s.bytes)}.`);
+    await drawRuns(s.run);
   }));
-  function guardedRec(fn) { return async () => { try { await fn(); } catch (e) { sayRec(e.message, true); await drawRecordings().catch(() => {}); } }; }
+  function guardedRec(fn) { return async () => { try { await fn(); } catch (e) { sayRec(e.message, true); await drawRuns().catch(() => {}); } }; }
 
-  async function drawRecordings() {
+  // the unit's runs, as the Workshop reads them from the Observatory: explore runs, then the snapshots (a snapshot is a run of its own role). The Observatory
+  // looks at its data folder every two seconds, so a run this page has just made may not be listed yet (`expect`, its key), and one it still calls live has not
+  // yet been seen compacted: either is asked again in a moment, a few times
+  let runsTimer = null;
+  async function drawRuns(expect = null, tries = 8) {
+    clearTimeout(runsTimer);
+    const base = `units/${encodeURIComponent(unit.label)}/runs`;
+    let explore, snaps;
+    try { [explore, snaps] = await Promise.all([api(base), api(`${base}?role=snapshot`)]); } catch (e) { return put(recordingsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
+    if (explore.why) return put(recordingsBox, h('p', { class: 'muted', id: 'recordings-why' }, explore.why));
+    const section = (title, id, answer) => [h('h4', null, title), answer.runs.length ? table(['Run', 'Status', 'Started', 'Length', ''], answer.runs.map((x) => [
+      h('span', { class: 'mono', 'data-run': x.key }, x.key), x.status || '', x.started_at_ns ? new Date(x.started_at_ns / 1e6).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '',
+      x.length_s === undefined || x.length_s === null ? '' : `${Number(x.length_s).toFixed(1)} s`,
+      x.href ? h('a', { class: 'ui-btn', href: x.href, target: '_blank', rel: 'noopener', 'data-open': x.key }, 'Open in the Observatory') : ''])) : h('p', { class: 'muted', id }, `No ${title.toLowerCase()} of ${unit.label} yet.`)];
+    const listed = [...explore.runs, ...snaps.runs];
+    if (tries > 0 && (listed.some((x) => x.status === 'live') || (expect && !listed.some((x) => x.key === expect)))) runsTimer = setTimeout(() => drawRuns(expect, tries - 1).catch(() => {}), 1500);
+    put(recordingsBox, h('p', { class: 'muted' }, `Read from the Observatory at ${explore.observatory}; each run opens there.`), ...section('Recordings', 'no-recordings', explore), ...section('Snapshots', 'no-snapshots', snaps));
+    await drawOlder();
+  }
+
+  // a plain-file recording from before runs (the reader's own folder, no import): listed only while some are there, and replayed from the reader's recordings address
+  async function drawOlder() {
     let r;
-    try { r = await rpc('record.list'); } catch (e) { return put(recordingsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
-    const folderWarning = reader.recordings_folder && reader.recordings_folder.warning ? h('p', { class: 'error', id: 'recordings-folder-warning' }, reader.recordings_folder.warning) : null;
-    if (!r.recordings.length) return put(recordingsBox, folderWarning, h('p', { class: 'muted', id: 'no-recordings' }, `No recordings in ${r.folder}.`));
-    put(recordingsBox, folderWarning, h('p', { class: 'muted' }, `In ${r.folder}, on the reader's machine.`), table(['Name', 'Kind', 'Created', 'Length', 'Streams', 'Size', 'Maker\'s dump', 'Note', ''],
-      r.recordings.map((x) => {
+    try { r = await rpc('record.list'); } catch (e) { return put(olderBox); }   // no folder, or none readable: nothing older to list
+    const files = (r.recordings || []).filter((x) => !x.error && !x.recording);
+    if (!files.length) return put(olderBox);
+    put(olderBox, h('h4', null, 'Older recordings (files)'), h('p', { class: 'muted' }, `Plain files in ${r.folder}, on the reader's machine, made before a recording was a run.`), table(['Name', 'Created', 'Length', 'Streams', 'Size', ''],
+      files.map((x) => {
         const go = h('button', { class: 'ui-btn', type: 'button', 'data-replay': x.name }, 'Replay');
         go.addEventListener('click', () => replay(x.name));
-        return [h('span', { class: 'mono', 'data-recording': x.name }, x.name), x.kind || '', x.created || '', x.duration_s === undefined ? '' : `${x.duration_s.toFixed(1)} s`,
-          (x.streams || []).join(', '), mb(x.bytes),
-          x.settings_dump ? h('span', { class: 'mono', 'data-k': 'recording-dump', title: x.settings_dump.sha256 }, x.settings_dump.sha256.slice(0, 12)) : '',
-          x.error ? h('span', { class: 'error' }, x.error) : x.recording ? 'recording now' : x.note || '', x.error || x.recording ? '' : go];
+        return [h('span', { class: 'mono', 'data-recording': x.name }, x.name), x.created || '', x.duration_s === undefined ? '' : `${x.duration_s.toFixed(1)} s`, (x.streams || []).join(', '), mb(x.bytes), go];
       })));
   }
 

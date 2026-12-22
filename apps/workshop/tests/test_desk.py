@@ -126,17 +126,17 @@ class ControlFake(socketserver.ThreadingTCPServer):
 
 
 class Desk(Base):
-    def start_with(self, *readers, state=None, ws=None, recordings=None):
+    def start_with(self, *readers, state=None, ws=None, recordings=None, observatory=None):
         """A Workshop over these ControlFakes, named r1, r2 ..."""
         fakes = {f"r{i}": r for i, r in enumerate(readers, 1)}
         for r in readers:
             self.addCleanup(r.server_close)
             self.addCleanup(r.shutdown)
-        self.start({n: ("127.0.0.1", r.port) for n, r in fakes.items()}, state=state, ws_ports=ws or {}, recordings_ports=recordings or {})
+        self.start({n: ("127.0.0.1", r.port) for n, r in fakes.items()}, state=state, ws_ports=ws or {}, recordings_ports=recordings or {}, observatory=observatory)
         return self
 
-    def start(self, readers=None, state=None, ws_ports=None, recordings_ports=None):
-        self.server = __import__("outpost_workshop.server", fromlist=["x"]).WorkshopServer(0, api.Workshop(self.sensors, self.units_file, readers, state, ws_ports, recordings_ports))
+    def start(self, readers=None, state=None, ws_ports=None, recordings_ports=None, observatory=None):
+        self.server = __import__("outpost_workshop.server", fromlist=["x"]).WorkshopServer(0, api.Workshop(self.sensors, self.units_file, readers, state, ws_ports, recordings_ports, observatory=observatory))
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
         self.base = f"http://127.0.0.1:{self.server.port}"

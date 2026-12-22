@@ -235,13 +235,16 @@ got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "from 
 check("the reader may import runfile's writer, keys, sensors, validate, installation and layout", got == [], got)
 got = run(lambda r: (project(r, "libs/sensor", "outpost_sensor", {"a.py": "import robotgate\n"}), project(r, "libs/robotgate", "robotgate", {}), project(r, "libs/runfile", "runfile", {})))
 check("... and still not robotgate", len(got) == 1 and "robotgate" in got[0], got)
-# the Workshop gained runfile (integration step a, 2026-12-21): the installation, yes; the truth's modules, no
-for mod in ("truthcopy", "scenefile", "scenemap"):
+# the Workshop gained runfile (integration step a, 2026-12-21): the installation, yes; the truth's modules, no; and, as Mission Control, never the run store
+# (RFC-0042's amendment of 2026-12-22, A2 and A4): it builds a header and reads runs through the Observatory's API
+for mod in ("truthcopy", "scenefile", "scenemap", "catalog", "index", "mcapio", "store"):
     got = run(lambda r: (project(r, "apps/workshop", "outpost_workshop", {"a.py": f"from runfile import {mod}\n"}), project(r, "libs/runfile", "runfile", {})))
     check(f"outpost_workshop may not import runfile.{mod}, naming FORBIDDEN_MODULES",
           len(got) == 1 and "FORBIDDEN_MODULES" in got[0] and f"runfile.{mod}" in got[0] and "apps/workshop/src/outpost_workshop/a.py" in got[0], got)
 got = run(lambda r: (project(r, "apps/workshop", "outpost_workshop", {"a.py": "from runfile import installation, layout\n"}), project(r, "libs/runfile", "runfile", {})))
 check("... and the Workshop may import runfile's installation and layout", got == [], got)
+got = run(lambda r: (project(r, "apps/workshop", "outpost_workshop", {"a.py": "from runfile import keys, sensors\n"}), project(r, "libs/runfile", "runfile", {})))
+check("... and its keys and sensors, which build a run header", got == [], got)
 # VIEWER-PLATFORM-PLAN step 2: the runner merges a reader's recording by reading its file through runfile (mcapio.PartFollower), never by
 # importing the reader; no one that sits on the truth's side, nor the navigator, nor Mission Control, imports outpost_sensor either
 for unit, where, pkg in (("the runner", "libs/runner", "outpost_runner"), ("the host library", "libs/simhost", "outpost_host"),

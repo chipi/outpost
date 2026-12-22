@@ -132,8 +132,10 @@ FORBIDDEN_MODULES = {
     # the sensor reader (ADR-0042 decision 11): the truth's modules stay out of it, since `runfile` itself holds them and the allowed set alone lets
     # them in now that the reader has `runfile`: the copy of the simulator's truth into a run, and the scene file and its converter
     "outpost_sensor": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
-    # the Workshop, for the same reason: a bench reads a sensor as a real robot gives it, never the simulator's truth or the scene
-    "outpost_workshop": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
+    # the Workshop, for the same reason: a bench reads a sensor as a real robot gives it, never the simulator's truth or the scene; and, as Mission Control,
+    # it never opens the run store: it builds a run's header (runfile.keys, runfile.sensors.STAND) and reads runs through the Observatory's API (RFC-0042's
+    # amendment of 2026-12-22, A2 and A4)
+    "outpost_workshop": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap", "runfile.catalog", "runfile.index", "runfile.mcapio", "runfile.store"),
 }
 
 # by importing module, each with its retiring RFC; none now (the last, Mission Control's duck adapter importing the duck's

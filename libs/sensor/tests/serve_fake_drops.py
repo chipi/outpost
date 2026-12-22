@@ -2,7 +2,7 @@
 drop frames (the fake's `drop` is a constructor argument), so this starts the same Reader, ControlServer and RecordingsServer and prints the same
 three lines `serve` does. Run with the sensor's venv; stops on SIGTERM or SIGINT. `serve_fake_drops.py DIR [flag ...]` makes DIR the
 recordings folder (the page tests record into a temporary one, never the user's). Flags: `noinference` is a camera that runs no model
-(no detections channel at all); `detections` starts the detections stream too; `makerfact` gives the camera one capability value quoted from a maker's document (TEST
+(no detections channel at all); `installation=FILE` is the installation file whose data folder the reader writes runs under (a recording with a run header, RFC-0042's amendment of 2026-12-22); `detections` starts the detections stream too; `makerfact` gives the camera one capability value quoted from a maker's document (TEST
 data: an example.org address and a made-up sentence, to see an origin drawn; no driver declares such a thing)."""
 
 import signal
@@ -10,6 +10,7 @@ import sys
 import threading
 from pathlib import Path
 
+from outpost_sensor.cli import runs_folder
 from outpost_sensor.control import ControlServer
 from outpost_sensor.device import MakerFact
 from outpost_sensor.drivers.fake import FakeDevice
@@ -18,9 +19,11 @@ from outpost_sensor.recordings import RecordingsServer
 
 DROPS = {"depth": {5, 6, 12}}
 flags = set(sys.argv[2:])
+installation_file = next((Path(f.split("=", 1)[1]) for f in flags if f.startswith("installation=")), None)
 
 FACTS = (MakerFact("lens.hfov_deg", 58.0, "https://example.org/fakecam-datasheet", "Horizontal field of view 58 degrees", "test data"),) if "makerfact" in flags else ()
-reader = Reader(FakeDevice(drop=DROPS, inference="noinference" not in flags, maker_facts=FACTS), "cam", 0, recordings=Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+reader = Reader(FakeDevice(drop=DROPS, inference="noinference" not in flags, maker_facts=FACTS), "cam", 0, recordings=Path(sys.argv[1]) if len(sys.argv) > 1 else None,
+                **({"runs": runs_folder(installation_file)[0]} if installation_file else {}))
 control = ControlServer(reader, 0)
 recordings = RecordingsServer(reader.recorder, 0)
 stop = threading.Event()

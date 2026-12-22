@@ -43,9 +43,9 @@ def launch(p, *extra):
     return p.chromium.launch(executable_path=path or None, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox", *extra])
 
 
-def start(argv, wait_for):
+def start(argv, wait_for, env=None):
     """A program, started with its own PID, read until it has printed every prefix in `wait_for`."""
-    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     seen = {}
     deadline = time.monotonic() + 30
     while len(seen) < len(wait_for):
@@ -103,11 +103,87 @@ def open_page(browser, url, scheme="dark", width=1100, route=None):
     return ctx, page, problems
 
 
-def installation(name, path, seen, folder):
-    """The installation file that names a reader the test started, from the lines it printed."""
+# the lab this test runs: one data folder, the installation file that names it (the readers' `--installation`) and the Observatory over it, whose URL the
+# Workshop's installation file names as `observatory` (RFC-0042's amendment of 2026-12-22, step 8); set by main()
+LAB = {}
+
+
+def installation(name, path, seen, observatory=True):
+    """The installation file that names a reader the test started, from the lines it printed, and the lab's Observatory."""
     port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
-    path.write_text(json.dumps({"installation": 1, "readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "])}}, "recordings": str(folder)}))
+    path.write_text(json.dumps({"installation": 1, **({"observatory": LAB["observatory"]} if observatory else {}),
+                                "readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "])}}}))
     return str(path)
+
+
+def free_port():
+    import socket
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def lab_start(scratch):
+    """The lab's data folder and an Observatory over it (a real `observatory serve`, its own index), as the deploy has them: the reader on the host writes runs, the
+    Observatory reads them, the Workshop asks the Observatory. Returns the process."""
+    data = scratch / "data"
+    data.mkdir()
+    (scratch / "data-installation.json").write_text(json.dumps({"installation": 1, "data": str(data)}))
+    port = free_port()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OBSERVATORY_")} | {"OBSERVATORY_INDEX": str(scratch / "data-index.sqlite"), "OUTPOST_INSTALLATION": "/nonexistent/outpost-installation.json"}
+    obs, _ = start([str(REPO / "apps" / "observatory" / ".venv" / "bin" / "observatory"), "--data", str(data), "serve", "--bind", f"127.0.0.1:{port}"], ["observatory at "], env)
+    LAB.update(data=data, installation=str(scratch / "data-installation.json"), observatory=f"http://127.0.0.1:{port}")
+    return obs
+
+
+def runs_of(unit, role="explore"):
+    """The unit's runs as the Observatory lists them (the API the Workshop reads), newest first."""
+    q = urllib.parse.urlencode({"robot": "stand", "unit": unit, "role": role})
+    with urllib.request.urlopen(f"{LAB['observatory']}/api/v1/runs?{q}") as r:
+        return sorted(json.load(r), key=lambda x: x["started_at_ns"] or 0, reverse=True)
+
+
+def wait_runs(unit, role="explore", n=1, ended=True, timeout=20):
+    """The unit's runs once the Observatory lists `n` of them (it looks at the data folder every two seconds), each ended when `ended` (it has seen the compacted file)."""
+    deadline = time.monotonic() + timeout
+    while True:
+        got = runs_of(unit, role)
+        if len(got) == n and (not ended or all(r["status"] == "ended" for r in got)):
+            return got
+        if time.monotonic() > deadline:
+            raise AssertionError(f"the Observatory lists {[(r['key'], r['status']) for r in got]} for {unit} {role}, not {n} ended")
+        time.sleep(0.25)
+
+
+def run_streams(key):
+    """{topic: (schema name, count)} of a run, from the Observatory's `.../streams` (a compacted run is read the same as a live one)."""
+    with urllib.request.urlopen(f"{LAB['observatory']}/api/v1/runs/{key}/streams") as r:
+        return {s["topic"]: (s["schema_name"], s["count"]) for s in json.load(r)["streams"]}
+
+
+def run_info(key):
+    with urllib.request.urlopen(f"{LAB['observatory']}/api/v1/runs/{key}") as r:
+        return json.load(r)
+
+
+def old_recording(control, folder):
+    """A plain-file recording from before runs, made by the reader itself with no `run` (the host service's robot-part path): the unit page lists it under
+    older recordings and replays it from the reader's recordings address. Taken through its own connection before the Workshop's takes the controller."""
+    import socket
+
+    host, port = control.rsplit(":", 1)
+    with socket.create_connection((host, int(port)), timeout=10) as sock, sock.makefile("rwb") as f:
+        def call(method, **params):
+            f.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, **({"params": params} if params else {})}).encode() + b"\n")
+            f.flush()
+            return json.loads(f.readline())
+        assert "result" in call("controller.acquire")
+        streams = call("streams.list")["result"]["active"]
+        assert "result" in call("record.start", streams=streams, decimate_hz=5, note="made before runs")
+        time.sleep(1.5)
+        assert "result" in call("record.stop")
+        call("controller.release")
 
 
 def main():
@@ -127,13 +203,16 @@ def main():
         units["GHOST-1"] = {**units["OAK-1"], "sensor": "removed-model", "serial": "G1"}
         (scratch / "units.json").write_text(json.dumps(units))
 
+        procs.append(lab_start(scratch))
         (scratch / "recordings").mkdir()
-        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings"), "makerfact"], ["browser face: ", "control seam: ", "recordings: "])
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings"), "makerfact", f"installation={LAB['installation']}"],
+                             ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         control = seen["control seam: "]
+        old_recording(control, scratch / "recordings")
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
                            "--sensors", str(sensors), "--catalog", str(private), "--state", str(scratch / "state"),
-                           "--installation", installation("fake", scratch / "installation.json", seen, scratch / "recordings")], ["workshop: "])
+                           "--installation", installation("fake", scratch / "installation.json", seen)], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         print("workshop", base, "reader", control)
@@ -405,8 +484,6 @@ def lidar_checks(browser, scratch):
     and a Workshop over a copy of the repository's `lidar` page. Discover offers the C1 and says how it was found, the unit is accepted with no calibration file, its page draws the
     scan, says it has no settings, no preset and nothing to hold, records a few seconds and keeps the stale check to the firmware; Promote compares the lidar page with the
     report `outpost-sensor check --report` wrote over a second fake C1 and makes it verified, in a temporary catalog."""
-    from mcap.reader import make_reader
-
     folder = scratch / "lidar"
     sensors, recordings = folder / "sensors", folder / "recordings"
     (sensors / "lidar").mkdir(parents=True)
@@ -420,10 +497,10 @@ def lidar_checks(browser, scratch):
         fake, f = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "fake_c1.py"), "10"], ["pty: "])
         procs.append(fake)
         reader, seen = start([str(SENSOR / ".venv" / "bin" / "outpost-sensor"), "serve", "--device", "rplidar", "--serial", f["pty: "], "--name", "lidar", "--ws-port", "0", "--control-port", "0",
-                              "--recordings-port", "0", "--recordings", str(recordings), "--state", str(folder / "reader-state")], ["browser face: ", "control seam: ", "recordings: "])
+                              "--recordings-port", "0", "--recordings", str(recordings), "--installation", LAB["installation"], "--state", str(folder / "reader-state")], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
-                           "--state", str(folder / "state"), "--installation", installation("lidar", folder / "installation.json", seen, recordings)], ["workshop: "])
+                           "--state", str(folder / "state"), "--installation", installation("lidar", folder / "installation.json", seen)], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
 
@@ -474,7 +551,7 @@ def lidar_checks(browser, scratch):
               header["link"].startswith("link USB serial, port /") and "-," not in header["link"] and header["calibration"] == "no calibration", header)
         check("C1 unit page: no console error or failed request while it draws", not problems, problems)
 
-        # ---- record a few seconds, read the file
+        # ---- record a few seconds: a run of the unit, read back through the Observatory
         page.select_option("#rec-rate", "5")
         page.fill("#note", "the C1 page test")
         page.click("#rec-start")
@@ -483,21 +560,20 @@ def lidar_checks(browser, scratch):
         check("C1 record: the status shows the elapsed time and the scan's frames while it runs", "scan" in running and "5 a second" in running, running)
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
-        page.wait_for_selector("#recordings [data-recording]", timeout=15000)
-        files = sorted(recordings.glob("*.mcap"))
-        with open(files[0], "rb") as fh:
-            r = make_reader(fh)
-            summary = r.get_summary()
-            counts = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
-            schemas = {c.topic: summary.schemas[c.schema_id].name for c in summary.channels.values()}
-            head = {m.name: m.metadata for m in r.iter_metadata()}["outpost.recording"]
-        check("C1 record: the reader wrote one file with the scan channel as foxglove.LaserScan, a few messages, and the note from the page",
-              len(files) == 1 and schemas.get("/lidar/scan") == "foxglove.LaserScan" and counts.get("/lidar/scan", 0) >= 3 and head["note"] == "the C1 page test" and head["decimate_hz"] == "5.0", (counts, schemas, head))
-        row = page.inner_text(f"#recordings tr:has([data-recording='{files[0].name}'])")
-        check("C1 record: the list names the file, its scan stream and the note", files[0].name in row and "scan" in row and "the C1 page test" in row, row)
+        page.wait_for_selector("#recordings [data-run]", timeout=15000)
+        (run,) = wait_runs("LIDAR-1")
+        topics, info = run_streams(run["key"]), run_info(run["key"])
+        check("C1 record: the run has the scan channel as foxglove.LaserScan, a few messages, and the note from the page in its session",
+              topics.get("/lidar/scan", ("", 0))[0] == "foxglove.LaserScan" and topics["/lidar/scan"][1] >= 3 and info["session"]["note"] == "the C1 page test"
+              and info["session"]["recording"]["decimate_hz"] == 5.0 and info["session"]["units"] == [{"label": "LIDAR-1", "sensor": "lidar"}], (topics, info.get("session")))
+        row = page.inner_text(f"#recordings tr:has([data-run='{run['key']}'])")
+        check("C1 record: the list names the run and opens it in the Observatory", run["key"] in row and "Open in the Observatory" in row, row)
         page.click("#snapshot")
-        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Snapshot lidar-')", timeout=15000)
-        check("C1 snapshot: a scan is kept as a second file", len(list(recordings.glob("*.mcap"))) == 2 and "scan" in page.inner_text("#rec-status"), page.inner_text("#rec-status"))
+        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Snapshot stand/')", timeout=15000)
+        (snap,) = wait_runs("LIDAR-1", "snapshot")
+        page.wait_for_selector(f"#recordings [data-run='{snap['key']}']", timeout=15000)   # the page asks the Observatory again until it lists the new run
+        check("C1 snapshot: a scan is kept as a run of role snapshot, listed under Snapshots", snap["key"].endswith("-snap") and "scan" in page.inner_text("#rec-status")
+              and page.locator(f"#recordings [data-run='{snap['key']}']").count() == 1 and len(runs_of("LIDAR-1")) == 1, page.inner_text("#rec-status"))
         page.unroute_all(behavior="ignoreErrors")
         ctx.close()
 
@@ -559,8 +635,6 @@ def iphone_checks(browser, scratch):
     found, the unit is accepted with its address as serial and no calibration file, its page draws colour, depth, the IMU and the pose with the pose's rule and the Phone card (the phone's status, ranked after the pose, no switch of its own), says it has no settings and no
     presets and holds a depth frame, records all five channels and the phone's status, notes the OS version as the stale check's firmware; Promote compares the page with the report `outpost-sensor check
     --report` wrote against a second simulator and makes it verified, in a temporary catalog. A second phone whose tracking is never normal shows the pose panel's message."""
-    from mcap.reader import make_reader
-
     folder = scratch / "iphone"
     sensors, recordings = folder / "sensors", folder / "recordings"
     (sensors / "iphone15pro").mkdir(parents=True)
@@ -576,10 +650,10 @@ def iphone_checks(browser, scratch):
         procs.append(sim)
         address = s["phone: "]
         reader, seen = start([sensor, "serve", "--device", "iphone", "--serial", address, "--name", "phone", "--ws-port", "0", "--control-port", "0", "--recordings-port", "0",
-                              "--recordings", str(recordings), "--state", str(folder / "reader-state")], ["browser face: ", "control seam: ", "recordings: "])
+                              "--recordings", str(recordings), "--installation", LAB["installation"], "--state", str(folder / "reader-state")], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
-                           "--state", str(folder / "state"), "--installation", installation("phone", folder / "installation.json", seen, recordings)], ["workshop: "])
+                           "--state", str(folder / "state"), "--installation", installation("phone", folder / "installation.json", seen)], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
 
@@ -674,30 +748,25 @@ def iphone_checks(browser, scratch):
         check("iPhone unit page: the IMU plots are at least 160 canvas pixels high (a strip of 150 shrunk to the panel's width was unreadable)", plot_h >= 160, plot_h)
         check("iPhone unit page: no console error or failed request while it draws", not problems, problems)
 
-        # ---- record a few seconds, read the file: five channels
+        # ---- record a few seconds, read the run back through the Observatory: five channels
         page.select_option("#rec-rate", "5")
         page.fill("#note", "the phone page test")
         page.click("#rec-start")
         page.wait_for_function("/ ([3-9]\\.[0-9]) s of at most 300 s/.test(document.querySelector('#rec-status').textContent)", timeout=15000)
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
-        page.wait_for_selector("#recordings [data-recording]", timeout=15000)
-        files = sorted(recordings.glob("*.mcap"))
-        with open(files[0], "rb") as fh:
-            r = make_reader(fh)
-            summary = r.get_summary()
-            counts = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
-            schemas = {c.topic: summary.schemas[c.schema_id].name for c in summary.channels.values()}
-            meta = {m.name: m.metadata for m in r.iter_metadata()}
-        head = meta["outpost.recording"]
+        page.wait_for_selector("#recordings [data-run]", timeout=15000)
+        (run,) = wait_runs("PHONE-1")
+        topics, info = run_streams(run["key"]), run_info(run["key"])
         want = {"/phone/color": "foxglove.CompressedImage", "/phone/depth": "foxglove.RawImage", "/phone/depth_confidence": "foxglove.RawImage", "/phone/imu": "outpost.Imu", "/phone/pose": "foxglove.PoseInFrame"}
-        check("iPhone record: one file with the five channels (colour, depth, depth confidence, IMU, pose), a few messages each, the note from the page",
-              len(files) == 1 and all(schemas.get(k) == v and counts.get(k, 0) >= 2 for k, v in want.items()) and head["note"] == "the phone page test", (counts, schemas, head))
+        check("iPhone record: one run with the five channels (colour, depth, depth confidence, IMU, pose), a few messages each, the note from the page",
+              all(topics.get(k, ("", 0))[0] == v and topics[k][1] >= 2 for k, v in want.items()) and info["session"]["note"] == "the phone page test", (topics, info.get("session")))
         check("iPhone record: and the phone's status as the sixth channel, outpost.PhoneStatus, at least once (about 1 Hz), for the onboard-computer evaluation",
-              schemas.get("/phone/phone_status") == "outpost.PhoneStatus" and counts.get("/phone/phone_status", 0) >= 1, (counts, schemas))
-        check("iPhone record: the file's header names the unit by its address and the OS version", head["unit.serial"] == address and head["unit.firmware"] == "18.2", head)
-        row = page.inner_text(f"#recordings tr:has([data-recording='{files[0].name}'])")
-        check("iPhone record: the list names the file, its streams and the note", files[0].name in row and "pose" in row and "the phone page test" in row, row)
+              topics.get("/phone/phone_status", ("", 0))[0] == "outpost.PhoneStatus" and topics["/phone/phone_status"][1] >= 1, topics)
+        check("iPhone record: the run's session names the unit by its label and the device by its address and the OS version", info["session"]["units"] == [{"label": "PHONE-1", "sensor": "iphone15pro"}]
+              and info["session"]["device"]["serial"] == address and info["session"]["device"]["firmware"] == "18.2", info["session"])
+        row = page.inner_text(f"#recordings tr:has([data-run='{run['key']}'])")
+        check("iPhone record: the list names the run and opens it in the Observatory", run["key"] in row and "Open in the Observatory" in row, row)
         page.unroute_all(behavior="ignoreErrors")
         ctx.close()
 
@@ -751,7 +820,7 @@ def iphone_checks(browser, scratch):
         units3 = folder / "units3.json"
         units3.write_text(json.dumps({"PHONE-3": {**json.loads(units_path.read_text())["PHONE-1"], "serial": s3["phone: "]}}))
         ws3, wport3 = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units3), "--sensors", str(folder / "sensors"), "--catalog", str(folder / "private"),
-                             "--state", str(folder / "state3"), "--installation", installation("phone", folder / "installation3.json", seen3, folder / "rec3")], ["workshop: "])
+                             "--state", str(folder / "state3"), "--installation", installation("phone", folder / "installation3.json", seen3)], ["workshop: "])
         procs.append(ws3)
         ctx, page, problems = open_page(browser, wport3["workshop: "].rstrip("/") + "/units/PHONE-3")
         page.wait_for_selector("#controls [data-stream=pose]", timeout=20000)
@@ -885,68 +954,79 @@ def control_ok(page, s):
 
 
 def record_checks(page, base, recordings, state, recordings_url):
-    """V5a on the unit page (the dark pass, the live view running, noise 8 mm applied): Record with a rate and a note, the status while it runs,
-    Stop, the file the reader wrote read with the `mcap` package, Snapshot, the list from the reader, a replay in the viewer's file source
-    beside the live view, and that the page and the Workshop wrote nothing (the reader's folder holds only what the reader wrote)."""
-    from mcap.reader import make_reader
-
+    """V5b on the unit page (the dark pass, the live view running, noise 8 mm and a saved preset applied): Record with a rate and a note, the status while it
+    runs, Stop; the run the reader wrote, read back through the Observatory (its session, its channels, its file), listed in "This unit's runs" and opened in the
+    Observatory's page; Snapshot, a run of role snapshot; the older plain file the reader made with no run header, still listed apart and replayed in the viewer's
+    file source beside the live view; and that the page and the Workshop wrote nothing."""
     posts, ranges = [], []
     page.on("request", lambda r: r.method == "POST" and posts.append((r.url.replace(base, ""), r.post_data)))
     page.on("request", lambda r: (".mcap" in r.url or "/recordings" in r.url) and ranges.append((r.method, r.headers.get("range"), r.url)))
     state_before = sorted(p.name for p in state.rglob("*") if p.is_file())
+    (preset,) = get_json(base, "/presets")["presets"]
 
-    check("the reader records to the folder the Workshop is configured with, so no warning is drawn", page.locator("#recordings-folder-warning").count() == 0)
-    check("Recordings starts empty and says where the reader writes", "No recordings in" in page.inner_text("#recordings") and str(recordings) in page.inner_text("#recordings"), page.inner_text("#recordings"))
+    check("the unit has no run yet and the list says so; the Observatory is named by the installation", "No recordings of FAKE-1 yet" in page.inner_text("#recordings")
+          and "No snapshots of FAKE-1 yet" in page.inner_text("#recordings") and LAB["observatory"] in page.inner_text("#recordings") and page.locator("#recordings-folder-warning").count() == 0,
+          page.inner_text("#recordings"))
     check("Record is drawn with its choices: a rate (5 a second by default) and a note, Stop not yet available", page.input_value("#rec-rate") == "5"
           and page.is_disabled("#rec-stop") and page.is_enabled("#rec-start") and page.is_enabled("#snapshot"))
     page.select_option("#rec-rate", "2")
     page.fill("#note", "page test, 2 a second")
     page.click("#rec-start")
-    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
+    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/unmapped/fake-1-')", timeout=15000)
     check("while recording: Record and the choices are off, Stop is on", page.is_disabled("#rec-start") and page.is_disabled("#rec-rate") and page.is_enabled("#rec-stop"))
     page.wait_for_function("/ ([3-9]\\.[0-9]) s of at most 300 s/.test(document.querySelector('#rec-status').textContent)", timeout=15000)
     running = page.inner_text("#rec-status")
     check("the status shows the elapsed time against the cap, the rate and the frames of each stream", "of at most 300 s" in running and "2 a second" in running and "depth" in running and "color" in running, running)
+    live_run = runs_of("FAKE-1")
+    check("a run being written is listed by the Observatory as live, before Stop", len(live_run) == 1 and live_run[0]["status"] == "live", live_run)
     page.wait_for_function("(document.querySelector('#rec-status').textContent.match(/depth ([0-9]+)/) || [0, 0])[1] >= 6", timeout=15000)
     page.click("#rec-stop")
     page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
-    page.wait_for_selector("#recordings [data-recording]", timeout=15000)
-    files = sorted(recordings.glob("*.mcap"))
-    check("the reader wrote one file in its recordings folder, named for the sensor and the UTC time", len(files) == 1 and files[0].name.startswith("cam-") and files[0].name.endswith("Z.mcap"), [f.name for f in files])
-    name = files[0].name
-    with open(files[0], "rb") as f:
-        reader = make_reader(f)
-        summary = reader.get_summary()
-        meta = {m.name: m.metadata for m in reader.iter_metadata()}
-        counts = {c.topic: summary.statistics.channel_message_counts[c.id] for c in summary.channels.values()}
-    head = meta["outpost.recording"]
-    check("the file opens with the mcap package, with the channels the viewer showed", set(counts) == {"/cam/depth", "/cam/color", "/cam/stats", "/cam/calibration"}, counts)
-    check("the page's rate and note reached the file's metadata, with the unit and the settings in force (noise 8 mm)", head["decimate_hz"] == "2.0" and head["note"] == "page test, 2 a second"
-          and head["unit.serial"] == "FAKE0001" and json.loads(head["settings"])["fake.noise_mm"] == 8.0, head)
-    with open(files[0], "rb") as f:
-        attached = {a.name: a.data for a in make_reader(f).iter_attachments()}
-    check("the recording has the maker's own dump as an attachment, its sha256 in the header, and the list shows that hash (R10)",
-          hashlib.sha256(attached["fake0001-settings.json"]).hexdigest() == head["settings_dump.sha256"]
-          and page.get_attribute(f"#recordings tr:has([data-recording='{name}']) [data-k=recording-dump]", "title") == head["settings_dump.sha256"], head.get("settings_dump.sha256"))
-    row = page.inner_text(f"#recordings tr:has([data-recording='{name}'])")
-    check("the list is the reader's: name, kind, length, streams, size and the note", all(s in row for s in (name, "record", " s", "depth, color", " MB", "page test, 2 a second")), row)
+    page.wait_for_selector("#recordings tr:has-text('ended')", timeout=15000)   # the Observatory takes a moment to see the compacted file; the page asks again
+    (run,) = wait_runs("FAKE-1")
+    key = run["key"]
+    check("the reader wrote one run of the stand, scene unmapped, named for the unit and the UTC time, and the Observatory lists it ended as an explore run of FAKE-1",
+          re.fullmatch(r"stand/unmapped/fake-1-\d{8}t\d{6}z", key) and (run["robot"], run["scene"], run["kind"], run["unit"], run["role"], run["status"]) == ("stand", "unmapped", "bench", "FAKE-1", "explore", "ended"), run)
+    topics, info = run_streams(key), run_info(key)
+    check("the run has the channels the viewer showed", set(topics) == {"/cam/depth", "/cam/color", "/cam/stats", "/cam/calibration"}, topics)
+    sess = info["session"]
+    check("the page's rate, note and unit reached the run's session, with the unit's label and sensor, the device and the settings in force (noise 8 mm)",
+          sess["role"] == "explore" and sess["note"] == "page test, 2 a second" and sess["units"] == [{"label": "FAKE-1", "sensor": "fakecam"}] and sess["recording"]["decimate_hz"] == 2.0
+          and sess["device"]["serial"] == "FAKE0001" and sess["settings"]["fake.noise_mm"] == 8.0, sess)
+    check("the preset the page had applied is named in the session by its sha256", sess["preset"] == {"name": preset["note"] or preset["sha256"][:12], "sha256": preset["sha256"]}, sess["preset"])
+    dump = LAB["data"] / "runs" / key / "settings-dump" / "fake0001-settings.json"
+    check("the run has the maker's own dump beside it, its sha256 in the session (R10)", dump.is_file() and hashlib.sha256(dump.read_bytes()).hexdigest() == sess["settings_dump"]["sha256"], sess["settings_dump"])
+    row = page.inner_text(f"#recordings tr:has([data-run='{key}'])")
+    check("the list is the Observatory's: the run's key, its status, its start and length, and a link that opens it there", all(s in row for s in (key, "ended", " UTC", " s", "Open in the Observatory")), row)
+    link = page.locator(f"#recordings [data-open='{key}']")
+    href = link.get_attribute("href")
+    check("the link is the Observatory's page for the run, opening in a new tab", href == f"{LAB['observatory']}/web/three/#scene=unmapped&run={urllib.parse.quote(key, safe='')}&view=top"
+          and link.get_attribute("target") == "_blank" and "noopener" in link.get_attribute("rel"), href)
+    ctx2, page2, problems2 = open_page(page.context.browser, href)
+    page2.wait_for_function("window.miniview !== undefined", timeout=30000)
+    page2.wait_for_function("document.body.innerText.includes('/cam/depth')", timeout=30000)
+    check("the run opens in the Observatory's page, with the sensor channels of the run, and no console error or failed request", not problems2, problems2)
+    ctx2.close()
 
     page.click("#snapshot")
-    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Snapshot cam-')", timeout=15000)
-    page.wait_for_function("document.querySelectorAll('#recordings [data-recording]').length === 2", timeout=15000)
-    snap = [f for f in recordings.glob("*.mcap") if f.name != name]
-    with open(snap[0], "rb") as f:
-        m2 = {m.name: m.metadata for m in make_reader(f).iter_metadata()}
-    check("Snapshot wrote a second file of one message a channel with the same header", len(snap) == 1 and m2["outpost.recording"]["kind"] == "snapshot" and m2["outpost.recording"]["unit.serial"] == "FAKE0001")
+    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Snapshot stand/unmapped/fake-1-')", timeout=15000)
+    page.wait_for_function("document.querySelectorAll('#recordings [data-run]').length === 2", timeout=15000)
+    (snap,) = wait_runs("FAKE-1", "snapshot")
+    check("Snapshot wrote a second run, role snapshot, with one message a channel, listed under Snapshots and not under Recordings",
+          snap["key"].endswith("-snap") and snap["status"] == "ended" and run_info(snap["key"])["session"]["role"] == "snapshot" and all(run_streams(snap["key"])[f"/cam/{n}"][1] == 1 for n in ("depth", "color"))
+          and [r["key"] for r in runs_of("FAKE-1")] == [key] and page.locator(f"#recordings [data-run='{snap['key']}']").count() == 1, snap)
 
-    # ---- replay beside the live view
+    # ---- the older plain file, still listed apart, replayed beside the live view
+    name = next(f.name for f in recordings.glob("*.mcap"))
+    check("a plain-file recording from before runs is listed apart as older, and has a Replay", page.locator(f"#older-recordings [data-recording='{name}']").count() == 1
+          and page.locator(f"[data-replay='{name}']").count() == 1 and "before a recording was a run" in page.inner_text("#older-recordings"), page.inner_text("#older-recordings"))
     live_before = page.evaluate("window.viewer.counters.depthUploads")
     page.click(f"[data-replay='{name}']")
     page.wait_for_function("window.replay && window.replay.player && window.replay.player.duration > 0", timeout=30000)
     page.wait_for_function("window.replay.counters.depthUploads > 0 && window.replay.counters.colorUploads > 0", timeout=30000)
     check("the replay is a second viewer beside the live one: a depth and a colour panel, its header from the file, the transport",
           page.locator("#replay .vw-panel[data-topic='/cam/depth'] canvas").count() == 1 and page.locator("#replay .vw-panel[data-topic='/cam/color'] canvas").count() == 1
-          and "note: page test, 2 a second" in page.inner_text("#replay .vw-device") and page.locator("#replay .vw-position").count() == 1)
+          and "note: made before runs" in page.inner_text("#replay .vw-device") and page.locator("#replay .vw-position").count() == 1)
     page.click("#replay [data-action=play]")
     page.wait_for_function("window.replay.player.position > 600", timeout=15000)
     page.click("#replay [data-action=play]")
@@ -964,21 +1044,23 @@ def record_checks(page, base, recordings, state, recordings_url):
     methods = sorted({json.loads(d)["method"] for u, d in posts if u.endswith("/readers/fake/rpc")})
     check("the page's only requests that change anything are control calls to the reader through the Workshop", all(u.endswith("/readers/fake/rpc") or u.endswith("/presets") for u, _ in posts)
           and {"record.start", "record.stop", "snapshot"} <= set(methods), methods)
-    check("the Workshop and the page wrote nothing: the state folder is as it was, the recordings folder holds the reader's two files",
-          sorted(p.name for p in state.rglob("*") if p.is_file()) == state_before and len(list(recordings.iterdir())) == 2, state_before)
+    sent = [json.loads(d)["params"] for u, d in posts if u.endswith("/readers/fake/rpc") and json.loads(d)["method"] in ("record.start", "snapshot")]
+    check("Record and Snapshot told the Workshop the unit and the preset and gave no header: the Workshop built it", all(p["unit"] == "FAKE-1" and "run" not in p for p in sent) and len(sent) == 2, sent)
+    check("the Workshop and the page wrote nothing: the state folder is as it was, the old recordings folder holds only the reader's one older file",
+          sorted(p.name for p in state.rglob("*") if p.is_file()) == state_before and len(list(recordings.iterdir())) == 1, state_before)
 
-    # ---- the reader refuses and the page says why
+    # ---- the defaults again, and a second recording is a second run
+    page.select_option("#rec-rate", "5")
+    page.fill("#note", "")
     page.click("#rec-start")
-    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
+    page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/unmapped/fake-1-')", timeout=15000)
     page.click("#rec-stop")
     page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
-    check("a second recording with the defaults is accepted and stopped (the rate is again 5 a second)", len(list(recordings.glob("*.mcap"))) == 3)
-    recordings.rename(recordings.parent / "recordings-away")
-    page.click("#rec-start")
-    page.wait_for_function("document.querySelector('#rec-status').classList.contains('error')", timeout=15000)
-    why = page.inner_text("#rec-status")
-    check("with the folder gone, Record is refused with the reader's reason and nothing is created", "does not exist" in why and not recordings.exists(), why)
-    (recordings.parent / "recordings-away").rename(recordings)
+    page.wait_for_function("document.querySelectorAll('#recordings [data-run]').length === 3", timeout=15000)
+    two = wait_runs("FAKE-1", n=2)
+    newest = two[0]
+    check("a second recording with the defaults is a second run of the unit (the rate is again 5 a second, the note empty)", newest["key"] != key
+          and run_info(newest["key"])["session"]["recording"]["decimate_hz"] == 5.0 and run_info(newest["key"])["session"]["note"] == "", run_info(newest["key"])["session"])
 
 
 def detection_checks(page, base):
@@ -1115,7 +1197,7 @@ def no_inference_checks(browser, scratch):
         reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "noinference"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"), "--sensors", str(scratch / "sensors"),
-                           "--catalog", str(scratch / "private"), "--state", str(scratch / "state-plain"), "--installation", installation("plain", scratch / "installation-plain.json", seen, recordings)], ["workshop: "])
+                           "--catalog", str(scratch / "private"), "--state", str(scratch / "state-plain"), "--installation", installation("plain", scratch / "installation-plain.json", seen)], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         ctx, page, problems = open_page(browser, base + "/units/FAKE-1")
@@ -1249,7 +1331,7 @@ def prefix_checks(browser, base):
         page.wait_for_function("window.replay.counters.depthUploads > 0", timeout=30000)
         check("behind /workshop/: a replay reads the recording by byte ranges and opens it with the vendored MCAP reader under the prefix", page.evaluate("window.replay.counters.decodeErrors") == 0)
         page.click("#rec-start")
-        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
+        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/')", timeout=15000)
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
         check("behind /workshop/: a write (Record, through the control proxy) works from the page", True)
@@ -1304,7 +1386,7 @@ def remote_checks(p, workshop, scratch):
               f"lab.test:{port}" in notice and "127.0.0.1:" in notice and "not built yet" in notice, notice)
         check("remote: at lab.test no viewer is mounted", page.evaluate("!window.viewer || window.viewer instanceof HTMLElement") and page.locator("#viewer .vw-panel").count() == 0)
         page.click("#rec-start")
-        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording cam-')", timeout=15000)
+        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/')", timeout=15000)
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
         check("remote: at lab.test a POST through the mount (Record) works from the page's own origin", True)
@@ -1415,8 +1497,8 @@ def desk_checks(browser, base, scratch, recordings_url):
         check(f"{scheme}: the streams the reader offers are switches, both on", page.is_checked("#stream-depth") and page.is_checked("#stream-color"))
         check(f"{scheme}: the device's capabilities are listed from device.capabilities", page.locator("#capabilities dt").count() > 5)
         heads = page.evaluate("[...document.querySelectorAll('main h2, main h3')].filter(h => !h.closest('#viewer, #replay')).map(h => h.textContent)")
-        check(f"{scheme}: the unit page runs viewer, Controls, Learning the camera, Record, Recordings, Presets, then the unit's record, History and Calibration",
-              heads == ["Live view", "Controls", "Learning the camera", "Record", "Recordings", "Presets", "Unit record", "History", "Calibration"], heads)
+        check(f"{scheme}: the unit page runs viewer, Controls, Learning the camera, Record, This unit's runs, Presets, then the unit's record, History and Calibration",
+              heads == ["Live view", "Controls", "Learning the camera", "Record", "This unit's runs", "Presets", "Unit record", "History", "Calibration"], heads)
         check(f"{scheme}: Controls sit directly under the live viewer, and 'Record' names only the recording controls (the unit's card is 'Unit record')",
               page.evaluate("document.querySelector('#viewer').nextElementSibling.textContent") == "Controls" and heads.count("Record") == 1 and page.locator("#record h2").inner_text() == "Unit record")
         check(f"{scheme}: the unit page has no console error or failed request", not problems, problems)

@@ -5,9 +5,14 @@ import base64
 import copy
 import json
 import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
-from . import catalogs as catalogs_mod, desk, promote as promote_mod, seam, sensorpage, units
+from runfile import keys
+
+from . import catalogs as catalogs_mod, desk, promote as promote_mod, runheader, seam, sensorpage, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -25,6 +30,10 @@ NEW_MODEL_LINKS = [
     {"label": "sensors/oak/sensor.json: a page to copy", "url": f"{REPO_URL}/sensors/oak/sensor.json"},
     {"label": "RFC-0043 section 3.2: the sensor page", "url": "https://chipi.github.io/outpost/rfc/RFC-0043-sensor-profiles-and-units/#32-the-sensor-page-sensorjson"},
 ]
+
+
+RUN_METHODS = ("record.start", "snapshot")    # the controls that open a run: the Workshop gives the reader the header
+RUN_ROLES = ("explore", "snapshot")
 
 
 class ApiError(Exception):
@@ -76,7 +85,8 @@ def where_of(v):
 
 class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
-                 recordings_ports: dict | None = None, recordings_folder: str | None = None, catalogs: "catalogs_mod.Catalogs | None" = None):
+                 recordings_ports: dict | None = None, recordings_folder: str | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
+                 observatory: str | None = None):
         # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
         self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
@@ -84,6 +94,7 @@ class Workshop:
         self.ws_ports = dict(ws_ports or {})  # the readers' browser faces, from the installation file's `readers`
         self.recordings_ports = dict(recordings_ports or {})  # the readers' own recordings servers: a page opens them, the Workshop forwards nothing
         self.recordings_folder = recordings_folder  # the machine's one recordings folder (RFC-0042 section 3.5); each reader's --recordings must be it
+        self.observatory = observatory.rstrip("/") if observatory else None  # the installation's `observatory` URL: the unit's runs are read through its API (RFC-0042 A4)
         self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
         self._write_lock = threading.Lock()
 
@@ -260,11 +271,65 @@ class Workshop:
         params = request.get("params")
         if params is not None and not isinstance(params, dict):
             raise ApiError(400, "bad_request", "params must be an object")
+        if request["method"] in RUN_METHODS:
+            params = self._with_run(request["method"], params)
         try:
             reply = link.call(request["method"], params)
         except seam.SeamError as e:
             raise ApiError(502, "reader_unreachable", f"the reader {name} could not be reached: {e}") from None
         return {"jsonrpc": "2.0", "id": request.get("id"), **{k: v for k, v in reply.items() if k in ("result", "error")}}
+
+    def _with_run(self, method: str, params: dict | None) -> dict:
+        """`record.start` and `snapshot` open a run (RFC-0042's amendment of 2026-12-22): the page names the unit (`unit`, its label) and the preset it applied (`preset`,
+        a saved preset's sha256), and the Workshop builds the run header, which the reader, the run's one writer, is given as `run`. A page never gives a header, and
+        the note is the header's, not a parameter beside it."""
+        params = dict(params or {})
+        if "run" in params:
+            raise ApiError(400, "bad_request", f"a page does not give {method} a `run`: it names the `unit` and the Workshop builds the header")
+        label = params.pop("unit", None)
+        if not isinstance(label, str) or not label:
+            raise ApiError(400, "bad_request", f"{method} needs `unit`, the label of the unit it records: a recording is a run of that unit")
+        sensor = self.unit(label)["unit"]["sensor"]
+        note = params.pop("note", "")
+        if not isinstance(note, str):
+            raise ApiError(400, "bad_request", "note must be text")
+        sha = params.pop("preset", None)
+        preset = None
+        if sha is not None:
+            found = next((p for p in self.presets()["presets"] if p["sha256"] == sha), None) if isinstance(sha, str) else None
+            if found is None:
+                raise ApiError(422, "invalid_preset", f"no saved preset {str(sha)[:12]!r}: save it first, or record without one")
+            preset = {"name": found["note"] or sha[:12], "sha256": sha}
+        return {**params, "run": runheader.build(label, sensor, "snapshot" if method == "snapshot" else "explore", note, preset)}
+
+    # ---- the unit's runs, through the Observatory's API (RFC-0042 A4): never the data folder ----
+    def unit_runs(self, label: str, role: str = "explore") -> dict:
+        """The runs of one unit, `GET <observatory>/api/v1/runs?robot=stand&unit=<label>&role=<role>`, each with `href`, the Observatory's page for it. With no
+        Observatory named, no runs and `why`; one that does not answer is a 502."""
+        if role not in RUN_ROLES:
+            raise ApiError(400, "bad_request", f"role is one of {', '.join(RUN_ROLES)}, not {role!r}")
+        self.unit(label)
+        if self.observatory is None:
+            return {"label": label, "role": role, "observatory": None, "runs": [],
+                    "why": "no Observatory named: set `observatory` (a URL, e.g. http://127.0.0.1:8070) in the installation file, which is where the runs of a unit are listed from"}
+        url = f"{self.observatory}/api/v1/runs?" + urllib.parse.urlencode({"robot": runheader.STAND, "unit": label, "role": role})
+        try:
+            with urllib.request.urlopen(url, timeout=5) as r:
+                runs = json.load(r)
+            if not isinstance(runs, list):
+                raise ValueError("it did not answer a list of runs")
+        except (OSError, ValueError, urllib.error.URLError) as e:   # HTTPError is an OSError; a body that is not JSON is a ValueError
+            raise ApiError(502, "observatory_unreachable", f"the Observatory at {self.observatory} did not give the runs: {e}") from None
+        out = [{**r, "href": self._run_href(r.get("key"))} for r in runs if isinstance(r, dict)]
+        return {"label": label, "role": role, "observatory": self.observatory, "runs": out, "why": None}
+
+    def _run_href(self, key) -> str | None:
+        """The Observatory's page for a run: scene and key in the hash, as Mission Control's links and the Observatory's own pages have them."""
+        try:
+            scene = keys.split_key(key)[1]
+        except ValueError:
+            return None
+        return f"{self.observatory}/web/three/#scene={scene}&run={urllib.parse.quote(key, safe='')}&view=top"
 
     def _calibration(self, name: str) -> tuple[str | None, bool]:
         """(sha256, none): the reader's calibration hash, and whether the device has no calibration at all (the reader's calibration is empty, so its hash is that of

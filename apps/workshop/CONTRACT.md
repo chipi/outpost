@@ -12,9 +12,11 @@ and nothing else: the units
 file (a unit the operator accepts), presets in its state folder, and, when a person promotes a draft
 page (CAT-4, "Promote" below), that page's `status` and `verified` and the check file beside it, in
 the page's own catalog folder; it never writes a robot profile or any other part of a sensor
-page. **V5a adds no write of its own:** Record and Snapshot are the reader's (it writes
-the file, in its own recordings folder), the Workshop passes the calls; the reader serves the files
-itself (ADR-0042 decision 5), and the Workshop only gives the page the address. **Not built:** the
+page. **V5a adds no write of its own:** Record and Snapshot are the reader's (since V5b it writes
+a run under the data folder, with the header the Workshop builds; before, a file in its own
+recordings folder), the Workshop passes the calls; the reader serves its older plain files itself
+(ADR-0042 decision 5), and the Workshop only gives the page the address. The unit's runs are read
+through the Observatory's API. **Not built:** the
 Workshop's MCP server, proposals, a drafted catalog page (discovery shows the steps and calls no
 agent), and the confirmation of a unit by serial beyond the matching `live` and `discover` do. The
 `/workshop/` mount behind the Observatory's origin is built (2026-12-21: the Observatory forwards
@@ -92,7 +94,8 @@ outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--
   Workshop reads `$OUTPOST_INSTALLATION`, else `~/.config/outpost/installation.json`, like every other
   program; no file there means no readers, and a **named** file that is missing is an error. The file
   is `runfile.installation`'s, JSON, `{"installation": 1, "readers": {NAME: {"host"?, "control", "ws"?,
-  "recordings"?}}, "recordings"?: FOLDER, "units"?: FILE, "catalog"?: DIR, "catalogs"?: [DIR]}`;
+  "recordings"?}}, "observatory"?: URL, "recordings"?: FOLDER, "units"?: FILE, "catalog"?: DIR,
+  "catalogs"?: [DIR]}`;
   `runfile` checks
   its shape. A Workshop file from before integration (no `"installation": 1`) is refused with the
   line to add. `control` is the reader's control seam, which the Workshop asks and
@@ -104,6 +107,9 @@ outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--
   twice, a port out of
   range or an unknown key, and the Workshop refuses a reader host that is not loopback.
   The flag `--reader` is **removed** and refused with a message that names this file.
+- `URL` (the file's `observatory`) is the Observatory the unit page reads a unit's runs from
+  (`/units/{label}/runs`, below): in the deploy `http://127.0.0.1:8070`, which the Workshop's
+  container reaches on the host's network. Unset, the route says no Observatory is named.
 - `FOLDER` (the file's `recordings`) is the machine's one recordings folder (RFC-0042 section 3.5).
   The Workshop starts no reader, so it cannot hand the folder on: each reader's own `--recordings`
   must be the same, and `live`'s `reader.recordings_folder` says what the reader reports
@@ -131,6 +137,7 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/kinds?owned=1` | `{kinds: [{kind, meaning, in_runfile, maturity, offered_now, parts, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the kind table (`outpost_workshop.sensorpage.KIND_TABLE`, "The kinds and their maturity" below), or with `owned=1` only those with a unit |
 | `/drivers` | `{configured, note, readers}`: each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
 | `/units/{label}/live` (V4b) | `{label, reader, why, stale}`. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, device}` (`ws` the browser face, `rpc` the proxy below and `recordings` the route above without the file name (V5a), both **relative to the Workshop's root**, `api/v1/readers/...`, so they resolve under any mount; `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
+| `/units/{label}/runs?role=` (V5b) | `{label, role, observatory, runs, why}`: the unit's runs, read from the Observatory's API (`GET <observatory>/api/v1/runs?robot=stand&unit=<label>&role=<role>`, RFC-0042's amendment of 2026-12-22, A4), never from a folder. `role` is `explore` (the default, a recording) or `snapshot`, `400` for another. `runs` are the Observatory's list items as it gives them (`key`, `status`, `started_at_ns`, `length_s`, `unit`, `serial`, `role` ...) each with `href`, the Observatory's page for the run (`<observatory>/web/three/#scene=unmapped&run=<key>&view=top`) or `null`. With no `observatory` in the installation file: `200`, `observatory` `null`, `runs` empty and `why` says "no Observatory named" and where to name it. `404` for an unknown unit, `502 observatory_unreachable` when the Observatory does not answer a list of runs |
 | `/discover` (V4b) | `{offers, readers}`: RFC-0046 section 3.5's four offers, below. Writes nothing |
 | `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note, maker_dump}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name, that is not a preset, or whose maker's dump is missing or does not hash to its name. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
 | `POST /units` (V4b) | body `{label, unit, reader?}`; `201` with the `/units/{label}` answer; with `reader`, the factory calibration is saved beside the units file (below). The Workshop's write to the units file, below |
@@ -239,7 +246,7 @@ no column reads a page, so a draft raises none; a column that ever counts pages 
 | Column | The table says |
 | --- | --- |
 | `live` | `true` for a kind whose message the reader publishes and a viewer panel draws: `depth_image`, `image`, `detections`, `scan2d`; `false` for the others |
-| `recorded` | `false` for every kind: a reader records a unit's streams (V5a) to its own recordings folder, listed on the unit's page, but a recording is not yet a session (V5b) |
+| `recorded` | `false` for every kind: a reader records a unit's streams (V5b) as a run of the stand, a `bench` run with a `session`, listed on the unit's page, but a recording is not yet a session of a bench (fitting, RFC-0042 section 3.5) |
 | `simulated` | `false`: no `libs/sensorsim` adapter exists (RFC-0042 section 3.6) |
 | `benched` | `false`: no `sensors/benches/<kind>/` holds a bench file |
 
@@ -262,7 +269,21 @@ the controller for the Workshop**: it takes the controller (`controller.acquire`
 `stats.region`, `stats.hold`, `stats.release` and `stats.compare` (a region and a hold live as
 long as that connection, so tabs share one), `record.status` and `record.list` (reads),
 `streams.start`, `streams.stop`,
-`settings.apply`, `record.start`, `record.stop`, `snapshot` and `controller.release`; `record.read`
+`settings.apply`, `record.start`, `record.stop`, `snapshot` and `controller.release`;
+**`record.start` and `snapshot` open a run (V5b, RFC-0042's amendment of 2026-12-22):** the page's
+request names the `unit` (its label; required, `400` without it, `404` for an unknown one),
+optionally the `preset` it applied (a saved preset's sha256; `422` for one that is not saved) and
+the `note`, and the Workshop builds the run header and gives it to the reader as `run` (the reader
+is the run's one writer, `libs/sensor/CONTRACT.md`, "A recording as a run"): key
+`stand/unmapped/<the label in lower case, other characters a hyphen>-<UTC start>` (`-snap`
+appended for a snapshot), robot `{name: stand}`, scene `unmapped`, kind `bench`, and the
+Workshop's part of `session`: `role` (`explore`, or `snapshot`), `bench` null, `note`, `units`
+`[{label, sensor}]` and `preset` (`{name, sha256}`, the preset's note or its first twelve hash
+characters as the name, or null). A page that sends a `run` is refused `400`; `unit` and `preset`
+never reach the reader. The Workshop imports no module that opens the run store
+(`scripts/check_boundaries.py`). A `record.start` or `snapshot` with no `run` (a plain file in the
+reader's own folder) is no longer passed; `record.list` still is, for plain files made before.
+`record.read`
 no longer exists (the reader serves its recordings itself), and there is no recordings route here
 (`/api/v1/readers/{name}/recordings/...` is `404`); `live`'s `reader.recordings` is the reader's
 recordings address, `http://HOST:RECORDINGS/` or `null`; any other method, `controller.acquire` by name

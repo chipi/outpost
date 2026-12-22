@@ -5,11 +5,12 @@ The Workshop ([RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md),
 plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md)): the schemas, and an app with an API
 ([`CONTRACT.md`](CONTRACT.md)) and pages: Inventory, Sensors (by kind), a sensor page, Drivers,
 Discover ("plug it in"), and a unit's page with the live viewer, controls drawn from the reader's
-declaration, presets and the stale check; and Record, Snapshot, a list of the reader's recordings and
-a replay beside the live view (V5a). Its only writes are the units file (a unit the operator accepts),
+declaration, presets and the stale check; and Record, Snapshot, the unit's runs read through the
+Observatory and opened there (V5b; V5a had a list of the reader's recordings and a replay beside the
+live view). Its only writes are the units file (a unit the operator accepts),
 presets in its state folder, and a draft page made verified (Promote: the page's `status` and
 `verified` and the check file beside it, in the page's own catalog folder; you commit it): a
-recording is the reader's file, in the reader's recordings folder.
+recording is a run the reader writes under the data folder, with the header the Workshop builds.
 
 `outpost_workshop` imports `runfile` (since 2026-12-21, to read the lab's one installation file) and
 nothing else of the repository's, and not `runfile`'s truth modules. It depends on `runfile` by
@@ -51,9 +52,9 @@ you try that.
 ```sh
 # 1. the reader (libs/sensor): the browser face on 8788, the control seam on 8787, streams on at once
 cd libs/sensor && uv sync --frozen
-uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color --installation ~/workshop-state/installation.json
 # 2. the Workshop, told the reader's ports by the lab's installation file
-cd apps/workshop && uv run outpost-workshop serve --port 8765 --installation ~/workshop-state/installation.json   # {"installation": 1, "readers": {"desk": {"control": 8787, "ws": 8788, "recordings": 8789}}}
+cd apps/workshop && uv run outpost-workshop serve --port 8765 --installation ~/workshop-state/installation.json   # {"installation": 1, "observatory": "http://127.0.0.1:8070", "readers": {"desk": {"control": 8787, "ws": 8788, "recordings": 8789}}}
 ```
 
 Without `--installation` the Workshop reads `$OUTPOST_INSTALLATION`, else
@@ -70,20 +71,21 @@ itself; the Workshop forwards no stream, only the control requests, and it holds
 controller, so a setting you change lasts until you press "Release and revert settings" or stop the
 Workshop. **Recording (V5a).** On a unit's page, Record keeps the streams that are switched on, at
 5 a second by default (or 10, 2, 1 or every frame), for at most 5 minutes, with the note you type;
-Snapshot keeps one frame of each. The **reader** writes the file, in **its** recordings folder: set
-it when
-starting the reader, any folder on any disk (an external one too), and see the reader's README:
+Snapshot keeps one frame of each. Each is a **run** (RFC-0042's amendment of 2026-12-22): the
+Workshop builds the run's header (key `stand/unmapped/<unit>-<UTC time>`, the unit, its sensor, the
+note and the preset you applied) and the **reader** writes the run under the installation's data
+folder, `<data>/runs`. Start the reader with that installation file; a recording is refused with
+the reason when it has none:
 
 ```sh
-uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color --recordings /Volumes/Sensors/recordings
+uv run outpost-sensor serve --device oak --name desk --ws-port 8788 --control-port 8787 --recordings-port 8789 --start depth,color --installation ~/workshop-state/installation.json
 ```
 
-Unset, it is `recordings` in the reader's state folder. A folder that was set and is not there (the
-disk is unplugged) is refused with that reason, and a recording stops cleanly if the disk has less
-than 2 GB free (`--min-free-gb`). The unit page lists the reader's recordings (asked of the reader,
-so the Workshop never opens its disk) and **Replay** plays one in a second viewer: the file source
-reads it from the Workshop by byte ranges, with a play button and a position slider. The same
-files open in Lichtblick from the recordings folder (not run here).
+A recording stops cleanly if the disk has less than 2 GB free (`--min-free-gb`). The unit page lists
+"This unit's runs" (recordings, then snapshots), asked of the Observatory named by `observatory` in
+the installation file (so the Workshop never opens the data folder), and **Open in the Observatory**
+shows a run there. Plain files the reader recorded before are listed apart as older recordings,
+with a **Replay** that plays one in a second viewer from the reader's own recordings address.
 
 Without a reader, the Sensors page says "unknown" for the live column and why, a unit's
 page says no reader has it, and Drivers says no reader is configured. Not run on a real camera.

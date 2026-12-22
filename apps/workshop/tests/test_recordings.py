@@ -42,15 +42,21 @@ def get(base, path, headers=None):
 
 
 class Proxy(Desk):
+    def setUp(self):
+        super().setUp()
+        self.put_page(page("tst", driver="fake", match={"model": "FakeCam"}))
+        self.put_units({"T-1": unit("tst", serial="SER-1")})
+
     def test_record_methods_pass_with_the_controller_taken_by_the_workshop_and_the_reads_without_it(self):
         fake = RecFake()
         self.start_with(fake)
         self.assertEqual(self.rpc("r1", "record.status")[1]["result"], {"recording": False, "folder": "/x"})
         self.assertEqual(self.rpc("r1", "record.list")[1]["result"]["recordings"], [])
         self.assertEqual(fake.methods(), ["record.status", "record.list"])
-        started = self.rpc("r1", "record.start", streams=["depth"], decimate_hz=5, note="n")[1]["result"]
-        self.assertEqual(started["params"], {"streams": ["depth"], "decimate_hz": 5, "note": "n"})
-        self.assertEqual(self.rpc("r1", "snapshot", streams=["depth"])[1]["result"]["recording"], False)
+        started = self.rpc("r1", "record.start", streams=["depth"], decimate_hz=5, note="n", unit="T-1")[1]["result"]
+        run = started["params"].pop("run")   # the header the Workshop built (test_runs.py)
+        self.assertEqual((started["params"], run["session"]["note"]), ({"streams": ["depth"], "decimate_hz": 5}, "n"))
+        self.assertEqual(self.rpc("r1", "snapshot", streams=["depth"], unit="T-1")[1]["result"]["recording"], False)
         self.assertEqual(self.rpc("r1", "record.stop")[1]["result"]["recording"], False)
         self.assertEqual(fake.methods()[2:], ["controller.acquire", "record.start", "snapshot", "record.stop"])
 
