@@ -8,6 +8,13 @@ a list of candidates, none decided and none built.** It is input for the Worksho
 [UXS-003](../uxs/README.md), which comes after Mission Control's; each item is decided there, with
 the operator, before anything is built. A section is added as each lesson lands.
 
+**The order (the operator, 2026-12-22):** "after we implement the new UX from the mockup, we should
+add lessons and then go sensor by sensor and expand with these ideas, but first show me mockups
+for each". So: (1) the Workshop is rebuilt from the UXS-003 mockup; (2) the lessons get their
+screens (the Learn list, "How it works" on each sensor and unit page); (3) sensor by sensor, a
+mockup of that sensor's ideas from this list goes to the operator first, and only what they
+approve is built.
+
 Each row names the lesson's finding, what the Workshop could show, and whether the live data for
 it exists today. "Today" is the reader's streams as built (`libs/sensor/CONTRACT.md`).
 
