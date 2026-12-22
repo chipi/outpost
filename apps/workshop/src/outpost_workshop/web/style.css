@@ -364,6 +364,11 @@ a.mo:hover { border-color: var(--line-strong); }
 .mo .t i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
 .mo .tag { margin-left: auto; padding: 0 var(--sp-1); border: 1px solid var(--line-strong); border-radius: var(--radius-1); font-family: var(--font-ui); color: var(--text-2); white-space: nowrap; }
 .mo b { font-weight: 500; }
+.mo .now::before { content: "\00b7  "; }
+.mo[aria-current="true"] { border-color: var(--accent); background: linear-gradient(var(--surface-selected), var(--surface-selected)), var(--surface-0); }
+.mo[aria-current="true"] .t { color: var(--accent-ink); }
+.mo[aria-current="true"] .t i { background: var(--accent); }
+.mo[aria-current="true"] b { font-weight: 600; }
 .mo p { margin: 0; font-size: var(--fs-2); color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .moments[hidden], .lanes[hidden], .nodata[hidden] { display: none; }  /* a class's display would otherwise show a hidden element */
 .nodata { margin: 0; color: var(--text-3); font-size: var(--fs-2); }

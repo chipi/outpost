@@ -69,6 +69,7 @@ function makePills() {
 // its history), and this page session's own events (a stream switched, a preset saved or applied, a setting changed), which say so. Lanes draw the stats numbers the
 // reader has sent since this page opened: one stream's numbers as received, drawn; the only comparison is whether its dropped count rose between two of them.
 const WINDOW_MS = 60000;
+const NOW_MS = 60000;   // how long the newest Moment says "now"
 function makeStrip() {
   const stored = { explore: [], snapshots: [], history: [], why: null }, session = [];
   let level = 'moments', samples = [], lanesWhy = 'Nothing to show: no frames are coming from the reader.', follow = null;
@@ -95,10 +96,13 @@ function makeStrip() {
   }
   function drawMoments() {
     const list = events();
-    put(momentsEl, list.length ? list.map((m) => {
+    put(momentsEl, list.length ? list.map((m, i) => {
       const when = m.day ? new Date(m.t).toISOString().slice(0, 10) : utc(m.t);
-      const body = [h('span', { class: 't' }, h('i', { 'aria-hidden': 'true' }), when, m.kind === 'session' ? h('span', { class: 'tag' }, 'this session') : null), h('b', null, m.title), h('p', { title: m.text }, m.text)];
-      return m.href ? h('a', { class: 'mo', href: m.href, target: '_blank', rel: 'noopener', 'data-moment': m.kind }, body) : h('div', { class: 'mo', 'data-moment': m.kind }, body);
+      // the newest is the current card; it says "now" for a minute, which the timer below takes away
+      const now = i === 0 && !m.day && Date.now() - m.t < NOW_MS ? h('span', { class: 'now', 'data-t': String(m.t) }, 'now') : null;
+      const body = [h('span', { class: 't' }, h('i', { 'aria-hidden': 'true' }), when, now, m.kind === 'session' ? h('span', { class: 'tag' }, 'this session') : null), h('b', null, m.title), h('p', { title: m.text }, m.text)];
+      const at = { class: 'mo', 'data-moment': m.kind, ...(i === 0 ? { 'aria-current': 'true' } : {}) };
+      return m.href ? h('a', { ...at, href: m.href, target: '_blank', rel: 'noopener' }, body) : h('div', at, body);
     }) : h('p', { class: 'nodata', id: 'moments-empty' }, stored.why ? `${stored.why} ` : '', 'Nothing has happened to show: no recording or snapshot of this unit, no re-record, and nothing done on this page yet.'));
   }
 
@@ -143,6 +147,7 @@ function makeStrip() {
   }
   buttons.forEach((b) => b.addEventListener('click', () => { level = b.dataset.level; paint(); }));
   paint();
+  setInterval(() => { for (const n of momentsEl.querySelectorAll('.now')) if (Date.now() - Number(n.dataset.t) >= NOW_MS) n.remove(); }, 5000);
   return {
     el,
     setRuns(explore, snapshots, why = null) { stored.explore = explore; stored.snapshots = snapshots; stored.why = why; if (level === 'moments') drawMoments(); },

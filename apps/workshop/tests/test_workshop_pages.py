@@ -2143,6 +2143,15 @@ def tool_checks(page, tag):
     check(f"{tag}: a second press puts the centre back, the frame at its size", abs(back["w"] - before["w"]) < 2 and not page.evaluate("document.fullscreenElement"), [back, before])
 
 
+def moments_checks(page, tag):
+    """The Moments strip as the mockup draws it: the newest card is the current one (highlighted, aria-current) and says 'now' while it is a minute old or less."""
+    cards = page.evaluate("""[...document.querySelectorAll('#moments .mo')].map(c => [c.getAttribute('aria-current'), !!c.querySelector('.now'), c.querySelector('.now') ? c.querySelector('.now').textContent : null])""")
+    check(f"{tag}: the newest Moment is the current card with a 'now' marker (this page's own event is seconds old), and no other card is", cards[0] == ["true", True, "now"] and all(c == [None, False, None] for c in cards[1:]), cards[:3])
+    hl = page.evaluate("""(() => { const a = getComputedStyle(document.querySelector('#moments .mo[aria-current=true]')), b = getComputedStyle(document.querySelectorAll('#moments .mo')[1]);
+        return [a.borderTopColor !== b.borderTopColor, a.backgroundImage !== b.backgroundImage]; })()""")
+    check(f"{tag}: the current card is highlighted (border and ground differ from the others')", hl == [True, True], hl)
+
+
 def unit_page_checks(browser, base, scratch):
     """UXS-003's live unit page for FAKE-1 (a recording and a snapshot of it exist by now): three columns at 1440 and the strip under them, the pills in the bar, the tabs,
     Moments (the stored events and this session's own, marked) and Lanes (the stats numbers received since the page opened), and the states drawn from the API's words: the reader
@@ -2209,6 +2218,7 @@ def unit_page_checks(browser, base, scratch):
                 page.wait_for_selector("#moments [data-moment=session]", timeout=15000)
                 ev = page.evaluate("(() => { const c = document.querySelector('#moments [data-moment=session]'); return [c.querySelector('b').textContent, c.querySelector('.tag').textContent, c.querySelector('p').textContent, c === document.querySelector('#moments').firstElementChild]; })()")
                 check(f"{tag}: a setting changed on the page is a Moment, marked 'this session', named with the setting and its value, and the newest", ev == ["Setting changed", "this session", "fake.noise_mm = 3", True], ev)
+                moments_checks(page, tag)
                 # Lanes, from the stats numbers received since the page opened
                 page.click("[data-level=lanes]")
                 page.wait_for_function("Number(document.querySelector('#lanes').dataset.samples) >= 2", timeout=20000)
