@@ -157,6 +157,12 @@ And with them:
   label rather than its id.
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
+- **The Workshop's shell** (built 2026-12-22, step 1 of its rebuild): on every Workshop page the
+  bar (the brand and switcher, the crumbs `<section ▾> / <thing>` with the menu of Inventory,
+  Sensors, Discover and Drivers, number-first pills, the theme as an icon; no Commands button, the
+  Workshop has no palette yet), the provenance footer (Live, Derived, Not shown; no Example), flush
+  hairline panes, and compact density on a desk, regular under 720 px. Not built: the pages'
+  contents in the mockup's layout, which come after the shell.
 
 ## Not covered
 
