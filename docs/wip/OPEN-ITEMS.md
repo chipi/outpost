@@ -456,6 +456,10 @@ The same day `test_page` timed out waiting for a goal run to end (lines 259 and 
 runs on the Mission Control redesign's branch (twice in the full gate at load 8 to 47, once alone at
 load 47), and 0 in 3 on main's code (2 alone, 1 full gate, at load 12 to 15). Inconclusive: the
 redesign (a caption and a footer repainted with the robot list) is not ruled out as the cause.
+Later the same day `test_page_objects` failed once in the full gate at load 16 to 25 ("naming: the
+name is on the page at once"; its `until(held)` waits a bounded time, so a slow POST checks early),
+passed alone on the redesign and on main, and the gate passed on the next run. Each failed gate that
+day failed a different timing check; none reproduced alone.
 
 **Found during B2's switch-over (2026-12-16), fixed unless marked open:**
 
