@@ -1,0 +1,6 @@
+{
+  "order": [
+    "stereo-depth",
+    "echo-ranging"
+  ]
+}

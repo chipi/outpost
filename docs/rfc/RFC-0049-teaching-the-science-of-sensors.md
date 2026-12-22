@@ -248,6 +248,11 @@ shape of the list and its coverage of the lesson's own `inputs`; the inputs of a
 credited by the check itself and are not in `sources`. A fact's own `source` and `quote` are
 required by the sensor page's loader, so check 8 does not test them again.
 
+**Decided at L-2 (2026-12-22), the order of the Learn list is data:** `lessons/order.json`,
+`{"order": [id, ...]}`, is the order the list follows (a lesson it does not name follows, by id). The
+lint reports it as check 0, like a file that cannot be read: an order that names a lesson with no
+folder, a lesson folder the order does not name, an id given twice, a missing or malformed file.
+
 The check that a lesson's prose agrees with its formulas is the example: the numbers a reader sees
 in the sentence are slots, so a changed fact changes the sentence and the example fails loudly.
 

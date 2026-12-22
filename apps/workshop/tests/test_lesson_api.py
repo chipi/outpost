@@ -72,10 +72,19 @@ class Listing(Served):
         self.assertEqual([s["id"] for s in echo["sensors"]], ["ev3-us"])
         self.assertEqual(body["problems"], [])
 
-    def test_a_lesson_not_in_the_order_follows_by_id(self):
+    def test_the_list_follows_lessons_order_json(self):
+        (self.lessons / "order.json").write_text(json.dumps({"order": ["echo-ranging", "stereo-depth"]}))
+        self.assertEqual([x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]], ["echo-ranging", "stereo-depth"])
+
+    def test_a_lesson_the_order_forgot_follows_by_id_and_a_bad_order_is_a_problem(self):
         shutil.copytree(self.lessons / "echo-ranging", self.lessons / "aaa-first")
         self.edit_lesson("aaa-first", lambda d: d.update(id="aaa-first"))
-        self.assertEqual([x["id"] for x in self.j("/api/v1/lessons")[1]["lessons"]], ["stereo-depth", "echo-ranging", "aaa-first"])
+        body = self.j("/api/v1/lessons")[1]
+        self.assertEqual([x["id"] for x in body["lessons"]], ["stereo-depth", "echo-ranging", "aaa-first"])
+        (self.lessons / "order.json").write_text("{not json")
+        body = self.j("/api/v1/lessons")[1]
+        self.assertEqual([x["id"] for x in body["lessons"]], ["aaa-first", "echo-ranging", "stereo-depth"])
+        self.assertEqual(body["problems"][0]["lesson"], "order.json")
 
     def test_a_sensor_with_no_page_is_named_and_marked_not_a_link(self):
         self.edit_lesson("echo-ranging", lambda d: d.update(sensors=["ev3-us", "ghost"]))

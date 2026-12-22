@@ -62,6 +62,9 @@ class Tree:
         d = self.root / "lessons" / name
         d.mkdir(exist_ok=True)
         (d / "lesson.json").write_text(json.dumps(GOOD if doc is None else doc))
+        order = self.root / "lessons" / "order.json"
+        names = json.loads(order.read_text())["order"] if order.is_file() else []
+        order.write_text(json.dumps({"order": names + [name] if name not in names else names}))
         (d / "basics.md").write_text(basics)
         for fname, text in (extra or {}).items():
             (d / fname).write_text(text)
@@ -353,6 +356,28 @@ class TheEightChecks(Tree, unittest.TestCase):
     def test_a_checks_rule_the_loader_does_not_know_is_refused(self):
         self.write(self.mutated(lambda d: d["checks"][0].update(agree="close_enough")))
         self.assertEqual(self.checks(), [0])
+
+    def test_the_order_naming_a_lesson_that_does_not_exist_is_refused(self):
+        self.write()
+        (self.root / "lessons" / "order.json").write_text(json.dumps({"order": ["echo", "ghost"]}))
+        got = self.lint()
+        self.assertEqual([(p.check, "ghost" in p.message) for p in got], [(0, True)])
+
+    def test_a_lesson_folder_missing_from_the_order_is_refused(self):
+        self.write()
+        self.write(name="other", doc={**GOOD, "id": "other"})
+        (self.root / "lessons" / "order.json").write_text(json.dumps({"order": ["echo"]}))
+        got = self.lint()
+        self.assertEqual([(p.check, "other" in p.message) for p in got], [(0, True)])
+
+    def test_a_missing_or_malformed_or_repeating_order_is_refused(self):
+        self.write()
+        o = self.root / "lessons" / "order.json"
+        for body in (None, "{not json", json.dumps({"order": "echo"}), json.dumps({"order": ["echo", "echo"]}), json.dumps({})):
+            o.unlink(missing_ok=True)
+            if body is not None:
+                o.write_text(body)
+            self.assertEqual(self.checks(), [0], body)
 
     # 7
     def test_7_a_robot_named_in_a_level(self):

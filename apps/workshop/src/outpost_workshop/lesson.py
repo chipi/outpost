@@ -266,6 +266,23 @@ def load_constants(path) -> dict:
     return out
 
 
+def load_order(path) -> list:
+    """The lesson ids of `lessons/order.json` (`{"order": [id, ...]}`), the order the Learn list follows (RFC-0049 section 3.4); LessonError if it cannot be read."""
+    import json
+    path = Path(path)
+    try:
+        raw = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as e:
+        raise LessonError(f"{path}: {e}") from None
+    _wrap(c.obj, raw, str(path), ("order",))
+    ids = raw["order"]
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise LessonError(f"{path}: order must be a list of lesson ids")
+    for i in sorted({i for i in ids if ids.count(i) > 1}):
+        raise LessonError(f"{path}: the lesson {i!r} is named twice")
+    return ids
+
+
 def _spec(name, s, where):
     _wrap(c.obj, s, where, ("from",), ("unit", "key", "term", "path", "scale", "abs", "name", "value", "why", "unit_source"))
     src = s["from"]
@@ -588,6 +605,13 @@ def lint(lessons_dir, sensors_dir, robots_dir=None) -> list:
         if lesson is not None:
             problems += _lint_lesson(folder, lesson, pages, constants)
         problems += _robots(folder.name, [p for p in sorted(folder.rglob("*")) if p.is_file()], robots)
+    try:  # the Learn list's order is data; a lesson folder it forgets, or a name it has no folder for, is refused so a later step cannot forget it silently
+        order = load_order(lessons_dir / "order.json")
+        names = {f.name for f in folders}
+        problems += [Problem("order.json", 0, f"names the lesson {i!r}, which has no folder in lessons/") for i in order if i not in names]
+        problems += [Problem("order.json", 0, f"does not name the lesson folder {n!r}") for n in sorted(names - set(order))]
+    except LessonError as e:
+        problems.append(Problem("order.json", 0, str(e)))
     problems += _robots("constants.json", [lessons_dir / "constants.json"], robots)
     return problems
 

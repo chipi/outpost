@@ -10,15 +10,12 @@ from pathlib import Path
 
 from . import lesson as L
 
-# The order lessons are listed in (RFC-0049 section 4: the OAK's stereo first, then the ultrasonic with the rest). A lesson that is not named here follows, by id; each
-# later step adds its lesson's id.
-ORDER = ("stereo-depth", "echo-ranging")
 NOT_A_TEST = "This is what the figure implies in the lesson's formulas, not a test of the maker's claim."
 NEEDS_A_UNIT = ("calibration", "stream", "live")  # no unit is chosen when a lesson is shown in context: step L-3 gives these a value
 
 
 def read(folder) -> tuple:
-    """({id: lesson}, [{lesson, reason}], constants) of a lessons folder, in `ORDER`. A lesson that cannot be read is a problem and hides no other."""
+    """({id: lesson}, [{lesson, reason}], constants) of a lessons folder, in `order.json`'s order (a lesson it does not name follows, by id). A lesson or an order that cannot be read is a problem and hides no other."""
     folder = Path(folder)
     problems, found = [], {}
     try:
@@ -31,7 +28,12 @@ def read(folder) -> tuple:
             found[d.name] = L.load_lesson(d)
         except L.LessonError as e:
             problems.append({"lesson": d.name, "reason": str(e)})
-    ids = sorted(found, key=lambda i: (ORDER.index(i) if i in ORDER else len(ORDER), i))
+    try:
+        order = L.load_order(folder / "order.json")
+    except L.LessonError as e:
+        order = []
+        problems.append({"lesson": "order.json", "reason": str(e)})
+    ids = sorted(found, key=lambda i: (order.index(i) if i in order else len(order), i))
     return {i: found[i] for i in ids}, problems, constants
 
 
