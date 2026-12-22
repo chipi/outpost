@@ -7,14 +7,17 @@
 // amendment of 2026-12-22): this page names the unit and the preset, the Workshop builds the run's header and the reader writes the run into the data folder.
 // The unit's runs are the Workshop's own answer (`GET /units/{label}/runs`, read through the Observatory's API), each opened in the Observatory's page;
 // only a plain-file recording from before (the reader's own folder) is replayed here, from the reader's recordings address. The page writes nothing.
+// The page is UXS-003's: the unit left (badges and reasons, kinds, the streams, the details), the camera view in the middle (a caption from the stats numbers, the
+// viewer, a row of tabs for Record, Presets, Learning the camera and the unit's runs), the moment, the settings, the checks and the calibration right, and under them
+// Moments (the unit's stored events and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened). Pills in the bar.
 import { api, badge, fail, h, link, post, sensorHref, shell, table, put } from './common.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const label = decodeURIComponent(location.pathname.split('/').pop());
 const main = shell('Inventory', label, {
-  real: 'the unit\'s record and, when a reader has it, the reader\'s streams and numbers, now',
-  derived: 'the stale check and every number\'s difference and verdict, the API\'s and the reader\'s',
-  notShown: 'the live view and the controls of a unit no reader has',
+  real: 'the unit\'s record and, when a reader has it, the reader\'s streams, settings and numbers, now; the unit\'s runs from the Observatory; this page session\'s own events, marked',
+  derived: 'the stale check and every number\'s difference and verdict, the API\'s and the reader\'s; the lanes, drawn from the stats numbers received since this page opened',
+  notShown: 'the live view, the controls and the lanes of a unit no reader has; latency, which nothing measures',
 });
 // the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
 const FITS = { bool: ['bool'], enum: ['enum', 'text'], range: ['number'] };
@@ -35,37 +38,254 @@ function rpcTo(url) {
   };
 }
 
+const utc = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+// a sha256 is shown in twelve characters, the whole one in its tooltip
+const short = (v) => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v.slice(0, 12) : v);
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+
+// a kind's glyph is the kind table's own path data (`icon`), as Inventory draws it
+function kindIcon(d, size = 14) {
+  const svg = svgEl('svg', { viewBox: '0 0 16 16', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'kind-icon' });
+  svg.append(svgEl('path', { d }));
+  return svg;
+}
+
+// the words the bar and the empty view say for a unit no reader has (`live.state`, the Live column's words and `unplugged`)
+const DOWN = { offline: 'reader offline', unplugged: 'unit unplugged', no_reader: 'no reader' };
+
+// the bar's pills: live (or why not), the slowest stream's rate and the reader's dropped count; the numbers are the reader's stats, set by `setPills`
+function makePills() {
+  const dot = h('span', { class: 'dot', 'aria-hidden': 'true' }), word = h('span', { id: 'p-livet' }, 'waiting');
+  const live = h('span', { class: 'pill', id: 'p-live', 'data-state': 'idle' }, dot, word);
+  const rate = h('b', { class: 'num', id: 'p-rate' }, '-'), drops = h('b', { class: 'num', id: 'p-drop' }, '-');
+  document.querySelector('[data-slot="pills"]').replaceChildren(live,
+    h('span', { class: 'pill', title: 'The slowest stream that is on' }, rate, ' fps'),
+    h('span', { class: 'pill', title: 'Frames the reader has counted as missing since the stream started: a running total, not a rate' }, drops, ' dropped since start'));
+  return ({ state, fps = null, dropped = null }) => {
+    live.dataset.state = state;
+    word.textContent = DOWN[state] || state;
+    rate.textContent = fps === null ? '-' : String(fps);
+    drops.textContent = dropped === null ? '-' : String(dropped);
+  };
+}
+
+// The strip under the columns. Moments are real events only: the unit's runs (recordings and snapshots, from the Observatory through the Workshop), its re-records (from
+// its history), and this page session's own events (a stream switched, a preset saved or applied, a setting changed), which say so. Lanes draw the stats numbers the
+// reader has sent since this page opened: nothing is computed here but where a number sits on the page and whether the dropped count rose between two of them.
+const WINDOW_MS = 60000;
+function makeStrip() {
+  const stored = { explore: [], snapshots: [], history: [], why: null }, session = [];
+  let level = 'moments', samples = [], lanesWhy = 'Nothing to show: no frames are coming from the reader.', follow = null;
+  const title = h('h2', { id: 'strip-title' });
+  const momentsEl = h('div', { class: 'moments', id: 'moments' });
+  const lanesEl = h('div', { class: 'lanes', id: 'lanes', hidden: true });
+  const nodata = h('p', { class: 'nodata', id: 'nodata', hidden: true });
+  const buttons = [['moments', 'Moments'], ['lanes', 'Lanes']].map(([k, t]) => h('button', { type: 'button', 'data-level': k, 'aria-pressed': String(k === level) }, t));
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Level' }, buttons);
+  const el = h('section', { class: 'u-strip u-pane', 'aria-label': 'What happened' }, h('header', null, title, seg), momentsEl, lanesEl, nodata);
+
+  function events() {
+    const out = [];
+    for (const [rows, what] of [[stored.explore, 'Recording'], [stored.snapshots, 'Snapshot']]) {
+      for (const x of rows) {
+        if (!x.started_at_ns) continue;
+        const bits = [x.key, x.status, x.length_s === undefined || x.length_s === null ? null : `${Number(x.length_s).toFixed(1)} s`].filter(Boolean);
+        out.push({ t: x.started_at_ns / 1e6, kind: what.toLowerCase(), title: what, text: bits.join(', '), href: x.href ? runHref(x) : null });
+      }
+    }
+    for (const x of stored.history) if (/re-recorded from the device/.test(x.by || '') && Date.parse(x.at)) out.push({ t: Date.parse(x.at), day: true, kind: 'rerecord', title: 'Re-recorded', text: x.by });
+    for (const x of session) out.push({ ...x, kind: 'session' });
+    return out.sort((a, b) => b.t - a.t);
+  }
+  function drawMoments() {
+    const list = events();
+    put(momentsEl, list.length ? list.map((m) => {
+      const when = m.day ? new Date(m.t).toISOString().slice(0, 10) : utc(m.t);
+      const body = [h('span', { class: 't' }, h('i', { 'aria-hidden': 'true' }), when, m.kind === 'session' ? h('span', { class: 'tag' }, 'this session') : null), h('b', null, m.title), h('p', { title: m.text }, m.text)];
+      return m.href ? h('a', { class: 'mo', href: m.href, target: '_blank', rel: 'noopener', 'data-moment': m.kind }, body) : h('div', { class: 'mo', 'data-moment': m.kind }, body);
+    }) : h('p', { class: 'nodata', id: 'moments-empty' }, stored.why ? `${stored.why} ` : '', 'Nothing has happened to show: no recording or snapshot of this unit, no re-record, and nothing done on this page yet.'));
+  }
+
+  const W = 600, H = 100;
+  // a lane's line and area over the window, a dot where the dropped count rose between two numbers received, and a tick for each moment of the window
+  function lane(name, unit, rows, hi, mark, k) {
+    const t0 = Date.now() - WINDOW_MS, shown = rows.filter((p) => p.t >= t0);
+    const X = (t) => ((t - t0) / WINDOW_MS) * W, Y = (v) => H - 8 - (Math.min(hi, Math.max(0, v)) / hi) * (H - 16);
+    const at = `grid-row:${k + 1}`;
+    const chart = h('div', { class: 'ch', 'data-lane': name.toLowerCase(), style: at });
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `${name} over the last 60 s` });
+    if (shown.length > 1) {
+      const line = 'M' + shown.map((p) => `${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join('L');
+      svg.append(svgEl('path', { class: 'la', d: `${line}L${X(shown.at(-1).t).toFixed(1)},${H}L${X(shown[0].t).toFixed(1)},${H}Z` }), svgEl('path', { class: 'lc', d: line }));
+    }
+    chart.append(svg);
+    if (mark) shown.forEach((p, i) => { if (i && p.drops > shown[i - 1].drops) chart.append(h('i', { class: 'ldrop', title: 'dropped frames: the count rose', style: `left:${(X(p.t) / W * 100).toFixed(2)}%;top:${Y(p.v) / H * 100}%` })); });
+    const last = rows.at(-1);
+    return [h('div', { class: 'ln', style: at }, name, h('small', null, unit)), chart, h('div', { class: 'lv', style: at }, last ? String(last.v) : '-', h('small', null, unit.split(' ')[0]))];
+  }
+  function drawLanes() {
+    if (level !== 'lanes' || lanesEl.hidden) return;
+    const rate = samples.filter((p) => p.rate !== null).map((p) => ({ t: p.t, v: Math.round(p.rate), drops: p.drops }));
+    const fill = samples.filter((p) => p.fill !== null).map((p) => ({ t: p.t, v: Math.round(p.fill * 100) }));
+    const t0 = Date.now() - WINDOW_MS;
+    const ticks = events().filter((m) => !m.day && m.t >= t0).map((m) => h('div', { class: 'tk', 'data-moment': m.kind, style: `left:${((m.t - t0) / WINDOW_MS * 100).toFixed(2)}%`, title: `${utc(m.t)} ${m.title}` }));
+    const rows = [...lane('Rate', 'fps', rate, Math.max(1, ...rate.map((p) => p.v)), true, 0), ...(fill.length ? lane('Fill', '% valid', fill, 100, false, 1) : [])];
+    lanesEl.dataset.samples = String(samples.length);
+    lanesEl.style.setProperty('--lanes', String(fill.length ? 2 : 1));
+    put(lanesEl, rows, h('div', { class: 'tks' }, ticks), h('div', { class: 'ax' }, [['-60 s', 0], ['-45', 25], ['-30', 50], ['-15', 75], ['now', 100]].map(([t, p]) => h('span', { style: `left:${p}%` }, t))));
+  }
+  function paint() {
+    const down = lanesWhy !== null && level === 'lanes';
+    momentsEl.hidden = level !== 'moments';
+    lanesEl.hidden = level !== 'lanes' || lanesWhy !== null;
+    nodata.hidden = !down;
+    nodata.textContent = down ? lanesWhy : '';
+    put(title, level === 'moments' ? ['Moments ', h('small', null, 'newest first')]
+      : ['The last 60 s ', h('small', null, 'from the stats numbers this page has received since it opened, about two a second · dots mark where the dropped count rose · latency: not measured')]);
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.level === level)));
+    if (level === 'moments') drawMoments(); else drawLanes();
+  }
+  buttons.forEach((b) => b.addEventListener('click', () => { level = b.dataset.level; paint(); }));
+  paint();
+  return {
+    el,
+    setRuns(explore, snapshots, why = null) { stored.explore = explore; stored.snapshots = snapshots; stored.why = why; if (level === 'moments') drawMoments(); },
+    setHistory(history) { stored.history = history; if (level === 'moments') drawMoments(); },
+    // `why` is null once a reader is giving numbers, else the sentence for the empty Lanes
+    setLanes(why) { lanesWhy = why; paint(); },
+    addSession(titleText, text) { session.push({ t: Date.now(), title: titleText, text }); if (level === 'moments') drawMoments(); },
+    // one stats message: the slowest stream's rate, a stream's fill, the reader's dropped counts as they are
+    addStats(m) {
+      const all = Object.values(m.streams);
+      const rates = all.map((s) => s.rate_hz).filter((x) => typeof x === 'number'), fills = all.map((s) => s.fill).filter((x) => typeof x === 'number');
+      samples.push({ t: Date.now(), rate: rates.length ? Math.min(...rates) : null, fill: fills.length ? fills[0] : null, drops: all.reduce((n, s) => n + (s.drops || 0), 0) });
+      if (samples.length > 400) samples = samples.filter((p) => p.t >= Date.now() - WINDOW_MS);
+      drawLanes();
+    },
+    get samples() { return samples; },
+  };
+}
+
+// a tab row: one panel shows at a time; the arrow keys move along the row (the WAI-ARIA tabs pattern)
+function makeTabs(items) {
+  const tabs = [], panels = [];
+  const row = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Tools' });
+  const pick = (key, focus = false) => tabs.forEach((t, i) => {
+    const on = t.dataset.tab === key;
+    t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; panels[i].hidden = !on;
+    if (on && focus) t.focus();
+  });
+  items.forEach(([key, name, panel], i) => {
+    const t = h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'data-tab': key, 'aria-controls': `panel-${key}`, 'aria-selected': 'false' }, name);
+    panel.classList.add('tabpanel');
+    panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', t.id); panel.id = `panel-${key}`;
+    t.addEventListener('click', () => pick(key));
+    t.addEventListener('keydown', (e) => {
+      const to = { ArrowRight: (i + 1) % items.length, ArrowLeft: (i + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); pick(items[to][0], true); }
+    });
+    tabs.push(t); panels.push(panel); row.append(t);
+  });
+  pick(items[0][0]);
+  return { row, panels, pick };
+}
+
+// the unit's runs as the Workshop reads them through the Observatory: recordings (explore) and snapshots, one question for each
+async function fetchRuns(unitLabel) {
+  const base = `units/${encodeURIComponent(unitLabel)}/runs`;
+  const [explore, snaps] = await Promise.all([api(base), api(`${base}?role=snapshot`)]);
+  return { explore, snaps };
+}
+
+const fact = (k, v, title) => [h('dt', null, k), h('dd', title ? { title } : null, v)];
+
 async function load() {
   try {
-    const [r, lv] = await Promise.all([api(`units/${encodeURIComponent(label)}`), api(`units/${encodeURIComponent(label)}/live`)]);
-    const u = r.unit, rec = r.record;
+    const q = encodeURIComponent(label);
+    const [r, lv, all] = await Promise.all([api(`units/${q}`), api(`units/${q}/live`), api(`units?q=${q}&limit=100`)]);
+    const u = r.unit, rec = r.record, row = all.units.find((x) => x.label === u.label) || {};
+    const page = u.sensor_name ? await api(`sensors/${encodeURIComponent(u.sensor)}`).catch(() => null) : null;   // a unit whose model has no page asks for none
     document.title = `${u.label} · Workshop`;
-    const fact = (k, v) => [h('dt', null, k), h('dd', null, v)];
+    const setPills = makePills();
+    const strip = makeStrip();
+    strip.setHistory(r.history);
     const chips = [badge(u.badge, u.problems.length ? 'problem' : u.status), u.problems.map((p) => h('span', { class: 'why' }, p))];
     if (lv.stale) {
       chips.push(lv.stale.stale ? badge('stale', 'stale') : badge('ok', 'matches its record'));
       chips.push(lv.stale.reasons.map((s) => h('span', { class: 'why', 'data-stale-reason': '' }, s)));
     }
-    const liveCard = h('section', { class: 'card', id: 'live' }, h('h2', null, 'Live view'));
-    put(main,
-      h('header', { class: 'card' }, h('h1', null, u.label), h('div', { class: 'chips', id: 'unit-chips' }, chips)),
-      liveCard,
-      h('section', { class: 'card', id: 'record' }, h('h2', null, 'Unit record'), h('dl', { class: 'facts' },
-        fact('Sensor', u.sensor_name ? link(u.sensor_name, sensorHref(u.sensor)) : text(u.sensor)), fact('Maker', text(u.maker)), fact('Kind', u.kinds.join(', ') || 'none'),
-        fact('Where', u.where), fact('Since', text(u.since)), fact('Serial', text(u.serial)), fact('Firmware', text(u.firmware)),
-        fact('Hardware revision', text(rec.hardware_revision)), fact('Acquired', text(rec.acquired)), fact('Notes', text(rec.notes)))),
-      h('section', { class: 'card' }, h('h2', null, 'History'), r.history.length
-        ? table(['At', 'Where', 'By'], r.history.map((x) => [x.at, x.where, x.by])) : h('p', { class: 'muted' }, 'No history recorded.')),
-      h('section', { class: 'card' }, h('h2', null, 'Calibration'),
-        r.calibration.length ? table(['Name', 'Value', 'Evidence'], r.calibration.map((c) => [h('span', { class: 'mono' }, c.name), text(c.value), `${c.evidence} sessions`])) : h('p', { class: 'muted' }, 'None recorded.'),
-        rec.factory_calibration ? h('p', { class: 'muted' }, `Factory calibration: ${rec.factory_calibration.file}, sha256 ${rec.factory_calibration.sha256 || `not recorded (${rec.factory_calibration.sha256_reason})`}, read ${rec.factory_calibration.read_at}`) : null));
-    if (lv.stale) liveCard.append(staleTable(lv.stale));
-    if (lv.stale && lv.stale.stale) liveCard.append(rerecord(u.label));
-    const recorded = takeNotice();
-    if (recorded) liveCard.append(h('p', { class: 'muted', id: 'rerecord-done', role: 'status' }, recorded));
-    if (!lv.reader) return liveCard.append(h('p', { class: 'muted', id: 'live-why' }, lv.why));
-    await liveView(liveCard, lv.reader, u);
-  } catch (e) { fail(main, e); }
+    const photo = (row.pictures || [])[0];
+    const dev = lv.reader ? lv.reader.device : null, ident = dev ? dev.identity || {} : {};
+    const kindWords = all.kind_words || {};
+    const streamsBox = h('div', { id: 'streams' });
+    const streamCount = h('small', { id: 'stream-count' });
+    const left = h('aside', { class: 'u-left u-pane', 'aria-label': 'The unit' },
+      h('div', { class: 'ident' },
+        photo ? h('div', { class: 'photo' }, h('img', { src: photo, alt: `${u.sensor_name || u.sensor}, picture of its model` })) : null,
+        h('h1', null, u.label), h('div', { class: 'model' }, [u.maker, u.sensor_name || u.sensor].filter(Boolean).join(' ')),
+        h('div', { class: 'chips', id: 'unit-chips' }, chips),
+        h('div', { class: 'u-kinds', id: 'unit-kinds' }, u.kinds.map((k) => h('span', { 'data-kind': k, title: k }, kindWords[k] ? kindIcon(kindWords[k].icon) : null, kindWords[k] ? kindWords[k].short : k)))),
+      lv.reader ? h('section', { class: 'u-sec', id: 'streams-section' }, h('h2', null, 'Streams ', streamCount), streamsBox) : null,
+      h('section', { class: 'u-sec', id: 'details' }, h('h2', null, 'Details'), h('dl', { class: 'kv' },
+        fact('Model', u.sensor_name ? link(u.sensor_name, sensorHref(u.sensor)) : text(u.sensor)),
+        fact('Serial', h('span', { class: 'n' }, text(u.serial))), fact('Firmware', h('span', { class: 'n' }, text(u.firmware))),
+        dev ? fact('Link', linkText(dev.link)) : null,
+        lv.reader ? fact('Reader', lv.reader.name, lv.reader.ws || lv.reader.rpc) : null,
+        fact('Place', u.where), fact('Since', h('span', { class: 'n' }, text(u.since))),
+        page ? fact('Catalog', page.catalog) : null,
+        page && (page.sensor.driver || ident.sdk) ? fact('Driver', [page.sensor.driver || null, ident.sdk ? h('span', { class: 'n u', title: 'the SDK the driver is built on' }, ` ${ident.sdk}`) : null]) : null,
+        rec.hardware_revision ? fact('Revision', rec.hardware_revision) : null, rec.acquired ? fact('Acquired', rec.acquired) : null),
+        rec.notes ? h('p', { class: 'muted', id: 'record-notes' }, h('b', null, 'Notes: '), rec.notes) : null),
+      r.history.length ? h('section', { class: 'u-sec', id: 'history' }, h('details', null, h('summary', null, `History (${r.history.length})`), table(['At', 'Where', 'By'], r.history.map((x) => [x.at, x.where, x.by])))) : null);
+
+    const fc = rec.factory_calibration;
+    const calibration = h('section', { class: 'u-sec', id: 'calibration' }, h('h2', null, 'Calibration ', h('small', null, 'factory file read')),
+      fc || r.calibration.length ? h('dl', { class: 'kv' },
+        fc ? [fact('File', h('span', { class: 'n' }, fc.file)), fact('sha256', h('span', { class: 'n' }, fc.sha256 ? short(fc.sha256) : `not recorded (${fc.sha256_reason})`), fc.sha256 || undefined), fact('Read', h('span', { class: 'n' }, fc.read_at))] : null,
+        r.calibration.map((c) => fact(c.name, h('span', { class: 'n' }, `${text(c.value)}, ${c.evidence} sessions`)))) : h('p', { class: 'muted' }, 'None recorded.'));
+
+    const view = h('section', { class: 'u-centre u-pane', 'aria-label': `${u.label}'s live picture` });
+    const right = h('aside', { class: 'u-right u-pane', 'aria-label': 'This moment and the unit\'s settings' });
+    main.classList.add('wide', 'unit');
+    main.dataset.state = lv.state;
+    put(main, left, view, right, strip.el);
+
+    const checks = lv.stale ? h('section', { class: 'u-sec', id: 'checks' }, h('h2', null, 'Checks against the record'), h('div', { id: 'stale-checks' }, staleChecks(lv.stale)),
+      lv.stale.stale ? rerecord(u.label) : null) : null;
+    const notice = takeNotice();
+
+    if (!lv.reader) {
+      setPills({ state: lv.state });
+      strip.setLanes('Nothing to show: no frames are coming from the reader.');
+      put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'No live view'), lv.why)),
+        h('div', { class: 'view-empty', id: 'live-empty', 'data-state': lv.state }, h('b', null, DOWN[lv.state] || 'no live view'), h('p', { class: 'why', id: 'live-why' }, lv.why)),
+        notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, notice) : null);
+      put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment'), h('p', { class: 'muted' }, 'No reader has this unit, so there are no numbers.')), checks, calibration);
+      loadRuns(u.label, strip);
+      return;
+    }
+    await liveView(view, right, { streamsBox, streamCount, checks, calibration, notice, setPills, strip }, lv, u);
+  } catch (e) { main.classList.remove('unit', 'wide'); fail(main, e); }
+}
+
+// what a device's link is, as it says it: a driver names the kind and the page never guesses USB
+function linkText(l) {
+  if (!l) return 'not given';
+  if (l.kind === 'usb') return `USB ${l.usb_speed || '-'}, port ${l.port_path || '-'}${l.through_hub ? ', through a hub' : ''}`;
+  if (l.kind === 'usb-serial') return `USB serial, port ${l.port_path || '-'}`;
+  if (l.kind === 'network') return `network, ${l.address || '-'}`;
+  return [l.kind || 'not stated', l.usb_speed && `speed ${l.usb_speed}`, l.port_path && `port ${l.port_path}`, l.address].filter(Boolean).join(', ');
+}
+
+// the caption over the view: a line with its subject in strong, and one sentence under it
+function caption(head, sentence) {
+  return h('div', { class: 'caption', 'aria-live': 'polite' }, h('h1', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, sentence));
+}
+
+// the strip's runs for a unit with no reader on this page: the same two questions the Runs tab asks
+async function loadRuns(unitLabel, strip) {
+  try { const { explore, snaps } = await fetchRuns(unitLabel); strip.setRuns(explore.runs, snaps.runs, explore.why); } catch (e) { strip.setRuns([], [], e.message); }
 }
 
 // the unit's record says a firmware or a calibration the device no longer has: the operator may write the device's into the record (the old ones stay in its history)
@@ -95,9 +315,10 @@ function takeNotice() {
 // what a check's state says in words; `none` is a device with no calibration to compare (the reader's calibration is empty)
 const STATE = { none: 'none: this device has no calibration' };
 
-function staleTable(stale) {
-  return h('details', { id: 'stale-checks' }, h('summary', null, 'What was checked against the unit record'),
-    table(['Check', 'Record', 'Device', 'State'], stale.checks.map((c) => [c.name, h('span', { class: 'mono' }, text(c.recorded)), h('span', { class: 'mono' }, text(c.device)), STATE[c.state] || c.state])));
+function staleChecks(stale) {
+  return stale.checks.map((c) => h('div', { class: 'chk', 'data-check': c.name },
+    h('div', { class: 'r' }, h('span', null, c.name[0].toUpperCase() + c.name.slice(1)), c.state === 'same' ? badge('ok', 'same') : c.state === 'differs' ? badge('stale', 'differs') : badge('unknown', STATE[c.state] || c.state.replace('_', ' '))),
+    h('div', { class: 'm', title: `record ${text(c.recorded)} · device ${text(c.device)}` }, `record ${short(text(c.recorded))} · device ${short(text(c.device))}`)));
 }
 
 // The reader's browser addresses are opened by this page itself (ADR-0042 decision 5). A loopback one names the machine the page is on, so from a page
@@ -107,7 +328,7 @@ function ownMachine(address) {
   try { const u = new URL(address); return LOOPBACK.includes(u.hostname) && !LOOPBACK.includes(location.hostname) ? u.host : null; } catch (e) { return null; }
 }
 const needsReaderMachine = (what, host) => h('p', { class: 'muted', id: 'remote-gap' },
-  `The ${what} needs the machine the reader runs on. This page was opened at ${location.host}, and the reader's browser address (${host}) is that machine's own. Open the Workshop there (http://127.0.0.1:<port>/, or the Observatory's /workshop/ on that machine) to see it. Reaching it from another machine needs the remote entrance, which is not built yet. The controls below still work: they go through the Workshop.`);
+  `The ${what} needs the machine the reader runs on. This page was opened at ${location.host}, and the reader's browser address (${host}) is that machine's own. Open the Workshop there (http://127.0.0.1:<port>/, or the Observatory's /workshop/ on that machine) to see it. Reaching it from another machine needs the remote entrance, which is not built yet. The controls here still work: they go through the Workshop.`);
 
 // Under the Observatory's workshop mount the run's page is on this origin, at the Observatory's root (one level above the Workshop's root, the page's base);
 // the installation's URL (loopback on the X3) would be wrong there. Anywhere else it is the absolute one.
@@ -115,9 +336,10 @@ const WORKSHOP_ROOT = new URL('.', document.baseURI);
 const underMount = (x) => Boolean(x.path) && WORKSHOP_ROOT.pathname.split('/').filter(Boolean).at(-1) === 'workshop';
 const runHref = (x) => (underMount(x) ? new URL(`../${x.path}`, WORKSHOP_ROOT).href : x.href);
 
-async function liveView(card, reader, unit) {
+async function liveView(view, right, parts, lv, unit) {
+  const reader = lv.reader;
+  const { streamsBox, streamCount, setPills, strip } = parts;
   const rpc = rpcTo(reader.rpc);
-  const dev = reader.device.identity;
   const viewerBox = h('div', { id: 'viewer' });
   const controls = h('div', { id: 'controls', class: 'controls' });
   const presets = h('div', { id: 'presets' });
@@ -127,15 +349,27 @@ async function liveView(card, reader, unit) {
   const recordingsBox = h('div', { id: 'recordings' });
   const olderBox = h('div', { id: 'older-recordings' });
   const replayBox = h('div', { id: 'replay' });
-  const faultNote = h('p', { class: 'error', id: 'reader-fault', role: 'alert', hidden: true });
-  // the order of the work: look, change a setting, see what moved, keep it (record), and the saved presets; the unit's own record, its history and its calibration follow the card
-  card.append(h('p', { class: 'muted' }, `Reader ${reader.name}: ${dev.maker} ${dev.model}, serial ${dev.serial}.`), faultNote, viewerBox,
-    h('h3', null, 'Controls'), controls, status, h('h3', null, 'Learning the camera'), learnBox,
-    h('h3', null, 'Record'), recordBox, h('h3', null, 'This unit\'s runs'), recordingsBox, olderBox, replayBox, h('h3', null, 'Presets'), presets);
+  const faultNote = h('p', { class: 'error pad', id: 'reader-fault', role: 'alert', hidden: true });
+  const snapBtn = h('button', { class: 'ui-btn', type: 'button', id: 'snapshot' }, 'Snapshot');
+  const snapStatus = h('span', { class: 'muted', id: 'snap-status', role: 'status' });
+  const momentBox = h('dl', { class: 'kv', id: 'moment' });
+  const capHead = h('div', { class: 'view-head' });
+  const tabs = makeTabs([
+    ['record', 'Record', h('div', null, recordBox)],
+    ['presets', 'Presets', h('div', null, h('p', { class: 'muted' }, 'Saved settings of this model, each named by its checksum. Save the settings in force under Settings, on the right.'), presets)],
+    ['learn', 'Learning the camera', h('div', null, learnBox)],
+    ['runs', 'Runs', h('div', null, recordingsBox, olderBox, replayBox)]]);
+  // the view's toolbar: Snapshot, and a slot for the view modes, the overlays and the readouts of the viewer (libs/web/viewer; not built here)
+  put(capHead, caption('', ''), h('div', { class: 'viewtools' }, snapStatus, h('span', { 'data-slot': 'view-modes' }), snapBtn));
+  put(view, capHead, faultNote, viewerBox, tabs.row, tabs.panels);
+  put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox),
+    h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,
+    parts.notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, parts.notice) : null, parts.calibration);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else if (ownMachine(reader.ws)) viewerBox.append(needsReaderMachine('live view', ownMachine(reader.ws)));
   else window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc } });
   const viewer = window.viewer instanceof HTMLElement ? null : window.viewer || null;   // a bare `window.viewer` is the #viewer element when nothing was mounted
+  let active = null;   // the streams the reader has running now (streams.list), for the pill and the caption
   const chosenMode = new Map();   // stream -> the mode the operator picked for it (a mode's key), for a stream that is not running
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
   let hasSettings = true;   // false for a device that declares none (the lidar): no preset can be saved, and the Presets section says so
@@ -148,7 +382,7 @@ async function liveView(card, reader, unit) {
   // the reader stops the streams when its device fails and says why in streams.list; the streams switch off here, so the reason is shown, not left to be guessed
   const paintFault = (f) => {
     faultNote.hidden = !f;
-    faultNote.textContent = f ? `The reader stopped reading: ${f.reason}. Switch a stream on again under Controls to start it.` : '';
+    faultNote.textContent = f ? `The reader stopped reading: ${f.reason}. Switch a stream on again under Streams to start it.` : '';
   };
   async function pollFault() {
     try { const s = await rpc('streams.list'); if (!!s.fault !== !faultNote.hidden || (s.fault && !faultNote.textContent.includes(s.fault.reason))) await refresh(); } catch (e) { /* the reader is gone: the rest of the page says so */ }
@@ -187,24 +421,22 @@ async function liveView(card, reader, unit) {
     const id = 'set-' + s.name.replace(/[^A-Za-z0-9_-]/g, '_');
     let input;
     if (s.type === 'bool') {
-      input = h('input', { type: 'checkbox', role: 'switch', id });
+      input = h('input', { type: 'checkbox', role: 'switch', id, 'aria-label': s.what });
       input.checked = !!s.value;
       input.addEventListener('change', guarded(() => apply({ [s.name]: input.checked })));
     } else if (s.type === 'enum') {
-      input = h('select', { class: 'ui-input', id }, s.values.map((v) => h('option', { value: v }, v)));
+      input = h('select', { class: 'ui-input', id, 'aria-label': s.what }, s.values.map((v) => h('option', { value: v }, v)));
       input.value = s.value;
       input.addEventListener('change', guarded(() => apply({ [s.name]: input.value })));
     } else {
-      const slider = h('input', { type: 'range', id, min: s.minimum, max: s.maximum, step: s.step ?? 'any' });
+      const slider = h('input', { type: 'range', id, 'aria-label': s.what, min: s.minimum, max: s.maximum, step: s.step ?? 'any' });
       slider.value = s.value;
       const out = h('output', { for: id }, `${s.value} ${s.unit}`);
       slider.addEventListener('input', () => { out.textContent = `${slider.value} ${s.unit}`; });
       slider.addEventListener('change', guarded(() => apply({ [s.name]: Number(slider.value) })));
       input = h('span', { class: 'ctl' }, slider, out);
     }
-    return h('div', { class: 'control', 'data-setting': s.name, 'data-type': s.type },
-      h('label', { for: id }, h('span', { class: 'mono' }, s.name)), input,
-      help(s));
+    return h('div', { class: 'setting', 'data-setting': s.name, 'data-type': s.type, title: s.name }, help(s), input);
   }
 
   // a short line (the sentence, which the stylesheet cuts to one line, and the source) and the rest on demand
@@ -222,6 +454,8 @@ async function liveView(card, reader, unit) {
 
   function drawControls(settings, streams, caps, origins = {}, dump = null) {
     paintFault(streams.fault);
+    active = streams.active;
+    paintLive();
     hasSettings = settings.length > 0;
     depthless = !streams.offered.some((o) => o.kind === 'depth_image');
     if (depthless) {
@@ -249,6 +483,7 @@ async function liveView(card, reader, unit) {
         switching -= 1;
       }
       say(`Streams running: ${names.join(', ') || 'none'}.`);
+      strip.addSession('Streams switched', `Streams running: ${names.join(', ') || 'none'}`);
       await refresh();
     };
     const streamControls = streams.offered.map((m) => {
@@ -268,8 +503,9 @@ async function liveView(card, reader, unit) {
           if (running.has(m.name)) await start(wantedNames(m.name, true));   // a running stream is restarted in its new mode: the others restart with it
         }));
       }
-      return h('div', { class: 'control', 'data-stream': m.name }, h('label', { for: id }, h('span', { class: 'mono' }, m.name)), box, pick,
-        h('span', { class: 'why' }, `${m.kind}, ${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}`), refused ? h('span', { class: 'error', 'data-refused': m.name }, `refused: ${refused}`) : null);
+      return h('div', { class: `stream${running.has(m.name) ? '' : ' off'}`, 'data-stream': m.name }, box,
+        h('label', { for: id, class: 'sname' }, h('span', { class: 'nm' }, m.name), h('span', { class: 'fmt', title: `${m.kind}, ${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}` }, `${m.kind}, ${m.encoding}`)), pick ? h('div', { class: 'mode' }, pick) : null,
+        h('span', { class: 'why mode' }, `${m.width} x ${m.height}, ${m.fps} fps`), refused ? h('span', { class: 'error mode', 'data-refused': m.name }, `refused: ${refused}`) : null);
     });
     // Detection (FR10): only for a device that declares it runs a model; its threshold is the device's own setting, drawn like any other, here and not in the list
     const inference = caps['compute.inference'] === true;
@@ -285,12 +521,16 @@ async function liveView(card, reader, unit) {
       if (!now.length) throw new Error('this device declares no settings to save');
       // `reader`: the Workshop asks the reader for the maker's own dump of the settings in force and keeps it beside the preset (R10)
       const p = await post('presets', { sensor: unit.sensor, settings: Object.fromEntries(now.map((s) => [s.name, s.value])), reader: reader.name, ...(presetNote.value.trim() ? { note: presetNote.value.trim() } : {}) });
-      say(`Saved preset ${p.sha256.slice(0, 12)}${p.maker_dump ? `, with the maker's dump ${p.maker_dump.sha256.slice(0, 12)}` : ', without a maker\'s dump (this device gave none)'}.`);
+      const saved = `Saved preset ${p.sha256.slice(0, 12)}${p.maker_dump ? `, with the maker's dump ${p.maker_dump.sha256.slice(0, 12)}` : ', without a maker\'s dump (this device gave none)'}.`;
+      say(saved);
+      strip.addSession('Preset saved', saved);
       await drawPresets();
     }));
     refreshNumbers();   // a setting that changed is named against the held ones by the reader
     const capList = Object.entries(caps).map(([k, v]) => [h('dt', { class: 'mono' }, k), h('dd', { 'data-cap': k }, Array.isArray(v) ? v.join(', ') || 'none' : String(v), ' ', originOf(origins[k]))]);
-    put(controls, h('h4', null, 'Streams'), streamControls, h('h4', null, 'Settings'),
+    put(streamsBox, streamControls);
+    streamCount.textContent = `${running.size} on`;
+    put(controls,
       others.length ? others.map(setting) : h('p', { class: 'muted', id: 'no-settings' }, 'This device declares no settings, so there is nothing to change here and no preset to save.'),
       h('p', { class: 'muted', id: 'maker-dump' }, dump && dump.available
         ? ['The maker\'s own dump of these settings: ', h('span', { class: 'mono', 'data-k': 'dump-sha256', title: dump.sha256 }, dump.sha256.slice(0, 12)), ` (${dump.format}, ${dump.size} bytes). A recording and a saved preset keep the file.`]
@@ -322,7 +562,9 @@ async function liveView(card, reader, unit) {
   async function apply(values, presetSha = null) {
     const r = await rpc('settings.apply', { settings: values });
     appliedPreset = presetSha;
-    say(`Applied ${Object.entries(values).map(([k, v]) => `${k} = ${v}`).join(', ')}.`);
+    const applied = Object.entries(values).map(([k, v]) => `${k} = ${v}`).join(', ');
+    say(`Applied ${applied}.`);
+    strip.addSession(presetSha ? 'Preset applied' : 'Setting changed', presetSha ? `${presetSha.slice(0, 12)}: ${applied}` : applied);
     const seq = ++drawSeq;
     const [streams, caps, origins, dump] = await Promise.all([rpc('streams.list'), rpc('device.capabilities'), originsOf(), dumpOf()]);
     if (mayDraw(seq)) drawControls(r.settings, streams, caps, origins, dump);
@@ -426,16 +668,44 @@ async function liveView(card, reader, unit) {
   if (viewer) viewer.onStats(refreshNumbers); else holdBtn.disabled = true;
   refreshNumbers();
 
+  // ---- what the stats numbers say: the caption, the moment (right), the pills and the lanes. The numbers are the reader's; the words are put around them here.
+  const num = (v, d = 0) => (typeof v === 'number' ? v.toFixed(d) : '-');
+  const b = (v) => h('b', null, v);
+  function paintLive() {
+    const m = viewer && viewer.stats, names = m ? Object.keys(m.streams) : [];
+    const idle = active !== null && active.length === 0;
+    const sums = m ? Object.values(m.streams) : [];
+    const rates = sums.map((x) => x.rate_hz).filter((x) => typeof x === 'number');
+    setPills({ state: idle ? 'idle' : m ? 'live' : 'waiting', fps: !idle && rates.length ? Math.round(Math.min(...rates)) : null, dropped: !idle && m ? sums.reduce((n, x) => n + (x.drops || 0), 0) : null });
+    const overlay = viewer && viewer.debug.overlay;
+    const fill = sums.find((x) => typeof x.fill === 'number');
+    const head = !viewer ? [h('em', null, 'No live view'), ' on this page'] : idle ? [h('em', null, 'Nothing is streaming')]
+      : !m ? [h('em', null, 'Waiting'), ' for the reader\'s numbers'] : [h('em', null, names.join(', ') || 'no stream'), ' running'];
+    const line = !viewer ? 'The reader has no browser address, or it is on the machine the reader runs on.' : idle ? 'Switch a stream on under Streams, on the left.'
+      : !m ? 'The reader sends its stats twice a second.'
+        : [rates.length ? [b(num(Math.min(...rates))), ' fps'] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null,
+          overlay ? [b(overlay.shown), ` of ${overlay.total} boxes shown (confidence from ${overlay.min})`] : null,
+          [b(sums.reduce((n, x) => n + (x.drops || 0), 0)), ' dropped since start']].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
+    put(capHead.querySelector('.caption'), h('h1', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, line));
+    const dl = (k, v) => [h('dt', null, k), h('dd', { class: 'n' }, v)];
+    put(momentBox, !m ? h('p', { class: 'muted' }, 'Waiting for the reader\'s numbers.') : [
+      dl('Time', m.time_ns ? new Date(m.time_ns / 1e6).toISOString().slice(11, 23) : '-'),
+      Object.entries(m.streams).map(([n, x]) => [dl(n, `${num(x.rate_hz, 1)} Hz`), dl(`${n} frames`, String(x.frames)), dl(`${n} dropped`, String(x.drops)), typeof x.fill === 'number' ? dl(`${n} valid`, `${num(x.fill * 100)} %`) : null]),
+      overlay ? dl('Boxes', `${overlay.shown} of ${overlay.total}`) : null]);
+  }
+  if (viewer) viewer.onStats((m) => { strip.addStats(m); paintLive(); });
+  strip.setLanes(viewer ? null : 'Nothing to show: this page draws no live view, so it receives no numbers.');
+  paintLive();
+
   // ---- Record, Snapshot, the unit's runs and older recordings: the reader writes a run, this page names the unit and shows what the Workshop says
   const rate = h('select', { class: 'ui-input', id: 'rec-rate', 'aria-label': 'Frames recorded a second' },
     [['5', '5 a second (default)'], ['10', '10 a second'], ['2', '2 a second'], ['1', '1 a second'], ['0', 'every frame']].map(([v, t]) => h('option', { value: v }, t)));
   const startBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'rec-start' }, 'Record');
   const stopBtn = h('button', { class: 'ui-btn', type: 'button', id: 'rec-stop', disabled: true }, 'Stop');
-  const snapBtn = h('button', { class: 'ui-btn', type: 'button', id: 'snapshot' }, 'Snapshot');
   const recStatus = h('p', { class: 'muted', id: 'rec-status', role: 'status' }, 'Not recording.');
   const mb = (n) => (n === null || n === undefined ? '-' : `${(n / 1e6).toFixed(1)} MB`);
   const frames = (f) => Object.entries(f || {}).map(([k, v]) => `${k} ${v}`).join(', ') || 'no frames yet';
-  put(recordBox, h('div', { class: 'toolbar' }, h('label', { for: 'rec-rate' }, 'Frames recorded', rate), startBtn, stopBtn, snapBtn), recStatus);
+  put(recordBox, h('div', { class: 'toolbar' }, h('label', { for: 'rec-rate' }, 'Frames recorded', rate), startBtn, stopBtn), recStatus);
   let polling = null, replayer = null;
 
   const sayRec = (msg, bad = false) => { recStatus.textContent = msg; recStatus.classList.toggle('error', bad); };
@@ -447,7 +717,7 @@ async function liveView(card, reader, unit) {
     ? `Recording ${s.run || s.name}: ${s.elapsed_s.toFixed(1)} s of at most ${s.cap_s} s, ${s.decimate_hz ? `${s.decimate_hz} a second` : 'every frame'}; ${frames(s.frames)}${s.dropped_frames ? `; ${s.dropped_frames} dropped (the disk is slow)` : ''}; ${mb(s.bytes)} so far.`
     : s.compacting ? 'Stopped: the run is being compressed; it is listed when it is done.'
       : s.last ? `${s.last.run || s.last.name}: ${s.last.why} (${s.last.reason}) after ${s.last.duration_s.toFixed(1)} s; ${frames(s.last.frames)}; ${mb(s.last.bytes)}${s.last.error ? `; ${s.last.error}` : ''}.`
-        : 'Not recording. A recording is a run: it is written to the data folder and listed below.';
+        : 'Not recording. A recording is a run: it is written to the data folder and listed under Runs.';
 
   async function pollRecording() {
     clearTimeout(polling);
@@ -464,19 +734,20 @@ async function liveView(card, reader, unit) {
   const runParams = () => ({ unit: unit.label, ...(appliedPreset ? { preset: appliedPreset } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) });   // the note of Learning the camera
   startBtn.addEventListener('click', guardedRec(async () => {
     const streams = (await rpc('streams.list')).active;
-    if (!streams.length) throw new Error('no stream is running: switch one on under Controls first');
+    if (!streams.length) throw new Error('no stream is running: switch one on under Streams first');
     recording(await rpc('record.start', { streams, decimate_hz: Number(rate.value), ...runParams() }));
     await pollRecording();
   }));
   stopBtn.addEventListener('click', guardedRec(async () => { await rpc('record.stop'); await pollRecording(); }));
   snapBtn.addEventListener('click', guardedRec(async () => {
     const streams = (await rpc('streams.list')).active;
-    if (!streams.length) throw new Error('no stream is running: switch one on under Controls first');
+    if (!streams.length) throw new Error('no stream is running: switch one on under Streams first');
     const s = await rpc('snapshot', { streams, ...runParams() });
     sayRec(`Snapshot ${s.run}: ${s.streams.join(', ')}, ${mb(s.bytes)}.`);
+    snapStatus.textContent = recStatus.textContent;
     await drawRuns(s.run);
   }));
-  function guardedRec(fn) { return async () => { try { await fn(); } catch (e) { sayRec(e.message, true); await drawRuns().catch(() => {}); } }; }
+  function guardedRec(fn) { return async () => { try { snapStatus.textContent = ''; await fn(); } catch (e) { sayRec(e.message, true); snapStatus.textContent = e.message; await drawRuns().catch(() => {}); } }; }
 
   // the unit's runs, as the Workshop reads them from the Observatory: explore runs, then the snapshots (a snapshot is a run of its own role). The Observatory
   // looks at its data folder every two seconds, so a run this page has just made may not be listed yet (`expect`, its key), and one it still calls live has not
@@ -484,9 +755,9 @@ async function liveView(card, reader, unit) {
   let runsTimer = null;
   async function drawRuns(expect = null, tries = 8) {
     clearTimeout(runsTimer);
-    const base = `units/${encodeURIComponent(unit.label)}/runs`;
     let explore, snaps;
-    try { [explore, snaps] = await Promise.all([api(base), api(`${base}?role=snapshot`)]); } catch (e) { return put(recordingsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
+    try { ({ explore, snaps } = await fetchRuns(unit.label)); } catch (e) { strip.setRuns([], [], e.message); return put(recordingsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
+    strip.setRuns(explore.runs, snaps.runs, explore.why);
     if (explore.why) return put(recordingsBox, h('p', { class: 'muted', id: 'recordings-why' }, explore.why));
     const section = (title, id, answer) => [h('h4', null, title), answer.runs.length ? table(['Run', 'Status', 'Started', 'Length', ''], answer.runs.map((x) => [
       h('span', { class: 'mono', 'data-run': x.key }, x.key), x.status || '', x.started_at_ns ? new Date(x.started_at_ns / 1e6).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '',

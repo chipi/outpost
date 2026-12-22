@@ -91,6 +91,12 @@ def settle(page):
         .then(() => Promise.all([...document.images].filter((i) => i.loading !== 'lazy' || i.getBoundingClientRect().top < innerHeight).map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))))""")  # a picture on screen is loaded, not cut off by the next page
 
 
+def tab(page, name):
+    """The unit page keeps Record, Presets, Learning the camera and Runs in tabs under the view: one panel shows at a time, so a test selects the one it uses."""
+    page.click(f"[role=tab][data-tab={name}]")
+    page.wait_for_selector(f"#panel-{name}:not([hidden])")
+
+
 def open_page(browser, url, scheme="dark", width=1100, route=None):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
     page = ctx.new_page()
@@ -648,14 +654,14 @@ def checks(browser, base):
 
     # ---- a unit, and one that is not there
     ctx, page, problems = open_page(browser, base + "/units/OAK-1")
-    page.wait_for_selector("#record")
+    page.wait_for_selector("#details")
     t = page.inner_text("main")
     check("a unit no reader has shows its record, says why no reader has it and draws no viewer", "OAK-1" in t and "0000000000000000AA" in t
           and "no reader has a device with serial 0000000000000000AA" in page.inner_text("#live-why") and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
     check("a unit's page has no console error or failed request", not problems, problems)
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/units/GHOST-1")
-    page.wait_for_selector("#record")
+    page.wait_for_selector("#details")
     check("a unit naming a removed sensor shows the reason on its page", "no page" in page.inner_text("main") and "removed-model" in page.inner_text("main"))
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/sensors/nope")
@@ -994,7 +1000,7 @@ def lidar_checks(browser, scratch):
 
         # ---- the unit's page
         ctx, page, problems = open_page(browser, base + "/units/LIDAR-1")
-        page.wait_for_selector("#controls [data-stream=scan]", timeout=20000)
+        page.wait_for_selector("#streams [data-stream=scan]", timeout=20000)
         page.wait_for_selector("#no-settings")
         check("C1 unit page: the scan stream is a switch and the settings say there are none, not an empty box", page.locator("#stream-scan").count() == 1 and page.locator("[data-setting]").count() == 0
               and "declares no settings" in page.inner_text("#no-settings"), page.inner_text("#controls")[:300])
@@ -1006,7 +1012,6 @@ def lidar_checks(browser, scratch):
               "no depth stream" in page.inner_text("#no-learning") and page.locator("#hold").count() == 0 and page.locator("#numbers").count() == 0 and page.locator("#note").count() == 1)
         check("C1 unit page: it matches its record, and the stale table compares the firmware and says the device has no calibration",
               "matches its record" in page.inner_text("#unit-chips"), page.inner_text("#unit-chips"))
-        page.click("#stale-checks summary")
         stale = page.inner_text("#stale-checks")
         check("C1 unit page: the checks are firmware same and calibration none, in words", "same" in stale and "none: this device has no calibration" in stale, stale)
         page.click("#stream-scan")
@@ -1020,14 +1025,19 @@ def lidar_checks(browser, scratch):
         check("C1 unit page: no console error or failed request while it draws", not problems, problems)
 
         # ---- record a few seconds: a run of the unit, read back through the Observatory
+        tab(page, "record")
         page.select_option("#rec-rate", "5")
+        tab(page, "learn")
         page.fill("#note", "the C1 page test")
+        tab(page, "record")
         page.click("#rec-start")
         page.wait_for_function("/ ([3-9]\\.[0-9]) s of at most 300 s/.test(document.querySelector('#rec-status').textContent)", timeout=15000)
         running = page.inner_text("#rec-status")
         check("C1 record: the status shows the elapsed time and the scan's frames while it runs", "scan" in running and "5 a second" in running, running)
+        tab(page, "record")
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+        tab(page, "runs")
         page.wait_for_selector("#recordings [data-run]", timeout=15000)
         (run,) = wait_runs("LIDAR-1")
         topics, info = run_streams(run["key"]), run_info(run["key"])
@@ -1161,9 +1171,9 @@ def iphone_checks(browser, scratch):
 
         # ---- the unit's page
         ctx, page, problems = open_page(browser, base + "/units/PHONE-1")
-        page.wait_for_selector("#controls [data-stream=pose]", timeout=20000)
+        page.wait_for_selector("#streams [data-stream=pose]", timeout=20000)
         page.wait_for_selector("#no-settings")
-        names = page.evaluate("[...document.querySelectorAll('#controls [data-stream]')].map(e => e.dataset.stream)")
+        names = page.evaluate("[...document.querySelectorAll('#streams [data-stream]')].map(e => e.dataset.stream)")
         check("iPhone unit page: the five streams are switches and the settings say there are none, not an empty box", names == ["color", "depth", "depth_confidence", "imu", "pose"]
               and page.locator("[data-setting]").count() == 0 and "declares no settings" in page.inner_text("#no-settings"), names)
         check("iPhone unit page: no preset can be saved and the Presets section says there are none to have", page.locator("#save-preset").count() == 0 and page.locator("#preset-note").count() == 0
@@ -1175,7 +1185,6 @@ def iphone_checks(browser, scratch):
               page.locator("#hold").count() == 1 and page.locator("#numbers").count() == 1 and page.locator("#no-learning").count() == 0)
         check("iPhone unit page: it matches its record, and the stale table compares the OS version as firmware and says the device has no calibration",
               "matches its record" in page.inner_text("#unit-chips"), page.inner_text("#unit-chips"))
-        page.click("#stale-checks summary")
         stale = page.inner_text("#stale-checks")
         check("iPhone unit page: the checks are firmware same (18.2) and calibration none, in words", "18.2" in stale and "same" in stale and "none: this device has no calibration" in stale, stale)
         for n in ("color", "depth", "depth_confidence", "imu", "pose"):
@@ -1198,16 +1207,18 @@ def iphone_checks(browser, scratch):
               all(w in card for w in ("thermal state: nominal", "battery: 80 %", "charging: no", "app CPU: 35.0 % of one core", "imu: ", " Hz, 0 dropped", "pose: ", "tracking: normal")), card)
         check("iPhone unit page: the Phone card is ranked after the pose, and the status is no switch of its own (the five streams are the switches)",
               order[-1] == "/phone/phone_status" and order.index("/phone/pose") < order.index("/phone/phone_status")
-              and page.locator("#controls [data-stream=phone_status]").count() == 0, order)
+              and page.locator("#streams [data-stream=phone_status]").count() == 0, order)
         notes = page.inner_text(".vw-notes")
         check("iPhone unit page: the depth confidence is listed as a channel not drawn, there being no panel for it (IP-2b)", "/phone/depth_confidence" in notes and "not drawn" in notes, notes)
         check("iPhone unit page: the IMU panel reads out the turn rate and the acceleration with their units", "rad/s" in page.inner_text('.vw-panel[data-topic="/phone/imu"]')
               and "m/s" in page.inner_text('.vw-panel[data-topic="/phone/imu"]'), page.inner_text('.vw-panel[data-topic="/phone/imu"]')[:300])
+        tab(page, "learn")
         page.click("#hold")
         page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=15000)
         page.wait_for_function("document.querySelector('#numbers [data-key=fill] [data-k=held]').textContent.includes('%')", timeout=15000)
         check("iPhone Learning: Hold keeps a depth frame of the phone and the table has a held fill beside the live one",
               page.locator(".vw-held-stage canvas").count() == 1 and "%" in page.inner_text("#numbers [data-key=fill] [data-k=live]"), page.inner_text("#numbers"))
+        tab(page, "learn")
         page.click("#hold")
         page.wait_for_function("document.querySelector('#hold').textContent === 'Hold'", timeout=10000)
         header = {k: page.inner_text(f'#viewer .vw-kv[data-k={k}]') for k in ("link", "calibration")}
@@ -1218,12 +1229,17 @@ def iphone_checks(browser, scratch):
         check("iPhone unit page: no console error or failed request while it draws", not problems, problems)
 
         # ---- record a few seconds, read the run back through the Observatory: five channels
+        tab(page, "record")
         page.select_option("#rec-rate", "5")
+        tab(page, "learn")
         page.fill("#note", "the phone page test")
+        tab(page, "record")
         page.click("#rec-start")
         page.wait_for_function("/ ([3-9]\\.[0-9]) s of at most 300 s/.test(document.querySelector('#rec-status').textContent)", timeout=15000)
+        tab(page, "record")
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+        tab(page, "runs")
         page.wait_for_selector("#recordings [data-run]", timeout=15000)
         (run,) = wait_runs("PHONE-1")
         topics, info = run_streams(run["key"]), run_info(run["key"])
@@ -1292,7 +1308,7 @@ def iphone_checks(browser, scratch):
                              "--state", str(folder / "state3"), "--installation", installation("phone", folder / "installation3.json", seen3)], ["workshop: "])
         procs.append(ws3)
         ctx, page, problems = open_page(browser, wport3["workshop: "].rstrip("/") + "/units/PHONE-3")
-        page.wait_for_selector("#controls [data-stream=pose]", timeout=20000)
+        page.wait_for_selector("#streams [data-stream=pose]", timeout=20000)
         page.click("#stream-pose")
         page.wait_for_function("document.getElementById('stream-pose').checked", timeout=20000)
         page.wait_for_function("document.querySelector('.vw-panel[data-topic=\"/phone/pose\"]') && document.querySelector('.vw-panel[data-topic=\"/phone/pose\"]').textContent.includes('no pose')", timeout=30000)
@@ -1350,11 +1366,13 @@ def learn_basics(page, base, declared, scheme):
     check(f"{scheme}: before a hold the held and difference cells are empty", page.inner_text("#numbers [data-key=fill] [data-k=held]") == "-" and page.locator("#numbers .ui-badge").count() == 0)
     check(f"{scheme}: the note says where it goes and that it goes with the page", "next recording" in page.inner_text("#note-help") and "gone when you close the page" in page.inner_text("#note-help"))
     if scheme == "light":
+        tab(page, "learn")
         page.click("#hold")
         page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=10000)
         page.wait_for_function("document.querySelector('#numbers [data-key=fill] [data-k=verdict]').textContent.includes('unchanged')", timeout=10000)
         check("light: a held frame is drawn beside the live one, once, and the table says fill is unchanged",
               page.locator(".vw-held-stage canvas").count() == 1 and page.evaluate("window.viewer.counters.heldUploads") == 1)
+        tab(page, "learn")
         page.click("#hold")
         page.wait_for_function("document.querySelector('#hold').textContent === 'Hold'", timeout=10000)
         check("light: Release hold clears the held frame and the held cells", page.locator(".vw-held-stage").count() == 0 and page.inner_text("#numbers [data-key=fill] [data-k=held]") == "-")
@@ -1403,6 +1421,7 @@ def learn_before_after(page):
     page.click("text=Set region")
     page.wait_for_function("document.querySelector('#numbers [data-key=spread] [data-k=verdict]').textContent.includes('different region')", timeout=15000)
     check("a different region than the held one is not compared", "different region" in row("spread", "verdict") and "unchanged" in row("fill", "verdict"), row("spread", "verdict"))
+    tab(page, "learn")
     page.click("#hold")
     page.wait_for_function("document.querySelector('#hold').textContent === 'Hold'", timeout=10000)
     check("Release hold clears the held frame, its numbers and what changed since", page.locator(".vw-held-stage").count() == 0 and row("spread", "held") == "-"
@@ -1436,10 +1455,14 @@ def record_checks(page, base, recordings, state, recordings_url):
     check("the unit has no run yet and the list says so; the Observatory is named by the installation", "No recordings of FAKE-1 yet" in page.inner_text("#recordings")
           and "No snapshots of FAKE-1 yet" in page.inner_text("#recordings") and LAB["observatory"] in page.inner_text("#recordings"),
           page.inner_text("#recordings"))
+    tab(page, "record")
     check("Record is drawn with its choices: a rate (5 a second by default) and a note, Stop not yet available", page.input_value("#rec-rate") == "5"
           and page.is_disabled("#rec-stop") and page.is_enabled("#rec-start") and page.is_enabled("#snapshot"))
+    tab(page, "record")
     page.select_option("#rec-rate", "2")
+    tab(page, "learn")
     page.fill("#note", "page test, 2 a second")
+    tab(page, "record")
     page.click("#rec-start")
     page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/unmapped/fake-1-')", timeout=15000)
     check("while recording: Record and the choices are off, Stop is on", page.is_disabled("#rec-start") and page.is_disabled("#rec-rate") and page.is_enabled("#rec-stop"))
@@ -1449,8 +1472,10 @@ def record_checks(page, base, recordings, state, recordings_url):
     live_run = runs_of("FAKE-1")
     check("a run being written is listed by the Observatory as live, before Stop", len(live_run) == 1 and live_run[0]["status"] == "live", live_run)
     page.wait_for_function("(document.querySelector('#rec-status').textContent.match(/depth ([0-9]+)/) || [0, 0])[1] >= 6", timeout=15000)
+    tab(page, "record")
     page.click("#rec-stop")
     page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
+    tab(page, "runs")
     page.wait_for_selector("#recordings tr:has-text('ended')", timeout=15000)   # the Observatory takes a moment to see the compacted file; the page asks again
     (run,) = wait_runs("FAKE-1")
     key = run["key"]
@@ -1492,6 +1517,7 @@ def record_checks(page, base, recordings, state, recordings_url):
     check("a plain-file recording from before runs is listed apart as older, and has a Replay", page.locator(f"#older-recordings [data-recording='{name}']").count() == 1
           and page.locator(f"[data-replay='{name}']").count() == 1 and "before a recording was a run" in page.inner_text("#older-recordings"), page.inner_text("#older-recordings"))
     live_before = page.evaluate("window.viewer.counters.depthUploads")
+    tab(page, "runs")
     page.click(f"[data-replay='{name}']")
     page.wait_for_function("window.replay && window.replay.player && window.replay.player.duration > 0", timeout=30000)
     page.wait_for_function("window.replay.counters.depthUploads > 0 && window.replay.counters.colorUploads > 0", timeout=30000)
@@ -1521,10 +1547,14 @@ def record_checks(page, base, recordings, state, recordings_url):
           sorted(p.name for p in state.rglob("*") if p.is_file()) == state_before and len(list(recordings.iterdir())) == 1, state_before)
 
     # ---- the defaults again, and a second recording is a second run
+    tab(page, "record")
     page.select_option("#rec-rate", "5")
+    tab(page, "learn")
     page.fill("#note", "")
+    tab(page, "record")
     page.click("#rec-start")
     page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/unmapped/fake-1-')", timeout=15000)
+    tab(page, "record")
     page.click("#rec-stop")
     page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
     page.wait_for_function("document.querySelectorAll('#recordings [data-run]').length === 3", timeout=15000)
@@ -1532,6 +1562,177 @@ def record_checks(page, base, recordings, state, recordings_url):
     newest = two[0]
     check("a second recording with the defaults is a second run of the unit (the rate is again 5 a second, the note empty)", newest["key"] != key
           and run_info(newest["key"])["session"]["recording"]["decimate_hz"] == 5.0 and run_info(newest["key"])["session"]["note"] == "", run_info(newest["key"])["session"])
+
+
+def shot(page, name, scheme, width):
+    """With WORKSHOP_SHOTS=<folder>: the unit page's `name` state at this width and theme, the whole page."""
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.set_viewport_size({"width": width, "height": page.evaluate("document.documentElement.scrollHeight")})  # the bar is sticky: a taller window than the page keeps it at the top of the picture
+        page.screenshot(path=str(SHOTS / f"unit-{name}-{scheme}-{width}.png"))
+
+
+def answer_live(**over):
+    """A route for `GET /units/{label}/live` that answers what the API answers for a unit no reader has: the real answer with `reader`, `stale` and the words replaced.
+    The unit page draws what it is given; the three states below are the API's (`state`, `why`), one of them real (`no_reader` for OAK-1 and GHOST-1)."""
+    def handler(route):
+        response = route.fetch()
+        route.fulfill(response=response, body=json.dumps({**response.json(), "reader": None, "stale": None, **over}), content_type="application/json")
+    return handler
+
+
+def unit_page_checks(browser, base, scratch):
+    """UXS-003's live unit page for FAKE-1 (a recording and a snapshot of it exist by now): three columns at 1440 and the strip under them, the pills in the bar, the tabs,
+    Moments (the stored events and this session's own, marked) and Lanes (the stats numbers received since the page opened), and the states drawn from the API's words: the reader
+    offline, the unit unplugged, no reader, and a stale record. With WORKSHOP_SHOTS=<folder> each is saved at 1440 and 390 px in both themes."""
+    units_path = scratch / "units.json"
+    for scheme in ("dark", "light"):
+        for width in (1440, 390):
+            ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width)
+            page.wait_for_selector("#controls [data-setting]", timeout=20000)
+            page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.stats", timeout=30000)
+            page.wait_for_function("document.querySelector('#moment dd')", timeout=15000)
+            page.wait_for_function("document.querySelectorAll('#moments [data-moment]').length >= 2", timeout=20000)
+            settle(page)
+            tag = f"unit {scheme} {width}"
+            if width == 1440:
+                geo = page.evaluate("""(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom)]; };
+                    return { left: r('.u-left'), centre: r('.u-centre'), right: r('.u-right'), strip: r('.u-strip'), page: r('main'), scroll: [document.documentElement.scrollWidth, innerWidth] }; })()""")
+                lo, ce, ri, st = geo["left"], geo["centre"], geo["right"], geo["strip"]
+                check(f"{tag}: three columns, the unit (264 px), the view and the moment with the settings (288 px), side by side from the same top",
+                      lo[1] - lo[0] == 264 and ri[1] - ri[0] == 288 and lo[1] <= ce[0] + 1 and ce[1] <= ri[0] + 1 and ce[1] - ce[0] > 700 and len({lo[2], ce[2], ri[2]}) == 1, geo)
+                check(f"{tag}: the strip is under all three, the width of the page, and the page does not scroll sideways",
+                      st[2] >= max(lo[3], ce[3], ri[3]) - 1 and st[0] == geo["page"][0] + 1 and abs(st[1] - st[0] - (geo["page"][1] - geo["page"][0] - 2)) <= 2 and geo["scroll"][0] <= geo["scroll"][1], geo)
+                pills = page.evaluate("""(() => { const q = (s) => document.querySelector(s); return { inBar: !!q('header.top [data-slot=pills] #p-live'), state: q('#p-live').dataset.state, word: q('#p-livet').textContent,
+                    rate: q('#p-rate').textContent, drops: q('#p-drop').textContent, text: q('[data-slot=pills]').innerText.replace(/\\s+/g, ' ') }; })()""")
+                check(f"{tag}: the bar's pills say live, the slowest stream's fps and the dropped count since start, the reader's numbers",
+                      pills["inBar"] and pills["state"] == "live" and pills["word"] == "live" and re.fullmatch(r"[0-9]+", pills["rate"]) and int(pills["rate"]) > 0 and re.fullmatch(r"[0-9]+", pills["drops"])
+                      and "dropped since start" in pills["text"] and "fps" in pills["text"], pills)
+                stats = page.evaluate("window.viewer.stats.streams")
+                check(f"{tag}: the caption and the moment are the stats numbers: the streams running, their rates, the frames and the drops",
+                      all(n in page.inner_text("#cap-h") for n in stats) and "fps" in page.inner_text("#cap-p") and "valid" in page.inner_text("#cap-p")
+                      and all(n in page.inner_text("#moment") for n in stats) and "Hz" in page.inner_text("#moment") and "dropped" in page.inner_text("#moment"), [stats, page.inner_text("#cap-p")])
+                check(f"{tag}: Details has the model, serial, firmware, link, reader with its address, place, since, catalog and driver, from the record, the reader and the sensor page",
+                      page.evaluate("[...document.querySelectorAll('#details dt')].map(d => d.textContent)")[:9] == ["Model", "Serial", "Firmware", "Link", "Reader", "Place", "Since", "Catalog", "Driver"]
+                      and "FAKE0001" in page.inner_text("#details") and "USB 3.2, port fake-1-2" in page.inner_text("#details") and page.get_attribute("#details dt:has-text('Reader') + dd", "title").startswith("ws://")
+                      and "shared" in page.inner_text("#details") and "Fake camera" in page.inner_text("#details"), page.inner_text("#details"))
+                # the tabs: one panel at a time, the arrow keys move along the row
+                names = ["record", "presets", "learn", "runs"]
+                def shown():
+                    return page.evaluate("[...document.querySelectorAll('.tabpanel')].filter(p => !p.hidden).map(p => p.id)")
+                check(f"{tag}: the tabs open on Record with the other three panels hidden", shown() == ["panel-record"] and page.get_attribute("#tab-record", "aria-selected") == "true")
+                got = []
+                for n in names:
+                    page.click(f"#tab-{n}")
+                    got.append((shown(), page.get_attribute(f"#tab-{n}", "aria-selected")))
+                check(f"{tag}: each tab shows its own panel and no other", got == [([f"panel-{n}"], "true") for n in names], got)
+                page.focus("#tab-runs")
+                page.keyboard.press("ArrowRight")
+                check(f"{tag}: the arrow keys move along the tabs (wrapping from Runs to Record)", shown() == ["panel-record"] and page.evaluate("document.activeElement.id") == "tab-record")
+                # Moments: the stored events, with the recording and the snapshot of FAKE-1
+                runs = get_json(base, "/units/FAKE-1/runs")["runs"], get_json(base, "/units/FAKE-1/runs?role=snapshot")["runs"]
+                cards = page.evaluate("[...document.querySelectorAll('#moments [data-moment]')].map(c => [c.dataset.moment, c.tagName, c.getAttribute('href'), c.innerText.replace(/\\s+/g, ' ')])")
+                rec_cards = [c for c in cards if c[0] == "recording"]
+                check(f"{tag}: Moments has a card for each recording and each snapshot of the unit, newest first, a recording opening in the Observatory's page, no session card yet",
+                      len(rec_cards) == len(runs[0]) and len([c for c in cards if c[0] == "snapshot"]) == len(runs[1]) and not [c for c in cards if c[0] == "session"]
+                      and all(c[1] == "A" and c[2] for c in rec_cards) and {c[2] for c in rec_cards} == {r["href"] for r in runs[0]} and all(r["key"] in " ".join(c[3] for c in cards) for r in runs[0] + runs[1]), cards[:3])
+                # a session event, marked as this session's
+                page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='fake.noise_mm'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", "3")
+                page.wait_for_selector("#moments [data-moment=session]", timeout=15000)
+                ev = page.evaluate("(() => { const c = document.querySelector('#moments [data-moment=session]'); return [c.querySelector('b').textContent, c.querySelector('.tag').textContent, c.querySelector('p').textContent, c === document.querySelector('#moments').firstElementChild]; })()")
+                check(f"{tag}: a setting changed on the page is a Moment, marked 'this session', named with the setting and its value, and the newest", ev == ["Setting changed", "this session", "fake.noise_mm = 3", True], ev)
+                # Lanes, from the stats numbers received since the page opened
+                page.click("[data-level=lanes]")
+                page.wait_for_function("Number(document.querySelector('#lanes').dataset.samples) >= 2", timeout=20000)
+                lanes = page.evaluate("""(() => { const q = (s) => [...document.querySelectorAll(s)]; return { visible: !document.querySelector('#lanes').hidden, moments: document.querySelector('#moments').hidden,
+                    lines: q('#lanes .lc').map(p => /^M[0-9.,]+L/.test(p.getAttribute('d'))), lanes: q('#lanes [data-lane]').map(l => l.dataset.lane), vals: q('#lanes .lv').map(v => v.innerText.replace(/\\s+/g, ' ')),
+                    title: document.querySelector('#strip-title').innerText, axis: q('#lanes .ax span').map(s => s.textContent), samples: Number(document.querySelector('#lanes').dataset.samples) }; })()""")
+                check(f"{tag}: Lanes draws Rate and Fill as lines from at least two stats messages, says where the numbers are from, and has the time axis",
+                      lanes["visible"] and lanes["moments"] and lanes["lines"] == [True, True] and lanes["lanes"] == ["rate", "fill"] and lanes["samples"] >= 2 and "since it opened" in lanes["title"]
+                      and "latency: not measured" in lanes["title"] and lanes["axis"] == ["-60 s", "-45", "-30", "-15", "now"] and all(re.fullmatch(r"[0-9]+(fps|%)", v) for v in lanes["vals"]), lanes)
+                check(f"{tag}: the session event is a tick on the lanes, at its time", page.locator("#lanes .tk[data-moment=session]").count() == 1)
+                # a dot where the dropped count rose between two numbers: the fake drops depth frames 5, 6 and 12 of each start
+                page.uncheck("#stream-depth")
+                page.wait_for_function("document.querySelector('#control-status').textContent.includes('Streams running: color')", timeout=20000)
+                page.check("#stream-depth")
+                page.wait_for_function("document.querySelectorAll('#lanes .ldrop').length >= 1", timeout=30000)
+                check(f"{tag}: a stream started again drops frames, and the dropped count rising between two stats numbers is a dot on the Rate lane", page.locator("#lanes [data-lane=rate] .ldrop").count() >= 1)
+                page.click("[data-level=moments]")
+                streams_ev = page.evaluate("[...document.querySelectorAll('#moments [data-moment=session] b')].map(b => b.textContent)")
+                check(f"{tag}: the streams switched off and on are two more session Moments, after the setting change", streams_ev == ["Streams switched", "Streams switched", "Setting changed"], streams_ev)
+            check(f"{tag}: the unit page has no console error or failed request", not problems, problems)
+            shot(page, "live", scheme, width)
+            page.click("[data-level=lanes]")
+            page.wait_for_function("Number(document.querySelector('#lanes').dataset.samples) >= 2", timeout=20000)
+            shot(page, "lanes", scheme, width)
+            ctx.close()
+
+    # ---- no live view: the API's words drawn, nothing previewed; Moments still has what is stored
+    states = {
+        "offline": answer_live(state="offline", why="no reader has a device with serial FAKE0001: reader fake: 127.0.0.1:7101: [Errno 111] Connection refused"),
+        "unplugged": answer_live(state="unplugged", why="no reader has a device with serial FAKE0001: reader fake has no device"),
+    }
+    words = {"offline": "reader offline", "unplugged": "unit unplugged", "no_reader": "no reader"}
+    for state, route in [*states.items(), ("no_reader", None)]:
+        path = "/units/GHOST-1" if state == "no_reader" else "/units/FAKE-1"
+        for scheme in ("dark", "light"):
+            for width in (1440, 390):
+                ctx, page, problems = open_page(browser, base + path, scheme, width=width, route=("**/api/v1/units/*/live", route) if route else None)
+                page.wait_for_selector("#live-why", timeout=15000)
+                settle(page)
+                tag = f"{state} {scheme} {width}"
+                why = get_json(base, "/units/GHOST-1/live")["why"] if state == "no_reader" else None
+                if state == "no_reader":
+                    check(f"{tag}: the API's state for a unit no reader has is no_reader, with its words", get_json(base, "/units/GHOST-1/live")["state"] == "no_reader" and why.startswith("no reader has a device with serial G1"), why)
+                if width == 1440:
+                    d = page.evaluate("""(() => ({ state: document.querySelector('main').dataset.state, pill: [document.querySelector('#p-live').dataset.state, document.querySelector('#p-livet').textContent],
+                        rate: document.querySelector('#p-rate').textContent, why: document.querySelector('#live-why').textContent, head: document.querySelector('#cap-h').textContent,
+                        canvases: document.querySelectorAll('canvas, .vw-panel').length, controls: document.querySelectorAll('#streams, #controls, .tabs, #snapshot, #checks').length,
+                        lanes: !document.querySelector('#nodata').hidden, lanesText: document.querySelector('#nodata').textContent }))()""")
+                    check(f"{tag}: the page draws the API's state: the pill, the empty view with the reader's own sentence, no viewer, no controls, no tabs, and Lanes say nothing arrives",
+                          d["state"] == state and d["pill"] == [state, words[state]] and d["rate"] == "-" and d["why"] == (why or d["why"]) and d["why"].startswith("no reader has a device with serial")
+                          and d["head"] == "No live view" and d["canvases"] == 0 and d["controls"] == 0, d)
+                    page.click("[data-level=lanes]")
+                    check(f"{tag}: Lanes has nothing to draw and says so", not page.locator("#nodata").is_hidden() and "no frames are coming from the reader" in page.inner_text("#nodata") and page.locator("#lanes").is_hidden())
+                    page.click("[data-level=moments]")
+                    if state == "no_reader":
+                        check(f"{tag}: a unit with no run, no re-record and nothing done on the page has an empty Moments strip that says so", page.locator("#moments-empty").count() == 1
+                              and page.locator("#moments [data-moment]").count() == 0 and "Nothing has happened to show" in page.inner_text("#moments"), page.inner_text("#moments"))
+                    else:
+                        check(f"{tag}: the unit's stored Moments are still there with its reader gone", page.locator("#moments [data-moment=recording]").count() >= 1)
+                    check(f"{tag}: Details still gives the record's fields, and there is no Link or Reader row", "Link" not in page.inner_text("#details dl") and "Reader" not in page.inner_text("#details dl")
+                          and "Serial" in page.inner_text("#details"), page.inner_text("#details"))
+                check(f"{tag}: the page has no console error or failed request", not problems or all("units/GHOST-1" in p or "removed" in p for p in problems), problems)
+                shot(page, state, scheme, width)
+                ctx.close()
+
+    # ---- a record that differs from the device: stale, with the reasons and the checks, and the view still live
+    original = units_path.read_text()
+    units = json.loads(original)
+    units["FAKE-1"]["firmware"] = "0.9.0"
+    units_path.write_text(json.dumps(units))
+    try:
+        for scheme in ("dark", "light"):
+            for width in (1440, 390):
+                ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width)
+                page.wait_for_selector("#controls [data-setting]", timeout=20000)
+                page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.stats", timeout=30000)
+                settle(page)
+                tag = f"stale {scheme} {width}"
+                if width == 1440:
+                    d = page.evaluate("""(() => ({ state: document.querySelector('main').dataset.state, pill: document.querySelector('#p-live').dataset.state, badge: !!document.querySelector('#unit-chips .ui-badge[data-status=stale]'),
+                        reasons: [...document.querySelectorAll('[data-stale-reason]')].map(r => r.textContent), checks: [...document.querySelectorAll('#checks .chk')].map(c => c.innerText.replace(/\\s+/g, ' ')),
+                        rerecord: !!document.querySelector('#checks #rerecord'), checksFirst: document.querySelector('.u-right').firstElementChild.id === 'checks' || getComputedStyle(document.querySelector('#checks')).order === '-1',
+                        viewer: document.querySelectorAll('#viewer .vw-panel').length }))()""")
+                    check(f"{tag}: a stale record is drawn from the API's check: the badge, its reasons, a row for each check with the record's value and the device's, Re-record, and the view still live",
+                          d["state"] == "stale" and d["pill"] == "live" and d["badge"] and len(d["reasons"]) == 1 and "firmware is 1.0.0, the unit record says 0.9.0" in d["reasons"][0]
+                          and len(d["checks"]) == 2 and re.match(r"Firmware \S+ differs record 0.9.0 · device 1.0.0$", d["checks"][0]) and re.match(r"Calibration \S+ same record ", d["checks"][1]) and d["rerecord"] and d["viewer"] >= 2, d)
+                    check(f"{tag}: the checks come first in the right column when the record is stale", d["checksFirst"], d)
+                check(f"{tag}: the page has no console error or failed request", not problems, problems)
+                shot(page, "stale", scheme, width)
+                ctx.close()
+    finally:
+        units_path.write_text(original)
 
 
 def detection_checks(page, base):
@@ -1771,10 +1972,10 @@ def prefix_checks(browser, base):
         settle(page)
         check("behind /workshop/: the Inventory loads its styles, its script and the API under the prefix", page.evaluate("document.querySelectorAll('table.list tbody tr').length") >= 3)
         page.click("table.list a:has-text('OAK-1')")
-        page.wait_for_selector("#record")
+        page.wait_for_selector("#details")
         settle(page)
         check("behind /workshop/: a unit link from the Inventory stays under the prefix", page.url == root + "/units/OAK-1", page.url)
-        page.click("#record a:has-text('Luxonis')")
+        page.click("#details a:has-text('Luxonis')")
         page.wait_for_selector("#facts table.list tbody tr")
         settle(page)
         check("behind /workshop/: the unit's sensor link goes to the sensor page under the prefix", page.url == root + "/sensors/oak", page.url)
@@ -1787,7 +1988,7 @@ def prefix_checks(browser, base):
             settle(page)  # a font still loading when the page is left is a request that fails with the navigation
             check(f"behind /workshop/: the section menu's {name} link, from a page two levels down or one, goes to {path} under the prefix", page.url == root + path, page.url)
         page.wait_for_selector("table.list tbody tr")
-        for path, wait in (("/sensors", "table.mod tbody tr"), ("/drivers", "section[data-reader]"), ("/discover", "[data-offer]"), ("/sensors/d435", "#facts tbody tr"), ("/units/OAK-1", "#record")):
+        for path, wait in (("/sensors", "table.mod tbody tr"), ("/drivers", "section[data-reader]"), ("/discover", "[data-offer]"), ("/sensors/d435", "#facts tbody tr"), ("/units/OAK-1", "#details")):
             page.goto(root + path)
             page.wait_for_selector(wait)
             page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
@@ -1795,6 +1996,7 @@ def prefix_checks(browser, base):
         page.goto(root + "/units/FAKE-1")
         page.wait_for_selector("#controls [data-setting]", timeout=20000)
         page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+        tab(page, "runs")
         page.wait_for_selector("[data-replay]", timeout=15000)
         check("behind /workshop/: a unit's live view draws through the prefixed API and the import map reached the vendored decoder",
               page.evaluate("window.viewer.counters.depthUploads") > 0 and page.locator("#viewer .vw-panel").count() >= 2)
@@ -1802,8 +2004,10 @@ def prefix_checks(browser, base):
         page.wait_for_function("window.replay && window.replay.player && window.replay.player.duration > 0", timeout=30000)
         page.wait_for_function("window.replay.counters.depthUploads > 0", timeout=30000)
         check("behind /workshop/: a replay reads the recording by byte ranges and opens it with the vendored MCAP reader under the prefix", page.evaluate("window.replay.counters.decodeErrors") == 0)
+        tab(page, "record")
         page.click("#rec-start")
         page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/')", timeout=15000)
+        tab(page, "record")
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
         check("behind /workshop/: a write (Record, through the control proxy) works from the page", True)
@@ -1856,11 +2060,14 @@ def remote_checks(p, workshop, scratch):
         check("remote: at lab.test the unit page says the live view needs the reader's machine, names both addresses and says the entrance is not built",
               f"lab.test:{port}" in notice and "127.0.0.1:" in notice and "not built yet" in notice, notice)
         check("remote: at lab.test no viewer is mounted", page.evaluate("!window.viewer || window.viewer instanceof HTMLElement") and page.locator("#viewer .vw-panel").count() == 0)
+        tab(page, "record")
         page.click("#rec-start")
         page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/')", timeout=15000)
+        tab(page, "record")
         page.click("#rec-stop")
         page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
         check("remote: at lab.test a POST through the mount (Record) works from the page's own origin", True)
+        tab(page, "runs")
         page.wait_for_selector("#recordings [data-open]", timeout=20000)
         link = page.locator("#recordings [data-open]").first
         href = link.get_attribute("href")
@@ -1873,6 +2080,7 @@ def remote_checks(p, workshop, scratch):
         page3.wait_for_function("document.body.innerText.includes('/cam/depth')", timeout=30000)
         check("remote: the link opens the run's page there, with its sensor channels, and no console error or failed request", not problems3, problems3)
         ctx3.close()
+        tab(page, "runs")
         page.wait_for_selector("[data-replay]", timeout=15000)
         page.click("[data-replay]")
         page.wait_for_selector("#replay #remote-gap")
@@ -1980,11 +2188,13 @@ def desk_checks(browser, base, scratch, recordings_url):
         learn_basics(page, base, declared, scheme)
         check(f"{scheme}: the streams the reader offers are switches, both on", page.is_checked("#stream-depth") and page.is_checked("#stream-color"))
         check(f"{scheme}: the device's capabilities are listed from device.capabilities", page.locator("#capabilities dt").count() > 5)
-        heads = page.evaluate("[...document.querySelectorAll('main h2, main h3')].filter(h => !h.closest('#viewer, #replay')).map(h => h.textContent)")
-        check(f"{scheme}: the unit page runs viewer, Controls, Learning the camera, Record, This unit's runs, Presets, then the unit's record, History and Calibration",
-              heads == ["Live view", "Controls", "Learning the camera", "Record", "This unit's runs", "Presets", "Unit record", "History", "Calibration"], heads)
-        check(f"{scheme}: Controls sit directly under the live viewer, and 'Record' names only the recording controls (the unit's card is 'Unit record')",
-              page.evaluate("document.querySelector('#viewer').nextElementSibling.textContent") == "Controls" and heads.count("Record") == 1 and page.locator("#record h2").inner_text() == "Unit record")
+        heads = page.evaluate("[...document.querySelectorAll('main h2')].filter(h => !h.closest('#viewer, #replay')).map(h => h.firstChild.textContent.trim())")
+        check(f"{scheme}: the unit page has Streams and Details left, the moment, Settings, Checks and Calibration right, and Moments under them",
+              heads == ["Streams", "Details", "The moment", "Settings", "Checks against the record", "Calibration", "Moments"], heads)
+        check(f"{scheme}: the viewer sits in the centre column with the tabs under it (Record, Presets, Learning the camera, Runs) and Snapshot in the view's toolbar",
+              page.evaluate("document.querySelector('#viewer').nextElementSibling.className") == "tabs" and page.evaluate("document.querySelector('#viewer').closest('.u-centre') !== null")
+              and page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["Record", "Presets", "Learning the camera", "Runs"]
+              and page.locator(".viewtools #snapshot").count() == 1 and page.locator("#details").inner_text().lower().startswith("details"))
         check(f"{scheme}: the unit page has no console error or failed request", not problems, problems)
         if scheme == "light":
             ctx.close()
@@ -1997,8 +2207,10 @@ def desk_checks(browser, base, scratch, recordings_url):
         page.wait_for_timeout(1200)
         quiet = spread(page)
         learn_region_numbers(page)
+        tab(page, "learn")
         page.click("#hold")
         page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=10000)
+        tab(page, "learn")
         page.fill("#note", "before the noise change")
         page.evaluate("(v) => { const i = document.querySelector(\"[data-setting='fake.noise_mm'] input\"); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }", "8")
         page.wait_for_function("document.querySelector('#control-status').textContent.startsWith('Applied')", timeout=15000)
@@ -2021,6 +2233,7 @@ def desk_checks(browser, base, scratch, recordings_url):
         page.wait_for_function("document.querySelector('#control-status').textContent.includes('fake.preset = high_density')", timeout=15000)
         check("a preset note being typed survives the controls being redrawn", page.input_value("#preset-note") == "rough", page.input_value("#preset-note"))
         page.click("#save-preset")
+        tab(page, "presets")
         page.wait_for_selector("[data-preset]")
         sha = page.get_attribute("[data-preset]", "data-preset")
         f = state / "presets" / f"{sha}.json"
@@ -2055,6 +2268,7 @@ def desk_checks(browser, base, scratch, recordings_url):
         mode_checks(page, base)
         origin_checks(page, base)
         no_inference_checks(browser, scratch)
+        unit_page_checks(browser, base, scratch)
 
         # ---- the stale check: a firmware that differs marks the unit stale and the view stays live
         units = json.loads(units_path.read_text())
@@ -2125,6 +2339,7 @@ def desk_checks(browser, base, scratch, recordings_url):
             page.wait_for_selector("#controls [data-setting]", timeout=20000)
             page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
             page.wait_for_function("window.viewer.stats", timeout=15000)
+            tab(page, "learn")
             page.click("#hold")
             page.wait_for_function("document.querySelector('#hold').textContent === 'Release hold'", timeout=10000)
         settle(page)
