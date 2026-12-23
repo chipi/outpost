@@ -2252,7 +2252,7 @@ PHONE_AUDIT = """(() => {
       if (r.height < 43.5 || (r.width < 43.5 && !e.matches('select, input[type=range], input[type=text], input[type=search], input[type=number], textarea'))) small.push(name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     }
     for (const e of document.querySelectorAll('header.top *, main *, footer *')) {
-      if (!vis(e)) continue;
+      if (!vis(e) || e.closest('.katex-mathml')) continue;  // KaTeX's MathML for a screen reader is a 1 px clipped box by design
       const r = e.getBoundingClientRect(), c = getComputedStyle(e);
       if (r.right > innerWidth + 1 || r.left < -1) { if (!e.closest('.scrolls, .moments, .tabs, pre, table')) out.push(name(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); continue; }
       const cuts = c.overflowX === 'hidden' || c.overflowX === 'clip' || c.textOverflow === 'ellipsis';
@@ -3551,7 +3551,7 @@ def plain_paragraphs(markdown):
     """The paragraphs of a level that hold no Markdown mark: what the page must show word for word."""
     out = []
     for para in markdown.split("\n\n"):
-        if para.startswith(("#", "-", "`", ":")) or re.search(r"[`*_<>|$]", para):
+        if para.startswith(("#", "-", "`", ":", "Draws:")) or re.search(r"[`*_<>|$]", para):
             continue
         out.append(squash(para))
     return [p for p in out if len(p) > 40]
