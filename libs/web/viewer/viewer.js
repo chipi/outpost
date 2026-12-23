@@ -326,6 +326,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
       if (bare) {   // the chip on the frame goes to the corner farthest from the pointer, so the crosshair never lies on the numbers it points at
         const r = canvas.getBoundingClientRect();
         readout.dataset.corner = `${e.clientY - r.top < r.height / 2 ? 'b' : 't'}${e.clientX - r.left < r.width / 2 ? 'r' : 'l'}`;
+        readout.style.setProperty('--vw-below', p.scale && p.scale.isConnected ? `${p.scale.offsetHeight + 6}px` : '0px');   // the scale's legend is on the frame's top edge: a chip at the top goes under it
       }
       const { x, y } = pixelAt(p, e);
       const { u16, stride } = p.last.samples;

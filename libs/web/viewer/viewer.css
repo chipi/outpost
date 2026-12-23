@@ -93,7 +93,7 @@
 .vw[data-chrome="off"] .vw-stage > .vw-readout { position: absolute; left: var(--sp-1); bottom: var(--sp-1); min-height: 0; padding: 0 var(--sp-2); line-height: var(--lh-body); border-radius: var(--radius-1); background: var(--veil-label, var(--surface-2)); pointer-events: none; }
 .vw[data-chrome="off"] .vw-stage > .vw-readout:empty { display: none; }
 .vw[data-chrome="off"] .vw-stage > .vw-readout[data-corner] { top: auto; right: auto; bottom: auto; left: auto; }
-.vw[data-chrome="off"] .vw-stage > .vw-readout[data-corner^="t"] { top: var(--sp-1); }
+.vw[data-chrome="off"] .vw-stage > .vw-readout[data-corner^="t"] { top: calc(var(--sp-1) + var(--vw-below, 0px)); }
 .vw[data-chrome="off"] .vw-stage > .vw-readout[data-corner^="b"] { bottom: var(--sp-1); }
 .vw[data-chrome="off"] .vw-stage > .vw-readout[data-corner$="l"] { left: var(--sp-1); }
 .vw[data-chrome="off"] .vw-stage > .vw-readout[data-corner$="r"] { right: var(--sp-1); }

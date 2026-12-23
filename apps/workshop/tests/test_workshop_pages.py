@@ -4492,8 +4492,10 @@ def stereo_view_checks(browser, base):
         page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
         chip = page.evaluate("(() => { const r = document.querySelector('#viewer [data-topic$=\"depth\"] .vw-readout').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
         pad = 12   # the crosshair's arms
+        leg = page.evaluate("(() => { const e = document.querySelector('#viewer [data-topic$=\"depth\"] .vw-scale'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
         check(f"stereo readout chip: with the pointer at {fx:.0%}, {fy:.0%} of the frame the chip is clear of it (the pointer {px:.0f}, {py:.0f}; the chip {[round(c) for c in chip]})",
               not (chip[0] - pad <= px <= chip[2] + pad and chip[1] - pad <= py <= chip[3] + pad), [px, py, chip])
+        check(f"stereo readout chip: with the pointer at {fx:.0%}, {fy:.0%} the chip does not lie on the scale's legend", leg is not None and not (chip[0] < leg[2] and leg[0] < chip[2] and chip[1] < leg[3] and leg[1] < chip[3]), [chip, leg])
     page.unroute_all(behavior="ignoreErrors")
     ctx.close()
 
