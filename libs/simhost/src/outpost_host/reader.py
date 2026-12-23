@@ -4,8 +4,8 @@ service"). Programs, never imports: `libs/sensor/.venv/bin/outpost-sensor serve`
 
 Who gets a reader (ADR-0042's amendment of 2026-12-22 (second), RFC-0043's amendment of the same day: defaults chosen by the agent, open for the operator to change): a `real`
 entry whose robot's merged profile (the `real` variant) has a sensor that names a sensor page (`sensors.<id>.sensor`) whose page has a `driver` (runfile.sensorreaders). The device is
-the page's driver, the serial the unit's on the sensor's port, and `--gate` is the robot's gate address, so the reader's controller needs the Workshop to hold the gate's lease
-(libs/sensor's lease rule). No setting is passed: the maker's defaults (no real camera is on a robot yet; the profile's `driver` settings are open, RFC-0043). A simulated entry never
+the page's driver, the serial the unit's on the sensor's port, and `--gate` is the robot's gate address, so a setting on the reader needs the Workshop to hold the gate's lease
+(libs/sensor's lease rule; watching and recording do not). No setting is passed: the maker's defaults (no real camera is on a robot yet; the profile's `driver` settings are open, RFC-0043). A simulated entry never
 gets a real reader (it may get the simulated camera's face, `outpost_host.face`, which asks `names_a_driver`). The registration's temporary `reader` switch, and the fake reader it
 started, are gone.
 

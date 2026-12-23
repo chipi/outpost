@@ -13,7 +13,7 @@ from importlib.metadata import version
 
 from outpost_sensor import CONTRACT, PROTOCOL, registry
 from outpost_sensor.device import DeviceError, base_kind, canonical_bytes, canonical_hash
-from outpost_sensor.lease import CONTROLLER_METHODS, GateLease, LeaseRefused
+from outpost_sensor.lease import SETTING_METHODS, GateLease, LeaseRefused
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
 from outpost_sensor.reader import Reader, Region
 from outpost_sensor.recorder import Refused
@@ -170,7 +170,7 @@ class ControlServer:
 
     def _call(self, method: str, params: dict, session: _Session):
         r = self.reader
-        if self.lease is not None and method in CONTROLLER_METHODS:
+        if self.lease is not None and method in SETTING_METHODS:
             try:
                 self.lease.check()
             except LeaseRefused as exc:

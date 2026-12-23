@@ -199,13 +199,14 @@ the connection closes.
 
 ## The lease rule on a robot
 
-**A default chosen by the agent, 2026-12-22, open for the operator to change** (ADR-0042's second
-amendment of that date, decision 7 made concrete). `serve --gate ADDRESS`, `ADDRESS` being
-`HOST:PORT` (the LEGO gates' and the connector's) or a Unix socket's path (the duck's gate), makes
-the controller's methods ask the robot's gate before they act: `controller.acquire`,
-`streams.start`, `settings.apply`, `record.start` and `snapshot`. **`streams.stop` and
-`record.stop` are exempt, as `controller.release` is** (they still need the controller): a goal
-that takes the gate must never trap a running stream or a recording.
+**The operator's rule, 2026-12-23** (ADR-0042's amendment of that date, which replaces the default
+of 2026-12-22): **watching and recording need no lease; a setting does.** `serve --gate ADDRESS`,
+`ADDRESS` being `HOST:PORT` (the LEGO gates' and the connector's) or a Unix socket's path (the
+duck's gate), makes `settings.apply` ask the robot's gate before it acts
+(`outpost_sensor.lease.SETTING_METHODS`). `controller.acquire`, `streams.start`, `record.start`,
+`snapshot`, the two stops and `controller.release` ask the gate nothing (they still need the
+reader's controller): a stream or a recording changes nothing the robot's navigator reads, and a
+goal that takes the gate never traps one.
 The reader opens a connection of its own, says `hello {client: "outpost-sensor"}`, asks `gate.who`
 (a read: no lease is taken) and checks the protocol number with `robotgate.check_protocol`. The
 call goes on only when the answer's `holder` is **`workshop`**, the Workshop's client name,
@@ -218,12 +219,13 @@ refused, `-32000` with `data.code`:
 | `lease_not_held` | nobody holds the robot: the Workshop's session has no lease |
 | `gate_unreachable` | nothing: no answer within 3 s in all (one deadline for the whole question, not for each read), an answer that is not `gate.who`, or a newer protocol; an unreachable gate means refuse |
 
-Each such call is checked, not only the first (a lease can end between two calls). Reads,
-`controller.release`, the two stops and a connection's own stats region are never refused.
+Each setting is checked, not only the first (a lease can end between two calls). Reads,
+watching, recording and a connection's own stats region are never refused by the lease.
 With no `--gate` the
 reader behaves as before (the desk, a stand-in, a test). The host service passes `--gate` for a
-real robot's reader (VIEWER-PLATFORM-PLAN step 7). The Workshop does not hold a gate's lease yet:
-**no client in the repository says `workshop` to a gate today.** A bad `--gate` is exit 2.
+real robot's reader (VIEWER-PLATFORM-PLAN step 7). The Workshop does not hold a gate's lease yet, so
+a setting on a robot's reader is refused until it does; no robot names a sensor page with a driver
+today, so no robot's reader runs with `--gate`. A bad `--gate` is exit 2.
 
 ## Comparing a held reading
 

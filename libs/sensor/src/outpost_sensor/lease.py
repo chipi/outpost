@@ -1,7 +1,8 @@
-"""The lease rule on a robot (ADR-0042 decision 7, its amendment of 2026-12-22 (second): a default chosen by the agent, open for the operator to change).
+"""The lease rule on a robot (ADR-0042 decision 7; the operator's rule of 2026-12-23: watching and recording need no lease, a setting does).
 
-With `serve --gate ADDRESS` the controller's methods (not the two stops, which a goal taking the gate must never trap) are refused unless the robot's gate says its lease holder is the Workshop's client: the reader asks `gate.who` (a read,
-no lease taken) before each such call, so a goal, Mission Control or a takeover holding the robot refuses a setting, a stream change, a recording or a snapshot, and the
+With `serve --gate ADDRESS` a setting is refused unless the robot's gate says its lease holder is the Workshop's client: the reader asks `gate.who` (a read,
+no lease taken) before each such call, so a goal, Mission Control or a takeover holding the robot refuses a setting, while watching (the controller, a stream) and
+recording (a recording, a snapshot) go on whoever holds it: they change nothing the robot's navigator reads. The
 reader never learns who "the other" is: any holder that is not the Workshop is another. A gate that cannot be asked is a refusal too (a reader that cannot see the gate cannot tell a
 goal from a bench). `ADDRESS` is HOST:PORT (the LEGO gates' and connector's) or a Unix socket's path (the duck's gate). Standard library and `robotgate` (the protocol number)."""
 
@@ -15,9 +16,9 @@ WORKSHOP_CLIENT = "workshop"        # the client name the Workshop's session say
 PROBE_CLIENT = "outpost-sensor"     # the name this reader says to the gate; it asks `gate.who` and takes no lease
 TIMEOUT_S = 3.0
 
-# the control seam's methods that change what a robot's reader does (the controller's), by the gate's rule; `controller.release` is not here: letting go is never refused
-# `streams.stop` and `record.stop` are not here either: a goal that takes the gate must never trap a running stream or a recording (they still need the controller)
-CONTROLLER_METHODS = frozenset({"controller.acquire", "streams.start", "settings.apply", "record.start", "snapshot"})
+# the control seam's methods that change the device under a robot's navigator, by the gate's rule (the operator, 2026-12-23): a setting. Watching and recording
+# (`controller.acquire`, `streams.start`, `record.start`, `snapshot`, the stops, `controller.release`) are not here: they still need the reader's controller, not the robot
+SETTING_METHODS = frozenset({"settings.apply"})
 
 
 class LeaseRefused(Exception):

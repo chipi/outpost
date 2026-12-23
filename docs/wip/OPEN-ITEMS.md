@@ -176,9 +176,11 @@ operator's file, all six failed "which robot?".
   `hello {client}` to any gate, so on a real robot every controller call is refused today
   (`lease_not_held`). Needs: a Workshop session that takes the gate's lease under that name
   (`outpost_sensor.lease.WORKSHOP_CLIENT`). **The rule, decided by the operator 2026-12-23 (option
-  b):** watching and recording need no lease; a setting (exposure, model input, any controller
-  method that changes the sensor) stays under the gate's lease. Not built yet. Belongs to ADR-0042
-  decision 7; d7 and d8 of the integration plan.
+  b):** watching and recording need no lease; a setting stays under the gate's lease. **Built
+  2026-12-23** (`SETTING_METHODS`, ADR-0042's amendment of that date). What a setting on a robot still
+  needs, a Workshop session holding the gate's lease as `workshop`, comes with the first robot whose
+  profile names a sensor page with a driver (none does). Belongs to ADR-0042 decision 7; d7 and d8
+  of the integration plan.
 
 - **Recce: how the lab integrates with it (the operator, 2026-12-23).** Recce, the operator's
   photogrammetry project (`github.com/chipi/recce`), is work in progress; its mockups

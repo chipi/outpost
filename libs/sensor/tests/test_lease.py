@@ -17,7 +17,7 @@ from outpost_sensor.lease import WORKSHOP_CLIENT, GateLease
 
 from helpers import Rpc, free_reader
 
-CONTROLLER = (("controller.acquire", {}), ("streams.start", {"names": ["depth"]}), ("settings.apply", {"settings": {}}), ("record.start", {}), ("snapshot", {}))
+SETTINGS = (("settings.apply", {"settings": {}}),)      # refused unless the Workshop holds the robot (the operator's rule, 2026-12-23)
 STOPS = (("streams.stop", {}), ("record.stop", {}))      # never refused by the lease: a goal that takes the gate must not trap a stream or a recording
 READS = ("hello", "devices.list", "device.settings", "streams.list", "record.status", "record.list", "stats.compare")
 
@@ -79,9 +79,9 @@ class TestTheLeaseRule(LeaseCase):
     def test_the_workshop_names_itself_workshop_in_one_place(self):
         self.assertEqual(WORKSHOP_CLIENT, "workshop")
 
-    def test_a_gate_held_by_another_client_refuses_every_controller_method_by_name_and_names_the_holder(self):
+    def test_a_gate_held_by_another_client_refuses_a_setting_and_names_the_holder(self):
         c = self.serve(self.gate(holder="mission-control").address)
-        for method, params in CONTROLLER:
+        for method, params in SETTINGS:
             with self.subTest(method):
                 reply = c.call(method, **params)
                 self.refused(reply, "lease_held_by_other")
@@ -89,7 +89,7 @@ class TestTheLeaseRule(LeaseCase):
 
     def test_a_free_gate_refuses_too(self):
         c = self.serve(self.gate(holder=None).address)
-        for method, params in CONTROLLER:
+        for method, params in SETTINGS:
             with self.subTest(method):
                 self.refused(c.call(method, **params), "lease_not_held")
 
@@ -102,7 +102,7 @@ class TestTheLeaseRule(LeaseCase):
         self.assertIn("settings", c.call("settings.apply", settings={})["result"])
         self.assertEqual(c.call("controller.release")["result"], {"controller": False})
         asked = [m for m, _ in g.asked]
-        self.assertEqual(asked.count("gate.who"), 3, asked)       # once per controller call, not per connection: a lease can end between two calls
+        self.assertEqual(asked.count("gate.who"), 1, asked)       # the setting is asked about, watching is not
         self.assertEqual(g.asked[0], ("hello", {"client": "outpost-sensor"}))
 
     def test_the_stops_are_exempt_from_the_lease_like_controller_release(self):
@@ -116,7 +116,20 @@ class TestTheLeaseRule(LeaseCase):
         reply = c.call("record.stop")
         self.assertNotEqual(reply.get("error", {}).get("data", {}).get("code", "").startswith("lease_"), True, reply)      # not_recording: the recorder's own answer, not the lease's
         self.assertEqual(len(g.asked), before, "a stop asks the gate nothing")
-        self.refused(c.call("streams.start", names=["depth"]), "lease_held_by_other")
+        self.refused(c.call("settings.apply", settings={}), "lease_held_by_other")
+
+    def test_watching_and_recording_go_on_whoever_holds_the_gate_and_ask_it_nothing(self):
+        for holder in ("outpost-runner", None):
+            with self.subTest(holder=holder):
+                g = self.gate(holder=holder)
+                c = self.serve(g.address)
+                self.assertEqual(c.call("controller.acquire")["result"], {"controller": True})
+                self.assertIn("depth", c.call("streams.start", names=["depth"])["result"]["active"])
+                for method in ("record.start", "snapshot"):
+                    code = c.call(method).get("error", {}).get("data", {}).get("code", "")
+                    self.assertFalse(code.startswith("lease_") or code == "gate_unreachable", (method, code))      # the recorder's own answer, if any, not the lease's
+                self.assertEqual(g.asked, [], "watching and recording ask the gate nothing")
+                self.refused(c.call("settings.apply", settings={}), "lease_held_by_other" if holder else "lease_not_held")
 
     def test_a_stop_still_needs_the_controller(self):
         c = self.serve(self.gate(holder="x").address)
@@ -165,7 +178,7 @@ class TestTheLeaseRule(LeaseCase):
             s.bind(("127.0.0.1", 0))
             dead = f"127.0.0.1:{s.getsockname()[1]}"          # a port nobody listens on once the socket closes
         c = self.serve(dead)
-        reply = c.call("controller.acquire")
+        reply = c.call("settings.apply", settings={})
         self.refused(reply, "gate_unreachable")
         self.assertIn(dead, reply["error"]["message"])
         self.assertNotIn("error", c.call("hello"))
@@ -179,10 +192,10 @@ class TestTheLeaseRule(LeaseCase):
         junk = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Junk)
         threading.Thread(target=junk.serve_forever, daemon=True).start()
         self.addCleanup(lambda: (junk.shutdown(), junk.server_close()))
-        self.refused(self.serve(f"127.0.0.1:{junk.server_address[1]}").call("streams.start", names=["depth"]), "gate_unreachable")
+        self.refused(self.serve(f"127.0.0.1:{junk.server_address[1]}").call("settings.apply", settings={}), "gate_unreachable")
 
     def test_a_gate_that_speaks_a_newer_protocol_refuses(self):
-        self.refused(self.serve(self.gate(holder=WORKSHOP_CLIENT, protocol=99).address).call("controller.acquire"), "gate_unreachable")
+        self.refused(self.serve(self.gate(holder=WORKSHOP_CLIENT, protocol=99).address).call("settings.apply", settings={}), "gate_unreachable")
 
     def test_a_gate_that_closes_without_an_answer_refuses(self):
         class Closer(socketserver.StreamRequestHandler):
@@ -192,7 +205,7 @@ class TestTheLeaseRule(LeaseCase):
         closer = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Closer)
         threading.Thread(target=closer.serve_forever, daemon=True).start()
         self.addCleanup(lambda: (closer.shutdown(), closer.server_close()))
-        self.refused(self.serve(f"127.0.0.1:{closer.server_address[1]}").call("snapshot"), "gate_unreachable")
+        self.refused(self.serve(f"127.0.0.1:{closer.server_address[1]}").call("settings.apply", settings={}), "gate_unreachable")
 
     def test_a_unix_socket_gate_is_asked_the_same_way(self):
         folder = tempfile.mkdtemp(prefix="ls-", dir=os.environ.get("TMPDIR"))
@@ -200,9 +213,10 @@ class TestTheLeaseRule(LeaseCase):
         g = StubGate(holder="x", unix=path)
         self.addCleanup(g.close)
         c = self.serve(str(path))
-        self.refused(c.call("controller.acquire"), "lease_held_by_other")
+        self.refused(c.call("settings.apply", settings={}), "lease_held_by_other")
         g.holder = WORKSHOP_CLIENT
         self.assertEqual(c.call("controller.acquire")["result"], {"controller": True})
+        self.assertIn("settings", c.call("settings.apply", settings={})["result"])
 
     def test_with_no_gate_the_reader_behaves_as_it_did(self):
         c = self.serve(None)

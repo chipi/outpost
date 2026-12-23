@@ -530,7 +530,8 @@ changes if the operator says so. Decisions 3, 7 and 11 are changed as follows; t
 above is
 kept, and where it differs this amendment wins.
 
-1. **The lease rule, decision 7 made concrete (a default).** The reader gains
+1. **The lease rule, decision 7 made concrete (a default; replaced, amendment of
+   2026-12-23).** The reader gains
    `--gate HOST:PORT` (or a
    Unix socket's path: the duck's gate is one). With it, the controller's methods
    (`controller.acquire`, `streams.start`, `settings.apply`, `record.start` and `snapshot`) ask
@@ -581,6 +582,19 @@ sends it yet), the gate's `hello {client}` name rules for a Workshop session, a 
 socket (the code takes a path; no test ran one against a real gate), and any device. Hardware
 steps (the D435f on the X3 under the service, then a restart of the service; a Workshop session
 that holds the lease and sets a setting) are the operator's (AGENTS.md rule 6).
+
+## Amendment of 2026-12-23: the lease rule is the operator's
+
+**Status: decided by the operator, 2026-12-23. Built the same day** (`outpost_sensor.lease`,
+`SETTING_METHODS`). It replaces item 1 of the second amendment of 2026-12-22, which was a default
+chosen by the agent: **watching and recording need no lease; a setting does.** With `--gate`, only
+`settings.apply` asks the robot's gate `gate.who` and is refused unless the holder is `workshop`.
+`controller.acquire`, `streams.start`, `record.start`, `snapshot`, the stops and
+`controller.release` ask the gate nothing; they still need the reader's controller. Why: a stream or
+a recording changes nothing the navigator reads (ADR-0022), while a setting changes the device under
+it. The refusal codes are unchanged. Not built: a Workshop session that takes the gate's lease as
+`workshop`, which a setting on a robot's reader needs; no robot's reader runs with `--gate` until a
+robot names a sensor page with a driver.
 
 ## Amendment of 2026-12-23: the remote entrance
 

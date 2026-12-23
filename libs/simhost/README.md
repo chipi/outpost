@@ -117,8 +117,9 @@ Routes, JSON over HTTP:
   <entry>/outpost-sensor.address.json`; its pid and log `outpost-sensor-<robot>.pid` and `.log` in
   the entry's folder; a program, never an import; no simulator lock, and no setting: the maker's
   defaults). The page and the unit are found by `runfile.sensorreaders` (the catalogs and the
-  installation's `units`); the reader's controller then needs the Workshop to hold the robot's
-  gate lease (libs/sensor `CONTRACT.md`, "The lease rule on a robot"). `up` waits up to 30 s for the
+  installation's `units`); a setting on the reader then needs the Workshop to hold the robot's
+  gate lease; watching and recording do not (libs/sensor `CONTRACT.md`, "The lease rule on a
+  robot"). `up` waits up to 30 s for the
   address file and the control seam (`hello` contract 1, `streams.list`). **A reader that cannot
   start does not fail the robot** (a default chosen by the agent, 2026-12-22, ADR-0042's second
   amendment of that date): the robot is up and its row says `sensors: {<robot>: {<name>: {name,

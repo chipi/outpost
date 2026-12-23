@@ -77,9 +77,10 @@ def reader_stage(folder: Path, connections: dict, brick: dict) -> None:
         check("6. Mission Control lists the reader from the host service's status, view only (name, ws, device, contract)", st == 200 and [r.get("name") for r in body.get("readers", [])] == [ROBOT]
               and body["readers"][0].get("ws") == mine.get("ws"), (st, body))
         read = rpc(mine["control"], "device.identity")
-        refused = rpc(mine["control"], "streams.start", names=["depth"])
-        check("6. a read answers, and a controller method is refused with `lease_not_held`: the reader asked the brick's gate, which nobody holds, and the Workshop does not",
-              "result" in read and refused.get("error", {}).get("data", {}).get("code") == "lease_not_held", (read, refused))
+        watched = rpc(mine["control"], "controller.acquire")
+        refused = rpc(mine["control"], "settings.apply", settings={})
+        check("6. a read answers, watching needs no lease, and a setting is refused with `lease_not_held`: the reader asked the brick's gate, which nobody holds",
+              "result" in read and watched.get("result") == {"controller": True} and refused.get("error", {}).get("data", {}).get("code") == "lease_not_held", (read, watched, refused))
         s.down()
         gone = bool(wait_for(lambda: not Path(f"/proc/{pid}").exists() or "outpost-sensor" not in Path(f"/proc/{pid}/cmdline").read_text(), 30, 0.5))
         check("6. down stops the reader: no process, no pid file, no address file", gone and not pid_file.exists() and not (s.entry_folder / "outpost-sensor.address.json").exists(),
