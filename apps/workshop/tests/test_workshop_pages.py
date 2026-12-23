@@ -1152,6 +1152,19 @@ def sensors_checks(browser, scratch):
         # ---- a sensor page
         d435 = get_json(base, "/sensors/d435")
         pic = d435["sensor"]["pictures"][0]
+        # the picture stays inside its frame at every width (a wide product photo at 390 px grew past the frame over its credit and the title)
+        for width in (1440, 390):
+            ctx2, page2, _ = open_page(browser, base + "/sensors/d435", "dark", width=width)
+            page2.wait_for_function("(() => { const i = document.querySelector('#picture img'); return i && i.complete && i.naturalWidth > 0; })()")
+            # the EV3 sensors' photos are nearly square (about 1000 x 800): the fixture's own picture is a wide bar that hides the fault, so the check draws one of that shape
+            page2.evaluate("""(() => { const i = document.querySelector('#picture img');
+                i.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800"><rect width="1000" height="800" fill="#888"/></svg>'); })()""")
+            page2.wait_for_function("(() => { const i = document.querySelector('#picture img'); return i.complete && i.naturalHeight === 800; })()")
+            box = page2.evaluate("""(() => { const f = document.querySelector('#picture .frame').getBoundingClientRect(), i = document.querySelector('#picture img').getBoundingClientRect(),
+                c = document.querySelector('#picture figcaption').getBoundingClientRect();
+                return { inside: i.top >= f.top - 0.5 && i.bottom <= f.bottom + 0.5 && i.left >= f.left - 0.5 && i.right <= f.right + 0.5, below: c.top >= f.bottom - 0.5, f: [f.top, f.bottom], i: [i.top, i.bottom] }; })()""")
+            check(f"{width} px: the sensor page's picture stays inside its frame and the credit is under the frame", box["inside"] and box["below"], box)
+            ctx2.close()
         for scheme in ("dark", "light"):
             ctx, page, problems = open_page(browser, base + "/sensors/d435", scheme)
             page.wait_for_selector("#facts table.list tbody tr")

@@ -224,8 +224,8 @@ table.mod td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-
 .sensor-head { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
 .sensor-id { display: grid; gap: var(--sp-2); min-width: 0; }
 .picture { margin: 0; display: grid; gap: var(--sp-1); width: 14rem; }
-.picture .frame { display: grid; place-items: center; box-sizing: border-box; height: 10rem; padding: var(--sp-2); border-radius: var(--radius-2); background: var(--surface-paper); }
-.picture img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.picture .frame { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing: border-box; height: 10rem; padding: var(--sp-2); border-radius: var(--radius-2); background: var(--surface-paper); overflow: hidden; }
+.picture img { width: 100%; height: 100%; object-fit: contain; }   /* a percentage max-height does not resolve in an auto grid row: the frame's one track is sized, the picture fills it and keeps its shape */
 .picture figcaption { overflow-wrap: anywhere; }
 .picture .views { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .fact-evidence > summary { font-size: var(--fs-2); }
