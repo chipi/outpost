@@ -57,6 +57,11 @@ def marks_ok(page, tag):
     got = page.evaluate("[...document.querySelectorAll('#lego-view .mk')].map(m => m.dataset.mark)")
     allowed = {"source", "assumed", "example", "measured", "derived", "not_measured"}
     check(f"{tag}: every number's mark is one of the six, and there are marks", bool(got) and set(got) <= allowed, sorted(set(got)))
+    dup = page.evaluate("[...document.querySelectorAll('#lego-view .lv-row, #lego-view .lv-note')].map(e => e.textContent.replace(/\\s+/g, ' ')).filter(t => /not measured\\s*not measured/.test(t))")
+    check(f"{tag}: a number nobody measured is its chip alone, never the words and the chip", not dup, dup[:3])
+    check(f"{tag}: the legend is inside the pane, wrapped, not clipped", page.evaluate("(() => { const l = document.querySelector('#lv-legend'), b = document.querySelector('.lv-body, .u-centre').getBoundingClientRect(), r = l.getBoundingClientRect(); return r.right <= b.right + 1 && r.left >= b.left - 1 && l.scrollWidth <= l.clientWidth + 1; })()"), text(page, "#lv-legend")[:80])
+    labels = page.evaluate("[...document.querySelectorAll('#moment dt')].map(d => d.textContent.trim())")
+    check(f"{tag}: the moment's labels start with a capital and it has no 'Reading: a reading' row", all(x[0].isupper() for x in labels) and "Reading" not in labels, labels)
     check(f"{tag}: the legend names the six marks and says the rate is as delivered through the gate", len(page.query_selector_all("#lv-legend .mk")) == 6 and "as delivered through the gate" in text(page, "#lv-legend"), text(page, "#lv-legend")[:200])
 
 
@@ -107,9 +112,14 @@ def checks(browser, base, gate):
     check("its rate is said as delivered through the gate", until(page, lambda: re.search(r"\d+\.\d Hz, as delivered through the gate", text(page, "#moment [data-k=rate]")) is not None), text(page, "#moment [data-k=rate]"))
     check("the distance is shown to the accuracy: 123. then the greyed 4", until(page, lambda: text(page, "#lv-distance").replace("\n", "").startswith("123.4")) and text(page, "#lv-distance .lv-grey") == "4", text(page, "#lv-distance"))
     check("the cone is 2 m wide at 1 m and 5 m at 2.5 m, from the page's 90 degrees", "2 m wide" in text(page, "[data-cone='1']") and "5 m wide" in text(page, "[data-cone='2.5']"), text(page, "#lv-cone"))
+    clash = page.evaluate("""(() => { const svg = document.querySelector('#lv-cone svg'), d = svg.querySelector('path').getAttribute('d').match(/-?[0-9.]+/g).map(Number);
+        const pts = [[d[0], d[1]], [d[2], d[3]], [d[4], d[5]]], segs = [[pts[0], pts[1]], [pts[0], pts[2]]];
+        const hit = (a, b, r) => { const inside = (p) => p[0] >= r.x && p[0] <= r.x + r.width && p[1] >= r.y && p[1] <= r.y + r.height; for (let i = 0; i <= 200; i++) { const t = i / 200; if (inside([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])) return true; } return false; };
+        return [...svg.querySelectorAll('text')].filter(t => segs.some(([a, b]) => hit(a, b, t.getBBox()))).map(t => t.textContent); })()""")
+    check("the cone's labels do not touch its edge lines", clash == [], clash)
     page.fill("#lv-temperature", "40")
     gate_call(gate, "fake.set", {"range_cm": 250})
-    check("at 40 C a reading of 2.5 m is 8.4 cm short (a derived number, with its mark)", until(page, lambda: text(page, "#lv-error") == "8.4 cm short"), text(page, "#lv-error"))
+    check("at 40 C a reading of 2.5 m is 8.4 cm short (a derived number, with its mark)", until(page, lambda: text(page, "#lv-error") == "8.4 cm short at 40 °C"), text(page, "#lv-error"))
     gate_call(gate, "fake.set", {"range_cm": 2})
     check("a reading under the dead zone says so", until(page, lambda: page.query_selector("#lv-dead") is not None), text(page, "#lv-display"))
     gate_call(gate, "fake.set", {"range_cm": 123.4})
@@ -166,6 +176,7 @@ def checks(browser, base, gate):
     for v in (1, 0, 1, 0):
         gate_call(gate, "fake.set", {"sensors": {"1": {"kind": "touch", "value": v}}})
         page.wait_for_timeout(350)
+    check("the Moment says what its count is, and the view says what its own is: edges since start and edges in this window", "Edges since start" in text(page, "#moment") and "Edges in this window" in text(page, "#lv-pb"), text(page, "#moment")[-120:])
     check("presses show as edges with their times, closed and open", until(page, lambda: "closed" in text(page, "#lv-edge-list") and "open" in text(page, "#lv-edge-list")), text(page, "#lv-edges")[:300])
     check("the page says no bounce is measured and gives the lesson's example press apart, marked", "not measured" in text(page, "#lv-edges") and page.query_selector("#lv-edges .mk[data-mark=example]") is not None, text(page, "#lv-edges")[-200:])
     check("Pressed and Bumped are against the program loop of 500 ms", page.input_value("#lv-loop") == "500" and "100 %" in text(page, "#lv-pb"), text(page, "#lv-pb"))

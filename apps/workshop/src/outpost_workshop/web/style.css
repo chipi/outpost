@@ -807,4 +807,4 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .lv-body { display: grid; align-content: start; min-width: 0; }
 .lv-body #viewer { display: none; }      /* mounted for its readings, which the views and the moment draw; its own reading panel says what the moment does */
 @media (min-width: 1001px) { .u-centre > .lv-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } }
-.legov #lv-cone .chart { max-width: 420px; }
+.legov #lv-cone .chart { max-width: 560px; }

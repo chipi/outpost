@@ -15,9 +15,9 @@ const MARKS = { source: 'source', assumed: 'assumed', example: 'example', measur
 export const chip = (m, title) => h('span', { class: 'mk', 'data-mark': m.mark, title: title || m.why || MARKS[m.mark] }, MARKS[m.mark] || m.mark);
 const num = (v, d = 1) => (typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(d)) : '-');
 // a marked number as text and its chip: `45 cm [source]`; a number nobody measured says so in words
-const shown = (m, d = 1) => [m.value === null || m.value === undefined ? h('span', { class: 'muted' }, 'not measured') : h('b', { class: 'n' }, num(m.value, d), m.unit ? ` ${m.unit}` : ''), ' ', chip(m)];
+const shown = (m, d = 1) => [m.value === null || m.value === undefined ? chip(m) : [h('b', { class: 'n' }, num(m.value, d), m.unit ? ` ${m.unit}` : ''), ' ', chip(m)]];
 // a marked sentence (LEGO's own words) rather than a number
-const quoted = (m) => [m.value === null ? h('span', { class: 'muted' }, 'not measured') : h('q', { class: 'lv-quote' }, m.value), ' ', chip(m)];
+const quoted = (m) => (m.value === null ? [chip(m)] : [h('q', { class: 'lv-quote' }, m.value), ' ', chip(m)]);   // a number nobody measured is its chip alone, never the words and the chip
 const row = (k, ...v) => h('div', { class: 'lv-row' }, h('span', { class: 'lv-k' }, k), h('span', { class: 'lv-v' }, v));
 const card = (id, title, ...kids) => h('section', { class: 'lv-card', id, 'aria-label': title }, h('h3', null, title), kids);
 const note = (...t) => h('p', { class: 'lv-note' }, t);
@@ -66,16 +66,20 @@ export function legoViews({ label, spec, viewer, topic }) {
     const temp = h('div', { id: 'lv-temp' });
     const paint = (o) => {
       const angle = f.beam_angle_deg, dead = f.dead_zone_cm;
-      const W = 460, H = 210, ox = W / 2, oy = H - 14, scale = (H - 30) / 3;     // 3 m up the page
+      const W = 560, H = 210, ox = 330, oy = H - 14, scale = (H - 30) / 3;     // 3 m up the page
       const half = angle.value ? (angle.value / 2) * Math.PI / 180 : null;
       const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'Top view of the sensor and what it can hear' });
       if (half !== null) {
         const reach = 3 * scale;
         g.append(svg('path', { d: `M${ox} ${oy} L${ox - Math.min(ox - 4, reach * Math.tan(half))} ${oy - reach} L${ox + Math.min(ox - 4, reach * Math.tan(half))} ${oy - reach} Z`, fill: 'var(--accent-soft)', stroke: 'var(--accent-ring)' }));
-        for (const c of f.cone) g.append(svg('text', { x: ox + 6, y: oy - c.distance_m * scale - 3, class: 't1', 'data-cone': c.distance_m }, `${c.distance_m} m: ${num(c.width_m)} m wide`));
+        // the labels are in the left margin, clear of the cone's edges, each led to its distance by a dashed line across the cone
+        for (const c of f.cone) {
+          const y = oy - c.distance_m * scale, w = Math.min(ox - 4, c.distance_m * scale * Math.tan(half));
+          g.append(svg('line', { x1: ox - w, y1: y, x2: ox + w, y2: y, stroke: 'var(--accent-ring)', 'stroke-dasharray': '3 3' }), svg('text', { x: 8, y: y + 4, class: 't1', 'data-cone': c.distance_m }, `${c.distance_m} m: ${num(c.width_m)} m wide`));
+        }
       }
       g.append(svg('line', { x1: ox, y1: oy, x2: ox, y2: oy - 3 * scale, stroke: 'var(--data-plan)', 'stroke-width': 2 }), svg('circle', { cx: ox, cy: oy, r: 5, fill: 'var(--data-plan)' }));
-      if (typeof dead.value === 'number') g.append(svg('text', { x: ox + 8, y: oy - 2, class: 't1' }, `dead zone ${dead.value} cm`));
+      if (typeof dead.value === 'number') g.append(svg('text', { x: ox - 22, y: oy - 1, class: 't1', 'text-anchor': 'end' }, `dead zone ${dead.value} cm`));
       if (o && o.reading) g.append(svg('circle', { cx: ox, cy: oy - Math.min(3, o.reading.cm.value / 100) * scale, r: 5, fill: 'var(--accent)', 'data-now': '' }));
       put(cone, g, half === null ? note('LEGO gives no beam angle for this sensor, so no cone is drawn: ', chip(angle), ` (${angle.why}).`)
         : note(`About ${num(f.cone[0].width_m)} m wide at 1 m and ${num(f.cone[1].width_m)} m at 2.5 m: the ${angle.value}° is the maker's receive angle only, `, chip(angle), '. A narrow post may not be heard; a wall behind it is.'));
@@ -89,7 +93,7 @@ export function legoViews({ label, spec, viewer, topic }) {
       const t = o && o.temperature;
       put(temp, row('Air temperature', input('lv-temperature', 'Air temperature in degrees Celsius', state.options.temperature_c ?? 20, (v) => { state.options.temperature_c = v; refresh(); }), ' °C'),
         row('Speed of sound', ...(t ? shown(t.speed_m_s) : ['-'])), row('Assumed by the sensor', ...shown(f.speed_of_sound_m_s)),
-        row('Reads', ...(t ? [h('b', { class: 'n', id: 'lv-error' }, `${num(Math.abs(t.error_cm.value))} cm ${t.error_cm.value > 0 ? 'short' : t.error_cm.value < 0 ? 'long' : 'off'}`), ' ', chip(t.error_cm)] : ['-'])),
+        row('If it does not correct', ...(t ? [h('b', { class: 'n', id: 'lv-error' }, `${num(Math.abs(t.error_cm.value))} cm ${t.error_cm.value > 0 ? 'short' : t.error_cm.value < 0 ? 'long' : 'off'} at ${num(t.celsius, 0)} °C`), ' ', chip(t.error_cm)] : ['-'])),
         note('If the sensor does not correct for temperature, warm air makes it read short. ', t ? ['Whether it corrects: ', chip(t.corrects), ' ', t.corrects.why, '.'] : ''));
     };
     root.append(card('lv-p1', 'The cone', cone, lesson('echo-ranging', 'the beam is a cone, about 2 m wide at 1 m and 5 m wide at 2.5 m for the EV3.')),
@@ -174,8 +178,8 @@ export function legoViews({ label, spec, viewer, topic }) {
   const touch = () => {
     const log = h('div', { id: 'lv-edges' }), pb = h('div', { id: 'lv-pb' }), deb = h('div', { id: 'lv-debounce' });
     const trace = (edges, example) => {
-      const W = 460, H = 90, t1 = Math.max(100, ...edges.map((e) => e.t_ms)) * 1.05;
-      const X = (t) => 12 + (t / t1) * (W - 24), lo = H - 16, hi = 18;
+      const W = 460, H = 56, t1 = Math.max(100, ...edges.map((e) => e.t_ms)) * 1.05;
+      const X = (t) => 12 + (t / t1) * (W - 24), lo = H - 16, hi = 8;
       let d = `M${X(0)} ${lo}`, y = lo;
       for (const e of edges) { d += ` L${X(e.t_ms)} ${y}`; y = e.to === 'closed' ? hi : lo; d += ` L${X(e.t_ms)} ${y}`; }
       d += ` L${W - 12} ${y}`;
@@ -184,13 +188,13 @@ export function legoViews({ label, spec, viewer, topic }) {
     };
     const side = (o) => {
       if (!o) return;
-      put(log, h('span', { class: 'lbl' }, 'The sensor as polled'), trace(o.edges), o.edges.length ? h('ol', { class: 'lv-edges', id: 'lv-edge-list' }, o.edges.slice(-8).map((e) => h('li', { class: 'n' }, `${e.t_ms} ms  ${e.to}`))) : note('No change in the window: press the sensor.'),
+      put(log, h('span', { class: 'lbl' }, 'The sensor as polled'), o.edges.length ? trace(o.edges) : null, o.edges.length ? h('ol', { class: 'lv-edges', id: 'lv-edge-list' }, o.edges.slice(-8).map((e) => h('li', { class: 'n' }, `${e.t_ms} ms  ${e.to}`))) : note('No change in this window: press the sensor.'),
         row('Polled every', ...shown(o.poll)), row('Bounce', ...shown(f.bounce)),
         note('The gate gives the sensor\'s state, polled: a bounce shorter than the poll cannot be seen, and LEGO gives no bounce time. The lesson\'s example press, 3 closings in 5 ms, is below. ', h('span', null, chip({ mark: 'example' }))),
         trace(f.example_press.map((e) => ({ t_ms: e.t_ms, to: e.to })), true));
       const p = o.pressed_bumped;
       put(pb, row('Tap', ...shown(p.tap_ms)), row('Program loop', input('lv-loop', 'Program loop in milliseconds', state.options.loop_ms ?? p.loop_ms.value, (v) => { state.options.loop_ms = v; refresh(); }), ' ms ', chip(p.loop_ms)),
-        row('Pressed seen', ...shown(p.pressed_seen_pct)), row('Bumped kept', ...shown(p.bumped_kept_pct)), row('Edges in the log', h('b', { class: 'n' }, p.edges_in_log)),
+        row('Pressed seen', ...shown(p.pressed_seen_pct)), row('Bumped kept', ...shown(p.bumped_kept_pct)), row('Edges in this window', h('b', { class: 'n' }, p.edges_in_log)),
         note('A press shorter than the program\'s loop is missed by Pressed and kept by Bumped. The Bumped memory is the EV3 software\'s: it is not read here.'));
       const d = o.debounce;
       const sel = h('select', { id: 'lv-window', class: 'ui-input', 'aria-label': 'Debounce window' }, [1, 5, 10, 20, 50].map((v) => h('option', { value: v, selected: v === (state.options.debounce_ms ?? d.window_ms.value) }, `${v} ms`)));
@@ -205,7 +209,7 @@ export function legoViews({ label, spec, viewer, topic }) {
   };
 
   const paint = { echo, proximity, light, touch }[view]();
-  root.append(h('p', { class: 'lv-legend', id: 'lv-legend' }, Object.entries(MARKS).map(([k, w]) => [h('span', { class: 'mk', 'data-mark': k }, w), ` ${spec.marks[k]}  `]), `Readings are ${spec.poll}.`));
+  root.prepend(h('p', { class: 'lv-legend', id: 'lv-legend' }, Object.entries(MARKS).map(([k, w]) => [h('span', { class: 'mk', 'data-mark': k }, w), ` ${spec.marks[k]}; `]), `readings are ${spec.poll}.`));
 
   async function refresh() {
     if (stopped || busy) return;
