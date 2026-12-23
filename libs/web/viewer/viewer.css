@@ -89,3 +89,19 @@
 .vw-ov-extra:empty { display: none; }
 .vw[data-chrome="off"] .vw-stage > .vw-readout { position: absolute; left: var(--sp-1); bottom: var(--sp-1); min-height: 0; padding: 0 var(--sp-2); line-height: var(--lh-body); border-radius: var(--radius-1); background: var(--veil-label, var(--surface-2)); pointer-events: none; }
 .vw[data-chrome="off"] .vw-stage > .vw-readout:empty { display: none; }
+
+/* `depthScale` and `depthError` (viewer.js, opt-in): the readout's lines and the scale's legend on the depth frame; nothing here applies to a viewer that was not given either */
+.vw-rd-line, .vw-rd-xy { display: block; white-space: nowrap; }
+.vw-rd-xy, .vw-rd-dd { color: var(--text-3); }
+.vw-err-ctl { grid-template-columns: auto 6rem auto; }
+.vw-err-ctl[hidden] { display: none; }
+.vw-dd-status { font-family: var(--font-ui); color: var(--text-2); min-width: 0; text-align: left; }
+.vw-scale { position: absolute; top: var(--sp-1); left: var(--sp-1); display: flex; align-items: flex-start; width: min(24rem, calc(100% - 2 * var(--sp-1))); height: 2.6em; padding: 3px var(--sp-1) 0; box-sizing: border-box; border-radius: var(--radius-1); background: var(--veil-label, var(--surface-2)); font-family: var(--font-mono); font-size: var(--fs-1); line-height: 1.2; color: var(--text-2); pointer-events: none; }
+.vw-scale-track { position: relative; flex: 1; height: 8px; }
+.vw-scale-bar { display: block; height: 8px; }
+.vw-scale-cap { flex: 0 0 12px; height: 8px; border: 1px solid var(--line-subtle); box-sizing: border-box; }
+.vw-scale-hatch { background: repeating-linear-gradient(45deg, var(--text-3) 0 2px, var(--surface-3) 2px 4px); }
+.vw-scale-tick, .vw-scale-end { position: absolute; top: 10px; white-space: nowrap; }
+.vw-scale-tick { transform: translateX(-50%); }
+.vw-scale-near { left: 0; }
+.vw-scale-far { right: 0; }

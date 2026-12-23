@@ -8,6 +8,7 @@ Run with the Observatory's venv (it has Playwright) after `uv sync` in libs/sens
 Not a unittest module. `make test-viewer-pages` runs it."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -317,6 +318,112 @@ def chrome_checks(browser, url):
     ctx.close()
 
 
+RAMP = """(i) => { const css = getComputedStyle(document.documentElement), st = [];
+  for (let k = 1; k <= 9; k++) { const v = parseInt(/^#([0-9a-f]{6})/i.exec(css.getPropertyValue('--ramp-seq-' + k).trim())[1], 16); st.push([v >> 16, (v >> 8) & 255, v & 255]); }
+  const p = (i / 255) * 8, a = Math.min(Math.floor(p), 7), f = p - a; return st[a].map((x, c) => Math.round(x + (st[a + 1][c] - x) * f)); }"""
+PIXEL = """([x, y]) => { const c = document.querySelector('[data-topic="/cam/depth"] canvas'); return [...c.getContext('2d').getImageData(x, y, 1, 1).data].slice(0, 3); }"""
+HOVER = """(([x, y]) => { const c = document.querySelector('[data-topic="/cam/depth"] canvas'), r = c.getBoundingClientRect();
+  c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + (x + 0.5) / c.width * r.width, clientY: r.top + (y + 0.5) / c.height * r.height, bubbles: true }));
+  return document.querySelector('[data-topic="/cam/depth"] .vw-readout').innerText; })"""
+
+
+def wall_mm(page):
+    """The depth the fake's flat wall reads near pixel (40, 30): the readout of the viewer as it is by default, one reading to compare the scale's colours and numbers with."""
+    return int(re.search(r": (\d+) mm", page.evaluate(HOVER, [40, 30])).group(1))
+
+
+def scale_checks(browser, url):
+    """`depthScale` and `depthError` (CONTRACT.md "The depth scale", "The depth error"): off by default; the colours spaced by 1 / distance between the limits with the pixels outside them shaded
+    and no number read there; the legend with its ticks at 1 / distance; a near limit alone; the readout's error lines, labelled; the disparity error control. The default stays as it was."""
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True, "overlays": True, "chrome": False}, controls=True)
+    page.wait_for_function("window.viewer.stats && window.viewer.stats.streams.depth", timeout=30000)
+    page.click('[data-view-button="depth"]')
+    page.wait_for_function("window.viewer.counters.depthUploads > 1", timeout=15000)
+    check("depth scale: off by default, no legend and the readout as before",
+          page.evaluate("window.viewer.depthScale") is None and page.evaluate("window.viewer.depthError") is None and page.locator(".vw-scale, .vw-err-ctl").count() == 0
+          and re.fullmatch(r"x \d+, y \d+: \d+ mm", page.evaluate(HOVER, [40, 30]).strip()) is not None)
+    z = wall_mm(page)
+    check("depth scale: the fake's wall is about a metre (the checks below are made around it)", 900 <= z <= 1100, z)
+    before = page.evaluate(SAMPLE)
+    page.evaluate("window.viewer.setDepthScale({ mode: 'inverse', near_m: 0.8, far_m: 12 })")
+    page.wait_for_function("window.viewer.counters.depthUploads > 0 && document.querySelector('.vw-scale')", timeout=15000)
+    settle(page, 400)
+    rgb = page.evaluate(PIXEL, [40, 30])
+    idx = int((1 - (1 / z - 1 / 12000) / (1 / 800 - 1 / 12000)) * 255)   # the wall's noise is 2 mm, which moves the index by about 0.2 a millimetre: a window of 3 holds a reading of 1 m +- 14 mm
+    check("depth scale: a pixel in range is coloured by 1 / distance between the limits (0.8 m to 12 m): the ramp's colour at 255 * (1 - (1/Z - 1/far) / (1/near - 1/far))",
+          rgb in ([page.evaluate(RAMP, i) for i in range(idx - 3, idx + 4)]), [rgb, z, idx])
+    check("depth scale: spaced by 1 / distance, not by distance (a wall at 1 m of a linear 0.8 to 12 m scale is at index 4; spaced by 1 / distance it is at 54)", 40 < idx < 70, idx)
+    check("depth scale: the hole (no reading) is still black", page.evaluate(PIXEL, [10, 10]) == [0, 0, 0])
+    text = page.evaluate(HOVER, [40, 30]).replace("\n", " ").strip()
+    check("depth scale: the readout of a pixel in range is its distance with no error line when no error model is given", re.fullmatch(r"x 40, y 30 [01]\.\d\d m", text) is not None, text)
+    legend = page.evaluate("""(() => { const l = document.querySelector('.vw-scale'); return { near: l.dataset.near, far: l.dataset.far, ticks: [...l.querySelectorAll('.vw-scale-tick')].map(t => [+t.dataset.z, parseFloat(t.style.left)]),
+        ends: [l.querySelector('[data-k=near]').textContent, l.querySelector('[data-k=far]').textContent], caps: l.querySelectorAll('.vw-scale-cap').length, box: l.getBoundingClientRect().toJSON(), stage: l.parentElement.getBoundingClientRect().toJSON() }; })()""")
+    check("depth scale: the legend names the limits (0.8 m, 12 m) and has a hatched cap beyond each", legend["near"] == "0.8" and legend["far"] == "12" and legend["ends"] == ["0.8 m", "12 m"] and legend["caps"] == 2, legend)
+    check("depth scale: the legend's ticks are at 1 / distance along the bar (1 m, 2 m, 4 m), not at equal steps",
+          legend["ticks"] and all(abs(l - 100 * (1 / 0.8 - 1 / zz) / (1 / 0.8 - 1 / 12)) < 0.2 for zz, l in legend["ticks"]) and {1, 2, 4} <= {t[0] for t in legend["ticks"]}, legend["ticks"])
+    check("depth scale: the legend is inside the frame", legend["box"]["x"] >= legend["stage"]["x"] and legend["box"]["right"] <= legend["stage"]["right"] + 1 and legend["box"]["bottom"] <= legend["stage"]["bottom"], legend)
+
+    page.evaluate("window.viewer.setDepthScale({ mode: 'inverse', near_m: 1.5, far_m: 12 })")
+    settle(page, 400)
+    a, b = page.evaluate(PIXEL, [40, 30]), page.evaluate(PIXEL, [44, 30])
+    shades = page.evaluate("""(() => { const css = getComputedStyle(document.documentElement), h = (n) => { const v = parseInt(/^#([0-9a-f]{6})/i.exec(css.getPropertyValue(n).trim())[1], 16); return [v >> 16, (v >> 8) & 255, v & 255]; }; return [h('--surface-3'), h('--text-3')]; })()""")
+    check("depth scale: a pixel nearer than the near limit is shaded (a hatch of the surface and the muted text colours), not coloured", a in shades and b in shades, [a, b, shades])
+    text = page.evaluate(HOVER, [40, 30]).replace("\n", " ")
+    check("depth scale: the readout of a shaded pixel says nearer than 1.5 m, shaded, and gives no distance", "nearer than 1.50 m: shaded, no reading" in text and not re.search(r"\d\.\d\d m", text.replace("1.50 m", "")), text)
+    page.evaluate("window.viewer.setDepthScale({ mode: 'inverse', near_m: 0.3, far_m: 0.9 })")
+    settle(page, 400)
+    text = page.evaluate(HOVER, [40, 30]).replace("\n", " ")
+    check("depth scale: a pixel beyond the far limit is shaded too, and the readout says beyond 0.9 m with no distance", page.evaluate(PIXEL, [40, 30]) in shades and "beyond 0.90 m: shaded, no reading" in text and not re.search(r"\d\.\d\d m", text.replace("0.90 m", "")), text)
+
+    page.evaluate("window.viewer.setDepthScale({ mode: 'inverse', near_m: 0.175, far_m: null })")
+    settle(page, 400)
+    rgb = page.evaluate(PIXEL, [40, 30])
+    idx = int((1 - (0.175 * 1000 / z)) * 255)
+    legend = page.evaluate("""(() => { const l = document.querySelector('.vw-scale'); return { far: l.dataset.far, caps: l.querySelectorAll('.vw-scale-cap').length, end: l.querySelector('[data-k=far]').textContent,
+        ticks: [...l.querySelectorAll('.vw-scale-tick')].map(t => [+t.dataset.z, parseFloat(t.style.left)]) }; })()""")
+    check("depth scale: with a near limit only (no far_m) the colours run from the limit outward by 1 / distance and nothing is shaded far away",
+          rgb in [page.evaluate(RAMP, i) for i in range(idx - 3, idx + 4)] and page.evaluate("window.viewer.depthScale.far_m") is None, [rgb, idx])
+    check("depth scale: a near limit only has one hatched cap, says there is no far limit and draws its ticks at 1 - near / distance",
+          legend["far"] == "none" and legend["caps"] == 1 and legend["end"] == "no far limit" and legend["ticks"] and all(abs(l - 100 * (1 - 0.175 / zz)) < 0.2 for zz, l in legend["ticks"]), legend)
+    page.evaluate("window.viewer.setDepthScale({ mode: 'linear', near_m: 1 })")
+    check("depth scale: a value that is not an inverse scale is no scale (off, legend gone)", page.evaluate("window.viewer.depthScale") is None and page.locator(".vw-scale").count() == 0)
+
+    page.evaluate("window.viewer.setDepthScale({ mode: 'inverse', near_m: 0.8, far_m: 12 })")
+    page.evaluate("""window.__dd = []; window.viewer.setDepthError({ dd_px: 0.125, label: 'assumed', models: [{ label: 'nominal', error_at_1m_mm: 3.854 }, { label: 'calibrated', error_at_1m_mm: 3.5 }],
+        onDd: async (v) => { window.__dd.push(v); window.viewer.setDepthError({ dd_px: v, label: 'assumed', models: [{ label: 'nominal', error_at_1m_mm: 3.854 * v / 0.125 }] }); } })""")
+    settle(page, 300)
+    lines = page.evaluate(HOVER, [40, 30]).split("\n")
+    z = wall_mm_scaled = float(re.search(r"(\d\.\d\d) m", lines[1]).group(1))
+    check("depth error: the readout is the distance and the error of each model, labelled: 'N.NN m \u00b1 E mm nominal', then 'calibrated', then the disparity error, assumed",
+          re.fullmatch(r"\d\.\d\d m \u00b1 \d+\.\d mm nominal", lines[1]) and re.fullmatch(r"\d\.\d\d m \u00b1 \d+\.\d mm calibrated", lines[2]) and lines[3] == "dd 0.125 px assumed", lines)
+    got = float(re.search(r"\u00b1 ([\d.]+) mm nominal", lines[1]).group(1))
+    check("depth error: the number is the API's error at 1 m times the distance squared (3.854 mm at 1 m)", abs(got - 3.854 * z * z) < 0.06, [got, 3.854 * z * z])
+    page.click(".vw-fold-btn")
+    page.wait_for_selector(".vw-fold-pop .vw-err-ctl input", state="visible")
+    check("depth error: Depth controls has the disparity error, 0.125 px, labelled assumed",
+          page.input_value(".vw-err-ctl input") == "0.125" and "assumed" in page.inner_text(".vw-err-ctl") and page.get_attribute(".vw-err-ctl input", "type") == "number")
+    page.fill(".vw-err-ctl input", "0.25")
+    page.dispatch_event(".vw-err-ctl input", "change")
+    page.wait_for_function("window.__dd.length === 1", timeout=5000)
+    lines = page.evaluate(HOVER, [40, 30]).split("\n")
+    got2 = float(re.search(r"\u00b1 ([\d.]+) mm nominal", lines[1]).group(1))
+    check("depth error: changing it asks the page (0.25), which gives the viewer the new coefficients: twice the error, one model, dd 0.25 assumed",
+          page.evaluate("window.__dd") == [0.25] and abs(got2 - 2 * got) < 0.15 and lines[-1] == "dd 0.25 px assumed" and len(lines) == 3, [page.evaluate("window.__dd"), lines])
+    page.keyboard.press("Escape")
+    page.evaluate("window.viewer.setDepthError(null); window.viewer.setDepthScale(null)")
+    check("depth error: cleared, the readout is as it was and the control and legend are gone",
+          re.fullmatch(r"x \d+, y \d+: \d+ mm", page.evaluate(HOVER, [40, 30]).strip()) is not None and page.locator(".vw-scale").count() == 0 and not page.evaluate(VISIBLE, ".vw-err-ctl"))
+    rules_held(page, "depth scale", before)
+    check("depth scale: no console error or failed request", not problems, problems)
+    ctx.close()
+
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True, "chrome": False, "depthScale": {"mode": "inverse", "near_m": 0.8, "far_m": 12}}, controls=True)
+    page.wait_for_selector(".vw-scale", state="attached", timeout=15000)
+    check("depth scale: the mount option draws it from the first frame", page.evaluate("window.viewer.depthScale.near_m") == 0.8 and page.locator(".vw-scale").count() == 1)
+    check("depth scale: no console error or failed request (mount option)", not problems, problems)
+    ctx.close()
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -338,6 +445,7 @@ def main():
                 sbs_checks(browser, url)
                 overlay_checks(browser, url)
                 chrome_checks(browser, url)
+                scale_checks(browser, url)
             finally:
                 browser.close()
     finally:

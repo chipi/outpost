@@ -11,7 +11,7 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
-// mount(element, { source, controls?, views?, overlays?, transport?, chrome? }): `views` and `overlays` are opt-in and off by default, `transport: false` and `chrome: false` are opt-in too, see "The viewer's extras"
+// mount(element, { source, controls?, views?, overlays?, transport?, chrome?, depthScale?, depthError? }): `views` and `overlays` are opt-in and off by default, `transport: false` and `chrome: false` are opt-in too, see "The viewer's extras"; `depthScale` and `depthError` are opt-in and off by default, see "The depth scale" and "The depth error"
 import { mount, live, recorded, run } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT'), controls: { url: 'rpc' } });
 const remote = mount(element, { source: live('wss://reader.example.net/', { token }) });   // the remote entrance: a token, no controls (view only)
@@ -397,6 +397,56 @@ reader's numbers drawn as received: the page computes nothing (ADR-0005, ADR-004
   on a real camera's frames (the test runs on the fake's 64 x 48 depth), in a recording or a run
   (the same code, no test mounts them there: an old recording has no `min_mm` and reads `nearest: no
   reading`, by the code, not by a test), and the region's nearest, which the viewer does not draw.
+
+## The depth scale and the depth error: `depthScale` and `depthError` (built 2026-12-23)
+
+Two **opt-in options of `mount`, both `null` by default**, for the Workshop's stereo cameras (the
+operator's answers of 2026-12-23, `docs/wip/WORKSHOP-FROM-THE-LESSONS.md`). A page that passes
+neither gets the viewer as it was: the same colour loop, the same readout text (`x 40, y 30: 1003
+mm`), no legend, no control. `test_viewer_extras_page.py` checks both ways, and the draw rules (one
+`putImageData` for each depth upload, no `fillRect`) hold with them on. Both can be given at `mount`
+and set or cleared later (`setDepthScale(o | null)`, `setDepthError(o | null)`; the object gives
+back `depthScale` and `depthError` as normalised); the Workshop gives them once its API has
+answered.
+
+```js
+mount(el, { source, views: true, chrome: false,
+            depthScale: { mode: 'inverse', near_m: 0.8, far_m: 12 },          // far_m: null for a camera whose maker gives none
+            depthError: { dd_px: 0.125, label: 'assumed', models: [{ label: 'nominal', error_at_1m_mm: 3.854 }], onDd: async (dd) => { /* ask again, then setDepthError(...) */ } } });
+```
+
+- **`depthScale`** (`{mode: 'inverse', near_m, far_m}`; any other `mode`, or no `near_m` above 0, is
+  no scale). The depth colour is **spaced by 1 / distance** between the limits: the ramp's index is
+  `255 * (1 - (1/Z - 1/far) / (1/near - 1/far))`, so a near range keeps most of the colours. With
+  `far_m` null the colours run from `near_m` outward (`255 * (1 - near / Z)`) and **nothing is
+  shaded far away**: the viewer invents no far end. A pixel **nearer than `near_m`, or beyond
+  `far_m`, is shaded**, a hatch of the surface and the muted text tokens (4 pixel stripes), in the
+  same one pass and one upload; a pixel with no reading stays black. The Near and Far sliders do not
+  apply while a scale is set. The held frame and the point cloud use the same scale (the cloud
+  clamps; it does not shade).
+  - **The pixel readout** of a shaded pixel says `nearer than 0.80 m: shaded, no reading` or `beyond
+    12.00 m: shaded, no reading`, with **no number**; of a pixel in range, `1.00 m` (and the error
+    lines below when `depthError` is set).
+  - **The legend** (`.vw-scale`, on the frame, top left): a bar in the frame's own colours with a
+    hatched cap beyond each limit (one cap for a near limit only, with `no far limit` at its end),
+    the limits named at its ends and ticks at 0.1, 0.2, 0.5, 1, 2, 4, 8 m ... **placed by 1 /
+    distance** (a tick too close to the one before, or to a limit, is left out). It draws what the
+    page gave; the page computes none of it.
+- **`depthError`** (`{dd_px, label, models: [{label, error_at_1m_mm}], onDd}`; a value without a
+  model is no error). The pixel readout gains **one line for each model**: `1.00 m ± 3.9 mm
+  nominal`, `1.00 m ± 3.8 mm calibrated`, and a last line `dd 0.125 px assumed`, under the pixel's
+  `x, y`. **The coefficient is the page's, from the Workshop's API; the viewer does one multiply for
+  each pixel: the error at Z m is `error_at_1m_mm * Z * Z`** (the formula `Z * Z * dd / (f * B)`
+  with everything but the square folded into the one number the API computed from the lesson's
+  formula). That is a display transform of a value the viewer already receives (the same class as
+  the colour index), not a second model: it has no focal length, baseline or disparity error of its
+  own. The error is in millimetres, one decimal below 100, none above.
+  - **Depth controls gains a number, `Disparity error`** (`.vw-err-ctl`, in px, with the `label`
+    beside it: `assumed`). A change calls `onDd(value)`; the page asks its API for the coefficients
+    at that `dd` and gives them back with `setDepthError`, so the viewer never computes a
+    coefficient. A rejected `onDd` puts the old value back and shows its message.
+  - Not covered: nothing in the viewer says what `label` means (the page words it); a model with no
+    `error_at_1m_mm` is dropped, not guessed.
 
 ## The draw rules
 

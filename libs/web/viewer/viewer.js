@@ -74,6 +74,35 @@ function buildLut(root) {
   return lut;
 }
 
+// the two greys of the shaded pixels of `depthScale` (a hatch, 4 pixels a stripe): the surface and the muted text token, as packed RGBA; a token that is not a #rrggbb draws a plain grey
+function buildShade(root) {
+  const css = getComputedStyle(root);
+  const pack = (name, dflt) => {
+    const m = /^#([0-9a-f]{6})/i.exec(css.getPropertyValue(name).trim());
+    const v = m ? parseInt(m[1], 16) : dflt;
+    return (255 << 24) | ((v & 255) << 16) | (((v >> 8) & 255) << 8) | (v >> 16);
+  };
+  return [pack('--surface-3', 0x404040), pack('--text-3', 0x808080)];
+}
+
+// `depthScale` (CONTRACT.md "The depth scale"): { mode: 'inverse', near_m, far_m } or null. The colour is spaced by 1 / distance between the two limits (far_m may be null: the colours then
+// run from near_m to infinity, and nothing is shaded beyond); a pixel outside them is shaded. A value the page gave that is not a scale is no scale.
+function normScale(o) {
+  if (!o || o.mode !== 'inverse' || !(o.near_m > 0)) return null;
+  const nearMm = o.near_m * 1000, farMm = o.far_m > o.near_m ? o.far_m * 1000 : null;
+  const k0 = farMm ? 1 / farMm : 0;
+  return { nearMm, farMm, k0, span: 1 / nearMm - k0, near_m: o.near_m, far_m: farMm ? o.far_m : null };
+}
+
+// `depthError` (CONTRACT.md "The depth error"): { dd_px, label, models: [{ label, error_at_1m_mm }], onDd } or null. The viewer multiplies what the API gave it: the error at Z m is
+// error_at_1m_mm * Z * Z, the formula's own square; the coefficient (focal length, baseline, disparity error) is the API's.
+function normError(o) {
+  if (!o || !Array.isArray(o.models) || !o.models.length || !o.models.every((m) => m && typeof m.label === 'string' && m.error_at_1m_mm >= 0)) return null;
+  return { dd_px: o.dd_px, label: o.label || 'assumed', models: o.models.map((m) => ({ label: m.label, c: m.error_at_1m_mm })), onDd: typeof o.onDd === 'function' ? o.onDd : null };
+}
+
+const fmtErr = (mm) => (mm < 100 ? mm.toFixed(1) : mm.toFixed(0));
+
 // the depth image's samples as Uint16Array with a stride in samples; a payload at an odd offset is copied once, to align it
 function depthSamples(m) {
   let b = m.data;
@@ -85,7 +114,7 @@ function depthSamples(m) {
 const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point cloud'], ['wipe', 'Wipe'], ['sbs', 'Side by side']];
 const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region'], ['nearest', 'Nearest']];
 
-export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true } = {}) {
+export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true, depthScale = null, depthError = null } = {}) {
   if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, {token}), recorded(url, {token}) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
@@ -119,6 +148,8 @@ export function mount(root, { source, controls, views = false, overlays = false,
   const frameOf = (m) => m.frame_id ?? m.frameId;
   let cloud = null, cloudLoading = false, depthPanel = null;
   let lut = buildLut(document.documentElement);
+  let shade = buildShade(document.documentElement);
+  let dscale = normScale(depthScale), derr = normError(depthError);   // opt-in, null by default: the depth image is drawn and read as before
   let range = { near: 0, far: 3000 };
   let regionId = null, rafId = null, destroyed = false, statsMsg = null, busy = false;
   const statsListeners = new Set();
@@ -272,11 +303,91 @@ export function mount(root, { source, controls, views = false, overlays = false,
       if (!p.last) return;
       const { x, y } = pixelAt(p, e);
       const { u16, stride } = p.last.samples;
-      readout.textContent = `x ${x}, y ${y}: ${u16[y * stride + x]} mm`;
+      if (dscale || derr) paintReadout(p, x, y, u16[y * stride + x]);
+      else readout.textContent = `x ${x}, y ${y}: ${u16[y * stride + x]} mm`;
     });
     if (controlUrl) regionUi(p, bare ? depthFold : sec);
     if (overlaysOn) resizeWatch.observe(wrap);
+    p.fold = bare ? depthFold : sec;
+    p.idn = n;
+    queueMicrotask(() => { if (dscale) paintScaleLegend(p); if (derr) errorControl(p); });
     return p;
+  }
+
+  // ---- `depthScale` and `depthError` (opt-in): the pixel readout with its error band, the dd control and the scale's legend. The numbers are the page's, from the API; the viewer draws.
+  function paintReadout(p, x, y, mm) {
+    const out = p.readout, coord = el('span', { class: 'vw-rd-xy', text: `x ${x}, y ${y}` });
+    if (mm === 0) { out.replaceChildren(coord, el('span', { class: 'vw-rd-line', text: 'no reading' })); return; }
+    if (dscale && (mm < dscale.nearMm || (dscale.farMm !== null && mm > dscale.farMm))) {
+      const word = mm < dscale.nearMm ? `nearer than ${num(dscale.near_m, 2)} m` : `beyond ${num(dscale.far_m, 2)} m`;
+      out.replaceChildren(coord, el('span', { class: 'vw-rd-line', 'data-k': 'shaded', text: `${word}: shaded, no reading` }));
+      return;
+    }
+    const z = mm / 1000, lines = [coord];
+    if (!derr) lines.push(el('span', { class: 'vw-rd-line', text: `${num(z, 2)} m` }));
+    else {
+      for (const m of derr.models) lines.push(el('span', { class: 'vw-rd-line', 'data-k': 'error', 'data-model': m.label, text: `${num(z, 2)} m \u00b1 ${fmtErr(m.c * z * z)} mm ${m.label}` }));
+      lines.push(el('span', { class: 'vw-rd-line vw-rd-dd', text: `dd ${derr.dd_px} px ${derr.label}` }));
+    }
+    out.replaceChildren(...lines);
+  }
+
+  // the disparity error, in Depth controls (or under the frame): a number the page may change; the page asks the API again and gives the viewer the new coefficients
+  function errorControl(p) {
+    if (p.errCtl) { p.errCtl.hidden = !derr; if (derr) p.errCtl.querySelector('input').value = derr.dd_px; return; }
+    if (!derr) return;
+    const id = `${idPrefix}dd-${p.idn}`;
+    const input = el('input', { type: 'number', min: 0.001, max: 64, step: 0.005, value: derr.dd_px, id, class: 'vw-num', 'data-k': 'dd' });
+    const status = el('output', { class: 'vw-dd-status', text: derr.label });
+    p.errCtl = el('div', { class: 'vw-range vw-err-ctl' }, el('label', { for: id, text: 'Disparity error' }), input, el('span', {}, 'px ', status));
+    p.fold.append(p.errCtl);
+    input.addEventListener('change', async () => {
+      const v = +input.value;
+      if (!(v > 0) || !derr || !derr.onDd) { input.value = derr ? derr.dd_px : ''; return; }
+      try { await derr.onDd(v); } catch (e) { status.textContent = e.message; input.value = derr.dd_px; }
+    });
+  }
+
+  // the legend of `depthScale`, on the frame: a bar spaced by 1 / distance in the colours the frame uses, hatched beyond each limit, ticks at round distances
+  function paintScaleLegend(p) {
+    if (p.scale) p.scale.remove();
+    p.scale = null;
+    if (!dscale) return;
+    const { nearMm, farMm, k0, span } = dscale, k1 = 1 / nearMm;
+    const at = (mm) => (k1 - 1 / mm) / span;   // 0 at the near limit, 1 at the far one
+    const stops = [];
+    for (let i = 0; i <= 8; i++) { const c = lut[Math.round((i / 8) * 255)]; stops.push(`rgb(${c & 255} ${(c >> 8) & 255} ${(c >> 16) & 255}) ${(i / 8) * 100}%`); }
+    const bar = el('span', { class: 'vw-scale-bar' });
+    bar.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+    const ticks = [];
+    let last = -1;
+    for (const z of [0.1, 0.2, 0.5, 1, 2, 4, 8, 12, 16, 20, 30, 50]) {
+      const t = farMm === null ? 1 - dscale.near_m / z : at(z * 1000);
+      if (z * 1000 <= nearMm * 1.05 || (farMm !== null && z * 1000 >= farMm * 0.97) || t - last < 0.1) continue;
+      const tick = el('span', { class: 'vw-scale-tick', 'data-z': String(z), text: String(z) });
+      tick.style.left = `${t * 100}%`;
+      ticks.push(tick);
+      last = t;
+    }
+    const nearLbl = el('span', { class: 'vw-scale-end vw-scale-near', 'data-k': 'near', text: `${dscale.near_m} m` });
+    const farLbl = el('span', { class: 'vw-scale-end vw-scale-far', 'data-k': 'far', text: farMm === null ? 'no far limit' : `${dscale.far_m} m` });
+    const cap = (why) => el('span', { class: 'vw-scale-cap vw-scale-hatch', title: why });
+    p.scale = el('div', { class: 'vw-scale', 'data-near': String(dscale.near_m), 'data-far': farMm === null ? 'none' : String(dscale.far_m), role: 'img',
+      'aria-label': `Depth colours spaced by 1 over distance, from ${dscale.near_m} m${farMm === null ? ' outward' : ` to ${dscale.far_m} m`}; nearer${farMm === null ? '' : ' and farther'} is shaded` },
+      cap(`nearer than ${dscale.near_m} m: shaded, no reading`), el('span', { class: 'vw-scale-track' }, bar, ...ticks, nearLbl, farLbl),
+      ...(farMm === null ? [] : [cap(`beyond ${dscale.far_m} m: shaded, no reading`)]));
+    p.wrap.append(p.scale);
+  }
+
+  function setDepthScale(o) {
+    dscale = normScale(o);
+    for (const p of panels.values()) if (p.kind === 'depth') { paintScaleLegend(p); if (p.last) paintDepth(p, p.last); if (cloud) updateCloud(p); }
+    paintHeld();
+  }
+
+  function setDepthError(o) {
+    derr = normError(o);
+    for (const p of panels.values()) if (p.kind === 'depth') { errorControl(p); p.readout.replaceChildren(); }
   }
 
   const pixelAt = (p, e) => {
@@ -776,11 +887,26 @@ export function mount(root, { source, controls, views = false, overlays = false,
   // a pixel with no reading (0) is drawn opaque black (WORKSHOP-FROM-THE-VIEWERS R14: holes shown as black), in the same one upload; the ramp has no token for it
   function paintSamples(p, w, h, u16, stride) {
     prepare(p, w, h);
+    if (dscale) return paintScaled(p, w, h, u16, stride);
     const { near, far } = range, k = 255 / (far - near), out = p.u32;
     for (let y = 0, o = 0; y < h; y++) {
       for (let x = 0, s = y * stride; x < w; x++, o++, s++) {
         const d = u16[s];
         out[o] = d === 0 ? 0xFF000000 : lut[Math.max(0, Math.min(255, ((d - near) * k) | 0))];
+      }
+    }
+    p.ctx.putImageData(p.img, 0, 0);
+  }
+
+  // `depthScale`: the same one pass and one upload, with the colour index from 1 / distance and a hatch for a pixel outside the limits (the Near and Far sliders do not apply)
+  function paintScaled(p, w, h, u16, stride) {
+    const { nearMm, farMm, k0, span } = dscale, [sa, sb] = shade, out = p.u32;
+    for (let y = 0, o = 0; y < h; y++) {
+      for (let x = 0, s = y * stride; x < w; x++, o++, s++) {
+        const d = u16[s];
+        if (d === 0) out[o] = 0xFF000000;
+        else if (d < nearMm || (farMm !== null && d > farMm)) out[o] = ((x + y) >> 2) & 1 ? sa : sb;
+        else out[o] = lut[Math.max(0, Math.min(255, ((1 - (1 / d - k0) / span) * 255) | 0))];
       }
     }
     p.ctx.putImageData(p.img, 0, 0);
@@ -865,7 +991,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
         const z = d / 1000, i = n * 3;
         // the camera's optical frame (x right, y down, z forward) in three's (x right, y up, looking down -z)
         pos.array[i] = ((u - cx) * z) / fx; pos.array[i + 1] = -((v - cy) * z) / fy; pos.array[i + 2] = -z;
-        const c = lut[Math.max(0, Math.min(255, ((d - near) * k) | 0))];
+        const c = lut[Math.max(0, Math.min(255, (dscale ? (1 - (1 / d - dscale.k0) / dscale.span) * 255 : (d - near) * k) | 0))];
         col.array[i] = c & 255; col.array[i + 1] = (c >> 8) & 255; col.array[i + 2] = (c >> 16) & 255;
         n++;
       }
@@ -1322,6 +1448,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
 
   const rebuildTheme = () => {
     lut = buildLut(document.documentElement);
+    shade = buildShade(document.documentElement);
     if (depthPanel && depthPanel.last) paintDepth(depthPanel, depthPanel.last);
     paintHeld();
     for (const p of panels.values()) {
@@ -1357,6 +1484,11 @@ export function mount(root, { source, controls, views = false, overlays = false,
     setWipe,
     get overlays() { return { ...ov }; },
     setOverlay,
+    // `depthScale` and `depthError` as mount options, set or cleared later (null): see CONTRACT.md "The depth scale" and "The depth error"
+    get depthScale() { return dscale ? { mode: 'inverse', near_m: dscale.near_m, far_m: dscale.far_m } : null; },
+    setDepthScale,
+    get depthError() { return derr ? { dd_px: derr.dd_px, label: derr.label, models: derr.models.map((m) => ({ label: m.label, error_at_1m_mm: m.c })) } : null; },
+    setDepthError,
     get held() { return held ? { topic: held.topic, width: held.width, height: held.height } : null; },
     destroy() {
       destroyed = true;
