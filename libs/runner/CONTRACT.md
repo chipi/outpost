@@ -242,7 +242,10 @@ field a goal of Mission Control has. An evaluation's runs are `evaluation:<evalu
  evaluations. A seed set aside for load in either evaluation cannot be compared: the band is checked
  over the seeds both evaluations have a verdict for, and the row says which were left out (an item
  with none left is "cannot be compared", outside). Exit 0 when every item is within its band, 1 when
- one is outside it (or the seeds differ), 2 when refused (not an evaluation, or two datasets).
+ one is outside it (or the seeds differ), 2 when refused (not an evaluation, or two datasets). The
+ pairing and the band are `runfile.evaluation_pairs`, which the Observatory's comparison page reads
+ too (RFC-0051): with `--observatory URL` a last line `PAGE: <URL>/compare/<A id>/<B id>` names that
+ page; the Markdown and the exit status are the same either way.
 
 **A goal item is played through the referee**, not a child course
  (`outpost_runner.evaluation_goal`). The robot is brought up on the private service with its

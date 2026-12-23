@@ -10,6 +10,8 @@ that ran at a higher load is said to have, each item's highest load is in its ro
 or during them) are named. Such a seed cannot be compared: the band is checked over the seeds both evaluations have a verdict for. Nothing is judged beyond the band: whatever differs is opened
 run by run.
 
+The page of the same comparison in the Observatory (`/compare/<A id>/<B id>`, RFC-0051) is named on a last line, `PAGE: <address>`, when `--observatory URL` is given; the Markdown and the exit status are the same either way.
+
 Exit status: 0 every item within its band, 1 an item outside it (or the two evaluations' seeds differ, so no band applies), 2 refused: not evaluations, or not of the same dataset (name, rev
 and sha256 of the file)."""
 
@@ -18,6 +20,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 from runfile import evaluation_pairs
 from runfile.catalog import default_data, evaluations_folder
@@ -130,15 +133,19 @@ def main() -> int:
     ap.add_argument("a", help="evaluation A: its folder or evaluation.json (the before)")
     ap.add_argument("b", help="evaluation B: its folder or evaluation.json (the after)")
     ap.add_argument("--out", type=Path, help="also write the Markdown to this file")
+    ap.add_argument("--observatory", metavar="URL", help="an Observatory's address: the last line then names this comparison's page there (RFC-0051)")
     args = ap.parse_args()
     try:
-        text, ok = compare(load_evaluation(args.a), load_evaluation(args.b))
+        da, db = load_evaluation(args.a), load_evaluation(args.b)
+        text, ok = compare(da, db)
     except Refused as e:
         print(f"evaluation compare: {e}", file=sys.stderr)
         return 2
     print(text, end="")
     if args.out:
         args.out.write_text(text)
+    if args.observatory:
+        print(f"PAGE: {args.observatory.rstrip('/')}/compare/{quote(str(da['id']), safe='')}/{quote(str(db['id']), safe='')}")
     return 0 if ok else 1
 
 

@@ -214,6 +214,11 @@ code, text2, err = cli("old-id", newf)
 check("an old record is found by its id under <data>/evaluations too", code == 0 and text2 == text and not err, (code, err))
 os.environ.pop("OBSERVATORY_DATA")
 
+code, text, _ = cli(pa, pb)
+code2, text2, _ = cli(pa, pb, "--observatory", "http://127.0.0.1:8070/")
+check("--observatory: the same Markdown and exit status, and a last line naming the comparison's page by the two evaluations' ids",
+      code2 == code and text2.startswith(text) and text2[len(text):] == "PAGE: http://127.0.0.1:8070/compare/aaaa/bbbb\n" and "PAGE:" not in text, text2[-120:])
+
 shutil.rmtree(tmp, True)
 print("test_evaluation_compare FAIL" if failures else "test_evaluation_compare PASS")
 raise SystemExit(1 if failures else 0)

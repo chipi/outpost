@@ -1,7 +1,7 @@
 # RFC-0051: Before and after: two evaluations compared claim by claim, in the Observatory
 
-**Status:** Accepted, 2026-12-23 (the operator took the four recommendations, section 7). Nothing is
-built.
+**Status:** Accepted, 2026-12-23 (the operator took the four recommendations, section 7). Built:
+C-0 to C-3 (section 4.1); C-4, the first real use, is not.
 **Date:** 2026-12-23
 **From:** the operator, 2026-12-23: "write that RFC now, this seems like a big gap", on RFC-0050's
 hand-off ("a before-and-after page is its own RFC").
@@ -124,6 +124,46 @@ Watch): a run is one side of many comparisons.
 | C-4 | The first real use: RFC-0044 6b's base against its flags | The page names the 3 runs that stopped passing and what their claims say; whatever the comparison needed and did not give is added to section 7 |
 
 Each step passes `make ci-fast` and `make check-boundaries`.
+
+### 4.1 C-0 to C-3 as built (2026-12-23)
+
+- **C-0**: `runfile.evaluation_pairs` holds the record's reader, the dataset check, the tally, the
+  seeds set aside for load, the band (`band(x, y)`) and the shared items; `evaluation compare` calls
+  them. Validated: `tests/test_evaluation_compare_pinned.py` pins the Markdown and the exit status
+  on four synthetic pairs (changed, itself, another arm with the same result, an old-kind record)
+  and passed before the move and after it; the older `test_evaluation_compare.py` passed too
+  (`make test-libs`: `PASS libs/runner/tests/test_evaluation_compare_pinned.py`, `test-libs PASS`).
+  Not run: the five recorded evaluations the validation column names (they are on the operator's
+  data folder, not on this machine); the pinned test is the stand-in.
+- **C-1**: `observatory.compare` and `GET /api/v1/evaluations`, `.../evaluations/{id}` and
+  `.../compare/{a}/{b}`. Each pair's two runs are read by the debrief's rules as they are now; a rule
+  row has `weaker`, `stronger`, `same`, `not_comparable` (with its reasons), `pairs`, and an exact
+  two-sided sign test (`p`, over `changed` pairs); a fact has medians and ranges and no threshold;
+  two datasets compare on the shared items and `only_a`/`only_b` name the rest. Validated:
+  `tests/test_compare.py` (synthetic NXT-shaped runs written by the recorder, not the two MuJoCo
+  fixtures: the pairs needed eleven distinct runs, each with its own events and truth): weaker,
+  stronger, same, a not-applied side, a fact's two numbers, a pair left out for load, a run not in
+  the Observatory, a run not ready, an evaluation against itself (no change), two datasets, the
+  routes (`make test-observatory`: `PASS apps/observatory/tests/test_compare.py`, `test-observatory
+  PASS`).
+- **C-2**: `/compare/<a>/<b>` and `/evaluations` (`web/compare/`, `web/evaluations/`): the headline
+  in Serif, the arm's differences, the evaluator's bands, a row per rule marked by the status
+  ladder, the pairs behind a picked row (both sentences, a link to each run's debrief), the facts,
+  what cannot be compared and the footer. Validated: `tests/test_compare_pages.py` at 1440 and
+  390 px, dark and light (`COMPARE PAGES PASS`, 106 checks).
+- **C-3**: MCP tools `list_evaluations` and `compare_evaluations(a, b)` (the API's answers; a 600 s
+  timeout for the first comparison), and `evaluation compare --observatory URL`, whose last line is
+  `PAGE: <URL>/compare/<A>/<B>`. Validated: `test_mcp.py` (`OBSERVATORY MCP PASS`) and
+  `test_evaluation_compare.py`.
+- **Differences from the text above**: (1) the arm's differences come from the `arm` in
+  `evaluation.json` (commit, branch, tree, the runner's commit, each robot's profile checksum and
+  versions) and the runs' build strings; `arm.json` and the model's checksum are not read (the
+  record keeps the build string, not the model's checksum). (2) A pair whose run Ready for says
+  cannot serve a comparison (`no`: no goals) is left out of the rules and named; a `partly` run is
+  compared. (3) The evaluator's own verdict is paired apart from the rules: pass against fail or
+  refused is a change; no verdict and missing judge nothing. (4) A run's reading is kept in memory
+  (4000 at most), not in the derived index, as the debrief is. (5) The CLI names the page only with
+  `--observatory URL`, not from the environment, so its output stays what it was.
 
 ## 5. What this does not change
 

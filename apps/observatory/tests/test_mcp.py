@@ -13,6 +13,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import compare_fixtures as CF
 from helpers import Checks, T0_NS, catalog, make_run, run_record, scene, serve, tick
 from mcp.client import Client
 from mcp.client.stdio import StdioServerParameters
@@ -60,6 +61,9 @@ with tempfile.TemporaryDirectory() as tmp:
                                                           "raw": {"pass": False, "why": "never reached the goal"}}),
                                           (2.0, "end", {"verdict": "trapped"})], started_at_ns=T0_NS)
     make_run(data, "rover/empty-floor/r2", HEAD + [tick(1.0, 0.0), tick(1.1, 0.05), (2.0, "end", {"verdict": "done"})], started_at_ns=T0_NS + 100 * 10**9)
+    # two evaluations over those runs (RFC-0051 step C-3): A plays r1 and B r2 at seed 1 of one item
+    for pid, key, verdict in (("e-before", "duck/empty-floor/r1", "fail"), ("e-after", "rover/empty-floor/r2", "pass")):
+        CF.put(data, CF.evaluation(pid, [CF.item("i1", pid, [CF.run_row("i1", pid, 1, key, verdict)], robot="duck")], started="2026-12-2%dT09:00:00" % (1 if pid == "e-before" else 2)))
     httpd, URL = serve(cat)
 
     spy = ThreadingHTTPServer(("127.0.0.1", 0), Spy)
@@ -160,6 +164,20 @@ with tempfile.TemporaryDirectory() as tmp:
                     page = json.loads(resp.read())
                 err, j = await tool(c, name, robot="duck", scene="empty-floor", run="r1", **extra)
                 check(f"must fail: {name}{' ' + str(extra) if extra else ''} answers what the page reads from {route}", not err and j == page, (j, page))
+            check("the evaluations are tools, as the pages read them (RFC-0051 step C-3)", {"list_evaluations", "compare_evaluations"} <= names, sorted(names))
+            with urllib.request.urlopen(f"{URL}/api/v1/evaluations", timeout=60) as resp:
+                page = json.loads(resp.read())
+            err, j = await tool(c, "list_evaluations")
+            check("must fail: list_evaluations answers what the evaluations page reads, newest first", not err and j == page and [e["id"] for e in j["evaluations"]] == ["e-after", "e-before"], (j, page))
+            with urllib.request.urlopen(f"{URL}/api/v1/compare/e-before/e-after", timeout=300) as resp:
+                page = json.loads(resp.read())
+            err, j = await tool(c, "compare_evaluations", a="e-before", b="e-after")
+            check("must fail: compare_evaluations answers what the comparison page reads", not err and j == page and j["verdicts"]["pairs"] == 1 and j["verdicts"]["weaker"] == 0
+                  and j["verdicts"]["stronger"] == 1, (str(j)[:300], str(page)[:100]))
+            err, j = await tool(c, "compare_evaluations", a="e-before", b="nope")
+            check("compare_evaluations: an id with no evaluation is an error naming it", err and "no evaluation" in j and "nope" in j, j)
+            err, j = await tool(c, "compare_evaluations", a="e-before", b="../x")
+            check("an evaluation id with a slash or a dot-dot cannot make another route", err, j)
             err, j = await tool(c, "get_scene", scene="empty-floor")
             check("get_scene", not err and j["id"] == "empty-floor", j)
             err, j = await tool(c, "list_robots")

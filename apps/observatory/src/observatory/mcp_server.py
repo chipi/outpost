@@ -25,13 +25,16 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 DEFAULT_URL = "http://127.0.0.1:8070"
 TIMEOUT_S = 15.0
+COMPARE_TIMEOUT_S = 600.0      # a comparison's first ask reads every pair's two runs
 
+_EVAL = r"[A-Za-z0-9][A-Za-z0-9_.-]*"      # an evaluation's id (its folder name): no slash, and no leading dot, so no way to another route
 _ID = r"[a-z0-9_-]+"        # a robot, scene or run name (runfile.keys.PART): no slash, no dot, so no way to another route
 # (method, path under /api/v1) of every call this server may make. Nothing else is called, whatever a tool asks.
 ALLOWED = [(m, re.compile("^" + p + "$")) for m, p in [
     ("GET", "/health"), ("GET", "/scenes"), ("GET", f"/scenes/{_ID}"), ("GET", "/runs"), ("GET", f"/runs/{_ID}/{_ID}/{_ID}"),
     ("GET", f"/runs/{_ID}/{_ID}/{_ID}/(events|state|semantic|presence|clearance|tightest|anomalies|debrief)"),
     ("GET", "/robots"), ("GET", f"/robots/{_ID}"),
+    ("GET", "/evaluations"), ("GET", f"/compare/{_EVAL}/{_EVAL}"),
 ]]
 
 
@@ -48,12 +51,12 @@ class Api:
     def __init__(self, base_url: str = DEFAULT_URL):
         self.base = base_url.rstrip("/") + "/api/v1"
 
-    def call(self, method: str, path: str, query: dict | None = None):
+    def call(self, method: str, path: str, query: dict | None = None, timeout: float = TIMEOUT_S):
         if not any(m == method and rx.match(path) for m, rx in ALLOWED):
             raise Refused(f"refused: this server may not call {method} {path}")
         url = self.base + path + ("?" + "&".join(f"{k}={quote(str(v))}" for k, v in query.items() if v is not None) if query else "")
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, method="GET"), timeout=TIMEOUT_S) as resp:
+            with urllib.request.urlopen(urllib.request.Request(url, method="GET"), timeout=timeout) as resp:
                 return json.loads(resp.read())
         except urllib.error.HTTPError as exc:
             try:
@@ -168,6 +171,23 @@ def build_server(base_url: str | None = None) -> MCPServer:
         no, with what is missing); how it was written (what was read, which rules ran, which could not and why). A live run: 409. The
         same answer as the debrief page's."""
         return api.call("GET", _run_path(robot, scene, run) + "/debrief")
+
+    @mcp.tool()
+    def list_evaluations() -> dict:
+        """The runner's evaluations in the data folder, newest first (RFC-0051): each with its id, label, state, start, dataset (name, rev,
+        sha256), arm commit and tree state, load, items, runs and the counts of their verdicts; folders that are not evaluations are listed
+        apart. The same answer as the evaluations page's."""
+        return api.call("GET", "/evaluations")
+
+    @mcp.tool()
+    def compare_evaluations(a: str, b: str) -> dict:
+        """Two evaluations compared claim by claim, pair by pair (RFC-0051), `a` the before and `b` the after, each an evaluation id from
+        list_evaluations: a headline from the counts, the arm's differences, the evaluator's own verdict row with its band per item, a row
+        per rule (weaker, stronger, same, not comparable, the pairs it rests on, an exact two-sided sign test over the pairs that changed,
+        and the changed pairs with both runs' sentences and keys), the facts (medians and ranges on each side, no threshold), what could
+        not be compared and why. Two datasets compare on the items they share. The first ask reads every pair's two runs and can take a
+        while. The same answer as the comparison page's."""
+        return api.call("GET", f"/compare/{q(a)}/{q(b)}", timeout=COMPARE_TIMEOUT_S)
 
     @mcp.tool()
     def compare_runs(a: str, b: str) -> dict:

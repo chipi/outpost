@@ -615,7 +615,8 @@ remote entrance is built.
 an MCP server over stdio for an agent. It is a client of this API and has no path of its
 own: every call goes through an allow-list of `GET` routes (`/health`, `/scenes[/{id}]`,
 `/runs`, `/runs/{robot}/{scene}/{run}` and its `events`, `state`, `semantic`, `presence`,
-`clearance`, `tightest`, `anomalies`, `/robots[/{robot}]`), so a `POST`, a video, the index,
+`clearance`, `tightest`, `anomalies`, `/robots[/{robot}]`, `/evaluations`,
+`/compare/{a}/{b}`), so a `POST`, a video, the index,
 `/control/...` (Mission Control has its own MCP) and the heavy windows are not reachable by
 any tool. The names in a path are `[a-z0-9_-]+`; anything else is refused before a request is
 made. Results are objects (`{"runs": [...], "total": n}`, `{"events": [...]}`,
@@ -629,6 +630,8 @@ made. Results are objects (`{"runs": [...], "total": n}`, `{"events": [...]}`,
 | `get_run_events(…, kinds?)`, `get_run_state(…, t?)`, `get_run_presence(…)`, `get_run_semantic(…, t_from?, t_to?)` | `.../events`, `.../state`, `.../presence`, `.../semantic` |
 | `get_run_clearance(…)`, `get_run_tightest(…)`, `get_run_found_anomalies(…, on?, off?)` | `.../clearance`, `.../tightest`, `.../anomalies?on=&off=`, as the replay page reads them |
 | `run_debrief(robot, scene, run)` | `.../debrief`, as the debrief page reads it (RFC-0050) |
+| `list_evaluations` | `GET /evaluations`, as the evaluations page reads it (RFC-0051) |
+| `compare_evaluations(a, b)` | `GET /compare/{a}/{b}`, as the comparison page reads it: two evaluation ids, a the before; the first ask reads every pair's two runs, so its timeout is 600 s, not 15 |
 | `compare_runs(a, b)` | two `GET /runs/...`: both summaries side by side without their `streams` and `signals`, with a note that the API has no compare route |
 | `list_scenes(runs?)`, `get_scene(scene)` | `GET /scenes` (each scene's runs counted by outcome, with its newest run's key; `runs` true lists them), `GET /scenes/{id}` |
 | `list_robots`, `get_robot(robot)` | `GET /robots`, `GET /robots/{robot}` |
