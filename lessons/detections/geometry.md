@@ -5,13 +5,15 @@
 A camera is, to a good first approximation, a pinhole: a point at the side $X$, the distance $Z$ in
 front, lands $\frac{f\,X}{Z}$ pixels from the middle of the image. The **focal length in pixels**
 $f$ comes from the image's width and the maker's horizontal field of view, {{hfov}} for the colour
-camera:
+camera. That field is the one of the camera's full 4:3 image, so the formula holds only for a
+full-field 4:3 image, not for one cropped from it:
 
 $$
 f = \frac{W}{2\tan(\mathrm{hfov}/2)}
 $$
 
-For a colour image {{W}} wide that is {{f}}. An object of width {{S}} then fills a box of width
+For a colour image {{W}} wide and {{H}} high, a 4:3 image of the full field, that is {{f}}. An
+object of width {{S}} then fills a box of width
 
 $$
 \mathrm{box} = \frac{f\,S}{Z}
@@ -36,10 +38,18 @@ same box, at different distances.
 
 The network does not read the colour image. The camera shrinks it to the size the model was built
 for, and the maker warns that a detection model "doesn't see your preview". For the model this lab
-pins, the input is {{Wm}} wide, so a colour image {{W}} wide is shrunk by {{scale}}, and the box of
-the object at {{Z4}} is {{wm4}} wide to the model. The boxes come back as fractions of what the
-model saw, and so land on any image of the same view. The lab asks for a colour image with the same
-shape as the model's input so that no crop is needed; that choice has not been run on a camera.
+pins, the input is {{Wm}} wide and {{Hm}} high, a 4:3 picture like the colour image of {{W}} by
+{{H}}, so the image is shrunk by {{scale}} along each side, and the box of the object at {{Z4}} is
+{{wm4}} wide to the model. The boxes come back as fractions of what the model saw, and so land on
+any image of the same view. That holds only because the shapes are the same and the colour image is
+the camera's full field; the choice has not been run on a camera.
+
+A model with a square input, such as the 512 by 512 picture the maker's page gives as an example,
+would not fit a 4:3 view. The camera would have to crop the middle of it, keeping a square {{H}}
+wide and so a horizontal field of {{hfov_crop}} instead of the maker's {{hfov}}, and everything
+outside it would be unseen; or stretch the whole view into the square, scaling the two axes by
+different amounts. In both cases the formula above for $f$ no longer describes the picture the
+network reads.
 
 The maker gives no smallest box the model can find, so the lesson gives none. The pixels the model
 has to work with are fewer than the ones the camera made.

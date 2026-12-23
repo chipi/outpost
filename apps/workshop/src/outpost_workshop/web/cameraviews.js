@@ -115,7 +115,7 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
     const boxes = snap ? snap.boxes : [];
     over.replaceChildren(...boxes.map((b, i) => svg('rect', { x: b.x0 * sx, y: b.y0 * sy, width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, class: 'model-box', 'data-box': i })));
     labels.replaceChildren(...boxes.map((b, i) => h('span', { class: 'model-t', style: `left:${((b.x0 * sx) / src.width) * 100}%;top:${((b.y0 * sy) / src.height) * 100}%` }, a && a.boxes[i] ? `${a.boxes[i].model_width_px.toFixed(0)} px` : '')));
-    put(pictureBox, h('p', { class: 'muted', id: 'det-picture-size' }, `The network reads ${src.width} × ${src.height} px: a box is ${a ? a.model.scale.toFixed(2) : '?'} of its colour width here (${a ? a.model.label : ''}).`), pictureWrap,
+    put(pictureBox, h('p', { class: 'muted', id: 'det-picture-size' }, `The network reads ${src.width} × ${src.height} px: a box is ${a ? a.model.scale.toFixed(2) : '?'} of its colour width here (${a ? a.model.label : ''}). ${a && a.model.shape ? sentence(a.model.shape.why) : ''}`), pictureWrap,
       h('p', { class: 'muted', id: 'det-region-why' }, 'The depth region the camera took each distance from is not published by the camera, so it cannot be drawn.'));
   }
 

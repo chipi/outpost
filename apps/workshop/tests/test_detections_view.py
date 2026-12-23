@@ -121,6 +121,16 @@ class Boxes(Detections):
         b = self.view({"width": 640, "boxes": [BOX]})
         self.assertEqual((b["model"]["scale"], b["model"]["label"], b["boxes"][0]["model_width_px"]), (0.8, "assumed", 112.0))   # the lesson's Wm 512 over W 640
 
+    def test_the_view_says_the_scale_and_f_assume_a_full_field_4_3_picture_and_a_square_input_crops_or_stretches(self):
+        a = self.view({"width": 640, "model_px": [512, 384], "boxes": [BOX]})
+        self.assertEqual(a["model"]["shape"]["state"], "4_3")
+        self.assertIn("if the colour stream is the camera's full 4:3 field", a["model"]["shape"]["why"])
+        self.assertIn("full-field 4:3 colour image only", self.view({"width": 640})["f"]["why"])
+        sq = self.view({"width": 640, "model_px": [512, 512], "boxes": [BOX]})
+        self.assertEqual(sq["model"]["shape"]["state"], "not_4_3")
+        self.assertIn("crop the view", sq["model"]["shape"]["why"])
+        self.assertIn("stretch it", sq["model"]["shape"]["why"])
+
     def test_the_curve_is_the_expected_width_against_depth_for_each_width_entered(self):
         a = self.view({"width": 640, "object_m": {"block": 0.5, "disc": 0.2}})
         self.assertEqual([c["object_m"] for c in a["curves"]], [0.2, 0.5])

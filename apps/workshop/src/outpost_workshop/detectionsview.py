@@ -134,7 +134,7 @@ def build(lesson, page, constants, label, req) -> dict:
         f_px = {"px": req["fx"], "label": "measured", "why": "the focal length the device's own calibration gives for the colour stream, at this width"}
     else:
         f_px = {"px": L._formula("f", f_["f"], {"W": _q(image["width_px"], "px"), "hfov": _q(hfov["value"], "deg")}).value, "label": "derived",
-                "why": f"nominal: the lesson's formula from the maker's field of view of {hfov['value']:g} degrees and the image's width; the unit's own focal length is not read", "hfov": _fact(hfov, "deg")}
+                "why": f"nominal: the lesson's formula from the maker's field of view of {hfov['value']:g} degrees and the image's width; it holds for a full-field 4:3 colour image only, a cropped or stretched one has another focal length; the unit's own focal length is not read", "hfov": _fact(hfov, "deg")}
     f = f_px["px"]
     dw = req["dw_px"] if req["dw_px"] is not None else entries["dw"]["value"]
     maker = _fact(entries["maker_pct"], "pct")
@@ -144,7 +144,12 @@ def build(lesson, page, constants, label, req) -> dict:
         wm, wm_label, wm_why = req["model_px"][0], "measured", "the model's input width the reader declares (model.input_px)"
     else:
         wm, wm_label, wm_why = entries["Wm"]["value"], "assumed", entries["Wm"]["evidence"]["why"]
+    hm = req["model_px"][1] if req["model_px"] is not None else entries["Hm"]["value"]
     scale = L._formula("scale", f_["scale"], {"Wm": q(wm, "px"), "W": q(image["width_px"], "px")}).value
+    four_three = abs(wm / hm - 4 / 3) <= 0.01
+    shape = ({"state": "4_3", "model_px": [wm, hm], "why": "the model reads a 4:3 picture like the colour stream the lab asks for, so the view is neither cropped nor stretched, if the colour stream is the camera's full 4:3 field and the model's variant is the one declared: not run on a camera"}
+             if four_three else
+             {"state": "not_4_3", "model_px": [wm, hm], "why": f"the model reads a {wm} by {hm} picture, not a 4:3 one: the camera must crop the view (keeping a narrower field than the maker's) or stretch it (scaling the two axes differently), so the one scale below and the focal length above do not describe that picture"})
     s_default = entries["S"]["value"]
 
     def expected(z, s):
@@ -191,7 +196,7 @@ def build(lesson, page, constants, label, req) -> dict:
                 for s in (widths or [s_default])]
     return {"available": True, "unit": label, "sensor": sid, "lesson": lesson["id"], "image": image, "f": f_px, "maker": maker,
             "dw": {"px": dw, "label": "assumed", "why": entries["dw"]["evidence"]["why"]},
-            "model": {"scale": scale, "label": wm_label, "model_width_px": wm, "why": wm_why},
+            "model": {"scale": scale, "label": wm_label, "model_width_px": wm, "why": wm_why, "shape": shape},
             "threshold": ({"state": "given", "value": req["threshold"], "label": "measured", "why": "the reader's detections.threshold setting"} if req["threshold"] is not None
                           else {"state": "not_given", "why": "the camera's threshold is not known to the page: the reader's detections.threshold setting"}),
             "near_margin": {"value": NEAR_MARGIN, "label": "assumed", "why": "a box with less than this over the threshold is flagged near it; a choice made here, no maker's figure"},

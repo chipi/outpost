@@ -190,6 +190,21 @@ class Detections(Served):
         self.assertAlmostEqual(c["computed"], 54.5, places=1)
         self.assertEqual(c["fact_value"], 54)
 
+    def test_the_focal_length_holds_for_a_full_field_4_3_image_and_a_square_input_would_crop_to_a_narrower_field(self):
+        body = self.j("/api/v1/lessons/detections")[1]
+        v = body["values"]
+        self.assertAlmostEqual(v["hfov_crop"]["value"], 2 * math.degrees(math.atan(480 / (2 * v["f"]["value"]))), places=9)
+        self.assertLess(v["hfov_crop"]["value"], HFOV)
+        self.assertAlmostEqual(v["hfov_crop"]["value"], 54.5, places=1)
+        self.assertEqual((v["Wm"]["value"] / v["Hm"]["value"], v["W"]["value"] / v["H"]["value"]), (4 / 3, 4 / 3))
+        text = " ".join(" ".join(lv["markdown"].split()) for lv in body["levels"])
+        self.assertIn("holds only for a full-field 4:3 image", text)
+        self.assertIn("crop the middle of it", text)
+        self.assertIn("stretch the whole view", text)
+        self.assertNotIn("so that no crop is needed", text)
+        self.assertIn("Farther, up to", text)
+        self.assertIn("beyond it the maker states no depth error", text)
+
     def test_the_lesson_has_no_comparison_because_the_comparison_is_stereo_shaped(self):
         status, body = self.j("/api/v1/lessons/detections/compare")
         self.assertEqual((status, body["error"]["code"]), (404, "no_comparison"))

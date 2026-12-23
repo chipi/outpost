@@ -25,8 +25,10 @@ $$
 $$
 
 which is {{cross}} with these numbers. Nearer than that, the box's size gives the smaller error, if
-the size is known. Farther, the depth image does. A real object's width is never known exactly, so
-in practice the depth reading is the one to use; the size is a way to check it.
+the size is known. Farther, up to {{Z4}}, the depth image does, by the maker's claim, which holds
+only up to {{Z4}}: beyond it the maker states no depth error, and the lesson has nothing to set
+against the box's error. A real object's width is never known exactly, so in practice the depth
+reading is the one to use within the claim; the size is a way to check it.
 
 ## The confidence threshold
 

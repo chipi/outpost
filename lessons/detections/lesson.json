@@ -25,7 +25,13 @@
       "input": "W"
     },
     {
+      "input": "H"
+    },
+    {
       "input": "Wm"
+    },
+    {
+      "input": "Hm"
     },
     {
       "input": "S"
@@ -131,6 +137,18 @@
       "unit": "px",
       "why": "the width of the colour image the reader asks of the camera; a unit's own stream replaces it (RFC-0049 L-3)"
     },
+    "H": {
+      "from": "assumed",
+      "value": 480,
+      "unit": "px",
+      "why": "the height of the colour image the reader asks of the camera, 4:3 with its width; a unit's own stream replaces it (RFC-0049 L-3)"
+    },
+    "Hm": {
+      "from": "assumed",
+      "value": 384,
+      "unit": "px",
+      "why": "the height of the picture the lab's pinned model reads (the model's variant, 512 by 384, in the reader's contract); it is not a figure of the maker's page for the camera"
+    },
     "Wm": {
       "from": "assumed",
       "value": 512,
@@ -235,6 +253,10 @@
       "expr": "w4 / W",
       "unit": "%"
     },
+    "hfov_crop": {
+      "expr": "2 * degrees(atan(H / (2 * f)))",
+      "unit": "deg"
+    },
     "scale": {
       "expr": "Wm / W",
       "unit": "1"
@@ -309,7 +331,9 @@
         "hfov": 69.0,
         "maker_pct": 2.0,
         "W": 640,
+        "H": 480,
         "Wm": 512,
+        "Hm": 384,
         "S": 0.5,
         "Z1": 1,
         "Z2": 2,
@@ -330,6 +354,7 @@
         "w2": 116.4007,
         "w4": 58.20036,
         "frac4": 9.093806,
+        "hfov_crop": 54.538654,
         "scale": 0.8,
         "wm4": 46.56029,
         "Z_box": 2.910018,
