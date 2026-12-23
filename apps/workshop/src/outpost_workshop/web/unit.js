@@ -1133,7 +1133,7 @@ async function liveView(view, right, parts, lv, unit) {
   const sign = (mm) => `±${mm < 10 ? mm.toFixed(1) : mm.toFixed(0)} mm`;
   const mmText = (mm) => `${mm < 10 ? mm.toFixed(1) : mm.toFixed(0)} mm`;
   const factLink = (e) => link(e.key, e.source, true);
-  const WORDS = { accuracy: 'the range accuracy is the larger', spacing: 'half the spacing is the larger', equal: 'equal' };
+  const WORDS = { accuracy: 'The range accuracy is the larger.', spacing: 'Half the spacing is the larger.', equal: 'The two are equal.' };
   async function scanTick() {
     const sc = offered.find((o) => o.kind === 'scan2d');
     if (!viewer || !sc) return;
