@@ -672,11 +672,27 @@ size runs at each listed rate (`outpost-sensor check` starts each stream in each
 frame's shape), that the D435f lists `rgb8` for colour, and that the OAK's depth and detections run
 in a mode other than the default. Every one is a `CHECK` in the driver.
 
-Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `oak` (depthai
-3.13.0), `realsense` (pyrealsense2 2.59.2), `iphone` (the phone wire, below; its kit run is
-against the phone simulator in `tests/test_iphone_driver.py`) and `rplidar` (pyserial 3.5; "The
-RPLIDAR C1" above). **`oak` and `realsense` have not been run against a camera, `iphone` not against
-a phone and `rplidar` not against a C1**; `rplidar` passes the kit against a fake on a
+**The `lego` driver (ADR-0042's amendment of 2026-12-23, second): the sensors of a LEGO robot,
+through its gate.** One device, the robot's gate, at `--serial HOST:PORT` (or a Unix socket's path);
+one stream per sensor in the gate's `robot.state` `sensors` (`{port: {kind, value, mode?, label?}}`,
+the NXT gate's shape and the EV3 gate's): `range<port>` (an ultrasonic, cm), `proximity<port>` (an
+infrared sensor: kind `range`, a level 0 to 100), `colour<port>` and `touch<port>`. The kinds
+`range`, `colour` and `touch` are published as `outpost.Reading` (`readingproto.py`: kind, mode,
+`valid`, named values with a unit and a text), one `ReadingSample` each, `width` and `height` 0. The
+driver asks the gate for `hello` and `robot.state` only, polls at 20 Hz (`POLL_HZ`, the connector's)
+and stamps a sample with its receipt: the stream's rate is **as delivered through the gate**. The
+streams are fixed at `open`. `Device.autostart` (additive, default False) is True for it: the reader
+runs every stream at once, since reading a gate needs no controller and the lease rule would refuse
+a start where nobody holds the robot. Its serial is the gate's address; the sensors have none.
+`telemetry` gives `{gate, ports: {port: {kind, stream}}, left_out}`. Tests:
+`tests/test_lego_driver.py`, `tests/test_readingproto.py`, the kit in `TestConforms`. **Not run
+against a brick.**
+
+Drivers in this repository: `fake` (passes the kit in `tests/test_conformance.py`), `lego` (above),
+`oak` (depthai 3.13.0), `realsense` (pyrealsense2 2.59.2), `iphone` (the phone wire, below; its kit
+run is against the phone simulator in `tests/test_iphone_driver.py`) and `rplidar` (pyserial 3.5;
+"The RPLIDAR C1" above). **`oak` and `realsense` have not been run against a camera, `iphone` not
+against a phone and `rplidar` not against a C1**; `rplidar` passes the kit against a fake on a
 pseudo-terminal, the others are not covered by the kit in CI.
 
 ## Capabilities and settings

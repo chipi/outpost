@@ -100,7 +100,11 @@ class Reader:
         self._thread = threading.Thread(target=self._pump, name=f"reader-{name}", daemon=True)
         self._thread.start()
         if device.autostart:
-            self.start_streams(list(self.modes))
+            try:
+                self.start_streams(list(self.modes))
+            except BaseException:      # the pump and the servers are already running: a reader that cannot start its streams is not left behind
+                self.close()
+                raise
 
     @property
     def ws_port(self) -> int:

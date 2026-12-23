@@ -667,3 +667,107 @@ Defaults chosen by the agent, open for the operator to change:
   (`remote_posts_off`).
 - **The unit's endpoint gives both addresses** (`ws` and `ws_public`), and the page chooses by where
   it is opened; it does not replace the loopback address.
+
+## Amendment of 2026-12-23 (second): readers for the LEGO sensors
+
+**Status: the operator decided on 2026-12-23 to "build readers" for the EV3 colour, infrared, touch
+and ultrasonic sensors (and the NXT ones where they share a path), in answer to question 12 of [the
+Workshop-from-the-lessons list](../wip/WORKSHOP-FROM-THE-LESSONS.md), and approved the mockups of
+their four views (the marking, question 13, is "proposed / example / source", extended below to six
+words). Everything under "Defaults chosen by the agent" is the agent's choice, made from the code,
+open for the operator to change. Built the same day against the EV3 gate's fake hardware, a stand-in
+gate, the MuJoCo EV3 (the ultrasonic only) and headless Chromium. Nothing ran against a real
+brick.**
+
+This changes decision 2 ("the LEGO sensors are read through the gate and the connector"): they are
+also read by the reader's `lego` driver, **through the gate**, which is the one way the lab talks to
+a brick (the core model, AGENTS.md): the driver asks `hello` and `robot.state` and nothing else, so
+it adds no second path to a brick and takes no lease (a read: `robotgate.READS`).
+
+**What the code gave, and so what was built:**
+
+- The NXT gate's `robot.state` already had `sensors: {port: {kind, value, label?}}` for the touch,
+  light, sound, colour and ultrasonic sensors. The EV3 gate had only `range_m` and the gyro. It now
+  gives the **same shape** (`ultrasonic`, `color`, `infrared`, `touch`): from its fake hardware
+  (`fake.set sensors`), from ev3dev's sysfs by each sensor's `driver_name` and port (`address`,
+  "ev3-ports:in4"; from the documentation, not read on a brick) and, in MuJoCo, the ultrasonic on
+  the port the profile names. `range_m` and the rest are unchanged.
+- The simulators model the ultrasonic only (RFC-0044's profile, `libs/mujoco`). **MuJoCo has no
+  colour, infrared or touch sensor**, and the NXT's simulated colour and touch read empty by its own
+  words. So the tested simulator path is the ultrasonic; the colour, infrared and touch views are
+  tested against the EV3 gate program's fake hardware, a real gate program over a real reader.
+
+**Decisions (defaults chosen by the agent):**
+
+1. **A driver `lego` (`libs/sensor`), one device: the robot's gate.** Reached at `--serial
+   HOST:PORT` (or a Unix socket), as a phone is. It has one stream for each sensor the gate lists,
+   named for its kind and port: `range4` (ultrasonic, kind `range`, cm), `proximity3` (infrared:
+   kind `range`, the page's own id for it, the value a level from 0 to 100, unit `level`), `colour2`
+   (kind `colour`: `reflected` or `ambient` in %, or `colour_id` and the gate's name for it, as the
+   gate's mode says) and `touch1` (kind `touch`: `pressed`, and `edges`, the changes the driver saw
+   between its polls). A sensor the driver has no stream for (the NXT's light and sound, the gyro)
+   is left out and named in `telemetry.left_out`. **No new kind**: the infrared sensor's page
+   already provides kind `range`; `range`, `colour` and `touch` become kinds the reader publishes
+   (`KINDS`, `kinds.json`).
+2. **The message is `outpost.Reading`** (`readingproto.py`, written as `outpost.Imu` is): the
+   stream's kind, the sensor's own mode word, `valid` (false for an ultrasonic with nothing in
+   range), and named values with a unit and, where the gate names one, a text. Nothing is converted:
+   a level stays a level.
+3. **The gate's values, never the truth** (ADR-0022). The driver reads `robot.state` only; a test
+   holds it to `hello` and `robot.state` and that no `sim.*`, `fake.*`, move or lease method is
+   asked. The gate stamps nothing, so a sample's time is the driver's receipt, and **a stream's rate
+   is the rate as delivered through the gate**: the driver polls at 20 Hz (the connector's
+   `POLL_HZ`, RFC-0042's note on a LEGO sensor's rate), the reader measures what arrives, and the
+   Workshop says "as delivered through the gate". The sensor's own rate is not measured on this
+   path.
+4. **Units have no serial.** The device's serial is the gate's address. A LEGO unit (no serial) is
+   found live by the units file's `where {robot, port}`: the reader **named for the robot** (the
+   host names it so) whose gate device has a stream of the page's kind on that port; the operator
+   confirms the unit by the label on it (RFC-0042, "Unit confirmation"). A unit with a serial is
+   still found by serial alone. The Live column says the same. **Where d6's line is:** d6 refuses a
+   robot's unit with no serial because the reader would *guess a device*; here the device is the
+   robot's own gate, not found by a serial, so the rule is for hardware drivers and does not apply
+   (`runfile.sensorreaders.GATE_DRIVERS = {lego}`).
+5. **The host starts one reader for a robot whose profile names LEGO pages with the driver, real or
+   simulated.** The seven LEGO pages (the ultrasonic, colour and touch sensors of both bricks and
+   the EV3's infrared sensor) name `driver: lego`. A simulated entry gets it too: the simulator's
+   gate gives the robot's own readings as a brick's does, and `names_a_driver` no longer takes a
+   LEGO page for a camera (no simulated camera's face for it). Two LEGO sensors share the one
+   reader; a LEGO page beside a camera's page is still the "one reader per robot, none picked by
+   guess" failure row. **`robots/ev3-base`'s profile is not changed**: naming `ev3-us` there changes
+   its profile checksum and marks its verified MuJoCo status stale until `make test-core-path
+   ROBOT=ev3-base ENV=mujoco VERIFY=1` is run (the operator's). `bench-rig` already names `ev3-us`.
+6. **The streams run from the reader's start** (`Device.autostart`): reading a gate changes nothing,
+   and the lease rule (decision 7, the second amendment of 2026-12-22) would refuse a
+   `streams.start` with `lease_not_held` where nobody holds the robot. The Workshop's switch for a
+   LEGO stream is therefore fixed on and disabled, and a LEGO unit's page has no settings: a setting
+   is a write, and writes need the gate's lease.
+7. **The Workshop's four views** (`GET` and `POST /units/{label}/lego-view`, `legoview.py`;
+   `web/legoview.js`): echo (the cone, the reading shown to the accuracy with the last digit greyed,
+   the dead zone, the temperature entry), proximity (a level and "far or absent", the delivered
+   interval against the maker's, the distance moved between readings), light (the same surface at
+   two heights, lights on and off against LEGO's two statements, a calibration panel whose stale
+   flag is the black reference read again) and touch (the polled edges, Pressed and Bumped against
+   the edges, a debounce window). **Every number has one of six marks**: `source` (a fact of the
+   sensor's page), `assumed` (a lesson's value), `example`, `measured` (this unit, now, as delivered
+   through the gate), `derived` and `not measured`; a fact the page does not give (the NXT's beam
+   angle) is `not measured`, never a guess. The viewer draws a `Reading` panel and gives the page
+   its readings (`onReading`, `readings`), opt-in; the page does the rest.
+
+**Not built, and not covered:**
+
+- **Any real brick**: the EV3 gate's sysfs reads, the lego driver against a real gate and the USB
+  path ("on the desk, a brick on USB") are untested here (AGENTS.md rule 6).
+- **A colour sensor's other modes**: the gate puts the colour sensor in reflected light and reads
+  that; ambient light and the colour number on an EV3 need a mode change, which is a write. So the
+  light view's ambient reading and its stale flag from a change of ambient light are `not measured`;
+  the NXT's colour number is read, and its light view says it has no reflected level.
+- **Benches**: the infrared light-and-dark bench, the echo sweep, the wall turn, "who else is
+  pinging", the touch raw voltage and a measured bounce. The views name each as `not measured`.
+- **Simulated colour, infrared and touch sensors** (`libs/sensorsim` and MuJoCo models do not exist
+  for them) and **recording a LEGO stream as a run** (the run format has no `outpost.Reading`; a
+  plain recording is the reader's own).
+- **The NXT light and sound sensors and the gyro** through the reader; **the remote page** (the
+  views POST, and remote use is view only: a remote unit page keeps its old view).
+- The kinds table and its Workshop copy now say `range`, `colour` and `touch` have a message, a
+  viewer panel and a conformance test; the benches and the simulator adapter stay not built.

@@ -113,11 +113,28 @@ def _proximity_facts(page):
                       "measured": mark(None, "not_measured", None, "needs a light and a dark target at marked distances and their readings: no bench is built")}}
 
 
+KIT_SENTENCE = "The sensor automatically cancels out any backlight."
+
+
+def _kit_says(page) -> dict:
+    """The kit's sentence about the backlight: it is quoted in the locator of the page's fact `backlight_cancel_rate_hz`; a page without it says it is not measured."""
+    f = (page.get("facts") or {}).get("backlight_cancel_rate_hz")
+    if isinstance(f, dict) and KIT_SENTENCE in str(f.get("locator")):
+        return mark(KIT_SENTENCE, "source", None, "the EV3 Hardware Developer Kit's sentence, quoted in the locator of page fact backlight_cancel_rate_hz", fact="backlight_cancel_rate_hz", url=f.get("source"))
+    return mark(None, "not_measured", None, "the page quotes no LEGO sentence about the backlight")
+
+
+def _help_says(page) -> dict:
+    f = (page.get("facts") or {}).get("reflected_includes_room_light")
+    if isinstance(f, dict) and isinstance(f.get("quote"), str):
+        return mark(f["quote"], "source", None, "the EV3 help page, page fact reflected_includes_room_light", fact="reflected_includes_room_light", url=f.get("source"))
+    return mark(None, "not_measured", None, "the page quotes no LEGO sentence about the room's light")
+
+
 def _light_facts(page):
     return {"reflected_range": fact(page, "reflected_light_range"), "ambient_range": fact(page, "ambient_light_range"), "includes_room_light": fact(page, "reflected_includes_room_light"),
             "heights_mm": [mark(h, "assumed", "mm", "the lesson's assumed height") for h in LESSON_HEIGHTS_MM],
-            "kit_says": mark("the sensor cancels the backlight", "source", None, "the EV3 kit text, as the page's lesson quotes it"),
-            "help_says": mark("the reflected reading includes the room's light", "source", None, "the EV3 help page, as the page's fact reflected_includes_room_light"),
+            "kit_says": _kit_says(page), "help_says": _help_says(page),
             "calibration_example": {k: mark(v, "example", "%" if k == "surface" else None, "the lesson's example") for k, v in LESSON_CAL.items()},
             "ambient": mark(None, "not_measured", None, "the gate reads one mode, reflected light; the ambient level is not read")}
 

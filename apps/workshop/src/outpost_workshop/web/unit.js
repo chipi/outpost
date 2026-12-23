@@ -352,7 +352,7 @@ async function legoLive(view, right, parts, lv, unit, record) {
     const m = viewer.stats, s = m && m.streams[stream], rs = viewer.readings(topic), r = rs[rs.length - 1];
     const dl = (k, v, id) => [h('dt', null, k), h('dd', { class: 'n', ...(id ? { 'data-k': id } : {}) }, v)];
     put(capHead.querySelector('.caption'), h('h1', { id: 'cap-h' }, h('em', null, spec.title), ` · ${unit.label}`), h('p', { id: 'cap-p' },
-      `Read through the robot's gate, ${s && typeof s.rate_hz === 'number' ? `${Math.round(s.rate_hz)} readings a second as delivered` : 'waiting for the first readings'}. A LEGO sensor has no serial: this unit is the one on port ${(record.where && record.where.port) || '?'}, found by that port and confirmed by the label on it.`));
+      `Read through the robot's gate, ${s && typeof s.rate_hz === 'number' ? `${Math.round(s.rate_hz)} readings a second as delivered` : 'waiting for the first readings'}. No serial: the unit on port ${(record.where && record.where.port) || '?'}, confirmed by its label.`));
     put(momentBox, !r ? h('p', { class: 'muted' }, 'Waiting for the reader\'s readings.') : [dl('Reader', reader.name), dl('Stream', stream), dl('Mode', r.mode || 'not given', 'mode'), dl('Reading', r.valid ? 'a reading' : 'none (nothing in range, or the gate gave none)', 'valid'),
       Object.entries(r.values).map(([k, v]) => dl(k, `${typeof v.value === 'number' ? +v.value.toFixed(3) : v.value}${v.unit ? ` ${v.unit}` : ''}${v.text ? ` (${v.text})` : ''}`, `v-${k}`)),
       dl('Rate', s && typeof s.rate_hz === 'number' ? `${s.rate_hz.toFixed(1)} Hz, as delivered through the gate` : '-', 'rate'), dl('Dropped', s ? String(s.drops || 0) : '-', 'drops')]);

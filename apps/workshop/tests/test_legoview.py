@@ -150,6 +150,14 @@ class TestLight(unittest.TestCase):
         body["black_again"] = {"value": 5.5, "spread": 0.0}
         self.assertFalse(L.compute(page("ev3-col"), body)["calibration"]["black_again"]["stale"])
 
+    def test_the_two_statements_are_lego_s_own_sentences_from_the_page_and_the_nxt_page_has_neither(self):
+        f = L.spec(page("ev3-col"))["facts"]
+        self.assertEqual((f["kit_says"]["mark"], f["kit_says"]["value"]), ("source", "The sensor automatically cancels out any backlight."))
+        self.assertEqual(f["help_says"]["mark"], "source")
+        self.assertIn("plus any lights in the room", f["help_says"]["value"])
+        n = L.spec(page("nxt-col"))["facts"]
+        self.assertEqual((n["kit_says"]["mark"], n["help_says"]["mark"], n["kit_says"]["value"]), ("not_measured", "not_measured", None))
+
     def test_the_ambient_level_is_not_measured_because_the_gate_reads_one_mode(self):
         self.assertEqual(L.spec(page("ev3-col"))["facts"]["ambient"]["mark"], "not_measured")
 

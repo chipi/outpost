@@ -8,6 +8,13 @@ a list of candidates, none decided and none built.** It is input for the Worksho
 [UXS-003](../uxs/README.md), which comes after Mission Control's; each item is decided there, with
 the operator, before anything is built. A section is added as each lesson lands.
 
+**Answers (the operator, 2026-12-23): question 12, "build readers"** for the EV3 colour, infrared,
+touch and ultrasonic sensors and the NXT ones where they share a path (built the same day,
+ADR-0042's amendment of that date: the four views below marked built, against fakes and the
+simulator's ultrasonic, never a brick); **question 13, marking**: "proposed / example / source" for
+the built pages too, an unmeasured fact shown as "not measured" (built as six marks: source,
+assumed, example, measured, derived, not measured).
+
 **The order (the operator, 2026-12-22):** "after we implement the new UX from the mockup, we should
 add lessons and then go sensor by sensor and expand with these ideas, but first show me mockups
 for each". So: (1) the Workshop is rebuilt from the UXS-003 mockup; (2) the lessons get their
@@ -151,6 +158,10 @@ operator's answer: the two-camera comparison.** Not built: the slant test. Not r
 
 ## Light and colour: the EV3 and NXT colour sensors and the NXT light sensor (`lessons/light-and-colour`)
 
+**Built 2026-12-23 (the agent, against fakes: no brick ran):** the unit page's view of this sensor
+from the live reading through the gate; see the amendment and the Workshop CONTRACT's `lego-view`.
+Not built: the benches, the other colour modes.
+
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
 | A reflected-light reading is the lamp's light that came back, not a distance; the same number comes from a near grey and a far white | A "same surface, two heights" step on the unit page: the reading at each height beside the idealised fall (a ratio of 3 in height is one part in 9 of the light, the lesson's own model) | No. The Workshop's reader has no `colour` channel; the LEGO sensors reach the lab only through the gate and the connector (RFC-0049 section 2.2) |
@@ -161,6 +172,10 @@ operator's answer: the two-camera comparison.** Not built: the slant test. Not r
 | The NXT light sensor is read by the brick's analog input, 333 samples a second, one every 3 ms; its converter has 10 bits | The sample interval seen in a recording against the page's 3 ms; the number of distinct values a steady light gives | No: the NXT sensors are not in the reader |
 
 ## Echo ranging: the EV3 and NXT ultrasonic sensors (`lessons/echo-ranging`)
+
+**Built 2026-12-23 (the agent, against fakes: no brick ran):** the unit page's view of this sensor
+from the live reading through the gate; see the amendment and the Workshop CONTRACT's `lego-view`.
+Not built: the benches, the other colour modes.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
@@ -174,6 +189,10 @@ operator's answer: the two-camera comparison.** Not built: the slant test. Not r
 
 ## Infrared proximity: the EV3 infrared sensor (`lessons/ir-proximity`)
 
+**Built 2026-12-23 (the agent, against fakes: no brick ran):** the unit page's view of this sensor
+from the live reading through the gate; see the amendment and the Workshop CONTRACT's `lego-view`.
+Not built: the benches, the other colour modes.
+
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
 | The proximity value is a reflected level on a scale of 0 to 100, not a distance, and 100 also means "not detected" | The raw value with a plain note that it is relative, and 100 drawn as "far or absent" rather than as a far distance | The EV3 reaches the Workshop through the gate and the connector, not the reader; no driver for the infrared sensor in `libs/sensor` today: not checked on a brick |
@@ -185,6 +204,10 @@ operator's answer: the two-camera comparison.** Not built: the slant test. Not r
 Nothing in this section is decided.
 
 ## Touch: the EV3 and NXT touch sensors (`lessons/touch`)
+
+**Built 2026-12-23 (the agent, against fakes: no brick ran):** the unit page's view of this sensor
+from the live reading through the gate; see the amendment and the Workshop CONTRACT's `lego-view`.
+Not built: the benches, the other colour modes.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |

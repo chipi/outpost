@@ -98,8 +98,9 @@ COL = {"kind": "colour", "sensor": "lego-col", "port": "3"}
 d = {"installation": 1, "state": str(tmp / "state"), "units": str(tmp / "units.json"), "catalog": str(tmp / "catalog"),
      "robots": {"g1": {"registration": register("g1", {"range": US})}, "g2": {"registration": register("g2", {"range": US, "colour": COL})},
                 "g3": {"registration": register("g3", {"range": US, "cam": {"kind": "depth_image", "sensor": "fakecam", "port": "usb1"}})},
-                "g4": {"registration": register("g4", {"gyro": {"kind": "gyro", "sensor": "lego-gyro", "port": "2"}})}},
-     "environments": [{"robot": r, "environment": e, "host": "http://127.0.0.1:8050"} for r in ("g1", "g2", "g3", "g4") for e in ("real", "mujoco")]}
+                "g4": {"registration": register("g4", {"gyro": {"kind": "gyro", "sensor": "lego-gyro", "port": "2"}})},
+                "g5": {"registration": register("g5", {"range": US})}},
+     "environments": [{"robot": r, "environment": e, "host": "http://127.0.0.1:8050"} for r in ("g1", "g2", "g3", "g4", "g5") for e in ("real", "mujoco")]}
 inst = installation.parse(d, tmp / "installation.json")
 
 
@@ -213,6 +214,12 @@ down(url, "g3")
 st = up(url, "g4", "real")
 check("a LEGO page with no driver (the gyro's) gives no reader", st["state"] == "up" and "sensors" not in st, st)
 down(url, "g4")
+
+# ---- a simulated entry whose profile cannot be read is up with no reader row, as it was: the simulator's and the referee's to say ------------------------------------------------------------------
+(robots / "g5" / "profile.json").write_text('{"not": "a profile"}')
+st = up(url, "g5", "mujoco")
+check("a simulated robot whose profile is not a profile is up, with no reader and no failed row", st["state"] == "up" and "sensors" not in st, st)
+down(url, "g5")
 
 # ---- the simulated camera's face is not started for a LEGO page (names_a_driver) --------------------------------------------------------------------------------------------------------------------
 class Job:

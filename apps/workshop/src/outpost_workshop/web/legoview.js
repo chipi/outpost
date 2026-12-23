@@ -16,6 +16,8 @@ export const chip = (m, title) => h('span', { class: 'mk', 'data-mark': m.mark, 
 const num = (v, d = 1) => (typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(d)) : '-');
 // a marked number as text and its chip: `45 cm [source]`; a number nobody measured says so in words
 const shown = (m, d = 1) => [m.value === null || m.value === undefined ? h('span', { class: 'muted' }, 'not measured') : h('b', { class: 'n' }, num(m.value, d), m.unit ? ` ${m.unit}` : ''), ' ', chip(m)];
+// a marked sentence (LEGO's own words) rather than a number
+const quoted = (m) => [m.value === null ? h('span', { class: 'muted' }, 'not measured') : h('q', { class: 'lv-quote' }, m.value), ' ', chip(m)];
 const row = (k, ...v) => h('div', { class: 'lv-row' }, h('span', { class: 'lv-k' }, k), h('span', { class: 'lv-v' }, v));
 const card = (id, title, ...kids) => h('section', { class: 'lv-card', id, 'aria-label': title }, h('h3', null, title), kids);
 const note = (...t) => h('p', { class: 'lv-note' }, t);
@@ -64,7 +66,7 @@ export function legoViews({ label, spec, viewer, topic }) {
     const temp = h('div', { id: 'lv-temp' });
     const paint = (o) => {
       const angle = f.beam_angle_deg, dead = f.dead_zone_cm;
-      const W = 460, H = 250, ox = W / 2, oy = H - 14, scale = (H - 40) / 3;     // 3 m up the page
+      const W = 460, H = 210, ox = W / 2, oy = H - 14, scale = (H - 30) / 3;     // 3 m up the page
       const half = angle.value ? (angle.value / 2) * Math.PI / 180 : null;
       const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'Top view of the sensor and what it can hear' });
       if (half !== null) {
@@ -149,7 +151,7 @@ export function legoViews({ label, spec, viewer, topic }) {
         row('Measured', ...(hts.measured_share ? shown(hts.measured_share) : [h('span', { class: 'muted' }, 'keep a reading at each height')])),
         h('div', { class: 'lv-buttons' }, keepBtn('height_a', 'Keep at the first height'), keepOutWrap('height_a'), keepBtn('height_b', 'Keep at the second height'), keepOutWrap('height_b')));
       const l = o.lights;
-      put(lights, row('LEGO kit says', ...shown(f.kit_says)), row('LEGO help page says', ...shown(f.help_says)),
+      put(lights, row('LEGO kit says', ...quoted(f.kit_says)), row('LEGO help page says', ...quoted(f.help_says)),
         row('Lights on', keepBtn('lights_on', 'Keep lights on'), keepOutWrap('lights_on')), row('Lights off', keepBtn('lights_off', 'Keep lights off'), keepOutWrap('lights_off')),
         l ? [row('Difference', ...shown(l.difference), ' beyond ', ...shown(l.noise)), h('p', { class: 'lv-verdict', id: 'lv-lights-verdict' }, 'Agrees with ', l.agrees_with, '.'), note(l.note)] : note('Read one surface twice, the room\'s lights on and then off, and the difference is compared with each statement.'));
       const c = o.calibration;

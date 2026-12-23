@@ -91,6 +91,7 @@ the order they came (`test_viewer_page.py` starts the colour stream before the d
 | JSON, schema `outpost.SensorStats` | **Stats**: per stream rate, frames, drops, fill; a region's validity, mean depth and spread |
 | `foxglove.ImageAnnotations` (V7) | not a panel: the **detections overlay** on the sensor's colour panel (below) |
 | `foxglove.LaserScan` | **Scan**: the points around the sensor, top down, with a ring scale in metres and a view-range control (below) |
+| `outpost.Reading` (protobuf) | **Reading**: a LEGO sensor's kind, mode and named values with units, as sent (ADR-0042's amendment of 2026-12-23); rank 6, before the phone's status. The viewer keeps the last 1200 of each stream: `onReading(fn)` calls `fn(topic, reading)`, `readings(topic)` returns them, each `{t, kind, mode, valid, values: {name: {value, unit, text}}}`, `t` the driver's receipt in seconds |
 | `outpost.Imu` (protobuf) | **IMU**: turn rate and acceleration as rolling plots, the current values, the magnetic field and the orientation when given (below) |
 | `foxglove.PoseInFrame` | **Pose**: a top-down trail of the position in the device's own world frame, the heading, the tracking metadata (below) |
 | `outpost.PhoneStatus` (protobuf) | **Phone**: a card of readouts, no plot: the thermal state, battery, charging, the app's CPU, each stream's rate and drops, the pose's tracking (below) |

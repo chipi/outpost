@@ -85,7 +85,10 @@ def _plan(job) -> dict | None:
     a unit with no serial is a failure after it was found, and the row names it). `serial` None with `gate` True is a gate driver's (ADR-0042's amendment of 2026-12-23): its device is
     the robot's gate, whose address `_start` gives, and it is the one reader for every sensor of the robot that names such a page, real or simulated."""
     if job.environment != "real":
-        found = {k: v for k, v in _sensors_of(job, "sim", units=False).items() if v.get("driver") in sensorreaders.GATE_DRIVERS}       # a simulated robot never gets a camera's reader
+        try:        # a profile or registration that cannot be read does not fail a simulated up (it is the simulator's and the referee's to say), as `names_a_driver` has it
+            found = {k: v for k, v in _sensors_of(job, "sim", units=False).items() if v.get("driver") in sensorreaders.GATE_DRIVERS}       # a simulated robot never gets a camera's reader
+        except Exception:
+            return None
     else:
         found = _sensors_of(job, "real")
     if not found:
