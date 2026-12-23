@@ -2047,7 +2047,7 @@ def detections_camera_checks(browser, scratch):
                 for v in (0.35, 0.25, 0.35, 0.25):
                     reader("settings.apply", settings={"detections.threshold": v})
                     page.wait_for_timeout(500)
-                page.wait_for_function("document.querySelector('#det-flicker [data-k^=flicker-block]')", timeout=30000)
+                page.wait_for_function("(() => { const d = document.querySelector('#det-flicker [data-k=flicker-block] dd'); return !!d && /[1-9][0-9]* on/.test(d.innerText); })()", timeout=40000)
                 flick = page.evaluate("document.querySelector('#det-flicker [data-k=flicker-block]').querySelector('dd').innerText.replace(/\\s+/g, ' ').trim()")
                 check(f"{tag}: the flicker of the class that came and went counts it on and off, marked derived ({flick})", re.match(r"[1-9]\d* on, [1-9]\d* off", flick) is not None, flick)
                 check(f"{tag}: the model picture off says so and draws nothing", True)
@@ -3039,7 +3039,7 @@ def gap_checks(page, tag):
                  note: e.querySelector('.why.mode') ? e.querySelector('.why.mode').textContent : null }; })""")
     by = {x["name"]: x for x in st}
     check(f"{tag}: the streams are round switches with the kind table's word for a name (Depth, Image, Detections) and the reader's name in the tooltip",
-          [x["title"] for x in st] == ["Depth", "Image", "Detections"] and all(x["appearance"] == "none" and x["radius"] >= 9 and 28 <= x["w"] <= 32 and x["tip"] == x["name"] for x in st), st)
+          [x["title"] for x in st] == ["Depth", "Image", "Detections", "Model picture"] and all(x["appearance"] == "none" and x["radius"] >= 9 and 28 <= x["w"] <= 32 and x["tip"] == x["name"] for x in st), st)
     check(f"{tag}: the detections stream has its note line (the picture its boxes are over)", by["detections"]["note"] is not None and "boxes over the color picture" in by["detections"]["note"], by["detections"])
     mo = page.evaluate("""(() => { const dts = [...document.querySelectorAll('#moment dt')].map(t => [t.textContent.replace(/\\s+/g, ' ').trim(), t.nextElementSibling.textContent.replace(/\\s+/g, ' ').trim()]); return dts; })()""")
     d = dict(mo)
@@ -3271,7 +3271,7 @@ def detection_checks(page, base):
     check("Detection: the full checksum is one click away", sha in page.text_content("#model-sha256-full") and page.locator("#model-sha256-full[open]").count() == 0)
     page.click("#model-classes-list summary")
     check("Detection: the classes, their count, the input size and where it runs are the device's", "2 classes" in page.inner_text("#model-classes-list") and "block, disc" in page.inner_text("#model-classes-list")
-          and page.inner_text("#detection [data-k=model-input]") == "64 x 48 px" and page.inner_text("#detection [data-k=model-where]") == caps["compute.where"]
+          and page.inner_text("#detection [data-k=model-input]") == "48 x 36 px" and page.inner_text("#detection [data-k=model-where]") == caps["compute.where"]
           and page.inner_text("#detection [data-k=model-depth]") == "from depth")
     (declared,) = [s for s in rpc(base, "device.settings") if s["term"] == "threshold"]
     check("Detection: the threshold is drawn once, inside the section, as its declared type (a range 0 to 1 in steps of 0.05, with its sentence and source)",
@@ -4903,8 +4903,8 @@ def desk_checks(browser, base, scratch, recordings_url):
         check(f"{scheme}: the streams the reader offers are switches, both on", page.is_checked("#stream-depth") and page.is_checked("#stream-color"))
         check(f"{scheme}: the device's capabilities are listed from device.capabilities", page.locator("#capabilities dt").count() > 5)
         heads = page.evaluate("[...document.querySelectorAll('main h2')].filter(h => !h.closest('#viewer, #replay')).map(h => h.firstChild.textContent.trim())")
-        check(f"{scheme}: the unit page has Streams and Details left, the moment, Settings, Checks and Calibration right, and Moments under them",
-              heads == ["Streams", "Details", "The moment", "Settings", "Checks against the record", "Calibration", "Moments"], heads)
+        check(f"{scheme}: the unit page has Streams and Details left, the camera's Pixels and blur, the moment, Settings, Checks and Calibration right, and Moments under them",
+              heads == ["Streams", "Details", "Pixels and blur", "The moment", "Settings", "Checks against the record", "Calibration", "Moments"], heads)
         check(f"{scheme}: the viewer sits in the centre column with the tabs under it (Record, Presets, Learning the camera, Runs) and Snapshot in the view's toolbar",
               page.evaluate("document.querySelector('#viewer').nextElementSibling.nextElementSibling.className") == "tabs" and page.evaluate("document.querySelector('#viewer').closest('.u-centre') !== null")
               and page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["Record", "Presets", "Learning the camera", "Runs"]

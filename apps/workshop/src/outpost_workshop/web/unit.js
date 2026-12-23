@@ -531,7 +531,7 @@ async function liveView(view, right, parts, lv, unit) {
   }
   let kinds = {};   // stream name -> its kind, from streams.list
   let offered = [];   // the streams the reader offers, with their size and encoding, from streams.list
-  const titleOf = (n) => streamTitle(kinds[n], n, Object.values(kinds).filter((k) => k === kinds[n]).length);
+  const titleOf = (n) => (n === 'model_input' ? 'Model picture' : streamTitle(kinds[n], n, Object.entries(kinds).filter(([m, k]) => k === kinds[n] && m !== 'model_input').length));   // the network's picture is an opt-in image beside the colour one: it must not turn "Image" into "Image color"
   let active = null;   // the streams the reader has running now (streams.list), for the pill and the caption
   const chosenMode = new Map();   // stream -> the mode the operator picked for it (a mode's key), for a stream that is not running
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
@@ -540,11 +540,11 @@ async function liveView(view, right, parts, lv, unit) {
   let depthless = false;   // true for a device that offers no depth stream: Hold and the numbers compare a depth frame and a region of it
   let lastCaps = {}, lastSettings = [];   // what the device declared and its settings at the latest redraw, for the views that read the model and its threshold
   // an on-camera detector and a colour camera (the operator's answers 10 and 11 of 2026-12-23): the detections beside their model, the pixel footprint and the blur; each asks the API for every number
-  if (viewer && (unit.kinds.includes('detections') || ['oak', 'd435', 'iphone15pro'].includes(unit.sensor))) {
+  if (viewer && (unit.kinds.includes('detections') || unit.kinds.includes('image'))) {
     const part = (id) => { const e = h('div', { id }); sensorLearn.append(e); return e; };
     sensorLearn.hidden = false;
     if (unit.kinds.includes('detections')) window.detectionsView = detectionsView({ unit, viewer, api, post, learnBox: part('learn-detections'), right, caps: () => lastCaps, offered: () => offered, settings: () => lastSettings });
-    if (['oak', 'd435', 'iphone15pro'].includes(unit.sensor)) window.cameraView = cameraView({ unit, viewer, api, learnBox: part('learn-camera'), right, offered: () => offered });
+    if (unit.kinds.includes('image')) window.cameraView = cameraView({ unit, viewer, api, learnBox: part('learn-camera'), right, offered: () => offered });
   }
 
   const say = (msg, bad = false) => { status.textContent = msg; status.classList.toggle('error', bad); };
