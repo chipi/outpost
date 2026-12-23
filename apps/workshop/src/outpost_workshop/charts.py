@@ -4,7 +4,8 @@ The numbers are the lesson's: `lessonview.chart` evaluates a chart's expressions
 labels as text). Nothing here computes a value of the lesson; it maps data to pixels. The SVG takes its colours from the page (`currentColor`, `var(--token)`), so it works in both
 themes, and is drawn on a 360 unit wide canvas so it reads on a 390 px phone.
 
-A chart is `{"alt", "layout": "column" | "row", "x": axis, "panels": [panel]}` (`kind: "3d"`: `{"alt", "kind", "x", "y", "z", "lines", "dots"}`). An axis is
+A chart is `{"alt", "layout": "column" | "row", "equal"?, "x": axis, "panels": [panel]}`; `equal` draws every panel with the same pixels per unit on both axes (the plot area
+shrinks to fit), for a chart that claims a true angle or shape (`kind: "3d"`: `{"alt", "kind", "x", "y", "z", "lines", "dots"}`). An axis is
 `{"label", "unit", "lo", "hi", "ticks", "invert"?}`; a panel `{"y": axis, "x"?: axis, "series", "marks", "legend"}`; a series `{"label", "points", "style", "tone"}`; a mark
 `{"x", "y", "text", "tone", "guides", "dx", "dy", "anchor"}`.
 """
@@ -59,9 +60,16 @@ def _path(pts, scale_x, scale_y) -> str:
     return " ".join(("M" if i == 0 else "L") + f"{_n(scale_x(x))} {_n(scale_y(y))}" for i, (x, y) in enumerate(pts))
 
 
-def _panel(p, x_axis, rect, axis_title_x, out, cid) -> None:
+def _equal_rect(xa, ya, rect) -> tuple:
+    """The rect shrunk (kept at its left and top) so that a unit is the same number of pixels along x and along y."""
     left, top, right, bottom = rect
+    k = min((right - left) / (xa["hi"] - xa["lo"]), (bottom - top) / (ya["hi"] - ya["lo"]))
+    return left, top, left + k * (xa["hi"] - xa["lo"]), top + k * (ya["hi"] - ya["lo"])
+
+
+def _panel(p, x_axis, rect, axis_title_x, out, cid, equal=False) -> None:
     xa, ya = p.get("x") or x_axis, p["y"]
+    left, top, right, bottom = _equal_rect(xa, ya, rect) if equal else rect
     sx, sy = Scale(xa["lo"], xa["hi"], left, right, xa.get("invert", False)), Scale(ya["lo"], ya["hi"], bottom, top, ya.get("invert", False))
     g = ['<g fill="none" stroke="var(--line-strong)" stroke-width="1">']
     for t in xa["ticks"]:
@@ -155,13 +163,13 @@ def render(chart) -> str:
         w = (right - left - gap * (n - 1)) / n
         for i, p in enumerate(panels):
             x0 = left + i * (w + gap)
-            _panel(p, chart["x"], (x0, 22 if p.get("title") else 10, x0 + w, 160), True, out, f"{chart.get('id', 'c')}-{i}")
+            _panel(p, chart["x"], (x0, 22 if p.get("title") else 10, x0 + w, 160), True, out, f"{chart.get('id', 'c')}-{i}", chart.get("equal", False))
             if p.get("title"):
                 out.append(f'<g fill="currentColor" stroke="none">{_text(x0 + w / 2, 14, p["title"], "middle")}</g>')
         return _wrap(chart["alt"], 200, out)
     h, y = chart.get("panel_height", 130), 10
     for i, p in enumerate(panels):
-        _panel(p, chart["x"], (left, y, right, y + h), i == len(panels) - 1, out, f"{chart.get('id', 'c')}-{i}")
+        _panel(p, chart["x"], (left, y, right, y + h), i == len(panels) - 1, out, f"{chart.get('id', 'c')}-{i}", chart.get("equal", False))
         y += h + (22 if i < len(panels) - 1 else 0)
     return _wrap(chart["alt"], y + 36, out)
 

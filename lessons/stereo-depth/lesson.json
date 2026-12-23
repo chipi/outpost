@@ -497,6 +497,7 @@
     },
     "half-fov": {
       "alt": "The virtual image plane and the two half field of view triangles",
+      "equal": true,
       "x": {
         "label": "Virtual optical axis",
         "unit": "px",
@@ -513,7 +514,7 @@
           "unit": "px"
         }
       },
-      "panel_height": 170,
+      "panel_height": 260,
       "panels": [
         {
           "y": {

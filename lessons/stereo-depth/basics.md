@@ -17,12 +17,12 @@ disparity {{d}} are the lesson's formulas and inputs. The sizes are schematic, n
 :::
 
 :::chart stereo-plot
-The same geometry as a plot to scale in the horizontal direction and in depth: the two cameras
-sit half a baseline either side of the axis and the object is straight ahead.
+The same geometry as a plot: the two cameras sit half a baseline either side of the axis and the
+object is straight ahead. It is not to scale: the two axes have different scales.
 
 Draws: the baseline {{B}} (the sensor page's fact) and the depth {{Z}} (the lesson's input) are
-drawn on their own axes, which do not have the same scale, so the picture is steeper than the
-real one; the baseline is far smaller than the depth.
+drawn on their own axes, which do not have the same pixels per unit, so the triangle is much wider
+for its depth than the real one; the baseline is far smaller than the depth.
 :::
 
 ## Focal length in pixels
@@ -53,8 +53,9 @@ The half field of view as a triangle on a virtual image plane: the focal length 
 half the image width across it.
 
 Draws: the focal length {{f}} (a formula), the image width {{W}} (an assumed input) and the
-field of view {{hfov}} (the sensor page's fact) set the half angle, which the plot prints. The two
-axes have the same unit, so the angle is the true one.
+field of view {{hfov}} (the sensor page's fact) set the half angle, which the plot prints. The chart
+draws both axes with the same number of pixels per unit (equal aspect), so the angle drawn is the
+true one.
 :::
 
 For an image {{W}} wide that is {{f}}. This is a nominal value: the true calibrated focal length of

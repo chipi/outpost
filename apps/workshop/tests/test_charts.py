@@ -1,4 +1,5 @@
 """The chart builder (RFC-0049 amendment of 2026-12-23): where a value lands on the canvas, the ticks, the SVG it draws, and that every chart of every lesson draws for each sensor of its lesson."""
+import math
 import re
 import unittest
 import xml.etree.ElementTree as ET
@@ -151,3 +152,36 @@ class LabelsNearTheirDots(unittest.TestCase):
                             self.assertGreater(gap, self.NEAR - 0.6, (lid, sid, name, t.text, "a leader for a label that is near its dot"))
         self.assertGreater(marks, 40)
         print("marks", marks, "far", far, "with leaders", led)
+
+
+class EqualAspect(unittest.TestCase):
+    """A chart that claims a true angle is drawn with the same pixels per unit on both axes (review E1: the half field of view was drawn as 24.3 degrees for 36.5)."""
+
+    def _path(self, svg, n):
+        paths = re.findall(r'<path d="(M[^"]+)" stroke="var\(--(?:accent|data-plan)\)"', svg)
+        return [tuple(map(float, p)) for p in re.findall(r"(-?[\d.]+) (-?[\d.]+)", paths[n])]
+
+    def test_the_drawn_half_angle_is_the_true_one_for_each_sensor(self):
+        pages, constants = L.sensor_pages(SENSORS), V.read(LESSONS)[2]
+        x = V.read(LESSONS)[0]["stereo-depth"]
+        for sid in x["sensors"]:
+            d = V.render(LESSONS / "stereo-depth", x, pages[sid], constants, pages)
+            c = d["charts"]["half-fov"]
+            self.assertTrue(c["data"]["equal"])
+            tri, axis = self._path(c["svg"], 0), self._path(c["svg"], 1)
+            (ox, oy), (ex, ey) = tri[0], tri[1]
+            drawn = math.degrees(math.atan2(abs(ey - oy), abs(ex - ox)))
+            self.assertAlmostEqual(axis[1][1], axis[0][1])
+            true = d["values"]["hfov"]["value"] / 2
+            self.assertAlmostEqual(drawn, true, delta=0.5, msg=sid)
+
+    def test_a_chart_with_two_units_cannot_be_equal(self):
+        spec = {"alt": "t", "equal": True, "x": {"label": "x", "unit": "m", "from": 0, "to": 1}, "panels": [{"y": {"label": "y", "unit": "mm", "from": 0, "to": 1}, "series": [{"points": [[0, 0], [1, 1]]}]}]}
+        with self.assertRaises(L.LessonError):
+            D.build(spec, {})
+
+    def test_equal_pixels_per_unit_on_a_plain_render(self):
+        chart = {"alt": "t", "id": "t", "equal": True, "x": {"label": "x", "unit": "px", "lo": 0, "hi": 100, "ticks": [0, 100]},
+                 "panels": [{"y": {"label": "y", "unit": "px", "lo": -100, "hi": 100, "ticks": [-100, 100]}, "series": [{"points": [(0, 0), (100, 100)], "tone": 0}]}]}
+        pts = self._path(C.render(chart), 0)
+        self.assertAlmostEqual(abs(pts[1][0] - pts[0][0]), abs(pts[1][1] - pts[0][1]), places=1)

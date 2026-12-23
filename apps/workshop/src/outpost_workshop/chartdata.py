@@ -1,7 +1,8 @@
 """A lesson's charts as data (RFC-0049, amendment of 2026-12-23): the `charts` of `lesson.json`, evaluated with the lesson's own evaluator for one sensor's numbers, then drawn by
 `charts.py`. Every number in a chart is computed here, by the server, from the lesson's inputs and formulas (ADR-0005); the page inlines the SVG and computes nothing.
 
-A chart spec is `{"alt", "layout"?, "x", "panels", "params"?, "calc"?}`:
+A chart spec is `{"alt", "layout"?, "equal"?, "x", "panels", "params"?, "calc"?}` (`equal`: the same pixels per unit on both axes, so an angle or a shape is drawn true; every axis
+of such a chart must be in the same unit):
 
 - `x` is an axis `{"label", "unit", "from", "to", "n"?, "ticks"?, "invert"?}`; `from` and `to` are a number in the unit or an expression of the lesson's names;
 - `params` are numbers of the chart's own, `{name: {"value", "unit", "why"}}`, and `calc` named values worked out from the lesson's and the params', `{name: {"expr", "unit"}}`, both
@@ -63,6 +64,11 @@ def build(spec, entries) -> dict:
         return _build_3d(spec, env, names)
     xa = spec["x"]
     out = {"alt": spec["alt"], "layout": spec.get("layout", "column"), "x": _axis(xa, env), "panels": []}
+    if spec.get("equal"):
+        bad = [p["y"]["unit"] for p in spec["panels"] if p["y"]["unit"] != (p.get("x") or xa)["unit"]]
+        if bad:
+            raise L.LessonError(f"an equal-aspect chart needs the same unit on both axes, not {bad[0]!r} against {xa['unit']!r}")
+        out["equal"] = True
     if spec.get("panel_height"):
         out["panel_height"] = spec["panel_height"]
     xunit = xa["unit"]
