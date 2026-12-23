@@ -12,6 +12,7 @@ ends with what it does not cover yet.
 | [The NXT web app](nxt-web.md) | Driving and debugging the NXT directly; the brick's gate that Mission Control drives through |
 | [The lab from the command line](command-line.md) | The simulator, one run, the challenge course, scenario sets, training, the checks, the sensor reader and the Workshop |
 | [Bring your own sensor](bring-your-own-sensor.md) | A sensor page, a driver and a unit for the Workshop: what each is and how it is checked |
+| [Set up a machine](set-up-a-machine.md) | A development or a production host from a bare Ubuntu: packages, environments, meshes, Pollen's simulator, the host service, the deploy, the check |
 
 Start with Mission Control and the Observatory: a run started in one is watched in the other.
 

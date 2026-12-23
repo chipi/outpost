@@ -86,6 +86,7 @@ nav:
     - The lab from the command line: guides/command-line.md
     - Bring your own sensor: guides/bring-your-own-sensor.md
     - The simulator targets in CI and at night: guides/nightly-duck.md
+    - Set up a machine (development or production): guides/set-up-a-machine.md
     - Migrating a machine to the layout: guides/migrate-the-layout.md
   - Recipes:
     - Put Caddy in front of a sensor reader: recipes/reader-behind-caddy.md

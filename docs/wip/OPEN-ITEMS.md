@@ -188,8 +188,15 @@ operator's file, all six failed "which robot?".
 - **`outpost-gate` core dumps during the reference passes (three: 2026-12-17 19:37 and 19:44,
   2026-12-18 00:20, MuJoCo 3.10 loaded).** The user units `outpost-refpass` and
   `outpost-refpass-night` exited 1 after them; their scripts (`/work/robotics-lab/passes/`) are
-  gone and the journal's stack traces have no symbols. A backtrace needs `coredumpctl`, which the
-  agents' shell does not allow. Not reproduced; whether the crash caused the exit is not known.
+  gone and the journal's stack traces have no symbols. A backtrace needs `coredumpctl`, allowed in
+  the agents' shell since 2026-12-23 (homelab 99e02ee). Not reproduced; whether the crash caused the
+  exit is not known.
+- **The LDraw pin no longer downloads (found 2026-12-23 on `svc-1`).** `make ldraw-fetch` checks
+  ldraw.org's `complete.zip` against `LDRAW_ZIP_SHA256`; ldraw.org replaced the file on 2026-11-29,
+  so a fresh download fails the check. CI passes only from its cache (`ldraw-<sha>`): when GitHub
+  evicts that cache, the LEGO core-path job goes red. Options for the operator: pin the new hash
+  (the library changes under the meshes; compare before and after), or keep a copy of the pinned
+  archive the lab controls. `docs/guides/set-up-a-machine.md` step 4 has the workaround.
 
 ## 4. Accepted, but we are not happy with it
 
