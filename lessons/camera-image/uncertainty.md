@@ -16,12 +16,12 @@ to the light. The lesson tries {{exposure}}, an assumed figure, and an object cr
 
 <!-- only: oak, d435 -->
 At {{d1}} the smear is {{blur1}}, and at {{d4}} it is {{blur4}}. The farther the object, the fewer
-pixels the same movement crosses, so the smear shrinks in proportion to the distance.
+pixels the same movement crosses, so the smear shrinks in inverse proportion to the distance.
 <!-- end -->
 
 <!-- only: iphone15pro -->
 At {{d1}} the smear is {{blur1_p}}, and at {{d4}} it is {{blur4_p}}. The farther the object, the
-fewer pixels the same movement crosses, so the smear shrinks in proportion to the distance.
+fewer pixels the same movement crosses, so the smear shrinks in inverse proportion to the distance.
 <!-- end -->
 
 A shorter exposure cuts the smear in proportion, and lets in less light: that is the trade a camera

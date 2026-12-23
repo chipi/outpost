@@ -18,7 +18,7 @@ from outpost_workshop.server import WorkshopServer
 REPO = Path(__file__).resolve().parents[3]
 FIXTURE_UNITS = Path(__file__).resolve().parent / "fixtures" / "units.json"
 F640 = 640 / (2 * math.tan(math.radians(69) / 2))   # the lesson's `W / (2 * tan(radians(hfov) / 2))` at 640 px, the OAK's and the D435f's colour field of view being 69 degrees
-F_PHONE = 640 * 24 / 36   # the lesson's `W_p * focal / frame` at 640 px: Apple's 24 mm read as a 35 mm equivalent (an assumption)
+F_PHONE = 640 * 24 / (43.27 * (4 / 3) / math.sqrt(1 + (4 / 3) ** 2))   # the lesson's `W_p * focal / frame` at 640 px: Apple's 24 mm read as a 35 mm equivalent by the diagonal (an assumption)
 
 
 class Camera(unittest.TestCase):

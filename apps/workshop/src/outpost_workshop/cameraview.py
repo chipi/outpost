@@ -51,7 +51,7 @@ def _nominal(lesson, entries, req) -> dict:
                 "why": f"nominal: the lesson's formula from the maker's field of view of {hfov['value']:g} degrees and the stream's width; the unit's own focal length is not read"}
     px = L._formula("f_p", f_["f_p"], {"W_p": _q(req["width"], "px"), "focal": _q(entries["focal"]["value"], "mm"), "frame": _q(entries["frame"]["value"], "mm")}).value
     return {"px": px, "label": "assumed", "focal_mm": _fact(entries["focal"], "value"),
-            "why": f"the lesson's chain, which rests on an assumption: Apple's {entries['focal']['value']:g} mm is read as a 35 mm equivalent focal length ({entries['frame']['evidence']['why']}); "
+            "why": f"the lesson's chain, which rests on an assumption: Apple's {entries['focal']['value']:g} mm is read as a 35 mm equivalent focal length ({entries['diag']['evidence']['why']}; a 4:3 frame of that diagonal is {entries['frame']['value']:.2f} mm wide); "
                    "the phone's own intrinsics, when it gives them, replace it"}
 
 

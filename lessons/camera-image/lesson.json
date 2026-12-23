@@ -33,7 +33,7 @@
       "input": "shape"
     },
     {
-      "input": "frame"
+      "input": "diag"
     },
     {
       "input": "one"
@@ -160,11 +160,11 @@
         "iphone15pro"
       ]
     },
-    "frame": {
+    "diag": {
       "from": "assumed",
-      "value": 36,
+      "value": 43.27,
       "unit": "mm",
-      "why": "the width of a frame of 35 millimetre film, the reference that an equivalent focal length is quoted against; Apple's page says '24 mm' and does not say it is an equivalent, so reading it as one is an assumption",
+      "why": "the diagonal of a frame of 35 millimetre film (36 by 24 mm), the reference an equivalent focal length is quoted against by its diagonal; Apple's page says '24 mm' and does not say it is an equivalent, so reading it as one is an assumption",
       "sensors": [
         "iphone15pro"
       ]
@@ -283,6 +283,10 @@
       "expr": "across * foot4 / one",
       "unit": "mm"
     },
+    "frame": {
+      "expr": "diag * shape / sqrt(1 + shape ** 2)",
+      "unit": "mm"
+    },
     "W_p": {
       "expr": "sqrt(pixels * shape) * one",
       "unit": "px"
@@ -360,8 +364,8 @@
         "pixels": 48000000
       },
       "expect": {
-        "f": 3061.339,
-        "vfov_calc": 54.00505,
+        "f": 3061.3389963268246,
+        "vfov_calc": 54.00504794506071,
         "scene1": 1.374562,
         "foot1": 0.3266544,
         "scene2": 2.749124,
@@ -369,29 +373,29 @@
         "scene4": 5.498248,
         "foot4": 1.306618,
         "size1": 306.1339,
-        "size4": 76.53347,
-        "blur1": 15.30669,
+        "size4": 76.53347490817062,
+        "blur1": 15.306694981634124,
         "blur4": 3.826674,
-        "frame_t": 16.66667,
+        "frame_t": 16.666666666666668,
         "skew2": 12.75558,
         "res1": 0.6533089,
         "res4": 2.613236,
         "W_p": 8000.0,
         "H_p": 6000.0,
-        "hfov_p": 73.7398,
-        "f_p": 5333.333,
-        "scene1_p": 1.5,
-        "foot1_p": 0.1875,
-        "scene2_p": 3.0,
-        "foot2_p": 0.375,
-        "scene4_p": 6.0,
-        "foot4_p": 0.75,
-        "size1_p": 533.3333,
-        "size4_p": 133.3333,
-        "blur1_p": 26.66667,
-        "blur4_p": 6.666667,
-        "res1_p": 0.375,
-        "res4_p": 1.5
+        "hfov_p": 71.59577253809705,
+        "f_p": 5546.568061012249,
+        "scene1_p": 1.4423333333333335,
+        "foot1_p": 0.18029166666666666,
+        "scene2_p": 2.884666666666667,
+        "foot2_p": 0.3605833333333333,
+        "scene4_p": 5.769333333333334,
+        "foot4_p": 0.7211666666666666,
+        "size1_p": 554.6568061012249,
+        "size4_p": 138.66420152530623,
+        "blur1_p": 27.732840305061245,
+        "blur4_p": 6.933210076265311,
+        "res1_p": 0.3605833333333333,
+        "res4_p": 1.4423333333333332
       },
       "tolerance": 1e-06
     },
@@ -406,38 +410,38 @@
         "pixels": 48000000
       },
       "expect": {
-        "f": 1396.809,
-        "vfov_calc": 42.27256,
+        "f": 1396.8086675255472,
+        "vfov_calc": 42.27255895009058,
         "scene1": 1.374562,
         "foot1": 0.7159177,
         "scene2": 2.749124,
         "foot2": 1.431835,
         "scene4": 5.498248,
         "foot4": 2.863671,
-        "size1": 139.6809,
-        "size4": 34.92022,
+        "size1": 139.68086675255472,
+        "size4": 34.92021668813868,
         "blur1": 6.984043,
         "blur4": 1.746011,
-        "frame_t": 33.33333,
-        "skew2": 11.64007,
+        "frame_t": 33.333333333333336,
+        "skew2": 11.64007222937956,
         "res1": 1.431835,
         "res4": 5.727341,
         "W_p": 8000.0,
         "H_p": 6000.0,
-        "hfov_p": 73.7398,
-        "f_p": 5333.333,
-        "scene1_p": 1.5,
-        "foot1_p": 0.1875,
-        "scene2_p": 3.0,
-        "foot2_p": 0.375,
-        "scene4_p": 6.0,
-        "foot4_p": 0.75,
-        "size1_p": 533.3333,
-        "size4_p": 133.3333,
-        "blur1_p": 26.66667,
-        "blur4_p": 6.666667,
-        "res1_p": 0.375,
-        "res4_p": 1.5
+        "hfov_p": 71.59577253809705,
+        "f_p": 5546.568061012249,
+        "scene1_p": 1.4423333333333335,
+        "foot1_p": 0.18029166666666666,
+        "scene2_p": 2.884666666666667,
+        "foot2_p": 0.3605833333333333,
+        "scene4_p": 5.769333333333334,
+        "foot4_p": 0.7211666666666666,
+        "size1_p": 554.6568061012249,
+        "size4_p": 138.66420152530623,
+        "blur1_p": 27.732840305061245,
+        "blur4_p": 6.933210076265311,
+        "res1_p": 0.3605833333333333,
+        "res4_p": 1.4423333333333332
       },
       "tolerance": 1e-06
     }

@@ -82,8 +82,11 @@ class CameraLesson(Served):
         body = self.lesson("iphone15pro")
         v = body["values"]
         w = math.sqrt(48e6 * 4 / 3)
-        hf = 2 * math.degrees(math.atan(36 / (2 * 24)))
-        f = w * 24 / 36
+        frame = 43.27 * (4 / 3) / math.sqrt(1 + (4 / 3) ** 2)   # the 4:3 frame whose diagonal is the 35 mm film frame's 43.27 mm
+        hf = 2 * math.degrees(math.atan(frame / (2 * 24)))
+        f = w * 24 / frame
+        self.assertAlmostEqual(hf, 71.6, places=1)
+        self.assertAlmostEqual(f, 5547, delta=1)
         self.assertAlmostEqual(v["W_p"]["value"], 8000, places=6)
         self.assertAlmostEqual(v["H_p"]["value"], 6000, places=6)
         self.assertAlmostEqual(v["hfov_p"]["value"], hf, places=6)
@@ -91,9 +94,12 @@ class CameraLesson(Served):
         self.assertAlmostEqual(v["foot2_p"]["value"], 2 / f * 1000, places=6)
         self.assertAlmostEqual(v["blur1_p"]["value"], 0.5 * 0.010 * f, places=6)
         self.assertAlmostEqual(v["res4_p"]["value"], 8 / f * 1000, places=6)
-        for name, label in (("focal", "nominal"), ("pixels", "nominal"), ("shape", "assumed"), ("frame", "assumed")):
+        for name, label in (("focal", "nominal"), ("pixels", "nominal"), ("shape", "assumed"), ("diag", "assumed")):
             self.assertEqual(v[name]["label"], label, name)
-        self.assertIn("equivalent", v["frame"]["evidence"]["why"])
+        self.assertIn("equivalent", v["diag"]["evidence"]["why"])
+        self.assertAlmostEqual(v["frame"]["value"], frame, places=9)
+        md = " ".join(" ".join(lv["markdown"].split()) for lv in body["levels"])
+        self.assertIn("the usual convention is by the diagonal", md)
         self.assertIn("4:3", v["shape"]["evidence"]["why"])
         for name in ("f", "hfov", "W", "fps", "frame_t", "skew2", "vfov_calc"):
             self.assertNotIn(name, v)
@@ -121,9 +127,9 @@ class CameraLesson(Served):
         oak, d435, phone = self.lesson("oak"), self.lesson("d435"), self.lesson("iphone15pro")
         named = lambda b: {s["name"] for s in b["sources"] if s["kind"] == "input"}  # noqa: E731
         self.assertTrue({"hfov", "vfov", "W", "H", "fps", "one", "d1", "speed", "exposure", "across"} <= named(oak))
-        self.assertTrue({"focal", "pixels", "shape", "frame", "one", "d1"} <= named(phone))
+        self.assertTrue({"focal", "pixels", "shape", "diag", "one", "d1"} <= named(phone))
         self.assertFalse({"hfov", "W", "fps"} & named(phone))
-        self.assertFalse({"focal", "pixels", "frame"} & named(oak))
+        self.assertFalse({"focal", "pixels", "diag"} & named(oak))
         self.assertNotIn("focal", named(d435))
         texts = " ".join(s["text"] for s in oak["sources"] if s["kind"] == "text")
         for words in (OAK_DS, "OAK-D Lite (default USB boot)", "1x center 4-lane MIPI connects IMX214 13.1 MP color rolling shutter camera",

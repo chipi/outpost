@@ -33,8 +33,8 @@ reaches half its width to each side of the axis.
 
 Draws: the field of view, the width and the focal length in pixels are the lesson's inputs and
 formula, filled for the sensors that have them (the iPhone's page gives no such field of view or
-width, so for it they stay as symbols). Schematic, not to scale: the point's place and the proportions
-are illustrative.
+width, so for it they stay as symbols). Schematic, not to scale: the point's place and the
+proportions are illustrative.
 :::
 
 <!-- only: oak -->
@@ -70,11 +70,14 @@ assumptions, and both are shown as such below.
 First, the shape of the still. Apple's page does not say, and the lesson takes it as {{shape}},
 width over height, which gives {{W_p}} by {{H_p}}. Second, what the 24 millimetres is measured
 against. A focal length alone does not fix a field of view; it needs the size of the sensor. Phone
-makers usually quote an equivalent focal length, the one a camera with a frame of 35 millimetre film
-would need for the same view, and that frame is {{frame}} wide. Apple's page does not say that its
-figure is an equivalent, so this is an assumption. With it the horizontal field of view is
-{{hfov_p}} and the focal length in pixels is {{f_p}}. If either assumption is wrong, so is every
-number that follows for this camera.
+makers usually quote an equivalent focal length, the one a camera with a frame of 35 millimetre
+film would need for the same view, and the usual convention is by the diagonal: the frame is 36 by
+24 millimetres, a diagonal of {{diag}}. A 4:3 image with that diagonal is {{frame}} wide, and that
+is the width the lesson uses. Apple's page does not say that its figure is an equivalent, so this
+is an assumption. With it the horizontal field of view is {{hfov_p}} and the focal length in pixels
+is {{f_p}}. Equivalence by the width of the 36 millimetre frame would give a wider field and a
+shorter focal length in pixels, so the convention matters. If either assumption is wrong, so is
+every number that follows for this camera.
 <!-- end -->
 
 ## What this lesson ignores
