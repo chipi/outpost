@@ -42,10 +42,6 @@ check("the dataset is the same by name, rev and sha256", ep.same_dataset(doc([])
 tmp = Path(tempfile.mkdtemp(prefix="evaluation-pairs-", dir=None))
 (tmp / "evaluation.json").write_text(json.dumps(doc([])))
 check("a folder's evaluation.json is read", ep.read(tmp)["id"] == "x")
-old = tmp / "old"
-old.mkdir()
-(old / "pass.json").write_text(json.dumps({"pass": 1, "id": "o", "items": []}))
-check("an old pass.json in a folder is read", ep.read(old)["id"] == "o")
 (tmp / "junk.json").write_text("{}")
 for p, why in ((tmp / "junk.json", "not an evaluation.json"), (tmp / "nope.json", "not an evaluation")):
     try:

@@ -27,7 +27,7 @@ DEFAULT_URL = "http://127.0.0.1:8070"
 TIMEOUT_S = 15.0
 COMPARE_TIMEOUT_S = 600.0      # a comparison's first ask reads every pair's two runs
 
-_EVAL = r"[A-Za-z0-9][A-Za-z0-9_.-]*"      # an evaluation's id (its folder name): no slash, and no leading dot, so no way to another route
+_EVAL = r"(?!\.+$)(?!.*\.\.)[A-Za-z0-9_.-]+"      # an evaluation's id (its folder name, as compare.valid_id): no slash, never `.` or `..`, so no way to another route
 _ID = r"[a-z0-9_-]+"        # a robot, scene or run name (runfile.keys.PART): no slash, no dot, so no way to another route
 # (method, path under /api/v1) of every call this server may make. Nothing else is called, whatever a tool asks.
 ALLOWED = [(m, re.compile("^" + p + "$")) for m, p in [

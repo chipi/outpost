@@ -6,6 +6,8 @@ share. Run: cd apps/observatory && uv run python tests/test_compare.py"""
 import json
 import shutil
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -91,6 +93,80 @@ check("... naming the items each side has alone: A has i2, C has i3", ca["only_a
 check("... an item whose seeds differ has no band, and its shared seeds are still paired", ca["verdicts"]["items"][0]["same_seeds"] is False and ca["verdicts"]["items"][0]["within"] is False
       and all(r["weaker"] == r["stronger"] == 0 for r in ca["rules"]), ca["verdicts"]["items"])
 
+# ---- seeds only one side has, the tally of runs, the builds, the id grammar ----
+only = [e for e in ca["excluded"] if "only A has seed" in e["why"]]
+check("a seed only one side has is named, one entry per seed: A's seeds 4 to 11 are not in C", [e["seed"] for e in only] == list(range(4, 12)) and all(e["item"] == "i1" for e in only), only[:2])
+check("how.ready counts distinct runs, not the pair-sides: an evaluation against itself reads its 11 runs once each", sum(me["how"]["ready"].values()) == 11, me["how"]["ready"])
+b1 = {"arm": {}, "items": [{"runs": [{"build": f"brain@a+tof@off-s{n}"} for n in range(5)] + [{"build": "brain@a+tof@on-s7"}]}], "load": {}}
+b2 = {"arm": {}, "items": [{"runs": [{"build": f"brain@b+tof@off-s{n}"} for n in range(50)]}], "load": {}}
+row = [r for r in compare.arm_diff(b1, b2) if r["what"] == "builds the runs report"][0]
+check("the builds a side reports are distinct without the tof seed each ends with: two and one, not 6 and 50", row["a"] == ["brain@a+tof@off", "brain@a+tof@on"] and row["b"] == ["brain@b+tof@off"], row)
+check("the id grammar is the contract's: [A-Za-z0-9_.-]+, never . or a dot-dot", all(compare.valid_id(i) for i in ("a", "_x.y", ".hidden", "20261216-113005-x")) and not any(compare.valid_id(i) for i in (".", "..", "a..b", "a/b", "", "a b", None)))
+
+# ---- one comparison of a pair at a time, each run read once ----
+reads = []
+real_now = server._debrief_now
+
+
+def slow_now(d, r):
+    reads.append(str(r))
+    time.sleep(0.05)
+    return real_now(d, r)
+
+
+server._debrief_now = slow_now
+try:
+    server._readings.clear()
+    server._debriefs.clear()
+    one = server.evaluation_comparison(cat, "before", "after")
+    sequential = len(reads)
+    reads.clear()
+    server._readings.clear()
+    server._debriefs.clear()
+    got, errs = [], []
+    go = threading.Barrier(3)
+
+    def ask():
+        try:
+            go.wait()
+            got.append(server.evaluation_comparison(cat, "before", "after"))
+        except Exception as e:
+            errs.append(e)
+
+    ts = [threading.Thread(target=ask) for _ in range(3)]
+    [t.start() for t in ts]
+    [t.join(120) for t in ts]
+    check("three concurrent asks for one pair compute once: each run is read as many times as one ask reads it, and all get the same answer",
+          not errs and len(got) == 3 and len(reads) == sequential > 0 and all(json.dumps(g, sort_keys=True) == json.dumps(one, sort_keys=True) for g in got), (len(reads), sequential, errs))
+    check("... and the table of comparisons in flight is empty afterwards", server._comparing == {})
+    errs.clear()
+    go2 = threading.Barrier(2)
+
+    def ask_bad():
+        try:
+            go2.wait()
+            server.evaluation_comparison(cat, "before", "nope")
+        except server.HttpError as e:
+            errs.append(e.code)
+
+    ts = [threading.Thread(target=ask_bad) for _ in range(2)]
+    [t.start() for t in ts]
+    [t.join(60) for t in ts]
+    check("concurrent asks for a pair with no evaluation each get the 404", errs == [404, 404], errs)
+finally:
+    server._debrief_now = real_now
+import runfile.mcapio as _mcapio
+calls = []
+real_read = _mcapio.read
+_mcapio.read = lambda *a, **k: calls.append(1) or real_read(*a, **k)
+try:
+    server._found.clear()
+    run_dir = next((data / "runs" / "nxt-shooterbot" / "s1").iterdir())
+    d1 = real_now(data, run_dir)
+finally:
+    _mcapio.read = real_read
+check("one debrief reads its run once, the found anomalies working on the run already read", d1["available"] and len(calls) == 1, len(calls))
+
 # ---- the routes ----
 httpd, base = serve(cat, follow=False)
 try:
@@ -111,6 +187,11 @@ try:
     st, body = get("/api/v1/compare/before/after")
     check("GET /api/v1/compare/{a}/{b}: the answer compare gives", st == 200 and json.dumps(body, sort_keys=True) == json.dumps(out, sort_keys=True), st)
     check("a comparison of an id with no evaluation is 404, of a record that is not one 409", get("/api/v1/compare/before/nope")[0] == 404 and get("/api/v1/compare/before/junk")[0] == 409)
+    F.put(data, {**F.evaluation("broken", [F.item("i1", "broken", [F.run_row("i1", "broken", 1, before[1], "pass")])]), "items": [{"id": "i1", "robot": F.ROBOT, "seeds": [1], "runs": []}]})
+    st, body = get("/api/v1/compare/before/broken")
+    check("a record with an item short of its band and its runs is 409 naming the id, not a 500", st == 409 and "broken" in body["error"], (st, body))
+    check("... listed apart as the junk is, and its own route says the same", get("/api/v1/evaluations/broken")[0] == 409 and "broken" in [u["id"] for u in get("/api/v1/evaluations")[1]["unreadable"]])
+    check("an id that is . or holds a dot-dot is 404", get("/api/v1/evaluations/.")[0] == 404 and get("/api/v1/evaluations/a..b")[0] == 404)
     check("a path in an id reaches nothing", get("/api/v1/compare/before/..%2F..")[0] == 404 and get("/api/v1/compare/before/.%2e")[0] == 404)
 finally:
     httpd.shutdown()

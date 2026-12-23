@@ -155,6 +155,13 @@ Each step passes `make ci-fast` and `make check-boundaries`.
   timeout for the first comparison), and `evaluation compare --observatory URL`, whose last line is
   `PAGE: <URL>/compare/<A>/<B>`. Validated: `test_mcp.py` (`OBSERVATORY MCP PASS`) and
   `test_evaluation_compare.py`.
+- **Review fixes (2026-12-24)**: callers asking for one pair at once wait for the one computing;
+  each run is read once by a debrief (the found anomalies get the run already read); the builds
+  row drops the tof seed; a seed only one side has is an `excluded` entry; `how.ready` counts
+  distinct runs; the id grammar is the contract's `[A-Za-z0-9_.-]+` with `.` and `..` refused; a
+  malformed record is a 409 naming the id (`runfile.evaluation_pairs.shape`); the comparison keeps
+  its own cache of readings and not the debrief's 32 whole answers, for the reason in
+  `server.run_reading`.
 - **Differences from the text above**: (1) the arm's differences come from the `arm` in
   `evaluation.json` (commit, branch, tree, the runner's commit, each robot's profile checksum and
   versions) and the runs' build strings; `arm.json` and the model's checksum are not read (the

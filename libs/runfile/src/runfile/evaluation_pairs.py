@@ -32,7 +32,29 @@ def read(p: Path, label=None) -> dict:
         raise Refused(f"{label}: not an evaluation: {e}") from None
     if not isinstance(doc, dict) or 1 not in (doc.get("evaluation"), doc.get("pass")) or not isinstance(doc.get("items"), list):
         raise Refused(f"{label}: not an evaluation.json (or a pass.json) of this version")
+    why = shape(doc)
+    if why:
+        raise Refused(f"{label}: not an evaluation of this shape: {why}")
     return doc
+
+
+def shape(doc: dict) -> str | None:
+    """What a record lacks that the pairing reads (the dataset's name, rev and sha256; each item's id, robot, seeds, band and runs, each run's seed and verdict, and a run
+    for every seed), or None."""
+    ds = doc.get("dataset")
+    if not isinstance(ds, dict) or any(k not in ds for k in ("name", "rev", "sha256")):
+        return "no dataset with a name, rev and sha256"
+    for it in doc["items"]:
+        if not isinstance(it, dict) or not isinstance(it.get("id"), str) or not isinstance(it.get("robot"), str):
+            return "an item with no id or robot"
+        if not isinstance(it.get("seeds"), list) or isinstance(it.get("band"), bool) or not isinstance(it.get("band"), (int, float)) or not isinstance(it.get("runs"), list):
+            return f"item {it['id']}: no seeds, band or runs"
+        runs = it["runs"]
+        if not all(isinstance(r, dict) and "seed" in r and isinstance(r.get("verdict"), str) for r in runs):
+            return f"item {it['id']}: a run with no seed or verdict"
+        if not set(it["seeds"]) <= {r["seed"] for r in runs}:
+            return f"item {it['id']}: a seed with no run"
+    return None
 
 
 def same_dataset(a: dict, b: dict) -> bool:

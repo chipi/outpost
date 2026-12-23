@@ -3,7 +3,7 @@
     outpost-runner evaluation compare 20261216-113005-before 20261216-163005-after [--out compare.md]
 
 A and B are an evaluation's id (its folder under `<data>/evaluations`, the data folder of $OBSERVATORY_DATA or the installation), its folder or its evaluation.json; a record written
-before the rename (`pass.json`, `"pass": 1`, tags `pass:`) is read as well. Per robot, one table: for each item the passed, failed and no-verdict counts of each evaluation, the median and the largest final error of
+before the rename is read as well (runfile.evaluation_pairs). Per robot, one table: for each item the passed, failed and no-verdict counts of each evaluation, the median and the largest final error of
 the judged runs, the item's band (set in the dataset beforehand) and whether the difference in the passed counts is within it. Then the seeds whose verdict differs, each with the
 tag that finds its run in the Observatory, and the item's thin seeds (the ones that pass by a small margin) in both evaluations. The two evaluations' arms and loads are at the top: an evaluation
 that ran at a higher load is said to have, each item's highest load is in its row, and the seeds an evaluation set aside for load (`no_verdict` `load`: the load was at or over the limit before

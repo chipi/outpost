@@ -306,13 +306,14 @@ def detector_choice(on: str | None, off: str | None) -> tuple:
     return tuple(d.id for d in anomalies.DETECTORS.values() if (d.default or d.id in named["on"]) and d.id not in named["off"])
 
 
-def found_anomalies(data: Path, run: dict, run_dir: Path, chosen: tuple | None = None) -> dict:
+def found_anomalies(data: Path, run: dict, run_dir: Path, chosen: tuple | None = None, parsed=None) -> dict:
     """The found anomalies' route (RFC-0019 section 3.2; the replay's stage 4): the detectors `chosen` (default: the default track) over
     the run as recorded so far, as `observatory anomalies` runs them, against the truth the clearance is read against. Only what the analysis found: what the
     robot and the harness tagged are the run's own events, drawn from them. Computed on request and kept, keyed by the run's files, the
     layout's files and the detectors' versions, so a run that grows, a rewritten scene file or a new detector version is read again.
     {"available": true, "found", "ran", "not_applied", "failed", "not_run", "chosen", "detectors", "layouts", "why_no_layout"}; a run that
-    cannot be read: {"available": false, "why"}. A detector that raises is in `failed`, and the others still ran."""
+    cannot be read: {"available": false, "why"}. A detector that raises is in `failed`, and the others still ran. `parsed` is the run already read
+    (anomalies.Run, as the debrief has it), so the file is not read twice."""
     from observatory import anomalies
     from runfile import mcapio
     from runfile.validate import BrokenRun
@@ -339,7 +340,7 @@ def found_anomalies(data: Path, run: dict, run_dir: Path, chosen: tuple | None =
     try:
         truth = anomalies.Truth.from_layouts(layouts, overhead_m=values.get("overhead_m"), ceiling_m=values.get("mapd_ceiling_m")) if layouts else None
         if chosen:
-            res = anomalies.analyse(anomalies.Run(mcapio.read(run_dir, keep_raw=True)), truth, list(chosen), cfg=values)
+            res = anomalies.analyse(parsed or anomalies.Run(mcapio.read(run_dir, keep_raw=True)), truth, list(chosen), cfg=values)
         else:                           # every detector switched off: nothing to read
             res = {"anomalies": [], "ran": [], "not_applied": {}, "failed": {}, "not_run": {}}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
@@ -419,7 +420,7 @@ def _debrief_now(data: Path, run_dir: Path) -> dict:
             scene = None
         basis = "recorded" if scene is not None and scenefile.changed_since(run.run.get("evaluator_scene"), path) is False else "scene-unrecorded"
         judged = anomalies.judged_profile(run.run, robots.ROOT)
-        found = found_anomalies(data, run.run, run_dir)               # the found anomalies' own answer, kept by their cache
+        found = found_anomalies(data, run.run, run_dir, parsed=run)               # the found anomalies' own answer, kept by their cache
         return {"available": True, **debrief.debrief(run, scene=scene if isinstance(scene, dict) else None, scene_basis=basis, judged=judged,
                                                     findings=found), "track": truth_track(run), "belief_track": belief_track(run)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
@@ -458,7 +459,9 @@ _readings_lock = threading.Lock()
 
 def run_reading(cat, key: str) -> dict:
     """compare.reading of the run `key`, from its debrief computed now by the rules as they are (never from a kept debrief of an older version: the key holds the
-    rules' versions). compare.Unreadable for a run the catalog does not have, one that is live or broken, or whose debrief cannot be made."""
+    rules' versions). compare.Unreadable for a run the catalog does not have, one that is live or broken, or whose debrief cannot be made.
+    It keeps its own cache and not `_debriefs` (32 whole answers, each with the map's tracks): one comparison reads a hundred runs and would push out every debrief
+    a viewer has open, and it needs only the compact reading."""
     ld = cat.get(key)
     if ld is None:
         raise compare.Unreadable("the run is not in the Observatory")
@@ -486,15 +489,41 @@ def run_reading(cat, key: str) -> dict:
     return out
 
 
+_comparing: dict = {}           # (a, b) -> [done event, answer or the error] of the comparison being computed now
+_comparing_lock = threading.Lock()
+
+
 def evaluation_comparison(cat, a: str, b: str) -> dict:
     """The comparison page's and the API's answer (compare.compare over the data folder's two evaluations); HttpError 404 for an id with no evaluation, 409 for
-    a record that is not one."""
+    a record that is not one. A first ask reads every pair's two runs and takes a while: while one caller computes a pair, the others asking for it wait and get
+    that answer (or that error), so a page reloaded or an agent asking twice does not read every run again beside it."""
+    slot = (a, b)
+    with _comparing_lock:
+        flight = _comparing.get(slot)
+        mine = flight is None
+        if mine:
+            flight = _comparing[slot] = [threading.Event(), None]
+    if not mine:
+        flight[0].wait()
+        if isinstance(flight[1], Exception):
+            raise flight[1]
+        return flight[1]
     try:
-        return compare.compare(cat.data, a, b, lambda key: run_reading(cat, key))
+        flight[1] = compare.compare(cat.data, a, b, lambda key: run_reading(cat, key))
     except compare.NotFound as e:
-        raise HttpError(404, str(e)) from None
+        flight[1] = HttpError(404, str(e))
     except compare.pairs.Refused as e:
-        raise HttpError(409, str(e)) from None
+        flight[1] = HttpError(409, str(e))
+    except BaseException as e:          # the waiters get it too, each a 500 of its own
+        flight[1] = e
+        raise
+    finally:
+        with _comparing_lock:
+            _comparing.pop(slot, None)
+        flight[0].set()
+    if isinstance(flight[1], Exception):
+        raise flight[1]
+    return flight[1]
 
 
 _tight: dict = {}               # run key -> (what it was computed from, the answer): the last FOUND_KEEP runs asked
@@ -755,7 +784,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path.split("?")[0].endswith("/"):
             return self._send(301, b"", "text/plain", {"Location": "../" + urllib.parse.quote(rest[1])})
         for eid in rest:
-            if not compare.ID.match(eid) or ".." in eid:
+            if not compare.valid_id(eid):
                 raise HttpError(400, f"{eid!r} is not an evaluation id")
             if not (evaluations_folder(self.catalog.data) / eid).is_dir():
                 raise HttpError(404, f"no evaluation {eid!r}")

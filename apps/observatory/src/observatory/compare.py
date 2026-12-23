@@ -21,7 +21,13 @@ from runfile.catalog import evaluations_folder
 from observatory import debrief
 
 COMPARE_VERSION = 1
-ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,200}$")      # an evaluation's folder name; no slash, so no way out of <data>/evaluations
+ID = re.compile(r"^[A-Za-z0-9_.-]{1,200}$")      # an evaluation's folder name (the contract's grammar): no slash, so no way out of <data>/evaluations
+SEED_SUFFIX = re.compile(r"-s\d+$")              # a build id ends with the tof sensor's seed (runfile.build), which differs run to run: not part of what the arm is
+
+
+def valid_id(eid) -> bool:
+    """An evaluation id: the grammar above, and never `.` or anything holding `..`."""
+    return isinstance(eid, str) and bool(ID.match(eid)) and eid != "." and ".." not in eid
 NON_PASS = ("fail", "refused")                              # a verdict that is a judged "no": pass against these is a change; no_verdict and missing judge nothing
 
 
@@ -35,7 +41,7 @@ class Unreadable(Exception):
 
 def evaluation(data: Path, eid: str) -> dict:
     """The evaluation `eid` under the data folder, read-only. NotFound for an id with no evaluation; pairs.Refused for a record that is not one."""
-    if not isinstance(eid, str) or not ID.match(eid) or ".." in eid:
+    if not valid_id(eid):
         raise NotFound(f"no evaluation {eid!r}")
     folder = evaluations_folder(data) / eid
     if not folder.is_dir():
@@ -61,7 +67,7 @@ def listing(data: Path) -> dict:
     out, bad = [], []
     root = evaluations_folder(data)
     for p in sorted(root.iterdir()) if root.is_dir() else []:
-        if not p.is_dir() or not ID.match(p.name):
+        if not p.is_dir() or not valid_id(p.name):
             continue
         try:
             out.append(describe(pairs.read(p, p.name)) | {"id": p.name})
@@ -122,7 +128,7 @@ def arm_diff(a: dict, b: dict) -> list:
             add(f"{robot} profile {k.replace('_', ' ')}", (pa.get(robot) or {}).get(k), (pb.get(robot) or {}).get(k))
 
     def builds(doc):
-        return sorted({r["build"] for it in doc["items"] for r in it.get("runs", []) if r.get("build")})
+        return sorted({SEED_SUFFIX.sub("", r["build"]) for it in doc["items"] for r in it.get("runs", []) if r.get("build")})
 
     add("builds the runs report", builds(a), builds(b))
     add("load at the start", (a.get("load") or {}).get("start"), (b.get("load") or {}).get("start"))
@@ -156,7 +162,7 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
     ia, ib = {i["id"]: i for i in a["items"]}, {i["id"]: i for i in b["items"]}
     excluded, rows, items_out = [], {}, []
     vcount = {"weaker": 0, "stronger": 0, "same": 0, "not_comparable": 0}
-    vchanged, facts, readings, ready = [], {}, {}, {"yes": 0, "partly": 0, "no": 0}
+    vchanged, facts, readings, ready_of = [], {}, {}, {}
     band_ok = not only_a and not only_b
 
     def read(key):
@@ -181,6 +187,8 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
         band_ok = band_ok and bd["within"]
         sa, sb = pairs.by_seed(x), pairs.by_seed(y)
         seeds = [s for s in x["seeds"] if s in sb]
+        for side, mine, theirs in (("A", x["seeds"], sb), ("B", y["seeds"], sa)):
+            excluded += [{"item": iid, "seed": s, "why": f"only {side} has seed {s}: not paired"} for s in mine if s not in theirs]
         aside = {*pairs.load_aside(x), *pairs.load_aside(y)}
         for seed in seeds:
             ra, rb = sa[seed], sb[seed]
@@ -208,8 +216,7 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
                 excluded.append({"item": iid, "seed": seed, "why": "; ".join(bad)})
                 continue
             lacks = [(n, p["comparison"]) for n, p in (("A", pa), ("B", pb)) if p["comparison"]["state"] == "no"]
-            for p in (pa, pb):
-                ready[p["comparison"]["state"]] += 1
+            ready_of[ra["run"]], ready_of[rb["run"]] = pa["comparison"]["state"], pb["comparison"]["state"]
             if lacks:
                 excluded.append({"item": iid, "seed": seed, "why": "not ready for a comparison: " + "; ".join(f"{n} lacks {', '.join(c['missing'])}" for n, c in lacks),
                                  "missing": {n: c["missing"] for n, c in lacks}})
@@ -255,7 +262,8 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
     verdicts = {**vcount, "pairs": n_pairs, **sign_test(vcount["weaker"], vcount["stronger"]), "changed_pairs": vchanged, "items": items_out, "within_band": band_ok}
     return {"a": describe(a), "b": describe(b), "same_dataset": pairs.same_dataset(a, b), "headline": headline(n_pairs, verdicts, rule_rows), "arm_diff": arm_diff(a, b),
             "verdicts": verdicts, "rules": rule_rows, "facts": fact_rows, "excluded": excluded, "only_a": only_a, "only_b": only_b,
-            "how": {"version": COMPARE_VERSION, "rules": {r.id: r.version for r in debrief.RULES.values()}, "ready": ready, "rules_not_compared": not_compared,
+            "how": {"version": COMPARE_VERSION, "rules": {r.id: r.version for r in debrief.RULES.values()},
+                    "ready": {k: sum(v == k for v in ready_of.values()) for k in ("yes", "partly", "no")}, "rules_not_compared": not_compared,
                     "test": "exact two-sided sign test over the pairs that changed (each equally likely weaker or stronger if nothing changed); it cannot see a small change in few pairs",
                     "pairing": "by item id and seed; the evaluator's pass against fail or refused is a change, no verdict and missing judge nothing; claims are read by the rules as they are now",
                     "not_read": "the evaluations' arm.json (the arm in evaluation.json is read), the model's checksum (the record keeps the build string)"}}
