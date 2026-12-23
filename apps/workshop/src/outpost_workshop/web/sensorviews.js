@@ -4,15 +4,15 @@
 import { h, put, link, table } from './common.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const svg = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
-const tagged = (k, words) => h('span', { class: 'tag how', 'data-tag': k }, words ?? k.replace('-', ' '));
-const factLink = (e) => link(e.key, e.source, true);
-const mm = (v) => (v === null || v === undefined ? 'none' : v >= 1000 ? `${(v / 1000).toFixed(2)} m` : `${v < 100 ? v.toFixed(1) : v.toFixed(0)} mm`);
+export const svg = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
+export const tagged = (k, words) => h('span', { class: 'tag how', 'data-tag': k }, words ?? k.replace('-', ' '));
+export const factLink = (e) => link(e.key, e.source, true);
+export const mm = (v) => (v === null || v === undefined ? 'none' : v >= 1000 ? `${(v / 1000).toFixed(2)} m` : `${v < 100 ? v.toFixed(1) : v.toFixed(0)} mm`);
 const mm1 = (v) => `${v.toFixed(1)} mm`;
 const deg = (v, d = 2) => `${v.toFixed(d)}°`;
-const kv = (...rows) => h('dl', { class: 'kv kvx' }, rows);
-const krow = (k, label, value, ...chips) => h('div', { class: 'krow', 'data-k': k }, h('dt', null, label), h('dd', { class: 'n' }, value, chips.length ? h('span', { class: 'chips' }, ...chips) : null));
-const noData = (panel, title, needs) => h('div', { class: 'panel-none', 'data-panel': panel }, kv(krow(`np-${panel}`, title, 'no data', tagged('not-measured'))), h('p', { class: 'muted' }, 'no data: needs ', needs));
+export const kv = (...rows) => h('dl', { class: 'kv kvx' }, rows);
+export const krow = (k, label, value, ...chips) => h('div', { class: 'krow', 'data-k': k }, h('dt', null, label), h('dd', { class: 'n' }, value, chips.length ? h('span', { class: 'chips' }, ...chips) : null));
+export const noData = (panel, title, needs) => h('div', { class: 'panel-none', 'data-panel': panel }, kv(krow(`np-${panel}`, title, 'no data', tagged('not-measured'))), h('p', { class: 'muted' }, 'no data: needs ', needs));
 
 // ---- a time-of-flight unit: the zones now (a top view of one row at each zone's footprint, the range now against the maker), the camera beside it, and what the lesson says
 export function tofView({ unit, viewer, api, learnBox, right }) {

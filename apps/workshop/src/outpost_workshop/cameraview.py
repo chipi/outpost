@@ -41,10 +41,9 @@ def parse_query(query: dict) -> dict:
             "distance_m": _number(query, "distance_m", 0, 1000, "a distance in metres")}
 
 
-def _focal(lesson, entries, req) -> dict:
+def _nominal(lesson, entries, req) -> dict:
+    """The focal length the lesson gives without the device's own: from the maker's field of view (derived) or, for the phone, from the two assumptions the lesson names (assumed)."""
     f_ = lesson["formulas"]
-    if req["fx"] is not None:
-        return {"px": req["fx"], "label": "measured", "why": "the focal length the device's own calibration gives for the colour stream, at this width"}
     if "hfov" in entries:
         hfov = entries["hfov"]
         px = L._formula("f", f_["f"], {"W": _q(req["width"], "px"), "hfov": _q(hfov["value"], "deg")}).value
@@ -54,6 +53,14 @@ def _focal(lesson, entries, req) -> dict:
     return {"px": px, "label": "assumed", "focal_mm": _fact(entries["focal"], "value"),
             "why": f"the lesson's chain, which rests on an assumption: Apple's {entries['focal']['value']:g} mm is read as a 35 mm equivalent focal length ({entries['frame']['evidence']['why']}); "
                    "the phone's own intrinsics, when it gives them, replace it"}
+
+
+def _focal(lesson, entries, req) -> dict:
+    nominal = _nominal(lesson, entries, req)
+    if req["fx"] is None:
+        return nominal
+    return {"px": req["fx"], "label": "measured", "why": "the focal length the device's own calibration gives for the colour stream, at this width", "nominal": nominal,
+            **{k: nominal[k] for k in ("hfov_deg", "focal_mm") if k in nominal}}
 
 
 def _foot_mm(lesson, f_px, z_m) -> float:

@@ -76,6 +76,9 @@ class Footprint(Camera):
             a = self.view("?width=640&fx=500", unit)
             self.assertEqual((a["f"]["px"], a["f"]["label"]), (500.0, "measured"))
             self.assertAlmostEqual(a["footprint"]["mm_per_m"], 2.0, places=9)
+            self.assertEqual(a["f"]["nominal"]["label"], "derived" if unit != "PHONE-1" else "assumed")   # both are shown: the device's and the nominal one
+            self.assertAlmostEqual(a["f"]["nominal"]["px"], F_PHONE if unit == "PHONE-1" else F640, places=9)
+            self.assertTrue("focal_mm" in a["f"] if unit == "PHONE-1" else a["f"]["hfov_deg"]["label"] == "source")   # and the fact it rests on, to link
 
     def test_the_footprint_at_a_distance_and_the_fallback_distance_assumed_from_the_lesson(self):
         a = self.view("?width=640&distance_m=2")

@@ -753,7 +753,24 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .panel-none + .panel-none { border-top: 1px solid var(--line-subtle); padding-top: var(--sp-1); }
 .zone-mark { fill: var(--accent-text); }
 #zone-ranges table { width: 100%; }
-#zone-view, #zone-camera, #imu-view { grid-template-columns: minmax(0, 1fr); }   /* a long fact name or a table never makes the right pane wider than it is */
+#zone-view, #zone-camera, #imu-view, #detections-view, #camera-view { grid-template-columns: minmax(0, 1fr); }   /* a long fact name or a table never makes the right pane wider than it is */
 #zone-ranges table { font-size: var(--fs-1); width: 100%; }
 #zone-ranges th, #zone-ranges td { padding: var(--sp-1) 4px; white-space: nowrap; }
 .facts { overflow-wrap: anywhere; }
+
+/* the detections view and the camera view (the operator's answers 10 and 11 of 2026-12-23): the network's picture with the boxes over it, the curves of the width against the depth, the number fields */
+.model-wrap { position: relative; max-width: 320px; }
+.model-pic { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--scene-bg); }
+.model-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.model-box { fill: none; stroke: var(--accent-ring); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.model-t { fill: #fff; stroke: #000; stroke-width: 0.35; paint-order: stroke; font-family: var(--font-mono); }
+.det-curve { fill: none; stroke-width: 1.6; }
+.det-curve-0 { stroke: var(--data-plan); }
+.det-curve-1 { stroke: var(--data-obstacle); }
+.det-curve-2 { stroke: var(--data-belief); }
+.det-w { width: 6.5em; }
+.det-box + .det-box { border-top: 1px solid var(--line-subtle); padding-top: var(--sp-1); }
+.det-box h3 { margin: var(--sp-1) 0; }
+.fieldrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) 0; }
+.fieldrow > label { min-width: 0; overflow-wrap: normal; }
+.fieldrow > .n { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }

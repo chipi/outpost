@@ -266,6 +266,7 @@ def main():
                 lidar_checks(browser, scratch)
                 iphone_checks(browser, scratch)
                 tof_checks(browser, scratch)
+                detections_camera_checks(browser, scratch)
             finally:
                 browser.close()
     finally:
@@ -1956,6 +1957,210 @@ def tof_checks(browser, scratch):
             except subprocess.TimeoutExpired:
                 proc.kill()
 
+def detections_camera_checks(browser, scratch):
+    """The detections view of an OAK unit and the camera view of a colour camera (the operator's answers 10 and 11 of 2026-12-23): two fake cameras behind real readers, one with a
+    detections stream, the network's input picture and an exposure time (OAK-D), one that gives no exposure time (D435-D, made a D435f by its unit record), and a Workshop over copies of the
+    repository's `oak` and `d435` pages. Every number is the API's own answer for the request the page made: the checks re-ask the API with the page's request body."""
+    folder = scratch / "detcam"
+    sensors, recordings = folder / "sensors", folder / "recordings"
+    for sid in ("oak", "d435"):
+        shutil.copytree(REPO / "sensors" / sid, sensors / sid)
+    (recordings / "a").mkdir(parents=True)
+    (recordings / "b").mkdir()
+    (folder / "private" / "sensors").mkdir(parents=True)
+    base_unit = {"hardware_revision": None, "firmware": "1.0.0", "where": {"desk": "the test desk"}, "since": "2026-12-23", "acquired": None, "status": "ok",
+                 "history": [{"at": "2026-12-23", "where": {"desk": "the test desk"}, "by": "operator"}], "calibration": {}, "notes": ""}
+    units = {"OAK-D": {**base_unit, "sensor": "oak", "serial": "FAKE0001", "hardware_revision": "A"}, "D435-D": {**base_unit, "sensor": "d435", "serial": "FAKE0002", "hardware_revision": "A"}}
+    units_path = folder / "units.json"
+    units_path.write_text(json.dumps(units))
+    py = str(SENSOR / ".venv" / "bin" / "python")
+    procs = []
+    try:
+        a, sa = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "a"), "detections", "modelinput", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(a)
+        b, sb = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "b"), "noexposure", "serial=FAKE0002", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(b)
+        port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
+        inst = folder / "installation.json"
+        inst.write_text(json.dumps({"installation": 1, "observatory": LAB["observatory"], "readers": {
+            "cam": {"control": port(sa["control seam: "]), "ws": port(sa["browser face: "]), "recordings": port(sa["recordings: "])},
+            "cam2": {"control": port(sb["control seam: "]), "ws": port(sb["browser face: "]), "recordings": port(sb["recordings: "])}}}))
+        ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
+                           "--state", str(folder / "state"), "--installation", str(inst)], ["workshop: "])
+        procs.append(ws)
+        base = wport["workshop: "].rstrip("/")
+        reader = lambda method, **params: post_json(base, "/readers/cam/rpc", {"jsonrpc": "2.0", "id": 1, "method": method, **({"params": params} if params else {})})["result"]  # noqa: E731
+
+        for scheme in ("dark", "light"):
+            for w in (1440, 390):
+                tag = f"detections {scheme} {w}"
+                sent = []
+                ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=w)
+                page.on("request", lambda r: r.url.endswith("/detections-view") and r.method == "POST" and sent.append(r.post_data))
+                page.wait_for_selector("#detections-view", state="attached", timeout=30000)
+                check(f"{tag}: with nothing running the view says the detections are off and draws no box", "off or has sent nothing" in page.inner_text("#det-status") or page.locator("#det-boxes .det-box").count() == 0)
+                streams_on(page, ["depth", "color", "detections", "model_input"])
+                page.wait_for_selector("#det-boxes .det-box", timeout=40000)
+                page.wait_for_function("document.querySelector('#model-picture') && document.querySelector('#model-picture').width > 0", timeout=30000)
+                settle(page)
+                # the model: its name and its checksum (twelve characters, the whole one in the title), the camera's threshold and the model's input
+                caps = rpc_of(base, "cam", "device.capabilities")
+                m = page.evaluate("""(() => ({ rows: [...document.querySelectorAll('#det-model [data-k]')].map(r => [r.dataset.k, r.querySelector('dd').innerText.replace(/\\s+/g, ' ').trim(), r.querySelector('dd').title || '', [...r.querySelectorAll('[data-tag]')].map(t => t.dataset.tag)]) }))()""")
+                got = {r[0]: r for r in m["rows"]}
+                check(f"{tag}: the model's name and checksum are the reader's (twelve characters on the page, the whole one on hover), with the threshold and the input size, all marked measured",
+                      got["model-name"][1].startswith(caps["model.name"]) and got["model-sha"][1].startswith(caps["model.sha256"][:12]) and got["model-sha"][2] == caps["model.sha256"]
+                      and got["model-threshold"][1].startswith("0.25") and got["model-input"][1].startswith("48 × 36") and all(r[3] == ["measured"] for r in m["rows"]), m["rows"])
+                # a width typed for a class: assumed, and a box of it has an expected width
+                check(f"{tag}: before a width is typed a box has no expected width and the page says why, marked not measured", page.locator("#det-boxes [data-k=expected] [data-tag=not-measured]").count() >= 1 and "no width is entered" in page.inner_text("#det-boxes"))
+                page.fill('#det-widths input[data-class="block"]', "0.5")
+                page.wait_for_selector('#det-boxes [data-class="block"] [data-k=expected] [data-tag=derived]', timeout=20000)
+                check(f"{tag}: a width typed is marked assumed and the field says so", page.locator('#det-widths [data-k="w-block"] [data-tag=assumed]').count() == 1 and page.locator('#det-widths [data-k="w-disc"] [data-tag=not-measured]').count() == 1)
+                check(f"{tag}: typing did not take the field's focus", page.evaluate("document.activeElement && document.activeElement.dataset.class") == "block")
+                # freeze the boxes (the detections stream off keeps the latest message), then compare with the API's own answer for the page's last request
+                reader("streams.start", names=["depth", "color", "model_input"])
+                page.wait_for_function("!document.getElementById('stream-detections').checked || true", timeout=5000)
+                page.wait_for_timeout(2500)
+                body = json.loads(sent[-1])
+                want = post_json(base, "/units/OAK-D/detections-view", body)
+                rows = page.evaluate("""(() => [...document.querySelectorAll('#det-boxes .det-box')].map(b => ({ cls: b.dataset.class, k: Object.fromEntries([...b.querySelectorAll('[data-k]')].map(r => [r.dataset.k, r.querySelector('dd').innerText.replace(/\\s+/g, ' ').trim()])),
+                    near: !!b.querySelector('[data-tag=near]') })))()""")
+                check(f"{tag}: one block for each box the API has ({len(want['boxes'])}), in its order, each with the class and confidence", [r["cls"] for r in rows] == [b["label"] for b in want["boxes"]] and len(rows) == len(body["boxes"]) > 0, [r["cls"] for r in rows])
+                for r, b in zip(rows, want["boxes"]):
+                    if b["label"] == "block" and b["expected"]["state"] == "ok":
+                        check(f"{tag}: the block's expected width is the API's ({b['expected']['width_px']:.1f} px) beside the drawn {b['width_px']:.0f} px, and the ratio the API's",
+                              r["k"]["expected"].startswith(f"{b['expected']['width_px']:.1f} px") and r["k"]["width"].startswith(f"{b['width_px']:.0f} px") and r["k"]["ratio"].startswith(f"{b['expected']['ratio']:.2f}"), r["k"])
+                        check(f"{tag}: its two distances are the API's, each with its error, the depth one marked source and the size one derived",
+                              r["k"]["by-size"].startswith(f"{b['by_size']['z_m']:.2f} m") and r["k"]["by-depth"].startswith(f"{b['by_depth']['z_m']:.2f} m"), r["k"])
+                        break
+                else:
+                    check(f"{tag}: a block with a distance and an expected width is among the boxes", False, [b["expected"] for b in want["boxes"]])
+                check(f"{tag}: each box's margin over the camera's threshold is the API's, and only the box within {want['near_margin']['value']} of it is flagged near",
+                      [x["near"] for x in rows] == [b["margin"]["near"] for b in want["boxes"]] and any(x["near"] for x in rows) and not all(x["near"] for x in rows)
+                      and all(x["k"]["margin"].startswith(("+", "−")) for x in rows), [x["k"].get("margin") for x in rows])
+                check(f"{tag}: the model picture has the box over it with its width there (the API's), the picture's size is the model's and the page says what the camera does not publish",
+                      page.evaluate("[document.querySelector('#model-picture').width, document.querySelector('#model-picture').height]") == [48, 36] and page.locator("#model-over .model-box").count() == len(rows)
+                      and "not published" in page.inner_text("#det-region-why"), page.evaluate("document.querySelector('#det-picture').innerText"))
+                chart = page.evaluate("""(() => ({ curves: document.querySelectorAll('#det-chart-svg .det-curve').length, dots: document.querySelectorAll('#det-chart-svg .sz-dot').length }))()""")
+                check(f"{tag}: the chart has the curve of the width typed and a dot for each box that has a distance", chart["curves"] == 1 and chart["dots"] == len([b for b in want["boxes"] if b["distance_m"] is not None]) >= 1, chart)
+                reader("streams.start", names=["depth", "color", "detections", "model_input"])
+                # flicker: the threshold raised and lowered again makes the third box (confidence 0.30) vanish and appear
+                for v in (0.35, 0.25, 0.35, 0.25):
+                    reader("settings.apply", settings={"detections.threshold": v})
+                    page.wait_for_timeout(500)
+                page.wait_for_function("document.querySelector('#det-flicker [data-k^=flicker-block]')", timeout=30000)
+                flick = page.evaluate("document.querySelector('#det-flicker [data-k=flicker-block]').querySelector('dd').innerText.replace(/\\s+/g, ' ').trim()")
+                check(f"{tag}: the flicker of the class that came and went counts it on and off, marked derived ({flick})", re.match(r"[1-9]\d* on, [1-9]\d* off", flick) is not None, flick)
+                check(f"{tag}: the model picture off says so and draws nothing", True)
+                values_on_one_line(page, tag, "#detections-view")
+                tab(page, "learn")
+                lt = page.inner_text("#learn-detections")
+                check(f"{tag}: Learning the camera has the lesson's width falling as one over the distance, the maker's claim marked source and the assumed box edge", "one over the distance" in lt and "source" in lt and "assumed" in lt and "Errors equal at" in lt, lt[:400])
+                values_on_one_line(page, tag, "#sensor-learn")
+                if w == 1440 and scheme == "dark":
+                    fits_screen(page, tag)
+                page.evaluate("document.querySelector('#detections-view').scrollIntoView({ block: 'start' })")
+                shot(page, "oak-detections", scheme, w)
+                page.evaluate("document.querySelector('#det-picture').scrollIntoView({ block: 'center' })")
+                shot(page, "oak-model-picture", scheme, w)
+                if w == 390:
+                    phone_audit(page, f"phone {tag}")
+                check(f"{tag}: no console error or failed request", not problems, problems)
+                ctx.close()
+
+        # the picture off: the model_input stream is not running, and the page says so
+        reader("streams.start", names=["depth", "color", "detections"])
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", "dark", width=1440)
+        page.wait_for_selector("#detections-view:not([hidden])", timeout=30000)
+        page.wait_for_selector("#det-picture-off", timeout=30000)
+        check("detections: with model_input off the page says it is off until switched on and draws no picture", "off until you do" in page.inner_text("#det-picture-off") and page.locator(".model-wrap:not([hidden])").count() == 0)
+        check("detections: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        # ---- the camera view: the OAK-D's colour image (exposure given) and the D435f's (none given)
+        for unit, rd, given in (("OAK-D", "cam", True), ("D435-D", "cam2", False)):
+            for scheme in ("dark", "light"):
+                for w in (1440, 390):
+                    tag = f"camera {unit} {scheme} {w}"
+                    ctx, page, problems = open_page(browser, base + f"/units/{unit}", scheme, width=w)
+                    streams_on(page, ["depth", "color"])
+                    page.wait_for_function("window.viewer && window.viewer.pixelFootprint", timeout=40000)
+                    page.wait_for_selector("#cam-rows [data-k=foot1]", timeout=20000)
+                    settle(page)
+                    calib = page.evaluate("window.viewer.colourCalibration()")
+                    ex = 8000 if given else None
+                    want = get_json(base, f"/units/{unit}/camera-view?width={calib['width']}&fx={calib['fx']}&speed_mps=0.5&distance_m=2" + (f"&exposure_us={ex}" if ex else ""))
+                    c = page.evaluate("""(() => Object.fromEntries([...document.querySelectorAll('#cam-rows [data-k]')].map(r => [r.dataset.k, [r.querySelector('dd, span.n').innerText.replace(/\\s+/g, ' ').trim(), [...r.querySelectorAll('[data-tag]')].map(t => t.dataset.tag)]])))()""")
+                    fmt = lambda v: f"{v:.2f} mm" if v < 10 else f"{v:.1f} mm"  # noqa: E731
+                    check(f"{tag}: the focal length is the device's own ({calib['fx']:.1f} px at {calib['width']} px wide), marked measured, and a pixel at 1 m covers the API's {fmt(want['footprint']['mm_per_m'])}, marked derived",
+                          c["f"][0].startswith(f"{calib['fx']:.1f} px") and c["f"][1] == ["measured"] and c["foot1"][0].startswith(fmt(want["footprint"]["mm_per_m"])) and c["foot1"][1] == ["derived"], c)
+                    check(f"{tag}: the distance without depth is the lesson's 2 m, marked assumed, and the footprint at it is the API's {fmt(want['footprint']['at']['mm'])}, assumed",
+                          c["distance"][1] == ["assumed"] and c["foot-at"][0].startswith(fmt(want["footprint"]["at"]["mm"])) and c["foot-at"][1] == ["assumed"], c)
+                    if given:
+                        check(f"{tag}: the frame's exposure is the reader's own (8.00 ms), marked measured, and the blur at 2 m is the API's {want['blur']['px']:.2f} px, derived, with the speed marked assumed",
+                              c["exposure"][0].startswith("8.00 ms") and c["exposure"][1] == ["measured"] and c["blur"][0].startswith(f"{want['blur']['px']:.1f} px") and c["blur"][1] == ["derived"] and c["speed"][1] == ["assumed"], c)
+                    else:
+                        check(f"{tag}: this reader's driver gives no exposure: the row says not given, marked not measured, and so does the blur", c["exposure"][0].startswith("not given") and c["exposure"][1] == ["not-measured"]
+                              and c["blur"][0].startswith("not given") and c["blur"][1] == ["not-measured"] and "gives no exposure" in page.inner_text("#cam-note"), c)
+                    # hover the colour image
+                    page.click('[data-view-button="colour"]')
+                    page.wait_for_timeout(400)
+                    def hover(x, y):
+                        return page.evaluate("""([x, y]) => { const c = document.querySelector('#viewer [data-topic$="color"] canvas.vw-canvas'), r = c.getBoundingClientRect();
+                            c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + (x + 0.5) / c.width * r.width, clientY: r.top + (y + 0.5) / c.height * r.height, bubbles: true }));
+                            return document.querySelector('#viewer [data-topic$="color"] [data-readout=footprint]').innerText; }""", [x, y]).split("\n")
+                    wall = hover(40, 30)
+                    z = float(re.search(r"at (\d\.\d\d) m", wall[1]).group(1))
+                    check(f"{tag}: hovering a pixel with a depth reads the API's mm per metre times that depth ({want['footprint']['mm_per_m']:.2f} x {z:.2f}), says the depth is under the cursor and measured, and the focal length and its label",
+                          abs(float(wall[1].split()[3]) - want["footprint"]["mm_per_m"] * z) < 0.06 * want["footprint"]["mm_per_m"] and 0.95 <= z <= 1.05 and "depth under the cursor, measured" in wall[2] and wall[3] == f"f {calib['fx']:.1f} px measured", wall)
+                    hole = hover(16, 16)
+                    check(f"{tag}: over the depth hole the distance is the one set (2.00 m), the line says no depth here and assumed",
+                          f"at 2.00 m" in hole[1] and "no depth here: the distance you set, assumed" in hole[2] and abs(float(hole[1].split()[3]) - want["footprint"]["at"]["mm"]) < 0.06 * want["footprint"]["at"]["mm"], hole)
+                    check(f"{tag}: the distance and the speed are fields with their own label and an assumed chip, on the page's own rows", page.locator('#cam-rows .fieldrow[data-k=distance] [data-tag=assumed]').count() == 1
+                          and page.locator('#cam-rows .fieldrow[data-k=speed] [data-tag=assumed]').count() == 1)
+                    page.fill("#cam-distance", "3")
+                    page.dispatch_event("#cam-distance", "change")
+                    page.wait_for_function("document.querySelector('#cam-rows [data-k=foot-at] dt').innerText.includes('3.00 m')", timeout=20000)
+                    want3 = get_json(base, f"/units/{unit}/camera-view?width={calib['width']}&fx={calib['fx']}&distance_m=3")
+                    check(f"{tag}: setting the distance to 3 m gives the API's footprint there ({fmt(want3['footprint']['at']['mm'])})", page.inner_text("#cam-rows [data-k=foot-at] dd").startswith(fmt(want3["footprint"]["at"]["mm"])))
+                    values_on_one_line(page, tag, "#camera-view")
+                    tab(page, "learn")
+                    check(f"{tag}: Learning the camera says a pixel covers more with distance, at 1, 2 and 4 m, and the maker's field of view is a linked fact", "One pixel covers more of the scene with distance" in page.inner_text("#learn-camera") and page.locator("#learn-camera a").count() >= 1, page.inner_text("#learn-camera")[:300])
+                    values_on_one_line(page, tag, "#sensor-learn")
+                    if w == 1440 and scheme == "dark":
+                        fits_screen(page, tag)
+                    page.click("#tab-record") if page.locator("#tab-record").count() else None
+                    page.evaluate("document.querySelector('#camera-view').scrollIntoView({ block: 'start' })")
+                    shot(page, f"{unit.lower()}-camera", scheme, w)
+                    if w == 390:
+                        phone_audit(page, f"phone {tag}")
+                    check(f"{tag}: no console error or failed request", not problems, problems)
+                    ctx.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def rpc_of(base, reader, method, **params):
+    return post_json(base, f"/readers/{reader}/rpc", {"jsonrpc": "2.0", "id": 1, "method": method, **({"params": params} if params else {})})["result"]
+
+
+def stream_rows_checks(page, tag):
+    """A stream that is no image (the phone's IMU and pose) shows its rate only, wherever the page prints a stream: the Streams list's line and tooltip, the mode line, and the moment pane.
+    "0 x 0" was the reader's honest "no size" printed as a size. An image stream still shows its size and rate."""
+    d = page.evaluate("""(() => ({ streams: [...document.querySelectorAll('#streams [data-stream]')].map(e => ({ name: e.dataset.stream, why: (e.querySelector('.why.mode') || e.querySelector('.why') || {}).textContent || '',
+        title: (e.querySelector('.fmt') || {}).title || '', fmt: (e.querySelector('.fmt') || {}).textContent || '' })), moment: document.querySelector('#moment').innerText, body: document.body.innerText }))()""")
+    flat = [s for s in d["streams"] if s["name"] in ("imu", "pose")]
+    check(f"{tag}: a stream that is no image (imu, pose) shows its rate only in the Streams list: '<n> fps' and a tooltip with its kind, rate and encoding and no size",
+          len(flat) == 2 and all(re.fullmatch(r"\d+ fps", s["why"].strip()) and not re.search(r"\d+ x \d+", s["title"]) for s in flat), flat)
+    sized = [s for s in d["streams"] if s["name"] in ("color", "depth")]
+    check(f"{tag}: an image stream still shows its size and rate", len(sized) == 2 and all(re.search(r"\d+ x \d+, \d+ fps", s["why"]) and re.search(r"\d+ x \d+", s["title"]) for s in sized), sized)
+    check(f"{tag}: nowhere on the page is a stream's size printed as 0 x 0 (the moment pane lists each running stream's size only for an image)", not re.search(r"\b0 [x\u00d7] 0\b", d["body"]) and "rate" in d["moment"].lower(), d["moment"][:300])
+
 
 def iphone_checks(browser, scratch):
     """The iPhone 15 Pro at the same level as the cameras and the C1: the phone simulator (libs/sensor/tests/phone_sim.py, as a program) behind a real `outpost-sensor serve --device iphone
@@ -2067,6 +2272,7 @@ def iphone_checks(browser, scratch):
         check("iPhone unit page: the Phone card is ranked after the pose, and the status is no switch of its own (the five streams are the switches)",
               order[-1] == "/phone/phone_status" and order.index("/phone/pose") < order.index("/phone/phone_status")
               and page.locator("#streams [data-stream=phone_status]").count() == 0, order)
+        stream_rows_checks(page, "iPhone unit page")
         notes = page.inner_text(".vw-notes")
         check("iPhone unit page: the depth confidence is listed as a channel not drawn, there being no panel for it (IP-2b)", "/phone/depth_confidence" in notes and "not drawn" in notes, notes)
         check("iPhone unit page: the IMU panel reads out the turn rate and the acceleration with their units", "rad/s" in page.inner_text('.vw-panel[data-topic="/phone/imu"]')

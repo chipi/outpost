@@ -13,6 +13,7 @@
 import { api, badge, fail, h, icon, keepReaderToken, link, onLoopback, post, readerToken, sensorHref, shell, table, put } from './common.js';
 import { howItWorks } from './lessons.js';
 import { imuView, tofView } from './sensorviews.js';
+import { cameraView, detectionsView } from './cameraviews.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const label = decodeURIComponent(location.pathname.split('/').pop());
@@ -21,12 +22,12 @@ const main = shell('Inventory', label, {
   derived: 'the stale check and every number\'s difference and verdict, the API\'s and the reader\'s; the lanes, drawn from the stats numbers received since this page opened',
   notShown: 'the live view, the controls and the lanes of a unit no reader has; latency, which nothing measures',
 });
-// the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
 // a stream's shape as the page says it: an image has a size and a rate, a stream that is no image (an imu, a pose, a scan) has no size, so its rate only; the reader's width and height 0
 // are its honest "no size", never a size to print. A detections stream's size is its image's.
 const IMAGE_KINDS = ['image', 'depth_image', 'depth_confidence'];
 const shapeText = (m) => (IMAGE_KINDS.includes(m.kind) || m.kind === 'detections' ? `${m.width} x ${m.height}, ${m.fps} fps` : `${m.fps} fps`);
 
+// the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
 const FITS = { bool: ['bool'], enum: ['enum', 'text'], range: ['number'] };
 // a model's page names the model with its maker in front already for some makers ("SLAMTEC RPLIDAR C1"), for others not ("RPLIDAR C1" alone): the maker is said once either way
 const modelName = (maker, name) => (maker && name && !name.toLowerCase().startsWith(maker.toLowerCase()) ? `${maker} ${name}` : name || maker || '');
@@ -516,7 +517,8 @@ async function liveView(view, right, parts, lv, unit) {
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else {
     // `chrome: false`: the page has its own caption, Details and moment, so the viewer draws no identity line, titles or Stats, and holds the depth and confidence controls in its popovers
-    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: { nearest: true }, chrome: false, imuHistory: unit.kinds.includes('imu') ? { seconds: 60 } : null });
+    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: { nearest: true }, chrome: false, imuHistory: unit.kinds.includes('imu') ? { seconds: 60 } : null,
+      detectionHistory: unit.kinds.includes('detections') ? { seconds: 10 } : null, modelPicture: unit.kinds.includes('detections') });
     const bar = viewerBox.querySelector('.vw-viewbar');   // the viewer makes its toolbar first in its own box; the unit page puts it under the frame
     if (bar) viewModes.append(bar);
   }
@@ -536,6 +538,14 @@ async function liveView(view, right, parts, lv, unit) {
   let hasSettings = true;   // false for a device that declares none (the lidar): no preset can be saved, and the Presets section says so
   let appliedPreset = null;   // the sha256 of the preset the operator applied and has not changed since: a recording names it in its run
   let depthless = false;   // true for a device that offers no depth stream: Hold and the numbers compare a depth frame and a region of it
+  let lastCaps = {}, lastSettings = [];   // what the device declared and its settings at the latest redraw, for the views that read the model and its threshold
+  // an on-camera detector and a colour camera (the operator's answers 10 and 11 of 2026-12-23): the detections beside their model, the pixel footprint and the blur; each asks the API for every number
+  if (viewer && (unit.kinds.includes('detections') || ['oak', 'd435', 'iphone15pro'].includes(unit.sensor))) {
+    const part = (id) => { const e = h('div', { id }); sensorLearn.append(e); return e; };
+    sensorLearn.hidden = false;
+    if (unit.kinds.includes('detections')) window.detectionsView = detectionsView({ unit, viewer, api, post, learnBox: part('learn-detections'), right, caps: () => lastCaps, offered: () => offered, settings: () => lastSettings });
+    if (['oak', 'd435', 'iphone15pro'].includes(unit.sensor)) window.cameraView = cameraView({ unit, viewer, api, learnBox: part('learn-camera'), right, offered: () => offered });
+  }
 
   const say = (msg, bad = false) => { status.textContent = msg; status.classList.toggle('error', bad); };
   const guarded = (fn) => async (...args) => { try { await fn(...args); } catch (e) { say(e.message, true); try { await refresh(); } catch (e2) { /* the reader is gone: the message above says so */ } } };
@@ -623,6 +633,8 @@ async function liveView(view, right, parts, lv, unit) {
   function drawControls(settings, streams, caps, origins = {}, dump = null) {
     paintFault(streams.fault);
     active = streams.active;
+    lastCaps = caps;
+    lastSettings = settings;
     kinds = Object.fromEntries(streams.offered.map((o) => [o.name, o.kind]));
     offered = streams.offered;
     depthView(streams.offered);
