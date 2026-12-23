@@ -2134,10 +2134,13 @@ def caption_checks(page, tag):
         return " ".join(page.inner_text("#cap-h").split())
     page.wait_for_selector("[data-readout=nearest]", state="attached", timeout=15000)
     page.wait_for_function("/^Nearest/.test(document.querySelector('#cap-h').textContent)", timeout=15000)
-    nearest = page.inner_text("[data-readout=nearest]")
-    check(f"{tag}: with no detections the caption is the nearest readout: 'Nearest 0.99 m, centre', and the stats line under it does not say it again", head() == nearest[0].upper() + nearest[1:]
-          and re.fullmatch(r"Nearest [0-9]+\.[0-9]{2} m(, (left|centre|right))?", head()) is not None and "fps" in page.inner_text("#cap-p")
-          and page.locator("#cap-p [data-readout=nearest]").count() == 0 and "nearest" not in page.inner_text("#cap-p"), [head(), nearest])
+    # the caption and the readout are read in one snapshot: the fake depth stream moves the nearest point between two separate reads (right, then left)
+    snap = page.evaluate("""() => ({ h: document.querySelector('#cap-h').innerText.split(/\\s+/).filter(Boolean).join(' '),
+                                    n: document.querySelector('[data-readout=nearest]').innerText })""")
+    cap, nearest = snap["h"], snap["n"]
+    check(f"{tag}: with no detections the caption is the nearest readout: 'Nearest 0.99 m, centre', and the stats line under it does not say it again", cap == nearest[0].upper() + nearest[1:]
+          and re.fullmatch(r"Nearest [0-9]+\.[0-9]{2} m(, (left|centre|right))?", cap) is not None and "fps" in page.inner_text("#cap-p")
+          and page.locator("#cap-p [data-readout=nearest]").count() == 0 and "nearest" not in page.inner_text("#cap-p"), [cap, nearest])
     page.check("#stream-detections")
     page.wait_for_function("document.querySelector('[data-readout=best]') && /^best box \\S/.test(document.querySelector('[data-readout=best]').textContent) && /camera's best box/.test(document.querySelector('#cap-h').textContent)", timeout=20000)
     best = page.inner_text("[data-readout=best]")
