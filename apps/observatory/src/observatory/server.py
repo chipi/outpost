@@ -30,6 +30,10 @@
                                                       X-Log-Time-Ns, X-Publish-Time-Ns, X-Index; 204 when there is none (ADR-0042 decision 9)
         .../live?since=                               Server-Sent Events, one per record, named by its kind, id = seq;
                                                       then `status`; resumes after `since` or Last-Event-ID
+    GET /api/v1/evaluations                           the runner's evaluations under <data>/evaluations, newest first (RFC-0051): {evaluations, unreadable}
+    GET /api/v1/evaluations/{id}                      one evaluation's record, as the runner wrote it
+    GET /api/v1/compare/{a}/{b}                       two evaluations compared claim by claim, pair by pair (RFC-0051 section 3.5): {a, b, headline, arm_diff,
+                                                      verdicts, rules, facts, excluded, only_a, only_b, how}; reads every pair's two runs, kept after the first ask
     GET /api/v1/robots                                the robots with a description, and what each has (RFC-0011 §3.4)
     GET /api/v1/robots/{robot}                        its description: links, visuals (mesh URLs), joints from the root out
         .../meshes/{file}.stl                         a mesh of the description
@@ -37,6 +41,8 @@
     GET /lib/...                                      the shared web library (libs/web): the design tokens, three.js, the robot body
     GET /watch/{robot}/{scene}/{run|latest}           the watch page (RFC-0013): one run, the robot's eye, live while written
     GET /debrief/{robot}/{scene}/{run}                 the debrief page (RFC-0050): one finished run in sentences, each with its evidence
+    GET /evaluations                                   the evaluations page (RFC-0051): the list, newest first, and two of one dataset picked to compare
+    GET /compare/{a}/{b}                               the comparison page (RFC-0051): two evaluations claim by claim
     GET /api/v1/render                                the render service's engines (OBSERVATORY_RENDER), or {"available": false, "why"}
     POST /api/v1/runs/{robot}/{scene}/{run}/video     a video of the run: {"engine", "from"?, "to"?, "size"?} -> 202 {"id"}
     GET /api/v1/videos/{id}  and  .../file            the job's progress; the finished video (the render service's, passed through)
@@ -74,8 +80,8 @@ from pathlib import Path
 
 from runfile import env, keys, scenefile, sensors, wire
 from runfile.profile import checksum as profile_checksum, merge_variant
-from observatory import query, robots, seek
-from runfile.catalog import Catalog
+from observatory import compare, query, robots, seek
+from runfile.catalog import Catalog, evaluations_folder
 
 log = logging.getLogger("observatory")
 
@@ -358,6 +364,22 @@ _debriefs: dict = {}            # run key -> (what it was computed from, the ans
 _debriefs_lock = threading.Lock()
 
 
+def _debrief_made(data: Path, run_dir: Path, run: dict | None):
+    """What a run's debrief is computed from (the key of its kept answer): its files, its scene file, the judging profile's file and the rules' and detectors'
+    versions; None when `run` (the catalog's record) gives no key or a file cannot be looked at."""
+    from observatory import anomalies, debrief
+
+    if run is None or not run.get("key"):
+        return None
+    try:
+        judged_path = anomalies.judged_profile(run, robots.ROOT).get("path")
+        own = Path(data) / "scenes" / str(run.get("scene") or "") / "scene.json"
+        return (_stamp(sorted(Path(run_dir).iterdir())), _stamp([own, *([judged_path] if judged_path else [])]),
+                tuple((r.id, r.version) for r in debrief.RULES.values()), debrief.TRY_VERSION, tuple((d.id, d.version) for d in anomalies.DETECTORS.values()))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def run_debrief(data: Path, run_dir: Path, run: dict | None = None) -> dict:
     """The debrief's route (RFC-0050 section 3.4): the rules of observatory.debrief over the finished run, read whole, with the data folder's
     scene file for the run's scene (its basis "recorded" only when it is the one the run recorded, scenefile.changed_since) and the profile
@@ -365,27 +387,15 @@ def run_debrief(data: Path, run_dir: Path, run: dict | None = None) -> dict:
     (`run`, the catalog's record, gives the key): keyed by the run's files, its scene file, the judging profile's file and the rules' and
     detectors' versions, so a run that grows, a rewritten scene or profile, or a new rule version is read again. A run that cannot be read:
     {"available": false, "why"}."""
-    from observatory import anomalies, debrief
-    from runfile import mcapio
-    from runfile.validate import BrokenRun
-
-    made = slot = None
-    if run is not None and run.get("key"):
-        try:
-            judged_path = anomalies.judged_profile(run, robots.ROOT).get("path")
-            own = Path(data) / "scenes" / str(run.get("scene") or "") / "scene.json"
-            made = (_stamp(sorted(Path(run_dir).iterdir())), _stamp([own, *([judged_path] if judged_path else [])]),
-                    tuple((r.id, r.version) for r in debrief.RULES.values()), debrief.TRY_VERSION, tuple((d.id, d.version) for d in anomalies.DETECTORS.values()))
-            slot = run["key"]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            made = slot = None
-        if slot is not None:
-            with _debriefs_lock:
-                kept = _debriefs.pop(slot, None)
-                if kept is not None:
-                    _debriefs[slot] = kept
-                    if kept[0] == made:
-                        return kept[1]
+    made = _debrief_made(data, run_dir, run)
+    slot = run["key"] if made is not None else None
+    if slot is not None:
+        with _debriefs_lock:
+            kept = _debriefs.pop(slot, None)
+            if kept is not None:
+                _debriefs[slot] = kept
+                if kept[0] == made:
+                    return kept[1]
     out = _debrief_now(data, run_dir)
     if slot is not None and out.get("available"):
         with _debriefs_lock:
@@ -439,6 +449,52 @@ def _thinned(pts: list) -> dict | None:
     if kept[-1] is not pts[-1]:
         kept.append(pts[-1])
     return {"points": [[round(t, 3), round(x, 3), round(y, 3)] for t, x, y in kept], "ticks": len(pts)}
+
+
+READINGS_KEEP = 4000            # a comparison reads two runs a pair, 50 pairs an item: their readings (a few KB each) are kept so the next one is quick
+_readings: dict = {}            # run key -> (what its debrief was computed from, its reading)
+_readings_lock = threading.Lock()
+
+
+def run_reading(cat, key: str) -> dict:
+    """compare.reading of the run `key`, from its debrief computed now by the rules as they are (never from a kept debrief of an older version: the key holds the
+    rules' versions). compare.Unreadable for a run the catalog does not have, one that is live or broken, or whose debrief cannot be made."""
+    ld = cat.get(key)
+    if ld is None:
+        raise compare.Unreadable("the run is not in the Observatory")
+    if ld.error:
+        raise compare.Unreadable(f"the run is broken: {ld.error}")
+    if cat.status(ld) == "live":
+        raise compare.Unreadable("the run is live")
+    with ld.data.changed:
+        run = dict(ld.data.run)
+    run["key"] = key
+    made = _debrief_made(cat.data, ld.dir, run)
+    if made is not None:
+        with _readings_lock:
+            kept = _readings.pop(key, None)
+            if kept is not None:
+                _readings[key] = kept
+                if kept[0] == made:
+                    return kept[1]
+    out = compare.reading(run_debrief(cat.data, ld.dir))
+    if made is not None:
+        with _readings_lock:
+            _readings[key] = (made, out)
+            while len(_readings) > READINGS_KEEP:
+                _readings.pop(next(iter(_readings)))
+    return out
+
+
+def evaluation_comparison(cat, a: str, b: str) -> dict:
+    """The comparison page's and the API's answer (compare.compare over the data folder's two evaluations); HttpError 404 for an id with no evaluation, 409 for
+    a record that is not one."""
+    try:
+        return compare.compare(cat.data, a, b, lambda key: run_reading(cat, key))
+    except compare.NotFound as e:
+        raise HttpError(404, str(e)) from None
+    except compare.pairs.Refused as e:
+        raise HttpError(409, str(e)) from None
 
 
 _tight: dict = {}               # run key -> (what it was computed from, the answer): the last FOUND_KEEP runs asked
@@ -626,6 +682,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._watch(parts[1:])
         elif parts[0] == "debrief":
             self._debrief_page(parts[1:])
+        elif parts == ["evaluations"]:
+            self._evaluations_page()
+        elif parts[0] == "compare":
+            self._compare_page(parts[1:])
         elif parts[:2] == ["api", "v1"]:
             self._api(parts[2:], q)
         else:
@@ -680,6 +740,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.catalog.get(key) is None:
             raise HttpError(404, f"no run {key!r}")
         self._file(WEB / "debrief" / "index.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
+
+    def _evaluations_page(self) -> None:
+        """/evaluations (RFC-0051 section 3.6): the evaluations list; the page reads GET /api/v1/evaluations. A trailing slash goes to the address the page's <base>
+        expects."""
+        if self.path.split("?")[0].endswith("/"):
+            return self._send(301, b"", "text/plain", {"Location": "../evaluations"})
+        self._file(WEB / "evaluations" / "index.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
+
+    def _compare_page(self, rest: list) -> None:
+        """/compare/<a>/<b> (RFC-0051 section 2): two evaluations compared; the page reads GET /api/v1/compare/<a>/<b> and says so itself when a run cannot be read."""
+        if len(rest) != 2:
+            raise HttpError(404, "not found")
+        if self.path.split("?")[0].endswith("/"):
+            return self._send(301, b"", "text/plain", {"Location": "../" + urllib.parse.quote(rest[1])})
+        for eid in rest:
+            if not compare.ID.match(eid) or ".." in eid:
+                raise HttpError(400, f"{eid!r} is not an evaluation id")
+            if not (evaluations_folder(self.catalog.data) / eid).is_dir():
+                raise HttpError(404, f"no evaluation {eid!r}")
+        self._file(WEB / "compare" / "index.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
 
     def _static(self, rest: list, root: Path = WEB) -> None:
         p = (root / "/".join(rest)).resolve()
@@ -749,6 +829,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if what in ("streams", "stream"):
                 return self._streams(ld, what, q)
             return self._run_answer(ld, what, q)
+        if parts == ["evaluations"]:
+            return self._json(compare.listing(cat.data))
+        if len(parts) == 2 and parts[0] == "evaluations":
+            try:
+                return self._json(compare.evaluation(cat.data, parts[1]))
+            except compare.NotFound as e:
+                raise HttpError(404, str(e)) from None
+            except compare.pairs.Refused as e:
+                raise HttpError(409, str(e)) from None
+        if len(parts) == 3 and parts[0] == "compare":
+            return self._json(evaluation_comparison(cat, parts[1], parts[2]))
         if parts == ["robots"]:
             return self._json(robots.listing())
         if len(parts) == 2 and parts[0] == "robots":
