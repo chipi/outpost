@@ -15,7 +15,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .dim { color: var(--text-2); } .faint { color: var(--text-3); }
 .blk, .blist, .checks li { position: relative; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-2); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-2); font-weight: 600; color: var(--text-2); }
 h3 { margin: 10px 0 var(--sp-1); font-size: var(--fs-3); font-weight: 600; }
 
 .top { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4); min-height: 52px; }   /* the bar itself is .ui-topbar (libs/web/ui.css); this only wraps it on a phone, where STOP sits in it */
@@ -207,7 +207,7 @@ a.watch[aria-disabled="true"] { color: var(--text-3); pointer-events: none; text
 .alarm-list button { display: flex; gap: var(--sp-2); align-items: baseline; width: 100%; text-align: left; padding: 6px var(--sp-2); min-height: 32px;
   background: var(--surface-field); border: 1px solid var(--line); border-radius: var(--radius-2); color: var(--text-1); font: inherit; cursor: pointer; }
 .alarm-list button[aria-pressed="true"] { border-color: var(--accent); }
-.alarm-list .sev { font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; min-width: 58px; }
+.alarm-list .sev { font-size: var(--fs-1); font-weight: 600; min-width: 58px; }
 .alarm-list .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .alarm-insp dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 6px 0; font-size: var(--fs-2); }
 .alarm-insp dt { color: var(--text-2); } .alarm-insp dd { margin: 0; overflow-wrap: anywhere; }
@@ -255,7 +255,7 @@ a.watch[aria-disabled="true"] { color: var(--text-3); pointer-events: none; text
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--rp-card-min, 420px), 100%), 1fr)); gap: var(--sp-4); align-items: start; }
 .card { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-3); overflow: hidden; min-width: 0; }
 .shead { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 36px; padding: 0 var(--sp-3); background: var(--surface-section); border: 0; border-bottom: 1px solid var(--line);
-  color: var(--text-2); font-size: var(--fs-1); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; text-align: left; }
+  color: var(--text-2); font-size: var(--fs-1); font-weight: 600; text-align: left; }
 .shead[aria-expanded="false"] { border-bottom-color: transparent; }
 button.shead:hover { color: var(--text-1); background: var(--surface-section-hover); }
 .shead.static { cursor: default; }
@@ -284,13 +284,13 @@ li[data-ok="false"] .val { color: var(--status-error-on); }
 .ok { color: var(--status-ok-on); } .bad { color: var(--status-error-on); } .warn { color: var(--status-warn-on); } .na { color: var(--text-2); }
 .alarmrows { list-style: none; margin: 0; padding: 0; }
 .alarmrows li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--hairline-2); }
-.alarmrows .sev { font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; min-width: 58px; }
+.alarmrows .sev { font-size: var(--fs-1); font-weight: 600; min-width: 58px; }
 .alarmrows .what { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
 .alarmrows li, .checks li { flex-wrap: wrap; }
 a.evidence { flex: none; margin-left: auto; text-decoration: none; }
 .twrap { overflow-x: auto; }
 table.t { width: 100%; border-collapse: collapse; }
-.t th { text-align: left; font-size: var(--fs-1); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.t th { text-align: left; font-size: var(--fs-1); font-weight: 600; color: var(--text-2); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .t td { padding: 7px 10px; border-bottom: 1px solid var(--hairline-2); vertical-align: top; overflow-wrap: anywhere; }
 .t tr:last-child td { border-bottom: 0; }
 .t tbody tr:hover td { background: var(--hairline-1); }
@@ -352,7 +352,7 @@ table.t { width: 100%; border-collapse: collapse; }
 #st-import-file:focus-visible + .stfile { outline: 2px solid var(--line-focus); }
 .settings { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--sp-4); margin-top: var(--sp-3); }
 .blist { display: flex; flex-direction: column; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-3); padding: 6px; align-self: start; min-width: 0; }
-.bhead { font-size: var(--fs-1); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
+.bhead { font-size: var(--fs-1); font-weight: 600; color: var(--text-2); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
 .blk { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-2); background: transparent; color: var(--text-2); font-family: var(--font-mono); font-size: var(--fs-2); text-align: left; }
 .blk:hover { background: var(--surface-hover); color: var(--text-1); }
 .blk.on { background: var(--surface-selected); color: var(--text-1); }
@@ -608,13 +608,13 @@ li[data-status="error"] .val { color: var(--status-error-on); }
 .goalform .small { font-size: var(--fs-2); }
 /* One fold, as in the mockup (UXS-003), for every fold of the goal column and the map's: a hairline above, the chevron, the title, and
    what is inside summed up on the right in the hint's colour. The details folds and the Library, Areas and Events panel heads look alike. */
-.goalform details.fold, #mapcard details.fold { border-top: 1px solid var(--line-subtle, var(--line)); }
-.goalform details.fold > summary, #mapcard details.fold > summary { list-style: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; cursor: pointer; min-height: 36px; }
-.goalform details.fold > summary::-webkit-details-marker, #mapcard details.fold > summary::-webkit-details-marker { display: none; }
-.goalform details.fold > summary .chev, #mapcard details.fold > summary .chev { flex: none; width: 12px; height: 12px; margin: 0; color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
-.goalform details.fold[open] > summary .chev, #mapcard details.fold[open] > summary .chev { transform: rotate(90deg); }
-.goalform details.fold > summary b, #mapcard details.fold > summary b { font-weight: 500; white-space: nowrap; }
-.goalform details.fold > summary .sum, #mapcard details.fold > summary .sum { margin-left: auto; min-width: 0; text-align: right; color: var(--text-3); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goalform details.fold, #mapcard details.fold, #maps details.fold { border-top: 1px solid var(--line-subtle, var(--line)); }
+.goalform details.fold > summary, #mapcard details.fold > summary, #maps details.fold > summary { list-style: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; cursor: pointer; min-height: 36px; }
+.goalform details.fold > summary::-webkit-details-marker, #mapcard details.fold > summary::-webkit-details-marker, #maps details.fold > summary::-webkit-details-marker { display: none; }
+.goalform details.fold > summary .chev, #mapcard details.fold > summary .chev, #maps details.fold > summary .chev { flex: none; width: 12px; height: 12px; margin: 0; color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
+.goalform details.fold[open] > summary .chev, #mapcard details.fold[open] > summary .chev, #maps details.fold[open] > summary .chev { transform: rotate(90deg); }
+.goalform details.fold > summary b, #mapcard details.fold > summary b, #maps details.fold > summary b { font-weight: 500; white-space: nowrap; }
+.goalform details.fold > summary .sum, #mapcard details.fold > summary .sum, #maps details.fold > summary .sum { margin-left: auto; min-width: 0; text-align: right; color: var(--text-3); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goalform details.fold .foldbody, #mapcard details.fold .foldbody { display: grid; gap: var(--sp-2); padding: 0 0 var(--sp-3) 20px; }
 #library > .panelhead, #areas > .panelhead, #log > .panelhead { background: none; border-bottom: 0; color: var(--text-1); font-size: var(--fs-base); font-weight: 500; letter-spacing: 0; text-transform: none; }
 #library > .panelhead:hover, #areas > .panelhead:hover, #log > .panelhead:hover { background: var(--surface-section-hover); }
@@ -636,7 +636,7 @@ li[data-status="error"] .val { color: var(--status-error-on); }
 #robot-list .kv.rmore .kvwide { grid-column: 1 / -1; color: var(--text-2); }
 #robot-list .robotcard.chosen .holder:empty, #robot-list .holder[data-free="true"] { display: none; }
 #robot-list .rdetail .envrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
-#robot-list .rdetail a.open { justify-self: start; font-weight: 500; }
+#robot-list .rdetail a.open { justify-self: start; padding: 0 9px; font-weight: 500; text-decoration: none; color: var(--text-1); }
 
 /* RFC-0048 point 5: the line over the map that says what is drawn and what a run plans on */
 #mapcard .mapline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); margin-bottom: var(--sp-2); font-size: var(--fs-3); min-height: 20px; }

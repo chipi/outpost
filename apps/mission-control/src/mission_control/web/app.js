@@ -620,7 +620,7 @@ function robotCard(r) {
     h("div", { class: "rdetail" },
       environmentRow(r),
       r.online ? null : (r.offline_reason ? h("div", { class: "offline-why faint", "data-robot": r.id }, r.offline_reason) : null),
-      h("a", { class: "open", href: "#robot/" + r.id, "data-robot": r.id }, "Open the robot's page \u2192")));
+      h("a", { class: "btn sm open", href: "#robot/" + r.id, "data-robot": r.id }, "Open the robot's page")));
 }
 
 // A card is built once per robot and then updated in place: the repaint a state event causes (several a second) must not take the focus, a selection or a

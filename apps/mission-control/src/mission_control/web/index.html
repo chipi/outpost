@@ -95,7 +95,7 @@
     </details>
   </section>
   <section id="robot-runs" class="panel" aria-label="The robot's runs">
-    <h2>Runs <span id="rr-of" class="rr-of"></span></h2>
+    <h2>Runs in the Observatory <span id="rr-of" class="rr-of"></span></h2>
     <ul id="rr-list" class="rrlist"></ul>
     <div id="rr-why" class="hint" aria-live="polite"></div>
     <a id="rr-all" class="open" target="_blank" rel="noopener" hidden>All runs in the Observatory</a>
@@ -116,8 +116,8 @@
         <button id="mp-cancel" class="btn" type="button">Cancel</button>
       </div>
     </div>
-    <details id="map-import">
-      <summary class="dim">Import a map</summary>
+    <details id="map-import" class="fold">
+      <summary><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Import a map</b></summary>
       <div class="stack">
         <div class="row">
           <label class="inline"><input type="radio" name="mi-where" id="mi-here" checked>into this site</label>
@@ -244,8 +244,8 @@
     </div>
   </section>
 
-  <section id="runs" class="panel" aria-label="Goal runs">
-    <h2>Goal runs</h2>
+  <section id="runs" class="panel" aria-label="Goals run from here">
+    <h2>Goals run from here</h2>
     <div id="run-list"></div>
     <div id="run-detail"></div>
   </section>
