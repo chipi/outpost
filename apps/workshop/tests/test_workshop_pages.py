@@ -2668,11 +2668,11 @@ def phone_view_checks(browser, base):
             ctx, page, problems = open_page(browser, base + "/units/PHONE-1", scheme, width=w)
             streams_on(page, ["color", "depth"])
             page.wait_for_function("window.viewer && window.viewer.counters.depthUploads >= 3 && window.viewer.counters.colorUploads >= 3 && window.viewer.stats && window.viewer.stats.streams.depth", timeout=40000)
-            page.wait_for_selector("#stream-now [data-k=size] [data-tag=measured]", timeout=20000)
+            page.wait_for_selector("#stream-now [data-k=size] [data-tag=device]", timeout=20000)
             settle(page)
             now = page.evaluate("""(() => { const s = document.querySelector('#stream-now'), row = (k) => { const r = s.querySelector(`[data-k=${k}]`); return r ? [r.innerText, [...r.querySelectorAll('[data-tag]')].map(e => e.dataset.tag)] : null; };
                 const c = document.querySelector('.vw-panel[data-topic="/phone/depth"] canvas'); return { size: row('size'), rate: row('rate'), valid: row('valid'), range: row('range'), fov: row('fov'), canvas: [c.width, c.height], text: s.innerText }; })()""")
-            check(f"{tag}: what the stream gives now: the depth image's size is the stream's own ({now['canvas'][0]} x {now['canvas'][1]}), marked measured", f"{now['canvas'][0]} \u00d7 {now['canvas'][1]}" in now["size"][0] and "measured" in now["size"][1], now)
+            check(f"{tag}: what the stream gives now: the depth image's size is the stream's own ({now['canvas'][0]} x {now['canvas'][1]}), marked device (the size it declares)", f"{now['canvas'][0]} \u00d7 {now['canvas'][1]}" in now["size"][0] and now["size"][1] == ["device"], now)
             check(f"{tag}: the rate and the valid pixels are labelled as the reader delivers them, with the why", "as delivered by the reader" in page.inner_text("#stream-now [data-k=rate]") and "as delivered by the reader" in page.inner_text("#stream-now [data-k=valid]") and "not the sensor's own" in page.inner_text("#now-basis"), page.inner_text("#stream-now"))
             check(f"{tag}: the rate and the valid pixels are the reader's stats, marked measured", "Hz" in now["rate"][0] and "measured" in now["rate"][1] and "%" in now["valid"][0] and "measured" in now["valid"][1], now)
             check(f"{tag}: the range and the field of view are not measured (nothing kept yet or the page has them as measured facts only once kept), each marked", "not-measured" in now["range"][1] and "not-measured" in now["fov"][1] or not first, now)
