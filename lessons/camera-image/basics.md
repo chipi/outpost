@@ -63,7 +63,8 @@ makers usually quote an equivalent focal length, the one a camera with a frame o
 would need for the same view, and that frame is {{frame}} wide. Apple's page does not say that its
 figure is an equivalent, so this is an assumption. With it the horizontal field of view is
 {{hfov_p}} and the focal length in pixels is {{f_p}}. If either assumption is wrong, so is every
-number that follows for this camera. <!-- end -->
+number that follows for this camera.
+<!-- end -->
 
 ## What this lesson ignores
 

@@ -30,7 +30,8 @@ The vertical angle follows from the horizontal one and the shape of the image: t
 tall for {{W}} wide, and the same focal length covers both, so
 $\mathrm{vfov} = 2\arctan\!\Bigl(\tan\frac{\mathrm{hfov}}{2}\cdot\frac{H}{W}\Bigr)$. That gives
 {{vfov_calc}}. The maker gives {{vfov}}; the Workshop shows the working beside the fact on the
-sensor's page, and says whether the figure agrees to the figures the maker gives. <!-- end -->
+sensor's page, and says whether the figure agrees to the figures the maker gives.
+<!-- end -->
 
 <!-- only: iphone15pro -->
 At {{d1}} the camera sees {{scene1_p}} across, at {{d2}} {{scene2_p}} and at {{d4}} {{scene4_p}}.

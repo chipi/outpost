@@ -50,7 +50,8 @@ The maker's page states a depth error below {{maker_pct}} for distances below {{
 the error law, an error of {{maker_pct}} of the distance at {{Z_limit}} needs a disparity error of
 $\frac{\mathrm{maker}_{\mathrm{pct}}\,f\,B}{Z_{\mathrm{limit}}}$, which is {{dd_maker}}. This is an
 implication, not a verdict: the maker's figure holds only if the matching is finer than a fifth of a
-pixel, and the lesson does not test the maker's claim. <!-- end -->
+pixel, and the lesson does not test the maker's claim.
+<!-- end -->
 
 ## What subpixel does not guarantee
 

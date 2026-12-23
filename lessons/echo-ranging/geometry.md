@@ -37,7 +37,8 @@ little of the sound, while a wall behind it fills the rest. The Developer Kit sa
 measures the nearest object, but an object that returns too little to be heard is not the nearest as
 far as the sensor can tell. This lesson does not model how much sound comes back, so it does not say
 at which distance a post of a given width is missed: only an experiment can, and that is for the
-Workshop's later steps. <!-- end -->
+Workshop's later steps.
+<!-- end -->
 
 <!-- only: nxt-us -->
 ## The cone's width, which the page does not give
