@@ -16,16 +16,12 @@ and sha256 of the file)."""
 from __future__ import annotations
 
 import argparse
-import json
-import statistics
 import sys
 from pathlib import Path
 
+from runfile import evaluation_pairs
 from runfile.catalog import default_data, evaluations_folder
-
-
-class Refused(Exception):
-    pass
+from runfile.evaluation_pairs import Refused, band, by_seed, tally
 
 
 def evaluation_path(arg) -> Path:
@@ -39,48 +35,17 @@ def evaluation_path(arg) -> Path:
     return evaluations_folder(data) / arg
 
 
-def record_file(p: Path) -> Path:
-    """The record in a folder: evaluation.json, else the old pass.json."""
-    if not p.is_dir():
-        return p
-    return p / "pass.json" if not (p / "evaluation.json").exists() and (p / "pass.json").exists() else p / "evaluation.json"
-
-
 def load_evaluation(arg) -> dict:
-    p = record_file(evaluation_path(arg))
-    try:
-        doc = json.loads(p.read_text())
-    except (OSError, ValueError) as e:
-        raise Refused(f"{arg}: not an evaluation: {e}") from None
-    if not isinstance(doc, dict) or 1 not in (doc.get("evaluation"), doc.get("pass")) or not isinstance(doc.get("items"), list):
-        raise Refused(f"{arg}: not an evaluation.json (or a pass.json) of this version")
-    return doc
-
-
-def tally(item: dict) -> dict:
-    runs = item["runs"]
-    n = lambda v: sum(r["verdict"] == v for r in runs)      # noqa: E731
-    errors = sorted(r["final_error_m"] for r in runs if r["verdict"] in ("pass", "fail") and isinstance(r.get("final_error_m"), (int, float)))
-    return {"pass": n("pass"), "fail": n("fail"), "no_verdict": n("no_verdict"), "missing": n("missing"), "refused": n("refused"), "n": len(runs),
-            "median": statistics.median(errors) if errors else None, "max": errors[-1] if errors else None}
+    return evaluation_pairs.read(evaluation_path(arg), arg)
 
 
 def m(v) -> str:
     return "-" if v is None else f"{v:.3f}"
 
 
-def load_aside(item: dict) -> list:
-    """The item's seeds that were set aside for load (no_verdict `load`): not judged, so not compared."""
-    return [r["seed"] for r in item["runs"] if r.get("no_verdict") == "load"]
-
-
 def peak(item: dict) -> str:
     v = item.get("load_peak")
     return "-" if v is None else f"{v:g}"
-
-
-def by_seed(item: dict) -> dict:
-    return {r["seed"]: r for r in item["runs"]}
 
 
 def describe(doc: dict) -> str:
@@ -117,10 +82,8 @@ def compare(a: dict, b: dict) -> tuple:
                 ok = False
                 continue
             sa, sb = by_seed(x), by_seed(y)
-            aside = sorted({*load_aside(x), *load_aside(y)})
-            seeds = [s for s in x["seeds"] if s not in aside]
-            diff = abs(sum(sa[s]["verdict"] == "pass" for s in seeds) - sum(sb[s]["verdict"] == "pass" for s in seeds))
-            within = bool(seeds) and diff <= x["band"]
+            bd = band(x, y)
+            aside, seeds, diff, within = bd["aside"], bd["seeds"], bd["diff"], bd["within"]
             ok = ok and within
             note = "yes" if within else "NO"
             if aside:
@@ -135,9 +98,7 @@ def compare(a: dict, b: dict) -> tuple:
                 g = x["goal"]
                 notes.append(f"- {iid}: a goal item: to ({g['x']:.1f}, {g['y']:.1f}) in {g['within_s']:g} s from ({x['start'][0]:.1f}, {x['start'][1]:.1f}), {x['map']} map, "
                              f"{len(x['seeds'])} repeats; \"passed\" is reached by the simulator's truth, \"refused\" a placement or goal the referee or the navigator refused")
-            for s in seeds:
-                if sa[s]["verdict"] != sb[s]["verdict"]:
-                    rows_diff.append((iid, s, sa[s], sb[s]))
+            rows_diff += [(iid, s, ra, rb) for s, ra, rb in bd["differs"]]
             set_aside += [(iid, s, side, r) for side, rs in (("A", sa), ("B", sb)) for s in x["seeds"] if (r := rs[s]).get("no_verdict") == "load"]
             for s in x.get("thin", []):
                 thin.append((iid, s, sa.get(s), sb.get(s)))

@@ -1,0 +1,22 @@
+# Evaluation comparison: profile-check rev 2
+
+- A `old`: arm `old000000000`, dataset profile-check rev 2, load 2 at the start (limit 8), complete
+- B `new`: arm `new000000000`, dataset profile-check rev 2, load 2 at the start (limit 8), complete
+
+## nxt-shooterbot
+
+| item | band | passed A | passed B | difference | failed A / B | refused A / B | no verdict A / B | median error m A / B | largest error m A / B | load peak A / B | within band |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |
+| nxt-ch4 | 1 | 6 of 6 | 5 of 6 | 1 | 0 / 1 | 0 / 0 | 0 / 0 | 0.240 / 0.240 | 0.300 / 0.300 | - / - | yes |
+
+## Seeds set aside for load
+
+Set aside for load: none.
+
+## Seeds whose verdict differs
+
+| item | seed | A | B | tag A | tag B |
+| --- | ---: | --- | --- | --- | --- |
+| nxt-ch4 | 3 | pass | fail | `pass:old/nxt-ch4/3` | `evaluation:new/nxt-ch4/3` |
+
+BAND CHECK: every item within its band

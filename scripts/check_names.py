@@ -44,6 +44,8 @@ NAMES = {"Makefile", "Dockerfile", "compose.yml"}
 ALLOW = (
     ("retired", "pass.json", "libs/runner/src/outpost_runner/evaluation_compare.py", "the reader of a record written before the rename"),
     ("retired", "pass.json", "libs/runner/tests/test_evaluation_compare.py", "the test that an old record is still read"),
+    ("retired", "pass.json", "libs/runfile/src/runfile/evaluation_pairs.py", "the reader of a record written before the rename, moved here from the runner (RFC-0051 C-0)"),
+    ("retired", "pass.json", "libs/runfile/tests/test_evaluation_pairs.py", "the test that an old record is still read"),
     ("retired", "pass.json", "libs/runner/CONTRACT.md", "the note that says what the record was called"),
     ("retired", "pass:", "libs/runner/CONTRACT.md", "the note that says what the tag was"),
     ("env", "ROBOTICS_LAB_HOST", "libs/simhost/README.md", "the retirement note for the host file (W3), not a use"),

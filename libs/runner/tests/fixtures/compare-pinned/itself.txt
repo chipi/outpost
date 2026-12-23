@@ -1,0 +1,44 @@
+# Evaluation comparison: profile-check rev 2
+
+- A `before`: arm `before000000`, dataset profile-check rev 2, load 2 at the start (limit 8), complete
+- B `before`: arm `before000000`, dataset profile-check rev 2, load 2 at the start (limit 8), complete
+
+## duck
+
+| item | band | passed A | passed B | difference | failed A / B | refused A / B | no verdict A / B | median error m A / B | largest error m A / B | load peak A / B | within band |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |
+| duck-ch1 | 2 | 6 of 6 | 6 of 6 | 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0.240 / 0.240 | 0.300 / 0.300 | - / - | yes |
+| only-a | 1 | 1 of 1 | 1 of 1 | 0 | 0 / 0 | 0 / 0 | 0 / 0 | - / - | - / - | - / - | yes |
+
+## ev3-base
+
+| item | band | passed A | passed B | difference | failed A / B | refused A / B | no verdict A / B | median error m A / B | largest error m A / B | load peak A / B | within band |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |
+| ev3-ch4 | 0 | 6 of 6 | 6 of 6 | 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0.240 / 0.240 | 0.300 / 0.300 | 2.5 / 2.5 | yes |
+| ev3-wide | 1 | 1 of 2 | 1 of 2 | 0 | 1 / 1 | 0 / 0 | 0 / 0 | - / - | - / - | - / - | yes |
+
+## nxt-shooterbot
+
+| item | band | passed A | passed B | difference | failed A / B | refused A / B | no verdict A / B | median error m A / B | largest error m A / B | load peak A / B | within band |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |
+| nxt-ch4 | 1 | 6 of 6 | 6 of 6 | 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0.240 / 0.240 | 0.300 / 0.300 | 3 / 3 | yes |
+| nxt-gap | 1 | 6 of 6 | 6 of 6 | 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0.175 / 0.175 | 0.300 / 0.300 | - / - | yes |
+
+- nxt-gap: a goal item: to (1.0, 2.0) in 150 s from (-0.4, 2.3), prior map, 6 repeats; "passed" is reached by the simulator's truth, "refused" a placement or goal the referee or the navigator refused
+
+## Seeds set aside for load
+
+Set aside for load: none.
+
+## Seeds whose verdict differs
+
+None.
+
+## Thin seeds (an evaluation by a small margin: a start that could go either way)
+
+| item | seed | A | B |
+| --- | ---: | --- | --- |
+| nxt-ch4 | 4 | pass, error 0.290 m | pass, error 0.290 m |
+| nxt-ch4 | 5 | pass, error 0.280 m | pass, error 0.280 m |
+
+BAND CHECK: every item within its band
