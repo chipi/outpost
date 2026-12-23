@@ -22,6 +22,11 @@ const main = shell('Inventory', label, {
   notShown: 'the live view, the controls and the lanes of a unit no reader has; latency, which nothing measures',
 });
 // the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
+// a stream's shape as the page says it: an image has a size and a rate, a stream that is no image (an imu, a pose, a scan) has no size, so its rate only; the reader's width and height 0
+// are its honest "no size", never a size to print. A detections stream's size is its image's.
+const IMAGE_KINDS = ['image', 'depth_image', 'depth_confidence'];
+const shapeText = (m) => (IMAGE_KINDS.includes(m.kind) || m.kind === 'detections' ? `${m.width} x ${m.height}, ${m.fps} fps` : `${m.fps} fps`);
+
 const FITS = { bool: ['bool'], enum: ['enum', 'text'], range: ['number'] };
 // a model's page names the model with its maker in front already for some makers ("SLAMTEC RPLIDAR C1"), for others not ("RPLIDAR C1" alone): the maker is said once either way
 const modelName = (maker, name) => (maker && name && !name.toLowerCase().startsWith(maker.toLowerCase()) ? `${maker} ${name}` : name || maker || '');
@@ -639,7 +644,7 @@ async function liveView(view, right, parts, lv, unit) {
     }
     const focused = document.activeElement && document.activeElement.id;
     const running = new Set(streams.active);
-    const modeKey = (m) => `${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}`;
+    const modeKey = (m) => `${shapeText(m)}, ${m.encoding}`;
     // the modes the reader says each stream has (`streams.list` `available`), one select for a stream that has more than one; what is chosen for a stream not running
     // is kept in the page until it is switched on
     const selectedModes = () => Object.fromEntries(streams.offered.filter((o) => document.getElementById('mode-' + o.name)).map((o) => {
@@ -683,9 +688,9 @@ async function liveView(view, right, parts, lv, unit) {
         }));
       }
       // the note line: what a stream is made of when the mode select does not say it (a detections stream: the picture its boxes are over)
-      const note = m.image ? `boxes over the ${m.image} picture, ${m.width} x ${m.height}, ${m.fps} fps` : `${m.width} x ${m.height}, ${m.fps} fps`;   // under a mode select the select says it already
+      const note = m.image ? `boxes over the ${m.image} picture, ${shapeText(m)}` : shapeText(m);   // under a mode select the select says it already
       return h('div', { class: `stream${running.has(m.name) ? '' : ' off'}`, 'data-stream': m.name }, box,
-        h('label', { for: id, class: 'sname' }, h('span', { class: 'nm', title: m.name }, titleOf(m.name)), h('span', { class: 'fmt', title: `${m.kind}, ${m.width} x ${m.height}, ${m.fps} fps, ${m.encoding}` }, `${m.kind}, ${m.encoding}`)), pick ? h('div', { class: 'mode' }, pick) : null,
+        h('label', { for: id, class: 'sname' }, h('span', { class: 'nm', title: m.name }, titleOf(m.name)), h('span', { class: 'fmt', title: `${m.kind}, ${shapeText(m)}, ${m.encoding}` }, `${m.kind}, ${m.encoding}`)), pick ? h('div', { class: 'mode' }, pick) : null,
         h('span', { class: `why mode${pick && !m.image ? ' dup' : ''}` }, note), refused ? h('span', { class: 'error mode', 'data-refused': m.name }, `refused: ${refused}`) : null);
     });
     // Detection (FR10): only for a device that declares it runs a model; its threshold is the device's own setting, drawn like any other, here and not in the list
@@ -901,7 +906,7 @@ async function liveView(view, right, parts, lv, unit) {
       dl('Time', m.time_ns ? new Date(m.time_ns / 1e6).toISOString().slice(11, 23) : '-'),
       Object.entries(m.streams).map(([n, x]) => {
         const o = offered.find((q) => q.name === n), t = titleOf(n);
-        return [o && o.kind !== 'detections' ? dl(t, `${o.width} \u00d7 ${o.height} ${o.encoding}`) : null, dl(`${t} rate`, `${num(x.rate_hz, 1)} Hz`), dl(`${t} dropped`, String(x.drops)),
+        return [o && IMAGE_KINDS.includes(o.kind) ? dl(t, `${o.width} \u00d7 ${o.height} ${o.encoding}`) : null, dl(`${t} rate`, `${num(x.rate_hz, 1)} Hz`), dl(`${t} dropped`, String(x.drops)),
           typeof x.fill === 'number' ? derived(`${t} valid`, `${num(x.fill * 100)} %`) : null];
       }),
       near ? derived('Nearest', `${near[1]}${near[2] ? `, ${near[2]}` : ''}`, 'nearest-row') : null,

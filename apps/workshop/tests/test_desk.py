@@ -925,5 +925,18 @@ class RecordFromDevice(Desk):
         self.assertEqual([p.name for p in self.root.iterdir() if p.name.endswith(".tmp")], [])
 
 
+class ModesText(unittest.TestCase):
+    """The sentence the new unit's record carries of the modes a reader offers: an image stream has a size and a rate, a stream that is no image has its rate only ("imu 0 x 0 at 100 fps" was
+    the reader's "no size" printed as a size)."""
+
+    def test_an_image_has_its_size_and_a_stream_that_is_no_image_has_its_rate_only(self):
+        mode = lambda name, kind, w, h, fps, enc: {"name": name, "kind": kind, "width": w, "height": h, "fps": fps, "encoding": enc}  # noqa: E731
+        text = desk.modes_text({"depth": [mode("depth", "depth_image", 64, 48, 30, "16UC1"), mode("depth", "depth_image", 32, 24, 15, "16UC1")],
+                                "imu": [mode("imu", "imu", 0, 0, 100, "outpost.Imu")], "pose": [mode("pose", "odometry", 0, 0, 60, "foxglove.PoseInFrame")],
+                                "detections": [mode("detections", "detections", 64, 48, 30, "foxglove.ImageAnnotations")]})
+        self.assertEqual(text, "depth 64 x 48 at 30 fps (16UC1) or 32 x 24 at 15 fps (16UC1); imu at 100 fps (outpost.Imu); pose at 60 fps (foxglove.PoseInFrame)")
+        self.assertNotIn("0 x 0", text)
+
+
 if __name__ == "__main__":
     unittest.main()

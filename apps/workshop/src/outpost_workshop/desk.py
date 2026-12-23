@@ -56,14 +56,18 @@ def model_matches(page: dict, identity: dict) -> bool:
     return True
 
 
+IMAGE_KINDS = ("image", "depth_image", "depth_confidence")   # the stream kinds that have a size in pixels
+
+
 def modes_text(available: dict) -> str:
     """The modes a reader lists for each stream (`streams.list` `available`), in a sentence: "depth 848 x 480 at 30 fps (16UC1) or 640 x 480 at 15 fps; color ...". Only
-    the streams of an image kind: a detections stream's size is its image's."""
+    the streams of an image kind: a detections stream's size is its image's. A stream that is no image (an imu, a pose, a scan) has no size, so it shows its rate only."""
     parts = []
     for name, modes in (available or {}).items():
         if not isinstance(modes, list) or not modes or modes[0].get("kind") == "detections":
             continue
-        parts.append(f"{name} " + " or ".join(f"{m['width']} x {m['height']} at {m['fps']} fps ({m['encoding']})" for m in modes))
+        sized = modes[0].get("kind") in IMAGE_KINDS
+        parts.append(f"{name} " + " or ".join(f"{f'{m['width']} x {m['height']} ' if sized else ''}at {m['fps']} fps ({m['encoding']})" for m in modes))
     return "; ".join(parts)
 
 
