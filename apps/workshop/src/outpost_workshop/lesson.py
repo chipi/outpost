@@ -333,6 +333,36 @@ def _spec(name, s, where):
             _wrap(c.flag, u["abs"], f"{where}.unit_source.abs")
 
 
+def _depth_view(dv, sensors, where):
+    """`depth_view` (the unit page's depth view): by sensor id, where a stereo sensor's page names the maker's near and far limits of its useful range (`key` of a fact, `index` into
+    a fact that is a list) and, when the unit's saved calibration can give them, where in it the focal length, its image width and the baseline are."""
+    if not isinstance(dv, dict) or not dv:
+        raise LessonError(f"{where} must be an object of sensor ids")
+    for sid, v in dv.items():
+        sw = f"{where}.{sid}"
+        if sid not in sensors:
+            raise LessonError(f"{sw}: {sid!r} is not a sensor the lesson covers")
+        _wrap(c.obj, v, sw, ("near",), ("far", "calibration"))
+        for end in ("near", "far"):
+            if end in v:
+                _wrap(c.obj, v[end], f"{sw}.{end}", ("key", "unit"), ("index",))
+                _wrap(c.text, v[end]["key"], f"{sw}.{end}.key")
+                unit(v[end]["unit"])
+                if "index" in v[end] and not (isinstance(v[end]["index"], int) and not isinstance(v[end]["index"], bool) and v[end]["index"] >= 0):
+                    raise LessonError(f"{sw}.{end}.index must be a whole number from 0")
+        if "calibration" in v:
+            cw = f"{sw}.calibration"
+            _wrap(c.obj, v["calibration"], cw, ("focal_px", "width_px", "baseline"))
+            _wrap(c.text, v["calibration"]["focal_px"], f"{cw}.focal_px")
+            _wrap(c.text, v["calibration"]["width_px"], f"{cw}.width_px")
+            _wrap(c.obj, v["calibration"]["baseline"], f"{cw}.baseline", ("path",), ("scale", "abs"))
+            _wrap(c.text, v["calibration"]["baseline"]["path"], f"{cw}.baseline.path")
+            if "scale" in v["calibration"]["baseline"]:
+                _number(v["calibration"]["baseline"]["scale"], f"{cw}.baseline.scale")
+            if "abs" in v["calibration"]["baseline"]:
+                _wrap(c.flag, v["calibration"]["baseline"]["abs"], f"{cw}.baseline.abs")
+
+
 def load_lesson(folder) -> dict:
     """`lesson.json` of a lesson folder, its shape checked (LessonError naming the path of what is wrong). Whether its facts, units, slots and examples
     hold is `lint`."""
@@ -344,7 +374,7 @@ def load_lesson(folder) -> dict:
     except (OSError, json.JSONDecodeError) as e:
         raise LessonError(f"{path}: {e}") from None
     w = str(path)
-    _wrap(c.obj, raw, w, ("lesson_version", "id", "title", "sensors", "levels", "inputs", "formulas", "examples", "checks"), ("sources", "compare"))
+    _wrap(c.obj, raw, w, ("lesson_version", "id", "title", "sensors", "levels", "inputs", "formulas", "examples", "checks"), ("sources", "compare", "depth_view"))
     if raw["lesson_version"] != LESSON_VERSION or isinstance(raw["lesson_version"], bool):
         raise LessonError(f"{w}.lesson_version is {raw['lesson_version']!r}; this reader reads version {LESSON_VERSION} only")
     if not (isinstance(raw["id"], str) and ID.match(raw["id"])):
@@ -415,6 +445,8 @@ def load_lesson(folder) -> dict:
         for k in COMPARE_FORMULAS:
             if raw["compare"][k] not in formulas:
                 raise LessonError(f"{w}.compare.{k}: {raw['compare'][k]!r} is not a formula of the lesson")
+    if "depth_view" in raw:
+        _depth_view(raw["depth_view"], raw["sensors"], f"{w}.depth_view")
     _wrap(c.array, raw["checks"], f"{w}.checks")
     for i, ch in enumerate(raw["checks"]):
         cw = f"{w}.checks[{i}]"

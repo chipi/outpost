@@ -1,6 +1,6 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages; the standard library, and runfile for the installation (cli.py).
 
-    GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /kinds  /drivers  /discover  /presets
+    GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /units/{label}/depth-error  /kinds  /drivers  /discover  /presets
     POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
          (a POST forwarded by the Observatory from a Host that is not loopback needs X-Workshop-Token: the reader's OUTPOST_SENSOR_TOKEN)
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers  /learn                           the pages (web/)
@@ -213,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
             return w.live(rest[1])
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "runs":
             return w.unit_runs(rest[1], query.get("role", "explore"))
+        if len(rest) == 3 and rest[0] == "units" and rest[2] == "depth-error":
+            return w.depth_error(rest[1], query)
         if rest == ["kinds"]:
             return w.kinds(owned=query.get("owned") in ("1", "true"))
         if rest == ["drivers"]:

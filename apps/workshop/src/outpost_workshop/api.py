@@ -16,7 +16,7 @@ from pathlib import Path
 
 from runfile import keys, provenance
 
-from . import catalogs as catalogs_mod, desk, lesson as lesson_mod, lessonview, promote as promote_mod, runheader, seam, sensorpage, units
+from . import catalogs as catalogs_mod, depthview, desk, lesson as lesson_mod, lessonview, promote as promote_mod, runheader, seam, sensorpage, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -38,7 +38,7 @@ NEW_MODEL_LINKS = [
 
 
 RUN_METHODS = ("record.start", "snapshot")    # the controls that open a run: the Workshop gives the reader the header
-RUN_ROLES = ("explore", "snapshot")
+RUN_ROLES = ("explore", "snapshot", depthview.BENCH_ROLE)  # `bench`: a session of the depth bench against the maker (none exists yet)
 
 
 class ApiError(Exception):
@@ -571,6 +571,43 @@ class Workshop:
                                for n, c in _dict(rec.get("calibration")).items() if isinstance(c, dict)]
                 return {"unit": r, "record": record, "history": history, "calibration": calibration}
         raise ApiError(404, "not_found", f"no unit {label!r} in {self.units_file}")
+
+    def depth_error(self, label: str, query: dict) -> dict:
+        """GET /api/v1/units/{label}/depth-error?width=PX&dd=PX: the depth view's numbers of a stereo unit (`depthview.build`): the error model of the stereo lesson, nominal and, when the
+        unit's saved calibration can give them, calibrated; the maker's useful range; the bench rows. `width` is the depth stream's width in pixels (required), `dd` the disparity error
+        in pixels (the lesson's assumed value by default). A unit of another sensor is `{available: false, why}`, a 200, so a page can ask every unit without a failed request."""
+        pages, _ = self._pages()
+        row = next((r for r in self._unit_rows(pages) if r["label"] == label), None)
+        if row is None:
+            raise ApiError(404, "not_found", f"no unit {label!r} in {self.units_file}")
+        try:
+            width = float(query.get("width", ""))
+        except ValueError:
+            width = float("nan")
+        if not (width == width and 1 <= width <= 16384 and width == int(width)):
+            raise ApiError(400, "bad_request", f"width is the depth stream's width in pixels (a whole number from 1 to 16384), not {query.get('width')!r}")
+        dd = None
+        if "dd" in query:
+            try:
+                dd = float(query["dd"])
+            except ValueError:
+                dd = float("nan")
+            if not (dd == dd and 0 < dd <= 64):
+                raise ApiError(400, "bad_request", f"dd is the disparity error in pixels (above 0, at most 64), not {query['dd']!r}")
+        page = pages.get(row["sensor"])
+        try:
+            lessons, _, constants = self._lessons()
+        except ApiError:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the Workshop has no lessons folder (--lessons): the error model is the stereo lesson's"}
+        lesson = lessons.get(depthview.LESSON)
+        if page is None or lesson is None or row["sensor"] not in lesson["sensors"]:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the stereo lesson does not cover this unit's sensor: only a stereo camera's unit has an error model"}
+        if dd is None:
+            dd = lesson["inputs"][depthview.DD_DEFAULT_NAME]["value"]
+        try:
+            return depthview.build(lesson, page, constants, row["_record"], self.units_file.parent, label, int(width), dd)
+        except lesson_mod.LessonError as e:
+            raise ApiError(422, "lesson_unresolved", str(e)) from None
 
     # ---- a unit, live (V4b) ----
     def _link(self, name: str) -> seam.ReaderLink:

@@ -372,5 +372,34 @@
     "error": "dZ",
     "reading": "d_example",
     "depth": "Z_example"
+  },
+  "depth_view": {
+    "oak": {
+      "near": {
+        "key": "stereo_ideal_range_m",
+        "index": 0,
+        "unit": "m"
+      },
+      "far": {
+        "key": "stereo_ideal_range_m",
+        "index": 1,
+        "unit": "m"
+      },
+      "calibration": {
+        "focal_px": "cameraData.1.intrinsicMatrix.0.0",
+        "width_px": "cameraData.1.width",
+        "baseline": {
+          "path": "cameraData.1.extrinsics.translation.x",
+          "scale": 0.01,
+          "abs": true
+        }
+      }
+    },
+    "d435": {
+      "near": {
+        "key": "min_z_640x480_m",
+        "unit": "m"
+      }
+    }
   }
 }
