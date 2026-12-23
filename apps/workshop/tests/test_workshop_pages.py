@@ -119,8 +119,8 @@ def open_page(browser, url, scheme="dark", width=1100, route=None, init_script=N
     page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
     page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
     page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
-    if route:
-        page.route(*route)
+    for r in (route if isinstance(route, list) else [route] if route else []):
+        page.route(*r)
     page.goto(url)
     return ctx, page, problems
 
@@ -2834,7 +2834,15 @@ def remote_checks(p, workshop, scratch, port, seen):
         ctx.close()
 
         # --- at lab.test, the reader has a public base and the reader's token is asked for -------------------------------------
-        ctx, page, problems = open_page(browser, unit_url, init_script=shim)
+        # the stand-in reader's unit is on a page with no lessons: it is given the OAK page's lessons, and a lesson is asked for the OAK (fetched here, as `no_public` is below)
+        def get(path):
+            with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/workshop/api/v1/{path}", headers={"Host": f"lab.test:{port}"}), timeout=30) as r:
+                return json.load(r)
+        own_sensor = get("units/FAKE-1")["unit"]["sensor"]
+        oak_lessons = get("sensors/oak")["lessons"]
+        lesson_route = [(f"**/api/v1/sensors/{own_sensor}", lambda route: route.fulfill(json={**get(f"sensors/{own_sensor}"), "lessons": oak_lessons})),
+                        ("**/api/v1/lessons/*", lambda route: route.fulfill(json=get(route.request.url.split("/api/v1/")[1].split("?")[0] + "?sensor=oak")))]
+        ctx, page, problems = open_page(browser, unit_url, init_script=shim, route=lesson_route)
         posts = []
         page.on("request", lambda r: r.method == "POST" and posts.append(r.url))
         page.wait_for_selector("#remote-token-form", timeout=20000)
@@ -2869,8 +2877,8 @@ def remote_checks(p, workshop, scratch, port, seen):
         check("remote: ... the token is in sessionStorage and nowhere else (not localStorage, not a cookie, not the page's text)",
               page.evaluate("sessionStorage.getItem('rl.reader-token')") == TOKEN and page.evaluate("localStorage.length") == 0 and TOKEN not in page.evaluate("document.cookie")
               and TOKEN not in page.inner_text("body"))
-        check("remote: 'How it works' (a read of the lessons) is on the view-only page and opens a lesson",
-              page.locator("#tab-how").count() == 1 and (page.click("#tab-how") or True) and page.wait_for_selector("#how article.lesson", timeout=20000) is not None)
+        page.click("#tab-how")
+        check("remote: 'How it works' (a read of the lessons) is on the view-only page and opens a lesson", page.wait_for_selector("#how article.lesson", timeout=20000) is not None)
         tab_text = page.inner_text("#runs")
         check("remote: the unit's runs are listed (a read) and each opens on the Observatory's own origin", "Recordings" in tab_text and page.evaluate("[...document.querySelectorAll('#recordings [data-open]')].every(a => a.href.startsWith('http://lab.test:" + str(port) + "/'))"), tab_text[:200])
         unexpected = [x for x in problems if "wrong-token" not in x]   # the one refusal a wrong token was meant to get: the browser logs a WebSocket that fails with 401
