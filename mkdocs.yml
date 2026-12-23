@@ -81,6 +81,8 @@ nav:
     - Bring your own sensor: guides/bring-your-own-sensor.md
     - The simulator targets in CI and at night: guides/nightly-duck.md
     - Migrating a machine to the layout: guides/migrate-the-layout.md
+  - Recipes:
+    - Put Caddy in front of a sensor reader: recipes/reader-behind-caddy.md
   - Training the controller:
     - Overview and the product view: training/index.md
     - 1. Reinforcement learning from zero: training/reinforcement-learning.md

@@ -1,0 +1,59 @@
+# An example Caddyfile for a sensor reader's remote entrance (ADR-0042, the amendment of 2026-12-23;
+# docs/recipes/reader-behind-caddy.md says how to use it). NOT RUN: written from Caddy's documentation
+# and not tried against a Caddy; check it with `caddy validate --config Caddyfile` before using it.
+#
+# Caddy ends TLS and does nothing else. It is not an app that forwards a stream: the bytes go from the
+# browser's wss:// and https:// to the reader's two loopback ports, and the reader itself asks for the
+# token, the Host and the Origin (outpost_sensor.entrance). Caddy does not know the token and must not.
+#
+# Replace, in this file and in the reader's command line:
+#   reader.example.net      the public name the browser opens the reader at
+#   8787                    the reader's --ws-port        (the browser face, the Foxglove WebSocket)
+#   8789                    the reader's --recordings-port (the recordings server)
+#
+# The reader is started with:
+#   OUTPOST_SENSOR_TOKEN=<a long random token, 16 to 128 of A-Za-z0-9._~-> \
+#   outpost-sensor serve ... --ws-port 8787 --recordings-port 8789 \
+#       --allow-host reader.example.net --allow-host <the page's own host, e.g. lab.example.net:8445>
+# and the lab's installation file names the public bases of that reader:
+#   "readers": {"oak": {"control": ..., "ws": 8787, "recordings": 8789,
+#                       "ws_public": "wss://reader.example.net/", "recordings_public": "https://reader.example.net/rec/"}}
+
+{
+	# the address ACME tells you about expiring certificates at; yours
+	email admin@example.net
+}
+
+reader.example.net {
+	# The certificate: the default is that Caddy gets one for this name from an ACME certificate authority
+	# (it needs the name to resolve to this machine and port 443, or 80, to be reachable from the
+	# authority). Other ways, each in docs/recipes/reader-behind-caddy.md:
+	#   tls internal                         Caddy's own certificate authority (you trust its root on each device)
+	#   tls /path/to/cert.pem /path/to/key.pem   a certificate you hold (for a tailnet name, `tailscale cert`)
+
+	# the access log must not write the token: it is a query parameter, and a log is read by more people than the environment is
+	log {
+		output file /var/log/caddy/reader.access.log
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete token
+				}
+			}
+		}
+	}
+
+	# the recordings server: /rec/<name>.mcap goes to it as /<name>.mcap
+	handle /rec/* {
+		uri strip_prefix /rec
+		reverse_proxy 127.0.0.1:8789
+	}
+
+	# everything else is the browser face. Caddy passes a WebSocket upgrade as it is, keeps the Host the
+	# browser used (the reader checks it against --allow-host) and adds X-Forwarded-For, -Proto and -Host,
+	# which is how the reader knows a request did not come from this machine's own loopback.
+	handle {
+		reverse_proxy 127.0.0.1:8787
+	}
+}

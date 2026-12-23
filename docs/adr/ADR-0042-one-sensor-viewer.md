@@ -90,16 +90,20 @@ line, between our parts); AGENTS.md rule 1 (the profile is a robot value's only 
      navigator.
    - **The browser's face** is the Foxglove WebSocket protocol (the operator), protobuf-encoded as
      the record is (ADR-0007), so Lichtblick shows a live sensor and a recording is what the stream
-     carried. It is reached over TLS (`wss://`): either the reader carries TLS or a `tailscale serve`
-     path reaches it (open; the builder picks with the operator). Loopback by default; a token in an
-     `OUTPOST_*` variable, beyond loopback only with it, as ADR-0040 decision 11's pattern.
+     carried. **Amended 2026-12-23 (the operator):** it is reached from another machine over TLS
+     (`wss://`), which **Caddy terminates**, as decided on 2026-12-17; the reader stays on loopback
+     behind Caddy and never carries TLS, and no `tailscale serve` path is used for it. Loopback by
+     default; a request that is not local needs a token in an `OUTPOST_*` variable
+     (`OUTPOST_SENSOR_TOKEN`), as ADR-0040 decision 11's pattern, and an allowed Host and Origin
+     (the amendment of 2026-12-23, below).
 
 5. **Streams go from the reader to the page directly (the operator).** Mission Control gives its
    page the reader's browser address and never carries frames. That address cannot be derived from
    what exists: an entry's `host` is the configuration URL of a host service
    (`runfile/installation.py`) and a service's addresses are loopback ports. Where the browser
-   address comes from (the installation naming a `wss://` base per reader, or the reader carrying
-   TLS) is open, with the TLS path of decision 4. A missing or unreachable address leaves the robot
+   address comes from: the installation names a `wss://` base per reader (`ws_public`, decided
+   2026-12-23; the reader does not carry TLS, Caddy does). A missing or unreachable address leaves
+   the robot
    listed with the reason; it never stops Mission Control. No app forwards a stream (the Workshop
    and the Observatory included). This limits ADR-0038 rule 5 (one origin) for sensor streams only.
    Mission Control's page loads the viewer and three.js only when it is opened (ADR-0021
@@ -296,7 +300,9 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   is no `check_test_stacks.py` row: that check is about Mission Control's tests.
 - **Decisions 3 and 5, on a robot.** The host service does not start or adopt a reader, the `real`
   driver is unchanged, Mission Control and the Observatory have no viewer page, and no browser
-  address comes from the installation. TLS (`wss://`) and the token are not built.
+  address comes from the installation. TLS (`wss://`) and the token: see the amendment of
+  2026-12-23 for what is built (the token, the public bases) and what is not (any TLS, Caddy, a
+  host-started reader's flags).
 - **Decision 7, on a robot.** The lease rule (`gate.who`): the reader imports no `robotgate`.
 - **Decision 8, the rest.** The reader does not publish `/video`, `/infra1`, `/infra2`, `/points`
   or `/scan`. The run format knows every channel of decision 8 since VIEWER-PLATFORM-PLAN step 1
@@ -575,3 +581,75 @@ sends it yet), the gate's `hello {client}` name rules for a Workshop session, a 
 socket (the code takes a path; no test ran one against a real gate), and any device. Hardware
 steps (the D435f on the X3 under the service, then a restart of the service; a Workshop session
 that holds the lease and sets a setting) are the operator's (AGENTS.md rule 6).
+
+## Amendment of 2026-12-23: the remote entrance
+
+**Status: decided by the operator, 2026-12-23 (the four decisions below). Built the same day against
+stand-ins only: nothing spoke TLS, no Caddy ran, no other machine opened a reader.** Decision 4's
+"reached over TLS" and the "open" of decisions 4 and 5 are closed as follows. The operator's words
+are the decisions; the agent's choices are marked as defaults.
+
+The operator's decisions:
+
+1. **Caddy terminates TLS for the remote entrance** (as decided 2026-12-17, now written in decision
+   4): the reader stays on loopback behind Caddy.
+2. **A reverse proxy is a TLS terminator, not an app that forwards a stream** (decision 5 is kept).
+   Caddy ends TLS and passes bytes to the reader's two ports; it does not know the token, and no app
+   (the Workshop, the Observatory) forwards a stream or a recording.
+3. **One shared token**, in the reader's environment variable `OUTPOST_SENSOR_TOKEN` (the
+   `OUTPOST_*` pattern of ADR-0040 decision 11), listed in `NOT_INHERITED` (`outpost_runner.remote`)
+   so that a child process, a navigator's, does not inherit it. The operator types it in the page
+   once. It is rotated by restarting the reader with a new value.
+4. **Remote use is view only; control stays on loopback.** The control seam is not behind Caddy, and
+   the page opened away from the reader's machine has no settings and no stream switches.
+5. **The Workshop's POSTs reached remotely through the Observatory's `/workshop/` mount need the
+   same token.** Loopback behaviour is unchanged.
+
+What was built, and what was not:
+
+- **Built, the reader** (`outpost_sensor.entrance`, `wsgate`, `recordings`): with the token set, the
+  browser face and the recordings server answer a request that is local exactly as before, and one
+  that is not (Caddy's: Caddy's connection is from loopback, so the request's own Host and its
+  `X-Forwarded-*` headers decide, not the address) only with an allowed Host, an allowed Origin and
+  the token. The SDK's WebSocket server has no hook for either, so with an entrance it is on a
+  loopback port of its own and a gate on `--ws-port` checks the opening request and then passes the
+  connection through byte for byte. Tests: `libs/sensor/tests/test_entrance.py`.
+- **Built, the public bases** (`runfile.installation`, additive): a reader's `ws_public` (`wss://`)
+  and `recordings_public` (`https://`). The Workshop's `/units/{label}/live` gives both beside the
+  loopback `ws` and `recordings`, which are unchanged.
+- **Built, the viewer** (`libs/web/viewer`): `live(url, {token})` and `recorded(url, {token})`,
+  opt-in; with none, the source and the request are what they were.
+- **Built, the Workshop's page and POST check.** Opened away from the reader's machine the unit page
+  is view only: with the reader's public base it asks for the token in a field of its own, keeps it
+  in `sessionStorage` only and mounts the viewer with no controls; without one it keeps
+  `#remote-gap`. The Workshop refuses a POST forwarded from a Host that is not loopback unless it
+  carries the token (`X-Workshop-Token`). Tests: `apps/workshop/tests/test_remote_post.py` and the
+  page test's `remote_checks`.
+- **Built, the example** `deploy/caddy/Caddyfile.example` and [the
+  recipe](../recipes/reader-behind-caddy.md). **Not run.**
+- **Not built.** Any TLS: no Caddy ran and no certificate was fetched. The host service starts a
+  reader for a `real` robot with neither the token nor `--allow-host`, so a host-started reader has
+  no remote entrance. `scripts/deploy.py` does not give the Workshop the token. No viewer replays a
+  recording remotely (`recorded` takes the token and the Workshop's page does not use it). No limit
+  on wrong tokens. No other machine opened a reader.
+
+Defaults chosen by the agent, open for the operator to change:
+
+- **The token travels as the query parameter `token`, on both ports.** The viewer already sent it so
+  (its contract since V3), a browser cannot set a WebSocket's headers, and Lichtblick can be given a
+  URL and nothing else. A subprotocol would keep it out of URLs but not out of a client that cannot
+  set one. The cost is that a URL with a query is what an access log writes, so the Caddyfile
+  deletes `token` from the log.
+- **The token is 16 to 128 characters of `A-Z a-z 0-9 . _ ~ -`**, URL-safe as it is.
+- **A request is local** when its Host is the reader's own loopback address and it carries no
+  forwarding header. A loopback request with a forwarding header is a Caddy's, and is remote.
+- **`--allow-host` lists public host names**, the reader's and the page's, with the port when not
+  the scheme's default. A token with no host starts a reader that refuses every remote request; a
+  host with no token does not start.
+- **The Workshop asks for the token at its own POST door**, not in the Observatory's forward. The
+  Observatory's change is two things the Workshop cannot know otherwise: it passes the Host the
+  browser used as `X-Forwarded-Host` (replacing any the client sent) and the page's
+  `X-Workshop-Token`. It decides nothing. A Workshop with no token refuses every such POST
+  (`remote_posts_off`).
+- **The unit's endpoint gives both addresses** (`ws` and `ws_public`), and the page chooses by where
+  it is opened; it does not replace the loopback address.
