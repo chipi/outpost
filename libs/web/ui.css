@@ -50,7 +50,8 @@
 .ui-badge[data-status="stale"] { --c: var(--status-stale); --soft: var(--status-stale-soft); --on: var(--status-stale-on); }
 .ui-badge[data-status="offline"] { --c: var(--status-offline); --soft: var(--status-offline-soft); --on: var(--status-offline-on); }
 .ui-badge[data-status="neutral"] { --c: var(--status-neutral); --soft: var(--status-neutral-soft); --on: var(--status-neutral-on); }
-.ui-badge[data-status="live"] { --c: var(--status-live); --soft: var(--status-live-soft); --on: var(--status-live-on); }
+/* live's yellow is under 3:1 on the light surfaces (UXS-003 section 5): its glyph and a 1 px edge take --status-live-mark, 6.7:1 or more */
+.ui-badge[data-status="live"] { --c: var(--status-live-mark); --soft: var(--status-live-soft); --on: var(--status-live-on); box-shadow: inset 0 0 0 1px var(--status-live-mark); }
 .ui-badge[data-status="live"] .ui-glyph { animation: ui-pulse calc(var(--dur-slow) * 5) var(--ease) infinite; }
 @keyframes ui-pulse { 50% { opacity: .35; } }
 

@@ -53,7 +53,7 @@
   --status-stale: #a78bd8; --status-stale-soft: #3f3b4b; --status-stale-on: #d0b6ff;
   --status-offline: #70747e; --status-offline-soft: #2d2e32; --status-offline-on: #aeb2bc;
   --status-neutral: #7f95b0; --status-neutral-soft: #383d45; --status-neutral-on: #acc3e0;
-  --status-live: #f5df2e; --status-live-soft: #4c492f; --status-live-on: #f5df2e;
+  --status-live: #f5df2e; --status-live-soft: #4c492f; --status-live-on: #f5df2e; --status-live-mark: #f5df2e;
   --status-unsure: #f2cf33; --status-unsure-soft: #4a4425; --status-unsure-on: #f2cf33;
   /* data (never a status), axes */
   --data-belief: #4f8cff; --data-truth: #34c065; --data-plan: #e6b400; --data-obstacle: #f9601f; --data-drop: #be6fd0;
@@ -107,7 +107,7 @@
   --status-stale: #7a4fb5; --status-stale-soft: #dcd6e9; --status-stale-on: #613498;
   --status-offline: #8a8e98; --status-offline-soft: #e2e3e6; --status-offline-on: #54585f;
   --status-neutral: #546a85; --status-neutral-soft: #d6dae1; --status-neutral-on: #394e68;
-  --status-live: #c9a800; --status-live-soft: #e9e5cb; --status-live-on: #635200;
+  --status-live: #c9a800; --status-live-soft: #e9e5cb; --status-live-on: #635200; --status-live-mark: #635200;
   --status-unsure: #7f6f00; --status-unsure-soft: #e8e2c4; --status-unsure-on: #5f5300;
   --data-belief: #4682ff; --data-truth: #28b45a; --data-plan: #a88c00; --data-obstacle: #6d2100; --data-drop: #5e006f;
   --data-floor: #467c71; --data-depth-obstacle: #842d2b; --data-depth-overhead: #5e00a6; --data-box: #8a8a96; --data-occupied: #3e475e; --data-free: #cdeccd;
@@ -156,7 +156,7 @@
     --status-stale: #7a4fb5; --status-stale-soft: #dcd6e9; --status-stale-on: #613498;
     --status-offline: #8a8e98; --status-offline-soft: #e2e3e6; --status-offline-on: #54585f;
     --status-neutral: #546a85; --status-neutral-soft: #d6dae1; --status-neutral-on: #394e68;
-    --status-live: #c9a800; --status-live-soft: #e9e5cb; --status-live-on: #635200;
+    --status-live: #c9a800; --status-live-soft: #e9e5cb; --status-live-on: #635200; --status-live-mark: #635200;
     --status-unsure: #7f6f00; --status-unsure-soft: #e8e2c4; --status-unsure-on: #5f5300;
     --data-belief: #4682ff; --data-truth: #28b45a; --data-plan: #a88c00; --data-obstacle: #6d2100; --data-drop: #5e006f;
     --data-floor: #467c71; --data-depth-obstacle: #842d2b; --data-depth-overhead: #5e00a6; --data-box: #8a8a96; --data-occupied: #3e475e; --data-free: #cdeccd;

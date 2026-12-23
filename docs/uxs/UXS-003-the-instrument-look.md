@@ -244,8 +244,9 @@ And with them:
   (#c9a800) under colour-blind simulation and 1.58:1 on the scene. It is now #a88c00, 3:1 on the
   scene's background and floor, at least 0.092 from live and 0.045 from every other 3D colour
   under both simulations (`libs/web/tests/test_tokens.py`, the plan against live). The dark
-  theme's plan is unchanged. The live yellow itself stays under 3:1 on white: a badge's fill, read
-  with its word and glyph.
+  theme's plan is unchanged. The live yellow itself stays under 3:1 on white, so since 2026-12-23
+  the live badge's glyph and a 1 px edge take `--status-live-mark` (#635200 in light, 6.7:1 or more
+  on every light surface; the dark theme's yellow in dark).
 - The Workshop is integrated with the other two apps in look only. Its recordings are not runs,
   it reads its own installation file and there are no links to or from it; the decisions exist
   (RFC-0042, RFC-0043, ADR-0042, RFC-0046) and the work is the computer vision session's, after
