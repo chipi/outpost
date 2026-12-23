@@ -272,8 +272,8 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .n { font-family: var(--font-mono); font-size: var(--fs-2); }
 
 .ident { padding: var(--sp-4); border-bottom: 1px solid var(--line); display: grid; gap: var(--sp-2); }
-.photo { height: 80px; display: grid; place-items: center; border-radius: var(--radius-3); background: var(--surface-paper); overflow: hidden; }
-.photo img { max-width: 72%; max-height: 100%; object-fit: contain; }
+.photo { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing: border-box; height: 7rem; padding: var(--sp-2); border-radius: var(--radius-3); background: var(--surface-paper); overflow: hidden; }
+.photo img { width: 100%; height: 100%; object-fit: contain; }   /* as the sensor page's frame: the one track is sized and the picture fills it at its own shape */
 .ident .model { color: var(--text-2); }
 #unit-chips { display: grid; justify-items: start; gap: var(--sp-1); }
 .u-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); color: var(--text-2); font-size: var(--fs-2); }
@@ -301,6 +301,7 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .viewtools [data-slot="view-modes"]:empty { display: none; }
 .viewtools [data-slot="view-modes"] + * { margin-left: auto; }
 .viewtools .vw-viewbar { padding: 0; border: 0; background: none; border-radius: 0; flex-wrap: wrap; }
+.viewtools .vw-seg[hidden] { display: none; }
 .viewtools .vw-seg { display: inline-flex; flex-wrap: nowrap; gap: 0; border: 1px solid var(--control-border); border-radius: var(--radius-2); overflow: hidden; background: var(--surface-field); }
 .viewtools .vw-seg .vw-btn { border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--text-2); white-space: nowrap; }
 .viewtools .vw-seg .vw-btn:last-child { border-right: 0; }
@@ -413,7 +414,14 @@ a.mo:hover { border-color: var(--line-strong); }
 @media (min-width: 1001px) {
   body:has(main.page.unit) { height: 100vh; min-height: 0; overflow: hidden; }
   main.page.unit { grid-template-rows: minmax(0, 1fr) 168px; min-height: 0; overflow: hidden; }
-  .u-pane { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  /* a pane that holds more than fits scrolls inside itself: the thumb is the text's third tone, not the faint line's, and a shadow at the edge says there is more that way (the covers are
+     `local`, so they move with the content and hide the shadow at the end the pane is scrolled to) */
+  .u-pane { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--text-3) transparent;
+    background:
+      linear-gradient(var(--surface-1), var(--surface-1)) top / 100% 24px local no-repeat,
+      linear-gradient(var(--surface-1), var(--surface-1)) bottom / 100% 24px local no-repeat,
+      linear-gradient(color-mix(in oklab, var(--text-1) 22%, transparent), transparent) top / 100% 14px scroll no-repeat,
+      linear-gradient(transparent, color-mix(in oklab, var(--text-1) 22%, transparent)) bottom / 100% 14px scroll no-repeat; }
   .u-centre { display: flex; flex-direction: column; }
   .u-centre > * { flex: none; }
   .u-centre > .view-empty { flex: 1 1 auto; min-height: 0; }
@@ -426,7 +434,7 @@ a.mo:hover { border-color: var(--line-strong); }
   #viewer > p { margin-block: auto; }
   #viewer .vw-panels > .vw-panel:is([data-rank="0"], [data-rank="1"], [data-rank="2"], [data-rank="-1"]) { box-sizing: border-box; width: 100%; max-width: calc(100cqh * var(--frame-ar, 1.3333)); justify-self: center; padding: 0; border: 0; background: none; }
   #viewer .vw-panels > .vw-panel[data-rank="2"] { max-width: calc(100cqh * 1.3333); }
-  #viewer .vw-panels > .vw-panel[data-rank="3"] { max-width: max(220px, calc(100cqh - 84px)); justify-self: center; }   /* the scan is square, with its readout and range control under it: it fits the frame's height */   /* the point cloud is always 4:3 */
+  #viewer .vw-panels > .vw-panel[data-rank="3"] { max-width: max(220px, calc(100cqh - 132px)); justify-self: center; }   /* the scan is square, with its caption (four lines at this width) and range control under it (about 130 px): it fits the frame's height */   /* the point cloud is always 4:3 */
   #viewer .vw-panels > .vw-compose[data-mode="sbs"] { max-width: calc(100cqh * var(--frame-ar, 1.3333) * 2 + var(--sp-2)); }
 }
 /* the frame's box has the stream's own shape before its first picture comes (a canvas is 2:1 until then) */

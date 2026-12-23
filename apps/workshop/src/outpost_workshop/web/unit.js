@@ -22,6 +22,8 @@ const main = shell('Inventory', label, {
 });
 // the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
 const FITS = { bool: ['bool'], enum: ['enum', 'text'], range: ['number'] };
+// a model's page names the model with its maker in front already for some makers ("SLAMTEC RPLIDAR C1"), for others not ("D435"): the maker is said once either way
+const modelName = (maker, name) => (maker && name && !name.toLowerCase().startsWith(maker.toLowerCase()) ? `${maker} ${name}` : name || maker || '');
 const text = (v) => (v === null || v === undefined ? 'not recorded' : typeof v === 'string' ? v : JSON.stringify(v));
 // made once, not in drawControls: every redraw of the controls (a setting applied, a refresh) would otherwise put back an empty field
 // and drop a note being typed
@@ -254,7 +256,7 @@ async function load() {
     const left = h('aside', { class: 'u-left u-pane', 'aria-label': 'The unit' },
       h('div', { class: 'ident' },
         photo ? h('div', { class: 'photo' }, h('img', { src: photo, alt: `${u.sensor_name || u.sensor}, picture of its model` })) : null,
-        h('h1', null, u.label), h('div', { class: 'model' }, [u.maker, u.sensor_name || u.sensor].filter(Boolean).join(' ')),
+        h('h1', null, u.label), h('div', { class: 'model' }, modelName(u.maker, u.sensor_name || u.sensor)),
         h('div', { class: 'chips', id: 'unit-chips' }, chips),
         h('div', { class: 'u-kinds', id: 'unit-kinds' }, u.kinds.map((k) => h('span', { 'data-kind': k, title: k }, kindWords[k] ? icon(kindWords[k].icon) : null, kindWords[k] ? kindWords[k].short : k)))),
       lv.reader ? h('section', { class: 'u-sec', id: 'streams-section' }, h('h2', null, 'Streams ', streamCount), streamsBox)
@@ -608,6 +610,8 @@ async function liveView(view, right, parts, lv, unit) {
     kinds = Object.fromEntries(streams.offered.map((o) => [o.name, o.kind]));
     offered = streams.offered;
     depthView(streams.offered);
+    const seg = viewModes.querySelector('.vw-seg');   // the view switch is for pictures: a device with no image stream has nothing to switch between
+    if (seg) seg.hidden = !streams.offered.some((o) => o.kind === 'image' || o.kind === 'depth_image');
     scanTick();
     // the frame's own aspect, from the stream's width and height as the reader declares them: the picture a running colour stream gives, else depth, else the first that has one
     const shaped = streams.offered.filter((o) => o.width > 0 && o.height > 0 && ['image', 'depth_image'].includes(o.kind));

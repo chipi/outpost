@@ -1502,6 +1502,31 @@ def as_lidar_rate(rate):
     return ("**/api/v1/units/LIDAR-1/scan-view*", handler)
 
 
+def lidar_unit_polish(page, tag, w):
+    """The lidar unit page's polish (the operator, 2026-12-23): a unit with no image stream has no view switch (a), the model line names the maker once (b), the product picture is
+    contained in its frame at its own shape (c), a side pane that holds more than fits scrolls with a scrollbar that is drawn (d), and the scan's caption stays inside the frame (e)."""
+    d = page.evaluate("""(() => { const r = (e) => e.getBoundingClientRect(), vis = (e) => { const c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden' && r(e).width > 0; };
+        const img = document.querySelector('.ident .photo img'), fr = document.querySelector('.ident .photo'), model = document.querySelector('.ident .model').innerText;
+        const panes = ['.u-left', '.u-right'].map((s) => { const e = document.querySelector(s); return [s, e.scrollHeight - e.clientHeight, e.offsetWidth - e.clientWidth, getComputedStyle(e).overflowY, getComputedStyle(e).scrollbarWidth, getComputedStyle(e).backgroundImage]; });
+        const ro = document.querySelector('.vw-panel[data-topic="/lidar/scan"] output.vw-readout'), v = r(document.querySelector('#viewer')), pn = r(document.querySelector('.vw-panel[data-topic="/lidar/scan"]')), vw = document.querySelector('#viewer');
+        const back = document.querySelector('.viewtools');
+        return { buttons: [...document.querySelectorAll('[data-view-button]')].filter(vis).map((b) => b.textContent), switchShown: [...document.querySelectorAll('.viewtools .vw-seg')].some(vis),
+                 overlays: [...document.querySelectorAll('.viewtools .vw-ov-btn')].some(vis), model,
+                 img: img && { nat: [img.naturalWidth, img.naturalHeight], box: [r(img).width, r(img).height], fit: getComputedStyle(img).objectFit, pad: Math.min(r(img).left - r(fr).left, r(fr).right - r(img).right, r(img).top - r(fr).top, r(fr).bottom - r(img).bottom), inside: r(img).left >= r(fr).left - 0.5 && r(img).right <= r(fr).right + 0.5 && r(img).top >= r(fr).top - 0.5 && r(img).bottom <= r(fr).bottom + 0.5, frame: [r(fr).width, r(fr).height] },
+                 panes, readout: ro && { sw: ro.scrollWidth, cw: ro.clientWidth, bottom: r(ro).bottom, right: r(ro).right, left: r(ro).left }, viewer: [v.left, v.right, v.bottom, vw.scrollHeight - vw.clientHeight], panel: [pn.left, pn.right, pn.bottom] }; })()""")
+    check(f"{tag}: a lidar offers no image stream, so the page shows no view switch (Colour, Depth, Point cloud, Wipe, Side by side)", d["buttons"] == [] and not d["switchShown"], d["buttons"])
+    check(f"{tag}: the model line says the maker once ('SLAMTEC RPLIDAR C1'), as the API names it", d["model"] == "SLAMTEC RPLIDAR C1", d["model"])
+    img = d["img"]
+    check(f"{tag}: the product picture is contained in its frame the way the sensor page's is (object-fit contain, the whole picture inside the frame, with room round it) and the frame is at least 6 rem high",
+          img and img["fit"] == "contain" and img["inside"] and img["pad"] >= 4 and img["frame"][1] >= 96, d["img"])
+    if w == 1440:
+        check(f"{tag}: a side pane that holds more than fits scrolls inside itself, its scrollbar is not turned off and a shadow at the edge says there is more (the headless browser hides scrollbars, so the shadow is what the check can see), or the pane fits whole",
+              all(p[1] <= 1 or (p[3] in ("auto", "scroll") and p[4] != "none" and "gradient" in p[5]) for p in d["panes"]), d["panes"])
+        ro = d["readout"]
+        check(f"{tag}: the scan's caption stays inside the frame: no wider than its panel, and no lower than the view's box", ro and ro["sw"] <= ro["cw"] + 1 and ro["left"] >= d["panel"][0] - 1 and ro["right"] <= d["panel"][1] + 1 and ro["bottom"] <= d["viewer"][2] + 1
+              and d["panel"][2] <= d["viewer"][2] + 1 and d["viewer"][3] <= 1, [d["readout"], d["panel"], d["viewer"]])
+
+
 def lidar_view_checks(browser, base):
     """The scan view of a lidar unit (the operator's answer 6 of 2026-12-23), against a real reader over the fake C1 (10 revolutions a second): the rings labelled with the API's point
     spacing and the blind range, the error bars and the three zoom panels in Learning the lidar, the spin rate in the right pane against the maker's; every value marked source, measured, assumed
@@ -1533,6 +1558,7 @@ def lidar_view_checks(browser, base):
             check(f"{tag}: the blind range is drawn as a dead circle with its inset, 5 cm from the API", a["blind"] is not None and a["blind"]["inset"] and want["blind"]["m"] == 0.05, a["blind"])
             if w == 1440 and scheme == "dark":
                 fits_screen(page, tag)
+            lidar_unit_polish(page, tag, w)
             shot(page, "lidar-view", scheme, w)
             tab(page, "learn")
             page.wait_for_selector("#scan-errors [data-zoom=crossing]", timeout=15000)
