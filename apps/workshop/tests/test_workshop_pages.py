@@ -2929,8 +2929,22 @@ def remote_checks(p, workshop, scratch, port, seen):
               href == f"http://lab.test:{port}/web/three/#scene=unmapped&run={urllib.parse.quote(key, safe='')}&view=top" and LAB["observatory"] not in href, href)
         check("remote: behind the mount the link is on this origin and carries no \"opens on the lab's machine\" note", page.locator("#recordings [data-open-note]").count() == 0)
         ctx3, page3, problems3 = open_page(browser, href)
-        page3.wait_for_function("window.miniview !== undefined", timeout=30000)
-        page3.wait_for_function("document.body.innerText.includes('/cam/depth')", timeout=30000)
+        # it failed on CI only (twice at 11012f79; locally at most 7.2 s at load 77): when it fails, say where the time went, so the next failure is a measurement
+        t0 = time.monotonic()
+        timeline = []
+        page3.on("request", lambda r: timeline.append((round(time.monotonic() - t0, 2), "req", r.url.split(f":{port}", 1)[-1][:90])))
+        page3.on("response", lambda r: timeline.append((round(time.monotonic() - t0, 2), r.status, r.url.split(f":{port}", 1)[-1][:90])))
+        page3.on("requestfailed", lambda r: timeline.append((round(time.monotonic() - t0, 2), "failed", r.url.split(f":{port}", 1)[-1][:90])))
+        page3.on("console", lambda m: timeline.append((round(time.monotonic() - t0, 2), "console." + m.type, m.text[:120])))
+        try:
+            page3.wait_for_function("window.miniview !== undefined", timeout=30000)
+            page3.wait_for_function("document.body.innerText.includes('/cam/depth')", timeout=30000)
+        except Exception:
+            print(f"DIAG remote run page: {round(time.monotonic() - t0, 2)} s, load {open('/proc/loadavg').read().split()[0]}; the page's requests, responses and console in order:")
+            for row in timeline:
+                print("DIAG  ", *row)
+            print("DIAG body:", page3.evaluate("document.body.innerText.slice(0, 400)").replace("\n", " | "))
+            raise
         check("remote: the link opens the run's page there, with its sensor channels, and no console error or failed request", not problems3, problems3)
         ctx3.close()
         check("remote: at lab.test with no public base no POST is made from the page, and no console error, no failed request", not posts and not problems, (posts, problems))
