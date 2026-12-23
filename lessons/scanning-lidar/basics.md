@@ -6,10 +6,13 @@ A lidar sends a short pulse of infrared light, and a detector waits for the puls
 whatever it hit. The light travels to the object and returns, so the path it covers is the distance
 times {{k}}, and the distance is half of what the light travelled:
 
-`distance = c * t / 2`
+$$
+\mathrm{distance} = \frac{c\,t}{2}
+$$
 
-Turned around, the time of one echo from a given distance is `t = 2 * distance / c`. The speed of
-light `c` is {{c}}, the value in vacuum; the lesson does not correct for the air the light really crosses.
+Turned around, the time of one echo from a given distance is $t = \frac{2\,\mathrm{distance}}{c}$.
+The speed of light $c$ is {{c}}, the value in vacuum; the lesson does not correct for the air the
+light really crosses.
 
 The maker calls the method **direct time of flight** (DTOF): the distance comes from the time of
 the pulse's round trip. The page for this sensor gives the method as a fact; the lesson does not

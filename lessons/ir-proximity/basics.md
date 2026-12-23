@@ -18,9 +18,11 @@ the Proximity value "does not correspond directly to a specific distance".
 Light is fast. A round trip of the light to an object and back covers the distance times {{k}}, so
 over an assumed {{d_t}} it takes
 
-`t = 2 * distance / c`
+$$
+t = \frac{2\,\mathrm{distance}}{c}
+$$
 
-which, with `c` the speed of light, {{c}}, is {{t_rt}}. A sensor that timed such a trip would need a
+which, with $c$ the speed of light, {{c}}, is {{t_rt}}. A sensor that timed such a trip would need a
 clock far finer than a nanosecond to tell centimetres apart, and the time-of-flight lessons show
 sensors that are built that way. LEGO describes this sensor as one that "evaluates the reflected
 level of IR", so the lesson takes it at its word: the reading is a measure of intensity.

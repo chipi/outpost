@@ -78,7 +78,23 @@ def _unresolved(lid, msg):
     return L.LessonError(f"lesson {lid!r}: {msg}")
 
 
-def _input_entry(name, r, page, constants) -> dict:
+def symbol(name, spec) -> str:
+    """The TeX a name is shown as in the numbers table (RFC-0049 amendment of 2026-12-23): the lesson's own `tex` when it gives one, else `uL` as u_L, `Z2` as Z_2, `Z_back` as
+    Z_back and a word (`hfov`, `range_max`) upright. Notation only; no number is computed here."""
+    if spec.get("tex"):
+        return spec["tex"]
+    head, *tail = name.split("_")
+    m = re.fullmatch(r"([A-Za-z])(\d+|[A-Z])", head)
+    if m:
+        out = f"{m.group(1)}_{{{m.group(2)}}}"
+    else:
+        out = head if len(head) == 1 else f"\\mathrm{{{head}}}"
+    for t in tail:
+        out += f"_{{\\mathrm{{{t}}}}}"
+    return out
+
+
+def _input_entry(name, r, page, constants, spec=None) -> dict:
     ev = dict(r["evidence"])
     href = None
     if ev["kind"] == "fact":
@@ -89,7 +105,7 @@ def _input_entry(name, r, page, constants) -> dict:
         ev.update({f: k[f] for f in ("locator", "conditions") if f in k})
         href = ev["source"]
     return {"name": name, "kind": "input", "value": r["value"], "unit": r["unit"], "text": text(r["value"], r["unit"]), "label": r["label"], "evidence": ev,
-            "href": href, "inputs": []}
+            "href": href, "inputs": [], "tex": symbol(name, spec or {})}
 
 
 def _working(expr, entries) -> str:
@@ -114,12 +130,12 @@ def _values(lid, lesson, page, constants, set_assumed=None) -> dict:
         if set_assumed and name in set_assumed:
             r = {**r, "value": set_assumed[name], "evidence": {"kind": "assumed", "why": f"set by the request; the lesson's own: {r['evidence']['why']}"}}
         given[name] = r["value"]
-        entries[name] = _input_entry(name, r, page, constants)
+        entries[name] = _input_entry(name, r, page, constants, spec)
     computed = L.compute(lesson, given, constants)
     for name, f in lesson["formulas"].items():
         used = [n for n in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", f["expr"])) if n in L.names_of(f["expr"])]
         entries[name] = {"name": name, "kind": "formula", "value": computed[name], "unit": f["unit"], "text": text(computed[name], f["unit"]), "label": "derived",
-                         "evidence": {"kind": "derived", "expr": f["expr"], "from": used}, "href": None, "inputs": [{"name": n} for n in used]}
+                         "evidence": {"kind": "derived", "expr": f["expr"], "from": used}, "href": None, "inputs": [{"name": n} for n in used], "tex": symbol(name, f)}
     for e in entries.values():
         for i in e["inputs"]:
             i["label"] = entries[i["name"]]["label"]

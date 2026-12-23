@@ -39,7 +39,10 @@ sensor, at the same height, in the same light. Say black reads {{black}} and whi
 whatever scale the sensor reports. They are {{span}} apart. A surface that reads {{reading}} is
 then at
 
-`calibrated = (reading - black) / (white - black) * scale`
+$$
+\mathrm{calibrated} = \frac{\mathrm{reading}-\mathrm{black}}{\mathrm{white}-\mathrm{black}}
+\cdot\mathrm{scale}
+$$
 
 which is {{cal}}, out of {{scale}}. The lesson picked the straight-line rescale as the simplest
 rule that sends black to zero and white to the top; LEGO does not say how its sensor maps the

@@ -8,12 +8,16 @@ spec table calls the turning rate "Sample Frequency" and the measurements "Sampl
 reads them so, and the check below shows that the reading fits the maker's angular resolution.)
 In one turn the sensor makes
 
-`points = rate / freq`
+$$
+\mathrm{points} = \frac{\mathrm{rate}}{\mathrm{freq}}
+$$
 
 which is {{points}} measurements. Spread over the {{cover}} of a full turn, neighbouring
 measurements are
 
-`step = coverage / points`
+$$
+\mathrm{step} = \frac{\mathrm{coverage}}{\mathrm{points}}
+$$
 
 apart, which is {{step}}. The maker gives the angular resolution as {{maker_step}}. The Workshop
 computes the step from the page's own facts and says beside the maker's fact whether it agrees to
@@ -28,14 +32,16 @@ points and the step is {{step_fast}}. The page's resolution holds at the typical
 
 The angle between neighbouring points is fixed. The space between them is not: the farther the
 wall, the wider the wedge of the scan that falls between two points. On a flat wall facing the
-sensor at a distance `d`, the gap between neighbouring points is
+sensor at a distance $d$, the gap between neighbouring points is
 
-`gap = 2 * d * tan(step / 2)`
+$$
+\mathrm{gap} = 2\,d\tan\frac{\mathrm{step}}{2}
+$$
 
-At {{d1}} it is {{gap1}}, at {{d4}} it is {{gap4}}, and at the maker's farthest distance, {{range_max}},
-it is {{gap12}}. Four times the distance is four times the gap: the gap grows in a straight line with
-the distance. Anything narrower than the gap can fall between two points and not be seen at all, and
-a thin chair leg {{range_max}} away may be hit by one beam or by none.
+At {{d1}} it is {{gap1}}, at {{d4}} it is {{gap4}}, and at the maker's farthest distance,
+{{range_max}}, it is {{gap12}}. Four times the distance is four times the gap: the gap grows in a
+straight line with the distance. Anything narrower than the gap can fall between two points and not
+be seen at all, and a thin chair leg {{range_max}} away may be hit by one beam or by none.
 
 ## The blind range
 

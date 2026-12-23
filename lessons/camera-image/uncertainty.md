@@ -6,7 +6,9 @@ A camera collects light for an exposure time. If the scene moves while it does, 
 along its path and the picture smears. The smear, in pixels, is how far the object moves during
 the exposure divided by what one pixel covers:
 
-`blur = speed * exposure / (metres per pixel)`
+$$
+\mathrm{blur} = \frac{\mathrm{speed}\cdot\mathrm{exposure}}{\text{metres per pixel}}
+$$
 
 The pages read for this lesson give no exposure time for any of the three cameras: a camera sets it
 to the light. The lesson tries {{exposure}}, an assumed figure, and an object crossing the view at

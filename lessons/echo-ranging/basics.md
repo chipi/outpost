@@ -2,20 +2,22 @@
 
 ## Out and back
 
-An ultrasonic ranger sends a short burst of sound and listens for its echo. The sound travels to
-the object and back, so the path it covers is the distance times {{k}}, and the distance is half of
-what the sound travelled: `distance = c * t / 2`. Turned around, the time of one echo from a given
-distance is
+An ultrasonic ranger sends a short burst of sound and listens for its echo. The sound travels to the
+object and back, so the path it covers is the distance times {{k}}, and the distance is half of what
+the sound travelled: $\mathrm{distance} = \frac{c\,t}{2}$. Turned around, the time of one echo from
+a given distance is
 
-`t = 2 * distance / c`
+$$
+t = \frac{2\,\mathrm{distance}}{c}
+$$
 
-where `c` is the speed of sound. The sensor cannot measure the distance directly; it measures the
-time and the distance follows from `c`. Both LEGO ultrasonic sensors work this way: the NXT's page
+where $c$ is the speed of sound. The sensor cannot measure the distance directly; it measures the
+time and the distance follows from $c$. Both LEGO ultrasonic sensors work this way: the NXT's page
 says so in its own words (the sources below), and the EV3's page names the burst it sends.
 
 ## The speed of sound changes with the air
 
-`c` is not a property of the sensor, it is a property of the air. This lesson uses two values, each
+$c$ is not a property of the sensor, it is a property of the air. This lesson uses two values, each
 read from a source: {{c}} in air at 20 degrees Celsius, and {{c40}} in air at 40 degrees Celsius.
 Warmer air carries sound faster, here by {{shift}}.
 

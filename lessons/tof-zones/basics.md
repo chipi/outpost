@@ -5,11 +5,14 @@
 A time-of-flight sensor sends a short pulse of light, waits for it to come back from a target and
 turns the waiting time into a distance. The light goes to the target and returns, so the path it
 covers is the distance times {{k}}, and the distance is half of what the light travelled:
-`distance = c * t / 2`. Turned around, the time of one round trip over a given distance is
+$\mathrm{distance} = \frac{c\,t}{2}$. Turned around, the time of one round trip over a given
+distance is
 
-`t = 2 * distance / c`
+$$
+t = \frac{2\,\mathrm{distance}}{c}
+$$
 
-where `c` is the speed of light. Here it is {{c}}, its value in vacuum; in air it is a little lower,
+where $c$ is the speed of light. Here it is {{c}}, its value in vacuum; in air it is a little lower,
 and the lesson does not correct for that. Light is fast, so the times are short: a nanosecond is a
 billionth of a second, a picosecond a thousandth of that.
 

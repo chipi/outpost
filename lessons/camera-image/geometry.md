@@ -2,8 +2,8 @@
 
 ## How much of the scene one pixel sees
 
-`f` is the distance from the hole to the sensor in pixels, so at a distance `Z` in front of the
-camera one pixel covers `Z / f` of the scene's width: metres per pixel. The lesson multiplies by one
+$f$ is the distance from the hole to the sensor in pixels, so at a distance $Z$ in front of the
+camera one pixel covers $Z/f$ of the scene's width: metres per pixel. The lesson multiplies by one
 pixel, {{one}}, to make that a length. It grows in proportion to the distance, and the numbers are
 the camera's own.
 
@@ -20,29 +20,28 @@ those two guesses.
 ## The field of view as a width
 
 The field of view is an angle, and what it covers grows with distance. The width of the scene the
-camera sees at a distance `Z` is `2 * Z * tan(hfov / 2)`, which is `W * Z / f`: the number of pixels
-across times what each covers.
+camera sees at a distance $Z$ is $2\,Z\tan(\mathrm{hfov}/2)$, which is $\frac{W\,Z}{f}$: the number
+of pixels across times what each covers.
 
 <!-- only: oak, d435 -->
 At {{d1}} the camera sees {{scene1}} across, at {{d2}} {{scene2}} and at {{d4}} {{scene4}}.
 
-The vertical angle follows from the horizontal one and the shape of the image: the image is
-{{H}} tall for {{W}} wide, and the same focal length covers both, so
-`vfov = 2 * atan(tan(hfov / 2) * H / W)`. That gives {{vfov_calc}}. The maker gives {{vfov}}; the
-Workshop shows the working beside the fact on the sensor's page, and says whether the figure
-agrees to the figures the maker gives.
-<!-- end -->
+The vertical angle follows from the horizontal one and the shape of the image: the image is {{H}}
+tall for {{W}} wide, and the same focal length covers both, so
+$\mathrm{vfov} = 2\arctan\!\Bigl(\tan\frac{\mathrm{hfov}}{2}\cdot\frac{H}{W}\Bigr)$. That gives
+{{vfov_calc}}. The maker gives {{vfov}}; the Workshop shows the working beside the fact on the
+sensor's page, and says whether the figure agrees to the figures the maker gives. <!-- end -->
 
 <!-- only: iphone15pro -->
 At {{d1}} the camera sees {{scene1_p}} across, at {{d2}} {{scene2_p}} and at {{d4}} {{scene4_p}}.
-Apple gives no field of view for this camera, so there is no maker's figure for the vertical angle to
-be checked against, and the Workshop shows no check for it.
+Apple gives no field of view for this camera, so there is no maker's figure for the vertical
+angle to be checked against, and the Workshop shows no check for it.
 <!-- end -->
 
 ## How big an object is in the image
 
-An object of width `S` at distance `Z` covers `f * S / Z` pixels across. The size on the sensor is
-the same quantity in millimetres, which would need the size of a pixel; none of the three makers'
+An object of width $S$ at distance $Z$ covers $\frac{f\,S}{Z}$ pixels across. The size on the sensor
+is the same quantity in millimetres, which would need the size of a pixel; none of the three makers'
 pages read for this lesson gives one, so the lesson counts pixels.
 
 <!-- only: oak, d435 -->

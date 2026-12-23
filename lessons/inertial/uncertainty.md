@@ -9,9 +9,11 @@ never cancels.
 Added up, noise makes the angle's error grow only with the square root of the time, where bias makes
 it grow with the time itself:
 
-`walk = sigma * sqrt(period * t)`
+$$
+\mathrm{walk} = \sigma\sqrt{\mathrm{period}\cdot t}
+$$
 
-where `sigma` is the noise on each reading and `period` the time between readings.
+where $\sigma$ is the noise on each reading and $\mathrm{period}$ the time between readings.
 
 <!-- only: imu, ev3-gyro -->
 For noise of {{sigma}} on each reading, one reading each {{period}}, that is {{walk2}} after

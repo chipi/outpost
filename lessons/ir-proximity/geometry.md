@@ -8,11 +8,11 @@ therefore overlap each other right in front of the IR sensor". The turn is {{ang
 diagram is of sensitivity, not of a beam with an edge, so what follows is where each part's axis is,
 not where the sensor stops seeing.
 
-With each axis turned by that angle, it is a sideways distance `distance * tan(angle)` from the
-middle line at a given distance: {{off1}} at an assumed {{d_ref}}, {{off2}} at an assumed {{d_far}}.
-LEGO says the two overlap right in front of the sensor; their axes themselves lie off to either side
-by that much. An object off to one side is therefore not seen by the two parts in the same way as
-the same object in front.
+With each axis turned by that angle, it is a sideways distance
+$\mathrm{distance}\cdot\tan(\mathrm{angle})$ from the middle line at a given distance: {{off1}} at
+an assumed {{d_ref}}, {{off2}} at an assumed {{d_far}}. LEGO says the two overlap right in front of
+the sensor; their axes themselves lie off to either side by that much. An object off to one side is
+therefore not seen by the two parts in the same way as the same object in front.
 
 ## How the level falls with distance
 

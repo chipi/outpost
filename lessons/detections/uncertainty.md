@@ -7,10 +7,12 @@ percentage of the distance, below {{maker_pct}} for objects nearer than {{Z4}}. 
 most {{err2}}.
 
 The distance from the box's size has a different error. If a box edge is {{dw}} off the object's
-true edge, the width is off by the fraction `dw / box`, and the distance is off by the same fraction
-of itself:
+true edge, the width is off by the fraction $\mathrm{dw}/\mathrm{box}$, and the distance is off by
+the same fraction of itself:
 
-`error = Z * dw / box = Z * Z * dw / (f * S)`
+$$
+\mathrm{error} = \frac{Z\,\mathrm{dw}}{\mathrm{box}} = \frac{Z^{2}\,\mathrm{dw}}{f\,S}
+$$
 
 which is {{dzb1}} at {{Z1}}, {{dzb2}} at {{Z2}} and {{dzb4}} at {{Z4}}. It grows with the square of
 the distance, like the stereo error, and it holds only if the object's real width is known exactly.
@@ -18,7 +20,9 @@ The maker gives no accuracy for a box, so the {{dw}} is the lesson's own choice.
 
 Set the two against each other: they are equal at
 
-`distance = percentage * f * S / dw`
+$$
+\mathrm{distance} = \frac{\mathrm{percentage}\cdot f\,S}{\mathrm{dw}}
+$$
 
 which is {{cross}} with these numbers. Nearer than that, the box's size gives the smaller error, if
 the size is known. Farther, the depth image does. A real object's width is never known exactly, so

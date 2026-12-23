@@ -5,12 +5,14 @@
 A gyroscope gives a rate. To get an angle, add up the rate over time: each reading, times the time
 since the last one, added to the angle so far.
 
-`angle = angle + rate * dt`
+$$
+\mathrm{angle} \leftarrow \mathrm{angle} + \mathrm{rate}\cdot\mathrm{d}t
+$$
 
 <!-- only: imu, ev3-gyro -->
-The sensor's own rate sets `dt`. The maker gives {{gyro_rate}}, a reading every {{period}} at the
-most. At the top of the sensor's range the angle can change by at most {{step_max}} between two
-readings.
+The sensor's own rate sets $\mathrm{d}t$. The maker gives {{gyro_rate}}, a reading every
+{{period}} at the most. At the top of the sensor's range the angle can change by at most
+{{step_max}} between two readings.
 <!-- end -->
 
 <!-- only: ev3-gyro -->
@@ -24,7 +26,9 @@ Suppose the gyroscope at rest does not read zero but a small constant {{bias}}, 
 {{bias_min}}. That is its bias. Every reading adds the same small error, and the sum of equal
 errors grows in a straight line:
 
-`error = bias * t`
+$$
+\mathrm{error} = \mathrm{bias}\cdot t
+$$
 
 After {{t1}} the angle is wrong by {{err1}}. After {{t2}} it is wrong by {{err2}}, and after {{t3}}
 by {{err3}}. Ten times the time is ten times the error, however good the sensor is in every other

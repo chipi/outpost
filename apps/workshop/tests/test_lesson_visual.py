@@ -113,6 +113,10 @@ class FigureLint(Tree, unittest.TestCase):
 
 
 class Rendered(unittest.TestCase):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.setUp()
+
     def setUp(self):
         self.lessons, self.constants = V.read(LESSONS)[0], V.read(LESSONS)[2]
         self.pages = {}
@@ -132,6 +136,35 @@ class Rendered(unittest.TestCase):
     def test_a_caption_slot_is_filled_like_any_other(self):
         d = self.render("stereo-depth", "oak")
         self.assertNotIn("{{", "".join(lv["markdown"] for lv in d["levels"]))
+
+
+class Symbols(unittest.TestCase):
+    def test_a_name_is_typeset_as_the_symbol_a_reader_would_write(self):
+        for name, want in {"f": "f", "B": "B", "uL": "u_{L}", "Z2": "Z_{2}", "Z_back": "Z_{\\mathrm{back}}", "hfov": "\\mathrm{hfov}",
+                           "range_max": "\\mathrm{range}_{\\mathrm{max}}", "d_example": "d_{\\mathrm{example}}"}.items():
+            self.assertEqual(V.symbol(name, {}), want, name)
+
+    def test_a_lesson_may_give_the_symbol_of_a_name(self):
+        self.assertEqual(V.symbol("dZ", {"tex": "\\Delta Z"}), "\\Delta Z")
+
+    def test_a_values_entry_carries_its_symbol(self):
+        d = Rendered.render(Rendered(), "stereo-depth", "oak")
+        self.assertEqual((d["values"]["B"]["tex"], d["values"]["uL"]["tex"]), ("B", "u_{L}"))
+
+    def test_a_tex_key_is_accepted_on_an_input_and_a_formula_and_must_be_a_string(self):
+        doc = json.loads(json.dumps(GOOD))
+        doc["inputs"]["range_max"]["tex"] = "d_{\\max}"
+        doc["formulas"]["t"]["tex"] = "t_1"
+        self.assertEqual(L._wrap.__name__, "_wrap")
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        (t / "lesson.json").write_text(json.dumps({**doc, "id": t.name, "levels": [{"id": "basics", "title": "B", "file": "basics.md"}]}))
+        (t / "basics.md").write_text(BASICS)
+        self.assertEqual(L.load_lesson(t)["inputs"]["range_max"]["tex"], "d_{\\max}")
+        doc["formulas"]["t"]["tex"] = 5
+        (t / "lesson.json").write_text(json.dumps({**doc, "id": t.name, "levels": [{"id": "basics", "title": "B", "file": "basics.md"}]}))
+        with self.assertRaises(L.LessonError):
+            L.load_lesson(t)
 
 
 class RealLessons(unittest.TestCase):

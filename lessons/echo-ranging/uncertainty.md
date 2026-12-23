@@ -70,12 +70,12 @@ The EV3 sensor has a mode for exactly this: a listen mode, in which it sends not
 whether it hears another ultrasonic sensor.
 <!-- end -->
 
-Take two sensors facing each other, {{apart}} apart. A burst goes one way, so it takes `apart / c`
-to arrive, while an echo goes out and back, so an echo from a target at the distance `x` takes
-`2 * x / c`. If the other sensor fired at the same moment, its burst looks like an echo from
-`apart / 2`: {{fake}}, half the real distance. The lesson assumes the two fire together, because
-LEGO does not publish the sensors' rhythm; sensors that do not fire together give readings that
-come and go.
+Take two sensors facing each other, {{apart}} apart. A burst goes one way, so it takes
+$\mathrm{apart}/c$ to arrive, while an echo goes out and back, so an echo from a target at the
+distance $x$ takes $2\,x/c$. If the other sensor fired at the same moment, its burst looks like an
+echo from $\mathrm{apart}/2$: {{fake}}, half the real distance. The lesson assumes the two fire
+together, because LEGO does not publish the sensors' rhythm; sensors that do not fire together give
+readings that come and go.
 
 ## What this lesson ignores
 

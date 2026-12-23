@@ -2,27 +2,33 @@
 
 ## The derivative, one step at a time
 
-Treat `f` and `B` as constants and write `Z = f * B / d` as `Z = f * B * d^-1`. The power rule says
-the derivative of `d^n` is `n * d^(n-1)`; with `n = -1` the derivative of `d^-1` is `-d^-2`.
-Therefore
+Treat $f$ and $B$ as constants and write $Z = \frac{f\,B}{d}$ as $Z = f\,B\,d^{-1}$. The power rule
+says the derivative of $d^{n}$ is $n\,d^{\,n-1}$; with $n = -1$ the derivative of $d^{-1}$ is
+$-d^{-2}$. Therefore
 
-`dZ/dd = -f * B / d^2`
+$$
+\frac{\mathrm{d}Z}{\mathrm{d}d} = -\frac{f\,B}{d^{2}}
+$$
 
 At the disparity of {{d}} this changes depth by {{slope}} for every {{dd1}} of disparity error.
 The negative sign means that a larger disparity gives a smaller depth.
 
-The derivative is the limit of the ratio `change in Z / change in d` as the change in `d` goes to
-zero. For a small error, `change in Z` is about `(dZ/dd) * change in d`, and the size of the error
-is
+The derivative is the limit of the ratio $\frac{\Delta Z}{\Delta d}$ as the change in $d$ goes to
+zero. For a small error, $\Delta Z$ is about $\frac{\mathrm{d}Z}{\mathrm{d}d}\,\Delta d$, and the
+size of the error is
 
-`|change in Z| = f * B * |change in d| / d^2`
+$$
+|\Delta Z| = \frac{f\,B\,|\Delta d|}{d^{2}}
+$$
 
 ## Substitute depth for disparity
 
-From `Z = f * B / d`, multiply by `d` to get `Z * d = f * B`, and divide by `Z` to get
-`d = f * B / Z`. Squaring gives `d^2 = f^2 * B^2 / Z^2`. Put that into the error:
+From $Z = \frac{f\,B}{d}$, multiply by $d$ to get $Z\,d = f\,B$, and divide by $Z$ to get
+$d = \frac{f\,B}{Z}$. Squaring gives $d^{2} = \frac{f^{2}B^{2}}{Z^{2}}$. Put that into the error:
 
-`|change in Z| = [f * B / (f^2 * B^2 / Z^2)] * |change in d| = Z^2 * |change in d| / (f * B)`
+$$
+|\Delta Z| = \frac{f\,B}{f^{2}B^{2}/Z^{2}}\,|\Delta d| = \frac{Z^{2}\,|\Delta d|}{f\,B}
+$$
 
 This is the stereo uncertainty equation. The error grows with the **square** of the distance.
 
@@ -42,14 +48,13 @@ accurate.
 
 The maker's page states a depth error below {{maker_pct}} for distances below {{Z_limit}}. Put in
 the error law, an error of {{maker_pct}} of the distance at {{Z_limit}} needs a disparity error of
-`maker_pct * f * B / Z_limit`, which is {{dd_maker}}. This is an implication, not a verdict: the
-maker's figure holds only if the matching is finer than a fifth of a pixel, and the lesson does not
-test the maker's claim.
-<!-- end -->
+$\frac{\mathrm{maker}_{\mathrm{pct}}\,f\,B}{Z_{\mathrm{limit}}}$, which is {{dd_maker}}. This is an
+implication, not a verdict: the maker's figure holds only if the matching is finer than a fifth of a
+pixel, and the lesson does not test the maker's claim. <!-- end -->
 
 ## What subpixel does not guarantee
 
-Subpixel matching reduces `change in d`, but it is not a guarantee of actual accuracy.
+Subpixel matching reduces $\Delta d$, but it is not a guarantee of actual accuracy.
 Calibration, texture, occlusion and wrong matches also matter, and none of them are in the
 equation.
 

@@ -392,7 +392,7 @@ def load_order(path) -> list:
 
 
 def _spec(name, s, where):
-    _wrap(c.obj, s, where, ("from",), ("unit", "key", "term", "path", "scale", "abs", "name", "value", "why", "unit_source", "keys", "sensors"))
+    _wrap(c.obj, s, where, ("from",), ("unit", "key", "term", "path", "scale", "abs", "name", "value", "why", "unit_source", "keys", "sensors", "tex"))
     src = s["from"]
     if src not in SOURCES:
         raise LessonError(f"{where}.from is {src!r}; it is one of {', '.join(SOURCES)}")
@@ -403,11 +403,11 @@ def _spec(name, s, where):
         if k not in s:
             raise LessonError(f"{where}: {k} is required for from {src!r}")
     for k in s:
-        if k != "from" and k not in need and k not in allowed and k not in ("unit", "sensors"):
+        if k != "from" and k not in need and k not in allowed and k not in ("unit", "sensors", "tex"):
             raise LessonError(f"{where}: {k} does not belong to from {src!r}")
     if src == "fact" and (("key" in s) == ("term" in s)):
         raise LessonError(f"{where}: a fact input names its fact by `key` or by `term`, one of them")
-    for k in ("key", "term", "path", "name", "why", "unit"):
+    for k in ("key", "term", "path", "name", "why", "unit", "tex"):
         if k in s:
             _wrap(c.text, s[k], f"{where}.{k}")
     if "keys" in s:  # the fact this input is for a sensor whose page names it otherwise (RFC-0049 L-6: the D435f's field of view is not the OAK's)
@@ -517,7 +517,9 @@ def load_lesson(folder) -> dict:
     for name, s in inputs.items():
         _spec(name, s, f"{w}.inputs.{name}")
     for name, f in formulas.items():
-        _wrap(c.obj, f, f"{w}.formulas.{name}", ("expr", "unit"))
+        _wrap(c.obj, f, f"{w}.formulas.{name}", ("expr", "unit"), ("tex",))
+        if "tex" in f:
+            _wrap(c.text, f["tex"], f"{w}.formulas.{name}.tex")
         _wrap(c.text, f["expr"], f"{w}.formulas.{name}.expr")
         _wrap(c.text, f["unit"], f"{w}.formulas.{name}.unit")
     _wrap(c.array, raw["examples"], f"{w}.examples")

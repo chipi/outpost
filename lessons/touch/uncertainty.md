@@ -9,14 +9,13 @@ says nothing of debouncing, in the pages read.
 
 <!-- only: ev3-touch -->
 The kit's schematic for the EV3 sensor prints a switch, `SW1`, and two resistors, `R1` of 2.2K and
-`R2` of
-910R, and no other part, so if the readings are cleaned up it is in the brick's software, and LEGO does
-not say whether it is.
+`R2` of 910R, and no other part, so if the readings are cleaned up it is in the brick's software,
+and LEGO does not say whether it is.
 <!-- end -->
 
 So the numbers here are assumed, and each one's reason says so. Take a bounce that lasts
 {{t_bounce}} and makes contact {{n_make}} times in that time. Each contact is a closing, and an
-opening lies between two closings, so the signal changes `2 * n - 1` times in all, and its changes
+opening lies between two closings, so the signal changes $2n - 1$ times in all, and its changes
 are about {{gap}} apart if they are evenly spread. A program that counts every closing as a press
 would count {{extra}} presses more than were made.
 

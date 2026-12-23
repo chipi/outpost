@@ -2,16 +2,20 @@
 
 ## How big a box is
 
-A camera is, to a good first approximation, a pinhole: a point at the side `X`, the distance `Z` in
-front, lands `f * X / Z` pixels from the middle of the image. The **focal length in pixels** `f`
-comes from the image's width and the maker's horizontal field of view, {{hfov}} for the colour
+A camera is, to a good first approximation, a pinhole: a point at the side $X$, the distance $Z$ in
+front, lands $\frac{f\,X}{Z}$ pixels from the middle of the image. The **focal length in pixels**
+$f$ comes from the image's width and the maker's horizontal field of view, {{hfov}} for the colour
 camera:
 
-`f = W / (2 * tan(hfov / 2))`
+$$
+f = \frac{W}{2\tan(\mathrm{hfov}/2)}
+$$
 
 For a colour image {{W}} wide that is {{f}}. An object of width {{S}} then fills a box of width
 
-`box = f * S / Z`
+$$
+\mathrm{box} = \frac{f\,S}{Z}
+$$
 
 pixels: {{w1}} at {{Z1}}, {{w2}} at {{Z2}} and {{w4}} at {{Z4}}. Double the distance and the box
 halves. At {{Z4}} the box is {{frac4}} of the image's width, which is already small.
@@ -35,7 +39,9 @@ has to work with are fewer than the ones the camera made.
 
 Turn the formula around:
 
-`Z = f * S / box`
+$$
+Z = \frac{f\,S}{\mathrm{box}}
+$$
 
 A box {{w_read}} wide for an object {{S}} wide is at {{Z_box}}. This needs the object's real width.
 The detector gives a class, not a size: a chair, a person and a box all come in many widths. So the

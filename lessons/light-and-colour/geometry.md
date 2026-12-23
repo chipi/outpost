@@ -24,8 +24,8 @@ height the lesson assumes, below, stands in for it.
 
 The simplest picture of the fall is a point lamp over a flat, even surface: the light that comes
 back drops with the square of the height. Take two heights, {{h1}} and {{h2}}, a ratio of
-{{h_ratio}}. Light returned at the greater height is `(h1 / h2)^2` of that at the smaller, which is
-{{keep}}, one part in {{drop}}. This is an idealisation. Close to the surface the lamp and the
+{{h_ratio}}. Light returned at the greater height is $(h_1/h_2)^{2}$ of that at the smaller, which
+is {{keep}}, one part in {{drop}}. This is an idealisation. Close to the surface the lamp and the
 detector sit a little apart from each other and the picture fails, and LEGO publishes no curve for
 any of its sensors, so a real curve has to be measured.
 

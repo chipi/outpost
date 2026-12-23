@@ -16,29 +16,28 @@ Developer Kit does not say whether that is the full angle across the cone or the
 side of the axis, and this lesson reads it as the full angle across. It gives only the receive
 transducer's angle: how the sent sound is spread is not published.
 
-A cone of full angle `beam` is `2 * d * tan(beam / 2)` wide at the distance `d`. At {{d1}} the
-cone is {{spot1}} across, and at the farthest distance the maker gives, {{range_max}}, it is
-{{spot_max}} across: the width grows in proportion to the distance. With an angle as wide as this
-one, the width of the cone is about twice the distance, and a sensor moving toward a wall can have a
-chair, a table leg or a doorframe inside the cone long before it is in front of the sensor.
+A cone of full angle $\mathrm{beam}$ is $2\,d\tan\frac{\mathrm{beam}}{2}$ wide at the distance $d$.
+At {{d1}} the cone is {{spot1}} across, and at the farthest distance the maker gives, {{range_max}},
+it is {{spot_max}} across: the width grows in proportion to the distance. With an angle as wide as
+this one, the width of the cone is about twice the distance, and a sensor moving toward a wall can
+have a chair, a table leg or a doorframe inside the cone long before it is in front of the sensor.
 
 ## How small a thing the sound can see
 
-The sensor sends {{carrier}}, so one wavelength of it is `c / frequency`, {{lam}} in air at 20
-degrees Celsius. A wave is hardly reflected by something much narrower than itself, and the
-wave bends around it. That is general acoustics and not a figure of LEGO's; the Developer Kit gives
-no smallest target.
+The sensor sends {{carrier}}, so one wavelength of it is $c/\mathrm{frequency}$, {{lam}} in air at
+20 degrees Celsius. A wave is hardly reflected by something much narrower than itself, and the wave
+bends around it. That is general acoustics and not a figure of LEGO's; the Developer Kit gives no
+smallest target.
 
-Take a post {{post}} wide, a chair leg or a broom handle. Seen from the sensor it covers an angle
-of `2 * atan(width / (2 * d))`: {{post_angle}} at {{d1}}, and {{post_angle_far}} at {{range_max}}.
-At the near distance that is {{post_share}} of the beam angle. The post is also {{post_lam}}
-wavelengths wide. So a narrow post can fill very little of the cone and return very little of
-the sound, while a wall behind it fills the rest. The Developer Kit says the sensor measures the
-nearest object, but an object that returns too little to be heard is not the nearest as far as the
-sensor can tell. This lesson does not model how much sound comes back, so it does not say at which
-distance a post of a given width is missed: only an experiment can, and that is for the Workshop's
-later steps.
-<!-- end -->
+Take a post {{post}} wide, a chair leg or a broom handle. Seen from the sensor it covers an angle of
+$2\arctan\frac{\mathrm{width}}{2\,d}$: {{post_angle}} at {{d1}}, and {{post_angle_far}} at
+{{range_max}}. At the near distance that is {{post_share}} of the beam angle. The post is also
+{{post_lam}} wavelengths wide. So a narrow post can fill very little of the cone and return very
+little of the sound, while a wall behind it fills the rest. The Developer Kit says the sensor
+measures the nearest object, but an object that returns too little to be heard is not the nearest as
+far as the sensor can tell. This lesson does not model how much sound comes back, so it does not say
+at which distance a post of a given width is missed: only an experiment can, and that is for the
+Workshop's later steps. <!-- end -->
 
 <!-- only: nxt-us -->
 ## The cone's width, which the page does not give
@@ -61,9 +60,11 @@ wall is the foot of the perpendicular from the sensor, which is turned from the 
 angle as the wall. If that foot is inside the cone and the sound that gets there is strong
 enough, the first echo comes from it and the reading is the perpendicular distance:
 
-`reading = d * cos(turn)`
+$$
+\mathrm{reading} = d\cos(\mathrm{turn})
+$$
 
-for a wall whose point on the axis is `d` away. With `d` of {{d1}} and a turn of {{alpha}} the
+for a wall whose point on the axis is $d$ away. With $d$ of {{d1}} and a turn of {{alpha}} the
 reading is {{read_tilt}}, shorter by {{tilt_err}}. A wall at an angle is therefore read as
 nearer than it is along the axis, and the more the wall is turned the more it is read short.
 

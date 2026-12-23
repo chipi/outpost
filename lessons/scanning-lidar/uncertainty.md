@@ -10,12 +10,14 @@ accuracy as {{acc}} and does not say it grows with distance, so the lesson takes
 at every distance. The timing it stands for is in the basic level.
 
 The **radial** error, across the beam, comes from where the sensor was pointing. Which direction a
-measurement belongs to is known only to within the angular step, and at a distance `d` a step of
-{{step}} is a gap of `2 * d * tan(step / 2)`. If the true direction of a measurement can be anywhere
-within half a step of the one the sensor reports, the position along the wall is uncertain by half
-the gap, which is
+measurement belongs to is known only to within the angular step, and at a distance $d$ a step of
+{{step}} is a gap of $2\,d\tan\frac{\mathrm{step}}{2}$. If the true direction of a measurement can
+be anywhere within half a step of the one the sensor reports, the position along the wall is
+uncertain by half the gap, which is
 
-`radial = d * tan(step / 2)`
+$$
+\mathrm{radial} = d\tan\frac{\mathrm{step}}{2}
+$$
 
 At {{d1}} that is {{radial1}}, at {{d4}} it is {{radial4}}, and at {{range_max}} it is {{radial12}}.
 This counts only the step. The maker gives no figure for how well the sensor knows its own angle, so
@@ -26,7 +28,9 @@ none is used.
 The axial error does not change with distance and the radial one grows in a straight line with it.
 They are equal at
 
-`distance = accuracy / tan(step / 2)`
+$$
+\mathrm{distance} = \frac{\mathrm{accuracy}}{\tan(\mathrm{step}/2)}
+$$
 
 which is {{cross}} with the maker's figures; there the radial error is {{radial_at_cross}}, the same
 as the axial one. Nearer than that, the error of a point is mostly along the beam. Farther than that

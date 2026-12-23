@@ -11,9 +11,11 @@ below). The same sensor has a 4x4 mode with fewer, larger zones.
 The maker gives the detection volume, the part of the scene in which a target is found and measured,
 as {{fov}} wide, and the same high. The view is a square pyramid: its width grows in proportion to
 the distance, and each zone sees one cell of it. One zone therefore covers an angle of {{step}}, the
-field of view divided by the zones along a side, and at distance `d` it covers a patch of the scene
+field of view divided by the zones along a side, and at distance $d$ it covers a patch of the scene
 
-`footprint = 2 * d * tan(fov / 2) / zones_per_side`
+$$
+\mathrm{footprint} = \frac{2\,d\tan(\mathrm{fov}/2)}{\mathrm{zones\ per\ side}}
+$$
 
 At {{d1}} a zone's patch is {{foot1}} across. At {{d3}} it is {{foot3}}: three times the distance,
 three times the patch. At the farthest distance the maker gives, {{range_max}}, one zone looks at
