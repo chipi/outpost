@@ -18,6 +18,35 @@ approve is built.
 Each row names the lesson's finding, what the Workshop could show, and whether the live data for
 it exists today. "Today" is the reader's streams as built (`libs/sensor/CONTRACT.md`).
 
+## The operator's answers to the sensor mockups (2026-12-23)
+
+The mockups (17 pages, made 2026-12-23, shown to the operator) and these answers decide what is built.
+Each answer is the operator's, in chat:
+
+1. **Stereo (OAK, D435f):** yes to the error on hover, the colour scale clipped to the useful range
+   and the bench against the maker; **no to the OAK-against-D435f curves: a sensor's views are about
+   that sensor only.**
+2. **Colour scale:** spaced by 1 / distance.
+3. **The D435f's far limit:** the near limit only; follow the maker's specification, never a rule
+   borrowed from another maker.
+4. **Nominal numbers:** yes, and show both: the nominal value and, once the unit's calibration is
+   read, the calibrated one.
+5. **The assumed disparity error (0.125 px):** yes, the default, labelled assumed, changeable.
+6. **Lidar:** yes to all four (spacing on the rings, the blind circle, error bars with the zoom
+   panels, the spin rate against the maker's).
+7. **iPhone:** yes to all five (the measurement bench, the smallest object, what the stream gives
+   now, the Measured tab, the camera ruler).
+8. **ToF:** yes to all three (footprints, the zone grid over a camera image with the camera and its
+   mount recorded on the unit, the range-now bar).
+9. **Inertial:** yes to all, the panels that wait for the BNO085 driver and the EV3 gyro rate
+   included.
+10. **Detections:** yes to all five, the driver change for the model's picture included.
+11. **Camera image:** yes to the pixel footprint and the blur estimate (exposure time added to the
+    reader); **no to the two-camera comparison.**
+12. **The LEGO sensors (colour, IR, touch, echo):** build their readers.
+13. **Marking:** yes: "proposed / example / source", and "not measured" for an unmeasured fact, on
+    the built pages too.
+
 ## Stereo depth: the OAK-D Lite and the D435f (`lessons/stereo-depth`)
 
 | The lesson's finding | What the Workshop could show | Live data today |
