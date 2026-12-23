@@ -383,8 +383,8 @@ twin = wait_for(lambda: run_of(b["run"]["id"])["state"] == "reached" and run_of(
 check("the twin (the simulated duck's place, here a fake) rehearses it", twin and twin["as_expected"] is True, twin)
 st, b = call("POST", "/goal-runs", {"goal": FLAGGED, "robots": ["duck-real-go"], "target": "real"})
 check("after the rehearsal the allowed robot takes it, and the run names what rehearsed it",
-      b["run"]["state"] == "running" and b["run"]["conditions"]["rehearsal"]["state"] == "rehearsed" and b["run"]["conditions"]["rehearsal"]["run"] == twin["id"]
-      and len(nav.started) == n0 + 1, b["run"])
+      "run" in b and b["run"]["state"] == "running" and b["run"]["conditions"]["rehearsal"]["state"] == "rehearsed" and b["run"]["conditions"]["rehearsal"]["run"] == twin["id"]
+      and len(nav.started) == n0 + 1, (st, b))
 st, b2 = call("POST", "/goal-runs", {"goal": FLAGGED, "robots": ["duck-real"], "target": "real"})
 check("must fail: the rehearsal is not the permission: the robot whose file does not allow is refused for the key",
       b2["run"]["state"] == "refused" and "allow_real_runs" in b2["run"]["reason"], b2["run"])
