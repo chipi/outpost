@@ -565,7 +565,7 @@ async function liveView(view, right, parts, lv, unit) {
   let drawSeq = 0;
   // and none draws while a stream switch is with the reader: its answer is the reader's state from before the switch, so the switch would come back on and
   // the next change, which reads the switches, would start the stream again (CI run 50311501151); the switch's own redraw comes after the reader's answer
-  let switching = 0;
+  let switching = 0, startQueue = Promise.resolve();
   const mayDraw = (seq) => seq === drawSeq && switching === 0;
   async function refresh() {
     const seq = ++drawSeq;
@@ -647,17 +647,23 @@ async function liveView(view, right, parts, lv, unit) {
       return [o.name, { width: m.width, height: m.height, fps: m.fps, encoding: m.encoding }];
     }));
     const wantedNames = (changed, on) => streams.offered.map((o) => o.name).filter((n) => (n === changed ? on : document.getElementById('stream-' + n).checked));
-    const start = async (names) => {
-      const modes = selectedModes();
+    // each switch sends the whole set it wants, and the sets are sent one after the other: the Workshop answers requests in threads, so two switches clicked within a few milliseconds
+    // could reach the reader the wrong way round and leave the older set running; `switching` counts the ones not yet answered, so the page does not redraw from a half-done change
+    const start = (names) => {
       switching += 1;
-      try {
-        await (names.length ? rpc('streams.start', { names, modes: Object.fromEntries(Object.entries(modes).filter(([n]) => names.includes(n) && n !== 'detections')) }) : rpc('streams.stop'));
-      } finally {
-        switching -= 1;
-      }
-      say(`Streams running: ${names.join(', ') || 'none'}.`);
-      strip.addSession('Streams switched', `Streams running: ${names.join(', ') || 'none'}`);
-      await refresh();
+      const run = startQueue.then(async () => {
+        const modes = selectedModes();
+        try {
+          await (names.length ? rpc('streams.start', { names, modes: Object.fromEntries(Object.entries(modes).filter(([n]) => names.includes(n) && n !== 'detections')) }) : rpc('streams.stop'));
+        } finally {
+          switching -= 1;
+        }
+        say(`Streams running: ${names.join(', ') || 'none'}.`);
+        strip.addSession('Streams switched', `Streams running: ${names.join(', ') || 'none'}`);
+        await refresh();
+      });
+      startQueue = run.catch(() => {});
+      return run;
     };
     const streamControls = streams.offered.map((m) => {
       const id = 'stream-' + m.name;
