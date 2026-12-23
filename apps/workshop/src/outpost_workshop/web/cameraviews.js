@@ -201,7 +201,7 @@ export function cameraView({ unit, viewer, api, right, learnBox, offered }) {
           a.exposure.state === 'given' ? krow('exposure', 'Exposure', `${(a.exposure.us / 1000).toFixed(a.exposure.us < 10000 ? 2 : 1)} ms`, tagged('measured')) : krow('exposure', 'Exposure', 'not given', tagged('not-measured'))),
         field('speed', 'Speed across the view', speed, 'm/s'),
         kv(a.blur.state === 'ok' ? krow('blur', `Blur at ${mdist(a.blur.z_m)}`, px(a.blur.px), tagged('derived')) : krow('blur', 'Blur', 'not given', tagged('not-measured'))));
-      put(note, h('p', { class: 'muted' }, `Focal length: ${a.f.why}.`), h('p', { class: 'muted' }, a.blur.state === 'ok' ? `Blur: ${a.blur.why}.` : `Blur: ${a.blur.why}. ${a.exposure.why}.`));
+      put(note, h('p', { class: 'muted' }, `Focal length: ${a.f.why}.`), h('p', { class: 'muted' }, a.blur.state === 'ok' ? `Blur: ${a.blur.why}.` : `Blur: ${a.blur.why}. ${a.exposure.why.charAt(0).toUpperCase()}${a.exposure.why.slice(1)}.`));
       put(learnBox, h('h3', null, 'Pixels and blur'),
         h('p', { class: 'muted', id: 'cam-learn' }, `One pixel covers more of the scene with distance: ${a.footprint.examples.map((e) => `${fp(e.mm)} at ${e.z_m} m`).join(', ')} for this stream (${a.width_px} px wide). Motion blur is the speed times the exposure over what a pixel covers: it is smaller for a coarser pixel.`),
         a.f.hfov_deg ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.hfov_deg)) : a.f.focal_mm ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.focal_mm)) : null);
