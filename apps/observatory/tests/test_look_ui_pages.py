@@ -123,9 +123,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
               const probe = (v) => { const d = document.createElement('i'); d.style.color = v; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
               const g = getComputedStyle(b.querySelector('.ui-glyph')), w = getComputedStyle(b.querySelector('.ui-word')), cs = getComputedStyle(b);
               return {glyph: b.querySelector('.ui-glyph').textContent, word: b.querySelector('.ui-word').textContent,
-                      glyphOk: g.color === probe(`var(--status-${s})`), wordOk: w.color === probe(`var(--status-${s}-on)`), bgOk: cs.backgroundColor === probe(`var(--status-${s}-soft)`)};
+                      glyphOk: g.color === probe(s === 'live' ? 'var(--status-live-mark)' : `var(--status-${s})`), wordOk: w.color === probe(`var(--status-${s}-on)`), bgOk: cs.backgroundColor === probe(`var(--status-${s}-soft)`)};
             }""", s)
-            check(f"badge {s} ({theme}): a glyph, a word, the glyph in --status-{s}, the word in -on, the ground -soft",
+            mark = "--status-live-mark (UXS-003: live's yellow is under 3:1 on the light surfaces)" if s == "live" else f"--status-{s}"
+            check(f"badge {s} ({theme}): a glyph, a word, the glyph in {mark}, the word in -on, the ground -soft",
                   bool(r["glyph"] and r["word"]) and r["glyphOk"] and r["wordOk"] and r["bgOk"], r)
     page.evaluate("document.documentElement.dataset.theme = 'dark'")
 
@@ -415,9 +416,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
           const bd = document.querySelector('#scenespage .ui-badge[data-status="live"]');
           if (!dot || !bd) return null;
           const c = getComputedStyle(dot);
-          return {dot: dot.className, colour: c.color, bg: c.backgroundColor, live: probe('var(--status-live)'), error: probe('var(--status-error)'), glyph: bd.textContent.trim()}; })()""")
+          return {dot: dot.className, colour: c.color, bg: c.backgroundColor, live: probe('var(--status-live-mark)'), error: probe('var(--status-error)'), glyph: bd.textContent.trim()}; })()""")
         check("the live run is a live badge with the live glyph and word", li is not None and li["glyph"].startswith("●") and "live" in li["glyph"], li)
-        check("... its colour is --status-live and not the error colour", li is not None and li["live"] in (li["colour"], li["bg"]) and li["error"] not in (li["colour"], li["bg"]), li)
+        check("... its colour is --status-live-mark (live's mark) and not the error colour", li is not None and li["live"] in (li["colour"], li["bg"]) and li["error"] not in (li["colour"], li["bg"]), li)
         # reduced motion: the live glyph's pulse stops
         anim = "[...document.querySelectorAll('#scenespage .ui-badge[data-status=live] .ui-glyph, .live-dot')].map((e) => { const c = getComputedStyle(e); return [c.animationName, c.animationDuration]; })"
         pg.emulate_media(reduced_motion="no-preference")
