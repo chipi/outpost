@@ -1872,6 +1872,8 @@ def tof_checks(browser, scratch):
                 l = page.evaluate("""(() => ({ ex: [...document.querySelectorAll('#zone-examples li')].map(e => e.innerText), obj: document.querySelector('#zone-object').innerText, objtag: document.querySelector('#zone-object [data-tag]').dataset.tag,
                     foot: document.querySelector('#zone-foot').innerText, tab: document.querySelector('#tab-learn').innerText }))()""")
                 check(f"{tag}: Learning the sensor lists the footprint at 1, 3 and 4 m as the API computed it ({want['footprint']['examples'][0]['mm']:.1f} mm at 1 m)", len(l["ex"]) == 3 and "103.6 mm" in l["ex"][0] and "310.7 mm" in l["ex"][1] and "414.2 mm" in l["ex"][2] and l["tab"] == "Learning the sensor", l)
+                check(f"{tag}: each footprint is the average and the page gives the centre zone's and the edge zone's too (98.3 and 110.9 mm at 1 m), and says the maker's two fields of view disagree",
+                      "on average (98.3 mm at the centre, 110.9 mm at the edge)" in l["ex"][0] and "disagree" in page.inner_text("#zone-fov-check") and "Average footprint at 1 m" in page.inner_text("#sensor-learn"), [l["ex"], page.inner_text("#zone-fov-check")])
                 check(f"{tag}: the object's width is marked assumed and it fills 23 % of a zone at 1 m", l["objtag"] == "assumed" and "23 %" in l["obj"], l["obj"])
                 values_on_one_line(page, tag, "#sensor-learn")
                 if w == 1440 and scheme == "dark":

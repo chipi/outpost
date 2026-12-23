@@ -10,15 +10,16 @@ share of the distance: {{acc_far}}. At the maker's farthest distance, {{range_ma
 allow a little more for the mounting (the tables, in the sources below).
 
 The depth error and the zone's size are two different blurs. At the same farthest distance a zone
-looks at {{foot_max}} across. Set that beside the depth error just above: the one is sideways, the
-other along the line of sight, and no accuracy figure for the distance tells how well an edge is
-placed.
+looks at {{foot_max}} across on average. Set that beside the depth error just above: the one is
+sideways, the other along the line of sight, and no accuracy figure for the distance tells how well
+an edge is placed.
 
 ## Ambient light
 
 The sensor's own light competes with the light of the room and of the sun. In the maker's table for
 8x8 mode, the typical range for a white target in the dark is {{range_white_dark}}; with the maker's
-daylight-equivalent ambient condition it is {{range_white_amb}}. The sensor keeps {{keep_amb}} of
+ambient condition, 5 kLux, it is {{range_white_amb}}. 5 kLux is bright overcast daylight, or a
+place by a window, not direct sun, which is about 100 kLux. The sensor keeps {{keep_amb}} of
 its dark range under that light. The maker's headline range, in the dark and for a good target, is
 not the range of a sunlit room.
 

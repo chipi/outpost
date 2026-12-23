@@ -111,6 +111,24 @@ class TofLesson(Served):
         self.assertAlmostEqual(v["keep_amb"]["value"], 1550 / 4000)
         self.assertNotIn("t_phone", v)
 
+    def test_the_centre_and_edge_zones_differ_and_the_average_is_between_them(self):
+        v = self.lesson("tof")["values"]
+        step = math.radians(45 / 8)
+        self.assertAlmostEqual(v["foot1_centre"]["value"], 2 * math.tan(step / 2) * 1000, places=6)
+        self.assertAlmostEqual(v["foot1_edge"]["value"], (math.tan(math.radians(22.5)) - math.tan(math.radians(22.5) - step)) * 1000, places=6)
+        self.assertEqual((round(v["foot1_centre"]["value"], 1), round(v["foot1_edge"]["value"], 1), round(v["foot1"]["value"], 1)), (98.3, 110.9, 103.6))
+        self.assertTrue(v["foot1_centre"]["value"] < v["foot1"]["value"] < v["foot1_edge"]["value"])
+        self.assertAlmostEqual(v["fov_implied"]["value"], 48.5, places=1)
+        self.assertAlmostEqual(v["fov_gap"]["value"], 3.5, places=1)
+        self.assertAlmostEqual(v["foot_wide"]["value"], 8.75, places=2)
+
+    def test_the_text_says_the_two_fields_disagree_and_the_5_klux_is_not_direct_sun(self):
+        text = " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson("tof")["levels"])
+        self.assertIn("The two disagree", text)
+        self.assertNotIn("agree to", text)
+        self.assertIn("5 kLux is bright overcast daylight, or a place by a window, not direct sun, which is about 100 kLux", text)
+        self.assertIn("average", text)
+
     def test_the_footprint_grows_in_proportion_to_the_distance(self):
         v = self.lesson("tof")["values"]
         self.assertAlmostEqual(v["foot3"]["value"] / v["foot1"]["value"], 3, places=9)
@@ -156,11 +174,11 @@ class TofLesson(Served):
         self.assertIn("Night mode portraits enabled by LiDAR Scanner", apple)
         self.assertIn("Sources", "".join(lv["markdown"] for lv in tof["levels"]))
 
-    def test_the_tofs_two_checks_state_what_a_fact_implies_and_judge_nothing(self):
+    def test_the_fov_check_finds_the_45_and_the_65_diagonal_disagree_and_the_accuracy_check_judges_nothing(self):
         checks = {c["fact"]: c for c in self.lesson("tof")["checks"]}
         self.assertEqual(set(checks), {"fov_horizontal_deg", "accuracy_8x8_near_mm"})
         fov = checks["fov_horizontal_deg"]
-        self.assertEqual((fov["verdict"], fov["rule"], fov["unit"]), ("implies", "implication", "deg"))
+        self.assertEqual((fov["verdict"], fov["rule"], fov["unit"]), ("disagrees", "fact_precision", "deg"))
         self.assertAlmostEqual(fov["computed"], 2 * math.degrees(math.atan(math.tan(math.radians(65) / 2) / math.sqrt(2))), places=6)
         acc = checks["accuracy_8x8_near_mm"]
         self.assertEqual((acc["verdict"], acc["unit"]), ("implies", "ps"))

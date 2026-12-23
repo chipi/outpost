@@ -67,7 +67,8 @@ Draws: the angle {{step}}, the gaps {{gap1}} and {{gap4}} and the distances {{d1
 the lesson's own numbers (the gap is $2\,d\tan\frac{\mathrm{step}}{2}$ on a wall facing the
 sensor); the circle's radius {{blind}} is the maker's blind range. The ratio of the two gaps is the
 ratio of the two distances; the step and the circle are drawn much larger than they are, so the
-figure is schematic, not to scale. :::
+figure is schematic, not to scale.
+:::
 
 :::chart gap-distance
 The gap between neighbouring points on a wall that faces the sensor, against the range to it (which

@@ -39,7 +39,8 @@ How far too near a sensor reads when the air is warmer than the speed it divides
 grows in proportion to the distance.
 
 Draws: the sensor divides by the assumed speed {{c_set}} while the sound travels at {{c40}}; the
-mark is the error {{err40}} at the farthest range {{range_max}}. :::
+mark is the error {{err40}} at the farthest range {{range_max}}.
+:::
 
 ## Soft, angled and small targets
 

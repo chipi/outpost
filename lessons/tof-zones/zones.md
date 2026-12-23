@@ -8,47 +8,65 @@ distance for each. In its 8x8 mode the datasheet counts {{zones}}, that is {{per
 each side, and numbers them along a row first, then the next row (the zone mapping, in the sources
 below). The same sensor has a 4x4 mode with fewer, larger zones.
 
-The maker gives the detection volume, the part of the scene in which a target is found and measured,
-as {{fov}} wide, and the same high. The view is a square pyramid: its width grows in proportion to
-the distance, and each zone sees one cell of it. One zone therefore covers an angle of {{step}}, the
-field of view divided by the zones along a side, and at distance $d$ it covers a patch of the scene
+The maker gives the detection volume, the part of the scene in which a target is found and
+measured, as {{fov}} wide, and the same high. The view widens in proportion to the distance, and
+each zone sees one cell of it. Each zone is one step of angle, {{step}}, the field of view divided
+by the zones along a side. The patch of a flat wall that a zone sees at distance $d$ is not the
+same for every zone: the zones are equal in angle, not in width on the wall, so a zone at the edge
+of the view covers a wider patch than one at the centre. At the centre of the view, a zone one step
+wide and centred on the axis has the patch
 
 $$
-\mathrm{footprint} = \frac{2\,d\tan(\mathrm{fov}/2)}{\mathrm{zones\ per\ side}}
+\mathrm{centre} = 2\,d\tan\frac{\mathrm{step}}{2}
 $$
 
-At {{d1}} a zone's patch is {{foot1}} across. At {{d3}} it is {{foot3}}: three times the distance,
-three times the patch. At the farthest distance the maker gives, {{range_max}}, one zone looks at
-{{foot_max}}. This is what a zone "sees": not a point, but a square that gets larger as the target
+and at the edge it is $d\left(\tan\frac{\mathrm{fov}}{2} - \tan\left(\frac{\mathrm{fov}}{2} -
+\mathrm{step}\right)\right)$. At {{d1}} the centre patch is {{foot1_centre}} across and the
+outermost zone's is {{foot1_edge}}. The average over the zones along a side is
+
+$$
+\mathrm{average} = \frac{2\,d\tan(\mathrm{fov}/2)}{\mathrm{zones\ per\ side}}
+$$
+
+which is {{foot1}} at {{d1}}. At {{d3}} the average is {{foot3}}: three times the distance, three
+times the patch. At the farthest distance the maker gives, {{range_max}}, the average is
+{{foot_max}}. This is what a zone "sees": not a point, but a patch that gets larger as the target
 gets farther.
+
+The maker's own two fields of view do not agree with each other. The datasheet's {{fov}} detection
+volume is the one used here. Its 65 degree diagonal, for a rectilinear square view, would give
+{{fov_implied}} along a side: {{fov_gap}} more than the {{fov}}. The two disagree, and the lesson
+cannot tell which describes a zone's edge, so the footprints above are good to about {{foot_wide}}
+at most, on that account alone: a view of {{fov_implied}} would make every patch that much wider.
 
 :::figure figures/zone-footprints.svg
 Caption: Side view of the view's wedge, cut into the zones of one side. At the far distance each
-zone's patch is as many times wider as the distance is larger.
+zone's patch is as many times wider as the distance is larger. The patches are drawn equal, as the
+average; the real zones are equal in angle, so the edge ones are wider.
 
-Draws: the wedge's angle {{fov}} is the maker's detection volume; the patches {{foot1}} at {{d1}}
-and {{foot3}} at {{d3}} follow the formula above, and the cells along a side, {{per_side}}, are the
-8x8 mode's. The distances are drawn in the ratio of the assumed {{d1}} and {{d3}}, one to three,
-so the patches' widths are in that ratio; the wedge's angle is schematic.
+Draws: the wedge's angle {{fov}} is the maker's detection volume; the average patches {{foot1}} at
+{{d1}} and {{foot3}} at {{d3}} follow the formula above, and the cells along a side, {{per_side}},
+are the 8x8 mode's. The distances are drawn in the ratio of the assumed {{d1}} and {{d3}}, one to
+three, so the patches' widths are in that ratio; the wedge's angle is schematic.
 :::
 
 :::chart footprint-distance
-The patch one zone covers against the distance: a straight line, as the wedge widens.
+The average patch one zone covers against the distance: a straight line, as the wedge widens.
 
-Draws: the line is the lesson's footprint formula with the field of view {{fov}} and {{per_side}}
-zones a side; the marks are at {{d1}}, {{d3}} and the farthest range {{range_max}}.
+Draws: the line is the lesson's average footprint formula with the field of view {{fov}} and
+{{per_side}} zones a side; the marks are at {{d1}}, {{d3}} and the farthest range {{range_max}}.
 :::
 
 ## Why a small object blurs
 
 A zone reports a distance for the whole of its patch. An object {{obj}} across, at {{d1}}, fills
-only {{fill}} of the area of one zone, taking it as a square. The rest of the zone sees whatever is
-behind the object, and the light from both comes back to the same zone. The maker says the sensor
-can detect more than one target in a zone, but the datasheet pages read for this lesson do not say
-which of them a host should trust, and the lesson does not model it. What the grid cannot do is
-place the object inside the zone, or tell a small near object from a large far one by its position:
-it is one cell of the picture, and the object's edge is blurred over it. Farther away the same
-object fills a smaller share of the zone, and the blur grows.
+only {{fill}} of the area of one zone, taking the average patch as a square. The rest of the zone
+sees whatever is behind the object, and the light from both comes back to the same zone. The maker
+says the sensor can detect more than one target in a zone, but the datasheet pages read for this
+lesson do not say which of them a host should trust, and the lesson does not model it. What the
+grid cannot do is place the object inside the zone, or tell a small near object from a large far
+one by its position: it is one cell of the picture, and the object's edge is blurred over it.
+Farther away the same object fills a smaller share of the zone, and the blur grows.
 
 :::chart fill-distance
 How much of one zone a small object fills, against the distance: it falls with the square of

@@ -1,8 +1,11 @@
 """The numbers of a time-of-flight unit's zone view (`GET /units/{label}/tof-view`): each zone's footprint at its measured distance, the range now against the maker's three figures, and the
 zone grid laid over the image of the camera recorded on the unit. Standard library only, over `lesson.py`, `lessonview.py` and `scanview.py`'s fact helper.
 
-The footprint is the tof-zones lesson's own formula (`foot1`: `2 * d * tan(fov / 2) / per_side`) over the page's facts, for 1 m; the footprint at d metres is that times d, the multiply a page
-does to draw a zone at its own distance being the one `scanview` leaves it. The row drawn, each zone's centre across the axis and its width are computed here from the zones the page sends.
+The zones are equal in angle, not in width on a wall, so the footprint differs from the centre of the view to its edge. The lesson's formulas give the centre zone's patch (`foot1_centre`),
+the edge zone's (`foot1_edge`) and their average over a side (`foot1`: `2 * d * tan(fov / 2) / per_side`), each for 1 m; the patch at d metres is that times d. Each zone of the row drawn
+gets its own width here, from the angles of its two edges, and the average is labelled so. The maker's 45 and 65 degree fields are not consistent with a rectilinear pyramid (the 65 degree
+diagonal implies a wider side, `fov_implied`), so the footprints are good to about `foot_wide` at most: the answer carries that, from the lesson. The row drawn and each zone's centre across
+the axis are computed here from the zones the page sends.
 
 The camera is geometry beyond the lesson: a pinhole camera looking the same way as the sensor, offset by the mount recorded on the unit (`camera`, units.py), its field of view the camera page's
 `colour_hfov_deg` and square pixels. The answer says whether the mount is measured or assumed, and that zone 0 is taken as the top left as seen from the sensor (the page states the order, not the
@@ -48,7 +51,7 @@ def _now(z) -> dict:
             "why": "the zones of the latest frame the page drew; a distance of 0 is a zone the sensor gave none for"}
 
 
-def _row(z, index, per_m, step, side) -> dict:
+def _row(z, index, step, side) -> dict:
     asked = index is not None
     if not asked:
         valid = [(v, i) for i, v in enumerate(z) if v > 0]
@@ -57,10 +60,11 @@ def _row(z, index, per_m, step, side) -> dict:
     for c in range(side):
         d = z[index * side + c]
         ok = d > 0
+        lo, hi = math.radians((c - side / 2) * step), math.radians((c + 1 - side / 2) * step)   # the zone's two edges, from the axis
         out.append({"i": c, "zone": index * side + c, "valid": ok, "d_mm": d if ok else None,
-                    "centre_mm": d * math.tan(math.radians((c - (side - 1) / 2) * step)) if ok else None, "width_mm": d / 1000 * per_m if ok else None})
+                    "centre_mm": d * math.tan(math.radians((c - (side - 1) / 2) * step)) if ok else None, "width_mm": d * (math.tan(hi) - math.tan(lo)) if ok else None})
     return {"index": index, "chosen": "asked" if asked else "nearest", "label": "measured", "zones": out,
-            "why": "a top view of one row: each zone at its measured distance, as wide as its footprint there"}
+            "why": "a top view of one row: each zone at its measured distance, as wide as its own footprint there (the zones are equal in angle, so those at the edge are wider than those at the centre)"}
 
 
 def _camera(record, pages, rows, zones, aspect, step, side) -> dict:
@@ -106,18 +110,26 @@ def build(lesson, page, constants, record, pages, rows, label, zones, row_index,
     sid = page["id"]
     entries = lessonview._values(lesson["id"], L.for_sensor(lesson, sid), page, constants)
     side, step = int(entries["per_side"]["value"]), entries["step"]["value"]
-    per_m = L._formula("foot1", lesson["formulas"]["foot1"], {"d1": _q(1, "m"), "fov": _q(entries["fov"]["value"], "deg"), "per_side": _q(side, "1")}).value
+    given = {"fov": _q(entries["fov"]["value"], "deg"), "per_side": _q(side, "1"), "step": _q(step, "deg")}
+
+    def foot(name, d_m):
+        return L._formula(name, lesson["formulas"][name], {"d1": _q(d_m, "m"), **given}).value
+
+    per_m = foot("foot1", 1)
     maker = [{"id": i, "mm": entries[n]["value"], "label": "source", "target": target, "light": light, "key": entries[n]["evidence"]["key"], "quote": entries[n]["evidence"]["quote"],
               "source": entries[n]["evidence"]["source"]} for i, n, target, light in MAKER_RANGES]
     obj = entries["obj"]["value"]
     return {"available": True, "unit": label, "sensor": sid, "lesson": lesson["id"],
             "grid": {"per_side": side, "zones": int(entries["zones"]["value"]), "step_deg": step, "fov_deg": _fact(entries["fov"], "value"), "orientation": ORIENTATION},
-            "footprint": {"per_m_mm": per_m, "label": "derived", "formula": lesson["formulas"]["foot1"]["expr"],
-                          "examples": [{"d_m": d, "mm": L._formula("foot1", lesson["formulas"]["foot1"], {"d1": _q(d, "m"), "fov": _q(entries["fov"]["value"], "deg"), "per_side": _q(side, "1")}).value}
-                                       for d in (1, 3, entries["range_max"]["value"] / 100)]},
+            "footprint": {"per_m_mm": per_m, "average": True, "centre_per_m_mm": foot("foot1_centre", 1), "edge_per_m_mm": foot("foot1_edge", 1), "label": "derived",
+                          "formula": lesson["formulas"]["foot1"]["expr"],
+                          "why": "per_m_mm is the average over the zones along a side; the centre zone's patch is narrower and the edge zone's wider, the zones being equal in angle",
+                          "examples": [{"d_m": d, "mm": foot("foot1", d), "centre_mm": foot("foot1_centre", d), "edge_mm": foot("foot1_edge", d)} for d in (1, 3, entries["range_max"]["value"] / 100)],
+                          "fov_check": {"implied_deg": entries["fov_implied"]["value"], "gap_deg": entries["fov_gap"]["value"], "wider_pct": entries["foot_wide"]["value"], "label": "derived",
+                                        "why": "the maker's 45 degree detection volume and its 65 degree diagonal do not agree for a rectilinear square view: the diagonal implies a wider side, so the footprints are good to about this much"}},
             "object": {"width_mm": obj, "label": "assumed", "why": entries["obj"]["evidence"]["why"], "fill_at_1m": entries["fill"]["value"]},
             "range_now": {"maker": maker, "keep_ambient": entries["keep_amb"]["value"], "keep_gray": entries["keep_dark"]["value"],
                           "zone_status": {"state": "not_given", "why": "the reader gives each zone a distance and no per-zone status (target status, ambient), so a zone that sees a dark or a sunlit target cannot be told from one that sees a near wall"}},
             "now": _now(zones) if zones else None,
-            "row": _row(zones, row_index, per_m, step, side) if zones else None,
+            "row": _row(zones, row_index, step, side) if zones else None,
             "camera": _camera(record, pages, rows, zones, aspect, step, side)}

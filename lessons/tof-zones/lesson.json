@@ -14,6 +14,9 @@
       "input": "k"
     },
     {
+      "input": "fov_diag"
+    },
+    {
       "input": "range_max"
     },
     {
@@ -136,6 +139,14 @@
         "tof"
       ]
     },
+    "fov_diag": {
+      "from": "fact",
+      "key": "fov_diagonal_deg",
+      "unit": "deg",
+      "sensors": [
+        "tof"
+      ]
+    },
     "zones": {
       "from": "fact",
       "key": "zones_8x8_total",
@@ -250,6 +261,26 @@
       "expr": "2 * d1 * tan(radians(fov) / 2) / per_side",
       "unit": "mm"
     },
+    "foot1_centre": {
+      "expr": "2 * d1 * tan(radians(step) / 2)",
+      "unit": "mm"
+    },
+    "foot1_edge": {
+      "expr": "d1 * (tan(radians(fov) / 2) - tan(radians(fov) / 2 - radians(step)))",
+      "unit": "mm"
+    },
+    "fov_implied": {
+      "expr": "2 * degrees(atan(tan(radians(fov_diag) / 2) / sqrt(2)))",
+      "unit": "deg"
+    },
+    "fov_gap": {
+      "expr": "fov_implied - fov",
+      "unit": "deg"
+    },
+    "foot_wide": {
+      "expr": "tan(radians(fov_implied) / 2) / tan(radians(fov) / 2) - 1",
+      "unit": "%"
+    },
     "foot3": {
       "expr": "2 * d3 * tan(radians(fov) / 2) / per_side",
       "unit": "mm"
@@ -293,6 +324,7 @@
         "acc_near": 11.0,
         "acc_far": 5.0,
         "fov": 45.0,
+        "fov_diag": 65.0,
         "zones": 64.0,
         "rate8": 15.0,
         "rate4": 30.0,
@@ -313,6 +345,11 @@
         "step": 5.625,
         "foot1": 103.55,
         "foot3": 310.66,
+        "foot1_centre": 98.25,
+        "foot1_edge": 110.87,
+        "fov_implied": 48.5,
+        "fov_gap": 3.5,
+        "foot_wide": 8.75,
         "foot_max": 414.21,
         "fill": 0.2331,
         "period8": 66.67,
@@ -332,6 +369,7 @@
         "acc_near": 11.0,
         "acc_far": 5.0,
         "fov": 45.0,
+        "fov_diag": 65.0,
         "zones": 64.0,
         "rate8": 15.0,
         "rate4": 30.0,
@@ -352,6 +390,11 @@
         "step": 5.625,
         "foot1": 103.55339059327376,
         "foot3": 310.66017177982127,
+        "foot1_centre": 98.25369953893451,
+        "foot1_edge": 110.86687876575263,
+        "fov_implied": 48.50090953254896,
+        "fov_gap": 3.5009095325489596,
+        "foot_wide": 8.754696231675396,
         "foot_max": 414.21356237309504,
         "fill": 0.2331370849898476,
         "period8": 66.66666666666667,
@@ -376,7 +419,7 @@
       },
       "expr": "2 * degrees(atan(tan(radians(diag) / 2) / sqrt(2)))",
       "unit": "deg",
-      "agree": "implication"
+      "agree": "fact_precision"
     },
     {
       "sensor": "tof",
@@ -410,7 +453,7 @@
       "panels": [
         {
           "y": {
-            "label": "Zone footprint",
+            "label": "Average zone footprint",
             "unit": "mm",
             "from": 0
           },

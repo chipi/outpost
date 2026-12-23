@@ -17,7 +17,10 @@ from outpost_workshop.server import WorkshopServer
 
 REPO = Path(__file__).resolve().parents[3]
 FIXTURE_UNITS = Path(__file__).resolve().parent / "fixtures" / "units.json"
-FOOT_PER_M = 2 * math.tan(math.radians(45) / 2) / 8 * 1000   # the lesson's `2 * d * tan(radians(fov) / 2) / per_side`, in mm for d = 1 m
+FOOT_PER_M = 2 * math.tan(math.radians(45) / 2) / 8 * 1000   # the lesson's `2 * d * tan(radians(fov) / 2) / per_side`, in mm for d = 1 m: the AVERAGE over a side
+STEP = math.radians(45 / 8)
+CENTRE_PER_M = 2 * math.tan(STEP / 2) * 1000                  # the centre zone: two zones either side of the axis, one step wide
+EDGE_PER_M = (math.tan(math.radians(22.5)) - math.tan(math.radians(22.5) - STEP)) * 1000   # the outermost zone
 CAMERA = {"unit": "OAK-1", "mount": {"offset_mm": [30, 0, 0], "yaw_deg": 0, "pitch_deg": 0}, "source": "assumed", "recorded": "2026-12-23"}
 
 
@@ -75,8 +78,26 @@ class Footprint(Tof):
         self.assertAlmostEqual(a["footprint"]["per_m_mm"], FOOT_PER_M, places=9)
         self.assertEqual([e["d_m"] for e in a["footprint"]["examples"]], [1, 3, 4])
         self.assertEqual([round(e["mm"], 1) for e in a["footprint"]["examples"]], [103.6, 310.7, 414.2])
+        self.assertTrue(a["footprint"]["average"])
         self.assertEqual((a["grid"]["per_side"], a["grid"]["step_deg"]), (8, 5.625))
         self.assertEqual((a["grid"]["fov_deg"]["value"], a["grid"]["fov_deg"]["label"], a["grid"]["fov_deg"]["key"]), (45, "source", "fov_horizontal_deg"))
+
+    def test_the_footprint_differs_from_the_centre_to_the_edge_and_the_average_is_labelled_so(self):
+        f = self.view()["footprint"]
+        self.assertAlmostEqual(f["centre_per_m_mm"], CENTRE_PER_M, places=9)
+        self.assertAlmostEqual(f["edge_per_m_mm"], EDGE_PER_M, places=9)
+        self.assertEqual((round(f["centre_per_m_mm"], 1), round(f["edge_per_m_mm"], 1), round(f["per_m_mm"], 1)), (98.3, 110.9, 103.6))
+        self.assertIn("average", f["why"])
+        self.assertAlmostEqual(f["examples"][1]["centre_mm"], 3 * CENTRE_PER_M, places=6)
+        self.assertAlmostEqual(f["examples"][1]["edge_mm"], 3 * EDGE_PER_M, places=6)
+
+    def test_the_makers_two_fields_of_view_disagree_and_the_view_says_by_how_much(self):
+        c = self.view()["footprint"]["fov_check"]
+        self.assertAlmostEqual(c["implied_deg"], 48.5, places=1)
+        self.assertAlmostEqual(c["gap_deg"], 3.5, places=1)
+        self.assertAlmostEqual(c["wider_pct"], (math.tan(math.radians(c["implied_deg"]) / 2) / math.tan(math.radians(22.5)) - 1) * 100, places=6)
+        self.assertEqual(c["label"], "derived")
+        self.assertIn("do not agree", c["why"])
 
     def test_a_small_object_fills_a_fraction_of_a_zone_assumed_width(self):
         o = self.view()["object"]
@@ -90,7 +111,11 @@ class Footprint(Tof):
         z = r["zones"]
         self.assertEqual(len(z), 8)
         self.assertEqual([x["valid"] for x in z], [True, True, True, True, False, True, True, True])
-        self.assertAlmostEqual(z[3]["width_mm"], 800 / 1000 * FOOT_PER_M, places=6)
+        lo, hi = math.radians((3 - 4) * 5.625), math.radians((3 + 1 - 4) * 5.625)   # the zone's own two edges: it is next to the axis, so narrower than the average
+        self.assertAlmostEqual(z[3]["width_mm"], 800 * (math.tan(hi) - math.tan(lo)), places=6)
+        self.assertAlmostEqual(z[3]["width_mm"], 800 / 1000 * CENTRE_PER_M, delta=0.5)   # the lesson's centre figure is for a zone centred on the axis; the innermost real zone is 0.3 % wider
+        self.assertLess(z[3]["width_mm"], 800 / 1000 * FOOT_PER_M)
+        self.assertGreater(z[7]["width_mm"], z[3]["width_mm"])
         centre = 800 * math.tan(math.radians((3 - 3.5) * 5.625))
         self.assertAlmostEqual(z[3]["centre_mm"], centre, places=6)
         self.assertEqual(z[4]["width_mm"], None)
