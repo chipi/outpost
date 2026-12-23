@@ -142,6 +142,52 @@ class Window(Imu):
         self.assertEqual(self.j("/units/PHONE-1/imu-view", {"samples": still(200, 100)[:6001]})[0], 400)
 
 
+class Judged(Imu):
+    """The API judges the window before it gives a bias: a unit that was turning has no bias, and a zero spread is no noise (the coordinator, 2026-12-23)."""
+
+    def test_a_window_the_unit_turned_in_is_not_still_and_gives_no_bias_drift_or_noise(self):
+        a = self.view(samples=still(10, bias_dps=(0, 0, 28.6)))
+        self.assertFalse(a["still"]["is_still"])
+        self.assertAlmostEqual(a["still"]["turned_dps"], 28.6, places=1)
+        self.assertIn("not still: the unit turned at 28.6", a["still"]["verdict"])
+        self.assertIn("deg/s during the window", a["still"]["verdict"])
+        for k in ("bias", "drift", "noise_bias", "gravity"):
+            self.assertEqual(a[k]["state"], "not_still", k)
+            self.assertEqual(set(a[k]), {"state", "why", "label"}, k)
+            self.assertEqual(a["panels"][k]["state"], "not_still")
+        self.assertEqual(a["fusion"]["state"], "no_data")   # the phone sent no orientation in this window: not a stillness matter
+        self.assertIsNotNone(a["saturation"]["max_abs_dps"])   # the rate against the range needs no still unit
+
+    def test_a_noisy_window_is_not_still_either(self):
+        a = self.view(samples=still(10, bias_dps=(0, 0, 0), noise=4.0))
+        self.assertFalse(a["still"]["is_still"])
+        self.assertIn("spread", a["still"]["verdict"])
+        self.assertEqual(a["bias"]["state"], "not_still")
+
+    def test_the_still_threshold_is_stated_and_assumed(self):
+        t = self.view(samples=still(2))["still"]
+        self.assertTrue(t["is_still"])
+        self.assertEqual((t["mean_limit_dps"]["value"], t["mean_limit_dps"]["label"]), (1.0, "assumed"))
+        self.assertEqual((t["spread_limit_dps"]["value"], t["spread_limit_dps"]["label"]), (1.0, "assumed"))
+
+    def test_a_zero_spread_is_no_noise_and_gives_no_outdoes_after_number(self):
+        a = self.view(samples=still(10, noise=0.0))
+        h = a["bias"]["headline"]
+        self.assertIs(h["noise_measurable"], False)
+        self.assertEqual(h["std_dps"], 0)
+        self.assertIsNone(h["walk_1min_deg"])
+        self.assertIsNone(h["walk_10min_deg"])
+        self.assertIsNone(a["noise_bias"]["bias_dominates_after_s"])
+        self.assertEqual(a["noise_bias"]["why"], "noise not measurable: zero spread (a simulated source?)")
+        self.assertEqual(a["bias"]["headline"]["noise_why"], "noise not measurable: zero spread (a simulated source?)")
+        self.assertAlmostEqual(h["error_1min_deg"], 12.0, places=1)   # the bias itself is still a number
+
+    def test_a_measurable_spread_keeps_its_numbers(self):
+        h = self.view(samples=still(10, noise=0.05))["bias"]["headline"]
+        self.assertIs(h["noise_measurable"], True)
+        self.assertIsNotNone(h["walk_1min_deg"])
+
+
 class Saturation(Imu):
     def test_the_phone_states_no_range_so_the_panel_says_so_and_nothing_is_invented(self):
         s = self.view(samples=still(2))["saturation"]

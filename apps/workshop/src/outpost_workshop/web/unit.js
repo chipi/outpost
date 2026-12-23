@@ -1178,14 +1178,19 @@ async function liveView(view, right, parts, lv, unit) {
     const st = d && viewer && viewer.stats && viewer.stats.streams[d.name], on = d && (active || []).includes(d.name);
     return { d, st: on ? st : null, on };
   }
+  // Keep is enabled while the depth stream runs and a reading has been seen in the last 3 s, not on each stats message: a message that carries no rate or fill for a second (a loaded machine, a
+  // frame late) must not flip the button off and on, because a click that lands on a button that has just been disabled is dropped by the browser without an event
+  let lastReading = null;
   function nowTick() {
     if (!measurePlan || !measurePlan.available) return;
-    const { d, st } = nowValues();
+    const { d, st, on } = nowValues();
     const set = (k, text, tag) => { const r = nowRows[k]; r.v.textContent = text; put(r.tags, tag ? tagged(tag, tag === 'not-measured' ? 'not measured' : tag) : null); };
     set('size', d && st ? `${d.width} × ${d.height} px` : '', d && st ? 'measured' : 'not-measured');
     set('rate', st && st.rate_hz > 0 ? `${st.rate_hz.toFixed(1)} Hz` : '', st && st.rate_hz > 0 ? 'measured' : 'not-measured');
     set('valid', st && typeof st.fill === 'number' ? `${(st.fill * 100).toFixed(0)} %` : '', st && typeof st.fill === 'number' ? 'measured' : 'not-measured');
-    keepStream.disabled = !(d && st && st.rate_hz > 0 && typeof st.fill === 'number');
+    if (d && st && st.rate_hz > 0 && typeof st.fill === 'number') lastReading = { width: d.width, height: d.height, rate_hz: st.rate_hz, fill: st.fill, at: performance.now() };
+    if (!on) lastReading = null;
+    keepStream.disabled = !(lastReading && performance.now() - lastReading.at < 3000);
     nowStatus.textContent = d && st ? 'Read from the stream now.' : 'Switch the depth stream on under Streams, on the left, to read it.';
   }
   function nowKept() {
@@ -1196,9 +1201,10 @@ async function liveView(view, right, parts, lv, unit) {
     }
   }
   keepStream.addEventListener('click', async () => {
-    const { d, st } = nowValues();
+    const r = lastReading;
+    if (!r || performance.now() - r.at > 3000) { nowStatus.textContent = 'No reading of the depth stream in the last 3 s: it is not running, or the reader sent no numbers. Nothing was kept.'; return; }
     try {
-      const out = await post(`units/${encodeURIComponent(unit.label)}/measured`, { from: 'stream', width: d.width, height: d.height, rate_hz: st.rate_hz, valid_pct: st.fill * 100, conditions: nowConditions.value.trim() });
+      const out = await post(`units/${encodeURIComponent(unit.label)}/measured`, { from: 'stream', width: r.width, height: r.height, rate_hz: r.rate_hz, valid_pct: r.fill * 100, conditions: nowConditions.value.trim() });
       measuredList = await api(`sensors/${encodeURIComponent(unit.sensor)}/measured?unit=${encodeURIComponent(unit.label)}`);
       nowKept();
       nowStatus.textContent = `Kept ${out.kept.length} measured facts of ${unit.label}. They are listed on the sensor page's Measured tab, apart from the maker's.`;
@@ -1213,13 +1219,11 @@ async function liveView(view, right, parts, lv, unit) {
   const rulerKeptNote = h('span', { 'data-ruler-note': '' });
   async function rulerCompute() {
     put(rulerOut);
-    rulerResult = null;
-    rulerKeep.disabled = true;
-    if (!rulerPts || !(+rulerMm.value > 0) || !(+rulerDist.value > 0)) return;
+    if (!rulerPts || !(+rulerMm.value > 0) || !(+rulerDist.value > 0)) { rulerResult = null; rulerKeep.disabled = true; return; }   // while a new answer is asked for, the last one stays and Keep stays as it was: a button that flips off and on drops a click
     const q = new URLSearchParams({ ruler_mm: rulerMm.value, distance_mm: rulerDist.value, x1: rulerPts.x1, y1: rulerPts.y1, x2: rulerPts.x2, y2: rulerPts.y2, width: rulerPts.width, height: rulerPts.height });
     try {
       const r = await api(`units/${encodeURIComponent(unit.label)}/camera-ruler?${q}`);
-      if (!r.available) { put(rulerOut, h('p', { class: 'muted' }, r.why)); return; }
+      if (!r.available) { rulerResult = null; rulerKeep.disabled = true; put(rulerOut, h('p', { class: 'muted' }, r.why)); return; }
       rulerResult = r;
       const row = (k, title, v) => h('tr', { 'data-k': k }, h('th', { scope: 'row' }, title), h('td', { class: 'n' }, v, ' ', tagged('measured', 'measured')));
       put(rulerOut, h('table', { class: 'list' }, h('tbody', null,
@@ -1227,7 +1231,7 @@ async function liveView(view, right, parts, lv, unit) {
         row('footprint', 'One pixel covers', `${r.footprint_mm.toFixed(3)} mm at ${r.inputs.distance_mm.value} mm`), row('angle', 'Angle of one pixel', `${r.pixel_angle_mrad.toFixed(3)} mrad`),
         row('scene', 'The whole image covers', `${r.scene_mm.width.toFixed(0)} × ${r.scene_mm.height.toFixed(0)} mm there`))));
       rulerKeep.disabled = false;
-    } catch (e) { put(rulerOut, h('p', { class: 'error', role: 'alert' }, e.message)); }
+    } catch (e) { rulerResult = null; rulerKeep.disabled = true; put(rulerOut, h('p', { class: 'error', role: 'alert' }, e.message)); }
   }
   rulerMm.addEventListener('input', rulerCompute);
   rulerDist.addEventListener('input', rulerCompute);

@@ -1653,58 +1653,106 @@ def lidar_view_checks(browser, base):
 
 
 def imu_view_checks(browser, base):
-    """The inertial view of the phone's unit (the operator's answer 9 of 2026-12-23), against a real reader over the phone simulator: the window the operator marks as still (Start, End), the API's answer
-    for exactly the samples the page sent drawn as the drift of each axis against the assumed bias, the bias and noise, the gravity check, the saturation (Apple states no range) and the orientation
-    beside the raw integration, every value marked source, measured, assumed or not measured. The simulator's gyro is not still (0.5 rad/s about z), which the Workshop cannot tell: the numbers are
-    the window's. The one-screen rule at 1440 x 900 and no sideways scroll at 390."""
+    """The inertial view of the phone's unit (the operator's answer 9 of 2026-12-23), against a real reader over the phone simulator. The simulator's gyro turns at 0.5 rad/s with no noise, so a window
+    of it is not still: the API says so and the page shows that sentence, with no bias, drift or noise. The page is then given still windows by a route that replaces the gyro of the samples it sends (a
+    still unit with a noise of 0.05 deg/s, and one with none at all), and draws the API's own answer for exactly those samples; a zero spread is "noise not measurable". Every value is marked source,
+    measured, assumed or not measured, a value is a label and a value with its chip after it, and the one-screen rule holds at 1440 x 900 with no sideways scroll at 390."""
+    dps = 180 / 3.141592653589793
     for scheme in ("dark", "light"):
         for w in (1440, 390):
             tag = f"imu view {scheme} {w}"
-            ctx, page, problems = open_page(browser, base + "/units/PHONE-1", scheme, width=w)
-            posted = []
-            page.on("request", lambda r: r.method == "POST" and "imu-view" in r.url and posted.append(r.post_data))
+            mode = {"now": "sim"}
+            posted, sent = [], []
+
+            def handler(route):
+                if route.request.method != "POST":
+                    return route.continue_()   # the page's GET for the panels' needs
+                body = json.loads(route.request.post_data)
+                if mode["now"] != "sim":
+                    noise = 0.05 if mode["now"] == "noisy" else 0.0
+                    for i, smp in enumerate(body["samples"]):
+                        n = noise * (1 if i % 2 else -1)
+                        smp[1], smp[2], smp[3] = round((0.2 + n) / dps, 6), round((-0.1 + n) / dps, 6), round((0.1 + n) / dps, 6)
+                sent.append(body)
+                route.continue_(post_data=json.dumps(body))
+
+            ctx, page, problems = open_page(browser, base + "/units/PHONE-1", scheme, width=w, route=("**/api/v1/units/PHONE-1/imu-view", handler))
             streams_on(page, ["imu"])
             page.wait_for_selector("#imu-view #imu-start", timeout=20000)
             page.wait_for_function("window.viewer && window.viewer.imuClock() !== null", timeout=20000)
             check(f"{tag}: before a window is marked each of the six panels says what it needs, marked not measured, and the page says the Workshop cannot tell a unit is still",
                   page.locator("#imu-results [data-panel]").count() == 6 and page.locator("#imu-results svg").count() == 0 and page.locator("#imu-results [data-tag=not-measured]").count() == 6 and "cannot tell" in page.inner_text("#imu-status"), page.inner_text("#imu-results"))
+
+            def ask(button):
+                before = len(sent)
+                page.click(button)
+                page.wait_for_function(f"document.querySelector('#imu-status').textContent.startsWith('Window of')", timeout=20000)
+                page.wait_for_function("document.querySelector('#imu-results #imu-still')", timeout=20000)
+                settle(page)
+                req = urllib.request.Request(base + "/api/v1/units/PHONE-1/imu-view", data=json.dumps(sent[-1]).encode(), headers={"content-type": "application/json"})
+                with urllib.request.urlopen(req) as r:
+                    return json.load(r), len(sent) - before
+
+            def read():
+                return page.evaluate("""(() => { const t = (s) => (document.querySelector(s) || {}).innerText || ''; const tags = (s) => [...document.querySelectorAll(s + ' [data-tag]')].map(e => e.dataset.tag);
+                    return { still: t('#imu-still'), stillAttr: (document.querySelector('#imu-still') || {}).dataset.still, bias: t('#imu-results [data-k=bias]'), btags: tags('#imu-results [data-k=bias]'), err: t('#imu-results [data-k=error]'),
+                             walk: t('#imu-results [data-k=walk]'), nb: t('#imu-results [data-k=noise-bias]'), nonoise: t('#imu-nonoise'), nobias: t('#imu-nobias'), grav: t('#imu-results [data-k=gravity]'), gtags: tags('#imu-results [data-k=gravity]'),
+                             lines: [...document.querySelectorAll('#imu-drift [data-line]')].map(e => e.dataset.line), flines: [...document.querySelectorAll('#imu-fusion [data-line]')].map(e => e.dataset.line), fusion: t('#imu-results [data-k=fusion]'),
+                             why: t('#imu-range-why'), win: t('#imu-results [data-k=window]'), drift: document.querySelectorAll('#imu-drift').length, results: t('#imu-results'),
+                             chipInSentence: document.querySelectorAll('#imu-view p .tag, #sensor-learn p .tag').length }; })()""")
+
+            # 1. the simulator's window: its gyro turns at 28.6 deg/s, so it is not still
             page.click("#imu-start")
             page.wait_for_function("window.viewer.imuClock() > 0 && document.querySelector('#imu-start').textContent.startsWith('End')")
             t0 = page.evaluate("window.viewer.imuClock()")
             page.wait_for_function(f"window.viewer.imuClock() - {t0} >= 2.5", timeout=20000)
-            page.click("#imu-start")
-            page.wait_for_selector("#imu-drift", timeout=20000)
-            page.wait_for_selector("#imu-fusion", timeout=20000)
-            settle(page)
-            sent = json.loads(posted[-1])
-            req = urllib.request.Request(base + "/api/v1/units/PHONE-1/imu-view", data=json.dumps(sent).encode(), headers={"content-type": "application/json"})
-            with urllib.request.urlopen(req) as r:
-                want = json.load(r)
-            d = page.evaluate("""(() => { const t = (s) => (document.querySelector(s) || {}).innerText || ''; const tags = (s) => [...document.querySelectorAll(s + ' [data-tag]')].map(e => e.dataset.tag);
-                return { win: t('#imu-results [data-k=window]'), bias: t('#imu-results [data-k=bias]'), err: t('#imu-results [data-k=error]'), grav: t('#imu-results [data-k=gravity]'), gtags: tags('#imu-results [data-k=gravity]'),
-                         lines: [...document.querySelectorAll('#imu-drift [data-line]')].map(e => e.dataset.line), fusion: t('#imu-results [data-k=fusion]'), flines: [...document.querySelectorAll('#imu-fusion [data-line]')].map(e => e.dataset.line),
-                         why: t('#imu-range-why'), sat: t('#imu-results [data-k=saturation]'), btags: tags('#imu-results [data-k=bias]'), results: t('#imu-results') }; })()""")
+            want, _ = ask("#imu-start")
+            d = read()
+            check(f"{tag}: the simulator's window is judged not still by the API ({want['still']['verdict']}), and the page shows that sentence",
+                  want["still"]["is_still"] is False and d["still"].startswith(want["still"]["verdict"]) and d["stillAttr"] == "false" and "turned at 28.6" in d["still"], [want["still"], d["still"]])
+            check(f"{tag}: a window the unit turned in gives no bias, drift, noise or gravity row, and no zero is shown as measured", d["bias"] == "" and d["drift"] == 0 and d["err"] == "" and d["walk"] == "" and d["nb"] == "" and d["grav"] == ""
+                  and "0.000" not in d["results"] and "No bias, drift or noise" in d["nobias"], d)
+            check(f"{tag}: the orientation is still drawn beside the raw integration and the gap is the API's ({want['fusion']['separation_deg']:.2f} degrees)", d["flines"] == ["raw", "orientation"] and f"{want['fusion']['separation_deg']:.2f}" in d["fusion"], [d["flines"], d["fusion"]])
+            check(f"{tag}: Apple states no range for the phone's gyroscope, so the saturation row says so and shows no range", "Apple states no range" in d["why"] and "not measured" in d["why"].lower(), d["why"])
+            if w == 1440 and scheme == "dark":
+                page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
+                shot(page, "imu-view-notstill", scheme, w)
+
+            # 2. a still unit with a noise of 0.05 deg/s: the numbers are the API's, with the measured chip after the value
+            mode["now"] = "noisy"
+            want, _ = ask("#imu-last")
+            d = read()
             h_ = want["bias"]["headline"]
-            check(f"{tag}: the bias row is the API's own answer for the samples sent (axis {h_['axis']}: {h_['mean_dps']:.3f} deg/s, spread {h_['std_dps']:.3f}), marked measured",
-                  f"{h_['mean_dps']:.3f}" in d["bias"] and f"{h_['std_dps']:.3f}" in d["bias"] and f"axis {h_['axis']}" in d["bias"] and d["btags"] == ["measured"], [d["bias"], h_])
-            check(f"{tag}: the angle error after a minute and ten minutes is the API's ({h_['error_1min_deg']:.1f} and {h_['error_10min_deg']:.0f} degrees)", f"{h_['error_1min_deg']:.1f}" in d["err"] and f"{h_['error_10min_deg']:.0f}" in d["err"], d["err"])
-            check(f"{tag}: the drift plot draws the three axes and the assumed line", d["lines"] == ["x", "y", "z", "assumed"] and "assumed" in d["results"], d["lines"])
-            check(f"{tag}: the window row says the samples and seconds the API counted ({want['window']['n']} samples)", f"{want['window']['n']} samples" in d["win"], d["win"])
-            check(f"{tag}: the gravity row is the API's mean ({want['gravity']['mean_ms2']:.3f} m/s2) against 9.80665, with the measured and the source tags", f"{want['gravity']['mean_ms2']:.3f}" in d["grav"] and d["gtags"] == ["measured", "source"], [d["grav"], d["gtags"]])
-            check(f"{tag}: Apple states no range for the phone's gyroscope, so the saturation panel says so and shows no range", "Apple states no range" in d["why"] and "not measured" in d["why"].lower(), d["why"])
-            check(f"{tag}: the phone sent an orientation, so the orientation is drawn beside the raw integration and the gap is the API's ({want['fusion']['separation_deg']:.2f} degrees)",
-                  d["flines"] == ["raw", "orientation"] and f"{want['fusion']['separation_deg']:.2f}" in d["fusion"], [d["flines"], d["fusion"]])
+            check(f"{tag}: a still window is judged still, and the bias row is the API's ({h_['mean_dps']:.3f} deg/s, spread {h_['std_dps']:.3f}) as a label and a value with the measured chip after it",
+                  want["still"]["is_still"] and d["stillAttr"] == "true" and f"axis {h_['axis']}" in d["bias"] and f"{h_['mean_dps']:.3f}" in d["bias"] and f"{h_['std_dps']:.3f}" in d["bias"] and d["btags"] == ["measured"], [d["bias"], h_])
+            check(f"{tag}: the angle error after a minute, the noise alone and when the bias outdoes the noise are the API's ({h_['error_1min_deg']:.1f}, {h_['walk_1min_deg']:.3f}, {want['noise_bias']['bias_dominates_after_s']:.3f} s)",
+                  f"{h_['error_1min_deg']:.1f}" in d["err"] and f"{h_['walk_1min_deg']:.3f}" in d["walk"] and f"{want['noise_bias']['bias_dominates_after_s']:.3f}" in d["nb"], [d["err"], d["walk"], d["nb"]])
+            check(f"{tag}: the drift plot draws the three axes and the assumed line", d["lines"] == ["x", "y", "z", "assumed"], d["lines"])
+            check(f"{tag}: the gravity row is the API's mean ({want['gravity']['mean_ms2']:.3f} m/s2) with the measured chip, and the standard is marked source", f"{want['gravity']['mean_ms2']:.3f}" in d["grav"] and d["gtags"] == ["measured"], [d["grav"], d["gtags"]])
+            check(f"{tag}: the window row says the samples the API counted ({want['window']['n']})", f"{want['window']['n']} samples" in d["win"], d["win"])
+            check(f"{tag}: no chip stands inside a sentence of the right pane: each is after a value", d["chipInSentence"] == 0, d["chipInSentence"])
+            if w == 1440 and scheme == "dark":
+                page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
+                shot(page, "imu-view", scheme, w)
+
+            # 3. a still unit whose gyro has no noise at all: no noise number and no "outdoes after" number
+            mode["now"] = "zero"
+            want, _ = ask("#imu-last")
+            d = read()
+            check(f"{tag}: a zero spread is said to be no noise ('{want['bias']['headline']['noise_why']}'), the noise and the outdoes-after rows say not measurable, and no 0.000 is shown",
+                  d["nonoise"] == want["bias"]["headline"]["noise_why"] == "noise not measurable: zero spread (a simulated source?)" and "not measurable" in d["walk"] and "not measurable" in d["nb"] and "not-measured" in page.evaluate("[...document.querySelectorAll('#imu-results [data-k=walk] [data-tag]')].map(e => e.dataset.tag)")
+                  and "0.000" not in d["results"] and "\u00b1" not in d["bias"], [d["nonoise"], d["walk"], d["nb"], d["bias"]])
             tab(page, "learn")
-            l = page.inner_text("#sensor-learn")
-            check(f"{tag}: Learning the sensor names the assumed bias, 0.1 degrees a second, and its errors, marked assumed", "0.1" in l and "assumed" in l and "1\u00b0 in 10 s" in l.replace("1.0\u00b0", "1\u00b0") and page.get_attribute("#sensor-learn #imu-assumed [data-tag]", "data-tag") == "assumed", l[:300])
-            check(f"{tag}: the tab is named Learning the sensor", page.inner_text("#tab-learn") == "Learning the sensor", page.inner_text("#tab-learn"))
+            l = page.evaluate("""(() => { const r = (k) => (document.querySelector(`#sensor-learn [data-k=${k}]`) || {}).innerText || ''; return { bias: r('assumed-bias'), e10: r('assumed-10'), e60: r('assumed-60'), e600: r('assumed-600'),
+                tag: [...document.querySelectorAll('#sensor-learn [data-k=assumed-bias] [data-tag]')].map(e => e.dataset.tag), tab: document.querySelector('#tab-learn').innerText }; })()""")
+            check(f"{tag}: Learning the sensor has the assumed bias, 0.1 deg/s, marked assumed, and its errors after 10, 60 and 600 s", "0.1" in l["bias"] and l["tag"] == ["assumed"] and "1.0" in l["e10"] and "6.0" in l["e60"] and "60" in l["e600"], l)
+            check(f"{tag}: the tab is named Learning the sensor", l["tab"] == "Learning the sensor", l["tab"])
             if w == 1440 and scheme == "dark":
                 fits_screen(page, tag)
-            page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
-            shot(page, "imu-view", scheme, w)
             if w == 390:
                 phone_audit(page, f"phone {tag}")
             check(f"{tag}: no console error or failed request", not problems, problems)
+            page.unroute_all(behavior="ignoreErrors")
             ctx.close()
 
 
@@ -1757,26 +1805,41 @@ def tof_checks(browser, scratch):
                 deadline = time.monotonic() + 15
                 while not any("zones=" in u and "aspect=" in u for u in asked) and time.monotonic() < deadline:
                     page.wait_for_timeout(250)
-                last = next(u for u in reversed(asked) if "zones=" in u and "aspect=" in u)
-                want = get_json(base, last.split("/api/v1", 1)[1])
                 d = page.evaluate("""(() => { const q = (s) => [...document.querySelectorAll(s)]; return { feet: q('#zone-top .zone-foot').map(e => +e.dataset.d), none: q('#zone-top .zone-none').length, row: document.querySelector('#zone-row').innerText,
                     marks: q('#zone-range [data-maker]').map(e => e.dataset.maker), now: document.querySelector('[data-k=now]').innerText, status: document.querySelector('#zone-status').innerText,
                     stags: [...document.querySelectorAll('#zone-status [data-tag]')].map(e => e.dataset.tag), ranges: document.querySelector('#zone-ranges').innerText, quads: q('.zone-grid polygon').length,
                     cam: document.querySelector('#zone-mount').innerText, state: document.querySelector('#zone-cam') !== null }; })()""")
+                want = None   # the page asks again every second: the answer it drew is that of the request whose zones give the rects on the page
+                for u in reversed([u for u in asked if "zones=" in u][-8:]):
+                    cand = get_json(base, u.split("/api/v1", 1)[1])
+                    if [z["d_mm"] for z in cand["row"]["zones"] if z["valid"]] == d["feet"]:
+                        want = cand
+                        break
+                check(f"{tag}: the page drew the answer of one of the last requests it made", want is not None, [d["feet"], asked[-1][-60:]])
+                if want is None:
+                    ctx.close()
+                    continue
                 valid = [z for z in want["row"]["zones"] if z["valid"]]
                 check(f"{tag}: the top view draws one rect for each valid zone of the API's row {want['row']['index'] + 1}, at the API's distances, and a cross for each zone with none",
                       len(d["feet"]) == len(valid) and d["none"] == 8 - len(valid) and all(abs(a - b["d_mm"]) < 1e-6 for a, b in zip(d["feet"], valid)), [d["feet"], want["row"]])
-                check(f"{tag}: the row is the nearest zone's, as the API chose it, and the page says it is measured", want["row"]["chosen"] == "nearest" and f"Row {want['row']['index'] + 1} of 8" in d["row"] and "nearest zone" in d["row"], d["row"])
+                check(f"{tag}: the row is the nearest zone's, as the API chose it, and the page says it is measured", want["row"]["chosen"] == "nearest" and f"{want['row']['index'] + 1} of 8" in d["row"] and "nearest zone" in d["row"], d["row"])
                 check(f"{tag}: the fake's object (800 mm, rows 3 to 5) is the nearest zone, and 63 zones have a distance", want["now"]["nearest_mm"] <= 810 and want["row"]["index"] in (2, 3, 4) and want["now"]["valid"] == 63, [want["now"], want["row"]["index"]])
                 check(f"{tag}: the range bar marks the maker's three ranges, in the API's order, and the nearest to farthest zone now are the API's ({want['now']['nearest_mm']:.0f} to {want['now']['farthest_mm']:.0f} mm), marked measured",
                       d["marks"] == [m["id"] for m in want["range_now"]["maker"]] and (lambda v: f"{v / 1000:.2f} m" if v >= 1000 else f"{v:.0f} mm")(want["now"]["nearest_mm"]) in d["now"] and (lambda v: f"{v / 1000:.2f} m" if v >= 1000 else f"{v:.0f} mm")(want["now"]["farthest_mm"]) in d["now"], [d["marks"], d["now"]])
                 check(f"{tag}: the maker's ranges are 4000, 2450 and 1550 mm marked source, with what the ambient light and a grey target keep", all(f"{m['mm']:g} mm" in d["ranges"] for m in want["range_now"]["maker"]) and "39 %" in d["ranges"] and "61 %" in d["ranges"], d["ranges"])
                 check(f"{tag}: a depth-only grid has no view switch: nothing to switch between", page.locator(".viewtools .vw-seg").evaluate("e => getComputedStyle(e).display") == "none")
+                axis = page.evaluate("""(() => { const q = (s) => [...document.querySelectorAll(s)]; return { ticks: q('#zone-range [data-tick]').length, marks: q('#zone-range [data-maker]').length, band: q('#zone-range [data-now]').length,
+                    labelYs: [...new Set(q('#zone-range text').filter(t => /^[0-9]+$/.test(t.textContent)).map(t => t.getAttribute('y')))], rows: q('#zone-ranges tbody tr').map(r => [...r.children].map(c => c.innerText.trim())), heads: q('#zone-ranges thead th').map(c => c.innerText.trim()),
+                    chipsInP: q('#zone-view p .tag, #zone-camera p .tag').length, srcChips: q('#zone-ranges tbody [data-tag=source]').length, title: (q('#zone-range text').find(t => t.textContent.includes('maker')) || {}).textContent }; })()""")
+                check(f"{tag}: the range bar is one axis with ticks every 1000 mm, the maker's three ranges marked on it with their numbers on one line, the measured span as a band, and a label that says which is which",
+                      axis["ticks"] >= 5 and axis["marks"] == 3 and axis["band"] == 1 and len(axis["labelYs"]) == 2 and "band: now" in (axis["title"] or ""), axis)
+                check(f"{tag}: the maker's three ranges are a table of target, light, range and source, and no chip stands inside a sentence",
+                      axis["heads"] == ["Target", "Light", "Range", "Source"] and [r[:3] for r in axis["rows"]] == [["white (88 %)", "dark", "4000 mm"], ["grey (17 %)", "dark", "2450 mm"], ["white (88 %)", "5 klux of ambient light", "1550 mm"]] and axis["srcChips"] == 3 and axis["chipsInP"] == 0, axis)
                 check(f"{tag}: per-zone status is said not to be given (not measured), never made up", "not-measured" in d["stags"] and "status" in d["status"], [d["status"], d["stags"]])
                 inside = [q for q in want["camera"]["quads"] if q["pts"] and not q["outside"]]
                 check(f"{tag}: the camera beside it is CAM-1 with its mount marked assumed, and the grid over its image has a polygon for each zone the API placed ({len(want['camera']['quads'])})",
                       want["camera"]["state"] == "ok" and d["quads"] == len([q for q in want["camera"]["quads"] if q["pts"]]) and "assumed" in d["cam"] and "aligned" in page.inner_text("#zone-mount"), [d["quads"], len(want["camera"]["quads"]), d["cam"]])
-                check(f"{tag}: the API asked for the camera image's own aspect, not a guess", any("aspect=" in u for u in asked) and abs(want["camera"]["aspect"] - 4 / 3) < 1e-3, [want["camera"].get("aspect"), asked[-1][-80:]])
+                check(f"{tag}: the API asked for the camera image's own aspect, not a guess", any("aspect=" in u for u in asked) and abs(get_json(base, next(u for u in reversed(asked) if "aspect=" in u).split("/api/v1", 1)[1])["camera"]["aspect"] - 4 / 3) < 1e-3, asked[-1][-80:])
                 tab(page, "learn")
                 l = page.evaluate("""(() => ({ ex: [...document.querySelectorAll('#zone-examples li')].map(e => e.innerText), obj: document.querySelector('#zone-object').innerText, objtag: document.querySelector('#zone-object [data-tag]').dataset.tag,
                     foot: document.querySelector('#zone-foot').innerText, tab: document.querySelector('#tab-learn').innerText }))()""")
@@ -1819,11 +1882,11 @@ def tof_checks(browser, scratch):
                     page.wait_for_selector("#imu-view [data-panel]", timeout=20000)
                     want = get_json(base, f"/units/{label}/imu-view")
                     panels = page.evaluate("[...document.querySelectorAll('#imu-view [data-panel]')].map(e => [e.dataset.panel, e.innerText, [...e.querySelectorAll('[data-tag]')].map(t => t.dataset.tag)])")
-                    check(f"{tag}: the six panels each say 'no data: needs' what the API says, marked not measured", [p[0] for p in panels] == list(want["panels"]) and all("no data: needs" in p[1] and needs in p[1] and p[2] == ["not-measured"] for p in panels), panels)
-                    check(f"{tag}: no number is drawn: no plot and no measured row", page.locator("#imu-view svg").count() == 0 and page.locator("#imu-view [data-k]").count() == 0)
+                    check(f"{tag}: the six panels each say 'no data: needs' what the API says, marked not measured, as a label and a value with the chip after it", [p[0] for p in panels] == list(want["panels"]) and all("no data: needs" in p[1] and needs in p[1] and p[2] == ["not-measured"] for p in panels), panels)
+                    check(f"{tag}: no number is drawn: no plot and no measured row", page.locator("#imu-view svg").count() == 0 and page.locator("#imu-view [data-k]:not([data-k^=np-])").count() == 0)
                     tab(page, "learn")
                     l = page.inner_text("#sensor-learn")
-                    check(f"{tag}: Learning the sensor has the assumed bias and, for this unit, {extra}", "assumed" in l and all(x in l for x in extra), l[:500])
+                    check(f"{tag}: Learning the sensor has the assumed bias and, for this unit, {extra}", "assumed" in l and all(x.lower() in l.lower() for x in extra), l[:500])
                     if w == 1440 and scheme == "dark":
                         fits_screen(page, tag)
                     shot(page, f"imu-noreader-{label.lower()}", scheme, w)
@@ -1942,6 +2005,7 @@ def iphone_checks(browser, scratch):
               "only normal poses are published" in tracking and "counted and withheld" in tracking and "pose: tracking normal" in page.inner_text('.vw-panel[data-topic="/phone/pose"]'), tracking)
         page.wait_for_selector('.vw-panel[data-topic="/phone/phone_status"] [data-k=stream-imu]', timeout=20000)   # the phone's status is about 1 Hz and follows the streams
         page.wait_for_selector('.vw-panel[data-topic="/phone/phone_status"] [data-k=stream-pose]', timeout=20000)  # the pose was switched on last: a status before it has no row for it
+        page.wait_for_function("(() => { const t = (document.querySelector('.vw-panel[data-topic=\"/phone/phone_status\"]') || {}).innerText || ''; return t.includes('pose: ') && t.includes('tracking: normal'); })()", timeout=20000)   # the pose's row and the tracking come with the status that follows the pose stream
         card = page.inner_text('.vw-panel[data-topic="/phone/phone_status"]')
         order = page.evaluate("[...document.querySelectorAll('.vw-panels > .vw-panel')].map(e => e.dataset.topic)")
         check("iPhone unit page: the Phone card, drawn by the viewer from /phone/phone_status, reads out the thermal state, the battery, charging, the CPU, each stream's rate and drops, and the tracking",

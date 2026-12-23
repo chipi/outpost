@@ -740,5 +740,16 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .zone-quad.out { stroke-dasharray: 2 2; opacity: .5; }
 .imu-line { fill: none; stroke-width: 1.6; }
 .imu-assumed { stroke: var(--text-3); }
-.nodata { margin: 0 0 var(--sp-1); }
 #imu-view .toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.kvx { gap: var(--sp-1) var(--sp-3); }
+.kvx .krow { display: contents; }
+.kvx dd .chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); margin-left: var(--sp-2); vertical-align: middle; }
+.panel-none p { margin: 0; }
+.panel-none + .panel-none { border-top: 1px solid var(--line-subtle); padding-top: var(--sp-1); }
+.zone-mark { fill: var(--accent-text); }
+#zone-ranges table { width: 100%; }
+#zone-view, #zone-camera, #imu-view { grid-template-columns: minmax(0, 1fr); }   /* a long fact name or a table never makes the right pane wider than it is */
+#zone-ranges table { font-size: var(--fs-2); }
+#zone-ranges th, #zone-ranges td { padding: var(--sp-1) var(--sp-1); }
+#zone-ranges td:nth-child(3) { white-space: nowrap; }
+.facts { overflow-wrap: anywhere; }

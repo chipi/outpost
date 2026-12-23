@@ -13,6 +13,9 @@ from .scanview import _fact
 LESSON = "inertial"
 SAMPLE_LIMIT = 6000   # at most a minute at the phone's 100 Hz, and a body under the server's 1 MiB with the orientation
 MAX_POINTS = 200
+TURN_LIMIT_DPS = 1.0   # a window whose mean rate (the length of the three axes' means) is above this is a unit that turned, not one held still: a round number, assumed
+SHAKE_LIMIT_DPS = 1.0   # and so is one whose spread on any axis is above this: a unit being moved or shaken
+NO_NOISE = "noise not measurable: zero spread (a simulated source?)"
 GRAVITY_TOLERANCE_PCT = 5.0   # a window whose mean |acceleration| is further than this from standard gravity is flagged: a round number, assumed
 SENSORS = {"imu": "a BNO085 driver in libs/sensor: none exists, so no stream of this unit reaches the reader",
            "ev3-gyro": "the gyro's rate through the LEGO connector into the reader: the reader has no gyro driver",
@@ -108,6 +111,22 @@ def _window(samples):
     return {"n": len(samples), "seconds": secs, "rate_hz": (len(samples) - 1) / secs, "label": "measured", "why": "the window of the unit's imu stream the page sent: the operator marked it as still, and the Workshop cannot tell"}
 
 
+def _judge(axes) -> dict:
+    """Whether the window is one of a unit held still: the length of the three axes' means (how fast it turned) and the largest spread on an axis, against two stated thresholds."""
+    turned = math.sqrt(sum(a["mean_dps"] ** 2 for a in axes.values()))
+    spread = max(a["std_dps"] for a in axes.values())
+    still = turned <= TURN_LIMIT_DPS and spread <= SHAKE_LIMIT_DPS
+    why = []
+    if turned > TURN_LIMIT_DPS:
+        why.append(f"the unit turned at {turned:.1f} deg/s during the window")
+    if spread > SHAKE_LIMIT_DPS:
+        why.append(f"the rate's spread was {spread:.1f} deg/s on an axis during the window")
+    return {"is_still": still, "turned_dps": turned, "spread_dps": spread, "label": "measured",
+            "mean_limit_dps": {"value": TURN_LIMIT_DPS, "label": "assumed", "why": "a round number: a gyro at rest reads its bias, well under a degree a second"},
+            "spread_limit_dps": {"value": SHAKE_LIMIT_DPS, "label": "assumed", "why": "a round number: more than this is a unit being moved or shaken, not noise"},
+            "verdict": "still: the mean rate and the spread are under the limits" if still else "not still: " + "; ".join(why)}
+
+
 def _measured(entries, samples, assumed, sid, period_s) -> dict:
     out = {}
     w = _window(samples)
@@ -116,12 +135,18 @@ def _measured(entries, samples, assumed, sid, period_s) -> dict:
     for ax, c in cols.items():
         m, sd = _mean_std([s[c] * DPS for s in samples])
         axes[ax] = {"mean_dps": m, "std_dps": sd}
+    out["still"] = judge = _judge(axes)
+    if not judge["is_still"]:   # a bias, a drift or a noise of a unit that was turning would be a number that means nothing: none is given
+        for k in ("bias", "drift", "noise_bias", "gravity"):
+            out[k] = {"state": "not_still", "label": "measured", "why": judge["verdict"]}
+        return out
     head = max(axes, key=lambda a: abs(axes[a]["mean_dps"]))
     h = axes[head]
     bias_abs, sd = abs(h["mean_dps"]), h["std_dps"]
     tt = {k: entries[k]["value"] for k in ("t2", "t3")}
-    headline = {"axis": head, "mean_dps": h["mean_dps"], "std_dps": sd, "error_1min_deg": bias_abs * tt["t2"], "error_10min_deg": bias_abs * tt["t3"],
-                "walk_1min_deg": sd * math.sqrt(period_s * tt["t2"]), "walk_10min_deg": sd * math.sqrt(period_s * tt["t3"])}
+    noisy = sd > 1e-9
+    headline = {"axis": head, "mean_dps": h["mean_dps"], "std_dps": sd if noisy else 0, "error_1min_deg": bias_abs * tt["t2"], "error_10min_deg": bias_abs * tt["t3"], "noise_measurable": noisy,
+                "walk_1min_deg": sd * math.sqrt(period_s * tt["t2"]) if noisy else None, "walk_10min_deg": sd * math.sqrt(period_s * tt["t3"]) if noisy else None, "noise_why": None if noisy else NO_NOISE}
     out["bias"] = {"axes": axes, "headline": headline, "label": "measured", "why": "the mean of each axis's rate over the window is its bias and the spread around it its noise, if the unit was still; the largest bias is the headline"}
     drift = {name: {"points": _thin(_integrate(samples, c)), "end_deg": _integrate(samples, c)[-1][1]} for name, c in cols.items()}
     out["drift"] = {"axes": drift, "assumed_line": [[0, 0], [w["seconds"], assumed["bias_dps"]["value"] * w["seconds"]]], "label": "measured",
@@ -136,8 +161,8 @@ def _measured(entries, samples, assumed, sid, period_s) -> dict:
                       "note": "the length of the acceleration vector at rest is gravity whatever the tilt" if ok else "far from standard gravity: a wrong unit or a scale error, or the unit was not at rest",
                       "label": "measured"}
     out["noise_bias"] = {"bias_dps": bias_abs, "sigma_dps": sd, "period_s": period_s, "label": "measured",
-                         "bias_dominates_after_s": (sd * sd * period_s / (bias_abs * bias_abs)) if bias_abs > 0 else None,
-                         "why": "the time after which the window's bias does more harm than its noise (bias * t against sigma * sqrt(period * t)); from one window, not a fit over many"}
+                         "bias_dominates_after_s": (sd * sd * period_s / (bias_abs * bias_abs)) if noisy and bias_abs > 0 else None,
+                         "why": "the time after which the window's bias does more harm than its noise (bias * t against sigma * sqrt(period * t)); from one window, not a fit over many" if noisy else NO_NOISE}
     return out
 
 
@@ -190,7 +215,8 @@ def build(lesson, page, constants, label, samples, bias_dps) -> dict:
     out.update(_measured(entries, samples, assumed, sid, period_s))
     out["fusion"] = _fusion(samples)
     out["saturation"] = _saturation(entries, samples)
-    for p in ("drift", "bias", "gravity", "noise_bias", "saturation"):
-        panels[p] = {"state": "data"}
+    for p in ("drift", "bias", "gravity", "noise_bias"):
+        panels[p] = {"state": "data"} if out[p].get("state") != "not_still" else {"state": "not_still", "why": out[p]["why"]}
+    panels["saturation"] = {"state": "data"}
     panels["fusion"] = {"state": out["fusion"]["state"], **({"needs": out["fusion"]["needs"]} if out["fusion"]["state"] != "data" else {})}
     return out

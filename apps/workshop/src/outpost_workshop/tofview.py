@@ -16,8 +16,8 @@ from .scanview import _fact, _q
 LESSON = "tof-zones"
 ZONES = 64
 CAMERA_FOV_KEY = "colour_hfov_deg"
-MAKER_RANGES = (("white_dark", "range_white_dark", "white target (88 %), in the dark"), ("gray17_dark", "range_gray_dark", "grey target (17 %), in the dark"),
-                ("white_5klux", "range_white_amb", "white target (88 %), at 5 klux of ambient light"))
+MAKER_RANGES = (("white_dark", "range_white_dark", "white (88 %)", "dark"), ("gray17_dark", "range_gray_dark", "grey (17 %)", "dark"),
+                ("white_5klux", "range_white_amb", "white (88 %)", "5 klux of ambient light"))
 ORIENTATION = "Assumed: zone 0 is the top left as seen from the sensor; the page numbers the zones along a row and does not say which way the board faces"
 
 
@@ -107,8 +107,8 @@ def build(lesson, page, constants, record, pages, rows, label, zones, row_index,
     entries = lessonview._values(lesson["id"], L.for_sensor(lesson, sid), page, constants)
     side, step = int(entries["per_side"]["value"]), entries["step"]["value"]
     per_m = L._formula("foot1", lesson["formulas"]["foot1"], {"d1": _q(1, "m"), "fov": _q(entries["fov"]["value"], "deg"), "per_side": _q(side, "1")}).value
-    maker = [{"id": i, "mm": entries[n]["value"], "label": "source", "what": what, "key": entries[n]["evidence"]["key"], "quote": entries[n]["evidence"]["quote"],
-              "source": entries[n]["evidence"]["source"]} for i, n, what in MAKER_RANGES]
+    maker = [{"id": i, "mm": entries[n]["value"], "label": "source", "target": target, "light": light, "key": entries[n]["evidence"]["key"], "quote": entries[n]["evidence"]["quote"],
+              "source": entries[n]["evidence"]["source"]} for i, n, target, light in MAKER_RANGES]
     obj = entries["obj"]["value"]
     return {"available": True, "unit": label, "sensor": sid, "lesson": lesson["id"],
             "grid": {"per_side": side, "zones": int(entries["zones"]["value"]), "step_deg": step, "fov_deg": _fact(entries["fov"], "value"), "orientation": ORIENTATION},
