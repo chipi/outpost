@@ -10,6 +10,15 @@
       "input": "range_max"
     },
     {
+      "input": "range_black"
+    },
+    {
+      "input": "refl_white"
+    },
+    {
+      "input": "refl_black"
+    },
+    {
       "input": "blind"
     },
     {
@@ -49,6 +58,9 @@
       "input": "d4"
     },
     {
+      "input": "theta"
+    },
+    {
       "text": "Written for the Workshop (RFC-0049 step L-7); the round-trip and polar arithmetic is elementary and no outside text was adapted. The maker's figures are read from SLAMTEC's RPLIDAR C1 pages, each with its quote on the sensor's page."
     }
   ],
@@ -74,6 +86,21 @@
       "from": "fact",
       "key": "range_max_m",
       "unit": "m"
+    },
+    "range_black": {
+      "from": "fact",
+      "key": "range_black_m",
+      "unit": "m"
+    },
+    "refl_white": {
+      "from": "fact",
+      "key": "range_white_reflectivity_pct",
+      "unit": "%"
+    },
+    "refl_black": {
+      "from": "fact",
+      "key": "range_black_reflectivity_pct",
+      "unit": "%"
     },
     "blind": {
       "from": "fact",
@@ -141,6 +168,12 @@
       "value": 4,
       "unit": "m",
       "why": "a middle distance for the same gap; the farthest is the maker's range"
+    },
+    "theta": {
+      "from": "assumed",
+      "value": 60,
+      "unit": "deg",
+      "why": "the angle between a beam and the wall's normal, for the tilted-wall gap: far enough off the normal that the gap is clearly wider"
     }
   },
   "formulas": {
@@ -200,15 +233,27 @@
       "expr": "2 * range_max * tan(step / 2)",
       "unit": "mm"
     },
-    "radial1": {
+    "tilt_ratio": {
+      "expr": "1 + tan(theta) ** 2",
+      "unit": "1"
+    },
+    "range_tilt": {
+      "expr": "d4 * sqrt(tilt_ratio)",
+      "unit": "m"
+    },
+    "gap_tilt4": {
+      "expr": "d4 * tan(step) * tilt_ratio",
+      "unit": "mm"
+    },
+    "half1": {
       "expr": "gap1 / 2",
       "unit": "mm"
     },
-    "radial4": {
+    "half4": {
       "expr": "gap4 / 2",
       "unit": "mm"
     },
-    "radial12": {
+    "half12": {
       "expr": "gap12 / 2",
       "unit": "mm"
     },
@@ -216,7 +261,7 @@
       "expr": "acc / tan(step / 2)",
       "unit": "m"
     },
-    "radial_at_cross": {
+    "half_at_cross": {
       "expr": "cross * tan(step / 2)",
       "unit": "mm"
     }
@@ -225,6 +270,9 @@
     {
       "given": {
         "range_max": 12,
+        "range_black": 6,
+        "refl_white": 70,
+        "refl_black": 10,
         "blind": 0.05,
         "rate": 5000,
         "cover": 360,
@@ -237,7 +285,8 @@
         "c": 299792458,
         "k": 2,
         "d1": 1,
-        "d4": 4
+        "d4": 4,
+        "theta": 60
       },
       "expect": {
         "t_max": 80.055383,
@@ -253,9 +302,12 @@
         "gap1": 12.566536,
         "gap4": 50.266144,
         "gap12": 150.79843,
-        "radial12": 75.399216,
+        "half12": 75.399216,
+        "tilt_ratio": 4.0,
+        "range_tilt": 8.0,
+        "gap_tilt4": 201.072514,
         "cross": 4.7745855,
-        "radial_at_cross": 30.0
+        "half_at_cross": 30.0
       },
       "tolerance": 1e-06
     }
@@ -314,7 +366,7 @@
     "gap-distance": {
       "alt": "The gap between neighbouring points against the distance",
       "x": {
-        "label": "Distance",
+        "label": "Range to a wall facing the sensor",
         "unit": "m",
         "from": "blind",
         "to": "range_max"
@@ -348,7 +400,7 @@
       ]
     },
     "along-across": {
-      "alt": "The error across the beam grows with the distance; the error along it does not; they meet at one distance",
+      "alt": "Half the spacing between samples grows with the distance; the maker's range accuracy does not; they are equal at one distance",
       "x": {
         "label": "Distance",
         "unit": "m",
@@ -359,17 +411,17 @@
       "panels": [
         {
           "y": {
-            "label": "Error",
+            "label": "Half spacing, accuracy",
             "unit": "mm",
             "from": 0
           },
           "series": [
             {
-              "label": "Across the beam",
+              "label": "Half the spacing between samples",
               "expr": "x * tan(step / 2)"
             },
             {
-              "label": "Along the beam",
+              "label": "Range accuracy (maker's)",
               "expr": "acc + x * 0",
               "style": "dashed",
               "tone": 1
@@ -405,7 +457,7 @@
       "year": 2012,
       "venue": "Springer, SpringerBriefs in Computer Science",
       "url": "https://link.springer.com/book/10.1007/978-1-4471-4658-2",
-      "covers": "the opening chapter on how time-of-flight data is formed and characterised: the round trip of light that the lesson's time arithmetic uses"
+      "covers": "time-of-flight cameras that modulate a continuous wave (a different method from this lesson's timed pulse); the opening chapter's round trip of light is the same arithmetic"
     }
   ]
 }

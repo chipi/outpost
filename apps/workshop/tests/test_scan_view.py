@@ -1,5 +1,5 @@
 """The scan view's numbers of a lidar unit (the operator's answer 6 of 2026-12-23): `GET /units/{label}/scan-view`, the scanning-lidar lesson's own formulas over the sensor page's facts: the
-point spacing at a range, the blind range, the along-beam against the across-beam error with the distance where they cross, the three zoom distances and the spin rate against the maker's.
+point spacing at a range, the blind range, the maker's range accuracy against half the spacing between samples with the distance where they are equal, the three zoom distances and the spin rate against the maker's.
 Standard library only, over temporary copies of the real `sensors/` and `lessons/`."""
 import math
 import unittest
@@ -62,10 +62,16 @@ class ScanView(Served):
         for x in z:
             self.assertEqual(x["along_mm"], 30)
             self.assertAlmostEqual(x["gap_mm"], GAP_PER_M(0.72) * x["d_m"], places=6)
-            self.assertAlmostEqual(x["across_mm"], x["gap_mm"] / 2, places=9)
-        self.assertEqual([x["dominant"] for x in z], ["along", "equal", "across"])
-        self.assertAlmostEqual(z[1]["across_mm"], 30, places=6)
-        self.assertAlmostEqual(z[2]["across_mm"], 75.399216, places=5)
+            self.assertAlmostEqual(x["half_gap_mm"], x["gap_mm"] / 2, places=9)
+        self.assertEqual([x["larger"] for x in z], ["accuracy", "equal", "spacing"])
+        self.assertAlmostEqual(z[1]["half_gap_mm"], 30, places=6)
+        self.assertAlmostEqual(z[2]["half_gap_mm"], 75.399216, places=5)
+
+    def test_the_range_is_for_a_white_target_and_a_black_one_gives_less(self):
+        a = self.view()
+        self.assertEqual((a["range_max"]["m"], a["range_max"]["target"]), (12, "white, 70 % reflectivity"))
+        self.assertEqual((a["range_black"]["m"], a["range_black"]["target"]), (6, "black, 10 % reflectivity"))
+        self.assertIn("White", a["range_max"]["quote"])
 
     def test_without_a_measured_rate_the_spin_panel_has_the_makers_figures_and_says_not_measured(self):
         s = self.view()["spin"]

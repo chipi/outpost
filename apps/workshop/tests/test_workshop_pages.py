@@ -1575,17 +1575,17 @@ def lidar_view_checks(browser, base):
                 return { toggles: [...side.querySelectorAll('input[type=checkbox]')].map(i => [i.id, i.checked]), step: t('#scan-step'), blind: t('#scan-blind'), tags: [...side.querySelectorAll('[data-tag]'), ...b.querySelectorAll('[data-tag]')].map(e => e.dataset.tag),
                          zooms: [...b.querySelectorAll('[data-zoom]')].map(z => [z.dataset.zoom, z.innerText, z.querySelectorAll('svg').length]), chart: b.querySelectorAll('#scan-chart svg').length,
                          cross: t('#scan-cross'), text: b.innerText }; })()""")
-            check(f"{tag}: the scan view in the right pane has the four switches (rings, blind range, bars along and across the beam), all on", sv["toggles"] == [["sv-rings", True], ["sv-blind", True], ["sv-along", True], ["sv-across", True]], sv["toggles"])
+            check(f"{tag}: the scan view in the right pane has the four switches (rings, blind range, range-accuracy bars along the beam and spacing bars across it), all on", sv["toggles"] == [["sv-rings", True], ["sv-blind", True], ["sv-along", True], ["sv-spacing", True]], sv["toggles"])
             check(f"{tag}: the step is worded as the maker's, 0.72 degrees, marked source, and says why it is not measured", "0.72" in sv["step"] and "maker" in sv["step"] and "source" in sv["tags"] and "point count" in sv["step"], sv["step"])
             check(f"{tag}: the blind range is 5 cm, marked source, with the page's fact named", "5 cm" in sv["blind"] and "blind_range_m" in sv["blind"], sv["blind"])
-            check(f"{tag}: three zoom panels: at 1 m, at the crossing and at 12 m, in that order, each with a picture", [z[0] for z in sv["zooms"]] == ["near", "crossing", "max"] and all(z[2] >= 1 for z in sv["zooms"]), sv["zooms"])
+            check(f"{tag}: three zoom panels: at 1 m, where half the spacing equals the accuracy and at 12 m (white target), in that order, each with a picture", [z[0] for z in sv["zooms"]] == ["near", "crossing", "max"] and all(z[2] >= 1 for z in sv["zooms"]), sv["zooms"])
             z = {x["id"]: x for x in want["zoom"]}
-            check(f"{tag}: each zoom says its along-beam error, its across-beam error (half the gap) and the gap, as the API has them, and which dominates",
-                  all(f"\u00b1{z[k]['along_mm']:g} mm" in text and f"\u00b1{gap_text(z[k]['across_mm'])} mm" in text and f"{gap_text(z[k]['gap_mm'])} mm apart" in text and {"along": "along the beam", "across": "across the beam", "equal": "equal"}[z[k]["dominant"]] in text
+            check(f"{tag}: each zoom says its range accuracy, the spacing between samples and half of it (the most that can hide), as the API has them, and which is larger",
+                  all(f"\u00b1{z[k]['along_mm']:g} mm" in text and f"{gap_text(z[k]['half_gap_mm'])} mm is the most that can hide" in text and f"{gap_text(z[k]['gap_mm'])} mm apart" in text and {"accuracy": "the range accuracy is the larger", "spacing": "half the spacing is the larger", "equal": "equal"}[z[k]["larger"]] in text
                       for k, text in ((k, dict((x[0], x[1]) for x in sv["zooms"])[k]) for k in z)), [sv["zooms"], want["zoom"]])
             check(f"{tag}: the crossing distance in the zoom's title and the sentence is the API's ({want['crossing']['m']:.2f} m)", f"{want['crossing']['m']:.2f} m" in dict((x[0], x[1]) for x in sv["zooms"])["crossing"] and f"{want['crossing']['m']:.2f} m" in sv["cross"], [sv["zooms"][1], sv["cross"]])
-            check(f"{tag}: a chart of the two errors against distance is drawn, with the crossing marked", sv["chart"] == 1)
-            check(f"{tag}: the maker gives the along-beam figure only, and the across-beam one is the lesson's (the panel says so), marked source", "maker gives" in sv["text"] and "across the beam" in sv["text"])
+            check(f"{tag}: a chart of the range accuracy and half the spacing against distance is drawn, with where they are equal marked", sv["chart"] == 1)
+            check(f"{tag}: the panel says the maker gives no bearing error (the across-beam position error is not given) and calls the spacing what can hide, not an error", "not given" in sv["text"] and "what can hide" in sv["text"] and "white target" in sv["text"])
             if w == 1440:
                 g = page.evaluate("(() => { const p = document.querySelector('#panel-learn'), s = document.querySelector('.u-strip').getBoundingClientRect(); return [p.getBoundingClientRect().bottom <= s.top + 1, document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]; })()")
                 check(f"{tag}: with Learning the lidar open the panel ends above the strip and the page is still one screen", g[0] and g[1] == g[2] and g[3] <= g[4], g)
@@ -1595,11 +1595,11 @@ def lidar_view_checks(browser, base):
             page.click("label:has(#sv-blind)")
             page.wait_for_function("window.viewer.debug.scan.blind === null", timeout=10000)
             page.click("label:has(#sv-along)")
-            page.wait_for_function("window.viewer.debug.scan.barKinds.join() === 'across'", timeout=10000)
-            page.click("label:has(#sv-across)")
+            page.wait_for_function("window.viewer.debug.scan.barKinds.join() === 'spacing'", timeout=10000)
+            page.click("label:has(#sv-spacing)")
             page.wait_for_function("window.viewer.debug.scan.bars === 0", timeout=10000)
             check(f"{tag}: each switch turns its part off in the scan: the rings go back to metres alone, the dead circle goes, and the bars go one kind at a time", True)
-            for i in ("rings", "blind", "along", "across"):
+            for i in ("rings", "blind", "along", "spacing"):
                 page.click(f"label:has(#sv-{i})")
             page.wait_for_function("window.viewer.debug.scan.barKinds.length === 2 && window.viewer.debug.scan.blind && window.viewer.debug.scan.ringLabels[0].indexOf('\u00b7') > 0", timeout=10000)
             page.evaluate("document.querySelector('#scan-errors').scrollIntoView({ block: 'start' })")

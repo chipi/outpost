@@ -1,48 +1,57 @@
-# How wrong, and in which direction
+# How wrong, and what can hide
 
-## Two errors with two causes
+## Two directions, two different questions
 
-A point of a scan has an error along the beam and an error across it.
+A point of a scan has a direction along the beam and a direction across it. The lesson keeps them
+apart, because the maker's figures answer different questions about each.
 
-The **axial** error is along the beam, in the direction of the measured distance. It comes from the
-timing of the echo and the way the sensor turns the time into a distance. The maker gives the range
-accuracy as {{acc}} and does not say it grows with distance, so the lesson takes it as the same
-at every distance. The timing it stands for is in the basic level.
+**Along the beam** (the range) is the direction of the measured distance. The error there comes
+from the timing of the echo and the way the sensor turns the time into a distance. The maker gives
+the range accuracy as ±{{acc}} and does not say it grows with distance, so the lesson takes it as
+the same at every distance. The timing it stands for is in the basic level.
 
-The **radial** error, across the beam, comes from where the sensor was pointing. Which direction a
-measurement belongs to is known only to within the angular step, and at a distance $d$ a step of
-{{step}} is a gap of $2\,d\tan\frac{\mathrm{step}}{2}$. If the true direction of a measurement can
-be anywhere within half a step of the one the sensor reports, the position along the wall is
-uncertain by half the gap, which is
+**Across the beam** (transverse) is the direction along a wall that faces the sensor. A spinning
+lidar reports an angle with each point, and the point's place across the beam follows from that
+angle and the range. The maker gives no error for that angle, so the across-beam position error is
+**not given**, and the lesson uses none.
+
+What the maker's step does give is the **spacing between samples**. At a distance $d$ a step of
+{{step}} puts neighbouring points $2\,d\tan\frac{\mathrm{step}}{2}$ apart. That is not an error in
+where a point is: a point is where it is reported. It is what the scan leaves out between the
+points. A thing that lies between two neighbouring samples is not measured at all, and the farthest
+it can lie from the nearer of the two is half the spacing:
 
 $$
-\mathrm{radial} = d\tan\frac{\mathrm{step}}{2}
+\mathrm{half\ spacing} = d\tan\frac{\mathrm{step}}{2}
 $$
 
-At {{d1}} that is {{radial1}}, at {{d4}} it is {{radial4}}, and at {{range_max}} it is {{radial12}}.
-This counts only the step. The maker gives no figure for how well the sensor knows its own angle, so
-none is used.
+Half the spacing is the most a feature can hide between two points. At {{d1}} it is {{half1}}, at
+{{d4}} it is {{half4}}, and at {{range_max}} (the maker's farthest distance, for a white target) it
+is {{half12}}. The formula is for a wall facing the sensor; on a tilted wall the spacing is wider
+(geometry level).
 
-## Where the two meet
+## Where the two compare
 
-The axial error does not change with distance and the radial one grows in a straight line with it.
-They are equal at
+The range accuracy does not change with distance and the half spacing grows in a straight line with
+it. They are equal at
 
 $$
 \mathrm{distance} = \frac{\mathrm{accuracy}}{\tan(\mathrm{step}/2)}
 $$
 
-which is {{cross}} with the maker's figures; there the radial error is {{radial_at_cross}}, the same
-as the axial one. Nearer than that, the error of a point is mostly along the beam. Farther than that
-it is mostly across it, and the points of a far wall are wrong about *where along the wall they
-are* more than about how far away the wall is.
+which is {{cross}} with the maker's figures; there half the spacing is {{half_at_cross}}, the same
+number as the accuracy by construction. Beyond {{cross}}, the spacing between samples is larger
+than the maker's ±{{acc}} range accuracy: what the scan leaves out between two points is wider than
+what it gets wrong in range. This compares two different quantities (a bound on what can hide and
+an accuracy), so it is not a crossing of two errors. Nearer than {{cross}}, a wall's range is the
+coarser information; farther, the spacing along the wall is.
 
 :::chart along-across
-The two errors against the distance: across the beam it grows in proportion, along it it stays
-the maker's figure. They are equal at one distance.
+Half the spacing between samples against the distance, and the maker's range accuracy, which does
+not depend on it. They are equal at one distance.
 
-Draws: the error along the beam is the maker's accuracy {{acc}}; the error across it is
-$d\tan(\mathrm{step}/2)$ with the step {{step}}; they meet at {{cross}}.
+Draws: the range accuracy is the maker's {{acc}}; half the spacing is
+$d\tan(\mathrm{step}/2)$ with the step {{step}}; they are equal at {{cross}}.
 :::
 
 ## What the maker's accuracy is, and is not
@@ -54,8 +63,8 @@ known distance can, and that is a later step of the Workshop.
 ## What this lesson ignores
 
 Errors that depend on the surface (its colour, its angle to the beam), crosstalk and sunlight, a
-sensor that moves while it turns, and the error of the sensor's own angle. The numbers are the
-maker's nominal ones.
+sensor that moves while it turns, and the error of the sensor's own angle, which the maker does not
+give. The numbers are the maker's nominal ones.
 
 ## Sources
 

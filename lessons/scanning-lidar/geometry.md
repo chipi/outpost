@@ -31,35 +31,51 @@ points and the step is {{step_fast}}. The page's resolution holds at the typical
 ## Points thin with distance
 
 The angle between neighbouring points is fixed. The space between them is not: the farther the
-wall, the wider the wedge of the scan that falls between two points. On a flat wall facing the
-sensor at a distance $d$, the gap between neighbouring points is
+wall, the wider the wedge of the scan that falls between two points. On a flat wall that faces the
+sensor, the beam to the wall's nearest point is along the wall's normal, and the range and the
+perpendicular distance from the sensor to the wall are the same number $d$. There the gap between
+two neighbouring points either side of the normal is
 
 $$
 \mathrm{gap} = 2\,d\tan\frac{\mathrm{step}}{2}
 $$
 
-At {{d1}} it is {{gap1}}, at {{d4}} it is {{gap4}}, and at the maker's farthest distance,
-{{range_max}}, it is {{gap12}}. Four times the distance is four times the gap: the gap grows in a
-straight line with the distance. Anything narrower than the gap can fall between two points and not
-be seen at all, and a thin chair leg {{range_max}} away may be hit by one beam or by none.
+At {{d1}} it is {{gap1}}, at {{d4}} it is {{gap4}}, and at the maker's farthest distance for a
+white target, {{range_max}}, it is {{gap12}}. Four times the distance is four times the gap: the
+gap grows in a straight line with the distance. Anything narrower than the gap can fall between two
+points and not be seen at all, and a thin chair leg {{range_max}} away may be hit by one beam or by
+none.
+
+Away from the normal the gap is wider. Call $p$ the perpendicular distance from the sensor to the
+wall, and $\theta$ the angle between a beam and the wall's normal. That beam travels the **range**
+$r = p/\cos\theta$, longer than $p$, and it meets the wall at a slant, so neighbouring points are
+
+$$
+\mathrm{gap} \approx \frac{p\,\mathrm{step}}{\cos^{2}\theta} = \frac{r\,\mathrm{step}}{\cos\theta}
+$$
+
+apart (the step in radians). At $\theta = 0$ this is the first formula's small-angle form. For the
+wall {{d4}} away (perpendicular) seen {{theta}} off its normal, the range is {{range_tilt}} and the
+gap is {{gap_tilt4}}, {{tilt_ratio}} times the gap at the normal.
 
 :::figure figures/point-spacing.svg
 Caption: Seen from above, the sensor sends rays at equal angles. The points on a wall {{d4}} away
 lie four times as far apart as those on a wall {{d1}} away, and nothing is measured inside the
 small circle round the sensor.
 
-Draws: the angle {{step}}, the gaps {{gap1}} and {{gap4}} and the distances {{d1}} and {{d4}} are the
-lesson's own numbers (the gap is $2\,d\tan\frac{\mathrm{step}}{2}$); the circle's radius {{blind}} is
-the maker's blind range. The ratio of the two gaps is the ratio of the two distances; the step
-and the circle are drawn much larger than they are, so the figure is schematic, not to scale.
-:::
+Draws: the angle {{step}}, the gaps {{gap1}} and {{gap4}} and the distances {{d1}} and {{d4}} are
+the lesson's own numbers (the gap is $2\,d\tan\frac{\mathrm{step}}{2}$ on a wall facing the
+sensor); the circle's radius {{blind}} is the maker's blind range. The ratio of the two gaps is the
+ratio of the two distances; the step and the circle are drawn much larger than they are, so the
+figure is schematic, not to scale. :::
 
 :::chart gap-distance
-The gap between neighbouring points against the distance: a straight line, since the angle between
-the points is fixed.
+The gap between neighbouring points on a wall that faces the sensor, against the range to it (which
+there is also the perpendicular distance): a straight line, since the angle between the points is
+fixed.
 
 Draws: the gap is $2\,d\tan(\mathrm{step}/2)$ with the angular step {{step}}; the marks are at the
-distances {{d1}}, {{d4}} and the farthest range {{range_max}}.
+distances {{d1}}, {{d4}} and the farthest range for a white target, {{range_max}}.
 :::
 
 ## The blind range
@@ -69,9 +85,10 @@ limits it; the maker gives no reason for the figure.
 
 ## What this lesson ignores
 
-The turn is not perfectly steady and the measurements are not perfectly evenly spaced; the
-maker's {{maker_step}} is a nominal figure. A wall that is tilted to the sensor has wider gaps than
-one that faces it. The sensor's own mounting, and the little the beam itself spreads, are not here.
+The turn is not perfectly steady and the measurements are not perfectly evenly spaced; the maker's
+{{maker_step}} is a nominal figure. The gap on a tilted wall is given above for a flat wall only; a
+curved or rough surface has its own. The sensor's own mounting, and the little the beam itself
+spreads, are not here.
 
 ## Sources
 

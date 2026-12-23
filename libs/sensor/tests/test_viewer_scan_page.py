@@ -145,7 +145,7 @@ def set_view(page, js, n=2):
 
 def scan_view_checks(browser, url):
     """`setScanView` (CONTRACT.md "The scan view"): off by default and the panel is drawn as it was; the rings labelled with the gap between neighbouring points at that ring (the API's gap at 1 m times
-    the ring's radius), the blind range as a dead circle with an inset at a 0.25 m view, and an error bar on each point along and across the beam, each by its own switch; one more stroke for each bar
+    the ring's radius), the blind range as a dead circle with an inset at a 0.25 m view, and a bar on each point (the range accuracy along the beam, the spacing between samples across it), each by its own switch; one more stroke for each bar
     set and no rect, node or fillRect for a point."""
     ctx = browser.new_context(viewport={"width": 1100, "height": 900}, color_scheme="dark")
     ctx.add_init_script(base.INSTRUMENT)
@@ -198,23 +198,23 @@ def scan_view_checks(browser, url):
 
     # error bars
     page.evaluate("window.viewer.setScanView(null)")
-    set_view(page, "{ gap_at_1m_mm: 200, along_mm: 30, along: true, across: false }")
+    set_view(page, "{ gap_at_1m_mm: 200, along_mm: 30, along: true, spacing: false }")
     d = page.evaluate("window.viewer.debug.scan")
     check("scan view bars: along the beam only: one bar for each point drawn", d["bars"] == d["drawn"] and d["drawn"] >= 7, d)
     # the block's beam straight left (bearing +90, 0.8 m): the along bar runs from 0.77 m to 0.83 m, 8.6 px each side of the point at 286 px a metre, outward along the beam (left)
     at = page.evaluate(PROBE, [C - 0.8 * k - 7, C, 1, "--data-plan"])
     check("scan view bars: the along-beam bar is drawn in the plan colour, 30 mm each side of the point along the beam (7 px past the point where the dot is 2)", at > 0, at)
-    check("scan view bars: no across bar when it is switched off", page.evaluate(PROBE, [C - 0.8 * k, C - 15, 1, "--data-obstacle"]) == 0)
-    set_view(page, "{ gap_at_1m_mm: 200, along_mm: 30, along: true, across: true }")
-    # across the beam: half the gap, the API's gap at 1 m times the range over two: 200 mm at 1 m, 160 mm at 0.8 m, 80 mm each side = 23 px
+    check("scan view bars: no spacing bar when it is switched off", page.evaluate(PROBE, [C - 0.8 * k, C - 15, 1, "--data-obstacle"]) == 0)
+    set_view(page, "{ gap_at_1m_mm: 200, along_mm: 30, along: true, spacing: true }")
+    # across the beam, the spacing bar: half the gap, the API's gap at 1 m times the range over two: 200 mm at 1 m, 160 mm at 0.8 m, 80 mm each side = 23 px
     check("scan view bars: across the beam is half the gap at that range (80 mm at 0.8 m, with 200 mm at 1 m: 23 px each side, perpendicular to the beam)",
           page.evaluate(PROBE, [C - 0.8 * k, C - 15, 1, "--data-obstacle"]) > 0 and page.evaluate(PROBE, [C - 0.8 * k, C + 15, 1, "--data-obstacle"]) > 0)
-    page.evaluate("window.viewer.setScanView({ gap_at_1m_mm: 200, along: true, across: true })")
-    page.wait_for_function("window.viewer.debug.scan.bars > 0 && window.viewer.debug.scan.barKinds.join() === 'across'", timeout=10000)
-    check("scan view bars: a bar is not drawn for a value the page did not give (no along_mm: the across bar only)", page.evaluate("window.viewer.debug.scan.barKinds") == ["across"])
+    page.evaluate("window.viewer.setScanView({ gap_at_1m_mm: 200, along: true, spacing: true })")
+    page.wait_for_function("window.viewer.debug.scan.bars > 0 && window.viewer.debug.scan.barKinds.join() === 'spacing'", timeout=10000)
+    check("scan view bars: a bar is not drawn for a value the page did not give (no along_mm: the spacing bar only)", page.evaluate("window.viewer.debug.scan.barKinds") == ["spacing"])
 
     # the draw rules with every part on: strokes for the rings and one for each kind of bar, a fill and a stroke for the dead circle and the inset's, never a rect, fillRect or node for a bar
-    page.evaluate("window.viewer.setScanView({ gap_at_1m_mm: 12.566536, along_mm: 30, blind_m: 0.05, rings: true, blind: true, along: true, across: true })")
+    page.evaluate("window.viewer.setScanView({ gap_at_1m_mm: 12.566536, along_mm: 30, blind_m: 0.05, rings: true, blind: true, along: true, spacing: true })")
     page.wait_for_function("window.viewer.debug.scan.barKinds.length === 2 && window.viewer.debug.scan.blind", timeout=10000)
     nodes = page.evaluate("document.querySelectorAll('.vw-panel[data-topic=\"/lidar/scan\"] *').length")
     a = page.evaluate("({ ...window.__scanCalls, scans: window.viewer.counters.scanDraws, calls: { ...window.__calls } })")

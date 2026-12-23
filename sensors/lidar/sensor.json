@@ -33,12 +33,39 @@
     "range_max_m": {
       "value": 12,
       "unit": "m",
-      "source": "https://www.slamtec.com/en/C1",
-      "quote": "RPLIDAR C1 has a measuring distance of up to a radius of 12 meters",
-      "locator": "Overview",
-      "read_at": "2026-12-18",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (12 m is for a white target at 70 % reflectivity)",
+      "read_at": "2026-12-23",
       "official": true,
       "term": "scan.range_max_m"
+    },
+    "range_black_m": {
+      "value": 6,
+      "unit": "m",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (6 m is for a black target at 10 % reflectivity)",
+      "read_at": "2026-12-23",
+      "official": true
+    },
+    "range_white_reflectivity_pct": {
+      "value": 70,
+      "unit": "%",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (the white target's reflectivity)",
+      "read_at": "2026-12-23",
+      "official": true
+    },
+    "range_black_reflectivity_pct": {
+      "value": 10,
+      "unit": "%",
+      "source": "https://www.slamtec.com/en/c1/spec",
+      "quote": "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (the black target's reflectivity)",
+      "read_at": "2026-12-23",
+      "official": true
     },
     "blind_range_m": {
       "value": 0.05,

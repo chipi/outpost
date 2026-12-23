@@ -86,12 +86,32 @@ class ScanningLidar(unittest.TestCase):
         self.assertAlmostEqual(self.got["gap4"] / self.got["gap1"], 4.0)
         self.assertAlmostEqual(self.got["gap12"], 150.80, places=1)
 
-    def test_the_axial_error_is_flat_and_the_radial_one_grows_until_they_cross(self):
-        self.assertAlmostEqual(self.got["radial12"], self.got["gap12"] / 2)
+    def test_half_the_spacing_grows_and_the_range_accuracy_is_flat_until_they_are_equal(self):
+        self.assertAlmostEqual(self.got["half12"], self.got["gap12"] / 2)
         cross = 0.030 / math.tan(math.radians(0.72) / 2)
         self.assertAlmostEqual(self.got["cross"], cross, places=6)
         self.assertAlmostEqual(self.got["cross"], 4.77, places=2)
-        self.assertAlmostEqual(self.got["radial_at_cross"], 30.0, places=6)
+        self.assertAlmostEqual(self.got["half_at_cross"], 30.0, places=6)
+
+    def test_the_lesson_names_no_radial_or_axial_error(self):
+        text = " ".join((LESSONS / "scanning-lidar" / lv["file"]).read_text() for lv in self.lesson["levels"]) + json.dumps(self.lesson["formulas"]) + json.dumps(self.lesson["charts"])
+        for word in ("radial", "axial"):
+            self.assertNotIn(word, text.lower())
+
+    def test_a_tilted_wall_has_a_wider_gap_by_one_over_cosine_squared(self):
+        theta = math.radians(60)
+        self.assertAlmostEqual(self.got["tilt_ratio"], 1 / math.cos(theta) ** 2, places=9)
+        self.assertAlmostEqual(self.got["range_tilt"], 4 / math.cos(theta), places=9)
+        self.assertAlmostEqual(self.got["gap_tilt4"], 4000 * math.tan(math.radians(0.72)) / math.cos(theta) ** 2, places=6)
+        self.assertAlmostEqual(self.got["gap_tilt4"] / self.got["gap4"], self.got["tilt_ratio"], places=3)
+
+    def test_the_farthest_range_is_for_a_white_target_and_a_black_one_gives_half_of_it(self):
+        self.assertEqual((self.facts["range_max_m"]["value"], self.facts["range_black_m"]["value"]), (12, 6))
+        for k in ("range_max_m", "range_black_m", "range_white_reflectivity_pct", "range_black_reflectivity_pct"):
+            self.assertIn("White\uff1a0.05~12m (70% Reflectivity)", self.facts[k]["quote"], k)
+            self.assertIn("Black\uff1a0.05~6m (10% Reflectivity)", self.facts[k]["quote"], k)
+            self.assertEqual(self.facts[k]["source"], SPEC, k)
+        self.assertEqual((self.facts["range_white_reflectivity_pct"]["value"], self.facts["range_black_reflectivity_pct"]["value"]), (70, 10))
 
     def test_the_declared_examples_recompute_with_the_lint(self):
         self.assertGreaterEqual(len(self.lesson["examples"]), 1)

@@ -105,9 +105,9 @@ function normError(o) {
 
 const fmtErr = (mm) => (mm < 100 ? mm.toFixed(1) : mm.toFixed(0));
 
-// `scanView` (CONTRACT.md "The scan view"): { gap_at_1m_mm, along_mm, blind_m, label, rings, blind, along, across } or null. Each part is drawn only when the number it needs is a number above 0 and its flag
-// is not off (`rings` and `blind` are on unless false, `along` and `across` off unless true). The viewer multiplies what the API gave it: the gap between neighbouring points at a range is
-// gap_at_1m_mm times the range, the across-beam error half of it; nothing here knows the step, the tangent or the accuracy.
+// `scanView` (CONTRACT.md "The scan view"): { gap_at_1m_mm, along_mm, blind_m, label, rings, blind, along, spacing } or null. Each part is drawn only when the number it needs is a number above 0 and its flag
+// is not off (`rings` and `blind` are on unless false, `along` and `spacing` off unless true). The viewer multiplies what the API gave it: the gap between neighbouring points at a range is
+// gap_at_1m_mm times the range, a spacing bar across the beam is that gap long (half of it each side of the point: what a feature can hide, not an error); nothing here knows the step, the tangent or the accuracy.
 function normScanView(o) {
   if (!o || typeof o !== 'object') return null;
   const pos = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
@@ -115,8 +115,8 @@ function normScanView(o) {
   v.rings = o.rings !== false && v.gap !== null;
   v.blind = o.blind !== false && v.blindM !== null;
   v.alongBar = o.along === true && v.along !== null;
-  v.acrossBar = o.across === true && v.gap !== null;
-  return v.rings || v.blind || v.alongBar || v.acrossBar ? v : null;
+  v.spacingBar = o.spacing === true && v.gap !== null;
+  return v.rings || v.blind || v.alongBar || v.spacingBar ? v : null;
 }
 
 const fmtGap = (mm) => `${mm < 10 ? mm.toFixed(1) : mm.toFixed(0)} mm`;
@@ -686,7 +686,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     }
     ctx.fillStyle = ink;
     ctx.beginPath();
-    const barsOn = sv && (sv.alongBar || sv.acrossBar), alongPath = barsOn && sv.alongBar ? new Path2D() : null, acrossPath = barsOn && sv.acrossBar ? new Path2D() : null;
+    const barsOn = sv && (sv.alongBar || sv.spacingBar), alongPath = barsOn && sv.alongBar ? new Path2D() : null, spacingPath = barsOn && sv.spacingBar ? new Path2D() : null;
     let drawn = 0, outside = 0, beyond = 0, near = 0, invalid = 0, bars = 0;
     for (let i = 0; i < n; i++) {
       const r = ranges[i];
@@ -698,17 +698,17 @@ export function mount(root, { source, controls, views = false, overlays = false,
       const px = c - r * Math.sin(a) * k, py = c - r * Math.cos(a) * k;
       ctx.rect(px - 2, py - 2, 4, 4);   // x forward is up the page, y left is left: the point is (c - y k, c - x k)
       drawn++;
-      if (barsOn) {   // along the beam is the ray's own direction (-sin a, -cos a), across it (cos a, -sin a); a bar is its half length each side of the point
+      if (barsOn) {   // along the beam is the ray's own direction (-sin a, -cos a), across it (cos a, -sin a); a bar is its half length each side of the point (the across bar is the spacing between samples, centred on the point)
         const ux = -Math.sin(a), uy = -Math.cos(a);
         if (alongPath) { const l = (sv.along / 1000) * k; alongPath.moveTo(px - ux * l, py - uy * l); alongPath.lineTo(px + ux * l, py + uy * l); }
-        if (acrossPath) { const h = ((sv.gap * r) / 2 / 1000) * k; acrossPath.moveTo(px - uy * h, py + ux * h); acrossPath.lineTo(px + uy * h, py - ux * h); }
+        if (spacingPath) { const h = ((sv.gap * r) / 2 / 1000) * k; spacingPath.moveTo(px - uy * h, py + ux * h); spacingPath.lineTo(px + uy * h, py - ux * h); }
         bars++;
       }
     }
     if (barsOn) {
       ctx.lineWidth = 2;
       if (alongPath) { ctx.strokeStyle = css.getPropertyValue('--data-plan').trim() || 'GrayText'; ctx.stroke(alongPath); }
-      if (acrossPath) { ctx.strokeStyle = css.getPropertyValue('--data-obstacle').trim() || 'GrayText'; ctx.stroke(acrossPath); }
+      if (spacingPath) { ctx.strokeStyle = css.getPropertyValue('--data-obstacle').trim() || 'GrayText'; ctx.stroke(spacingPath); }
       ctx.lineWidth = 1;
     }
     ctx.fill();
@@ -720,7 +720,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
       + (p.max !== null ? `; limits ${p.min ?? '-'} to ${p.max} m` : '') + (sv && sv.rings ? `; ring gaps are between neighbouring points${sv.label ? `, from ${sv.label}` : ''}` : '');
     p.last = m;
     counters.scanDraws++;
-    debug.scan = { topic: p.topic, beams: n, drawn, outside, beyond, near, invalid, view, rings, ringLabels, blind, bars, barKinds: [...(alongPath ? ['along'] : []), ...(acrossPath ? ['across'] : [])],
+    debug.scan = { topic: p.topic, beams: n, drawn, outside, beyond, near, invalid, view, rings, ringLabels, blind, bars, barKinds: [...(alongPath ? ['along'] : []), ...(spacingPath ? ['spacing'] : [])],
       min: p.min, max: p.max, start, end };
   }
 
@@ -1769,7 +1769,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     get depthError() { return derr ? { dd_px: derr.dd_px, label: derr.label, models: derr.models.map((m) => ({ label: m.label, error_at_1m_mm: m.c })) } : null; },
     setDepthError,
     // `scanView` as a mount option, set or cleared later (null): see CONTRACT.md "The scan view"
-    get scanView() { return scanView ? { gap_at_1m_mm: scanView.gap, along_mm: scanView.along, blind_m: scanView.blindM, label: scanView.label, rings: scanView.rings, blind: scanView.blind, along: scanView.alongBar, across: scanView.acrossBar } : null; },
+    get scanView() { return scanView ? { gap_at_1m_mm: scanView.gap, along_mm: scanView.along, blind_m: scanView.blindM, label: scanView.label, rings: scanView.rings, blind: scanView.blind, along: scanView.alongBar, spacing: scanView.spacingBar } : null; },
     setScanView,
     // `ruler`, opt-in: set with { onPoints(p) } or cleared (null); the clicks so far and the image's size, or null: see CONTRACT.md "The ruler"
     get ruler() { return ruler ? { points: ruler.points.map((q) => ({ ...q })) } : null; },

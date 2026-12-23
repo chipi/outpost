@@ -1,8 +1,9 @@
-"""The numbers of a lidar unit's scan view (`GET /units/{label}/scan-view`): the point spacing the range rings carry, the blind range, the along-beam against the across-beam error with the
-distance where they cross and the three zoom distances, and the spin rate against the maker's. Standard library only, over `lesson.py` and `lessonview.py`.
+"""The numbers of a lidar unit's scan view (`GET /units/{label}/scan-view`): the point spacing the range rings carry, the blind range, the maker's range accuracy (along the beam) against half the spacing between
+samples (across it: what a feature can hide, not an error; the maker gives no bearing error, so the across-beam position error is not given) with the distance where they are equal,
+the three zoom distances, and the spin rate against the maker's. Standard library only, over `lesson.py` and `lessonview.py`.
 
 Every number comes from the scanning-lidar lesson's own formulas over the sensor page's facts, computed here (ADR-0005). The page gets the gap between neighbouring points at 1 m,
-`gap_at_1m_mm`: the gap at a ring of d metres is that times d (the formula is `2 * d * tan(step / 2)`, linear in d), and the across-beam error is half of it. That one multiply by a ring's
+`gap_at_1m_mm`: the gap at a ring of d metres is that times d (the formula is `2 * d * tan(step / 2)`, linear in d, on a wall facing the sensor), and half of it is the most a feature can hide between two points. That one multiply by a ring's
 own radius is what a page does for each ring: a display transform of a coefficient the API gave, the way the stereo view's `error_at_1m_mm` is.
 
 The step is the maker's (the page's `angular_resolution_deg`) unless the reader gave a measured point count for a scan (`points`), then it is 360 degrees over that count; the answer says which.
@@ -71,7 +72,7 @@ def _spin(lesson, entries, rate_hz) -> dict:
 
 
 def build(lesson, page, constants, label, rate_hz, points) -> dict:
-    """The answer for one unit: `{available, unit, sensor, lesson, step, gap_at_1m_mm, blind, range_max, along, crossing, zoom, spin}`. LessonError when the page lacks a fact the lesson needs."""
+    """The answer for one unit: `{available, unit, sensor, lesson, step, gap_at_1m_mm, blind, range_max, range_black, along, crossing, zoom, spin}`; `range_max` is the maker's range for a white target and `range_black` for a black one (each has `target`). LessonError when the page lacks a fact the lesson needs."""
     sid = page["id"]
     entries = lessonview._values(lesson["id"], L.for_sensor(lesson, sid), page, constants)
     step = _step(lesson, entries, points)
@@ -80,10 +81,12 @@ def build(lesson, page, constants, label, rate_hz, points) -> dict:
     zoom = []
     for zid, d in (("near", 1.0), ("crossing", cross_m), ("max", entries["range_max"]["value"])):
         gap = _gap_mm(lesson, step["deg"], d)
-        across = gap / 2
-        zoom.append({"id": zid, "d_m": d, "along_mm": along["mm"], "across_mm": across, "gap_mm": gap,
-                     "dominant": "equal" if abs(across - along["mm"]) < 0.05 else ("along" if along["mm"] > across else "across")})
+        half = gap / 2
+        zoom.append({"id": zid, "d_m": d, "along_mm": along["mm"], "half_gap_mm": half, "gap_mm": gap,
+                     "larger": "equal" if abs(half - along["mm"]) < 0.05 else ("accuracy" if along["mm"] > half else "spacing")})
     return {"available": True, "unit": label, "sensor": sid, "lesson": lesson["id"], "step": step, "gap_at_1m_mm": _gap_mm(lesson, step["deg"], 1.0),
-            "blind": _fact(entries["blind"], "m"), "range_max": _fact(entries["range_max"], "m"), "along": along,
-            "crossing": {"m": cross_m, "label": "derived", "why": f"where the maker's along-beam error and half the gap between points are equal, from {'the maker\'s step' if step['source'] == 'maker' else 'the measured step'}: a calculation, not a reading"}, "zoom": zoom,
+            "blind": _fact(entries["blind"], "m"),
+            "range_max": {**_fact(entries["range_max"], "m"), "target": f"white, {entries['refl_white']['value']:g} % reflectivity"},
+            "range_black": {**_fact(entries["range_black"], "m"), "target": f"black, {entries['refl_black']['value']:g} % reflectivity"}, "along": along,
+            "crossing": {"m": cross_m, "label": "derived", "why": f"where half the spacing between samples equals the maker's range accuracy, from {'the maker\'s step' if step['source'] == 'maker' else 'the measured step'}: a calculation, not a reading"}, "zoom": zoom,
             "spin": _spin(lesson, entries, rate_hz)}

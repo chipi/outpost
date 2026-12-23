@@ -474,7 +474,7 @@ API; it knows no step, tangent or accuracy.
 
 ```js
 viewer.setScanView({ gap_at_1m_mm: 12.57, along_mm: 30, blind_m: 0.05, label: "the maker's 0.72 degree step",
-                     rings: true, blind: true, along: true, across: true });
+                     rings: true, blind: true, along: true, spacing: true });
 ```
 
 - **`gap_at_1m_mm`** (above 0): the API's gap between neighbouring points at 1 m. **`rings`** (on
@@ -488,10 +488,11 @@ viewer.setScanView({ gap_at_1m_mm: 12.57, along_mm: 30, blind_m: 0.05, label: "t
   **inset** in the canvas's lower left (104 px, small enough that its inner corner is outside the
   outermost ring, so it covers no point of the scan; a 0.25 m view: rings at 0.1 and 0.2 m, the
   circle at its true size, the labels `0.25 m view` and `5 cm`).
-- **`along_mm`** and **`gap_at_1m_mm`** with **`along`** and **`across`** (each off unless `true`):
-  an **error bar on each point drawn**, 2 px wide, along the beam (the plan colour: `along_mm` each
-  side of the point, on the ray) and across it (the obstacle colour: half the gap at that range each
-  side, perpendicular to the ray). True to scale: at a 6 m view 30 mm is 1.4 px, which is why the
+- **`along_mm`** and **`gap_at_1m_mm`** with **`along`** and **`spacing`** (each off unless `true`):
+  a **bar on each point drawn**, 2 px wide, along the beam (the plan colour: `along_mm`, the range
+  accuracy, each side of the point, on the ray) and across it (the obstacle colour: the spacing
+  between samples, half the gap at that range each side, perpendicular to the ray: what can hide
+  between two points, not an error). True to scale: at a 6 m view 30 mm is 1.4 px, which is why the
   Workshop has zoom panels beside it. A bar for a number the page did not give is not drawn.
 - **A part whose number is not a number above 0 is not drawn**; an object with no part to draw is
   `null`.
@@ -503,7 +504,7 @@ viewer.setScanView({ gap_at_1m_mm: 12.57, along_mm: 30, blind_m: 0.05, label: "t
   `barKinds`.
 - Checked by `test_viewer_scan_page.py` (`scan_view_checks`): the labels at 0.5 to 2 m and at 5 m,
   off by its flag, the circle's radius and colour, the inset's box and labels, the 3 px floor, an
-  along bar 7 px past a point and an across bar 15 px beside it at the right range, the bars one at
+  along bar 7 px past a point and a spacing bar 15 px beside it at the right range, the bars one at
   a time, the draw-rule counts, cleared, and a non-number. Not covered: a scan from a real C1 (the
   stub's is a room of two walls), a recording or a run (the same code, no test mounts it there).
 

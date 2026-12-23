@@ -20,9 +20,11 @@ test it.
 
 ## How short that time is
 
-The farthest distance the maker gives is {{range_max}}. One echo from there takes {{t_max}}. The
-nearest, the maker's **blind range**, is {{blind}}, and an echo from there takes {{t_blind}}. The
-maker gives no reason for the blind range; the lesson only notes how short that time is.
+The farthest distance the maker gives is {{range_max}}, for a white target of {{refl_white}}
+reflectivity; for a black target of {{refl_black}} reflectivity it gives {{range_black}}. One echo
+from the white target's distance takes {{t_max}}. The nearest, the maker's **blind range**, is
+{{blind}}, and an echo from there takes {{t_blind}}. The maker gives no reason for the blind range;
+the lesson only notes how short that time is.
 
 The maker's ranging resolution is {{res}}. To tell two distances that differ by that much, the
 sensor must tell two echo times apart that differ by {{t_res}}. The range accuracy the maker gives
