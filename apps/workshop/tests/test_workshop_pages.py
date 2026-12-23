@@ -3780,6 +3780,33 @@ def visual_checks(browser, base):
                 page.screenshot(path=str(SHOTS / f"oak-how-stereo-{scheme}-{width}.png"), full_page=True)
             ctx.close()
 
+    if SHOTS:  # the OAK's and the D435f's stereo-depth lesson on "How it works", and the first chart of every other lesson, at both widths and themes
+        for scheme in ("dark", "light"):
+            for width in (1440, 390):
+                for sid in ("oak", "d435"):
+                    ctx, page, problems = open_page(browser, base + f"/sensors/{sid}?tab=how&lesson=stereo-depth", scheme, width=width)
+                    page.wait_for_selector("#how article.lesson .les-content", timeout=20000)
+                    page.wait_for_function(typeset, timeout=30000)
+                    page.click("#how [data-level=uncertainty]")
+                    settle(page)
+                    page.screenshot(path=str(SHOTS / f"how-{sid}-stereo-uncertainty-{scheme}-{width}.png"), full_page=True)
+                    ctx.close()
+                ctx, page, problems = open_page(browser, base + "/learn", scheme, width=width)
+                page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
+                page.wait_for_function(typeset, timeout=30000)
+                for lz in lessons:
+                    if lz["id"] == "stereo-depth":
+                        continue
+                    lvl = next((lv["id"] for lv in get_json(base, f"/lessons/{lz['id']}?sensor={lz['sensors'][0]['id']}")["levels"] if ":::chart" in lv["markdown"]), None)
+                    if lvl is None:
+                        continue
+                    page.click(f"#{lz['id']} [data-level={lvl}]")
+                    settle(page)
+                    box = page.evaluate("(id) => { const f = document.querySelector(`#${id} .les-level:not([hidden]) figure.les-chart`); if (!f) return null; const r = f.getBoundingClientRect(); return { x: 0, y: r.top + scrollY - 8, width: innerWidth, height: r.height + 16 }; }", lz["id"])
+                    if box:
+                        page.screenshot(path=str(SHOTS / f"learn-chart-{lz['id']}-{scheme}-{width}.png"), full_page=True, clip=box)
+                ctx.close()
+
     if SHOTS:  # every figure, as a phone draws it, for the eye
         for scheme in ("dark", "light"):
             ctx, page, problems = open_page(browser, base + "/learn", scheme, width=390)
@@ -3788,7 +3815,7 @@ def visual_checks(browser, base):
             settle(page)
             for f in page.query_selector_all("figure.les-figure"):
                 f.scroll_into_view_if_needed()
-                f.screenshot(path=str(SHOTS / f"fig-{f.get_attribute('data-figure').split('/')[-1][:-4]}-{scheme}.png"))
+                f.screenshot(path=str(SHOTS / f"fig-{(f.get_attribute('data-figure') or 'chart-' + f.get_attribute('data-chart')).split('/')[-1].removesuffix('.svg')}-{scheme}.png"))
             ctx.close()
 
     if SHOTS:  # the Learn page's echo-ranging and scanning-lidar lessons, and a phone's one
