@@ -277,6 +277,11 @@ section's example does not show:
   because a history entry is fixed at `{at, where, by}` (decided by the operator, 2026-12-16: no
   field is added). A new unit accepted from Discover has the reader's calibration file saved beside
   the units file, named by its sha256, and `file` names it.
+- `camera` (optional, added 2026-12-23, the operator's answer 8):
+  `{unit, mount: {offset_mm: [x, y, z], yaw_deg, pitch_deg}, source: "measured" | "assumed",
+  recorded, note?}`, the camera beside this unit
+  and how it is mounted against it, for the zone grid of a time-of-flight unit laid over that
+  camera's image. `unit` names another unit; the offset is in millimetres (x right, y down, z forward).
 
 **Where the code differs from section 3.6.** The MVP validates in Python: the sensor page in
 `apps/workshop/src/outpost_workshop/sensorpage.py`, the units file in `units.py`, both on a shared

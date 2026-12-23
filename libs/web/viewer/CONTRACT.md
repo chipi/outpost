@@ -514,6 +514,21 @@ viewer.setScanView({ gap_at_1m_mm: 12.57, along_mm: 30, blind_m: 0.05, label: "t
   Not covered: a touch screen (the click is the browser's), a colour image whose canvas is not the
   stage's size.
 
+## Reads for a page that asks the API about what the viewer holds: `depthGrid()` and `imuHistory` (built 2026-12-23)
+
+Opt-in and off by default; a page that asks for neither sees the viewer as before.
+
+- `depthGrid()` returns the latest depth frame as `{width, height, mm}` (millimetres, row by row) or
+  null. A time-of-flight page sends the 64 zones of an 8 x 8 frame to the Workshop's `tof-view`.
+- `mount(..., { imuHistory: { seconds } })` keeps that many seconds (and at most 6000 samples) of
+  each imu panel's samples, with the orientation when the message has one and its covariance does
+  not say to ignore it. `imuClock()` is the newest sample's time on the device's clock (seconds) or
+  null; `imuSamples(t0, t1)` the samples between two times as
+  `[t, wx, wy, wz, ax, ay, az (, qx, qy, qz, qw)]`
+  (rad/s, m/s2) or null when no history is kept. Nothing is drawn differently and nothing is sent.
+- Checked through the Workshop's page tests (`imu_view_checks`, `tof_checks`); the viewer's own stub
+  tests do not exercise them (not covered).
+
 ## The draw rules
 
 They are part of the contract: the Observatory's `fillRect` per cell would be about 400 000 calls at
