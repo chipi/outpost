@@ -778,7 +778,7 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .fieldrow > label { min-width: 0; overflow-wrap: normal; }
 .fieldrow > .n { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
 /* the LEGO sensors' views on a unit page (ADR-0042's amendment of 2026-12-23): cards under the viewer, solid, each number with the mark that says where it comes from */
-.lv { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); min-width: 0; align-content: start; }
+.legov { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); min-width: 0; align-content: start; }
 .lv-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); min-width: 0; }
 .lv-card { display: grid; gap: var(--sp-2); align-content: start; min-width: 0; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--surface-2); }
 .lv-card h3 { font-size: var(--fs-1); line-height: 1; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); }
@@ -797,14 +797,14 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .lv-kept { color: var(--text-2); font-size: var(--fs-2); }
 .lv-edges { margin: 0; padding-left: var(--sp-4); columns: 2; color: var(--text-2); font-size: var(--fs-2); }
 .lv-fig { display: grid; gap: var(--sp-2); min-width: 0; }
-.lv .chart { width: 100%; max-width: 520px; height: auto; }
-.lv .chart text { fill: var(--text-2); font-family: var(--font-mono); font-size: 11px; }
+.legov .chart { width: 100%; max-width: 520px; height: auto; }
+.legov .chart text { fill: var(--text-2); font-family: var(--font-mono); font-size: 11px; }
 .mk { display: inline-block; padding: 0 var(--sp-1); border: 1px solid var(--line-strong); border-radius: var(--radius-1); color: var(--text-2); font-family: var(--font-mono); font-size: var(--fs-1); line-height: 1.5; white-space: nowrap; }
 .mk[data-mark="measured"] { color: var(--status-live); border-color: var(--status-live-line); }
 .mk[data-mark="not_measured"], .mk[data-mark="assumed"], .mk[data-mark="example"] { color: var(--status-warn); border-color: var(--status-warn-line); }
 .lv-viewer .vw-panel[hidden] { display: none; }
-@media (max-width: 719.98px) { .lv-two { grid-template-columns: minmax(0, 1fr); } .lv { padding: var(--sp-2); } .lv-edges { columns: 1; } }
+@media (max-width: 719.98px) { .lv-two { grid-template-columns: minmax(0, 1fr); } .legov { padding: var(--sp-2); } .lv-edges { columns: 1; } }
 .lv-body { display: grid; align-content: start; min-width: 0; }
 .lv-body #viewer { display: none; }      /* mounted for its readings, which the views and the moment draw; its own reading panel says what the moment does */
 @media (min-width: 1001px) { .u-centre > .lv-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } }
-.lv #lv-cone .chart { max-width: 420px; }
+.legov #lv-cone .chart { max-width: 420px; }

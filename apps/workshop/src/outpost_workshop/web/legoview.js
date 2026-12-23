@@ -37,7 +37,7 @@ const lastSecond = (rows, key) => {
 
 export function legoViews({ label, spec, viewer, topic }) {
   const view = spec.view;
-  const root = h('div', { class: 'lv', id: 'lego-view', 'data-view': view });
+  const root = h('div', { class: 'legov', id: 'lego-view', 'data-view': view });
   const state = { options: {}, kept: {} };
   let last = null, stopped = false, busy = false;
   const f = spec.facts;
