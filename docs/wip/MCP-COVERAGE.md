@@ -152,6 +152,7 @@ still have none.
 | GET | `/api/v1/runs/.../clearance` | the truth's clearance at every tick (the replay's stage 3) | Observatory MCP (`get_run_clearance`), 2026-12-07 |
 | GET | `/api/v1/runs/.../tightest` | the tightest point and its split (stage 5) | Observatory MCP (`get_run_tightest`), 2026-12-07 |
 | GET | `/api/v1/runs/.../anomalies` | what the detectors found, `on`/`off` (stage 4) | Observatory MCP (`get_run_found_anomalies`), 2026-12-07 |
+| GET | `/api/v1/runs/.../debrief` | the run in sentences, Try next run, Ready for (RFC-0050) | Observatory MCP (`run_debrief`), 2026-12-23 |
 | GET | `/api/v1/runs/.../live` | server-sent events of a run being written | excluded (a stream; the MCP reads windows with `events` and `state`) |
 | GET | `/api/v1/robots` | the robots with a description | Observatory MCP (`list_robots`) |
 | GET | `/api/v1/robots/{robot}` | one robot's description | Observatory MCP (`get_robot`) |

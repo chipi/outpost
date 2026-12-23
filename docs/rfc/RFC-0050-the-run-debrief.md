@@ -1,8 +1,8 @@
 # RFC-0050: The run debrief: a run told in sentences, each with its evidence
 
 **Status:** Accepted, 2026-12-22: revised the same day after an advisor's review, and the
-operator's go on section 5's answers. Built: D-0 (section 4.1), D-1 (sections 4.2 and 4.3) and
-D-2 (section 4.4); D-3 is not.
+operator's go on section 5's answers. Built: D-0 (section 4.1), D-1 (sections 4.2 and 4.3), D-2
+(section 4.4) and D-3 (section 4.5).
 **Date:** 2026-12-22
 **From:** the operator's P3 (2026-12-22): "P3 as first thing after all UX work is done", the page
 shown as a mockup on 2026-12-21 and accepted with [UXS-003](../uxs/UXS-003-the-instrument-look.md)
@@ -324,8 +324,29 @@ sides of a before-and-after comparison.
   footer's Real, Derived, Not shown.
 - **Tests**: `tests/test_debrief_pages.py` (221 checks) at 1440 and 390 px, dark and light, on
   the duck's explore9 fixture and an NXT challenge run, with a live run's page.
-- **Not built**: Try next run and Ready for (D-3); a Commands button on this page; the map's
+- **Not built**: a Commands button on this page; the map's
   belief track beside the truth's.
+
+### 4.5 D-3, Try next run, Ready for and the MCP tool (built 2026-12-23)
+
+- **Try next run** (`try`): at most three `{id, words, for}`, never freehand. Each weak claim's
+  rule has its own fixed words (`debrief._try_for`), in the rule list's rank; then the inputs the
+  run went without (`for: "input"`): no profile recorded, a profile that has changed since (only
+  when the debrief looked it up), a scene file not recorded. Each weak claim also carries its own
+  suggestion as `try`.
+- **Ready for** (`ready`): `{version, comparison, map}`, each `{state: yes|partly|no, missing}`. A
+  comparison needs goals (without them: no), then the truth, the profile it was judged by, that
+  profile unchanged and the scene recorded (any missing: partly). A map to keep needs the
+  navigator's map (without it: no), then the truth and the scene recorded. Ready for says whether
+  the run can serve a comparison; the comparison itself is its own RFC.
+- **Versions**: `TRY_VERSION` names the lists, in `how.try_version` and in the debrief cache's
+  key.
+- **The page**: "Try next run" under the sentences, each with the claim it is for (a click picks
+  it); "Ready for" with a status badge (ready ok, partly a warning, not ready neutral) and what is
+  missing.
+- **The MCP tool**: `run_debrief(robot, scene, run)`, the same answer as the page's
+  (`GET .../debrief`, added to the MCP server's read-only route list).
+- **Tests**: `test_debrief.py` (70 checks) and `test_debrief_pages.py` (245), `test_mcp.py`.
 
 ## 5. The open questions, answered (the operator, 2026-12-22)
 

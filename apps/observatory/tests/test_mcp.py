@@ -83,6 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
             # the MCP review, 2026-12-07: the page's clearance line, tightest point and found anomalies (stages 3 to 5) each have a GET route
             check("must fail: the clearance line, the tightest point and the found anomalies are tools, as the page shows them",
                   {"get_run_clearance", "get_run_tightest", "get_run_found_anomalies"} <= names, sorted(names))
+            check("the debrief is a tool, as the debrief page reads it (RFC-0050 step D-3)", "run_debrief" in names, sorted(names))
             desc = {t.name: t.description for t in listed}
             said = build_server(URL).instructions
             check("must fail: the server's instructions do not say the anomaly findings are not available (the found-anomalies route serves them since stage 4)",
@@ -153,7 +154,7 @@ with tempfile.TemporaryDirectory() as tmp:
             # the page's routes, passed through as they are: what the tool answers is what the page reads
             run_url = f"{URL}/api/v1/runs/duck/empty-floor/r1"
             for name, route, extra in [("get_run_clearance", "/clearance", {}), ("get_run_tightest", "/tightest", {}),
-                                       ("get_run_found_anomalies", "/anomalies", {}),
+                                       ("get_run_found_anomalies", "/anomalies", {}), ("run_debrief", "/debrief", {}),
                                        ("get_run_found_anomalies", "/anomalies?on=missed_obstacle&off=dithering", {"on": "missed_obstacle", "off": "dithering"})]:
                 with urllib.request.urlopen(run_url + route, timeout=60) as resp:
                     page = json.loads(resp.read())

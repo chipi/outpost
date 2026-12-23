@@ -86,9 +86,19 @@ check("one refusal: refused_legs is weak, 'Refused one leg.', its row the decisi
       r["verdict"] == "weak" and r["words"] == "Refused one leg." and r["evidence"] == [{"t": 9.0, "words": "no path on the map at (2.00, 1.00)", "from": ["events · refused"]}], r)
 check("no found event: found_object is not applied, and says why", out["how"]["not_applied"].get("found_object") == D.WHY_NONE["found_object"], out["how"])
 check("every claim has the RFC's shape, its named numbers pointing at rows that exist", all(shaped(x) for x in out["held"] + out["weak"]))
-check("the answer's parts: Ready for not built yet (None), Try next run empty, how names what ran, what is not built, and no profile judged a run that records none",
-      out["ready"] is None and out["try"] == [] and out["how"]["ran"] == ["goals_reached", "refused_legs"] and out["how"]["judged_by"] is None
-      and "D-1" in out["how"]["not_built"] and set(out["how"]["rules"]) == set(D.RULES), out["how"])
+check("the answer's parts: how names what ran, the lists' version, what is not built, and no profile judged a run that records none",
+      out["how"]["ran"] == ["goals_reached", "refused_legs"] and out["how"]["judged_by"] is None and out["how"]["try_version"] == D.TRY_VERSION
+      and "comparison" in out["how"]["not_built"] and set(out["how"]["rules"]) == set(D.RULES), out["how"])
+# Try next run (RFC-0050 section 2, step D-3): fixed words, one for each weak claim in the rule list's rank, then the inputs it went without
+check("Try next run: the place not reached, the map where it refused with no path, then the profile it was not judged by; at most three",
+      [(x["id"], x["for"]) for x in out["try"]] == [("rerun_missed", "goals_reached"), ("check_map", "refused_legs"), ("record_profile", "input")], out["try"])
+check("... each weak claim carries its own suggestion, the same words; a held claim none",
+      c["goals_reached"]["try"] == {"id": "rerun_missed", "words": out["try"][0]["words"]} and c["refused_legs"]["try"]["id"] == "check_map"
+      and all(x["try"] is None for x in out["held"]), (c["goals_reached"]["try"], c["refused_legs"]["try"]))
+rd = out["ready"]
+check("Ready for: a comparison is only partly ready without the truth and the profile it was judged by; a map is not, with no navigator's map recorded",
+      rd["version"] == D.TRY_VERSION and rd["comparison"]["state"] == "partly" and any("profile" in m for m in rd["comparison"]["missing"])
+      and rd["map"]["state"] == "no" and rd["map"]["missing"][0].startswith("the navigator's map"), rd)
 h = out["headline"]
 check("the headline: the outcome (a run with no end yet: 'It ended.'), then the weak claim the rule list ranks first, its numbers and rows with it",
       h["words"] == "It ended. Reached {n} of the {of} places it set out for; {m} not reached." and h["from"] == "goals_reached"
@@ -287,6 +297,14 @@ check("its headline is the evaluator's verdict, then the claim", out["headline"]
       and out["headline"]["outcome"] == "fail", out["headline"])
 check("how names the profile the run was judged by, as the run recorded it (path, checksum, version)",
       set(out["how"]["judged_by"] or {}) >= {"path", "checksum"} and out["how"]["judged_by"]["checksum"].startswith("sha256:"), out["how"]["judged_by"])
+check("NXT ch2 seed 4: Try next run is the place not reached, then the map where it refused; Ready for a comparison and a map (a sim run, its "
+      "profile and map recorded), the profile not looked up so nothing said of a change",
+      [x["id"] for x in out["try"]] == ["rerun_missed", "check_map"] and out["ready"]["comparison"] == {"state": "yes", "missing": []}
+      and out["ready"]["map"] == {"state": "yes", "missing": []}, (out["try"], out["ready"]))
+changed = D.debrief(A.Run(mcapio.read(NXT / "nxt-ch2-s4-refused", keep_raw=True)), judged={"profile": {}, "path": "p", "why": "now", "exact": False})
+check("... judged by a profile that has changed since: Try next run adds running it again, and a comparison is only partly ready",
+      changed["try"][-1]["id"] == "same_profile" and changed["ready"]["comparison"]["state"] == "partly"
+      and changed["ready"]["comparison"]["missing"] == ["the same profile (it has changed since the run)"], (changed["try"], changed["ready"]))
 out = nxt("nxt-ch1-s5-reached")
 check("NXT ch1 seed 5 (passed): its place reached, no refusal, and the headline says the evaluator passed it",
       [x["verdict"] for x in out["held"]] == ["held", "held"] and out["weak"] == []

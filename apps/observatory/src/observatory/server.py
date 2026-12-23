@@ -375,7 +375,7 @@ def run_debrief(data: Path, run_dir: Path, run: dict | None = None) -> dict:
             judged_path = anomalies.judged_profile(run, robots.ROOT).get("path")
             own = Path(data) / "scenes" / str(run.get("scene") or "") / "scene.json"
             made = (_stamp(sorted(Path(run_dir).iterdir())), _stamp([own, *([judged_path] if judged_path else [])]),
-                    tuple((r.id, r.version) for r in debrief.RULES.values()), tuple((d.id, d.version) for d in anomalies.DETECTORS.values()))
+                    tuple((r.id, r.version) for r in debrief.RULES.values()), debrief.TRY_VERSION, tuple((d.id, d.version) for d in anomalies.DETECTORS.values()))
             slot = run["key"]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             made = slot = None

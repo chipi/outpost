@@ -49,6 +49,19 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 
 .db-empty { margin: 0; color: var(--text-3); font-size: var(--fs-2); }
 
+.db-next, .db-ready { padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.db-try { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.db-try li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--sp-2); }
+.db-tn { padding-top: 2px; color: var(--text-3); font: 500 var(--fs-1) / 1.5 var(--font-mono); text-align: center; }
+.db-tw { margin: 0; font: 400 15px / 1.5 var(--font-display); color: var(--text-1); }
+.db-for { grid-column: 2; justify-self: start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--accent-text); font: var(--fs-1) / 1.4 var(--font-ui); cursor: pointer; }
+.db-for:hover { text-decoration: underline; }
+.db-for:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; }
+.db-for--input { color: var(--text-3); cursor: default; }
+.db-ready .db-kv { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.db-ready .db-kv dd { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.db-ready .db-kv .db-why { color: var(--text-3); font-size: var(--fs-1); }
+
 .db-map { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface-0); }
 .db-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .db-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

@@ -122,6 +122,19 @@ with tempfile.TemporaryDirectory() as tmp:
                             check(f"{tag}: no horizontal scroll on a phone; the headline stays 20 px or more", not st["hscroll"] and st["hsize"] >= 20, (st["hscroll"], st["hsize"]))
                         else:
                             check(f"{tag}: the bar is one row of 48 px at 1440", st["bar"] <= 49, st["bar"])
+                        nx = page.evaluate("""() => ({ tries: [...document.querySelectorAll('.db-try li')].map((li) => [li.dataset.id, li.querySelector('.db-tw').textContent, li.dataset.for]),
+                            ready: Object.fromEntries([...document.querySelectorAll('.db-ready dd')].map((dd) => [dd.dataset.ready, [dd.dataset.state, dd.querySelector('.ui-badge').dataset.status, dd.querySelector('.db-why')?.textContent || '']])),
+                            tfont: getComputedStyle(document.querySelector('.db-tw') || document.body).fontFamily })""")
+                        check(f"{tag}: Try next run is the API's suggestions, in order, its words in Serif",
+                              nx["tries"] == [[x["id"], x["words"], x["for"]] for x in d["try"]] and (not d["try"] or "IBM Plex Serif" in nx["tfont"]), nx["tries"])
+                        want = {k: [d["ready"][k]["state"], {"yes": "ok", "partly": "warn", "no": "neutral"}[d["ready"][k]["state"]],
+                                    ("Missing: " + "; ".join(d["ready"][k]["missing"])) if d["ready"][k]["missing"] else ""] for k in ("comparison", "map")}
+                        check(f"{tag}: Ready for a comparison and a map: the API's state with its status glyph, and what is missing", nx["ready"] == want, (nx["ready"], want))
+                        weak_try = next((x for x in d["try"] if x["for"] != "input"), None)
+                        if weak_try:
+                            page.click(f'.db-try li[data-id="{weak_try["id"]}"] .db-for')
+                            got = page.evaluate("document.querySelector('.db-claim[aria-pressed=\"true\"]')?.dataset.rule")
+                            check(f"{tag}: a suggestion's 'for' picks the weak claim it is for", got == weak_try["for"], got)
                         # pick each claim with evidence: its rows, the moment in Run, its pin
                         for c in everyone:
                             page.evaluate("(r) => window.__debrief.select(r)", c["rule"])

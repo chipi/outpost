@@ -140,7 +140,7 @@ And with them:
   one column on a tablet or a phone; the bar's switch Run, Debrief, Watch (the run view's has
   Debrief too); the footer's Real, Derived, Not shown. Kept as differences from Recce's mockup:
   no label over the headline, no coloured left border on a sentence (the craft floor's bans), no
-  Commands button yet. Not built: "Try next run" and "Ready for" (step D-3).
+  Commands button yet. "Try next run" and "Ready for" built in step D-3 (2026-12-23).
 - **Mission Control**: the robot list left, the map and its runs in the middle, the goal right;
   every control of today's page kept, the rare ones folded with a summary; previews of STOP not
   reaching the robot, a stale state and an offline robot.

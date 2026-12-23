@@ -390,6 +390,82 @@ def headline(run: Run, held: list, weak: list) -> dict:
             "from": pick["rule"], "outcome": run.run.get("outcome")}
 
 
+# ---- Try next run and Ready for (RFC-0050 section 2, step D-3): fixed words from each rule's own list, chosen by what its claim says; never
+# written freehand. TRY_VERSION names the lists, as a rule's version names its claim.
+TRY_VERSION = 1
+TRY_MAX = 3
+
+
+def _try_for(c: dict) -> tuple | None:
+    """The one suggestion a weak claim's rule has for it: (id, words), or None."""
+    rule, words = c["rule"], c["words"]
+    if rule == "goals_reached":
+        return "rerun_missed", "Run the places it did not reach again, one goal at a time, to see whether each miss repeats."
+    if rule == "refused_legs":
+        if any("no path" in (r.get("words") or "") for r in c["evidence"]):
+            return "check_map", "Look at the map where it refused: with no path on the map, something drawn there blocks every way through."
+        return "read_refusal", "Open the first refusal in Run and read the navigator's decision there."
+    if rule == "found_object":
+        if words.startswith("Never saw"):
+            return "look_longer", "Explore longer, or start nearer: the object was never in view."
+        return "stand_at", "Give the goal more time at the object: it knew where the object was and did not stand at it."
+    if rule == "rooms_entered":
+        return "more_rooms", "Give the exploration more time, or start it nearer the rooms it never entered."
+    if rule == "hazard_margin":
+        return "drop_margin", "Open the moment it came closest in Run: the robot stood inside the ring its planner keeps from a drop."
+    if rule == "analysis_clean":
+        return "worst_finding", "Open the worst finding in Run and read its evidence."
+    return None
+
+
+def _missing(run: Run, ev: dict | None, exact: bool | None, claims: list) -> list:
+    """The inputs the debrief went without that a next run can record: (id, words), in the order they matter for a verdict. `exact` None:
+    the profile was not looked up, so nothing is said of whether it changed."""
+    out = []
+    if ev is None:
+        out.append(("record_profile", "Run it through the referee, which records the profile it judges by, so a threshold gives a verdict."))
+    elif exact is False:
+        out.append(("same_profile", "The robot's profile has changed since this run: run it again to judge it by the profile as it is now."))
+    if any(c.get("basis") == "scene-unrecorded" for c in claims):
+        out.append(("record_scene", "Run it again with its scene file recorded, so the claims on the scene are not dashed."))
+    return out
+
+
+def try_next(run: Run, held: list, weak: list, facts: list, ev: dict | None, exact: bool | None) -> list:
+    """At most TRY_MAX suggestions: the weak claims' first, in the rule list's rank, then the missing inputs. Each {id, words, for}."""
+    rank = list(RULES)
+    out = []
+    for c in sorted(weak, key=lambda x: rank.index(x["rule"]) if x["rule"] in rank else len(rank)):
+        t = _try_for(c)
+        c["try"] = {"id": t[0], "words": t[1]} if t else None
+        if t and len(out) < TRY_MAX:
+            out.append({"id": t[0], "words": t[1], "for": c["rule"]})
+    for i, words in _missing(run, ev, exact, held + weak + facts):
+        if len(out) < TRY_MAX:
+            out.append({"id": i, "words": words, "for": "input"})
+    return out
+
+
+def ready_for(run: Run, ran: list, ev: dict | None, exact: bool | None, claims: list) -> dict:
+    """Whether the run can serve a before-and-after comparison, and a map to keep: {comparison, map}, each {state: yes|partly|no, missing}.
+    A comparison wants goals, the truth, the profile it was judged by (exact) and its scene recorded; a map wants the navigator's map
+    recorded, the truth to check it by and its scene recorded."""
+    unrecorded = any(c.get("basis") == "scene-unrecorded" for c in claims)
+
+    def state(needs: list, essential: list) -> dict:
+        missing = [w for ok, w in needs if not ok]
+        return {"state": "no" if any(not ok for ok, _ in essential) else "partly" if missing else "yes", "missing": missing}
+
+    goals = "goals_reached" in ran
+    comp_needs = [(goals, "goals (the run set out for no place)"), (run.has_truth, "the truth (a real run has none)"),
+                  (ev is not None, "the profile it was judged by (none recorded)"), (ev is None or exact is not False, "the same profile (it has changed since the run)"),
+                  (not unrecorded, "its scene file (not recorded with the run)")]
+    mapped = bool(run.worlds)
+    map_needs = [(mapped, "the navigator's map (none recorded)"), (run.has_truth, "the truth to check it by (a real run has none)"),
+                 (not unrecorded, "its scene file (not recorded with the run)")]
+    return {"version": TRY_VERSION, "comparison": state(comp_needs, comp_needs[:1]), "map": state(map_needs, map_needs[:1])}
+
+
 def debrief(run: Run, scene: dict | None = None, scene_basis: str | None = None, judged: dict | None = None, findings: dict | None = None) -> dict:
     """The debrief of one finished run (RFC-0050 section 3.4): {headline, held, weak, facts, try, ready, how}. `scene`: the run's scene file
     (the data folder's), `scene_basis` "recorded" when it is the one the run recorded, else "scene-unrecorded"; `judged`: the profile the run
@@ -410,8 +486,12 @@ def debrief(run: Run, scene: dict | None = None, scene_basis: str | None = None,
         ran.append(r.id)
         (held if c["verdict"] == "held" else weak if c["verdict"] == "weak" else facts).append(c)
     reads = sorted({n for r in RULES.values() if r.id in ran for n in r.needs})
-    return {"headline": headline(run, held, weak), "held": held, "weak": weak, "facts": facts, "try": [], "ready": None,
+    exact = None if judged is None else bool(judged.get("exact"))
+    suggestions = try_next(run, held, weak, facts, ev, exact)
+    ready = ready_for(run, ran, ev, exact, held + weak + facts)
+    return {"headline": headline(run, held, weak), "held": held, "weak": weak, "facts": facts, "try": suggestions, "ready": ready,
             "how": {"read": reads, "ran": ran, "not_applied": skipped, "failed": failed,
                     "rules": {r.id: {"version": r.version, "needs": list(r.needs), "rule": r.rule} for r in RULES.values()},
                     "judged_by": ev, "thresholds_from": (judged or {}).get("why") if (judged or {}).get("exact") else None,
-                    "not_built": "Try next run and Ready for (RFC-0050 step D-3); the index cache (D-1)"}}
+                    "try_version": TRY_VERSION,
+                    "not_built": "a before-and-after comparison itself (its own RFC; Ready for is the hand-off to it)"}}

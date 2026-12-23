@@ -6,7 +6,7 @@ There is no way to start a video, rebuild the index or reach Mission Control's /
 carelessly cannot reach them either.
 
 What the replay page shows of a run, an agent reads here too: the summary with the evaluator's verdict (`outcome`), the events, the
-moment, the clearance line, the tightest point and the found anomalies, each the route the page reads, passed through as it is.
+moment, the clearance line, the tightest point, the found anomalies and the debrief, each the route the page reads, passed through as it is.
 
 Not covered, because the API has no read-only HTTP route for it: the archive's dry run (`observatory archive`, CLI only; this server
 never shells out), the robot's own anomalies paired into one record each (`observatory anomalies`; here they are the run's `anomaly`
@@ -30,7 +30,7 @@ _ID = r"[a-z0-9_-]+"        # a robot, scene or run name (runfile.keys.PART): no
 # (method, path under /api/v1) of every call this server may make. Nothing else is called, whatever a tool asks.
 ALLOWED = [(m, re.compile("^" + p + "$")) for m, p in [
     ("GET", "/health"), ("GET", "/scenes"), ("GET", f"/scenes/{_ID}"), ("GET", "/runs"), ("GET", f"/runs/{_ID}/{_ID}/{_ID}"),
-    ("GET", f"/runs/{_ID}/{_ID}/{_ID}/(events|state|semantic|presence|clearance|tightest|anomalies)"),
+    ("GET", f"/runs/{_ID}/{_ID}/{_ID}/(events|state|semantic|presence|clearance|tightest|anomalies|debrief)"),
     ("GET", "/robots"), ("GET", f"/robots/{_ID}"),
 ]]
 
@@ -159,6 +159,15 @@ def build_server(base_url: str | None = None) -> MCPServer:
         (comma-separated) added and those in `off` left out; what ran, what did not apply and why. Computed by the Observatory on the
         first ask and kept. The robot's own anomalies are the run's events (get_run_events), not these."""
         return api.call("GET", _run_path(robot, scene, run) + "/anomalies", {"on": on, "off": off})
+
+    @mcp.tool()
+    def run_debrief(robot: str, scene: str, run: str) -> dict:
+        """A finished run told in sentences (RFC-0050): the headline, the claims that held and were weak and the facts with no verdict,
+        each from a versioned rule with its numbers, its evidence (time, words, source) and its place; Try next run (at most three fixed
+        suggestions, each for a weak claim or a missing input) and Ready for (a before-and-after comparison, a map to keep: yes, partly or
+        no, with what is missing); how it was written (what was read, which rules ran, which could not and why). A live run: 409. The
+        same answer as the debrief page's."""
+        return api.call("GET", _run_path(robot, scene, run) + "/debrief")
 
     @mcp.tool()
     def compare_runs(a: str, b: str) -> dict:

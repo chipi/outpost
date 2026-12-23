@@ -109,6 +109,44 @@ function renderStory(d) {
     }
     sec.append(ol); g.append(sec);
   }
+  renderNext(d, g);
+}
+
+// Try next run and Ready for (RFC-0050 step D-3): the API's fixed words; a suggestion for a weak claim picks that claim
+const READY = { yes: ['ok', 'Ready'], partly: ['warn', 'Partly ready'], no: ['neutral', 'Not ready'] };
+function renderNext(d, g) {
+  const tries = d.try || [];
+  const sec = el('section', 'db-group db-next'); sec.append(el('h2', null, 'Try next run'));
+  if (!tries.length) sec.append(el('p', 'db-empty', 'Nothing to try: no claim is weak and no input was missing.'));
+  else {
+    const ol = el('ol', 'db-try');
+    tries.forEach((x, i) => {
+      const li = el('li'); li.dataset.id = x.id; li.dataset.for = x.for;
+      li.append(el('span', 'db-tn', String(i + 1)), el('p', 'db-tw', x.words));
+      if (x.for !== 'input' && S.claims.some((c) => c.rule === x.for)) {
+        const b = el('button', 'db-for', `for: ${x.for.replace(/_/g, ' ')}`); b.type = 'button';
+        b.onclick = () => select(x.for);
+        li.append(b);
+      } else li.append(el('span', 'db-for db-for--input', 'an input this run went without'));
+      ol.append(li);
+    });
+    sec.append(ol);
+  }
+  g.append(sec);
+  const rd = d.ready;
+  if (!rd) return;
+  const rs = el('section', 'db-group db-ready'); rs.append(el('h2', null, 'Ready for'));
+  const dl = el('dl', 'db-kv');
+  for (const [k, name] of [['comparison', 'A before-and-after comparison'], ['map', 'A map to keep']]) {
+    const v = rd[k] || {}, [st, word] = READY[v.state] || ['unknown', 'Unknown'];
+    const dt = el('dt', null, name), dd = el('dd'); dd.dataset.ready = k; dd.dataset.state = v.state || 'unknown';
+    const badge = el('span', 'ui-badge'); badge.dataset.status = st;
+    badge.append(el('span', 'ui-glyph', glyph(st)), el('span', 'ui-word', word));
+    dd.append(badge);
+    if (v.missing?.length) dd.append(el('span', 'db-why', `Missing: ${v.missing.join('; ')}`));
+    dl.append(dt, dd);
+  }
+  rs.append(dl); g.append(rs);
 }
 
 // the headline's words are the outcome then the chosen claim's, with its numbers filled in (text only: the claim below carries the underlines)
@@ -159,7 +197,7 @@ function renderFooter(d, run) {
   mountProvenance($('prov'), {
     real: `${key}${when ? `, ${when} UTC` : ''}${ticks ? `, ${ticks} ticks of truth` : ''}`,
     derived: `the sentences: ${(d.how?.ran || []).length} rules over the run's records (RFC-0050); the map's track thinned to ${d.track?.points?.length ?? 0} points`,
-    notShown: [skipped.length ? skipped.join('; ') : null, 'Try next run and Ready for (not built)'].filter(Boolean).join('; '),
+    notShown: [skipped.length ? skipped.join('; ') : null, 'the comparison itself (Ready for says whether this run can serve one)'].filter(Boolean).join('; '),
   });
 }
 
