@@ -1565,8 +1565,11 @@ def iphone_checks(browser, scratch):
         for n in ("color", "depth", "depth_confidence", "imu", "pose"):
             page.click(f"#stream-{n}")
             page.wait_for_function(f"document.getElementById('stream-{n}').checked", timeout=20000)
-        page.wait_for_function("window.viewer && window.viewer.counters.depthUploads >= 3 && window.viewer.counters.colorUploads >= 3 && window.viewer.counters.imuDraws >= 3 && window.viewer.counters.poseDraws >= 3",
-                               timeout=40000)
+        try:
+            page.wait_for_function("window.viewer && window.viewer.counters.depthUploads >= 3 && window.viewer.counters.colorUploads >= 3 && window.viewer.counters.imuDraws >= 3 && window.viewer.counters.poseDraws >= 3",
+                                   timeout=40000)
+        except Exception as e:   # a timeout here said nothing of which channel was missing (seen once on CI, 2026-12-22)
+            raise RuntimeError(f"the viewer's counters at the timeout: {page.evaluate('window.viewer && window.viewer.counters')}") from e
         c = page.evaluate("window.viewer.counters")
         check("iPhone unit page: the viewer draws colour, depth, the IMU and the pose that the reader publishes", c["depthUploads"] >= 3 and c["colorUploads"] >= 3 and c["imuDraws"] >= 3 and c["poseDraws"] >= 3
               and c["decodeErrors"] == 0, c)
@@ -1576,6 +1579,7 @@ def iphone_checks(browser, scratch):
         check("iPhone unit page: the pose panel says only normal poses are published and that any other is counted and withheld, from the channel's own metadata",
               "only normal poses are published" in tracking and "counted and withheld" in tracking and "pose: tracking normal" in page.inner_text('.vw-panel[data-topic="/phone/pose"]'), tracking)
         page.wait_for_selector('.vw-panel[data-topic="/phone/phone_status"] [data-k=stream-imu]', timeout=20000)   # the phone's status is about 1 Hz and follows the streams
+        page.wait_for_selector('.vw-panel[data-topic="/phone/phone_status"] [data-k=stream-pose]', timeout=20000)  # the pose was switched on last: a status before it has no row for it
         card = page.inner_text('.vw-panel[data-topic="/phone/phone_status"]')
         order = page.evaluate("[...document.querySelectorAll('.vw-panels > .vw-panel')].map(e => e.dataset.topic)")
         check("iPhone unit page: the Phone card, drawn by the viewer from /phone/phone_status, reads out the thermal state, the battery, charging, the CPU, each stream's rate and drops, and the tracking",

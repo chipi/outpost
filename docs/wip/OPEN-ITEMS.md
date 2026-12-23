@@ -233,15 +233,23 @@ operator's file, all six failed "which robot?".
   wait now ends when the record arrives or when more than 3 rounds have completed since its write
   (the wall clock is a 60 s guard against a dead follower), and the check also asserts that all 40
   arrived; what it asserts, 3 rounds, is unchanged.
-- **Sighted once, 2026-12-22 (not investigated):** `make test-workshop-pages`, `iphone_checks`
-  (`apps/workshop/tests/test_workshop_pages.py`, the wait after the five iPhone streams are switched
-  on), timed out on CI at fed982cb (run 51116268057, job Observatory pages): `Page.wait_for_function`
-  waited 40 s for `window.viewer.counters` `depthUploads`, `colorUploads`, `imuDraws` and
-  `poseDraws` all to reach 3 and none of the earlier checks failed. The rerun of that job passed,
-  as did three local runs at the same commit (load 18 to 27) and one with the 48 px bar reverted.
-  The counters' values at the timeout were not recorded. If it shows again, the test should print
-  the four counters on timeout first, then compare: `imuDraws` and `poseDraws` count only when the
-  panel has width (`libs/web/viewer/viewer.js`, `if (extras && !r.width) return`).
+- **`make test-workshop-pages`, `iphone_checks`, the wait after the five iPhone streams (sighted
+  once on CI, 2026-12-22, fed982cb): the CI failure itself not reproduced; one other race of the
+  same section found and fixed (2026-12-23).** `iphone_checks` run alone 18 times (a scratch runner
+  over the module's own `lab_start` and `launch`, load 16 to 37, `nice -n 10`): the counters wait
+  never timed out. Two other failures showed: (1) the Phone card check read the card as soon as
+  the status had the `imu` row, but the pose is the last stream switched on, and the status (about
+  1 Hz) lists the streams it has seen, so a status in between had no `pose:` row (1 of 8 runs, the
+  card text in the log ends at `imu: 44.7 Hz`, no `pose`); the test now waits for the `stream-pose`
+  row too, 10 of 10 runs after pass that check; (2) 1 of 10 runs, "no console error or failed
+  request": three `/api/v1/readers/phone/rpc` polls failed with `net::ERR_NETWORK_CHANGED`, Chromium
+  failing in-flight requests when the host's network interfaces changed (other sessions' tunnels
+  and containers on this machine). That is environment, not the page; not suppressed (it would
+  change what the check asserts), and CI's runner can show it too. The timeout's own cause is
+  still unknown, so the wait now raises with all of `viewer.counters`
+  when it times out; `reconnects` there would say whether a dropped socket (the line above) was
+  it. Three full `make test-workshop-pages` runs pass (EXIT=0 each, 3 min 25 s, 3 min 13 s and
+  3 min 36 s), which cover `remote_checks` too.
 - **Sighted, 2026-12-22 (not investigated):** `apps/mission-control/tests/test_page.py`'s 90 s wait
   for the inventory goal timed out twice of three runs in the integ-f worktree (load 40 to 55) and
   passed on the third and once in `main`, same code. And `sim_nxt.py`'s takeover check
