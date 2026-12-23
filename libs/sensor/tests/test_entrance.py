@@ -4,6 +4,8 @@ token, on both browser-facing ports: the Foxglove WebSocket and the recordings s
 
 import http.client
 import os
+import socket
+import threading
 import subprocess
 import sys
 import tempfile
@@ -11,7 +13,7 @@ import time
 import unittest
 from pathlib import Path
 
-from outpost_sensor import entrance
+from outpost_sensor import entrance, wsgate
 from outpost_sensor.entrance import Entrance, TOKEN_ENV
 from outpost_sensor.recordings import RecordingsServer
 from outpost_sensor.drivers.fake import FakeDevice
@@ -83,6 +85,13 @@ class TestJudge(unittest.TestCase):
         self.assertIsNone(self.judge(remote(origin=PAGE)))
         self.assertIsNone(self.judge(remote("lab.example.net:8445", origin=PAGE)))
         self.assertIsNone(self.judge(remote()), "a client that is no browser sends no Origin")
+
+    def test_local_with_a_foreign_origin_is_refused_bad_origin_and_without_one_or_with_a_loopback_one_passes(self):
+        h = {"host": f"127.0.0.1:{self.port}"}
+        self.assertEqual(self.judge({**h, "origin": "https://evil.example"}, None)[:2], (403, "bad_origin"))
+        self.assertEqual(self.judge({**h, "origin": PAGE}, None)[:2], (403, "bad_origin"), "an allowed remote page is not a loopback one")
+        self.assertIsNone(self.judge({**h, "origin": "http://localhost:5173"}, None))
+        self.assertIsNone(self.judge(h, None))
 
     def test_a_terminator_on_this_machine_is_not_local_whatever_it_sends_as_the_host(self):
         for h in ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "via", "x-real-ip"):
@@ -180,6 +189,128 @@ class TestFace(unittest.TestCase):
             pass
         self.assertNotIn(b"advertise", body)
         c.sock.close()
+
+
+def raw(port, text, wait=3.0):
+    """Send `text` to the gate and read until it closes or `wait` passes: the bytes it answered."""
+    with socket.create_connection(("127.0.0.1", port), timeout=wait) as s:
+        s.sendall(text.encode("latin-1"))
+        data = b""
+        try:
+            while chunk := s.recv(65536):
+                data += chunk
+        except (TimeoutError, OSError):
+            pass
+    return data
+
+
+def upgrade(port, extra="", host=None, path="/"):
+    return (f"GET {path} HTTP/1.1\r\nHost: {host or f'127.0.0.1:{port}'}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: YWFhYWFhYWFhYWFhYWFhYQ==\r\n"
+            f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: foxglove.sdk.v1\r\n{extra}\r\n")
+
+
+class TestGateHardening(unittest.TestCase):
+    """What the gate lets through to the SDK's server, and how long it waits for a client that has not been judged yet."""
+
+    def setUp(self):
+        self.reader = Reader(FakeDevice(), "cam", 0, entrance=Entrance(TOKEN, HOSTS))
+        self.addCleanup(self.reader.close)
+        self.port = self.reader.ws_port
+
+    def status(self, data):
+        return int(data.split(b" ", 2)[1]) if data.startswith(b"HTTP/1.1 ") else None
+
+    def test_a_plain_get_is_not_spliced_to_the_sdk_server(self):
+        self.assertEqual(self.status(raw(self.port, f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n")), 426)
+
+    def test_each_of_upgrade_and_connection_is_needed_and_read_case_insensitively(self):
+        base = f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nSec-WebSocket-Key: YWFhYWFhYWFhYWFhYWFhYQ==\r\nSec-WebSocket-Version: 13\r\n"
+        self.assertEqual(self.status(raw(self.port, base + "Connection: Upgrade\r\n\r\n")), 426, "no Upgrade")
+        self.assertEqual(self.status(raw(self.port, base + "Upgrade: websocket\r\n\r\n")), 426, "no Connection")
+        self.assertEqual(self.status(raw(self.port, base + "Upgrade: websocket\r\nConnection: keep-alive\r\n\r\n")), 426)
+        self.assertEqual(self.status(raw(self.port, base + "Upgrade: h2c\r\nConnection: Upgrade\r\n\r\n")), 426)
+        data = raw(self.port, upgrade(self.port).replace("Upgrade: websocket", "uPgRaDe: WEBSOCKET").replace("Connection: Upgrade", "connection: keep-alive, UPGRADE"), wait=1.0)
+        self.assertEqual(self.status(data), 101)
+
+    def test_a_request_pipelined_behind_the_handshake_is_refused(self):
+        data = raw(self.port, upgrade(self.port) + f"GET /x HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n")
+        self.assertEqual(self.status(data), 400)
+        self.assertNotIn(b"101", data.split(b"\r\n")[0])
+
+    def test_a_repeated_header_is_refused_not_resolved_by_taking_the_last(self):
+        data = raw(self.port, upgrade(self.port, "Host: reader.example.net\r\n"))
+        self.assertEqual(self.status(data), 400)
+
+    def test_only_a_101_from_the_sdk_server_is_passed_on(self):
+        fake = socket.socket()
+        fake.bind(("127.0.0.1", 0))
+        fake.listen(2)
+        self.addCleanup(fake.close)
+
+        def answer():
+            c, _ = fake.accept()
+            c.recv(4096)
+            c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nsecret")
+            c.close()
+        threading.Thread(target=answer, daemon=True).start()
+        gate = wsgate.WsGate(Entrance(TOKEN, HOSTS), fake.getsockname()[1], 0)
+        self.addCleanup(gate.close)
+        data = raw(gate.port, upgrade(gate.port))
+        self.assertEqual(self.status(data), 502)
+        self.assertNotIn(b"secret", data)
+
+    def test_a_client_that_trickles_its_head_is_closed_by_the_deadline(self):
+        old = wsgate.HEAD_DEADLINE_S
+        wsgate.HEAD_DEADLINE_S = 2.0
+        self.addCleanup(setattr, wsgate, "HEAD_DEADLINE_S", old)
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        self.addCleanup(s.close)
+        t0 = time.monotonic()
+        closed = False
+        while time.monotonic() - t0 < 8:
+            try:
+                s.sendall(b"G")
+                s.settimeout(0.3)
+                if s.recv(4096) == b"" or True:
+                    pass
+            except TimeoutError:
+                continue
+            except OSError:
+                closed = True
+                break
+            else:
+                closed = True
+                break
+        self.assertTrue(closed)
+        self.assertLess(time.monotonic() - t0, 5, "the deadline is for the whole head, not for each byte")
+
+    def test_connections_not_yet_judged_are_capped_and_the_next_is_closed_at_once(self):
+        old = wsgate.MAX_UNCHECKED
+        wsgate.MAX_UNCHECKED = 3
+        self.addCleanup(setattr, wsgate, "MAX_UNCHECKED", old)
+        idle = [socket.create_connection(("127.0.0.1", self.port)) for _ in range(3)]
+        self.addCleanup(lambda: [c.close() for c in idle])
+        time.sleep(0.5)
+        t0 = time.monotonic()
+        extra = socket.create_connection(("127.0.0.1", self.port), timeout=3)
+        self.addCleanup(extra.close)
+        try:
+            got = extra.recv(10)
+        except OSError:
+            got = b""
+        self.assertEqual(got, b"")
+        self.assertLess(time.monotonic() - t0, 1.5)
+        idle[0].close()
+        time.sleep(0.5)
+        self.assertEqual(self.status(raw(self.port, f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n")), 426, "a slot freed is usable")
+
+    def test_a_local_request_with_an_origin_that_is_not_loopback_is_refused_and_the_others_pass(self):
+        for origin, want in (("https://evil.example", 403), ("http://127.0.0.1:5173", 101), ("http://localhost:8070", 101), (None, 101),
+                             ("https://lab.example.net:8445", 403), ("null", 403)):
+            data = raw(self.port, upgrade(self.port, f"Origin: {origin}\r\n" if origin else ""), wait=0.8)
+            self.assertEqual(self.status(data), want, origin)
+            if want == 403:
+                self.assertIn(b"bad_origin", data)
 
 
 class TestRecordings(unittest.TestCase):

@@ -52,7 +52,7 @@ class RemotePost(unittest.TestCase):
             self.assertEqual(self.send(headers={"X-Forwarded-Host": h})[0], 400, h)
 
     def test_must_fail_a_post_forwarded_from_another_host_without_the_token_is_refused_and_never_reaches_the_route(self):
-        for h in ("lab.example.net:8445", "lab.example.net", "127.0.0.1.evil.example:8070", "evil.example/127.0.0.1", "10.0.0.5:8070", ""):
+        for h in ("lab.example.net:8445", "lab.example.net", "127.0.0.1.evil.example:8070", "evil.example/127.0.0.1", "10.0.0.5:8070", "", "127.0.0.1:garbage", "127.0.0.1:", "localhost:80x", "127.0.0.1:99999999", "[::1]:x"):
             status, body = self.send(headers={"X-Forwarded-Host": h})
             self.assertEqual((status, body["error"]["code"]), (401, "unauthorized"), h)
 
@@ -68,6 +68,15 @@ class RemotePost(unittest.TestCase):
     def test_a_get_is_not_asked_for_a_token(self):
         status, _ = self.send("GET", "/api/v1/sensors", headers={"X-Forwarded-Host": "lab.example.net:8445"})
         self.assertEqual(status, 200)
+
+    def test_a_repeated_forwarding_or_token_header_is_refused_whichever_one_http_server_would_read(self):
+        host = f"127.0.0.1:{self.server.port}"
+        for dup in ("X-Forwarded-Host: 127.0.0.1:8070\r\nX-Forwarded-Host: lab.example.net\r\n", "X-Forwarded-Host: lab.example.net\r\nX-Workshop-Token: a\r\nX-Workshop-Token: b\r\n"):
+            raw = f"POST /api/v1/units HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n{dup}\r\n{{}}"
+            with socket.create_connection(("127.0.0.1", self.server.port), timeout=2) as s:
+                s.sendall(raw.encode())
+                data = s.recv(65536)
+            self.assertIn(b" 400 ", data.split(b"\r\n")[0], dup)
 
     def test_a_refusal_closes_the_connection_so_the_unread_body_is_not_taken_for_a_request(self):
         host = f"127.0.0.1:{self.server.port}"

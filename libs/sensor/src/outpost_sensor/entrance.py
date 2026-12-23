@@ -6,7 +6,7 @@ it is a terminator of TLS and does nothing else. Everything this module decides 
 terminator's connection is from 127.0.0.1 too.
 
 - **Local**: the Host is this reader's own loopback address and the request carries no forwarding header (`X-Forwarded-*`, `Forwarded`, `Via`, `X-Real-IP`, which a terminator adds). It is
-  answered exactly as before, with or without a token set.
+  answered as before, with or without a token set, with one addition: an Origin it carries must be a loopback page's (403 `bad_origin`); a tool that sends none passes.
 - **Remote**: anything else. It needs, in this order, a Host that is one of the reader's allowed hosts (the DNS-rebinding check), an Origin, when the request has one, whose host is a loopback
   one or an allowed host (the cross-site check a browser's WebSocket needs: it sends its page's Origin and no other protection applies), and the token.
 
@@ -71,7 +71,7 @@ class Entrance:
         """`headers` has lower-case names. Local: this reader's own loopback Host and no forwarding header."""
         return headers.get("host") in {f"127.0.0.1:{port}", f"localhost:{port}"} and not any(h in headers for h in FORWARDED)
 
-    def origin_allowed(self, origin: str | None) -> bool:
+    def origin_allowed(self, origin: str | None, loopback_only: bool = False) -> bool:
         if not origin:
             return False
         try:
@@ -82,7 +82,7 @@ class Entrance:
                 require_loopback(parts.hostname)
                 return True
             except ValueError:
-                return parts.netloc.lower() in self.hosts
+                return not loopback_only and parts.netloc.lower() in self.hosts
         except ValueError:
             return False
 
@@ -90,6 +90,10 @@ class Entrance:
         """None: let it through. Else the refusal. `token` is the request's `token` query parameter. A CORS preflight (`need_token` false) carries no credentials by the browser's own rule and
         is answered on the Host and the Origin alone; it gives nothing but the methods and headers a page may use."""
         if self.is_local(headers, port):
+            # a browser sends its page's Origin: a page on the web may not reach the loopback port; a tool sends none and passes (the hostile page the CONTRACT once listed as open)
+            origin = headers.get("origin")
+            if origin is not None and not self.origin_allowed(origin, loopback_only=True):
+                return 403, "bad_origin", "the Origin of a request to this reader's loopback address must be a loopback page's"
             return None
         if (headers.get("host") or "").lower() not in self.hosts:
             return 403, "bad_host", "the Host of a remote request must be one of the reader's allowed hosts"

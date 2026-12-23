@@ -94,7 +94,8 @@ You need:
 
 ## What the reader does with a request
 
-A request is local, and answered exactly as before, when its `Host` is the reader's own loopback
+A request is local, and answered as before (an `Origin` it carries must be a loopback
+page's), when its `Host` is the reader's own loopback
 address and it carries none of `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`,
 `Forwarded`, `Via` and `X-Real-IP`. Caddy's connection is from loopback too, so the headers decide,
 not the address it comes from. Anything else is remote and needs all of these, in this order:

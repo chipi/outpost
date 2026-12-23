@@ -43,7 +43,9 @@ it is loopback only and never behind Caddy.
   `entrance=Entrance(token, hosts)`.
 - **A request is local** when its `Host` is this reader's own loopback address (`127.0.0.1:PORT`,
   `localhost:PORT`) and it has none of `X-Forwarded-For`, `-Host`, `-Proto`, `-Port`, `Forwarded`,
-  `Via`, `X-Real-IP`. A local request is answered exactly as before, with no token. The terminator's
+  `Via`, `X-Real-IP`. A local request needs no token and is answered as before, except that an
+  `Origin` it carries must be a loopback page's (403 `bad_origin`; a tool sends none and
+  passes). The terminator's
   connection is from 127.0.0.1 too, so the address is not what decides.
 - **A request that is not local** needs, in this order: its `Host` in `--allow-host` (403
   `bad_host`); its `Origin`, when it has one, a loopback page's or a host in `--allow-host` (403
@@ -53,9 +55,12 @@ it is loopback only and never behind Caddy.
   reader removes it before its own server sees the request. It is compared in constant time.
 - **The WebSocket.** The Foxglove SDK's server has no hook for either check, so with an entrance it
   is on a loopback port of its own and `outpost_sensor.wsgate.WsGate` listens on `--ws-port`: it
-  reads the opening request (at most 16 KiB, 10 s), asks the entrance and either refuses (400, 401,
-  403, 405, 431, 502 when the SDK server does not answer; a JSON body) or connects to the SDK's
-  server and passes the bytes both ways. `Reader.ws_port` is the gate's, which is what is printed.
+  reads the opening request (at most 16 KiB, one 10 s deadline for the whole head; at most 32
+  connections wait unjudged, the next is closed at once; a repeated header is a 400), asks the
+  entrance, requires `Upgrade: websocket` and `Connection: upgrade` (426), allows nothing pipelined
+  behind it (400), and either refuses (400, 401, 403, 405, 426, 431, 502 when the SDK server does
+  not answer or does not answer 101; a JSON body) or, on the SDK server's real 101, passes the bytes
+  both ways. `Reader.ws_port` is the gate's, which is what is printed.
 - **The recordings server** (`recordings.py`) applies the same verdict to `GET`, and to a CORS
   preflight (`OPTIONS`) on the Host and Origin alone; it gives CORS to a remote page's own allowed
   origin, and to a refusal for the token alone (so a page can tell a wrong token from a lost
@@ -64,9 +69,7 @@ it is loopback only and never behind Caddy.
 
 **Not built or not covered:** TLS (Caddy's); the host service starts a reader without the variable
 or the flags, so a host-started reader has no entrance; no limit on wrong tokens (a 16-character
-token is at least 95 bits when random, and nothing counts attempts); a local request with an Origin
-that is another site's is answered as before (a hostile page can open the loopback port of a reader
-on the machine its browser is on: that is today's exposure, unchanged); a client that sends the
+token is at least 95 bits when random, and nothing counts attempts); a client that sends the
 loopback `Host` and no forwarding header is local, so something on the machine that forwards without
 them is not told apart. **Tests:** `tests/test_entrance.py`, `tests/test_copies_agree.py` (the
 Workshop's copy of the token rule).

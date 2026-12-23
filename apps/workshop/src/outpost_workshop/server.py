@@ -53,8 +53,8 @@ def read_token(environ=None) -> str | None:
 def loopback_host(host_header: str) -> bool:
     """The host part of a Host or X-Forwarded-Host value is a loopback name: `127.0.0.1:8070`, `localhost`, `[::1]:8070`. Anything else, an empty value too, is not."""
     host = host_header.strip().lower()
-    name = host[: host.index("]") + 1] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
-    return name in LOOPBACK_NAMES
+    m = re.fullmatch(r"(\[::1\]|[^:\[\]]+)(?::([0-9]{1,5}))?", host)  # the port, when there is one, is digits
+    return bool(m) and m.group(1) in LOOPBACK_NAMES
 
 
 # a copy of libs/sensor net.py's `require_port` (and see seam.py: `require_loopback` is a copy too); integration makes one copy
@@ -104,6 +104,9 @@ class Handler(BaseHTTPRequestHandler):
         """A POST the Observatory forwarded from a browser at a Host that is not loopback needs the token (ADR-0042's amendment of 2026-12-23). The Observatory's own request here is always from
         loopback, so it says the browser's Host in `X-Forwarded-Host` (replacing any the client sent) and passes the page's `X-Workshop-Token`. No such header: a script on this machine or a page
         opened here, answered as before. Sends the refusal itself and answers False when it refuses."""
+        if len(self.headers.get_all("X-Forwarded-Host") or []) > 1 or len(self.headers.get_all("X-Workshop-Token") or []) > 1:
+            self._refuse(400, "bad_request", "X-Forwarded-Host and X-Workshop-Token may each be given once")  # two readings of one request: the first is what get() reads
+            return False
         forwarded = self.headers.get("X-Forwarded-Host")
         if forwarded is None or loopback_host(forwarded):
             return True
