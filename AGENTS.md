@@ -112,8 +112,8 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    file, no installation file, no scene file reaches it. Kept by three checks: the import table
    (`scripts/check_boundaries.py`: `navcore` may not import `outpost_host`), `FORBIDDEN_MODULES`
    (the installation, the registry, the scene file), and `outpost-runner referee`'s count of
-   connections to the
-   truth (`truth_connections`, `libs/runner/src/outpost_runner/navapi.py`). A simulator-only
+   connections to the truth (`truth_connections`, counted in
+   `libs/runner/src/outpost_runner/remote.py`, reported by `navapi.py`). A simulator-only
    method on a robot's gate port is a hole in the third: the EV3's `sim.truth` was one, moved to
    its own port (ADR-0040 decision 8).
 3. **Which package may import which is a rule, checked by `make check-boundaries`**

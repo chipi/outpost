@@ -65,16 +65,9 @@ the repository:
 make ldraw-fetch build-robot ROBOT=lego
 ```
 
-**Known problem (2026-12-23):** `ldraw-fetch` downloads ldraw.org's `complete.zip` and checks it
-against the sha256 in the Makefile (`LDRAW_ZIP_SHA256`). ldraw.org replaces that file at every
-library update (the current one is dated 2026-11-29), so a fresh download no longer matches and
-`ldraw-fetch` fails. Until the pin is fixed, copy the library from a machine that has it, then
-build:
-
-```sh
-rsync -a <a machine with it>:opt/ldraw/ ~/opt/ldraw/     # 764 MB; LDRAW_DIR is ~/opt/ldraw/ldraw
-make build-robot ROBOT=lego
-```
+`ldraw-fetch` downloads ldraw.org's `complete.zip` and checks it against `LDRAW_ZIP_SHA256`. ldraw.org
+replaces that file at each library update; the pin was moved to the release of 2026-11-29 on
+2026-12-23, after it built all four robots' 196 files byte for byte as the release before it did.
 
 ## 5. The installation file
 

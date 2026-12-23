@@ -664,9 +664,11 @@ endif
 
 # The parts library the LEGO meshes are built from, for a machine that has none (CI): ldraw.org's complete.zip, checked against the sha256 of the
 # release the committed robot.urdf files were built with (a newer release fails here, loudly, instead of changing the meshes), unpacked so that
-# $(LDRAW_DIR) exists. About 140 MB down, 620 MB unpacked, 30 s. Does nothing when the library is already there.
+# $(LDRAW_DIR) exists. About 140 MB down, 620 MB unpacked, 30 s. Does nothing when the library is already there. ldraw.org replaces the file
+# at each library update: the release of 2026-11-29 (this hash, pinned 2026-12-23) builds all four LEGO robots' 196 files byte for byte as the
+# one before it (023083918da2...) did; a newer release is checked the same way (sha256 of every output before and after) before its hash goes here.
 LDRAW_ZIP_URL    ?= https://library.ldraw.org/library/updates/complete.zip
-LDRAW_ZIP_SHA256 ?= 023083918da2d3697c794fb4267975509584f3611b993095874206a803fa610f
+LDRAW_ZIP_SHA256 ?= 5aa29ab0e89f8956922eb3ccee8bdc98b99c1b51f2766ca3419315b9ad210241
 .PHONY: ldraw-sha
 ldraw-sha: ## Print the pinned sha256 of ldraw.org's complete.zip (CI keys its LDraw cache on it)
 	@echo $(LDRAW_ZIP_SHA256)

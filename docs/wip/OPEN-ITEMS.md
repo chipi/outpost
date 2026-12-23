@@ -191,12 +191,10 @@ operator's file, all six failed "which robot?".
   gone and the journal's stack traces have no symbols. A backtrace needs `coredumpctl`, allowed in
   the agents' shell since 2026-12-23 (homelab 99e02ee). Not reproduced; whether the crash caused the
   exit is not known.
-- **The LDraw pin no longer downloads (found 2026-12-23 on `svc-1`).** `make ldraw-fetch` checks
-  ldraw.org's `complete.zip` against `LDRAW_ZIP_SHA256`; ldraw.org replaced the file on 2026-11-29,
-  so a fresh download fails the check. CI passes only from its cache (`ldraw-<sha>`): when GitHub
-  evicts that cache, the LEGO core-path job goes red. Options for the operator: pin the new hash
-  (the library changes under the meshes; compare before and after), or keep a copy of the pinned
-  archive the lab controls. `docs/guides/set-up-a-machine.md` step 4 has the workaround.
+- **The LDraw pin no longer downloaded (found and fixed 2026-12-23).** ldraw.org replaced
+  `complete.zip` on 2026-11-29, so `make ldraw-fetch` failed its sha256 on a fresh machine and CI
+  passed only from its cache. The new release builds the four LEGO robots' 196 files byte for byte as
+  the old one did; `LDRAW_ZIP_SHA256` names it now, and a fresh `ldraw-fetch` passes.
 
 ## 4. Accepted, but we are not happy with it
 

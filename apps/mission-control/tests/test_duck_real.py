@@ -381,6 +381,9 @@ call("POST", "/robots/duck-real-go/calibration/cancel")
 st, b = call("POST", "/goal-runs", {"goal": FLAGGED, "robots": ["duck-twin"], "target": "sim"})
 twin = wait_for(lambda: run_of(b["run"]["id"])["state"] == "reached" and run_of(b["run"]["id"]), 60)
 check("the twin (the simulated duck's place, here a fake) rehearses it", twin and twin["as_expected"] is True, twin)
+# online first: once at load 30 (make ci-fast, 2026-12-23) the answer had no run, most likely 503 robot_offline from a state gone stale while the
+# twin ran; a refusal for being offline is right and is not what this check is about (line 321 waits the same way)
+wait_for(lambda: robot("duck-real-go")["online"], 20)
 st, b = call("POST", "/goal-runs", {"goal": FLAGGED, "robots": ["duck-real-go"], "target": "real"})
 check("after the rehearsal the allowed robot takes it, and the run names what rehearsed it",
       "run" in b and b["run"]["state"] == "running" and b["run"]["conditions"]["rehearsal"]["state"] == "rehearsed" and b["run"]["conditions"]["rehearsal"]["run"] == twin["id"]

@@ -20,6 +20,8 @@
 #
 #   scripts/nightly/nightly-sim.sh [--dry-run]     # --dry-run: the plan and the guard's reading, nothing started
 set -u
+# a systemd user unit's PATH has neither ~/.local/bin (uv) nor ~/.cargo/bin on a stock Ubuntu (svc-1, 2026-12-23); the X3's had them by its desktop session
+PATH=$HOME/.local/bin:$HOME/.cargo/bin:$PATH
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # the output folder: NIGHTLY_DIR, else the installation's layout (<data>/nightly, scripts/folders.py, ADR-0043). The scratch folder (the tests' TMPDIR) is
