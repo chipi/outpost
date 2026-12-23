@@ -283,6 +283,7 @@ async function load() {
       setPills({ state: lv.state });
       strip.setLanes('Nothing to show: no frames are coming from the reader.');
       const tabs = how ? makeTabs([['how', 'How it works', h('div', null, how.el)]], (key) => key === 'how' && how.load()) : null;
+      if (tabs && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
       put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'No live view'), null)),
         h('div', { class: 'view-empty', id: 'live-empty', 'data-state': lv.state }, h('b', null, DOWN[lv.state] || 'no live view'), h('p', { class: 'why', id: 'live-why' }, lv.why)),
         tabs ? [tabs.row, tabs.panels] : null,
@@ -417,6 +418,7 @@ async function liveView(view, right, parts, lv, unit) {
   const viewModes = h('span', { 'data-slot': 'view-modes' });
   put(capHead, caption('', ''));
   put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, fitButton(view), snapBtn), tabs.row, tabs.panels);
+  if (parts.how && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
   put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox),
     h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,
     parts.notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, parts.notice) : null, parts.calibration);

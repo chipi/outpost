@@ -97,7 +97,8 @@ const tabsOf = (p, lessons) => [['facts', 'Facts'], ['units', 'Units'], ['docume
   ...(p.status === 'draft' ? [['promote', 'Promote']] : [])];
 let tab = new URLSearchParams(location.search).get('tab');
 let TABS = [];
-let loadHow = () => {};   // asks for the lessons of this model the first time "How it works" is shown
+let loadHow = () => {};
+let howNow = () => null;   // the lesson chosen on that tab, kept in the address   // asks for the lessons of this model the first time "How it works" is shown
 
 function showTab(k) {
   tab = k;
@@ -108,7 +109,7 @@ function showTab(k) {
     if (panel) panel.hidden = t !== k;
   }
   if (k === 'how') loadHow();
-  history.replaceState(null, '', location.pathname + (k === 'facts' ? '' : '?tab=' + k));
+  history.replaceState(null, '', location.pathname + (k === 'facts' ? '' : '?tab=' + k + (k === 'how' && howNow() ? '&lesson=' + encodeURIComponent(howNow()) : '')));
 }
 
 // the maker's own product picture, credited in the page (`pictures[].credit`): the credit is under it and its tooltip; more than one, a button each
@@ -151,6 +152,7 @@ async function load(notice) {
     const lessons = r.lessons || [];   // the lessons that cover this model (RFC-0049); none, and the page has no "How it works"
     const how = lessons.length ? howItWorks(p.id, lessons) : null;
     loadHow = how ? how.load : () => {};
+    howNow = how ? how.current : () => null;
     TABS = tabsOf(p, lessons);
     if (!TABS.some(([k]) => k === tab)) tab = 'facts';  // an address naming a tab this page has not (Promote on a verified page) opens on Facts
     const ok = !(owned instanceof Error);

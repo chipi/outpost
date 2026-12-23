@@ -3057,6 +3057,9 @@ LESSON_ART = """(a) => ({
   checks: [...a.querySelectorAll('.les-checks li')].map(li => [li.dataset.verdict, li.textContent.replace(/\\s+/g, ' ')]),
   learn: [...a.querySelectorAll('a[data-learn]')].map(x => x.getAttribute('href')),
   hasNumbers: !!a.querySelector('.les-numbers'),
+  numbersFirst: !!a.querySelector('.les-numbers') && !!(a.querySelector('.les-numbers').compareDocumentPosition(a.querySelector('.les-body')) & 4),
+  srcBox: (b => b && [b.open, b.querySelector('summary').textContent])(a.querySelector('.les-sources-box')),
+  foldedQuotes: [...a.querySelectorAll('.les-sources li')].every(li => { const m = li.querySelector('details.more'); return li.dataset.source === 'text' ? !!m && !m.open : m ? !m.open && !!m.querySelector('q') : li.querySelector('q') === null; }),
 })"""
 
 
@@ -3094,6 +3097,7 @@ def lesson_matches(tag, art, d):
           and [l[1] for l in art["levels"]] == [lv["title"] for lv in d["levels"]] and [l[2] for l in art["levels"]] == ["true"] + ["false"] * (len(d["levels"]) - 1)
           and [k for k, v in art["bodies"].items() if not v["hidden"]] == [d["levels"][0]["id"]], art["levels"])
     check(f"{tag}: each section draws the numbers of its prose as the API gave them, in order", got_slots == want_slots, [got_slots, want_slots])
+    check(f"{tag}: the numbers table is before the prose, folded; the sources are a fold 'Sources (N)', closed, and each quote is in a fold of its own", art["numbersFirst"] and art["srcBox"] == [False, f"Sources ({len(d['sources'])})"] and art["foldedQuotes"], [art["numbersFirst"], art["srcBox"], art["foldedQuotes"]])
     heads = [h for v in art["bodies"].values() for h in v["heads"]]
     check(f"{tag}: no section repeats the Sources list: the credits are drawn once, from the API's `sources`", "Sources" not in heads, heads)
     first = d["levels"][0]
@@ -3132,6 +3136,9 @@ def learn_checks(browser, base):
             crumbs = page.evaluate("[document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '').trim(), [...document.querySelectorAll('.ui-crumbs-section li a')].map(a => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])]")
             check(f"{tag}: the bar's section is Learn and its menu lists Inventory, Sensors, Discover, Drivers and Learn, relative", crumbs[0] == "Learn" and crumbs[1] == [["Inventory", "./", None], ["Sensors", "sensors", None], ["Discover", "discover", None], ["Drivers", "drivers", None], ["Learn", "learn", "page"]], crumbs)
             check(f"{tag}: the pill says how many lessons, the API's", page.inner_text("[data-slot=pills] .num") == str(len(lessons)) and "lessons" in page.inner_text("[data-slot=pills]"), page.inner_text("[data-slot=pills]"))
+            idx = page.evaluate("[...document.querySelectorAll('nav.les-index a')].map(a => [a.dataset.index, a.textContent, a.getAttribute('href')])")
+            check(f"{tag}: a lesson index at the top: a link for each lesson, by its title, to its anchor (relative)", idx == [[lz["id"], lz["title"], f"learn#{lz['id']}"] for lz in lessons]
+                  and page.evaluate("document.querySelector('nav.les-index').getBoundingClientRect().top < document.querySelector('article.lesson').getBoundingClientRect().top"), idx[:2])
             arts = page.evaluate("(js) => [...document.querySelectorAll('main article.lesson')].map(a => eval(js)(a))", LESSON_ART)
             covers_ok = all(a["title"] == lz["title"] and a["covers"] == [[s["name"] or s["id"], s["href"]] for s in lz["sensors"] if s["href"]] for a, lz in zip(arts, lessons))
             check(f"{tag}: each lesson's title is the API's and it links to the sensors it covers, by their page names and routes (relative)", covers_ok
@@ -3148,8 +3155,9 @@ def learn_checks(browser, base):
                 phone_audit(page, f"phone {tag}")
             if SHOTS:
                 SHOTS.mkdir(parents=True, exist_ok=True)
+                page.evaluate("scrollTo(0, 0)")
                 page.screenshot(path=str(SHOTS / f"learn-top-{scheme}-{width}.png"))
-                page.locator("#stereo-depth").screenshot(path=str(SHOTS / f"learn-lesson-{scheme}-{width}.png"))
+                page.screenshot(path=str(SHOTS / f"learn-lesson-{scheme}-{width}.png"), full_page=True, clip=page.evaluate("(() => { const r = document.getElementById('stereo-depth').getBoundingClientRect(); return { x: 0, y: r.top + scrollY - 8, width: innerWidth, height: r.height + 16 }; })()"))
             ctx.close()
 
     # a lesson over two sensors: the buttons choose which sensor's numbers it draws, from the API's own answer for that sensor
@@ -3171,6 +3179,13 @@ def learn_checks(browser, base):
     check("Learn: no console error or failed request while choosing", not problems, problems)
     ctx.close()
 
+    ctx, page, problems = open_page(browser, base + "/learn", "dark", width=1440)
+    page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
+    page.click("nav.les-index a[data-index=touch]")
+    page.wait_for_function("(() => { const t = document.getElementById('touch').getBoundingClientRect().top; return t >= 0 && t < 200; })()", timeout=10000)
+    check("learn: a link of the index scrolls to its lesson under the bar", page.evaluate("location.hash") == "#touch" and not problems, problems)
+    ctx.close()
+
     # the anchor: a lesson's address scrolls it into view under the bar, and the sensor in the address picks the numbers
     for lid in ("touch", "echo-ranging"):
         ctx, page, problems = open_page(browser, base + f"/learn?sensor=nxt-us#{lid}", "dark", width=1440)
@@ -3184,9 +3199,26 @@ def learn_checks(browser, base):
         ctx.close()
 
 
+HOW_TALL = 1800  # two screens at 1440 x 900: the tallest "How it works" tab, a lesson's first section with its sources closed
+
+
+def how_chips(page, root, listed, sid, path):
+    """The lesson chips of a "How it works" tab: one for each lesson the API lists, in its order, the first the one open, each a link to `?tab=how&lesson=<id>`; one lesson is drawn at a time."""
+    chips = page.evaluate(f"[...document.querySelectorAll('{root} .les-chips a')].map(a => [a.dataset.lesson, a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])")
+    check(f"{path}: a chip for each lesson, by its title, in the API's order, the first open, each with its own ?tab=how&lesson= address",
+          chips == [[lz["id"], lz["title"], f"/{path}?tab=how&lesson={lz['id']}", "true" if i == 0 else "false"] for i, lz in enumerate(listed)], chips)
+    check(f"{path}: only the first lesson is drawn", page.evaluate(f"[...document.querySelectorAll('{root} article.lesson')].map(a => a.id)") == [listed[0]["id"]])
+
+
+def pick_lesson(page, root, lid):
+    page.click(f"{root} .les-chips a[data-lesson={lid}]")
+    page.wait_for_function("(a) => { const x = document.querySelector(a[0] + ' article.lesson'); return !!x && x.id === a[1] && !!x.querySelector('.les-content'); }", arg=[root, lid], timeout=20000)
+
+
 def sensor_how_checks(browser, base):
-    """A sensor page's "How it works" (RFC-0049 section 3.4): a tab for the lessons that cover the model, each lesson for this sensor from `/lessons/{id}?sensor=`, its numbers and credits,
-    and a link to the lesson on the Learn page. A model no lesson covers has no tab."""
+    """A sensor page's "How it works" (RFC-0049 section 3.4): a tab for the lessons that cover the model, one lesson at a time behind a chip each, from `/lessons/{id}?sensor=`, its numbers and
+    credits (folded), and a link to the lesson on the Learn page. A model no lesson covers has no tab. Each lesson's tab is no taller than two screens with its sources closed."""
+    heights = {}
     for sid in ("oak", "ev3-us", "d435"):
         listed = get_json(base, f"/sensors/{sid}")["lessons"]
         for scheme in ("dark", "light"):
@@ -3197,35 +3229,63 @@ def sensor_how_checks(browser, base):
                 settle(page)
                 check(f"{tag}: the tab says how many lessons, the API's, and its panel is closed", re.sub(r"\s+", " ", page.inner_text("#tab-how")) == f"How it works {len(listed)} {'lesson' if len(listed) == 1 else 'lessons'}" and not page.is_visible("#how"), page.inner_text("#tab-how"))
                 page.click("#tab-how")
-                page.wait_for_function(f"document.querySelectorAll('#how article.lesson .les-content').length === {len(listed)}", timeout=20000)
+                page.wait_for_selector("#how article.lesson .les-content", timeout=20000)
                 settle(page)
-                check(f"{tag}: the panel is open, the address says tab=how, and it lists the lessons the API lists for the model, in its order", page.is_visible("#how") and "tab=how" in page.evaluate("location.search")
-                      and page.evaluate("[...document.querySelectorAll('#how article.lesson')].map(a => a.id)") == [lz["id"] for lz in listed], page.evaluate("location.search"))
+                check(f"{tag}: the panel is open and the address says tab=how", page.is_visible("#how") and "tab=how" in page.evaluate("location.search"), page.evaluate("location.search"))
                 if width == 1440:
+                    how_chips(page, "#how", listed, sid, f"sensors/{sid}")
                     for lz in listed:
+                        if lz["id"] != listed[0]["id"]:
+                            pick_lesson(page, "#how", lz["id"])
+                            check(f"{tag} {lz['id']}: the chip puts its lesson in the address and shows that lesson only", page.evaluate("location.search") == f"?tab=how&lesson={lz['id']}"
+                                  and page.evaluate("[...document.querySelectorAll('#how article.lesson')].map(a => a.id)") == [lz["id"]]
+                                  and page.evaluate("document.querySelector('#how .les-chips a[aria-current=true]').dataset.lesson") == lz["id"])
+                        settle(page)
                         d = get_json(base, f"/lessons/{lz['id']}?sensor={sid}")
                         art = page.eval_on_selector(f"#how #{lz['id']}", LESSON_ART)
                         lesson_matches(f"{tag} {lz['id']}", art, d)
                         check(f"{tag} {lz['id']}: the lesson links to itself on the Learn page, for this sensor, relative", art["learn"] == [f"learn?sensor={sid}#{lz['id']}"], art["learn"])
                         check(f"{tag} {lz['id']}: a sensor page draws the lesson for this sensor only: no button to choose another", art["picks"] == [] and art["covers"] == [], [art["picks"], art["covers"]])
+                        hgt = round(page.evaluate("document.getElementById('how').getBoundingClientRect().height"))
+                        heights[(sid, lz["id"], scheme)] = hgt
+                        check(f"{tag} {lz['id']}: the tab is no taller than two screens with its sources closed", hgt <= HOW_TALL, hgt)
+                    pick_lesson(page, "#how", listed[0]["id"])
                 if sid == "ev3-us" and width == 1440:
                     body = squash(page.evaluate("document.querySelector('#how #echo-ranging').textContent"))
                     nxt, mine = only_blocks("echo-ranging", "nxt-us"), only_blocks("echo-ranging", "ev3-us")
                     check(f"{tag}: a block written for the NXT is not on the EV3's page, one written for the EV3 is (a section the API does not give is not shown)",
                           bool(nxt) and bool(mine) and not [p for p in nxt if p in body] and all(p in body for p in mine), [nxt[:2], mine[:2]])
+                if width == 1440 and sid == "oak":
+                    page.click("#how details.les-sources-box > summary")
+                    rows = page.evaluate("[...document.querySelectorAll('#how .les-sources li[data-source]')].filter(li => li.dataset.source !== 'text').map(li => [li.querySelector('.les-credit').getBoundingClientRect().height, li.querySelector('q') ? getComputedStyle(li.querySelector('q')).display : 'none', li.querySelector('details.more') && li.querySelector('details.more').open ? 1 : 0])")
+                    check(f"{tag}: opened, each source is one compact line (title, host, date) and its quote stays in its own fold", rows and all(r[0] <= 44 and r[2] == 0 for r in rows), rows[:4])
+                    page.click("#how details.les-sources-box > summary")
                 check(f"{tag}: no console error or failed request", not problems, problems)
                 w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
                 check(f"{tag}: no sideways scroll", w[0] <= w[1], w)
                 if width == 390:
+                    for sel in ("#how details.les-numbers", "#how details.les-sources-box"):
+                        page.evaluate("(s) => document.querySelectorAll(s).forEach(d => { d.open = true; })", sel)
+                    page.evaluate("document.querySelectorAll('#how .les-sources .more').forEach(d => { d.open = true; })")
+                    settle(page)
+                    phone_audit(page, f"phone {tag} (folds open)")
+                    for sel in ("#how details.les-numbers", "#how details.les-sources-box", "#how .les-sources .more"):
+                        page.evaluate("(s) => document.querySelectorAll(s).forEach(d => { d.open = false; })", sel)
+                    settle(page)
                     phone_audit(page, f"phone {tag}")
                 if SHOTS and sid in ("oak", "ev3-us"):
                     SHOTS.mkdir(parents=True, exist_ok=True)
-                    page.set_viewport_size({"width": width, "height": 900})
-                    page.locator("#how").screenshot(path=str(SHOTS / f"sensor-how-{sid}-{scheme}-{width}.png"))
+                    page.evaluate("scrollTo(0, 0)")
+                    page.screenshot(path=str(SHOTS / f"sensor-how-{sid}-{scheme}-{width}.png"), full_page=True)
                 ctx.close()
-    ctx, page, problems = open_page(browser, base + "/sensors/oak?tab=how", "dark", width=1440)
+    print("HOW IT WORKS TAB HEIGHTS (px, 1440, sources closed):", {f"{k[0]}/{k[1]}/{k[2]}": v for k, v in heights.items()})
+    ctx, page, problems = open_page(browser, base + "/sensors/oak?tab=how&lesson=detections", "dark", width=1440)
     page.wait_for_selector("#how article.lesson .les-content")
-    check("sensor: ?tab=how opens on How it works", page.get_attribute("#tab-how", "aria-selected") == "true" and page.is_visible("#how"))
+    check("sensor: ?tab=how&lesson=ID opens that lesson", page.get_attribute("#tab-how", "aria-selected") == "true" and page.evaluate("document.querySelector('#how article.lesson').id") == "detections"
+          and page.evaluate("document.querySelector('#how .les-chips a[aria-current=true]').dataset.lesson") == "detections")
+    page.click("#tab-facts")
+    page.click("#tab-how")
+    check("sensor: leaving the tab and coming back keeps the chosen lesson in the address", page.evaluate("location.search") == "?tab=how&lesson=detections", page.evaluate("location.search"))
     check("sensor: the tab order puts How it works after the page's own tabs", re.sub(r"\s+", " ", page.inner_text(".tabs")).startswith("Facts"), page.inner_text(".tabs"))
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/sensors/third-range", "dark", width=1440)
@@ -3235,7 +3295,7 @@ def sensor_how_checks(browser, base):
 
 
 def unit_how_checks(browser, base):
-    """A unit page's "How it works" for a unit no reader has (OAK-1): the one tab of the row, closed until asked for, the unit's model's lessons; the page still has the screen to itself at 1440 x 900."""
+    """A unit page's "How it works" for a unit no reader has (OAK-1): the one tab of the row, closed until asked for, the unit's model's lessons one at a time; the page still has the screen to itself at 1440 x 900."""
     listed = get_json(base, "/sensors/oak")["lessons"]
     for scheme in ("dark", "light"):
         for width in (1440, 390):
@@ -3246,9 +3306,9 @@ def unit_how_checks(browser, base):
             check(f"{tag}: the tab row has How it works, its panel closed, and nothing else", page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["How it works"]
                   and page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
             page.click("#tab-how")
-            page.wait_for_function(f"document.querySelectorAll('#panel-how article.lesson .les-content').length === {len(listed)}", timeout=20000)
+            page.wait_for_selector("#panel-how article.lesson .les-content", timeout=20000)
             settle(page)
-            check(f"{tag}: it lists the lessons of the unit's model, as the sensor page does", page.evaluate("[...document.querySelectorAll('#panel-how article.lesson')].map(a => a.id)") == [lz["id"] for lz in listed])
+            how_chips(page, "#panel-how", listed, "units/OAK-1", "units/OAK-1")
             if width == 1440:
                 d = get_json(base, "/lessons/stereo-depth?sensor=oak")
                 lesson_matches(f"{tag} stereo-depth", page.eval_on_selector("#panel-how #stereo-depth", LESSON_ART), d)
@@ -3262,11 +3322,21 @@ def unit_how_checks(browser, base):
             w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
             check(f"{tag}: no sideways scroll", w[0] <= w[1], w)
             if width == 390:
+                page.evaluate("document.querySelectorAll('#panel-how details').forEach(d => { d.open = true; })")
+                settle(page)
+                phone_audit(page, f"phone {tag} (folds open)")
+                page.evaluate("document.querySelectorAll('#panel-how details').forEach(d => { d.open = false; })")
+                settle(page)
                 phone_audit(page, f"phone {tag}")
             if SHOTS:
                 SHOTS.mkdir(parents=True, exist_ok=True)
+                page.evaluate("scrollTo(0, 0)")
                 page.screenshot(path=str(SHOTS / f"unit-how-{scheme}-{width}.png"), full_page=width == 390)
             ctx.close()
+    ctx, page, problems = open_page(browser, base + "/units/OAK-1?tab=how&lesson=detections", "dark", width=1440)
+    page.wait_for_selector("#panel-how article.lesson .les-content", timeout=20000)
+    check("unit: ?tab=how&lesson=ID opens the tab on that lesson", page.get_attribute("#tab-how", "aria-selected") == "true" and page.evaluate("document.querySelector('#panel-how article.lesson').id") == "detections", page.evaluate("location.search"))
+    ctx.close()
 
 
 def live_unit_of_oak(route):
@@ -3290,9 +3360,9 @@ def unit_how_live_checks(browser, base):
             check(f"{tag}: the row is Record, Presets, Learning the camera, Runs and How it works, every panel closed", page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["Record", "Presets", "Learning the camera", "Runs", "How it works"]
                   and page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
             page.click("#tab-how")
-            page.wait_for_function(f"document.querySelectorAll('#panel-how article.lesson .les-content').length === {len(listed)}", timeout=20000)
+            page.wait_for_selector("#panel-how article.lesson .les-content", timeout=20000)
             settle(page)
-            check(f"{tag}: the panel lists the lessons of the unit's model", page.evaluate("[...document.querySelectorAll('#panel-how article.lesson')].map(a => a.id)") == [lz["id"] for lz in listed])
+            how_chips(page, "#panel-how", listed, "units/FAKE-1", "units/FAKE-1")
             if width == 1440:
                 g = page.evaluate("""(() => { const b = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.right)]; };
                     const p = document.querySelector('#panel-how'), c = document.querySelector('.u-centre'), s = document.querySelector('.u-strip'), tb = document.querySelector('.tabs');

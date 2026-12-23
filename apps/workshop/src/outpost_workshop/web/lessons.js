@@ -102,14 +102,15 @@ function checks(list) {
       c.note ? h('div', { class: 'why' }, c.note) : null))));
 }
 
+// one credit as one line: what it is, then the document, its host and the date read; the maker's words are in a fold of their own
 function credit(s) {
-  if (s.kind === 'text') return h('li', { 'data-source': 'text' }, s.text);
+  if (s.kind === 'text') return h('li', { 'data-source': 'text' }, h('details', { class: 'more' }, h('summary', null, 'The lesson\'s own wording: where it comes from'), h('p', { class: 'why' }, s.text)));
   const ev = s.evidence;
+  const line = [h('span', { class: 'mono' }, s.name), ' ', h('span', { class: 'n' }, s.text), ' ', h('span', { class: 'why' }, s.label)];
+  if (ev.kind === 'assumed') return h('li', { 'data-source': s.name }, h('div', { class: 'les-credit' }, line, ' \u00b7 ', h('span', { class: 'why' }, ev.why)));
   return h('li', { 'data-source': s.name },
-    h('div', { class: 'les-credit' }, h('span', { class: 'mono' }, s.name), ' ', h('span', { class: 'n' }, s.text), ' ', h('span', { class: 'why' }, s.label)),
-    ev.kind === 'assumed' ? h('div', { class: 'why' }, ev.why) : [
-      h('div', null, h('q', { class: 'fact-quote' }, ev.quote)),
-      h('div', { class: 'why' }, ev.kind === 'fact' ? [link(ev.document || ev.page, ev.page), ' · '] : null, link(new URL(ev.source).host, ev.source, true), ev.locator ? ` · ${ev.locator}` : '', ` · read ${ev.read_at}`)]);
+    h('div', { class: 'les-credit' }, line, ' \u00b7 ', ev.kind === 'fact' ? [link(ev.document || ev.page, ev.page), ' \u00b7 '] : null, link(new URL(ev.source).host, ev.source, true), ` \u00b7 read ${ev.read_at}`),
+    h('details', { class: 'more' }, h('summary', null, 'Quote'), h('q', { class: 'fact-quote' }, ev.quote), ev.locator ? h('div', { class: 'why' }, ev.locator) : null));
 }
 
 // the lesson as the API answered it: its sections (one shown at a time), then its numbers, its checks and its credits. `o.level` is the section shown, `o.onLevel(id)` hears a change
@@ -123,27 +124,41 @@ export function lessonView(d, o = {}) {
   }));
   return h('div', { class: 'les-content' },
     d.levels.length > 1 ? h('div', { class: 'fchips les-levels', role: 'group', 'aria-label': 'Sections' }, buttons) : null,
-    h('div', { class: 'les-body' }, bodies), numbers(d.values), checks(d.checks),
-    d.sources.length ? h('section', { class: 'les-sources-box' }, h('h3', { class: 'les-h' }, 'Sources'), h('ul', { class: 'les-sources' }, d.sources.map(credit))) : null);
+    numbers(d.values), h('div', { class: 'les-body' }, bodies), checks(d.checks),
+    d.sources.length ? h('details', { class: 'les-sources-box' }, h('summary', null, `Sources (${d.sources.length})`), h('ul', { class: 'les-sources' }, d.sources.map(credit))) : null);
 }
 
-// "How it works" (a sensor page's tab and a unit page's): the lessons that cover one sensor, each as that sensor sees it (`GET /lessons/{id}?sensor=`), asked for when first shown. `listed` is
-// the sensor answer's `lessons`; a lesson that cannot be drawn says why and hides no other
+// "How it works" (a sensor page's tab and a unit page's): the lessons that cover one sensor, one at a time. A chip for each lesson (a link to `?tab=how&lesson=ID`, the first open); the one
+// shown is asked for as `GET /lessons/{id}?sensor=` when chosen and kept. `listed` is the sensor answer's `lessons`; a lesson that cannot be drawn says why
 export function howItWorks(sensorId, listed) {
-  const el = h('div', { class: 'how-lessons', 'data-sensor': sensorId });
-  let started = false;
-  async function load() {
-    if (started) return;
-    started = true;
-    put(el, h('p', { class: 'muted' }, 'Loading...'));
-    const drawn = await Promise.all(listed.map(async (lz) => {
-      const head = h('header', null, h('h3', { class: 'les-title' }, lz.title),
-        h('a', { class: 'les-learn', 'data-learn': '', href: `learn?sensor=${encodeURIComponent(sensorId)}#${lz.id}` }, 'On the Learn page'));
-      try { return h('article', { class: 'lesson', id: lz.id, 'data-lesson': lz.id }, head, lessonView(await api(`lessons/${encodeURIComponent(lz.id)}?sensor=${encodeURIComponent(sensorId)}`))); } catch (e) {
-        return h('article', { class: 'lesson', id: lz.id, 'data-lesson': lz.id }, head, h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', e.message));
-      }
-    }));
-    put(el, drawn);
+  const asked = new URLSearchParams(location.search).get('lesson');
+  let shown = listed.some((l) => l.id === asked) ? asked : listed[0].id, chosen = listed.some((l) => l.id === asked) ? asked : null;
+  const cache = new Map();
+  const slot = h('div', { class: 'how-slot' });
+  const href = (id) => `${location.pathname}?tab=how&lesson=${encodeURIComponent(id)}`;
+  const chips = listed.map((lz) => click(h('a', { class: 'fchip', href: href(lz.id), 'data-lesson': lz.id, 'aria-current': String(lz.id === shown) }, lz.title), (e) => {
+    e.preventDefault();
+    chosen = lz.id;
+    history.replaceState(null, '', href(lz.id));
+    show(lz.id);
+  }));
+  const el = h('div', { class: 'how-lessons', 'data-sensor': sensorId }, h('nav', { class: 'fchips les-chips', 'aria-label': 'Lessons' }, chips), slot);
+  async function article(lz) {
+    const head = h('header', null, h('h3', { class: 'les-title' }, lz.title),
+      h('a', { class: 'les-learn', 'data-learn': '', href: `learn?sensor=${encodeURIComponent(sensorId)}#${lz.id}` }, 'On the Learn page'));
+    try { return h('article', { class: 'lesson', id: lz.id, 'data-lesson': lz.id }, head, lessonView(await api(`lessons/${encodeURIComponent(lz.id)}?sensor=${encodeURIComponent(sensorId)}`))); } catch (e) {
+      return h('article', { class: 'lesson', id: lz.id, 'data-lesson': lz.id }, head, h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', e.message));
+    }
   }
-  return { el, load };
+  async function show(id) {
+    shown = id;
+    chips.forEach((c) => c.setAttribute('aria-current', String(c.dataset.lesson === id)));
+    if (!cache.has(id)) {
+      put(slot, h('p', { class: 'muted' }, 'Loading...'));
+      cache.set(id, await article(listed.find((l) => l.id === id)));
+    }
+    if (shown === id) put(slot, cache.get(id));
+  }
+  let started = false;
+  return { el, current: () => chosen, load() { if (!started) { started = true; show(shown); } } };
 }

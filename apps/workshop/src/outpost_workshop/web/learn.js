@@ -39,6 +39,7 @@ async function load() {
     const arts = r.lessons.map(article);
     put(main, h('header', { class: 'pagehead' }, h('h1', null, 'Learn'), h('span', { class: 'muted', id: 'learn-count' }, plural(r.lessons.length, 'lesson'))),
       r.problems.length ? h('div', { class: 'card', id: 'learn-problems' }, r.problems.map((p) => h('p', { class: 'error' }, badge('error', 'not drawn'), ' ', h('span', { class: 'mono' }, p.lesson), ' ', p.reason))) : null,
+      h('nav', { class: 'les-index', 'aria-label': 'Lessons' }, h('span', { class: 'flabel' }, 'Lessons'), r.lessons.map((lz) => h('a', { href: `learn#${lz.id}`, 'data-index': lz.id }, lz.title))),
       arts.map((a) => a.el));
     await Promise.all(arts.map((a) => a.draw()));
     if (location.hash.length > 1) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
