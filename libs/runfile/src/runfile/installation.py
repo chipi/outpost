@@ -44,7 +44,9 @@ simulator checks the keys it needs when it brings an entry up.
 installation-style file until 2026-12-21). `units` is the units file (RFC-0043 section 3.3; absent: `<data>/state/workshop/units.json`).
 There is no `recordings` folder key: a sensor recording is a run, written under `<data>/runs` (RFC-0042's amendment of 2026-12-22, A6), and a file that still
 has the key at the top level is refused with the line to delete. `readers` names each sensor reader the Workshop asks: {NAME: {"host"?: "127.0.0.1", "control": PORT, "ws"?: PORT, "recordings"?: PORT}}, its control
-seam, its browser face (Foxglove) and its recordings server. This reader checks the shape only; the Workshop also refuses a host that is not loopback.
+seam, its browser face (Foxglove) and its recordings server. This reader checks the shape only; the Workshop also refuses a host that is not loopback. A reader that a browser on
+another machine reaches through a TLS terminator also names `ws_public` (a `wss://` base) and `recordings_public` (an `https://` base), where that browser opens them: the
+reader itself stays on loopback (ADR-0042's amendment of 2026-12-23). Neither carries a token: the token is the reader's environment's (`OUTPOST_SENSOR_TOKEN`) and the person's.
 `catalog` is the private sensor catalog's folder and `catalogs` a list of other people's (RFC-0046 A3); a relative one is relative to this file's folder.
 
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is
@@ -64,6 +66,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from runfile import sensors
 
@@ -84,7 +87,7 @@ RECORDINGS_GONE = ("the key `recordings` is gone (RFC-0042's amendment of 2026-1
                    "Delete the line `\"recordings\": ...` at the top level of this file. Mission Control, the Observatory and the Workshop all read this file and "
                    "each refuses to start until it is deleted. Do not delete `recordings` inside a reader's entry under `readers`: that is a port, and stays. "
                    "Recordings made before are left where they are.")
-READER_KEYS = {"host", "control", "ws", "recordings"}
+READER_KEYS = {"host", "control", "ws", "recordings", "ws_public", "recordings_public"}
 READER_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ROBOT_KEYS = {"navigator", "gate", "profile", "registration", "variant", "placement", "connections"}
 SOCKET_CONNECTIONS = {"nxt-gate", "ev3-gate"}     # connections whose address is host:port (a JSON-RPC socket), not an http(s) URL
@@ -137,6 +140,8 @@ class Reader:
     host: str = "127.0.0.1"
     ws: int | None = None                 # its browser face (Foxglove WebSocket), which the page opens itself
     recordings: int | None = None         # its recordings server, which the page opens itself
+    ws_public: str | None = None          # the `wss://` base a browser on another machine opens the browser face at: a TLS terminator (Caddy) in front of `ws` (ADR-0042's amendment of 2026-12-23)
+    recordings_public: str | None = None  # the `https://` base of the recordings server, the same way
 
 
 @dataclass(frozen=True)
@@ -290,6 +295,17 @@ def _port(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 65535
 
 
+def _public_base(v, scheme: str) -> bool:
+    """A public base: `scheme://host[:port][/path]`, no user information, query or fragment (a token is never written in the file)."""
+    if not (isinstance(v, str) and v.startswith(scheme + "://")):
+        return False
+    try:
+        u = urlsplit(v)
+        return bool(u.hostname) and u.scheme == scheme and u.username is None and u.password is None and not u.query and not u.fragment and "#" not in v and "?" not in v
+    except ValueError:
+        return False
+
+
 def _readers(raw, bad) -> dict:
     if not isinstance(raw, dict):
         raise bad("'readers' must be an object of reader name: {host?, control, ws?, recordings?}")
@@ -309,7 +325,11 @@ def _readers(raw, bad) -> dict:
         host = r.get("host", "127.0.0.1")
         if not (isinstance(host, str) and host):
             raise bad(f"{where}.host must be a non-empty string, not {host!r}")
-        out[name] = Reader(name, r["control"], host, r.get("ws"), r.get("recordings"))
+        for k, scheme in (("ws_public", "wss"), ("recordings_public", "https")):
+            if k in r and not _public_base(r[k], scheme):
+                raise bad(f"{where}.{k} must be {'a wss://' if scheme == 'wss' else 'an https://'} URL with a host and no user information, query or fragment, "
+                          f"like {scheme}://reader.example.net/, not {r[k]!r}")
+        out[name] = Reader(name, r["control"], host, r.get("ws"), r.get("recordings"), r.get("ws_public"), r.get("recordings_public"))
     return out
 
 

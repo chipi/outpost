@@ -272,6 +272,28 @@ check("its readers by name, with their ports; host defaults to 127.0.0.1", ws.re
       and ws.readers["lidar-2"] == I.Reader("lidar-2", 7201, "localhost"), ws.readers)
 check("a relative catalog is relative to the file's folder; ~ and absolute ones as they are", ws.catalog == tmp / "cat"
       and ws.catalogs == (home / "theirs", Path("/abs/other")), (ws.catalog, ws.catalogs))
+# ADR-0042's amendment of 2026-12-23: a reader's public bases, additive (a browser elsewhere reaches the reader through a TLS terminator)
+pub = I.load(write({"installation": 1, "readers": {"oak": {"control": 7101, "ws": 7102, "recordings": 7103, "ws_public": "wss://reader.example.net/",
+                                                          "recordings_public": "https://rec.example.net/"}, "lidar": {"control": 7201}}}, "public.json"))
+check("a reader's public bases: its `wss://` base for the browser face and an `https://` base for the recordings server, as written",
+      pub.readers["oak"].ws_public == "wss://reader.example.net/" and pub.readers["oak"].recordings_public == "https://rec.example.net/", pub.readers["oak"])
+check("a reader with none has none (the loopback address is all there is), and the old positional shape is unchanged",
+      pub.readers["lidar"].ws_public is None and pub.readers["lidar"].recordings_public is None and ws.readers["oak"].ws_public is None, pub.readers["lidar"])
+for name, d, said in [
+        ("ws_public with ws://", {"ws_public": "ws://reader.example.net/"}, "readers.oak.ws_public must be a wss:// URL"),
+        ("ws_public with https", {"ws_public": "https://reader.example.net/"}, "readers.oak.ws_public must be a wss:// URL"),
+        ("ws_public not a string", {"ws_public": 7}, "readers.oak.ws_public must be a wss:// URL"),
+        ("ws_public with no host", {"ws_public": "wss:///x"}, "readers.oak.ws_public must be a wss:// URL"),
+        ("ws_public with a query (the token never goes in the file)", {"ws_public": "wss://r.example.net/?token=abc"}, "readers.oak.ws_public must be a wss:// URL"),
+        ("ws_public with user information", {"ws_public": "wss://u:p@r.example.net/"}, "readers.oak.ws_public must be a wss:// URL"),
+        ("recordings_public with http", {"recordings_public": "http://rec.example.net/"}, "readers.oak.recordings_public must be an https:// URL"),
+        ("recordings_public with a fragment", {"recordings_public": "https://rec.example.net/#x"}, "readers.oak.recordings_public must be an https:// URL")]:
+    try:
+        I.load(write({"installation": 1, "readers": {"oak": {"control": 1, **d}}}, "bad-public.json"))
+        got = "accepted"
+    except I.InstallationError as e:
+        got = str(e)
+    check(f"refused, saying why: {name}", said in got and "bad-public.json" in got, got)
 plain = I.load(write({"installation": 1}, "plain.json"))
 check("absent: no readers, no catalogs, the layout's defaults", (plain.units, plain.readers, plain.catalog, plain.catalogs) == (None, {}, None, ()))
 # RFC-0042's amendment of 2026-12-22, A6: the top-level `recordings` key is gone, and a file that has it is refused, whatever its value, before the unknown-keys error,
