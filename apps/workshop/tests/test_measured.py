@@ -78,6 +78,7 @@ class Wanted(Phone):
         self.assertEqual((f["lidar_depth_rate_hz"]["label"], f["lidar_depth_rate_hz"]["basis"]), ("measured", "as delivered by the reader"))
         self.assertIn("not the sensor's own", f["lidar_depth_rate_hz"]["basis_why"])
         self.assertNotIn("basis", f["lidar_depth_size_px"])
+        self.assertEqual(f["lidar_depth_size_px"]["label"], "device")   # the size is what the device declares of its stream, not a reading taken here
 
     def test_what_the_maker_says_is_the_pages_own_fact_or_that_the_page_states_none(self):
         _, a = self.j("/sensors/iphone15pro/measured")
@@ -102,7 +103,7 @@ class KeepStream(Phone):
         self.assertTrue((self.state / "measured" / "iphone15pro.json").is_file())
         _, m = self.j("/sensors/iphone15pro/measured")
         w = {x["key"]: x for x in m["wanted"]}
-        self.assertEqual((w["lidar_depth_size_px"]["label"], w["lidar_depth_size_px"]["measured"]["value"]), ("measured", [256, 192]))
+        self.assertEqual((w["lidar_depth_size_px"]["label"], w["lidar_depth_size_px"]["measured"]["value"]), ("device", [256, 192]))
         self.assertEqual(w["lidar_depth_rate_hz"]["measured"]["value"], 29.8)
         self.assertEqual(w["lidar_range_m"]["label"], "not measured")
 

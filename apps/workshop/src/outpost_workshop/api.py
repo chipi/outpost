@@ -813,7 +813,7 @@ class Workshop:
             target = measured_mod.path(self.state, sid)
             target.parent.mkdir(parents=True, exist_ok=True)
             desk.atomic_write(target, (json.dumps({"measured_version": measured_mod.VERSION, "sensor": sid, "facts": [*have, *new]}, indent=1) + "\n").encode())
-        return {"unit": label, "kept": [{**f, "label": "measured", **measured_mod._basis(f["key"])} for f in new]}
+        return {"unit": label, "kept": [{**f, "label": measured_mod.label_of(f["key"]), **measured_mod._basis(f["key"])} for f in new]}
 
     def measure_plan(self, label: str) -> dict:
         """GET /api/v1/units/{label}/measure: the LiDAR bench and the smallest-object plan of a unit whose page has things to measure; every result `not measured` (no bench exists yet)."""

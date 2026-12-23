@@ -2692,6 +2692,7 @@ def phone_view_checks(browser, base):
                   {"lidar_depth_size_px", "lidar_depth_rate_hz", "lidar_depth_valid_pct"} <= set(kept) and kept["lidar_depth_size_px"]["value"] == now["canvas"] and kept["lidar_depth_size_px"]["conditions"] == "the test desk, indoors"
                   and kept["lidar_depth_size_px"]["unit_label"] == "PHONE-1" and kept["lidar_depth_size_px"]["date"].endswith("Z"), kept)
             check(f"{tag}: the row then says it was kept, with the date, and the kept rate is the one the page showed (to its one decimal)", f"{kept['lidar_depth_rate_hz']['value']:.1f}" in shown or abs(kept["lidar_depth_rate_hz"]["value"] - float(re.search(r"([\d.]+) Hz", now["rate"][0]).group(1))) < 3, [shown, kept["lidar_depth_rate_hz"]])
+            check(f"{tag}: the kept size says device and the kept rate and valid pixels say measured, in the API's own labels", {k: v["label"] for k, v in kept.items() if k.startswith("lidar_depth")} == {"lidar_depth_size_px": "device", "lidar_depth_rate_hz": "measured", "lidar_depth_valid_pct": "measured"}, {k: v.get("label") for k, v in kept.items()})
             check(f"{tag}: the maker's facts did not move: the page's own facts are the ones the API gave before (no measured key among them)", not (heads & set(get_json(base, "/sensors/iphone15pro")["sensor"]["facts"])))
             # the Measure tab
             tab(page, "measure")

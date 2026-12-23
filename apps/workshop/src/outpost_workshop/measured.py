@@ -37,6 +37,11 @@ def wanted(sid) -> list:
     return WANTED.get(sid, [])
 
 
+def label_of(key: str) -> str:
+    """How a kept fact is labelled: a stream's declared size is what the device reports of itself (`device`); every other kept fact was taken here (`measured`)."""
+    return "device" if key.endswith("_size_px") else "measured"
+
+
 def path(state, sid):
     return state / "measured" / f"{sid}.json"
 
@@ -80,10 +85,10 @@ def listing(state, sid, page, unit=None) -> dict:
     out = []
     for w in wanted(sid):
         mine = [f for f in facts if f["key"] == w["key"]]
-        out.append({**w, **_basis(w["key"]), "maker_says": w["says"], "measured": mine[-1] if mine else None, "label": "measured" if mine else "not measured", "count": len(mine)})
+        out.append({**w, **_basis(w["key"]), "maker_says": w["says"], "measured": mine[-1] if mine else None, "label": label_of(w["key"]) if mine else "not measured", "count": len(mine)})
     for w in out:
         w.pop("says")
-    return {"sensor": sid, "wanted": out, "facts": [{**f, "label": "measured", **_basis(f["key"])} for f in facts], "skipped": skipped(state, sid)}
+    return {"sensor": sid, "wanted": out, "facts": [{**f, "label": label_of(f["key"]), **_basis(f["key"])} for f in facts], "skipped": skipped(state, sid)}
 
 
 def _basis(key) -> dict:
