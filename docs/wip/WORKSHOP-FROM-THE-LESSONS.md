@@ -113,6 +113,14 @@ simulator and, for "no data", on units no reader has.
 
 ## On-camera detections: the OAK-D Lite (`lessons/detections`)
 
+Built 2026-12-23 on the OAK unit's page (the Workshop CONTRACT's "The detections view and the camera
+view"; answers 10 and 13): the expected width beside the drawn one, box width against depth with the
+two distance readings and their errors, the margin over the threshold and the flicker, the model's
+checksum on the page and the network's picture (a new opt-in `model_input` stream; the OAK's is the
+network's passthrough, **written against a stub and not run on a device**). Run over the fake camera
+only. Not built: the recording mode, the depth region, the right-or-wrong panel, a model change
+flagged between runs.
+
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
 | A box's width falls as one over the distance (233 px at 1 m, 58 px at 4 m for a 0.5 m object) | For a box with a known object width, the width it should have at the box's measured distance, drawn dashed beside the real box | Boxes in colour pixels and, where depth is aligned, a distance: the `detections` stream. The unit's own `f` is not read yet (L-3), so the nominal one |
@@ -127,8 +135,11 @@ simulator and, for "no data", on units no reader has.
 ## Camera image: the colour cameras of the OAK-D Lite and the D435f, and the iPhone's main camera (`lessons/camera-image`)
 
 The phone's ruler row is built 2026-12-23 (the camera ruler in the Measure tab of the unit page: two
-clicks on the colour frame, the API computes the field of view and the pixel footprint; answer 7). Not
-run on a phone, and the other rows of this lesson (answer 11) are not built.
+clicks on the colour frame, the API computes the field of view and the pixel footprint; answer 7).
+The pixel footprint on hover and the blur estimate are built 2026-12-23 for the OAK, the D435f and
+the phone (answer 11); `exposure_us` is in the reader's stats (the fake's; the OAK's and the D435f's
+read from the SDK frames, **not run on a device**; the phone's is not given). **Not built, by the
+operator's answer: the two-camera comparison.** Not built: the slant test. Not run on a phone.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
