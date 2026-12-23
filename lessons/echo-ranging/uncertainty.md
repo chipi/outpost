@@ -4,11 +4,13 @@
 
 <!-- only: ev3-us -->
 The maker gives the EV3 sensor an accuracy of {{acc}} and a reading with a resolution of {{res}}.
-The two are different things. The resolution is the step between one value the sensor can report
-and the next; the accuracy is how far a value can be from the truth. The accuracy is {{acc_steps}}
-times coarser than the resolution, so the last digit of a reading is not to be trusted: the
-sensor reports finer than it knows. Across the range up to {{range_max}} there are {{steps}}
-steps of that size.
+LEGO's sentence ("a 0.1 resolution and an accuracy of 1 cm") gives no unit for the 0.1; the lesson
+reads it as centimetres, which is an inference and not LEGO's word. The two are different things.
+The resolution is the step between one value the sensor can report and the next; the accuracy is
+how far a value can be from the truth. Absolute readings are good to about {{acc}}. The step of
+{{res}} lets a small change between two readings show, but not accurately: the accuracy is
+{{acc_steps}} times coarser than the step, so the last digit is shown but not to be trusted as a
+distance. Across the range up to {{range_max}} there are {{steps}} steps of that size.
 
 In time, a step of the resolution is a difference of {{t_res}} in the round trip, and the accuracy
 is {{t_acc}}. The Workshop shows these two as what the facts imply, and judges nothing.
@@ -36,9 +38,8 @@ lesson do not say.
 How far too near a sensor reads when the air is warmer than the speed it divides by: the error
 grows in proportion to the distance.
 
-Draws: the sensor divides by the assumed speed {{c_set}} while the sound travels at {{c40}}; the mark
-is the error {{err40}} at the farthest range {{range_max}}.
-:::
+Draws: the sensor divides by the assumed speed {{c_set}} while the sound travels at {{c40}}; the
+mark is the error {{err40}} at the farthest range {{range_max}}. :::
 
 ## Soft, angled and small targets
 

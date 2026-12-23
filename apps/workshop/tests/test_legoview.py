@@ -58,6 +58,8 @@ class TestEcho(unittest.TestCase):
         self.assertEqual((f["beam_angle_deg"]["value"], f["beam_angle_deg"]["mark"]), (90, "source"))
         self.assertEqual([(c["distance_m"], c["width_m"]) for c in f["cone"]], [(1.0, 2.0), (2.5, 5.0)])
         self.assertEqual((f["dead_zone_cm"]["value"], f["accuracy_cm"]["value"], f["resolution_cm"]["value"]), (3, 1, 0.1))
+        self.assertIn("not a sharp edge", f["cone_why"])
+        self.assertIn("narrower", f["cone_why"])
 
     def test_the_nxt_page_gives_no_angle_and_no_dead_zone_and_none_is_made_up(self):
         f = L.spec(page("nxt-us"))["facts"]

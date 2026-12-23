@@ -3,52 +3,53 @@
 ## A cone from the sensor
 
 The sensor does not look along a line. Sound leaves the transducer in a cone, and the reading is
-the time of an echo from anywhere in that cone: the nearest object that returns enough sound, not
-the object straight ahead. The EV3 sensor's own help page says it has a wide field of view and may
-detect a closer object off to the side instead of a farther one straight ahead (the sources
-below).
+the time of an echo from anywhere in the cone it hears: the nearest object that returns enough
+sound, not the object straight ahead. The EV3 sensor's own help page says it has a wide field of
+view and may detect a closer object off to the side instead of a farther one straight ahead (the
+sources below).
 
 <!-- only: ev3-us -->
-## How wide the cone is
+## How wide the receiver is sensitive
 
-The maker gives the receive transducer a beam angle of {{beam}}, approximately. The Hardware
-Developer Kit does not say whether that is the full angle across the cone or the angle to each
-side of the axis, and this lesson reads it as the full angle across. It gives only the receive
-transducer's angle: how the sent sound is spread is not published.
+The maker gives the receive transducer a beam angle of {{beam}}, approximately. That is a
+sensitivity width, measured at a level the Hardware Developer Kit does not state, and not a sharp
+edge: the receiver hears less and less off its axis. The Kit does not say whether the angle is the
+full angle across or the angle to each side of the axis, and this lesson reads it as the full
+angle across. It gives only the receive transducer's angle: how the sent sound is spread is not
+published.
 
-A cone of full angle $\mathrm{beam}$ is $2\,d\tan\frac{\mathrm{beam}}{2}$ wide at the distance $d$.
-At {{d1}} the cone is {{spot1}} across, and at the farthest distance the maker gives, {{range_max}},
-it is {{spot_max}} across: the width grows in proportion to the distance. With an angle as wide as
-this one, the width of the cone is about twice the distance, and a sensor moving toward a wall can
-have a chair, a table leg or a doorframe inside the cone long before it is in front of the sensor.
+The cone the sensor reads over is narrower than that angle draws. What it hears from a target is
+the product of the sent sound's pattern and the receiver's, and the sent sound's pattern is
+unpublished, so the lesson cannot say how much narrower.
+
+An angle $\mathrm{beam}$ spans $2\,d\tan\frac{\mathrm{beam}}{2}$ at the distance $d$. At {{d1}} that
+is {{spot1}} across, and at the farthest distance the maker gives, {{range_max}}, it is {{spot_max}}
+across: the width grows in proportion to the distance. These are upper bounds on how wide the
+sensor's view is, at an unstated level. With an angle as wide as this one, an object well off to the
+side can still be heard, as the EV3's help page says.
 
 :::figure figures/beam-cone.svg
-Caption: The cone has the full angle {{beam}}; its width across grows in proportion to the
-distance, from {{spot1}} at {{d1}} to {{spot_max}} at {{range_max}}.
+Caption: The receiver's sensitivity width has the full angle {{beam}}, at a level the maker does
+not state; it is not a sharp edge, and the usable cone is narrower. Its width across grows in
+proportion to the distance, from {{spot1}} at {{d1}} to {{spot_max}} at {{range_max}}.
 
 Draws: the full angle {{beam}} is the maker's receive-beam angle, read as the full angle; the
 widths {{spot1}} and {{spot_max}} are the lesson's formula $2\,d\tan\frac{\mathrm{beam}}{2}$ at
 {{d1}} and {{range_max}}. The straight edges follow that proportion, but the angle and the two
-distances are drawn schematically, not to scale.
+distances are drawn schematically, not to scale, and a real edge is not straight.
 :::
 
 ## How small a thing the sound can see
 
-The sensor sends {{carrier}}, so one wavelength of it is $c/\mathrm{frequency}$, {{lam}} in air at
-20 degrees Celsius. A wave is hardly reflected by something much narrower than itself, and the wave
-bends around it. That is general acoustics and not a figure of LEGO's; the Developer Kit gives no
-smallest target.
-
-Take a post {{post}} wide, a chair leg or a broom handle. Seen from the sensor it covers an angle of
-$2\arctan\frac{\mathrm{width}}{2\,d}$: {{post_angle}} at {{d1}}, and {{post_angle_far}} at
-{{range_max}}. At the near distance that is {{post_share}} of the beam angle. The post is also
-{{post_lam}} wavelengths wide. So a narrow post can fill very little of the cone and return very
-little of the sound, while a wall behind it fills the rest. The Developer Kit says the sensor
-measures the nearest object, but an object that returns too little to be heard is not the nearest as
-far as the sensor can tell. This lesson does not model how much sound comes back, so it does not say
-at which distance a post of a given width is missed: only an experiment can, and that is for the
-Workshop's later steps.
-<!-- end -->
+The Developer Kit gives no smallest target. Take a post {{post}} wide, a chair leg or a broom
+handle. Seen from the sensor it covers an angle of $2\arctan\frac{\mathrm{width}}{2\,d}$:
+{{post_angle}} at {{d1}}, and {{post_angle_far}} at {{range_max}}. At the near distance that is
+{{post_share}} of the receiver's sensitivity angle. So a narrow post can fill very little of the
+view and return very little of the sound, while a wall behind it fills the rest. The Developer Kit
+says the sensor measures the nearest object, but an object that returns too little to be heard is
+not the nearest as far as the sensor can tell. This lesson does not model how much sound comes
+back, so it does not say at which distance a post of a given width is missed: only an experiment
+can, and that is for the Workshop's later steps. <!-- end -->
 
 <!-- only: nxt-us -->
 ## The cone's width, which the page does not give
@@ -80,8 +81,9 @@ reading is {{read_tilt}}, shorter by {{tilt_err}}. A wall at an angle is therefo
 nearer than it is along the axis, and the more the wall is turned the more it is read short.
 
 <!-- only: ev3-us -->
-The foot of the perpendicular is inside the cone while the turn is less than half the beam angle,
-{{half}} for this sensor. Beyond it, the lesson's geometry has nothing to say about the reading.
+The foot of the perpendicular is inside the receiver's sensitivity width while the turn is less
+than half the beam angle, {{half}} for this sensor, and the usable cone is narrower, so the turn
+must be smaller still. Beyond it, the lesson's geometry has nothing to say about the reading.
 <!-- end -->
 
 <!-- only: nxt-us -->

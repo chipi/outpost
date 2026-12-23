@@ -216,10 +216,6 @@
       "expr": "range_max - read40",
       "unit": "cm"
     },
-    "lam": {
-      "expr": "c / carrier",
-      "unit": "mm"
-    },
     "burst": {
       "expr": "pulses / carrier",
       "unit": "ms"
@@ -268,10 +264,6 @@
       "expr": "post_angle / beam",
       "unit": "%"
     },
-    "post_lam": {
-      "expr": "post / lam",
-      "unit": "1"
-    },
     "read_tilt": {
       "expr": "d1 / sqrt(1 + tan(radians(alpha)) ** 2)",
       "unit": "m"
@@ -311,7 +303,6 @@
         "shift": 3.498542274052478,
         "read40": 241.5492957746479,
         "err40": 8.450704225352098,
-        "lam": 8.575,
         "burst": 0.3,
         "t_min": 174.92711370262393,
         "t_res": 5.830903790087464,
@@ -324,7 +315,6 @@
         "post_angle": 1.7187444872893616,
         "post_angle_far": 0.6875411037429462,
         "post_share": 1.9097160969881795,
-        "post_lam": 3.4985422740524785,
         "read_tilt": 0.9396926207859084,
         "tilt_err": 60.30737921409157,
         "fake": 0.5
@@ -493,12 +483,12 @@
       "covers": "how an ultrasonic sensor measures distance by the time of an echo, the speed of sound and temperature, the field of view, the minimum distance and ringing"
     },
     {
-      "authors": "Hansard, M., Lee, S., Choi, O. and Horaud, R.",
-      "title": "Time-of-Flight Cameras: Principles, Methods and Applications",
-      "year": 2012,
-      "venue": "Springer, SpringerBriefs in Computer Science",
-      "url": "https://link.springer.com/book/10.1007/978-1-4471-4658-2",
-      "covers": "the opening chapter on time-of-flight ranging with light, whose round-trip arithmetic is that of sound with a different speed"
+      "authors": "Kinsler, L. E., Frey, A. R., Coppens, A. B. and Sanders, J. V.",
+      "title": "Fundamentals of Acoustics, 4th edition",
+      "year": 2000,
+      "venue": "Wiley",
+      "url": "https://www.wiley.com/en-us/Fundamentals+of+Acoustics%2C+4th+Edition-p-9780471847892",
+      "covers": "the speed of sound in air and how it depends on temperature, and how a circular transducer radiates and receives sound in a pattern with no sharp edge"
     }
   ]
 }

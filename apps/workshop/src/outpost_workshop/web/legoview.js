@@ -68,21 +68,21 @@ export function legoViews({ label, spec, viewer, topic }) {
       const angle = f.beam_angle_deg, dead = f.dead_zone_cm;
       const W = 560, H = 210, ox = 330, oy = H - 14, scale = (H - 30) / 3;     // 3 m up the page
       const half = angle.value ? (angle.value / 2) * Math.PI / 180 : null;
-      const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'Top view of the sensor and what it can hear' });
+      const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'Top view of the sensor and where its receiver is sensitive' });
       if (half !== null) {
         const reach = 3 * scale;
         g.append(svg('path', { d: `M${ox} ${oy} L${ox - Math.min(ox - 4, reach * Math.tan(half))} ${oy - reach} L${ox + Math.min(ox - 4, reach * Math.tan(half))} ${oy - reach} Z`, fill: 'var(--accent-soft)', stroke: 'var(--accent-ring)' }));
-        // the labels are in the left margin, clear of the cone's edges, each led to its distance by a dashed line across the cone
+        // the shape is the receiver's sensitivity width, not a sharp edge; the labels are in the left margin, clear of its edges, each led to its distance by a dashed line across the cone
         for (const c of f.cone) {
           const y = oy - c.distance_m * scale, w = Math.min(ox - 4, c.distance_m * scale * Math.tan(half));
-          g.append(svg('line', { x1: ox - w, y1: y, x2: ox + w, y2: y, stroke: 'var(--accent-ring)', 'stroke-dasharray': '3 3' }), svg('text', { x: 8, y: y + 4, class: 't1', 'data-cone': c.distance_m }, `${c.distance_m} m: ${num(c.width_m)} m wide`));
+          g.append(svg('line', { x1: ox - w, y1: y, x2: ox + w, y2: y, stroke: 'var(--accent-ring)', 'stroke-dasharray': '3 3' }), svg('text', { x: 8, y: y + 4, class: 't1', 'data-cone': c.distance_m }, `${c.distance_m} m: up to ${num(c.width_m)} m wide`));
         }
       }
       g.append(svg('line', { x1: ox, y1: oy, x2: ox, y2: oy - 3 * scale, stroke: 'var(--data-plan)', 'stroke-width': 2 }), svg('circle', { cx: ox, cy: oy, r: 5, fill: 'var(--data-plan)' }));
       if (typeof dead.value === 'number') g.append(svg('text', { x: ox - 22, y: oy - 1, class: 't1', 'text-anchor': 'end' }, `dead zone ${dead.value} cm`));
       if (o && o.reading) g.append(svg('circle', { cx: ox, cy: oy - Math.min(3, o.reading.cm.value / 100) * scale, r: 5, fill: 'var(--accent)', 'data-now': '' }));
       put(cone, g, half === null ? note('LEGO gives no beam angle for this sensor, so no cone is drawn: ', chip(angle), ` (${angle.why}).`)
-        : note(`About ${num(f.cone[0].width_m)} m wide at 1 m and ${num(f.cone[1].width_m)} m at 2.5 m: the ${angle.value}° is the maker's receive angle only, `, chip(angle), '. A narrow post may not be heard; a wall behind it is.'));
+        : note(`Up to about ${num(f.cone[0].width_m)} m wide at 1 m and ${num(f.cone[1].width_m)} m at 2.5 m: the ${angle.value}° is the receiver's sensitivity width at a level LEGO does not state, `, chip(angle), '. It is not a sharp edge, and the usable cone is narrower: the sent sound\'s pattern (not published) multiplies the receiver\'s. A narrow post may not be heard; a wall behind it is.'));
     };
     const side = (o) => {
       const r = o && o.reading;
@@ -96,8 +96,8 @@ export function legoViews({ label, spec, viewer, topic }) {
         row('If it does not correct', ...(t ? [h('b', { class: 'n', id: 'lv-error' }, `${num(Math.abs(t.error_cm.value))} cm ${t.error_cm.value > 0 ? 'short' : t.error_cm.value < 0 ? 'long' : 'off'} at ${num(t.celsius, 0)} °C`), ' ', chip(t.error_cm)] : ['-'])),
         note('If the sensor does not correct for temperature, warm air makes it read short. ', t ? ['Whether it corrects: ', chip(t.corrects), ' ', t.corrects.why, '.'] : ''));
     };
-    root.append(card('lv-p1', 'The cone', cone, lesson('echo-ranging', 'the beam is a cone, about 2 m wide at 1 m and 5 m wide at 2.5 m for the EV3.')),
-      h('div', { class: 'lv-two' }, card('lv-p2', 'Distance to the accuracy', display, lesson('echo-ranging', 'the resolution (0.1 cm) is ten times finer than the accuracy (1 cm).')),
+    root.append(card('lv-p1', 'Where the receiver is sensitive', cone, lesson('echo-ranging', 'the 90° is a sensitivity width, up to 2 m wide at 1 m and 5 m at 2.5 m for the EV3; the usable cone is narrower.')),
+      h('div', { class: 'lv-two' }, card('lv-p2', 'Distance to the accuracy', display, lesson('echo-ranging', 'absolute readings are good to about 1 cm; the 0.1 step lets small changes show, but not accurately (LEGO gives no unit for the 0.1: cm is inferred).')),
         card('lv-p3', 'Temperature', temp, lesson('echo-ranging', 'warm air moves the reading: 8.5 cm short at 2.5 m, 40 °C.'))));
     return (o) => { paint(o); side(o); };
   };

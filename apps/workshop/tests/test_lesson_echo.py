@@ -100,14 +100,30 @@ class EchoLesson(Served):
         self.assertAlmostEqual(v["shift"]["value"], (C40 - C20) / C20 * 100, places=9)
         self.assertAlmostEqual(v["err40"]["value"], 250 - 250 * C20 / C40, places=9)
         self.assertEqual((v["err40"]["unit"], v["shift"]["unit"]), ("cm", "%"))
-        self.assertAlmostEqual(v["lam"]["value"], C20 / 40000 * 1000, places=9)
-        self.assertEqual(v["lam"]["unit"], "mm")
         self.assertAlmostEqual(v["burst"]["value"], 12 / 40000 * 1000, places=9)
         self.assertAlmostEqual(v["t_min"]["value"], 2 * 0.03 / C20 * 1e6, places=6)
         self.assertAlmostEqual(v["t_res"]["value"], 2 * 0.001 / C20 * 1e6, places=6)
         self.assertAlmostEqual(v["t_acc"]["value"], 2 * 0.01 / C20 * 1e6, places=6)
         self.assertAlmostEqual(v["acc_steps"]["value"], 10, places=9)
         self.assertAlmostEqual(v["steps"]["value"], 2500, places=6)
+
+    def test_the_90_degrees_is_a_sensitivity_width_and_the_text_says_the_usable_cone_is_narrower(self):
+        md = {lv["id"]: lv["markdown"] for lv in self.lesson("ev3-us")["levels"]}
+        geo = " ".join(md["geometry"].split())
+        for phrase in ("sensitivity width", "not a sharp edge", "narrower", "product of the sent sound's pattern", "unpublished"):
+            self.assertIn(phrase, geo)
+        self.assertNotIn("wavelengths wide", geo)
+        self.assertNotIn("hardly reflected", geo)
+
+    def test_the_accuracy_against_the_resolution_and_the_inferred_unit(self):
+        unc = " ".join({lv["id"]: lv["markdown"] for lv in self.lesson("ev3-us")["levels"]}["uncertainty"].split())
+        self.assertIn("Absolute readings are good to about 1 cm", unc)
+        self.assertIn("lets a small change between two readings show, but not accurately", unc)
+        self.assertIn("gives no unit for the 0.1", unc)
+        self.assertIn("an inference", unc)
+
+    def test_it_no_longer_cites_the_continuous_wave_camera_book(self):
+        self.assertNotIn("Hansard", json.dumps(L.load_lesson(LESSONS / "echo-ranging")["further_reading"]))
 
     def test_the_ev3s_beam_arithmetic(self):
         v = self.lesson("ev3-us")["values"]
@@ -120,7 +136,6 @@ class EchoLesson(Served):
         self.assertAlmostEqual(v["post_angle"]["value"], near, places=9)
         self.assertAlmostEqual(v["post_share"]["value"], near / 90 * 100, places=9)
         self.assertAlmostEqual(v["post_angle_far"]["value"], 2 * math.degrees(math.atan(0.030 / (2 * 2.5))), places=9)
-        self.assertAlmostEqual(v["post_lam"]["value"], 30 / (C20 / 40000 * 1000), places=9)
 
     def test_a_wall_turned_from_square_reads_nearer_by_the_cosine_and_a_second_sensor_in_sync_reads_half_the_gap(self):
         for sid in ("ev3-us", "nxt-us"):
@@ -135,7 +150,7 @@ class EchoLesson(Served):
         v = body["values"]
         self.assertAlmostEqual(v["t"]["value"], 2 * 2.55 / C20 * 1000, places=9)
         self.assertAlmostEqual(v["t_acc"]["value"], 2 * 0.03 / C20 * 1e6, places=6)
-        for name in ("update", "res", "minr", "beam", "carrier", "pulses", "spot1", "lam", "burst", "t_min", "t_res", "post_angle", "steps", "acc_steps"):
+        for name in ("update", "res", "minr", "beam", "carrier", "pulses", "spot1", "burst", "t_min", "t_res", "post_angle", "steps", "acc_steps"):
             self.assertNotIn(name, v, name)
         text = "".join(lv["markdown"] for lv in body["levels"])
         self.assertNotIn("{{", text)

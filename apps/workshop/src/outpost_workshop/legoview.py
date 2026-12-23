@@ -7,7 +7,7 @@ Every number carries its mark (answer 13): `source` (a fact of the sensor's page
 (nothing measured it yet). A value is never shown unmarked, and a fact the page does not give is `not_measured` with the reason, not a guess.
 
 The four views and what each says it needs (nothing is invented where the gate gives too little):
-- echo (an ultrasonic sensor): the cone, the reading shown to the accuracy, the dead zone, the temperature entry. The EV3's page gives the beam angle and the dead zone; the NXT's gives neither.
+- echo (an ultrasonic sensor): the receiver's sensitivity width (a cone drawn from the maker's receive angle: not a sharp edge, and wider than the usable cone), the reading shown to the accuracy, the dead zone, the temperature entry. The EV3's page gives the beam angle and the dead zone; the NXT's gives neither.
 - proximity (the EV3 infrared sensor): the level read as "far or absent" at its undetected value, the interval between readings against the maker's, the distance moved between two.
 - light (a colour sensor): the same surface at two heights, lights on and lights off, and a calibration panel with the stale check, from the reflected level the gate gives. The gate reads
   one mode, reflected light; the ambient level is not read, so a calibration is judged stale only by re-reading the black reference.
@@ -102,6 +102,7 @@ def _echo_facts(page):
     angle, dead = fact(page, "receive_beam_angle_deg", "deg"), fact(page, "min_range_cm", "cm")
     return {"beam_angle_deg": angle, "dead_zone_cm": dead, "accuracy_cm": accuracy, "resolution_cm": fact(page, "resolution_cm", "cm"), "range_max_cm": fact(page, "range_max_cm", "cm"),
             "speed_of_sound_m_s": mark(round(C0_M_S, 1), "assumed", "m/s", "the speed at 20 C the sensor is assumed to use; whether it corrects for temperature is not published", at_c=20),
+            "cone_why": "the receiver's sensitivity width at a level the maker does not state, not a sharp edge; the usable cone is narrower: the sent sound's pattern, which is not published, multiplies the receiver's",
             "cone": [{"distance_m": d, "width_m": None if angle["value"] is None else round(2 * d * math.tan(math.radians(angle["value"] / 2)), 3)} for d in (1.0, 2.5)]}
 
 

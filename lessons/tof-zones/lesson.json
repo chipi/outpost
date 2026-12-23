@@ -476,7 +476,7 @@
       "year": 2012,
       "venue": "Springer, SpringerBriefs in Computer Science",
       "url": "https://link.springer.com/book/10.1007/978-1-4471-4658-2",
-      "covers": "the opening chapter on how time-of-flight data is formed and characterised, behind a zone's distance"
+      "covers": "time-of-flight cameras that modulate a continuous wave (the sensor here times a pulse, a different method): how such data is formed and characterised; the round trip behind a distance is the same"
     },
     {
       "authors": "Sarbolandi, H., Lefloch, D. and Kolb, A.",
@@ -484,7 +484,7 @@
       "year": 2015,
       "venue": "Computer Vision and Image Understanding (arXiv 1505.05459)",
       "url": "https://arxiv.org/abs/1505.05459",
-      "covers": "the error sources of time-of-flight depth against structured light: ambient light, reflectivity, multipath and the limits on resolution"
+      "covers": "mainly the error sources of the Kinect v2 (a continuous-wave time-of-flight camera) against the Kinect v1's structured light: ambient light, reflectivity, multipath and the limits on resolution; these transfer in kind to other time-of-flight sensors, not in size"
     }
   ]
 }
