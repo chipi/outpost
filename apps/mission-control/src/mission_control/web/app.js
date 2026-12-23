@@ -246,11 +246,13 @@ function ageText(r) {
 const dimOf = (r) => (freshOf(r) === "fresh" ? "" : "ui-stale-value");
 const ageEl = (r) => (freshOf(r) === "fresh" ? null : h("span", { class: "ui-stale-age", "data-age": r.id, "data-status": freshOf(r) }, ageText(r)));
 
-// Actions that need a fresh state of the robot are disabled with the reason beside them. STOP, STOP ALL and the alarm panel's stop are never
-// among them: nothing here touches them (they are static HTML, and a stale or silent robot is exactly when STOP is needed).
+// Actions that need a fresh state of the robot are disabled with the reason beside them; so are they on a robot with no drive (the server lists it
+// `driveable: false` and refuses its goals with no_drive). STOP, STOP ALL and the alarm panel's stop are never among them: nothing here touches
+// them (they are static HTML, and a stale or silent robot is exactly when STOP is needed).
 function applyFreshness() {
   const r = robot(), fr = r ? freshOf(r) : "fresh";
-  const why = fr === "fresh" ? "" : `${r.id}'s state is ${fr === "offline" ? "missing" : "stale"}, so a goal cannot start until it is fresh. STOP still works.`;
+  const why = r && r.driveable === false ? `${r.id} has no drive: its profile declares body.drive none, so no goal runs on it. It can still be brought up and read.`
+    : fr === "fresh" ? "" : `${r.id}'s state is ${fr === "offline" ? "missing" : "stale"}, so a goal cannot start until it is fresh. STOP still works.`;
   for (const b of document.querySelectorAll("[data-needs-fresh]")) { b.disabled = !!why || b.hasAttribute("data-off"); if (why) b.title = why; else if (!b.hasAttribute("data-off")) b.removeAttribute("title"); }   // data-off: unavailable for its own reason
   const note = $("goal-fresh");
   note.hidden = !why; if (note.textContent !== why) note.textContent = why;
@@ -2205,7 +2207,7 @@ function retryLoad() {
   }, backoffMs(S.loadTries++));
 }
 
-window.__mc = { S, KIT, maps: Maps, freshOf, tickFreshness, renderAreas, renderRobotPage, loadRobots, refreshRobot, loadAll, loadRunDetail, loadSite, loadAbilities, get body() { return bodyMod; }, siteRobots, toScreen: (x, y) => toScreen(x, y), toWorld: (x, y) => toWorld(x, y), draw, get ready() { return S.ready; } };
+window.__mc = { S, KIT, maps: Maps, freshOf, tickFreshness, applyFreshness, renderAreas, renderRobotPage, loadRobots, refreshRobot, loadAll, loadRunDetail, loadSite, loadAbilities, get body() { return bodyMod; }, siteRobots, toScreen: (x, y) => toScreen(x, y), toWorld: (x, y) => toWorld(x, y), draw, get ready() { return S.ready; } };
 async function start() {
   renderGoalFields();
   try { await loadAll(); } catch (e) { toast(e.message, true); retryLoad(); }

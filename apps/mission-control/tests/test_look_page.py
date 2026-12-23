@@ -284,6 +284,17 @@ with sync_playwright() as p:
         check("offline: the first click on STOP posts", True)
     page.evaluate("window.__mc.S.robots[0].state_at = Date.now(); window.__mc.tickFreshness();")
     check("a fresh state enables them again", page.evaluate("[...document.querySelectorAll('[data-needs-fresh]')].every((b) => !b.disabled) && document.getElementById('goal-fresh').hidden"))
+    # a robot with no drive (the server's `driveable: false`, its goals refused no_drive): the goal controls are disabled with the reason, STOP is not
+    nd = page.evaluate("""(() => { const mc = window.__mc; mc.S.robots[0].driveable = false; mc.applyFreshness();
+        const out = { run: [...document.querySelectorAll('[data-needs-fresh]')].map((b) => b.disabled), title: document.getElementById('g-run').title,
+                      note: document.getElementById('goal-fresh').textContent, shown: !document.getElementById('goal-fresh').hidden,
+                      stop: [document.getElementById('stop-robot').disabled, document.getElementById('stop-all').disabled] };
+        delete mc.S.robots[0].driveable; mc.applyFreshness();
+        out.after = [...document.querySelectorAll('[data-needs-fresh]')].every((b) => !b.disabled) && document.getElementById('goal-fresh').hidden;
+        return out; })()""")
+    check("a robot with no drive: every goal control is disabled, the reason (no drive, body.drive none) on Run now and beside it; STOP and STOP ALL are not",
+          nd["run"] and all(nd["run"]) and "no drive" in nd["title"] and "body.drive none" in nd["note"] and nd["shown"] and nd["stop"] == [False, False], nd)
+    check("... and a robot that drives has them back", nd["after"], nd)
 
     # the real thing, not a set-back stamp: the robot stops answering, the server says offline
     boot(page, BASE + "/", "window.__mc && window.__mc.ready && window.__mc.freshOf(window.__mc.S.robots[0]) === 'fresh'")
