@@ -407,8 +407,9 @@ def scale_checks(browser, url):
     page.wait_for_function("window.__dd.length === 1", timeout=5000)
     lines = page.evaluate(HOVER, [40, 30]).split("\n")
     got2 = float(re.search(r"\u00b1 ([\d.]+) mm nominal", lines[1]).group(1))
+    z2 = float(re.search(r"(\d\.\d\d) m", lines[1]).group(1))   # the wall's noise moves the depth between two hovers: the error is compared at its own distance squared
     check("depth error: changing it asks the page (0.25), which gives the viewer the new coefficients: twice the error, one model, dd 0.25 assumed",
-          page.evaluate("window.__dd") == [0.25] and abs(got2 - 2 * got) < 0.15 and lines[-1] == "dd 0.25 px assumed" and len(lines) == 3, [page.evaluate("window.__dd"), lines])
+          page.evaluate("window.__dd") == [0.25] and abs(got2 / (z2 * z2) - 2 * got / (z * z)) < 0.2 and lines[-1] == "dd 0.25 px assumed" and len(lines) == 3, [page.evaluate("window.__dd"), lines])
     page.keyboard.press("Escape")
     page.evaluate("window.viewer.setDepthError(null); window.viewer.setDepthScale(null)")
     check("depth error: cleared, the readout is as it was and the control and legend are gone",
@@ -507,7 +508,7 @@ def detection_extras_checks(browser, url):
             return document.querySelector('[data-topic="/cam/color"] [data-readout=footprint]').innerText; }""", [x, y]).split("\n")
     wall = hover(40, 30)
     check("footprint: over a pixel with a depth the footprint is the API's number of mm per metre times that depth, and the line says the depth is the cursor's and measured",
-          re.fullmatch(r"this pixel covers (\d\.\d\d) mm at 1\.00 m", wall[1]) and abs(float(wall[1].split()[3]) - 2.0) < 0.05 and "depth under the cursor, measured" in wall[2] and wall[3] == "f 58 px measured", wall)
+          re.fullmatch(r"this pixel covers (\d\.\d\d) mm at [01]\.\d\d m", wall[1]) and abs(float(wall[1].split()[3]) - 2.0 * float(wall[1].split()[6]) ) < 0.05 and "depth under the cursor, measured" in wall[2] and wall[3] == "f 58 px measured", wall)
     hole = hover(16, 16)
     check("footprint: over the hole (no depth) the distance is the one the page set and the line says so (assumed), 4.00 mm at 2.00 m",
           hole[1] == "this pixel covers 4.00 mm at 2.00 m" and "no depth here: the distance you set, assumed" in hole[2], hole)
