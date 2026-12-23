@@ -43,6 +43,12 @@ theme:
   icon:
     repo: fontawesome/brands/github
 
+# privacy: the theme's fonts (IBM Plex Sans and Mono) are fetched at build time and served from the site, so a reader's browser asks no
+# third party (Google Fonts) for them; search is listed because a plugins list replaces MkDocs' default one
+plugins:
+  - search
+  - privacy
+
 markdown_extensions:
   - admonition
   - attr_list
