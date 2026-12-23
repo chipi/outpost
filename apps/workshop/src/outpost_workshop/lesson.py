@@ -7,6 +7,7 @@ derived from its inputs and checked against the one it declares, and its value i
 import ast
 import math
 import re
+import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
@@ -49,6 +50,109 @@ _UNITS = {
     "m/s2": (_dim(m=1, s=-2), 1.0), "g": (_dim(m=1, s=-2), 9.80665),  # g: the standard acceleration of gravity, exact by definition (constants.json holds its source)
 }
 UNIT_TOKENS = tuple(u for u in _UNITS if u != "1")
+
+
+# ---- maths and figures (RFC-0049 amendment of 2026-12-23) ----
+
+FIGURE = re.compile(r"^:::figure[ \t]+(\S+)[ \t]*\n(.*?)^:::[ \t]*$", re.M | re.S)
+FIGURE_OPEN = re.compile(r"^:::figure\b", re.M)
+PLAIN_COLOUR = re.compile(r"^(?:none|currentColor|inherit|transparent|context-fill|context-stroke|url\(#[\w-]+\)|var\(--[\w-]+(?:\s*,\s*[^()]*)?\))$")
+COLOUR_PROPS = ("fill", "stroke", "color", "stop-color", "flood-color", "lighting-color", "background", "background-color")
+
+
+def figure_blocks(md) -> list:
+    """[(path, body)] of the `:::figure PATH` ... `:::` blocks of a level's Markdown: the SVG's path in the lesson's folder and the caption text."""
+    return [(m.group(1), m.group(2)) for m in FIGURE.finditer(md)]
+
+
+def math_spans(text) -> tuple:
+    """([(kind, tex, position)], [(position, problem)]) of a level's maths: `$...$` inline (one paragraph at most) and `$$...$$` display (it may span lines); `\\$` is a dollar sign.
+    A delimiter that is never closed is a problem."""
+    spans, bad, i, n = [], [], 0, len(text)
+
+    def close(start, delim, paragraph):
+        j = start
+        while j < n:
+            if text[j] == "\\":
+                j += 2
+                continue
+            if text.startswith(delim, j):
+                return j
+            if paragraph and text[j] == "\n" and re.match(r"[ \t]*\n", text[j + 1:]):
+                return -1
+            j += 1
+        return -1
+
+    while i < n:
+        if text[i] == "\\":
+            i += 2
+        elif text.startswith("$$", i):
+            j = close(i + 2, "$$", False)
+            if j < 0:
+                bad.append((i, "a `$$` that opens a display formula is never closed"))
+                i += 2
+            else:
+                spans.append(("display", text[i + 2:j], i))
+                i = j + 2
+        elif text[i] == "$":
+            j = close(i + 1, "$", True)
+            if j < 0:
+                bad.append((i, "a `$` that opens an inline formula is not closed in its paragraph"))
+                i += 1
+            else:
+                spans.append(("inline", text[i + 1:j], i))
+                i = j + 1
+        else:
+            i += 1
+    return spans, bad
+
+
+def _svg_problems(svg, known) -> list:
+    """What is wrong with a figure's SVG: it must parse, have a `viewBox`, hold no script, handler, outside address or colour of its own (the page's colours and
+    `currentColor` only), and each `data-value` must name an input or a formula. A number with a unit typed into its text is refused: `data-value` fills it."""
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError as e:
+        return [f"is not well-formed XML ({e})"]
+    out = []
+    local = lambda t: t.rsplit("}", 1)[-1]  # noqa: E731
+    if local(root.tag) != "svg":
+        return ["is not an <svg> document"]
+    if not root.get("viewBox"):
+        out.append("has no viewBox (a figure scales with its column)")
+    for el in root.iter():
+        tag = local(el.tag)
+        if tag in ("script", "foreignObject", "iframe", "object", "embed"):
+            out.append(f"holds <{tag}>")
+        if tag == "style" and (re.search(r"@import|url\(\s*[\"']?(?!#)", el.text or "") or _style_colour(el.text or "")):
+            out.append("a <style> imports an address or sets a colour of its own")
+        for k, v in el.attrib.items():
+            k = local(k)
+            if k.lower().startswith("on"):
+                out.append(f"<{tag}> has the handler {k}")
+            elif k == "href" and not v.startswith("#"):
+                out.append(f"<{tag}> links to {v!r}: only an address inside the figure is allowed")
+            elif k in COLOUR_PROPS and not PLAIN_COLOUR.match(v.strip()):
+                out.append(f"<{tag}> {k}={v!r} is a colour of its own: use currentColor or a var(--token)")
+            elif k == "style" and _style_colour(v):
+                out.append(f"<{tag}> style sets a colour of its own: use currentColor or a var(--token)")
+            elif k == "data-value" and v not in known:
+                out.append(f"data-value={v!r} names no input or formula")
+        if tag in ("text", "tspan") and not el.get("data-value"):
+            for m in _unit_number().finditer(el.text or ""):
+                out.append(f"the text {m.group(0)!r} types a number with a unit: put the value in with data-value")
+    return list(dict.fromkeys(out))
+
+
+def _unit_number():
+    return re.compile(r"(?<![\w.])(-?\d+(?:\.\d+)?)[  ]?(?:" + "|".join(re.escape(u) for u in sorted((*UNIT_TOKENS, "°C"), key=len, reverse=True)) + r")(?![\w])")
+
+
+def _style_colour(css) -> bool:
+    for prop, val in re.findall(r"([\w-]+)\s*:\s*([^;}]+)", css):
+        if prop.strip() in COLOUR_PROPS and not PLAIN_COLOUR.match(val.strip()):
+            return True
+    return False
 
 
 class LessonError(ValueError):
@@ -671,7 +775,7 @@ def compute(lesson, given, constants=None) -> dict:
 
 class Problem(NamedTuple):
     lesson: str
-    check: int  # 1 to 8 of RFC-0049 section 3.3; 0 is a lesson or constants file that cannot be read at all
+    check: int  # 1 to 8 of RFC-0049 section 3.3, 9 (the maths) and 10 (the figures) of its amendment of 2026-12-23; 0 is a lesson or constants file that cannot be read at all
     message: str
 
     def __str__(self):
@@ -832,6 +936,37 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
         for m in rx.finditer(SLOT.sub(" ", text)):
             if not any(math.isclose(float(m.group(1)), a, rel_tol=1e-9, abs_tol=1e-12) for a in allowed):
                 p(4, f"level {lv!r}: {m.group(0)!r} is a number with a unit typed into prose; make it a slot or a declared example")
+
+    # 9
+    for lv, text in texts.items():
+        spans, bad = math_spans(text)
+        for pos, msg in bad:
+            p(9, f"level {lv!r}: {msg} (line {text.count(chr(10), 0, pos) + 1})")
+        for kind, tex, pos in spans:
+            if SLOT.search(tex):
+                p(9, f"level {lv!r}: a {{{{slot}}}} inside the formula ${tex.strip()[:30]}...$ (line {text.count(chr(10), 0, pos) + 1}): the number goes in the prose beside it, the API's text and not the formula's")
+
+    # 10
+    named = set()
+    for lv, text in texts.items():
+        if len(FIGURE_OPEN.findall(text)) != len(FIGURE.findall(text)):
+            p(10, f"level {lv!r}: a `:::figure` block is never closed with `:::`")
+        for path, body in figure_blocks(text):
+            named.add(path)
+            f = (folder / path).resolve()
+            if not f.is_relative_to((folder / "figures").resolve()) or f.suffix != ".svg":
+                p(10, f"level {lv!r}: the figure {path!r} is not an .svg under the lesson's figures/ folder")
+            elif not f.is_file():
+                p(10, f"level {lv!r}: the figure {path!r} has no file")
+            else:
+                for msg in _svg_problems(f.read_text(), known):
+                    p(10, f"figure {path!r}: {msg}")
+            if not body.strip():
+                p(10, f"level {lv!r}: the figure {path!r} has no caption: say what it draws and where its numbers come from")
+    if (folder / "figures").is_dir():
+        for f in sorted((folder / "figures").iterdir()):
+            if f"figures/{f.name}" not in named:
+                p(10, f"figures/{f.name} is named by no level")
 
     # 5: an example is run only over a lesson whose sources and units hold
     if not any(x.check in (1, 2) for x in out):

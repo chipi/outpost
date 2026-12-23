@@ -162,6 +162,19 @@ def _fill(md, slots, lid, level) -> tuple:
     return "".join(p["text"] for p in parts), parts
 
 
+def _figures(folder, lid, levels) -> dict:
+    """{path: SVG text} of every figure the levels name (RFC-0049 amendment of 2026-12-23): the lesson's own files, read here, so the page can draw them inline and take
+    its colours from the page; a value in one is filled by the page from `values` (`data-value`). A path outside the lesson's figures/ folder is refused."""
+    root, out = (Path(folder) / "figures").resolve(), {}
+    for lv in levels:
+        for path, _ in L.figure_blocks(lv["markdown"]):
+            f = (Path(folder) / path).resolve()
+            if not f.is_relative_to(root) or f.suffix != ".svg" or not f.is_file():
+                raise _unresolved(lid, f"level {lv['id']!r}: the figure {path!r} is not a file under figures/")
+            out[path] = f.read_text()
+    return out
+
+
 def render(folder, lesson, page, constants, pages) -> dict:
     """The lesson with every slot filled from `page`'s facts (RFC-0049 section 3.4): `{lesson, sensor, levels, values, sources, checks}`. LessonError when a
     fact, a constant or a slot is missing."""
@@ -176,7 +189,7 @@ def render(folder, lesson, page, constants, pages) -> dict:
         md, parts = _fill(L.select_blocks((Path(folder) / lv["file"]).read_text(), page["id"]), slots, lid, lv["id"])
         levels.append({"id": lv["id"], "title": lv["title"], "markdown": md, "parts": parts})
     return {"lesson": {"id": lid, "title": lesson["title"], "sensors": [sensor_ref(s, pages) for s in lesson["sensors"]]}, "sensor": page["id"], "levels": levels,
-            "values": entries, "sources": srcs, "checks": checks(lesson, page, constants)}
+            "figures": _figures(folder, lid, levels), "values": entries, "sources": srcs, "checks": checks(lesson, page, constants)}
 
 
 # ---- the comparison of sensors ----
