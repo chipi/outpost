@@ -1663,9 +1663,15 @@ def lidar_view_checks(browser, base):
 def values_on_one_line(page, tag, scope):
     """Every label and value row of the panes in `scope` (a selector) has its value, and its chip, on one line: the value is not wrapped and not cut, and the chip is level with it."""
     bad = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dd, ' + scope + ' .mrow-top > :last-child')].filter((dd) => { const r = dd.getBoundingClientRect(), t = dd.querySelector('.chips');
-        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
+        const pane = dd.closest('.u-pane') ? dd.closest('.u-pane').getBoundingClientRect() : null;
+        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (pane && r.right > pane.right - 8) || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
         .map((dd) => [dd.parentElement.dataset.k, dd.innerText, Math.round(dd.getBoundingClientRect().height), dd.scrollWidth, dd.clientWidth])""", scope)
-    check(f"{tag}: every value in {scope} is on one line with its chip, none wrapped or cut", not bad, bad[:6])
+    check(f"{tag}: every value in {scope} is on one line with its chip, none wrapped, cut or beyond the pane's edge", not bad, bad[:6])
+    broken = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dt')].filter((dt) => { const r = dt.getBoundingClientRect(); if (!(r.width > 0)) return false; const words = dt.innerText.split(/\\s+/);
+        const probe = document.createElement('span'); probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap'; probe.style.font = getComputedStyle(dt).font; document.body.append(probe);
+        const widest = Math.max(...words.map((w) => { probe.textContent = w; return probe.getBoundingClientRect().width; })); probe.remove(); return r.width + 1 < widest || r.height > 80; })
+        .map((dt) => [dt.innerText, Math.round(dt.getBoundingClientRect().width), Math.round(dt.getBoundingClientRect().height)])""", scope)
+    check(f"{tag}: no label in {scope} is squeezed narrower than its longest word (no word broken across lines) or taller than four lines", not broken, broken[:6])
 
 
 def imu_view_checks(browser, base):
@@ -1749,7 +1755,7 @@ def imu_view_checks(browser, base):
             check(f"{tag}: the gravity row is the API's mean ({want['gravity']['mean_ms2']:.3f} m/s2) with the measured chip, the distance from standard is derived and the standard is marked source", f"{want['gravity']['mean_ms2']:.3f}" in d["grav"] and d["gtags"] == ["measured"]
                   and tg("gravity-dev") == ["derived"] and tg("gravity-std") == ["source"], [d["grav"], d["gtags"]])
             values_on_one_line(page, tag, "#imu-view")
-            check(f"{tag}: the window row says the samples the API counted ({want['window']['n']})", f"{want['window']['n']} samples" in d["win"], d["win"])
+            check(f"{tag}: the window rows say the seconds and the samples the API counted ({want['window']['n']})", f"{want['window']['seconds']:.1f} s" in d["win"] and str(want['window']['n']) in page.inner_text("#imu-results [data-k=window-n]"), d["win"])
             check(f"{tag}: no chip stands inside a sentence of the right pane: each is after a value", d["chipInSentence"] == 0, d["chipInSentence"])
             page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
             shot(page, "imu-view", scheme, w)

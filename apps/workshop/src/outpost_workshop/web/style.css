@@ -744,9 +744,9 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .imu-assumed { stroke: var(--text-3); }
 #imu-view .toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 /* every number is one row of the same shape: the label on the left (it shrinks and wraps), the value and its chip on one line on the right (they never wrap) */
-.kvx { grid-template-columns: minmax(0, 1fr) max-content; gap: var(--sp-1) var(--sp-3); align-items: center; }
+.kvx { grid-template-columns: minmax(min-content, 1fr) max-content; gap: var(--sp-1) var(--sp-3); align-items: center; }
 .kvx .krow { display: contents; }
-.kvx dt { min-width: 0; overflow-wrap: anywhere; }
+.kvx dt { min-width: 0; overflow-wrap: normal; }
 .kvx dd { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); white-space: nowrap; max-width: 100%; }
 .kvx dd .chips { display: inline-flex; gap: var(--sp-1); margin: 0; }
 .panel-none p { margin: 0; }

@@ -200,7 +200,7 @@ export function imuView({ unit, viewer, api, post, learnBox, right }) {
   function paintWindow(a) {
     const w = a.window, b = a.bias, g = a.gravity, s = a.saturation, f = a.fusion, st = a.still;
     const ax = (n) => ({ name: n, cls: AXIS[n], points: a.drift.axes[n].points });
-    const head = [kv(krow('window', 'Window', `${w.seconds.toFixed(1)} s, ${w.n} samples, ${w.rate_hz.toFixed(0)} Hz`, tagged('measured')))];
+    const head = [kv(krow('window', 'Window', `${w.seconds.toFixed(1)} s`, tagged('measured')), krow('window-n', 'Samples', `${w.n}`, tagged('measured')), krow('window-rate', 'Sample rate', `${w.rate_hz.toFixed(0)} Hz`, tagged('measured')))];
     const stillNote = h('p', { class: st.is_still ? 'muted' : 'error', id: 'imu-still', 'data-still': String(st.is_still) }, st.verdict, ' ', st.is_still ? '' : '(limits: mean ', `${st.mean_limit_dps.value} and spread ${st.spread_limit_dps.value} deg/s, assumed).`);
     let still;
     if (!st.is_still) still = [h('p', { class: 'muted', id: 'imu-nobias' }, 'No bias, drift or noise is given for a window the unit turned in.')];
