@@ -26,7 +26,9 @@ from outpost_sensor import imuproto, phonestatusproto, statsproto
 from outpost_sensor.device import (
     ENCODINGS, JPEG_ENCODING, KINDS, SCAN_ENCODING, SCAN_ROWS, TRACKING, DetectionSet, Frame, ImuSample, Intrinsics, PoseSample, StreamMode, check_detection_set,
 )
+from outpost_sensor.entrance import Entrance
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
+from outpost_sensor.wsgate import WsGate
 
 OUTLINE = fm.Color(r=0.16, g=0.85, b=0.45, a=1.0)
 LABEL_BG = fm.Color(r=0.0, g=0.0, b=0.0, a=0.6)
@@ -309,7 +311,8 @@ def camera_calibration(name: str, stream: str, k: Intrinsics) -> fm.CameraCalibr
 
 
 class BrowserFace:
-    def __init__(self, name: str, modes: list[StreamMode], port: int, host: str = LOOPBACK, model: dict[str, str] | None = None, phone_status: bool = False):
+    def __init__(self, name: str, modes: list[StreamMode], port: int, host: str = LOOPBACK, model: dict[str, str] | None = None, phone_status: bool = False,
+                 entrance: Entrance | None = None):
         require_loopback(host)
         require_port(port)
         for mode in modes:
@@ -322,11 +325,20 @@ class BrowserFace:
         self._calibration = fc.CameraCalibrationChannel(f"/{name}/calibration", context=self._context)
         self._stats = StatsChannel(name, self._context)
         self._phone_status = PhoneStatusChannel(name, self._context) if phone_status else None
-        self._server = foxglove.start_server(name=name, host=host, port=port, context=self._context)
+        self._gate = None
+        if entrance is None:
+            self._server = foxglove.start_server(name=name, host=host, port=port, context=self._context)
+        else:  # the remote entrance (entrance.py): the SDK's server, which has no token or Origin check, takes a loopback port of its own and the gate has `port`
+            self._server = foxglove.start_server(name=name, host=host, port=0, context=self._context)
+            try:
+                self._gate = WsGate(entrance, self._server.port, port, host)
+            except BaseException:
+                self._server.stop()
+                raise
 
     @property
     def port(self) -> int:
-        return self._server.port
+        return self._server.port if self._gate is None else self._gate.port
 
     def set_modes(self, modes: list[StreamMode]) -> None:
         """The streams' modes changed (a start chose another size): a detections channel draws its boxes in its image's pixels, so it takes the new size."""
@@ -351,4 +363,6 @@ class BrowserFace:
             self._phone_status.log(status)
 
     def close(self) -> None:
+        if self._gate is not None:
+            self._gate.close()
         self._server.stop()

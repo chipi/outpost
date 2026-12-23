@@ -44,20 +44,23 @@ class Rpc:
 
 
 class FoxgloveClient:
-    def __init__(self, port: int):
+    def __init__(self, port: int, *, host: str | None = None, path: str = "/", headers: dict | None = None):
+        """`host` is the Host header (default the loopback address), `path` the request target (a query carries the remote entrance's token), `headers` more request headers (an Origin, X-Forwarded-For)."""
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
         key = base64.b64encode(os.urandom(16)).decode()
+        extra = "".join(f"{k}: {v}\r\n" for k, v in (headers or {}).items())
         self.sock.sendall(
             (
-                f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"GET {path} HTTP/1.1\r\nHost: {host or f'127.0.0.1:{port}'}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                 f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
-                "Sec-WebSocket-Protocol: foxglove.sdk.v1\r\n\r\n"
+                f"Sec-WebSocket-Protocol: foxglove.sdk.v1\r\n{extra}\r\n"
             ).encode()
         )
         head = b""
         while b"\r\n\r\n" not in head:
             head += self.sock.recv(1)
-        assert b" 101 " in head.split(b"\r\n")[0], head
+        self.status = int(head.split(b" ", 2)[1])
+        assert self.status == 101 or headers is not None or path != "/" or host is not None, head  # a plain client is never refused; one that sets its own request may be
         self.channels: dict[int, dict] = {}
         self._subs: dict[int, str] = {}  # subscription id -> topic
 

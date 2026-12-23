@@ -13,6 +13,7 @@ from runfile import installation, layout
 
 from outpost_sensor import CONTRACT, conformance, registry, report
 from outpost_sensor.control import ControlServer
+from outpost_sensor.entrance import TOKEN_ENV, Entrance
 from outpost_sensor.face import Face, FaceConfig
 from outpost_sensor.lease import GateLease
 from outpost_sensor.net import LOOPBACK
@@ -164,6 +165,11 @@ def cmd_serve(args) -> int:
         if not camera_socket.parent.is_dir():
             print(f"outpost-sensor: --camera-socket's folder {camera_socket.parent} does not exist", file=sys.stderr)
             return 2
+    try:
+        entrance = Entrance.from_env(getattr(args, "allow_host", []))
+    except ValueError as exc:
+        print(f"outpost-sensor: {exc}", file=sys.stderr)
+        return 2
     lease = None
     if getattr(args, "gate", None) is not None:
         try:
@@ -181,7 +187,7 @@ def cmd_serve(args) -> int:
             raise ValueError("--min-free-gb must not be negative")
         runs, runs_why = runs_folder(getattr(args, "installation", None))
         reader = Reader(device, args.name, args.ws_port, LOOPBACK, recordings=args.recordings, state=args.state,
-                        min_free_bytes=int(args.min_free_gb * 1_000_000_000), runs=runs, runs_why=runs_why)
+                        min_free_bytes=int(args.min_free_gb * 1_000_000_000), runs=runs, runs_why=runs_why, entrance=entrance)
     except (registry.DriverUnavailable, ValueError, installation.InstallationError, installation.NotNamed) as exc:
         print(f"outpost-sensor: {exc}", file=sys.stderr)
         return 2
@@ -195,7 +201,7 @@ def cmd_serve(args) -> int:
         print(f"outpost-sensor: {exc}", file=sys.stderr)
         return 2
     try:
-        served = RecordingsServer(reader.recorder, args.recordings_port, LOOPBACK)
+        served = RecordingsServer(reader.recorder, args.recordings_port, LOOPBACK, entrance)
     except (ValueError, OSError) as exc:
         control.close()
         reader.close()
@@ -217,6 +223,9 @@ def cmd_serve(args) -> int:
         print(f"browser face: ws://{LOOPBACK}:{reader.ws_port}")
         print(f"control seam: {LOOPBACK}:{control.port}")
         print(f"recordings: http://{LOOPBACK}:{served.port}/")
+        if entrance is not None:  # never the token: a log line is read by more people than the environment is
+            print(f"remote entrance: browser face and recordings answer a request that is not local only with {TOKEN_ENV}'s token, for hosts: "
+                  f"{', '.join(sorted(entrance.hosts)) or '(none named: every remote request is refused)'}; the control seam stays on loopback", flush=True)
         rec = reader.recorder
         if args.recordings is None:
             # the default folder is made at start, not at the first recording: a host service reports it as soon as the reader is up (step 3); a folder
@@ -294,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--ws-port", required=True, type=int, help="the browser face's port; 0 for a free one")
     serve.add_argument("--control-port", required=True, type=int, help="the control seam's port; 0 for a free one")
     serve.add_argument("--recordings-port", required=True, type=int, help="the port the reader serves its recordings on, GET only and byte-ranged, for a page to replay (printed as recordings: http://127.0.0.1:PORT/); 0 for a free one")
+    serve.add_argument("--allow-host", action="append", default=[], metavar="HOST", help=f"a public host name a browser on another machine reaches this reader at, through a TLS terminator on this machine (reader.example.net, lab.example.net:8445; "
+                       f"repeat it for each: the reader's own and the page's). Needs the token in ${TOKEN_ENV} (never an argument); with it, the browser face and the recordings server answer a request that is not local only with an allowed Host, "
+                       "an allowed Origin and the token as the query parameter `token`. Loopback is always allowed and answered as before; the control seam is loopback only (ADR-0042's amendment of 2026-12-23)")
     serve.add_argument("--start", help="streams to start at once, comma separated (else a controller starts them)")
     serve.add_argument("--recordings", type=Path, help="the folder recordings and snapshots are written to, on any disk (an external one too); it must exist, and one that is set and missing is reported, never created. Unset: <state>/recordings")
     serve.add_argument("--state", type=Path, help="the reader's state folder (default: the platform's per-user one, outpost/ under XDG_STATE_HOME or ~/.local/state, ~/Library/Application Support on macOS); recordings go to its recordings/ folder when --recordings is unset, and that folder is created")

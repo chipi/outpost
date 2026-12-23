@@ -6,8 +6,10 @@ the contract number stays 1 because every change is additive:** the recorder (`r
 below), and `serve`'s `--recordings`, `--state` and `--min-free-gb`. **V7 added, also additive:** the
 `detections` kind (a stream on one channel, `foxglove.ImageAnnotations`, the model named by its
 checksum; "Detections" below), and
-`refused` in `streams.list`. Not built here: TLS and a token
-(ADR-0042 decisions 4 and 5, open), a reader started by the host service on a robot, and a recording
+`refused` in `streams.list`. **2026-12-23 added, also additive:** the remote entrance, a token
+and allowed hosts for a browser on another machine behind a TLS terminator ("The remote entrance"
+below; `serve --allow-host` and `$OUTPOST_SENSOR_TOKEN`). Not built here: TLS (Caddy's, not run), a
+reader started by the host service on a robot with the entrance, and a recording
 as a run in the run store (V5b: built against the fake device only, "A recording as a run" below).
 The navigator's face (seam 7) is built, with test values and the fake device only ("The navigator's
 face (seam 7)" below; corrected 2026-12-23: this paragraph said it was not).
@@ -15,9 +17,59 @@ face (seam 7)" below; corrected 2026-12-23: this paragraph said it was not).
 ## The loopback rule and ports
 
 Both faces bind `127.0.0.1` and refuse any other host with an error, in the reader's constructors and
-on the command line. The remote entrance is designed later. There is no default port: a port is
+on the command line. A browser on another machine reaches the two browser-facing ports only through
+a TLS terminator on this machine and the remote entrance below; the reader itself stays on loopback.
+There is no default port: a port is
 required, `0` asks the system for a free one, and the chosen port is printed (`serve`) or read from
 `Reader.ws_port` and `ControlServer.port`.
+
+## The remote entrance (ADR-0042's amendment of 2026-12-23)
+
+**Built 2026-12-23 against stand-ins; no TLS, no Caddy, no other machine.** The operator decided
+that Caddy terminates TLS on the reader's machine, that there is one shared token in the reader's
+environment, and that remote use is view only ([the
+amendment](../../docs/adr/ADR-0042-one-sensor-viewer.md), [the
+recipe](../../docs/recipes/reader-behind-caddy.md)). The reader's two **browser-facing** ports
+(`--ws-port`, the Foxglove WebSocket, and `--recordings-port`) take part; the control seam does not:
+it is loopback only and never behind Caddy.
+
+- **Switched on** by `OUTPOST_SENSOR_TOKEN` in the environment (16 to 128 characters of `A-Z a-z 0-9
+  . _ ~ -`; never an argument, never printed; a bad one is exit 2 naming the variable) and `serve
+  --allow-host HOST` (repeatable: each public host name a browser uses, the reader's and the page's,
+  with the port when it is not the scheme's default; loopback names are refused there because they
+  are always allowed). **Hosts with no token: exit 2. A token with no host: the reader starts and
+  refuses every remote request** (`bad_host`), because the variable may come from whatever started
+  it. With neither, nothing changes. The Reader and `RecordingsServer` take
+  `entrance=Entrance(token, hosts)`.
+- **A request is local** when its `Host` is this reader's own loopback address (`127.0.0.1:PORT`,
+  `localhost:PORT`) and it has none of `X-Forwarded-For`, `-Host`, `-Proto`, `-Port`, `Forwarded`,
+  `Via`, `X-Real-IP`. A local request is answered exactly as before, with no token. The terminator's
+  connection is from 127.0.0.1 too, so the address is not what decides.
+- **A request that is not local** needs, in this order: its `Host` in `--allow-host` (403
+  `bad_host`); its `Origin`, when it has one, a loopback page's or a host in `--allow-host` (403
+  `bad_origin`: the cross-site check a browser's WebSocket needs); the token (401 `unauthorized`).
+- **The token travels as the query parameter `token`**, on both ports, because a browser cannot set
+  a WebSocket's headers and because the viewer, Lichtblick and Foxglove can be given a URL. The
+  reader removes it before its own server sees the request. It is compared in constant time.
+- **The WebSocket.** The Foxglove SDK's server has no hook for either check, so with an entrance it
+  is on a loopback port of its own and `outpost_sensor.wsgate.WsGate` listens on `--ws-port`: it
+  reads the opening request (at most 16 KiB, 10 s), asks the entrance and either refuses (400, 401,
+  403, 405, 431, 502 when the SDK server does not answer; a JSON body) or connects to the SDK's
+  server and passes the bytes both ways. `Reader.ws_port` is the gate's, which is what is printed.
+- **The recordings server** (`recordings.py`) applies the same verdict to `GET`, and to a CORS
+  preflight (`OPTIONS`) on the Host and Origin alone; it gives CORS to a remote page's own allowed
+  origin, and to a refusal for the token alone (so a page can tell a wrong token from a lost
+  network), never to a refused Host or Origin.
+- **`serve` prints** `remote entrance: ... for hosts: ...` and never the token.
+
+**Not built or not covered:** TLS (Caddy's); the host service starts a reader without the variable
+or the flags, so a host-started reader has no entrance; no limit on wrong tokens (a 16-character
+token is at least 95 bits when random, and nothing counts attempts); a local request with an Origin
+that is another site's is answered as before (a hostile page can open the loopback port of a reader
+on the machine its browser is on: that is today's exposure, unchanged); a client that sends the
+loopback `Host` and no forwarding header is local, so something on the machine that forwards without
+them is not told apart. **Tests:** `tests/test_entrance.py`, `tests/test_copies_agree.py` (the
+Workshop's copy of the token rule).
 
 ## Started by a host service (VIEWER-PLATFORM-PLAN step 3)
 

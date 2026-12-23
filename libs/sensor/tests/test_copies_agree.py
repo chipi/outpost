@@ -50,6 +50,15 @@ class CopiesAgree(unittest.TestCase):
         self.assertEqual(outcome(net.require_port, 0), ("ok", 0))
         self.assertEqual(outcome(net.require_port, 65536), ("raised", "ValueError"))
 
+    def test_the_token_rule_in_the_reader_and_in_the_workshops_server_accepts_the_same_tokens(self):
+        from outpost_sensor import entrance
+        for token in ("", "short", "x" * 15, "x" * 16, "x" * 128, "x" * 129, "a.b_c~d-0123456789", "with space 0123456789", "quote\"0123456789abcde", "naïve-0123456789abcdef", "example-token-aaaaaaaaaaaaaaaa"):
+            env = {entrance.TOKEN_ENV: token}
+            self.assertEqual(outcome(entrance.read_token, env), outcome(server.read_token, env), repr(token))
+        self.assertEqual(entrance.TOKEN_ENV, server.TOKEN_ENV)
+        self.assertEqual(outcome(entrance.read_token, {entrance.TOKEN_ENV: "short"}), ("raised", "ValueError"))
+        self.assertEqual(outcome(entrance.read_token, {entrance.TOKEN_ENV: "x" * 16}), ("ok", "x" * 16))
+
     def test_the_table_is_not_empty_of_both_kinds_of_answer(self):
         answers = {outcome(net.parse_range, h, s)[0] for h in RANGES for s in SIZES}
         self.assertEqual(answers, {"ok", "raised"})

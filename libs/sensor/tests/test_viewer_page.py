@@ -1117,6 +1117,12 @@ def run_every_checks(browser, stub, key, table):
     check("every stream: the stats are shown as recorded (the fixture's 10.0 Hz and its frame count), not recomputed", "10.0 Hz" in stats_row and "1 frames" in stats_row, stats_row)
     bad = page.evaluate("import('./lib/viewer/viewer.js').then((m) => { const e = []; for (const k of ['a/b', 'a/b/c/d', 'A/b/c', 'a/b/../c', '']) { try { m.run('api/v1', k); e.push('accepted ' + k); } catch (x) { e.push(x.message); } } return e; })")
     check("a run key is three parts of [a-z0-9_-]: any other is refused where the source is made", all("robot/scene/run" in m for m in bad), bad)
+    shapes = page.evaluate("""import('./lib/viewer/viewer.js').then((m) => ({
+        none: m.live('ws://h/'), text: m.live('ws://h/', 'abc'), opts: m.live('ws://h/', { token: 'abc' }), empty: m.live('ws://h/', {}),
+        rec: m.recorded('http://h/a.mcap'), recTok: m.recorded('http://h/a.mcap', { token: 'abc' }) }))""")
+    check("the remote entrance's token is opt-in: live(url) and recorded(url) carry none, live(url, 'abc') as before and live(url, {token}) and recorded(url, {token}) carry it",
+          shapes == {"none": {"kind": "live", "url": "ws://h/"}, "text": {"kind": "live", "url": "ws://h/", "token": "abc"}, "opts": {"kind": "live", "url": "ws://h/", "token": "abc"},
+                     "empty": {"kind": "live", "url": "ws://h/"}, "rec": {"kind": "recorded", "url": "http://h/a.mcap"}, "recTok": {"kind": "recorded", "url": "http://h/a.mcap", "token": "abc"}}, shapes)
     o.ctx.close()
 
 

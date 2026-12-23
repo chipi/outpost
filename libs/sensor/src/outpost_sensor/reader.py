@@ -49,7 +49,7 @@ class Region:
 class Reader:
     def __init__(self, device: Device, name: str, ws_port: int, host: str = LOOPBACK, *, recordings: Path | None = None, state: Path | None = None,
                  min_free_bytes: int = DEFAULT_MIN_FREE_BYTES, disk_usage=shutil.disk_usage,
-                 runs: Path | None = None, runs_why: str = "", clock=time.monotonic):
+                 runs: Path | None = None, runs_why: str = "", clock=time.monotonic, entrance=None):
         check_name(name)
         self.device = device
         self.name = name
@@ -73,7 +73,7 @@ class Reader:
             validate_settings(self.settings, kinds)
             if "detections" in kinds and self.capabilities.get("compute.inference") is not True:
                 raise ValueError("the device offers a detections stream and does not declare compute.inference")
-            self.face = BrowserFace(name, list(self.modes.values()), ws_port, host, model_metadata(self.capabilities), device.offers_status)
+            self.face = BrowserFace(name, list(self.modes.values()), ws_port, host, model_metadata(self.capabilities), device.offers_status, entrance)
             self._intrinsics = {n: device.intrinsics(n) for n in self.modes}
             self._defaults = {s.name: s.value for s in self.settings}  # what the device had at open: a controller's changes revert to it
             self._changed: set[str] = set()
