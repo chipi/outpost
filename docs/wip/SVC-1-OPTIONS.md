@@ -2,7 +2,12 @@
 
 **Status:** decided 2026-12-23: option A (the operator, recorded in agentic-ai-homelab's ADR-0016,
 9b0f919: Outpost is the only stack that moves from the X3, in wave 1, after the trial, each step
-with the operator's go). Nothing is built or moved yet. The
+with the operator's go). **Moved 2026-12-23** (the operator's go): f61b9ddc deployed on `svc-1`
+(`SMOKE PAGES PASS`, `SMOKE PASS`), the data mirrored with the stack stopped (both sqlite stores
+identical by sha256), `outpost-host.service` and `outpost-nightly.timer` enabled there with linger,
+the duck, NXT and EV3 up and online, `https://svc-1.tail6d0ed4.ts.net:8445` by homelab's
+`tailscale serve`. On the X3 the stack is stopped (not removed: `docker compose -p robotics-lab
+start` is the rollback) and both units are disabled. The
 operator's direction (2026-12-23): the X3's GPU is broken; all production services move to
 `svc-1`, and the X3 is for development only.
 

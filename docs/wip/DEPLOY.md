@@ -114,7 +114,12 @@ string must be the one a browser shows. The list is recorded in the deploy state
 `"none"`) and `rollback` and `smoke` reuse it; the dry run and the smoke print it. With no name
 beyond loopback the deploy **warns** and goes on: `/workshop/` then answers only on this machine.
 
-On the X3 the Observatory is reached through `tailscale serve`:
+**Since 2026-12-23 production is on `svc-1`** (the operator's move, [SVC-1-OPTIONS.md](SVC-1-OPTIONS.md)):
+`https://svc-1.tail6d0ed4.ts.net:8445` proxies to `http://127.0.0.1:8070` there, and the deploy is
+`deploy.py up --commit <sha> --host-name svc-1.tail6d0ed4.ts.net:8445`, run on `svc-1`. The rest of
+this section is the X3's, as measured when it was production.
+
+On the X3 the Observatory was reached through `tailscale serve`:
 `https://omarchy.tail6d0ed4.ts.net:8445` proxies to `http://127.0.0.1:8070`. The name to give is
 `--host-name omarchy.tail6d0ed4.ts.net:8445` (or the installation's `observatory` set to that URL).
 **Measured 2026-12-22**, after the first three-app deploy (b4c290e6, `DEPLOY PASS`, `SMOKE PASS`),

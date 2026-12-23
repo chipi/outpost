@@ -8,10 +8,10 @@ The lab runs on two kinds of machine, with the same software on both (the operat
 | Production | `svc-1` | the deployed stack (`scripts/deploy.py`), the operator's host service and installation, the real bricks |
 
 **Built:** every step below ran on `svc-1` on 2026-12-23 (Ubuntu 26.04.1, i5-13500T, no GPU), and
-the three core-path checks passed there (step 9). **Not done yet:** the move itself. Production
-still runs on the X3 until the operator's window: the data copy, the first `deploy.py up` on
-`svc-1`, `tailscale serve` there, and stopping the X3's stack, each with the operator's go
-([`docs/wip/SVC-1-OPTIONS.md`](../wip/SVC-1-OPTIONS.md), option A).
+the three core-path checks passed there (step 9). **Moved 2026-12-23:** production runs on `svc-1`
+since then (f61b9ddc deployed, `SMOKE PASS`, the three robots online,
+`https://svc-1.tail6d0ed4.ts.net:8445`); the X3's stack, host service and nightly timer are stopped
+and disabled ([`docs/wip/SVC-1-OPTIONS.md`](../wip/SVC-1-OPTIONS.md)).
 
 ## 1. System packages (root)
 
@@ -141,8 +141,9 @@ On the production machine itself, never through a Docker context from another ma
 mounts are that machine's paths):
 
 ```sh
-python3 scripts/deploy.py up --commit <sha> --dry-run
-python3 scripts/deploy.py up --commit <sha>
+export PATH=$HOME/.local/bin:$PATH     # the browser smoke runs uv; a non-interactive ssh has no ~/.local/bin
+python3 scripts/deploy.py up --commit <sha> --host-name svc-1.tail6d0ed4.ts.net:8445 --dry-run
+python3 scripts/deploy.py up --commit <sha> --host-name svc-1.tail6d0ed4.ts.net:8445
 ```
 
 A deploy needs the operator's go naming the commit and the machine. The stack listens on loopback
@@ -170,8 +171,9 @@ the simulator lock themselves. On `svc-1`, 2026-12-23:
 
 ## Not covered
 
-- The move of production's data (`/work/robotics-lab/data`, 5.0 GB, and `~/.local/state/outpost`)
-  and its two sqlite stores: the operator's window, with the stack stopped.
+- A third machine's move: `svc-1`'s was a mirror (`rsync -a --delete`) of `/work/robotics-lab/data`,
+  `~/.local/state/outpost`, the Workshop's catalog (`~/Documents/Outpost/catalog`) and the installation
+  file, at the same paths, with the stack stopped; no script does it.
 - The real bricks on `svc-1`: their USB or Bluetooth connection there, and their `real` entries,
   are not set up or tested. No real robot has run in production.
 - A challenge evaluation on `svc-1` (`make test-evaluation`) did not run.
