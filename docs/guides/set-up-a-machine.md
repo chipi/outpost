@@ -166,7 +166,7 @@ the simulator lock themselves. On `svc-1`, 2026-12-23:
 | --- | --- |
 | `duck`, `pollen` | `EXIT=0`, 106 PASS in 1416 s; the simulator's real-time factor 1.0 |
 | `ev3-base`, `mujoco` | `EXIT=0` on the second run; the first missed one check by 0.2 mm (a turn in place drifted 3.02 cm against 3 cm) |
-| `nxt-shooterbot`, `mujoco` | the core path passed; the NXT suite's takeover check failed 3 of 3 (the robot was still settling, 1.3 mm in 0.6 s, at the instant the lock changed hands), fixed in `sim_nxt.py` to "stops within 2 s" |
+| `nxt-shooterbot`, `mujoco` | the core path passed; the NXT suite's takeover check failed 3 of 3 (the robot was still settling, 1.3 mm in 0.6 s, at the instant the lock changed hands), fixed in `sim_nxt.py` to "stops within 2 s": after it, `EXIT=0` 3 of 3 |
 
 ## Not covered
 
