@@ -127,14 +127,16 @@ with_map.close()
 own.write_text(json.dumps(profile))
 robots._resolved.clear()
 remote.subprocess.Popen = real_popen
-os.environ.update(OUTPOST_TRUTH_TOKEN="tok-course-only", OUTPOST_HOST_TOKEN="tok-service-only")
+os.environ.update(OUTPOST_TRUTH_TOKEN="tok-course-only", OUTPOST_HOST_TOKEN="tok-service-only", OUTPOST_SENSOR_TOKEN="example-token-dddddddddddddddd")
 held = types.SimpleNamespace(**{**vars(host), "truth_token": "tok-course-only"})      # the course holds the truth token on its host, and may hold both in its environment
 tokened = payload("1.0", "reached", 23, held)
 process = next(p for m, p in seen() if m == "process")
 check("the course's navigator, a process of the course which holds the truth token, has neither the truth token nor the service's in its environment or its arguments (ADR-0022)",
       not {"OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN"} & set(process["token_vars"]) and "tok-course-only" not in " ".join(process["argv"]) and "tok-service-only" not in " ".join(process["argv"]), process)
+check("must fail: nor the sensor reader's token (ADR-0042's amendment of 2026-12-23: a navigator that had it could open the reader's remote entrance)",
+      "OUTPOST_SENSOR_TOKEN" not in process["token_vars"] and "example-token-dddd" not in " ".join(process["argv"]), process)
 tokened.close()
-for k in ("OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN"):
+for k in ("OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN", "OUTPOST_SENSOR_TOKEN"):
     os.environ.pop(k, None)
 nav.break_goal("contact", "touched the box")
 out = nav.go_to((1.5, -0.5), 7)

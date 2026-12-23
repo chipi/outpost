@@ -112,7 +112,8 @@ PROC = Path("/proc")       # where a process's sockets are read, when the host h
 # what a navigator's process does not inherit: the simulator host (it gets the sockets) and the installation file (it gets its profile
 # as an argument and never reads this machine's installation: the operator's decision i)
 # nor the truth port's token (the referee's alone, ADR-0022) nor the host service's (a navigator must not be able to up, down or place)
-NOT_INHERITED = ("OUTPOST_INSTALLATION", "OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN")
+# nor the sensor reader's (ADR-0042's amendment of 2026-12-23, the operator's decision: a navigator that had it could open the reader's remote entrance)
+NOT_INHERITED = ("OUTPOST_INSTALLATION", "OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN", "OUTPOST_SENSOR_TOKEN")
 
 
 def navigator_env() -> dict:
