@@ -98,7 +98,7 @@ CONTROL_FORWARD = ("Authorization", "Content-Type", "Accept", "If-None-Match", "
 CONTROL_MAX_BODY = 1_000_000        # Mission Control's own limit (MAX_BODY in its api.py)
 CONTROL_CONNECT_S = 5.0
 # what a call to the Workshop carries across: no Authorization (it has no tokens, and this origin's must not reach it), no cookie
-WORKSHOP_FORWARD = ("Content-Type", "Accept", "If-None-Match")
+WORKSHOP_FORWARD = ("Content-Type", "Accept", "If-None-Match", "X-Workshop-Token")   # the token is the Workshop's own check of a remote POST (ADR-0042's amendment of 2026-12-23), never Mission Control's Authorization
 CONTROL_HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "date", "server"}
 # the pages load only from their own origin (the libraries are vendored in libs/web and served at /lib/, the fonts served, no CDN); inline scripts and
 # styles are the import map and the shell's own. 'unsafe-eval' was for deck.gl's shaders (removed, ADR-0032); the page tests' string predicates
@@ -737,10 +737,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if self.command == "POST" and origin is not None and urllib.parse.urlsplit(origin).netloc not in own:
             raise HttpError(403, "the Origin of a POST to the Workshop must be this Observatory's own")
+        # the Workshop's request from here is always from loopback; it is told the Host the browser used, from the request and never the client's word for it, so that it can ask a
+        # token of a POST that did not come from a loopback Host (ADR-0042's amendment of 2026-12-23). This decides nothing: the check is the Workshop's.
         self._forward("/workshop", env.get("WORKSHOP", ""), WORKSHOP_FORWARD,
-                      "no Workshop behind this Observatory (OBSERVATORY_WORKSHOP names none)", "workshop_unreachable", "the Workshop")
+                      "no Workshop behind this Observatory (OBSERVATORY_WORKSHOP names none)", "workshop_unreachable", "the Workshop", {"X-Forwarded-Host": self.headers.get("Host", "")})
 
-    def _forward(self, prefix: str, base: str, forward: tuple, none: str, code: str, name: str) -> None:
+    def _forward(self, prefix: str, base: str, forward: tuple, none: str, code: str, name: str, add: dict | None = None) -> None:
         base = base.rstrip("/")
         if not base:
             raise HttpError(404, none)
@@ -755,7 +757,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             raise HttpError(413 if n > 0 else 400, "the request body is missing or too large")
         body = self.rfile.read(n) if n else None
-        headers = {k: self.headers[k] for k in forward if self.headers.get(k)}
+        headers = {**{k: self.headers[k] for k in forward if self.headers.get(k)}, **(add or {})}
         up = urllib.parse.urlsplit(base)
         conn = http.client.HTTPConnection(up.hostname, up.port or 80, timeout=CONTROL_CONNECT_S)
         try:

@@ -583,8 +583,14 @@ Built 2026-12-21 (integration step b). `OBSERVATORY_WORKSHOP` (an `http://host:p
 each request) names the Workshop; then `GET` and `POST` on `/workshop/<path>` go to
 `<that>/<path>` the way `/control/` does, with the same 1 MB request limit, a 301 from
 `/workshop` to `workshop/`, and a 502 `workshop_unreachable` when it does not answer. With none
-named the path is a 404. Forwarded headers: `Content-Type`, `Accept` and `If-None-Match` only;
-no `Authorization` (the Workshop has no tokens) and no cookie.
+named the path is a 404. Forwarded headers: `Content-Type`, `Accept`, `If-None-Match` and
+`X-Workshop-Token` (2026-12-23); no `Authorization` (Mission Control's, not the Workshop's) and no
+cookie. **Added 2026-12-23** (ADR-0042's amendment of that date, the operator's decision that a
+POST reached remotely needs the reader's token): the request to the Workshop also carries
+`X-Forwarded-Host`, the `Host` this server received (the Workshop's request from here is always
+from loopback), which replaces any `X-Forwarded-Host` the client sent. This server decides
+nothing with it: the Workshop refuses a POST from a Host that is not loopback unless it carries
+the token. `X-Workshop-Token` is the page's, passed as it is.
 
 The Workshop's own Host and Origin checks see the forwarder, not the browser, so this server
 makes them: the `Host` of every request must be one of its own addresses (`127.0.0.1` or

@@ -93,6 +93,19 @@ with tempfile.TemporaryDirectory() as tmp:
                                                                      "Content-Type": "application/json"})
     check("... and a POST under one, its Origin matching its Host, too", st == 403 and len(SEEN) == n, st)
 
+    # ADR-0042's amendment of 2026-12-23: the Workshop refuses a POST that came through here from a Host that is not loopback unless it carries the token, so it must be told the Host the
+    # browser used (this forwarder's own request to it is always from loopback) and be given the token the page sent. The Host is this server's, never the client's word for it.
+    os.environ["OBSERVATORY_HOSTS"] = "reader-page.example.net:8445"
+    st, _, _ = call(port, "POST", "/workshop/api/v1/units", payload, {"Host": "reader-page.example.net:8445", "Content-Type": "application/json", "X-Workshop-Token": "example-token-bbbbbbbbbbbb",
+                                                                    "X-Forwarded-Host": f"127.0.0.1:{port}", "Authorization": "Bearer mc_secret"})
+    seen = SEEN[-1]
+    check("the Workshop is told the Host the browser used, X-Forwarded-Host", st == 201 and seen["headers"].get("x-forwarded-host") == "reader-page.example.net:8445", seen["headers"])
+    check("must fail: a client's own X-Forwarded-Host (a loopback claim from a remote page) is replaced by the real Host, not passed", f"127.0.0.1:{port}" not in seen["headers"].get("x-forwarded-host", ""), seen["headers"])
+    check("the page's X-Workshop-Token is passed on, and Mission Control's Authorization still is not", seen["headers"].get("x-workshop-token") == "example-token-bbbbbbbbbbbb" and "authorization" not in seen["headers"], seen["headers"])
+    st, _, _ = call(port, "GET", "/workshop/api/v1/units", headers=own)
+    check("a GET from this server's own loopback address says so: X-Forwarded-Host is that address", st == 200 and SEEN[-1]["headers"].get("x-forwarded-host") == f"127.0.0.1:{port}", SEEN[-1]["headers"])
+    os.environ.pop("OBSERVATORY_HOSTS")
+
     os.environ["OBSERVATORY_HOSTS"] = "mini.tail:8070, lab.local:8070"
     st, _, _ = call(port, "GET", "/workshop/", headers={"Host": "mini.tail:8070"})
     check("OBSERVATORY_HOSTS names more of this server's addresses", st == 200, st)
