@@ -88,7 +88,7 @@ class Footprint(Camera):
     def test_the_footprint_at_a_distance_and_the_fallback_distance_assumed_from_the_lesson(self):
         a = self.view("?width=640&distance_m=2")
         self.assertAlmostEqual(a["footprint"]["at"]["mm"], 2000 / F640, places=9)
-        self.assertEqual((a["footprint"]["at"]["z_m"], a["footprint"]["at"]["label"]), (2.0, "assumed"))   # the distance is the page's: typed, not measured
+        self.assertEqual((a["footprint"]["at"]["z_m"], a["footprint"]["at"]["label"]), (2.0, "derived"))   # the distance is the page's: typed, not measured
         b = self.view()
         self.assertEqual((b["fallback"]["z_m"], b["fallback"]["label"]), (2, "assumed"))   # the lesson's middle distance
         self.assertIsNone(b["footprint"]["at"])

@@ -78,7 +78,7 @@ def build(lesson, page, constants, label, req) -> dict:
     out = {"available": True, "unit": label, "sensor": sid, "lesson": lesson["id"], "width_px": req["width"], "f": f,
            "footprint": {"mm_per_m": _foot_mm(lesson, f["px"], 1.0), "label": "derived", "formula": lesson["formulas"]["foot1"]["expr"],
                          "examples": [{"z_m": entries[n]["value"], "mm": _foot_mm(lesson, f["px"], entries[n]["value"])} for n in ("d1", "d2", "d4")],
-                         "at": None if z is None else {"z_m": z, "mm": _foot_mm(lesson, f["px"], z), "label": "assumed", "why": "at the distance you set: typed, not measured"}},
+                         "at": None if z is None else {"z_m": z, "mm": _foot_mm(lesson, f["px"], z), "label": "derived", "why": "from the distance you set"}},
            "fallback": {"z_m": fallback["value"], "label": "assumed", "why": fallback["evidence"]["why"]},
            "speed": {"mps": speed, "label": "assumed", "why": entries["speed"]["evidence"]["why"] if req["speed_mps"] is None else "set by you"}}
     if req["exposure_us"] is None:

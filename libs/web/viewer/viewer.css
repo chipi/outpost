@@ -113,3 +113,6 @@
 .vw-scale-tick { transform: translateX(-50%); }
 .vw-scale-near { left: 0; }
 .vw-scale-far { right: 0; }
+/* the colour image's footprint readout is a small chip: it keeps to the frame's corner farthest from the pointer and never spans the frame, so a box under it is still seen */
+.vw[data-chrome="off"] .vw-stage > .vw-fp { max-width: 58%; font-size: var(--fs-1); line-height: 1.25; opacity: 0.92; }
+.vw-fp .vw-rd-line, .vw-fp .vw-rd-xy { white-space: normal; }

@@ -2009,9 +2009,9 @@ def detections_camera_checks(browser, scratch):
                 got = {r[0]: r for r in m["rows"]}
                 check(f"{tag}: the model's name and checksum are the reader's (twelve characters on the page, the whole one on hover), with the threshold and the input size, all marked measured",
                       got["model-name"][1].startswith(caps["model.name"]) and got["model-sha"][1].startswith(caps["model.sha256"][:12]) and got["model-sha"][2] == caps["model.sha256"]
-                      and got["model-threshold"][1].startswith("0.25") and got["model-input"][1].startswith("48 × 36") and all(r[3] == ["measured"] for r in m["rows"]), m["rows"])
+                      and got["model-threshold"][1].startswith("0.25") and got["model-input"][1].startswith("48 × 36") and all(r[3] == ["device"] for r in m["rows"]), m["rows"])
                 # a width typed for a class: assumed, and a box of it has an expected width
-                check(f"{tag}: before a width is typed a box has no expected width and the page says why, marked not measured", page.locator("#det-boxes [data-k=expected] [data-tag=not-measured]").count() >= 1 and "no width is entered" in page.inner_text("#det-boxes"))
+                check(f"{tag}: before a width is typed a box has no expected width and the page says why, marked not measured", page.locator("#det-boxes [data-k=expected] [data-tag=not-measured]").count() >= 1 and "No width is entered" in page.inner_text("#det-boxes"))
                 page.fill('#det-widths input[data-class="block"]', "0.5")
                 page.wait_for_selector('#det-boxes [data-class="block"] [data-k=expected] [data-tag=derived]', timeout=20000)
                 check(f"{tag}: a width typed is marked assumed and the field says so", page.locator('#det-widths [data-k="w-block"] [data-tag=assumed]').count() == 1 and page.locator('#det-widths [data-k="w-disc"] [data-tag=not-measured]').count() == 1)
@@ -2040,6 +2040,8 @@ def detections_camera_checks(browser, scratch):
                 check(f"{tag}: the model picture has the box over it with its width there (the API's), the picture's size is the model's and the page says what the camera does not publish",
                       page.evaluate("[document.querySelector('#model-picture').width, document.querySelector('#model-picture').height]") == [48, 36] and page.locator("#model-over .model-box").count() == len(rows)
                       and "not published" in page.inner_text("#det-region-why"), page.evaluate("document.querySelector('#det-picture').innerText"))
+                lab = page.evaluate("""(() => ({ text: document.querySelectorAll('#model-over text').length, spans: [...document.querySelectorAll('#model-picture ~ .model-labels .model-t')].map(e => [e.innerText, parseFloat(getComputedStyle(e).fontSize)]) }))()""")
+                check(f"{tag}: the box widths on the network's picture are page text drawn once (no SVG text scaled up), one for each box and at least 10 px", lab["text"] == 0 and len(lab["spans"]) == len(rows) and all(re.fullmatch(r"\d+ px", t) and f >= 10 for t, f in lab["spans"]), lab)
                 chart = page.evaluate("""(() => ({ curves: document.querySelectorAll('#det-chart-svg .det-curve').length, dots: document.querySelectorAll('#det-chart-svg .sz-dot').length }))()""")
                 check(f"{tag}: the chart has the curve of the width typed and a dot for each box that has a distance", chart["curves"] == 1 and chart["dots"] == len([b for b in want["boxes"] if b["distance_m"] is not None]) >= 1, chart)
                 reader("streams.start", names=["depth", "color", "detections", "model_input"])
@@ -2054,7 +2056,7 @@ def detections_camera_checks(browser, scratch):
                 values_on_one_line(page, tag, "#detections-view")
                 tab(page, "learn")
                 lt = page.inner_text("#learn-detections")
-                check(f"{tag}: Learning the camera has the lesson's width falling as one over the distance, the maker's claim marked source and the assumed box edge", "one over the distance" in lt and "source" in lt and "assumed" in lt and "Errors equal at" in lt, lt[:400])
+                check(f"{tag}: Learning the camera has the lesson's width falling as one over the distance, the maker's claim marked source and the assumed box edge", "one over the distance" in lt and "source" in lt and "assumed" in lt and "Size and depth agree at" in lt and "for a 0.5 m object" in lt, lt[:400])
                 values_on_one_line(page, tag, "#sensor-learn")
                 if w == 1440 and scheme == "dark":
                     fits_screen(page, tag)
@@ -2083,7 +2085,7 @@ def detections_camera_checks(browser, scratch):
                     tag = f"camera {unit} {scheme} {w}"
                     ctx, page, problems = open_page(browser, base + f"/units/{unit}", scheme, width=w)
                     streams_on(page, ["depth", "color"])
-                    page.wait_for_function("window.viewer && window.viewer.pixelFootprint", timeout=40000)
+                    page.wait_for_function("window.viewer && window.viewer.pixelFootprint && window.viewer.colourCalibration()", timeout=40000)
                     page.wait_for_selector("#cam-rows [data-k=foot1]", timeout=20000)
                     settle(page)
                     calib = page.evaluate("window.viewer.colourCalibration()")
@@ -2093,8 +2095,8 @@ def detections_camera_checks(browser, scratch):
                     fmt = lambda v: f"{v:.2f} mm" if v < 10 else f"{v:.1f} mm"  # noqa: E731
                     check(f"{tag}: the focal length is the device's own ({calib['fx']:.1f} px at {calib['width']} px wide), marked measured, and a pixel at 1 m covers the API's {fmt(want['footprint']['mm_per_m'])}, marked derived",
                           c["f"][0].startswith(f"{calib['fx']:.1f} px") and c["f"][1] == ["measured"] and c["foot1"][0].startswith(fmt(want["footprint"]["mm_per_m"])) and c["foot1"][1] == ["derived"], c)
-                    check(f"{tag}: the distance without depth is the lesson's 2 m, marked assumed, and the footprint at it is the API's {fmt(want['footprint']['at']['mm'])}, assumed",
-                          c["distance"][1] == ["assumed"] and c["foot-at"][0].startswith(fmt(want["footprint"]["at"]["mm"])) and c["foot-at"][1] == ["assumed"], c)
+                    check(f"{tag}: the distance without depth is the lesson's 2 m, marked assumed, and the footprint at it (derived from it) is the API's {fmt(want['footprint']['at']['mm'])}, assumed",
+                          c["distance"][1] == ["assumed"] and c["foot-at"][0].startswith(fmt(want["footprint"]["at"]["mm"])) and c["foot-at"][1] == ["derived"], c)
                     if given:
                         check(f"{tag}: the frame's exposure is the reader's own (8.00 ms), marked measured, and the blur at 2 m is the API's {want['blur']['px']:.2f} px, derived, with the speed marked assumed",
                               c["exposure"][0].startswith("8.00 ms") and c["exposure"][1] == ["measured"] and c["blur"][0].startswith(f"{want['blur']['px']:.1f} px") and c["blur"][1] == ["derived"] and c["speed"][1] == ["assumed"], c)

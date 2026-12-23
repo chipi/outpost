@@ -9,6 +9,7 @@ const px = (v, d = 1) => `${v.toFixed(d)} px`;
 const mdist = (v) => `${v.toFixed(2)} m`;
 const err = (mmv) => `± ${mmv < 100 ? mmv.toFixed(1) : mmv.toFixed(0)} mm`;
 const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
+const sentence = (t) => (t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}` : '');   // the API's reasons are fragments: shown as sentences
 const WINDOW_S = 10;   // the detections the viewer keeps for the flicker, in seconds
 
 // ---- an OAK unit's detections: each box beside the width it should have, its two distances, its margin over the camera's threshold, the flicker, and the picture the network sees
@@ -26,7 +27,8 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
   const status = h('p', { class: 'muted', id: 'det-status', role: 'status' });
   const picture = h('canvas', { id: 'model-picture', class: 'model-pic', role: 'img', 'aria-label': 'The picture the network reads' });
   const over = svg('svg', { class: 'model-over', id: 'model-over', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-  const pictureWrap = h('div', { class: 'model-wrap', hidden: true }, picture, over);
+  const labels = h('div', { class: 'model-labels', 'aria-hidden': 'true' });   // the box widths as page text over the picture, not SVG text scaled up: crisp at any size
+  const pictureWrap = h('div', { class: 'model-wrap', hidden: true }, picture, over, labels);
   const path = `units/${encodeURIComponent(unit.label)}/detections-view`;
   let asking = false, answered = false;
 
@@ -35,11 +37,11 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
   function modelRows() {
     const c = caps() || {}, sha = c['model.sha256'], th = thresholdSetting(), inp = c['model.input_px'];
     put(modelBox, kv(
-      krow('model-name', 'Model', c['model.name'] ? String(c['model.name']) : 'not named', tagged(c['model.name'] ? 'measured' : 'not-measured')),
-      sha ? h('div', { class: 'krow', 'data-k': 'model-sha' }, h('dt', null, 'Checksum'), h('dd', { class: 'n', title: sha }, sha.slice(0, 12), h('span', { class: 'chips' }, tagged('measured'))))
+      krow('model-name', 'Model', c['model.name'] ? String(c['model.name']) : 'not named', tagged(c['model.name'] ? 'device' : 'not-measured')),
+      sha ? h('div', { class: 'krow', 'data-k': 'model-sha' }, h('dt', null, 'Checksum'), h('dd', { class: 'n', title: sha }, sha.slice(0, 12), h('span', { class: 'chips' }, tagged('device'))))
         : krow('model-sha', 'Checksum', 'not named', tagged('not-measured')),
-      krow('model-threshold', 'Threshold', th ? String(th.value) : 'not known', tagged(th ? 'measured' : 'not-measured')),
-      krow('model-input', 'Model input', inp ? `${inp[0]} × ${inp[1]} px` : 'not known yet', tagged(inp ? 'measured' : 'not-measured'))),
+      krow('model-threshold', 'Threshold', th ? String(th.value) : 'not known', tagged(th ? 'device' : 'not-measured')),
+      krow('model-input', 'Model input', inp ? `${inp[0]} × ${inp[1]} px` : 'not known yet', tagged(inp ? 'device' : 'not-measured'))),
     h('p', { class: 'muted' }, sha ? 'The model is named by its checksum: the same checksum is the same network. It comes from the reader (the channel\'s metadata and a recording\'s header carry it too).'
       : 'The reader names no checksum for this model, so nothing says which network made the boxes.'));
   }
@@ -71,7 +73,7 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
             : bd.state === 'beyond_claim' ? krow('by-depth', 'By depth', mdist(bd.z_m), tagged('measured')) : krow('by-depth', 'By depth', 'none', tagged('not-measured')),
           m.state === 'given' ? krow('margin', 'Margin', signed(m.value), tagged('derived'), m.near ? tagged('near', 'near') : null) : krow('margin', 'Margin', 'not known', tagged('not-measured')),
           krow('model-width', 'In model', px(b.model_width_px, 0), tagged(a.model.label === 'measured' ? 'derived' : 'assumed'))),
-        e.state !== 'ok' ? h('p', { class: 'muted' }, e.why) : null, bd.state === 'beyond_claim' ? h('p', { class: 'muted' }, bd.why) : null);
+        e.state !== 'ok' ? h('p', { class: 'muted' }, sentence(e.why)) : null, bd.state === 'beyond_claim' ? h('p', { class: 'muted' }, sentence(bd.why)) : null);
     });
   }
 
@@ -90,12 +92,12 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
 
   function flicker(a) {
     const f = a.flicker;
-    if (f.state !== 'measured') return [kv(krow('flicker', 'Appearing and vanishing', 'not measured', tagged('not-measured'))), h('p', { class: 'muted', id: 'det-flicker-why' }, f.why)];
+    if (f.state !== 'measured') return [kv(krow('flicker', 'Appearing and vanishing', 'not measured', tagged('not-measured'))), h('p', { class: 'muted', id: 'det-flicker-why' }, sentence(f.why))];
     const names = Object.keys(f.classes);
     return [kv(krow('flicker-window', 'Window', `${f.window_s.toFixed(1)} s`, tagged('measured')), krow('flicker-frames', 'Messages', String(f.frames), tagged('measured')),
       ...names.slice(0, 4).map((k) => krow(`flicker-${k}`, k, `${f.classes[k].appeared} on, ${f.classes[k].vanished} off`, tagged('derived'))),
       names.length > 4 ? krow('flicker-total', 'All classes', `${f.total.appeared} on, ${f.total.vanished} off`, tagged('derived')) : null),
-      h('p', { class: 'muted' }, 'A box that comes and goes is one near the camera\'s threshold. ', f.why, '.')];
+      h('p', { class: 'muted' }, 'A box that comes and goes is one near the camera\'s threshold. ', sentence(f.why))];
   }
 
   function paintPicture(a, snap) {
@@ -110,11 +112,9 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
     over.setAttribute('viewBox', `0 0 ${src.width} ${src.height}`);
     // a corner of a box in the colour image's pixels, scaled to the picture it is drawn on: the same box in the model's picture, with its width there from the API
     const sx = snap && snap.width ? src.width / snap.width : 0, sy = snap && snap.height ? src.height / snap.height : 0;
-    over.replaceChildren(...(snap ? snap.boxes : []).flatMap((b, i) => {
-      const x = b.x0 * sx, y = b.y0 * sy, w = (b.x1 - b.x0) * sx, hh = (b.y1 - b.y0) * sy, t = svg('text', { x: x + 2, y: Math.max(9, y - 2), class: 'model-t', 'font-size': String(Math.max(1.5, src.width / 30)) });
-      t.textContent = a ? `${a.boxes[i] ? a.boxes[i].model_width_px.toFixed(0) : ''} px` : '';
-      return [svg('rect', { x, y, width: w, height: hh, class: 'model-box', 'data-box': i }), t];
-    }));
+    const boxes = snap ? snap.boxes : [];
+    over.replaceChildren(...boxes.map((b, i) => svg('rect', { x: b.x0 * sx, y: b.y0 * sy, width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, class: 'model-box', 'data-box': i })));
+    labels.replaceChildren(...boxes.map((b, i) => h('span', { class: 'model-t', style: `left:${((b.x0 * sx) / src.width) * 100}%;top:${((b.y0 * sy) / src.height) * 100}%` }, a && a.boxes[i] ? `${a.boxes[i].model_width_px.toFixed(0)} px` : '')));
     put(pictureBox, h('p', { class: 'muted', id: 'det-picture-size' }, `The network reads ${src.width} × ${src.height} px: a box is ${a ? a.model.scale.toFixed(2) : '?'} of its colour width here (${a ? a.model.label : ''}).`), pictureWrap,
       h('p', { class: 'muted', id: 'det-region-why' }, 'The depth region the camera took each distance from is not published by the camera, so it cannot be drawn.'));
   }
@@ -150,8 +150,8 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
       put(learnBox, h('h3', null, 'Boxes, widths and distances'),
         h('p', { class: 'muted', id: 'det-learn' }, `A box's width falls as one over the distance: for an object ${x.object_m} m wide it is ${a.examples.map((e) => `${px(e.width_px, 0)} at ${e.z_m} m`).join(', ')} (nominal focal length ${px(a.f.px)}, ${a.f.label}).`),
         kv(krow('f', 'Focal length', px(a.f.px), tagged(a.f.label)), krow('maker', 'Depth error claimed', `${a.maker.pct} % below ${mdist(4)}`, tagged('source')), krow('dw', 'Box edge off by', px(a.dw.px, 0), tagged('assumed')),
-          ...a.crossing.map((c, i) => krow(`cross-${i}`, `Errors equal at (${c.object_m} m)`, mdist(c.z_m), tagged('derived')))),
-        h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.maker)), h('p', { class: 'muted' }, 'Nearer than that distance the box\'s size gives the smaller error, if the width is exactly known; farther, the depth image does. The maker gives no accuracy for a box: the edge error is assumed.'));
+          ...a.crossing.map((c, i) => krow(`cross-${i}`, 'Size and depth agree at', mdist(c.z_m), tagged('derived')))),
+        h('p', { class: 'muted', id: 'det-cross-note' }, a.crossing.map((c, i) => `${i ? '; ' : ''}for a ${c.object_m} m object`).join('') + '.'), h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.maker)), h('p', { class: 'muted' }, 'Nearer than that distance the box\'s size gives the smaller error, if the width is exactly known; farther, the depth image does. The maker gives no accuracy for a box: the edge error is assumed.'));
     } catch (e) { put(status, e.message); } finally { asking = false; }
   }
 
@@ -197,11 +197,11 @@ export function cameraView({ unit, viewer, api, right, learnBox, offered }) {
       const field = (k, text, input, unitText) => h('div', { class: 'fieldrow', 'data-k': k }, h('label', { for: input.id }, text), h('span', { class: 'n' }, input, ` ${unitText}`, h('span', { class: 'chips' }, tagged('assumed'))));
       put(rows, kv(krow('f', 'Focal length', px(a.f.px), tagged(a.f.label)), a.f.nominal ? krow('f-nominal', 'Nominal f', px(a.f.nominal.px), tagged(a.f.nominal.label)) : null, krow('foot1', 'Pixel at 1 m', fp(a.footprint.mm_per_m), tagged('derived'))),
         field('distance', 'Distance without depth', dist, 'm'),
-        kv(a.footprint.at ? krow('foot-at', `Pixel at ${mdist(a.footprint.at.z_m)}`, fp(a.footprint.at.mm), tagged('assumed')) : null,
+        kv(a.footprint.at ? krow('foot-at', `Pixel at ${mdist(a.footprint.at.z_m)}`, fp(a.footprint.at.mm), tagged('derived')) : null,
           a.exposure.state === 'given' ? krow('exposure', 'Exposure', `${(a.exposure.us / 1000).toFixed(a.exposure.us < 10000 ? 2 : 1)} ms`, tagged('measured')) : krow('exposure', 'Exposure', 'not given', tagged('not-measured'))),
         field('speed', 'Speed across the view', speed, 'm/s'),
         kv(a.blur.state === 'ok' ? krow('blur', `Blur at ${mdist(a.blur.z_m)}`, px(a.blur.px), tagged('derived')) : krow('blur', 'Blur', 'not given', tagged('not-measured'))));
-      put(note, h('p', { class: 'muted' }, `Focal length: ${a.f.why}.`), h('p', { class: 'muted' }, a.blur.state === 'ok' ? `Blur: ${a.blur.why}.` : `Blur: ${a.blur.why}. ${a.exposure.why.charAt(0).toUpperCase()}${a.exposure.why.slice(1)}.`));
+      put(note, h('p', { class: 'muted', id: 'cam-from-set' }, 'The footprint at your distance and the blur are derived from the distance you set.'), h('p', { class: 'muted' }, `Focal length: ${a.f.why}.`), h('p', { class: 'muted' }, a.blur.state === 'ok' ? `Blur: ${a.blur.why}.` : `Blur: ${a.blur.why}. ${a.exposure.why.charAt(0).toUpperCase()}${a.exposure.why.slice(1)}.`));
       put(learnBox, h('h3', null, 'Pixels and blur'),
         h('p', { class: 'muted', id: 'cam-learn' }, `One pixel covers more of the scene with distance: ${a.footprint.examples.map((e) => `${fp(e.mm)} at ${e.z_m} m`).join(', ')} for this stream (${a.width_px} px wide). Motion blur is the speed times the exposure over what a pixel covers: it is smaller for a coarser pixel.`),
         a.f.hfov_deg ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.hfov_deg)) : a.f.focal_mm ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.focal_mm)) : null);

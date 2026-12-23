@@ -883,16 +883,22 @@ derived, assumed or not measured, in label and value rows with the chip after th
 viewer's opt-ins are `detectionHistory` and `modelPicture` (the boxes and ten seconds of messages,
 and the network's input picture, `model_input`) and `pixelFootprint` (viewer CONTRACT).
 
+- **Labels:** every value carries one of **source** (a maker's document), **device** (what the
+  device reports of itself: the model's name, checksum, threshold and input size, a stream's
+  declared size), **measured** (taken here from the stream), **derived** (worked out from the
+  others), **assumed** (typed or chosen, not measured) or **not measured**. A value worked out
+  from an assumed one, such as the footprint at a distance the operator set, is **derived**, and
+  the page says from what.
 - **Boxes now:** the model's name, **checksum** (twelve characters, the whole one on hover), the
-  camera's threshold and the model's input size, all read from the reader; the operator types the
-  width of an object of each class (**assumed**, kept for the page only); each box then has its
-  drawn width beside the width it should have at its depth, two distances with their errors (by
-  size, derived; by depth, the maker's 2 % below 4 m, source), its margin over the threshold (a box
-  within 0.1 is flagged near) and its width in the model's picture; the chart is box width against
-  depth with a curve for each width typed; flicker counts a class appearing and vanishing over the
-  window; the network's picture is the `model_input` stream, with the boxes drawn over it, **off
-  until the stream is switched on**. The depth region the camera took each distance from is not
-  published, so it is not drawn.
+  camera's threshold and the model's input size, all read from the reader and marked **device**;
+  the operator types the width of an object of each class (**assumed**, kept for the page only);
+  each box then has its drawn width beside the width it should have at its depth, two distances
+  with their errors (by size, derived; by depth, the maker's 2 % below 4 m, source), its margin
+  over the threshold (a box within 0.1 is flagged near) and its width in the model's picture; the
+  chart is box width against depth with a curve for each width typed; flicker counts a class
+  appearing and vanishing over the window; the network's picture is the `model_input` stream, with
+  the boxes drawn over it, **off until the stream is switched on**. The depth region the camera
+  took each distance from is not published, so it is not drawn.
 - **Pixels and blur:** hovering the colour image reads the patch one pixel covers at the depth under
   the pointer (measured, the depth sampled at the same place in the picture) or, where there is no
   depth, at a distance the operator sets (**assumed**, 2 m to begin with); the focal length is the

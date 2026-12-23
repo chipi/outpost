@@ -1208,7 +1208,7 @@ async function liveView(view, right, parts, lv, unit) {
     if (!measurePlan || !measurePlan.available) return;
     const { d, st, on } = nowValues();
     const set = (k, text, tag) => { const r = nowRows[k]; r.v.textContent = text; put(r.tags, tag ? tagged(tag, tag === 'not-measured' ? 'not measured' : tag) : null); };
-    set('size', d && st ? `${d.width} × ${d.height} px` : '', d && st ? 'measured' : 'not-measured');
+    set('size', d && st ? `${d.width} × ${d.height} px` : '', d && st ? 'device' : 'not-measured');   // the size the stream declares: reported by the device, not measured here
     set('rate', st && st.rate_hz > 0 ? `${st.rate_hz.toFixed(1)} Hz` : '', st && st.rate_hz > 0 ? 'measured' : 'not-measured');
     set('valid', st && typeof st.fill === 'number' ? `${(st.fill * 100).toFixed(0)} %` : '', st && typeof st.fill === 'number' ? 'measured' : 'not-measured');
     if (d && st && st.rate_hz > 0 && typeof st.fill === 'number') lastReading = { width: d.width, height: d.height, rate_hz: st.rate_hz, fill: st.fill, at: performance.now() };
