@@ -1485,11 +1485,18 @@ def lidar_checks(browser, scratch):
                 proc.kill()
 
 
+def stream_sent(page, name):
+    """A switch clicked on the page is a request to the reader: the box is checked at once, but the stream runs when the reader has answered, and the page says so ("Streams running: ...") after it
+    has. A test that goes on (opens another page, records, closes this one) waits for that, not for the box."""
+    page.wait_for_function("(n) => { const s = document.getElementById('control-status'); return !!s && new RegExp('Streams running: .*\\\\b' + n + '\\\\b').test(s.textContent); }", arg=name, timeout=30000)
+
+
 def scan_on(page):
     """The scan stream running on the page (the reader keeps it: a page that opens when it already runs must not switch it off)."""
     page.wait_for_selector("#streams [data-stream=scan]", timeout=20000)
     if not page.is_checked("#stream-scan"):
         page.click("#stream-scan")
+        stream_sent(page, "scan")
     page.wait_for_function("document.getElementById('stream-scan').checked", timeout=20000)
 
 
@@ -1990,6 +1997,7 @@ def iphone_checks(browser, scratch):
         for n in ("color", "depth", "depth_confidence", "imu", "pose"):
             page.click(f"#stream-{n}")
             page.wait_for_function(f"document.getElementById('stream-{n}').checked", timeout=20000)
+            stream_sent(page, n)
         try:
             page.wait_for_function("window.viewer && window.viewer.counters.depthUploads >= 3 && window.viewer.counters.colorUploads >= 3 && window.viewer.counters.imuDraws >= 3 && window.viewer.counters.poseDraws >= 3",
                                    timeout=40000)
@@ -2119,6 +2127,7 @@ def iphone_checks(browser, scratch):
         page.wait_for_selector("#streams [data-stream=pose]", timeout=20000)
         page.click("#stream-pose")
         page.wait_for_function("document.getElementById('stream-pose').checked", timeout=20000)
+        stream_sent(page, "pose")
         page.wait_for_function("document.querySelector('.vw-panel[data-topic=\"/phone/pose\"]') && document.querySelector('.vw-panel[data-topic=\"/phone/pose\"]').textContent.includes('no pose')", timeout=30000)
         panel = page.inner_text('.vw-panel[data-topic="/phone/pose"]')
         check("iPhone pose: a phone that never has normal tracking draws no pose and the panel says 'no pose: tracking not normal or no data' beside the rule", "no pose: tracking not normal or no data" in panel
@@ -2388,6 +2397,7 @@ def streams_on(page, names):
     for n in names:
         if not page.is_checked(f"#stream-{n}"):
             page.click(f"#stream-{n}")
+            stream_sent(page, n)
         page.wait_for_function(f"document.getElementById('stream-{n}').checked", timeout=20000)
 
 
