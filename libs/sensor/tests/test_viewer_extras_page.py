@@ -424,6 +424,47 @@ def scale_checks(browser, url):
     ctx.close()
 
 
+def ruler_checks(browser, url):
+    """`setRuler` (CONTRACT.md "The ruler"): off by default; two clicks on the colour image give the page the two points in the image's own pixels and the image's size, drawn as a line with a
+    cross at each end; a third click starts again; cleared, the overlay and the cursor are gone and a click does nothing. The default colour panel is as it was."""
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True, "overlays": True, "chrome": False}, controls=True)
+    page.click('[data-view-button="colour"]')
+    settle(page, 300)
+    check("ruler: off by default: no ruler, no overlay, and a click on the colour image does nothing", page.evaluate("window.viewer.ruler") is None and page.locator(".vw-rulerov").count() == 0)
+    size = page.evaluate("(() => { const c = document.querySelector('[data-topic=\"/cam/color\"] canvas.vw-canvas'); return [c.width, c.height]; })()")
+    page.evaluate("""window.__picked = []; window.viewer.setRuler({ onPoints: (p) => window.__picked.push(p) })""")
+    check("ruler: set, the panel has an overlay and says how to use it (the cursor is a cross)", page.locator(f"{COLOUR} .vw-rulerov").count() == 1
+          and page.evaluate("getComputedStyle(document.querySelector('[data-topic=\"/cam/color\"] .vw-stage')).cursor") == "crosshair" and page.evaluate("window.viewer.ruler.points.length") == 0)
+
+    def at(fx, fy):
+        r = page.evaluate("(() => { const r = document.querySelector('[data-topic=\"/cam/color\"] canvas.vw-canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+        page.mouse.click(r[0] + fx * r[2], r[1] + fy * r[3])
+        return fx * size[0], fy * size[1]
+
+    ax, ay = at(0.25, 0.5)
+    first = page.evaluate("window.viewer.ruler")
+    check("ruler: the first click is one point, in the image's own pixels, and the page has not been called yet",
+          len(first["points"]) == 1 and abs(first["points"][0]["x"] - ax) < 0.6 and abs(first["points"][0]["y"] - ay) < 0.6 and page.evaluate("window.__picked.length") == 0, first)
+    bx, by = at(0.75, 0.5)
+    got = page.evaluate("window.__picked")
+    check("ruler: the second click gives the page both points and the image's size, once", len(got) == 1 and (got[0]["width"], got[0]["height"]) == tuple(size)
+          and abs(got[0]["x1"] - ax) < 0.6 and abs(got[0]["y1"] - ay) < 0.6 and abs(got[0]["x2"] - bx) < 0.6 and abs(got[0]["y2"] - by) < 0.6, got)
+    line = page.evaluate("""(() => { const s = document.querySelector('[data-topic="/cam/color"] .vw-rulerov'), l = s.querySelector('line'); return { vb: s.getAttribute('viewBox'), x1: +l.getAttribute('x1'), x2: +l.getAttribute('x2'),
+        y1: +l.getAttribute('y1'), crosses: s.querySelectorAll('path').length }; })()""")
+    check("ruler: a line between the two points is drawn in the image's own coordinates, with a cross at each end", line["vb"] == f"0 0 {size[0]} {size[1]}" and abs(line["x1"] - ax) < 0.6 and abs(line["x2"] - bx) < 0.6 and line["crosses"] == 2, line)
+    at(0.5, 0.25)
+    third = page.evaluate("window.viewer.ruler")
+    check("ruler: a third click starts again: one point, the page is not called again", len(third["points"]) == 1 and page.evaluate("window.__picked.length") == 1 and page.locator(f"{COLOUR} .vw-rulerov line").count() == 0, third)
+    page.evaluate("window.viewer.setRuler(null)")
+    at(0.1, 0.1)
+    check("ruler: cleared, the overlay and the cursor are gone and a click does nothing", page.evaluate("window.viewer.ruler") is None and page.locator(".vw-rulerov").count() == 0 and page.evaluate("window.__picked.length") == 1
+          and page.evaluate("getComputedStyle(document.querySelector('[data-topic=\"/cam/color\"] .vw-stage')).cursor") != "crosshair")
+    page.evaluate("window.viewer.setRuler({ onPoints: 'x' })")
+    check("ruler: a value with no function to call is no ruler", page.evaluate("window.viewer.ruler") is None)
+    check("ruler: no console error or failed request", not problems, problems)
+    ctx.close()
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -446,6 +487,7 @@ def main():
                 overlay_checks(browser, url)
                 chrome_checks(browser, url)
                 scale_checks(browser, url)
+                ruler_checks(browser, url)
             finally:
                 browser.close()
     finally:

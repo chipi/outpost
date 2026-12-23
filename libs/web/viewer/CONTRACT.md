@@ -11,7 +11,7 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
-// mount(element, { source, controls?, views?, overlays?, transport?, chrome?, depthScale?, depthError? }): `views` and `overlays` are opt-in and off by default, `transport: false` and `chrome: false` are opt-in too, see "The viewer's extras"; `depthScale` and `depthError` are opt-in and off by default, see "The depth scale" and "The depth error"
+// mount(element, { source, controls?, views?, overlays?, transport?, chrome?, depthScale?, depthError?, scanView? }): `views` and `overlays` are opt-in and off by default, `transport: false` and `chrome: false` are opt-in too, see "The viewer's extras"; `depthScale` and `depthError` are opt-in and off by default, see "The depth scale" and "The depth error"; `scanView` is opt-in and off by default, see "The scan view"; `setRuler` is opt-in, see "The ruler"
 import { mount, live, recorded, run } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT'), controls: { url: 'rpc' } });
 const remote = mount(element, { source: live('wss://reader.example.net/', { token }) });   // the remote entrance: a token, no controls (view only)
@@ -447,6 +447,72 @@ mount(el, { source, views: true, chrome: false,
     coefficient. A rejected `onDd` puts the old value back and shows its message.
   - Not covered: nothing in the viewer says what `label` means (the page words it); a model with no
     `error_at_1m_mm` is dropped, not guessed.
+
+## The scan view and the ruler: `scanView` and `setRuler` (built 2026-12-23)
+
+Two **opt-in parts, both off by default**, for the Workshop's lidar and phone units (the operator's
+answers 6 and 7 of 2026-12-23, `docs/wip/WORKSHOP-FROM-THE-LESSONS.md`). A page that uses neither
+gets the viewer as it was: the scan's rings are labelled in metres alone, there is no inset or bar,
+and a click on a colour image does nothing. `test_viewer_scan_page.py` and
+`test_viewer_extras_page.py` check both ways, and the draw rules below hold with them on.
+
+### The scan view: `scanView`
+
+`mount(el, { ..., scanView })` and `setScanView(o | null)`; the object gives `scanView` back as
+normalised (`null` when nothing is on). The viewer draws what the page gave it, from the Workshop's
+API; it knows no step, tangent or accuracy.
+
+```js
+viewer.setScanView({ gap_at_1m_mm: 12.57, along_mm: 30, blind_m: 0.05, label: "the maker's 0.72 degree step",
+                     rings: true, blind: true, along: true, across: true });
+```
+
+- **`gap_at_1m_mm`** (above 0): the API's gap between neighbouring points at 1 m. **`rings`** (on
+  unless `false`): each ring's label gains the gap at that ring, `2 m · 25 mm`. The gap at a range
+  is `gap_at_1m_mm` times the range (the lesson's `2 * d * tan(step / 2)` is linear in `d`): one
+  multiply by the ring's own radius, a display transform of a number the page already holds. The
+  readout says the gaps are between neighbouring points, and from `label` (what the step is from:
+  the page words it).
+- **`blind_m`** (above 0): **`blind`** (on unless `false`) draws a dead circle at the centre at the
+  blind range's true radius, **3 px at least** so it can be seen, in the error tokens, and an
+  **inset** in the canvas's lower left (150 px, a 0.25 m view: rings at 0.1 and 0.2 m, the circle at
+  its true size, the labels `0.25 m view` and `5 cm`).
+- **`along_mm`** and **`gap_at_1m_mm`** with **`along`** and **`across`** (each off unless `true`):
+  an **error bar on each point drawn**, 2 px wide, along the beam (the plan colour: `along_mm` each
+  side of the point, on the ray) and across it (the obstacle colour: half the gap at that range each
+  side, perpendicular to the ray). True to scale: at a 6 m view 30 mm is 1.4 px, which is why the
+  Workshop has zoom panels beside it. A bar for a number the page did not give is not drawn.
+- **A part whose number is not a number above 0 is not drawn**; an object with no part to draw is
+  `null`.
+- **The draw rules**: the rings and axes are still one stroke and the points one path of `rect`s and
+  one fill. The bars are **one path each** (`Path2D`, one stroke each: at most two), the dead circle
+  one fill and one stroke, the inset a path (a box, rings, the circle: never a `fillRect` or
+  `strokeRect`) and two labels; never a node or a `rect` for a bar. `debug.scan` gains `ringLabels`,
+  `blind` (`{radius_px, inset, inset_view_m, box}` or `null`), `bars` (the points with bars) and
+  `barKinds`.
+- Checked by `test_viewer_scan_page.py` (`scan_view_checks`): the labels at 0.5 to 2 m and at 5 m,
+  off by its flag, the circle's radius and colour, the inset's box and labels, the 3 px floor, an
+  along bar 7 px past a point and an across bar 15 px beside it at the right range, the bars one at
+  a time, the draw-rule counts, cleared, and a non-number. Not covered: a scan from a real C1 (the
+  stub's is a room of two walls), a recording or a run (the same code, no test mounts it there).
+
+### The ruler: `setRuler`
+
+`setRuler({ onPoints(p) })` (a value with no function is no ruler; `setRuler(null)` clears it);
+`ruler` gives back `{points: [{x, y}]}` or `null`. For every colour panel, present and to come:
+
+- **Two clicks on the colour image** give the page the two points in the image's **own pixels**
+  (fractional, `0` to the width and height) and the image's size, once, at the second click:
+  `onPoints({ x1, y1, x2, y2, width, height })`. A **third click starts again** with one point (the
+  page is not called). The page does the rest: the viewer computes no span, distance or angle.
+- **The overlay** (`.vw-rulerov`) is one SVG in the image's own coordinates (`viewBox` the image's
+  size, so a resize needs no redraw): a line between the points and a cross at each (`--data-plan`,
+  2 px, non-scaling). The stage says `data-ruler="on"` and shows a crosshair.
+- Checked by `test_viewer_extras_page.py` (`ruler_checks`): off by default, the first click one
+  point with no call, the second one call with both points and the size, the line and two crosses in
+  the image's coordinates, the third click starting again, cleared, and a value with no function.
+  Not covered: a touch screen (the click is the browser's), a colour image whose canvas is not the
+  stage's size.
 
 ## The draw rules
 

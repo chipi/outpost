@@ -13,7 +13,8 @@
 //   - the IMU panel's plots and the pose panel's trail are canvases: each series of a plot is one path and one stroke, the trail one path and one stroke, never a DOM node or a
 //     draw call per sample;
 //   - the phone's status card is text rows and no canvas: the rows are made once and their text set by each message, never a DOM node for a message;
-//   - a 2D scan is ONE canvas: the ring scale is one stroke and the points one path and one fill per LaserScan message, never a fillRect or a DOM node per point.
+//   - a 2D scan is ONE canvas: the ring scale is one stroke and the points one path and one fill per LaserScan message, never a fillRect or a DOM node per point;
+//     the opt-in scan view adds a stroke for each kind of error bar (one path each) and the blind range's circle and inset, never a rect or a node for a bar.
 import { connect, withToken } from './foxglove.js';
 import { openRecording } from './mcap.js';
 import { openRun, runKey } from './seek.js';
@@ -103,6 +104,23 @@ function normError(o) {
 
 const fmtErr = (mm) => (mm < 100 ? mm.toFixed(1) : mm.toFixed(0));
 
+// `scanView` (CONTRACT.md "The scan view"): { gap_at_1m_mm, along_mm, blind_m, label, rings, blind, along, across } or null. Each part is drawn only when the number it needs is a number above 0 and its flag
+// is not off (`rings` and `blind` are on unless false, `along` and `across` off unless true). The viewer multiplies what the API gave it: the gap between neighbouring points at a range is
+// gap_at_1m_mm times the range, the across-beam error half of it; nothing here knows the step, the tangent or the accuracy.
+function normScanView(o) {
+  if (!o || typeof o !== 'object') return null;
+  const pos = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+  const v = { gap: pos(o.gap_at_1m_mm), along: pos(o.along_mm), blindM: pos(o.blind_m), label: typeof o.label === 'string' ? o.label : '' };
+  v.rings = o.rings !== false && v.gap !== null;
+  v.blind = o.blind !== false && v.blindM !== null;
+  v.alongBar = o.along === true && v.along !== null;
+  v.acrossBar = o.across === true && v.gap !== null;
+  return v.rings || v.blind || v.alongBar || v.acrossBar ? v : null;
+}
+
+const fmtGap = (mm) => `${mm < 10 ? mm.toFixed(1) : mm.toFixed(0)} mm`;
+const SCAN_INSET_PX = 150, SCAN_INSET_VIEW_M = 0.25, SCAN_BLIND_MIN_PX = 3;   // the inset's size and its view; the dead circle is never drawn smaller than this
+
 // the depth image's samples as Uint16Array with a stride in samples; a payload at an odd offset is copied once, to align it
 function depthSamples(m) {
   let b = m.data;
@@ -114,7 +132,7 @@ function depthSamples(m) {
 const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point cloud'], ['wipe', 'Wipe'], ['sbs', 'Side by side']];
 const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region'], ['nearest', 'Nearest']];
 
-export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true, depthScale = null, depthError = null } = {}) {
+export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true, depthScale = null, depthError = null, scanView: scanViewOpt = null } = {}) {
   if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, {token}), recorded(url, {token}) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
@@ -149,6 +167,8 @@ export function mount(root, { source, controls, views = false, overlays = false,
   let cloud = null, cloudLoading = false, depthPanel = null;
   let lut = buildLut(document.documentElement);
   let shade = buildShade(document.documentElement);
+  let ruler = null;   // opt-in (setRuler): two clicks on the colour image give the page two points in the image's pixels
+  let scanView = normScanView(scanViewOpt);   // opt-in, null by default: the scan is drawn as it was
   let dscale = normScale(depthScale), derr = normError(depthError);   // opt-in, null by default: the depth image is drawn and read as before
   let range = { near: 0, far: 3000 };
   let regionId = null, rafId = null, destroyed = false, statsMsg = null, busy = false;
@@ -385,6 +405,51 @@ export function mount(root, { source, controls, views = false, overlays = false,
     paintHeld();
   }
 
+  // ---- `ruler` (opt-in): two clicks on a colour image give the page the two points in the image's own pixels and the image's size; a line with a cross at each end is drawn over the image.
+  // The page does the rest (the API computes from the points); a third click starts again. The overlay is one SVG in the image's own coordinates, so a resize needs no redraw.
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs) => { const n = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  function paintRuler(p) {
+    const w = p.canvas.width, h = p.canvas.height, a = Math.max(w, h) * 0.02, pts = ruler.points;
+    p.ruler.svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    p.ruler.svg.replaceChildren(...(pts.length === 2 ? [svgEl('line', { x1: pts[0].x, y1: pts[0].y, x2: pts[1].x, y2: pts[1].y })] : []),
+      ...pts.map(({ x, y }) => svgEl('path', { d: `M${x - a} ${y}H${x + a}M${x} ${y - a}V${y + a}` })));
+  }
+  function rulerFor(p) {
+    if (!ruler) {
+      if (p.ruler) { p.canvas.removeEventListener('click', p.ruler.click); p.ruler.svg.remove(); p.stage.removeAttribute('data-ruler'); p.ruler = null; }
+      return;
+    }
+    if (!p.ruler) {
+      const svg = svgEl('svg', { class: 'vw-rulerov', 'aria-hidden': 'true', preserveAspectRatio: 'none' });
+      const click = (e) => {
+        if (!ruler) return;
+        const r = p.canvas.getBoundingClientRect(), w = p.canvas.width, h = p.canvas.height;
+        if (ruler.points.length >= 2) ruler.points = [];
+        ruler.points.push({ x: Math.min(w, Math.max(0, ((e.clientX - r.left) / r.width) * w)), y: Math.min(h, Math.max(0, ((e.clientY - r.top) / r.height) * h)) });
+        paintRuler(p);
+        if (ruler.points.length === 2) {
+          const [a, b] = ruler.points;
+          ruler.onPoints({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: w, height: h });
+        }
+      };
+      p.canvas.addEventListener('click', click);
+      p.stage.append(svg);
+      p.stage.dataset.ruler = 'on';
+      p.ruler = { svg, click };
+    }
+    paintRuler(p);
+  }
+  function setRuler(o) {
+    ruler = o && typeof o.onPoints === 'function' ? { onPoints: o.onPoints, points: [] } : null;
+    for (const p of panels.values()) if (p.kind === 'colour') rulerFor(p);
+  }
+
+  function setScanView(o) {
+    scanView = normScanView(o);
+    for (const p of panels.values()) if (p.kind === 'scan' && p.last) paintScan(p, p.last);
+  }
+
   function setDepthError(o) {
     derr = normError(o);
     for (const p of panels.values()) if (p.kind === 'depth') { errorControl(p); p.readout.replaceChildren(); }
@@ -453,6 +518,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     const p = { kind: 'colour', topic, canvas, ctx: canvas.getContext('2d'), shown: false, sec, stage, overlay: null };
     if (det.advertised && topic.startsWith(det.prefix)) overlayFor(p);
     if (extras) { resizeWatch.observe(stage); if (ov.grid) gridFor(p); }
+    if (ruler) rulerFor(p);
     return p;
   }
 
@@ -477,6 +543,40 @@ export function mount(root, { source, controls, views = false, overlays = false,
 
   // the spacing of the rings: the largest of the steps that leaves at least three rings in view
   const ringStep = (view) => [...SCAN_STEPS_M].reverse().find((s) => view / s >= 3) ?? SCAN_STEPS_M[0];
+
+  // the blind range at a 0.25 m view, in a box at the canvas's lower left: the circle of the blind range's true size, rings at 0.1 and 0.2 m, the two labels. Returns the box.
+  function paintScanInset(ctx, blindM, css) {
+    const S = SCAN_INSET_PX, x0 = 8, y0 = SCAN_PX - 8 - S, cx = x0 + S / 2, cy = y0 + S / 2, k = S / 2 / SCAN_INSET_VIEW_M;
+    const err = css.getPropertyValue('--status-error').trim() || 'GrayText', line = css.getPropertyValue('--line-strong').trim() || 'GrayText', text = css.getPropertyValue('--text-2').trim() || 'CanvasText';
+    ctx.fillStyle = css.getPropertyValue('--surface-2').trim() || 'Canvas';
+    const box = () => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + S, y0); ctx.lineTo(x0 + S, y0 + S); ctx.lineTo(x0, y0 + S); ctx.closePath(); };   // a path, as everything on this canvas: never a fillRect
+    box();
+    ctx.fill();
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    for (const r of [0.1, 0.2]) { ctx.moveTo(cx + r * k, cy); ctx.arc(cx, cy, r * k, 0, 2 * Math.PI); }
+    ctx.stroke();
+    ctx.strokeStyle = err;
+    ctx.fillStyle = css.getPropertyValue('--status-error-soft').trim() || 'GrayText';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.min(blindM * k, S / 2 - 2), 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+    box();
+    ctx.strokeStyle = err;
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.fillStyle = text;
+    ctx.font = '14px ui-monospace, monospace';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`${SCAN_INSET_VIEW_M} m view`, x0 + 5, y0 + 4);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${+(blindM * 100).toPrecision(2)} cm`, cx, cy + Math.min(blindM * k, S / 2 - 2) + 12);
+    ctx.textAlign = 'start';
+    return { x: x0, y: y0, w: S, h: S };
+  }
 
   function paintScan(p, m) {
     const ranges = m.ranges || [], n = ranges.length;
@@ -503,10 +603,24 @@ export function mount(root, { source, controls, views = false, overlays = false,
     ctx.fillStyle = text;
     ctx.font = '18px ui-monospace, monospace';
     ctx.textBaseline = 'bottom';
-    for (const r of rings) ctx.fillText(`${r} m`, c + 4, c - r * k - 2);
+    const sv = scanView, ringLabels = rings.map((r) => (sv && sv.rings ? `${r} m \u00b7 ${fmtGap(sv.gap * r)}` : `${r} m`));
+    rings.forEach((r, i) => ctx.fillText(ringLabels[i], c + 4, c - r * k - 2));
+    let blind = null;
+    if (sv && sv.blind) {   // the dead circle at its true radius, 3 px at least so it can be seen; the inset shows it at a 0.25 m view
+      blind = { radius_px: Math.max(SCAN_BLIND_MIN_PX, sv.blindM * k), inset: true, inset_view_m: SCAN_INSET_VIEW_M };
+      ctx.fillStyle = css.getPropertyValue('--status-error-soft').trim() || 'GrayText';
+      ctx.strokeStyle = css.getPropertyValue('--status-error').trim() || 'GrayText';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(c, c, blind.radius_px, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
     ctx.fillStyle = ink;
     ctx.beginPath();
-    let drawn = 0, outside = 0, beyond = 0, near = 0, invalid = 0;
+    const barsOn = sv && (sv.alongBar || sv.acrossBar), alongPath = barsOn && sv.alongBar ? new Path2D() : null, acrossPath = barsOn && sv.acrossBar ? new Path2D() : null;
+    let drawn = 0, outside = 0, beyond = 0, near = 0, invalid = 0, bars = 0;
     for (let i = 0; i < n; i++) {
       const r = ranges[i];
       if (Number.isNaN(r)) { invalid++; continue; }
@@ -514,18 +628,33 @@ export function mount(root, { source, controls, views = false, overlays = false,
       if (r === -Infinity) { near++; continue; }
       if (r > view) { outside++; continue; }
       const a = start + i * step;
-      ctx.rect(c - r * Math.sin(a) * k - 2, c - r * Math.cos(a) * k - 2, 4, 4);   // x forward is up the page, y left is left: the point is (c - y k, c - x k)
+      const px = c - r * Math.sin(a) * k, py = c - r * Math.cos(a) * k;
+      ctx.rect(px - 2, py - 2, 4, 4);   // x forward is up the page, y left is left: the point is (c - y k, c - x k)
       drawn++;
+      if (barsOn) {   // along the beam is the ray's own direction (-sin a, -cos a), across it (cos a, -sin a); a bar is its half length each side of the point
+        const ux = -Math.sin(a), uy = -Math.cos(a);
+        if (alongPath) { const l = (sv.along / 1000) * k; alongPath.moveTo(px - ux * l, py - uy * l); alongPath.lineTo(px + ux * l, py + uy * l); }
+        if (acrossPath) { const h = ((sv.gap * r) / 2 / 1000) * k; acrossPath.moveTo(px - uy * h, py + ux * h); acrossPath.lineTo(px + uy * h, py - ux * h); }
+        bars++;
+      }
+    }
+    if (barsOn) {
+      ctx.lineWidth = 2;
+      if (alongPath) { ctx.strokeStyle = css.getPropertyValue('--data-plan').trim() || 'GrayText'; ctx.stroke(alongPath); }
+      if (acrossPath) { ctx.strokeStyle = css.getPropertyValue('--data-obstacle').trim() || 'GrayText'; ctx.stroke(acrossPath); }
+      ctx.lineWidth = 1;
     }
     ctx.fill();
     ctx.beginPath();   // the sensor itself, pointing at x
     ctx.moveTo(c, c - 12); ctx.lineTo(c - 8, c + 8); ctx.lineTo(c + 8, c + 8); ctx.closePath();
     ctx.fill();
+    if (blind) blind.box = paintScanInset(ctx, sv.blindM, css);
     p.readout.textContent = `${n} beams: ${drawn} drawn, ${outside} past the view, ${beyond} beyond the maximum, ${near} nearer than the minimum, ${invalid} invalid`
-      + (p.max !== null ? `; limits ${p.min ?? '-'} to ${p.max} m` : '');
+      + (p.max !== null ? `; limits ${p.min ?? '-'} to ${p.max} m` : '') + (sv && sv.rings ? `; ring gaps are between neighbouring points${sv.label ? `, from ${sv.label}` : ''}` : '');
     p.last = m;
     counters.scanDraws++;
-    debug.scan = { topic: p.topic, beams: n, drawn, outside, beyond, near, invalid, view, rings, min: p.min, max: p.max, start, end };
+    debug.scan = { topic: p.topic, beams: n, drawn, outside, beyond, near, invalid, view, rings, ringLabels, blind, bars, barKinds: [...(alongPath ? ['along'] : []), ...(acrossPath ? ['across'] : [])],
+      min: p.min, max: p.max, start, end };
   }
 
   // ---- the IMU (outpost.Imu, ROS's Imu with the magnetic field beside it): two rolling plots of the device's own clock, the turn rate and the acceleration, three axes each,
@@ -1489,6 +1618,12 @@ export function mount(root, { source, controls, views = false, overlays = false,
     setDepthScale,
     get depthError() { return derr ? { dd_px: derr.dd_px, label: derr.label, models: derr.models.map((m) => ({ label: m.label, error_at_1m_mm: m.c })) } : null; },
     setDepthError,
+    // `scanView` as a mount option, set or cleared later (null): see CONTRACT.md "The scan view"
+    get scanView() { return scanView ? { gap_at_1m_mm: scanView.gap, along_mm: scanView.along, blind_m: scanView.blindM, label: scanView.label, rings: scanView.rings, blind: scanView.blind, along: scanView.alongBar, across: scanView.acrossBar } : null; },
+    setScanView,
+    // `ruler`, opt-in: set with { onPoints(p) } or cleared (null); the clicks so far and the image's size, or null: see CONTRACT.md "The ruler"
+    get ruler() { return ruler ? { points: ruler.points.map((q) => ({ ...q })) } : null; },
+    setRuler,
     get held() { return held ? { topic: held.topic, width: held.width, height: held.height } : null; },
     destroy() {
       destroyed = true;
