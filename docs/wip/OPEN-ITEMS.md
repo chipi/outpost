@@ -175,8 +175,10 @@ operator's file, all six failed "which robot?".
   gate's lease holder is the client `workshop`. The Workshop holds no gate lease and says no
   `hello {client}` to any gate, so on a real robot every controller call is refused today
   (`lease_not_held`). Needs: a Workshop session that takes the gate's lease under that name
-  (`outpost_sensor.lease.WORKSHOP_CLIENT`), and the operator's decision on the rule itself (a
-  default chosen by the agent). Belongs to ADR-0042 decision 7; d7 and d8 of the integration plan.
+  (`outpost_sensor.lease.WORKSHOP_CLIENT`). **The rule, decided by the operator 2026-12-23 (option
+  b):** watching and recording need no lease; a setting (exposure, model input, any controller
+  method that changes the sensor) stays under the gate's lease. Not built yet. Belongs to ADR-0042
+  decision 7; d7 and d8 of the integration plan.
 
 - **Recce: how the lab integrates with it (the operator, 2026-12-23).** Recce, the operator's
   photogrammetry project (`github.com/chipi/recce`), is work in progress; its mockups
@@ -184,13 +186,23 @@ operator's file, all six failed "which robot?".
   is finished, look at how the lab integrates with it, beyond today's file contract (RFC-0025
   section 5.1, MVP2-TWO-LEGO-ROBOTS.md). Not started.
 - **The before-and-after comparison (RFC-0051, Proposed 2026-12-23).** Two evaluations compared
-  claim by claim in the Observatory; waits for the operator's answers to its four questions.
+  claim by claim in the Observatory; accepted 2026-12-23 with the operator's answers to its four
+  questions (the RFC's section 7). Not built yet.
 - **`outpost-gate` core dumps during the reference passes (three: 2026-12-17 19:37 and 19:44,
   2026-12-18 00:20, MuJoCo 3.10 loaded).** The user units `outpost-refpass` and
   `outpost-refpass-night` exited 1 after them; their scripts (`/work/robotics-lab/passes/`) are
   gone and the journal's stack traces have no symbols. A backtrace needs `coredumpctl`, allowed in
-  the agents' shell since 2026-12-23 (homelab 99e02ee). Not reproduced; whether the crash caused the
-  exit is not known.
+  the agents' shell since 2026-12-23 (homelab 99e02ee). **Read 2026-12-23:** 242 Python dumps on
+  the X3 since 12-16, every `outpost-gate` one from a development worktree, none from production's
+  checkout; the last at 12-21 18:54. Each is after the gate's orderly stop: the main thread is in
+  `Py_Exit` -> `Py_FinalizeEx` -> `PyGC_Collect` (a `SystemExit`), and one exiting native thread
+  runs at a non-executable address beside its own stack (SEGV_ACCERR), while the daemon threads
+  (watchdog, recorder, the world) still exist. So the motors were idled and the records flushed
+  before it ("stopped: motors idled" prints first): the crash is the interpreter's teardown, not
+  the run. Not reproduced: 140 SIGTERM stops of the NXT's MuJoCo gate, idle and at load 14, all
+  exit 0. Ending the process with `os._exit` after the stop would remove the class, and would also
+  skip what flushes at exit (telemetry): not done without a reproduction. Closed; a new dump
+  reopens it.
 - **The LDraw pin no longer downloaded (found and fixed 2026-12-23).** ldraw.org replaced
   `complete.zip` on 2026-11-29, so `make ldraw-fetch` failed its sha256 on a fresh machine and CI
   passed only from its cache. The new release builds the four LEGO robots' 196 files byte for byte as
@@ -394,6 +406,10 @@ operator's file, all six failed "which robot?".
 - ~~Battery limits are generic constants in code: the profiles have none (rule 1).~~
   `battery.empty_mv` and `full_mv` are in the three LEGO profiles (0daa7c81); the Track3r's speed
   and phase E's other values stay open.
+- **Phase E, the order (the operator, 2026-12-23):** first challenge 24's impossible seeds (the 7
+  NXT and 10 EV3 seeds narrower than two lethal rings are named as such, not counted as
+  failures); then the 0.025 m cell, judged before and after on the same seeds (rule 5); then the
+  camera's near range, from the recorded sightings' distances. Not built yet.
 - **Phase E (RFC-0044), the LEGO prior map's cell:** challenges 24, 25 and 28 are refused "no
   path on the map" on a gap the continuous test at `lethal_m` passes. Seeds 1 to 30: the
   continuous test passes NXT 24: 23, 25: 30, 28: 30 (EV3 20, 30, 30); the planner on the

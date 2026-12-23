@@ -154,6 +154,6 @@ the work was in use.
 - [RFC-0050 — The run debrief: a run told in sentences, each with its
   evidence](RFC-0050-the-run-debrief.md) (Accepted, 2026-12-22; built, D-0 to D-3)
 - [RFC-0051 — Before and after: two evaluations compared claim by claim, in the
-  Observatory](RFC-0051-before-and-after.md) (Proposed, 2026-12-23; not built)
+  Observatory](RFC-0051-before-and-after.md) (Accepted, 2026-12-23; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

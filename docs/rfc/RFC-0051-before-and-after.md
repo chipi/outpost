@@ -1,6 +1,7 @@
 # RFC-0051: Before and after: two evaluations compared claim by claim, in the Observatory
 
-**Status:** Proposed, 2026-12-23. Nothing is built.
+**Status:** Accepted, 2026-12-23 (the operator took the four recommendations, section 7). Nothing is
+built.
 **Date:** 2026-12-23
 **From:** the operator, 2026-12-23: "write that RFC now, this seems like a big gap", on RFC-0050's
 hand-off ("a before-and-after page is its own RFC").
@@ -61,6 +62,8 @@ A page in the Observatory, `/compare/<evaluation A>/<evaluation B>`:
 A comparison is two evaluations of one dataset, paired by item and seed, as RFC-0045 already
 pairs them. Two loose runs are not a comparison: one pair says nothing a rate can carry. They are
 compared by opening both debriefs (out of scope here, section 6).
+Two evaluations of different datasets compare on the items they share, by item name and seed; the page
+names the items each side has alone (decided, question 3).
 
 ### 3.2 Claims at one rule version
 
@@ -87,8 +90,8 @@ band that `evaluation compare` checks is on the page too, computed by the same f
 ### 3.4 Small numbers say so
 
 With 6 to 50 pairs, only a large change is visible. Every rule row gives its counts as counts
-(weaker 3, stronger 0, same 47), never as a rate alone, and says how many pairs it rests on. No
-interval or test statistic is shown until the operator decides one (open question 1).
+(weaker 3, stronger 0, same 47), never as a rate alone, and says how many pairs it rests on, with
+an exact sign test's p-value over the pairs that changed (decided, question 1).
 
 ### 3.5 One comparison, three readers
 
@@ -139,7 +142,17 @@ Each step passes `make ci-fast` and `make check-boundaries`.
 - Statistics beyond counts (open question 1).
 - Mission Control and the Workshop.
 
-## 7. Open questions
+## 7. Questions, decided 2026-12-23
+
+The operator took each recommendation:
+
+1. **Counts and an exact sign test** over the pairs that changed, with its p-value and the number of
+   pairs it rests on (3.4 changes accordingly).
+2. **A fact's medians and ranges only**, no threshold, for now; a sign test on facts later.
+3. **Two datasets compare on the items they share**, and the page names the items left out.
+4. **The evaluations list is a page of its own.**
+
+The questions as they were asked:
 
 1. **A statistic.** Counts only (proposed), or also an exact sign test over the pairs that changed,
    with its p-value, for a rule row? The sign test needs no assumption about the runs beyond their
