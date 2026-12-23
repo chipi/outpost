@@ -16,7 +16,7 @@ from pathlib import Path
 
 from runfile import keys, provenance
 
-from . import catalogs as catalogs_mod, depthview, desk, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
+from . import cameraview, catalogs as catalogs_mod, depthview, desk, detectionsview, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -719,6 +719,51 @@ class Workshop:
             return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the inertial lesson does not cover this unit's sensor: only an inertial unit has an inertial view"}
         try:
             return imuview.build(lesson, page, constants, label, samples, bias)
+        except lesson_mod.LessonError as e:
+            raise ApiError(422, "lesson_unresolved", str(e)) from None
+
+    def detections_view(self, label: str, body=None) -> dict:
+        """GET or POST /api/v1/units/{label}/detections-view: the detections view's numbers of an OAK unit (`detectionsview.build`). Without a body: the lesson's own figures (the expected width at 1,
+        2 and 4 m, the maker's claim, the assumed box-edge error). POST `{width, fx?, threshold?, object_m?, boxes?, history?, model_px?, dw_px?}` (the colour image's width in pixels, the device's focal
+        length, the camera's threshold, the operator's width in metres for each class, the latest boxes in the image's pixels, the window's messages and the model's input size) adds each box's expected
+        width, its two distance readings and their errors, its margin, the flicker and the model's picture scale. Nothing is kept. A unit of another sensor is `{available: false, why}`, a 200."""
+        pages, row = self._unit_row(label)
+        try:
+            req = detectionsview.parse_request(body)
+        except ValueError as e:
+            raise ApiError(400, "bad_request", str(e)) from None
+        page = pages.get(row["sensor"])
+        try:
+            lessons, _, constants = self._lessons()
+        except ApiError:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the Workshop has no lessons folder (--lessons): the detections view's numbers are the detections lesson's"}
+        lesson = lessons.get(detectionsview.LESSON)
+        if page is None or lesson is None or row["sensor"] not in lesson["sensors"]:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the detections lesson does not cover this unit's sensor: only an on-camera detector's unit has a detections view"}
+        try:
+            return detectionsview.build(lesson, page, constants, label, req)
+        except lesson_mod.LessonError as e:
+            raise ApiError(422, "lesson_unresolved", str(e)) from None
+
+    def camera_view(self, label: str, query: dict) -> dict:
+        """GET /api/v1/units/{label}/camera-view?width=PX&fx=PX&exposure_us=US&speed_mps=V&distance_m=Z: the colour image view's numbers of a camera unit (`cameraview.build`): the patch of scene
+        one pixel covers (per metre of depth, and at `distance_m`) and the motion blur from the frame's exposure time and an assumed speed. `width` is the colour stream's width in pixels
+        (required); `fx` the device's focal length at that width; `exposure_us` the latest frame's exposure time, which the blur needs. A unit of another sensor is `{available: false, why}`, a 200."""
+        pages, row = self._unit_row(label)
+        try:
+            req = cameraview.parse_query(query)
+        except ValueError as e:
+            raise ApiError(400, "bad_request", str(e)) from None
+        page = pages.get(row["sensor"])
+        try:
+            lessons, _, constants = self._lessons()
+        except ApiError:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the Workshop has no lessons folder (--lessons): the camera view's numbers are the camera-image lesson's"}
+        lesson = lessons.get(cameraview.LESSON)
+        if page is None or lesson is None or row["sensor"] not in lesson["sensors"]:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the camera-image lesson does not cover this unit's sensor: only a colour camera's unit has a camera view"}
+        try:
+            return cameraview.build(lesson, page, constants, label, req)
         except lesson_mod.LessonError as e:
             raise ApiError(422, "lesson_unresolved", str(e)) from None
 
