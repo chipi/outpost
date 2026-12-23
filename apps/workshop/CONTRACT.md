@@ -108,7 +108,8 @@ outpost-workshop serve --port P [--units PATH] [--state DIR] [--sensors DIR] [--
   Workshop reads `$OUTPOST_INSTALLATION`, else `~/.config/outpost/installation.json`, like every other
   program; no file there means no readers, and a **named** file that is missing is an error. The file
   is `runfile.installation`'s, JSON, `{"installation": 1, "readers": {NAME: {"host"?, "control", "ws"?,
-  "recordings"?}}, "observatory"?: URL, "units"?: FILE, "catalog"?: DIR,
+  "recordings"?, "ws_public"?, "recordings_public"?}}, "observatory"?: URL, "units"?: FILE,
+  "catalog"?: DIR,
   "catalogs"?: [DIR]}`;
   `runfile` checks
   its shape. A Workshop file from before integration (no `"installation": 1`) is refused with the
@@ -154,7 +155,7 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/units/{label}` | `{unit, record, history, calibration}`: the row above, the record as the file holds it, the history with `where` as words, the calibration entries with their evidence counts |
 | `/kinds?owned=1` | `{kinds: [{kind, short, icon, counts: {models, verified, units}, meaning, in_runfile, maturity, offered_now, parts, drivers, drivers_why, models, units}], owned_only, problems}`, `drivers` being the drivers that read the kind (RFC-0046 section 3.7): `[{name, status, detail, hardware, readers: [{reader, status, detail}]}]` from each running reader's `drivers.list` (`status` `ok` is installed with its SDK present; `sdk missing`, `refused`, `broken` as the reader says), plus any driver a model page of the kind names that no running reader lists (`not installed`, or `unknown` when no reader answered, with `drivers_why`); the separate-program and generic drivers (RFC-0046 BYO-5, BYO-6) are not built, so none is listed: every kind of the kind table (`outpost_workshop.sensorpage.KIND_TABLE`, "The kinds and their maturity" below), or with `owned=1` only those with a unit |
 | `/drivers` | `{configured, note, summary, kind_words, readers}`: `summary` is `{readers, answered, not_answering, devices}` (additive 2026-12-22: the page says them and counts nothing; `devices` is the devices the readers that answered list), `kind_words` is `/units`'s (`{kind: {short, icon}}`: the chips of a reader's offers and a driver's kinds), each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
-| `/units/{label}/live` (V4b) | `{label, reader, why, state, stale}`. `state` is `live`, `stale`, `offline` (no answering reader has the unit and one did not answer), `unplugged` (every reader answered and one has no device at all) or `no_reader` (none has it, no reader is configured, or the unit has no serial): the Live column's words (below) and `unplugged`, for the unit page to draw. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, device}` (`ws` the browser face, `rpc` the proxy below and `recordings` the route above without the file name (V5a), both **relative to the Workshop's root**, `api/v1/readers/...`, so they resolve under any mount; `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
+| `/units/{label}/live` (V4b) | `{label, reader, why, state, stale}`. `state` is `live`, `stale`, `offline` (no answering reader has the unit and one did not answer), `unplugged` (every reader answered and one has no device at all) or `no_reader` (none has it, no reader is configured, or the unit has no serial): the Live column's words (below) and `unplugged`, for the unit page to draw. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, ws_public, recordings_public, device}` (`ws_public` and `recordings_public`, additive 2026-12-23, are the installation's public `wss://` and `https://` bases of the reader, `null` with none: ADR-0042's amendment of that date; `ws` the browser face, `rpc` the proxy below and `recordings` the route above without the file name (V5a), both **relative to the Workshop's root**, `api/v1/readers/...`, so they resolve under any mount; `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
 | `/units/{label}/runs?role=` (V5b) | `{label, role, observatory, runs, why}`: the unit's runs, read from the Observatory's API (`GET <observatory>/api/v1/runs?robot=stand&unit=<label>&role=<role>`, RFC-0042's amendment of 2026-12-22, A4), never from a folder. `role` is `explore` (the default, a recording) or `snapshot`, `400` for another. `runs` are the Observatory's list items as it gives them (`key`, `status`, `started_at_ns`, `length_s`, `unit`, `serial`, `role` ...) each with `href`, the Observatory's page for the run (`<observatory>/web/three/#scene=unmapped&run=<key>&view=top`) or `null`, and `path`, the same relative to the Observatory's root (the page links to it on its own origin when served under the Observatory's `/workshop/` mount, where the installation's URL, loopback on the X3, is not the browser's). With no `observatory` in the installation file: `200`, `observatory` `null`, `runs` empty and `why` says "no Observatory named" and where to name it. `404` for an unknown unit, `502 observatory_unreachable` when the Observatory does not answer a list of runs |
 | `/discover` (V4b) | `{offers, counts, readers, checked_at, readers_answered, readers_total}` (the last three additive 2026-12-22: when the readers were asked, UTC, and how many answered of how many are configured; Discover says "Looked at HH:MM:SS, N of M readers answered"; each offer that has a `found_by` also has `found_by_kind`, one word of it: `usb` for a candidate by its USB ids, `named` for a port or address the operator named, `other` for wording the Workshop does not know; a device with no `found_by` has neither): RFC-0046 section 3.5's four offers, below, and (additive 2026-12-22) `counts`, `{devices, known_unit, new_unit, new_model, stale, nothing}`: how many offers of each kind, `devices` the three that name a device, `stale` the known units whose record differs, `nothing` 1 when no device was seen. Discover's groups and its summary say these numbers. Writes nothing |
 | `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note, maker_dump}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name, that is not a preset, or whose maker's dump is missing or does not hash to its name. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
@@ -633,14 +634,40 @@ address, `tests/test_page_bases.py` the bases, and the page test opens every pag
 a replay behind a prefix-stripping proxy and asserts no request leaves `/workshop/`. A path with a
 trailing slash (`/sensors/`) is not a page. They draw what the API returns and compute nothing (ADR-0005).
 
-**A unit's page opened away from the reader's machine** (built 2026-12-21): the reader's browser face
-(`ws`) and recordings server are opened by the page itself (ADR-0042 decision 5), so a loopback
-address there is the viewer's own machine from a page whose `location.hostname` is not loopback. The
-page then mounts no viewer and opens no replay; it shows one notice (`#remote-gap`) naming the address
-it was opened at and the reader's, and saying the remote entrance is not built (ADR-0042 decision 4).
-The numbers say there is no live view and Hold is disabled; every control that goes through the
-Workshop's API (`api/v1/readers/.../rpc`, Record, presets) keeps working. The page test opens the
-real Observatory and Workshop pair at `127.0.0.1` (viewer mounted) and at a mapped `lab.test` (notice).
+**A unit's page opened away from the reader's machine** (built 2026-12-21; **changed 2026-12-23**,
+ADR-0042's amendment of that date): the reader's browser face (`ws`) and recordings server are
+opened by the page itself (ADR-0042 decision 5), so a loopback address there is the viewer's own
+machine from a page whose `location.hostname` is not loopback. Such a page is **view only**
+(the operator's decision: control stays on loopback). It makes no POST: no settings, no stream
+switches, no recording, snapshot, preset or re-record (each of those is a POST, which the Workshop
+refuses from another machine without the token, below), and no replay. It lists the unit's runs (a read
+of the Observatory), and:
+
+- **With the reader's public base** (`ws_public` in the installation, `reader.ws_public` in
+  `/units/{label}/live`): it asks for the reader's token in a field of its own (`#remote-token`, a
+  password field: never `prompt()`), keeps it in `sessionStorage` only (in a `try`: where storage is
+  refused it lives as long as the page does), mounts the viewer with `live(ws_public, {token})` and
+  **no `controls`**, and says in a plain sentence (`#remote-view-only`) that it is view only.
+  "Use another token" forgets it. A wrong token is refused by the reader and draws nothing.
+- **With none**: it mounts no viewer and shows one notice (`#remote-gap`) naming the address it was
+  opened at and the reader's, and where to name a public one.
+
+The page test (`remote_checks`) opens the real Observatory and Workshop pair at `127.0.0.1` (viewer
+and controls), and at a mapped `lab.test` through a stand-in forward that does **no TLS** (real TLS
+is not tested): the token asked for, a wrong one refused, the right one drawing view only with no POST,
+no public base, and the POST checks below.
+
+**A POST from another machine** (2026-12-23, the operator's decision): a POST that reaches the
+Workshop through the Observatory's `/workshop/` mount from a Host that is not loopback needs the
+reader's token, in the header `X-Workshop-Token`. The Observatory's own request is always from
+loopback, so it passes the Host the browser used as `X-Forwarded-Host` (it replaces any the client
+sent) and the page's token header; the Workshop decides (`server.py`). No `X-Forwarded-Host`, or a
+loopback one: answered as before. Another: `401 unauthorized` without the right token, and
+`403 remote_posts_off` when the Workshop has no `OUTPOST_SENSOR_TOKEN` (the same variable as the
+reader's: 16 to 128 characters; an invalid one is exit 2). A refusal is sent before the body is read
+and closes the connection. A GET is not asked for a token. `/units/{label}/live`'s `reader` also gives
+`ws_public` and `recordings_public`, each `null` when the installation names none; `ws` and `recordings`
+are what they were.
 
 **Several catalogs** (RFC-0046 A2, built 2026-12-18, CAT-3). Every model the Workshop lists carries
 `catalog`: `shared`, `private` or `other:<folder>`: in `/sensors`, `/sensors/{id}`, each `models`

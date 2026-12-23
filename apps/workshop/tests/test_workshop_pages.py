@@ -27,6 +27,9 @@ WORKSHOP = Path(__file__).resolve().parents[1]
 REPO = WORKSHOP.parents[1]
 SENSOR = REPO / "libs" / "sensor"
 failures = []
+TOKEN_ENV = "OUTPOST_SENSOR_TOKEN"
+TOKEN = "example-token-cccccccccccccccc"
+PUBLIC_HOST = "reader.lab.test"   # the reader's public name in the remote checks: the Host a TLS terminator would pass on
 
 
 def check(name, cond, detail=""):
@@ -106,8 +109,10 @@ def open_depth_controls(page):
     page.wait_for_selector(".vw-fold-pop #vw-region-x0", state="visible")
 
 
-def open_page(browser, url, scheme="dark", width=1100, route=None):
+def open_page(browser, url, scheme="dark", width=1100, route=None, init_script=None):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
+    if init_script:
+        ctx.add_init_script(init_script)
     page = ctx.new_page()
     problems = []
     page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
@@ -125,11 +130,11 @@ def open_page(browser, url, scheme="dark", width=1100, route=None):
 LAB = {}
 
 
-def installation(name, path, seen, observatory=True):
-    """The installation file that names a reader the test started, from the lines it printed, and the lab's Observatory."""
+def installation(name, path, seen, observatory=True, public=None):
+    """The installation file that names a reader the test started, from the lines it printed, and the lab's Observatory. `public` is the reader's public bases (`ws_public`, `recordings_public`)."""
     port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
     path.write_text(json.dumps({"installation": 1, **({"observatory": LAB["observatory"]} if observatory else {}),
-                                "readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "])}}}))
+                                "readers": {name: {"control": port(seen["control seam: "]), "ws": port(seen["browser face: "]), "recordings": port(seen["recordings: "]), **(public or {})}}}))
     return str(path)
 
 
@@ -208,6 +213,10 @@ def main():
 
     scratch = Path(tempfile.mkdtemp(prefix="workshop-pages-", dir=os.environ.get("TMPDIR")))
     procs = []
+    # the remote entrance (ADR-0042's amendment of 2026-12-23): the reader and the Workshop have the token in their environments, as a deploy gives them, and the reader allows the public
+    # host of its own and the page's (the Observatory the remote checks start, at lab.test:REMOTE_PORT)
+    os.environ[TOKEN_ENV] = TOKEN
+    remote_port = free_port()
     try:
         sensors = scratch / "sensors"
         shutil.copytree(REPO / "sensors", sensors, ignore=shutil.ignore_patterns("README.md"))
@@ -222,14 +231,14 @@ def main():
 
         procs.append(lab_start(scratch))
         (scratch / "recordings").mkdir()
-        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings"), "makerfact", f"installation={LAB['installation']}"],
+        reader, seen = start([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(scratch / "recordings"), "makerfact", f"installation={LAB['installation']}", f"hosts={PUBLIC_HOST},lab.test:{remote_port}"],
                              ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         control = seen["control seam: "]
         old_recording(control, scratch / "recordings")
         ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(scratch / "units.json"),
                            "--sensors", str(sensors), "--catalog", str(private), "--state", str(scratch / "state"),
-                           "--installation", installation("fake", scratch / "installation.json", seen)], ["workshop: "])
+                           "--installation", installation("fake", scratch / "installation.json", seen, public={"ws_public": f"wss://{PUBLIC_HOST}/", "recordings_public": f"https://{PUBLIC_HOST}/rec/"})], ["workshop: "])
         procs.append(ws)
         base = wport["workshop: "].rstrip("/")
         print("workshop", base, "reader", control)
@@ -248,7 +257,7 @@ def main():
                 first_run_checks(browser, scratch, procs)
                 desk_checks(browser, base, scratch, seen["recordings: "])
                 prefix_checks(browser, base)
-                remote_checks(p, base, scratch)
+                remote_checks(p, base, scratch, remote_port, seen)
                 promote_checks(browser, base, scratch, private)
                 lidar_checks(browser, scratch)
                 iphone_checks(browser, scratch)
@@ -2708,18 +2717,105 @@ def prefix_checks(browser, base):
         proxy.server_close()
 
 
-def remote_checks(p, workshop, scratch):
-    """The real pair at a non-loopback origin: a real Observatory (`observatory serve` over an empty data folder) forwards /workshop/ to the test's Workshop, and Chromium maps `lab.test` to
-    127.0.0.1. On loopback the unit page mounts the live viewer; at lab.test the reader's browser address is the viewer's own machine, so the page says so, mounts no
-    viewer and opens no replay, and a control that goes through the API still works from the page's own origin."""
-    import socket
+class TlsLessForward:
+    """A stand-in for the TLS terminator in front of a reader (Caddy, deploy/caddy/): it takes a connection, reads the WebSocket's opening request, says to the reader what a terminator
+    says (the public Host, X-Forwarded-For and -Proto) and passes the bytes both ways. It does NO TLS: this test does not test TLS, and nothing in it does. It records, for each opening,
+    what it passed on and the reader's first line of answer."""
 
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+    def __init__(self, gate_port, public_host):
+        import socket
+        import threading
+
+        self.gate_port, self.public_host, self.log = gate_port, public_host, []
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen(8)
+        self.port = self.listener.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        import threading
+
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
+
+    def _serve(self, conn):
+        import socket
+        import threading
+
+        try:
+            head = b""
+            while b"\r\n\r\n" not in head:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    return
+                head += chunk
+            head, _, rest = head.partition(b"\r\n\r\n")
+            lines = head.decode("latin-1").split("\r\n")
+            kept = [ln for ln in lines[1:] if not ln.lower().startswith("host:")]
+            sent = {ln.split(":", 1)[0].lower(): ln.split(":", 1)[1].strip() for ln in kept}
+            out = [lines[0], f"Host: {self.public_host}", "X-Forwarded-For: 203.0.113.9", "X-Forwarded-Proto: https", *kept]
+            up = socket.create_connection(("127.0.0.1", self.gate_port), timeout=5)
+            up.sendall(("\r\n".join(out) + "\r\n\r\n").encode("latin-1") + rest)
+            entry = {"request": lines[0], "host": self.public_host, "origin": sent.get("origin"), "answer": None}
+            self.log.append(entry)
+
+            def back():
+                try:
+                    first = True
+                    while data := up.recv(65536):
+                        if first:
+                            entry["answer"] = data.split(b"\r\n", 1)[0].decode("latin-1")
+                            first = False
+                        conn.sendall(data)
+                except OSError:
+                    pass
+                finally:
+                    try:
+                        conn.shutdown(socket.SHUT_WR)
+                    except OSError:
+                        pass
+
+            threading.Thread(target=back, daemon=True).start()
+            while data := conn.recv(65536):
+                up.sendall(data)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    def close(self):
+        self.listener.close()
+
+
+def remote_checks(p, workshop, scratch, port, seen):
+    """The real pair at a non-loopback origin: a real Observatory (`observatory serve` over an empty data folder) forwards /workshop/ to the test's Workshop, and Chromium maps `lab.test` to
+    127.0.0.1. On loopback the unit page mounts the live viewer with its controls. At lab.test it is view only (ADR-0042's amendment of 2026-12-23): with the reader's public address the viewer is
+    mounted with no controls and the reader's token, typed once; with none the page says what it cannot show; and no POST goes from it. The reader has the remote entrance (the token and the
+    public host); between the page and it is a stand-in forward that does NO TLS (`TlsLessForward`, and a shim that turns the page's `wss://` to its address): real TLS is not tested here."""
+    import http.client
+
     os.environ.update(OBSERVATORY_WORKSHOP=workshop + "/", OBSERVATORY_HOSTS=f"lab.test:{port}", OBSERVATORY_INDEX=str(scratch / "obs-index.sqlite"))
     obs, _ = start([str(REPO / "apps" / "observatory" / ".venv" / "bin" / "observatory"), "--data", str(LAB["data"]), "serve", "--bind", f"127.0.0.1:{port}"], ["observatory at "])
+    gate_port = int(seen["browser face: "].rsplit(":", 1)[1])
+    forward = TlsLessForward(gate_port, PUBLIC_HOST)
+    shim = ("(() => { const W = window.WebSocket; window.WebSocket = function (u, p) { return new W(u.replace('wss://" + PUBLIC_HOST + "/', 'ws://127.0.0.1:" + str(forward.port)
+            + "/'), p); }; window.WebSocket.prototype = W.prototype; for (const k of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) window.WebSocket[k] = W[k]; })()")
     browser = launch(p, "--host-resolver-rules=MAP lab.test 127.0.0.1")
+    unit_url = f"http://lab.test:{port}/workshop/units/FAKE-1"
+
+    def post(host, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+        c.request("POST", "/workshop/api/v1/units", body=b"{}", headers={"Host": host, "Content-Type": "application/json", **(headers or {})})
+        r = c.getresponse()
+        out = (r.status, json.loads(r.read()))
+        c.close()
+        return out
+
     try:
         ctx, page, problems = open_page(browser, f"http://127.0.0.1:{port}/workshop/")
         page.wait_for_selector("table.list tbody tr")
@@ -2732,23 +2828,76 @@ def remote_checks(p, workshop, scratch):
         ctx, page, problems = open_page(browser, f"http://127.0.0.1:{port}/workshop/units/FAKE-1")
         page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
         check("remote: on loopback the unit page mounts the live viewer and shows no notice", page.locator("#remote-gap").count() == 0 and page.locator("#viewer .vw-panel").count() >= 2)
+        check("remote: on loopback the controls and the settings are there, and no token is asked for",
+              page.locator("#controls").count() == 1 and page.locator("#remote-token-form").count() == 0 and page.locator("#remote-view-only").count() == 0)
+        check("remote: on loopback the viewer went to the reader's loopback address with no token", not forward.log, forward.log)
         ctx.close()
 
-        ctx, page, problems = open_page(browser, f"http://lab.test:{port}/workshop/units/FAKE-1")
+        # --- at lab.test, the reader has a public base and the reader's token is asked for -------------------------------------
+        ctx, page, problems = open_page(browser, unit_url, init_script=shim)
+        posts = []
+        page.on("request", lambda r: r.method == "POST" and posts.append(r.url))
+        page.wait_for_selector("#remote-token-form", timeout=20000)
+        check("remote: at lab.test, with the reader's public base, the page asks for the token in a field of its own (a password field, not prompt())",
+              page.get_attribute("#remote-token", "type") == "password" and page.locator("#remote-gap").count() == 0)
+        check("remote: ... says in a plain sentence that it is view only, with the place the controls are",
+              "View only" in page.inner_text("#remote-view-only") and "settings" in page.inner_text("#remote-view-only") and "stream switches" in page.inner_text("#remote-view-only"), page.inner_text("#remote-view-only"))
+        check("remote: ... no viewer, no settings, no stream switches, no record controls before the token", page.locator("#viewer .vw-panel").count() == 0 and page.locator("#controls").count() == 0
+              and page.locator("#streams input[type=checkbox]").count() == 0 and page.locator("#rec-start").count() == 0)
+        page.fill("#remote-token", "example-wrong-token-eeeeeeeeee")
+        page.click("#remote-token-go")
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and not any(e["answer"] and " 401 " in e["answer"] for e in forward.log):
+            time.sleep(0.2)
+        wrong = [e for e in forward.log if e["answer"] and " 401 " in e["answer"]]
+        check("remote: a wrong token is refused by the reader (401 through the forward, which passed the public Host and the page's Origin) and draws nothing",
+              bool(wrong) and wrong[0]["host"] == PUBLIC_HOST and wrong[0]["origin"] == f"http://lab.test:{port}" and page.evaluate("window.viewer.counters.depthUploads") == 0, (forward.log, ))
+        page.click("#remote-token-forget")
+        page.wait_for_selector("#remote-token-form")
+        check("remote: 'Use another token' forgets the wrong one and asks again", page.evaluate("sessionStorage.getItem('rl.reader-token')") is None and page.evaluate("window.viewer") is None)
+        forward.log.clear()
+        page.fill("#remote-token", TOKEN)
+        page.click("#remote-token-go")
+        page.wait_for_function("window.viewer && window.viewer.counters && window.viewer.counters.depthUploads > 0", timeout=30000)
+        opened = [e for e in forward.log if e["answer"] and " 101 " in e["answer"]]
+        check("remote: with the token the viewer draws the reader's frames through the forward (101, the public Host, the page's Origin, and the token in the query only)",
+              bool(opened) and opened[0]["host"] == PUBLIC_HOST and opened[0]["origin"] == f"http://lab.test:{port}" and f"token={TOKEN}" in opened[0]["request"], forward.log)
+        check("remote: ... two panels are drawn", page.locator("#viewer .vw-panel").count() >= 2)
+        check("remote: ... the viewer is view only: no settings, no stream switches, no record, no presets, no re-record, no controls proxy",
+              page.locator("#controls, #presets, #rec-start, #snapshot, #rerecord-box, #streams input[type=checkbox]").count() == 0 and page.locator("#remote-no-settings").count() == 1)
+        check("remote: ... and no POST was made from the page", not posts, posts)
+        check("remote: ... the token is in sessionStorage and nowhere else (not localStorage, not a cookie, not the page's text)",
+              page.evaluate("sessionStorage.getItem('rl.reader-token')") == TOKEN and page.evaluate("localStorage.length") == 0 and TOKEN not in page.evaluate("document.cookie")
+              and TOKEN not in page.inner_text("body"))
+        tab_text = page.inner_text("#runs")
+        check("remote: the unit's runs are listed (a read) and each opens on the Observatory's own origin", "Recordings" in tab_text and page.evaluate("[...document.querySelectorAll('#recordings [data-open]')].every(a => a.href.startsWith('http://lab.test:" + str(port) + "/'))"), tab_text[:200])
+        unexpected = [x for x in problems if "wrong-token" not in x]   # the one refusal a wrong token was meant to get: the browser logs a WebSocket that fails with 401
+        check("remote: at lab.test no console error, no failed request, but the wrong token's refused WebSocket", not unexpected and len(problems) == 1, problems)
+        problems.clear()
+        page.reload()   # the reload may abort a request in flight: the check above was made before it
+        page.wait_for_function("window.viewer && window.viewer.counters && window.viewer.counters.depthUploads > 0", timeout=30000)
+        check("remote: a reload in the same tab keeps the token (sessionStorage) and draws again with no question", page.locator("#remote-token-form").count() == 0)
+        ctx.close()
+
+        # --- the same page where the reader has no public base: #remote-gap, and nothing else ------------------------------------
+        def no_public(route):
+            # fetched here, from the Observatory's own address with the Host the page used: the route's own fetch does not know Chromium's `lab.test`
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/workshop/api/v1/units/FAKE-1/live", headers={"Host": f"lab.test:{port}"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                body = json.load(r)
+            body["reader"]["ws_public"] = None
+            body["reader"]["recordings_public"] = None
+            route.fulfill(json=body)
+
+        ctx, page, problems = open_page(browser, unit_url, init_script=shim, route=("**/api/v1/units/FAKE-1/live", no_public))
+        posts = []
+        page.on("request", lambda r: r.method == "POST" and posts.append(r.url))
         page.wait_for_selector("#remote-gap", timeout=20000)
-        page.wait_for_selector("#controls [data-setting]", timeout=20000)
         notice = page.inner_text("#remote-gap")
-        check("remote: at lab.test the unit page says the live view needs the reader's machine, names both addresses and says the entrance is not built",
-              f"lab.test:{port}" in notice and "127.0.0.1:" in notice and "not built yet" in notice, notice)
-        check("remote: at lab.test no viewer is mounted", page.evaluate("!window.viewer || window.viewer instanceof HTMLElement") and page.locator("#viewer .vw-panel").count() == 0)
-        tab(page, "record")
-        page.click("#rec-start")
-        page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/')", timeout=15000)
-        tab(page, "record")
-        page.click("#rec-stop")
-        page.wait_for_function("document.querySelector('#rec-status').textContent.includes('stopped by the controller')", timeout=15000)
-        check("remote: at lab.test a POST through the mount (Record) works from the page's own origin", True)
-        tab(page, "runs")
+        check("remote: with no public base the unit page says the live view needs the reader's machine, names both addresses and where to name a public one",
+              f"lab.test:{port}" in notice and "127.0.0.1:" in notice and "ws_public" in notice, notice)
+        check("remote: ... no token is asked for, no viewer is mounted, no controls", page.locator("#remote-token-form").count() == 0 and page.locator("#viewer .vw-panel").count() == 0
+              and page.locator("#controls").count() == 0 and page.evaluate("!window.viewer || window.viewer instanceof HTMLElement"))
         page.wait_for_selector("#recordings [data-open]", timeout=20000)
         link = page.locator("#recordings [data-open]").first
         href = link.get_attribute("href")
@@ -2761,14 +2910,24 @@ def remote_checks(p, workshop, scratch):
         page3.wait_for_function("document.body.innerText.includes('/cam/depth')", timeout=30000)
         check("remote: the link opens the run's page there, with its sensor channels, and no console error or failed request", not problems3, problems3)
         ctx3.close()
-        tab(page, "runs")
-        page.wait_for_selector("[data-replay]", timeout=15000)
-        page.click("[data-replay]")
-        page.wait_for_selector("#replay #remote-gap")
-        check("remote: at lab.test a replay is not opened and says why", page.evaluate("!(window.replay && window.replay.player)") and page.locator("#replay-viewer").count() == 0)
-        check("remote: at lab.test no console error, no failed request", not problems, problems)
+        check("remote: at lab.test with no public base no POST is made from the page, and no console error, no failed request", not posts and not problems, (posts, problems))
         ctx.close()
+
+        # --- a POST through the mount from another Host, over the real Observatory and Workshop -------------------------------
+        st, body = post(f"lab.test:{port}")
+        check("remote: a POST through the mount from lab.test with no token is refused (401) and never reaches the route", st == 401 and body["error"]["code"] == "unauthorized", (st, body))
+        st, body = post(f"lab.test:{port}", {"X-Workshop-Token": "example-wrong-token-eeeeeeeeee"})
+        check("remote: ... with a wrong token it is refused too", st == 401, (st, body))
+        st, body = post(f"lab.test:{port}", {"X-Workshop-Token": TOKEN})
+        check("remote: ... with the token it reaches the route (400: the body is empty)", st == 400 and body["error"]["code"] == "bad_request", (st, body))
+        st, body = post(f"lab.test:{port}", {"X-Workshop-Token": TOKEN, "X-Forwarded-Host": f"127.0.0.1:{port}"})
+        check("remote: ... a client's own X-Forwarded-Host does not turn a remote POST into a loopback one (the Observatory replaces it; with the token it is the same 400)", st == 400, (st, body))
+        st, body = post(f"lab.test:{port}", {"X-Forwarded-Host": f"127.0.0.1:{port}"})
+        check("remote: must fail: a remote POST that CLAIMS to be from loopback, with no token, is still refused", st == 401, (st, body))
+        st, body = post(f"127.0.0.1:{port}")
+        check("remote: a POST through the mount from loopback needs no token: answered as before (400: the body is empty)", st == 400 and body["error"]["code"] == "bad_request", (st, body))
     finally:
+        forward.close()
         browser.close()
         obs.terminate()
         obs.wait(timeout=10)

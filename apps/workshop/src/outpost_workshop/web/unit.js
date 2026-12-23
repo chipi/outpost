@@ -10,7 +10,7 @@
 // The page is UXS-003's: the unit left (badges and reasons, kinds, the streams, the details), the camera view in the middle (a caption from the stats numbers, the
 // viewer, a row of tabs for Record, Presets, Learning the camera and the unit's runs, closed until one is asked for), the moment, the settings, the checks and the calibration right, and under them
 // Moments (the unit's stored events and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened). Pills in the bar.
-import { api, badge, fail, h, icon, link, post, sensorHref, shell, table, put } from './common.js';
+import { api, badge, fail, h, icon, keepReaderToken, link, onLoopback, post, readerToken, sensorHref, shell, table, put } from './common.js';
 import { howItWorks } from './lessons.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
@@ -276,7 +276,7 @@ async function load() {
     put(main, left, view, right, strip.el);
 
     const checks = lv.stale ? h('section', { class: 'u-sec', id: 'checks' }, h('h2', null, 'Checks against the record'), h('div', { id: 'stale-checks' }, staleChecks(lv.stale)),
-      lv.stale.stale ? rerecord(u.label) : null) : null;
+      lv.stale.stale && onLoopback() ? rerecord(u.label) : null) : null;   // Re-record is a POST: from another machine it is refused without the token, and a remote page is view only
     const notice = takeNotice();
 
     if (!lv.reader) {
@@ -292,7 +292,8 @@ async function load() {
       loadRuns(u.label, strip);
       return;
     }
-    await liveView(view, right, { streamsBox, streamCount, checks, calibration, notice, setPills, strip, how }, lv, u);
+    const parts = { streamsBox, streamCount, checks, calibration, notice, setPills, strip, how };
+    await (onLoopback() ? liveView(view, right, parts, lv, u) : remoteView(view, right, parts, lv, u));
   } catch (e) { main.classList.remove('unit', 'wide'); fail(main, e); }
 }
 
@@ -366,13 +367,23 @@ function ownMachine(address) {
   try { const u = new URL(address); return LOOPBACK.includes(u.hostname) && !LOOPBACK.includes(location.hostname) ? u.host : null; } catch (e) { return null; }
 }
 const needsReaderMachine = (what, host) => h('p', { class: 'muted', id: 'remote-gap' },
-  `The ${what} needs the machine the reader runs on. This page was opened at ${location.host}, and the reader's browser address (${host}) is that machine's own. Open the Workshop there (http://127.0.0.1:<port>/, or the Observatory's /workshop/ on that machine) to see it. Reaching it from another machine needs the remote entrance, which is not built yet. The controls here still work: they go through the Workshop.`);
+  `The ${what} needs the machine the reader runs on. This page was opened at ${location.host}, and the reader's browser address (${host}) is that machine's own. Open the Workshop there (http://127.0.0.1:<port>/, or the Observatory's /workshop/ on that machine) to see it. To see it from here, view only, the installation names a public address for the reader (\`ws_public\`, behind a TLS terminator: docs/recipes/reader-behind-caddy.md), and this reader has none.`);
 
 // Under the Observatory's workshop mount the run's page is on this origin, at the Observatory's root (one level above the Workshop's root, the page's base);
 // the installation's URL (loopback on the X3) would be wrong there. Anywhere else it is the absolute one.
 const WORKSHOP_ROOT = new URL('.', document.baseURI);
 const underMount = (x) => Boolean(x.path) && WORKSHOP_ROOT.pathname.split('/').filter(Boolean).at(-1) === 'workshop';
 const runHref = (x) => (underMount(x) ? new URL(`../${x.path}`, WORKSHOP_ROOT).href : x.href);
+
+// the unit's runs as tables, each with its link to the Observatory's page for it: what the Runs tab and a remote unit page both draw (a GET of the Observatory through the Workshop, nothing written)
+function runTables(unitLabel, explore, snaps) {
+  const section = (title, id, answer) => [h('h4', null, title), answer.runs.length ? table(['Run', 'Status', 'Started', 'Length', ''], answer.runs.map((x) => [
+    h('span', { class: 'mono', 'data-run': x.key }, x.key), x.status || '', x.started_at_ns ? new Date(x.started_at_ns / 1e6).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '',
+    x.length_s === undefined || x.length_s === null ? '' : `${Number(x.length_s).toFixed(1)} s`,
+    x.href ? h('span', null, h('a', { class: 'ui-btn', href: runHref(x), target: '_blank', rel: 'noopener', 'data-open': x.key }, 'Open in the Observatory'),
+      underMount(x) ? '' : [' ', h('small', { class: 'muted', 'data-open-note': x.key }, "opens on the lab's machine")]) : ''])) : h('p', { class: 'muted', id }, `No ${title.toLowerCase()} of ${unitLabel} yet.`)];
+  return [h('p', { class: 'muted' }, `Read from the Observatory at ${explore.observatory}; each run opens there.`), ...section('Recordings', 'no-recordings', explore), ...section('Snapshots', 'no-snapshots', snaps)];
+}
 
 // Fit to screen (the mockup's): the centre, the view and its tools, takes the whole screen and the frame grows to it; the browser's full screen, or, where it refuses, a class that does the same
 function fitButton(view) {
@@ -388,6 +399,58 @@ function fitButton(view) {
     try { await view.requestFullscreen(); } catch (e) { view.classList.add('fit'); paint(); }
   });
   return btn;
+}
+
+// A unit page opened at a machine that is not the reader's (not loopback): view only (ADR-0042's amendment of 2026-12-23, the operator's decisions Q3 and Q4). Nothing here asks the Workshop for a
+// POST: no settings, no stream switches, no recording, no snapshot, no presets: those are on the machine the reader runs on. With the reader's public address (`ws_public`) the live picture is
+// drawn, through the viewer with no controls and the reader's token, typed here once; without one the page says what it cannot show and why. The unit's runs are a read, and are listed.
+async function remoteView(view, right, parts, lv, unit) {
+  const reader = lv.reader;
+  const { streamsBox, setPills, strip, checks, calibration, notice } = parts;
+  const viewerBox = h('div', { id: 'viewer' });
+  const gate = h('div', { id: 'remote-token-box' });
+  const sentence = h('p', { class: 'muted pad', id: 'remote-view-only', role: 'note' },
+    `View only. This page is opened at ${location.host}, not on the machine the reader runs on: the settings, the stream switches, recording and snapshots are on that machine, and the reader has no control seam here.`);
+  const runsBox = h('div', { id: 'recordings' });
+  setPills({ state: lv.state });
+  strip.setLanes('Nothing to show here: the numbers come with the live view on the reader\'s machine.');
+  put(streamsBox, h('p', { class: 'muted' }, 'Stream switches are on the machine the reader runs on.'));
+  // "How it works" is a read of the lessons (GETs), so it stays on a view-only page
+  const tabs = parts.how ? makeTabs([['how', 'How it works', h('div', null, parts.how.el)]], (key) => key === 'how' && parts.how.load()) : null;
+  put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'Live'), 'view only')), sentence, gate, viewerBox, tabs ? [tabs.row, tabs.panels] : null);
+  if (tabs && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
+  put(right, h('section', { class: 'u-sec' }, h('h2', null, 'Settings'), h('p', { class: 'muted', id: 'remote-no-settings' }, 'The settings are on the machine the reader runs on.')),
+    notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, notice) : null, checks, calibration,
+    h('section', { class: 'u-sec', id: 'runs' }, h('h2', null, 'Runs'), runsBox));
+  if (!reader.ws) put(gate, h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
+  else if (!reader.ws_public) put(gate, needsReaderMachine('live view', ownMachine(reader.ws) || reader.ws));
+  else {
+    let mounted = null;
+    const show = (token) => {
+      keepReaderToken(token);
+      if (mounted) mounted.destroy();
+      put(viewerBox);
+      // no `controls`: the viewer is view only, with no header from the device and nothing sent anywhere (libs/web/viewer/CONTRACT.md)
+      mounted = window.viewer = mount(viewerBox, { source: liveSource(reader.ws_public, { token }), views: true, overlays: { nearest: true }, chrome: false });
+      const forget = h('button', { class: 'ui-btn', type: 'button', id: 'remote-token-forget' }, 'Use another token');
+      forget.addEventListener('click', () => { keepReaderToken(''); if (mounted) mounted.destroy(); mounted = window.viewer = null; put(viewerBox); ask(); });
+      put(gate, h('p', { class: 'muted' }, 'Drawn from ', h('span', { class: 'n' }, reader.ws_public), ' with the reader\'s token. ', forget));
+    };
+    const ask = (why = '') => {
+      const field = h('input', { class: 'ui-input', id: 'remote-token', type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'The reader\'s token', required: true });
+      const form = h('form', { id: 'remote-token-form', class: 'controls' },
+        h('label', { for: 'remote-token' }, 'This reader asks for its token to show its picture here. It is kept in this tab only. '), field,
+        h('button', { class: 'ui-btn', type: 'submit', id: 'remote-token-go' }, 'Show the live view'), why ? h('span', { class: 'error', role: 'alert' }, why) : null);
+      form.addEventListener('submit', (e) => { e.preventDefault(); const t = field.value.trim(); if (t) show(t); });
+      put(gate, form);
+    };
+    if (readerToken()) show(readerToken()); else ask();
+  }
+  try {
+    const { explore, snaps } = await fetchRuns(unit.label);
+    strip.setRuns(explore.runs, snaps.runs, explore.why);
+    put(runsBox, explore.why ? h('p', { class: 'muted', id: 'recordings-why' }, explore.why) : runTables(unit.label, explore, snaps));
+  } catch (e) { strip.setRuns([], [], e.message); put(runsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
 }
 
 async function liveView(view, right, parts, lv, unit) {
@@ -423,7 +486,6 @@ async function liveView(view, right, parts, lv, unit) {
     h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,
     parts.notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, parts.notice) : null, parts.calibration);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
-  else if (ownMachine(reader.ws)) viewerBox.append(needsReaderMachine('live view', ownMachine(reader.ws)));
   else {
     // `chrome: false`: the page has its own caption, Details and moment, so the viewer draws no identity line, titles or Stats, and holds the depth and confidence controls in its popovers
     window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: { nearest: true }, chrome: false });
@@ -872,14 +934,9 @@ async function liveView(view, right, parts, lv, unit) {
     try { ({ explore, snaps } = await fetchRuns(unit.label)); } catch (e) { strip.setRuns([], [], e.message); return put(recordingsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
     strip.setRuns(explore.runs, snaps.runs, explore.why);
     if (explore.why) return put(recordingsBox, h('p', { class: 'muted', id: 'recordings-why' }, explore.why));
-    const section = (title, id, answer) => [h('h4', null, title), answer.runs.length ? table(['Run', 'Status', 'Started', 'Length', ''], answer.runs.map((x) => [
-      h('span', { class: 'mono', 'data-run': x.key }, x.key), x.status || '', x.started_at_ns ? new Date(x.started_at_ns / 1e6).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '',
-      x.length_s === undefined || x.length_s === null ? '' : `${Number(x.length_s).toFixed(1)} s`,
-      x.href ? h('span', null, h('a', { class: 'ui-btn', href: runHref(x), target: '_blank', rel: 'noopener', 'data-open': x.key }, 'Open in the Observatory'),
-        underMount(x) ? '' : [' ', h('small', { class: 'muted', 'data-open-note': x.key }, "opens on the lab's machine")]) : ''])) : h('p', { class: 'muted', id }, `No ${title.toLowerCase()} of ${unit.label} yet.`)];
     const listed = [...explore.runs, ...snaps.runs];
     if (tries > 0 && (listed.some((x) => x.status === 'live') || (expect && !listed.some((x) => x.key === expect)))) runsTimer = setTimeout(() => drawRuns(expect, tries - 1).catch(() => {}), 1500);
-    put(recordingsBox, h('p', { class: 'muted' }, `Read from the Observatory at ${explore.observatory}; each run opens there.`), ...section('Recordings', 'no-recordings', explore), ...section('Snapshots', 'no-snapshots', snaps));
+    put(recordingsBox, runTables(unit.label, explore, snaps));
     await drawOlder();
   }
 
@@ -900,8 +957,6 @@ async function liveView(view, right, parts, lv, unit) {
   function replay(name) {
     if (replayer) replayer.destroy();
     if (!reader.recordings) { put(replayBox, h('p', { class: 'error', id: 'replay-why' }, 'This reader has no recordings address (`recordings` in the installation file), so a recording cannot be replayed here.')); return; }
-    const away = ownMachine(reader.recordings);
-    if (away) { put(replayBox, needsReaderMachine('replay of a recording', away)); return; }
     const close = h('button', { class: 'ui-btn', type: 'button', id: 'replay-close' }, 'Close replay');
     const box = h('div', { id: 'replay-viewer' });
     put(replayBox, h('h3', null, `Replay ${name}`), box, close);

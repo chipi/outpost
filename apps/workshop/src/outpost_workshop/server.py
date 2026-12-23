@@ -2,13 +2,16 @@
 
     GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /kinds  /drivers  /discover  /presets
     POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
+         (a POST forwarded by the Observatory from a Host that is not loopback needs X-Workshop-Token: the reader's OUTPOST_SENSOR_TOKEN)
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers  /learn                           the pages (web/)
     GET /web/{file}                                                                    the pages' own files
     GET /lib/...                                                                       libs/web, an allowlist: the tokens, the kit, the fonts, the viewer and what it imports
 
 Loopback only and no default port, as the sensor reader is (ADR-0042 decisions 4 and 5). Every error is JSON, {"error": {"code", "message"}}."""
+import hmac
 import json
 import logging
+import os
 import re
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +34,27 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".md": "text/markdown; charset=utf-8",
          ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
 FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+# the reader's token (ADR-0042's amendment of 2026-12-23): the Workshop asks it of a POST that came through the Observatory's mount from a Host that is not loopback
+TOKEN_ENV = "OUTPOST_SENSOR_TOKEN"
+TOKEN = re.compile(r"[A-Za-z0-9._~-]{16,128}")
+LOOPBACK_NAMES = {"127.0.0.1", "localhost", "[::1]"}
+
+
+# a copy of libs/sensor's entrance.read_token (the Workshop imports nothing of the reader's); libs/sensor/tests/test_copies_agree.py holds them to the same answers
+def read_token(environ=None) -> str | None:
+    value = (os.environ if environ is None else environ).get(TOKEN_ENV)
+    if not value:
+        return None
+    if not TOKEN.fullmatch(value):
+        raise ValueError(f"{TOKEN_ENV} must be 16 to 128 characters of letters, digits and . _ ~ - (it is {len(value)} long, or has another character)")
+    return value
+
+
+def loopback_host(host_header: str) -> bool:
+    """The host part of a Host or X-Forwarded-Host value is a loopback name: `127.0.0.1:8070`, `localhost`, `[::1]:8070`. Anything else, an empty value too, is not."""
+    host = host_header.strip().lower()
+    name = host[: host.index("]") + 1] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+    return name in LOOPBACK_NAMES
 
 
 # a copy of libs/sensor net.py's `require_port` (and see seam.py: `require_loopback` is a copy too); integration makes one copy
@@ -76,6 +100,22 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return origin is None or origin in {f"http://127.0.0.1:{self.server.port}", f"http://localhost:{self.server.port}"}
 
+    def _remote_post_ok(self) -> bool:
+        """A POST the Observatory forwarded from a browser at a Host that is not loopback needs the token (ADR-0042's amendment of 2026-12-23). The Observatory's own request here is always from
+        loopback, so it says the browser's Host in `X-Forwarded-Host` (replacing any the client sent) and passes the page's `X-Workshop-Token`. No such header: a script on this machine or a page
+        opened here, answered as before. Sends the refusal itself and answers False when it refuses."""
+        forwarded = self.headers.get("X-Forwarded-Host")
+        if forwarded is None or loopback_host(forwarded):
+            return True
+        if self.server.token is None:
+            self._refuse(403, "remote_posts_off", f"this POST came from {forwarded}, not from this machine, and this Workshop has no {TOKEN_ENV} to ask for: remote use is view only, control is on loopback")
+            return False
+        given = self.headers.get("X-Workshop-Token") or ""
+        if not hmac.compare_digest(given.encode(), self.server.token.encode()):
+            self._refuse(401, "unauthorized", "a POST that comes from another machine carries the reader's token in the header X-Workshop-Token")
+            return False
+        return True
+
     def _body(self):
         """The JSON body of a POST. The body is always read, so a refusal leaves the connection usable."""
         try:
@@ -111,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._refuse(405, "method_not_allowed", "POST is for /api/v1 only", {"Allow": "GET"})
                 if not self._origin_ok():
                     return self._refuse(403, "bad_origin", "the Origin of a POST must be this server's own")
+                if not self._remote_post_ok():
+                    return None
                 status, value = self._post(segs[2:], self._body())
                 return self._json(status, value)
             if len(segs) == 6 and segs[:2] == ["api", "v1"] and segs[2] == "sensors" and segs[4] == "pictures":
@@ -207,8 +249,11 @@ class Handler(BaseHTTPRequestHandler):
 class WorkshopServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port: int, workshop: api.Workshop, host: str = "127.0.0.1"):
+    def __init__(self, port: int, workshop: api.Workshop, host: str = "127.0.0.1", token: str | None = None):
         seam.require_loopback(host)
+        if token is not None and not TOKEN.fullmatch(token):
+            raise ValueError(f"the token must be 16 to 128 characters of letters, digits and . _ ~ - ({TOKEN_ENV})")
+        self.token = token
         require_port(port)
         if not LIB.is_dir():
             raise ValueError(f"libs/web not found at {LIB}: the Workshop runs from a checkout of the repository")

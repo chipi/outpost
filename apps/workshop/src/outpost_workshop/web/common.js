@@ -13,9 +13,24 @@ export async function api(path) {
   return body;
 }
 
+// The reader's token (ADR-0042's amendment of 2026-12-23), typed once into the unit page of a machine that is not the reader's. It is kept in sessionStorage and nowhere else, so it
+// goes with the tab; storage may be refused (a private window, a policy), and then it lives only as long as the page does. A POST that reaches the Workshop through the Observatory's mount
+// from another machine carries it as X-Workshop-Token; on loopback the header is not needed and is not sent.
+const TOKEN_KEY = 'rl.reader-token';
+let heldToken = '';
+export function readerToken() {
+  try { return sessionStorage.getItem(TOKEN_KEY) || heldToken; } catch (e) { return heldToken; }
+}
+export function keepReaderToken(token) {
+  heldToken = token || '';
+  try { if (token) sessionStorage.setItem(TOKEN_KEY, token); else sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* kept for this page only */ }
+}
+export const onLoopback = () => ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+
 // the Workshop's few writes (a unit, a preset): a POST of JSON, answered as the API answers
 export async function post(path, body) {
-  const r = await fetch('api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const token = onLoopback() ? '' : readerToken();
+  const r = await fetch('api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { 'x-workshop-token': token } : {}) }, body: JSON.stringify(body) });
   const out = await r.json();
   if (!r.ok) throw new Error(`${out.error.code}: ${out.error.message}`);
   return out;

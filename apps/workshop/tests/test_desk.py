@@ -169,17 +169,19 @@ class Desk(Base):
         self.addCleanup(o.shutdown)
         return o
 
-    def start_with(self, *readers, state=None, ws=None, recordings=None, observatory=None):
+    def start_with(self, *readers, state=None, ws=None, recordings=None, observatory=None, ws_public=None, recordings_public=None):
         """A Workshop over these ControlFakes, named r1, r2 ..."""
         fakes = {f"r{i}": r for i, r in enumerate(readers, 1)}
         for r in readers:
             self.addCleanup(r.server_close)
             self.addCleanup(r.shutdown)
-        self.start({n: ("127.0.0.1", r.port) for n, r in fakes.items()}, state=state, ws_ports=ws or {}, recordings_ports=recordings or {}, observatory=observatory)
+        self.start({n: ("127.0.0.1", r.port) for n, r in fakes.items()}, state=state, ws_ports=ws or {}, recordings_ports=recordings or {}, observatory=observatory,
+                   ws_public=ws_public, recordings_public=recordings_public)
         return self
 
-    def start(self, readers=None, state=None, ws_ports=None, recordings_ports=None, observatory=None):
-        self.server = __import__("outpost_workshop.server", fromlist=["x"]).WorkshopServer(0, api.Workshop(self.sensors, self.units_file, readers, state, ws_ports, recordings_ports, observatory=observatory))
+    def start(self, readers=None, state=None, ws_ports=None, recordings_ports=None, observatory=None, ws_public=None, recordings_public=None):
+        self.server = __import__("outpost_workshop.server", fromlist=["x"]).WorkshopServer(0, api.Workshop(self.sensors, self.units_file, readers, state, ws_ports, recordings_ports, observatory=observatory,
+                                                                                                            ws_public=ws_public, recordings_public=recordings_public))
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
         self.base = f"http://127.0.0.1:{self.server.port}"
@@ -401,6 +403,37 @@ class Live(Desk):
         body = self.j("/api/v1/units/T-1/live")[1]
         self.assertEqual((body["reader"]["name"], body["reader"]["ws"], body["reader"]["rpc"]), ("r1", "ws://127.0.0.1:9999", "api/v1/readers/r1/rpc"))
         self.assertEqual((body["stale"]["stale"], body["state"]), (False, "live"))
+
+    def test_the_public_bases_are_given_beside_the_loopback_address_which_is_unchanged(self):
+        """ADR-0042's amendment of 2026-12-23: the page chooses by where it is; the loopback `ws` and `recordings` are what they were, and a reader with no public base gives none."""
+        self.put_units({"T-1": unit("tst", serial="SER-1")})
+        self.start_with(ControlFake(), ws={"r1": 9999}, recordings={"r1": 9998}, ws_public={"r1": "wss://reader.example.net/"}, recordings_public={"r1": "https://rec.example.net/"})
+        r = self.j("/api/v1/units/T-1/live")[1]["reader"]
+        self.assertEqual((r["ws"], r["recordings"]), ("ws://127.0.0.1:9999", "http://127.0.0.1:9998/"))
+        self.assertEqual((r["ws_public"], r["recordings_public"]), ("wss://reader.example.net/", "https://rec.example.net/"))
+
+    def test_a_reader_with_no_public_base_gives_none_not_the_loopback_address(self):
+        self.put_units({"T-1": unit("tst", serial="SER-1")})
+        self.start_with(ControlFake(), ws={"r1": 9999})
+        r = self.j("/api/v1/units/T-1/live")[1]["reader"]
+        self.assertEqual((r["ws"], r["ws_public"], r["recordings_public"]), ("ws://127.0.0.1:9999", None, None))
+
+    def test_the_public_bases_come_from_the_installation_file(self):
+        inst = cli.load(self.installation({"installation": 1, "readers": {"r1": {"control": 5, "ws": 6, "recordings": 7, "ws_public": "wss://reader.example.net/",
+                                                                                 "recordings_public": "https://rec.example.net/"}, "r2": {"control": 8}}}))
+        self.assertEqual(seam.public_from_installation(inst), ({"r1": "wss://reader.example.net/"}, {"r1": "https://rec.example.net/"}))
+        self.assertEqual(seam.public_from_installation(None), ({}, {}))
+        self.assertEqual(seam.from_installation(inst)[:3], ({"r1": ("127.0.0.1", 5), "r2": ("127.0.0.1", 8)}, {"r1": 6}, {"r1": 7}))
+
+    def installation(self, doc):
+        import tempfile
+
+        d = tempfile.mkdtemp(prefix="installation-", dir=os.environ.get("TMPDIR"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+        path = os.path.join(d, "installation.json")
+        with open(path, "w") as f:
+            f.write(json.dumps(doc))
+        return path
 
     def test_the_browser_address_falls_back_to_the_one_the_reader_reports(self):
         self.put_units({"T-1": unit("tst", serial="SER-1")})

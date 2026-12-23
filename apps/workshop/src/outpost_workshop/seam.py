@@ -50,6 +50,14 @@ def from_installation(inst) -> tuple[dict, dict, dict, str | None, list]:
     return readers, ws, rec, as_str(inst.catalog), [str(p) for p in inst.catalogs]
 
 
+def public_from_installation(inst) -> tuple[dict, dict]:
+    """({reader: its public `wss://` base}, {reader: its public `https://` recordings base}) of the installation, for the readers that name them (ADR-0042's amendment of 2026-12-23).
+    The page on another machine opens these instead of the loopback addresses; the reader itself is still on loopback, behind a TLS terminator."""
+    if inst is None:
+        return {}, {}
+    return ({n: r.ws_public for n, r in inst.readers.items() if r.ws_public}, {n: r.recordings_public for n, r in inst.readers.items() if r.recordings_public})
+
+
 def ask(address, methods, timeout: float = 1.5) -> dict:
     """{method: result} for each method, over one connection. Raises SeamError."""
     answers = {}

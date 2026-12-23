@@ -10,6 +10,7 @@ from pathlib import Path
 from runfile import installation, layout
 
 from . import api, catalogs, seam
+from . import server as server_mod
 from .server import WorkshopServer
 
 DEFAULT_SENSORS = Path(__file__).resolve().parents[4] / "sensors"
@@ -48,6 +49,7 @@ def main(argv=None) -> int:
             raise ValueError("--reader is gone: readers are named in the installation file (`readers`, {NAME: {\"control\": P, \"ws\": P, \"recordings\": P}}), which is where ADR-0042 decision 3 says their addresses come from")
         inst = load(args.installation)
         readers, ws_ports, recordings_ports, private, others = seam.from_installation(inst)
+        ws_public, recordings_public = seam.public_from_installation(inst)
         if not args.sensors.is_dir():
             raise ValueError(f"--sensors {args.sensors} is not a folder")
         if not args.lessons.is_dir():
@@ -60,8 +62,8 @@ def main(argv=None) -> int:
         if state.exists() and not state.is_dir():
             raise ValueError(f"--state {state} is not a folder")
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
-        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S)
-        server = WorkshopServer(args.port, workshop, args.host)
+        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S, ws_public=ws_public, recordings_public=recordings_public)
+        server = WorkshopServer(args.port, workshop, args.host, server_mod.read_token())
         # last, so a refused start leaves nothing behind: the default private folder and the default units file are made once the Workshop is going to run
         if cats.ensure_default():
             print(f"catalog: made the private catalog {cats.private.folder}", flush=True)
