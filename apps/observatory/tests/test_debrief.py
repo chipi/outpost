@@ -347,9 +347,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 return e.code, json.loads(e.read())
         status, body = get(f"/api/v1/runs/{key}/debrief")
         claims = body.get("held", []) + body.get("weak", []) + body.get("facts", [])
-        check("GET .../debrief of a finished run: 200, {available, headline, held, weak, facts, try, ready, how, track}, its claims in the RFC's shape",
-              status == 200 and set(body) == {"available", "headline", "held", "weak", "facts", "try", "ready", "how", "track"} and body["available"] is True
+        check("GET .../debrief of a finished run: 200, {available, headline, held, weak, facts, try, ready, how, track, belief_track}, its claims in the RFC's shape",
+              status == 200 and set(body) == {"available", "headline", "held", "weak", "facts", "try", "ready", "how", "track", "belief_track"} and body["available"] is True
               and claims and all(shaped(x) for x in claims), (status, list(body)))
+        bt = body.get("belief_track") or {}
+        check("... and the belief's track beside it: [t, x, y] in time order in the world frame, thinned the same way",
+              0 < len(bt.get("points", [])) <= server.TRACK_MAX and all(len(q) == 3 for q in bt["points"]) and bt["ticks"] >= len(bt["points"])
+              and [q[0] for q in bt["points"]] == sorted(q[0] for q in bt["points"]), {k: (v if k != "points" else len(v)) for k, v in bt.items()})
         tr = body.get("track") or {}
         check("... and the map's track: the truth's path in the world frame, [t, x, y] in time order, at most 800 points of all the ticks with truth",
               0 < len(tr.get("points", [])) <= server.TRACK_MAX and all(len(q) == 3 for q in tr["points"]) and tr["ticks"] >= len(tr["points"])

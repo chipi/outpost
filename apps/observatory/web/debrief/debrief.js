@@ -10,6 +10,7 @@ import { svgI } from '../shell/icons.js';
 import { mountTopBar } from '../../lib/brand.js';
 import { mountProvenance } from '../../lib/provenance.js';
 import { glyph, label, statusOf } from '../../lib/status.js';
+import { lazyOpen } from '../../lib/lazy.js';
 
 const API = '../../api/v1/';
 const $ = (id) => document.getElementById(id);
@@ -29,7 +30,7 @@ const WORD = { held: 'held', weak: 'weak' };
 const GROUPS = [['held', 'What held'], ['weak', 'What was weak'], ['facts', 'Measured, with no verdict']];
 
 const S = { body: null, run: null, claims: [], sel: null, views: null, renderer: null, scene: null, stage: null, ready: false };
-window.__debrief = { ready: false, select: (rule) => select(rule), state: () => ({ sel: S.sel, pins: pinState(), claims: S.claims.map((c) => c.rule) }) };
+window.__debrief = { ready: false, select: (rule) => select(rule), palette: () => palette, state: () => ({ sel: S.sel, pins: pinState(), claims: S.claims.map((c) => c.rule), lines: { truth: !!trackObj, belief: !!beliefObj } }) };
 
 // ---- theme: the lab's one switch (shell.js D1): dark by default, the system's when it says light, a choice remembered ----
 const mq = matchMedia('(prefers-color-scheme: light)');
@@ -49,11 +50,28 @@ mq.addEventListener?.('change', () => { if (!stored()) applyTheme(mq.matches ? '
 $('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
 
 // ---- the bar: Scenes / the scene / the run; the page switch Run, Debrief, Watch (no Compare: its own RFC) ----
-mountTopBar($('topbar'), {
-  app: 'observatory', themeControl: $('themeBtn'),
+const bar = mountTopBar($('topbar'), {
+  app: 'observatory', themeControl: $('themeBtn'), commands: true,
   crumbs: { path: [{ label: 'Scenes', href: '../three/#scenes' }, { label: sceneId, href: `../three/#${new URLSearchParams({ scene: sceneId })}` }, { label: runName }] },
   nav: [{ label: 'Run', href: runHref(null) }, { label: 'Debrief', current: true }, { label: 'Watch', href: watchHref }],
 });
+
+// the Commands button and Ctrl/Cmd+K (UXS-003 rule 2): verbs.js loads on the first ask, never with the page
+bar.commands.id = 'paletteBtn';
+const palette = lazyOpen({
+  button: bar.commands, onError: (m) => say(m, true),
+  load: () => import('./verbs.js').then((m) => m.mount({
+    claims: () => S.claims, sel: () => S.sel, select, fill, body: () => S.body, runHref, watchHref, fitAll, say,
+    theme: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true),
+  })),
+});
+let sayTimer = 0;
+function say(text, err) {
+  let m = $('verbmsg');
+  if (!m) { m = el('div', 'db-msg'); m.id = 'verbmsg'; document.body.append(m); }
+  m.setAttribute('role', err ? 'alert' : 'status'); m.classList.toggle('db-msg--err', !!err); m.textContent = text; m.hidden = false;
+  clearTimeout(sayTimer); sayTimer = setTimeout(() => { m.hidden = true; }, err ? 7000 : 3500);
+}
 
 // a claim's words with its numbers: each {name} becomes the number, in Mono, underlined, its evidence rows named in a title
 function words(c) {
@@ -202,18 +220,22 @@ function renderFooter(d, run) {
 }
 
 // ---- the map: the run view's top view of the scene, the truth's track, the pins ----
-let trackObj = null, sceneObj = null, sceneData = null;
+let trackObj = null, beliefObj = null, sceneObj = null, sceneData = null;
+const line = (pts, color, z) => {
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(([, x, y]) => new THREE.Vector3(x, y, z)));
+  const o = new THREE.Line(g, new THREE.LineBasicMaterial({ color, toneMapped: false, depthTest: false }));
+  o.renderOrder = 5; return o;
+};
 function rebuildMap() {
   if (!S.scene) return;
   if (sceneObj) S.scene.remove(sceneObj);
   if (sceneData) { sceneObj = buildScene(sceneData); S.scene.add(sceneObj); }
-  if (trackObj) { S.scene.remove(trackObj); trackObj.geometry.dispose(); }
-  const pts = S.body?.track?.points || [];
-  if (pts.length > 1) {
-    const g = new THREE.BufferGeometry().setFromPoints(pts.map(([, x, y]) => new THREE.Vector3(x, y, 0.02)));
-    trackObj = new THREE.Line(g, new THREE.LineBasicMaterial({ color: C.truth, toneMapped: false, depthTest: false }));
-    trackObj.renderOrder = 5; S.scene.add(trackObj);
-  }
+  for (const o of [trackObj, beliefObj]) if (o) { S.scene.remove(o); o.geometry.dispose(); }
+  trackObj = beliefObj = null;
+  // the belief under the truth, in its own colour (the run view's): where the two part is the drift belief_drift measures
+  const bel = S.body?.belief_track?.points || [], pts = S.body?.track?.points || [];
+  if (bel.length > 1) { beliefObj = line(bel, C.belief, 0.015); S.scene.add(beliefObj); }
+  if (pts.length > 1) { trackObj = line(pts, C.truth, 0.02); S.scene.add(trackObj); }
   render();
 }
 function render() { if (S.views) { S.views.render(); drawPins(); } }
@@ -306,9 +328,11 @@ async function main() {
   const sc = listed && listed.kind !== 'no layout' ? await json(`${API}scenes/${encodeURIComponent(sceneId)}`) : { status: 404 };
   const scene = sc.status === 200 && sc.body ? withCorners({ boxes: [], hazards: [], ...sc.body }) : null;
   const n = S.claims.filter((c) => c.pin).length;
-  $('mapcap').replaceChildren(document.createTextNode(scene ? '' : 'No scene layout: the truth\'s track only. '),
-    el('b', null, `${S.body.track?.points?.length ? 'The truth\'s track' : 'No truth recorded'}`),
-    document.createTextNode(`${n ? `, ${n} ${n === 1 ? 'pin' : 'pins'}` : ''}. Pick a sentence or a pin to fly to its evidence.`));
+  const hasT = !!S.body.track?.points?.length, hasB = !!S.body.belief_track?.points?.length;
+  const swatch = (cls, word) => { const k = el('span', 'db-key'); k.append(el('i', `db-swatch ${cls}`), document.createTextNode(word)); return k; };
+  $('mapcap').replaceChildren(document.createTextNode(scene ? '' : 'No scene layout. '),
+    ...(hasT ? [swatch('db-sw-truth', 'the truth')] : [el('b', null, 'No truth recorded')]), ...(hasB ? [swatch('db-sw-belief', 'where it believed it was')] : []),
+    document.createTextNode(`${n ? `${n} ${n === 1 ? 'pin' : 'pins'}. ` : ''}Pick a sentence or a pin to fly to its evidence.`));
   try { await initMap(scene); } catch (e) { $('mapcap').textContent = `The map could not be drawn: ${e.message}`; }
   const first = S.body.weak?.[0] || S.body.held?.[0];
   if (first) select(first.rule);

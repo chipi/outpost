@@ -74,6 +74,13 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 .db-dot:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; }
 .db-mapcap { margin: 0; padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--line); background: var(--surface-1); color: var(--text-2); font-size: var(--fs-2); }
 .db-mapcap b { color: var(--text-1); font-weight: 600; }
+.db-key { display: inline-flex; align-items: center; gap: var(--sp-1); margin-right: var(--sp-3); color: var(--text-1); }
+.db-swatch { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+.db-sw-truth { background: var(--data-truth); }
+.db-sw-belief { background: var(--data-belief); }
+.db-msg { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-2); background: var(--surface-2); color: var(--text-1); box-shadow: var(--elev-2); font-size: var(--fs-2); }
+.db-msg--err { border-color: var(--status-error); }
 
 .db-pane { padding: var(--sp-5) var(--sp-5); border-bottom: 1px solid var(--line); }
 .db-h { margin: 0 0 var(--sp-2); font: 600 var(--fs-base) / var(--lh-tight) var(--font-ui); color: var(--text-2); }

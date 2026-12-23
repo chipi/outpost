@@ -176,6 +176,39 @@ with tempfile.TemporaryDirectory() as tmp:
             st = page.evaluate("({h: document.getElementById('headline').textContent, s: document.getElementById('sub').textContent, n: document.querySelectorAll('.db-claim').length})")
             check("a live run's page has no sentence and says a debrief is of a finished run", st["n"] == 0 and st["h"] == "No debrief for this run" and "finished run" in st["s"], st)
             page.close()
+            # the belief's track beside the truth's, and the Commands button with its verbs (Ctrl/Cmd+K too)
+            page = b.new_page(viewport={"width": 1440, "height": 900}, color_scheme="light")
+            perrs = []
+            page.on("pageerror", lambda e: perrs.append(str(e)))
+            page.goto(f"{base}/debrief/{duck_key}")
+            page.wait_for_function("window.__debrief && window.__debrief.ready", timeout=60000)
+            lines = page.evaluate("window.__debrief.state().lines")
+            cap = page.evaluate("document.getElementById('mapcap').textContent")
+            check("the map draws the truth's track and the belief's under it, and its caption names both", lines == {"truth": True, "belief": True}
+                  and "the truth" in cap and "where it believed it was" in cap, (lines, cap))
+            check("the palette's module is not loaded with the page", page.evaluate("!document.querySelector('.pal')"))
+            page.click("#paletteBtn")
+            page.wait_for_selector(".pal input", state="visible", timeout=20000)
+            verbs = page.evaluate("[...document.querySelectorAll('.pal-row')].map((r) => r.dataset.verb)")
+            d = answers[duck_key]
+            want = {f"claim.{c['rule']}" for c in d["held"] + d["weak"] + d["facts"]} | {"open.run", "open.watch", "map.fit", "theme", "copy.json"}
+            check("Commands lists a verb for every sentence, and open in Run, Watch, fit the map, the theme, copy as JSON", want <= set(verbs), sorted(verbs))
+            weak0 = d["weak"][0]["rule"] if d["weak"] else None
+            if weak0:
+                page.fill(".pal input", "next weak")
+                page.keyboard.press("Enter")
+                page.wait_for_function("!document.querySelector('.pal') || document.querySelector('.pal').hidden", timeout=10000)
+                got = page.evaluate("window.__debrief.state().sel")
+                check("'Next weak sentence' picks a weak one", got in {c["rule"] for c in d["weak"]}, got)
+            page.keyboard.press("Control+k")
+            page.wait_for_selector(".pal input", state="visible", timeout=10000)
+            page.fill(".pal input", d["facts"][0]["words"].split("{")[0][:12] if d["facts"] else "stood")
+            page.keyboard.press("Enter")
+            page.wait_for_function("!document.querySelector('.pal') || document.querySelector('.pal').hidden", timeout=10000)
+            got = page.evaluate("window.__debrief.state().sel")
+            check("Ctrl+K and a sentence's words pick that sentence", d["facts"] == [] or got == d["facts"][0]["rule"], (got, d["facts"][0]["rule"] if d["facts"] else None))
+            check("no page error with the palette", perrs == [], perrs)
+            page.close()
             # the run view's own page switch links to the debrief of a finished run
             page = b.new_page(viewport={"width": 1440, "height": 900})
             page.goto(f"{base}/web/three/#{urllib.parse.urlencode({'scene': 'apartment', 'run': duck_key})}")

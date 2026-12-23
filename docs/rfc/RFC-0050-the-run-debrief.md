@@ -324,8 +324,11 @@ sides of a before-and-after comparison.
   footer's Real, Derived, Not shown.
 - **Tests**: `tests/test_debrief_pages.py` (221 checks) at 1440 and 390 px, dark and light, on
   the duck's explore9 fixture and an NXT challenge run, with a live run's page.
-- **Not built**: a Commands button on this page; the map's
-  belief track beside the truth's.
+- **Built after (2026-12-23)**: the map's belief track under the truth's (`belief_track`, in
+  the world frame, thinned as the truth's; the caption names both lines), and the Commands button
+  with Ctrl/Cmd+K (`web/debrief/verbs.js`): a verb per sentence, the next and previous weak
+  sentence, open the picked moment in Run, open the run in Run or Watch, fit the map, the theme,
+  copy the debrief as JSON. Nothing of D-2 is left unbuilt.
 
 ### 4.5 D-3, Try next run, Ready for and the MCP tool (built 2026-12-23)
 

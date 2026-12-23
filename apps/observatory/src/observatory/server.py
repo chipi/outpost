@@ -411,7 +411,7 @@ def _debrief_now(data: Path, run_dir: Path) -> dict:
         judged = anomalies.judged_profile(run.run, robots.ROOT)
         found = found_anomalies(data, run.run, run_dir)               # the found anomalies' own answer, kept by their cache
         return {"available": True, **debrief.debrief(run, scene=scene if isinstance(scene, dict) else None, scene_basis=basis, judged=judged,
-                                                    findings=found), "track": truth_track(run)}
+                                                    findings=found), "track": truth_track(run), "belief_track": belief_track(run)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
         return {"available": False, "why": f"the run: {type(e).__name__}: {e}"}
 
@@ -422,7 +422,16 @@ TRACK_MAX = 800                 # the debrief map's truth track: at most this ma
 def truth_track(run) -> dict | None:
     """The truth's path for the debrief's map, in the world frame: {points: [[t, x, y]], ticks} thinned to TRACK_MAX, or None with no truth
     (a real run). The evaluator's, like the debrief: the page is the Observatory's, never the navigator's."""
-    pts = [(run.t[i], p[0], p[1]) for i, p in enumerate(run.truth) if p is not None and i < len(run.t)]
+    return _thinned([(run.t[i], p[0], p[1]) for i, p in enumerate(run.truth) if p is not None and i < len(run.t)])
+
+
+def belief_track(run) -> dict | None:
+    """Where the robot believed it was, in the world frame (each tick's belief moved by the map-to-world in force then), thinned as the truth's;
+    None with no belief. Beside the truth's it shows the drift that belief_drift measures."""
+    return _thinned([(run.t[i], *run.belief_world(i)[:2]) for i, p in enumerate(run.belief) if p is not None and i < len(run.t)])
+
+
+def _thinned(pts: list) -> dict | None:
     if not pts:
         return None
     step = max(1, -(-len(pts) // TRACK_MAX))
