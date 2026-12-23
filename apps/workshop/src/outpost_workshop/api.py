@@ -1011,7 +1011,7 @@ class Workshop:
         if not serial and legoview.view_of(page or {}):
             where = record.get("where") if isinstance(record, dict) else None
             word = legoview.WORD[legoview.view_of(page)]
-            why = (f"no reader named {where.get('robot')!r} has a {word} stream on port {where.get('port')!r}: a LEGO sensor has no serial, so its unit is found by its robot and port (the units file's `where`)"
+            why = (f"no reader named {where.get('robot')!r} has {'an' if word[0] in 'aeiou' else 'a'} {word} stream on port {where.get('port')!r}: a LEGO sensor has no serial, so its unit is found by its robot and port (the units file's `where`)"
                    if isinstance(where, dict) and isinstance(where.get("robot"), str) and isinstance(where.get("port"), str) else
                    "a LEGO sensor has no serial, so its unit is found by its robot and port: the unit's `where` names no robot and port")
         elif not serial:

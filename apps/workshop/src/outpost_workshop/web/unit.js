@@ -14,6 +14,7 @@ import { api, badge, fail, h, icon, keepReaderToken, link, onLoopback, post, rea
 import { howItWorks } from './lessons.js';
 import { imuView, tofView } from './sensorviews.js';
 import { cameraView, detectionsView } from './cameraviews.js';
+import { legoViews } from './legoview.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const label = decodeURIComponent(location.pathname.split('/').pop());
@@ -315,8 +316,54 @@ async function load() {
       return;
     }
     const parts = { streamsBox, streamCount, checks, calibration, notice, setPills, strip, how };
-    await (onLoopback() ? liveView(view, right, parts, lv, u) : remoteView(view, right, parts, lv, u));
+    if (onLoopback() && page && page.sensor && page.sensor.driver === 'lego' && lv.reader.stream) await legoLive(view, right, parts, lv, u, rec);
+    else await (onLoopback() ? liveView(view, right, parts, lv, u) : remoteView(view, right, parts, lv, u));
   } catch (e) { main.classList.remove('unit', 'wide'); fail(main, e); }
+}
+
+// A LEGO sensor's unit (ADR-0042's amendment of 2026-12-23): its reader is the robot's gate's, one stream of it is this unit's, and nothing is switched, set or written: the streams run from the
+// reader's start and a setting would be a write to the robot. The view is the API's `lego-view` over the viewer's readings of the unit's stream.
+async function legoLive(view, right, parts, lv, unit, record) {
+  const reader = lv.reader, stream = reader.stream, topic = `/${reader.device.name}/${stream}`;
+  const { streamsBox, streamCount, setPills, strip } = parts;
+  const spec = await api(`units/${encodeURIComponent(unit.label)}/lego-view`);
+  const viewerBox = h('div', { id: 'viewer', class: 'lv-viewer' });
+  const capHead = h('div', { class: 'view-head' });
+  const momentBox = h('dl', { class: 'kv', id: 'moment' });
+  const tabs = parts.how ? makeTabs([['how', 'How it works', h('div', null, parts.how.el)]], (key) => key === 'how' && parts.how.load()) : null;
+  put(capHead, caption(h('em', null, spec.title), ` · ${unit.label}`));
+  const body = h('div', { class: 'lv-body' }, viewerBox);
+  put(view, capHead, body, tabs ? [tabs.row, tabs.panels] : null);
+  if (tabs && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
+  put(streamsBox, h('div', { class: 'stream', 'data-stream': stream }, h('input', { type: 'checkbox', role: 'switch', id: `stream-${stream}`, checked: true, disabled: true, 'aria-label': `${stream}, read through the robot's gate` }),
+    h('label', { for: `stream-${stream}`, class: 'sname' }, h('span', { class: 'nm', title: stream }, spec.title), h('span', { class: 'fmt' }, stream)),
+    h('span', { class: 'why mode' }, 'runs while the reader runs: reading the gate needs no lease')));
+  streamCount.textContent = '1 on';
+  put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'as delivered through the gate')), momentBox),
+    h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), h('p', { class: 'muted', id: 'no-settings' }, 'No settings: nothing is written to the robot from here.')), parts.checks, parts.calibration);
+  window.viewer = mount(viewerBox, { source: liveSource(reader.ws), chrome: false });
+  const viewer = window.viewer;
+  // the viewer makes a panel for each reading stream of the gate's device: this unit's is the one shown, and the views below draw the rest
+  const only = () => { for (const p of viewerBox.querySelectorAll('.vw-panel')) p.hidden = p.dataset.topic !== topic; };
+  new MutationObserver(only).observe(viewerBox, { childList: true, subtree: true });
+  const views = legoViews({ label: unit.label, spec, viewer, topic });
+  body.append(views.el);
+  const paint = () => {
+    const m = viewer.stats, s = m && m.streams[stream], rs = viewer.readings(topic), r = rs[rs.length - 1];
+    const dl = (k, v, id) => [h('dt', null, k), h('dd', { class: 'n', ...(id ? { 'data-k': id } : {}) }, v)];
+    put(capHead.querySelector('.caption'), h('h1', { id: 'cap-h' }, h('em', null, spec.title), ` · ${unit.label}`), h('p', { id: 'cap-p' },
+      `Read through the robot's gate, ${s && typeof s.rate_hz === 'number' ? `${Math.round(s.rate_hz)} readings a second as delivered` : 'waiting for the first readings'}. A LEGO sensor has no serial: this unit is the one on port ${(record.where && record.where.port) || '?'}, found by that port and confirmed by the label on it.`));
+    put(momentBox, !r ? h('p', { class: 'muted' }, 'Waiting for the reader\'s readings.') : [dl('Reader', reader.name), dl('Stream', stream), dl('Mode', r.mode || 'not given', 'mode'), dl('Reading', r.valid ? 'a reading' : 'none (nothing in range, or the gate gave none)', 'valid'),
+      Object.entries(r.values).map(([k, v]) => dl(k, `${typeof v.value === 'number' ? +v.value.toFixed(3) : v.value}${v.unit ? ` ${v.unit}` : ''}${v.text ? ` (${v.text})` : ''}`, `v-${k}`)),
+      dl('Rate', s && typeof s.rate_hz === 'number' ? `${s.rate_hz.toFixed(1)} Hz, as delivered through the gate` : '-', 'rate'), dl('Dropped', s ? String(s.drops || 0) : '-', 'drops')]);
+    setPills({ state: m ? 'live' : 'waiting', stream, fps: s && typeof s.rate_hz === 'number' ? Math.round(s.rate_hz) : null, dropped: s ? s.drops || 0 : null });
+  };
+  viewer.onStats((m) => { strip.addStats(m, stream); paint(); });
+  viewer.onReading(() => { if (!paint.pending) { paint.pending = true; setTimeout(() => { paint.pending = false; paint(); }, 250); } });
+  strip.setLanes(null);
+  strip.addSession('Streams running', `${stream}, read through the gate`);
+  loadRuns(unit.label, strip);
+  paint();
 }
 
 // a unit no reader has still lists the streams its model provides, as the mockup does, with their switches off and disabled: there is nothing to switch (the reason is under the view, once)

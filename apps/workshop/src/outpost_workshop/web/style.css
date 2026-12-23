@@ -777,3 +777,33 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .fieldrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) 0; }
 .fieldrow > label { min-width: 0; overflow-wrap: normal; }
 .fieldrow > .n { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+/* the LEGO sensors' views on a unit page (ADR-0042's amendment of 2026-12-23): cards under the viewer, solid, each number with the mark that says where it comes from */
+.lv { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); min-width: 0; align-content: start; }
+.lv-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); min-width: 0; }
+.lv-card { display: grid; gap: var(--sp-2); align-content: start; min-width: 0; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--surface-2); }
+.lv-card h3 { font-size: var(--fs-1); line-height: 1; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); }
+.lv-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+.lv-k { flex: 0 1 auto; min-width: min-content; color: var(--text-2); }
+.lv-v { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1); margin-left: auto; min-width: 0; text-align: right; }
+.lv-big { font-size: var(--fs-5); line-height: var(--lh-tight); font-family: var(--font-mono); }
+.lv-grey { color: var(--text-3); }
+.lv-note, .lv-lesson, .lv-legend { margin: 0; color: var(--text-2); font-size: var(--fs-2); overflow-wrap: anywhere; }
+.lv-lesson { padding-left: var(--sp-2); border-left: 2px solid var(--accent-ring); }
+.lv-flag { color: var(--status-warn); font-weight: 600; }
+.lv-says { color: var(--text-2); }
+.lv-verdict { margin: 0; font-weight: 600; }
+.lv-in { width: 6em; }
+.lv-buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.lv-kept { color: var(--text-2); font-size: var(--fs-2); }
+.lv-edges { margin: 0; padding-left: var(--sp-4); columns: 2; color: var(--text-2); font-size: var(--fs-2); }
+.lv-fig { display: grid; gap: var(--sp-2); min-width: 0; }
+.lv .chart { width: 100%; max-width: 520px; height: auto; }
+.lv .chart text { fill: var(--text-2); font-family: var(--font-mono); font-size: 11px; }
+.mk { display: inline-block; padding: 0 var(--sp-1); border: 1px solid var(--line-strong); border-radius: var(--radius-1); color: var(--text-2); font-family: var(--font-mono); font-size: var(--fs-1); line-height: 1.5; white-space: nowrap; }
+.mk[data-mark="measured"] { color: var(--status-live); border-color: var(--status-live-line); }
+.mk[data-mark="not_measured"], .mk[data-mark="assumed"], .mk[data-mark="example"] { color: var(--status-warn); border-color: var(--status-warn-line); }
+.lv-viewer .vw-panel[hidden] { display: none; }
+@media (max-width: 719.98px) { .lv-two { grid-template-columns: minmax(0, 1fr); } .lv { padding: var(--sp-2); } .lv-edges { columns: 1; } }
+.lv-body { display: grid; align-content: start; min-width: 0; }
+.lv-body #viewer { container-type: normal; overflow: visible; display: block; }
+@media (min-width: 1001px) { .u-centre > .lv-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } }

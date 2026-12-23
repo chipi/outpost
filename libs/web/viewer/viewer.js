@@ -32,7 +32,7 @@ export const recorded = (url, opts) => ({ kind: 'recorded', url, ...(tokenOf(opt
 export const run = (api, key, playhead = 0) => (runKey(key), { kind: 'run', api, key, playhead });
 
 // what the page does with a message of each schema; a stream outside this is listed under "Channels not drawn" and, in a run, never asked for
-const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'foxglove.LaserScan', 'outpost.Imu', 'foxglove.PoseInFrame', 'outpost.SensorStats', 'outpost.PhoneStatus']);
+const DRAWN = new Set(['foxglove.RawImage', 'foxglove.CompressedImage', 'foxglove.CameraCalibration', 'foxglove.ImageAnnotations', 'foxglove.LaserScan', 'outpost.Imu', 'foxglove.PoseInFrame', 'outpost.Reading', 'outpost.SensorStats', 'outpost.PhoneStatus']);
 
 const CLOUD_POINTS = 20000;
 const SCAN_PX = 640;           // a scan panel's canvas is square, this many pixels a side (CSS scales it)
@@ -166,7 +166,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
   }
 
   const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0, heldUploads: 0,
-    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0, imus: 0, imuDraws: 0, poses: 0, poseDraws: 0, phoneStatuses: 0, modelPictures: 0 };
+    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0, imus: 0, imuDraws: 0, poses: 0, poseDraws: 0, readings: 0, phoneStatuses: 0, modelPictures: 0 };
   const debug = { cloudGeometryId: null, panels: [], overlay: null, scan: null, imu: null, pose: null, phone: null };
   // detections: `advertised` once the source has a foxglove.ImageAnnotations channel; `prefix` is that channel's `/<name>/`; `model` its metadata (the model's sha256
   // and name); `last` its latest message; `min` the page's
@@ -305,7 +305,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
   // ---- panels
   // panels are made when a channel's first message arrives, and which arrives first changes from one session to the next: the rank keeps the
   // layout the same every time (depth, colour, the cloud, the scan, the imu, the pose, the phone's status), panels of one rank in the order they came
-  const RANK = { depth: 0, colour: 1, points: 2, scan: 3, imu: 4, pose: 5, phone: 6 };
+  const RANK = { depth: 0, colour: 1, points: 2, scan: 3, imu: 4, pose: 5, reading: 6, phone: 7 };
   function panelShell(topic, title, kind) {
     const sec = el('section', { class: 'vw-panel', 'aria-label': title, 'data-topic': topic, 'data-rank': RANK[kind] }, ...(bare ? [] : [el('h3', { text: title })]));
     const after = [...panelsEl.children].find((s) => +s.dataset.rank > RANK[kind]);
@@ -852,6 +852,40 @@ export function mount(root, { source, controls, views = false, overlays = false,
     if (drop) s.splice(0, drop);
     p.last = m;
     paintImu(p);
+  }
+
+  // ---- a reading (outpost.Reading): what a LEGO sensor gives through its robot's gate, a few named numbers with their units. The panel says the stream's kind, the sensor's own mode word and
+  // whether it gave a reading, and each value as the gate gave it (the unit as sent, a text where the gate names one): nothing is converted or smoothed. The viewer keeps the last READING_KEEP
+  // readings of each stream for a page that draws more (`readings(topic)`, `onReading(fn)`); the time of one is the driver's receipt of the gate's answer, in seconds, not the sensor's clock.
+  const READING_KEEP = 1200;
+  const readingListeners = new Set();
+  function readingPanelFor(topic) {
+    const sec = panelShell(topic, `Reading ${topic}`, 'reading');
+    const rows = el('div', { class: 'vw-imu-rows vw-reading-rows', 'data-topic': topic });
+    sec.append(rows);
+    return { kind: 'reading', topic, sec, rows, history: [], last: null };
+  }
+  const readingOf = (m) => ({
+    t: stampS(m.header && m.header.stamp), kind: m.kind, mode: m.mode || '', valid: Boolean(m.valid),
+    values: Object.fromEntries((m.values || []).map((v) => [v.name, { value: v.value, unit: v.unit || null, text: v.text || null }])),
+  });
+  function paintReading(p) {
+    const r = p.last;
+    if (!r) return;
+    const stat = (k, text) => el('div', { class: 'vw-stat', 'data-k': k, text });
+    const named = Object.entries(r.values).map(([name, v]) => stat(name, `${name} ${Number.isInteger(v.value) ? v.value : +v.value.toFixed(3)}${v.unit ? ` ${v.unit}` : ''}${v.text ? ` (${v.text})` : ''}`));
+    p.rows.replaceChildren(stat('mode', `${r.kind} · ${r.mode || 'no mode'} · ${r.valid ? 'a reading' : 'no reading'}`), ...named);
+  }
+  function onReading(p, m) {
+    const r = readingOf(m);
+    if (!Number.isFinite(r.t)) r.t = performance.now() / 1000;
+    const h = p.history, last = h[h.length - 1];
+    if (last && r.t < last.t) h.length = 0;   // the playhead went back
+    h.push(r);
+    if (h.length > READING_KEEP) h.splice(0, h.length - READING_KEEP);
+    p.last = r;
+    paintReading(p);
+    for (const fn of readingListeners) fn(p.topic, r);
   }
 
   // ---- the pose (foxglove.PoseInFrame): a top-down trail of the device's position in its own world frame. ARKit's world frame is y up (apps/phone/WIRE.md), so the floor plan is
@@ -1418,6 +1452,13 @@ export function mount(root, { source, controls, views = false, overlays = false,
         onImu(p, m);
         break;
       }
+      case 'outpost.Reading': {
+        let p = panels.get(topic);
+        if (!p) { p = readingPanelFor(topic); panels.set(topic, p); debug.panels.push(topic); }
+        counters.readings++;
+        onReading(p, m);
+        break;
+      }
       case 'foxglove.PoseInFrame': {
         let p = panels.get(topic);
         if (!p) { p = posePanelFor(topic, channel.metadata || {}); panels.set(topic, p); debug.panels.push(topic); }
@@ -1708,6 +1749,10 @@ export function mount(root, { source, controls, views = false, overlays = false,
     // this connection's own region as the reader last measured it, or null: { id, stream, x0, y0, x1, y1, pixels, valid, fill, mean_mm, std_mm }
     get region() { return regionId === null || !statsMsg ? null : statsMsg.regions.find((x) => x.id === regionId) || null; },
     onStats(fn) { statsListeners.add(fn); return () => statsListeners.delete(fn); },
+    // a LEGO sensor's readings: `onReading(fn)` calls fn(topic, reading) for each one, `readings(topic)` is the last READING_KEEP of a stream (oldest first), each
+    // { t (seconds, the driver's receipt), kind, mode, valid, values: {name: {value, unit, text}} }
+    onReading(fn) { readingListeners.add(fn); return () => readingListeners.delete(fn); },
+    readings(topic) { const p = panels.get(topic); return p && p.kind === 'reading' ? p.history.slice() : []; },
     hold,
     release,
     // the extras (null/false-y when the option is off): the view showing ('all' without `views`), setView(name) -> whether it was taken, the divider's place in percent,
@@ -1766,6 +1811,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
       destroyed = true;
       clearInterval(staleTimer);
       statsListeners.clear();
+      readingListeners.clear();
       if (closeOutside) closeOutside();
       if (extras) resizeWatch.disconnect();
       client.close(); mo.disconnect(); mq.removeEventListener('change', rebuildTheme);

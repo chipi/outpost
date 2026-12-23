@@ -136,7 +136,7 @@ test-viewer-run-real: sync-observatory ## The sensor viewer's run source against
 
 .PHONY: test-workshop-pages
 test-workshop-pages: sync-observatory ## The Workshop's pages (apps/workshop, V4a) in headless Chromium: `outpost-workshop serve` over a temporary sensors folder and units file and a reader over the fake device; both themes, 390 px, no console error; the Observatory's Playwright and OBSERVATORY_CHROMIUM; in `ci`, run by the pages job
-	@cd libs/sensor && uv sync --frozen --quiet && cd ../../apps/workshop && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if OUTPOST_INSTALLATION=/nonexistent/outpost-installation.json uv run --frozen python $(abspath apps/workshop/tests/test_workshop_pages.py) >$$log 2>&1; \
+	@cd libs/sensor && uv sync --frozen --quiet && cd ../../apps/workshop && uv sync --frozen --quiet && cd ../../$(OBSERVATORY_DIR) && log=$$(mktemp) && if OUTPOST_INSTALLATION=/nonexistent/outpost-installation.json uv run --frozen python $(abspath apps/workshop/tests/test_workshop_pages.py) >$$log 2>&1 && OUTPOST_INSTALLATION=/nonexistent/outpost-installation.json uv run --frozen python $(abspath apps/workshop/tests/test_lego_pages.py) >>$$log 2>&1; \
 	  then echo "$$(grep -c '^PASS' $$log) checks"; tail -1 $$log; rm -f $$log; echo "test-workshop-pages PASS"; else cat $$log; rm -f $$log; echo "test-workshop-pages FAIL"; exit 1; fi
 
 test-web: ## The shared web library (libs/web, RFC-0024): one token file no app declares again, one three.js (standard library only; its pages' tests are the two apps')
