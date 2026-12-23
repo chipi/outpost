@@ -1466,7 +1466,7 @@ def lidar_checks(browser, scratch):
         page.wait_for_selector("#promote-summary")
         results = page.evaluate("Object.fromEntries([...document.querySelectorAll('[data-fact]')].map(e => [e.dataset.fact, e.dataset.result]))")
         check("C1 Promote: the range and the blind range agree with the device, the other facts name no term and cannot be checked",
-              results == {"range_max_m": "agree", "blind_range_m": "agree", **{k: "not_checkable" for k in ("sample_rate_hz", "scan_coverage_deg", "ranging_method", "laser_class", "scan_frequency_typ_hz", "scan_frequency_min_hz", "scan_frequency_max_hz", "angular_resolution_deg", "range_accuracy_mm", "range_resolution_mm")}}, results)
+              results == {"range_max_m": "agree", "blind_range_m": "agree", **{k: "not_checkable" for k in ("range_black_m", "range_white_reflectivity_pct", "range_black_reflectivity_pct", "sample_rate_hz", "scan_coverage_deg", "ranging_method", "laser_class", "scan_frequency_typ_hz", "scan_frequency_min_hz", "scan_frequency_max_hz", "angular_resolution_deg", "range_accuracy_mm", "range_resolution_mm")}}, results)
         page.fill("#promote-by", "Test Person")
         page.click("#promote-go")
         page.wait_for_selector("#promote-done")
