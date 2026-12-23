@@ -11,3 +11,6 @@ robots/duck/MUJOCO_LOG.TXT
 # the iPhone app: Xcode user state and build output
 /apps/iphone/**/xcuserdata/
 /apps/iphone/.build/
+
+# the docs build's privacy plugin keeps the fonts it downloads here (mkdocs.yml)
+.cache/
