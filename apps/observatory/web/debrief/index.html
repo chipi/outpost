@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-density="compact">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<!-- served at /debrief/<robot>/<scene>/<run> (RFC-0050), three folders deep: the base keeps the page's own files under web/debrief/ -->
+<base href="../../../web/debrief/">
+<title>Debrief · Observatory</title>
+<link rel="stylesheet" href="../../lib/fonts/fonts.css">
+<link rel="stylesheet" href="../../lib/tokens.css">
+<link rel="stylesheet" href="../../lib/ui.css">
+<link rel="stylesheet" href="debrief.css">
+<script type="importmap">
+{"imports": {
+  "three": "../../lib/vendor/three.module.js",
+  "three/addons/": "../../lib/vendor/"
+}}
+</script>
+</head>
+<body>
+<header class="ui-topbar" id="topbar">
+  <span data-slot="brand"></span>
+  <span data-slot="crumbs"></span>
+  <nav data-slot="nav" aria-label="Views of this run"></nav>
+  <span class="db-pills" id="pills"></span>
+  <span class="db-grow"></span>
+  <span data-slot="theme"><button class="ui-btn ui-btn--icon" id="themeBtn" type="button"></button></span>
+</header>
+<main class="db" id="db" aria-busy="true">
+  <section class="db-story" aria-labelledby="headline">
+    <h1 class="db-headline" id="headline">Reading the run</h1>
+    <p class="db-sub" id="sub"></p>
+    <div id="groups"></div>
+  </section>
+  <section class="db-map" aria-label="The run on the map">
+    <div class="db-stage" id="stage"><div class="db-pins" id="pins"></div></div>
+    <p class="db-mapcap" id="mapcap"></p>
+  </section>
+  <aside class="db-side">
+    <section class="db-pane" id="evidence" aria-labelledby="evh" aria-live="polite">
+      <h2 class="db-h" id="evh">Evidence</h2>
+      <p class="db-hint" id="evhint">Pick a sentence: the records it was written from show here, each with its time and source.</p>
+      <ol class="db-rows" id="evrows"></ol>
+      <a class="ui-btn db-open" id="openRun" hidden>Open the moment in Run</a>
+    </section>
+    <section class="db-pane" id="how" aria-labelledby="howh">
+      <h2 class="db-h" id="howh">How this was written</h2>
+      <dl class="db-kv" id="howkv"></dl>
+    </section>
+  </aside>
+</main>
+<footer class="ui-prov db-prov" id="prov"></footer>
+<script type="module" src="debrief.js"></script>
+</body>
+</html>

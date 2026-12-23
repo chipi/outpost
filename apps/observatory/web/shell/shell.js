@@ -44,7 +44,7 @@ const API = '../../api/v1/';
 const json = (u, o) => fetch(u, o).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
 const noScene = (id) => ({ id, name: id, kind: 'no layout', frame: 'world', bounds: [-4, 4, -3, 3], boxes: [], hazards: [] });   // a run whose scene has no layout (ADR-0013 `unmapped`)
 // each hazard's outline for the renderers: its rectangle, turned by `yaw` about its centre when it has one (ADR-0015's scenes)
-function withCorners(sc) {
+export function withCorners(sc) {
   for (const h of sc.hazards) {
     const cx = (h.x0 + h.x1) / 2, cy = (h.y0 + h.y1) / 2, c = Math.cos(h.yaw || 0), s = Math.sin(h.yaw || 0);
     h.corners = [[h.x0, h.y0], [h.x1, h.y0], [h.x1, h.y1], [h.x0, h.y1]].map(([x, y]) => [cx + c * (x - cx) - s * (y - cy), cy + s * (x - cx) + c * (y - cy)]);
@@ -243,7 +243,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   bar.commands.id = 'paletteBtn';
   const runPage = Object.assign(document.createElement('a'), { textContent: 'Run', id: 'runPage' });
   runPage.setAttribute('aria-current', 'page');
-  bar.nav.append(runPage, $('exploreLink'), $('watchLink'));
+  bar.nav.append(runPage, $('debriefLink'), $('exploreLink'), $('watchLink'));
   paintIcons();
   const stage = $('stage'), app = $('app');
   // the left panel's sections, the joint-angle switch and the columns' widths are the layout in use (layout.js); a layout loaded or reset re-reads the first two
@@ -615,6 +615,9 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     if (!M.runId) return;
     const t = M.t.toFixed(2);
     $('watchLink').href = `../../watch/${M.runId}#${new URLSearchParams({ t })}`;
+    // the debrief (RFC-0050) is of a finished run: a live one has no link to it
+    $('debriefLink').href = `../../debrief/${M.runId}`;
+    $('debriefLink').hidden = M.run?.status === 'live';
     $('exploreLink').href = `./#${new URLSearchParams({ scene: M.sceneId, run: M.runId, view: M.view === 'watch' ? 'eye' : M.view, frame: 'world', t })}`;
     // the page switch (UXS-003): Run is this run in the explorer, Watch the eye; the page the viewer is on is current, the other a link at this moment
     $('exploreLink').hidden = true;
@@ -2366,6 +2369,7 @@ const TEMPLATE = `
     <button class="pick-btn" id="sceneBtn" aria-haspopup="listbox"><span class="k">Scene</span><span id="sceneName">—</span><svg class="i" data-i="down"></svg></button>
     <button class="pick-btn" id="runBtn" aria-haspopup="listbox"><span class="k">Run</span><span id="runName">—</span><span id="runVerdict" class="verdict"></span><svg class="i" data-i="down"></svg></button>
     <nav data-slot="nav" aria-label="Views of this run"></nav>
+    <a class="pagelink" id="debriefLink" href="#" hidden title="This run told in sentences, each with its evidence (a finished run)">Debrief</a>
     <a class="pagelink" id="watchLink" href="#" hidden title="Watch this run, at this moment (the eye, live)">Watch</a>
     <a class="pagelink" id="exploreLink" href="#" hidden title="Open this run, at this moment, in the explorer">Explorer</a>
     <span class="timemode" id="timemode" data-mode="replay" hidden role="group" aria-label="Time mode"><button type="button" class="tm-badge" id="tm-badge" aria-pressed="false"></button><span class="num behind" id="tm-behind" aria-live="polite"></span><button class="mini" id="tm-golive" hidden title="Follow the run's edge again">Return to live</button></span>

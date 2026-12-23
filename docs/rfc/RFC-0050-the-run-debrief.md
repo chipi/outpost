@@ -1,8 +1,8 @@
 # RFC-0050: The run debrief: a run told in sentences, each with its evidence
 
 **Status:** Accepted, 2026-12-22: revised the same day after an advisor's review, and the
-operator's go on section 5's answers. Built: D-0 (section 4.1) and D-1 (sections 4.2 and 4.3);
-D-2 and D-3 are not.
+operator's go on section 5's answers. Built: D-0 (section 4.1), D-1 (sections 4.2 and 4.3) and
+D-2 (section 4.4); D-3 is not.
 **Date:** 2026-12-22
 **From:** the operator's P3 (2026-12-22): "P3 as first thing after all UX work is done", the page
 shown as a mockup on 2026-12-21 and accepted with [UXS-003](../uxs/UXS-003-the-instrument-look.md)
@@ -302,6 +302,30 @@ sides of a before-and-after comparison.
   debrief, not only its own claims.
 - **Not built**: the mockup's "walking {m} m" (no rule reads the gait yet); a threshold for
   belief drift or standing still (none in any profile); the drawing of a dashed claim (D-2's page).
+
+### 4.4 D-2, the page (built 2026-12-23)
+
+- **Where**: `/debrief/<robot>/<scene>/<run>` (`web/debrief/`), over `GET .../debrief`, which gains
+  `track`: the truth's path, thinned to 800 points, for the map. The page writes no sentence of
+  its own: the headline and every claim are the API's, its numbers filled in.
+- **The sentences**: What held, What was weak, then "Measured, with no verdict" (the `facts`), in
+  IBM Plex Serif; each number underlined in Mono (dashed for a `scene-unrecorded` claim, which
+  also says "scene file not recorded with the run"); a status mark by the ladder (held ok, weak a
+  warning, a fact neutral) with its word under the sentence. No label over the headline and no
+  coloured left border on a sentence, though Recce's mockup has both (the design skill's bans).
+- **The map**: the run view's top view (`three/views.js`, `three/build.js`, shared): the scene,
+  the truth's track and numbered pins. Picking a sentence or a pin centres the map on it; claims at
+  one place share one pin that names them all (the NXT's goal not reached and its refusal there).
+- **The evidence**: the picked claim's records (time, words, source) and "Open the moment in Run"
+  at its time; "How this was written": the records read, the rules that ran with their versions,
+  those not applied and why, any that failed, the profile the run was judged by.
+- **The bar and the footer**: Scenes / the scene / the run; the switch Run, Debrief, Watch (the
+  run view's and the watch page's switch have Debrief too, hidden while the run is live); the
+  footer's Real, Derived, Not shown.
+- **Tests**: `tests/test_debrief_pages.py` (221 checks) at 1440 and 390 px, dark and light, on
+  the duck's explore9 fixture and an NXT challenge run, with a live run's page.
+- **Not built**: Try next run and Ready for (D-3); a Commands button on this page; the map's
+  belief track beside the truth's.
 
 ## 5. The open questions, answered (the operator, 2026-12-22)
 

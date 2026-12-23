@@ -228,8 +228,8 @@ places, and fails the pre-v2 token names.
 **UI and numbers:** IBM Plex Sans (400, 500, 600), fallback system-ui. `--font-num` is the same face
 with `font-variant-numeric: tabular-nums` (`.num`). **Mono:** IBM Plex Mono (400, 500): ids, code,
 numbers and units in label and value rows, keys (`.ui-kbd`). **Serif:** IBM Plex Serif (400, 500):
-`--font-display`, **the debrief only**. Declared and shipped; no built page uses it yet (the debrief
-is decided, not built).
+`--font-display`, **the debrief only**: its headline (500, 22 px; 20 px on a phone) and its sentences
+(400, 15 px) in `apps/observatory/web/debrief/` (built 2026-12-23, RFC-0050 step D-2).
 
 Files are in `libs/web/fonts/`, OFL, latin and latin-ext, served by `fonts.css`.
 
@@ -396,6 +396,4 @@ Recorded as found; neither is fixed here.
 3. **Pill and number faces.** UXS-003 rule 3 puts numbers in Mono (`.n`); pills and Mission
    Control's counts use `.num`, which is Sans with tabular figures (`--font-num`). Observatory pills
    are 22 px, Mission Control's 24 px.
-4. **Serif**: UXS-003 section 1 lists `--font-display` as built; no page uses it (the debrief is
-   section 3, not built).
-5. **Test counts**: UXS-003 says "88 checks" and "20 added" tokens; not re-counted here.
+4. **Test counts**: UXS-003 says "88 checks" and "20 added" tokens; not re-counted here.

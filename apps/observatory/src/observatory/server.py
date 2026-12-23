@@ -21,7 +21,7 @@
                                                       detectors named in `on` added and those in `off` left out; computed on request and kept
                                                       until the run, its layout, a detector or the choice changes
         .../debrief                                   the run told in sentences, each from a rule with its evidence (RFC-0050): {headline,
-                                                      held, weak, try, ready, how}; a finished run only (409 while it is live)
+                                                      held, weak, facts, try, ready, how, track}; a finished run only (409 while it is live)
         .../presence                                  when each stream has data (the timeline's rows)
         .../streams                                   the run's sensor channels: schema (as recorded), count, rate, and the run's `parts`;
                                                       read through the file's indexes
@@ -36,6 +36,7 @@
     GET /web/...                                      the page (three.js), the shell
     GET /lib/...                                      the shared web library (libs/web): the design tokens, three.js, the robot body
     GET /watch/{robot}/{scene}/{run|latest}           the watch page (RFC-0013): one run, the robot's eye, live while written
+    GET /debrief/{robot}/{scene}/{run}                 the debrief page (RFC-0050): one finished run in sentences, each with its evidence
     GET /api/v1/render                                the render service's engines (OBSERVATORY_RENDER), or {"available": false, "why"}
     POST /api/v1/runs/{robot}/{scene}/{run}/video     a video of the run: {"engine", "from"?, "to"?, "size"?} -> 202 {"id"}
     GET /api/v1/videos/{id}  and  .../file            the job's progress; the finished video (the render service's, passed through)
@@ -410,9 +411,25 @@ def _debrief_now(data: Path, run_dir: Path) -> dict:
         judged = anomalies.judged_profile(run.run, robots.ROOT)
         found = found_anomalies(data, run.run, run_dir)               # the found anomalies' own answer, kept by their cache
         return {"available": True, **debrief.debrief(run, scene=scene if isinstance(scene, dict) else None, scene_basis=basis, judged=judged,
-                                                    findings=found)}
+                                                    findings=found), "track": truth_track(run)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, BrokenRun) as e:
         return {"available": False, "why": f"the run: {type(e).__name__}: {e}"}
+
+
+TRACK_MAX = 800                 # the debrief map's truth track: at most this many points, the first and the last always kept
+
+
+def truth_track(run) -> dict | None:
+    """The truth's path for the debrief's map, in the world frame: {points: [[t, x, y]], ticks} thinned to TRACK_MAX, or None with no truth
+    (a real run). The evaluator's, like the debrief: the page is the Observatory's, never the navigator's."""
+    pts = [(run.t[i], p[0], p[1]) for i, p in enumerate(run.truth) if p is not None and i < len(run.t)]
+    if not pts:
+        return None
+    step = max(1, -(-len(pts) // TRACK_MAX))
+    kept = pts[::step]
+    if kept[-1] is not pts[-1]:
+        kept.append(pts[-1])
+    return {"points": [[round(t, 3), round(x, 3), round(y, 3)] for t, x, y in kept], "ticks": len(pts)}
 
 
 _tight: dict = {}               # run key -> (what it was computed from, the answer): the last FOUND_KEEP runs asked
@@ -598,6 +615,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._static(parts[1:], LIB)
         elif parts[0] == "watch":
             self._watch(parts[1:])
+        elif parts[0] == "debrief":
+            self._debrief_page(parts[1:])
         elif parts[:2] == ["api", "v1"]:
             self._api(parts[2:], q)
         else:
@@ -638,6 +657,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.catalog.get(key) is None:
             raise HttpError(404, f"no run {key!r}")
         self._file(WEB / "three" / "watch.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
+
+    def _debrief_page(self, rest: list) -> None:
+        """/debrief/<robot>/<scene>/<run> (RFC-0050 section 2): the debrief page for one finished run; the page reads the debrief from the API
+        and says so itself when the run is live or cannot be read."""
+        if len(rest) != 3:
+            raise HttpError(404, "not found")
+        robot, scene, run = rest
+        try:
+            key = keys.make_key(robot, scene, run)
+        except ValueError as e:
+            raise HttpError(400, str(e)) from None
+        if self.catalog.get(key) is None:
+            raise HttpError(404, f"no run {key!r}")
+        self._file(WEB / "debrief" / "index.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
 
     def _static(self, rest: list, root: Path = WEB) -> None:
         p = (root / "/".join(rest)).resolve()

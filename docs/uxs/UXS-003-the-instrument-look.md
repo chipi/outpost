@@ -133,6 +133,14 @@ And with them:
 - **The Observatory's debrief** (a new page): the run in sentences, each with its numbers
   underlined and its pin on the map; a sentence whose evidence rests on a scene the run did not
   record is dashed and says so; "What held", "What was weak", "Try next run".
+  **Built (2026-12-23, RFC-0050 step D-2):** `/debrief/<robot>/<scene>/<run>`: the sentences
+  left in Serif with their numbers underlined in Mono and a status mark (held ok, weak a warning,
+  a fact neutral), the map (the run view's top view: the scene, the truth's track, numbered pins;
+  claims at one place share a pin) in the middle, the evidence and "How this was written" right,
+  one column on a tablet or a phone; the bar's switch Run, Debrief, Watch (the run view's has
+  Debrief too); the footer's Real, Derived, Not shown. Kept as differences from Recce's mockup:
+  no label over the headline, no coloured left border on a sentence (the craft floor's bans), no
+  Commands button yet. Not built: "Try next run" and "Ready for" (step D-3).
 - **Mission Control**: the robot list left, the map and its runs in the middle, the goal right;
   every control of today's page kept, the rare ones folded with a summary; previews of STOP not
   reaching the robot, a stale state and an offline robot.

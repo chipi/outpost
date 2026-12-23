@@ -329,9 +329,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 return e.code, json.loads(e.read())
         status, body = get(f"/api/v1/runs/{key}/debrief")
         claims = body.get("held", []) + body.get("weak", []) + body.get("facts", [])
-        check("GET .../debrief of a finished run: 200, {available, headline, held, weak, facts, try, ready, how}, its claims in the RFC's shape",
-              status == 200 and set(body) == {"available", "headline", "held", "weak", "facts", "try", "ready", "how"} and body["available"] is True
+        check("GET .../debrief of a finished run: 200, {available, headline, held, weak, facts, try, ready, how, track}, its claims in the RFC's shape",
+              status == 200 and set(body) == {"available", "headline", "held", "weak", "facts", "try", "ready", "how", "track"} and body["available"] is True
               and claims and all(shaped(x) for x in claims), (status, list(body)))
+        tr = body.get("track") or {}
+        check("... and the map's track: the truth's path in the world frame, [t, x, y] in time order, at most 800 points of all the ticks with truth",
+              0 < len(tr.get("points", [])) <= server.TRACK_MAX and all(len(q) == 3 for q in tr["points"]) and tr["ticks"] >= len(tr["points"])
+              and [q[0] for q in tr["points"]] == sorted(q[0] for q in tr["points"]), {k: (v if k != "points" else len(v)) for k, v in tr.items()})
         check("explore9 over the route: the answer run_debrief gives for the run's own folder",
               json.dumps(body, sort_keys=True) == json.dumps(server.run_debrief(data, run_dir), sort_keys=True))
         mine = {c["rule"]: c for c in body["held"] + body["weak"] + body["facts"]}
