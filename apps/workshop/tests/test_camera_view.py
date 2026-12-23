@@ -64,6 +64,11 @@ class Footprint(Camera):
             self.assertAlmostEqual(a["footprint"]["mm_per_m"], 1000 / F640, places=9)   # the lesson's `d1 * one / f` for 1 m, in mm
             self.assertEqual(a["footprint"]["label"], "derived")
 
+    def test_the_footprint_at_the_lessons_three_distances_is_the_apis_not_the_pages(self):
+        a = self.view()
+        self.assertEqual([e["z_m"] for e in a["footprint"]["examples"]], [1, 2, 4])
+        self.assertAlmostEqual(a["footprint"]["examples"][2]["mm"], 4000 / F640, places=9)
+
     def test_the_phones_f_is_the_lessons_assumption_chain_at_the_streams_width(self):
         a = self.view(unit="PHONE-1")
         self.assertAlmostEqual(a["f"]["px"], F_PHONE, places=9)

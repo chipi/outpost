@@ -203,7 +203,7 @@ export function cameraView({ unit, viewer, api, right, learnBox, offered }) {
         kv(a.blur.state === 'ok' ? krow('blur', `Blur at ${mdist(a.blur.z_m)}`, px(a.blur.px), tagged('derived')) : krow('blur', 'Blur', 'not given', tagged('not-measured'))));
       put(note, h('p', { class: 'muted' }, `Focal length: ${a.f.why}.`), h('p', { class: 'muted' }, a.blur.state === 'ok' ? `Blur: ${a.blur.why}.` : `Blur: ${a.blur.why}. ${a.exposure.why}.`));
       put(learnBox, h('h3', null, 'Pixels and blur'),
-        h('p', { class: 'muted', id: 'cam-learn' }, `One pixel covers more of the scene with distance: ${fp(a.footprint.mm_per_m)} at 1 m, ${fp(a.footprint.mm_per_m * 2)} at 2 m, ${fp(a.footprint.mm_per_m * 4)} at 4 m for this stream (${a.width_px} px wide). Motion blur is the speed times the exposure over what a pixel covers: it is smaller for a coarser pixel.`),
+        h('p', { class: 'muted', id: 'cam-learn' }, `One pixel covers more of the scene with distance: ${a.footprint.examples.map((e) => `${fp(e.mm)} at ${e.z_m} m`).join(', ')} for this stream (${a.width_px} px wide). Motion blur is the speed times the exposure over what a pixel covers: it is smaller for a coarser pixel.`),
         a.f.hfov_deg ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.hfov_deg)) : a.f.focal_mm ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.focal_mm)) : null);
     } catch (e) { put(rows, h('p', { class: 'error', id: 'cam-why' }, e.message)); box.hidden = false; } finally { asking = false; }
   }
