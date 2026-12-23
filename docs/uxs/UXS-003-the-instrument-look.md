@@ -179,8 +179,9 @@ And with them:
   opening), switch the theme, and on a unit page press the page's own controls (each stream's
   switch, Record and Stop, Snapshot, Fit to screen, the four tabs, Re-record from the device, which
   asks for a second Enter) and on Discover "Look again"; a verb is listed only while its control
-  can be pressed. Not built: Learn and Kinds verbs (the Workshop has no page of either at its own
-  route: Kinds is a tab of Sensors, and the lessons have an API but no page yet), and the mockup's
+  can be pressed. Learn verbs built 2026-12-23 (Go to Learn, and Open lesson X for each lesson the API
+  lists). Not built: Kinds
+  verbs (Kinds is a tab of Sensors, not a page of its own), and the mockup's
   palette had no verbs of its own to carry over. **Discover, Drivers and the
   first run built (2026-12-22, steps 8 to 10):** Discover as four groups of rows with the API's
   counts, Drivers as a list of readers and the chosen reader's detail with the API's summary, a
@@ -188,7 +189,16 @@ And with them:
   of Drivers, Sensors and Discover. Not built from the mockup there: a search and the groups'
   "Show more", "Start a draft page", place suggestions, a next-free label, the unreachable
   reader's "likeliest causes", the readers' count lines, and "step N of 10" (nothing in the
-  Workshop knows it). **The unit page fits one screen (built 2026-12-22, steps 11 and
+  Workshop knows it). **The lesson screens (built 2026-12-23, RFC-0049 step 6):** a Learn
+  page (the bar's section menu gains Learn) stacks every lesson in `lessons/order.json`
+  order, each with an anchor of its
+  own, its sensors as links, a button for each sensor it covers (the numbers in its words are that
+  sensor's), its sections one at a time, its numbers, its checks and its credits, all from
+  `/lessons/{id}`; "How it works" is a tab of a sensor page and of a unit page (a unit with no reader
+  has the tab row with that one tab) for the lessons that cover the model, drawn for that sensor with
+  a link to the lesson on Learn, and is absent when no lesson covers the model. It fits the unit
+  page's one screen: the panel scrolls inside itself.
+  **The unit page fits one screen (built 2026-12-22, steps 11 and
   12):** at 1440 x 900 the page does not scroll (the bar, three columns, the strip at 168 px and the
   footer have their heights, and a column that holds more scrolls inside itself), the centre shows
   one frame at a time with the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side)

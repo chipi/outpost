@@ -165,7 +165,8 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `POST /readers/{name}/rpc` (V4b) | one JSON-RPC 2.0 request object (as `outpost-sensor view`'s `/rpc`), answered with the reader's reply object. `404` for a reader not configured, `502 reader_unreachable` when it cannot be reached |
 | anything else under `/api/v1` | `404` |
 
-**Lessons** (RFC-0049 L-2 and L-6, built 2026-12-22; no screen yet, those wait for UXS-003). Pages
+**Lessons** (RFC-0049 L-2 and L-6, built 2026-12-22; the screens built 2026-12-23:
+the Learn page at `/learn`, and "How it works" on the sensor and unit pages, below). Pages
 draw and compute nothing: every number below is the server's (ADR-0005). `/lessons/{id}` answers `{lesson:
 {id, title, sensors}, sensor, levels, values, sources, checks}`:
 
@@ -507,11 +508,21 @@ Every error is `{"error": {"code", "message"}}`:
 ## The pages
 
 Every page has the same shell (UXS-003, built 2026-12-22): the top bar (the app switcher, the
-crumbs `<section ▾> / <thing>` where the section menu lists Inventory, Sensors, Discover and
-Drivers and the thing is a unit's label or a sensor's name, pills with the number first, the
+crumbs `<section ▾> / <thing>` where the section menu lists Inventory, Sensors, Discover, Drivers
+and Learn and the thing is a unit's label or a sensor's name, pills with the number first, the
 Commands button with its `Ctrl K` before the theme icon, the theme as an icon) and the provenance
 footer, which says Live, Derived and Not shown for that page. The density is compact on a desk and
 regular under 720 px. A page computes nothing for either: the pills carry the API's numbers.
+
+**Learn and "How it works"** (RFC-0049 step 6, built 2026-12-23; `web/learn.js`, `web/lessons.js`).
+`/learn` lists `GET /lessons` in its order, each lesson as an article whose id is the lesson's id
+(`/learn#touch`), with its sensors linked by the API's `href`, a button for each sensor of a lesson
+over several (`?sensor=ID` picks the first shown), its sections one at a time, and the numbers table,
+checks and credits of `GET /lessons/{id}?sensor=ID`. The level text is drawn from `parts`; the
+closing Sources list of each level is left out and the credits are drawn once, from `sources`. A
+sensor page has a "How it works" tab (`?tab=how`) and a unit page a tab of that name, for
+`lessons` of `/sensors/{id}`; none when the list is empty. The page computes nothing. The
+palette adds `Go to Learn` and `Open lesson <title>` (asked from `/lessons` at each opening).
 
 **The Commands palette** (`web/commands.js`, with `libs/web/palette`, `lazy.js`, `confirm.js` and
 `sheet.js` under `/lib/`): `common.js` wires the bar's button and Ctrl/Cmd+K with `lazyOpen`, so

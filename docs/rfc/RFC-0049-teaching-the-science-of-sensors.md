@@ -2,10 +2,11 @@
 
 **Status:** Proposed, 2026-12-21; steps L-0, L-1, L-2 and L-6 built 2026-12-22 (the loader, the lint,
 the constants, the stereo lesson for the OAK and the D435f, the lesson routes, the comparison and the
-two physics checks; no screen), the lidar lesson of L-7, the time-of-flight zones and inertial
+two physics checks), the lidar lesson of L-7, the time-of-flight zones and inertial
 lessons of L-8, the full echo-ranging lesson of L-9, the camera-image lesson of L-13 and the light
 and colour lesson of L-14 and the infrared and touch lessons of L-15 and L-16 built 2026-12-22, the
-rest not built.
+rest not built. The screens (step 6 of the Workshop's order: the Learn page, "How it works" on the
+sensor and unit pages, the palette verbs) built 2026-12-23, see the last amendment.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -850,3 +851,24 @@ open. One more is the design's:
   No id was added to `LEVELS` and no unit to the unit table.
 - **L-15 and L-16 are the numbers of these two lessons**: L-13 and L-14 went to the camera-image
   and light-and-colour lessons first.
+
+## Amendment, 2026-12-23: what the lesson screens showed
+
+**Built:** `/learn` (`web/learn.js`, `web/lessons.js`): every lesson in `order.json` order, its own
+anchor (`/learn#touch`), its sensors linked, a button per sensor for a lesson over several, its
+sections, a numbers table (every input and formula), the physics checks and the credits, all from
+`/lessons/{id}`. "How it works" is a tab on the sensor page and on the unit page (a unit with no reader
+has the tab row with this one tab), with a link to the lesson on Learn for that sensor. The
+palette has Go to Learn and
+Open lesson X. Tests: `test_workshop_pages.py` (the drawn lessons against the API at
+1440 and 390 px, both themes, the 1440 x 900 fit, the phone audit).
+
+**Shown differently from the lesson files:** each level file ends in a Sources list; the page
+draws the credits once for the lesson from `sources`, so a level's own Sources heading is cut. The
+Markdown is a small subset (headings, paragraphs, lists, code, bold, italic).
+
+**Not built:** "Explain this pixel", the notebook, experiments and results, the comparison's
+chart (the compare route has no screen), a lesson's levels as the three fixed names, a measured
+(unit's) number in place of the nominal one (L-3), the sensor-by-sensor mockups of
+`docs/wip/WORKSHOP-FROM-THE-LESSONS.md`, "How it works" for a sensor of a private catalog with no
+lesson (it has none by design), and a search of the lessons.

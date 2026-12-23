@@ -808,10 +808,10 @@ def checks(browser, base):
         sw = page.evaluate("[...document.querySelectorAll('header .ui-switcher a')].map((a) => [a.textContent, a.getAttribute('aria-current'), a.hasAttribute('href')])")
         check(f"{scheme}: the app switcher lists the three apps, the Workshop current; on its own origin the other two are disabled (the page is not behind the Observatory)",
               sw == [["Observatory", None, False], ["Mission Control", None, False], ["Workshop", "page", True]], sw)
-        check(f"{scheme}: the crumbs' section is Inventory, a menu of the four sections with the current one marked",
+        check(f"{scheme}: the crumbs' section is Inventory, a menu of the five sections with the current one marked",
               page.evaluate("document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '')") == "Inventory"
               and page.evaluate("[...document.querySelectorAll('.ui-crumbs-section a')].map(a => [a.textContent, a.getAttribute('aria-current')])")
-              == [["Inventory", "page"], ["Sensors", None], ["Discover", None], ["Drivers", None]])
+              == [["Inventory", "page"], ["Sensors", None], ["Discover", None], ["Drivers", None], ["Learn", None]])
         bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
         page.click("[data-slot=theme] button")
         flipped = page.evaluate("[document.documentElement.dataset.theme, localStorage.getItem('rl.theme'), getComputedStyle(document.body).backgroundColor]")
@@ -1153,9 +1153,9 @@ def sensors_checks(browser, scratch):
                   and page.evaluate("document.querySelector('#picture img').naturalWidth") > 0, page.inner_text("#picture"))
             tabs = page.evaluate("[...document.querySelectorAll('[role=tab]')].map(b => [b.textContent.replace(/\\s+/g, ' ').trim(), b.getAttribute('aria-selected')])")
             c = d435["counts"]
-            check(f"{scheme}: six tabs on a draft, Facts first and selected, each with the API's count: Facts, Units, Documents, Driver and match, Settings, Promote draft",
+            check(f"{scheme}: seven tabs on a draft, Facts first and selected, each with the API's count: Facts, Units, Documents, Driver and match, Settings, How it works, Promote draft",
                   tabs == [[f"Facts {c['facts']}", "true"], ["Units 3", "false"], [f"Documents {c['documents']}", "false"], [f"Driver and match {d435['sensor']['driver']}", "false"],
-                           [f"Settings {c['settings_set']} of {c['settings']} set" if c["settings"] else "Settings none", "false"], ["Promote draft", "false"]], tabs)
+                           [f"Settings {c['settings_set']} of {c['settings']} set" if c["settings"] else "Settings none", "false"], [f"How it works {len(d435['lessons'])} lessons", "false"], ["Promote draft", "false"]], tabs)
             check(f"{scheme}: the facts tab says 'N facts · N the device can be checked on', the API's counts, and the counts are the pages' own terms",
                   page.inner_text("#facts-summary") == f"{c['facts']} facts \u00b7 {c['facts_checkable']} the device can be checked on"
                   and c["facts_checkable"] == sum(1 for f in d435["sensor"]["facts"].values() if "term" in f), page.inner_text("#facts-summary"))
