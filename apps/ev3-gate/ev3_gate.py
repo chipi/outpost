@@ -20,7 +20,7 @@ pass --host with the address of the USB or Wi-Fi link, on a network you trust.
 | `gate.release` | yes | `{protocol, ok}` |
 | `robot.move {left, right}` | yes | `{ok}`: each side in percent, -100 to 100 |
 | `robot.stop` | no | `{ok, confirmed, errors}` |
-| `robot.state` | no | the two duty cycles, positions, joints, gyro, range, battery, mode, `fake`, `simulated`, and `simulator {engine}` when the hardware says it is simulated (ev3_sim.py's); the ports `motors`, the NXT's `tacho` by port, `powers`, `speeds` and `joint_velocities` |
+| `robot.state` | no | the two duty cycles, positions, joints, gyro, range, `sensors` (by port, `{kind, value, ...}`: the NXT gate's shape), battery, mode, `fake`, `simulated`, and `simulator {engine}` when the hardware says it is simulated (ev3_sim.py's); the ports `motors`, the NXT's `tacho` by port, `powers`, `speeds` and `joint_velocities` |
 | `robot.health` | no | `{ok, error, battery_mv, link, link_detail}` |
 | `fake.set {...}` | no | `{ok}`: with --fake only, sets the simulated sensors and wheel positions |
 
@@ -381,6 +381,7 @@ class FakeHardware(object):
         self.range_cm = None                # None: nothing in range
         self.has_gyro, self.has_range = gyro, ranger
         self.gyro = [0.0, 0.0]              # angle, rate
+        self.sensors = {}                   # port -> a sensor's reading as `fake.set` gave it (colour, infrared, touch); the ultrasonic is made from range_cm
         self.failing = None                 # a message: every read says it
 
     def set_duty(self, left, right):
@@ -393,10 +394,13 @@ class FakeHardware(object):
     def read(self):
         if self.failing:
             raise IOError(self.failing)
+        sensors = dict(self.sensors)
+        if self.has_range and "4" not in sensors:
+            sensors["4"] = {"kind": "ultrasonic", "unit": "cm", "value": self.range_cm}
         return {"positions": list(self.positions), "speeds": list(self.speeds),
                 "gyro": {"angle": self.gyro[0], "rate": self.gyro[1]} if self.has_gyro else None,
                 "range_cm": self.range_cm if self.has_range else None, "has_range": self.has_range,
-                "battery_mv": self.battery_mv}
+                "sensors": sensors, "battery_mv": self.battery_mv}
 
     def apply(self, params):
         """`fake.set`: only the keys given change."""
@@ -412,6 +416,8 @@ class FakeHardware(object):
             self.gyro[0] = float(params["gyro_angle"])
         if "gyro_rate" in params:
             self.gyro[1] = float(params["gyro_rate"])
+        if "sensors" in params:
+            self.sensors = dict(params["sensors"])
         if "failing" in params:
             self.failing = params["failing"] or None
 
@@ -421,7 +427,7 @@ class Ev3devHardware(object):
 
     Motors: /sys/class/tacho-motor/motorN, found by `address` (outA..outD); duty_cycle_sp then `command` run-direct, `stop_action`
     brake then `command` stop. Sensors: /sys/class/lego-sensor/sensorN, found by `driver_name`: lego-ev3-gyro, lego-ev3-us,
-    lego-ev3-ir. Battery: /sys/class/power_supply/lego-ev3-battery/voltage_now, in microvolts."""
+    lego-ev3-ir, lego-ev3-color, lego-ev3-touch; the port of one is the number its `address` ends in (ev3-ports:in4). Battery: /sys/class/power_supply/lego-ev3-battery/voltage_now, in microvolts."""
 
     fake = False
 
@@ -434,12 +440,16 @@ class Ev3devHardware(object):
         self.gyro_dir = self._find("lego-sensor", "driver_name", "lego-ev3-gyro", required=False)
         self.us_dir = self._find("lego-sensor", "driver_name", "lego-ev3-us", required=False)
         self.ir_dir = self._find("lego-sensor", "driver_name", "lego-ev3-ir", required=False)
+        self.color_dir = self._find("lego-sensor", "driver_name", "lego-ev3-color", required=False)
+        self.touch_dir = self._find("lego-sensor", "driver_name", "lego-ev3-touch", required=False)
         if self.gyro_dir:
             self._write(self.gyro_dir, "mode", "GYRO-G&A")      # value0 angle in degrees, value1 rate in degrees per second
         if self.us_dir:
             self._write(self.us_dir, "mode", "US-DIST-CM")
-        elif self.ir_dir:
-            self._write(self.ir_dir, "mode", "IR-PROX")
+        if self.ir_dir:
+            self._write(self.ir_dir, "mode", "IR-PROX")      # value0 a reflected level, 0 to 100
+        if self.color_dir:
+            self._write(self.color_dir, "mode", "COL-REFLECT")      # value0 the reflected light, 0 to 100
         self.has_range = bool(self.us_dir or self.ir_dir)
         self.has_gyro = bool(self.gyro_dir)
 
@@ -485,6 +495,24 @@ class Ev3devHardware(object):
     def _value(self, directory, index=0):
         return float(self._read(directory, "value{}".format(index))) / (10 ** int(self._read(directory, "decimals")))
 
+    def _port(self, directory):
+        """The port a sensor is plugged into: the number its `address` ends in (ev3-ports:in4 is 4)."""
+        return self._read(directory, "address").rsplit("in", 1)[-1]
+
+    def _sensors(self):
+        """Every sensor the gate knows by its driver, by port, in the NXT gate's words (`{kind, value, ...}`): what is read, never a conversion."""
+        out = {}
+        if self.us_dir:
+            cm = self._value(self.us_dir)
+            out[self._port(self.us_dir)] = {"kind": "ultrasonic", "unit": "cm", "value": None if cm >= 255 else cm}
+        if self.color_dir:
+            out[self._port(self.color_dir)] = {"kind": "color", "mode": "COL-REFLECT", "value": self._value(self.color_dir)}
+        if self.ir_dir:
+            out[self._port(self.ir_dir)] = {"kind": "infrared", "mode": "IR-PROX", "value": self._value(self.ir_dir)}
+        if self.touch_dir:
+            out[self._port(self.touch_dir)] = {"kind": "touch", "value": int(self._value(self.touch_dir))}
+        return out
+
     def read(self):
         range_cm = None
         if self.us_dir:
@@ -498,7 +526,7 @@ class Ev3devHardware(object):
             gyro = {"angle": self._value(self.gyro_dir, 0), "rate": self._value(self.gyro_dir, 1)}
         mv = int(self._read(os.path.join(self.root, "power_supply", "lego-ev3-battery"), "voltage_now")) // 1000
         return {"positions": [int(self._read(m, "position")) for m in self.motors], "speeds": [self._deg_per_s(m) for m in self.motors], "gyro": gyro,
-                "range_cm": range_cm, "has_range": self.has_range, "battery_mv": mv}
+                "range_cm": range_cm, "has_range": self.has_range, "sensors": self._sensors(), "battery_mv": mv}
 
 
 # --- the gate: lease, deadmen, methods ---------------------------------------------------------------------------------------------
@@ -648,7 +676,7 @@ class Gate(object):
                 "speeds": {"left": speeds[0], "right": speeds[1]} if wheels else None,
                 "joint_velocities": {"left": round(math.radians(speeds[0]), 5), "right": round(math.radians(speeds[1]), 5)} if wheels else None,
                 "gyro": r.get("gyro"),
-                "range_m": None if cm is None else round(cm / 100.0, 3), "has_range": bool(r.get("has_range")),
+                "range_m": None if cm is None else round(cm / 100.0, 3), "has_range": bool(r.get("has_range")), "sensors": r.get("sensors") or {},
                 "battery_mv": r.get("battery_mv"), "link": "local", "stops": dict(self.stops),
                 "mode": "moving" if moving else "stopped" if halted else "idle"}
         if out["simulated"]:

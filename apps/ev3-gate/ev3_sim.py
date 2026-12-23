@@ -88,11 +88,14 @@ def main(argv=None):
     gate = load_gate()
     import ev3_sim_mujoco       # nxt-web's venv: MuJoCo and outpost_mujoco
 
+    us_port = None
     try:
-        params = None if not args.profile else ev3_sim_mujoco.WorldParams.from_profile(ev3_sim_mujoco.load_profile(args.profile, "sim"))
+        profile = None if not args.profile else ev3_sim_mujoco.load_profile(args.profile, "sim")
+        params = None if profile is None else ev3_sim_mujoco.WorldParams.from_profile(profile)
+        us_port = ev3_sim_mujoco.range_port(profile)
     except (OSError, ValueError) as exc:
         ap.error("--profile {}: {}".format(args.profile, exc))
-    hardware = ev3_sim_mujoco.MujocoHardware(args.model, args.world, (args.start[0], args.start[1], math.radians(args.start[2])), params=params)
+    hardware = ev3_sim_mujoco.MujocoHardware(args.model, args.world, (args.start[0], args.start[1], math.radians(args.start[2])), params=params, us_port=us_port)
     server = truth_server(hardware, args.host, args.truth_port)
     threading.Thread(target=server.serve_forever, name="truth", daemon=True).start()
     sys.stdout.write("ev3-sim truth on {}:{}\n".format(args.host, server.server_address[1]))

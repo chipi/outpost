@@ -45,6 +45,13 @@ def _slewed(applied, target, dt):
     return max(applied - step, float(target)) if target < applied else min(applied + step, float(target))
 
 
+def range_port(profile):
+    """The port the profile's one range sensor is on (a string), or None when the profile is not given or names none."""
+    ranges = [] if profile is None else [s for s in (profile.get("sensors") or {}).values() if isinstance(s, dict) and s.get("kind") == "range"]
+    port = ranges[0].get("port") if len(ranges) == 1 else None
+    return str(port) if port is not None else None
+
+
 class MujocoHardware(object):
     """The brick's motors and sensors as the gate reads them, from a MjWorld."""
 
@@ -52,12 +59,14 @@ class MujocoHardware(object):
     simulated = True
     engine = "mujoco"
 
-    def __init__(self, robot_xml, scene=None, start=(0.0, 0.0, 0.0), clock=time.monotonic, params=None):
+    def __init__(self, robot_xml, scene=None, start=(0.0, 0.0, 0.0), clock=time.monotonic, params=None, us_port=None):
         robot_xml = Path(robot_xml)
         self.clock = clock
         self.lock = threading.RLock()
         # the world's cone, range and body are the robot's profile's, in the simulator's variant (RFC-0044 step 4d); the profile beside the model when none is given
-        params = params or WorldParams.from_profile(load_profile(robot_xml.parent / "profile.json", "sim"))
+        profile = load_profile(robot_xml.parent / "profile.json", "sim") if params is None else None
+        params = params or WorldParams.from_profile(profile)
+        self.us_port = us_port if us_port is not None else range_port(profile)       # the port the profile names for the range sensor: where `sensors` puts the simulated ultrasonic
         if scene:
             self.world = MjWorld.from_scene(scene, params, tuple(start), robot=robot_xml)
         else:
@@ -112,14 +121,16 @@ class MujocoHardware(object):
         with self.lock:
             self._advance()
             cm = self.world.range_cm()
+            nothing = cm >= self.world.params.us_max_cm
+            sensors = {self.us_port: {"kind": "ultrasonic", "unit": "cm", "value": None if nothing else float(cm)}} if self.us_port else {}
             rate = float(self.world.data.qvel[self._dof + 5])           # the body's z rate: the yaw rate, the model being level to a degree
             if not self.drive:
                 return {"positions": None, "speeds": None, "gyro": {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)},
-                        "range_cm": None if cm >= self.world.params.us_max_cm else float(cm), "has_range": True, "battery_mv": BATTERY_MV}
+                        "range_cm": None if nothing else float(cm), "has_range": True, "sensors": sensors, "battery_mv": BATTERY_MV}
             speeds = [round(math.degrees(float(self.world.data.qvel[d])) * self.world._tacho_ratio, 1) for d in self._wheel_dof]
             return {"positions": [int(round(self.world.tacho_deg("left"))), int(round(self.world.tacho_deg("right")))], "speeds": speeds,
                     "gyro": {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)},
-                    "range_cm": None if cm >= self.world.params.us_max_cm else float(cm), "has_range": True, "battery_mv": BATTERY_MV}
+                    "range_cm": None if nothing else float(cm), "has_range": True, "sensors": sensors, "battery_mv": BATTERY_MV}
 
     def sim_truth(self):
         """The chassis pose now, and its height `z`, from the world itself: read-only, no command, no lease."""

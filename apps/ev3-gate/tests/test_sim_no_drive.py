@@ -37,7 +37,7 @@ tmp = Path(tempfile.mkdtemp(prefix="gate-nodrive-"))
 (tmp / "profile.json").write_text(json.dumps({
     "profile_version": 4, "id": "rig", "label": "rig", "kind": "rig", "factsheet": {"typeSpecification": {"seriesName": "rig", "mobileRobotKinematics": "DIFFERENTIAL"}},
     "control": {"deadman_s": 0.6, "lease_s": 20.0, "takeover": []}, "body": {"drive": "none"}, "footprint": {"radius_m": 0.05, "height_m": 0.12}, "plugins": {"range_sensing": "range1d@1"},
-    "sensors": {"range": {"kind": "range", "range_m": 2.55, "fov_deg": 30, "mount": {"x_m": 0.02, "y_m": 0.0}}}, "variants": {"sim": {}, "real": {}}}))
+    "sensors": {"range": {"kind": "range", "port": "3", "range_m": 2.55, "fov_deg": 30, "mount": {"x_m": 0.02, "y_m": 0.0}}}, "variants": {"sim": {}, "real": {}}}))
 (tmp / "scene.json").write_text(json.dumps({"id": "wall", "name": "wall", "kind": "bench", "frame": "world", "bounds": [-1, 3, -1, 1], "boxes": [
     {"name": "wall", "cx": 1.55, "cy": 0.0, "z0": 0.0, "z1": 0.5, "hx": 0.05, "hy": 0.9, "yaw": 0.0}], "rooms": [], "hazards": []}))
 
@@ -55,6 +55,7 @@ try:
     time.sleep(0.2)
     st = w.call("robot.state")
     check("it is simulated, connected, and has a range sensor", st["simulated"] is True and st["connected"] is True and st["has_range"] is True, st)
+    check("the ultrasonic is in `sensors` on the port the profile names (3), in centimetres, as the gate reads it: 138 cm", st["sensors"] == {"3": {"kind": "ultrasonic", "unit": "cm", "value": 138.0}}, st["sensors"])
     check("it has no wheels: no positions, joints, tacho, speeds or joint velocities in its state", all(st[k] is None for k in ("positions", "joints", "tacho", "speeds", "joint_velocities")),
           {k: st.get(k) for k in ("positions", "joints", "tacho", "speeds")})
     check("the ultrasonic reads from the model's site: the wall's face at 1.5 m, the site 0.12 m from the body: 1.38 m", st["range_m"] == 1.38, st["range_m"])
