@@ -14,12 +14,15 @@ export const SUBPROTOCOLS = ['foxglove.sdk.v1', 'foxglove.websocket.v1'];
 
 const BACKOFF_MS = [250, 500, 1000, 2000, 4000];
 
+// the remote entrance's token (ADR-0042's amendment of 2026-12-23) goes as the query parameter `token`: a browser cannot set a WebSocket's headers, and Lichtblick can be given a URL and nothing else
+export const withToken = (url, token) => (token ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : url);
+
 // connect(url, { onChannels(channels), onMessage(channel, payload, logNs), onState(state, detail), subscribe(channel) => bool, token, WebSocketImpl })
 //   state: 'connecting' | 'open' | 'closed' (and a reconnect follows). subscribe decides per advertised channel; default all.
 // -> { close(), get channels(), get attempts }
 export function connect(url, opts = {}) {
   const { onChannels = () => {}, onMessage = () => {}, onState = () => {}, subscribe = () => true, token, WebSocketImpl = WebSocket } = opts;
-  const target = token ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : url;
+  const target = withToken(url, token);
   let client = null, ws = null, timer = null, closed = false, attempts = 0;
   let channels = new Map();   // channel id -> channel
   let subs = new Map();       // subscription id -> channel

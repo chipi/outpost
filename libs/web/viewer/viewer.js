@@ -14,16 +14,18 @@
 //     draw call per sample;
 //   - the phone's status card is text rows and no canvas: the rows are made once and their text set by each message, never a DOM node for a message;
 //   - a 2D scan is ONE canvas: the ring scale is one stroke and the points one path and one fill per LaserScan message, never a fillRect or a DOM node per point.
-import { connect } from './foxglove.js';
+import { connect, withToken } from './foxglove.js';
 import { openRecording } from './mcap.js';
 import { openRun, runKey } from './seek.js';
 import { makeDecoder } from './proto.js';
 import { readStageTokens, parseColor } from '../stage/stage.js';
 import { createRedraw } from '../stage/redraw.js';
 
-export const live = (url, token) => ({ kind: 'live', url, token });
+// the remote entrance's token (ADR-0042's amendment of 2026-12-23) is opt-in: none by default; given as a string (the first form) or as {token}; it is sent as the query parameter `token`
+const tokenOf = (opts) => (typeof opts === 'string' ? opts : opts && opts.token) || undefined;
+export const live = (url, opts) => ({ kind: 'live', url, ...(tokenOf(opts) ? { token: tokenOf(opts) } : {}) });
 // a recording the reader wrote, by the URL of a server that answers byte ranges (the Workshop's, or `outpost-sensor view`'s); read only
-export const recorded = (url) => ({ kind: 'recorded', url });
+export const recorded = (url, opts) => ({ kind: 'recorded', url, ...(tokenOf(opts) ? { token: tokenOf(opts) } : {}) });
 // a run read through the Observatory's seek API: `api` is the API's base, relative to the page (the page's own address: never from the origin's root), `key` is
 // "robot/scene/run", `playhead` the ms from start_ns (the run's start, before the first sensor message) the viewer opens at
 export const run = (api, key, playhead = 0) => (runKey(key), { kind: 'run', api, key, playhead });
@@ -84,7 +86,7 @@ const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point c
 const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region'], ['nearest', 'Nearest']];
 
 export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true } = {}) {
-  if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, token), recorded(url) or run(api, key))');
+  if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, {token}), recorded(url, {token}) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
   const viewsOn = !!views, overlaysOn = !!overlays, extras = viewsOn || overlaysOn;
@@ -1103,7 +1105,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     },
   };
   const client = source.kind === 'recorded'
-    ? (player = openRecording(source.url, { ...playerCallbacks, onChannels: noteChannels, onMeta: (meta) => { recordedHeader(meta); ui.opened(); } }))
+    ? (player = openRecording(withToken(source.url, source.token), { ...playerCallbacks, onChannels: noteChannels, onMeta: (meta) => { recordedHeader(meta); ui.opened(); } }))
     : source.kind === 'run'
       // the advertisement already says what has no panel, so the list of channels not drawn does not wait for a message a run never fetches for it
       ? (player = openRun(source.api, source.key, { ...playerCallbacks, playhead: source.playhead, drawn: (c) => DRAWN.has(c.schemaName), onRange: () => ui && ui.opened(),

@@ -13,14 +13,22 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ```js
 // mount(element, { source, controls?, views?, overlays?, transport?, chrome? }): `views` and `overlays` are opt-in and off by default, `transport: false` and `chrome: false` are opt-in too, see "The viewer's extras"
 import { mount, live, recorded, run } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
-const viewer = mount(element, { source: live('ws://127.0.0.1:PORT', token), controls: { url: 'rpc' } });
+const viewer = mount(element, { source: live('ws://127.0.0.1:PORT'), controls: { url: 'rpc' } });
+const remote = mount(element, { source: live('wss://reader.example.net/', { token }) });   // the remote entrance: a token, no controls (view only)
 viewer.destroy();
 const replay = mount(element, { source: recorded('http://127.0.0.1:8789/cam-20261216T101500Z.mcap') });   // the reader's own recordings address
 const seen = mount(element, { source: run('../api/v1', 'duck/office/20261217-101500', 1500) });   // the Observatory's API, relative to the page; a run key; the playhead in ms
 ```
 
-- **`source`** (required): `live(url, token?)`, a Foxglove WebSocket URL (a token is sent as the
-  `token` query parameter), `recorded(url)` (V5a), the file source below, or
+- **`source`** (required): `live(url, opts?)`, a Foxglove WebSocket URL; `opts` is `{token}` (or the
+  token as a string, the first form, kept), and a token is sent as the `token` query parameter. **The
+  token is opt-in, 2026-12-23 ([ADR-0042](../../../docs/adr/ADR-0042-one-sensor-viewer.md)'s
+  amendment of that date): with none, the source and the request are exactly what they were.** It is
+  for a reader behind a TLS terminator, which refuses a request that is not local without it
+  (`libs/sensor/CONTRACT.md`, "The remote entrance"); the page keeps it where it chooses, and the
+  Workshop's keeps it in `sessionStorage` only. `recorded(url, opts?)` (V5a) takes the same `{token}`
+  and adds it to the recording's address, which the reader's recordings server asks for in the
+  same way; the file source below, or
   `run(api, key, playhead?)`, the run source below. The plan's name for the last,
   `recorded(api, runKey, playhead)`, is taken by the built `recorded(url)`, so the run source has
   its own name; `key` is the string `robot/scene/run` and `run` refuses any other at once, before a
