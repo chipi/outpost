@@ -2878,7 +2878,7 @@ def remote_checks(p, workshop, scratch, port, seen):
               page.evaluate("sessionStorage.getItem('rl.reader-token')") == TOKEN and page.evaluate("localStorage.length") == 0 and TOKEN not in page.evaluate("document.cookie")
               and TOKEN not in page.inner_text("body"))
         page.click("#tab-how")
-        check("remote: 'How it works' (a read of the lessons) is on the view-only page and opens a lesson", page.wait_for_selector("#how article.lesson", timeout=20000) is not None)
+        check("remote: 'How it works' (a read of the lessons) is on the view-only page and opens a lesson", page.wait_for_selector("#panel-how article.lesson", timeout=20000) is not None)
         tab_text = page.inner_text("#runs")
         check("remote: the unit's runs are listed (a read) and each opens on the Observatory's own origin", "Recordings" in tab_text and page.evaluate("[...document.querySelectorAll('#recordings [data-open]')].every(a => a.href.startsWith('http://lab.test:" + str(port) + "/'))"), tab_text[:200])
         unexpected = [x for x in problems if "wrong-token" not in x]   # the one refusal a wrong token was meant to get: the browser logs a WebSocket that fails with 401
