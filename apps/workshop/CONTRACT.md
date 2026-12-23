@@ -157,6 +157,11 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 | `/drivers` | `{configured, note, summary, kind_words, readers}`: `summary` is `{readers, answered, not_answering, devices}` (additive 2026-12-22: the page says them and counts nothing; `devices` is the devices the readers that answered list), `kind_words` is `/units`'s (`{kind: {short, icon}}`: the chips of a reader's offers and a driver's kinds), each reader as probed (below) with `drivers`, the reader's own list from its `drivers.list` (`[{name, status, detail, api, kinds, hardware}]`), or `null` and `drivers_why` (the reader is down, or an older reader has no `drivers.list`). The Workshop reads nothing of its own environment: the drivers are the reader's |
 | `/units/{label}/live` (V4b) | `{label, reader, why, state, stale}`. `state` is `live`, `stale`, `offline` (no answering reader has the unit and one did not answer), `unplugged` (every reader answered and one has no device at all) or `no_reader` (none has it, no reader is configured, or the unit has no serial): the Live column's words (below) and `unplugged`, for the unit page to draw. `reader` is the configured reader whose `devices.list` has a device with this unit's serial: `{name, ws, rpc, recordings, ws_public, recordings_public, device}` (`ws_public` and `recordings_public`, additive 2026-12-23, are the installation's public `wss://` and `https://` bases of the reader, `null` with none: ADR-0042's amendment of that date; `ws` the browser face, `rpc` the proxy below and `recordings` the route above without the file name (V5a), both **relative to the Workshop's root**, `api/v1/readers/...`, so they resolve under any mount; `device` the reader's `devices.list` entry); otherwise `null` and `why` says so (no reader configured, the unit has no serial, or the serials the readers have). `stale` is the check below, or `null` with no reader |
 | `/units/{label}/depth-error?width=PX&dd=PX` (2026-12-23) | the depth view's numbers of a stereo unit, from the stereo lesson's own formula (`lessonview` and `lesson.py`, nothing typed in `depthview.py`). `width` (required, a whole number of pixels from 1 to 16384) is the depth stream's width; `dd` (optional, above 0, at most 64) the disparity error in pixels, the lesson's assumed 0.125 by default. `{available, unit, sensor, lesson, width_px, formula, dd, models, calibration, range, bench}`. `dd` is `{value, unit, label: "assumed", why}`. `models` is **nominal** (`f` from the page's field-of-view fact and `width`, `B` from the page's baseline fact) and, **when the unit's calibration was read, calibrated** (`f` scaled to `width` and `B` from the unit's saved factory calibration at the paths the lesson's `depth_view` names), each `{label, f_px, B_m, error_at_1m_mm, examples: [{z_m, error_mm}] (1, 2, 4 m), evidence?}`; `f_px` and `B_m` carry their label and evidence as the lesson's values do. **`error_at_1m_mm` is the per-pixel error model: the error at Z m is that times Z squared** (`Z * Z * dd / (f * B)`). `calibration` is `{state, why, sha256}`: `read`, `not_read` (the record names no file), or `not_usable` (the file is not beside the units file, has no hash to check against, does not hash to the record's `sha256`, is not JSON, or does not hold the paths; the file name is one plain name in the units file's folder). A calibration is never used unchecked. `range` is `{near_m, far_m, near, far}`: the maker's useful range from the page's facts as the lesson's `depth_view` names them (the OAK's `stereo_ideal_range_m`, 0.8 and 12 m; the D435f's `min_z_640x480_m`, 0.175 m, **and `far_m` and `far` null: the page gives no far limit and none is borrowed**), each limit with its fact's key, quote and source. `bench` is `{role: "bench", distances_m, maker, rows}`: `maker` is `{pct, below_m, text, implied_dd_px, evidence, assumed, note}` for a page that states an accuracy (the OAK's "below 2 % below 4 m"; the implied disparity error is the lesson's, an implication and not a test) and null for one that does not (the D435f); each row `{z_m, models: {nominal, calibrated?}, maker_mm, measured_mm}` with `measured_mm` null: no bench session carries a measured number yet. `{available: false, unit, sensor, why}` (a 200) for a unit of a sensor the lesson has no `depth_view` for, or when the Workshop has no lessons folder, so a page can ask every unit; `400` for a bad `width` or `dd`, `404` for an unknown unit, `422 lesson_unresolved` for a fact the model needs that the page lacks |
+| `/units/{label}/scan-view?rate_hz=HZ&points=N` (2026-12-23) | the scan view's numbers of a lidar unit, from the scanning-lidar lesson's own formulas over the page's facts (`scanview.py`, `lessonview`, `lesson.py`). `rate_hz` (optional, above 0, at most 100) is the scan stream's rate from the reader's stats; `points` (optional, a whole number from 1 to 100000) the points of a scan **when the reader gives them**. `{available, unit, sensor, lesson, step, gap_at_1m_mm, blind, range_max, along, crossing, zoom, spin}`. `step` is `{deg, text, source: "maker"\|"measured", label: "source"\|"measured", why, fact?, points?}`: **the maker's `angular_resolution_deg` unless `points` is given, then 360 degrees over it, and the answer says which** (the reader's scan is binned to 360 beams and its stats carry no point count, so today it is the maker's). **`gap_at_1m_mm` is the gap between neighbouring points at 1 m: the gap at d metres is that times d, and the across-beam error is half of it** (`2 * d * tan(step / 2)`). `blind`, `range_max` and `along` are the page's facts (`blind_range_m`, `range_max_m`, `range_accuracy_mm`) as `{m or mm, label: "source", key, quote, source, read_at, locator?, page}`. `crossing` is `{m, label, why}`: where the along-beam error and half the gap are equal (4.77 m at the maker's step). `zoom` is three `{id: near\|crossing\|max, d_m, along_mm, across_mm, gap_mm, dominant: along\|across\|equal}` at 1 m, the crossing and the maximum range. `spin` is `{maker, measured, points_per_turn, step_at_rate, gap_ratio, level, verdict, why}`: `maker` the page's 8 to 12 Hz and typical 10 Hz with the lesson's points (500, 625, 417) and steps (0.72, 0.576, 0.864 degrees), labelled source; `measured` `{rate_hz, label: "measured"}` or null; the points a turn and the step at that rate labelled **assumed** (the maker's sample rate is assumed to hold); `level` is `not_measured`, `same` (rounds to the typical rate at 0.1 Hz), **`note` (inside the maker's 8 to 12 Hz but not the typical: a note, never a warning, the operator's answer 6)** or `warning` (outside it). `{available: false, unit, sensor, why}` (a 200) for a unit the lesson does not cover; `400` for a bad `rate_hz` or `points`, `404` for an unknown unit, `422 lesson_unresolved` for a fact the lesson needs that the page lacks |
+| `/sensors/{id}/measured?unit=LABEL` (2026-12-23) | what was measured on units of this model, **kept apart from the maker's facts**: `{sensor, wanted, facts}`. `wanted` is what is worth measuring on a model whose page states nothing of it (`measured.WANTED`, in code: today the iPhone's seven: `lidar_range_m`, `lidar_error_mm`, `lidar_depth_size_px`, `lidar_depth_rate_hz`, `lidar_depth_valid_pct`, `main_camera_hfov_deg`, `main_camera_pixel_angle_mrad`), each `{key, title, unit, how: stream\|ruler\|bench, maker, maker_says, measured, label: "measured"\|"not measured", count}` with `measured` the newest fact or null. `facts` is every fact kept, oldest first, each `{key, value, unit, unit_label, device: {serial, firmware}, conditions, how, date, label: "measured"}`. A model with nothing to measure has both empty; `unit` limits `facts` to one unit; `404` for an unknown sensor. The file is `<state>/measured/<sensor id>.json` (`{measured_version: 1, sensor, facts}`, written atomically); a sensor page is never opened for writing |
+| `POST /units/{label}/measured` (2026-12-23) | keeps facts as measured facts of this unit: `{from: "stream", width, height, rate_hz, valid_pct, conditions?}` (the depth stream's own numbers, as the reader's stats gave the page: `lidar_depth_size_px`, `lidar_depth_rate_hz`, `lidar_depth_valid_pct`) or `{from: "ruler", ruler_mm, distance_mm, x1, y1, x2, y2, width, height, conditions?}` (the camera ruler's result, **recomputed here**: `main_camera_hfov_deg`, `main_camera_pixel_angle_mrad`). `201 {unit, kept}`, each with the UTC date and the device's serial and firmware. `400` for a bad number or `from`, `404` unknown unit, `422 nothing_to_measure` for a model with nothing to keep, `503 no_state_folder` without `--state`. The page's numbers are taken as given: the Workshop cannot tell a stream's numbers from typed ones, which is why each fact says how it was found |
+| `/units/{label}/measure` (2026-12-23) | the phone's bench and smallest-object plan: `{available, unit, sensor, bench: {role: "bench", distances_m: [0.5, 1, 2, 3, 4], conditions: [{id, target, light}] (matte or dark target, indoors or daylight), rows: [{distance_m, cells}], label: "not measured"}, smallest: {label: "assumed", why, rows: [{object_mm: 100, 50, 25, at_1m_px, at_2m_px, gone_at_m}]}}`, **every result null: the bench that makes a session and its result format are not built** (RFC-0049 step L-4). `{available: false, why}` (a 200) for a unit whose page names nothing to measure |
+| `/units/{label}/camera-ruler?ruler_mm&distance_mm&x1&y1&x2&y2&width&height` (2026-12-23) | the main camera's field of view and pixel footprint from a ruler of known width at a taped distance and the **two points marked on a real image** (in its own pixels, with its `width` and `height`): a flat target square to a pinhole camera, the camera-image lesson's `scene = 2 * d * tan(hfov / 2)` turned round. `{available, unit, sensor, span_px (the distance between the points), scene_mm: {width, height}, footprint_mm (one pixel at the taped distance), pixel_angle_mrad, focal_px, hfov_deg, vfov_deg, image_px, label: "measured", inputs: {ruler_mm, distance_mm, span_px}}`, each input labelled measured. Writes nothing (the POST above keeps it). `400` for a number out of range, the same two points or a point outside the image; `{available: false, why}` for a unit with no main camera to measure |
 | `/units/{label}/runs?role=` (V5b) | `{label, role, observatory, runs, why}`: the unit's runs, read from the Observatory's API (`GET <observatory>/api/v1/runs?robot=stand&unit=<label>&role=<role>`, RFC-0042's amendment of 2026-12-22, A4), never from a folder. `role` is `explore` (the default, a recording), `snapshot` or `bench` (a session of the depth bench against the maker; none exists yet, so the list is empty), `400` for another. `runs` are the Observatory's list items as it gives them (`key`, `status`, `started_at_ns`, `length_s`, `unit`, `serial`, `role` ...) each with `href`, the Observatory's page for the run (`<observatory>/web/three/#scene=unmapped&run=<key>&view=top`) or `null`, and `path`, the same relative to the Observatory's root (the page links to it on its own origin when served under the Observatory's `/workshop/` mount, where the installation's URL, loopback on the X3, is not the browser's). With no `observatory` in the installation file: `200`, `observatory` `null`, `runs` empty and `why` says "no Observatory named" and where to name it. `404` for an unknown unit, `502 observatory_unreachable` when the Observatory does not answer a list of runs |
 | `/discover` (V4b) | `{offers, counts, readers, checked_at, readers_answered, readers_total}` (the last three additive 2026-12-22: when the readers were asked, UTC, and how many answered of how many are configured; Discover says "Looked at HH:MM:SS, N of M readers answered"; each offer that has a `found_by` also has `found_by_kind`, one word of it: `usb` for a candidate by its USB ids, `named` for a port or address the operator named, `other` for wording the Workshop does not know; a device with no `found_by` has neither): RFC-0046 section 3.5's four offers, below, and (additive 2026-12-22) `counts`, `{devices, known_unit, new_unit, new_model, stale, nothing}`: how many offers of each kind, `devices` the three that name a device, `stale` the known units whose record differs, `nothing` 1 when no device was seen. Discover's groups and its summary say these numbers. Writes nothing |
 | `/presets?sensor=ID` (V4b) | `{presets: [{sha256, sensor, settings, note, maker_dump}], problems: [{file, reason}]}`; `problems` holds a file whose bytes do not hash to its name, that is not a preset, or whose maker's dump is missing or does not hash to its name. `503 no_state_folder` when started without `--state` (a library use only: the command requires it) |
@@ -728,6 +733,91 @@ camera against the other.
   `tests/test_workshop_pages.py` `stereo_view_checks` (the page: the hover text for each model, the
   clipping and the legend, the D435f's near limit only, the disparity error, the bench's empty state
   and a listed session, the one-screen rule at 1440 x 900, no sideways scroll at 390 px).
+
+### The scan view of a lidar unit (built 2026-12-23, not run on a C1)
+
+The unit page of a unit whose sensor the scanning-lidar lesson covers asks
+`/units/{label}/scan-view` with the spin rate the reader measured (the scan stream's `rate_hz` in
+the stats, to 0.1 Hz, asked again when it changes) and gives the viewer what comes back (the
+viewer's `scanView`, off by default, libs/web/viewer/CONTRACT.md "The scan view"). The operator's
+answer 6 of 2026-12-23 decides what it shows; every value is marked source, measured, assumed or not
+measured (answer 13).
+
+- **Rings labelled with the point spacing (P1).** Each ring's label gains the gap there, `2 m · 25
+  mm`: the API's `gap_at_1m_mm` times the ring's radius (a display multiply of a coefficient the API
+  computed, as the stereo view's `error_at_1m_mm` is). The step is the maker's, **labelled so**;
+  with a measured point count it would be 360 degrees over it, labelled measured. The reader's scan
+  is binned to 360 beams and its stats give no point count, so the page does not send one today: the
+  route takes it for a reader that does.
+- **The blind range (P2).** A dead circle at the blind range's true radius (3 px at least) and an
+  inset at a 0.25 m view in the scan's lower left, so a 5 cm circle can be seen.
+- **Error bars and the zoom panels (P3).** Bars on each point, along the beam (the maker's plus or
+  minus 30 mm) and across it (half the gap), each by its own switch, in the right pane's "Scan view"
+  with the three other switches and the step's and blind range's sources. In "Learning the lidar"
+  (the unit page's Learning tab, renamed for a scan unit): three zoom panels at 1 m, at the crossing
+  the API gives (4.77 m) and at the maximum range, each a 200 by 130 mm view at one pixel to a
+  millimetre with the points, the two errors and which dominates, and a chart of the two errors
+  against distance with the crossing marked. The maker gives the along-beam figure only; the
+  across-beam one counts the step and is marked with its source.
+- **The spin rate beside the maker's (P4).** In the right pane: the reader's measured rate (marked
+  measured) beside the maker's 8 to 12 Hz and typical 10 Hz (marked source); the points a turn and
+  the angular step at that rate (marked **assumed**: the maker's sample rate is assumed to hold),
+  beside the maker's. **A rate inside 8 to 12 Hz that is not the typical one is a note (an accent
+  bar, no warning class or word); outside it is a warning.** With the scan stream off the rows say
+  not measured and the maker's figures stay.
+- Layout: the switches, the spin panel and the stream's numbers are in the right pane, which scrolls
+  inside itself; the scan panel is sized to the frame's height (a stylesheet rule for the scan's
+  rank). With a tab open the frame gives up its room, so the scan is small then: the switches are in
+  the right pane so they can be used with the tab closed.
+- Checked by `tests/test_scan_view.py` (the numbers: the step and its source, the gap, the blind
+  range, the crossing, the zooms, the spin levels, the bad requests) and
+  `tests/test_workshop_pages.py` `lidar_view_checks` (the page against a real reader over the fake
+  C1: the ring labels equal the API's, the switches, the zoom texts, the spin verdict for the
+  measured rate and, by a route, for 11.2, 7.4 and 12 Hz, the stream off, the one-screen rule at
+  1440 x 900, no sideways scroll at 390 px).
+- Not built: a measured point count (the reader gives none), a click on a point to zoom to it (the
+  three distances are fixed), the examples of the mockup's drawn room (the page draws the live scan
+  only). Not run on a C1: the reader is over the fake C1 (10 revolutions a second, a room of two
+  walls).
+
+### The measurement views of the iPhone (built 2026-12-23, not run on a phone)
+
+The operator's answer 7 of 2026-12-23 (the bench, the smallest object, what the stream gives now,
+the Measured tab, the camera ruler) and answer 13 (marking). **Measured facts live apart from the
+maker's**: `<state>/measured/<sensor id>.json`, model-scoped, each fact naming its unit, the
+device's serial and firmware, its date, its conditions and how it was found. A sensor page is never
+written, and `tests/test_measured.py` compares its bytes before and after a keep.
+
+- **What the stream gives now (P3)**, first in the right pane: the depth image's size (from
+  `streams.list`), the stream's rate and the valid pixels (the reader's stats), each marked
+  measured; the range and the field of view, not measured until kept. **Keep as measured facts**
+  posts the three stream numbers with the typed conditions; the row then shows what was kept, with
+  its date.
+- **The Measure tab** (added when the API says the unit has things to measure; before Runs): **the
+  LiDAR bench (P1)**: tape distances (0.5 to 4 m) by target (light or dark, matte) and light
+  (indoors or daylight), every cell not measured, with the bench sessions read from the Observatory
+  as the stereo bench does (`role=bench`: none exist, so the empty state says how a session is made
+  and that the bench is not built); **the smallest object (P2)**: widths to try (100, 50, 25 mm,
+  marked assumed), every result not measured; **the camera ruler (P5)**: the operator types the
+  ruler's width and the taped distance, shows the colour view and **clicks the ruler's two ends on
+  the frame** (the viewer's `setRuler`); the API computes the field of view, the pixel footprint and
+  the pixel angle from those points (`camera-ruler`), each marked measured, and "Keep as measured
+  facts" stores the field of view and the pixel angle. The page computes none of it.
+- **The sensor page's Measured tab (P4)**: the model's wanted facts (seven for the iPhone), each
+  with its value, unit, date and conditions or **not measured**, what the maker says (the page
+  states none, marked source) and how it is found; the tab says a measured fact is never mixed into
+  the maker's. The Facts tab is unchanged. A model with nothing to measure has no such tab.
+- Checked by `tests/test_measured.py` (the lists, the keeps, the refusals, the ruler's arithmetic
+  against the lesson's forward formula, the plan) and `tests/test_workshop_pages.py`
+  `phone_view_checks` (the stream's numbers against the canvas, a keep and what it wrote, the bench
+  and smallest-object cells, the ruler by two real clicks against the API's own answer, a keep of
+  it, the sensor tab's rows after and before, the one-screen rule at 1440 x 900, no sideways scroll
+  at 390 px).
+- Not built: **the bench that makes a session and its result format** (so no cell of the bench or
+  the smallest object can hold a number: RFC-0049 step L-4), a measured range or error, and a
+  measured fact from a recording. Not covered: a real phone (the reader is over the phone simulator,
+  whose colour image is 64 by 48 pixels, so the ruler's click precision is coarse); a stream fact is
+  trusted as the page sent it (the Workshop cannot read the reader's stats itself).
 
 ## The RPLIDAR C1 at the desk (built 2026-12-20, not run on a C1)
 

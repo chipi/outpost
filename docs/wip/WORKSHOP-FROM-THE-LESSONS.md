@@ -64,21 +64,35 @@ and the calibrated numbers are those of the made-up OAK calibration fixture.
 
 ## Scanning lidar: the RPLIDAR C1 (`lessons/scanning-lidar`)
 
+Built 2026-12-23 on the unit page (the Workshop CONTRACT's "The scan view of a lidar unit"; the
+operator's answers 6 and 13): all four rows. Not run on a C1: the reader is over the fake C1 (10
+revolutions a second). The step of the rings is the maker's, **labelled so**, because the reader
+gives no point count of a scan (its scan is binned to 360 beams); the API takes a count for a reader
+that does. A spin rate inside 8 to 12 Hz is a note, not a warning. Not built: a click on a point to
+zoom to it (three fixed distances instead), the mockup's drawn example room.
+
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
-| The gap between neighbouring points grows with distance (13 mm at 1 m, 15 cm at 12 m) | Range rings on the scan panel labelled with the point spacing at that ring | Scan, yes (the scan panel is built) |
-| Nothing nearer than 5 cm is measured | The blind range drawn as a dead circle at the centre | Yes |
-| Along-beam error (±30 mm) against across-beam error (half the gap); they cross near 4.8 m | An option to draw both error bars on the points, so the operator sees which dominates where | Yes; the values are the maker's |
-| The spin rate (8 to 12 Hz) sets the angular step | The measured spin rate and points per turn beside the maker's, flagged when they differ | The reader reports rate and points per scan in its stats; not compared to the facts today |
+| The gap between neighbouring points grows with distance (13 mm at 1 m, 15 cm at 12 m) | Range rings on the scan panel labelled with the point spacing at that ring | **Built.** Scan, yes (the scan panel is built); the labels are the API's gap at 1 m times the ring's radius |
+| Nothing nearer than 5 cm is measured | The blind range drawn as a dead circle at the centre | **Built.** Yes |
+| Along-beam error (±30 mm) against across-beam error (half the gap); they cross near 4.8 m | An option to draw both error bars on the points, so the operator sees which dominates where | **Built.** Yes; the values are the maker's; three zoom panels and a chart, the crossing from the API |
+| The spin rate (8 to 12 Hz) sets the angular step | The measured spin rate and points per turn beside the maker's, flagged when they differ | **Built**, with one difference: the reader's stats give the rate only, not points per scan, so the points a turn and the step at that rate are marked assumed (the maker's sample rate is assumed to hold) |
 
 ## Time-of-flight zones: the VL53L8CX and the iPhone 15 Pro (`lessons/tof-zones`)
+
+Built 2026-12-23 for the iPhone's rows (the Workshop CONTRACT's "The measurement views of the
+iPhone"; answers 7 and 13): the measurement panel is the Measure tab's LiDAR bench and
+smallest-object panel (every cell **not measured**: the bench that makes a session and its result
+format are not built), "What the stream gives now" with Keep as measured facts, and a Measured tab
+on the sensor page; measured facts live in the state folder apart from the maker's. The VL53L8CX's
+rows (answer 8) are not built.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
 | A zone's footprint grows with distance (10 cm at 1 m, 41 cm at 4 m at 8 x 8) | Each zone drawn at its measured distance with its footprint, not as an even grid | The 8 x 8 grid, yes |
 | A small object fills part of one zone and is averaged | The zone grid laid over the colour image of a camera beside it, so the operator sees what each zone covers | Needs a camera next to the ToF and their relative mount (not recorded today) |
 | Ambient light and dark targets cut the range (39 % of the dark range at 5 kLux) | A "range now" indicator against the maker's dark and bright figures | Per-zone status from the driver, if it reports one: not checked |
-| Apple publishes no range, resolution or field of view for the LiDAR | A measurement panel that records what the phone actually gives (range, resolution, rate) as the first facts on its page | The phone's depth stream, yes |
+| Apple publishes no range, resolution or field of view for the LiDAR | A measurement panel that records what the phone actually gives (range, resolution, rate) as the first facts on its page | **Built** for the stream's numbers (size, rate, valid pixels, kept as measured facts); the bench for range and error is **not built** |
 
 ## Inertial: the BNO085, the iPhone 15 Pro's IMU and the EV3 gyro (`lessons/inertial`)
 
@@ -108,6 +122,10 @@ Nothing in this section is decided.
 | The confidence is a score, not shown to be a probability | A panel that keeps the operator's own right-or-wrong calls on boxes and plots them against the confidence | No live data: needs a labelled bench (RFC-0049 L-4 shape) |
 
 ## Camera image: the colour cameras of the OAK-D Lite and the D435f, and the iPhone's main camera (`lessons/camera-image`)
+
+The phone's ruler row is built 2026-12-23 (the camera ruler in the Measure tab of the unit page: two
+clicks on the colour frame, the API computes the field of view and the pixel footprint; answer 7). Not
+run on a phone, and the other rows of this lesson (answer 11) are not built.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
