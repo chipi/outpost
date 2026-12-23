@@ -221,7 +221,11 @@ operator's file, all six failed "which robot?".
   `busy_timeout 5000`). Alone it passed 3 of 3, and 12 parallel copies passed 12 of 12. Not
   diagnosed: an I/O stall over 4.5 s in the other thread's commit (the kind measured below) would
   explain it, but none was measured in this run. Nothing changed; a second sighting is the time
-  to sample it.
+  to sample it. Rechecked 2026-12-23: six copies in parallel at load 23 to 28, 34 of 34 checks
+  each; the test's holder releases after 0.5 s and the opener's 5 s is the product's bound, so
+  only an I/O stall of the holder's commit over 4.5 s fails it, which is the host's, not a race
+  in either side.
+  Nothing changed; no test-side wait can stand in for the disk.
 - **Fixed 2026-12-23: `apps/observatory/tests/test_server.py`, "timed out after 3 s waiting for burst
   record 29" (sighted 2026-12-22 on v5b-reader, once in four full runs).** The test's bound is in
   follower rounds, not seconds (its own comment: a stalled host stalls the follower, the writer and
@@ -250,9 +254,17 @@ operator's file, all six failed "which robot?".
   when it times out; `reconnects` there would say whether a dropped socket (the line above) was
   it. Three full `make test-workshop-pages` runs pass (EXIT=0 each, 3 min 25 s, 3 min 13 s and
   3 min 36 s), which cover `remote_checks` too.
-- **Sighted, 2026-12-22 (not investigated):** `apps/mission-control/tests/test_page.py`'s 90 s wait
-  for the inventory goal timed out twice of three runs in the integ-f worktree (load 40 to 55) and
-  passed on the third and once in `main`, same code. And `sim_nxt.py`'s takeover check
+- **Not reproduced, 2026-12-23: `apps/mission-control/tests/test_page.py`'s 90 s wait for the
+  inventory goal** (timed out twice of three runs in the integ-f worktree at load 40 to 55, passed
+  on the third and once in `main`, same code, 2026-12-22). Measured with a timed copy: the goal takes
+  16.7, 17.1 and 17.2 s at load 16 to 27 (the whole file 58 to 62 s), 5 times inside the wait. The
+  `wait_state` helper already prints the page's state and the service's newest runs on a timeout.
+  Not measured: load 40 or more (a load generator of mine was refused by the permission check, so
+  none was run). Believed, not verified: the fake robot moves only while its last command is fresh
+  (`deadman_s` 0.5 s, `fake.py` `_advance`) and the navigator sends one every 0.1 s (`core.py`
+  `TICK_S`), so a process starved for over 0.5 s at a time loses travel and the goal's real time
+  stretches, which would need the sweep (about 17 s unloaded) to take 5 times longer. Nothing
+  changed. And `sim_nxt.py`'s takeover check
   ("operator-laptop is on it: the robot is stopped and the laptop holds the lock") failed once of
   three `make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` runs on integ-e; a baseline at
   07ed8d7e could not be run (the base tree used the branch's venv and `nxt-web` refused its
@@ -266,7 +278,10 @@ operator's file, all six failed "which robot?".
   protobufjs, which the viewer imports from `/npm/` (`libs/web/viewer/proto.js:6`); the run is
   already indexed `ended` when the link appears, so it is not a catalog lag. Not measured: the
   `/npm/` path on CI's runner and the Observatory's `ThreadingHTTPServer` listen backlog. Next
-  sighting: capture page3's request timings in the failing job.
+  sighting: capture page3's request timings in the failing job. Rechecked 2026-12-23 at e8d4f450's
+  successor: three full `make test-workshop-pages` runs at load 12 to 28 pass, `remote_checks`
+  included (the DIAG printing of e8d4f450 stayed quiet); CI's runs at e8d4f450 and ba07b88f are green.
+  Not reproduced, nothing changed.
 - **Fixed 2026-12-23:** `libs/sensor/tests/test_viewer_imu_pose_page.py` `wait_samples` read
   `window.viewer.debug` before the viewer mounted (a throwing wait is not retried by Playwright);
   and `test_viewer_extras_page.py`'s reader-call checks counted the page's own viewer's header calls
