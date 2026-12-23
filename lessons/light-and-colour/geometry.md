@@ -22,12 +22,17 @@ The documents read for this sensor give no best height and no curve of reading a
 height the lesson assumes, below, stands in for it.
 <!-- end -->
 
-The simplest picture of the fall is a point lamp over a flat, even surface: the light that comes
-back drops with the square of the height. Take two heights, {{h1}} and {{h2}}, a ratio of
-{{h_ratio}}. Light returned at the greater height is $(h_1/h_2)^{2}$ of that at the smaller, which
-is {{keep}}, one part in {{drop}}. This is an idealisation. Close to the surface the lamp and the
-detector sit a little apart from each other and the picture fails, and LEGO publishes no curve for
-any of its sensors, so a real curve has to be measured.
+The simplest picture of the fall is a point lamp over a flat, even surface, with one assumption:
+that the detector's field of view is filled by the patch the lamp lights. Under it, the light that
+comes back drops with the square of the height. Take two heights, {{h1}} and {{h2}}, a ratio of
+{{h_ratio}}. The idealised law gives, at the greater height, $(h_1/h_2)^{2}$ of the light at the
+smaller, which is {{keep}}, one part in {{drop}}. That number shows the shape of the law and is not
+what a sensor does at those heights. The assumption fails near the surface: the lamp and the
+detector sit a distance apart, and within a height of about that offset (the near-field window) the
+detector's field and the lit patch overlap only in part, so the curve may be flat, or may peak and
+then fall, instead of rising as the sensor comes closer. The two heights here are chosen small and
+may lie inside that window. LEGO publishes no curve and no offset for any of its sensors, so a real
+curve has to be measured.
 
 ## The spot the sensor sees
 
@@ -35,8 +40,11 @@ The sensor does not read a point: it reads an area. Its size grows with height, 
 from higher up is blended with the surface beside it. LEGO gives no spot size or beam angle for
 these sensors. To show the growth, the lesson assumes a cone with a half angle of {{half}}: it
 covers {{spot1}} across at {{h1}}, and {{spot2}} across at {{h2}}. The width grows in proportion to
-the height. A line narrower than the spot is read as a mixture of the line and its surroundings, so
-the reading at a line's centre is not the line's own value.
+the height. At these heights the spot is smaller than the offset between the lamp and the detector,
+which sit side by side (LEGO gives no figure for it), so the cone drawn is only a way to show how a
+spot grows with height, not what a real sensor's lit patch and field overlap at these heights. A
+line narrower than the spot is read as a mixture of the line and its surroundings, so the reading
+at a line's centre is not the line's own value.
 
 :::figure figures/height-and-spot.svg
 A side view of the sensor at two heights over a surface: the cone it sees widens with the height,

@@ -25,11 +25,12 @@ within its range.
 <!-- only: imu -->
 ## The BNO08X's range
 
-The maker gives the accelerometer's range as {{acc_range}}. Gravity takes {{g}} of that when the
-sensor is still, and leaves {{headroom}} for the sensor's own motion before the reading is
-clipped. The gyroscope's range is {{gyro_range}}. A full turn is {{turn}}, so the range is
-{{turns_max}}: that many full turns every second at the most. A sensor spun faster than that is
-turning faster than the gyroscope can report.
+The maker gives the accelerometer's range as plus or minus {{acc_range}}. Gravity takes {{g}} of
+one side of that when the sensor is still: it leaves {{headroom}} for the sensor's own motion in
+the direction of gravity, and {{headroom_other}} the other way, before the reading is clipped. The
+range is the same either side; the headroom is not. The gyroscope's range is {{gyro_range}}. A full
+turn is {{turn}}, so the range is {{turns_max}}: that many full turns every second at the most. A
+sensor spun faster than that is turning faster than the gyroscope can report.
 <!-- end -->
 
 <!-- only: ev3-gyro -->

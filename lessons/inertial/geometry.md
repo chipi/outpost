@@ -10,9 +10,20 @@ $$
 $$
 
 <!-- only: imu, ev3-gyro -->
-The sensor's own rate sets $\mathrm{d}t$. The maker gives {{gyro_rate}}, a reading every
-{{period}} at the most. At the top of the sensor's range the angle can change by at most
-{{step_max}} between two readings.
+The sensor's rate sets $\mathrm{d}t$.
+<!-- end -->
+
+<!-- only: imu -->
+The maker gives {{gyro_rate}} as the maximum rate at which the chip reports gyroscope data (its
+table of maximum data rates), a report every {{period}} at the most. That is the rate of the
+reports, not the rate at which the gyroscope itself samples: the maker does not give that in the
+pages read. At the top of the range the angle can change by at most {{step_max}} between two
+reports.
+<!-- end -->
+
+<!-- only: ev3-gyro -->
+LEGO gives {{gyro_rate}} as the sensor's sample rate, a reading every {{period}}. At the top of the
+sensor's range the angle can change by at most {{step_max}} between two readings.
 <!-- end -->
 
 <!-- only: ev3-gyro -->
@@ -39,8 +50,8 @@ figure: none of the makers read for this lesson publishes a gyroscope's zero rat
 A constant bias becomes an angle error that grows in a straight line with the time. The flat
 reference is the true angle.
 
-Draws: the line is the assumed bias {{bias}} times the time; the marks are at the times {{t1}}, {{t2}}
-and {{t3}}, the errors {{err1}}, {{err2}} and {{err3}}.
+Draws: the line is the assumed bias {{bias}} times the time; the marks are at the times {{t1}},
+{{t2}} and {{t3}}, the errors {{err1}}, {{err2}} and {{err3}}.
 :::
 
 <!-- only: imu -->
@@ -48,20 +59,25 @@ and {{t3}}, the errors {{err1}}, {{err2}} and {{err3}}.
 
 CEVA does not give the raw gyroscope's bias. It does give a figure for the output of its game
 rotation vector, an orientation the chip computes from the accelerometer and the gyroscope: a
-heading drift of {{drift_fused}}, dynamic, with nominal calibration. At that rate the heading is
-off by {{fused1}} after {{t1}}, by {{fused2}} after {{t2}} and by {{fused3}} after {{t3}}: still a
-straight line, with a far shallower slope than the assumed bias above. The datasheet says the
-figures in its table come from simulation (the sources at the end of the Beginner level).
+heading drift of {{drift_fused}}, dynamic, with nominal calibration. That rate belongs to a fused
+estimator, not to the raw gyroscope, so it is not a gyroscope bias, and the assumed bias above is
+not a figure of the same kind. If the heading kept drifting at that rate, a straight-line
+extrapolation of it would be {{fused1}} after {{t1}}, {{fused2}} after {{t2}} and {{fused3}} after
+{{t3}}: a linear extrapolation made here, not a figure the maker gives for those times. The
+datasheet says the figures in its table come from simulation (the sources at the end of the
+Beginner level).
 <!-- end -->
 
 <!-- only: ev3-gyro -->
 ## What LEGO states for the EV3
 
-LEGO gives no drift rate. It gives an accuracy: plus or minus {{acc_deg}} within {{acc_span}}. As
-a fraction of the angle turned that is {{acc_frac}}. If the assumed bias above were the whole
-story, the {{acc_deg}} would be used up after {{t_budget}} of standing still. LEGO also says what
-to do about it: resetting the angle to zero clears the error and defines a new starting point (the
-sources at the end of the Beginner level).
+LEGO gives no drift rate. It gives an accuracy in one sentence: plus or minus {{acc_deg}} within
+{{acc_span}}. The sentence can be read in two ways, and the lesson does not choose between them;
+each is a hypothesis, not a finding. If the {{acc_deg}} is the most the angle is off for any turn
+within {{acc_span}}, then, were the assumed bias above the whole story, it would be used up after
+{{t_budget}} of standing still. If instead the error grows with the turn, it is {{acc_frac}} of the
+angle turned. LEGO also says what to do about drift: resetting the angle to zero clears the error
+and defines a new starting point (the sources at the end of the Beginner level).
 <!-- end -->
 
 <!-- only: iphone15pro -->

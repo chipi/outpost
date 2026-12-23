@@ -27,8 +27,9 @@ maker says the sensor can return new values at up to {{rate}}, one every {{perio
 rate while cancelling the backlight, it turns its red LED off and measures, and on again,
 {{backlight}} in all: one pair every {{backlight_period}}.
 
-The maker says the sensor is most sensitive around {{peak}}. It does not give the wavelength of the
-red LED, so the lesson does not say how well the two match.
+The maker says the receiver is most sensitive around {{peak}}, a figure of the receiver and not of
+the lamp. It does not give the wavelength of the red LED, so the lesson does not say how well the
+two match.
 <!-- end -->
 
 <!-- only: nxt-light -->

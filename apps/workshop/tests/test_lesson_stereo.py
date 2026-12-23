@@ -65,9 +65,19 @@ class StereoDepth(unittest.TestCase):
         self.assertLess(1000 - g["Z_plus"], g["Z_minus"] - 1000)
         self.assertAlmostEqual(g["slope"], 30.83, places=2)
 
-    def test_the_makers_two_percent_needs_matching_finer_than_a_fifth_of_a_pixel(self):
+    def test_the_makers_two_percent_needs_matching_to_about_a_sixth_of_a_pixel_and_nothing_else_adding_error(self):
         self.assertAlmostEqual(self.got["dd_maker"], 0.162, places=3)
-        self.assertLess(self.got["dd_maker"], 0.2)
+        self.assertAlmostEqual(1 / self.got["dd_maker"], 6.17, places=1)   # 0.16 px is a sixth, not a fifth
+        text = " ".join((LESSONS / "stereo-depth" / "uncertainty.md").read_text().split())
+        self.assertIn("about a sixth of a pixel", text)
+        self.assertIn("nothing else adds error", text)
+        self.assertNotIn("fifth", text)
+
+    def test_the_depth_is_in_the_colour_frame_only_when_alignment_is_on(self):
+        text = " ".join((LESSONS / "stereo-depth" / "3d.md").read_text().split())
+        self.assertIn("only when the device's alignment to it is switched on", text)
+        self.assertIn("frame of the stereo reference camera", text)
+        self.assertNotIn("The depth image of this sensor is aligned", text)
 
     def test_the_pixel_becomes_the_handbooks_point(self):
         g = self.got

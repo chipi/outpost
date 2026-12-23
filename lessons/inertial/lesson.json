@@ -236,6 +236,10 @@
       "expr": "acc_range - g",
       "unit": "m/s2"
     },
+    "headroom_other": {
+      "expr": "acc_range + g",
+      "unit": "m/s2"
+    },
     "period": {
       "expr": "1 / gyro_rate",
       "unit": "ms"
@@ -329,6 +333,7 @@
       "expect": {
         "turns_max": 5.5556,
         "headroom": 68.647,
+        "headroom_other": 88.26,
         "period": 2.5,
         "step_max": 5.0,
         "bias_min": 6.0,
@@ -372,6 +377,7 @@
       "expect": {
         "turns_max": 5.555555555555555,
         "headroom": 68.64654999999999,
+        "headroom_other": 88.25985,
         "period": 2.5,
         "step_max": 5.0,
         "bias_min": 6.0,

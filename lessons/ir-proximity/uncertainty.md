@@ -26,12 +26,12 @@ none.
 
 ## Beacon mode is a different thing
 
-The same sensor has a beacon mode. It listens for a separate, remote infrared beacon, which sends
-its own signal continuously, and gives the beacon's Proximity and Heading. LEGO's kit says the
-sensor "determines the relative distance by evaluating the amplitude of the received IR and the
-angle by evaluating the difference in amplitude between the two turned IR receivers". So the
-beacon's distance is also a level, now of a signal sent from the beacon, not of a reflection, and
-the object between them does not matter except as something that blocks the light.
+The same sensor has a beacon mode, which gives the Proximity and Heading of the IR Beacon. LEGO's
+kit says the sensor "determines the relative distance by evaluating the amplitude of the received
+IR and the angle by evaluating the difference in amplitude between the two turned IR receivers". So
+the beacon's distance is also a level, the amplitude of the infrared received, and LEGO's Help page
+says the values "will depend on the strength of the signal and other factors". The pages read say
+nothing more about the beacon's signal, so the lesson says no more.
 
 LEGO's Help page says the Proximity of Beacon mode is "only for detecting proximity to the IR
 Beacon", and that the values of Proximity and Heading "do not correspond directly to specific

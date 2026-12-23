@@ -94,7 +94,7 @@ def _maker_fusion(entries):
         return None
     return {"rot_dyn_deg": _fact(e["rot_dyn"], "value"), "rot_typ_deg": _fact(e["rot_typ"], "value"), "drift_fused_dpm": _fact(e["drift_fused"], "value"),
             "t_cross_s": e["t_cross"]["value"], "t_cross_typ_s": e["t_cross_typ"]["value"], "t_game_s": e["t_game"]["value"], "label": "derived",
-            "why": "when the raw integration of a gyro with the assumed bias reaches the rotation vector's error (dynamic, typical) and when the game rotation vector's drift does; the maker's figures are its own simulation"}
+            "why": "when the raw integration of a gyro with the assumed bias reaches the rotation vector's error (dynamic, typical), and the time a straight-line extrapolation of the game rotation vector's drift rate takes to reach it (an extrapolation made here: that rate is the maker's figure for a fused estimator, not a raw gyro's bias, and the maker states no error at those times); the maker's figures are its own simulation"}
 
 
 def _ev3(entries, sid):
@@ -103,7 +103,7 @@ def _ev3(entries, sid):
     e = entries
     return {"accuracy_deg": _fact(e["acc_deg"], "value"), "span_deg": _fact(e["acc_span"], "value"), "budget_s": e["t_budget"]["value"], "label": "derived",
             "time_since_reset": {"state": "no_data", "needs": SENSORS[sid]},
-            "why": "LEGO states an angle accuracy of 3 degrees within 90 and no drift rate: the time the assumed bias takes to use the 3 degrees up. A reset clears the error; the reader sees no gyro, so the time since a reset is not known."}
+            "why": "LEGO states an angle accuracy of 3 degrees within 90 and no drift rate, in one sentence that reads two ways (the most the angle is off for a turn within 90 degrees, or an error that grows with the turn): on the first reading, the time the assumed bias takes to use the 3 degrees up. A reset clears the error; the reader sees no gyro, so the time since a reset is not known."}
 
 
 def _window(samples):

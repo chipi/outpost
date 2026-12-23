@@ -70,9 +70,10 @@ $$
 \Delta d = \frac{p\,f\,B}{Z_{\max}}
 $$
 
-where $p$ is the maker's figure and $Z_{\max}$ the distance it holds to. That is {{dd_maker}}. This
-is an implication, not a verdict: the maker's figure holds only if the matching is finer than a
-fifth of a pixel, and the lesson does not test the maker's claim.
+where $p$ is the maker's figure and $Z_{\max}$ the distance it holds to. That is {{dd_maker}}, about
+a sixth of a pixel. This is an implication, not a verdict: the maker's figure holds only if the
+matching error is no larger than that and nothing else adds error, and the lesson does not test the
+maker's claim.
 <!-- end -->
 
 ## What subpixel does not guarantee

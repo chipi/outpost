@@ -27,8 +27,10 @@ clock far finer than a nanosecond to tell centimetres apart, and the time-of-fli
 sensors that are built that way. LEGO describes this sensor as one that "evaluates the reflected
 level of IR", so the lesson takes it at its word: the reading is a measure of intensity.
 
-LEGO's figure of the sensor's relative sensitivity peaks near {{peak}}: the sensor is most sensitive
-to light of that wavelength. That is beyond visible red light, so the beam cannot be seen by eye.
+LEGO's figure of the sensor's relative sensitivity peaks near {{peak}}: that is the wavelength the
+receiver is most sensitive to. LEGO does not state the wavelength of the emitter, so the lesson
+does not say how well the two match. {{peak}} is beyond visible red light, so light of that
+wavelength cannot be seen by eye.
 
 ## The scale of the reading
 

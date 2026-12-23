@@ -144,6 +144,7 @@ class InertialLesson(Served):
         self.assertEqual(v["turns_max"]["unit"], "Hz")
         self.assertAlmostEqual(v["headroom"]["value"], 7 * G, places=6)
         self.assertEqual(v["headroom"]["unit"], "m/s2")
+        self.assertAlmostEqual(v["headroom_other"]["value"], 9 * G, places=6)   # the range is +-8 g: gravity leaves 7 g one way and 9 g the other
         self.assertAlmostEqual(v["period"]["value"], 2.5, places=9)
         self.assertAlmostEqual(v["step_max"]["value"], 5.0, places=9)
         self.assertAlmostEqual(v["bias_min"]["value"], 6.0, places=9)
@@ -174,8 +175,23 @@ class InertialLesson(Served):
         self.assertEqual(v["acc_frac"]["unit"], "%")
         self.assertAlmostEqual(v["err2"]["value"], 6.0, places=9)
         self.assertAlmostEqual(v["walk2"]["value"], 0.1 * math.sqrt(0.001 * 60), places=9)
-        for name in ("headroom", "fused1", "t_game", "t_cross"):
+        for name in ("headroom", "headroom_other", "fused1", "t_game", "t_cross"):
             self.assertNotIn(name, v)
+
+    def test_the_text_marks_what_is_a_hypothesis_an_extrapolation_or_a_report_rate(self):
+        def md(sensor):
+            return " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson(sensor)["levels"])
+        imu, ev3 = md("imu"), md("ev3-gyro")
+        self.assertIn("a linear extrapolation made here", imu)
+        self.assertIn("belongs to a fused estimator, not to the raw gyroscope", imu)
+        self.assertIn("the rate of the reports, not the rate at which the gyroscope itself samples", imu)
+        self.assertIn("angle random walk", imu)
+        self.assertIn("bias instability", imu)
+        self.assertIn("depends on the period and on the noise assumed", imu)
+        self.assertIn("in the direction of gravity, and", imu)
+        self.assertIn("can be read in two ways, and the lesson does not choose between them", ev3)
+        self.assertIn("each is a hypothesis", ev3)
+        self.assertNotIn("sample rate", imu)
 
     def test_the_iphone_renders_with_the_assumed_bias_only_and_no_figure_of_apples(self):
         body = self.lesson("iphone15pro")
