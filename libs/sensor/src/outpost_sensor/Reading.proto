@@ -1,0 +1,28 @@
+// Generated from outpost_sensor/readingproto.py (`proto_text()`); a test holds the two equal.
+syntax = "proto3";
+package outpost;
+
+message Reading {
+  Header header = 1;
+  string kind = 2;
+  string mode = 3;
+  bool valid = 4;
+  repeated Value values = 5;
+}
+
+message Header {
+  Timestamp stamp = 1;
+  string frame_id = 2;
+}
+
+message Timestamp {
+  int64 sec = 1;
+  int64 nsec = 2;
+}
+
+message Value {
+  string name = 1;
+  double value = 2;
+  string unit = 3;
+  string text = 4;
+}

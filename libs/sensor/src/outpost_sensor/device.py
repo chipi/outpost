@@ -18,15 +18,18 @@ from outpost_sensor.vocabulary import terms_for
 DRIVER_API = 1
 
 # a stream's kind: a 16-bit depth image in mm, a colour image, the boxes a model found in one, a depth image's per-pixel confidence, an inertial unit's
-# samples, a visual-inertial pose's samples, a 2D lidar's revolution (ADR-0042 decision 8 and its amendment of 2026-12-20)
-KINDS = ("depth_image", "image", "detections", "depth_confidence", "imu", "odometry", "scan2d")
+# samples, a visual-inertial pose's samples, a 2D lidar's revolution (ADR-0042 decision 8 and its amendment of 2026-12-20), and a LEGO sensor's reading as the robot's gate gives it
+# (range, colour and touch: the amendment of 2026-12-23)
+READING_KINDS = ("range", "colour", "touch")
+KINDS = ("depth_image", "image", "detections", "depth_confidence", "imu", "odometry", "scan2d", *READING_KINDS)
 # a kind that is a companion of another's row in the kind table and vocabulary: a confidence image has its depth's terms and its depth's row
 KIND_OF = {"depth_confidence": "depth_image"}
 # encoding -> (numpy dtype, channels); the frame's array is height x width (1 channel) or x channels
 ENCODINGS = {"16UC1": ("<u2", 1), "rgb8": ("u1", 3), "mono8": ("u1", 1)}
 JPEG_ENCODING = "jpeg"  # a colour frame's array is the JPEG's bytes (1-D uint8), passed through as the device made it: the reader does not re-encode it
 DETECTION_ENCODING = "foxglove.ImageAnnotations"  # a detections stream's messages are the boxes and their labels, not an image array
-SAMPLE_ENCODINGS = {"imu": "outpost.Imu", "odometry": "foxglove.PoseInFrame"}  # an imu or odometry stream's messages are samples (below), not an image array
+READING_ENCODING = "outpost.Reading"  # a range, colour or touch stream's messages: a reading, a list of named values (readingproto.py)
+SAMPLE_ENCODINGS = {"imu": "outpost.Imu", "odometry": "foxglove.PoseInFrame", **{k: READING_ENCODING for k in READING_KINDS}}  # an imu or odometry stream's messages are samples (below), not an image array
 SCAN_ENCODING = "foxglove.LaserScan"  # a scan2d stream's frame is a float32 array of SCAN_ROWS rows by `width` beams: the ranges in metres (REP-117 special values), the intensities
 SCAN_ROWS = 2
 TRACKING = ("normal", "limited", "not_available")  # a pose sample's tracking state, as the phone wire has it
@@ -114,6 +117,22 @@ class ImuSample:
     angular_velocity: tuple[float, float, float]
     magnetic_ut: tuple[float, float, float] | None
     orientation: tuple[float, float, float, float] | None  # x, y, z, w
+
+
+@dataclass(frozen=True)
+class ReadingSample:
+    """One reading of a sensor that gives a few named numbers (a LEGO sensor, through its robot's gate): the in-process shape the `lego` driver hands the reader, which publishes
+    it as `outpost.Reading` (readingproto.py). `mode` is the sensor's own word for what it measures now ("US-DIST-CM"), `valid` False where the sensor gave nothing (an
+    ultrasonic with nothing in range), `values` a tuple of `(name, number, unit or None, text or None)`. `device_ns` is the driver's receipt of the gate's answer: the gate
+    stamps nothing. The stream's mode has width and height 0 and its fps is the rate the driver polls at."""
+
+    stream: str
+    sequence: int
+    device_ns: int
+    mode: str
+    valid: bool
+    values: tuple[tuple[str, float, str | None, str | None], ...]
+    kind: str = ""
 
 
 @dataclass(frozen=True)
@@ -444,6 +463,8 @@ class Device:
 
     intrinsics_on_start = False  # True for a device that learns its intrinsics from its frames: the reader asks again after each start, once `start` has seen them
     found_by: str | None = None  # how the driver found it, when that is not the device's own word (a USB id filter): `devices.list` passes it on so a page can say it
+
+    autostart = False  # True for a device whose streams are reads of something that is not the device's to control (a robot's gate): the reader runs all of them at once, since no controller has anything to switch
 
     offers_status = False  # True for a device that sends its own state beside its streams (the phone's `status`): the reader opens `/<name>/phone_status` for it
 

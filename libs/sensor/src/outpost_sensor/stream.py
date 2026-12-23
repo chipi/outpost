@@ -22,9 +22,9 @@ from foxglove import messages as fm
 import numpy as np
 from PIL import Image
 
-from outpost_sensor import imuproto, phonestatusproto, statsproto
+from outpost_sensor import imuproto, phonestatusproto, readingproto, statsproto
 from outpost_sensor.device import (
-    ENCODINGS, JPEG_ENCODING, KINDS, SCAN_ENCODING, SCAN_ROWS, TRACKING, DetectionSet, Frame, ImuSample, Intrinsics, PoseSample, StreamMode, check_detection_set,
+    ENCODINGS, JPEG_ENCODING, KINDS, READING_KINDS, SCAN_ENCODING, SCAN_ROWS, TRACKING, DetectionSet, Frame, ImuSample, Intrinsics, PoseSample, ReadingSample, StreamMode, check_detection_set,
 )
 from outpost_sensor.entrance import Entrance
 from outpost_sensor.net import LOOPBACK, require_loopback, require_port
@@ -62,6 +62,22 @@ class ImuChannel:
         return imuproto.encode(sample, f"{self.name}_{self.mode.name}")
 
     def log(self, sample: ImuSample, log_time: int | None = None) -> None:
+        self._channel.log(self.encode(sample), **({} if log_time is None else {"log_time": log_time}))
+
+
+class ReadingChannel:
+    """`/<name>/<stream>` of a range, colour or touch stream: `outpost.Reading` as protobuf (readingproto.py), advertised as the imu's is. Its frame_id is `<name>_<stream>`."""
+
+    def __init__(self, name: str, mode: StreamMode, context):
+        self.name, self.mode = name, mode
+        schema = foxglove.Schema(name=f"{readingproto.PACKAGE}.{readingproto.NAME}", encoding="protobuf", data=readingproto.descriptor_set())
+        self.topic, self.schema, self.metadata = f"/{name}/{mode.name}", schema.name, {"kind": mode.kind}
+        self._channel = foxglove.Channel(f"/{name}/{mode.name}", schema=schema, message_encoding="protobuf", context=context, metadata=self.metadata)
+
+    def encode(self, sample: ReadingSample) -> bytes:
+        return readingproto.encode(sample, f"{self.name}_{self.mode.name}", self.mode.kind)
+
+    def log(self, sample: ReadingSample, log_time: int | None = None) -> None:
         self._channel.log(self.encode(sample), **({} if log_time is None else {"log_time": log_time}))
 
 
@@ -284,6 +300,8 @@ def open_channels(name: str, modes: list[StreamMode], context, offered: list[Str
             out[m.name] = ImuChannel(name, m, context)
         elif m.kind == "odometry":
             out[m.name] = PoseChannel(name, m, context)
+        elif m.kind in READING_KINDS:
+            out[m.name] = ReadingChannel(name, m, context)
         elif m.kind == "scan2d":
             out[m.name] = ScanChannel(name, m, context, model)
         else:
@@ -348,7 +366,7 @@ class BrowserFace:
                 channel.mode = self._modes[channel.mode.name]
                 channel.image = self._modes[channel.mode.image]
 
-    def publish_frame(self, frame: Frame | DetectionSet | ImuSample | PoseSample) -> None:
+    def publish_frame(self, frame: Frame | DetectionSet | ImuSample | PoseSample | ReadingSample) -> None:
         self._images[frame.stream].log(frame)
 
     def publish_calibration(self, stream: str, k: Intrinsics) -> None:

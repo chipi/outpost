@@ -106,14 +106,22 @@
       "icon": "M2.67 6a3.33 3.33 0 0 1 0 4M5 4.33a6 6 0 0 1 0 7.33M7.33 2.67a8.33 8.33 0 0 1 0 10.67M13.33 2.67v10.67M9.67 8H13.33M11.67 6.67l1.67 1.33l-1.67 1.33",
       "in_runfile": true,
       "message": {
-        "state": "not built",
-        "what": "not built",
-        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+        "state": "built",
+        "what": "protobuf outpost.Reading on /<sensor>/<stream>: the kind, the sensor's own mode word, whether it gave a reading, and named values with their units (ADR-0042's amendment of 2026-12-23); the `lego` driver gives it, through the robot's gate (a distance in centimetres (an ultrasonic sensor's) or a reflected level, 0 to 100 (the EV3 infrared sensor's), each said by its unit)",
+        "where": "libs/sensor/src/outpost_sensor/readingproto.py",
+        "needs": [
+          "outpost.Reading",
+          "values"
+        ]
       },
       "viewer_panel": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no viewer panel draws this kind"
+        "state": "built",
+        "what": "a reading panel: the stream's kind, mode and named values with units, and a history the Workshop's LEGO views draw from (`onReading`)",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "outpost.Reading",
+          "paintReading"
+        ]
       },
       "simulator_adapter": {
         "state": "not built",
@@ -130,14 +138,17 @@
         ]
       },
       "conformance_test": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+        "state": "built",
+        "what": "the driver kit: readings that are ReadingSample, name their kind, give each value a name and a finite number, and give none when not valid",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "a message is a ReadingSample"
+        ]
       },
       "maturity": {
         "live": {
-          "value": false,
-          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
         },
         "recorded": {
           "value": false,
@@ -159,14 +170,22 @@
       "icon": "M2.33 6.33a3.67 3.67 0 1 0 7.33 0a3.67 3.67 0 1 0 -7.33 0zM6.33 6.33a3.67 3.67 0 1 0 7.33 0a3.67 3.67 0 1 0 -7.33 0zM4.33 9.67a3.67 3.67 0 1 0 7.33 0a3.67 3.67 0 1 0 -7.33 0z",
       "in_runfile": true,
       "message": {
-        "state": "not built",
-        "what": "not built",
-        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+        "state": "built",
+        "what": "protobuf outpost.Reading on /<sensor>/<stream>: the kind, the sensor's own mode word, whether it gave a reading, and named values with their units (ADR-0042's amendment of 2026-12-23); the `lego` driver gives it, through the robot's gate (a reflected or ambient level, 0 to 100, or a colour number and the gate's name for it)",
+        "where": "libs/sensor/src/outpost_sensor/readingproto.py",
+        "needs": [
+          "outpost.Reading",
+          "values"
+        ]
       },
       "viewer_panel": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no viewer panel draws this kind"
+        "state": "built",
+        "what": "a reading panel: the stream's kind, mode and named values with units, and a history the Workshop's LEGO views draw from (`onReading`)",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "outpost.Reading",
+          "paintReading"
+        ]
       },
       "simulator_adapter": {
         "state": "not built",
@@ -179,14 +198,17 @@
         "why": "no bench file in sensors/benches/<kind>/"
       },
       "conformance_test": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+        "state": "built",
+        "what": "the driver kit: readings that are ReadingSample, name their kind, give each value a name and a finite number, and give none when not valid",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "a message is a ReadingSample"
+        ]
       },
       "maturity": {
         "live": {
-          "value": false,
-          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
         },
         "recorded": {
           "value": false,
@@ -560,19 +582,27 @@
       }
     },
     "touch": {
-      "meaning": "a pressed state and its changes (the LEGO touch sensors, read today only through the gate and the connector)",
+      "meaning": "a pressed state and its changes (the LEGO touch sensors, read through the gate by the `lego` driver)",
       "short": "touch",
       "icon": "M3 9.33h10a1 1 0 0 1 1 1v2.67a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-2.67a1 1 0 0 1 1 -1zM6 9.33v-2a2 2 0 0 1 4 0v2M8 2v2M6.33 3l1.67 1.33l1.67 -1.33",
       "in_runfile": false,
       "message": {
-        "state": "not built",
-        "what": "not built",
-        "why": "ADR-0042 decision 8 names no channel for this kind; the LEGO sensors are read through the gate and the connector (decision 2)"
+        "state": "built",
+        "what": "protobuf outpost.Reading on /<sensor>/<stream>: the kind, the sensor's own mode word, whether it gave a reading, and named values with their units (ADR-0042's amendment of 2026-12-23); the `lego` driver gives it, through the robot's gate (pressed or not, and the count of changes the driver saw between its polls)",
+        "where": "libs/sensor/src/outpost_sensor/readingproto.py",
+        "needs": [
+          "outpost.Reading",
+          "values"
+        ]
       },
       "viewer_panel": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no viewer panel draws this kind"
+        "state": "built",
+        "what": "a reading panel: the stream's kind, mode and named values with units, and a history the Workshop's LEGO views draw from (`onReading`)",
+        "where": "libs/web/viewer/viewer.js",
+        "needs": [
+          "outpost.Reading",
+          "paintReading"
+        ]
       },
       "simulator_adapter": {
         "state": "not built",
@@ -585,14 +615,17 @@
         "why": "no bench file in sensors/benches/<kind>/"
       },
       "conformance_test": {
-        "state": "not built",
-        "what": "not built",
-        "why": "no kind conformance test; the reader's driver kit checks only the kinds it can publish"
+        "state": "built",
+        "what": "the driver kit: readings that are ReadingSample, name their kind, give each value a name and a finite number, and give none when not valid",
+        "where": "libs/sensor/src/outpost_sensor/conformance.py",
+        "needs": [
+          "a message is a ReadingSample"
+        ]
       },
       "maturity": {
         "live": {
-          "value": false,
-          "why": "the kind has no channel the reader publishes and a viewer panel draws"
+          "value": true,
+          "why": "the reader publishes its channel and the viewer draws it"
         },
         "recorded": {
           "value": false,

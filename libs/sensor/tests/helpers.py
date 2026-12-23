@@ -336,3 +336,20 @@ def decode_phone_status(buf: bytes) -> dict:
         "battery": dbl(f[3]) if 3 in f else None, "charging": bool(f[4]) if 4 in f else None, "cpu_pct": dbl(f[5]),
         "streams": out, "tracking": f[7].decode(), "reason": f[8].decode() if 8 in f else None,
     }
+
+
+def decode_reading(buf: bytes) -> dict:
+    """outpost.Reading's protobuf (src/outpost_sensor/Reading.proto), read with the wire reader above and not with the encoder's table: header 1 (stamp 1 of sec 1 and nsec 2,
+    frame_id 2), kind 2, mode 3, valid 4 (a varint), values 5 (repeated: name 1, value 2 a double, unit 3, text 4). A value or text left off the wire is None."""
+    f = _fields(buf)
+    one = dict(f)
+    header = dict(_fields(one[1]))
+    stamp = dict(_fields(header[1]))
+    values = []
+    for number, raw in f:
+        if number == 5:
+            v = dict(_fields(raw))
+            values.append({"name": v[1].decode(), "value": struct.unpack("<d", v[2])[0] if 2 in v else None, "unit": v[3].decode() if 3 in v else None,
+                           "text": v[4].decode() if 4 in v else None})
+    return {"device_ns": stamp.get(1, 0) * 10**9 + stamp.get(2, 0), "frame_id": header[2].decode(), "kind": one[2].decode(), "mode": one[3].decode() if 3 in one else "",
+            "valid": bool(one.get(4, 0)), "values": values}

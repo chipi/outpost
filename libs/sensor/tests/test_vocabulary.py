@@ -35,12 +35,12 @@ class TestVocabulary(unittest.TestCase):
             {"depth_image", "image", "scan2d", "tof8x8", "range", "imu", "gyro", "colour", "touch", "detections", "odometry"},
         )
 
-    def test_detections_is_a_readers_kind_and_touch_is_not(self):
+    def test_detections_and_touch_are_readers_kinds_since_the_lego_driver(self):
         from outpost_sensor.device import KINDS
 
         self.assertIn("touch", v.KIND_TERMS)
         self.assertIn("detections", v.KIND_TERMS)
-        self.assertNotIn("touch", KINDS)
+        self.assertIn("touch", KINDS)  # ADR-0042's amendment of 2026-12-23: the `lego` driver publishes it, read through the robot's gate
         self.assertIn("detections", KINDS)  # V7: the reader publishes and records it
 
     def test_the_rfc_terms_are_present(self):

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from outpost_sensor import compare
 from outpost_sensor.device import (
-    DetectionSet, Device, DeviceError, Frame, ImuSample, PoseSample, StreamMode, base_kind, check_detection_set, validate_available_modes, validate_origins,
+    DetectionSet, Device, DeviceError, Frame, ImuSample, PoseSample, ReadingSample, StreamMode, base_kind, check_detection_set, validate_available_modes, validate_origins,
     validate_settings,
 )
 from outpost_sensor.net import LOOPBACK
@@ -80,7 +80,7 @@ class Reader:
             self._active: list[str] = []
             self._stats: dict[str, StreamStats] = {}
             self._depth: dict[str, object] = {}  # the latest depth frame of each depth stream
-            self._latest: dict[str, Frame | DetectionSet | ImuSample | PoseSample] = {}  # the latest frame of each running stream: what a snapshot writes
+            self._latest: dict[str, Frame | DetectionSet | ImuSample | PoseSample | ReadingSample] = {}  # the latest frame of each running stream: what a snapshot writes
             self._latest_ns: dict[str, int] = {}  # the host's wall clock when each of those arrived: the navigator's face stamps a detection set with it (CONTRACT.md, seam 7)
             self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
             self.fault: dict | None = None  # why the pump stopped the streams: {reason, time_ns}; cleared when streams are started again
@@ -99,6 +99,8 @@ class Reader:
         self._closing = threading.Event()
         self._thread = threading.Thread(target=self._pump, name=f"reader-{name}", daemon=True)
         self._thread.start()
+        if device.autostart:
+            self.start_streams(list(self.modes))
 
     @property
     def ws_port(self) -> int:
@@ -328,7 +330,7 @@ class Reader:
                 **({"fault": dict(self.fault)} if self.fault else {}),
             }
 
-    def _on_frame(self, frame: Frame | DetectionSet | ImuSample | PoseSample) -> None:
+    def _on_frame(self, frame: Frame | DetectionSet | ImuSample | PoseSample | ReadingSample) -> None:
         depth = frame.data if self.modes[frame.stream].kind == "depth_image" else None
         with self._lock:
             stats = self._stats.get(frame.stream)

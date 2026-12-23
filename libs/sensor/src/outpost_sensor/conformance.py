@@ -19,8 +19,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from outpost_sensor.device import (
-    DETECTION_ENCODING, DRIVER_API, ENCODINGS, JPEG_ENCODING, KINDS, SAMPLE_ENCODINGS, SCAN_ENCODING, SCAN_ROWS, TRACKING, DetectionSet, Device, Driver, Dump, Frame, Identity, ImuSample, Link,
-    PoseSample, base_kind, canonical_hash, check_detection_set, mode_encoding_ok, validate_available_modes, validate_origins, validate_settings,
+    DETECTION_ENCODING, DRIVER_API, ENCODINGS, JPEG_ENCODING, KINDS, READING_KINDS, SAMPLE_ENCODINGS, SCAN_ENCODING, SCAN_ROWS, TRACKING, DetectionSet, Device, Driver, Dump, Frame, Identity, ImuSample, Link,
+    PoseSample, ReadingSample, base_kind, canonical_hash, check_detection_set, mode_encoding_ok, validate_available_modes, validate_origins, validate_settings,
 )
 from outpost_sensor.vocabulary import validate_capabilities
 
@@ -287,6 +287,17 @@ def _stream_checks(run: Run, device: Device, modes: list, caps: dict, frames: in
                                                                                    and (f.orientation is None or len(f.orientation) == 4))]
             run.check(f"stream {m.name}: an IMU sample has 3 numbers a vector and 4 the orientation", not odd, odd or f"{len(messages)} samples",
                       f"stream {m.name}: samples {odd} have a vector or an orientation of the wrong length")
+            continue
+        if m.kind in READING_KINDS:
+            wrong = [type(f).__name__ for f in messages if not isinstance(f, ReadingSample)]
+            run.check(f"stream {m.name}: a message is a ReadingSample", not wrong, wrong[0] if wrong else "ReadingSample",
+                      f"stream {m.name}: a message is a ReadingSample, not {wrong[0] if wrong else None}")
+            bad = [f.sequence for f in messages if isinstance(f, ReadingSample) and not (
+                f.kind == m.kind and isinstance(f.mode, str) and isinstance(f.valid, bool)
+                and all(isinstance(v, tuple) and len(v) == 4 and isinstance(v[0], str) and v[0] and _finite((v[1],)) for v in f.values)
+                and len({v[0] for v in f.values}) == len(f.values) and (f.valid or not f.values))]
+            run.check(f"stream {m.name}: a reading names its kind, gives each value a name and a finite number, and an invalid one gives none", not bad, bad or f"{len(messages)} readings",
+                      f"stream {m.name}: readings {bad} do not name the stream's kind, hold a value without a name or a finite number, or are invalid and still hold values")
             continue
         if m.kind == "odometry":
             wrong = [type(f).__name__ for f in messages if not isinstance(f, PoseSample)]
