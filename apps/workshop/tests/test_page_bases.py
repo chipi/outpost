@@ -12,7 +12,7 @@ VIEWER = HERE.parents[3] / "libs" / "web" / "viewer"
 
 class Bases(unittest.TestCase):
     def test_a_page_one_level_under_the_root_has_the_base_dot_slash(self):
-        for name in ("inventory", "sensors", "drivers", "discover"):
+        for name in ("inventory", "sensors", "drivers", "discover", "learn"):
             self.assertIn('<base href="./">', (WEB / f"{name}.html").read_text(), name)
 
     def test_a_page_two_levels_down_has_the_base_dot_dot_slash(self):

@@ -883,7 +883,7 @@ class Rules(Base):
         self.assertEqual(self.get("/api/v1/sensors")[1]["X-Workshop-Contract"], "1")
 
     def test_pages_and_their_files_are_served_and_libs_web_only_by_allowlist(self):
-        for path, needle in (("/", b"inventory.js"), ("/sensors", b"sensors.js"), ("/sensors/d435", b"sensor.js"), ("/units/T-1", b"unit.js"), ("/drivers", b"drivers.js")):
+        for path, needle in (("/", b"inventory.js"), ("/sensors", b"sensors.js"), ("/sensors/d435", b"sensor.js"), ("/units/T-1", b"unit.js"), ("/drivers", b"drivers.js"), ("/learn", b"learn.js")):
             status, headers, body = self.get(path)
             self.assertEqual(status, 200, path)
             self.assertIn(needle, body)
