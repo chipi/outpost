@@ -16,7 +16,7 @@ from pathlib import Path
 
 from runfile import keys, provenance
 
-from . import catalogs as catalogs_mod, depthview, desk, lesson as lesson_mod, lessonview, promote as promote_mod, runheader, seam, sensorpage, units
+from . import catalogs as catalogs_mod, depthview, desk, lesson as lesson_mod, lessonview, promote as promote_mod, runheader, scanview, seam, sensorpage, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -606,6 +606,43 @@ class Workshop:
             dd = lesson["inputs"][depthview.DD_DEFAULT_NAME]["value"]
         try:
             return depthview.build(lesson, page, constants, row["_record"], self.units_file.parent, label, int(width), dd)
+        except lesson_mod.LessonError as e:
+            raise ApiError(422, "lesson_unresolved", str(e)) from None
+
+    def scan_view(self, label: str, query: dict) -> dict:
+        """GET /api/v1/units/{label}/scan-view?rate_hz=HZ&points=N: the scan view's numbers of a lidar unit (`scanview.build`): the point spacing the rings carry, the blind range, the along-beam
+        against the across-beam error with where they cross and the three zoom distances, and the spin rate against the maker's. `rate_hz` is the scan stream's rate from the reader's stats and
+        `points` the points of a scan when the reader gives them; both are optional. A unit of another sensor is `{available: false, why}`, a 200, so a page can ask every unit."""
+        pages, _ = self._pages()
+        row = next((r for r in self._unit_rows(pages) if r["label"] == label), None)
+        if row is None:
+            raise ApiError(404, "not_found", f"no unit {label!r} in {self.units_file}")
+        rate = None
+        if "rate_hz" in query:
+            try:
+                rate = float(query["rate_hz"])
+            except ValueError:
+                rate = float("nan")
+            if not (rate == rate and 0 < rate <= 100):
+                raise ApiError(400, "bad_request", f"rate_hz is the scan's rate in hertz (above 0, at most 100), not {query['rate_hz']!r}")
+        points = None
+        if "points" in query:
+            try:
+                points = int(query["points"])
+            except ValueError:
+                points = 0
+            if not 1 <= points <= 100000:
+                raise ApiError(400, "bad_request", f"points is the points of one scan (a whole number from 1 to 100000), not {query['points']!r}")
+        page = pages.get(row["sensor"])
+        try:
+            lessons, _, constants = self._lessons()
+        except ApiError:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the Workshop has no lessons folder (--lessons): the scan view's numbers are the scanning-lidar lesson's"}
+        lesson = lessons.get(scanview.LESSON)
+        if page is None or lesson is None or row["sensor"] not in lesson["sensors"]:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the scanning-lidar lesson does not cover this unit's sensor: only a scanning lidar's unit has a scan view"}
+        try:
+            return scanview.build(lesson, page, constants, label, rate, points)
         except lesson_mod.LessonError as e:
             raise ApiError(422, "lesson_unresolved", str(e)) from None
 
