@@ -24,7 +24,7 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
   const chartBox = h('div', { id: 'det-chart' });
   const flickerBox = h('div', { id: 'det-flicker' });
   const pictureBox = h('div', { id: 'det-picture' });
-  const status = h('p', { class: 'muted', id: 'det-status', role: 'status' });
+  const status = h('p', { class: 'muted', id: 'det-status', role: 'status' }, 'Waiting for the reader\'s numbers.');   // a section never shows a heading with nothing under it
   const picture = h('canvas', { id: 'model-picture', class: 'model-pic', role: 'img', 'aria-label': 'The picture the network reads' });
   const over = svg('svg', { class: 'model-over', id: 'model-over', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   const labels = h('div', { class: 'model-labels', 'aria-hidden': 'true' });   // the box widths as page text over the picture, not SVG text scaled up: crisp at any size
@@ -168,7 +168,7 @@ export function cameraView({ unit, viewer, api, right, learnBox, offered }) {
   right.insertBefore(box, right.children[1] || null);
   const dist = h('input', { type: 'number', min: '0.1', max: '100', step: '0.1', value: '2', class: 'ui-input det-w', id: 'cam-distance', 'aria-label': 'Distance in metres where there is no depth' });
   const speed = h('input', { type: 'number', min: '0.01', max: '10', step: '0.05', value: '0.5', class: 'ui-input det-w', id: 'cam-speed', 'aria-label': 'Speed across the view in metres a second' });
-  const rows = h('div', { id: 'cam-rows' });
+  const rows = h('div', { id: 'cam-rows' }, h('p', { class: 'muted', id: 'cam-waiting' }, 'Waiting for the colour stream and the reader\'s numbers.'));   // a section never shows a heading with nothing under it
   const note = h('div', { id: 'cam-note' });
   let asking = false, lastKey = '';
   const colourStream = () => (offered() || []).find((o) => o.kind === 'image' && o.name !== 'model_input');

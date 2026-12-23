@@ -884,12 +884,13 @@ derived, assumed or not measured, in label and value rows with the chip after th
 viewer's opt-ins are `detectionHistory` and `modelPicture` (the boxes and ten seconds of messages,
 and the network's input picture, `model_input`) and `pixelFootprint` (viewer CONTRACT).
 
-- **Labels:** every value carries one of **source** (a maker's document), **device** (what the
-  device reports of itself: the model's name, checksum, threshold and input size, a stream's
-  declared size), **measured** (taken here from the stream), **derived** (worked out from the
-  others), **assumed** (typed or chosen, not measured) or **not measured**. A value worked out
-  from an assumed one, such as the footprint at a distance the operator set, is **derived**, and
-  the page says from what.
+- **Labels** (one set for every view of the unit page, the LEGO sensors' too): every value carries
+  one of **source** (a maker's document), **device** (what the device reports of itself: the
+  model's name, checksum, threshold and input size, a stream's declared size), **measured** (taken
+  here from the stream or the gate), **derived** (worked out from the others), **assumed** (typed
+  or chosen, not measured), **example** (an illustrative value from a lesson, never a reading) or
+  **not measured**. A value worked out from an assumed one, such as the footprint at a distance
+  the operator set, is **derived**, and the page says from what.
 - **Boxes now:** the model's name, **checksum** (twelve characters, the whole one on hover), the
   camera's threshold and the model's input size, all read from the reader and marked **device**;
   the operator types the width of an object of each class (**assumed**, kept for the page only);

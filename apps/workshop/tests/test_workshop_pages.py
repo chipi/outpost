@@ -2053,6 +2053,7 @@ def detections_camera_checks(browser, scratch):
                 flick = page.evaluate("document.querySelector('#det-flicker [data-k=flicker-block]').querySelector('dd').innerText.replace(/\\s+/g, ' ').trim()")
                 check(f"{tag}: the flicker of the class that came and went counts it on and off, marked derived ({flick})", re.match(r"[1-9]\d* on, [1-9]\d* off", flick) is not None, flick)
                 check(f"{tag}: the model picture off says so and draws nothing", True)
+                no_empty_sections(page, tag)
                 values_on_one_line(page, tag, "#detections-view")
                 tab(page, "learn")
                 lt = page.inner_text("#learn-detections")
@@ -2124,6 +2125,7 @@ def detections_camera_checks(browser, scratch):
                     page.wait_for_function("document.querySelector('#cam-rows [data-k=foot-at] dt').innerText.includes('3.00 m')", timeout=20000)
                     want3 = get_json(base, f"/units/{unit}/camera-view?width={calib['width']}&fx={calib['fx']}&distance_m=3")
                     check(f"{tag}: setting the distance to 3 m gives the API's footprint there ({fmt(want3['footprint']['at']['mm'])})", page.inner_text("#cam-rows [data-k=foot-at] dd").startswith(fmt(want3["footprint"]["at"]["mm"])))
+                    no_empty_sections(page, tag)
                     values_on_one_line(page, tag, "#camera-view")
                     tab(page, "learn")
                     check(f"{tag}: Learning the camera says a pixel covers more with distance, at 1, 2 and 4 m, and the maker's field of view is a linked fact", "One pixel covers more of the scene with distance" in page.inner_text("#learn-camera") and page.locator("#learn-camera a").count() >= 1, page.inner_text("#learn-camera")[:300])
@@ -2149,6 +2151,13 @@ def detections_camera_checks(browser, scratch):
 
 def rpc_of(base, reader, method, **params):
     return post_json(base, f"/readers/{reader}/rpc", {"jsonrpc": "2.0", "id": 1, "method": method, **({"params": params} if params else {})})["result"]
+
+
+def no_empty_sections(page, tag):
+    """No section of the unit page shows a heading with nothing under it: while a reader is still answering, the section says what it waits for."""
+    empty = page.evaluate("""[...document.querySelectorAll('.u-pane .u-sec')].filter(s => getComputedStyle(s).display !== 'none' && s.querySelector('h2'))
+        .filter(s => { const h = s.querySelector('h2'); return s.innerText.replace(h.innerText, '').trim().length === 0; }).map(s => s.querySelector('h2').innerText)""")
+    check(f"{tag}: no section shows a heading with nothing under it", not empty, empty)
 
 
 def stream_rows_checks(page, tag):
@@ -4908,6 +4917,7 @@ def desk_checks(browser, base, scratch, recordings_url):
         heads = page.evaluate("[...document.querySelectorAll('main h2')].filter(h => !h.closest('#viewer, #replay')).map(h => h.firstChild.textContent.trim())")
         check(f"{scheme}: the unit page has Streams and Details left, the camera's Pixels and blur, the moment, Settings, Checks and Calibration right, and Moments under them",
               heads == ["Streams", "Details", "Pixels and blur", "The moment", "Settings", "Checks against the record", "Calibration", "Moments"], heads)
+        no_empty_sections(page, scheme)
         check(f"{scheme}: the viewer sits in the centre column with the tabs under it (Record, Presets, Learning the camera, Runs) and Snapshot in the view's toolbar",
               page.evaluate("document.querySelector('#viewer').nextElementSibling.nextElementSibling.className") == "tabs" and page.evaluate("document.querySelector('#viewer').closest('.u-centre') !== null")
               and page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["Record", "Presets", "Learning the camera", "Runs"]
