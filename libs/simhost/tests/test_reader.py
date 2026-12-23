@@ -94,11 +94,11 @@ def register(name: str, sensors: dict, profile_text: str | None = None, reg_extr
     return str(folder_ / "registration.json")
 
 
-# r1 is registered by nothing; r3's profile names a page with no driver (the NXT's ultrasonic: the gate's); r2 a camera with its unit; r4 a camera, its unit with no serial; `depth` a camera
+# r1 is registered by nothing; r3's profile names a page with no driver (the EV3 gyro's: the gate's; the ultrasonic's is read by the `lego` driver since 2026-12-23); r2 a camera with its unit; r4 a camera, its unit with no serial; `depth` a camera
 # of a name the reader refuses; r5 a camera on a port no unit is on; r6 two cameras; r2 also has a simulated entry, which never gets a reader
 NAMES = ("r1", "r2", "r3", "r4", "r5", "r6", "depth", "r8", "r9", "r10")
 d = {"installation": 1, "state": str(tmp / "state"), "units": str(tmp / "units.json"), "catalog": str(tmp / "catalog"),
-     "robots": {"r1": {}, "r2": {"registration": register("r2", {"cam": CAM})}, "r3": {"registration": register("r3", {"ultrasonic": {**BASE["sensors"]["ultrasonic"], "sensor": "nxt-us"}})},
+     "robots": {"r1": {}, "r2": {"registration": register("r2", {"cam": CAM})}, "r3": {"registration": register("r3", {"ultrasonic": {**BASE["sensors"]["ultrasonic"], "sensor": "ev3-gyro"}})},
                 "r4": {"registration": register("r4", {"cam": CAM})}, "r5": {"registration": register("r5", {"cam": {**CAM, "port": "usb9"}})},
                 "r6": {"registration": register("r6", {"cam": CAM, "cam2": {**CAM, "port": "usb2"}})}, "depth": {"registration": register("depth", {"cam": CAM})},
                 # r8 a profile that is not one, r9 a registration that is malformed, r10 a camera whose unit reports no serial: none of them stops the robot coming up

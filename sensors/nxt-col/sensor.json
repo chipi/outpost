@@ -5,6 +5,7 @@
   "name": "LEGO MINDSTORMS NXT Color Sensor",
   "maker": "LEGO",
   "status": "draft",
+  "driver": "lego",
   "provides": [
     {
       "kind": "colour",

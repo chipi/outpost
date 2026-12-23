@@ -18,6 +18,10 @@ from pathlib import Path
 from runfile import layout
 
 ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")        # a sensor page's id and a driver's: the Workshop's own rule (sensorpage.ID)
+# Drivers whose device is the robot's own gate, not a unit found by its serial (ADR-0042's amendment of 2026-12-23): one reader reads every sensor of the robot that names such a page,
+# the gate's address is its `--serial`, and the unit's serial plays no part, so a LEGO sensor with none (it has none) is no reason to refuse. Simulated robots get this reader too:
+# a simulator's gate gives the robot's own readings, as a real brick's does.
+GATE_DRIVERS = frozenset({"lego"})
 
 
 def catalog_roots(inst, shared: Path) -> list:
@@ -114,6 +118,9 @@ def readers(robot: str, sensors, roots, units) -> dict:
         row = {"sensor": sid, "page": page}
         label = None
         port = s.get("port")
+        if why is None and driver in GATE_DRIVERS:
+            out[sid] = {**row, "driver": driver, "serial": None, "port": port, "unit": None}
+            continue
         if why is None and not (isinstance(port, str) and port):
             why = f"the profile's sensors.{sid} names no `port`, so no unit can be found for it"
         if why is None:

@@ -31,6 +31,7 @@ for r in (shared, private, other):
     r.mkdir(parents=True)
 page(shared, "d435", driver="realsense", name="Intel RealSense D435")
 page(shared, "ev3-us")                                   # no driver: a LEGO sensor, the gate's
+page(shared, "lego-us", driver="lego")                   # a LEGO sensor read through the robot's gate (GATE_DRIVERS): its device is the gate, not a unit with a serial
 page(shared, "oak", driver="oak")
 page(private, "oak", driver="oak")                       # the same id in two catalogs: refused, never guessed
 page(other, "tof", driver="vl53")
@@ -108,5 +109,13 @@ check("the units path is the installation's `units`", sensorreaders.units_path(i
 bare = installation.parse({"installation": 1, "data": str(tmp / "data")}, tmp / "i2.json")
 check("else runfile.layout's: <data>/state/workshop/units.json", sensorreaders.units_path(bare) == tmp / "data" / "state" / "workshop" / "units.json", sensorreaders.units_path(bare))
 check("through the installation: the same answers", sensorreaders.for_robot(inst, "rover", {"sensors": SENSORS}, shared)["front"]["serial"] == "123456")
+
+# a gate driver (ADR-0042's amendment of 2026-12-23): no unit, no serial and no port is needed, since the device is the robot's own gate
+gate = sensorreaders.readers("rover", {"range": {"kind": "range", "sensor": "lego-us", "port": "4"}, "bare": {"kind": "range", "sensor": "lego-us"}}, roots, None)
+check("a sensor whose page's driver is a gate driver gives its driver and no serial, with no units file named",
+      gate["range"] == {"sensor": "range", "page": "lego-us", "driver": "lego", "serial": None, "port": "4", "unit": None}, gate["range"])
+check("... and no unit and no port are needed for it", gate["bare"]["driver"] == "lego" and "reason" not in gate["bare"], gate["bare"])
+check("the gate drivers are `lego` alone", sensorreaders.GATE_DRIVERS == {"lego"}, sensorreaders.GATE_DRIVERS)
+check("a page with a camera's driver still wants its unit's serial, as before", "no unit of 'd435'" in sensorreaders.readers("rover", {"x": {"kind": "depth_image", "sensor": "d435", "port": "usb7"}}, roots, units)["x"]["reason"])
 
 check.done()

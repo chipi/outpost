@@ -22,6 +22,8 @@ import socket
 import time
 from pathlib import Path
 
+from runfile import profile, registry, sensorreaders
+
 from outpost_host.drivers import _profile, _repo_path, start_daemon
 from outpost_host.simulator import command_of, terminate
 
@@ -55,7 +57,6 @@ def _rpc(address: str, method: str, timeout: float = 3.0):
 def _sensors_of(job, variant: str, units: bool = True) -> dict:
     """runfile.sensorreaders' answer for the robot's merged profile in `variant` ({sensor id: {sensor, page, driver, serial, port} or {sensor, page, reason}}; with `units` False the pages alone, no serial); {} for a robot with no
     registration or no profile of its own (LookupError: the fake, a robot that is registered by nothing). A profile that is malformed is an error, not an empty answer."""
-    from runfile import profile, registry, sensorreaders
     try:
         path = _profile(job)
     except registry.RegistrationError:
@@ -74,19 +75,24 @@ def names_a_driver(job) -> bool:
     if job.environment == "real":
         return False
     try:
-        return any("reason" not in row for row in _sensors_of(job, "sim", units=False).values())        # a row with a reason (a page-id typo, a page in two catalogs) is no camera we know
+        return any("reason" not in row and row["driver"] not in sensorreaders.GATE_DRIVERS for row in _sensors_of(job, "sim", units=False).values())        # a row with a reason (a page-id typo, a page in two catalogs) is no camera we know
     except Exception:       # a profile or registration that cannot be read does not fail the up (it is the simulator's and the referee's to say): no face
         return False
 
 
 def _plan(job) -> dict | None:
     """None: this entry has no reader. `{"device", "serial", "unit"}` to start one, or `{"reason"}` when the profile names one that cannot be started (with `unit` when the unit was found:
-    a unit with no serial is a failure after it was found, and the row names it)."""
+    a unit with no serial is a failure after it was found, and the row names it). `serial` None with `gate` True is a gate driver's (ADR-0042's amendment of 2026-12-23): its device is
+    the robot's gate, whose address `_start` gives, and it is the one reader for every sensor of the robot that names such a page, real or simulated."""
     if job.environment != "real":
-        return None
-    found = _sensors_of(job, "real")
+        found = {k: v for k, v in _sensors_of(job, "sim", units=False).items() if v.get("driver") in sensorreaders.GATE_DRIVERS}       # a simulated robot never gets a camera's reader
+    else:
+        found = _sensors_of(job, "real")
     if not found:
         return None
+    gates = {k: v for k, v in found.items() if v.get("driver") in sensorreaders.GATE_DRIVERS}
+    if gates and len(gates) == len(found) and len({v["driver"] for v in gates.values()}) == 1:
+        return {"device": next(iter(gates.values()))["driver"], "serial": None, "gate": True, "unit": None}
     if len(found) > 1:
         return {"reason": f"the profile names {len(found)} sensors with a driver ({', '.join(sorted(found))}); one reader per robot is built, and none is picked by guess"}
     (row,) = found.values()
@@ -171,7 +177,8 @@ class Reader:
         address = address_file(job)
         state = job.state / STATE
         state.mkdir(parents=True, exist_ok=True)
-        argv = [str(program), "serve", "--device", plan["device"], *(["--serial", plan["serial"]] if plan["serial"] else []), "--gate", str(gate), "--name", job.robot,
+        serial = str(gate) if plan.get("gate") else plan["serial"]       # a gate driver's device is the gate itself
+        argv = [str(program), "serve", "--device", plan["device"], *(["--serial", serial] if serial else []), "--gate", str(gate), "--name", job.robot,
                 "--ws-port", "0", "--control-port", "0", "--recordings-port", "0", "--state", str(state), "--address-file", str(address)]
         job.report("starting the sensor reader")
         proc = start_daemon(argv, job.state, _name(job), program=str(address))

@@ -5,6 +5,7 @@
   "name": "LEGO MINDSTORMS EV3 Infrared Sensor",
   "maker": "LEGO",
   "status": "draft",
+  "driver": "lego",
   "provides": [
     {
       "kind": "range",

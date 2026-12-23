@@ -5,6 +5,7 @@
   "name": "LEGO MINDSTORMS EV3 Color Sensor",
   "maker": "LEGO",
   "status": "draft",
+  "driver": "lego",
   "provides": [
     {
       "kind": "colour",

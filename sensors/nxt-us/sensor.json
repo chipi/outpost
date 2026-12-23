@@ -5,6 +5,7 @@
   "name": "LEGO MINDSTORMS NXT Ultrasonic Sensor",
   "maker": "LEGO",
   "status": "draft",
+  "driver": "lego",
   "provides": [
     {
       "kind": "range",
