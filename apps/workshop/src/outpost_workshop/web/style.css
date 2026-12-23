@@ -741,7 +741,9 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .imu-line { fill: none; stroke-width: 1.6; }
 .imu-assumed { stroke: var(--text-3); }
 #imu-view .toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.kvx { gap: var(--sp-1) var(--sp-3); }
+.kvx { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); }   /* the label gives way and wraps; the value and its chip keep their size */
+.kvx dt { min-width: 0; overflow-wrap: anywhere; }
+.kvx dd { max-width: 100%; }
 .kvx .krow { display: contents; }
 .kvx dd .chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); margin-left: var(--sp-2); vertical-align: middle; }
 .panel-none p { margin: 0; }

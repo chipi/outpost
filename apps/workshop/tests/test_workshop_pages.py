@@ -1721,9 +1721,8 @@ def imu_view_checks(browser, base):
                   and "0.000" not in d["results"] and "No bias, drift or noise" in d["nobias"], d)
             check(f"{tag}: the orientation is still drawn beside the raw integration and the gap is the API's ({want['fusion']['separation_deg']:.2f} degrees)", d["flines"] == ["raw", "orientation"] and f"{want['fusion']['separation_deg']:.2f}" in d["fusion"], [d["flines"], d["fusion"]])
             check(f"{tag}: Apple states no range for the phone's gyroscope, so the saturation row says so and shows no range", "Apple states no range" in d["why"] and "not measured" in d["why"].lower(), d["why"])
-            if w == 1440 and scheme == "dark":
-                page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
-                shot(page, "imu-view-notstill", scheme, w)
+            page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
+            shot(page, "imu-view-notstill", scheme, w)
 
             # 2. a still unit with a noise of 0.05 deg/s: the numbers are the API's, with the measured chip after the value
             mode["now"] = "noisy"
@@ -1738,9 +1737,8 @@ def imu_view_checks(browser, base):
             check(f"{tag}: the gravity row is the API's mean ({want['gravity']['mean_ms2']:.3f} m/s2) with the measured chip, and the standard is marked source", f"{want['gravity']['mean_ms2']:.3f}" in d["grav"] and d["gtags"] == ["measured"], [d["grav"], d["gtags"]])
             check(f"{tag}: the window row says the samples the API counted ({want['window']['n']})", f"{want['window']['n']} samples" in d["win"], d["win"])
             check(f"{tag}: no chip stands inside a sentence of the right pane: each is after a value", d["chipInSentence"] == 0, d["chipInSentence"])
-            if w == 1440 and scheme == "dark":
-                page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
-                shot(page, "imu-view", scheme, w)
+            page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
+            shot(page, "imu-view", scheme, w)
 
             # 3. a still unit whose gyro has no noise at all: no noise number and no "outdoes after" number
             mode["now"] = "zero"
