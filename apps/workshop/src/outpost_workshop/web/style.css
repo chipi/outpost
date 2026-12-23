@@ -694,8 +694,8 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .sz-key { display: inline-block; width: 14px; height: 0; margin-right: var(--sp-2); vertical-align: middle; border-top: 3px solid; }
 .sz-key.along { border-color: var(--data-plan); }
 .sz-key.across { border-color: var(--data-obstacle); }
-.srow { display: grid; gap: 2px; padding: var(--sp-1) 0; border-top: 1px solid var(--line-subtle); }
-.srow-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); }
+.mrow { display: grid; gap: 2px; padding: var(--sp-1) 0; border-top: 1px solid var(--line-subtle); }
+.mrow-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); }
 .spin-verdict { margin: 0; padding-left: var(--sp-2); border-left: 3px solid var(--line-strong); font-size: var(--fs-2); color: var(--text-2); }
 .spin-verdict[data-level=same] { border-left-color: var(--status-ok); }
 .spin-verdict.note { border-left-color: var(--accent); color: var(--text-1); }

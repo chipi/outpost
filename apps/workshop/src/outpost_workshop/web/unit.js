@@ -1126,8 +1126,8 @@ async function liveView(view, right, parts, lv, unit) {
     paintSpin(a.spin);
   }
   function paintSpin(sp) {
-    const m = sp.maker, hz = (v) => `${+v.toFixed(2)} Hz`, row = (k, title, value, tags, maker) => h('div', { class: 'srow', 'data-k': k },
-      h('div', { class: 'srow-top' }, h('span', null, title), h('span', { class: 'n' }, value, ' ', tags)), h('span', { class: 'muted' }, 'maker: ', maker, ' ', tagged('source', 'source')));
+    const m = sp.maker, hz = (v) => `${+v.toFixed(2)} Hz`, row = (k, title, value, tags, maker) => h('div', { class: 'mrow', 'data-k': k },
+      h('div', { class: 'mrow-top' }, h('span', null, title), h('span', { class: 'n' }, value, ' ', tags)), h('span', { class: 'muted' }, 'maker: ', maker, ' ', tagged('source', 'source')));
     const deg = (v) => `${+v.toFixed(3)}°`;
     const have = !!sp.measured;
     const pending = () => tagged('not-measured', 'not measured');
@@ -1152,7 +1152,7 @@ async function liveView(view, right, parts, lv, unit) {
   const nowRows = {};
   function nowRow(k, title) {
     const v = h('span', { class: 'n', 'data-v': '' }), tags = h('span', { 'data-tags': '' }), keptLine = h('span', { class: 'muted', 'data-kept-line': '' });
-    nowRows[k] = { v, tags, keptLine, el: h('div', { class: 'srow', 'data-k': k }, h('div', { class: 'srow-top' }, h('span', null, title), h('span', null, v, ' ', tags)), keptLine) };
+    nowRows[k] = { v, tags, keptLine, el: h('div', { class: 'mrow', 'data-k': k }, h('div', { class: 'mrow-top' }, h('span', null, title), h('span', null, v, ' ', tags)), keptLine) };
     return nowRows[k].el;
   }
   const keepStream = h('button', { class: 'ui-btn', type: 'button', id: 'keep-stream', disabled: true }, 'Keep as measured facts');
