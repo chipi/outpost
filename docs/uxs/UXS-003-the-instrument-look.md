@@ -67,13 +67,13 @@ the 3D colours apart under deutan and protan simulation. New with this page: eve
 `-on` reaches 4.5:1 on every surface, because the mockups use it as the ink of a status word
 on a plain surface, not only on its `-soft`.
 
-## 2. The chrome: the same on every page (decided; its parts built, no page uses them yet)
+## 2. The chrome: the same on every page (decided and built; which pages use it: section 3)
 
 **Built** in `libs/web`, tested by `apps/observatory/tests/test_look_ui_pages.py`:
 `mountTopBar` takes `crumbs` and `commands` (both optional, each with its own slot) and
 returns `setCrumbs`; `provenance.js` has `mountProvenance` with the four words; `ui.css` has
-the crumbs, the Commands button, the footer and the ring-and-dot mark. No page passes crumbs,
-commands or a footer yet: each page does when it is rebuilt (section 3).
+the crumbs, the Commands button, the footer and the ring-and-dot mark. A page passes them when it
+is rebuilt: the Observatory's run view, Mission Control and the Workshop do (section 3).
 
 The operator chose these four rules on 2026-12-21:
 

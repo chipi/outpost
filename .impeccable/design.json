@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T00:00:00Z",
+  "title": "Design System: The Lab Instrument",
+  "extensions": {
+    "colorMeta": {
+      "surface-app": { "role": "neutral", "displayName": "App", "canonical": "#0b0d10 (light #eef0f3)" },
+      "surface-bar": { "role": "neutral", "displayName": "Bar", "canonical": "#262d3a (light #e1e3e8)" },
+      "accent": { "role": "primary", "displayName": "Accent", "canonical": "#7cc4ff (light #1a6fc4)" },
+      "danger-stop": { "role": "danger", "displayName": "STOP", "canonical": "#c93a30 (light #c0392b)" },
+      "now": { "role": "secondary", "displayName": "Time cursor", "canonical": "#ffb36b (light #d9711c)" }
+    },
+    "typographyMeta": {
+      "body": { "displayName": "Base", "purpose": "13 px Plex Sans for every app." },
+      "caption": { "displayName": "Caption", "purpose": "20 px line over a view; subject in 600." },
+      "mono": { "displayName": "Mono", "purpose": "Numbers, units and ids in label and value rows; keys." },
+      "debrief": { "displayName": "Serif", "purpose": "The debrief only (decided, not built)." }
+    },
+    "shadows": [
+      { "name": "elev-1", "value": "0 1px 2px var(--elev-shadow)", "purpose": "Smallest lift." },
+      { "name": "elev-2", "value": "0 2px 8px var(--elev-shadow)", "purpose": "Menus and the collapsed app switcher." },
+      { "name": "elev-3", "value": "0 8px 24px var(--elev-shadow), 0 2px 6px var(--elev-shadow)", "purpose": "Floating layers." }
+    ],
+    "motion": [
+      { "name": "dur-fast", "value": "90ms", "purpose": "Hover and colour changes; 0 under reduced motion." },
+      { "name": "dur-base", "value": "160ms", "purpose": "Control transitions; 0 under reduced motion." },
+      { "name": "dur-slow", "value": "280ms", "purpose": "Live pulse is 5 x this; 0 under reduced motion." },
+      { "name": "ease", "value": "cubic-bezier(.2, 0, 0, 1)", "purpose": "All transitions; linear under reduced motion." }
+    ],
+    "breakpoints": [
+      { "name": "chrome-keys", "value": "1000px" },
+      { "name": "chrome-word", "value": "1500px" },
+      { "name": "switcher-fold", "value": "720px" },
+      { "name": "phone", "value": "700px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The solid accent action.",
+      "html": "<button class=\"ds-btn-primary\">Place</button>",
+      "css": ".ds-btn-primary { height: 36px; padding: 0 12px; font: 13px/1.25 'IBM Plex Sans', system-ui, sans-serif; background: #7cc4ff; color: #06121f; border: 1px solid #7cc4ff; border-radius: 4px; cursor: pointer; transition: background-color 160ms cubic-bezier(.2,0,0,1); } .ds-btn-primary:hover { background: #9ad2ff; border-color: #9ad2ff; } .ds-btn-primary:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(124,196,255,.55); }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Glyph, word and colour together; here warn.",
+      "html": "<span class=\"ds-badge\"><span class=\"ds-glyph\" aria-hidden=\"true\">&#9650;</span>warning</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: #493f2f; color: #fbba4f; font: 12px/1.25 'IBM Plex Sans', system-ui, sans-serif; white-space: nowrap; } .ds-glyph { color: #e0a030; }"
+    },
+    {
+      "name": "Pill",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Number first, then the word.",
+      "html": "<span class=\"ds-pill\"><span class=\"ds-num\">169.2 s</span> ended</span>",
+      "css": ".ds-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid #212733; border-radius: 999px; color: #9aa1aa; font: 12px/1 'IBM Plex Sans', system-ui, sans-serif; } .ds-num { color: #e6e9ef; font-weight: 500; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "STOP",
+      "kind": "button",
+      "refersTo": "stop",
+      "description": "The one danger-fill control; static, above every layer.",
+      "html": "<button class=\"ds-stop\">STOP Microduck</button>",
+      "css": ".ds-stop { min-height: 40px; padding: 0 18px; font: 700 13px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .04em; color: #fff; background: #c93a30; border: 1px solid #c93a30; border-radius: 8px; cursor: pointer; } .ds-stop:hover { filter: brightness(1.1); } .ds-stop:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 1px; }"
+    },
+    {
+      "name": "Commands Button",
+      "kind": "nav",
+      "refersTo": "topbar",
+      "description": "The bar's one command affordance.",
+      "html": "<button class=\"ds-cmd\">Commands <kbd class=\"ds-kbd\">Ctrl K</kbd></button>",
+      "css": ".ds-cmd { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px; border: 1px solid #212733; border-radius: 4px; background: #0b0d10; color: #9aa1aa; font: 13px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer; } .ds-cmd:hover { background: #212734; color: #e6e9ef; } .ds-cmd:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 1px; } .ds-kbd { font: 500 11px 'IBM Plex Mono', monospace; color: #7a818b; border: 1px solid #2c3442; border-radius: 4px; padding: 0 5px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Instrument",
+    "overview": "The three apps (Mission Control, the Observatory, the Workshop) look like one pro tool: IBM Plex in three cuts, one 13 px base, dark first, a raised bar, flush hairline panes, and a footer that says where each number comes from. Colour is for state and for data, never for decoration.",
+    "keyCharacteristics": [
+      "Dark is the default; light is held to the same tests.",
+      "Density changes control height and padding only, never type size.",
+      "A status is glyph plus word plus colour; a data colour never marks a state.",
+      "Provenance is part of the page: Real/Live, Derived, Not shown, Example."
+    ],
+    "rules": [
+      { "name": "The Glyph-and-Word Rule", "body": "A status is never colour alone: its glyph differs in shape, and its word is written.", "section": "colors" },
+      { "name": "The Two Palettes Rule", "body": "--status-* marks state; --data-* marks things drawn.", "section": "colors" },
+      { "name": "The Token-Only Rule", "body": "Pages take colour from tokens; the tests fail an app that declares a token or uses a colour literal.", "section": "colors" },
+      { "name": "The One Base Rule", "body": "13 px for every app; only control height and padding change with density.", "section": "typography" },
+      { "name": "The Serif Rule", "body": "Serif only where a page is read as prose, the debrief.", "section": "typography" },
+      { "name": "The Number Rule", "body": "A value is Sans; a number, unit or id is Mono.", "section": "typography" },
+      { "name": "The Flat-Panes Rule", "body": "Panes are surface steps divided by hairlines; they carry no shadow.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do take every colour, size, radius and duration from tokens.css; read the status via statusOf(kind, value).",
+      "Do write a status as glyph and word together, in the -on ink on -soft or a surface.",
+      "Do set numbers, units and ids in Mono and values in Sans; put the number first in a pill.",
+      "Do end each page with the provenance footer naming what is Real, Derived and Not shown.",
+      "Do keep STOP outside the kit, static, above every layer."
+    ],
+    "donts": [
+      "Don't mark state with a data colour, or with colour alone.",
+      "Don't set Serif outside the debrief, or add a type size beside the 13 px base.",
+      "Don't declare a token in an app, or use a colour literal in a page.",
+      "Don't put a control's boundary in --line*; use --control-border (3:1).",
+      "Don't use --now outside the Observatory."
+    ]
+  }
+}

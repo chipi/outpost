@@ -31,6 +31,10 @@ tokens = (FONTS.parent / "tokens.css").read_text()
 named = set(re.findall(r"--font-(?:ui|mono|num|display):\s*\"([^\"]+)\"", tokens))
 check("the first face of every --font-* token is one fonts.css serves", named and named <= families, sorted(named - families))
 check("the licence OFL-IBMPlex.txt is kept with the fonts", (FONTS / "OFL-IBMPlex.txt").is_file())
+# outside its comments the file is @font-face rules only: text left outside a comment joins the next rule's selector and the browser drops that
+# face (UXS-003's header comment closed a line early, 2026-12-23: Plex Mono 400 latin-ext was never loaded)
+bare = re.sub(r"@font-face\s*\{[^}]*\}", "", re.sub(r"/\*.*?\*/", "", css.read_text() if css.is_file() else "", flags=re.S)).strip()
+check("fonts.css holds only @font-face rules outside its comments", bare == "", bare[:120])
 
 print("test_fonts " + ("FAIL " + ", ".join(failures) if failures else "PASS"))
 sys.exit(1 if failures else 0)
