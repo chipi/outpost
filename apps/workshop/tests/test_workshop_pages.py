@@ -3080,7 +3080,7 @@ def only_blocks(lesson, sensor):
     for f in sorted((REPO / "lessons" / lesson).glob("*.md")):
         for m in re.finditer(r"<!-- only: ([^>]*?) -->\n(.*?)<!-- end -->", f.read_text(), re.S):
             if sensor in [x.strip() for x in m.group(1).split(",")]:
-                head = squash(m.group(2).strip().split("\n\n")[0]).split("{{")[0][:50]
+                head = squash(next(x for x in m.group(2).strip().split("\n\n") if not x.startswith("#"))).split("{{")[0][:50]
                 if len(head) > 25 and not re.search(r"[`*_]", head):
                     out.append(head)
     return out
@@ -3161,7 +3161,7 @@ def learn_checks(browser, base):
           and page.locator("#detections [data-pick]").count() == 0)
     page.click(f"#stereo-depth [data-pick={other}]")
     page.wait_for_function("(o) => document.querySelector(`#stereo-depth [data-pick=${o}]`).getAttribute('aria-pressed') === 'true'", arg=other)
-    page.wait_for_function("document.querySelectorAll('#stereo-depth .les-content').length === 1")
+    page.wait_for_function("(o) => document.querySelector('#stereo-depth .les-slot').dataset.sensor === o && document.querySelectorAll('#stereo-depth .les-content').length === 1", arg=other)
     art = page.eval_on_selector("#stereo-depth", LESSON_ART)
     lesson_matches("learn stereo-depth, the second sensor", art, get_json(base, f"/lessons/stereo-depth?sensor={other}"))
     page.click("#stereo-depth [data-level=uncertainty]")
@@ -3195,7 +3195,7 @@ def sensor_how_checks(browser, base):
                 ctx, page, problems = open_page(browser, base + f"/sensors/{sid}", scheme, width=width)
                 page.wait_for_selector("#tab-how")
                 settle(page)
-                check(f"{tag}: the tab says how many lessons, the API's, and its panel is closed", re.sub(r"\s+", " ", page.inner_text("#tab-how")) == f"How it works {len(listed)} lessons" and not page.is_visible("#how"), page.inner_text("#tab-how"))
+                check(f"{tag}: the tab says how many lessons, the API's, and its panel is closed", re.sub(r"\s+", " ", page.inner_text("#tab-how")) == f"How it works {len(listed)} {'lesson' if len(listed) == 1 else 'lessons'}" and not page.is_visible("#how"), page.inner_text("#tab-how"))
                 page.click("#tab-how")
                 page.wait_for_function(f"document.querySelectorAll('#how article.lesson .les-content').length === {len(listed)}", timeout=20000)
                 settle(page)

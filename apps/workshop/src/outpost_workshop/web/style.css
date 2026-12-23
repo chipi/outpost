@@ -614,3 +614,42 @@ dl.kvgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gri
 }
 #all-kinds[hidden], .sensor-head ~ section[hidden] { display: none; }  /* a card's display would otherwise show it */
 
+
+/* Lessons (RFC-0049 section 3.4, UXS-003): the Learn page, and "How it works" on a sensor page and a unit page. The lesson's words in a reading measure, a number in its prose marked by what it is
+   (a dashed rule for an assumed one), the numbers, the checks and the credits folded under it. Colours are tokens. */
+article.lesson { gap: var(--sp-3); scroll-margin-top: 56px; align-content: start; }
+.lesson > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
+.les-learn { margin-left: auto; font-size: var(--fs-2); }
+.les-covers { margin: 0; color: var(--text-2); font-size: var(--fs-2); }
+.les-covers .flabel { margin-right: var(--sp-1); }
+.les-pick { align-items: center; }
+.les-pick .fchip { height: auto; padding-block: 2px; white-space: normal; text-align: left; }
+.les-slot, .les-content, .how-lessons { display: grid; gap: var(--sp-3); min-width: 0; align-content: start; }
+.how-lessons > article.lesson { padding: 0; border-bottom: 1px solid var(--line-subtle); padding-bottom: var(--sp-3); }
+.how-lessons > article.lesson:last-child { border-bottom: 0; }
+.les-body { max-width: 72ch; min-width: 0; }
+.les-level { display: grid; gap: var(--sp-2); min-width: 0; line-height: var(--lh-body); overflow-wrap: anywhere; }
+.les-level[hidden] { display: none; }
+.les-level p, .les-level ul { margin: 0; }
+.les-h { margin: var(--sp-2) 0 0; }
+h3.les-h { font-size: var(--fs-4); }
+h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
+.les-eq { padding: var(--sp-1) var(--sp-3); background: var(--surface-section); border-left: 2px solid var(--line-strong); overflow-x: auto; }
+.les-list { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
+.les-level code { font-size: var(--fs-2); }
+.slot { border-bottom: 1px dotted var(--text-3); white-space: nowrap; }
+.slot[data-label="assumed"] { border-bottom-style: dashed; border-bottom-color: var(--text-2); }
+.les-numbers > summary, .les-checks > summary { font-size: var(--fs-2); }
+.les-numbers table.list { margin-top: var(--sp-2); }
+.les-table td, .les-table th { overflow-wrap: anywhere; }
+.les-checks .les-list { margin-top: var(--sp-2); padding-left: 0; list-style: none; }
+.les-sources-box { display: grid; gap: var(--sp-2); min-width: 0; }
+.les-sources-box > h3 { font-size: var(--fs-2); text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); }
+.les-sources { margin: 0; padding-left: 0; list-style: none; display: grid; gap: var(--sp-2); max-width: 72ch; }
+.les-sources li { display: grid; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; padding-left: var(--sp-3); border-left: 2px solid var(--line); }
+.les-sources li > div { margin: 0; }
+.les-sources q { color: var(--text-1); }
+@media (max-width: 719.98px) {
+  .les-learn { margin-left: 0; min-height: var(--tap-min); display: inline-flex; align-items: center; }
+  .les-numbers > summary, .les-checks > summary { min-height: var(--tap-min); display: flex; align-items: center; }
+}

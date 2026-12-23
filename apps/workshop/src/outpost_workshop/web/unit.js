@@ -11,6 +11,7 @@
 // viewer, a row of tabs for Record, Presets, Learning the camera and the unit's runs, closed until one is asked for), the moment, the settings, the checks and the calibration right, and under them
 // Moments (the unit's stored events and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened). Pills in the bar.
 import { api, badge, fail, h, icon, link, post, sensorHref, shell, table, put } from './common.js';
+import { howItWorks } from './lessons.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const label = decodeURIComponent(location.pathname.split('/').pop());
@@ -266,6 +267,8 @@ async function load() {
         fc ? [fact('File', h('span', { class: 'n' }, fc.file)), fact('sha256', h('span', { class: 'n' }, fc.sha256 ? short(fc.sha256) : `not recorded (${fc.sha256_reason})`), fc.sha256 || undefined), fact('Read', h('span', { class: 'n' }, fc.read_at))] : null,
         r.calibration.map((c) => fact(c.name, h('span', { class: 'n' }, `${text(c.value)}, ${c.evidence} sessions`)))) : h('p', { class: 'muted' }, 'None recorded.'));
 
+    const lessons = (page && page.lessons) || [];   // the lessons that cover the unit's model (RFC-0049): its "How it works" tab, none when no lesson does
+    const how = lessons.length ? howItWorks(u.sensor, lessons) : null;
     const view = h('section', { class: 'u-centre u-pane', 'aria-label': `${u.label}'s live picture` });
     const right = h('aside', { class: 'u-right u-pane', 'aria-label': 'This moment and the unit\'s settings' });
     main.classList.add('wide', 'unit');
@@ -279,14 +282,16 @@ async function load() {
     if (!lv.reader) {
       setPills({ state: lv.state });
       strip.setLanes('Nothing to show: no frames are coming from the reader.');
+      const tabs = how ? makeTabs([['how', 'How it works', h('div', null, how.el)]], (key) => key === 'how' && how.load()) : null;
       put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'No live view'), null)),
         h('div', { class: 'view-empty', id: 'live-empty', 'data-state': lv.state }, h('b', null, DOWN[lv.state] || 'no live view'), h('p', { class: 'why', id: 'live-why' }, lv.why)),
+        tabs ? [tabs.row, tabs.panels] : null,
         notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, notice) : null);
       put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment'), h('p', { class: 'muted' }, 'No reader has this unit, so there are no numbers.')), checks, calibration);
       loadRuns(u.label, strip);
       return;
     }
-    await liveView(view, right, { streamsBox, streamCount, checks, calibration, notice, setPills, strip }, lv, u);
+    await liveView(view, right, { streamsBox, streamCount, checks, calibration, notice, setPills, strip, how }, lv, u);
   } catch (e) { main.classList.remove('unit', 'wide'); fail(main, e); }
 }
 
@@ -406,7 +411,8 @@ async function liveView(view, right, parts, lv, unit) {
     ['record', 'Record', h('div', null, recordBox)],
     ['presets', 'Presets', h('div', null, h('p', { class: 'muted' }, 'Saved settings of this model, each named by its checksum. Save the settings in force under Settings, on the right.'), presets)],
     ['learn', 'Learning the camera', h('div', null, learnBox)],
-    ['runs', 'Runs', h('div', null, recordingsBox, olderBox, replayBox)]]);
+    ['runs', 'Runs', h('div', null, recordingsBox, olderBox, replayBox)],
+    ...(parts.how ? [['how', 'How it works', h('div', null, parts.how.el)]] : [])], (key) => key === 'how' && parts.how.load());
   // the view's toolbar, under the frame: the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side) and Overlays button in the slot, and Snapshot
   const viewModes = h('span', { 'data-slot': 'view-modes' });
   put(capHead, caption('', ''));

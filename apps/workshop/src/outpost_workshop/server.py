@@ -2,7 +2,7 @@
 
     GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /kinds  /drivers  /discover  /presets
     POST /api/v1/units  /units/{label}/record  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
-    GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers                              the pages (web/)
+    GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers  /learn                           the pages (web/)
     GET /web/{file}                                                                    the pages' own files
     GET /lib/...                                                                       libs/web, an allowlist: the tokens, the kit, the fonts, the viewer and what it imports
 
@@ -25,7 +25,7 @@ LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "proven
                "vendor/controls", "vendor/npm")
 # what a page loads from /lib/: code, styles, data and fonts and images; the READMEs and licence texts that sit beside them are not served
 LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
-PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html"}
+PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html", "learn": "learn.html"}
 MAX_BODY = 1 << 20
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
          ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".md": "text/markdown; charset=utf-8",

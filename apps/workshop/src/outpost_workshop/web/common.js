@@ -47,7 +47,7 @@ export const sensorHref = (id) => 'sensors/' + encodeURIComponent(id);
 
 // every address in the Workshop is relative to the page's <base> (the Workshop's root: `./` on a page at one level, `../` on /units/x and /sensors/x), so it can be
 // mounted under a prefix; a module's own imports are relative to the module
-export const SECTIONS = [['Inventory', './'], ['Sensors', 'sensors'], ['Discover', 'discover'], ['Drivers', 'drivers']];
+export const SECTIONS = [['Inventory', './'], ['Sensors', 'sensors'], ['Discover', 'discover'], ['Drivers', 'drivers'], ['Learn', 'learn']];
 
 // the theme control is an icon (UXS-003): the sun on a dark page, the moon on a light one, both stroked in the text colour
 const ICONS = {

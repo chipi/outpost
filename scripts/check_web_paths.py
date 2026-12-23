@@ -31,7 +31,7 @@ SUFFIXES = {".js", ".mjs", ".html", ".css"}
 # a whole attribute value. A route handed to Mission Control's api() (`"/robots"`) is the API's own, relative to its base, so it is not here.
 # the Workshop's pages (units, sensors, discover, drivers) and the viewer's page (config.json, rpc, recordings) have roots of their own to name; `/npm/` is not one: the vendored
 # bundles import each other by it and an import map keys it (libs/web/vendor/npm/README.md)
-SERVED = "lib|web|api|control|workshop|watch|static|units|sensors|discover|drivers|rpc|recordings|config\\.json"
+SERVED = "lib|web|api|control|workshop|watch|static|units|sensors|discover|drivers|learn|rpc|recordings|config\\.json"
 ABSOLUTE = re.compile(r"""(?:["'`]|url\(\s*["']?)/(?:%s)(?=[/"'`)?#]|\s|$)|(?:href|src|action|poster|content)\s*=\s*["']/["']""" % SERVED)
 LOCATION = re.compile(r"""["']Location["']\s*:\s*(?:f?["']/|\w+\s*\+\s*["']/)""")
 BLOCK = re.compile(r"/\*.*?\*/|<!--.*?-->", re.S)

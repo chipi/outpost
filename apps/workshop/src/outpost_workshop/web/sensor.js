@@ -1,6 +1,7 @@
 // A sensor page (PRD-007 FR2, UXS-003): the page as the API validated it, `GET /sensors/{id}`, in tabs: Facts, Documents, Settings, Units (`GET /units?sensor=`) and Driver. Every
 // fact shows its value and unit, and its quote, source and locator when asked. The tab is kept in the address (history.replaceState).
 import { api, badge, catalogTag, click, fail, h, icon, link, plural, post, setThing, shell, table, unitHref, put } from './common.js';
+import { howItWorks } from './lessons.js';
 
 const id = decodeURIComponent(location.pathname.split('/').pop());
 const main = shell('Sensors', id, {
@@ -92,9 +93,11 @@ function drawSettings(settings) {
 }
 
 // the tabs, each with the summary the API's counts give (UXS-003): the Promote tab is a draft's alone, the thing that clears the draft
-const tabsOf = (p) => [['facts', 'Facts'], ['units', 'Units'], ['documents', 'Documents'], ['driver', 'Driver and match'], ['settings', 'Settings'], ...(p.status === 'draft' ? [['promote', 'Promote']] : [])];
+const tabsOf = (p, lessons) => [['facts', 'Facts'], ['units', 'Units'], ['documents', 'Documents'], ['driver', 'Driver and match'], ['settings', 'Settings'], ...(lessons.length ? [['how', 'How it works']] : []),
+  ...(p.status === 'draft' ? [['promote', 'Promote']] : [])];
 let tab = new URLSearchParams(location.search).get('tab');
 let TABS = [];
+let loadHow = () => {};   // asks for the lessons of this model the first time "How it works" is shown
 
 function showTab(k) {
   tab = k;
@@ -104,6 +107,7 @@ function showTab(k) {
     const panel = document.getElementById(t);
     if (panel) panel.hidden = t !== k;
   }
+  if (k === 'how') loadHow();
   history.replaceState(null, '', location.pathname + (k === 'facts' ? '' : '?tab=' + k));
 }
 
@@ -144,7 +148,10 @@ async function load(notice) {
     const p = r.sensor, c = r.counts;
     document.title = `${p.name} · Workshop`;
     setThing('Sensors', p.name);
-    TABS = tabsOf(p);
+    const lessons = r.lessons || [];   // the lessons that cover this model (RFC-0049); none, and the page has no "How it works"
+    const how = lessons.length ? howItWorks(p.id, lessons) : null;
+    loadHow = how ? how.load : () => {};
+    TABS = tabsOf(p, lessons);
     if (!TABS.some(([k]) => k === tab)) tab = 'facts';  // an address naming a tab this page has not (Promote on a verified page) opens on Facts
     const ok = !(owned instanceof Error);
     const stale = ok ? owned.facets_matching.live?.stale ?? 0 : 0;
@@ -152,7 +159,7 @@ async function load(notice) {
     const match = p.match ? `${p.match.model}${p.match.usb ? ' · USB ' + Object.entries(p.match.usb).map(([k, v]) => `${k} ${v}`).join(', ') : ''}` : 'none';
     const summary = {
       facts: String(c.facts), units: unitsSum, documents: String(c.documents), driver: p.driver || 'none',
-      settings: c.settings ? `${c.settings_set} of ${c.settings} set` : 'none', promote: 'draft',
+      settings: c.settings ? `${c.settings_set} of ${c.settings} set` : 'none', how: plural(lessons.length, 'lesson'), promote: 'draft',
     };
     const panel = (k, ...kids) => h('section', { class: 'card', id: k, role: 'tabpanel', 'aria-labelledby': 'tab-' + k, hidden: k !== tab }, kids);
     const tabBtn = ([k, t], i) => click(h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'aria-controls': k, 'aria-selected': String(k === tab), tabindex: k === tab ? '0' : '-1', 'data-tab': k, class: k === 'promote' ? 'warn' : null },
@@ -188,9 +195,8 @@ async function load(notice) {
       panel('driver', drawDriver(p)),
       panel('settings', drawSettings(p.settings)),
       promote,
-      // The place of "How it works" (RFC-0049: the lessons that cover this model, `lessons` in this answer). It lands after the UXS-003 rebuild, in the operator's order:
-      // reserved here, empty and hidden, so nothing else takes the spot; the lessons API exists and is not drawn.
-      h('section', { id: 'how', hidden: true }));
+      how ? panel('how', how.el) : null);
+    if (tab === 'how') loadHow();
   } catch (e) { fail(main, e); }
 }
 load(null);

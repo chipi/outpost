@@ -1,5 +1,5 @@
 // The Workshop's Commands palette verbs (UXS-003 point 2, with libs/web/palette): loaded by common.js the first time the palette is asked for. Every verb does what the page
-// already does: it goes to a page, opens a unit or a sensor page the API lists, or presses the page's own control (a stream's switch, Record, Stop, Snapshot, Fit, a tab,
+// already does: it goes to a page, opens a unit, a sensor page or a lesson the API lists, or presses the page's own control (a stream's switch, Record, Stop, Snapshot, Fit, a tab,
 // Re-record, Look again), so a verb is listed only while its control can be pressed and takes the page's own path and words. The page's controls are read when the palette lists
 // its verbs, so a stream that came up or a recording that began is there without any bookkeeping. Nothing here computes a status or a count.
 import { createRegistry } from '../lib/palette/registry.js';
@@ -7,16 +7,16 @@ import { createPalette } from '../lib/palette/palette.js';
 import { needSheet } from '../lib/sheet.js';
 import { SECTIONS, api, sensorHref, unitHref } from './common.js';
 
-// the units and sensor pages the API listed when the palette last opened; a list that could not be read is empty (the page's own verbs do not depend on it)
-let known = { units: [], sensors: [] };
+// the units, sensor pages and lessons the API listed when the palette last opened; a list that could not be read is empty (the page's own verbs do not depend on it)
+let known = { units: [], sensors: [], lessons: [] };
 export async function refresh() {
-  const [units, sensors] = await Promise.all([api('units').catch(() => null), api('sensors').catch(() => null)]);
-  known = { units: units ? units.units : [], sensors: sensors ? sensors.sensors : [] };
+  const [units, sensors, lessons] = await Promise.all([api('units').catch(() => null), api('sensors').catch(() => null), api('lessons').catch(() => null)]);
+  known = { units: units ? units.units : [], sensors: sensors ? sensors.sensors : [], lessons: lessons ? lessons.lessons : [] };
 }
 
 const usable = (id) => { const e = document.getElementById(id); return !!e && !e.disabled && !e.hidden; };
 const press = (id) => document.getElementById(id).click();
-const SECTION_IDS = { Inventory: 'inventory', Sensors: 'sensors', Discover: 'discover', Drivers: 'drivers' };
+const SECTION_IDS = { Inventory: 'inventory', Sensors: 'sensors', Discover: 'discover', Drivers: 'drivers', Learn: 'learn' };
 
 // app: {theme() presses the bar's theme icon, themeNow() 'light' or 'dark'}
 export function verbSpecs(app) {
@@ -25,6 +25,7 @@ export function verbSpecs(app) {
 
   for (const [name, href] of SECTIONS) add({ id: `go.${SECTION_IDS[name]}`, title: `Go to ${name}`, section: 'Go to' }, () => location.assign(href));
   for (const u of known.units) add({ id: `open.unit.${u.label}`, title: `Open unit ${u.label}`, section: 'Units', keywords: [u.sensor_name, u.maker, u.sensor].filter(Boolean) }, () => location.assign(unitHref(u.label)));
+  for (const l of known.lessons) add({ id: `open.lesson.${l.id}`, title: `Open lesson ${l.title}`, section: 'Lessons', keywords: [l.id, ...l.sensors.flatMap((s) => [s.id, s.name]).filter(Boolean)] }, () => location.assign(`learn#${l.id}`));
   for (const s of known.sensors) add({ id: `open.sensor.${s.id}`, title: `Open sensor ${s.name}`, section: 'Sensors', keywords: [s.id, s.maker].filter(Boolean) }, () => location.assign(sensorHref(s.id)));
 
   // a unit's page: each stream's switch, Record and Stop, Snapshot, Fit, the tabs and Re-record, only while the page has the control and it is on
