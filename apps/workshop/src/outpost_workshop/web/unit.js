@@ -194,21 +194,31 @@ function makeTabs(items, onPick = () => {}) {
     onPick(key);
   };
   const close = (back) => { const was = tabs.find((t) => t.dataset.tab === open); pick(null); if (back && was) was.focus(); };
-  items.forEach(([key, name, panel], i) => {
+  const make = ([key, name, panel]) => {
     const t = h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'data-tab': key, 'aria-controls': `panel-${key}`, 'aria-selected': 'false', title: 'Click again to close' }, name);
     panel.classList.add('tabpanel');
     panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', t.id); panel.id = `panel-${key}`;
     t.addEventListener('click', () => (open === key ? pick(null) : pick(key)));
     t.addEventListener('keydown', (e) => {
+      const i = items.findIndex((x) => x[0] === key);
       const to = { ArrowRight: (i + 1) % items.length, ArrowLeft: (i + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[e.key];
       if (to !== undefined) { e.preventDefault(); pick(items[to][0], true); }
     });
     panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) close(true); });
-    tabs.push(t); panels.push(panel); row.append(t);
-  });
+    return [t, panel];
+  };
+  items.forEach((item) => { const [t, panel] = make(item); tabs.push(t); panels.push(panel); row.append(t); });
   row.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) close(false); });
   pick(null);
-  return { row, panels, pick };
+  // a tab the page learns it needs after it opened (the phone's Measure, once the API says the unit has things to measure), put before the tab named `before`
+  const add = (item, before) => {
+    const at = Math.max(0, items.findIndex((x) => x[0] === before)), [t, panel] = make(item);
+    items.splice(at, 0, item); tabs.splice(at, 0, t); panels.splice(at, 0, panel);
+    row.insertBefore(t, row.children[at] || null);
+    panels[at + 1] ? panels[at + 1].before(panel) : panels[at - 1].after(panel);
+    pick(open);
+  };
+  return { row, panels, pick, add };
 }
 
 // the unit's runs as the Workshop reads them through the Observatory: recordings (explore) and snapshots, one question for each
@@ -465,6 +475,8 @@ async function liveView(view, right, parts, lv, unit) {
   const benchBox = h('section', { id: 'bench', class: 'bench', hidden: true });   // a stereo unit's bench against the maker (Learning the camera)
   const scanBox = h('section', { id: 'scan-errors', class: 'bench', hidden: true });   // a lidar unit's errors, along the beam against across it: three zooms and a chart (Learning the lidar)
   const scanSide = h('section', { class: 'u-sec', id: 'scan-view', hidden: true });   // and its switches, the step and the blind range, in the right pane beside the scan
+  const measureBox = h('div', { id: 'measure', class: 'bench' });   // a phone's Measure tab: the LiDAR bench, the smallest object, the camera ruler
+  const nowBox = h('section', { class: 'u-sec', id: 'stream-now', hidden: true });   // a phone's depth stream as it gives itself now, with Keep as measured facts (right pane)
   const spinBox = h('section', { class: 'u-sec', id: 'scan-spin', hidden: true });   // a lidar unit's spin rate beside the maker's, in the right pane
   const recordBox = h('div', { id: 'record-controls', class: 'controls' });
   const recordingsBox = h('div', { id: 'recordings' });
@@ -486,7 +498,7 @@ async function liveView(view, right, parts, lv, unit) {
   put(capHead, caption('', ''));
   put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, fitButton(view), snapBtn), tabs.row, tabs.panels);
   if (parts.how && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
-  put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox), scanSide, spinBox,
+  put(right, nowBox, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox), scanSide, spinBox,
     h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,
     parts.notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, parts.notice) : null, parts.calibration);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
@@ -874,7 +886,7 @@ async function liveView(view, right, parts, lv, unit) {
       near ? derived('Nearest', `${near[1]}${near[2] ? `, ${near[2]}` : ''}`, 'nearest-row') : null,
       overlay ? dl('Boxes', `${overlay.shown} of ${overlay.total}`) : null, readout('best') ? h('dd', { class: 'wide' }, readout('best')) : null]);
   }
-  if (viewer) viewer.onStats((m) => { strip.addStats(m, focus(m)); paintLive(); scanTick(); });
+  if (viewer) viewer.onStats((m) => { strip.addStats(m, focus(m)); paintLive(); scanTick(); nowTick(); });
   strip.setLanes(viewer ? null : 'Nothing to show: this page draws no live view, so it receives no numbers.');
   paintLive();
 
@@ -1130,8 +1142,139 @@ async function liveView(view, right, parts, lv, unit) {
     spinBox.hidden = false;
   }
 
+
+  // ---- what a unit's own numbers and a ruler can tell us that its maker does not (the operator's answer 7 of 2026-12-23): the depth stream as it gives itself now with "Keep as measured facts", and a
+  // Measure tab: the LiDAR bench and the smallest object (every cell not measured: no bench exists), and the camera ruler (two clicks on the colour frame, the API computes). Measured facts are kept
+  // by the API in the Workshop's state, apart from the maker's facts. The page keeps what the reader said and the API computed; it computes nothing.
+  let measurePlan = null, measuredList = null, rulerPts = null, rulerResult = null;
+  const kept = (k) => measuredList && measuredList.wanted.find((w) => w.key === k && w.measured);
+  const fmtVal = (v, unit) => (Array.isArray(v) ? v.join(' × ') : String(+v.toPrecision(4))) + (unit ? ` ${unit}` : '');
+  const nowRows = {};
+  function nowRow(k, title) {
+    const v = h('span', { class: 'n', 'data-v': '' }), tags = h('span', { 'data-tags': '' }), keptLine = h('span', { class: 'muted', 'data-kept-line': '' });
+    nowRows[k] = { v, tags, keptLine, el: h('div', { class: 'srow', 'data-k': k }, h('div', { class: 'srow-top' }, h('span', null, title), h('span', null, v, ' ', tags)), keptLine) };
+    return nowRows[k].el;
+  }
+  const keepStream = h('button', { class: 'ui-btn', type: 'button', id: 'keep-stream', disabled: true }, 'Keep as measured facts');
+  const nowConditions = h('input', { class: 'ui-input', id: 'stream-conditions', placeholder: 'conditions, e.g. a desk, daylight', 'aria-label': 'Conditions of this measurement', maxlength: '200' });
+  const nowStatus = h('p', { class: 'muted', id: 'stream-now-status', role: 'status' });
+  function nowValues() {
+    const d = offered.find((o) => o.kind === 'depth_image');
+    const st = d && viewer && viewer.stats && viewer.stats.streams[d.name], on = d && (active || []).includes(d.name);
+    return { d, st: on ? st : null, on };
+  }
+  function nowTick() {
+    if (!measurePlan || !measurePlan.available) return;
+    const { d, st } = nowValues();
+    const set = (k, text, tag) => { const r = nowRows[k]; r.v.textContent = text; put(r.tags, tag ? tagged(tag, tag === 'not-measured' ? 'not measured' : tag) : null); };
+    set('size', d && st ? `${d.width} × ${d.height} px` : '', d && st ? 'measured' : 'not-measured');
+    set('rate', st && st.rate_hz > 0 ? `${st.rate_hz.toFixed(1)} Hz` : '', st && st.rate_hz > 0 ? 'measured' : 'not-measured');
+    set('valid', st && typeof st.fill === 'number' ? `${(st.fill * 100).toFixed(0)} %` : '', st && typeof st.fill === 'number' ? 'measured' : 'not-measured');
+    keepStream.disabled = !(d && st && st.rate_hz > 0 && typeof st.fill === 'number');
+    nowStatus.textContent = d && st ? 'Read from the stream now.' : 'Switch the depth stream on under Streams, on the left, to read it.';
+  }
+  function nowKept() {
+    for (const [row, key] of [['size', 'lidar_depth_size_px'], ['rate', 'lidar_depth_rate_hz'], ['valid', 'lidar_depth_valid_pct'], ['range', 'lidar_range_m'], ['fov', 'main_camera_hfov_deg']]) {
+      const w = kept(key), r = nowRows[row];
+      if (row === 'range' || row === 'fov') { r.v.textContent = w ? fmtVal(w.measured.value, w.measured.unit) : ''; put(r.tags, w ? tagged('measured', 'measured') : tagged('not-measured', 'not measured')); }
+      put(r.keptLine, w ? h('span', { 'data-kept': '' }, `kept ${w.measured.date}: ${fmtVal(w.measured.value, w.measured.unit)}${w.measured.conditions ? `, ${w.measured.conditions}` : ''}`) : null);
+    }
+  }
+  keepStream.addEventListener('click', async () => {
+    const { d, st } = nowValues();
+    try {
+      const out = await post(`units/${encodeURIComponent(unit.label)}/measured`, { from: 'stream', width: d.width, height: d.height, rate_hz: st.rate_hz, valid_pct: st.fill * 100, conditions: nowConditions.value.trim() });
+      measuredList = await api(`sensors/${encodeURIComponent(unit.sensor)}/measured?unit=${encodeURIComponent(unit.label)}`);
+      nowKept();
+      nowStatus.textContent = `Kept ${out.kept.length} measured facts of ${unit.label}. They are listed on the sensor page's Measured tab, apart from the maker's.`;
+    } catch (e) { nowStatus.textContent = e.message; nowStatus.classList.add('error'); }
+  });
+  const rulerMm = h('input', { class: 'ui-input', id: 'ruler-mm', type: 'number', min: '1', step: 'any', inputmode: 'decimal', 'aria-label': 'The ruler\'s width at the target, millimetres' });
+  const rulerDist = h('input', { class: 'ui-input', id: 'ruler-dist', type: 'number', min: '1', step: 'any', inputmode: 'decimal', 'aria-label': 'The taped distance to the target, millimetres' });
+  const rulerColour = h('button', { class: 'ui-btn', type: 'button', id: 'ruler-colour' }, 'Show the colour view');
+  const rulerPoints = h('p', { class: 'muted', id: 'ruler-points', role: 'status' }, 'Click the two ends of the ruler on the colour frame.');
+  const rulerOut = h('div', { id: 'ruler-result', 'aria-live': 'polite' });
+  const rulerKeep = h('button', { class: 'ui-btn', type: 'button', id: 'ruler-keep', disabled: true }, 'Keep as measured facts');
+  const rulerKeptNote = h('span', { 'data-ruler-note': '' });
+  async function rulerCompute() {
+    put(rulerOut);
+    rulerResult = null;
+    rulerKeep.disabled = true;
+    if (!rulerPts || !(+rulerMm.value > 0) || !(+rulerDist.value > 0)) return;
+    const q = new URLSearchParams({ ruler_mm: rulerMm.value, distance_mm: rulerDist.value, x1: rulerPts.x1, y1: rulerPts.y1, x2: rulerPts.x2, y2: rulerPts.y2, width: rulerPts.width, height: rulerPts.height });
+    try {
+      const r = await api(`units/${encodeURIComponent(unit.label)}/camera-ruler?${q}`);
+      if (!r.available) { put(rulerOut, h('p', { class: 'muted' }, r.why)); return; }
+      rulerResult = r;
+      const row = (k, title, v) => h('tr', { 'data-k': k }, h('th', { scope: 'row' }, title), h('td', { class: 'n' }, v, ' ', tagged('measured', 'measured')));
+      put(rulerOut, h('table', { class: 'list' }, h('tbody', null,
+        row('hfov', 'Horizontal field of view', `${r.hfov_deg.toFixed(1)}°`), row('vfov', 'Vertical field of view', `${r.vfov_deg.toFixed(1)}°`),
+        row('footprint', 'One pixel covers', `${r.footprint_mm.toFixed(3)} mm at ${r.inputs.distance_mm.value} mm`), row('angle', 'Angle of one pixel', `${r.pixel_angle_mrad.toFixed(3)} mrad`),
+        row('scene', 'The whole image covers', `${r.scene_mm.width.toFixed(0)} × ${r.scene_mm.height.toFixed(0)} mm there`))));
+      rulerKeep.disabled = false;
+    } catch (e) { put(rulerOut, h('p', { class: 'error', role: 'alert' }, e.message)); }
+  }
+  rulerMm.addEventListener('input', rulerCompute);
+  rulerDist.addEventListener('input', rulerCompute);
+  rulerColour.addEventListener('click', () => viewer.setView('colour'));
+  rulerKeep.addEventListener('click', async () => {
+    try {
+      const body = { from: 'ruler', ruler_mm: +rulerMm.value, distance_mm: +rulerDist.value, ...rulerPts, conditions: `a ${rulerMm.value} mm ruler at ${rulerDist.value} mm` };
+      const out = await post(`units/${encodeURIComponent(unit.label)}/measured`, body);
+      measuredList = await api(`sensors/${encodeURIComponent(unit.sensor)}/measured?unit=${encodeURIComponent(unit.label)}`);
+      nowKept();
+      put(rulerKeptNote, h('span', { id: 'ruler-kept', role: 'status' }, `Kept ${out.kept.length} measured facts.`));
+    } catch (e) { put(rulerKeptNote, h('span', { class: 'error', role: 'alert' }, e.message)); }
+  });
+  function paintMeasure(plan, runs, why) {
+    const b = plan.bench, o = plan.smallest, nm = () => tagged('not-measured', 'not measured');
+    const sessions = runs.length
+      ? h('div', { id: 'bench-sessions' }, h('p', null, `${runs.length} bench session${runs.length === 1 ? '' : 's'} of this unit in the Observatory:`),
+        h('ul', null, runs.map((x) => h('li', null, h('a', { href: runHref(x) || '#', 'data-session': x.key, class: 'mono' }, x.key), ` (${x.status || 'status unknown'}${typeof x.length_s === 'number' ? `, ${x.length_s.toFixed(1)} s` : ''})`))),
+        h('p', { class: 'muted' }, 'The cells stay "not measured": the bench\'s result format is not built yet (RFC-0049 step L-4), so this panel reads no number from a session.'))
+      : h('p', { id: 'bench-empty', class: 'muted' }, 'No bench session of this unit yet. ', why ? `The Observatory was not read (${why}). ` : '',
+        'A bench session is a run with role bench and this unit in its session: a flat target square to the phone at a tape-measured distance, the depth stream recorded. The bench that makes one is not built yet; until it is, every cell is not measured.');
+    put(measureBox,
+      h('section', { id: 'measure-bench', class: 'bench', 'data-state': runs.length ? 'sessions' : 'empty' },
+        h('h3', null, 'Measure the LiDAR against a tape'),
+        h('p', { class: 'muted' }, 'Apple publishes no range, accuracy or behaviour in light for the phone\'s LiDAR, and the page has none. The way to learn them is a flat target at tape distances, a light and a dark one, indoors and in daylight. Nothing is measured yet, so no figure is held.'),
+        h('table', { class: 'list' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Tape distance'), b.conditions.map((c) => h('th', { scope: 'col' }, c.target, h('br'), c.light)))),
+          h('tbody', null, b.rows.map((r) => h('tr', { 'data-distance': r.distance_m }, h('td', { class: 'n' }, `${r.distance_m} m`), b.conditions.map((c) => h('td', null, r.cells[c.id] === null ? nm() : String(r.cells[c.id]))))))),
+        sessions),
+      h('section', { id: 'measure-smallest', class: 'bench' },
+        h('h3', null, 'The smallest object seen'),
+        h('p', { class: 'muted' }, 'A pixel that covers two surfaces mixes them, so how soon a small object is lost has to be measured: the pixels an object fills at 1 and 2 m, and where it goes into the background. Apple gives no field of view for the depth, so no footprint is computed. The widths are ones to try ', tagged('assumed', 'assumed'), '.'),
+        h('table', { class: 'list' }, h('thead', null, h('tr', null, ['Object width', 'Pixels at 1 m', 'Pixels at 2 m', 'Gone at'].map((t) => h('th', { scope: 'col' }, t)))),
+          h('tbody', null, o.rows.map((r) => h('tr', { 'data-object': r.object_mm }, h('td', { class: 'n' }, `${r.object_mm} mm `, tagged('assumed', 'assumed')), h('td', null, nm()), h('td', null, nm()), h('td', null, nm())))))),
+      h('section', { id: 'measure-ruler', class: 'bench' },
+        h('h3', null, 'Camera ruler'),
+        h('p', { class: 'muted' }, 'Apple publishes no field of view or pixel size for the main camera. Lay a ruler across the target at a taped distance, show the colour view, click the ruler\'s two ends on the frame, and type the ruler\'s width and the distance. The Workshop works out the field of view and what one pixel covers from the pixels between your two points.'),
+        h('div', { class: 'toolbar' }, h('label', null, 'Ruler width, mm ', rulerMm), h('label', null, 'Distance by tape, mm ', rulerDist), rulerColour),
+        rulerPoints, rulerOut, h('p', null, rulerKeep, ' ', rulerKeptNote)));
+  }
+  async function measureInit() {
+    if (!viewer) return;
+    try { measurePlan = await api(`units/${encodeURIComponent(unit.label)}/measure`); } catch (e) { return; }
+    if (!measurePlan.available) return;
+    let runs = [], why = null;
+    try { const r = await api(`units/${encodeURIComponent(unit.label)}/runs?role=bench`); runs = r.runs; why = r.why; } catch (e) { why = e.message; }
+    try { measuredList = await api(`sensors/${encodeURIComponent(unit.sensor)}/measured?unit=${encodeURIComponent(unit.label)}`); } catch (e) { measuredList = null; }
+    paintMeasure(measurePlan, runs, why);
+    tabs.add(['measure', 'Measure', measureBox], 'runs');
+    put(nowBox, h('h2', null, 'What the stream gives now ', h('small', null, 'the phone\'s own numbers')),
+      nowRow('size', 'Depth image size'), nowRow('rate', 'Stream rate'), nowRow('valid', 'Valid pixels'), nowRow('range', 'Range'), nowRow('fov', 'Field of view'),
+      h('div', { class: 'toolbar' }, h('label', { for: 'stream-conditions', class: 'grow' }, 'Conditions', nowConditions)),
+      h('p', null, keepStream), nowStatus,
+      h('p', { class: 'muted' }, 'Apple publishes no range, resolution or field of view for the LiDAR. What the stream says of itself is kept as a measured fact of this unit, apart from the maker\'s: the date and the conditions go with it.'));
+    nowBox.hidden = false;
+    nowKept();
+    nowTick();
+    viewer.setRuler({ onPoints: (p) => { rulerPts = p; rulerPoints.textContent = `Points marked on the ${p.width} × ${p.height} px image: (${p.x1.toFixed(0)}, ${p.y1.toFixed(0)}) and (${p.x2.toFixed(0)}, ${p.y2.toFixed(0)}) px, ${Math.hypot(p.x2 - p.x1, p.y2 - p.y1).toFixed(0)} px apart.`; rulerCompute(); } });
+  }
+
   try { vocabulary = await rpc('vocabulary.terms'); } catch (e) { /* a reader without the method: the controls say the meaning is not given */ }
   try { await refresh(); await drawPresets(); } catch (e) { say(e.message, true); }
+  measureInit();
   setTimeout(pollFault, 2000);
   await pollRecording();
 }

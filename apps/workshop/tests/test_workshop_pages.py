@@ -1751,6 +1751,7 @@ def iphone_checks(browser, scratch):
         plot_h = page.evaluate("document.querySelector('.vw-panel[data-topic=\"/phone/imu\"] canvas[data-plot=turn]').height")
         check("iPhone unit page: the IMU plots are at least 160 canvas pixels high (a strip of 150 shrunk to the panel's width was unreadable)", plot_h >= 160, plot_h)
         check("iPhone unit page: no console error or failed request while it draws", not problems, problems)
+        phone_view_checks(browser, base)
 
         # ---- record a few seconds, read the run back through the Observatory: five channels
         tab(page, "record")
@@ -2097,6 +2098,136 @@ def shot(page, name, scheme, width):
         SHOTS.mkdir(parents=True, exist_ok=True)
         page.set_viewport_size({"width": width, "height": page.evaluate("document.documentElement.scrollHeight")})  # the bar is sticky: a taller window than the page keeps it at the top of the picture
         page.screenshot(path=str(SHOTS / f"unit-{name}-{scheme}-{width}.png"))
+
+
+def streams_on(page, names):
+    """The streams running on the page (the reader keeps them: a page that opens when they already run must not switch them off)."""
+    page.wait_for_selector(f"#streams [data-stream={names[0]}]", timeout=20000)
+    for n in names:
+        if not page.is_checked(f"#stream-{n}"):
+            page.click(f"#stream-{n}")
+        page.wait_for_function(f"document.getElementById('stream-{n}').checked", timeout=20000)
+
+
+def phone_view_checks(browser, base):
+    """The phone's measurement views (the operator's answer 7 of 2026-12-23), against a real reader over the phone simulator: the stream's own numbers in the right pane with Keep as measured facts, the
+    Measure tab (the LiDAR bench, the smallest object, the camera ruler), and the sensor page's Measured tab. Every value is marked source, measured, assumed or not measured; each number is the API's.
+    The one-screen rule at 1440 x 900 and no sideways scroll at 390."""
+    want_plan = get_json(base, "/units/PHONE-1/measure")
+    heads = {"lidar_range_m", "lidar_error_mm", "lidar_depth_size_px", "lidar_depth_rate_hz", "lidar_depth_valid_pct", "main_camera_hfov_deg", "main_camera_pixel_angle_mrad"}
+    first = True
+    for scheme in ("dark", "light"):
+        for w in (1440, 390):
+            tag = f"phone view {scheme} {w}"
+            ctx, page, problems = open_page(browser, base + "/units/PHONE-1", scheme, width=w)
+            streams_on(page, ["color", "depth"])
+            page.wait_for_function("window.viewer && window.viewer.counters.depthUploads >= 3 && window.viewer.counters.colorUploads >= 3 && window.viewer.stats && window.viewer.stats.streams.depth", timeout=40000)
+            page.wait_for_selector("#stream-now [data-k=size] [data-tag=measured]", timeout=20000)
+            settle(page)
+            now = page.evaluate("""(() => { const s = document.querySelector('#stream-now'), row = (k) => { const r = s.querySelector(`[data-k=${k}]`); return r ? [r.innerText, [...r.querySelectorAll('[data-tag]')].map(e => e.dataset.tag)] : null; };
+                const c = document.querySelector('.vw-panel[data-topic="/phone/depth"] canvas'); return { size: row('size'), rate: row('rate'), valid: row('valid'), range: row('range'), fov: row('fov'), canvas: [c.width, c.height], text: s.innerText }; })()""")
+            check(f"{tag}: what the stream gives now: the depth image's size is the stream's own ({now['canvas'][0]} x {now['canvas'][1]}), marked measured", f"{now['canvas'][0]} \u00d7 {now['canvas'][1]}" in now["size"][0] and "measured" in now["size"][1], now)
+            check(f"{tag}: the rate and the valid pixels are the reader's stats, marked measured", "Hz" in now["rate"][0] and "measured" in now["rate"][1] and "%" in now["valid"][0] and "measured" in now["valid"][1], now)
+            check(f"{tag}: the range and the field of view are not measured (nothing kept yet or the page has them as measured facts only once kept), each marked", "not-measured" in now["range"][1] and "not-measured" in now["fov"][1] or not first, now)
+            if first:
+                first = False
+            if w == 1440 and scheme == "dark":
+                fits_screen(page, tag)
+            shot(page, "iphone-now", scheme, w)
+            # Keep as measured facts: the three stream facts, the numbers shown, the conditions typed
+            page.fill("#stream-conditions", "the test desk, indoors")
+            page.click("#keep-stream")
+            page.wait_for_selector("#stream-now [data-k=size] [data-kept]", timeout=15000)
+            kept = {f["key"]: f for f in get_json(base, "/sensors/iphone15pro/measured?unit=PHONE-1")["facts"]}
+            shown = page.evaluate("document.querySelector('#stream-now [data-k=size]').innerText + ' ' + document.querySelector('#stream-now [data-k=rate]').innerText")
+            check(f"{tag}: Keep as measured facts writes the three stream facts of this unit, with the conditions typed, the unit's label and a date",
+                  {"lidar_depth_size_px", "lidar_depth_rate_hz", "lidar_depth_valid_pct"} <= set(kept) and kept["lidar_depth_size_px"]["value"] == now["canvas"] and kept["lidar_depth_size_px"]["conditions"] == "the test desk, indoors"
+                  and kept["lidar_depth_size_px"]["unit_label"] == "PHONE-1" and kept["lidar_depth_size_px"]["date"].endswith("Z"), kept)
+            check(f"{tag}: the row then says it was kept, with the date, and the kept rate is the one the page showed (to its one decimal)", f"{kept['lidar_depth_rate_hz']['value']:.1f}" in shown or abs(kept["lidar_depth_rate_hz"]["value"] - float(re.search(r"([\d.]+) Hz", now["rate"][0]).group(1))) < 3, [shown, kept["lidar_depth_rate_hz"]])
+            check(f"{tag}: the maker's facts did not move: the page's own facts are the ones the API gave before (no measured key among them)", not (heads & set(get_json(base, "/sensors/iphone15pro")["sensor"]["facts"])))
+            # the Measure tab
+            tab(page, "measure")
+            page.wait_for_selector("#measure-bench table", timeout=15000)
+            m = page.evaluate("""(() => { const b = document.querySelector('#measure-bench'), o = document.querySelector('#measure-smallest');
+                return { rows: [...b.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.innerText.trim())), heads: [...b.querySelectorAll('thead th')].map(t => t.innerText.trim()), nm: b.querySelectorAll('tbody [data-tag=not-measured]').length,
+                         orows: [...o.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.innerText.trim())), onm: o.querySelectorAll('tbody [data-tag=not-measured]').length, otags: [...o.querySelectorAll('tbody td:first-child [data-tag]')].map(e => e.dataset.tag),
+                         state: b.dataset.state, text: b.innerText }; })()""")
+            check(f"{tag}: the bench has a row for each tape distance of the API ({want_plan['bench']['distances_m']}) and a column for each target and light, every cell not measured",
+                  [r[0] for r in m["rows"]] == [f"{d:g} m" for d in want_plan["bench"]["distances_m"]] and m["nm"] == 20 and len(m["heads"]) == 5 and all(c == "not measured" for r in m["rows"] for c in r[1:]), m)
+            check(f"{tag}: with no bench session the panel is the empty state, which says how a session is made and that none is read yet", m["state"] == "empty" and "No bench session" in m["text"] and "not built" in m["text"], m["text"][-300:])
+            check(f"{tag}: the smallest object: a row for each width (100, 50, 25 mm, marked assumed: sizes to try) and every result not measured", [r[0].split(" ")[0] for r in m["orows"]] == ["100", "50", "25"]
+                  and m["onm"] == 9 and set(m["otags"]) == {"assumed"}, m)
+            if w == 1440:
+                g = page.evaluate("(() => { const p = document.querySelector('#panel-measure'), s = document.querySelector('.u-strip').getBoundingClientRect(); return [p.getBoundingClientRect().bottom <= s.top + 1, document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]; })()")
+                check(f"{tag}: with Measure open the panel ends above the strip and the page is still one screen", g[0] and g[1] == g[2] and g[3] <= g[4], g)
+            shot(page, "iphone-measure", scheme, w)
+            # the camera ruler: the colour view, two clicks on the frame, the typed ruler and tape
+            page.evaluate("document.querySelector('#measure-ruler').scrollIntoView({ block: 'start' })")
+            check(f"{tag}: the ruler says what to do before any click and has no result", "Click the two ends" in page.inner_text("#ruler-points") and page.locator("#ruler-result [data-k=hfov]").count() == 0)
+            page.click("#ruler-colour")
+            page.wait_for_function("window.viewer.view === 'colour'")
+            page.fill("#ruler-mm", "400")
+            page.fill("#ruler-dist", "1000")
+            box = page.evaluate("(() => { const r = document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+            if w == 390:
+                page.evaluate("document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').scrollIntoView({ block: 'center' })")
+                box = page.evaluate("(() => { const r = document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+            page.mouse.click(box[0] + 0.2 * box[2], box[1] + 0.5 * box[3])
+            page.mouse.click(box[0] + 0.8 * box[2], box[1] + 0.5 * box[3])
+            page.wait_for_selector("#ruler-result [data-k=hfov]", timeout=15000)
+            pts = page.evaluate("[window.viewer.ruler.points, document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').width, document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').height]")
+            (a, b), iw, ih = pts[0], pts[1], pts[2]
+            api_r = get_json(base, f"/units/PHONE-1/camera-ruler?ruler_mm=400&distance_mm=1000&x1={a['x']}&y1={a['y']}&x2={b['x']}&y2={b['y']}&width={iw}&height={ih}")
+            res = page.evaluate("""(() => { const r = document.querySelector('#ruler-result'); const t = (k) => (r.querySelector(`[data-k=${k}]`) || {}).innerText || ''; return { hfov: t('hfov'), vfov: t('vfov'), foot: t('footprint'), angle: t('angle'), tags: [...r.querySelectorAll('[data-tag]')].map(e => e.dataset.tag), pts: document.querySelector('#ruler-points').innerText }; })()""")
+            check(f"{tag}: two clicks on the colour frame give the API's field of view ({api_r['hfov_deg']:.1f} degrees) and the pixel footprint ({api_r['footprint_mm']:.3f} mm), each marked measured: the page computed neither",
+                  f"{api_r['hfov_deg']:.1f}" in res["hfov"] and f"{api_r['vfov_deg']:.1f}" in res["vfov"] and f"{api_r['footprint_mm']:.3f}" in res["foot"] and f"{api_r['pixel_angle_mrad']:.3f}" in res["angle"] and set(res["tags"]) == {"measured"}, [res, api_r])
+            check(f"{tag}: the two points are named in the image's own pixels", "px" in res["pts"] and str(iw) in res["pts"], res["pts"])
+            page.click("#ruler-keep")
+            page.wait_for_selector("#ruler-kept", timeout=15000)
+            facts = get_json(base, "/sensors/iphone15pro/measured?unit=PHONE-1")["facts"]
+            hf = [f for f in facts if f["key"] == "main_camera_hfov_deg"][-1]
+            check(f"{tag}: keeping the ruler stores the API's field of view as a measured fact, found by the ruler", abs(hf["value"] - api_r["hfov_deg"]) < 1e-6 and hf["how"] == "ruler", hf)
+            shot(page, "iphone-ruler", scheme, w)
+            if w == 390:
+                phone_audit(page, f"phone {tag}")
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            ctx.close()
+
+    # the sensor page's Measured tab: measured facts listed apart from the maker's, each not measured until one is kept
+    page_facts = get_json(base, "/sensors/iphone15pro")["sensor"]["facts"]
+    for scheme in ("dark", "light"):
+        for w in (1440, 390):
+            tag = f"phone sensor Measured {scheme} {w}"
+            ctx, page, problems = open_page(browser, base + "/sensors/iphone15pro?tab=measured", scheme, width=w)
+            page.wait_for_selector("#measured [data-measured]", timeout=15000)
+            settle(page)
+            rows = page.evaluate("Object.fromEntries([...document.querySelectorAll('#measured [data-measured]')].map(r => [r.dataset.measured, [r.innerText, [...r.querySelectorAll('[data-tag]')].map(e => e.dataset.tag)]]))")
+            check(f"{tag}: the tab lists what is worth measuring, seven rows, apart from the maker's facts", set(rows) == heads and not (heads & set(page_facts)), sorted(rows))
+            check(f"{tag}: what was kept is marked measured with its value, unit, date and conditions; what was not is marked not measured",
+                  "measured" in rows["lidar_depth_rate_hz"][1] and "PHONE-1" in rows["lidar_depth_rate_hz"][0] and "the test desk, indoors" in rows["lidar_depth_rate_hz"][0] and "not-measured" in rows["lidar_range_m"][1] and "not-measured" in rows["lidar_error_mm"][1]
+                  and "measured" in rows["main_camera_hfov_deg"][1], rows)
+            check(f"{tag}: each row says what the maker says (the page states none) and how it is found", "states no" in rows["lidar_range_m"][0] and "bench" in rows["lidar_range_m"][0] and "ruler" in rows["main_camera_hfov_deg"][0], rows["lidar_range_m"])
+            check(f"{tag}: the tab says a measured fact is never mixed into the maker's", "never mixed" in page.inner_text("#measured"))
+            page.click("#tab-facts")
+            check(f"{tag}: the Facts tab still has the page's own facts and nothing measured among them", page.locator("#facts [data-fact], #facts .mono").count() >= len(page_facts) and "lidar_depth_rate_hz" not in page.inner_text("#facts"))
+            page.click("#tab-measured")
+            shot_sensor(page, "iphone-measured", scheme, w)
+            if w == 390:
+                phone_audit(page, f"phone {tag}")
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            ctx.close()
+    ctx, page, problems = open_page(browser, base + "/sensors/iphone15pro", "dark", width=1100)
+    page.wait_for_selector("#tab-facts")
+    check("phone sensor: a tab row that says 'Measured' with how many of the seven are", "of 7" in page.inner_text("#tab-measured"), page.inner_text("#tab-measured"))
+    ctx.close()
+
+
+def shot_sensor(page, name, scheme, width):
+    """With WORKSHOP_SHOTS=<folder>: the sensor page's `name` state at this width and theme, the whole page."""
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.set_viewport_size({"width": width, "height": page.evaluate("document.documentElement.scrollHeight")})
+        page.screenshot(path=str(SHOTS / f"sensor-{name}-{scheme}-{width}.png"))
 
 
 def answer_live(**over):

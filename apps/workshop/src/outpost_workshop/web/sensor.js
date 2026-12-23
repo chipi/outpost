@@ -79,6 +79,24 @@ function drawPromote(p, catalog, reload) {
     h('p', null, h('label', null, 'Report ', report), ' ', compare), out, problem];
 }
 
+// What was measured on units of this model, kept apart from the maker's facts (the operator's answer 7 of 2026-12-23): what is worth measuring, each `not measured` until a fact is kept, with the
+// unit, the date and the conditions of the newest. The Workshop keeps them in its state folder; none is ever written into the page's own facts.
+const MEASURED_WORDS = { stream: 'the unit page\'s "Keep as measured facts", from the reader\'s own numbers', ruler: 'the camera ruler on a unit\'s page (Measure), on a real image', bench: 'the LiDAR bench on a unit\'s page (Measure): not built yet' };
+const valueText = (v, unit) => (Array.isArray(v) ? v.join(' \u00d7 ') : typeof v === 'number' ? String(+v.toPrecision(4)) : String(v)) + (unit ? ' ' + unit : '');
+function drawMeasured(m) {
+  const tag = (k, words) => h('span', { class: 'tag how', 'data-tag': k }, words);
+  const heads = ['Fact', 'Value', 'What the maker says', 'How it is found', 'Measured on'];
+  return h('div', { class: 'pane-stack' },
+    h('p', { class: 'muted', id: 'measured-summary' }, 'Facts found on a unit of this model, not read from the maker. Each carries the unit it was measured on, the date, the conditions and how it was found, and sits beside the maker\'s facts: it is never mixed into them. Until one is kept the row says not measured.'),
+    h('table', { class: 'list' }, h('thead', null, h('tr', null, heads.map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', null, m.wanted.map((w) => h('tr', { 'data-measured': w.key },
+        h('td', null, h('span', { class: 'mono' }, w.key), h('div', { class: 'why' }, w.title)),
+        h('td', null, w.measured ? [h('span', { class: 'num' }, valueText(w.measured.value, w.measured.unit)), ' ', tag('measured', 'measured')] : tag('not-measured', 'not measured')),
+        h('td', null, w.maker_says, ' ', tag('source', 'source')),
+        h('td', null, MEASURED_WORDS[w.how]),
+        h('td', null, w.measured ? [w.measured.unit_label, ', ', w.measured.date, w.measured.conditions ? `, ${w.measured.conditions}` : '', w.count > 1 ? ` (${w.count} kept)` : ''] : ''))))));
+}
+
 function drawDriver(page) {
   if (!page.driver) return h('p', { class: 'muted' }, 'No driver is named: this model is data only until one reads it.');
   const m = page.match;
@@ -93,7 +111,7 @@ function drawSettings(settings) {
 }
 
 // the tabs, each with the summary the API's counts give (UXS-003): the Promote tab is a draft's alone, the thing that clears the draft
-const tabsOf = (p, lessons) => [['facts', 'Facts'], ['units', 'Units'], ['documents', 'Documents'], ['driver', 'Driver and match'], ['settings', 'Settings'], ...(lessons.length ? [['how', 'How it works']] : []),
+const tabsOf = (p, lessons, measured) => [['facts', 'Facts'], ...(measured.wanted.length ? [['measured', 'Measured']] : []), ['units', 'Units'], ['documents', 'Documents'], ['driver', 'Driver and match'], ['settings', 'Settings'], ...(lessons.length ? [['how', 'How it works']] : []),
   ...(p.status === 'draft' ? [['promote', 'Promote']] : [])];
 let tab = new URLSearchParams(location.search).get('tab');
 let TABS = [];
@@ -145,7 +163,7 @@ const kv = (k, v, o = {}) => h('div', null, h('dt', null, k), h('dd', { class: o
 
 async function load(notice) {
   try {
-    const [r, owned] = await Promise.all([api('sensors/' + encodeURIComponent(id)), api('units?sensor=' + encodeURIComponent(id)).catch((e) => e)]);
+    const [r, owned, measured] = await Promise.all([api('sensors/' + encodeURIComponent(id)), api('units?sensor=' + encodeURIComponent(id)).catch((e) => e), api('sensors/' + encodeURIComponent(id) + '/measured').catch(() => ({ wanted: [], facts: [] }))]);
     const p = r.sensor, c = r.counts;
     document.title = `${p.name} · Workshop`;
     setThing('Sensors', p.name);
@@ -153,7 +171,7 @@ async function load(notice) {
     const how = lessons.length ? howItWorks(p.id, lessons) : null;
     loadHow = how ? how.load : () => {};
     howNow = how ? how.current : () => null;
-    TABS = tabsOf(p, lessons);
+    TABS = tabsOf(p, lessons, measured);
     if (!TABS.some(([k]) => k === tab)) tab = 'facts';  // an address naming a tab this page has not (Promote on a verified page) opens on Facts
     const ok = !(owned instanceof Error);
     const stale = ok ? owned.facets_matching.live?.stale ?? 0 : 0;
@@ -161,7 +179,7 @@ async function load(notice) {
     const match = p.match ? `${p.match.model}${p.match.usb ? ' · USB ' + Object.entries(p.match.usb).map(([k, v]) => `${k} ${v}`).join(', ') : ''}` : 'none';
     const summary = {
       facts: String(c.facts), units: unitsSum, documents: String(c.documents), driver: p.driver || 'none',
-      settings: c.settings ? `${c.settings_set} of ${c.settings} set` : 'none', how: plural(lessons.length, 'lesson'), promote: 'draft',
+      settings: c.settings ? `${c.settings_set} of ${c.settings} set` : 'none', measured: `${measured.wanted.filter((w) => w.measured).length} of ${measured.wanted.length}`, how: plural(lessons.length, 'lesson'), promote: 'draft',
     };
     const panel = (k, ...kids) => h('section', { class: 'card', id: k, role: 'tabpanel', 'aria-labelledby': 'tab-' + k, hidden: k !== tab }, kids);
     const tabBtn = ([k, t], i) => click(h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'aria-controls': k, 'aria-selected': String(k === tab), tabindex: k === tab ? '0' : '-1', 'data-tab': k, class: k === 'promote' ? 'warn' : null },
@@ -191,6 +209,7 @@ async function load(notice) {
       notice,
       tablist,
       panel('facts', drawFacts(p.facts, c)),
+      measured.wanted.length ? panel('measured', drawMeasured(measured)) : null,
       panel('units', owned instanceof Error ? h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', owned.message) : drawUnits(p.id, owned.units)),
       panel('documents', p.documents.length
         ? table(['Title', 'Kind', 'Read', 'Archived'], p.documents.map((d) => [link(d.title, d.url, true), d.kind, d.read_at, d.archive ? 'yes' : 'no'])) : h('p', { class: 'muted' }, 'None listed.')),
