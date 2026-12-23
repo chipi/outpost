@@ -16,6 +16,9 @@ TONES = ("var(--accent)", "var(--data-plan)", "var(--data-truth)", "var(--data-d
 DASH = {"solid": None, "dashed": "5 3", "dotted": "1.5 3"}
 
 
+NEAR_PX = 24   # a label this near its dot (the box's nearest edge to the dot's centre) needs no leader
+
+
 def tick_values(lo, hi, target=5) -> list:
     """Round tick values (1, 2, 5 times a power of ten) from lo to hi, about `target` of them."""
     if hi <= lo:
@@ -92,12 +95,12 @@ def _panel(p, x_axis, rect, axis_title_x, out, cid) -> None:
         for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
             n = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) / 2))
             curve += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n + 1)]
-    for m in p.get("marks", []):
+    for mi, m in enumerate(p.get("marks", [])):
         tone, mx, my = TONES[m.get("tone", 0) % 4], sx(m["x"]), sy(m["y"])
         if m.get("guides"):
             out.append(f'<path d="M{_n(mx)} {_n(bottom)} V{_n(my)} H{_n(left)}" fill="none" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="3 3"/>')
         if m.get("dot", True):
-            out.append(f'<circle cx="{_n(mx)}" cy="{_n(my)}" r="3.2" fill="{tone}"/>')
+            out.append(f'<circle cx="{_n(mx)}" cy="{_n(my)}" r="3.2" fill="{tone}" data-m="{_n(left)}-{_n(top)}-{mi}"/>')
         if m.get("text"):
             w = 7.0 * len(m["text"])
             pa = m.get("anchor") or ("end" if mx > right - 70 else "start")
@@ -119,8 +122,13 @@ def _panel(p, x_axis, rect, axis_title_x, out, cid) -> None:
                         break
             a, dx, dy = chosen
             x0 = mx + dx if a == "start" else mx + dx - w if a == "end" else mx + dx - w / 2
-            placed.append((x0, my + dy - 11, x0 + w, my + dy + 3))
-            out.append(f'<g fill="currentColor" stroke="none">{_text(mx + dx, my + dy, m["text"], a)}</g>')
+            box = (x0, my + dy - 11, x0 + w, my + dy + 3)
+            placed.append(box)
+            gx, gy = max(box[0] - mx, 0, mx - box[2]), max(box[1] - my, 0, my - box[3])
+            if m.get("dot", True) and (gx * gx + gy * gy) ** 0.5 > NEAR_PX:   # a label that had to go far from its dot is joined to it by a thin line
+                qx, qy = min(max(mx, box[0]), box[2]), min(max(my, box[1]), box[3])
+                out.append(f'<path class="leader" data-m="{_n(left)}-{_n(top)}-{mi}" d="M{_n(mx)} {_n(my)} L{_n(qx)} {_n(qy)}" fill="none" stroke="var(--text-3)" stroke-width="1"/>')
+            out.append(f'<g fill="currentColor" stroke="none" data-label="{_n(left)}-{_n(top)}-{mi}">{_text(mx + dx, my + dy, m["text"], a)}</g>')
     legend = [s for s in p["series"] if s.get("legend", True) and s.get("label")]
     if len(legend) > 1 or (legend and p.get("legend")):
         lx = left + 8 if p.get("legend") == "tl" else right - 8

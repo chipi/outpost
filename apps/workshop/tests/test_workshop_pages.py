@@ -1614,7 +1614,8 @@ def lidar_view_checks(browser, base):
             check(f"{tag}: the points a turn are marked assumed (the maker's sample rate is assumed to hold) beside the maker's 500, and the step beside the maker's 0.72 degrees",
                   "assumed" in spin["points"][1] and "500" in spin["points"][0] and "assumed" in spin["step"][1] and "0.72" in spin["step"][0], [spin["points"], spin["step"]])
             check(f"{tag}: at the fake's 10 revolutions a second the rate is the maker's typical one: no note and no warning", spin["level"] == "same" and "warning" not in spin["text"].lower(), [spin["level"], spin["text"][-200:]])
-            check(f"{tag}: no value on the page is marked with a word outside source, measured, assumed, nominal-free or not measured: the tags are of the set", set(sv["tags"]) <= {"source", "measured", "assumed", "not-measured"}, sv["tags"])
+            check(f"{tag}: no value on the page is marked with a word outside source, measured, assumed, derived or not measured: the tags are of the set", set(sv["tags"]) <= {"source", "measured", "assumed", "derived", "not-measured"}, sv["tags"])
+            values_on_one_line(page, tag, "#scan-spin")
             if w == 1440:
                 page.evaluate("document.querySelector('#scan-spin').scrollIntoView({ block: 'nearest' })")
             shot(page, "lidar-spin", scheme, w)
@@ -1657,6 +1658,14 @@ def lidar_view_checks(browser, base):
     check(f"{tag}: no console error or failed request", not problems, problems)
     scan_on(page)
     ctx.close()
+
+
+def values_on_one_line(page, tag, scope):
+    """Every label and value row of the panes in `scope` (a selector) has its value, and its chip, on one line: the value is not wrapped and not cut, and the chip is level with it."""
+    bad = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dd, ' + scope + ' .mrow-top > :last-child')].filter((dd) => { const r = dd.getBoundingClientRect(), t = dd.querySelector('.chips');
+        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
+        .map((dd) => [dd.parentElement.dataset.k, dd.innerText, Math.round(dd.getBoundingClientRect().height), dd.scrollWidth, dd.clientWidth])""", scope)
+    check(f"{tag}: every value in {scope} is on one line with its chip, none wrapped or cut", not bad, bad[:6])
 
 
 def imu_view_checks(browser, base):
@@ -1729,12 +1738,17 @@ def imu_view_checks(browser, base):
             want, _ = ask("#imu-last")
             d = read()
             h_ = want["bias"]["headline"]
-            check(f"{tag}: a still window is judged still, and the bias row is the API's ({h_['mean_dps']:.3f} deg/s, spread {h_['std_dps']:.3f}) as a label and a value with the measured chip after it",
-                  want["still"]["is_still"] and d["stillAttr"] == "true" and f"axis {h_['axis']}" in d["bias"] and f"{h_['mean_dps']:.3f}" in d["bias"] and f"{h_['std_dps']:.3f}" in d["bias"] and d["btags"] == ["measured"], [d["bias"], h_])
-            check(f"{tag}: the angle error after a minute, the noise alone and when the bias outdoes the noise are the API's ({h_['error_1min_deg']:.1f}, {h_['walk_1min_deg']:.3f}, {want['noise_bias']['bias_dominates_after_s']:.3f} s)",
-                  f"{h_['error_1min_deg']:.1f}" in d["err"] and f"{h_['walk_1min_deg']:.3f}" in d["walk"] and f"{want['noise_bias']['bias_dominates_after_s']:.3f}" in d["nb"], [d["err"], d["walk"], d["nb"]])
+            tg = lambda k: page.evaluate(f"[...document.querySelectorAll('#imu-results [data-k={k}] [data-tag]')].map(e => e.dataset.tag)")  # noqa: E731
+            sp = page.inner_text("#imu-results [data-k=spread]")
+            check(f"{tag}: a still window is judged still, and the bias row is the API's ({h_['mean_dps']:.3f} deg/s) and the spread row ({h_['std_dps']:.3f}), each a label and a value with the measured chip after it",
+                  want["still"]["is_still"] and d["stillAttr"] == "true" and f"axis {h_['axis']}" in d["bias"] and f"{h_['mean_dps']:.3f}" in d["bias"] and f"{h_['std_dps']:.3f}" in sp and d["btags"] == ["measured"] and tg("spread") == ["measured"], [d["bias"], sp, h_])
+            check(f"{tag}: the angle errors, the noise alone and when the bias outdoes the noise are the API's ({h_['error_1min_deg']:.1f}, {h_['walk_1min_deg']:.3f}, {want['noise_bias']['bias_dominates_after_s']:.3f} s) and are marked derived, not measured",
+                  f"{h_['error_1min_deg']:.1f}" in d["err"] and f"{h_['walk_1min_deg']:.3f}" in d["walk"] and f"{want['noise_bias']['bias_dominates_after_s']:.3f}" in d["nb"]
+                  and all(tg(k) == ["derived"] for k in ("error", "error10", "walk", "noise-bias")) and "window's" in page.inner_text("#imu-derived"), [d["err"], d["walk"], d["nb"], [tg(k) for k in ("error", "error10", "walk", "noise-bias")]])
             check(f"{tag}: the drift plot draws the three axes and the assumed line", d["lines"] == ["x", "y", "z", "assumed"], d["lines"])
-            check(f"{tag}: the gravity row is the API's mean ({want['gravity']['mean_ms2']:.3f} m/s2) with the measured chip, and the standard is marked source", f"{want['gravity']['mean_ms2']:.3f}" in d["grav"] and d["gtags"] == ["measured"], [d["grav"], d["gtags"]])
+            check(f"{tag}: the gravity row is the API's mean ({want['gravity']['mean_ms2']:.3f} m/s2) with the measured chip, the distance from standard is derived and the standard is marked source", f"{want['gravity']['mean_ms2']:.3f}" in d["grav"] and d["gtags"] == ["measured"]
+                  and tg("gravity-dev") == ["derived"] and tg("gravity-std") == ["source"], [d["grav"], d["gtags"]])
+            values_on_one_line(page, tag, "#imu-view")
             check(f"{tag}: the window row says the samples the API counted ({want['window']['n']})", f"{want['window']['n']} samples" in d["win"], d["win"])
             check(f"{tag}: no chip stands inside a sentence of the right pane: each is after a value", d["chipInSentence"] == 0, d["chipInSentence"])
             page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
@@ -1827,7 +1841,9 @@ def tof_checks(browser, scratch):
                 valid = [z for z in want["row"]["zones"] if z["valid"]]
                 check(f"{tag}: the top view draws one rect for each valid zone of the API's row {want['row']['index'] + 1}, at the API's distances, and a cross for each zone with none",
                       len(d["feet"]) == len(valid) and d["none"] == 8 - len(valid) and all(abs(a - b["d_mm"]) < 1e-6 for a, b in zip(d["feet"], valid)), [d["feet"], want["row"]])
-                check(f"{tag}: the row is the nearest zone's, as the API chose it, and the page says it is measured", want["row"]["chosen"] == "nearest" and f"{want['row']['index'] + 1} of 8" in d["row"] and "nearest zone" in d["row"], d["row"])
+                check(f"{tag}: the row is the nearest zone's, as the API chose it, and the page says it in a whole sentence", want["row"]["chosen"] == "nearest" and f"Row {want['row']['index'] + 1} of 8: the row with the nearest zone." in d["row"], d["row"])
+                values_on_one_line(page, tag, "#zone-view")
+                values_on_one_line(page, tag, "#zone-camera")
                 check(f"{tag}: the fake's object (800 mm, rows 3 to 5) is the nearest zone, and 63 zones have a distance", want["now"]["nearest_mm"] <= 810 and want["row"]["index"] in (2, 3, 4) and want["now"]["valid"] == 63, [want["now"], want["row"]["index"]])
                 check(f"{tag}: the range bar marks the maker's three ranges, in the API's order, and the nearest to farthest zone now are the API's ({want['now']['nearest_mm']:.0f} to {want['now']['farthest_mm']:.0f} mm), marked measured",
                       d["marks"] == [m["id"] for m in want["range_now"]["maker"]] and (lambda v: f"{v / 1000:.2f} m" if v >= 1000 else f"{v:.0f} mm")(want["now"]["nearest_mm"]) in d["now"] and (lambda v: f"{v / 1000:.2f} m" if v >= 1000 else f"{v:.0f} mm")(want["now"]["farthest_mm"]) in d["now"], [d["marks"], d["now"]])
@@ -1839,7 +1855,7 @@ def tof_checks(browser, scratch):
                 check(f"{tag}: the range bar is one axis with ticks every 1000 mm, the maker's three ranges marked on it with their numbers on one line, the measured span as a band, and a label that says which is which",
                       axis["ticks"] >= 5 and axis["marks"] == 3 and axis["band"] == 1 and len(axis["labelYs"]) == 2 and "band: now" in (axis["title"] or ""), axis)
                 check(f"{tag}: the maker's three ranges are a table of target, light, range and source, and no chip stands inside a sentence",
-                      axis["heads"] == ["Target", "Light", "Range", "Source"] and [r[:3] for r in axis["rows"]] == [["white (88 %)", "dark", "4000 mm"], ["grey (17 %)", "dark", "2450 mm"], ["white (88 %)", "5 klux of ambient light", "1550 mm"]] and axis["srcChips"] == 3 and axis["chipsInP"] == 0, axis)
+                      axis["heads"] == ["Target", "Light", "Range", "Source"] and [r[:3] for r in axis["rows"]] == [["white 88 %", "dark", "4000 mm"], ["grey 17 %", "dark", "2450 mm"], ["white 88 %", "5 klux", "1550 mm"]] and axis["srcChips"] == 3 and axis["chipsInP"] == 0, axis)
                 check(f"{tag}: per-zone status is said not to be given (not measured), never made up", "not-measured" in d["stags"] and "status" in d["status"], [d["status"], d["stags"]])
                 inside = [q for q in want["camera"]["quads"] if q["pts"] and not q["outside"]]
                 check(f"{tag}: the camera beside it is CAM-1 with its mount marked assumed, and the grid over its image has a polygon for each zone the API placed ({len(want['camera']['quads'])})",
@@ -1850,10 +1866,13 @@ def tof_checks(browser, scratch):
                     foot: document.querySelector('#zone-foot').innerText, tab: document.querySelector('#tab-learn').innerText }))()""")
                 check(f"{tag}: Learning the sensor lists the footprint at 1, 3 and 4 m as the API computed it ({want['footprint']['examples'][0]['mm']:.1f} mm at 1 m)", len(l["ex"]) == 3 and "103.6 mm" in l["ex"][0] and "310.7 mm" in l["ex"][1] and "414.2 mm" in l["ex"][2] and l["tab"] == "Learning the sensor", l)
                 check(f"{tag}: the object's width is marked assumed and it fills 23 % of a zone at 1 m", l["objtag"] == "assumed" and "23 %" in l["obj"], l["obj"])
+                values_on_one_line(page, tag, "#sensor-learn")
                 if w == 1440 and scheme == "dark":
                     fits_screen(page, tag)
                 page.evaluate("document.querySelector('#zone-view').scrollIntoView({ block: 'start' })")
                 shot(page, "tof-view", scheme, w)
+                page.evaluate("document.querySelector('#zone-status').scrollIntoView({ block: 'end' })")
+                shot(page, "tof-ranges", scheme, w)
                 page.evaluate("document.querySelector('#zone-camera').scrollIntoView({ block: 'start' })")
                 shot(page, "tof-camera", scheme, w)
                 if w == 390:
@@ -1878,6 +1897,27 @@ def tof_checks(browser, scratch):
             page.unroute_all(behavior="ignoreErrors")
             ctx.close()
 
+        # a zone with no distance is a cross on its own ray, one for each column the API says has none, inside the picture and drawn (the API's row, with two zones taken away by a route)
+        def no_distance(route):
+            response = route.fetch()
+            body = response.json()
+            if body.get("row"):
+                for i in (0, len(body["row"]["zones"]) - 1):
+                    body["row"]["zones"][i].update(valid=False, d_mm=None, centre_mm=None, width_mm=None)
+            route.fulfill(response=response, body=json.dumps(body), content_type="application/json")
+        for scheme in ("dark", "light"):
+            ctx, page, problems = open_page(browser, base + "/units/TOF-1", scheme, width=1440, route=("**/api/v1/units/TOF-1/tof-view*", no_distance))
+            streams_on(page, ["depth"])
+            page.wait_for_selector("#zone-top .zone-none", timeout=30000)
+            c = page.evaluate("""(() => { const svg = document.querySelector('#zone-top'), vb = svg.viewBox.baseVal, r = svg.getBoundingClientRect(); return [...svg.querySelectorAll('.zone-none')].map(e => { const b = e.getBoundingClientRect(), cs = getComputedStyle(e);
+                return { col: +e.dataset.col, w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom, stroke: cs.stroke, sw: parseFloat(cs.strokeWidth), x: Math.round((b.left + b.right) / 2 - r.left) }; }); })()""")
+            check(f"tof no distance {scheme}: a cross for each of the two zones the API says have none (columns 0 and 7 of an 8 x 8 grid), each drawn (at least 8 px, a stroke of 2 px, inside the picture) and the left one left of the right one",
+                  [x["col"] for x in c] == [0, 7] and all(x["w"] >= 8 and x["h"] >= 8 and x["inside"] and x["sw"] >= 2 and x["stroke"] != "none" for x in c) and c[0]["x"] < c[1]["x"], c)
+            check(f"tof no distance {scheme}: the other six zones are rects", page.locator("#zone-top .zone-foot").count() == 6)
+            check(f"tof no distance {scheme}: no console error or failed request", not problems, problems)
+            page.unroute_all(behavior="ignoreErrors")
+            ctx.close()
+
         # ---- the BNO085 and the EV3 gyro: no reader, so every panel says what it needs
         for label, needs, extra in (("IMU-1", "BNO085 driver", ["3.5", "35 s", "50 s", "420 s", "simulation"]), ("GYRO-1", "LEGO connector", ["3\u00b0 within 90\u00b0", "30 s", "time since reset"])):
             for scheme in ("dark", "light"):
@@ -1892,6 +1932,8 @@ def tof_checks(browser, scratch):
                     tab(page, "learn")
                     l = page.inner_text("#sensor-learn")
                     check(f"{tag}: Learning the sensor has the assumed bias and, for this unit, {extra}", "assumed" in l and all(x.lower() in l.lower() for x in extra), l[:500])
+                    values_on_one_line(page, tag, "#sensor-learn")
+                    values_on_one_line(page, tag, "#imu-view")
                     if w == 1440 and scheme == "dark":
                         fits_screen(page, tag)
                     shot(page, f"imu-noreader-{label.lower()}", scheme, w)
@@ -2417,12 +2459,14 @@ def phone_view_checks(browser, base):
             now = page.evaluate("""(() => { const s = document.querySelector('#stream-now'), row = (k) => { const r = s.querySelector(`[data-k=${k}]`); return r ? [r.innerText, [...r.querySelectorAll('[data-tag]')].map(e => e.dataset.tag)] : null; };
                 const c = document.querySelector('.vw-panel[data-topic="/phone/depth"] canvas'); return { size: row('size'), rate: row('rate'), valid: row('valid'), range: row('range'), fov: row('fov'), canvas: [c.width, c.height], text: s.innerText }; })()""")
             check(f"{tag}: what the stream gives now: the depth image's size is the stream's own ({now['canvas'][0]} x {now['canvas'][1]}), marked measured", f"{now['canvas'][0]} \u00d7 {now['canvas'][1]}" in now["size"][0] and "measured" in now["size"][1], now)
+            check(f"{tag}: the rate and the valid pixels are labelled as the reader delivers them, with the why", "as delivered by the reader" in page.inner_text("#stream-now [data-k=rate]") and "as delivered by the reader" in page.inner_text("#stream-now [data-k=valid]") and "not the sensor's own" in page.inner_text("#now-basis"), page.inner_text("#stream-now"))
             check(f"{tag}: the rate and the valid pixels are the reader's stats, marked measured", "Hz" in now["rate"][0] and "measured" in now["rate"][1] and "%" in now["valid"][0] and "measured" in now["valid"][1], now)
             check(f"{tag}: the range and the field of view are not measured (nothing kept yet or the page has them as measured facts only once kept), each marked", "not-measured" in now["range"][1] and "not-measured" in now["fov"][1] or not first, now)
             if first:
                 first = False
             if w == 1440 and scheme == "dark":
                 fits_screen(page, tag)
+            values_on_one_line(page, tag, "#stream-now")
             shot(page, "iphone-now", scheme, w)
             # Keep as measured facts: the three stream facts, the numbers shown, the conditions typed
             page.fill("#stream-conditions", "the test desk, indoors")
@@ -4415,8 +4459,43 @@ def stereo_view_checks(browser, base):
         check(f"{tag}: the pixel is drawn in the shade's two greys, not the ramp", page.evaluate("""(() => { const c = document.querySelector('#viewer [data-topic$="depth"] canvas'), d = c.getContext('2d').getImageData(40, 30, 1, 1).data, css = getComputedStyle(document.documentElement);
             const hex = (n) => { const v = parseInt(/^#([0-9a-f]{6})/i.exec(css.getPropertyValue(n).trim())[1], 16); return [v >> 16, (v >> 8) & 255, v & 255]; };
             return [hex('--surface-3'), hex('--text-3')].some(g => g[0] === d[0] && g[1] === d[1] && g[2] === d[2]); })()"""))
+        page.click('[data-view-button="cloud"]')
+        page.wait_for_function("window.viewer.debug.cloud && window.viewer.debug.cloud.count > 0 && window.viewer.counters.cloudUpdates > 1", timeout=30000)
+        cl = page.evaluate("""(() => { const c = window.viewer.debug.cloud, css = getComputedStyle(document.documentElement), a = c.geometry.attributes.color.array, v = parseInt(/^#([0-9a-f]{6})/i.exec(css.getPropertyValue('--text-3').trim())[1], 16);
+            let grey = 0; for (let i = 0; i < c.count; i++) if (a[3 * i] === v >> 16 && a[3 * i + 1] === ((v >> 8) & 255) && a[3 * i + 2] === (v & 255)) grey++;
+            return { count: c.count, shaded: c.shaded, grey }; })()""")
+        check(f"{tag}: the point cloud shades what the image hatches: every point outside the {name} limit is the shade's grey ({cl['count']} points, {cl['shaded']} shaded, {cl['grey']} grey)", cl["count"] > 0 and cl["shaded"] == cl["count"] and cl["grey"] == cl["count"], cl)
         page.unroute_all(behavior="ignoreErrors")
         ctx.close()
+
+    # inside the limits the cloud keeps the ramp's colours (the wall at 1 m is between 0.3 and 12 m)
+    def inside(a):
+        a["range"] = {**a["range"], "near_m": 0.3, "far_m": 12.0}
+        return a
+    ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440, route=as_stereo_unit("oak", "OAK-1", inside))
+    page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.depthScale", timeout=30000)
+    page.click('[data-view-button="cloud"]')
+    page.wait_for_function("window.viewer.debug.cloud && window.viewer.debug.cloud.count > 0 && window.viewer.counters.cloudUpdates > 1", timeout=30000)
+    check(f"{tag}: a distance inside the limits is not shaded in the cloud: none of its points is", page.evaluate("window.viewer.debug.cloud.shaded") == 0)
+    page.unroute_all(behavior="ignoreErrors")
+    ctx.close()
+
+    # the readout chip stays clear of the pointer: it is in the corner farthest from it, at the four corners and the middle of the frame
+    ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440, route=as_stereo_unit("oak", "OAK-1"))
+    page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.depthError", timeout=30000)
+    page.click('[data-view-button="depth"]')
+    page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    cb = page.evaluate("(() => { const r = document.querySelector('#viewer [data-topic$=\"depth\"] canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    for fx, fy in ((0.04, 0.04), (0.04, 0.96), (0.96, 0.04), (0.96, 0.96), (0.5, 0.5), (0.1, 0.9)):
+        px, py = cb[0] + fx * cb[2], cb[1] + fy * cb[3]
+        page.mouse.move(px, py)
+        page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        chip = page.evaluate("(() => { const r = document.querySelector('#viewer [data-topic$=\"depth\"] .vw-readout').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
+        pad = 12   # the crosshair's arms
+        check(f"stereo readout chip: with the pointer at {fx:.0%}, {fy:.0%} of the frame the chip is clear of it (the pointer {px:.0f}, {py:.0f}; the chip {[round(c) for c in chip]})",
+              not (chip[0] - pad <= px <= chip[2] + pad and chip[1] - pad <= py <= chip[3] + pad), [px, py, chip])
+    page.unroute_all(behavior="ignoreErrors")
+    ctx.close()
 
     # the disparity error in Depth controls: assumed, changeable; the page asks the API again with it and the viewer shows the new numbers
     tag = "stereo disparity error"

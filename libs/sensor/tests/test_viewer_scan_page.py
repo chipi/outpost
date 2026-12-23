@@ -186,6 +186,11 @@ def scan_view_checks(browser, url):
     inset = page.evaluate("""(() => { const c = document.querySelector('canvas.vw-scan'), x = c.getContext('2d'); return { box: window.viewer.debug.scan.blind.box, a: x.getImageData(window.viewer.debug.scan.blind.box.x + 4, window.viewer.debug.scan.blind.box.y + 4, 1, 1).data[3],
         outside: x.getImageData(window.viewer.debug.scan.blind.box.x - 4, window.viewer.debug.scan.blind.box.y + 4, 1, 1).data[3] }; })()""")
     check("scan view blind: the inset is a box in the lower left of the canvas with a background; the pixel outside it is clear", inset["box"]["x"] < 80 and inset["box"]["y"] > 640 - 200 and inset["a"] > 200 and inset["outside"] == 0, inset)
+    import math
+    bx = inset["box"]
+    corner = math.hypot(bx["x"] + bx["w"] - 320, bx["y"] - 320)   # the box's corner nearest the centre of the plot
+    check(f"scan view blind: the inset is small ({bx['w']} px) and sits in the corner outside the outermost ring (its inner corner {corner:.0f} px from the centre, the ring at {320 - 34}): it covers no point of the scan",
+          bx["w"] <= 110 and corner >= 320 - 34, [bx, corner])
     check("scan view blind: the inset says '5 cm' and '0.25 m view'", {"5 cm", "0.25 m view"} <= set(page.evaluate("window.__texts")), sorted(set(page.evaluate("window.__texts")))[:20])
     page.evaluate("window.viewer.setScanView({ blind_m: 0.001, blind: true })")
     page.wait_for_function("window.viewer.debug.scan.blind && window.viewer.debug.scan.blind.radius_px >= 3", timeout=10000)

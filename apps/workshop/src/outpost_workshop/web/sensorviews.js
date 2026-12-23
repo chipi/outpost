@@ -24,12 +24,16 @@ export function tofView({ unit, viewer, api, learnBox, right }) {
   const path = (q) => `units/${encodeURIComponent(unit.label)}/tof-view${q}`;
 
   function topView(a) {
-    const r = a.row, W = 260, H = 150, far = Math.max(1000, Math.ceil(Math.max(...r.zones.filter((z) => z.valid).map((z) => z.d_mm), 1) / 500) * 500) * 1.1, half = far * Math.tan((a.grid.fov_deg.value / 2) * Math.PI / 180);
+    const r = a.row, W = 260, H = 120, far = Math.max(1000, Math.ceil(Math.max(...r.zones.filter((z) => z.valid).map((z) => z.d_mm), 1) / 500) * 500) * 1.1, half = far * Math.tan((a.grid.fov_deg.value / 2) * Math.PI / 180);
     const X = (v) => W / 2 + (v / half) * (W / 2 - 4), Y = (d) => 10 + (d / far) * (H - 22);
     const box = svg('svg', { viewBox: `0 0 ${W} ${H}`, id: 'zone-top', class: 'zone-svg', role: 'img', 'aria-label': `Top view of row ${r.index + 1} of the zone grid: each zone at its distance, as wide as its footprint there` });
     box.append(svg('rect', { width: W, height: H, class: 'sz-bg' }), svg('path', { d: `M${W / 2} 6L${X(-half)} ${H - 12}M${W / 2} 6L${X(half)} ${H - 12}`, class: 'sz-axes' }));
     for (const z of r.zones) {
-      if (!z.valid) { box.append(svg('path', { d: `M${X((z.i - 3.5) * (half / 4.5) * 0.45) - 5} 8l10 8m0 -8l-10 8`, class: 'zone-none', 'data-zone': z.zone })); continue; }
+      if (!z.valid) {   // a zone with no distance: a cross on its own ray (its column's angle, from the grid's size and step) a third of the way down, inside the wedge
+        const n = a.grid.per_side, d = far * 0.3, cx = X(d * Math.tan(((z.i - (n - 1) / 2) * a.grid.step_deg * Math.PI) / 180)), cy = Y(d);
+        box.append(svg('path', { d: `M${cx - 5} ${cy - 5}l10 10m0 -10l-10 10`, class: 'zone-none', 'data-zone': z.zone, 'data-col': z.i }));
+        continue;
+      }
       const w = Math.max(2, (z.width_mm / half) * (W / 2 - 4));
       box.append(svg('rect', { x: X(z.centre_mm) - w / 2, y: Y(z.d_mm) - 5, width: w, height: 10, class: 'zone-foot', 'data-zone': z.zone, 'data-d': z.d_mm }));
     }
@@ -39,7 +43,7 @@ export function tofView({ unit, viewer, api, learnBox, right }) {
   }
   // one axis in millimetres with ticks and numbers under it, the maker's three ranges as marks on it (numbers above, all on one line) and the measured nearest-to-farthest span as a band on it
   function rangeBar(a) {
-    const maker = a.range_now.maker, W = 260, H = 84, ax = 42, top = Math.ceil((Math.max(...maker.map((m) => m.mm), (a.now && a.now.farthest_mm) || 0) * 1.05) / 1000) * 1000, X = (v) => 8 + (v / top) * (W - 16);
+    const maker = a.range_now.maker, W = 260, H = 76, ax = 38, top = Math.ceil((Math.max(...maker.map((m) => m.mm), (a.now && a.now.farthest_mm) || 0) * 1.05) / 1000) * 1000, X = (v) => 8 + (v / top) * (W - 16);
     const box = svg('svg', { viewBox: `0 0 ${W} ${H}`, id: 'zone-range', class: 'zone-svg', role: 'img', 'aria-label': 'The distance now, from the nearest to the farthest zone, on an axis in millimetres with the maker\'s three ranges marked' });
     box.append(svg('rect', { width: W, height: H, class: 'sz-bg' }), svg('path', { d: `M${X(0)} ${ax}H${X(top)}`, class: 'sz-axes' }));
     for (let v = 0; v <= top; v += 1000) {
@@ -64,8 +68,8 @@ export function tofView({ unit, viewer, api, learnBox, right }) {
     zoneBox.hidden = camBox.hidden = learnBox.hidden = false;
     const n = a.now;
     put(zoneBox, h('h2', null, 'Zones now ', h('small', null, 'one row, to scale')),
-      a.row ? [topView(a), h('div', { id: 'zone-row' }, kv(krow('row', 'Row', `${a.row.index + 1} of ${a.grid.per_side}${a.row.chosen === 'nearest' ? ', the nearest zone\'s' : ''}`, tagged('measured'))),
-        h('p', { class: 'muted' }, 'Each zone at its measured distance, as wide as its footprint there; a zone with no distance is a cross at the top.'))]
+      a.row ? [topView(a), h('div', { id: 'zone-row' }, kv(krow('row', 'Row', `${a.row.index + 1} of ${a.grid.per_side}`, tagged('measured'))),
+        h('p', { class: 'muted' }, `Row ${a.row.index + 1} of ${a.grid.per_side}: ${a.row.chosen === 'nearest' ? 'the row with the nearest zone' : 'the row asked for'}. Each zone at its measured distance, as wide as its footprint there; a zone with no distance is a cross at the top.`))]
         : h('p', { class: 'muted', id: 'zone-row' }, 'No frame yet: the zones are drawn when the depth stream runs.'),
       h('h3', null, 'Range now against the maker'), rangeBar(a),
       kv(n && n.valid ? krow('now', 'Nearest to farthest', `${mm(n.nearest_mm)} to ${mm(n.farthest_mm)}`, tagged('measured')) : krow('now', 'Nearest to farthest', 'none', tagged('not-measured'))),
@@ -79,7 +83,8 @@ export function tofView({ unit, viewer, api, learnBox, right }) {
     if (!a.available) return;
     put(learnBox, h('h3', null, 'Zones and footprints'),
       h('p', { class: 'muted', id: 'zone-foot' }, `A zone covers ${a.grid.step_deg} degrees of the ${a.grid.fov_deg.value} degree field of view, so its footprint is ${mm1(a.footprint.per_m_mm)} wide at 1 m and grows in a straight line with the distance:`),
-      kv(krow('fov', 'Field of view', `${a.grid.fov_deg.value}°`, tagged('source'), factLink(a.grid.fov_deg)), krow('foot1', 'Footprint at 1 m', mm1(a.footprint.per_m_mm), tagged('derived'))),
+      kv(krow('fov', 'Field of view', `${a.grid.fov_deg.value}°`, tagged('source')), krow('foot1', 'Footprint at 1 m', mm1(a.footprint.per_m_mm), tagged('derived'))),
+      h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.grid.fov_deg)),
       h('ul', { id: 'zone-examples' }, a.footprint.examples.map((e) => h('li', { 'data-d': e.d_m }, `${e.d_m} m: ${mm1(e.mm)}`))),
       h('div', { id: 'zone-object' }, kv(krow('object', 'Object width', `${a.object.width_mm} mm`, tagged('assumed')), krow('fill', 'Fills of a zone at 1 m', `${(a.object.fill_at_1m * 100).toFixed(0)} %`, tagged('derived'))),
         h('p', { class: 'muted' }, 'The zone reports a mix of the object and what is behind it.')));
@@ -115,8 +120,9 @@ export function tofView({ unit, viewer, api, learnBox, right }) {
       put(camBox, h('h2', null, 'Camera beside it ', h('small', null, c.unit)),
         reader && reader.ws ? cam : h('p', { class: 'muted', id: 'zone-camera-state', 'data-state': 'no_reader' }, `No reader has ${c.unit}: its image is not drawn here.`),
         h('div', { id: 'zone-mount' },
-          kv(krow('mount', 'Mount', `${c.mount.offset_mm.join(', ')} mm, yaw ${c.mount.yaw_deg}°, pitch ${c.mount.pitch_deg}°`, tagged(c.mount.source)), krow('recorded', 'Recorded', c.mount.recorded),
-            krow('cfov', 'Camera field of view', `${c.fov_deg.value}°`, tagged('source'), factLink(c.fov_deg))),
+          kv(krow('mount', 'Mount offset', `${c.mount.offset_mm.join(', ')} mm`, tagged(c.mount.source)), krow('mount-angles', 'Mount angles', `yaw ${c.mount.yaw_deg}°, pitch ${c.mount.pitch_deg}°`, tagged(c.mount.source)),
+            krow('recorded', 'Recorded', c.mount.recorded), krow('cfov', 'Camera field of view', `${c.fov_deg.value}°`, tagged('source'))),
+          h('p', { class: 'muted facts' }, 'Fact: ', factLink(c.fov_deg)),
           h('p', { class: 'muted' }, c.mount.why, '. ', c.orientation, '. ', c.note, '. A zone with part of an object in it reports a mix: the grid shows what each zone covers.')));
       if (reader && reader.ws) {
         const { mount, live: liveSource } = await import('../lib/viewer/viewer.js');
@@ -182,13 +188,13 @@ export function imuView({ unit, viewer, api, post, learnBox, right }) {
       h('p', { class: 'muted', id: 'imu-assumed' }, 'A gyro reads a rate, so a bias adds up as bias times time. No maker of the sensors read states a zero rate offset, so the bias is assumed:'),
       kv(krow('assumed-bias', 'Assumed bias', `${a.assumed.bias_dps.value} °/s`, tagged('assumed')),
         ...a.assumed.errors.map((e) => krow(`assumed-${e.t_s}`, `Angle error after ${e.t_s} s`, `${e.deg.toFixed(e.deg < 10 ? 1 : 0)}°`, tagged('derived')))),
-      a.maker_fusion ? h('div', { id: 'imu-maker' }, kv(krow('rot-dyn', 'Rotation vector error, dynamic', `${a.maker_fusion.rot_dyn_deg.value}°`, tagged('source'), factLink(a.maker_fusion.rot_dyn_deg)),
+      a.maker_fusion ? h('div', { id: 'imu-maker' }, kv(krow('rot-dyn', 'Rotation vector error, dynamic', `${a.maker_fusion.rot_dyn_deg.value}°`, tagged('source')),
         krow('rot-typ', 'Rotation vector error, typical', `${a.maker_fusion.rot_typ_deg.value}°`, tagged('source')), krow('game', 'Game rotation vector drift', `${a.maker_fusion.drift_fused_dpm.value}° a minute`, tagged('source')),
         krow('t-cross', 'Raw integration reaches dynamic', `${a.maker_fusion.t_cross_s.toFixed(0)} s`, tagged('derived')), krow('t-cross-typ', 'and the typical', `${a.maker_fusion.t_cross_typ_s.toFixed(0)} s`, tagged('derived')),
-        krow('t-game', 'Game rotation vector reaches dynamic', `${a.maker_fusion.t_game_s.toFixed(0)} s`, tagged('derived'))), h('p', { class: 'muted' }, 'The maker\'s figures are its own simulation.')) : '',
-      a.ev3 ? h('div', { id: 'imu-ev3' }, kv(krow('ev3-acc', 'LEGO\'s angle accuracy', `${a.ev3.accuracy_deg.value}° within ${a.ev3.span_deg.value}°`, tagged('source'), factLink(a.ev3.accuracy_deg)),
+        krow('t-game', 'Game rotation vector reaches dynamic', `${a.maker_fusion.t_game_s.toFixed(0)} s`, tagged('derived'))), h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.maker_fusion.rot_dyn_deg), '. The maker\'s figures are its own simulation.')) : '',
+      a.ev3 ? h('div', { id: 'imu-ev3' }, kv(krow('ev3-acc', 'LEGO\'s angle accuracy', `${a.ev3.accuracy_deg.value}° within ${a.ev3.span_deg.value}°`, tagged('source')),
         krow('ev3-budget', 'Used up at the assumed bias after', `${a.ev3.budget_s.toFixed(0)} s`, tagged('derived')), krow('ev3-reset', 'Time since reset', 'no data', tagged('not-measured'))),
-        h('p', { class: 'muted' }, 'LEGO states no drift rate. ', a.ev3.why, ' Time since reset: no data, needs ', a.ev3.time_since_reset.needs, '.')) : '',
+        h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.ev3.accuracy_deg), '. ', a.ev3.why, ' Time since reset: no data, needs ', a.ev3.time_since_reset.needs, '.')) : '',
       live ? '' : h('div', { id: 'imu-learn-panels' }, needs()));
   }
   function paintWindow(a) {
@@ -204,12 +210,14 @@ export function imuView({ unit, viewer, api, post, learnBox, right }) {
         h('h3', null, PANEL_TITLES.drift), plot('imu-drift', 'The integrated angle of each axis over the window, with the assumed bias as a dashed line', [ax('x'), ax('y'), ax('z'), { name: 'assumed', cls: 'imu-assumed', points: a.drift.assumed_line, dash: true }]),
         h('p', { class: 'muted' }, 'x, y and z in their colours; dashed: the assumed bias. A still unit with a steady bias is a straight line from zero.'),
         kv(krow('assumed', 'Assumed bias', `${a.assumed.bias_dps.value} °/s`, tagged('assumed')),
-          krow('bias', `Bias, axis ${hd.axis}`, hd.noise_measurable ? `${hd.mean_dps.toFixed(3)} °/s ± ${hd.std_dps.toFixed(3)}` : `${hd.mean_dps.toFixed(3)} °/s`, tagged('measured')),
-          krow('error', 'Angle error after 1 min', deg(hd.error_1min_deg, 1), tagged('measured')), krow('error10', 'and after 10 min', deg(hd.error_10min_deg, 0), tagged('measured')),
-          hd.noise_measurable ? krow('walk', 'Noise alone after 1 min', deg(hd.walk_1min_deg, 3), tagged('measured')) : krow('walk', 'Noise alone after 1 min', 'not measurable', tagged('not-measured')),
-          hd.noise_measurable ? krow('noise-bias', 'Bias outdoes noise after', a.noise_bias.bias_dominates_after_s === null ? 'never' : `${a.noise_bias.bias_dominates_after_s.toFixed(3)} s`, tagged('measured')) : krow('noise-bias', 'Bias outdoes noise after', 'not measurable', tagged('not-measured'))),
+          krow('bias', `Bias, axis ${hd.axis}`, `${hd.mean_dps.toFixed(3)} °/s`, tagged('measured')),
+          hd.noise_measurable ? krow('spread', 'Spread of the rate', `± ${hd.std_dps.toFixed(3)} °/s`, tagged('measured')) : krow('spread', 'Spread of the rate', 'none', tagged('not-measured')),
+          krow('error', 'Angle error after 1 min', deg(hd.error_1min_deg, 1), tagged('derived')), krow('error10', 'and after 10 min', deg(hd.error_10min_deg, 0), tagged('derived')),
+          hd.noise_measurable ? krow('walk', 'Noise alone after 1 min', deg(hd.walk_1min_deg, 3), tagged('derived')) : krow('walk', 'Noise alone after 1 min', 'not measurable', tagged('not-measured')),
+          hd.noise_measurable ? krow('noise-bias', 'Bias outdoes noise after', a.noise_bias.bias_dominates_after_s === null ? 'never' : `${a.noise_bias.bias_dominates_after_s.toFixed(3)} s`, tagged('derived')) : krow('noise-bias', 'Bias outdoes noise after', 'not measurable', tagged('not-measured'))),
+        h('p', { class: 'muted', id: 'imu-derived' }, 'Derived: ', hd.whys.error_1min_deg, '; the noise from the window\'s spread; when the bias outdoes the noise from both.'),
         hd.noise_measurable ? '' : h('p', { class: 'muted', id: 'imu-nonoise' }, hd.noise_why),
-        kv(krow('gravity', 'Mean |acceleration|', `${g.mean_ms2.toFixed(3)} m/s², ${g.deviation_pct >= 0 ? '+' : ''}${g.deviation_pct.toFixed(2)} %`, tagged('measured')), krow('gravity-std', 'Standard gravity', `${g.expected_ms2.value} m/s²`, tagged('source'))),
+        kv(krow('gravity', 'Mean |acceleration|', `${g.mean_ms2.toFixed(3)} m/s\u00b2`, tagged('measured')), krow('gravity-dev', 'From standard gravity', `${g.deviation_pct >= 0 ? '+' : ''}${g.deviation_pct.toFixed(2)} %`, tagged('derived')), krow('gravity-std', 'Standard gravity', `${g.expected_ms2.value} m/s\u00b2`, tagged('source'))),
         h('p', { class: g.level === 'warning' ? 'error' : 'muted', id: 'imu-gravity-note', 'data-level': g.level }, `${g.level === 'ok' ? 'ok' : 'warning'}: ${g.note} (flag beyond ${g.tolerance_pct.value} %, assumed).`)];
     }
     put(results, head, stillNote, still,

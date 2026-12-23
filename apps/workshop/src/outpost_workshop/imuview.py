@@ -103,7 +103,7 @@ def _ev3(entries, sid):
     e = entries
     return {"accuracy_deg": _fact(e["acc_deg"], "value"), "span_deg": _fact(e["acc_span"], "value"), "budget_s": e["t_budget"]["value"], "label": "derived",
             "time_since_reset": {"state": "no_data", "needs": SENSORS[sid]},
-            "why": "LEGO states an angle accuracy of 3 degrees within 90 and no drift rate: the time the assumed bias takes to use the 3 degrees up. A reset clears the error; the reader sees no gyro, so the time since a reset is not known"}
+            "why": "LEGO states an angle accuracy of 3 degrees within 90 and no drift rate: the time the assumed bias takes to use the 3 degrees up. A reset clears the error; the reader sees no gyro, so the time since a reset is not known."}
 
 
 def _window(samples):
@@ -146,7 +146,10 @@ def _measured(entries, samples, assumed, sid, period_s) -> dict:
     tt = {k: entries[k]["value"] for k in ("t2", "t3")}
     noisy = sd > 1e-9
     headline = {"axis": head, "mean_dps": h["mean_dps"], "std_dps": sd if noisy else 0, "error_1min_deg": bias_abs * tt["t2"], "error_10min_deg": bias_abs * tt["t3"], "noise_measurable": noisy,
-                "walk_1min_deg": sd * math.sqrt(period_s * tt["t2"]) if noisy else None, "walk_10min_deg": sd * math.sqrt(period_s * tt["t3"]) if noisy else None, "noise_why": None if noisy else NO_NOISE}
+                "walk_1min_deg": sd * math.sqrt(period_s * tt["t2"]) if noisy else None, "walk_10min_deg": sd * math.sqrt(period_s * tt["t3"]) if noisy else None, "noise_why": None if noisy else NO_NOISE,
+                "labels": {"mean_dps": "measured", "std_dps": "measured", "error_1min_deg": "derived", "error_10min_deg": "derived", "walk_1min_deg": "derived", "walk_10min_deg": "derived"},
+                "whys": {"error_1min_deg": "from the window's bias times 60 s", "error_10min_deg": "from the window's bias times 600 s",
+                         "walk_1min_deg": "from the window's spread: spread * sqrt(period * 60 s)", "walk_10min_deg": "from the window's spread: spread * sqrt(period * 600 s)"}}
     out["bias"] = {"axes": axes, "headline": headline, "label": "measured", "why": "the mean of each axis's rate over the window is its bias and the spread around it its noise, if the unit was still; the largest bias is the headline"}
     drift = {name: {"points": _thin(_integrate(samples, c)), "end_deg": _integrate(samples, c)[-1][1]} for name, c in cols.items()}
     out["drift"] = {"axes": drift, "assumed_line": [[0, 0], [w["seconds"], assumed["bias_dps"]["value"] * w["seconds"]]], "label": "measured",
@@ -160,9 +163,9 @@ def _measured(entries, samples, assumed, sid, period_s) -> dict:
                       "tolerance_pct": {"value": GRAVITY_TOLERANCE_PCT, "label": "assumed", "why": "a round number: further off than this is more than a sensor's scale error and is flagged"},
                       "note": "the length of the acceleration vector at rest is gravity whatever the tilt" if ok else "far from standard gravity: a wrong unit or a scale error, or the unit was not at rest",
                       "label": "measured"}
-    out["noise_bias"] = {"bias_dps": bias_abs, "sigma_dps": sd, "period_s": period_s, "label": "measured",
+    out["noise_bias"] = {"bias_dps": bias_abs, "sigma_dps": sd, "period_s": period_s, "label": "derived",
                          "bias_dominates_after_s": (sd * sd * period_s / (bias_abs * bias_abs)) if noisy and bias_abs > 0 else None,
-                         "why": "the time after which the window's bias does more harm than its noise (bias * t against sigma * sqrt(period * t)); from one window, not a fit over many" if noisy else NO_NOISE}
+                         "why": "from the window's bias and the window's spread: the time after which the bias does more harm than the noise (bias * t against sigma * sqrt(period * t)); from one window, not a fit over many" if noisy else NO_NOISE}
     return out
 
 

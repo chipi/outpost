@@ -46,10 +46,12 @@ class ScanView(Served):
         a = self.view()
         self.assertAlmostEqual(a["crossing"]["m"], 0.030 / math.tan(math.radians(0.72) / 2), places=9)
         self.assertAlmostEqual(a["crossing"]["m"], 4.7745855, places=6)
-        self.assertEqual(a["crossing"]["label"], "source")
+        self.assertEqual(a["crossing"]["label"], "derived")
+        self.assertIn("the maker's", a["crossing"]["why"])
         b = self.view("?points=450")
         self.assertAlmostEqual(b["crossing"]["m"], 0.030 / math.tan(math.radians(0.8) / 2), places=9)
-        self.assertEqual(b["crossing"]["label"], "measured")
+        self.assertEqual(b["crossing"]["label"], "derived")
+        self.assertIn("measured", b["crossing"]["why"])   # the step it rests on is measured; the crossing is a calculation from it
 
     def test_three_zoom_distances_near_the_crossing_and_the_maximum_with_each_error_and_which_dominates(self):
         a = self.view()

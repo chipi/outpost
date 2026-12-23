@@ -120,7 +120,7 @@ function normScanView(o) {
 }
 
 const fmtGap = (mm) => `${mm < 10 ? mm.toFixed(1) : mm.toFixed(0)} mm`;
-const SCAN_INSET_PX = 150, SCAN_INSET_VIEW_M = 0.25, SCAN_BLIND_MIN_PX = 3;   // the inset's size and its view; the dead circle is never drawn smaller than this
+const SCAN_INSET_PX = 104, SCAN_INSET_VIEW_M = 0.25, SCAN_BLIND_MIN_PX = 3;   // the inset's size (its inner corner is outside the outermost ring, so it covers no point of the scan) and its view; the dead circle is never drawn smaller than this
 
 // the depth image's samples as Uint16Array with a stride in samples; a payload at an odd offset is copied once, to align it
 function depthSamples(m) {
@@ -323,6 +323,10 @@ export function mount(root, { source, controls, views = false, overlays = false,
     far.addEventListener('input', redraw);
     canvas.addEventListener('pointermove', (e) => {
       if (!p.last) return;
+      if (bare) {   // the chip on the frame goes to the corner farthest from the pointer, so the crosshair never lies on the numbers it points at
+        const r = canvas.getBoundingClientRect();
+        readout.dataset.corner = `${e.clientY - r.top < r.height / 2 ? 'b' : 't'}${e.clientX - r.left < r.width / 2 ? 'r' : 'l'}`;
+      }
       const { x, y } = pixelAt(p, e);
       const { u16, stride } = p.last.samples;
       if (dscale || derr) paintReadout(p, x, y, u16[y * stride + x]);
@@ -1123,7 +1127,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     const step = Math.max(1, Math.ceil(Math.sqrt((m.width * m.height) / CLOUD_POINTS)));
     const pos = cloud.geometry.attributes.position, col = cloud.geometry.attributes.color;
     const { near, far } = range, k = 255 / (far - near);
-    let n = 0;
+    let n = 0, shaded = 0;
     for (let v = 0; v < m.height && n < CLOUD_POINTS; v += step) {
       for (let u = 0; u < m.width && n < CLOUD_POINTS; u += step) {
         const d = u16[v * stride + u];
@@ -1131,7 +1135,10 @@ export function mount(root, { source, controls, views = false, overlays = false,
         const z = d / 1000, i = n * 3;
         // the camera's optical frame (x right, y down, z forward) in three's (x right, y up, looking down -z)
         pos.array[i] = ((u - cx) * z) / fx; pos.array[i + 1] = -((v - cy) * z) / fy; pos.array[i + 2] = -z;
-        const c = lut[Math.max(0, Math.min(255, (dscale ? (1 - (1 / d - dscale.k0) / dscale.span) * 255 : (d - near) * k) | 0))];
+        // with `depthScale` a point outside its limits is the shade's muted grey, as a pixel of the image is hatched: the cloud does not colour a distance the scale says has no reading
+        const out = dscale && (d < dscale.nearMm || (dscale.farMm !== null && d > dscale.farMm));
+        if (out) shaded++;
+        const c = out ? shade[1] : lut[Math.max(0, Math.min(255, (dscale ? (1 - (1 / d - dscale.k0) / dscale.span) * 255 : (d - near) * k) | 0))];
         col.array[i] = c & 255; col.array[i + 1] = (c >> 8) & 255; col.array[i + 2] = (c >> 16) & 255;
         n++;
       }
@@ -1139,6 +1146,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     cloud.geometry.setDrawRange(0, n);
     pos.needsUpdate = true; col.needsUpdate = true;
     cloud.count = n;
+    cloud.shaded = shaded;   // how many of the points are drawn in the shade's grey (`depthScale`)
     counters.cloudUpdates++;
     cloud.redraw.invalidate();
   }

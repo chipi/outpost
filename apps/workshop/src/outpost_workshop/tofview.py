@@ -16,8 +16,8 @@ from .scanview import _fact, _q
 LESSON = "tof-zones"
 ZONES = 64
 CAMERA_FOV_KEY = "colour_hfov_deg"
-MAKER_RANGES = (("white_dark", "range_white_dark", "white (88 %)", "dark"), ("gray17_dark", "range_gray_dark", "grey (17 %)", "dark"),
-                ("white_5klux", "range_white_amb", "white (88 %)", "5 klux of ambient light"))
+MAKER_RANGES = (("white_dark", "range_white_dark", "white 88 %", "dark"), ("gray17_dark", "range_gray_dark", "grey 17 %", "dark"),
+                ("white_5klux", "range_white_amb", "white 88 %", "5 klux"))
 ORIENTATION = "Assumed: zone 0 is the top left as seen from the sensor; the page numbers the zones along a row and does not say which way the board faces"
 
 

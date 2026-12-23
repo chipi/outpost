@@ -759,14 +759,16 @@ class Workshop:
         when = measured_mod.stamp()
         with self._write_lock:
             try:
-                have = measured_mod.read(self.state, sid)
+                have = measured_mod.load(self.state, sid)   # as they are: an entry that is not a fact is kept in the file, not dropped by a keep
             except (OSError, ValueError) as e:
                 raise ApiError(500, "measured_unreadable", str(e)) from None
+            if len(have) + len(new) > measured_mod.FACTS_MAX:
+                raise ApiError(400, "too_many_facts", f"the file of {sid!r} holds {len(have)} entries and takes at most {measured_mod.FACTS_MAX}: this keep would add {len(new)}, so nothing was kept")
             new = [{**f, "date": when} for f in new]
             target = measured_mod.path(self.state, sid)
             target.parent.mkdir(parents=True, exist_ok=True)
             desk.atomic_write(target, (json.dumps({"measured_version": measured_mod.VERSION, "sensor": sid, "facts": [*have, *new]}, indent=1) + "\n").encode())
-        return {"unit": label, "kept": [{**f, "label": "measured"} for f in new]}
+        return {"unit": label, "kept": [{**f, "label": "measured", **measured_mod._basis(f["key"])} for f in new]}
 
     def measure_plan(self, label: str) -> dict:
         """GET /api/v1/units/{label}/measure: the LiDAR bench and the smallest-object plan of a unit whose page has things to measure; every result `not measured` (no bench exists yet)."""

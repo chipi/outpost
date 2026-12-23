@@ -85,5 +85,5 @@ def build(lesson, page, constants, label, rate_hz, points) -> dict:
                      "dominant": "equal" if abs(across - along["mm"]) < 0.05 else ("along" if along["mm"] > across else "across")})
     return {"available": True, "unit": label, "sensor": sid, "lesson": lesson["id"], "step": step, "gap_at_1m_mm": _gap_mm(lesson, step["deg"], 1.0),
             "blind": _fact(entries["blind"], "m"), "range_max": _fact(entries["range_max"], "m"), "along": along,
-            "crossing": {"m": cross_m, "label": step["label"], "why": "where the maker's along-beam error and half the gap between points are equal"}, "zoom": zoom,
+            "crossing": {"m": cross_m, "label": "derived", "why": f"where the maker's along-beam error and half the gap between points are equal, from {'the maker\'s step' if step['source'] == 'maker' else 'the measured step'}: a calculation, not a reading"}, "zoom": zoom,
             "spin": _spin(lesson, entries, rate_hz)}

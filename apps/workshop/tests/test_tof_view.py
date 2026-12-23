@@ -116,7 +116,7 @@ class RangeNow(Tof):
         self.assertEqual([(m["id"], m["mm"], m["label"]) for m in r["maker"]], [("white_dark", 4000, "source"), ("gray17_dark", 2450, "source"), ("white_5klux", 1550, "source")])
         self.assertAlmostEqual(r["keep_ambient"], 1550 / 4000, places=6)
         self.assertAlmostEqual(r["keep_gray"], 2450 / 4000, places=6)
-        self.assertEqual([(m["target"], m["light"]) for m in r["maker"]], [("white (88 %)", "dark"), ("grey (17 %)", "dark"), ("white (88 %)", "5 klux of ambient light")])
+        self.assertEqual([(m["target"], m["light"]) for m in r["maker"]], [("white 88 %", "dark"), ("grey 17 %", "dark"), ("white 88 %", "5 klux")])
         self.assertEqual(r["maker"][0]["key"], "range_8x8_white_dark_mm")
         self.assertIn("4000", r["maker"][0]["quote"])
 

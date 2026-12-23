@@ -8,6 +8,8 @@ import math
 from datetime import datetime, timezone
 
 VERSION = 1
+FACTS_MAX = 1000   # a model's file takes no more than this many facts: a file that grows without end is a file nobody reads
+FACT_FIELDS = ("key", "value", "unit", "unit_label", "date")
 
 # what is worth measuring on a model whose page states nothing of it: `how` is where a value comes from (`stream`: the reader's own numbers, kept from the page; `ruler`: the camera ruler; `bench`: a
 # session of the LiDAR bench, which is not built, so nothing fills these two yet); `says` is what to tell where the page states nothing. A model not here has nothing to measure.
@@ -22,6 +24,9 @@ WANTED = {
         {"key": "main_camera_pixel_angle_mrad", "title": "Main camera angle of one pixel", "unit": "mrad", "how": "ruler", "maker": None, "says": "the page states none"},
     ],
 }
+# a number the reader counts is the reader's: the rate of the frames it received and the share of valid pixels in them, not what the sensor does on its own
+BASIS = {"lidar_depth_rate_hz": ("as delivered by the reader", "the rate of the frames the reader received, counted at the reader: not the sensor's own rate, which the reader cannot see"),
+         "lidar_depth_valid_pct": ("as delivered by the reader", "the share of valid pixels in the frames the reader received, in the scene in view: not the sensor's own figure")}
 BENCH_DISTANCES_M = [0.5, 1, 2, 3, 4]
 BENCH_TARGETS = [("matte", "Matte, light target"), ("dark", "Matte, dark target")]
 BENCH_LIGHTS = [("indoors", "Indoors"), ("daylight", "Daylight")]
@@ -36,8 +41,9 @@ def path(state, sid):
     return state / "measured" / f"{sid}.json"
 
 
-def read(state, sid) -> list:
-    """The facts kept for a model, oldest first; none when there is no state folder or no file. A file that is not this reader's is refused, never skipped."""
+def load(state, sid) -> list:
+    """Every entry of a model's file as it is, oldest first, bad ones too (a keep writes them back as they were); none when there is no state folder or no file. A file that is not this reader's is
+    refused, never skipped."""
     if state is None or not path(state, sid).is_file():
         return []
     doc = json.loads(path(state, sid).read_text())
@@ -46,16 +52,43 @@ def read(state, sid) -> list:
     return doc["facts"]
 
 
+def problem(fact) -> str | None:
+    """Why an entry of the file is not a fact (an object with a key, a value, a unit, the unit's label and a date), or None."""
+    if not isinstance(fact, dict):
+        return "not an object"
+    missing = [k for k in FACT_FIELDS if k not in fact]
+    if missing:
+        return f"it has no {', '.join(missing)}"
+    if not all(isinstance(fact[k], str) for k in ("key", "unit", "unit_label", "date")):
+        return "its key, unit, unit_label and date are not all text"
+    return None
+
+
+def read(state, sid) -> list:
+    """The facts kept for a model that are facts, oldest first (`skipped` says which entries are not)."""
+    return [f for f in load(state, sid) if problem(f) is None]
+
+
+def skipped(state, sid) -> list:
+    return [{"index": i, "why": why} for i, f in enumerate(load(state, sid)) if (why := problem(f))]
+
+
 def listing(state, sid, page, unit=None) -> dict:
-    """`{sensor, wanted, facts}`: each wanted fact with the newest measured one (of `unit` when given) or `not measured`; every fact kept, newest last."""
+    """`{sensor, wanted, facts, skipped}`: each wanted fact with the newest measured one (of `unit` when given) or `not measured`; every fact kept, newest last; and the entries of the file that were
+    skipped because they are not facts, each with the reason."""
     facts = [f for f in read(state, sid) if unit is None or f["unit_label"] == unit]
     out = []
     for w in wanted(sid):
         mine = [f for f in facts if f["key"] == w["key"]]
-        out.append({**w, "maker_says": w["says"], "measured": mine[-1] if mine else None, "label": "measured" if mine else "not measured", "count": len(mine)})
+        out.append({**w, **_basis(w["key"]), "maker_says": w["says"], "measured": mine[-1] if mine else None, "label": "measured" if mine else "not measured", "count": len(mine)})
     for w in out:
         w.pop("says")
-    return {"sensor": sid, "wanted": out, "facts": [{**f, "label": "measured"} for f in facts]}
+    return {"sensor": sid, "wanted": out, "facts": [{**f, "label": "measured", **_basis(f["key"])} for f in facts], "skipped": skipped(state, sid)}
+
+
+def _basis(key) -> dict:
+    b = BASIS.get(key)
+    return {"basis": b[0], "basis_why": b[1]} if b else {}
 
 
 def _num(v, name, lo, hi, whole=False, open_lo=False):
@@ -96,7 +129,9 @@ def plan() -> dict:
 
 def keep(body, sid, unit_label, record) -> list:
     """The facts a POST keeps, as dicts with no date yet: from the stream's own numbers (`from: stream`) or the camera ruler (`from: ruler`). ValueError names what is wrong."""
-    how = body.get("from") if isinstance(body, dict) else None
+    if not isinstance(body, dict):
+        raise ValueError(f"the body is an object ({{from: stream, ...}} or {{from: ruler, ...}}), not {type(body).__name__}")
+    how = body.get("from")
     cond = body.get("conditions", "")
     if not isinstance(cond, str) or len(cond) > 200:
         raise ValueError("conditions is text of at most 200 characters")

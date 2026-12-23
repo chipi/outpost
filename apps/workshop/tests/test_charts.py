@@ -88,3 +88,66 @@ class LessonCharts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Hole(unittest.TestCase):
+    """A hole cut in a synthetic plane of points is a box: it takes a point only when the point is inside it on all three axes, the depth too."""
+
+    def points(self, hole_z):
+        axis = lambda: {"label": "a", "unit": "mm", "from": -2, "to": 2}  # noqa: E731
+        spec = {"alt": "t", "x": axis(), "y": axis(), "z": {"label": "z", "unit": "mm", "from": 0, "to": 20},
+                "dots": [{"grid": {"from": [-1, -1, 10], "to": [1, 1, 10], "axes": [0, 1], "n": 2, "m": 2, "hole": {"from": [-0.5, -0.5, hole_z[0]], "to": [0.5, 0.5, hole_z[1]]}}}]}
+        return D._build_3d(spec, {}, {})["dots"][0]["points"]
+
+    def test_a_hole_that_contains_the_plane_in_depth_takes_the_centre_point_out(self):
+        pts = self.points((5, 15))
+        self.assertEqual(len(pts), 8)
+        self.assertNotIn((0.0, 0.0, 10.0), pts)
+
+    def test_a_hole_in_front_of_the_plane_takes_nothing_out(self):
+        self.assertEqual(len(self.points((12, 20))), 9)
+        self.assertEqual(len(self.points((0, 8))), 9)
+
+    def test_the_depth_edge_counts(self):
+        self.assertEqual(len(self.points((10, 10))), 8)
+
+
+class LabelsNearTheirDots(unittest.TestCase):
+    """A mark's label is within 24 px of its dot, or a leader line joins them (the reviewer, 2026-12-23: 34.36 / 8.591 mm sat far from the dots they name)."""
+
+    NEAR = 24.5
+
+    @staticmethod
+    def gap(dot, box):
+        dx = max(box[0] - dot[0], 0, dot[0] - box[2])
+        dy = max(box[1] - dot[1], 0, dot[1] - box[3])
+        return (dx * dx + dy * dy) ** 0.5
+
+    def test_every_label_of_every_chart_is_near_its_dot_or_has_a_leader(self):
+        pages, constants = L.sensor_pages(SENSORS), V.read(LESSONS)[2]
+        ns = "{http://www.w3.org/2000/svg}"
+        marks = far = led = 0
+        for lid, x in V.read(LESSONS)[0].items():
+            for sid in x["sensors"]:
+                d = V.render(LESSONS / lid, x, pages[sid], constants, pages)
+                for name, c in d["charts"].items():
+                    root = ET.fromstring(c["svg"])
+                    dots = {e.get("data-m"): (float(e.get("cx")), float(e.get("cy"))) for e in root.iter(ns + "circle") if e.get("data-m")}
+                    leaders = {e.get("data-m") for e in root.iter(ns + "path") if e.get("class") == "leader"}
+                    for g in root.iter(ns + "g"):
+                        k = g.get("data-label")
+                        if k is None or k not in dots:
+                            continue
+                        t = g.find(ns + "text")
+                        w, x0, y0 = 7.0 * len(t.text), float(t.get("x")), float(t.get("y"))
+                        x0 = x0 - w if t.get("text-anchor") == "end" else x0 - w / 2 if t.get("text-anchor") == "middle" else x0
+                        gap = self.gap(dots[k], (x0, y0 - 11, x0 + w, y0 + 3))
+                        marks += 1
+                        if gap > self.NEAR:
+                            far += 1
+                            self.assertIn(k, leaders, (lid, sid, name, t.text, round(gap, 1)))
+                        if k in leaders:
+                            led += 1
+                            self.assertGreater(gap, self.NEAR - 0.6, (lid, sid, name, t.text, "a leader for a label that is near its dot"))
+        self.assertGreater(marks, 40)
+        print("marks", marks, "far", far, "with leaders", led)

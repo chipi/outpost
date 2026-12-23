@@ -1287,8 +1287,9 @@ async function liveView(view, right, parts, lv, unit) {
     paintMeasure(measurePlan, runs, why);
     tabs.add(['measure', 'Measure', measureBox], 'runs');
     put(nowBox, h('h2', null, 'What the stream gives now ', h('small', null, 'the phone\'s own numbers')),
-      nowRow('size', 'Depth image size'), nowRow('rate', 'Stream rate'), nowRow('valid', 'Valid pixels'), nowRow('range', 'Range'), nowRow('fov', 'Field of view'),
+      nowRow('size', 'Depth image size'), nowRow('rate', 'Stream rate, as delivered by the reader'), nowRow('valid', 'Valid pixels, as delivered by the reader'), nowRow('range', 'Range'), nowRow('fov', 'Field of view'),
       h('div', { class: 'toolbar' }, h('label', { for: 'stream-conditions', class: 'grow' }, 'Conditions', nowConditions)),
+      h('p', { class: 'muted', id: 'now-basis' }, 'The rate and the valid pixels are measured as the reader delivers them: counted by the reader in the frames it received, not the sensor\'s own rate or figure.'),
       h('p', null, keepStream), nowStatus,
       h('p', { class: 'muted' }, 'Apple publishes no range, resolution or field of view for the LiDAR. What the stream says of itself is kept as a measured fact of this unit, apart from the maker\'s: the date and the conditions go with it.'));
     nowBox.hidden = false;

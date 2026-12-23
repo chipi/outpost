@@ -98,12 +98,27 @@ class Window(Imu):
             self.assertAlmostEqual(b["axes"][ax]["mean_dps"], mean, places=3)
             self.assertAlmostEqual(b["axes"][ax]["std_dps"], 0.05, places=3)
         self.assertEqual(b["headline"]["axis"], "x")
-        self.assertAlmostEqual(b["headline"]["error_1min_deg"], 0.2 * 60, places=1)
-        self.assertAlmostEqual(b["headline"]["error_10min_deg"], 0.2 * 600, places=0)
+        mean = 0.2 - 0.05 / 1001   # the square wave of the noise has one more low sample than high ones in 1001 samples
+        self.assertAlmostEqual(b["headline"]["mean_dps"], mean, delta=mean * 1e-6)
+        self.assertAlmostEqual(b["headline"]["error_1min_deg"], mean * 60, delta=mean * 60 * 1e-6)
+        self.assertAlmostEqual(b["headline"]["error_10min_deg"], mean * 600, delta=mean * 600 * 1e-6)
         self.assertEqual(a["window"]["n"], 1001)
         self.assertAlmostEqual(a["window"]["seconds"], 10, places=6)
         self.assertAlmostEqual(a["window"]["rate_hz"], 100, places=6)
         self.assertEqual(a["panels"]["bias"]["state"], "data")
+
+    def test_only_the_windows_mean_and_spread_are_measured_what_follows_from_them_is_derived(self):
+        a = self.view(samples=still(10, noise=0.05))
+        h = a["bias"]["headline"]
+        self.assertEqual(h["labels"]["mean_dps"], "measured")
+        self.assertEqual(h["labels"]["std_dps"], "measured")
+        for k in ("error_1min_deg", "error_10min_deg", "walk_1min_deg", "walk_10min_deg"):
+            self.assertEqual(h["labels"][k], "derived", k)
+        self.assertIn("window's bias", h["whys"]["error_1min_deg"])
+        self.assertIn("window's spread", h["whys"]["walk_1min_deg"])
+        self.assertEqual(a["noise_bias"]["label"], "derived")
+        self.assertIn("window's", a["noise_bias"]["why"])
+        self.assertEqual(a["bias"]["label"], "measured")   # the axes' means and spreads
 
     def test_the_noise_walk_after_a_minute_is_the_lessons_sigma_times_root_of_period_and_time(self):
         a = self.view(samples=still(10, noise=0.05))
@@ -252,6 +267,7 @@ class NoReaderYet(Imu):
         self.assertEqual((a["ev3"]["accuracy_deg"]["value"], a["ev3"]["span_deg"]["value"]), (3, 90))
         self.assertAlmostEqual(a["ev3"]["budget_s"], 30, places=6)
         self.assertEqual(a["ev3"]["time_since_reset"]["state"], "no_data")
+        self.assertTrue(a["ev3"]["why"].endswith("."), a["ev3"]["why"])   # the page puts a sentence of its own after it
         self.assertIsNone(self.view("PHONE-1")["ev3"])
 
 

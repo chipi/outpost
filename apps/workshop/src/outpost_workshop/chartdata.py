@@ -144,7 +144,7 @@ def _build_3d(spec, env, names) -> dict:
 
 def _hole(p, hole, env, spec):
     lo, hi = tuple(_val(e, env, spec[k]["unit"]) for e, k in zip(hole["from"], "xyz")), tuple(_val(e, env, spec[k]["unit"]) for e, k in zip(hole["to"], "xyz"))
-    return [lo[k] <= p[k] <= hi[k] for k in (0, 1)]
+    return [lo[k] <= p[k] <= hi[k] for k in (0, 1, 2)]
 
 
 def svg(spec, entries, cid="c") -> tuple:

@@ -91,7 +91,8 @@ function drawMeasured(m) {
     h('table', { class: 'list' }, h('thead', null, h('tr', null, heads.map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', null, m.wanted.map((w) => h('tr', { 'data-measured': w.key },
         h('td', null, h('span', { class: 'mono' }, w.key), h('div', { class: 'why' }, w.title)),
-        h('td', null, w.measured ? [h('span', { class: 'num' }, valueText(w.measured.value, w.measured.unit)), ' ', tag('measured', 'measured')] : tag('not-measured', 'not measured')),
+        h('td', null, w.measured ? [h('span', { class: 'num' }, valueText(w.measured.value, w.measured.unit)), ' ', tag('measured', 'measured')] : tag('not-measured', 'not measured'),
+          w.basis ? h('div', { class: 'muted', 'data-basis': w.key, title: w.basis_why }, `${w.basis}: ${w.basis_why}`) : null),
         h('td', null, w.maker_says, ' ', tag('source', 'source')),
         h('td', null, MEASURED_WORDS[w.how]),
         h('td', null, w.measured ? [w.measured.unit_label, ', ', w.measured.date, w.measured.conditions ? `, ${w.measured.conditions}` : '', w.count > 1 ? ` (${w.count} kept)` : ''] : ''))))));

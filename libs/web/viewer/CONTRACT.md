@@ -448,6 +448,15 @@ mount(el, { source, views: true, chrome: false,
   - Not covered: nothing in the viewer says what `label` means (the page words it); a model with no
     `error_at_1m_mm` is dropped, not guessed.
 
+- **The pixel readout chip keeps clear of the pointer.** With `chrome: false` the readout is a chip
+  on the frame; it goes to the corner farthest from the pointer (`data-corner` `tl`, `tr`, `bl`,
+  `br`), so the crosshair never lies on the numbers it points at. Checked by the Workshop's stereo
+  page checks (`stereo readout chip`).
+- **The point cloud is shaded as the image is hatched.** With `depthScale`, a point of the cloud
+  outside the limits is the shade's muted grey (`--text-3`), not a colour from the ramp, so the
+  two views say the same thing about a distance with no reading. `debug.cloud.shaded` counts them.
+  Checked by the Workshop's stereo page checks (`stereo depth scale`).
+
 ## The scan view and the ruler: `scanView` and `setRuler` (built 2026-12-23)
 
 Two **opt-in parts, both off by default**, for the Workshop's lidar and phone units (the operator's
@@ -475,8 +484,9 @@ viewer.setScanView({ gap_at_1m_mm: 12.57, along_mm: 30, blind_m: 0.05, label: "t
   the page words it).
 - **`blind_m`** (above 0): **`blind`** (on unless `false`) draws a dead circle at the centre at the
   blind range's true radius, **3 px at least** so it can be seen, in the error tokens, and an
-  **inset** in the canvas's lower left (150 px, a 0.25 m view: rings at 0.1 and 0.2 m, the circle at
-  its true size, the labels `0.25 m view` and `5 cm`).
+  **inset** in the canvas's lower left (104 px, small enough that its inner corner is outside the
+  outermost ring, so it covers no point of the scan; a 0.25 m view: rings at 0.1 and 0.2 m, the
+  circle at its true size, the labels `0.25 m view` and `5 cm`).
 - **`along_mm`** and **`gap_at_1m_mm`** with **`along`** and **`across`** (each off unless `true`):
   an **error bar on each point drawn**, 2 px wide, along the beam (the plan colour: `along_mm` each
   side of the point, on the ray) and across it (the obstacle colour: half the gap at that range each

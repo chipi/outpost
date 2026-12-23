@@ -716,7 +716,9 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .sz-key.along { border-color: var(--data-plan); }
 .sz-key.across { border-color: var(--data-obstacle); }
 .mrow { display: grid; gap: 2px; padding: var(--sp-1) 0; border-top: 1px solid var(--line-subtle); }
-.mrow-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); }
+.mrow-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
+.mrow-top > :first-child { min-width: 0; overflow-wrap: anywhere; }   /* a row is the label left, which shrinks and wraps, and the value with its chip on one line right, as the other rows are */
+.mrow-top > :last-child { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-2); }
 .spin-verdict { margin: 0; padding-left: var(--sp-2); border-left: 3px solid var(--line-strong); font-size: var(--fs-2); color: var(--text-2); }
 .spin-verdict[data-level=same] { border-left-color: var(--status-ok); }
 .spin-verdict.note { border-left-color: var(--accent); color: var(--text-1); }
@@ -729,7 +731,7 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 /* a time-of-flight unit's zones and the camera beside it, and an inertial unit's window held still (sensorviews.js) */
 .zone-svg { display: block; width: 100%; height: auto; max-width: 320px; border: 1px solid var(--line); border-radius: var(--radius-2); }
 .zone-foot, .zone-now { fill: var(--accent-soft); stroke: var(--accent-ring); }
-.zone-none { stroke: var(--status-warn-on); stroke-width: 1.5; fill: none; }
+.zone-none { stroke: var(--status-warn-on); stroke-width: 2; fill: none; stroke-linecap: round; }
 .zone-cam { max-width: 100%; min-width: 0; }
 .zone-cam .vw-header, .zone-cam .vw-bar { display: none; }
 .zone-cam .vw-panel:not([data-rank="1"]) { display: none; }   /* the camera's picture only: its other streams are its own unit's page's */
@@ -741,17 +743,17 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .imu-line { fill: none; stroke-width: 1.6; }
 .imu-assumed { stroke: var(--text-3); }
 #imu-view .toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.kvx { grid-template-columns: fit-content(55%) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); }   /* the label takes what it needs up to 55 % and wraps there; the value and its chip have the rest */
-.kvx dt { min-width: 0; overflow-wrap: anywhere; }
-.kvx dd { max-width: 100%; }
+/* every number is one row of the same shape: the label on the left (it shrinks and wraps), the value and its chip on one line on the right (they never wrap) */
+.kvx { grid-template-columns: minmax(0, 1fr) max-content; gap: var(--sp-1) var(--sp-3); align-items: center; }
 .kvx .krow { display: contents; }
-.kvx dd .chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); margin-left: var(--sp-2); vertical-align: middle; }
+.kvx dt { min-width: 0; overflow-wrap: anywhere; }
+.kvx dd { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); white-space: nowrap; max-width: 100%; }
+.kvx dd .chips { display: inline-flex; gap: var(--sp-1); margin: 0; }
 .panel-none p { margin: 0; }
 .panel-none + .panel-none { border-top: 1px solid var(--line-subtle); padding-top: var(--sp-1); }
 .zone-mark { fill: var(--accent-text); }
 #zone-ranges table { width: 100%; }
 #zone-view, #zone-camera, #imu-view { grid-template-columns: minmax(0, 1fr); }   /* a long fact name or a table never makes the right pane wider than it is */
-#zone-ranges table { font-size: var(--fs-2); }
-#zone-ranges th, #zone-ranges td { padding: var(--sp-1) var(--sp-1); }
-#zone-ranges td:nth-child(3) { white-space: nowrap; }
+#zone-ranges table { font-size: var(--fs-1); width: 100%; }
+#zone-ranges th, #zone-ranges td { padding: var(--sp-1) 4px; white-space: nowrap; }
 .facts { overflow-wrap: anywhere; }

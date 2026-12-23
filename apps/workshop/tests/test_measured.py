@@ -63,6 +63,22 @@ class Wanted(Phone):
         self.assertTrue(all(w["label"] == "not measured" and w["measured"] is None for w in a["wanted"]))
         self.assertEqual(a["facts"], [])
 
+    def test_the_stream_rate_and_the_valid_pixels_are_measured_as_the_reader_delivers_them_and_the_why_says_it_is_not_the_sensors_own(self):
+        _, a = self.j("/sensors/iphone15pro/measured")
+        w = {x["key"]: x for x in a["wanted"]}
+        for k in ("lidar_depth_rate_hz", "lidar_depth_valid_pct"):
+            self.assertEqual(w[k]["basis"], "as delivered by the reader", k)
+            self.assertIn("not the sensor's own", w[k]["basis_why"], k)
+        self.assertIn("rate", w["lidar_depth_rate_hz"]["basis_why"])
+        self.assertIsNone(w["lidar_range_m"].get("basis"))
+        self.assertIsNone(w["lidar_depth_size_px"].get("basis"))   # the size is what the stream declares itself
+        self.assertEqual(self.keep_stream()[0], 201)
+        _, b = self.j("/sensors/iphone15pro/measured?unit=PHONE-1")
+        f = {x["key"]: x for x in b["facts"]}
+        self.assertEqual((f["lidar_depth_rate_hz"]["label"], f["lidar_depth_rate_hz"]["basis"]), ("measured", "as delivered by the reader"))
+        self.assertIn("not the sensor's own", f["lidar_depth_rate_hz"]["basis_why"])
+        self.assertNotIn("basis", f["lidar_depth_size_px"])
+
     def test_what_the_maker_says_is_the_pages_own_fact_or_that_the_page_states_none(self):
         _, a = self.j("/sensors/iphone15pro/measured")
         w = {x["key"]: x for x in a["wanted"]}
@@ -127,6 +143,70 @@ class KeepStream(Phone):
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
         self.base = f"http://127.0.0.1:{self.server.port}"
         self.assertEqual(self.keep_stream()[0], 503)
+
+
+class Hardened(Phone):
+    """A body that is not an object, a fact in the file that lacks what a fact has, and a file that has grown past its cap (the reviewer, 2026-12-23): each is a stated answer, never a 500."""
+
+    def raw_post(self, body_text):
+        req = urllib.request.Request(self.base + "/api/v1/units/PHONE-1/measured", data=body_text.encode(), headers={"content-type": "application/json"})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_a_body_that_is_not_an_object_is_a_400_for_each_type(self):
+        for text in ("[]", "[1, 2]", "null", '"stream"', "5", "true"):
+            s, a = self.raw_post(text)
+            self.assertEqual(s, 400, text)
+            self.assertIn("object", a["error"]["message"], text)
+
+    def write_facts(self, facts):
+        (self.state / "measured").mkdir(exist_ok=True)
+        (self.state / "measured" / "iphone15pro.json").write_text(json.dumps({"measured_version": 1, "sensor": "iphone15pro", "facts": facts}))
+
+    GOOD = {"key": "lidar_depth_rate_hz", "value": 29.8, "unit": "Hz", "unit_label": "PHONE-1", "date": "2026-12-23T10:00:00Z", "conditions": "", "how": "stream", "device": {}}
+
+    def test_a_fact_without_its_unit_label_or_key_is_skipped_with_a_reason_and_the_rest_is_listed(self):
+        no_label = {k: v for k, v in self.GOOD.items() if k != "unit_label"}
+        no_key = {k: v for k, v in self.GOOD.items() if k != "key"}
+        self.write_facts([self.GOOD, no_label, no_key, "not a fact"])
+        for path in ("/sensors/iphone15pro/measured", "/sensors/iphone15pro/measured?unit=PHONE-1"):
+            s, a = self.j(path)
+            self.assertEqual(s, 200, a)
+            self.assertEqual(len(a["facts"]), 1)
+            self.assertEqual([x["index"] for x in a["skipped"]], [1, 2, 3])
+            self.assertIn("unit_label", a["skipped"][0]["why"])
+            self.assertIn("key", a["skipped"][1]["why"])
+            self.assertIn("not an object", a["skipped"][2]["why"])
+        self.assertEqual(a["wanted"][3]["count"], 1)
+
+    def test_a_good_listing_has_no_skipped_facts(self):
+        self.write_facts([self.GOOD])
+        self.assertEqual(self.j("/sensors/iphone15pro/measured")[1]["skipped"], [])
+
+    def test_keeping_does_not_drop_a_fact_it_could_not_read(self):
+        no_label = {k: v for k, v in self.GOOD.items() if k != "unit_label"}
+        self.write_facts([no_label])
+        self.assertEqual(self.keep_stream()[0], 201)
+        kept = json.loads((self.state / "measured" / "iphone15pro.json").read_text())["facts"]
+        self.assertEqual(len(kept), 4)
+        self.assertEqual(kept[0], no_label)
+
+    def test_a_file_at_1000_facts_takes_no_more_and_says_why(self):
+        self.write_facts([self.GOOD] * 1000)
+        s, a = self.keep_stream()
+        self.assertEqual(s, 400)
+        self.assertIn("1000", a["error"]["message"])
+        self.assertIn("at most", a["error"]["message"])
+        self.assertEqual(len(json.loads((self.state / "measured" / "iphone15pro.json").read_text())["facts"]), 1000)
+
+    def test_999_facts_take_one_more_fact_but_not_the_three_a_stream_keep_makes(self):
+        self.write_facts([self.GOOD] * 998)
+        self.assertEqual(self.keep_stream()[0], 400)   # 998 + 3 is past 1000: all or none
+        self.write_facts([self.GOOD] * 997)
+        self.assertEqual(self.keep_stream()[0], 201)
 
 
 class Ruler(Phone):
