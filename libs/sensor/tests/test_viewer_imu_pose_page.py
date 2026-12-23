@@ -71,7 +71,7 @@ def wait_imu(page, n=5):
 
 
 def wait_samples(page, n=120):
-    page.wait_for_function(f"window.viewer.debug.imu && window.viewer.debug.imu.samples >= {n}", timeout=30000)
+    page.wait_for_function(f"window.viewer && window.viewer.debug.imu && window.viewer.debug.imu.samples >= {n}", timeout=30000)
 
 
 def wait_pose(page, n=5):
@@ -174,6 +174,21 @@ def pose_checks(browser, url):
     ink = page.evaluate(INK, [POSE, "--accent", 0, 0, 640, 640])
     check("the trail is ink on the canvas (a path, not a dot)", ink > 50, ink)
     check("no console error", not problems, problems)
+    ctx.close()
+
+
+def late_mount_checks(browser):
+    """The viewer is mounted after the page's load (its module graph and config.json are fetched first), and under load that is later than a wait's first poll: a wait reads a
+    page whose `window.viewer` is not there yet, and Playwright does not retry a wait that throws. Every wait that can come first on a page says `window.viewer &&` first."""
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.set_content("<script>setTimeout(() => { window.viewer = { debug: { imu: { samples: 500 } } }; }, 600)</script>")
+    try:
+        wait_samples(page)
+        ok = True
+    except Exception as e:  # noqa: BLE001
+        ok = str(e).splitlines()[0]
+    check("a wait on the IMU's samples that starts before the viewer is mounted waits, and does not throw", ok is True, ok)
     ctx.close()
 
 
@@ -283,6 +298,7 @@ def main():
         with sync_playwright() as p:
             browser = launch(p)
             try:
+                late_mount_checks(browser)
                 pose_checks(browser, views["plain"])
                 imu_checks(browser, views["plain"])
                 not_given_checks(browser, views["notgiven"], stubs["notgiven"])
