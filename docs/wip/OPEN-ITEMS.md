@@ -231,6 +231,20 @@ operator's file, all six failed "which robot?".
   07ed8d7e could not be run (the base tree used the branch's venv and `nxt-web` refused its
   arguments), so the branch is not cleared by comparison. Neither is diagnosed; a next sighting
   should record the load and the run's logs.
+- **Measured, not explained (2026-12-23):** `apps/workshop/tests/test_workshop_pages.py`
+  `remote_checks`, the 30 s wait for the Observatory's run page to list `/cam/depth`, failed on CI
+  at 11012f79 (twice: the run and its rerun's other job) and once locally at load ~30. Measured five
+  times: 1.0 to 1.3 s at load 24, at most 7.2 s at load 75 to 77 (16 and 32 busy loops of our own on
+  top). The chain is three.js boot, `/scenes`, `/runs/<key>`, `/streams`, the viewer module, then
+  protobufjs, which the viewer imports from `/npm/` (`libs/web/viewer/proto.js:6`); the run is
+  already indexed `ended` when the link appears, so it is not a catalog lag. Not measured: the
+  `/npm/` path on CI's runner and the Observatory's `ThreadingHTTPServer` listen backlog. Next
+  sighting: capture page3's request timings in the failing job.
+- **Fixed 2026-12-23:** `libs/sensor/tests/test_viewer_imu_pose_page.py` `wait_samples` read
+  `window.viewer.debug` before the viewer mounted (a throwing wait is not retried by Playwright);
+  and `test_viewer_extras_page.py`'s reader-call checks counted the page's own viewer's header calls
+  (`standalone.js` mounts one with controls) when they left after the re-mount under load. Both now
+  wait for what they read.
 - **Load flakes: investigated 2026-12-17 (observe only), partly closed.** One investigation, two
   reproduced causes, measured with a sampler of our own (`/proc/pressure/*`, `/proc/vmstat`, and
   every thread's state, `wchan` and `schedstat` of the test's process tree, every 0.25 s) while the

@@ -40,7 +40,11 @@ def settle(page, ms=700):
 def mounted(browser, url, opts, controls=False):
     ctx, page, problems, rpcs = open_page(browser, url)
     page.wait_for_function("window.viewer", timeout=30000)
+    # the page's own viewer asks the reader for its header (device.identity, device.link, calibration.read) after it mounts; under load those
+    # requests can leave after the re-mount below, and a check that counts the reader calls of what follows would count them: wait for the header
+    page.wait_for_function("(() => { const d = document.querySelector('.vw-device'); return !!d && d.textContent !== ''; })()", timeout=30000)
     page.evaluate(MOUNT, [opts, controls])
+    rpcs.clear()
     page.wait_for_selector(f"{COLOUR} canvas", state="attached", timeout=30000)
     page.wait_for_selector(f"{DEPTH} canvas", state="attached", timeout=30000)
     page.wait_for_function("window.viewer.counters.cloudUpdates > 1 && window.viewer.counters.overlayDraws > 1", timeout=30000)
