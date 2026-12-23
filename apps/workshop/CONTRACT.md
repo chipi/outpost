@@ -520,9 +520,12 @@ regular under 720 px. A page computes nothing for either: the pills carry the AP
 over several (`?sensor=ID` picks the first shown), its sections one at a time, and the numbers table,
 checks and credits of `GET /lessons/{id}?sensor=ID`. The level text is drawn from `parts`; the
 closing Sources list of each level is left out and the credits are drawn once, from `sources`. A
-sensor page has a "How it works" tab (`?tab=how`) and a unit page a tab of that name, for
-`lessons` of `/sensors/{id}`; none when the list is empty. The page computes nothing. The
-palette adds `Go to Learn` and `Open lesson <title>` (asked from `/lessons` at each opening).
+sensor page has a "How it works" tab (`?tab=how&lesson=ID`) and a unit page a tab of that name,
+for `lessons` of `/sensors/{id}`, one lesson at a time behind a chip each (the first open); none
+when the list is empty. A lesson's numbers table comes before its prose; its sources are a closed
+fold "Sources (N)", each one line, the quote in a fold of its own. Learn has an index of anchors.
+The page computes nothing. The palette adds `Go to Learn` and
+`Open lesson <title>` (asked from `/lessons` at each opening).
 
 **The Commands palette** (`web/commands.js`, with `libs/web/palette`, `lazy.js`, `confirm.js` and
 `sheet.js` under `/lib/`): `common.js` wires the bar's button and Ctrl/Cmd+K with `lazyOpen`, so

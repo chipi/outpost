@@ -863,6 +863,11 @@ palette has Go to Learn and
 Open lesson X. Tests: `test_workshop_pages.py` (the drawn lessons against the API at
 1440 and 390 px, both themes, the 1440 x 900 fit, the phone audit).
 
+**Reviewed 2026-12-23:** the first build stacked every lesson on the tab (7,477 px for the OAK).
+"How it works" is now one lesson at a time behind a chip each (`?tab=how&lesson=ID`), the numbers
+table first, the sources a closed fold of one-line credits; the tab is at most 1,103 px tall at
+1440 for any lesson (tested against two screens, 1,800 px). Learn has an index of anchors.
+
 **Shown differently from the lesson files:** each level file ends in a Sources list; the page
 draws the credits once for the lesson from `sources`, so a level's own Sources heading is cut. The
 Markdown is a small subset (headings, paragraphs, lists, code, bold, italic).
