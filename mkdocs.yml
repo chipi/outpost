@@ -147,6 +147,7 @@ nav:
     - "RFC-0048 — One map, and the world chosen at bring-up": rfc/RFC-0048-one-map-and-the-world-at-bring-up.md
     - "RFC-0049 — Teaching the science of sensors": rfc/RFC-0049-teaching-the-science-of-sensors.md
     - "RFC-0050 — The run debrief": rfc/RFC-0050-the-run-debrief.md
+    - "RFC-0051 — Before and after": rfc/RFC-0051-before-and-after.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md

@@ -1,0 +1,152 @@
+# RFC-0051: Before and after: two evaluations compared claim by claim, in the Observatory
+
+**Status:** Proposed, 2026-12-23. Nothing is built.
+**Date:** 2026-12-23
+**From:** the operator, 2026-12-23: "write that RFC now, this seems like a big gap", on RFC-0050's
+hand-off ("a before-and-after page is its own RFC").
+**Builds on:** [RFC-0045](RFC-0045-datasets-arms-and-passes.md) (datasets, arms and evaluations:
+the paired runs, and `outpost-runner evaluation compare`, built),
+[RFC-0050](RFC-0050-the-run-debrief.md) (the debrief: claims from versioned rules, and Ready for,
+built), AGENTS.md rule 5 (a change that can move a robot's behaviour is compared before and after,
+the same runs on both sides), [UXS-003](../uxs/UXS-003-the-instrument-look.md) (the look).
+
+## 1. Problem
+
+Rule 5 asks for a comparison before and after every change that can move a robot's behaviour.
+The lab can run the two sides; it cannot yet say what changed between them.
+
+- **The runs are paired** (RFC-0045, built): an evaluation is one arm playing every item of a
+  dataset; two evaluations of the same dataset (name, rev and sha256) pair run for run by item and
+  seed. 22 are on the operator's data folder, among them RFC-0044 step 6b's base and flags
+  (2026-12-20, `profile-check` rev 2, 50 runs each).
+- **The comparison is counts only.** `outpost-runner evaluation compare` prints a Markdown table:
+  per item the passed, failed and no-verdict counts, the median and largest final error, and
+  whether the passed counts differ by more than the item's band. The 6b pair says 50 passed, then
+  47. It does not say which of the 47 got closer to the stairs, which refused more legs, whose
+  belief drifted further: the table ends "whatever differs is opened run by run", and that
+  opening is done by hand, run by run, in the Observatory.
+- **The words for it now exist.** Since RFC-0050 every finished run has claims from versioned
+  rules (`goals_reached v1`, `hazard_margin v1`, ...), each with its numbers and evidence, and a
+  Ready for that says whether the run can serve a comparison. Nothing reads two of them side by
+  side.
+- **The hand comparisons said what they needed** (`docs/wip/EV3-NOPATH.md`, "What comparing two
+  runs needed"): per-run numbers over the paired runs were essential; track overlays and decisions
+  aligned by time were not used, because two closed-loop runs never take the same path. A
+  comparison is of outcomes and measures, pair by pair, not of paths.
+
+## 2. What the operator sees
+
+A page in the Observatory, `/compare/<evaluation A>/<evaluation B>`:
+
+- **The headline**: one sentence from rules, never freehand: "After the change, 3 of 50 runs no
+  longer reached their goal; 2 claims got weaker over the pairs, none stronger."
+- **What changed in the arm**: the two arms' differences (commit, profile versions and checksums,
+  the build string, the model's checksum), from `arm.json`, as `evaluation compare` lists them.
+- **The claims, rule by rule**: one row per rule that ran on both sides. For a rule with a verdict:
+  how many pairs went held to weak, weak to held, and stayed, with the pass counts' band as today.
+  For a fact (no verdict, RFC-0050 section 4.2): its number's median and range on each side.
+  A row that changed is marked by the status ladder (weaker is a warning, stronger ok).
+- **The pairs behind a row**: picking a row lists its pairs that changed; each pair is the two
+  runs' sentences side by side, numbers underlined, with "Open in Debrief" for each run.
+- **What cannot be compared**: the pairs left out and why, by the same rules as today's compare
+  (a seed with no verdict on one side, a load at or over the limit) and by Ready for (a run that
+  is not ready for a comparison is named with what it lacks).
+- **The footer**: Real (the two evaluations, their dates, their loads), Derived (the rules and
+  their versions, the counts), Not shown (what was left out).
+
+## 3. Proposal
+
+### 3.1 The unit is two evaluations
+
+A comparison is two evaluations of one dataset, paired by item and seed, as RFC-0045 already
+pairs them. Two loose runs are not a comparison: one pair says nothing a rate can carry. They are
+compared by opening both debriefs (out of scope here, section 6).
+
+### 3.2 Claims at one rule version
+
+Both sides' debriefs are computed now, by the rules as they are now (RFC-0050's debrief is computed
+from the run's records on request, and kept in its cache by rule version). A rule's verdict is then
+compared at one version on both sides, so a rule change can never show as a behaviour change. The
+comparison records the versions it used.
+
+### 3.3 What a pair says
+
+For each pair and each rule:
+
+| Side A | Side B | The pair says |
+| --- | --- | --- |
+| held | weak | weaker |
+| weak | held | stronger |
+| held | held, or weak and weak | same |
+| applied | not applied | not comparable, with the rule's not-applied reason |
+| a fact | a fact | the two numbers (no verdict, no change word) |
+
+The evaluator's own verdict (pass, fail, no verdict) is a row of its own, above the rules, so the
+band that `evaluation compare` checks is on the page too, computed by the same function (3.5).
+
+### 3.4 Small numbers say so
+
+With 6 to 50 pairs, only a large change is visible. Every rule row gives its counts as counts
+(weaker 3, stronger 0, same 47), never as a rate alone, and says how many pairs it rests on. No
+interval or test statistic is shown until the operator decides one (open question 1).
+
+### 3.5 One comparison, three readers
+
+- **The library**: the pairing, the band and the claim comparison are one function. The pairing
+  and the band move from `outpost_runner.evaluation_compare` to `runfile` (which both the runner
+  and the Observatory may import), so the CLI's exit status and the page agree by construction.
+  The claim comparison lives in the Observatory, beside the debrief.
+- **The API**: `GET /api/v1/evaluations` (the list, with dataset, label, arm commit, counts);
+  `GET /api/v1/evaluations/{id}`; `GET /api/v1/compare/{a}/{b}`: `{headline, arm_diff, verdicts,
+  rules: [{rule, version, weaker, stronger, same, not_comparable, pairs}], facts, excluded, how}`.
+  The Observatory reads `<data>/evaluations/` read-only; it already owns the data folder.
+- **The MCP tools**: `list_evaluations`, `compare_evaluations(a, b)`, the same answers.
+- **The CLI**: `evaluation compare` keeps its Markdown and its exit status, and ends with the
+  page's address when an Observatory is named.
+
+### 3.6 Where it is reached
+
+From an evaluations list in the Observatory (newest first, its dataset and label), by picking two
+of one dataset; and from the CLI's last line. It is not on a run's page switch (Run, Debrief,
+Watch): a run is one side of many comparisons.
+
+## 4. Steps
+
+| Step | Builds | Validation |
+| --- | --- | --- |
+| C-0 | The pairing and the band in `runfile`; `evaluation compare` uses them | `evaluation compare` gives the same Markdown and exit status as before on the five recorded evaluations |
+| C-1 | The claim comparison and `GET /api/v1/compare/{a}/{b}`, `/evaluations` | Unit tests on two synthetic evaluations of the NXT debrief fixtures: each row of 3.3's table, a pair left out for load, a run not ready; an evaluation compared with itself shows no change |
+| C-2 | The page and the evaluations list | Playwright at 1440 and 390 px, dark and light, as the debrief page's tests |
+| C-3 | The MCP tools; the CLI's link | `test_mcp.py`; the CLI's last line |
+| C-4 | The first real use: RFC-0044 6b's base against its flags | The page names the 3 runs that stopped passing and what their claims say; whatever the comparison needed and did not give is added to section 7 |
+
+Each step passes `make ci-fast` and `make check-boundaries`.
+
+## 5. What this does not change
+
+- **No gate.** The comparison is a tool for the operator. Making it a merge gate, or a required
+  step in rule 5, is a separate decision.
+- **No new run is made.** It reads evaluations that exist; running them stays RFC-0045's.
+- **The truth rule holds** (ADR-0022): the comparison is the evaluator's, from records the
+  navigator never sees.
+
+## 6. Not in this RFC
+
+- Comparing two loose runs: open both debriefs.
+- Track overlays and decisions aligned by time (EV3-NOPATH.md: not used, closed-loop runs
+  diverge).
+- Real-robot evaluations (RFC-0045 has none).
+- Statistics beyond counts (open question 1).
+- Mission Control and the Workshop.
+
+## 7. Open questions
+
+1. **A statistic.** Counts only (proposed), or also an exact sign test over the pairs that changed,
+   with its p-value, for a rule row? The sign test needs no assumption about the runs beyond their
+   pairing; it can still not see a small change in 50 pairs.
+2. **When a fact has moved.** A fact (the closest approach to a drop, the belief's drift) has no
+   threshold of its own. Show its medians and ranges only (proposed), or mark a move larger than a
+   value the profile gives (rule 1 of AGENTS.md: a robot value comes only from the profile)?
+3. **Different datasets.** Refuse two evaluations of different datasets (proposed, as `evaluation
+   compare` does), or compare the items they share?
+4. **The evaluations list's place.** A page of its own (proposed), or a filter on the scenes page?

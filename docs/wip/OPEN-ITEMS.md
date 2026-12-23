@@ -178,6 +178,19 @@ operator's file, all six failed "which robot?".
   (`outpost_sensor.lease.WORKSHOP_CLIENT`), and the operator's decision on the rule itself (a
   default chosen by the agent). Belongs to ADR-0042 decision 7; d7 and d8 of the integration plan.
 
+- **Recce: how the lab integrates with it (the operator, 2026-12-23).** Recce, the operator's
+  photogrammetry project (`github.com/chipi/recce`), is work in progress; its mockups
+  (`mockups/RC-M1` to `RC-M7`) already shaped the debrief page (RC-M3). Once the lab's MVP plan
+  is finished, look at how the lab integrates with it, beyond today's file contract (RFC-0025
+  section 5.1, MVP2-TWO-LEGO-ROBOTS.md). Not started.
+- **The before-and-after comparison (RFC-0051, Proposed 2026-12-23).** Two evaluations compared
+  claim by claim in the Observatory; waits for the operator's answers to its four questions.
+- **`outpost-gate` core dumps during the reference passes (three: 2026-12-17 19:37 and 19:44,
+  2026-12-18 00:20, MuJoCo 3.10 loaded).** The user units `outpost-refpass` and
+  `outpost-refpass-night` exited 1 after them; their scripts (`/work/robotics-lab/passes/`) are
+  gone and the journal's stack traces have no symbols. A backtrace needs `coredumpctl`, which the
+  agents' shell does not allow. Not reproduced; whether the crash caused the exit is not known.
+
 ## 4. Accepted, but we are not happy with it
 
 - A navigator outlived its run (seen once in 12 goal-item runs through the host service, at a load
