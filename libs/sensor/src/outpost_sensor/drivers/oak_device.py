@@ -12,6 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import depthai as dai  # imported only by the driver's detect()
+import numpy as np
 
 from outpost_sensor.drivers.oak_models import DEFAULT as MODEL
 from outpost_sensor.device import (
@@ -78,7 +79,9 @@ class OakDevice(Device):
         self._stereo_queue = None
         self._queues: dict[str, object] = {}
         self._names: list[str] = []
-        self._default_modes = {"depth": StreamMode("depth", "depth_image", *DEPTH_SIZE, FPS, "16UC1"), "color": StreamMode("color", "image", *COLOR_SIZE, FPS, "rgb8")}
+        # `model_input` is the picture the network reads (opt-in, off until switched on): one mode, its size the pinned model's and, once the archive is loaded, the archive's own
+        self._default_modes = {"depth": StreamMode("depth", "depth_image", *DEPTH_SIZE, FPS, "16UC1"), "color": StreamMode("color", "image", *COLOR_SIZE, FPS, "rgb8"),
+                               "model_input": StreamMode("model_input", "image", *MODEL.input_px, FPS, "rgb8")}
         self._cur = dict(self._default_modes)  # the mode each stream has now: the default until `start` is given another (a rebuild keeps them)
         self._calibration = None
         self._threshold = MODEL.default_threshold
@@ -169,7 +172,10 @@ class OakDevice(Device):
         f = self._stereo[DECIMATION]  # the decimation filter divides the depth image's size on the device; CHECK: by exactly this (the size check in `read` says if not)
         if f > 1:
             depth = replace(depth, width=depth.width // f, height=depth.height // f)
-        return [depth, color, StreamMode("detections", "detections", color.width, color.height, color.fps, DETECTION_ENCODING, image="color")]
+        model = self._cur["model_input"]
+        if self._model_info is not None:
+            model = replace(model, width=self._model_info[1][0], height=self._model_info[1][1])
+        return [depth, color, StreamMode("detections", "detections", color.width, color.height, color.fps, DETECTION_ENCODING, image="color"), model]
 
     def available_modes(self) -> dict[str, list[StreamMode]]:
         """Depth: the sizes the two mono sensors list (`CameraFeatures.configs`, CAM_B's), at the rates this driver asks for (`FPS`, 15) that the config's
@@ -178,7 +184,7 @@ class OakDevice(Device):
         driver's. CHECK on a device: that `configs` holds `width`, `height`, `minFps`, `maxFps` (named so in 3.13.0's `CameraSensorConfig`), that the
         stereo node and `requestOutput` accept each listed size at each rate, and that the colour camera's ISP can give the default 640 x 480 that is no
         sensor mode."""
-        out = {n: [m] for n, m in self._cur.items()}
+        out = {n: [m] for n, m in self._cur.items() if n != "model_input"}
         try:
             by_socket = {c.socket: c for c in self._cameras()}
             for name, socket, shaped in (("depth", dai.CameraBoardSocket.CAM_B, lambda w, h: True), ("color", dai.CameraBoardSocket.CAM_A, lambda w, h: abs(w / h - 4 / 3) < 0.01)):
@@ -193,6 +199,7 @@ class OakDevice(Device):
         except Exception:
             pass  # the SDK did not list them, so the defaults are the only modes declared
         out["detections"] = [self.streams()[2]]
+        out["model_input"] = [self.streams()[3]]
         return out
 
     def _cameras(self) -> list:
@@ -326,7 +333,7 @@ class OakDevice(Device):
                 self._threshold = float(value)
             else:
                 self._stereo[name] = int(value) if name in (CONFIDENCE, DECIMATION, THRESHOLD_MIN, THRESHOLD_MAX) else value
-        stereo_running = bool({"depth", "detections"} & set(self._names))
+        stereo_running = bool({"depth", "detections", "model_input"} & set(self._names))
         changed = set(values) & set(self._stereo)
         if not stereo_running or not changed:
             return False  # the threshold is read per detection on the host; a stopped pipeline reads the values at its next start
@@ -375,11 +382,12 @@ class OakDevice(Device):
             self._cur = {**self._default_modes, **modes}
         depth, color = self._cur["depth"], self._cur["color"]
         detecting = "detections" in names
-        archive = self._load_model() if detecting else None  # before the pipeline: a refusal leaves nothing running
+        network_wanted = detecting or "model_input" in names   # the picture the network reads comes from the network node, so asking for it builds the node
+        archive = self._load_model() if network_wanted else None  # before the pipeline: a refusal leaves nothing running
         pipeline = dai.Pipeline(device)
         queues = {}
         stereo = None
-        if "depth" in names or detecting:  # the spatial network needs depth whether or not the depth stream is shown
+        if "depth" in names or network_wanted:  # the spatial network needs depth whether or not the depth stream is shown
             members = dai.node.StereoDepth.PresetMode.__members__
             stereo = pipeline.create(dai.node.StereoDepth).build(autoCreateCameras=True, presetMode=members[self._stereo[PRESET]], size=(depth.width, depth.height), fps=depth.fps)
             self._stereo_node, self._stereo_queue = stereo, stereo.inputConfig.createInputQueue(maxSize=1, blocking=False)
@@ -398,16 +406,20 @@ class OakDevice(Device):
         if "depth" in names:
             queues["depth"] = stereo.depth.createOutputQueue(**QUEUE)
         camera = None
-        if "color" in names or detecting:
+        if "color" in names or network_wanted:
             camera = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_A)
         if "color" in names:
             queues["color"] = camera.requestOutput((color.width, color.height), dai.ImgFrame.Type.RGB888i, fps=color.fps).createOutputQueue(**QUEUE)
-        if detecting:
+        if network_wanted:
             # CHECK: build(camera, stereo, archive) asks the camera for its own output at the model's size (the only model-size image, made only here) and
             # configures the depth source; that a box's distance is the box's (depth aligned to the colour camera) is read on the first run, against a tape measure.
             network = pipeline.create(dai.node.SpatialDetectionNetwork).build(camera, stereo, archive, fps=color.fps)
             network.setConfidenceThreshold(THRESHOLD_FLOOR)
-            queues["detections"] = network.out.createOutputQueue(**QUEUE)
+            if detecting:
+                queues["detections"] = network.out.createOutputQueue(**QUEUE)
+            if "model_input" in names:
+                # CHECK on a device: that `passthrough` carries the frame the inference ran on (depthai 3.13.0's own docstring says so), in the network's input size and colour order
+                queues["model_input"] = network.passthrough.createOutputQueue(**QUEUE)
         pipeline.start()
         self._pipeline, self._queues, self._names = pipeline, queues, list(names)
 
@@ -438,6 +450,25 @@ class OakDevice(Device):
                             tuple(sorted(boxes, key=lambda b: -b.confidence)),  # the first is the best box; the detector's own order is not relied on
                             MODEL.sha256, MODEL.zoo_identifier, self._threshold)
 
+    @staticmethod
+    def _exposure_us(msg) -> float | None:
+        """The frame's exposure time in microseconds. CHECK on a device: `ImgFrame.getExposureTime()` is a datetime.timedelta in depthai 3.13.0 and is filled for a camera
+        frame (the frame's own metadata, not the setting); a frame that cannot say gives None, which the stats show as "not given", never a zero."""
+        try:
+            return msg.getExposureTime() / datetime.timedelta(microseconds=1)
+        except Exception:
+            return None
+
+    def _model_frame(self, msg) -> Frame:
+        """The network's input picture as an rgb8 frame. CHECK on a device: `ImgFrame.getCvFrame()` gives the passthrough frame as interleaved BGR whatever its planar or
+        interleaved wire type, which is turned to RGB here; the size check says if the SDK gave another size than the model's."""
+        data = np.ascontiguousarray(msg.getCvFrame()[..., ::-1])
+        mode = self.mode("model_input")
+        if tuple(data.shape[:2]) != (mode.height, mode.width):
+            raise DeviceError(f"the model_input frame is {data.shape[1]} x {data.shape[0]}, the stream declares {mode.width} x {mode.height}: "
+                              "the network's input is not the size the driver declared")
+        return Frame("model_input", msg.getSequenceNum(), msg.getTimestampDevice() // datetime.timedelta(microseconds=1) * 1000, data, "rgb8")
+
     def read(self, timeout: float) -> Frame | DetectionSet | None:
         # One queue per stream: poll each without blocking until the timeout.
         deadline = time.monotonic() + timeout
@@ -446,13 +477,16 @@ class OakDevice(Device):
                 msg = queue.tryGet()
                 if msg is not None and name == "detections":
                     return self._detection_set(msg)
+                if msg is not None and name == "model_input":
+                    return self._model_frame(msg)
                 if msg is not None:
                     data = msg.getFrame()  # CHECK: RAW16 depth in mm as uint16 HxW, RGB888i as HxWx3 RGB
                     mode = self.mode(name)
                     if tuple(data.shape[:2]) != (mode.height, mode.width):
                         raise DeviceError(f"the {name} frame is {data.shape[1]} x {data.shape[0]}, the stream declares {mode.width} x {mode.height}: "
                                           "the pipeline gave another size than the driver asked for")
-                    return Frame(name, msg.getSequenceNum(), msg.getTimestampDevice() // datetime.timedelta(microseconds=1) * 1000, data, mode.encoding)
+                    return Frame(name, msg.getSequenceNum(), msg.getTimestampDevice() // datetime.timedelta(microseconds=1) * 1000, data, mode.encoding,
+                                 self._exposure_us(msg) if name == "color" else None)
             if time.monotonic() >= deadline:
                 return None
             time.sleep(0.002)

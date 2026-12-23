@@ -21,7 +21,7 @@ class TestDeclaration(unittest.TestCase):
         d = FakeDevice()
         d.open()
         avail = d.available_modes()
-        self.assertEqual({n: len(v) for n, v in avail.items()}, {"depth": 2, "color": 2, "detections": 1})
+        self.assertEqual({n: len(v) for n, v in avail.items()}, {"depth": 2, "color": 2, "detections": 1, "model_input": 1})
         self.assertEqual([(m.width, m.height, m.fps) for m in avail["depth"]], [(64, 48, 30), (32, 24, 15)])
         validate_available_modes(d.streams(), avail)
 

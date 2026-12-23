@@ -18,6 +18,7 @@ class ModelPin:
     sha256: str
     source: str  # where the model is described; the archive is fetched by depthai's model zoo API
     default_threshold: float  # the confidence threshold the model's own archive ships with
+    input_px: tuple[int, int]  # the picture the network reads, width and height: the zoo identifier's own `512x384` (the archive's `getInputSize()` is read after loading and is the truth)
 
     @property
     def zoo_identifier(self) -> str:
@@ -35,6 +36,7 @@ YOLOV6_NANO_COCO = ModelPin(
     sha256="926124b2f926d644e8ce6fd1ea8f90c30ebfe569bdb17105055718299a426a00",
     source="https://models.luxonis.com/luxonis/yolov6-nano/aim_RFFiRGVUcFAVE894kxRbRm",
     default_threshold=0.5,
+    input_px=(512, 384),
 )
 
 MODELS = (YOLOV6_NANO_COCO,)

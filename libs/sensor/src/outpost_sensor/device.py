@@ -98,6 +98,7 @@ class Frame:
     device_ns: int  # the device's clock, not the host's
     data: np.ndarray
     encoding: str
+    exposure_us: float | None = None  # the exposure time of this frame in microseconds, where the driver reads it from the device; None where it does not (stats say "not given")
 
 
 @dataclass(frozen=True)

@@ -19,6 +19,7 @@ message StreamStats {
   optional double min_mm = 6;
   optional int64 min_x = 7;
   optional int64 min_y = 8;
+  optional double exposure_us = 9;
 }
 
 message Fault {

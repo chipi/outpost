@@ -93,6 +93,16 @@ class TestNearest(unittest.TestCase):
         c.record(0, 0.0)
         self.assertNotIn("min_mm", c.snapshot())
 
+    def test_the_exposure_is_the_latest_frames_and_absent_where_the_driver_gave_none(self):
+        s = StreamStats()
+        s.record(0, 0.0)
+        self.assertNotIn("exposure_us", s.snapshot())   # a driver that does not know it: not given, never a zero
+        s.record(1, 1 / 30, exposure_us=8000)
+        s.record(2, 2 / 30, exposure_us=9500)
+        self.assertEqual(s.snapshot()["exposure_us"], 9500)
+        s.record(3, 3 / 30)   # a frame with none does not keep the old one: the number is of the latest frame
+        self.assertNotIn("exposure_us", s.snapshot())
+
     def test_the_fake_devices_frame_has_its_nearest_outside_the_hole(self):
         dev = FakeDevice(realtime=False)
         dev.open()

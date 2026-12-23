@@ -102,6 +102,18 @@ class TestReaderEndToEnd(unittest.TestCase):
         reader.stop_streams()
         self.assertEqual(reader.stats_message()["streams"], {})
 
+    def test_the_colour_stream_states_the_frames_exposure_and_the_depth_stream_does_not(self):
+        reader, server = free_reader(fps=FPS)
+        self.addCleanup(lambda: (server.close(), reader.close()))
+        reader.start_streams(["depth", "color"])
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and "exposure_us" not in reader.stats_message()["streams"].get("color", {}):
+            time.sleep(0.02)
+        streams = reader.stats_message()["streams"]
+        self.assertEqual(streams["color"]["exposure_us"], reader.device.exposure_us)
+        self.assertNotIn("exposure_us", streams["depth"])
+        self.assertEqual(decode_sensor_stats(reader.face._stats.encode(reader.stats_message()))["streams"]["color"]["exposure_us"], float(reader.device.exposure_us))
+
     def test_a_stream_kept_through_a_partial_stop_is_not_charged_a_gap_for_a_counter_that_jumped_on_the_restart(self):
         reader, server = free_reader(fps=FPS, restart_jump=500)
         self.addCleanup(lambda: (server.close(), reader.close()))

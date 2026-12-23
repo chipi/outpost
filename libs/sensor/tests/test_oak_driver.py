@@ -259,7 +259,7 @@ class TestModes(unittest.TestCase):
     def test_detections_have_one_mode_the_colours_size_and_a_device_that_lists_nothing_offers_its_defaults(self):
         self.assertEqual(len(self.d.available_modes()["detections"]), 1)
         bare = make_device(make_dai())
-        self.assertEqual({n: len(v) for n, v in bare.available_modes().items()}, {"depth": 1, "color": 1, "detections": 1})
+        self.assertEqual({n: len(v) for n, v in bare.available_modes().items()}, {"depth": 1, "color": 1, "detections": 1, "model_input": 1})
         from outpost_sensor.device import validate_available_modes
         validate_available_modes(bare.streams(), bare.available_modes())
 
@@ -369,6 +369,105 @@ class TestSizesAndIntrinsics(unittest.TestCase):
         self.d._queues = {"depth": queue}
         with self.assertRaisesRegex(DeviceError, rf"512 x 384.*{depth[0]} x {depth[1]}"):
             self.d.read(0.1)
+
+
+class TestModelInput(unittest.TestCase):
+    """The network's input picture as an opt-in stream, the SDK stubbed: `SpatialDetectionNetwork.passthrough` is the frame the network was run on (depthai's own docstring: "Passthrough
+    message on which the inference was performed"). Written carefully and NOT run on a device: the lines to check first are marked CHECK in the driver."""
+
+    def setUp(self):
+        self.dai = make_dai()
+        self.d = make_device(self.dai)
+        self.pipeline = self.dai.Pipeline.return_value
+        self.node = self.pipeline.create.return_value
+
+    def test_it_is_offered_as_one_image_mode_of_the_pinned_models_input_size_and_the_other_streams_are_as_they_were(self):
+        modes = {m.name: m for m in self.d.streams()}
+        self.assertEqual(list(modes), ["depth", "color", "detections", "model_input"])
+        m = modes["model_input"]
+        self.assertEqual((m.kind, m.encoding, (m.width, m.height), m.fps), ("image", "rgb8", (512, 384), self.d._mod.FPS))
+        self.assertEqual([x.name for x in self.d.available_modes()["model_input"]], ["model_input"])
+        self.assertEqual((modes["depth"].kind, (modes["color"].width, modes["color"].height), modes["detections"].image), ("depth_image", self.d._mod.COLOR_SIZE, "color"))
+
+    def test_its_size_is_the_pins_and_the_archives_when_loaded(self):
+        self.assertEqual(self.d._mod.MODEL.input_px, (512, 384))
+        self.d._model_info = (["a"], (512, 384))
+        self.assertEqual((self.d.mode("model_input").width, self.d.mode("model_input").height), (512, 384))
+        self.assertEqual(self.d.capabilities()["model.input_px"], [512, 384])
+
+    def test_switching_it_on_builds_the_network_and_reads_its_passthrough_through_a_small_queue_that_never_blocks(self):
+        with mock.patch.object(self.d, "_load_model", return_value=object()):
+            self.d.start(["model_input"])
+        network = self.node.build.return_value
+        self.assertEqual([c.args[0] for c in self.pipeline.create.call_args_list].count(self.dai.node.SpatialDetectionNetwork), 1)
+        network.passthrough.createOutputQueue.assert_called_once_with(maxSize=4, blocking=False)
+        self.assertEqual(set(self.d._queues), {"model_input"})   # no detections queue is read: the network runs for its picture only
+
+    def test_it_is_not_asked_for_unless_switched_on(self):
+        with mock.patch.object(self.d, "_load_model", return_value=object()):
+            self.d.start(["depth", "color", "detections"])
+        self.node.build.return_value.passthrough.createOutputQueue.assert_not_called()
+        self.assertEqual(set(self.d._queues), {"depth", "color", "detections"})
+
+    def test_a_frame_is_the_networks_picture_as_rgb8_and_one_of_another_size_is_refused_with_both(self):
+        import datetime
+
+        bgr = np.zeros((384, 512, 3), np.uint8)
+        bgr[..., 0], bgr[..., 2] = 10, 200   # the SDK's own frame is BGR: the driver publishes RGB
+        msg = NS(getSequenceNum=lambda: 4, getTimestampDevice=lambda: datetime.timedelta(milliseconds=1), getCvFrame=lambda: bgr)
+        queue = mock.MagicMock()
+        queue.tryGet.return_value = msg
+        self.d._queues = {"model_input": queue}
+        got = self.d.read(0.1)
+        self.assertEqual((got.stream, got.encoding, got.data.shape, got.exposure_us), ("model_input", "rgb8", (384, 512, 3), None))
+        self.assertEqual((int(got.data[0, 0, 0]), int(got.data[0, 0, 2])), (200, 10))
+        queue.tryGet.return_value = NS(getSequenceNum=lambda: 5, getTimestampDevice=lambda: datetime.timedelta(milliseconds=2), getCvFrame=lambda: np.zeros((288, 512, 3), np.uint8))
+        with self.assertRaisesRegex(DeviceError, r"512 x 288.*512 x 384"):
+            self.d.read(0.1)
+
+
+class TestExposure(unittest.TestCase):
+    """The frame's exposure time, read from the SDK's frame (`ImgFrame.getExposureTime`, a timedelta); untested on a device: the stub's frame says what the driver asks of it."""
+
+    def setUp(self):
+        self.d = make_device(make_dai())
+        mode = self.d.mode("color")
+        self.shape = (mode.height, mode.width, 3)
+
+    def frame(self, **over):
+        import datetime
+
+        return NS(getSequenceNum=lambda: 3, getTimestampDevice=lambda: datetime.timedelta(milliseconds=1), getFrame=lambda: np.zeros(self.shape, np.uint8), **over)
+
+    def read(self, name, msg):
+        import datetime  # noqa: F401
+
+        queue = mock.MagicMock()
+        queue.tryGet.return_value = msg
+        self.d._queues = {name: queue}
+        return self.d.read(0.1)
+
+    def test_a_colour_frame_carries_the_exposure_time_in_microseconds(self):
+        import datetime
+
+        got = self.read("color", self.frame(getExposureTime=lambda: datetime.timedelta(microseconds=8123)))
+        self.assertEqual(got.exposure_us, 8123.0)
+
+    def test_a_frame_that_cannot_say_it_has_none_not_a_zero(self):
+        self.assertIsNone(self.read("color", self.frame()).exposure_us)   # the stub frame has no getExposureTime
+
+        def broken():
+            raise RuntimeError("no exposure on this frame")
+
+        self.assertIsNone(self.read("color", self.frame(getExposureTime=broken)).exposure_us)
+
+    def test_a_depth_frame_has_none(self):
+        import datetime
+
+        depth = self.d.mode("depth")
+        msg = NS(getSequenceNum=lambda: 3, getTimestampDevice=lambda: datetime.timedelta(milliseconds=1), getFrame=lambda: np.zeros((depth.height, depth.width), "<u2"),
+                 getExposureTime=lambda: datetime.timedelta(microseconds=5000))
+        self.assertIsNone(self.read("depth", msg).exposure_us)
 
 
 if __name__ == "__main__":

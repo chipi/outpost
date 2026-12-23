@@ -44,7 +44,7 @@ class TestTheFakeModel(unittest.TestCase):
         dev = FakeDevice()
         caps = dev.capabilities()
         self.assertEqual((caps["compute.inference"], caps["model.sha256"], caps["model.name"]), (True, MODEL_SHA256, MODEL_NAME))
-        self.assertEqual((caps["compute.where"], caps["depth.per_box"], caps["model.classes"], caps["model.input_px"]), ("host", True, ["block", "disc"], [64, 48]))
+        self.assertEqual((caps["compute.where"], caps["depth.per_box"], caps["model.classes"], caps["model.input_px"]), ("host", True, ["block", "disc"], [48, 36]))
         (s,) = [s for s in dev.settings() if s.term == "threshold"]
         self.assertEqual((s.name, s.type, s.minimum, s.maximum, s.step, s.unit, s.value), ("detections.threshold", "range", 0.0, 1.0, 0.05, "fraction", 0.25))
         with self.assertRaisesRegex(ValueError, "not on the step"):

@@ -86,7 +86,7 @@ class TestControlSeam(ControlCase):
         cal = c.call("calibration.read")["result"]
         self.assertEqual(len(cal["sha256"]), 64)
         self.assertEqual(c.call("devices.list")["result"][0]["identity"]["serial"], "FAKE0001")
-        self.assertEqual([m["name"] for m in c.call("streams.list")["result"]["offered"]], ["depth", "color", "detections"])
+        self.assertEqual([m["name"] for m in c.call("streams.list")["result"]["offered"]], ["depth", "color", "detections", "model_input"])
 
     def test_a_second_client_cannot_acquire_the_controller(self):
         a, b = self.client(), self.client()

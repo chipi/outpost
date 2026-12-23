@@ -54,6 +54,12 @@ class TestStatsProto(unittest.TestCase):
         self.assertEqual(got["streams"]["depth"], message["streams"]["depth"])
         self.assertEqual(got["regions"][0], {k: v for k, v in message["regions"][0].items()})
 
+    def test_the_exposure_is_an_additive_optional_field_of_a_stream_and_round_trips(self):
+        self.assertEqual({n: (num, kind, opt) for n, num, kind, _, _, opt in statsproto.MESSAGES["StreamStats"] if n == "exposure_us"}, {"exposure_us": (9, statsproto.DOUBLE, True)})
+        got = decode_sensor_stats(statsproto.encode({"sensor": "cam", "time_ns": 1, "streams": {"color": {"frames": 3, "drops": 0, "rate_hz": 30.0, "exposure_us": 8000.0}, "depth": {"frames": 3, "drops": 0, "rate_hz": 30.0}}}))
+        self.assertEqual(got["streams"]["color"]["exposure_us"], 8000.0)
+        self.assertNotIn("exposure_us", got["streams"]["depth"])
+
     def test_an_old_message_without_them_still_decodes(self):
         old_table = {m: [f for f in fields if not f[0].startswith("min_")] for m, fields in statsproto.MESSAGES.items()}  # the table as it was
         old = {"sensor": "cam", "time_ns": 1, "streams": [{"name": "depth", "frames": 3, "drops": 0, "rate_hz": 30.0, "fill": 0.5}],

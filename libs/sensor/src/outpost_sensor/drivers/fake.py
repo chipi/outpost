@@ -57,11 +57,15 @@ class FakeDevice(Device):
         realtime: bool = True,
         inference: bool = True,  # False: a camera that runs no model, and offers no detections stream
         threshold: float = 0.25,
+        model_px: tuple[int, int] | None = None,  # the made-up model's input picture size; three quarters of the colour image's by default (a real model's is not the camera's)
+        exposure_us: float | None = 8000.0,  # the exposure time the fake gives each colour frame (the made-up scene's); None is a camera whose driver does not read one
         model_sha256: str | None = MODEL_SHA256,  # None makes a broken fake: a detections stream that does not name its model
         maker_facts: tuple[MakerFact, ...] = (),  # test data: a value from a maker's document, to see a capability's origin pass through; the fake itself declares none
         restart_jump: int = 0,  # a device whose counter goes on across a restart, this many numbers further: the reader must not call that a gap
     ):
         self.inference, self.threshold, self.model_sha256, self.restart_jump = inference, threshold, model_sha256, restart_jump
+        self.exposure_us = exposure_us
+        self.model_px = tuple(model_px) if model_px else (max(1, width * 3 // 4), max(1, height * 3 // 4))
         self.maker_facts = tuple(maker_facts)
         self.serial = serial
         self.width, self.height, self.fps = width, height, fps
@@ -74,6 +78,8 @@ class FakeDevice(Device):
         # follow the colour image's.
         alt = (max(1, width // 2), max(1, height // 2), fps // 2 if fps % 2 == 0 and fps >= 2 else fps)
         self._available = {n: [StreamMode(n, k, width, height, fps, e), StreamMode(n, k, *alt, e)] for n, k, e in (("depth", "depth_image", "16UC1"), ("color", "image", "rgb8"))}
+        if inference:   # the made-up model's input picture: one mode, off until a client switches it on
+            self._available["model_input"] = [StreamMode("model_input", "image", *self.model_px, fps, "rgb8")]
         self._cur = {n: ms[0] for n, ms in self._available.items()}
         self._names: list[str] = []
         self._seq = 0
@@ -109,7 +115,7 @@ class FakeDevice(Device):
         m = self.mode(stream)
         k = m.width / self.width  # the lens is the same at either size: its pixels scale
         # the fake's own lens, made up and not zero, so a test sees them pass through: colour's a little different from depth's, and its R a small turn about y
-        if stream == "color":
+        if stream in ("color", "model_input"):   # the model picture is the colour camera's, taken to a smaller size
             return Intrinsics(m.width, m.height, 58.0 * k, 58.0 * k, m.width / 2 + 0.5 * k, m.height / 2 - 0.5 * k, "plumb_bob", (0.08, -0.15, 0.001, -0.002, 0.03),
                               (0.9999, 0.0, 0.0141, 0.0, 1.0, 0.0, -0.0141, 0.0, 0.9999))
         return Intrinsics(m.width, m.height, 60.0 * k, 60.0 * k, m.width / 2, m.height / 2, "plumb_bob", (0.12, -0.25, 0.0005, 0.0003, 0.07),
@@ -120,6 +126,7 @@ class FakeDevice(Device):
         modes = [depth, color]
         if self.inference:
             modes.append(StreamMode("detections", "detections", color.width, color.height, color.fps, DETECTION_ENCODING, image="color"))
+            modes.append(self._cur["model_input"])   # the picture the made-up model reads: opt-in, off until switched on
         return modes
 
     def available_modes(self) -> dict[str, list[StreamMode]]:
@@ -166,7 +173,7 @@ class FakeDevice(Device):
             caps.update({
                 "model.name": MODEL_NAME,
                 "model.classes": list(MODEL_CLASSES),
-                "model.input_px": [self.width, self.height],
+                "model.input_px": list(self.model_px),
                 "threshold": self.threshold,
                 "compute.where": "host",
                 "depth.per_box": True,
@@ -257,6 +264,12 @@ class FakeDevice(Device):
         out[..., 2] = np.linspace(0, 255, m.height, dtype=np.uint8)[:, None]
         return out
 
+    def model_input(self, sequence: int) -> np.ndarray:
+        """The picture the made-up model reads: the colour image of the sequence number taken to the model's input size by nearest neighbour (the corners are the image's corners)."""
+        src = self.color(sequence)
+        w, h = self.model_px
+        return src[(np.arange(h) * src.shape[0]) // h][:, (np.arange(w) * src.shape[1]) // w]
+
     def detections(self, sequence: int) -> tuple[Box, ...]:
         """The boxes of the made-up detector at or above the threshold; a box's distance is the median of the depth readings in it, or None when it holds none."""
         depth = self.depth(sequence)
@@ -302,8 +315,8 @@ class FakeDevice(Device):
         mode = self.mode(name)
         if mode.kind == "detections":
             return DetectionSet(name, seq, int(seq * 1e9 / mode.fps), seq, self.detections(seq), self.model_sha256, MODEL_NAME, self.threshold)
-        data = self.depth(seq) if name == "depth" else self.color(seq)
-        return Frame(name, seq, int(seq * 1e9 / mode.fps), data, mode.encoding)
+        data = self.depth(seq) if name == "depth" else self.model_input(seq) if name == "model_input" else self.color(seq)
+        return Frame(name, seq, int(seq * 1e9 / mode.fps), data, mode.encoding, self.exposure_us if name == "color" else None)
 
 
 TOF_SERIAL = "FAKETOF1"

@@ -251,7 +251,7 @@ def decode_sensor_stats(buf: bytes) -> dict:
     def dbl(b):
         return struct.unpack("<d", b)[0]
 
-    stream_fields = {1: "name", 2: "frames", 3: "drops", 4: "rate_hz", 5: "fill", 6: "min_mm", 7: "min_x", 8: "min_y"}
+    stream_fields = {1: "name", 2: "frames", 3: "drops", 4: "rate_hz", 5: "fill", 6: "min_mm", 7: "min_x", 8: "min_y", 9: "exposure_us"}
     region_fields = {1: "id", 2: "stream", 3: "x0", 4: "y0", 5: "x1", 6: "y1", 7: "pixels", 8: "valid", 9: "fill", 10: "mean_mm", 11: "std_mm", 12: "min_mm", 13: "min_x", 14: "min_y"}
     out = {"sensor": "", "time_ns": 0, "streams": {}, "regions": []}
     for f, v in _fields(buf):
@@ -260,7 +260,7 @@ def decode_sensor_stats(buf: bytes) -> dict:
         elif f == 2:
             out["time_ns"] = v
         elif f == 3:
-            s = {stream_fields[g]: (w.decode() if g == 1 else dbl(w) if g in (4, 5, 6) else w) for g, w in _fields(v)}
+            s = {stream_fields[g]: (w.decode() if g == 1 else dbl(w) if g in (4, 5, 6, 9) else w) for g, w in _fields(v)}
             out["streams"][s.pop("name")] = s
         elif f == 4:
             fault = dict(_fields(v))

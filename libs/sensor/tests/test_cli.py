@@ -200,7 +200,7 @@ class TestCheckReport(unittest.TestCase):
         self.assertNotIn("identity.serial", doc["capabilities"])
         self.assertEqual(doc["capabilities"]["depth.baseline_m"], {"value": 0.05, "origin": "device"})
         self.assertEqual(doc["link"]["usb_speed"], "3.2")
-        self.assertEqual(set(doc["first_frames"]), {"depth", "color", "detections"})
+        self.assertEqual(set(doc["first_frames"]), {"depth", "color", "detections", "model_input"})
         self.assertTrue(doc["settings"] and doc["streams"])
         self.assertEqual(set(doc["calibration"]), {"sha256", "keys"})
         self.assertTrue(any(c["name"] == "serial before open" and c["ok"] for c in doc["checks"]))

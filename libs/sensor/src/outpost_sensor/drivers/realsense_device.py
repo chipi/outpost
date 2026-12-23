@@ -385,6 +385,17 @@ class RealSenseDevice(Device):
             out = f["hole_filling"].process(out)
         return out.get_data()
 
+    @staticmethod
+    def _exposure_us(frame) -> float | None:
+        """The frame's exposure time in microseconds from its metadata (`RS2_FRAME_METADATA_ACTUAL_EXPOSURE`, which librealsense documents in microseconds). CHECK on a device:
+        that the D435f's colour frames carry it under this driver's backend (metadata needs the kernel patch or the UVC metadata path); a frame without it gives None, which the
+        stats show as "not given", never a zero."""
+        try:
+            key = rs.frame_metadata_value.actual_exposure
+            return float(frame.get_frame_metadata(key)) if frame.supports_frame_metadata(key) else None
+        except Exception:
+            return None
+
     def read(self, timeout: float) -> Frame | None:
         if self._pipeline is None:
             time.sleep(timeout)
@@ -403,7 +414,7 @@ class RealSenseDevice(Device):
                 mode = self.mode(name)
                 if data.shape[:2] != (mode.height, mode.width):
                     raise DeviceError(f"the {name} frame is {data.shape[1]} x {data.shape[0]}, the stream declares {mode.width} x {mode.height}: the filters gave another size than the driver declared")
-                self._pending.append(Frame(name, seq, int(frame.get_timestamp() * 1e6), data, self._cur[name].encoding))
+                self._pending.append(Frame(name, seq, int(frame.get_timestamp() * 1e6), data, self._cur[name].encoding, self._exposure_us(frame) if name == "color" else None))
         return self._pending.pop(0) if self._pending else None
 
 

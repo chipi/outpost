@@ -347,7 +347,7 @@ class Reader:
                 if any(a.confidence < b.confidence for a, b in zip(frame.boxes, frame.boxes[1:])):
                     frame = replace(frame, boxes=tuple(sorted(frame.boxes, key=lambda b: -b.confidence)))  # best first, whatever the device sent; stable, so ties keep its order
             # a model answers slower than the camera shoots, so its own numbers skip: counted by arrival, a detections stream has no gaps to call drops
-            stats.record(stats.frames if isinstance(frame, DetectionSet) else frame.sequence, time.monotonic(), depth)
+            stats.record(stats.frames if isinstance(frame, DetectionSet) else frame.sequence, time.monotonic(), depth, getattr(frame, "exposure_us", None))
             if isinstance(frame, PoseSample):
                 if frame.tracking != "normal":  # PoseInFrame has no field for the state: only a trusted pose is published or recorded, and why not is kept for streams.list
                     self.refused[frame.stream] = f"tracking is {frame.tracking}" + (f" ({frame.reason})" if frame.reason else "") + ": poses are published only while it is normal"

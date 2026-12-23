@@ -33,6 +33,7 @@ MESSAGES = {
         ("min_mm", 6, DOUBLE, None, False, True),
         ("min_x", 7, INT64, None, False, True),
         ("min_y", 8, INT64, None, False, True),
+        ("exposure_us", 9, DOUBLE, None, False, True),
     ],
     "Fault": [
         ("reason", 1, STRING, None, False, False),

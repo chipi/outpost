@@ -18,14 +18,15 @@ class StreamStats:
         self.drops = 0
         self.last_sequence: int | None = None
         self.fill: float | None = None  # depth only: share of nonzero pixels in the last frame
+        self.exposure_us: float | None = None  # the latest frame's exposure time, where the driver knows it: None is "not given", never a zero
         self._arrivals: deque[float] = deque()
 
     def restart(self) -> None:
         """The device's streams were restarted: its sequence numbers may continue or begin anywhere, so the next frame sets the baseline and is no gap."""
         self.last_sequence = None
 
-    def record(self, sequence: int, arrived_s: float, depth: np.ndarray | None = None) -> None:
-        """`arrived_s` is the host's monotonic clock; `depth` is passed for a depth frame."""
+    def record(self, sequence: int, arrived_s: float, depth: np.ndarray | None = None, exposure_us: float | None = None) -> None:
+        """`arrived_s` is the host's monotonic clock; `depth` is passed for a depth frame; `exposure_us` is the frame's exposure time when its driver gave one."""
         if self.last_sequence is not None and sequence > self.last_sequence + 1:
             self.drops += sequence - self.last_sequence - 1
         self.last_sequence = sequence
@@ -35,6 +36,7 @@ class StreamStats:
             self._arrivals.popleft()
         if depth is not None:
             self.fill = fill_rate(depth)
+        self.exposure_us = exposure_us
 
     def rate_hz(self) -> float:
         """Frames per second over the window: (n - 1) intervals between the first and last arrival."""
@@ -47,6 +49,8 @@ class StreamStats:
         out = {"frames": self.frames, "drops": self.drops, "rate_hz": round(self.rate_hz(), 3)}
         if self.fill is not None:
             out["fill"] = round(self.fill, 6)
+        if self.exposure_us is not None:
+            out["exposure_us"] = self.exposure_us
         near = nearest(depth) if depth is not None else None
         if near:
             out["min_mm"], out["min_x"], out["min_y"] = near

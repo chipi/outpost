@@ -42,6 +42,7 @@ def stub_sdk() -> ModuleType:
     rs.threshold_filter, rs.decimation_filter, rs.spatial_filter, rs.temporal_filter, rs.hole_filling_filter = (Filter,) * 5
     rs.stream = SimpleNamespace(depth="stream.depth", color="stream.color", infrared="stream.infrared", gyro="stream.gyro", accel="stream.accel")
     rs.format = SimpleNamespace(z16="z16", rgb8="rgb8")
+    rs.frame_metadata_value = SimpleNamespace(actual_exposure="actual_exposure")
     rs.camera_info = SimpleNamespace(serial_number="serial", name="name", firmware_version="fw", product_id="pid", physical_port="port", usb_type_descriptor="usb")
     rs.__version__ = "0.0-stub"
     return rs
@@ -242,6 +243,31 @@ class TestLaserPower(unittest.TestCase):
     def test_a_step_of_zero_is_any_value_between_the_bounds(self):
         s = self.laser(155.5, step=0.0)
         self.assertEqual((s.value, s.step), (155.5, None))
+
+
+class TestExposure(unittest.TestCase):
+    """A colour frame's exposure time from the frame's metadata (`actual_exposure`, microseconds), where the SDK says the frame has it; a stub, not a device."""
+
+    def read(self, name, metadata):
+        d = device(Sensor(150.0))
+        mode = d.mode(name)
+        shape = (mode.height, mode.width, 3) if name == "color" else (mode.height, mode.width)
+        stream = d._mod.rs.stream.depth if name == "depth" else d._mod.rs.stream.color
+        frame = SimpleNamespace(get_profile=lambda: SimpleNamespace(stream_type=lambda: stream), get_frame_number=lambda: 5, get_timestamp=lambda: 1.0,
+                                get_data=lambda: __import__("numpy").zeros(shape, "<u2" if name == "depth" else "uint8"),
+                                supports_frame_metadata=lambda k: k in metadata, get_frame_metadata=lambda k: metadata[k])
+        d._pipeline = SimpleNamespace(try_wait_for_frames=lambda ms: (True, [frame]))
+        d._filtered = lambda f: f.get_data()
+        return d.read(0.1)
+
+    def test_a_colour_frame_carries_the_exposure_time_the_sdk_gives(self):
+        self.assertEqual(self.read("color", {"actual_exposure": 6600}).exposure_us, 6600.0)
+
+    def test_a_frame_without_the_metadata_has_none_not_a_zero(self):
+        self.assertIsNone(self.read("color", {}).exposure_us)
+
+    def test_a_depth_frame_has_none(self):
+        self.assertIsNone(self.read("depth", {"actual_exposure": 6600}).exposure_us)
 
 
 if __name__ == "__main__":

@@ -362,6 +362,14 @@ dict:
   set one, `id` being the id its `stats.region` answered; `fill` is the valid share of the region,
   `mean_mm` and `std_mm` the mean and the population standard deviation (ddof 0) of the valid
   pixels. Everything is computed at the source; a page does not recompute it.
+- `exposure_us` (optional; `StreamStats` field 9, added 2026-12-23, additive as the nearest fields
+  are): the exposure time of the latest frame of a colour stream in microseconds, **where the
+  driver reads it from the device**: the fake (a made-up value), the OAK
+  (`ImgFrame.getExposureTime()`) and the D435f (the frame's `actual_exposure` metadata). Absent
+  where the driver does not know it (the phone, and a frame that carries none): a page says "not
+  given", never a zero. The OAK's and the D435f's reads are written from the SDKs' own
+  documentation and **not run on a device**. It is the frame's, not the setting's: an
+  auto-exposure camera changes it from frame to frame, so a page reads it with the rate.
 - `min_mm`, `min_x`, `min_y` (optional; `StreamStats` fields 6, 7 and 8, `Region` fields 12, 13 and
   14, added 2026-12-22, additive: a reader that does not know them skips them and a recording made
   before them decodes without them): the nearest valid depth pixel, in millimetres and the pixel's
@@ -904,6 +912,20 @@ so `build(camera, stereo, archive)`, the queue, whether the boxes' sequence numb
 colour frame's, whether depth is aligned to the colour camera (the distances), the box fractions'
 frame, and the chip's rate with depth, colour and the network together are all marked `CHECK` in
 the driver.
+
+**The network's input picture, `model_input`** (the operator's answer 10 of 2026-12-23; opt-in, off
+until a client switches it on): a device that runs a model offers one more stream, an `image` named
+`model_input`, at the model's input size (`model.input_px`: the fake's is three quarters of its
+colour image, the OAK's the pinned model's 512 x 384), `rgb8`, published on its own channel
+`/<name>/model_input` as a `foxglove.CompressedImage` like the colour image. It is the picture the
+network was run on, as the driver sees it: the fake's is its colour image taken to the model's size,
+the OAK's is the `passthrough` output of the `SpatialDetectionNetwork` (depthai 3.13.0's own
+docstring: "Passthrough message on which the inference was performed"), turned from BGR to RGB.
+Asking for it builds the network node, so a session with it runs the network even if `detections`
+is off. The existing streams, `depth`, `color` and `detections`, are as they were, with no change
+of mode, size or message; a client that does not name `model_input` is not changed by it being
+offered. **Not run on a device:** the OAK's `passthrough`, its frame's size and colour order are
+marked `CHECK` in the driver and tested only against a stub of the SDK.
 
 ## The RPLIDAR C1 (`scan2d`, the `rplidar` driver)
 
