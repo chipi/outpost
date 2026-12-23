@@ -16,7 +16,7 @@ from pathlib import Path
 
 from runfile import keys, provenance
 
-from . import catalogs as catalogs_mod, depthview, desk, lesson as lesson_mod, lessonview, promote as promote_mod, runheader, scanview, seam, sensorpage, units
+from . import catalogs as catalogs_mod, depthview, desk, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, runheader, scanview, seam, sensorpage, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -645,6 +645,74 @@ class Workshop:
             return scanview.build(lesson, page, constants, label, rate, points)
         except lesson_mod.LessonError as e:
             raise ApiError(422, "lesson_unresolved", str(e)) from None
+
+    # ---- what a unit measured, kept apart from its maker's facts (the operator's answer 7 of 2026-12-23) ----
+    def _unit_row(self, label: str):
+        pages, _ = self._pages()
+        row = next((r for r in self._unit_rows(pages) if r["label"] == label), None)
+        if row is None:
+            raise ApiError(404, "not_found", f"no unit {label!r} in {self.units_file}")
+        return pages, row
+
+    def measured_facts(self, sid: str, query: dict) -> dict:
+        """GET /api/v1/sensors/{id}/measured?unit=LABEL: `{sensor, wanted, facts}`: what is worth measuring on this model, each `not measured` until a fact is kept, and every fact kept (of one unit with `unit`),
+        newest last. Kept in the state folder beside the pages, never in one."""
+        pages, _ = self._pages()
+        if sid not in pages:
+            raise ApiError(404, "not_found", f"no sensor page {sid!r} (the pages are {sorted(pages)})")
+        try:
+            return measured_mod.listing(self.state, sid, pages[sid], query.get("unit"))
+        except (OSError, ValueError) as e:
+            raise ApiError(500, "measured_unreadable", str(e)) from None
+
+    def keep_measured(self, label: str, body) -> dict:
+        """POST /api/v1/units/{label}/measured: keeps the stream's numbers (`{from: stream, width, height, rate_hz, valid_pct, conditions?}`) or the camera ruler's result (`{from: ruler, ruler_mm, distance_mm, x1, y1,
+        x2, y2, width, height, conditions?}`, computed here) as measured facts of this unit, with the date and the conditions. `201 {kept}`."""
+        pages, row = self._unit_row(label)
+        if self.state is None:
+            raise ApiError(503, "no_state_folder", "the Workshop was started without --state: measured facts have nowhere to be kept")
+        sid = row["sensor"]
+        if not measured_mod.wanted(sid):
+            raise ApiError(422, "nothing_to_measure", f"the page {sid!r} names nothing to keep as a measured fact")
+        try:
+            new = measured_mod.keep(body, sid, label, row["_record"])
+        except ValueError as e:
+            raise ApiError(400, "bad_request", str(e)) from None
+        except KeyError as e:
+            raise ApiError(422, "nothing_to_measure", f"the page {sid!r} does not list {e.args[0]} to measure") from None
+        when = measured_mod.stamp()
+        with self._write_lock:
+            try:
+                have = measured_mod.read(self.state, sid)
+            except (OSError, ValueError) as e:
+                raise ApiError(500, "measured_unreadable", str(e)) from None
+            new = [{**f, "date": when} for f in new]
+            target = measured_mod.path(self.state, sid)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            desk.atomic_write(target, (json.dumps({"measured_version": measured_mod.VERSION, "sensor": sid, "facts": [*have, *new]}, indent=1) + "\n").encode())
+        return {"unit": label, "kept": [{**f, "label": "measured"} for f in new]}
+
+    def measure_plan(self, label: str) -> dict:
+        """GET /api/v1/units/{label}/measure: the LiDAR bench and the smallest-object plan of a unit whose page has things to measure; every result `not measured` (no bench exists yet)."""
+        pages, row = self._unit_row(label)
+        if not measured_mod.wanted(row["sensor"]):
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "this unit's page names nothing to measure"}
+        return {"available": True, "unit": label, "sensor": row["sensor"], **measured_mod.plan()}
+
+    def camera_ruler(self, label: str, query: dict) -> dict:
+        """GET /api/v1/units/{label}/camera-ruler?ruler_mm&distance_mm&x1&y1&x2&y2&width&height: the main camera's field of view and pixel footprint from a ruler of known width at a taped distance and the two
+        points marked on a real image (`measured.ruler`). Writes nothing."""
+        pages, row = self._unit_row(label)
+        if not any(w["key"] == "main_camera_hfov_deg" for w in measured_mod.wanted(row["sensor"])):
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "this unit's page names no main camera to measure"}
+        try:
+            q = {k: float(v) for k, v in query.items() if k in ("ruler_mm", "distance_mm", "x1", "y1", "x2", "y2", "width", "height")}
+        except ValueError:
+            raise ApiError(400, "bad_request", "ruler_mm, distance_mm, x1, y1, x2, y2, width and height are numbers") from None
+        try:
+            return {"available": True, "unit": label, "sensor": row["sensor"], **measured_mod.ruler(q)}
+        except ValueError as e:
+            raise ApiError(400, "bad_request", str(e)) from None
 
     # ---- a unit, live (V4b) ----
     def _link(self, name: str) -> seam.ReaderLink:
