@@ -89,7 +89,7 @@ def bad_start_pose(spec: dict) -> str | None:
 
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
-STATE_WAIT_S = 10.0         # how long a goal with a prior map waits for the robot's first state before it places the robot (`_plan_on_prior_map`)
+STATE_WAIT_S = 10.0         # how long a goal that places the robot (a prior map, a start pose) waits for the robot's first state (`_first_state`)
 
 
 def map_refusal(spec: dict) -> tuple:
@@ -271,16 +271,19 @@ class GoalRun:
         plan is made after the robot is placed, and `_tell_map` records what this is (`map {mode: "prior", ...}`) then."""
         if self.prior_file is None:
             return
-        # the placement is the operator's word about where the robot is now, which wants its odometry now: the navigator was just made and its
-        # state stream may not have given a first state (a connector slow to see the robot: MuJoCo's, 3 runs in 9), and a goal that
-        # started before it was refused for having no pose
+        self._first_state()
+        m = self.spec["map"]
+        self.nav.map_source = PriorMap(self.prior_file, m["anchor"], float(self.nav.profile.get(CELL)), sha256=m["sha256"], source=m["source"])
+
+    def _first_state(self) -> None:
+        """The placement is the operator's word about where the robot is now, which wants its odometry now: the navigator was just made and
+        its state stream may not have given a first state (a connector slow to see the robot: MuJoCo's, 3 runs in 9; the real stand-in brick
+        of test_real_core_path, 2026-12-23), and a goal that started before it was refused for having no pose."""
         end = time.monotonic() + STATE_WAIT_S
         while self.nav.state.latest is None:
             if time.monotonic() > end:
                 raise RuntimeError(f"the robot has sent no state in {STATE_WAIT_S:g} s: it cannot be placed on the map without its odometry")
             time.sleep(0.02)
-        m = self.spec["map"]
-        self.nav.map_source = PriorMap(self.prior_file, m["anchor"], float(self.nav.profile.get(CELL)), sha256=m["sha256"], source=m["source"])
 
     def _place(self) -> dict | None:
         """`start_pose` (contract 1.5): the robot's belief takes the operator's word for where it stands on the map. What it says is
@@ -288,6 +291,7 @@ class GoalRun:
         sp = self.spec.get("start_pose")
         if sp is None:
             return None
+        self._first_state()
         place = self.nav.localisation.place
         if place is None:
             raise RuntimeError(f"the {self.nav.localisation.name} localisation of this robot cannot be placed on the map")

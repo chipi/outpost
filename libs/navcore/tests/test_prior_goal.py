@@ -319,11 +319,22 @@ try:
     check("a robot whose first state comes a second after the goal starts is still placed and planned for on the map: the plan round the wall, not a refusal",
           seen and plans and max(p[1] for p in plans[0]["path"]) > 1.0 and math.dist(plans[0]["pose"][:2], (0.0, 0.0)) < 0.03,
           (seen, plans and max(p[1] for p in plans[0]["path"]), [r for r in rows if r.get("status") == "refused"][:1]))
+    # the same for a goal with a start pose and no map (a real robot placed by the operator): the placement wants the odometry as much
+    # (test_real_core_path, its stand-in brick: "no pose on the map yet", 2026-12-23)
+    answer, rows, first_move, seen, _ = run_goal(goal(map=None))
+    plans = [r for r in rows if r.get("event") == "plan"]
+    check("a robot whose first state comes a second after a start-pose goal with no map starts is still placed and planned for, not refused 'no pose on the map yet'",
+          seen and plans and math.dist(plans[0]["pose"][:2], (0.0, 0.0)) < 0.03 and not [r for r in rows if r.get("status") == "refused"],
+          (seen, plans[:1], [r for r in rows if r.get("status") == "refused"][:1]))
     stub.state_delay_s = 30.0
     navserver.STATE_WAIT_S = 0.5
     stub.calls.clear()
     err = srv.call("goal.start", goal(map=MAP)).get("error", {})
     check("a robot that gives no state at all: the goal does not start, saying so, and the lease is given back",
+          err.get("code") == "start_failed" and "state" in err.get("message", "") and "gate.release" in stub.calls, (err, stub.calls))
+    stub.calls.clear()
+    err = srv.call("goal.start", goal(map=None)).get("error", {})
+    check("... and a start-pose goal with no map on such a robot: the same, not a goal that runs to its refusal",
           err.get("code") == "start_failed" and "state" in err.get("message", "") and "gate.release" in stub.calls, (err, stub.calls))
     stub.state_delay_s = 0.0
 
