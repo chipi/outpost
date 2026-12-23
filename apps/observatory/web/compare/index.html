@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-density="compact">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<!-- served at /compare/<evaluation A>/<evaluation B> (RFC-0051), two folders deep: the base keeps the page's own files under web/compare/ -->
+<base href="../../web/compare/">
+<title>Compare · Observatory</title>
+<link rel="stylesheet" href="../../lib/fonts/fonts.css">
+<link rel="stylesheet" href="../../lib/tokens.css">
+<link rel="stylesheet" href="../../lib/ui.css">
+<link rel="stylesheet" href="compare.css">
+</head>
+<body>
+<header class="ui-topbar" id="topbar">
+  <span data-slot="brand"></span>
+  <span data-slot="crumbs"></span>
+  <nav data-slot="nav" aria-label="Pages"></nav>
+  <span class="cp-pills" id="pills"></span>
+  <span class="cp-grow"></span>
+  <span data-slot="theme"><button class="ui-btn ui-btn--icon" id="themeBtn" type="button"></button></span>
+</header>
+<main class="cp" id="cp" aria-busy="true">
+  <section class="cp-top" aria-labelledby="headline">
+    <h1 class="cp-headline" id="headline">Reading the two evaluations</h1>
+    <p class="cp-sub" id="sub"></p>
+    <div id="notes"></div>
+  </section>
+  <section class="cp-sec" aria-labelledby="armh">
+    <h2 class="cp-h" id="armh">What changed in the arm</h2>
+    <dl class="cp-kv" id="arm"></dl>
+  </section>
+  <section class="cp-sec" aria-labelledby="bandh">
+    <h2 class="cp-h" id="bandh">The evaluator's verdict, item by item</h2>
+    <div class="cp-scroll"><table class="cp-table" id="bands"></table></div>
+  </section>
+  <section class="cp-sec" aria-labelledby="rulesh">
+    <h2 class="cp-h" id="rulesh">The claims, rule by rule</h2>
+    <p class="cp-hint" id="ruleshint"></p>
+    <div class="cp-scroll"><table class="cp-table cp-rules" id="rules"></table></div>
+  </section>
+  <section class="cp-sec" id="pairs" aria-labelledby="pairsh" aria-live="polite">
+    <h2 class="cp-h" id="pairsh">The pairs behind a row</h2>
+    <p class="cp-hint" id="pairshint">Pick a row: the pairs that changed show here, each run's sentence side by side, with each run to open in its debrief.</p>
+    <ol class="cp-pairs" id="pairlist"></ol>
+  </section>
+  <section class="cp-sec" id="factsec" aria-labelledby="factsh" hidden>
+    <h2 class="cp-h" id="factsh">Measured, with no verdict</h2>
+    <p class="cp-hint">A fact has no threshold of its own: its medians and ranges on each side, over the pairs that have it. No change is claimed.</p>
+    <div class="cp-scroll"><table class="cp-table" id="facts"></table></div>
+  </section>
+  <section class="cp-sec" aria-labelledby="exh">
+    <h2 class="cp-h" id="exh">What cannot be compared</h2>
+    <ul class="cp-ex" id="excluded"></ul>
+  </section>
+</main>
+<footer class="ui-prov cp-prov" id="prov"></footer>
+<script type="module" src="compare.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-density="compact">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<!-- served at /evaluations (RFC-0051 section 3.6), one folder deep: the base keeps the page's own files under web/evaluations/ -->
+<base href="web/evaluations/">
+<title>Evaluations · Observatory</title>
+<link rel="stylesheet" href="../../lib/fonts/fonts.css">
+<link rel="stylesheet" href="../../lib/tokens.css">
+<link rel="stylesheet" href="../../lib/ui.css">
+<link rel="stylesheet" href="../compare/compare.css">
+</head>
+<body>
+<header class="ui-topbar" id="topbar">
+  <span data-slot="brand"></span>
+  <span data-slot="crumbs"></span>
+  <nav data-slot="nav" aria-label="Pages"></nav>
+  <span class="cp-pills" id="pills"></span>
+  <span class="cp-grow"></span>
+  <span data-slot="theme"><button class="ui-btn ui-btn--icon" id="themeBtn" type="button"></button></span>
+</header>
+<main class="cp" id="cp" aria-busy="true">
+  <section class="cp-top" aria-labelledby="headline">
+    <h1 class="cp-headline" id="headline">Reading the evaluations</h1>
+    <p class="cp-sub" id="sub"></p>
+  </section>
+  <section class="cp-sec" aria-labelledby="goh">
+    <h2 class="cp-h" id="goh">Compare two</h2>
+    <div class="cp-go" id="go" aria-live="polite"></div>
+  </section>
+  <section class="cp-sec" aria-labelledby="listh">
+    <h2 class="cp-h" id="listh">The evaluations, newest first</h2>
+    <div class="cp-scroll"><table class="cp-table" id="list"></table></div>
+  </section>
+  <section class="cp-sec" id="badsec" aria-labelledby="badh" hidden>
+    <h2 class="cp-h" id="badh">Folders that are not evaluations</h2>
+    <ul class="cp-ex" id="bad"></ul>
+  </section>
+</main>
+<footer class="ui-prov cp-prov" id="prov"></footer>
+<script type="module" src="evaluations.js"></script>
+</body>
+</html>

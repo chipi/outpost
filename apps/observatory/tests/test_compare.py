@@ -26,37 +26,9 @@ check("8 against 2: p = 2 * (1 + 10 + 45) / 1024", abs(compare.sign_test(8, 2)["
 tmp = Path(tempfile.mkdtemp(prefix="compare-", dir=None))
 data = tmp / "data"
 data.mkdir()
-SEEDS = list(range(1, 12))
-
-
-def runs(side: str, spec: dict) -> dict:
-    """seed -> the run's key, written to the data folder: spec[seed] is the keyword arguments of write_run, or None for a key no run has."""
-    out = {}
-    for s, kw in spec.items():
-        out[s] = F.write_run(data, f"{side}{s}", f"s{s}", n=s, **kw) if kw is not None else f"{F.ROBOT}/s{s}/{side}{s}"
-    return out
-
-
-good = {"outcome": "reached"}
-bad = {"outcome": "refused"}
-before = runs("a", {1: good, 2: good, 3: bad, 4: good, 5: good, 6: good, 7: good, 8: good, 9: bad, 10: good, 11: good})
-after = runs("b", {1: bad, 2: {**good, "drift": 0.3}, 3: good, 4: {**good, "goals": False}, 5: good, 6: None, 7: {**good, "truth": False}, 8: good, 9: bad, 10: bad, 11: bad})
-PASS = lambda s: "pass" if s in (1, 2, 4, 5, 6, 7, 8, 10, 11) else "fail"            # noqa: E731  A's verdict; seed 3 and 9 failed
-PASS_B = lambda s: "pass" if s in (2, 3, 4, 5, 6, 7, 8) else "fail"                    # noqa: E731
-rows_a = [F.run_row("i1", "before", s, before[s], PASS(s)) for s in SEEDS]
-rows_b = [F.run_row("i1", "after", s, after[s], PASS_B(s)) for s in SEEDS]
-rows_b[4].update(verdict="no_verdict", no_verdict="load", load_peak=15.0)               # seed 5: set aside for load in B
-rows_b[5]["verdict"] = "pass"
-doc_a = F.evaluation("before", [F.item("i1", "before", rows_a, band=2), F.item("i2", "before", [F.run_row("i2", "before", 1, before[1], "pass")])], started="2026-12-19T09:00:00")
-doc_b = F.evaluation("after", [F.item("i1", "after", rows_b, band=2)], started="2026-12-20T09:00:00", commit="after")
-doc_b["arm"]["dirty"], doc_b["arm"]["changed_count"] = True, 2
-other = {"name": "profile-check", "rev": 3, "sha256": "b" * 64, "path": "datasets/profile-check.json"}
-doc_c = F.evaluation("elsewhere", [F.item("i1", "elsewhere", [F.run_row("i1", "elsewhere", s, before[s], PASS(s)) for s in (1, 2, 3)], band=2),
-                                   F.item("i3", "elsewhere", [F.run_row("i3", "elsewhere", 1, before[1], "pass")])], dataset=other, started="2026-12-21T09:00:00")
-for d in (doc_a, doc_b, doc_c):
-    F.put(data, d)
-(data / "evaluations" / "junk").mkdir()
-(data / "evaluations" / "junk" / "evaluation.json").write_text('{"x": 1}')
+before_after = F.scenario(data)
+before, after = before_after["before"], before_after["after"]
+PASS = lambda s: "pass" if s in (1, 2, 4, 5, 6, 7, 8, 10, 11) else "fail"            # noqa: E731
 
 cat = catalog(data)
 cat.scan()
