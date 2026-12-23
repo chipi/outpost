@@ -264,9 +264,16 @@ with tempfile.TemporaryDirectory() as tmp:
     for i in range(40):
         rec.add(*tick(2.0 + i * 0.01, 0.1))
         stamps[i] = done_rounds[0]
-        wait_until(lambda: len([r for r in burst.records() if r[0] == "tick"]) > i, 3, every=0.001, what=f"burst record {i}")
-    lat = [e[3] - stamps[i] for i, e in enumerate([e for e in burst.events if e[0] == "tick"])]
-    check(f"40 records written one after another: each reaches the stream within {ROUNDS} follower rounds", max(lat) <= ROUNDS, f"max {max(lat)} rounds")
+        # the wait is in rounds like the bound it serves: a round the host stalls (the index's commit on a busy disk, 4.75 s measured) is not a late record;
+        # the wall clock only keeps a dead follower from hanging the test
+        wait_until(lambda: len([r for r in burst.records() if r[0] == "tick"]) > i or done_rounds[0] - stamps[i] > ROUNDS, 60, every=0.001,
+                   what=f"burst record {i} or {ROUNDS} follower rounds")
+        if len([r for r in burst.records() if r[0] == "tick"]) <= i:
+            break
+    ticks = [e for e in burst.events if e[0] == "tick"]
+    lat = [e[3] - stamps[i] for i, e in enumerate(ticks)]
+    check(f"40 records written one after another: each reaches the stream within {ROUNDS} follower rounds", len(ticks) == 40 and max(lat) <= ROUNDS,
+          f"{len(ticks)} of 40 arrived, max {max(lat, default=None)} rounds")
     check(f"a follower round's own CPU work (a poll of the live runs, a scan of the folder) is far inside its period ({FOLLOW_EVERY_S} s)",
           max(work_s) < FOLLOW_EVERY_S, f"max {max(work_s):.3f} s of {len(work_s)}")
     check("a stream pins its run in the cache while it is open", cat.get("duck/empty-floor/live1").pins >= 4 and not a.closed.is_set())

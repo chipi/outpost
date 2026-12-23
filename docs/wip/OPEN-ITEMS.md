@@ -222,11 +222,17 @@ operator's file, all six failed "which robot?".
   diagnosed: an I/O stall over 4.5 s in the other thread's commit (the kind measured below) would
   explain it, but none was measured in this run. Nothing changed; a second sighting is the time
   to sample it.
-- **Sighted once, 2026-12-22 (not investigated):** `apps/observatory/tests/test_server.py` failed
-  one full `make test-observatory` of four with "timed out after 3 s waiting for burst record 29",
-  on branch v5b-reader (step 6 of the V5b amendment, which touches no Observatory code); it passed
-  3 of 3 alone and on the next full run. No baseline was run. If it shows again, the robotics lab
-  session runs the interleaved A/B (test_server is theirs).
+- **Fixed 2026-12-23: `apps/observatory/tests/test_server.py`, "timed out after 3 s waiting for burst
+  record 29" (sighted 2026-12-22 on v5b-reader, once in four full runs).** The test's bound is in
+  follower rounds, not seconds (its own comment: a stalled host stalls the follower, the writer and
+  the readers alike), but the wait for each burst record was 3 s of wall clock. One follower round
+  that the host holds (`follow_once` ends in the index's commit, an I/O stall of 4.75 s is measured
+  below) outlasts it though no record is late. Reproduced by stalling one `follow_once` for 4 s in
+  a wrapper (`TimeoutError ... burst record 29`, the sighted text); after the fix the same stall
+  passes (`40 of 40 arrived, max 1 rounds`) and three plain runs pass (46 PASS, EXIT=0 each). The
+  wait now ends when the record arrives or when more than 3 rounds have completed since its write
+  (the wall clock is a 60 s guard against a dead follower), and the check also asserts that all 40
+  arrived; what it asserts, 3 rounds, is unchanged.
 - **Sighted once, 2026-12-22 (not investigated):** `make test-workshop-pages`, `iphone_checks`
   (`apps/workshop/tests/test_workshop_pages.py`, the wait after the five iPhone streams are switched
   on), timed out on CI at fed982cb (run 51116268057, job Observatory pages): `Page.wait_for_function`
