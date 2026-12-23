@@ -465,13 +465,69 @@ def ruler_checks(browser, url):
     ctx.close()
 
 
+def detection_extras_checks(browser, url):
+    """`detectionHistory`, `modelPicture` and `pixelFootprint` (CONTRACT.md "The detection history, the model picture and the pixel footprint"): all opt-in. The reader has `model_input` running too."""
+    ctx, page, problems, rpcs = mounted(browser, url, {})
+    check("default: no detection history, no model picture, no footprint option, and no readout on the colour image",
+          page.evaluate("[window.viewer.detections(), window.viewer.modelPictureCanvas(), window.viewer.pixelFootprint]") == [None, None, None] and page.locator("[data-readout=footprint]").count() == 0)
+    page.wait_for_function("window.viewer.debug.panels.includes('/cam/color')", timeout=30000)
+    settle(page, 800)
+    topics = page.evaluate("[...document.querySelectorAll('.vw-panel[data-topic]')].map((p) => p.dataset.topic)")
+    notes = page.evaluate("[...document.querySelectorAll('.vw-notes li')].map((n) => n.textContent)")
+    check("default: the network's input picture is no panel (it would be taken for the colour image) and a note says a page must ask for it",
+          "/cam/model_input" not in topics and any("/cam/model_input" in n and "modelPicture" in n for n in notes) and page.evaluate("window.viewer.counters.modelPictures") == 0, [topics, notes])
+    check("default: the colour image is still the one panel the boxes are over", page.evaluate("window.viewer.debug.overlay && window.viewer.debug.overlay.total") > 0 and topics.count("/cam/color") == 1, topics)
+    check("default: no console error or failed request", not problems, problems)
+    ctx.close()
+
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True, "overlays": True, "chrome": False, "detectionHistory": {"seconds": 5}, "modelPicture": True})
+    page.wait_for_function("window.viewer.counters.modelPictures > 1 && window.viewer.detections().history.length > 3", timeout=30000)
+    got = page.evaluate("window.viewer.detections()")
+    check("detections: the latest boxes carry class, confidence, distance and corners in the image's pixels, whatever the confidence floor",
+          got["width"] == 64 and got["height"] == 48 and {b["label"] for b in got["boxes"]} >= {"block", "disc"}
+          and all(0 <= b["confidence"] <= 1 and b["x1"] > b["x0"] and b["y1"] > b["y0"] and b["x1"] <= 64 for b in got["boxes"]), got["boxes"])
+    check("detections: the history is a time and the boxes of each message, oldest first, inside the window",
+          all(a[0] <= b[0] for a, b in zip(got["history"], got["history"][1:])) and got["clock"] - got["history"][0][0] <= 5.5 and all(isinstance(b["label"], str) for _, bs in got["history"] for b in bs))
+    pic = page.evaluate("(() => { const c = window.viewer.modelPictureCanvas(); return c && [c.width, c.height]; })()")
+    check("model picture: the network's input is a canvas of its own size, 48 x 36, and not a panel", pic == [48, 36] and "/cam/model_input" not in page.evaluate("[...document.querySelectorAll('.vw-panel[data-topic]')].map((p) => p.dataset.topic)"), pic)
+    check("model picture: the colour image is still the one the boxes are over", page.evaluate("window.viewer.debug.overlay.total") > 0 and page.locator(f"{COLOUR} canvas.vw-canvas").count() == 1)
+    check("detections: no console error or failed request", not problems, problems)
+    ctx.close()
+
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True, "overlays": True, "chrome": False})
+    page.click('[data-view-button="colour"]')
+    settle(page, 300)
+    page.evaluate("window.viewer.setPixelFootprint({ mm_per_m: 2.0, f_text: 'f 58 px', f_label: 'measured', fallback_m: 2.0, fallback_label: 'assumed' })")
+    check("footprint: set, the colour panel has a readout and the viewer says what it was given", page.locator(f"{COLOUR} [data-readout=footprint]").count() == 1
+          and page.evaluate("window.viewer.pixelFootprint") == {"mm_per_m": 2.0, "fallback_m": 2.0})
+
+    def hover(x, y):
+        return page.evaluate("""([x, y]) => { const c = document.querySelector('[data-topic="/cam/color"] canvas.vw-canvas'), r = c.getBoundingClientRect();
+            c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + (x + 0.5) / c.width * r.width, clientY: r.top + (y + 0.5) / c.height * r.height, bubbles: true }));
+            return document.querySelector('[data-topic="/cam/color"] [data-readout=footprint]').innerText; }""", [x, y]).split("\n")
+    wall = hover(40, 30)
+    check("footprint: over a pixel with a depth the footprint is the API's number of mm per metre times that depth, and the line says the depth is the cursor's and measured",
+          re.fullmatch(r"this pixel covers (\d\.\d\d) mm at 1\.00 m", wall[1]) and abs(float(wall[1].split()[3]) - 2.0) < 0.05 and "depth under the cursor, measured" in wall[2] and wall[3] == "f 58 px measured", wall)
+    hole = hover(16, 16)
+    check("footprint: over the hole (no depth) the distance is the one the page set and the line says so (assumed), 4.00 mm at 2.00 m",
+          hole[1] == "this pixel covers 4.00 mm at 2.00 m" and "no depth here: the distance you set, assumed" in hole[2], hole)
+    page.evaluate("window.viewer.setPixelFootprint({ mm_per_m: 2.0 })")
+    check("footprint: with no fallback distance a pixel with no depth says so and gives no number", hover(16, 16)[1] == "no depth here and no distance set")
+    page.evaluate("window.viewer.setPixelFootprint(null)")
+    check("footprint: cleared, the readout is gone and the option reads null", page.locator("[data-readout=footprint]").count() == 0 and page.evaluate("window.viewer.pixelFootprint") is None)
+    page.evaluate("window.viewer.setPixelFootprint({ mm_per_m: 'x' })")
+    check("footprint: a value that is no number above 0 is no footprint", page.evaluate("window.viewer.pixelFootprint") is None and page.locator("[data-readout=footprint]").count() == 0)
+    check("footprint: no console error or failed request", not problems, problems)
+    ctx.close()
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
     procs = []
     recordings = Path(tempfile.mkdtemp(prefix="viewer-extras-", dir=os.environ.get("TMPDIR")))
     try:
-        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "detections"], ["browser face: ", "control seam: ", "recordings: "])
+        reader, seen = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings), "detections", "modelinput"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(reader)
         view, v = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", seen["browser face: "], "--control", seen["control seam: "], "--recordings", seen["recordings: "]], ["viewer: "])
         procs.append(view)
@@ -488,6 +544,7 @@ def main():
                 chrome_checks(browser, url)
                 scale_checks(browser, url)
                 ruler_checks(browser, url)
+                detection_extras_checks(browser, url)
             finally:
                 browser.close()
     finally:

@@ -122,6 +122,20 @@ function normScanView(o) {
 const fmtGap = (mm) => `${mm < 10 ? mm.toFixed(1) : mm.toFixed(0)} mm`;
 const SCAN_INSET_PX = 104, SCAN_INSET_VIEW_M = 0.25, SCAN_BLIND_MIN_PX = 3;   // the inset's size (its inner corner is outside the outermost ring, so it covers no point of the scan) and its view; the dead circle is never drawn smaller than this
 
+// `pixelFootprint` (CONTRACT.md "The pixel footprint"): { mm_per_m, f_text, f_label, fallback_m, fallback_label } or null. The viewer multiplies what the API gave it: the patch of scene one pixel
+// covers at Z m is mm_per_m * Z, the pinhole's own linear growth; the focal length and the width it was made for are the API's.
+function normFootprint(o) {
+  if (!o || typeof o !== 'object' || !(typeof o.mm_per_m === 'number' && o.mm_per_m > 0)) return null;
+  return { mmPerM: o.mm_per_m, fText: typeof o.f_text === 'string' ? o.f_text : '', fLabel: typeof o.f_label === 'string' ? o.f_label : '', fallbackM: typeof o.fallback_m === 'number' && o.fallback_m > 0 ? o.fallback_m : null,
+    fallbackLabel: typeof o.fallback_label === 'string' ? o.fallback_label : 'assumed' };
+}
+
+const fmtLen = (mm) => (mm < 10 ? `${mm.toFixed(2)} mm` : mm < 1000 ? `${mm.toFixed(1)} mm` : `${(mm / 1000).toFixed(2)} m`);
+
+// what `detectionHistory` keeps of a box: its class, confidence and distance as the label says them, and its corners in the image's pixels
+const DET_HISTORY_MAX = 3000;     // the detections messages kept at most (the Workshop's detections-view takes this many)
+const MODEL_TOPIC = /\/model_input$/;   // the network's input picture (an opt-in stream): never a colour panel, so the boxes stay on the colour image
+
 // the depth image's samples as Uint16Array with a stride in samples; a payload at an odd offset is copied once, to align it
 function depthSamples(m) {
   let b = m.data;
@@ -133,7 +147,7 @@ function depthSamples(m) {
 const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point cloud'], ['wipe', 'Wipe'], ['sbs', 'Side by side']];
 const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region'], ['nearest', 'Nearest']];
 
-export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true, depthScale = null, depthError = null, scanView: scanViewOpt = null, imuHistory = null } = {}) {
+export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true, depthScale = null, depthError = null, scanView: scanViewOpt = null, imuHistory = null, detectionHistory = null, modelPicture = false, pixelFootprint = null } = {}) {
   if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, {token}), recorded(url, {token}) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
@@ -152,7 +166,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
   }
 
   const counters = { received: 0, replaced: 0, drawn: 0, depthUploads: 0, colorUploads: 0, cloudUpdates: 0, images: 0, cloudGeometries: 0, decodeErrors: 0, reconnects: 0, heldUploads: 0,
-    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0, imus: 0, imuDraws: 0, poses: 0, poseDraws: 0, phoneStatuses: 0 };
+    detections: 0, overlayDraws: 0, overlayBoxes: 0, scans: 0, scanDraws: 0, imus: 0, imuDraws: 0, poses: 0, poseDraws: 0, phoneStatuses: 0, modelPictures: 0 };
   const debug = { cloudGeometryId: null, panels: [], overlay: null, scan: null, imu: null, pose: null, phone: null };
   // detections: `advertised` once the source has a foxglove.ImageAnnotations channel; `prefix` is that channel's `/<name>/`; `model` its metadata (the model's sha256
   // and name); `last` its latest message; `min` the page's
@@ -170,6 +184,10 @@ export function mount(root, { source, controls, views = false, overlays = false,
   let shade = buildShade(document.documentElement);
   let ruler = null;   // opt-in (setRuler): two clicks on the colour image give the page two points in the image's pixels
   const imuKeepS = imuHistory && Number(imuHistory.seconds) > 0 ? Number(imuHistory.seconds) : 0;   // opt-in, 0 by default: no history is kept
+  const detKeepS = detectionHistory && Number(detectionHistory.seconds) > 0 ? Number(detectionHistory.seconds) : 0;   // opt-in, 0 by default: no history is kept
+  const detHistory = [];   // [arrival time in seconds, [box, ...]] of each detections message in the window
+  const modelPic = modelPicture ? { canvas: document.createElement('canvas'), shown: false } : null;   // opt-in: the network's input picture, drawn off the page for the page to copy from
+  let footprint = normFootprint(pixelFootprint);   // opt-in, null by default: the colour image has no readout
   let scanView = normScanView(scanViewOpt);   // opt-in, null by default: the scan is drawn as it was
   let dscale = normScale(depthScale), derr = normError(depthError);   // opt-in, null by default: the depth image is drawn and read as before
   let range = { near: 0, far: 3000 };
@@ -526,7 +544,49 @@ export function mount(root, { source, controls, views = false, overlays = false,
     if (det.advertised && topic.startsWith(det.prefix)) overlayFor(p);
     if (extras) { resizeWatch.observe(stage); if (ov.grid) gridFor(p); }
     if (ruler) rulerFor(p);
+    if (footprint) footprintFor(p);
     return p;
+  }
+
+  // ---- `pixelFootprint` (opt-in): hovering a colour image reads the patch of scene one pixel covers there. The depth under the pointer (the depth image sampled at the same place in the picture, so
+  // exact where the depth is aligned to the colour camera) gives the distance; where it has none, or there is no depth stream, the page's own fallback distance does, and the line says which.
+  function footprintFor(p) {
+    if (!footprint) {
+      if (p.fp) { p.canvas.removeEventListener('pointermove', p.fp.move); p.canvas.removeEventListener('pointerleave', p.fp.leave); p.fp.readout.remove(); p.fp = null; }
+      return;
+    }
+    if (p.fp) return;
+    const readout = el('output', { class: 'vw-readout vw-fp', 'data-readout': 'footprint', text: bare ? '' : ' ' });
+    (bare ? p.stage : p.sec).append(readout);
+    const move = (e) => {
+      if (!footprint || !p.canvas.width) return;
+      const r = p.canvas.getBoundingClientRect(), { x, y } = pixelAt(p, e);
+      if (bare) {   // the chip goes to the corner farthest from the pointer, as the depth readout's does
+        readout.dataset.corner = `${e.clientY - r.top < r.height / 2 ? 'b' : 't'}${e.clientX - r.left < r.width / 2 ? 'r' : 'l'}`;
+      }
+      const d = depthPanel && depthPanel.last;
+      let mm = 0;
+      if (d) {
+        const dx = Math.min(d.m.width - 1, Math.floor(((x + 0.5) / p.canvas.width) * d.m.width)), dy = Math.min(d.m.height - 1, Math.floor(((y + 0.5) / p.canvas.height) * d.m.height));
+        mm = d.samples.u16[dy * d.samples.stride + dx];
+      }
+      const lines = [el('span', { class: 'vw-rd-xy', text: `x ${x}, y ${y}` })];
+      if (mm > 0) lines.push(el('span', { class: 'vw-rd-line', 'data-k': 'footprint', 'data-source': 'depth', text: `this pixel covers ${fmtLen(footprint.mmPerM * (mm / 1000))} at ${(mm / 1000).toFixed(2)} m` }),
+        el('span', { class: 'vw-rd-line vw-rd-dd', text: 'depth under the cursor, measured' }));
+      else if (footprint.fallbackM) lines.push(el('span', { class: 'vw-rd-line', 'data-k': 'footprint', 'data-source': 'set', text: `this pixel covers ${fmtLen(footprint.mmPerM * footprint.fallbackM)} at ${footprint.fallbackM.toFixed(2)} m` }),
+        el('span', { class: 'vw-rd-line vw-rd-dd', text: `${d ? 'no depth here: ' : 'no depth stream: '}the distance you set, ${footprint.fallbackLabel}` }));
+      else lines.push(el('span', { class: 'vw-rd-line', 'data-k': 'footprint', 'data-source': 'none', text: 'no depth here and no distance set' }));
+      if (footprint.fText) lines.push(el('span', { class: 'vw-rd-line vw-rd-dd', text: `${footprint.fText} ${footprint.fLabel}`.trim() }));
+      readout.replaceChildren(...lines);
+    };
+    const leave = () => { if (bare) readout.replaceChildren(); };
+    p.canvas.addEventListener('pointermove', move);
+    p.canvas.addEventListener('pointerleave', leave);
+    p.fp = { readout, move, leave };
+  }
+  function setPixelFootprint(o) {
+    footprint = normFootprint(o);
+    for (const p of panels.values()) if (p.kind === 'colour') footprintFor(p);
   }
 
   // ---- a 2D scan (foxglove.LaserScan): the points around the sensor, top down, x forward (up the page) and y left (REP-103), with rings to read the range from.
@@ -917,6 +977,19 @@ export function mount(root, { source, controls, views = false, overlays = false,
   const confidenceOf = (text) => { const m = LABEL.exec(text || ''); return m ? +m[2] : null; };
 
   // the colour panel the boxes are over: the annotation names no image (a Foxglove panel pairs them by its own setting), so it is the sensor's colour image
+  // `detectionHistory` (opt-in): each message's boxes as {label, confidence, distance_m, x0, y0, x1, y1} (the image's pixels), with the arrival time in seconds, for the window asked for
+  const boxesOf = (m) => m.points.flatMap((box, i) => {
+    if (!box.points || box.points.length < 2) return [];
+    const label = m.texts[i] ? m.texts[i].text : '', parsed = LABEL.exec(label);
+    const xs = box.points.map((q) => q.x), ys = box.points.map((q) => q.y);
+    return [{ label: parsed ? parsed[1] : label, confidence: parsed ? +parsed[2] : null, distance_m: parsed && parsed[3] !== undefined ? +parsed[3] : null, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }];
+  });
+  function keepDetections(m) {
+    const t = performance.now() / 1000;
+    detHistory.push([t, boxesOf(m)]);
+    while (detHistory.length > DET_HISTORY_MAX || (detHistory.length && detHistory[0][0] < t - detKeepS)) detHistory.shift();
+  }
+
   const overlayPanel = () => { for (const p of panels.values()) if (p.kind === 'colour' && p.topic.startsWith(det.prefix)) return p; return null; };
 
   function drawOverlay() {
@@ -1309,6 +1382,17 @@ export function mount(root, { source, controls, views = false, overlays = false,
         break;
       }
       case 'foxglove.CompressedImage': {
+        if (MODEL_TOPIC.test(topic)) {   // the network's input picture: its own canvas off the page when the page asked (`modelPicture`), else not drawn, so it is never taken for the colour image
+          if (!modelPic) { if (!notes.has(topic)) { notes.set(topic, 'the network\'s input picture is drawn when a page asks for it (modelPicture)'); paintNotes(); } break; }
+          const bitmap = await createImageBitmap(new Blob([m.data], { type: `image/${m.format || 'jpeg'}` }));
+          if (destroyed) { bitmap.close(); break; }
+          if (modelPic.canvas.width !== bitmap.width || modelPic.canvas.height !== bitmap.height) { modelPic.canvas.width = bitmap.width; modelPic.canvas.height = bitmap.height; }
+          modelPic.canvas.getContext('2d').drawImage(bitmap, 0, 0);
+          bitmap.close();
+          modelPic.shown = true;
+          counters.modelPictures++;
+          break;
+        }
         let p = panels.get(topic);
         if (!p) { p = colourPanelFor(topic); panels.set(topic, p); debug.panels.push(topic); applyView(); }
         await paintColour(p, m);
@@ -1354,6 +1438,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
         det.prefix ??= topic.slice(0, topic.lastIndexOf('/') + 1);
         if (!Object.keys(det.model).length) det.model = channel.metadata || {};
         det.last = m;
+        if (detKeepS) keepDetections(m);
         if (overlaysOn) paintBest(m);
         drawOverlay();
         break;
@@ -1644,6 +1729,9 @@ export function mount(root, { source, controls, views = false, overlays = false,
     // `ruler`, opt-in: set with { onPoints(p) } or cleared (null); the clicks so far and the image's size, or null: see CONTRACT.md "The ruler"
     get ruler() { return ruler ? { points: ruler.points.map((q) => ({ ...q })) } : null; },
     setRuler,
+    // `pixelFootprint` as a mount option, set or cleared later (null): see CONTRACT.md "The pixel footprint"
+    get pixelFootprint() { return footprint ? { mm_per_m: footprint.mmPerM, fallback_m: footprint.fallbackM } : null; },
+    setPixelFootprint,
     // opt-in reads for a page that asks the Workshop's API about what the viewer holds: the latest depth frame as millimetres (a time-of-flight grid), and `imuHistory`'s samples between two times
     // of the device's clock (seconds) as [t, wx, wy, wz, ax, ay, az (, qx, qy, qz, qw)], or null when no history is kept
     depthGrid() {
@@ -1652,6 +1740,22 @@ export function mount(root, { source, controls, views = false, overlays = false,
       for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) mm.push(samples.u16[y * samples.stride + x]);
       return { width: m.width, height: m.height, mm };
     },
+    // `detectionHistory`: the latest message's boxes and the window's, or null when no history is kept; `modelPicture`: the network's input picture as a canvas to copy from, or null
+    detections() {
+      if (!detKeepS) return null;
+      const colour = [...panels.values()].find((x) => x.kind === 'colour' && det.prefix && x.topic.startsWith(det.prefix));
+      const last = det.last ? boxesOf(det.last) : [];
+      return { width: colour ? colour.canvas.width : 0, height: colour ? colour.canvas.height : 0, boxes: last, history: detHistory.map(([t, b]) => [t, b.map((x) => ({ ...x }))]), clock: performance.now() / 1000 };
+    },
+    // the device's own K for the colour stream (the reader's CameraCalibration of its frame): { fx, fy, width, height }, or null before it has arrived
+    colourCalibration() {
+      const p = [...panels.values()].find((x) => x.kind === 'colour');
+      if (!p) return null;
+      const stream = p.topic.slice(p.topic.lastIndexOf('/') + 1);
+      for (const [id, c] of calibrations) if (id.endsWith(`_${stream}`)) return { fx: c.K[0], fy: c.K[4], width: c.width, height: c.height };
+      return null;
+    },
+    modelPictureCanvas() { return modelPic && modelPic.shown ? modelPic.canvas : null; },
     imuClock() { const p = [...panels.values()].find((x) => x.kind === 'imu'); return p && p.history && p.history.length ? p.history[p.history.length - 1][0] : null; },
     imuSamples(t0 = -Infinity, t1 = Infinity) {
       const p = [...panels.values()].find((x) => x.kind === 'imu');

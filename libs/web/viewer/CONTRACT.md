@@ -11,7 +11,7 @@ beside `libs/web/stage`. It imports nothing outside `libs/web` (`make test-web` 
 ## The page's side
 
 ```js
-// mount(element, { source, controls?, views?, overlays?, transport?, chrome?, depthScale?, depthError?, scanView? }): `views` and `overlays` are opt-in and off by default, `transport: false` and `chrome: false` are opt-in too, see "The viewer's extras"; `depthScale` and `depthError` are opt-in and off by default, see "The depth scale" and "The depth error"; `scanView` is opt-in and off by default, see "The scan view"; `setRuler` is opt-in, see "The ruler"
+// mount(element, { source, controls?, views?, overlays?, transport?, chrome?, depthScale?, depthError?, scanView? }): `views` and `overlays` are opt-in and off by default, `transport: false` and `chrome: false` are opt-in too, see "The viewer's extras"; `depthScale` and `depthError` are opt-in and off by default, see "The depth scale" and "The depth error"; `scanView` is opt-in and off by default, see "The scan view"; `setRuler` is opt-in, see "The ruler"; `detectionHistory`, `modelPicture` and `pixelFootprint` are opt-in and off by default, see "The detection history, the model picture and the pixel footprint"
 import { mount, live, recorded, run } from './lib/viewer/viewer.js';   // the path is the page's own: relative, never from the origin's root
 const viewer = mount(element, { source: live('ws://127.0.0.1:PORT'), controls: { url: 'rpc' } });
 const remote = mount(element, { source: live('wss://reader.example.net/', { token }) });   // the remote entrance: a token, no controls (view only)
@@ -538,6 +538,44 @@ Opt-in and off by default; a page that asks for neither sees the viewer as befor
   (rad/s, m/s2) or null when no history is kept. Nothing is drawn differently and nothing is sent.
 - Checked through the Workshop's page tests (`imu_view_checks`, `tof_checks`); the viewer's own stub
   tests do not exercise them (not covered).
+
+## The detection history, the model picture and the pixel footprint (built 2026-12-23)
+
+Three opt-ins, **off by default**: a page that passes none of them sees the viewer as before, and
+nothing here is sent to the reader. The Workshop's unit page asks for them on a unit whose sensor
+page lists `detections` and, for the footprint, on a colour camera's.
+
+- `mount(..., { detectionHistory: { seconds } })` keeps that many seconds (and at most 3000
+  messages) of the detections the face sends, whatever the confidence floor. `detections()` gives
+  `{width, height, boxes, history, clock}`: the colour image's size in pixels, the latest message's
+  boxes, each `{label, confidence, distance_m, x0, y0, x1, y1}` (the class, the confidence and the
+  distance as the label says them, the corners in the image's own pixels; `confidence` null for a
+  label that does not read as the reader writes it), and the window as `[t, boxes]` with `t` the
+  arrival time in seconds on the page's clock (`clock` is now on that clock). It returns `null`
+  when no history is kept. The Workshop's `detections-view` counts the flicker from it.
+- `mount(..., { modelPicture: true })` draws the network's input picture, the reader's
+  `/<name>/model_input` stream (`libs/sensor/CONTRACT.md`), on a canvas of its own off the page:
+  `modelPictureCanvas()` returns it (its size is the picture's) or `null` before a frame has come.
+  **It is never a panel**: with the option off, the topic is not drawn and a note says a page must
+  ask for it, so it cannot be taken for the colour image or take the boxes (the boxes stay on the
+  colour image). `counters.modelPictures` counts the frames drawn.
+- `mount(..., { pixelFootprint })` and `setPixelFootprint(o)` (`null` clears it; `pixelFootprint`
+  reads back `{mm_per_m, fallback_m}` or null) give the colour image a readout on hover:
+  `{ mm_per_m, f_text, f_label, fallback_m, fallback_label }`, where `mm_per_m` (above 0) is the
+  patch of scene one pixel covers at 1 m, **the API's number**. The viewer multiplies it by the
+  depth under the pointer, as the depth error multiplies its coefficient: the pinhole's footprint
+  grows in a straight line with the distance, and that one multiply is all the page does. The depth
+  is the depth image sampled at the same place in the picture (exact where the depth is aligned to
+  the colour camera); a pixel with no depth, or no depth stream, uses `fallback_m` and the line says
+  "the distance you set" with `fallback_label`; with no `fallback_m` it says it has no number. The
+  last line is `f_text` and `f_label` as the page gave them. The readout is `output.vw-readout`
+  with `data-readout="footprint"` on the colour panel (a chip on the frame with `chrome: false`).
+  `colourCalibration()` reads the reader's own calibration of the colour stream, `{fx, fy, width,
+  height}`, or `null`, which the page sends the API as the device's focal length.
+- Checked by `test_viewer_extras_page.py` (`detection_extras_checks`): every default null, the
+  model topic no panel and noted, the boxes and the window, the picture's size, the readout over a
+  pixel with a depth and over the hole, cleared, and a value that is no number. Not covered: a
+  recorded or run source (the history is the live arrival time), a touch screen.
 
 ## The draw rules
 
