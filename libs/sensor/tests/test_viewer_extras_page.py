@@ -359,8 +359,8 @@ def scale_checks(browser, url):
     legend = page.evaluate("""(() => { const l = document.querySelector('.vw-scale'); return { near: l.dataset.near, far: l.dataset.far, ticks: [...l.querySelectorAll('.vw-scale-tick')].map(t => [+t.dataset.z, parseFloat(t.style.left)]),
         ends: [l.querySelector('[data-k=near]').textContent, l.querySelector('[data-k=far]').textContent], caps: l.querySelectorAll('.vw-scale-cap').length, box: l.getBoundingClientRect().toJSON(), stage: l.parentElement.getBoundingClientRect().toJSON() }; })()""")
     check("depth scale: the legend names the limits (0.8 m, 12 m) and has a hatched cap beyond each", legend["near"] == "0.8" and legend["far"] == "12" and legend["ends"] == ["0.8 m", "12 m"] and legend["caps"] == 2, legend)
-    check("depth scale: the legend's ticks are at 1 / distance along the bar (1 m, 2 m, 4 m), not at equal steps",
-          legend["ticks"] and all(abs(l - 100 * (1 / 0.8 - 1 / zz) / (1 / 0.8 - 1 / 12)) < 0.2 for zz, l in legend["ticks"]) and {1, 2, 4} <= {t[0] for t in legend["ticks"]}, legend["ticks"])
+    check("depth scale: the legend's ticks are at 1 / distance along the bar (1 m, 2 m), not at equal steps",
+          legend["ticks"] and all(abs(l - 100 * (1 / 0.8 - 1 / zz) / (1 / 0.8 - 1 / 12)) < 0.2 for zz, l in legend["ticks"]) and {1, 2} <= {t[0] for t in legend["ticks"]}, legend["ticks"])
     check("depth scale: the legend is inside the frame", legend["box"]["x"] >= legend["stage"]["x"] and legend["box"]["right"] <= legend["stage"]["right"] + 1 and legend["box"]["bottom"] <= legend["stage"]["bottom"], legend)
 
     page.evaluate("window.viewer.setDepthScale({ mode: 'inverse', near_m: 1.5, far_m: 12 })")

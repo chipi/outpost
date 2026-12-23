@@ -430,8 +430,8 @@ mount(el, { source, views: true, chrome: false,
   - **The legend** (`.vw-scale`, on the frame, top left): a bar in the frame's own colours with a
     hatched cap beyond each limit (one cap for a near limit only, with `no far limit` at its end),
     the limits named at its ends and ticks at 0.1, 0.2, 0.5, 1, 2, 4, 8 m ... **placed by 1 /
-    distance** (a tick too close to the one before, or to a limit, is left out). It draws what the
-    page gave; the page computes none of it.
+    distance** (a tick too close to the one before, or to an end label, is left out). It draws what
+    the page gave; the page computes none of it.
 - **`depthError`** (`{dd_px, label, models: [{label, error_at_1m_mm}], onDd}`; a value without a
   model is no error). The pixel readout gains **one line for each model**: `1.00 m ± 3.9 mm
   nominal`, `1.00 m ± 3.8 mm calibrated`, and a last line `dd 0.125 px assumed`, under the pixel's

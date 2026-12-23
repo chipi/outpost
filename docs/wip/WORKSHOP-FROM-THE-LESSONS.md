@@ -49,12 +49,18 @@ Each answer is the operator's, in chat:
 
 ## Stereo depth: the OAK-D Lite and the D435f (`lessons/stereo-depth`)
 
-| The lesson's finding | What the Workshop could show | Live data today |
+Built 2026-12-23 on the unit page of both cameras (the Workshop CONTRACT's "The depth view of a
+stereo unit"; the operator's answers 1 to 5 and 13): P1, P2 and P4. P3, the OAK against the D435f,
+is **not built**: the operator said a sensor's views are about that sensor only. Not run on a
+camera: the test reader is the fake's (a flat wall at 1 m), made the OAK's or the D435f's by routes,
+and the calibrated numbers are those of the made-up OAK calibration fixture.
+
+| The lesson's finding | What the Workshop shows | State |
 | --- | --- | --- |
-| Depth error grows with distance squared (`Z^2 * dd / (f * B)`) | An error band on the depth view: hovering a pixel reads "1.00 m ± 3.9 mm" | Depth image, yes. Uses the nominal `f` and `B` until the unit's stereo calibration is read (L-3, the operator) |
-| The two cameras differ by baseline (7.5 cm against 5 cm) | The compare route's curve (error at 1, 2 and 4 m) beside the live view, for the two units on the desk | Yes: `GET /lessons/stereo-depth/compare` |
-| A useful range follows from baseline, focal length and disparity limits | The depth colour scale clipped to the useful range, "too near" and "too far" shaded | Depth image, yes. The near limit needs the unit's disparity range (not read today) |
-| The maker's "below 2 % below 4 m" means about 0.16 px of disparity error (OAK) | The measured error at the tape-measure distances against that line (the L-4 experiment as a bench mode) | Needs the L-4 bench and a target |
+| Depth error grows with distance squared (`Z^2 * dd / (f * B)`) | **Built.** Hovering a depth pixel reads "1.00 m ± 3.9 mm nominal" and, when the unit's saved calibration is read, "1.00 m ± 3.8 mm calibrated", then "dd 0.125 px assumed"; the disparity error is a number in Depth controls. The coefficient is the API's (`GET /units/{label}/depth-error`), from the lesson's own formula | Built. The calibrated line needs the unit's factory calibration saved beside the units file with its hash; the OAK's layout is the fixture's, not read on a device; the D435f's saved calibration is a text dump with no hash, so it shows nominal only |
+| The two cameras differ by baseline (7.5 cm against 5 cm) | The compare route's curve beside the live view | **Not built, by the operator's answer**: a sensor's views are about that sensor only. The route (`/lessons/stereo-depth/compare`) stays, and "Learning the camera" has the lesson's own text |
+| A useful range follows from baseline, focal length and disparity limits | **Built.** The depth colour scale clipped to the maker's useful range from the page's facts (the OAK's 0.8 to 12 m; the D435f's near limit 0.175 m only, no far limit and none borrowed), spaced by 1 / distance, a pixel outside it shaded with no number, a legend with its ticks | Built (`depthScale` of the viewer, off by default). The disparity range is not read: the near limit is the maker's figure, not the unit's |
+| The maker's "below 2 % below 4 m" means about 0.16 px of disparity error (OAK) | **Built.** "Bench against the maker" in Learning the camera: the model's error and the maker's line at 1, 2 and 4 m, a measured column of "not measured", the unit's bench sessions read from the Observatory (none exist) with how a session is made | The panel is built; **the bench that makes a session is not**, nor the result format that would put a measured number in a cell (RFC-0049 step L-4). The D435f's page states no accuracy, so it has no maker line |
 
 ## Scanning lidar: the RPLIDAR C1 (`lessons/scanning-lidar`)
 

@@ -664,3 +664,11 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
   .tabpanel .les-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }  /* the unit page's panel is short: the lesson chips are one row that scrolls */
   .tabpanel .les-chips .fchip { flex: none; white-space: nowrap; }
 }
+
+/* A stereo unit's bench against the maker (Learning the camera): a table of the tape distances, the notes under it, and the state of the sessions */
+.bench { display: grid; gap: var(--sp-2); min-width: 0; }
+.bench[hidden] { display: none; }
+.bench h3 { margin: 0; font-size: var(--fs-3); }
+.bench p { margin: 0; }
+.bench table { width: 100%; }
+.bench .tag.how { height: 18px; line-height: 16px; }

@@ -227,6 +227,9 @@ def main():
         (private / "sensors" / "private-range" / "sensor.json").write_text(json.dumps({**third_page("private-range"), "name": "Private test range finder"}))
         units = json.loads((WORKSHOP / "tests" / "fixtures" / "units.json").read_text())
         units["GHOST-1"] = {**units["OAK-1"], "sensor": "removed-model", "serial": "G1"}
+        saved = (SENSOR / "tests" / "fixtures" / "oakd-lite-calibration.json").read_bytes()  # the OAK-1's factory calibration, saved beside the units file as the Workshop saves one (a made-up file of the real layout)
+        (scratch / "oakd-lite-calibration.json").write_bytes(saved)
+        units["OAK-1"]["factory_calibration"]["sha256"] = hashlib.sha256(saved).hexdigest()
         (scratch / "units.json").write_text(json.dumps(units))
 
         procs.append(lab_start(scratch))
@@ -3582,6 +3585,164 @@ def unit_how_live_checks(browser, base):
             ctx.close()
 
 
+HOVER_PIXEL = """(([x, y]) => { const c = document.querySelector('#viewer [data-topic$="depth"] canvas'), r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + (x + 0.5) / c.width * r.width, clientY: r.top + (y + 0.5) / c.height * r.height, bubbles: true }));
+    return document.querySelector('#viewer [data-topic$="depth"] .vw-readout').innerText; })"""
+
+
+def as_stereo_unit(sensor, unit, over=None):
+    """Routes that make FAKE-1 (its reader has a depth stream) a unit of `sensor`, and answer its `depth-error` as the API answers it for `unit` (OAK-1 or D435F-1, which have the pages and
+    the saved calibration of their own); `over(answer)` may change the answer. The page draws what the API says, so the API's own answer is what a check compares with."""
+    def the_unit(route):
+        response = route.fetch()
+        body = response.json()
+        route.fulfill(response=response, body=json.dumps({**body, "unit": {**body["unit"], "sensor": sensor}}), content_type="application/json")
+
+    def depth_error(route):
+        url = route.request.url.replace("/units/FAKE-1/", f"/units/{unit}/")
+        response = route.fetch(url=url)
+        body = response.json()
+        route.fulfill(response=response, body=json.dumps(over(body) if over else body), content_type="application/json")
+    return [("**/api/v1/units/FAKE-1", the_unit), ("**/api/v1/units/FAKE-1/depth-error*", depth_error)]
+
+
+def stereo_view_checks(browser, base):
+    """The depth view of a stereo unit (the operator's answers of 2026-12-23): the error band on the depth pixel's readout, nominal and, with the unit's calibration read, calibrated, from the
+    API's coefficient; the colour scale clipped to the maker's useful range with its legend (the D435f's with a near limit only); the disparity error in Depth controls, assumed and changeable;
+    and the bench against the maker in Learning the camera, every cell not measured. The reader is the fake's (a flat wall at 1 m, 64 x 48), made the OAK's or the D435f's by the routes
+    above: the numbers are those of the API's `depth-error` for OAK-1 (its calibration saved beside the units file) and D435F-1 (a text dump, no hash: nominal only)."""
+    def fmt(mm):
+        return f"{mm:.1f}" if mm < 100 else f"{mm:.0f}"
+
+    for sensor, unit, width in (("oak", "OAK-1", 64), ("d435", "D435F-1", 64)):
+        want = get_json(base, f"/units/{unit}/depth-error?width={width}")
+        labels = [m["label"] for m in want["models"]]
+        for scheme in ("dark", "light"):
+            for w in (1440, 390):
+                tag = f"stereo {unit} {scheme} {w}"
+                ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=w, route=as_stereo_unit(sensor, unit))
+                page.wait_for_selector("#controls [data-setting]", timeout=20000)
+                page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.depthError", timeout=30000)
+                settle(page)
+                page.click('[data-view-button="depth"]')
+                page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                # P1: the readout
+                lines = page.evaluate(HOVER_PIXEL, [40, 30]).split("\n")
+                z = float(re.search(r"(\d\.\d\d) m", lines[1]).group(1))
+                got = {m.group(2): (float(m.group(1)), m.group(0)) for l in lines if (m := re.fullmatch(r"\d\.\d\d m \u00b1 ([\d.]+) mm (nominal|calibrated)", l))}
+                check(f"{tag}: hovering the depth image reads the distance and its error, one line for each model the API has ({', '.join(labels)}), each labelled",
+                      list(got) == labels and 0.95 <= z <= 1.05, lines)
+                check(f"{tag}: each error is the API's error at 1 m for that model times the distance squared, as the API's own number rounds (the page computes no model)",
+                      all(abs(got[m["label"]][0] - m["error_at_1m_mm"] * z * z) <= 0.06 + 0.012 * got[m["label"]][0] for m in want["models"]), [got, [(m["label"], m["error_at_1m_mm"]) for m in want["models"]], z])
+                check(f"{tag}: the last line is the disparity error, 0.125 px, assumed" + ("; the D435f has no calibrated line (its calibration is a text dump with no hash)" if unit == "D435F-1" else "; the OAK has both"),
+                      lines[-1] == "dd 0.125 px assumed" and ("calibrated" in got) == (unit == "OAK-1"), lines)
+                if unit == "OAK-1":
+                    check(f"{tag}: the calibrated error differs from the nominal (the unit's own f and B), and the API says it read the file", got["calibrated"][0] != got["nominal"][0] and want["calibration"]["state"] == "read", [got, want["calibration"]])
+                # P2: the scale and its legend
+                sc = page.evaluate("""(() => { const l = document.querySelector('#viewer .vw-scale'); return l && { near: l.dataset.near, far: l.dataset.far, ends: [l.querySelector('[data-k=near]').textContent, l.querySelector('[data-k=far]').textContent],
+                    caps: l.querySelectorAll('.vw-scale-cap').length, ticks: [...l.querySelectorAll('.vw-scale-tick')].map(t => [+t.dataset.z, parseFloat(t.style.left)]), api: window.viewer.depthScale }; })()""")
+                rng = want["range"]
+                check(f"{tag}: the scale is clipped to the maker's useful range from the page's facts: near {rng['near_m']} m" + (f", far {rng['far_m']} m" if rng["far_m"] else ", and no far limit (the page gives none: none is borrowed)"),
+                      sc and sc["api"] == {"mode": "inverse", "near_m": rng["near_m"], "far_m": rng["far_m"]} and sc["near"] == f"{rng['near_m']:g}" and sc["far"] == (f"{rng['far_m']:g}" if rng["far_m"] else "none")
+                      and sc["caps"] == (2 if rng["far_m"] else 1) and (sc["ends"][1] == "no far limit") == (rng["far_m"] is None), sc)
+                check(f"{tag}: the legend's ticks are placed by 1 / distance",
+                      sc["ticks"] and all(abs(l - 100 * ((1 - rng["near_m"] / zz) if rng["far_m"] is None else (1 / rng["near_m"] - 1 / zz) / (1 / rng["near_m"] - 1 / rng["far_m"]))) < 0.3 for zz, l in sc["ticks"]), sc["ticks"])
+                if w == 1440 and scheme == "dark":
+                    fits_screen(page, tag)
+                shot(page, f"{unit.lower()}-depth", scheme, w)
+                # P4: the bench against the maker, in Learning the camera
+                tab(page, "learn")
+                page.wait_for_selector("#bench table", timeout=15000)
+                bench = page.evaluate("""(() => { const b = document.querySelector('#bench'); return { rows: [...b.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.innerText.trim())), heads: [...b.querySelectorAll('thead th')].map(t => t.textContent),
+                    tags: [...b.querySelectorAll('tbody [data-tag="not-measured"]')].length, text: b.innerText, state: b.dataset.state }; })()""")
+                rows = want["bench"]["rows"]
+                check(f"{tag}: the bench panel has a row for each tape distance (1, 2, 4 m) with the model's error from the API and every measured cell 'not measured'",
+                      [r[0] for r in bench["rows"]] == ["1 m", "2 m", "4 m"] and bench["tags"] == 3 and all(r[-1] == "not measured" for r in bench["rows"])
+                      and all(f"\u00b1 {fmt(rows[i]['models']['nominal'])} mm" in bench["rows"][i][1] for i in range(3)), bench["rows"])
+                if unit == "OAK-1":
+                    check(f"{tag}: the OAK's row has the maker's line (below 2 % of the distance, below 4 m): 20, 40 and 80 mm, marked as the maker's source, and says what 2 % implies is not a test",
+                          [r[-2] for r in bench["rows"]] == ["\u00b1 20.0 mm", "\u00b1 40.0 mm", "\u00b1 80.0 mm"] and "source" in bench["text"] and "implication" in bench["text"] and f"{want['bench']['maker']['implied_dd_px']:.3f} px" in bench["text"], [bench["rows"], bench["text"][:300]])
+                    check(f"{tag}: the calibrated model has a column beside the nominal one", any("alibrated" in h for h in bench["heads"]), bench["heads"])
+                else:
+                    check(f"{tag}: the D435f's page states no accuracy: no maker column, and the panel says so", not any("aker" in h for h in bench["heads"]) and "states no accuracy" in bench["text"], [bench["heads"], bench["text"][:300]])
+                check(f"{tag}: with no bench session the panel is the empty state, which says how a session is made and that none is read yet",
+                      bench["state"] == "empty" and "No bench session" in bench["text"] and "role" in bench["text"] and "bench" in bench["text"], bench["text"][-400:])
+                if w == 1440:
+                    g = page.evaluate("(() => { const p = document.querySelector('#panel-learn'), s = document.querySelector('.u-strip').getBoundingClientRect(); return [p.getBoundingClientRect().bottom <= s.top + 1, document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]; })()")
+                    check(f"{tag}: with the bench open the panel ends above the strip and the page is still one screen", g[0] and g[1] == g[2] and g[3] <= g[4], g)
+                page.evaluate("document.querySelector('#bench').scrollIntoView({ block: 'start' })")
+                shot(page, f"{unit.lower()}-bench", scheme, w)
+                if w == 390:
+                    phone_audit(page, f"phone {tag}")
+                check(f"{tag}: no console error or failed request", not problems, problems)
+                page.unroute_all(behavior="ignoreErrors")
+                ctx.close()
+
+    tag = "stereo depth scale"
+    # the scale clips, and a shaded pixel has no number: the API's range moved above the wall (1.5 m near), and a far limit below it
+    for name, near, far, word in (("near", 1.5, 12.0, "nearer than 1.50 m"), ("far", 0.3, 0.9, "beyond 0.90 m")):
+        def over(a, near=near, far=far):
+            a["range"] = {**a["range"], "near_m": near, "far_m": far}
+            return a
+        ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440, route=as_stereo_unit("oak", "OAK-1", over))
+        page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.depthScale", timeout=30000)
+        page.click('[data-view-button="depth"]')
+        page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        text = page.evaluate(HOVER_PIXEL, [40, 30]).replace("\n", " ")
+        check(f"{tag}: a pixel outside the {name} limit is shaded and its readout says '{word}: shaded, no reading' with no distance and no error", f"{word}: shaded, no reading" in text and "\u00b1" not in text and "nominal" not in text, text)
+        check(f"{tag}: the pixel is drawn in the shade's two greys, not the ramp", page.evaluate("""(() => { const c = document.querySelector('#viewer [data-topic$="depth"] canvas'), d = c.getContext('2d').getImageData(40, 30, 1, 1).data, css = getComputedStyle(document.documentElement);
+            const hex = (n) => { const v = parseInt(/^#([0-9a-f]{6})/i.exec(css.getPropertyValue(n).trim())[1], 16); return [v >> 16, (v >> 8) & 255, v & 255]; };
+            return [hex('--surface-3'), hex('--text-3')].some(g => g[0] === d[0] && g[1] === d[1] && g[2] === d[2]); })()"""))
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
+
+    # the disparity error in Depth controls: assumed, changeable; the page asks the API again with it and the viewer shows the new numbers
+    tag = "stereo disparity error"
+    asked = []
+    routes = as_stereo_unit("oak", "OAK-1")
+    ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440, route=routes)
+    page.on("request", lambda r: "depth-error" in r.url and asked.append(r.url))
+    page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.depthError", timeout=30000)
+    page.click('[data-view-button="depth"]')
+    open_depth_controls(page)
+    check(f"{tag}: Depth controls has the disparity error, 0.125 px, labelled assumed", page.input_value(".vw-err-ctl input") == "0.125" and "assumed" in page.inner_text(".vw-err-ctl"))
+    page.fill(".vw-err-ctl input", "0.25")
+    page.dispatch_event(".vw-err-ctl input", "change")
+    page.wait_for_function("window.viewer.depthError && window.viewer.depthError.dd_px === 0.25", timeout=15000)
+    api_now = get_json(base, "/units/OAK-1/depth-error?width=64&dd=0.25")
+    page.keyboard.press("Escape")
+    lines = page.evaluate(HOVER_PIXEL, [40, 30]).split("\n")
+    z = float(re.search(r"(\d\.\d\d) m", lines[1]).group(1))
+    nominal = float(re.search(r"\u00b1 ([\d.]+) mm nominal", lines[1]).group(1))
+    check(f"{tag}: changing it asks the API again with dd=0.25 and the readout is the API's new number, twice the old one, still assumed",
+          any("dd=0.25" in u for u in asked) and abs(nominal - api_now["models"][0]["error_at_1m_mm"] * z * z) <= 0.06 + 0.012 * nominal and lines[-1] == "dd 0.25 px assumed", [asked, lines])
+    page.evaluate("document.querySelector('.vw-fold-btn').click()")
+    page.fill(".vw-err-ctl input", "0")
+    page.dispatch_event(".vw-err-ctl input", "change")
+    check(f"{tag}: a value the API refuses (0) puts the old one back and the readout is unchanged", page.input_value(".vw-err-ctl input") == "0.25" and page.evaluate("window.viewer.depthError.dd_px") == 0.25)
+    check(f"{tag}: no console error or failed request", not [p for p in problems if "400" not in p], problems)
+    page.unroute_all(behavior="ignoreErrors")
+    ctx.close()
+
+    # the bench reads the unit's bench sessions from the Observatory (role bench): none exist for these cameras, so none are shown; one that did would be listed, its cells still not measured
+    tag = "stereo bench sessions"
+    session = {"key": "stand/unmapped/oak-1-20261224t100000z", "status": "complete", "length_s": 12.0, "started_at_ns": 1, "role": "bench", "href": "http://127.0.0.1:1/x", "path": "web/three/#run=x"}
+    def one_session(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"label": "FAKE-1", "role": "bench", "observatory": "http://127.0.0.1:1", "runs": [session], "why": None}))
+    asked.clear()
+    ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440, route=[*as_stereo_unit("oak", "OAK-1"), ("**/api/v1/units/FAKE-1/runs?role=bench", one_session)])
+    page.on("request", lambda r: "role=bench" in r.url and asked.append(r.url))
+    page.wait_for_selector("#controls [data-setting]", timeout=20000)
+    tab(page, "learn")
+    page.wait_for_selector("#bench table", timeout=15000)
+    t = page.evaluate("(() => { const b = document.querySelector('#bench'); return { state: b.dataset.state, text: b.innerText, links: [...b.querySelectorAll('a[data-session]')].map(a => a.getAttribute('href')), last: [...b.querySelectorAll('tbody tr')].map(r => r.lastElementChild.innerText.trim()) }; })()")
+    check(f"{tag}: a bench session of the unit is listed with a link to the Observatory, and the cells still say 'not measured' (the bench's result format is not built, and the panel says so)",
+          t["state"] == "sessions" and t["links"] == [session["href"]] and t["last"] == ["not measured"] * 3 and "result format" in t["text"], t)
+    check(f"{tag}: the page asked for the unit's runs with role bench", any("role=bench" in u for u in asked), asked)
+    page.unroute_all(behavior="ignoreErrors")
+    ctx.close()
+
+
 def palette_lesson_checks(browser, base):
     """The Commands palette (UXS-003 point 2): "Go to Learn" beside the other pages and an "Open lesson X" for each lesson the API lists, asked for each time it opens."""
     lessons = get_json(base, "/lessons")["lessons"]
@@ -3814,6 +3975,7 @@ def desk_checks(browser, base, scratch, recordings_url):
         palette_discover_checks(browser, base)
         palette_unit_checks(browser, base)
         unit_how_live_checks(browser, base)
+        stereo_view_checks(browser, base)
 
         # ---- the stale check: a firmware that differs marks the unit stale and the view stays live
         units = json.loads(units_path.read_text())

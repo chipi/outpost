@@ -462,6 +462,7 @@ async function liveView(view, right, parts, lv, unit) {
   const presets = h('div', { id: 'presets' });
   const status = h('p', { class: 'muted', id: 'control-status', role: 'status' }, 'Settings last until you release them or the Workshop stops.');
   const learnBox = h('div', { id: 'learn', class: 'controls' });
+  const benchBox = h('section', { id: 'bench', class: 'bench', hidden: true });   // a stereo unit's bench against the maker (Learning the camera)
   const recordBox = h('div', { id: 'record-controls', class: 'controls' });
   const recordingsBox = h('div', { id: 'recordings' });
   const olderBox = h('div', { id: 'older-recordings' });
@@ -474,7 +475,7 @@ async function liveView(view, right, parts, lv, unit) {
   const tabs = makeTabs([
     ['record', 'Record', h('div', null, recordBox)],
     ['presets', 'Presets', h('div', null, h('p', { class: 'muted' }, 'Saved settings of this model, each named by its checksum. Save the settings in force under Settings, on the right.'), presets)],
-    ['learn', 'Learning the camera', h('div', null, learnBox)],
+    ['learn', 'Learning the camera', h('div', null, learnBox, benchBox)],
     ['runs', 'Runs', h('div', null, recordingsBox, olderBox, replayBox)],
     ...(parts.how ? [['how', 'How it works', h('div', null, parts.how.el)]] : [])], (key) => key === 'how' && parts.how.load());
   // the view's toolbar, under the frame: the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side) and Overlays button in the slot, and Snapshot
@@ -591,6 +592,7 @@ async function liveView(view, right, parts, lv, unit) {
     active = streams.active;
     kinds = Object.fromEntries(streams.offered.map((o) => [o.name, o.kind]));
     offered = streams.offered;
+    depthView(streams.offered);
     // the frame's own aspect, from the stream's width and height as the reader declares them: the picture a running colour stream gives, else depth, else the first that has one
     const shaped = streams.offered.filter((o) => o.width > 0 && o.height > 0 && ['image', 'depth_image'].includes(o.kind));
     const shape = ['image', 'depth_image'].map((k) => shaped.find((o) => o.kind === k && streams.active.includes(o.name))).find(Boolean) || shaped[0];
@@ -964,6 +966,63 @@ async function liveView(view, right, parts, lv, unit) {
     replayer = window.replay = mount(box, { source: recorded(`${reader.recordings}${encodeURIComponent(name)}`) });
     box.scrollIntoView({ block: 'nearest' });
   }
+
+  // ---- the depth view of a stereo unit (the operator's answers of 2026-12-23): the API's per-pixel error model, the maker's useful range and the bench rows, asked for the depth
+  // stream's width. The viewer is given the scale and the error coefficients as display parameters (ADR-0005: the Workshop computed them, from the stereo lesson's formula); the bench against the maker is drawn from the same answer.
+  let depthKey = null;
+  async function depthView(streams) {
+    const d = streams.find((o) => o.kind === 'depth_image' && o.width > 0);
+    if (!d || !viewer) return;
+    if (depthKey === d.width) return;
+    depthKey = d.width;
+    await askDepth(d.width, null);
+  }
+  async function askDepth(width, dd) {
+    let a;
+    try { a = await api(`units/${encodeURIComponent(unit.label)}/depth-error?width=${width}${dd === null ? '' : `&dd=${dd}`}`); } catch (e) {
+      if (dd !== null) throw e;
+      depthKey = null;
+      return put(benchBox, h('p', { class: 'error', id: 'bench-why' }, e.message), (benchBox.hidden = false));
+    }
+    if (!a.available) { benchBox.hidden = true; viewer.setDepthScale(null); viewer.setDepthError(null); return; }
+    viewer.setDepthScale({ mode: 'inverse', near_m: a.range.near_m, far_m: a.range.far_m });
+    viewer.setDepthError({ dd_px: a.dd.value, label: a.dd.label, models: a.models.map((m) => ({ label: m.label, error_at_1m_mm: m.error_at_1m_mm })), onDd: (v) => askDepth(width, v) });
+    await paintBench(a);
+  }
+  const mm = (v) => `\u00b1 ${v < 100 ? v.toFixed(1) : v.toFixed(0)} mm`;
+  const tagged = (k, words) => h('span', { class: 'tag how', 'data-tag': k }, words);
+  async function paintBench(a) {
+    let runs = [], why = null;
+    try { const r = await api(`units/${encodeURIComponent(unit.label)}/runs?role=bench`); runs = r.runs; why = r.why; } catch (e) { why = e.message; }
+    const cal = a.models.find((m) => m.label === 'calibrated'), nom = a.models.find((m) => m.label === 'nominal'), maker = a.bench.maker, r = a.range;
+    const heads = ['Tape distance', 'Model, nominal', ...(cal ? ['Model, calibrated'] : []), ...(maker ? ['Maker\'s line'] : []), 'Measured'];
+    const rows = a.bench.rows.map((x) => [`${x.z_m} m`, mm(x.models.nominal), ...(cal ? [mm(x.models.calibrated)] : []), ...(maker ? [x.maker_mm === null ? '' : mm(x.maker_mm)] : []),
+      x.measured_mm === null ? tagged('not-measured', 'not measured') : mm(x.measured_mm)]);
+    const fact = (e) => link(e.key, e.source, true);
+    const limit = r.far ? h('span', null, 'near ', b1(`${r.near_m} m`), ' and far ', b1(`${r.far_m} m`), ' ', tagged('source', 'source'), ' the maker\'s ideal range, fact ', fact(r.near), '.')
+      : h('span', null, 'near ', b1(`${r.near_m} m`), ' only ', tagged('source', 'source'), ' the maker\'s figure, fact ', fact(r.near), '. The page gives no far limit, so none is drawn.');
+    const calWords = cal ? h('span', null, 'calibrated f ', b1(cal.f_px.text), ', B ', b1(cal.B_m.text), ' ', tagged('calibrated', 'calibrated'), ' from the unit\'s saved factory calibration (', h('span', { class: 'mono', title: cal.evidence.sha256 }, short(cal.evidence.sha256)), ').')
+      : h('span', null, 'Calibrated: ', tagged('not-measured', 'not read'), ' ', a.calibration.why);
+    const sessions = runs.length
+      ? h('div', { id: 'bench-sessions' }, h('p', null, `${runs.length} bench session${runs.length === 1 ? '' : 's'} of this unit in the Observatory:`),
+        h('ul', null, runs.map((x) => h('li', null, h('a', { href: runHref(x) || '#', 'data-session': x.key, class: 'mono' }, x.key), ` (${x.status || 'status unknown'}${typeof x.length_s === 'number' ? `, ${x.length_s.toFixed(1)} s` : ''})`))),
+        h('p', { class: 'muted' }, 'The cells stay "not measured": the bench\'s result format (what a session records for each tape distance) is not built yet (RFC-0049 step L-4), so this panel reads no number from a session.'))
+      : h('p', { id: 'bench-empty', class: 'muted' }, 'No bench session of this unit yet. ', why ? `The Observatory was not read (${why}). ` : '',
+        'A bench session is a run of kind bench with role bench and this unit in its session, from a flat target at a measured tape distance. The depth bench that makes one is not built yet (RFC-0049 step L-4); until it is, every cell is not measured.');
+    benchBox.dataset.state = runs.length ? 'sessions' : 'empty';
+    benchBox.hidden = false;
+    put(benchBox,
+      h('h3', null, 'Bench against the maker'),
+      h('p', { class: 'muted' }, `Error at the tape-measure distances: the lesson's model (${a.formula}) at dd ${a.dd.value} px `, tagged('assumed', a.dd.label), `, f ${nom.f_px.text} and B ${nom.B_m.text} `, tagged('nominal', 'nominal'), ' from the page\'s facts.'),
+      table(heads, rows),
+      h('p', { class: 'muted', id: 'bench-cal' }, calWords),
+      maker
+        ? h('p', { class: 'muted', id: 'bench-maker' }, 'Maker\'s line ', tagged('source', 'source'), ` ${maker.text}. It implies a disparity error of ${maker.implied_dd_px.toFixed(3)} px: an implication, not a test of the claim.`)
+        : h('p', { class: 'muted', id: 'bench-maker' }, 'The page states no accuracy for this camera, so there is no maker\'s line: the measured points are its first error figures.'),
+      h('p', { class: 'muted', id: 'bench-range' }, 'The depth colours are spaced by 1 / distance over the useful range: ', limit, ' A pixel outside it is shaded and gives no number.'),
+      sessions);
+  }
+  const b1 = (t) => h('b', null, t);
 
   try { vocabulary = await rpc('vocabulary.terms'); } catch (e) { /* a reader without the method: the controls say the meaning is not given */ }
   try { await refresh(); await drawPresets(); } catch (e) { say(e.message, true); }

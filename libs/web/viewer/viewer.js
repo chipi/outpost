@@ -74,15 +74,15 @@ function buildLut(root) {
   return lut;
 }
 
-// the two greys of the shaded pixels of `depthScale` (a hatch, 4 pixels a stripe): the surface and the muted text token, as packed RGBA; a token that is not a #rrggbb draws a plain grey
+// the two greys of the shaded pixels of `depthScale` (a hatch, 4 pixels a stripe): the surface and the muted text token, as packed RGBA; a token that is not a #rrggbb draws black, as the ramp's does
 function buildShade(root) {
   const css = getComputedStyle(root);
-  const pack = (name, dflt) => {
+  const pack = (name) => {
     const m = /^#([0-9a-f]{6})/i.exec(css.getPropertyValue(name).trim());
-    const v = m ? parseInt(m[1], 16) : dflt;
+    const v = m ? parseInt(m[1], 16) : 0;
     return (255 << 24) | ((v & 255) << 16) | (((v >> 8) & 255) << 8) | (v >> 16);
   };
-  return [pack('--surface-3', 0x404040), pack('--text-3', 0x808080)];
+  return [pack('--surface-3'), pack('--text-3')];
 }
 
 // `depthScale` (CONTRACT.md "The depth scale"): { mode: 'inverse', near_m, far_m } or null. The colour is spaced by 1 / distance between the two limits (far_m may be null: the colours then
@@ -363,7 +363,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     let last = -1;
     for (const z of [0.1, 0.2, 0.5, 1, 2, 4, 8, 12, 16, 20, 30, 50]) {
       const t = farMm === null ? 1 - dscale.near_m / z : at(z * 1000);
-      if (z * 1000 <= nearMm * 1.05 || (farMm !== null && z * 1000 >= farMm * 0.97) || t - last < 0.1) continue;
+      if (t < 0.15 || t > (farMm === null ? 0.7 : 0.8) || t - last < 0.1) continue;   // clear of the end labels
       const tick = el('span', { class: 'vw-scale-tick', 'data-z': String(z), text: String(z) });
       tick.style.left = `${t * 100}%`;
       ticks.push(tick);
