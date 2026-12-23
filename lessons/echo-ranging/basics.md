@@ -15,6 +15,14 @@ where $c$ is the speed of sound. The sensor cannot measure the distance directly
 time and the distance follows from $c$. Both LEGO ultrasonic sensors work this way: the NXT's page
 says so in its own words (the sources below), and the EV3's page names the burst it sends.
 
+:::figure figures/out-and-back.svg
+Caption: The sound goes to the target and comes back, so the path it covers is twice the distance,
+and the time $t$ of the echo gives the distance as $c\,t/2$.
+
+Draws: no numbers; the two arrows are the out and the back path, drawn offset only so that both
+can be seen. It is a sketch of the relation $t = 2\,\mathrm{distance}/c$, not to scale.
+:::
+
 ## The speed of sound changes with the air
 
 $c$ is not a property of the sensor, it is a property of the air. This lesson uses two values, each

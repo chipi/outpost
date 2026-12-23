@@ -22,6 +22,16 @@ it is {{spot_max}} across: the width grows in proportion to the distance. With a
 this one, the width of the cone is about twice the distance, and a sensor moving toward a wall can
 have a chair, a table leg or a doorframe inside the cone long before it is in front of the sensor.
 
+:::figure figures/beam-cone.svg
+Caption: The cone has the full angle {{beam}}; its width across grows in proportion to the
+distance, from {{spot1}} at {{d1}} to {{spot_max}} at {{range_max}}.
+
+Draws: the full angle {{beam}} is the maker's receive-beam angle, read as the full angle; the
+widths {{spot1}} and {{spot_max}} are the lesson's formula $2\,d\tan\frac{\mathrm{beam}}{2}$ at
+{{d1}} and {{range_max}}. The straight edges follow that proportion, but the angle and the two
+distances are drawn schematically, not to scale.
+:::
+
 ## How small a thing the sound can see
 
 The sensor sends {{carrier}}, so one wavelength of it is $c/\mathrm{frequency}$, {{lam}} in air at

@@ -6,7 +6,8 @@ two physics checks), the lidar lesson of L-7, the time-of-flight zones and inert
 lessons of L-8, the full echo-ranging lesson of L-9, the camera-image lesson of L-13 and the light
 and colour lesson of L-14 and the infrared and touch lessons of L-15 and L-16 built 2026-12-22, the
 rest not built. The screens (step 6 of the Workshop's order: the Learn page, "How it works" on the
-sensor and unit pages, the palette verbs) built 2026-12-23, see the last amendment.
+sensor and unit pages, the palette verbs) built 2026-12-23, and the visual lessons (formulas in
+TeX set by KaTeX, SVG figures) built 2026-12-23, see the last amendment.
 **Date:** 2026-12-21
 **Product:** [PRD-009](../prd/PRD-009-learning-the-science-of-sensors.md), from the operator's ask of
 2026-12-21: "think how to build educational aspect to all sensors in workbench ... and also be able
@@ -877,3 +878,60 @@ chart (the compare route has no screen), a lesson's levels as the three fixed na
 (unit's) number in place of the nominal one (L-3), the sensor-by-sensor mockups of
 `docs/wip/WORKSHOP-FROM-THE-LESSONS.md`, "How it works" for a sensor of a private catalog with no
 lesson (it has none by design), and a search of the lessons.
+
+## Amendment, 2026-12-23: the lessons made visual
+
+The operator, after seeing the screens: "it is just text. I need formulas to be bigger, maths
+styles, and I need some sketches/diagrams to better explain it."
+
+**Built:**
+
+- **KaTeX 0.19.1 is vendored** in `libs/web/vendor/npm/katex@0.19.1/dist/` (the script, the
+  stylesheet and the `.woff2` fonts, unmodified, each with its sha256, and
+  `LICENSE-katex.txt`; `libs/web/vendor/npm/README.md` says how it was fetched). A new dependency,
+  approved by the operator in chat, 2026-12-23. The Workshop serves it through `/lib/` (its
+  `vendor/npm` allowlist entry was there); `web/lessons.js` loads the script and the stylesheet
+  the first time a lesson is drawn.
+- **Formulas are TeX** in the level files: `$...$` inline and `$$...$$` display (it may span
+  lines; `\$` is a dollar sign). No formula is left as inline code. A display formula is set at
+  about 1.4 times the body text, centred, with room round it; an inline one at 1.1 times. The page
+  still computes nothing: a number in a sentence stays a `{{slot}}` outside the maths, filled with
+  the API's text, and the lint refuses a slot inside a formula.
+- **Symbols.** A name in the numbers table is set in KaTeX from the entry's `tex`, which the API
+  adds to every entry of `values`: the lesson's own `tex` key on an input or a formula when it has
+  one, else a rule (`uL` as u_L, `Z2` as Z_2, `Z_back` as Z with the subscript back, a word such as
+  `hfov` upright). `tex` is notation only.
+- **Figures.** A `:::figure figures/<name>.svg` block in a level file, its body the caption (the
+  first paragraph) and a `Draws:` paragraph that says which numbers it draws and where they come
+  from, closed by `:::`. The SVG is a file in the lesson's folder (`lessons/<id>/figures/`). The
+  API answers with `figures: {path: svg text}` beside `levels`; the page draws each SVG inline, so
+  it takes its colours from the page (`currentColor`, `var(--token)`) in both themes. A
+  `<text data-value="NAME">` in a figure is filled with the API's text of that input or formula:
+  a figure types no value and the page computes none.
+- **Lint, two checks added to the eight of section 3.3.** Check 9, the maths: every `$` and
+  `$$` closes (an inline formula within its paragraph) and no `{{slot}}` is inside one. Check 10,
+  the figures: each block names an `.svg` under the lesson's `figures/`, has a caption, the file
+  is well-formed XML with a `viewBox`, holds no script, handler, outside address or colour of its
+  own, every `data-value` names an input or a formula, no text types a number with a unit, and no
+  file in `figures/` is left unnamed. Check 4 reads the captions too.
+- **Tests.** `test_lesson_visual.py` (the lint's two checks with a bad lesson each, the figures in
+  the answer, the symbols, every formula of every lesson parsed by the vendored KaTeX when `node`
+  is installed, the vendored files held to their hashes) and, in `test_workshop_pages.py`,
+  `visual_checks`: KaTeX has set the formulas with no error, a display formula is larger than the
+  body text, every lesson's figures are drawn with a size at 1440 and 390 px in both themes, the
+  figures' values are the API's, no sideways scroll, no console error; for Learn and for the
+  OAK's "How it works".
+
+**The figures (one to three a lesson).** `stereo-depth`: the two cameras with the baseline, the
+focal length, the depth and the disparity; the error growing as the depth squared; the similar
+triangles of the pinhole. `scanning-lidar`: the gap between points growing with the distance, and
+the blind circle. `echo-ranging`: the out-and-back path, and the cone of the beam with its widths.
+`tof-zones`: a zone's footprint at the two distances. `inertial`, `detections` and `camera-image`,
+`light-and-colour`, `ir-proximity` and `touch`: see the lesson's `figures/` and the caption of each.
+What each draws to scale is in its `Draws:` paragraph; a figure says "schematic" where it is not.
+
+**Not built or not verified:** the figures are static files, so a proportion in one holds for the
+lesson's assumed values and not for a changed one (a figure says so in its `Draws:`); a figure
+cannot draw a measured (unit's) number, the L-3 step; the figures were looked at in a browser by
+the author at 1440 and 390 px in both themes and not by a second reader; the `.woff` and `.ttf`
+fonts KaTeX's stylesheet also names are not vendored (every supported browser takes `.woff2`).

@@ -89,8 +89,8 @@ def symbol(name, spec) -> str:
         out = f"{m.group(1)}_{{{m.group(2)}}}"
     else:
         out = head if len(head) == 1 else f"\\mathrm{{{head}}}"
-    for t in tail:
-        out += f"_{{\\mathrm{{{t}}}}}"
+    if tail:
+        out += "_{" + ",".join(f"\\mathrm{{{t}}}" for t in tail) + "}"  # one subscript: TeX refuses two in a row
     return out
 
 

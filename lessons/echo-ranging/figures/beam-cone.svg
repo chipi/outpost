@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 226" fill="none" stroke="currentColor" stroke-width="1.5">
+<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor" stroke="none"/></marker></defs>
+<path d="M20 100L340 14V186z" fill="var(--accent-soft)" stroke="var(--accent)"/>
+<line x1="20" y1="100" x2="340" y2="100" stroke="var(--text-3)" stroke-dasharray="4 4"/>
+<line x1="120" y1="73" x2="120" y2="127" stroke="var(--text-2)" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<line x1="340" y1="14" x2="340" y2="186" stroke="var(--text-2)" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<circle cx="20" cy="100" r="4" fill="currentColor" stroke="none"/>
+<path d="M58.6 89.6A40 40 0 0 1 58.6 110.4" stroke="var(--text-2)"/>
+<text x="30" y="46" fill="var(--text-2)" stroke="none" data-value="beam">beam</text>
+<line x1="44" y1="52" x2="58" y2="90" stroke="var(--text-3)"/>
+<text x="128" y="94" fill="currentColor" stroke="none" data-value="spot1">spot1</text>
+<text x="334" y="120" text-anchor="end" fill="currentColor" stroke="none" data-value="spot_max">spot_max</text>
+<line x1="20" y1="200" x2="120" y2="200" stroke="var(--text-2)" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="70" y="194" text-anchor="middle" fill="currentColor" stroke="none" data-value="d1">d1</text>
+<line x1="20" y1="220" x2="340" y2="220" stroke="var(--text-2)" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="180" y="214" text-anchor="middle" fill="currentColor" stroke="none" data-value="range_max">range_max</text>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 190" fill="none" stroke="currentColor" stroke-width="1.5">
+<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor" stroke="none"/></marker></defs>
+<rect x="20" y="60" width="26" height="60" fill="var(--surface-section)" stroke="var(--text-2)"/>
+<text x="33" y="140" text-anchor="middle" fill="currentColor" stroke="none">sensor</text>
+<line x1="304" y1="40" x2="304" y2="140" stroke="var(--text-2)" stroke-width="4"/>
+<text x="304" y="158" text-anchor="middle" fill="currentColor" stroke="none">target</text>
+<line x1="50" y1="80" x2="298" y2="80" stroke="var(--accent)" marker-end="url(#ar)"/>
+<line x1="298" y1="100" x2="50" y2="100" stroke="var(--accent)" marker-end="url(#ar)"/>
+<text x="174" y="72" text-anchor="middle" fill="currentColor" stroke="none">out: distance</text>
+<text x="174" y="120" text-anchor="middle" fill="currentColor" stroke="none">back: distance</text>
+<line x1="33" y1="172" x2="304" y2="172" stroke="var(--text-2)" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="168" y="166" text-anchor="middle" fill="var(--text-2)" stroke="none">distance = c t / 2</text>
+<text x="174" y="26" text-anchor="middle" fill="currentColor" stroke="none">path = 2 × distance, time t</text>
+</svg>

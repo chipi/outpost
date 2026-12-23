@@ -43,6 +43,17 @@ At {{d1}} it is {{gap1}}, at {{d4}} it is {{gap4}}, and at the maker's farthest 
 straight line with the distance. Anything narrower than the gap can fall between two points and not
 be seen at all, and a thin chair leg {{range_max}} away may be hit by one beam or by none.
 
+:::figure figures/point-spacing.svg
+Caption: Seen from above, the sensor sends rays at equal angles. The points on a wall {{d4}} away
+lie four times as far apart as those on a wall {{d1}} away, and nothing is measured inside the
+small circle round the sensor.
+
+Draws: the angle {{step}}, the gaps {{gap1}} and {{gap4}} and the distances {{d1}} and {{d4}} are the
+lesson's own numbers (the gap is $2\,d\tan\frac{\mathrm{step}}{2}$); the circle's radius {{blind}} is
+the maker's blind range. The ratio of the two gaps is the ratio of the two distances; the step
+and the circle are drawn much larger than they are, so the figure is schematic, not to scale.
+:::
+
 ## The blind range
 
 Nearer than {{blind}} the sensor gives no distance. The gap there is small, so the step is not what

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="currentColor" stroke="none">
+    <text x="10" y="14" fill="var(--text-2)">One press, magnified</text>
+    <text x="350" y="14" text-anchor="end">closings: <tspan data-value="n_make">n_make</tspan></text>
+    <text x="54" y="32" text-anchor="middle" data-value="gap">gap</text>
+    <text x="110" y="124" text-anchor="middle" data-value="t_bounce">t_bounce</text>
+    <text x="6" y="44" fill="var(--text-2)">on</text>
+    <text x="6" y="100" fill="var(--text-2)">off</text>
+  </g>
+  <path d="M26 95 H40 V40 H68 V95 H96 V40 H124 V95 H152 V40 H344" stroke="var(--accent)"/>
+  <g stroke="var(--text-3)" stroke-width="1">
+    <line x1="40" y1="36" x2="68" y2="36"/><line x1="40" y1="33" x2="40" y2="39"/><line x1="68" y1="33" x2="68" y2="39"/>
+    <line x1="40" y1="107" x2="180" y2="107"/><line x1="40" y1="104" x2="40" y2="110"/><line x1="180" y1="104" x2="180" y2="110"/>
+  </g>
+  <line x1="10" y1="140" x2="350" y2="140" stroke="var(--line-strong)" stroke-width="1"/>
+  <g fill="currentColor" stroke="none">
+    <text x="10" y="158" fill="var(--text-2)">How often the program looks</text>
+  </g>
+  <rect x="70" y="190" width="24" height="25" fill="var(--accent-soft)" stroke="var(--accent)"/>
+  <line x1="20" y1="215" x2="340" y2="215" stroke="var(--text-2)"/>
+  <g stroke="currentColor" stroke-width="1.5">
+    <line x1="30" y1="205" x2="30" y2="225"/><line x1="180" y1="205" x2="180" y2="225"/><line x1="330" y1="205" x2="330" y2="225"/>
+  </g>
+  <g fill="currentColor" stroke="none">
+    <text x="82" y="184" text-anchor="middle">press <tspan data-value="t_press">t_press</tspan></text>
+    <text x="105" y="244" text-anchor="middle">looks every <tspan data-value="t_slow">t_slow</tspan></text>
+  </g>
+</svg>

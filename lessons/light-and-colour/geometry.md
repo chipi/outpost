@@ -38,6 +38,16 @@ covers {{spot1}} across at {{h1}}, and {{spot2}} across at {{h2}}. The width gro
 the height. A line narrower than the spot is read as a mixture of the line and its surroundings, so
 the reading at a line's centre is not the line's own value.
 
+:::figure figures/height-and-spot.svg
+A side view of the sensor at two heights over a surface: the cone it sees widens with the height,
+and so does the spot on the surface.
+
+Draws: the heights {{h1}} and {{h2}} and the cone's half angle {{half}} are the lesson's own
+assumed inputs (LEGO gives none); the spots {{spot1}} and {{spot2}} are its formulas. The heights
+are drawn in their ratio and the cone at that half angle, so each spot is in proportion to its
+height; the size of the sensor is schematic.
+:::
+
 <!-- only: ev3-col -->
 The kit prints a figure of the sensor's angular displacement and relative sensitivity. The lesson
 reads no number from a figure, so it takes nothing from it, but the figure's existence is the

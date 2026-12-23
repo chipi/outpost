@@ -35,6 +35,15 @@ This is the stereo uncertainty equation. The error grows with the **square** of 
 For a disparity error of {{dd}} the error is {{dZ}} at {{Z}}, {{dZ2}} at {{Z2}}, {{dZ4}} at {{Z4}}
 and {{dZ8}} at {{Z8}}. Doubling the distance multiplies the error by {{grow}}.
 
+:::figure figures/error-curve.svg
+Caption: The depth error grows with the square of the depth, so a point at twice the depth has four
+times the error.
+
+Draws: the depths {{Z}}, {{Z2}}, {{Z4}} and {{Z8}} are the lesson's inputs and the errors {{dZ}},
+{{dZ2}}, {{dZ4}} and {{dZ8}} its formulas. The curve follows
+$|\Delta Z| = Z^{2}|\Delta d|/(f\,B)$; the vertical scale is arbitrary.
+:::
+
 ## When the approximation stops holding
 
 The derivative is exact only for a vanishing error. With a whole-pixel error of {{dd1}} at

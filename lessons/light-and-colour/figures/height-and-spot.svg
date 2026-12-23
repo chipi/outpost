@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="20" y1="215" x2="340" y2="215" stroke="var(--text-2)"/>
+  <g stroke="var(--text-3)" stroke-width="1">
+    <line x1="30" y1="215" x2="22" y2="223"/><line x1="70" y1="215" x2="62" y2="223"/><line x1="110" y1="215" x2="102" y2="223"/><line x1="150" y1="215" x2="142" y2="223"/>
+    <line x1="190" y1="215" x2="182" y2="223"/><line x1="230" y1="215" x2="222" y2="223"/><line x1="270" y1="215" x2="262" y2="223"/><line x1="310" y1="215" x2="302" y2="223"/>
+  </g>
+  <polygon points="90,163 80.8,215 99.2,215" fill="var(--accent-soft)" stroke="var(--accent)"/>
+  <polygon points="250,59 222.5,215 277.5,215" fill="var(--accent-soft)" stroke="var(--accent)"/>
+  <rect x="78" y="147" width="24" height="16" rx="2" fill="var(--surface-section)"/>
+  <rect x="238" y="43" width="24" height="16" rx="2" fill="var(--surface-section)"/>
+  <line x1="80.8" y1="215" x2="99.2" y2="215" stroke="var(--accent)" stroke-width="3.5"/>
+  <line x1="222.5" y1="215" x2="277.5" y2="215" stroke="var(--accent)" stroke-width="3.5"/>
+  <g stroke="var(--text-3)" stroke-width="1">
+    <line x1="48" y1="163" x2="48" y2="215"/><line x1="44" y1="163" x2="52" y2="163"/><line x1="44" y1="215" x2="52" y2="215"/>
+    <line x1="208" y1="59" x2="208" y2="215"/><line x1="204" y1="59" x2="212" y2="59"/><line x1="204" y1="215" x2="212" y2="215"/>
+  </g>
+  <g fill="currentColor" stroke="none">
+    <text x="44" y="192" text-anchor="end"><tspan data-value="h1">h1</tspan></text>
+    <text x="204" y="140" text-anchor="end"><tspan data-value="h2">h2</tspan></text>
+    <text x="90" y="238" text-anchor="middle" data-value="spot1">spot1</text>
+    <text x="250" y="238" text-anchor="middle" data-value="spot2">spot2</text>
+    <text x="90" y="138" text-anchor="middle" fill="var(--text-2)">sensor</text>
+    <text x="250" y="34" text-anchor="middle" fill="var(--text-2)">sensor</text>
+    <text x="336" y="204" text-anchor="end" fill="var(--text-2)">surface</text>
+  </g>
+</svg>

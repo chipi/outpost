@@ -7,6 +7,13 @@ a `{{slot}}` names an input or a formula, and `outpost_workshop.lesson.lint` (ru
 section 3.3 (the eighth: a `sources` list that credits the text and every input). A lesson holds
 no robot value and never mentions a robot.
 
+Formulas are TeX between `$...$` (inline) and `$$...$$` (display), typeset by KaTeX; a number
+stays a
+`{{slot}}` outside the maths. A figure is an SVG in the lesson's `figures/` folder, named by a block
+(`:::figure figures/NAME.svg`, a caption, a `Draws:` paragraph, `:::`); its colours are
+`currentColor` and `var(--token)`, and a `data-value="NAME"` text is filled with the API's number.
+Checks 9 (the maths) and 10 (the figures) of the lint hold them (RFC-0049, amendment of 2026-12-23).
+
 `constants.json` holds physics only, each constant with its source, its quote and the date it was
 read. `stereo-depth` (the OAK's and the D435f's stereo, three levels, nominal values only) is the
 first lesson, step L-1, extended to the D435f at L-6. `scanning-lidar` (the RPLIDAR C1, three

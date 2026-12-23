@@ -176,15 +176,21 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 **Lessons** (RFC-0049 L-2 and L-6, built 2026-12-22; the screens built 2026-12-23:
 the Learn page at `/learn`, and "How it works" on the sensor and unit pages, below). Pages
 draw and compute nothing: every number below is the server's (ADR-0005). `/lessons/{id}` answers `{lesson:
-{id, title, sensors}, sensor, levels, values, sources, checks}`:
+{id, title, sensors}, sensor, levels, figures, values, sources, checks}`:
 
 - `levels`: `[{id, title, markdown, parts}]`. `markdown` is the level file with every `{{slot}}`
   replaced by the slot's `text` (a number in four significant figures and its unit, `432.5 px`);
   `{{sources}}` becomes the Markdown list of `sources`. `parts` is the same text cut at the slots,
   `[{text}]` and `[{slot, text}]`, so a page can link each number.
+- `figures` (additive 2026-12-23): `{path: svg text}`, the SVG file of every `:::figure PATH` block
+  the levels name (the lesson's `figures/` folder; a path outside it is a `422 lesson_unresolved`).
+  A level's `markdown` keeps the block; the page draws the SVG inline and fills each
+  `data-value="NAME"` element with the text of `values[NAME]`.
 - `values`: `{name: entry}` for every input and formula. An entry is `{name, kind (input|formula),
-  value, unit, text, label, evidence, href, inputs}`. `label` is `nominal` (a fact of the sensor
-  page), `constant`, `assumed` or `derived`. `evidence` is the handle: for a fact `{kind: "fact",
+  value, unit, text, label, evidence, href, inputs, tex}` (`tex`, additive 2026-12-23: the TeX the
+  numbers table sets the name in, the lesson's own `tex` key or a rule). `label` is
+  `nominal` (a fact of the sensor page), `constant`, `assumed` or `derived`. `evidence` is the
+  handle: for a fact `{kind: "fact",
   sensor, key, value, unit, quote, source, read_at, locator?, page, document}` (`document` is the
   title of the page's document at `source`), for a constant `{kind: "constant", key, source, quote,
   read_at, locator?, conditions?}`, for an assumed value `{kind: "assumed", why}`, for a formula
@@ -532,7 +538,14 @@ sensor page has a "How it works" tab (`?tab=how&lesson=ID`) and a unit page a ta
 for `lessons` of `/sensors/{id}`, one lesson at a time behind a chip each (the first open); none
 when the list is empty. A lesson's numbers table comes before its prose; its sources are a closed
 fold "Sources (N)", each one line, the quote in a fold of its own. Learn has an index of anchors.
-The page computes nothing. The palette adds `Go to Learn` and
+The page computes nothing. **Maths and figures** (RFC-0049 amendment of 2026-12-23): the level
+text is Markdown with TeX between `$...$` (inline) and `$$...$$` (display), typeset by the vendored
+KaTeX (`/lib/vendor/npm/katex@0.19.1/dist/`, loaded the first time a lesson is drawn; the TeX
+stays as text where the script is missing), a display formula at about 1.4 times the body text; a
+`:::figure figures/NAME.svg` block (caption, then a `Draws:` paragraph, then `:::`) is drawn as a
+`figure.les-figure` holding the inline SVG (`role="img"`, named by the caption) and its
+`figcaption`; the numbers table's names are set in KaTeX from `values[name].tex`. A figure fits the
+column (readable at 390 px) and takes its colours from the page. The palette adds `Go to Learn` and
 `Open lesson <title>` (asked from `/lessons` at each opening).
 
 **The Commands palette** (`web/commands.js`, with `libs/web/palette`, `lazy.js`, `confirm.js` and

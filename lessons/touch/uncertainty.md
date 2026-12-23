@@ -29,6 +29,17 @@ The fast loop looks at the switch {{in_fast}} times while it bounces. It sees th
 counter that reacts to each change counts the chatter. The slow loop lands inside the bounce with a
 chance of only {{in_slow}}, so it mostly sees a clean press, but it has another problem.
 
+:::figure figures/bounce-and-polling.svg
+Top: the signal of the switch for one press, made and broken several times before it settles.
+Bottom: a press drawn against the looks of a slow loop.
+
+Draws: every number is assumed, because LEGO states none: the bounce {{t_bounce}} with
+{{n_make}} closings, the gap {{gap}} between changes (a formula), a press of {{t_press}} and a slow
+loop that looks every {{t_slow}}. The top panel is magnified and has a scale of its own; in the
+bottom one the press and the time between looks are in the proportion of those two numbers. The
+fast loop's looks are too close together to draw.
+:::
+
 ## A press that falls between two looks
 
 <!-- only: ev3-touch -->

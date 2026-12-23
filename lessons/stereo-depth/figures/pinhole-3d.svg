@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 244">
+  <g stroke="none">
+    <path d="M110 220 L110 60 L270 60 Z" fill="var(--accent-soft)"/>
+    <path d="M110 220 L110 165 L165 165 Z" fill="var(--accent-soft)"/>
+  </g>
+  <g fill="none" stroke-width="1.5">
+    <path d="M110 220 L270 60" stroke="var(--accent)"/>
+    <path d="M110 228 V44" stroke="var(--text-3)" stroke-dasharray="4 3"/>
+    <path d="M110 60 H270" stroke="var(--text-3)"/>
+    <path d="M40 165 H180" stroke="var(--line-strong)" stroke-width="3"/>
+    <path d="M110 165 H165" stroke="var(--accent)" stroke-width="3"/>
+  </g>
+  <g fill="currentColor" stroke="none">
+    <circle cx="110" cy="220" r="3"/>
+    <circle cx="270" cy="60" r="4"/>
+    <circle cx="165" cy="165" r="3" fill="var(--accent)"/>
+  </g>
+  <g fill="currentColor" font-size="12">
+    <text x="104" y="36" text-anchor="end" fill="var(--text-2)">optical axis</text>
+    <text x="40" y="182" fill="var(--text-2)">image plane</text>
+    <text x="116" y="238" fill="var(--text-2)">optical centre</text>
+    <text x="278" y="64">point</text>
+    <text x="116" y="152">u − c<tspan baseline-shift="sub" font-size="10">x</tspan></text>
+    <text data-value="du" x="116" y="138">du</text>
+    <text data-value="f" x="104" y="200" text-anchor="end">f</text>
+    <text data-value="Z" x="104" y="118" text-anchor="end">Z</text>
+    <text data-value="X" x="190" y="52" text-anchor="middle">X</text>
+    <text x="350" y="214" text-anchor="end">(u − c<tspan baseline-shift="sub" font-size="10">x</tspan>) / f = X / Z</text>
+  </g>
+</svg>

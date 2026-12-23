@@ -8,6 +8,14 @@ $d = u_L - u_R$. A nearby object has a large disparity; a distant one has a smal
 **baseline** $B$ is the separation between the two optical centres. On this sensor's page the
 maker gives it as {{B}}, a nominal value read from the maker's own page.
 
+:::figure figures/stereo-geometry.svg
+Caption: The two cameras a baseline $B$ apart see the same point at depth $Z$; the point lands at
+$u_L$ in the left image and $u_R$ in the right, and the disparity $d$ is their difference.
+
+Draws: the baseline {{B}} is the lesson's input; the focal length {{f}}, the depth {{Z}} and the
+disparity {{d}} are the lesson's formulas and inputs. The sizes are schematic, not to scale.
+:::
+
 ## Focal length in pixels
 
 The physical focal length is a length in millimetres: in the pinhole model, the distance from the

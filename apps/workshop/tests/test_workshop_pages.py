@@ -252,6 +252,7 @@ def main():
                 checks(browser, base)
                 shell_checks(browser, base)
                 learn_checks(browser, base)
+                visual_checks(browser, base)
                 sensor_how_checks(browser, base)
                 unit_how_checks(browser, base)
                 palette_lesson_checks(browser, base)
@@ -3550,7 +3551,7 @@ def plain_paragraphs(markdown):
     """The paragraphs of a level that hold no Markdown mark: what the page must show word for word."""
     out = []
     for para in markdown.split("\n\n"):
-        if para.startswith(("#", "-", "`")) or re.search(r"[`*_<>|]", para):
+        if para.startswith(("#", "-", "`", ":")) or re.search(r"[`*_<>|$]", para):
             continue
         out.append(squash(para))
     return [p for p in out if len(p) > 40]
@@ -3676,6 +3677,91 @@ def learn_checks(browser, base):
             check("learn: ?sensor= in the address picks that sensor's numbers for a lesson that covers it", page.get_attribute("#echo-ranging [data-pick=nxt-us]", "aria-pressed") == "true"
                   and page.get_attribute("#echo-ranging [data-pick=ev3-us]", "aria-pressed") == "false")
         ctx.close()
+
+
+def visual_checks(browser, base):
+    """The lessons made visual (RFC-0049 amendment of 2026-12-23): KaTeX sets the formulas (`.katex` nodes, none in error, no console error), a display formula is larger than the body text, each
+    lesson's figures are drawn inline with a size in both themes and their `data-value` texts are the API's numbers, the numbers table's symbols are set in KaTeX, and nothing scrolls sideways at 390 px.
+    Learn and a sensor page's "How it works" are both held to it."""
+    lessons = get_json(base, "/lessons")["lessons"]
+    named = {lz["id"]: sorted(m for lv in get_json(base, f"/lessons/{lz['id']}?sensor={lz['sensors'][0]['id']}")["levels"] for m in re.findall(r"^:::figure (\S+)", lv["markdown"], re.M)) for lz in lessons}
+    typeset = "document.querySelectorAll('.les-math').length > 0 && [...document.querySelectorAll('.les-math')].every((n) => n.querySelector('.katex') || n.querySelector('.katex-error'))"
+    probe = """() => {
+      const fs = (e) => parseFloat(getComputedStyle(e).fontSize);
+      const body = [...document.querySelectorAll('.les-level:not([hidden]) p')].find((p) => !p.querySelector('.katex')), disp = document.querySelector('.les-display .katex');
+      return { katex: document.querySelectorAll('.katex').length, errors: document.querySelectorAll('.katex-error').length, raw: [...document.querySelectorAll('.les-math')].filter((n) => !n.querySelector('.katex')).length,
+               displays: document.querySelectorAll('.les-display .katex-display').length, inline: !!document.querySelector('p .les-math .katex'), body: body ? fs(body) : 0, disp: disp ? fs(disp) : 0,
+               sym: document.querySelectorAll('.les-numbers td .les-sym .katex').length, rows: document.querySelectorAll('.les-numbers tbody tr').length };
+    }"""
+    for scheme in ("dark", "light"):
+        for width in (1440, 390):
+            tag = f"visual learn {scheme} {width}"
+            ctx, page, problems = open_page(browser, base + "/learn", scheme, width=width)
+            page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
+            page.wait_for_function(typeset, timeout=30000)
+            page.add_style_tag(content=".les-level[hidden] { display: grid !important; }")  # every section, so its figures and formulas have a size to measure
+            settle(page)
+            whole = page.evaluate(f"({probe})()")
+            check(f"{tag}: KaTeX has set the formulas: .katex nodes exist, none in error, none left as TeX", whole["katex"] > 60 and whole["errors"] == 0 and whole["raw"] == 0, whole)
+            check(f"{tag}: the lessons have display formulas (centred, in .katex-display) and inline ones in their paragraphs", whole["displays"] > 20 and whole["inline"], whole["displays"])
+            check(f"{tag}: a display formula is larger than the body text, about 1.4 times", whole["body"] and 1.25 <= whole["disp"] / whole["body"] <= 1.7, [whole["disp"], whole["body"]])
+            check(f"{tag}: the numbers table's symbols are set in KaTeX, one for each row", whole["sym"] == whole["rows"] and whole["rows"] > 100, [whole["sym"], whole["rows"]])
+            figs = page.evaluate("""() => [...document.querySelectorAll('article.lesson')].map((a) => [a.id, [...a.querySelectorAll('figure.les-figure')].map((f) => { const s = f.querySelector('svg'), r = s ? s.getBoundingClientRect() : { width: 0, height: 0, right: 0 }, t = s ? [...s.querySelectorAll('text')] : [];
+                return { id: f.dataset.figure, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), vw: innerWidth, empty: t.filter((x) => !x.textContent.trim()).length, cap: !!f.querySelector('figcaption .les-cap'),
+                         draws: !!f.querySelector('figcaption .les-draws'), label: !!(s && s.getAttribute('aria-label')), fills: t.map((x) => getComputedStyle(x).fill) }; })])""")
+            for lid, fs in figs:
+                check(f"{tag}: {lid}: 1 to 3 figures, the ones its sections name, each drawn with a size inside the screen, with a caption and a 'Draws' note, its texts all filled",
+                      1 <= len(fs) <= 3 and sorted(f["id"] for f in fs) == named[lid] and all(f["w"] > 100 and f["h"] > 40 and f["right"] <= f["vw"] and f["empty"] == 0 and f["cap"] and f["draws"] and f["label"] for f in fs), fs)
+            fills = {c for _, fs in figs for f in fs for c in f["fills"]}
+            want = {"rgb(22, 26, 33)", "rgb(79, 88, 104)"} if scheme == "light" else {"rgb(230, 233, 239)", "rgb(154, 161, 170)"}  # the page's --text-1 and --text-2 in this theme
+            check(f"{tag}: every text of a figure takes the page's text colours in this theme", fills <= want and len(fills) >= 1, fills)
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+            check(f"{tag}: no sideways scroll", w[0] <= w[1], w)
+            ctx.close()
+
+    # the figures' numbers are the API's: the text of a value in a figure is the API's text of that name, none left as its symbol
+    ctx, page, problems = open_page(browser, base + "/learn", "dark", width=1440)
+    page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
+    for lz in lessons:
+        d = get_json(base, f"/lessons/{lz['id']}?sensor={lz['sensors'][0]['id']}")
+        got = page.evaluate("(id) => [...document.querySelectorAll(`#${id} [data-value]`)].map((t) => [t.dataset.value, t.textContent])", lz["id"])
+        check(f"visual: {lz['id']}: a figure's value is the API's text of that name", all(d["values"][n]["text"] == t for n, t in got), [g for g in got if d["values"][g[0]]["text"] != g[1]])
+    ctx.close()
+
+    # the OAK's "How it works": the stereo-depth lesson with its maths and its figures, at both widths and themes
+    for scheme in ("dark", "light"):
+        for width in (1440, 390):
+            tag = f"visual oak how {scheme} {width}"
+            ctx, page, problems = open_page(browser, base + "/sensors/oak?tab=how&lesson=stereo-depth", scheme, width=width)
+            page.wait_for_selector("#how article.lesson .les-content", timeout=20000)
+            page.wait_for_function(typeset, timeout=30000)
+            settle(page)
+            r = page.evaluate("""() => { const fs = (e) => parseFloat(getComputedStyle(e).fontSize), p = [...document.querySelectorAll('#how .les-level:not([hidden]) p')].find((x) => !x.querySelector('.katex')), d = document.querySelector('#how .les-display .katex');
+                const f = document.querySelector('#how figure.les-figure svg'), b = f && f.getBoundingClientRect();
+                return { katex: document.querySelectorAll('#how .katex').length, err: document.querySelectorAll('#how .katex-error').length, ratio: d && p ? fs(d) / fs(p) : 0, fig: b ? [b.width, b.height, b.right, innerWidth] : null,
+                         sw: [document.documentElement.scrollWidth, innerWidth] }; }""")
+            check(f"{tag}: the formulas are set in KaTeX, the display one about 1.4 times the text, the first figure drawn, no sideways scroll",
+                  r["katex"] > 5 and r["err"] == 0 and 1.25 <= r["ratio"] <= 1.7 and r["fig"] and r["fig"][0] > 100 and r["fig"][1] > 40 and r["fig"][2] <= r["fig"][3] and r["sw"][0] <= r["sw"][1], r)
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            if SHOTS:
+                SHOTS.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(SHOTS / f"oak-how-stereo-{scheme}-{width}.png"), full_page=True)
+            ctx.close()
+
+    if SHOTS:  # the Learn page's echo-ranging and scanning-lidar lessons, and a phone's one
+        for scheme in ("dark", "light"):
+            for width in (1440, 390):
+                ctx, page, problems = open_page(browser, base + "/learn", scheme, width=width)
+                page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
+                page.wait_for_function(typeset, timeout=30000)
+                settle(page)
+                for lid in ("echo-ranging", "scanning-lidar"):
+                    page.click(f"#{lid} [data-level=geometry]")
+                    settle(page)
+                    page.screenshot(path=str(SHOTS / f"learn-{lid}-{scheme}-{width}.png"), full_page=True,
+                                    clip=page.evaluate("(id) => { const r = document.getElementById(id).getBoundingClientRect(); return { x: 0, y: r.top + scrollY - 8, width: innerWidth, height: r.height + 16 }; }", lid))
+                ctx.close()
 
 
 HOW_TALL = 1800  # two screens at 1440 x 900: the tallest "How it works" tab, a lesson's first section with its sources closed

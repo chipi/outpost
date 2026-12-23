@@ -49,6 +49,16 @@ above zero.
   doubtful one by a small margin.
 - At {{t3}}, they are {{ma3}} and {{mb3}}: the doubtful box is dropped.
 
+:::figure figures/box-and-confidence.svg
+Caption: Two boxes in the camera's image, each with a class and a confidence. The camera keeps a
+box whose confidence is above the threshold and drops the others; with this threshold, box B is
+dropped.
+
+Draws: the confidences {{c_a}} and {{c_b}} and the threshold {{t3}} are the lesson's made-up
+example values, not measurements; the class names are placeholders. The positions on the
+confidence bar follow those values, and the boxes' sizes and places in the image are schematic.
+:::
+
 A box whose confidence moves a little from frame to frame, near the threshold, appears and
 disappears: the list flickers. A threshold set just under a confidence you care about leaves no room
 for that.

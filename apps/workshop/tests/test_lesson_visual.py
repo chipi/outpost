@@ -1,6 +1,7 @@
 """The lessons made visual (RFC-0049 amendment of 2026-12-23): formulas as TeX between `$...$` and `$$...$$`, figures as SVG files named by a `:::figure` block, and the lint's
 checks 9 (the maths) and 10 (the figures). Standard library only; the real KaTeX parses every formula when `node` is installed (the page tests parse them in a browser otherwise)."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -141,8 +142,24 @@ class Rendered(unittest.TestCase):
 class Symbols(unittest.TestCase):
     def test_a_name_is_typeset_as_the_symbol_a_reader_would_write(self):
         for name, want in {"f": "f", "B": "B", "uL": "u_{L}", "Z2": "Z_{2}", "Z_back": "Z_{\\mathrm{back}}", "hfov": "\\mathrm{hfov}",
-                           "range_max": "\\mathrm{range}_{\\mathrm{max}}", "d_example": "d_{\\mathrm{example}}"}.items():
+                           "range_max": "\\mathrm{range}_{\\mathrm{max}}", "post_angle_far": "\\mathrm{post}_{\\mathrm{angle},\\mathrm{far}}", "d_example": "d_{\\mathrm{example}}"}.items():
             self.assertEqual(V.symbol(name, {}), want, name)
+
+    def test_every_symbol_of_every_lesson_is_typeset_by_the_real_katex(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed: the page tests parse every symbol in a browser")
+        pages, syms = L.sensor_pages(SENSORS), set()
+        for lid, x in V.read(LESSONS)[0].items():
+            for sid in x["sensors"]:
+                syms |= {(n, e["tex"]) for n, e in V.render(LESSONS / lid, x, pages[sid], V.read(LESSONS)[2], pages)["values"].items()}
+        self.assertGreater(len(syms), 200)
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as t:
+            js = Path(t) / "parse.js"
+            js.write_text("const katex = require(process.argv[2]);\nconst bad = [];\nfor (const [n, tex] of JSON.parse(require('fs').readFileSync(0, 'utf8')))\n"
+                          "  try { katex.renderToString(tex, { throwOnError: true, strict: 'error' }); } catch (e) { bad.push([n, tex, e.message]); }\nconsole.log(JSON.stringify(bad));\n")
+            r = subprocess.run([node, str(js), str(KATEX / "katex.min.js")], input=json.dumps(sorted(syms)), capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(r.stdout), [])
 
     def test_a_lesson_may_give_the_symbol_of_a_name(self):
         self.assertEqual(V.symbol("dZ", {"tex": "\\Delta Z"}), "\\Delta Z")
@@ -156,13 +173,15 @@ class Symbols(unittest.TestCase):
         doc["inputs"]["range_max"]["tex"] = "d_{\\max}"
         doc["formulas"]["t"]["tex"] = "t_1"
         self.assertEqual(L._wrap.__name__, "_wrap")
-        t = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, t, True)
-        (t / "lesson.json").write_text(json.dumps({**doc, "id": t.name, "levels": [{"id": "basics", "title": "B", "file": "basics.md"}]}))
+        root = Path(tempfile.mkdtemp(dir=os.environ.get("TMPDIR")))
+        self.addCleanup(shutil.rmtree, root, True)
+        t = root / "tex-lesson"
+        t.mkdir()
+        (t / "lesson.json").write_text(json.dumps({**doc, "id": "tex-lesson", "levels": [{"id": "basics", "title": "B", "file": "basics.md"}]}))
         (t / "basics.md").write_text(BASICS)
         self.assertEqual(L.load_lesson(t)["inputs"]["range_max"]["tex"], "d_{\\max}")
         doc["formulas"]["t"]["tex"] = 5
-        (t / "lesson.json").write_text(json.dumps({**doc, "id": t.name, "levels": [{"id": "basics", "title": "B", "file": "basics.md"}]}))
+        (t / "lesson.json").write_text(json.dumps({**doc, "id": "tex-lesson", "levels": [{"id": "basics", "title": "B", "file": "basics.md"}]}))
         with self.assertRaises(L.LessonError):
             L.load_lesson(t)
 
@@ -192,7 +211,7 @@ class RealLessons(unittest.TestCase):
             self.skipTest("node is not installed: the page tests parse every formula in a browser")
         spans = [{"f": f"{f.parent.name}/{f.name}", "display": k == "display", "tex": t} for f in self.files() for k, t, _ in L.math_spans(f.read_text())[0]]
         self.assertGreater(len(spans), 60)
-        with tempfile.TemporaryDirectory() as t:
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as t:
             js = Path(t) / "parse.js"
             js.write_text("const katex = require(process.argv[2]);\nconst bad = [];\nfor (const s of JSON.parse(require('fs').readFileSync(0, 'utf8')))\n"
                           "  try { katex.renderToString(s.tex, { displayMode: s.display, throwOnError: true, strict: 'error' }); } catch (e) { bad.push([s.f, s.tex, e.message]); }\n"

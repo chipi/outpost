@@ -26,6 +26,17 @@ $$
 
 Both numbers come from the maker, and $f$ follows.
 
+:::figure figures/pinhole-fov.svg
+Caption: The pinhole seen from above. A scene point to the side of the axis lands on the sensor at
+the opposite side, turned upside down. The two edge rays bound the field of view, and the sensor
+reaches half its width to each side of the axis.
+
+Draws: the field of view, the width and the focal length in pixels are the lesson's inputs and
+formula, filled for the sensors that have them (the iPhone's page gives no such field of view or
+width, so for it they stay as symbols). Schematic, not to scale: the point's place and the proportions
+are illustrative.
+:::
+
 <!-- only: oak -->
 ## The OAK-D Lite's colour camera
 

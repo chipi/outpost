@@ -643,8 +643,8 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .les-sym .katex { font-size: 1.05em; }
 .les-figure { margin: var(--sp-3) 0; display: grid; gap: var(--sp-2); min-width: 0; }
 .les-svg { background: var(--surface-section); border: 1px solid var(--line); border-radius: var(--radius-2, 6px); padding: var(--sp-2); min-width: 0; color: var(--text-1); }
-.les-svg svg { display: block; width: 100%; height: auto; max-width: 560px; margin: 0 auto; }
-.les-svg text { font: 12px/1.2 var(--font-ui); fill: currentColor; }
+.les-svg svg { display: block; width: 100%; height: auto; max-width: 440px; margin: 0 auto; }
+.les-svg text { font: 12px/1.2 var(--font-ui); stroke: none; }
 .les-figure figcaption { display: grid; gap: var(--sp-1); font-size: var(--fs-2); color: var(--text-2); line-height: var(--lh-body); }
 .les-figure figcaption p { margin: 0; }
 .les-cap { color: var(--text-1); }

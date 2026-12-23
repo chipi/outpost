@@ -28,6 +28,18 @@ its bias, and points to the datasheet of the raw sensors for them (the sources a
 Beginner level).
 <!-- end -->
 
+:::figure figures/bias-vs-noise.svg
+Caption: Both errors on one axis against time: the bias is a straight line and the noise adds up
+as a square root. Late enough, the line is above the curve, whatever the starting sizes.
+
+Draws: the line is the lesson's assumed bias times the time and the curve is
+$\sigma\sqrt{\mathrm{period}\cdot t}$; at the time {{t2}} the picture marks the bias's error
+{{err2}} and the noise's walk, both the lesson's formulas (the walk's number is filled for the
+sensors that have it). Schematic, not to scale: the vertical scale is arbitrary, the
+shapes follow the formulas, and the gap between the two in the picture is far smaller than the
+lesson's numbers.
+:::
+
 ## Fusion: a second opinion that does not drift
 
 The gyroscope is fast and smooth and its angle drifts. Two other sensors give an absolute answer

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 244">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke-width="1.5">
+    <path d="M100 190 L190 40 L260 190" stroke="var(--accent)"/>
+    <path d="M70 150 H130 M230 150 H290" stroke="var(--line-strong)" stroke-width="3"/>
+    <path d="M100 190 V128 M260 190 V128 M190 40 V190" stroke="var(--text-3)" stroke-dasharray="4 3"/>
+    <path d="M100 150 H124 M260 150 H241.3" stroke="var(--accent)" stroke-width="3"/>
+    <path d="M100 207 H260" stroke="currentColor" marker-start="url(#a)" marker-end="url(#a)"/>
+    <path d="M84 190 V150" stroke="currentColor" marker-start="url(#a)" marker-end="url(#a)"/>
+    <path d="M190 190 V42" stroke="currentColor" marker-start="url(#a)" marker-end="url(#a)"/>
+  </g>
+  <g fill="currentColor" stroke="none">
+    <circle cx="100" cy="190" r="3"/>
+    <circle cx="260" cy="190" r="3"/>
+    <circle cx="190" cy="40" r="4"/>
+    <circle cx="124" cy="150" r="3" fill="var(--accent)"/>
+    <circle cx="241.3" cy="150" r="3" fill="var(--accent)"/>
+  </g>
+  <g fill="currentColor" font-size="12">
+    <text x="198" y="32">point</text>
+    <text x="10" y="20">d = u<tspan baseline-shift="sub" font-size="10">L</tspan> − u<tspan baseline-shift="sub" font-size="10">R</tspan></text>
+    <text data-value="d" x="10" y="36">d</text>
+    <text x="128" y="166">u<tspan baseline-shift="sub" font-size="10">L</tspan></text>
+    <text x="236" y="166" text-anchor="end">u<tspan baseline-shift="sub" font-size="10">R</tspan></text>
+    <text data-value="f" x="78" y="174" text-anchor="end">f</text>
+    <text data-value="Z" x="196" y="182">Z</text>
+    <text data-value="B" x="180" y="224" text-anchor="middle">B</text>
+    <text x="100" y="240" text-anchor="middle" fill="var(--text-2)">left camera</text>
+    <text x="260" y="240" text-anchor="middle" fill="var(--text-2)">right camera</text>
+    <text x="10" y="144" fill="var(--text-2)">image plane</text>
+  </g>
+</svg>

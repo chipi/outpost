@@ -22,6 +22,16 @@ three times the patch. At the farthest distance the maker gives, {{range_max}}, 
 {{foot_max}}. This is what a zone "sees": not a point, but a square that gets larger as the target
 gets farther.
 
+:::figure figures/zone-footprints.svg
+Caption: Side view of the view's wedge, cut into the zones of one side. At the far distance each
+zone's patch is as many times wider as the distance is larger.
+
+Draws: the wedge's angle {{fov}} is the maker's detection volume; the patches {{foot1}} at {{d1}}
+and {{foot3}} at {{d3}} follow the formula above, and the cells along a side, {{per_side}}, are the
+8x8 mode's. The distances are drawn in the ratio of the assumed {{d1}} and {{d3}}, one to three,
+so the patches' widths are in that ratio; the wedge's angle is schematic.
+:::
+
 ## Why a small object blurs
 
 A zone reports a distance for the whole of its patch. An object {{obj}} across, at {{d1}}, fills

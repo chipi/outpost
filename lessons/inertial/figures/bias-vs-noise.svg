@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>
+<line x1="50" y1="180" x2="340" y2="180" marker-end="url(#a)" stroke="currentColor"/><line x1="50" y1="180" x2="50" y2="14" marker-end="url(#a)" stroke="currentColor"/>
+<line x1="50" y1="180" x2="330" y2="40" stroke="var(--accent)" stroke-width="2"/>
+<polyline points="50.0,180.0 57.0,164.2 64.0,157.6 71.0,152.6 78.0,148.4 85.0,144.6 92.0,141.3 99.0,138.2 106.0,135.3 113.0,132.6 120.0,130.0 127.0,127.6 134.0,125.2 141.0,123.0 148.0,120.8 155.0,118.8 162.0,116.8 169.0,114.8 176.0,112.9 183.0,111.1 190.0,109.3 197.0,107.5 204.0,105.8 211.0,104.2 218.0,102.5 225.0,100.9 232.0,99.4 239.0,97.8 246.0,96.3 253.0,94.9 260.0,93.4 267.0,92.0 274.0,90.6 281.0,89.2 288.0,87.8 295.0,86.5 302.0,85.1 309.0,83.8 316.0,82.5 323.0,81.3 330.0,80.0" stroke="var(--status-warn)" stroke-width="2"/>
+<line x1="274" y1="68" x2="274" y2="180" stroke="var(--text-3)" stroke-dasharray="3 3"/>
+<circle cx="274" cy="68" r="3.5" fill="var(--accent)" stroke="none"/><circle cx="274" cy="91" r="3.5" fill="var(--status-warn)" stroke="none"/>
+<text x="266" y="62" text-anchor="end" fill="currentColor" data-value="err2">err2</text>
+<text x="282" y="112" fill="currentColor" data-value="walk2">walk2</text>
+<text x="274" y="198" text-anchor="middle" fill="currentColor" data-value="t2">t2</text>
+<line x1="62" y1="36" x2="86" y2="36" stroke="var(--accent)" stroke-width="2"/><text x="92" y="40" fill="currentColor">bias: grows as t</text>
+<line x1="62" y1="56" x2="86" y2="56" stroke="var(--status-warn)" stroke-width="2"/><text x="92" y="60" fill="currentColor">noise: grows as √t</text>
+<text x="338" y="214" text-anchor="end" fill="var(--text-2)">time</text>
+<text x="58" y="18" fill="var(--text-2)">angle error</text>
+</svg>

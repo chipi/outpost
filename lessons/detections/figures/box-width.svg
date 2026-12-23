@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>
+<line x1="50" y1="180" x2="340" y2="180" marker-end="url(#a)" stroke="currentColor"/><line x1="50" y1="180" x2="50" y2="14" marker-end="url(#a)" stroke="currentColor"/>
+<polyline points="108.9,22.1 112.0,30.0 115.1,37.1 118.2,43.6 121.3,49.6 124.4,55.0 127.5,60.0 130.6,64.6 133.7,68.9 136.8,72.9 139.9,76.6 143.0,80.0 146.1,83.2 149.2,86.2 152.3,89.1 155.4,91.8 158.5,94.3 161.6,96.7 164.7,98.9 167.8,101.1 170.9,103.1 174.0,105.0 177.1,106.8 180.2,108.6 183.3,110.2 186.4,111.8 189.5,113.3 192.6,114.8 195.7,116.2 198.8,117.5 201.9,118.8 205.0,120.0 208.1,121.2 211.2,122.3 214.3,123.4 217.4,124.4 220.5,125.5 223.6,126.4 226.7,127.4 229.8,128.3 232.9,129.2 236.0,130.0 239.1,130.8 242.2,131.6 245.3,132.4 248.4,133.1 251.5,133.8 254.6,134.5 257.7,135.2 260.8,135.9 263.9,136.5 267.0,137.1 270.1,137.7 273.2,138.3 276.3,138.9 279.4,139.5 282.5,140.0 285.6,140.5 288.7,141.0 291.8,141.5 294.9,142.0 298.0,142.5 301.1,143.0 304.2,143.4 307.3,143.9 310.4,144.3 313.5,144.7 316.6,145.1 319.7,145.5 322.8,145.9 325.9,146.3 329.0,146.7" stroke="var(--accent)" stroke-width="2"/>
+<line x1="112" y1="30" x2="112" y2="180" stroke="var(--text-3)" stroke-dasharray="3 3"/><circle cx="112" cy="30" r="3.5" fill="var(--accent)" stroke="none"/>
+<text x="122" y="28" text-anchor="start" fill="currentColor" data-value="w1">w1</text>
+<text x="112" y="198" text-anchor="middle" fill="currentColor" data-value="Z1">Z1</text>
+<line x1="174" y1="105" x2="174" y2="180" stroke="var(--text-3)" stroke-dasharray="3 3"/><circle cx="174" cy="105" r="3.5" fill="var(--accent)" stroke="none"/>
+<text x="184" y="99" text-anchor="start" fill="currentColor" data-value="w2">w2</text>
+<text x="174" y="198" text-anchor="middle" fill="currentColor" data-value="Z2">Z2</text>
+<line x1="298" y1="142" x2="298" y2="180" stroke="var(--text-3)" stroke-dasharray="3 3"/><circle cx="298" cy="142" r="3.5" fill="var(--accent)" stroke="none"/>
+<text x="298" y="128" text-anchor="middle" fill="currentColor" data-value="w4">w4</text>
+<text x="298" y="198" text-anchor="middle" fill="currentColor" data-value="Z4">Z4</text>
+<text x="58" y="12" fill="var(--text-2)">box width</text>
+<text x="338" y="214" text-anchor="end" fill="var(--text-2)">distance Z</text>
+<text x="338" y="76" text-anchor="end" fill="var(--text-2)">box = f S / Z</text>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="180" y1="232" x2="180" y2="62" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="4 4"/>
+  <line x1="180" y1="232" x2="93.4" y2="82" stroke="var(--accent)"/>
+  <line x1="180" y1="232" x2="266.6" y2="82" stroke="var(--accent)"/>
+  <line x1="60" y1="182" x2="340" y2="182" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="2 4"/>
+  <line x1="60" y1="82" x2="340" y2="82" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="2 4"/>
+  <g fill="var(--accent)" stroke="none">
+    <circle cx="151.1" cy="182" r="3"/><circle cx="208.9" cy="182" r="3"/><circle cx="93.4" cy="82" r="3"/><circle cx="266.6" cy="82" r="3"/>
+  </g>
+  <rect x="150" y="227" width="60" height="5" fill="var(--text-3)" stroke="none"/>
+  <rect x="160" y="232" width="40" height="12" rx="2" fill="var(--surface-section)"/>
+  <path d="M180 202 A30 30 0 0 1 166.5 205.2" stroke="var(--text-2)" stroke-width="1"/>
+  <g fill="currentColor" stroke="none">
+    <text x="14" y="186" data-value="d_ref">d_ref</text>
+    <text x="14" y="86" data-value="d_far">d_far</text>
+    <text x="215" y="176" data-value="off1">off1</text>
+    <text x="273" y="76" data-value="off2">off2</text>
+    <text x="160" y="214" text-anchor="end" data-value="angle">angle</text>
+    <text x="186" y="58" fill="var(--text-2)">middle line</text>
+    <text x="216" y="241" fill="var(--text-2)">blind zone <tspan fill="currentColor" data-value="blind">blind</tspan></text>
+    <text x="76" y="132" text-anchor="end" fill="var(--text-2)">axis</text>
+    <text x="284" y="132" fill="var(--text-2)">axis</text>
+  </g>
+</svg>

@@ -14,6 +14,17 @@ an assumed {{d_ref}}, {{off2}} at an assumed {{d_far}}. LEGO says the two overla
 the sensor; their axes themselves lie off to either side by that much. An object off to one side is
 therefore not seen by the two parts in the same way as the same object in front.
 
+:::figure figures/two-parts-turned-out.svg
+A top view of the axes of the two parts, each turned outward, and how far each lies from the
+middle line at two distances. Only the axes are drawn: LEGO's diagram is of sensitivity, so the
+picture shows no edge of view.
+
+Draws: the turn {{angle}} and the blind zone {{blind}} are facts of the sensor's page (LEGO's kit
+and Help page); the distances {{d_ref}} and {{d_far}} are the lesson's assumed inputs; the offsets
+{{off1}} and {{off2}} are its formulas. The turn, the two distances and the blind zone are drawn
+on one scale; the size of the sensor is schematic.
+:::
+
 ## How the level falls with distance
 
 LEGO does not publish how the reflected level changes with distance. The lesson uses one common

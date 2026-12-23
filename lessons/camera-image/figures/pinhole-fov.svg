@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>
+<line x1="20" y1="110" x2="260" y2="110" stroke="var(--text-3)" stroke-dasharray="4 4"/>
+<line x1="30" y1="50" x2="260" y2="165" stroke="var(--accent)"/>
+<line x1="30" y1="170" x2="260" y2="55" stroke="var(--accent)"/>
+<path d="M118 90 A 44 44 0 0 0 118 130" stroke="var(--accent)"/>
+<text x="32" y="114" fill="var(--text-2)">axis</text>
+<text x="94" y="114" fill="currentColor" text-anchor="end" data-value="hfov">hfov</text>
+<line x1="260" y1="55" x2="260" y2="165" stroke="currentColor" stroke-width="3"/>
+<text x="258" y="46" text-anchor="end" fill="var(--text-2)">sensor</text>
+<text x="150" y="130" fill="var(--text-2)" text-anchor="middle">hole</text>
+<circle cx="150" cy="110" r="3" fill="currentColor" stroke="none"/>
+<line x1="30" y1="70" x2="260" y2="147" stroke="var(--status-warn)"/>
+<circle cx="30" cy="70" r="4" fill="var(--status-warn)" stroke="none"/>
+<text x="26" y="62" text-anchor="end" fill="currentColor">P</text>
+<line x1="20" y1="110" x2="20" y2="72" stroke="currentColor" marker-end="url(#a)"/>
+<text x="14" y="98" text-anchor="end" fill="currentColor">X</text>
+<circle cx="260" cy="147" r="4" fill="var(--status-warn)" stroke="none"/>
+<text x="266" y="150" fill="currentColor">x</text>
+<line x1="296" y1="55" x2="296" y2="165" stroke="currentColor" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="304" y="114" fill="currentColor" data-value="W">W</text>
+<text x="290" y="86" text-anchor="end" fill="var(--text-2)">W/2</text>
+<line x1="30" y1="196" x2="150" y2="196" stroke="currentColor" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="90" y="190" text-anchor="middle" fill="currentColor">Z</text>
+<line x1="150" y1="196" x2="260" y2="196" stroke="currentColor" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="205" y="190" text-anchor="middle" fill="currentColor" data-value="f">f</text>
+<text x="205" y="218" text-anchor="middle" fill="var(--text-2)">focal length in pixels</text>
+</svg>
