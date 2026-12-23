@@ -562,11 +562,13 @@
           ],
           "marks": [
             {
-              "x": "f * 0",
+              "x": "f * 0.62",
               "y": "f * 0",
               "text": "{half}",
-              "dx": 12,
-              "dy": -16
+              "dot": false,
+              "dx": 0,
+              "dy": -8,
+              "anchor": "middle"
             },
             {
               "x": "f * 0.5",
