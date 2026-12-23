@@ -232,8 +232,10 @@ def session(s: Stack) -> None:
               and hold(phone, 0.15, 0.0, 0.4) == 200, (st, b))
         st, b = s.api("POST", f"/robots/{rid}/lock/takeover", {"client": "operator-laptop"})
         at_takeover = truth()
-        check("operator-laptop is on it: the robot is stopped and the laptop holds the lock", st == 200 and wait_for(lambda: robot()["lock"]["holder"] == "operator-laptop", 5)
-              and stands_still(), (st, b))
+        # stopped within 2 s of the takeover (still for 0.6 s: under 1 mm, as everywhere here): measured at the instant the lock changed hands, the
+        # truth caught the tracks settling, 1.3 mm in 0.6 s on an idle svc-1 (3 of 3 runs) and never on the busier X3 (the operator's go, 2026-12-23)
+        check("operator-laptop is on it: the robot stops within 2 s and the laptop holds the lock", st == 200 and wait_for(lambda: robot()["lock"]["holder"] == "operator-laptop", 5)
+              and wait_for(stands_still, 2, every=0.1), (st, b, truth()))
         laptop = b["lock"]["session"]
         st, b = s.api("POST", f"/robots/{rid}/drive", {"session": phone, "vx": 0.15, "vyaw": 0})
         check("the phone's next drive is refused and the robot has not moved", st == 409 and math.dist(truth()[:2], at_takeover[:2]) < 0.01, (st, b))
