@@ -88,8 +88,8 @@ const plain = (text, ctx) => text.replace(TOKEN, (_, i, o, k) => (text[o] === OP
 
 // a figure's SVG, drawn inline so it takes the page's colours (currentColor and the tokens' variables); each `data-value` is filled with the API's text of that value, so the figure
 // computes nothing either
-function figure(path, caption, ctx) {
-  const src = ctx.figures[path];
+function figure(path, chart, caption, ctx) {
+  const src = chart ? (ctx.charts[path] || {}).svg : ctx.figures[path];
   const holder = h('div', { class: 'les-svg' });
   if (src) {
     const svg = document.importNode(new DOMParser().parseFromString(src, 'image/svg+xml').documentElement, true);
@@ -100,10 +100,10 @@ function figure(path, caption, ctx) {
     holder.append(svg);
   }
   const paras = caption.map((t, i) => h('p', { class: i ? 'les-draws' : 'les-cap' }, inline(t, ctx)));
-  return h('figure', { class: 'les-figure', 'data-figure': path }, holder, h('figcaption', null, paras));
+  return h('figure', { class: chart ? 'les-figure les-chart' : 'les-figure', [chart ? 'data-chart' : 'data-figure']: path }, holder, h('figcaption', null, paras));
 }
 
-const HEAD = /^(#{1,3})\s+(.*)$/, ITEM = /^[-*]\s+/, FIG = /^:::figure\s+(\S+)\s*$/;
+const HEAD = /^(#{1,3})\s+(.*)$/, ITEM = /^[-*]\s+/, FIG = /^:::(figure|chart)\s+(\S+)\s*$/;
 
 function blocks(src, ctx) {
   const lines = src.split('\n'), out = [];
@@ -117,7 +117,7 @@ function blocks(src, ctx) {
       i++;
       while (i < lines.length && lines[i].trim() !== ':::') body.push(lines[i++]);
       i++;
-      out.push(figure(fg[1], body.join('\n').split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean), ctx));
+      out.push(figure(fg[2], fg[1] === 'chart', body.join('\n').split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean), ctx));
       continue;
     }
     const hd = HEAD.exec(ln);
@@ -153,7 +153,7 @@ function levelBody(level, d) {
     return `${OPEN}${slots.length - 1}${CLOSE}`;
   }).join('');
   const cut = joined.lastIndexOf('\n## Sources');
-  return blocks(mathSplit(cut < 0 ? joined : joined.slice(0, cut), maths), { slots, maths, values: d.values, figures: d.figures || {} });
+  return blocks(mathSplit(cut < 0 ? joined : joined.slice(0, cut), maths), { slots, maths, values: d.values, figures: d.figures || {}, charts: d.charts || {} });
 }
 
 // where a number comes from, in a table cell: the page's fact, the constant's source, the assumption's reason, the formula
@@ -175,6 +175,14 @@ function numbers(values) {
         h('td', { 'data-label': 'Value' }, h('span', { class: 'n' }, e.text)),
         h('td', { 'data-label': 'What it is' }, e.label),
         h('td', { 'data-label': 'Where from' }, whereFrom(e)))))));
+}
+
+// academic and authoritative reading on the lesson's topic, apart from the credits of its numbers: a fold, closed, one entry each with what it covers
+function reading(list) {
+  if (!list || !list.length) return null;
+  return h('details', { class: 'les-reading' }, h('summary', null, `Further reading (${list.length})`),
+    h('ul', { class: 'les-readlist' }, list.map((r) => h('li', { 'data-reading': r.url },
+      h('div', { class: 'les-credit' }, `${r.authors} (${r.year}). `, link(r.title, r.url, true), `. ${r.venue}.`), h('div', { class: 'why' }, `Covers: ${r.covers}`)))));
 }
 
 const VERDICT = { agrees: 'ok', disagrees: 'error', implies: 'neutral', not_computed: 'warn' };
@@ -210,7 +218,7 @@ export function lessonView(d, o = {}) {
   }));
   const view = h('div', { class: 'les-content' },
     d.levels.length > 1 ? h('div', { class: 'fchips les-levels', role: 'group', 'aria-label': 'Sections' }, buttons) : null,
-    numbers(d.values), h('div', { class: 'les-body' }, bodies), checks(d.checks),
+    numbers(d.values), h('div', { class: 'les-body' }, bodies), checks(d.checks), reading(d.further_reading),
     d.sources.length ? h('details', { class: 'les-sources-box' }, h('summary', null, `Sources (${d.sources.length})`), h('ul', { class: 'les-sources' }, d.sources.map(credit))) : null);
   typeset(view);
   return view;

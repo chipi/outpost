@@ -37,6 +37,9 @@ GOOD = {
         "w": {"expr": "2 * range_max * tan(radians(beam) / 2)", "unit": "cm"},
     },
     "examples": [{"given": {"range_max": 250, "beam": 90, "c": 343}, "expect": {"t": 14.577, "w": 500}, "tolerance": 0.001}],
+    "further_reading": [
+        {"authors": "A. Author", "title": "On echoes", "year": 2001, "venue": "A Journal", "url": "https://example.org/echoes", "covers": "the round trip of a pulse"},
+        {"authors": "B. Writer", "title": "On beams", "year": 2010, "venue": "A Press", "url": "https://example.org/beams", "covers": "the cone of a beam"}],
     "sources": [{"input": "range_max"}, {"input": "beam"}, {"input": "c"}, {"input": "k"}, {"text": "Written for the test, from the sensor page and the constants."}],
     "checks": [{"sensor": "ev3-us", "fact": "update_interval_ms_at_max_range",
                 "inputs": {"range_max": {"from": "fact", "key": "range_max_cm", "unit": "cm"},

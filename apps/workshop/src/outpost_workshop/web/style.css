@@ -643,6 +643,7 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .les-sym .katex { font-size: 1.05em; }
 .les-figure { margin: var(--sp-3) 0; display: grid; gap: var(--sp-2); min-width: 0; }
 .les-svg { background: var(--surface-section); border: 1px solid var(--line); border-radius: var(--radius-2, 6px); padding: var(--sp-2); min-width: 0; color: var(--text-1); }
+.les-chart .les-svg svg { max-width: 480px; }
 .les-svg svg { display: block; width: 100%; height: auto; max-width: 440px; margin: 0 auto; }
 .les-svg text { font: 12px/1.2 var(--font-ui); stroke: none; }
 .les-figure figcaption { display: grid; gap: var(--sp-1); font-size: var(--fs-2); color: var(--text-2); line-height: var(--lh-body); }
@@ -656,21 +657,21 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .les-numbers table.list { margin-top: var(--sp-2); }
 .les-table td, .les-table th { overflow-wrap: anywhere; }
 .les-checks .les-list { margin-top: var(--sp-2); padding-left: 0; list-style: none; }
-.les-sources-box { min-width: 0; }
-.les-sources-box > summary, .les-numbers > summary, .les-checks > summary, .les-sources .more > summary { font-size: var(--fs-2); }
-.les-sources-box[open] > summary { margin-bottom: var(--sp-2); }
+.les-sources-box, .les-reading { min-width: 0; }
+.les-sources-box > summary, .les-reading > summary, .les-numbers > summary, .les-checks > summary, .les-sources .more > summary { font-size: var(--fs-2); }
+.les-sources-box[open] > summary, .les-reading[open] > summary { margin-bottom: var(--sp-2); }
 .les-credit { min-width: 0; }
 .les-chips, .les-index { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
 .les-chips .fchip { height: auto; padding-block: 2px; white-space: normal; text-decoration: none; color: var(--text-1); }
 .les-chips .fchip[aria-current="true"] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-ring); }
 .les-index { font-size: var(--fs-2); }
 .les-index a { padding-block: var(--sp-1); }
-.les-sources { margin: 0; padding-left: 0; list-style: none; display: grid; gap: var(--sp-2); max-width: 72ch; }
-.les-sources li { display: grid; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; padding-left: var(--sp-3); border-left: 2px solid var(--line); }
+.les-sources, .les-readlist { margin: 0; padding-left: 0; list-style: none; display: grid; gap: var(--sp-2); max-width: 72ch; }
+.les-sources li, .les-readlist li { display: grid; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; padding-left: var(--sp-3); border-left: 2px solid var(--line); }
 .les-sources q { color: var(--text-1); }
 @media (max-width: 719.98px) {
   .les-learn { margin-left: 0; min-height: var(--tap-min); display: inline-flex; align-items: center; }
-  .les-numbers > summary, .les-checks > summary, .les-sources-box > summary, .les-sources .more > summary { padding-block: 13px; }  /* a 44 px tap target that keeps its marker */
+  .les-numbers > summary, .les-checks > summary, .les-sources-box > summary, .les-reading > summary, .les-sources .more > summary { padding-block: 13px; }  /* a 44 px tap target that keeps its marker */
   .les-index a { min-height: var(--tap-min); display: inline-flex; align-items: center; }
 }
 @media (min-width: 720px) {

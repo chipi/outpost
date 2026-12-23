@@ -37,6 +37,14 @@ as the axial one. Nearer than that, the error of a point is mostly along the bea
 it is mostly across it, and the points of a far wall are wrong about *where along the wall they
 are* more than about how far away the wall is.
 
+:::chart along-across
+The two errors against the distance: across the beam it grows in proportion, along it it stays
+the maker's figure. They are equal at one distance.
+
+Draws: the error along the beam is the maker's accuracy {{acc}}; the error across it is
+$d\tan(\mathrm{step}/2)$ with the step {{step}}; they meet at {{cross}}.
+:::
+
 ## What the maker's accuracy is, and is not
 
 The maker's page gives the accuracy as a plain figure, with no statement of how it was measured,

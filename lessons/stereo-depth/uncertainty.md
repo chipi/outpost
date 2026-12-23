@@ -35,13 +35,13 @@ This is the stereo uncertainty equation. The error grows with the **square** of 
 For a disparity error of {{dd}} the error is {{dZ}} at {{Z}}, {{dZ2}} at {{Z2}}, {{dZ4}} at {{Z4}}
 and {{dZ8}} at {{Z8}}. Doubling the distance multiplies the error by {{grow}}.
 
-:::figure figures/error-curve.svg
-Caption: The depth error grows with the square of the depth, so a point at twice the depth has four
-times the error.
+:::chart error-depth
+The depth error against the depth for two disparity errors: it grows with the square of the
+depth, so a point at twice the depth has four times the error.
 
-Draws: the depths {{Z}}, {{Z2}}, {{Z4}} and {{Z8}} are the lesson's inputs and the errors {{dZ}},
-{{dZ2}}, {{dZ4}} and {{dZ8}} its formulas. The curve follows
-$|\Delta Z| = Z^{2}|\Delta d|/(f\,B)$; the vertical scale is arbitrary.
+Draws: the curves are $|\Delta Z| = Z^{2}|\Delta d|/(f\,B)$ with the focal length {{f}} and the
+baseline {{B}}, for the assumed errors {{dd}} and {{dd1}}; the last point is the error {{dZ8}} at
+{{Z8}}.
 :::
 
 ## When the approximation stops holding
@@ -51,6 +51,14 @@ The derivative is exact only for a vanishing error. With a whole-pixel error of 
 when it is smaller by that error. The tangent predicted {{slope}} each way, so the exact errors
 are asymmetric, and at long range with a whole-pixel error the approximation is much less
 accurate.
+
+:::chart tangent
+The exact depth against the disparity near the one metre example, its tangent and the step a
+whole pixel of error makes.
+
+Draws: the example disparity {{d}} and its depth {{Z}} are the lesson's formula and input; the
+tangent has the slope {{slope}} per {{dd1}}; the dotted step ends at the exact depth {{Z_plus}}.
+:::
 
 <!-- only: oak -->
 ## What the maker says, as an implication

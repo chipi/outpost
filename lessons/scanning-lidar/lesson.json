@@ -309,5 +309,103 @@
       "unit": "ps",
       "agree": "implication"
     }
+  ],
+  "charts": {
+    "gap-distance": {
+      "alt": "The gap between neighbouring points against the distance",
+      "x": {
+        "label": "Distance",
+        "unit": "m",
+        "from": "blind",
+        "to": "range_max"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "Gap",
+            "unit": "mm",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "2 * x * tan(step / 2)"
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "d1",
+              "d4",
+              "range_max"
+            ],
+            "text": "{y}",
+            "guides": true,
+            "dx": -8,
+            "dy": -8,
+            "anchor": "end"
+          }
+        }
+      ]
+    },
+    "along-across": {
+      "alt": "The error across the beam grows with the distance; the error along it does not; they meet at one distance",
+      "x": {
+        "label": "Distance",
+        "unit": "m",
+        "from": "blind",
+        "to": "range_max"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "Error",
+            "unit": "mm",
+            "from": 0
+          },
+          "series": [
+            {
+              "label": "Across the beam",
+              "expr": "x * tan(step / 2)"
+            },
+            {
+              "label": "Along the beam",
+              "expr": "acc + x * 0",
+              "style": "dashed",
+              "tone": 1
+            }
+          ],
+          "legend": "tl",
+          "marks": [
+            {
+              "x": "cross",
+              "y": "acc",
+              "text": "{cross}",
+              "guides": true,
+              "dx": 8,
+              "dy": 18
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "further_reading": [
+    {
+      "authors": "Li, Y. and Ibanez-Guzman, J.",
+      "title": "Lidar for autonomous driving: the principles, challenges, and trends for automotive lidar and perception systems",
+      "year": 2020,
+      "venue": "IEEE Signal Processing Magazine (arXiv 2004.08467)",
+      "url": "https://arxiv.org/abs/2004.08467",
+      "covers": "how a lidar measures range by the round trip of a pulse, how a scanner spreads its beams, and what limits its resolution and error"
+    },
+    {
+      "authors": "Hansard, M., Lee, S., Choi, O. and Horaud, R.",
+      "title": "Time-of-Flight Cameras: Principles, Methods and Applications",
+      "year": 2012,
+      "venue": "Springer, SpringerBriefs in Computer Science",
+      "url": "https://link.springer.com/book/10.1007/978-1-4471-4658-2",
+      "covers": "the opening chapter on how time-of-flight data is formed and characterised: the round trip of light that the lesson's time arithmetic uses"
+    }
   ]
 }

@@ -56,6 +56,8 @@ UNIT_TOKENS = tuple(u for u in _UNITS if u != "1")
 
 FIGURE = re.compile(r"^:::figure[ \t]+(\S+)[ \t]*\n(.*?)^:::[ \t]*$", re.M | re.S)
 FIGURE_OPEN = re.compile(r"^:::figure\b", re.M)
+CHART = re.compile(r"^:::chart[ \t]+([a-z0-9-]+)[ \t]*\n(.*?)^:::[ \t]*$", re.M | re.S)
+CHART_OPEN = re.compile(r"^:::chart\b", re.M)
 PLAIN_COLOUR = re.compile(r"^(?:none|currentColor|inherit|transparent|context-fill|context-stroke|url\(#[\w-]+\)|var\(--[\w-]+(?:\s*,\s*[^()]*)?\))$")
 COLOUR_PROPS = ("fill", "stroke", "color", "stop-color", "flood-color", "lighting-color", "background", "background-color")
 
@@ -63,6 +65,11 @@ COLOUR_PROPS = ("fill", "stroke", "color", "stop-color", "flood-color", "lightin
 def figure_blocks(md) -> list:
     """[(path, body)] of the `:::figure PATH` ... `:::` blocks of a level's Markdown: the SVG's path in the lesson's folder and the caption text."""
     return [(m.group(1), m.group(2)) for m in FIGURE.finditer(md)]
+
+
+def chart_blocks(md) -> list:
+    """[(name, body)] of the `:::chart NAME` ... `:::` blocks of a level's Markdown: a chart of the lesson's `charts`, and its caption."""
+    return [(m.group(1), m.group(2)) for m in CHART.finditer(md)]
 
 
 def math_spans(text) -> tuple:
@@ -478,7 +485,7 @@ def load_lesson(folder) -> dict:
     except (OSError, json.JSONDecodeError) as e:
         raise LessonError(f"{path}: {e}") from None
     w = str(path)
-    _wrap(c.obj, raw, w, ("lesson_version", "id", "title", "sensors", "levels", "inputs", "formulas", "examples", "checks"), ("sources", "compare", "depth_view"))
+    _wrap(c.obj, raw, w, ("lesson_version", "id", "title", "sensors", "levels", "inputs", "formulas", "examples", "checks"), ("sources", "compare", "charts", "further_reading", "depth_view"))
     if raw["lesson_version"] != LESSON_VERSION or isinstance(raw["lesson_version"], bool):
         raise LessonError(f"{w}.lesson_version is {raw['lesson_version']!r}; this reader reads version {LESSON_VERSION} only")
     if not (isinstance(raw["id"], str) and ID.match(raw["id"])):
@@ -777,7 +784,7 @@ def compute(lesson, given, constants=None) -> dict:
 
 class Problem(NamedTuple):
     lesson: str
-    check: int  # 1 to 8 of RFC-0049 section 3.3, 9 (the maths) and 10 (the figures) of its amendment of 2026-12-23; 0 is a lesson or constants file that cannot be read at all
+    check: int  # 1 to 8 of RFC-0049 section 3.3, 9 (the maths), 10 (the figures), 11 (the charts) and 12 (the further reading) of its amendment of 2026-12-23; 0 is a lesson or constants file that cannot be read at all
     message: str
 
     def __str__(self):
@@ -969,6 +976,47 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
         for f in sorted((folder / "figures").iterdir()):
             if f"figures/{f.name}" not in named:
                 p(10, f"figures/{f.name} is named by no level")
+
+    # 11
+    charts_ = lesson.get("charts", {})
+    used = set()
+    for lv, text in texts.items():
+        if len(CHART_OPEN.findall(text)) != len(CHART.findall(text)):
+            p(11, f"level {lv!r}: a `:::chart` block is never closed with `:::`")
+        for name, body in chart_blocks(text):
+            used.add(name)
+            if name not in charts_:
+                p(11, f"level {lv!r}: the chart {name!r} is not in the lesson's `charts`")
+            if not body.strip():
+                p(11, f"level {lv!r}: the chart {name!r} has no caption: say what it draws and where its numbers come from")
+    for name in sorted(set(charts_) - used):
+        p(11, f"the chart {name!r} is named by no level")
+    if not any(x.check in (1, 2) for x in out):
+        from . import chartdata, lessonview
+        for name in sorted(used & set(charts_)):
+            for sid in lesson["sensors"]:
+                mine = for_sensor(lesson, sid)
+                if sid not in pages or not any(name in {n for n, _ in chart_blocks(select_blocks(t, sid))} for t in texts.values()):
+                    continue
+                try:
+                    chartdata.svg(charts_[name], lessonview._values(lid, mine, pages[sid], constants))
+                except (LessonError, KeyError, ValueError, ZeroDivisionError, TypeError) as e:
+                    p(11, f"chart {name!r} for {sid!r}: {e}")
+
+    # 12
+    fr = lesson.get("further_reading")
+    if not isinstance(fr, list) or not 2 <= len(fr) <= 5:
+        p(12, "the lesson needs a `further_reading` list of 2 to 5 sources (RFC-0049, amendment of 2026-12-23)")
+    else:
+        for i, e in enumerate(fr):
+            miss = [k for k in ("authors", "title", "year", "venue", "url", "covers") if not (isinstance(e.get(k), str) and e[k].strip() if k != "year" else isinstance(e.get(k), int) and 1900 <= e[k] <= 2100)]
+            if miss:
+                p(12, f"further_reading[{i}] lacks {', '.join(miss)} (authors, title, year, venue, url and a line on what it covers)")
+            elif not re.match(r"^https://[^\s/?#]+", e["url"]):
+                p(12, f"further_reading[{i}].url is not an https address")
+        urls = [e.get("url") for e in fr if isinstance(e, dict)]
+        for u in sorted({u for u in urls if urls.count(u) > 1}):
+            p(12, f"further_reading names {u} twice")
 
     # 5: an example is run only over a lesson whose sources and units hold
     if not any(x.check in (1, 2) for x in out):

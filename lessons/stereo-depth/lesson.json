@@ -401,5 +401,873 @@
         "unit": "m"
       }
     }
-  }
+  },
+  "charts": {
+    "stereo-plot": {
+      "alt": "Depth against horizontal position: the two cameras at plus and minus half the baseline and the object straight ahead",
+      "x": {
+        "label": "Horizontal position",
+        "unit": "mm",
+        "from": "-B * 0.8",
+        "to": "B * 0.8"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "Depth",
+            "unit": "mm",
+            "from": 0,
+            "to": "Z * 1.12"
+          },
+          "series": [
+            {
+              "points": [
+                [
+                  "-B / 2",
+                  "Z * 0"
+                ],
+                [
+                  "Z * 0",
+                  "Z"
+                ],
+                [
+                  "B / 2",
+                  "Z * 0"
+                ]
+              ],
+              "tone": 0
+            },
+            {
+              "points": [
+                [
+                  "Z * 0",
+                  "Z * 0"
+                ],
+                [
+                  "Z * 0",
+                  "Z"
+                ]
+              ],
+              "style": "dashed",
+              "tone": 1
+            },
+            {
+              "points": [
+                [
+                  "-B / 2",
+                  "Z * 0"
+                ],
+                [
+                  "B / 2",
+                  "Z * 0"
+                ]
+              ],
+              "style": "dotted",
+              "tone": 2
+            }
+          ],
+          "marks": [
+            {
+              "x": "-B / 2",
+              "y": "Z * 0",
+              "text": "Left",
+              "dy": -9,
+              "anchor": "start",
+              "dx": -4
+            },
+            {
+              "x": "B / 2",
+              "y": "Z * 0",
+              "text": "Right",
+              "dy": -9,
+              "anchor": "end",
+              "dx": 4
+            },
+            {
+              "x": "Z * 0",
+              "y": "Z",
+              "text": "Object at {Z}",
+              "dx": 8,
+              "dy": 4
+            }
+          ]
+        }
+      ]
+    },
+    "half-fov": {
+      "alt": "The virtual image plane and the two half field of view triangles",
+      "x": {
+        "label": "Virtual optical axis",
+        "unit": "px",
+        "from": "-0.2 * f",
+        "to": "f * 1.7"
+      },
+      "calc": {
+        "half": {
+          "expr": "hfov / 2",
+          "unit": "deg"
+        },
+        "halfw": {
+          "expr": "W / 2",
+          "unit": "px"
+        }
+      },
+      "panel_height": 170,
+      "panels": [
+        {
+          "y": {
+            "label": "Image coordinate",
+            "unit": "px",
+            "from": "-W * 0.6",
+            "to": "W * 0.6"
+          },
+          "series": [
+            {
+              "points": [
+                [
+                  "f * 0",
+                  "f * 0"
+                ],
+                [
+                  "f",
+                  "W / 2"
+                ],
+                [
+                  "f",
+                  "-W / 2"
+                ],
+                [
+                  "f * 0",
+                  "f * 0"
+                ]
+              ],
+              "tone": 0
+            },
+            {
+              "points": [
+                [
+                  "f * 0",
+                  "f * 0"
+                ],
+                [
+                  "f",
+                  "f * 0"
+                ]
+              ],
+              "style": "dashed",
+              "tone": 1
+            }
+          ],
+          "marks": [
+            {
+              "x": "f * 0",
+              "y": "f * 0",
+              "text": "{half}",
+              "dx": 12,
+              "dy": -16
+            },
+            {
+              "x": "f * 0.5",
+              "y": "f * 0",
+              "text": "f = {f}",
+              "dot": false,
+              "dy": 18,
+              "anchor": "middle",
+              "dx": 0
+            },
+            {
+              "x": "f",
+              "y": "W / 2",
+              "text": "W/2 = {halfw}",
+              "dx": 8,
+              "dy": 4,
+              "tone": 2
+            }
+          ]
+        }
+      ]
+    },
+    "disparity-depth": {
+      "alt": "Disparity against depth, and how much disparity a further tenth of a metre costs at each depth",
+      "x": {
+        "label": "Depth",
+        "unit": "m",
+        "from": "Z * 0.4",
+        "to": "Z8 * 1.04"
+      },
+      "params": {
+        "step": {
+          "value": 0.1,
+          "unit": "m",
+          "why": "the step of the lower two panels: a further tenth of a metre"
+        }
+      },
+      "panel_height": 105,
+      "panels": [
+        {
+          "y": {
+            "label": "Disparity",
+            "unit": "px",
+            "from": 0,
+            "to": "f * B / (Z * 0.4) * 1.05"
+          },
+          "series": [
+            {
+              "expr": "f * B / x"
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "Z",
+              "Z2",
+              "Z4",
+              "Z8"
+            ],
+            "text": "{y}",
+            "guides": true,
+            "dx": 8,
+            "dy": -8
+          }
+        },
+        {
+          "y": {
+            "label": "Lost per step",
+            "unit": "px",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "f * B / x - f * B / (x + step)",
+              "tone": 1
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "Z",
+              "Z2",
+              "Z4",
+              "Z8"
+            ],
+            "text": "{y}",
+            "dx": 8,
+            "dy": -8
+          }
+        },
+        {
+          "y": {
+            "label": "Relative change",
+            "unit": "%",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "(f * B / x - f * B / (x + step)) / (f * B / x)",
+              "tone": 2
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "Z",
+              "Z2",
+              "Z4",
+              "Z8"
+            ],
+            "text": "{y}",
+            "dx": 8,
+            "dy": -8
+          }
+        }
+      ]
+    },
+    "tangent": {
+      "alt": "Depth against disparity near the one metre example, the tangent, and the step a one pixel error makes",
+      "x": {
+        "label": "Disparity",
+        "unit": "px",
+        "from": "d - 1.8 * dd1",
+        "to": "d + 1.8 * dd1"
+      },
+      "panel_height": 170,
+      "panels": [
+        {
+          "y": {
+            "label": "Depth",
+            "unit": "mm"
+          },
+          "series": [
+            {
+              "label": "Exact depth",
+              "expr": "f * B / x"
+            },
+            {
+              "label": "Tangent",
+              "expr": "Z - slope * (x - d) / dd1",
+              "style": "dashed",
+              "tone": 1
+            },
+            {
+              "label": "One pixel error",
+              "points": [
+                [
+                  "d",
+                  "Z"
+                ],
+                [
+                  "d + dd1",
+                  "Z"
+                ],
+                [
+                  "d + dd1",
+                  "Z_plus"
+                ]
+              ],
+              "style": "dotted",
+              "tone": 2
+            }
+          ],
+          "legend": "tr",
+          "marks": [
+            {
+              "x": "d",
+              "y": "Z",
+              "text": "d = {d}",
+              "dx": 10,
+              "dy": -10,
+              "anchor": "start"
+            }
+          ]
+        }
+      ]
+    },
+    "error-depth": {
+      "alt": "Depth error against depth for a disparity error of one eighth of a pixel and of one pixel",
+      "x": {
+        "label": "Depth",
+        "unit": "m",
+        "from": "Z * 0.4",
+        "to": "Z8"
+      },
+      "panel_height": 170,
+      "panels": [
+        {
+          "y": {
+            "label": "Approximate error",
+            "unit": "mm",
+            "from": 0
+          },
+          "series": [
+            {
+              "label": "{dd} error",
+              "expr": "x * x * dd / (f * B)"
+            },
+            {
+              "label": "{dd1} error",
+              "expr": "x * x * dd1 / (f * B)",
+              "tone": 1
+            }
+          ],
+          "legend": "tl",
+          "marks_at": {
+            "series": 0,
+            "at": [
+              "Z8"
+            ],
+            "text": "{y}",
+            "dx": -6,
+            "dy": -9,
+            "anchor": "end"
+          }
+        }
+      ]
+    },
+    "pixel-offset": {
+      "alt": "The image with its principal point and a pixel, and the pixel's offsets from the principal point",
+      "x": {
+        "label": "u",
+        "unit": "px",
+        "from": 0,
+        "to": "W"
+      },
+      "panel_height": 170,
+      "panels": [
+        {
+          "y": {
+            "label": "v",
+            "unit": "px",
+            "from": 0,
+            "to": "H",
+            "invert": true
+          },
+          "series": [
+            {
+              "points": [
+                [
+                  "cx",
+                  "H * 0"
+                ],
+                [
+                  "cx",
+                  "H"
+                ]
+              ],
+              "style": "dashed",
+              "tone": 0
+            },
+            {
+              "points": [
+                [
+                  "W * 0",
+                  "cy"
+                ],
+                [
+                  "W",
+                  "cy"
+                ]
+              ],
+              "style": "dashed",
+              "tone": 0
+            },
+            {
+              "points": [
+                [
+                  "cx",
+                  "cy"
+                ],
+                [
+                  "u",
+                  "cy"
+                ],
+                [
+                  "u",
+                  "v"
+                ]
+              ],
+              "tone": 1
+            }
+          ],
+          "marks": [
+            {
+              "x": "cx",
+              "y": "cy",
+              "text": "({cx}, {cy})",
+              "dx": -8,
+              "dy": 16,
+              "anchor": "end"
+            },
+            {
+              "x": "u",
+              "y": "v",
+              "text": "({u}, {v})",
+              "dx": -8,
+              "dy": -8,
+              "anchor": "end",
+              "tone": 1
+            },
+            {
+              "x": "(cx + u) / 2",
+              "y": "cy",
+              "text": "{du}",
+              "dot": false,
+              "dx": 0,
+              "dy": 14,
+              "anchor": "middle"
+            },
+            {
+              "x": "u",
+              "y": "(cy + v) / 2",
+              "text": "{dv}",
+              "dot": false,
+              "dx": 8,
+              "dy": 4
+            }
+          ]
+        }
+      ]
+    },
+    "similar-triangles": {
+      "alt": "Similar triangles: the sideways offset X and the vertical offset Y against depth, side by side",
+      "layout": "row",
+      "x": {
+        "label": "Z",
+        "unit": "mm",
+        "from": 0,
+        "to": "Z * 1.05",
+        "ticks": [
+          0,
+          500,
+          1000
+        ]
+      },
+      "params": {
+        "px1": {
+          "value": 1,
+          "unit": "px",
+          "why": "a pixel, to draw the virtual image plane"
+        },
+        "mm1": {
+          "value": 1,
+          "unit": "mm",
+          "why": "drawn as a millimetre: the plane's place is illustrative"
+        }
+      },
+      "calc": {
+        "plane": {
+          "expr": "f / px1 * mm1",
+          "unit": "mm"
+        }
+      },
+      "panels": [
+        {
+          "title": "Horizontal X",
+          "y": {
+            "label": "Offset",
+            "unit": "mm",
+            "from": 0,
+            "to": "X * 1.1"
+          },
+          "series": [
+            {
+              "points": [
+                [
+                  "Z * 0",
+                  "X * 0"
+                ],
+                [
+                  "Z",
+                  "X"
+                ],
+                [
+                  "Z",
+                  "X * 0"
+                ],
+                [
+                  "Z * 0",
+                  "X * 0"
+                ]
+              ]
+            },
+            {
+              "points": [
+                [
+                  "plane",
+                  "X * 0"
+                ],
+                [
+                  "plane",
+                  "du / px1 * mm1"
+                ]
+              ],
+              "style": "dashed",
+              "tone": 1
+            }
+          ],
+          "marks": [
+            {
+              "x": "Z",
+              "y": "X",
+              "text": "{X}",
+              "dx": -8,
+              "dy": 14,
+              "anchor": "end"
+            }
+          ]
+        },
+        {
+          "title": "Vertical Y",
+          "y": {
+            "label": "Offset",
+            "unit": "mm",
+            "from": "Y * 1.1",
+            "to": 0
+          },
+          "series": [
+            {
+              "points": [
+                [
+                  "Z * 0",
+                  "Y * 0"
+                ],
+                [
+                  "Z",
+                  "Y"
+                ],
+                [
+                  "Z",
+                  "Y * 0"
+                ],
+                [
+                  "Z * 0",
+                  "Y * 0"
+                ]
+              ]
+            },
+            {
+              "points": [
+                [
+                  "plane",
+                  "Y * 0"
+                ],
+                [
+                  "plane",
+                  "dv / px1 * mm1"
+                ]
+              ],
+              "style": "dashed",
+              "tone": 1
+            }
+          ],
+          "marks": [
+            {
+              "x": "Z",
+              "y": "Y",
+              "text": "{Y}",
+              "dx": -8,
+              "dy": -8,
+              "anchor": "end"
+            }
+          ]
+        }
+      ]
+    },
+    "point-3d": {
+      "kind": "3d",
+      "alt": "The point and its component displacements, seen obliquely",
+      "x": {
+        "label": "X right",
+        "unit": "mm",
+        "from": 0,
+        "to": "X * 1.1"
+      },
+      "y": {
+        "label": "minus Y up",
+        "unit": "mm",
+        "from": 0,
+        "to": "-Y * 1.2"
+      },
+      "z": {
+        "label": "Z forward",
+        "unit": "mm",
+        "from": 0,
+        "to": "Z * 1.05"
+      },
+      "lines": [
+        {
+          "points": [
+            [
+              "X * 0",
+              "X * 0",
+              "X * 0"
+            ],
+            [
+              "X",
+              "X * 0",
+              "X * 0"
+            ],
+            [
+              "X",
+              "X * 0",
+              "Z"
+            ],
+            [
+              "X",
+              "-Y",
+              "Z"
+            ]
+          ]
+        },
+        {
+          "points": [
+            [
+              "X * 0",
+              "X * 0",
+              "X * 0"
+            ],
+            [
+              "X",
+              "-Y",
+              "Z"
+            ]
+          ],
+          "style": "dashed",
+          "tone": 1
+        }
+      ],
+      "dots": [
+        {
+          "points": [
+            [
+              "X * 0",
+              "X * 0",
+              "X * 0"
+            ],
+            [
+              "X",
+              "-Y",
+              "Z"
+            ]
+          ],
+          "tone": 0,
+          "r": 4
+        }
+      ],
+      "marks": [
+        {
+          "at": [
+            "X",
+            "-Y",
+            "Z"
+          ],
+          "text": "P",
+          "dx": 8,
+          "dy": -4
+        }
+      ]
+    },
+    "point-cloud": {
+      "kind": "3d",
+      "alt": "A synthetic point cloud: a near rectangular object in front of a wall",
+      "x": {
+        "label": "X",
+        "unit": "mm",
+        "from": -1000,
+        "to": 1000
+      },
+      "y": {
+        "label": "Y up",
+        "unit": "mm",
+        "from": -500,
+        "to": 500
+      },
+      "z": {
+        "label": "Z",
+        "unit": "mm",
+        "from": 800,
+        "to": 1400
+      },
+      "dots": [
+        {
+          "grid": {
+            "from": [
+              -1000,
+              -500,
+              1200
+            ],
+            "to": [
+              1000,
+              500,
+              1200
+            ],
+            "axes": [
+              0,
+              1
+            ],
+            "n": 36,
+            "m": 18,
+            "hole": {
+              "from": [
+                -300,
+                -150,
+                0
+              ],
+              "to": [
+                300,
+                150,
+                0
+              ]
+            }
+          },
+          "tone": 0,
+          "r": 1.3
+        },
+        {
+          "grid": {
+            "from": [
+              -800,
+              -100,
+              900
+            ],
+            "to": [
+              -500,
+              100,
+              900
+            ],
+            "axes": [
+              0,
+              1
+            ],
+            "n": 6,
+            "m": 4
+          },
+          "tone": 1,
+          "r": 2
+        }
+      ],
+      "marks": [
+        {
+          "at": [
+            0,
+            500,
+            1200
+          ],
+          "text": "wall",
+          "dx": -6,
+          "dy": -4,
+          "anchor": "end"
+        },
+        {
+          "at": [
+            -500,
+            100,
+            900
+          ],
+          "text": "object",
+          "dx": 8,
+          "dy": -4
+        }
+      ]
+    }
+  },
+  "further_reading": [
+    {
+      "authors": "Szeliski, R.",
+      "title": "Computer Vision: Algorithms and Applications, 2nd edition",
+      "year": 2022,
+      "venue": "Springer (a free electronic copy from the author)",
+      "url": "https://szeliski.org/Book/",
+      "covers": "the chapters on image formation (the pinhole camera and its focal length in pixels) and on depth estimation (stereo, disparity and depth)"
+    },
+    {
+      "authors": "Hartley, R. and Zisserman, A.",
+      "title": "Multiple View Geometry in Computer Vision, 2nd edition",
+      "year": 2004,
+      "venue": "Cambridge University Press (the book's own site, with its resources)",
+      "url": "https://www.robots.ox.ac.uk/~vgg/hzbook/",
+      "covers": "the camera models, the projection matrix and two-view geometry that the lesson's K and similar triangles come from"
+    },
+    {
+      "authors": "Scharstein, D. and Szeliski, R.",
+      "title": "A taxonomy and evaluation of dense two-frame stereo correspondence algorithms",
+      "year": 2002,
+      "venue": "International Journal of Computer Vision (free copy from the Middlebury stereo page)",
+      "url": "https://vision.middlebury.edu/stereo/taxonomy-IJCV.pdf",
+      "covers": "what a disparity is and how a stereo matcher finds it: the taxonomy of dense two-frame stereo, the source of the disparity in this lesson"
+    },
+    {
+      "authors": "OpenCV documentation",
+      "title": "Depth Map from Stereo Images",
+      "year": 2026,
+      "venue": "OpenCV 4.13 Python tutorials",
+      "url": "https://docs.opencv.org/4.13.0/dd/d53/tutorial_py_depthmap.html",
+      "covers": "computing a disparity map from a rectified pair in practice, and turning it into depth"
+    },
+    {
+      "authors": "OpenCV documentation",
+      "title": "Camera Calibration and 3D Reconstruction (calib3d)",
+      "year": 2026,
+      "venue": "OpenCV 4.13 reference",
+      "url": "https://docs.opencv.org/4.13.0/d9/d0c/group__calib3d.html",
+      "covers": "the reference for the calibration, rectification and reprojection functions behind the intrinsic matrix and the depth to point step"
+    }
+  ]
 }

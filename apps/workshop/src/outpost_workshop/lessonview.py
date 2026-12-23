@@ -191,6 +191,25 @@ def _figures(folder, lid, levels) -> dict:
     return out
 
 
+def _charts(lid, lesson, levels, entries) -> dict:
+    """{name: {svg, data}} of every chart the levels name (`:::chart NAME`), drawn for this sensor's numbers by `chartdata`: the SVG for the page to inline, and the data it was drawn
+    from. A chart the lesson lacks, or one this sensor's numbers cannot draw, is a LessonError."""
+    from . import chartdata
+    out = {}
+    for lv in levels:
+        for name, _ in L.chart_blocks(lv["markdown"]):
+            if name in out:
+                continue
+            if name not in lesson.get("charts", {}):
+                raise _unresolved(lid, f"level {lv['id']!r}: the chart {name!r} is not in the lesson's charts")
+            try:
+                data, svg = chartdata.svg(lesson["charts"][name], entries, f"{lid}-{name}")
+            except (KeyError, ValueError, ZeroDivisionError, TypeError) as e:
+                raise _unresolved(lid, f"chart {name!r}: {e}") from None
+            out[name] = {"svg": svg, "data": data}
+    return out
+
+
 def render(folder, lesson, page, constants, pages) -> dict:
     """The lesson with every slot filled from `page`'s facts (RFC-0049 section 3.4): `{lesson, sensor, levels, values, sources, checks}`. LessonError when a
     fact, a constant or a slot is missing."""
@@ -205,7 +224,7 @@ def render(folder, lesson, page, constants, pages) -> dict:
         md, parts = _fill(L.select_blocks((Path(folder) / lv["file"]).read_text(), page["id"]), slots, lid, lv["id"])
         levels.append({"id": lv["id"], "title": lv["title"], "markdown": md, "parts": parts})
     return {"lesson": {"id": lid, "title": lesson["title"], "sensors": [sensor_ref(s, pages) for s in lesson["sensors"]]}, "sensor": page["id"], "levels": levels,
-            "figures": _figures(folder, lid, levels), "values": entries, "sources": srcs, "checks": checks(lesson, page, constants)}
+            "figures": _figures(folder, lid, levels), "charts": _charts(lid, mine, levels, entries), "further_reading": lesson.get("further_reading", []), "values": entries, "sources": srcs, "checks": checks(lesson, page, constants)}
 
 
 # ---- the comparison of sensors ----

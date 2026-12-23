@@ -32,6 +32,13 @@ and {{foot3}} at {{d3}} follow the formula above, and the cells along a side, {{
 so the patches' widths are in that ratio; the wedge's angle is schematic.
 :::
 
+:::chart footprint-distance
+The patch one zone covers against the distance: a straight line, as the wedge widens.
+
+Draws: the line is the lesson's footprint formula with the field of view {{fov}} and {{per_side}}
+zones a side; the marks are at {{d1}}, {{d3}} and the farthest range {{range_max}}.
+:::
+
 ## Why a small object blurs
 
 A zone reports a distance for the whole of its patch. An object {{obj}} across, at {{d1}}, fills
@@ -42,6 +49,14 @@ which of them a host should trust, and the lesson does not model it. What the gr
 place the object inside the zone, or tell a small near object from a large far one by its position:
 it is one cell of the picture, and the object's edge is blurred over it. Farther away the same
 object fills a smaller share of the zone, and the blur grows.
+
+:::chart fill-distance
+How much of one zone a small object fills, against the distance: it falls with the square of
+the distance, and an object that fills a zone completely stops filling it.
+
+Draws: the object's width {{obj}} is the lesson's assumed input; the share is $\mathrm{obj}^2$ over
+the footprint squared, at most the whole zone; the marks are at {{d1}} and {{d3}}.
+:::
 
 ## Resolution against rate
 

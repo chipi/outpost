@@ -377,5 +377,92 @@
       "unit": "deg",
       "agree": "implication"
     }
+  ],
+  "charts": {
+    "box-depth": {
+      "alt": "The width of a box against the distance, and the depth error a two pixel edge error makes",
+      "x": {
+        "label": "Distance",
+        "unit": "m",
+        "from": "Z1 * 0.5",
+        "to": "Z4 * 1.5"
+      },
+      "panel_height": 110,
+      "panels": [
+        {
+          "y": {
+            "label": "Box width",
+            "unit": "px",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "f * S / x"
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "Z1",
+              "Z2",
+              "Z4"
+            ],
+            "text": "{y}",
+            "guides": true,
+            "dx": 8,
+            "dy": -8
+          }
+        },
+        {
+          "y": {
+            "label": "Depth error",
+            "unit": "mm",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "x * x * dw / (f * S)",
+              "tone": 1
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "Z1",
+              "Z2",
+              "Z4"
+            ],
+            "text": "{y}",
+            "dx": -8,
+            "dy": -8,
+            "anchor": "end"
+          }
+        }
+      ]
+    }
+  },
+  "further_reading": [
+    {
+      "authors": "Redmon, J., Divvala, S., Girshick, R. and Farhadi, A.",
+      "title": "You only look once: unified, real-time object detection",
+      "year": 2016,
+      "venue": "IEEE Conference on Computer Vision and Pattern Recognition (arXiv 1506.02640)",
+      "url": "https://arxiv.org/abs/1506.02640",
+      "covers": "what a detector's boxes and confidence scores are, in the paper that made the single-pass detector"
+    },
+    {
+      "authors": "Guo, C., Pleiss, G., Sun, Y. and Weinberger, K. Q.",
+      "title": "On calibration of modern neural networks",
+      "year": 2017,
+      "venue": "International Conference on Machine Learning (arXiv 1706.04599)",
+      "url": "https://arxiv.org/abs/1706.04599",
+      "covers": "why a model's confidence is not the probability of being right, and how it is calibrated"
+    },
+    {
+      "authors": "Szeliski, R.",
+      "title": "Computer Vision: Algorithms and Applications, 2nd edition",
+      "year": 2022,
+      "venue": "Springer (a free electronic copy from the author)",
+      "url": "https://szeliski.org/Book/",
+      "covers": "the chapter on recognition, which covers object detection and its evaluation"
+    }
   ]
 }

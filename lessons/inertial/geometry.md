@@ -35,14 +35,12 @@ by {{err3}}. Ten times the time is ten times the error, however good the sensor 
 way. The bias here is an assumed number, a round one to show the arithmetic, and not any maker's
 figure: none of the makers read for this lesson publishes a gyroscope's zero rate offset.
 
-:::figure figures/bias-drift.svg
-Caption: A constant bias makes the angle's error a straight line in time: the error is the bias
-times the time, so ten times the time is ten times the error. The flat line is the true angle.
+:::chart bias-drift
+A constant bias becomes an angle error that grows in a straight line with the time. The flat
+reference is the true angle.
 
-Draws: the slope is the lesson's assumed bias {{bias}}; the times {{t1}}, {{t2}} and {{t3}} are the
-lesson's assumed times and the errors {{err1}}, {{err2}} and {{err3}} are its formula
-$\mathrm{bias}\cdot t$. Schematic, not to scale: the times are spaced evenly on the axis, not in
-proportion.
+Draws: the line is the assumed bias {{bias}} times the time; the marks are at the times {{t1}}, {{t2}}
+and {{t3}}, the errors {{err1}}, {{err2}} and {{err3}}.
 :::
 
 <!-- only: imu -->

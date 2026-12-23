@@ -20,13 +20,13 @@ $$
 pixels: {{w1}} at {{Z1}}, {{w2}} at {{Z2}} and {{w4}} at {{Z4}}. Double the distance and the box
 halves. At {{Z4}} the box is {{frac4}} of the image's width, which is already small.
 
-:::figure figures/box-width.svg
-Caption: The box of an object of a fixed width gets narrower as the distance grows, as one over the
-distance: double the distance and the box halves.
+:::chart box-depth
+Top: the width of the box against the distance, falling as one over the distance. Bottom: the
+error in the distance that an error in the box's edge makes, growing with the square of the
+distance.
 
-Draws: the curve is $\mathrm{box} = f\,S/Z$; the distances {{Z1}}, {{Z2}} and {{Z4}} are the
-lesson's assumed ones and the widths {{w1}}, {{w2}} and {{w4}} are its formulas. The horizontal
-distances follow the distances and the heights follow the formula, up to the picture's scale.
+Draws: the width is $f\,S/Z$ with the focal length {{f}} and the object's width {{S}}; the marks
+are at {{Z1}}, {{Z2}} and {{Z4}}; the lower curve is for an edge off by {{dw}}.
 :::
 
 The box says how big the object looks, and nothing else. Two objects of different sizes can fill the

@@ -54,6 +54,14 @@ the maker's blind range. The ratio of the two gaps is the ratio of the two dista
 and the circle are drawn much larger than they are, so the figure is schematic, not to scale.
 :::
 
+:::chart gap-distance
+The gap between neighbouring points against the distance: a straight line, since the angle between
+the points is fixed.
+
+Draws: the gap is $2\,d\tan(\mathrm{step}/2)$ with the angular step {{step}}; the marks are at the
+distances {{d1}}, {{d4}} and the farthest range {{range_max}}.
+:::
+
 ## The blind range
 
 Nearer than {{blind}} the sensor gives no distance. The gap there is small, so the step is not what

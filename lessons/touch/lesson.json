@@ -160,5 +160,23 @@
       "tolerance": 1e-09
     }
   ],
-  "checks": []
+  "checks": [],
+  "further_reading": [
+    {
+      "authors": "Maxfield, M.",
+      "title": "Ultimate guide to switch debounce (part 1)",
+      "year": 2020,
+      "venue": "EE Journal",
+      "url": "https://www.eejournal.com/article/ultimate-guide-to-switch-debounce-part-1/",
+      "covers": "why a mechanical switch bounces, how long it can last and the usual ways to remove the bounce in hardware and in software"
+    },
+    {
+      "authors": "Williams, E.",
+      "title": "Embed with Elliot: debounce your noisy buttons, part I",
+      "year": 2015,
+      "venue": "Hackaday",
+      "url": "https://hackaday.com/2015/12/09/embed-with-elliot-debounce-your-noisy-buttons-part-i/",
+      "covers": "debouncing a button in software: reading it at a rate and ignoring changes for a short window"
+    }
+  ]
 }

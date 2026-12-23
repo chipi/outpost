@@ -176,7 +176,7 @@ Workshop's own (`403 bad_origin`), and its body is at most 1 MiB (`413`).
 **Lessons** (RFC-0049 L-2 and L-6, built 2026-12-22; the screens built 2026-12-23:
 the Learn page at `/learn`, and "How it works" on the sensor and unit pages, below). Pages
 draw and compute nothing: every number below is the server's (ADR-0005). `/lessons/{id}` answers `{lesson:
-{id, title, sensors}, sensor, levels, figures, values, sources, checks}`:
+{id, title, sensors}, sensor, levels, figures, charts, further_reading, values, sources, checks}`:
 
 - `levels`: `[{id, title, markdown, parts}]`. `markdown` is the level file with every `{{slot}}`
   replaced by the slot's `text` (a number in four significant figures and its unit, `432.5 px`);
@@ -186,6 +186,12 @@ draw and compute nothing: every number below is the server's (ADR-0005). `/lesso
   the levels name (the lesson's `figures/` folder; a path outside it is a `422 lesson_unresolved`).
   A level's `markdown` keeps the block; the page draws the SVG inline and fills each
   `data-value="NAME"` element with the text of `values[NAME]`.
+- `charts` (additive 2026-12-23): `{name: {svg, data}}` for each `:::chart NAME` block the levels
+  name, drawn server-side for this sensor's numbers (`chartdata.py` evaluates the lesson's
+  `charts` with its evaluator, `charts.py` draws; `data` is what was drawn). The page inlines `svg`.
+- `further_reading` (additive 2026-12-23): `[{authors, title, year, venue, url, covers}]`, 2 to 5,
+  each an https link to a source checked to cover the lesson's topic; Learn and "How it works" draw
+  it as a closed fold after the checks.
 - `values`: `{name: entry}` for every input and formula. An entry is `{name, kind (input|formula),
   value, unit, text, label, evidence, href, inputs, tex}` (`tex`, additive 2026-12-23: the TeX the
   numbers table sets the name in, the lesson's own `tex` key or a rule). `label` is

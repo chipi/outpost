@@ -280,5 +280,23 @@
       "unit": "ps",
       "agree": "implication"
     }
+  ],
+  "further_reading": [
+    {
+      "authors": "Pharr, M., Jakob, W. and Humphreys, G.",
+      "title": "Physically Based Rendering: From Theory to Implementation, 4th edition",
+      "year": 2023,
+      "venue": "MIT Press (the online edition is free at pbr-book.org)",
+      "url": "https://www.pbr-book.org/4ed/Radiometry,_Spectra,_and_Color",
+      "covers": "the chapter on radiometry: why the light that comes back falls with the square of the distance and depends on reflectance"
+    },
+    {
+      "authors": "Szeliski, R.",
+      "title": "Computer Vision: Algorithms and Applications, 2nd edition",
+      "year": 2022,
+      "venue": "Springer (a free electronic copy from the author)",
+      "url": "https://szeliski.org/Book/",
+      "covers": "the section on photometric image formation: reflectance and how a surface returns the light it receives"
+    }
   ]
 }

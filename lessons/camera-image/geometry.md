@@ -17,6 +17,26 @@ These use the assumed shape and equivalent frame of the beginner level, so they 
 those two guesses.
 <!-- end -->
 
+<!-- only: oak, d435 -->
+:::chart footprint-distance
+What one pixel covers of the scene against the distance: a straight line, so a pixel covers
+four times as much at four times the distance.
+
+Draws: the line is $d/f$ for one pixel with the focal length {{f}} in pixels; the marks are at
+{{d1}}, {{d2}} and {{d4}}.
+:::
+<!-- end -->
+
+<!-- only: iphone15pro -->
+:::chart footprint-distance-p
+What one pixel covers of the scene against the distance: a straight line, so a pixel covers
+four times as much at four times the distance.
+
+Draws: the line is $d/f$ for one pixel with the phone's focal length {{f_p}} in pixels, which the
+lesson derives from Apple's two numbers; the marks are at {{d1}}, {{d2}} and {{d4}}.
+:::
+<!-- end -->
+
 ## The field of view as a width
 
 The field of view is an angle, and what it covers grows with distance. The width of the scene the

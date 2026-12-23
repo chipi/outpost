@@ -32,6 +32,14 @@ so if the sensor does not correct for the temperature, a warm room moves the rea
 the sensor's own error does. If it does correct, the effect is not there; the pages read for this
 lesson do not say.
 
+:::chart temperature-error
+How far too near a sensor reads when the air is warmer than the speed it divides by: the error
+grows in proportion to the distance.
+
+Draws: the sensor divides by the assumed speed {{c_set}} while the sound travels at {{c40}}; the mark
+is the error {{err40}} at the farthest range {{range_max}}.
+:::
+
 ## Soft, angled and small targets
 
 The size of an echo depends on the target. LEGO's own words are quoted in the sources below: hard

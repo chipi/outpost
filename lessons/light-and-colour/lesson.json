@@ -448,5 +448,23 @@
       "unit": "ms",
       "agree": "fact_precision"
     }
+  ],
+  "further_reading": [
+    {
+      "authors": "Szeliski, R.",
+      "title": "Computer Vision: Algorithms and Applications, 2nd edition",
+      "year": 2022,
+      "venue": "Springer (a free electronic copy from the author)",
+      "url": "https://szeliski.org/Book/",
+      "covers": "the section on photometric image formation: how light from a source is reflected by a surface and reaches a sensor"
+    },
+    {
+      "authors": "Pharr, M., Jakob, W. and Humphreys, G.",
+      "title": "Physically Based Rendering: From Theory to Implementation, 4th edition",
+      "year": 2023,
+      "venue": "MIT Press (the online edition is free at pbr-book.org)",
+      "url": "https://www.pbr-book.org/4ed/Radiometry,_Spectra,_and_Color",
+      "covers": "the chapter on radiometry: the inverse-square fall of light with distance, the cosine of the angle to a surface and reflectance"
+    }
   ]
 }

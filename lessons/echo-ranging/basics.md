@@ -23,6 +23,14 @@ Draws: no numbers; the two arrows are the out and the back path, drawn offset on
 can be seen. It is a sketch of the relation $t = 2\,\mathrm{distance}/c$, not to scale.
 :::
 
+:::chart echo-time
+The time of an echo against the distance, for the speed of sound at two temperatures: a straight
+line, steeper where the air is cooler.
+
+Draws: the line is $t = 2\,\mathrm{distance}/c$; the factor {{k}}, the speed of sound {{c}} at 20
+degrees Celsius and {{c40}} at 40 are the lesson's inputs; the mark is the farthest echo {{t}}.
+:::
+
 ## The speed of sound changes with the air
 
 $c$ is not a property of the sensor, it is a property of the air. This lesson uses two values, each

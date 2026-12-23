@@ -40,6 +40,16 @@ shapes follow the formulas, and the gap between the two in the picture is far sm
 lesson's numbers.
 :::
 
+<!-- only: imu, ev3-gyro -->
+:::chart noise-walk
+The noise alone, on a scale of its own: its error grows with the square root of the time, and
+after ten minutes it is still a small fraction of what the same time of bias gives.
+
+Draws: the curve is $\sigma\sqrt{\mathrm{period}\cdot t}$ with the assumed noise {{sigma}} and the
+period {{period}}; the marks are at {{t2}} and {{t3}}.
+:::
+<!-- end -->
+
 ## Fusion: a second opinion that does not drift
 
 The gyroscope is fast and smooth and its angle drifts. Two other sensors give an absolute answer

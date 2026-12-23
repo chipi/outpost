@@ -4,7 +4,7 @@
 <line x1="30" y1="50" x2="260" y2="165" stroke="var(--accent)"/>
 <line x1="30" y1="170" x2="260" y2="55" stroke="var(--accent)"/>
 <path d="M118 90 A 44 44 0 0 0 118 130" stroke="var(--accent)"/>
-<text x="32" y="114" fill="var(--text-2)">axis</text>
+<text x="244" y="108" text-anchor="end" fill="var(--text-2)">axis</text>
 <text x="94" y="114" fill="currentColor" text-anchor="end" data-value="hfov">hfov</text>
 <line x1="260" y1="55" x2="260" y2="165" stroke="currentColor" stroke-width="3"/>
 <text x="258" y="46" text-anchor="end" fill="var(--text-2)">sensor</text>

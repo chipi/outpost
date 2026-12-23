@@ -491,5 +491,113 @@
       "unit": "deg",
       "agree": "fact_precision"
     }
+  ],
+  "charts": {
+    "footprint-distance": {
+      "alt": "What one pixel covers of the scene, against the distance",
+      "x": {
+        "label": "Distance",
+        "unit": "m",
+        "from": 0,
+        "to": "d4"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "One pixel covers",
+            "unit": "mm",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "x * one / f"
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "d1",
+              "d2",
+              "d4"
+            ],
+            "text": "{y}",
+            "guides": true,
+            "dx": -8,
+            "dy": -8,
+            "anchor": "end"
+          }
+        }
+      ]
+    },
+    "footprint-distance-p": {
+      "alt": "What one pixel covers of the scene, against the distance",
+      "x": {
+        "label": "Distance",
+        "unit": "m",
+        "from": 0,
+        "to": "d4"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "One pixel covers",
+            "unit": "mm",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "x * one / f_p"
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "d1",
+              "d2",
+              "d4"
+            ],
+            "text": "{y}",
+            "guides": true,
+            "dx": -8,
+            "dy": -8,
+            "anchor": "end"
+          }
+        }
+      ]
+    }
+  },
+  "further_reading": [
+    {
+      "authors": "Szeliski, R.",
+      "title": "Computer Vision: Algorithms and Applications, 2nd edition",
+      "year": 2022,
+      "venue": "Springer (a free electronic copy from the author)",
+      "url": "https://szeliski.org/Book/",
+      "covers": "the chapter on image formation: the pinhole model, the field of view, the focal length in pixels and the photometry of a pixel"
+    },
+    {
+      "authors": "Zhang, Z.",
+      "title": "A flexible new technique for camera calibration",
+      "year": 2000,
+      "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence (Microsoft Research page)",
+      "url": "https://www.microsoft.com/en-us/research/publication/a-flexible-new-technique-for-camera-calibration/",
+      "covers": "calibrating a camera's focal length and principal point from a plane, the method most tools use"
+    },
+    {
+      "authors": "OpenCV documentation",
+      "title": "Camera Calibration (tutorial)",
+      "year": 2026,
+      "venue": "OpenCV 4.13 Python tutorials",
+      "url": "https://docs.opencv.org/4.13.0/dc/dbb/tutorial_py_calibration.html",
+      "covers": "calibrating a camera with OpenCV: the camera matrix whose focal lengths and principal point the lesson takes as given"
+    },
+    {
+      "authors": "Hartley, R. and Zisserman, A.",
+      "title": "Multiple View Geometry in Computer Vision, 2nd edition",
+      "year": 2004,
+      "venue": "Cambridge University Press (the book's own site, with its resources)",
+      "url": "https://www.robots.ox.ac.uk/~vgg/hzbook/",
+      "covers": "the finite projective camera and its parameters"
+    }
   ]
 }

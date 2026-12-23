@@ -16,6 +16,15 @@ Draws: the baseline {{B}} is the lesson's input; the focal length {{f}}, the dep
 disparity {{d}} are the lesson's formulas and inputs. The sizes are schematic, not to scale.
 :::
 
+:::chart stereo-plot
+The same geometry as a plot to scale in the horizontal direction and in depth: the two cameras
+sit half a baseline either side of the axis and the object is straight ahead.
+
+Draws: the baseline {{B}} (the sensor page's fact) and the depth {{Z}} (the lesson's input) are
+drawn on their own axes, which do not have the same scale, so the picture is steeper than the
+real one; the baseline is far smaller than the depth.
+:::
+
 ## Focal length in pixels
 
 The physical focal length is a length in millimetres: in the pinhole model, the distance from the
@@ -39,6 +48,15 @@ $$
 f = \frac{W}{2\tan(\mathrm{hfov}/2)}
 $$
 
+:::chart half-fov
+The half field of view as a triangle on a virtual image plane: the focal length along the axis and
+half the image width across it.
+
+Draws: the focal length {{f}} (a formula), the image width {{W}} (an assumed input) and the
+field of view {{hfov}} (the sensor page's fact) set the half angle, which the plot prints. The two
+axes have the same unit, so the angle is the true one.
+:::
+
 For an image {{W}} wide that is {{f}}. This is a nominal value: the true calibrated focal length of
 one unit differs a little, and the lesson does not measure a unit.
 
@@ -52,6 +70,16 @@ $$
 
 and rearranged, $d = \frac{f\,B}{Z}$. Doubling the depth halves the disparity: the curve of
 disparity against depth falls fast near the sensor and flattens far away.
+
+:::chart disparity-depth
+Top: the disparity against the depth, the curve of $d = f\,B/Z$. Middle: how much disparity a
+further tenth of a metre of depth costs. Bottom: that loss as a share of the disparity.
+
+Draws: the curve is the lesson's formula with the focal length {{f}} and the baseline {{B}};
+the marks are at the depths {{Z}}, {{Z2}}, {{Z4}} and {{Z8}}. The step of a tenth of a metre is
+the chart's own. Far away a whole tenth of a metre moves the disparity by a small fraction of
+a pixel, so a matching error of a fraction of a pixel is a large error in depth.
+:::
 
 Take an object at {{Z}}. With the baseline and focal length above, the disparity is
 $d = \frac{f\,B}{Z}$, which is {{d}}. As a check, a point on the centre line of a symmetric stereo

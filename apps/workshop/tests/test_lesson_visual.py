@@ -113,6 +113,32 @@ class FigureLint(Tree, unittest.TestCase):
         self.assertEqual(self.lint(), [])
 
 
+class ReadingLint(Tree, unittest.TestCase):
+    def only12(self, fn):
+        self.write(self.mutated(fn))
+        self.assertEqual(self.checks(), [12])
+
+    def test_12_no_reading(self):
+        self.only12(lambda d: d.pop("further_reading"))
+
+    def test_12_one_source_is_too_few_and_six_too_many(self):
+        self.only12(lambda d: d["further_reading"].pop())
+        self.only12(lambda d: d["further_reading"].extend([{**d["further_reading"][0], "url": f"https://example.org/{i}"} for i in range(4)]))
+
+    def test_12_an_entry_without_its_covers_line_or_year_or_link(self):
+        for key in ("covers", "year", "url", "venue", "authors", "title"):
+            self.only12(lambda d, key=key: d["further_reading"][0].pop(key))
+
+    def test_12_a_link_that_is_not_https_and_a_link_given_twice(self):
+        self.only12(lambda d: d["further_reading"][0].update(url="http://example.org/echoes"))
+        self.only12(lambda d: d["further_reading"][1].update(url=d["further_reading"][0]["url"]))
+
+    def test_the_answer_carries_the_reading(self):
+        d = Rendered.render(Rendered(), "stereo-depth", "oak")
+        self.assertTrue(2 <= len(d["further_reading"]) <= 5)
+        self.assertTrue(all(e["url"].startswith("https://") and e["covers"] for e in d["further_reading"]))
+
+
 class Rendered(unittest.TestCase):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
@@ -197,6 +223,11 @@ class RealLessons(unittest.TestCase):
         left = [f"{f.parent.name}/{f.name}:{n}: {line.strip()[:70]}" for f in self.files() for n, line in enumerate(f.read_text().splitlines(), 1)
                 if re.search(r"`[^`]*(?:[=*/^]|\bsqrt\b|\btan\b|\batan\b|\bcos\b)[^`]*`", line)]
         self.assertEqual(left, [])
+
+    def test_every_real_lesson_has_two_to_five_sources_to_read(self):
+        for d in sorted(p for p in LESSONS.iterdir() if p.is_dir()):
+            fr = json.loads((d / "lesson.json").read_text())["further_reading"]
+            self.assertTrue(2 <= len(fr) <= 5, d.name)
 
     def test_every_lesson_has_one_to_three_figures_each_used(self):
         for d in sorted(p for p in LESSONS.iterdir() if p.is_dir()):

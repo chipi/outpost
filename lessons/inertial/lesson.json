@@ -432,5 +432,97 @@
       "unit": "deg",
       "agree": "implication"
     }
+  ],
+  "charts": {
+    "bias-drift": {
+      "alt": "The angle error from a constant bias against time",
+      "x": {
+        "label": "Time",
+        "unit": "s",
+        "from": 0,
+        "to": "t3"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "Angle error",
+            "unit": "deg",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "bias * x"
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "t1",
+              "t2",
+              "t3"
+            ],
+            "text": "{y}",
+            "guides": true,
+            "dx": -8,
+            "dy": -8,
+            "anchor": "end"
+          }
+        }
+      ]
+    },
+    "noise-walk": {
+      "alt": "The angle error from noise against time, on its own scale",
+      "x": {
+        "label": "Time",
+        "unit": "s",
+        "from": 0,
+        "to": "t3"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "Angle error",
+            "unit": "deg",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "sigma * sqrt(period * x)",
+              "tone": 1
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "t2",
+              "t3"
+            ],
+            "text": "{y}",
+            "guides": true,
+            "dx": -8,
+            "dy": -8,
+            "anchor": "end"
+          }
+        }
+      ]
+    }
+  },
+  "further_reading": [
+    {
+      "authors": "Woodman, O. J.",
+      "title": "An introduction to inertial navigation",
+      "year": 2007,
+      "venue": "University of Cambridge Computer Laboratory, Technical Report UCAM-CL-TR-696",
+      "url": "https://www.cl.cam.ac.uk/techreports/UCAM-CL-TR-696.pdf",
+      "covers": "what an accelerometer and a gyroscope measure, how a bias and noise integrate into an error in angle and position, and why it drifts"
+    },
+    {
+      "authors": "Madgwick, S. O. H.",
+      "title": "An efficient orientation filter for inertial and inertial/magnetic sensor arrays",
+      "year": 2010,
+      "venue": "Technical report, University of Bristol",
+      "url": "https://x-io.co.uk/downloads/legacy/madgwick_internal_report.pdf",
+      "covers": "fusing a gyroscope with an accelerometer to hold an orientation without the gyroscope's drift"
+    }
   ]
 }

@@ -396,5 +396,95 @@
       "unit": "ps",
       "agree": "implication"
     }
+  ],
+  "charts": {
+    "footprint-distance": {
+      "alt": "The patch one zone covers against the distance",
+      "x": {
+        "label": "Distance",
+        "unit": "m",
+        "from": 0,
+        "to": "range_max"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "Zone footprint",
+            "unit": "mm",
+            "from": 0
+          },
+          "series": [
+            {
+              "expr": "2 * x * tan(radians(fov) / 2) / per_side"
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "d1",
+              "d3",
+              "range_max"
+            ],
+            "text": "{y}",
+            "guides": true,
+            "dx": -8,
+            "dy": -8,
+            "anchor": "end"
+          }
+        }
+      ]
+    },
+    "fill-distance": {
+      "alt": "The share of one zone a small object fills, against the distance",
+      "x": {
+        "label": "Distance",
+        "unit": "m",
+        "from": "d1 * 0.5",
+        "to": "range_max"
+      },
+      "panel_height": 150,
+      "panels": [
+        {
+          "y": {
+            "label": "Share of a zone filled",
+            "unit": "%",
+            "from": 0,
+            "to": 100
+          },
+          "series": [
+            {
+              "expr": "min(1, obj * obj / ((2 * x * tan(radians(fov) / 2) / per_side) ** 2))"
+            }
+          ],
+          "marks_at": {
+            "at": [
+              "d1",
+              "d3"
+            ],
+            "text": "{y}",
+            "dx": 8,
+            "dy": -8
+          }
+        }
+      ]
+    }
+  },
+  "further_reading": [
+    {
+      "authors": "Hansard, M., Lee, S., Choi, O. and Horaud, R.",
+      "title": "Time-of-Flight Cameras: Principles, Methods and Applications",
+      "year": 2012,
+      "venue": "Springer, SpringerBriefs in Computer Science",
+      "url": "https://link.springer.com/book/10.1007/978-1-4471-4658-2",
+      "covers": "the opening chapter on how time-of-flight data is formed and characterised, behind a zone's distance"
+    },
+    {
+      "authors": "Sarbolandi, H., Lefloch, D. and Kolb, A.",
+      "title": "Kinect range sensing: structured-light versus time-of-flight Kinect",
+      "year": 2015,
+      "venue": "Computer Vision and Image Understanding (arXiv 1505.05459)",
+      "url": "https://arxiv.org/abs/1505.05459",
+      "covers": "the error sources of time-of-flight depth against structured light: ambient light, reflectivity, multipath and the limits on resolution"
+    }
   ]
 }

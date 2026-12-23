@@ -2243,6 +2243,8 @@ def answer_live(**over):
 PHONE_AUDIT = """(() => {
     const vis = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none' && !e.closest('[hidden]'); };
     const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/).join('.') : '') + ((e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24) ? ' "' + (e.textContent || e.getAttribute('aria-label')).trim().slice(0, 24) + '"' : '');
+    // KaTeX's MathML for a screen reader is a box that is 1 px, absolute, clipped (clip-path) and overflow hidden by KaTeX's own rule: only an element inside a box with exactly that style is let go
+    const sr = (e) => { const m = e.closest('.katex-mathml'); if (!m) return false; const c = getComputedStyle(m); return c.position === 'absolute' && c.overflow === 'hidden' && c.width === '1px' && c.height === '1px' && (c.clipPath !== 'none' || c.clip !== 'auto'); };
     const small = [], clipped = [], out = [];
     const taps = 'button, select, input:not([type=hidden]), textarea, summary, [role=tab], [role=switch], a.ui-btn, .ui-switcher a, .ui-crumbs-menu';
     for (const e of document.querySelectorAll(taps)) {
@@ -2252,7 +2254,7 @@ PHONE_AUDIT = """(() => {
       if (r.height < 43.5 || (r.width < 43.5 && !e.matches('select, input[type=range], input[type=text], input[type=search], input[type=number], textarea'))) small.push(name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     }
     for (const e of document.querySelectorAll('header.top *, main *, footer *')) {
-      if (!vis(e) || e.closest('.katex-mathml')) continue;  // KaTeX's MathML for a screen reader is a 1 px clipped box by design
+      if (!vis(e) || sr(e)) continue;
       const r = e.getBoundingClientRect(), c = getComputedStyle(e);
       if (r.right > innerWidth + 1 || r.left < -1) { if (!e.closest('.scrolls, .moments, .tabs, pre, table')) out.push(name(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); continue; }
       const cuts = c.overflowX === 'hidden' || c.overflowX === 'clip' || c.textOverflow === 'ellipsis';
@@ -3536,6 +3538,7 @@ LESSON_ART = """(a) => ({
   links: [...a.querySelectorAll('.les-sources a')].map(x => [x.getAttribute('href'), x.getAttribute('rel'), x.getAttribute('target')]),
   checks: [...a.querySelectorAll('.les-checks li')].map(li => [li.dataset.verdict, li.textContent.replace(/\\s+/g, ' ')]),
   learn: [...a.querySelectorAll('a[data-learn]')].map(x => x.getAttribute('href')),
+  reading: (b => b && [b.open, b.querySelector('summary').textContent, [...b.querySelectorAll('li')].map(li => [li.dataset.reading, li.textContent.replace(/\\s+/g, ' '), [...li.querySelectorAll('a')].map(x => [x.getAttribute('href'), x.getAttribute('rel'), x.getAttribute('target')])])])(a.querySelector('.les-reading')),
   hasNumbers: !!a.querySelector('.les-numbers'),
   numbersFirst: !!a.querySelector('.les-numbers') && !!(a.querySelector('.les-numbers').compareDocumentPosition(a.querySelector('.les-body')) & 4),
   srcBox: (b => b && [b.open, b.querySelector('summary').textContent])(a.querySelector('.les-sources-box')),
@@ -3597,6 +3600,10 @@ def lesson_matches(tag, art, d):
     check(f"{tag}: each credit carries its text: a fact's or constant's quote, an assumed number's why, the lesson's own wording", all(credits) and credits, credits)
     check(f"{tag}: every link in the credits is the sensor page (relative) or an https source that opens in a new tab without an opener",
           all((h[0].startswith("sensors/") and h[1] is None) or (h[0].startswith("https://") and h[1] == "noopener noreferrer" and h[2] == "_blank") for h in art["links"]), art["links"])
+    fr = d["further_reading"]
+    check(f"{tag}: 'Further reading (N)' is a closed fold after the checks, one entry for each source the API gives, with its link (https, a new tab, no opener) and what it covers",
+          art["reading"] and art["reading"][0] is False and art["reading"][1] == f"Further reading ({len(fr)})" and [r[0] for r in art["reading"][2]] == [e["url"] for e in fr]
+          and all(e["covers"] in r[1] and e["title"] in r[1] and str(e["year"]) in r[1] and r[2] == [[e["url"], "noopener noreferrer", "_blank"]] for e, r in zip(fr, art["reading"][2])), art["reading"] and art["reading"][:2])
     check(f"{tag}: the checks are the API's, with their verdict", [c[0] for c in art["checks"]] == [c["verdict"] for c in d["checks"]]
           and all(squash(c["working"]) in drawn[1] for c, drawn in zip(d["checks"], art["checks"] or [(0, "")] * len(d["checks"]))), art["checks"])
 
@@ -3685,6 +3692,7 @@ def visual_checks(browser, base):
     Learn and a sensor page's "How it works" are both held to it."""
     lessons = get_json(base, "/lessons")["lessons"]
     named = {lz["id"]: sorted(m for lv in get_json(base, f"/lessons/{lz['id']}?sensor={lz['sensors'][0]['id']}")["levels"] for m in re.findall(r"^:::figure (\S+)", lv["markdown"], re.M)) for lz in lessons}
+    named_charts = {lz["id"]: sorted(m for lv in get_json(base, f"/lessons/{lz['id']}?sensor={lz['sensors'][0]['id']}")["levels"] for m in re.findall(r"^:::chart (\S+)", lv["markdown"], re.M)) for lz in lessons}
     typeset = "document.querySelectorAll('.les-math').length > 0 && [...document.querySelectorAll('.les-math')].every((n) => n.querySelector('.katex') || n.querySelector('.katex-error'))"
     probe = """() => {
       const fs = (e) => parseFloat(getComputedStyle(e).fontSize);
@@ -3707,11 +3715,11 @@ def visual_checks(browser, base):
             check(f"{tag}: a display formula is larger than the body text, about 1.4 times", whole["body"] and 1.25 <= whole["disp"] / whole["body"] <= 1.7, [whole["disp"], whole["body"]])
             check(f"{tag}: the numbers table's symbols are set in KaTeX, one for each row", whole["sym"] == whole["rows"] and whole["rows"] > 100, [whole["sym"], whole["rows"]])
             figs = page.evaluate("""() => [...document.querySelectorAll('article.lesson')].map((a) => [a.id, [...a.querySelectorAll('figure.les-figure')].map((f) => { const s = f.querySelector('svg'), r = s ? s.getBoundingClientRect() : { width: 0, height: 0, right: 0 }, t = s ? [...s.querySelectorAll('text')] : [];
-                return { id: f.dataset.figure, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), vw: innerWidth, empty: t.filter((x) => !x.textContent.trim()).length, cap: !!f.querySelector('figcaption .les-cap'),
+                return { id: f.dataset.figure || 'chart:' + f.dataset.chart, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), vw: innerWidth, empty: t.filter((x) => !x.textContent.trim()).length, cap: !!f.querySelector('figcaption .les-cap'),
                          draws: !!f.querySelector('figcaption .les-draws'), label: !!(s && s.getAttribute('aria-label')), fills: t.map((x) => getComputedStyle(x).fill) }; })])""")
             for lid, fs in figs:
-                check(f"{tag}: {lid}: 1 to 3 figures, the ones its sections name, each drawn with a size inside the screen, with a caption and a 'Draws' note, its texts all filled",
-                      1 <= len(fs) <= 3 and sorted(f["id"] for f in fs) == named[lid] and all(f["w"] > 100 and f["h"] > 40 and f["right"] <= f["vw"] and f["empty"] == 0 and f["cap"] and f["draws"] and f["label"] for f in fs), fs)
+                check(f"{tag}: {lid}: 1 to 3 figures and the charts its sections name, each drawn with a size inside the screen, with a caption and a 'Draws' note, its texts all filled",
+                      1 <= len([f for f in fs if not f["id"].startswith("chart:")]) <= 3 and sorted(f["id"] for f in fs) == sorted(named[lid] + ["chart:" + c for c in named_charts[lid]]) and all(f["w"] > 100 and f["h"] > 40 and f["right"] <= f["vw"] and f["empty"] == 0 and f["cap"] and f["draws"] and f["label"] for f in fs), fs)
             fills = {c for _, fs in figs for f in fs for c in f["fills"]}
             want = {"rgb(22, 26, 33)", "rgb(79, 88, 104)"} if scheme == "light" else {"rgb(230, 233, 239)", "rgb(154, 161, 170)"}  # the page's --text-1 and --text-2 in this theme
             check(f"{tag}: every text of a figure takes the page's text colours in this theme", fills <= want and len(fills) >= 1, fills)
@@ -3719,6 +3727,29 @@ def visual_checks(browser, base):
             w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
             check(f"{tag}: no sideways scroll", w[0] <= w[1], w)
             ctx.close()
+
+    # no two texts of a figure overlap and none leaves its drawing, with each sensor's numbers filled in (a longer number is a wider text)
+    sensors = sorted({s["id"] for lz in lessons for s in lz["sensors"]})
+    for sid in sensors:
+        ctx, page, problems = open_page(browser, base + f"/learn?sensor={sid}", "dark", width=1440)
+        page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
+        page.add_style_tag(content=".les-level[hidden] { display: grid !important; }")
+        settle(page)
+        boxes = page.evaluate("""() => [...document.querySelectorAll('figure.les-figure')].map((f) => {
+            const s = f.querySelector('svg'), sb = s.getBoundingClientRect(), t = [...s.querySelectorAll('text')].map((x) => { const r = x.getBoundingClientRect(); return { s: x.textContent.trim(), l: r.left, r: r.right, t: r.top, b: r.bottom }; }).filter((x) => x.r > x.l);
+            return { id: f.dataset.figure || 'chart:' + f.dataset.chart, sb: [sb.left, sb.right, sb.top, sb.bottom], t }; })""")
+        bad = []
+        for f in boxes:
+            sl, sr, st, sb_ = f["sb"]
+            bad += [f"{f['id']}: '{x['s']}' leaves the drawing" for x in f["t"] if x["l"] < sl - 0.5 or x["r"] > sr + 0.5 or x["t"] < st - 0.5 or x["b"] > sb_ + 0.5]
+            for i, x in enumerate(f["t"]):
+                for y in f["t"][i + 1:]:
+                    ox, oy = min(x["r"], y["r"]) - max(x["l"], y["l"]), min(x["b"], y["b"]) - max(x["t"], y["t"])
+                    if ox > 1.5 and oy > 3:
+                        bad.append(f"{f['id']}: '{x['s']}' and '{y['s']}' overlap")
+        check(f"visual {sid}: no two texts of a figure overlap and none leaves its drawing, the numbers of this sensor filled in", not bad and boxes, sorted(set(bad))[:24])
+        check(f"visual {sid}: no console error or failed request", not problems, problems)
+        ctx.close()
 
     # the figures' numbers are the API's: the text of a value in a figure is the API's text of that name, none left as its symbol
     ctx, page, problems = open_page(browser, base + "/learn", "dark", width=1440)
@@ -3747,6 +3778,17 @@ def visual_checks(browser, base):
             if SHOTS:
                 SHOTS.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(SHOTS / f"oak-how-stereo-{scheme}-{width}.png"), full_page=True)
+            ctx.close()
+
+    if SHOTS:  # every figure, as a phone draws it, for the eye
+        for scheme in ("dark", "light"):
+            ctx, page, problems = open_page(browser, base + "/learn", scheme, width=390)
+            page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
+            page.add_style_tag(content=".les-level[hidden] { display: grid !important; }")
+            settle(page)
+            for f in page.query_selector_all("figure.les-figure"):
+                f.scroll_into_view_if_needed()
+                f.screenshot(path=str(SHOTS / f"fig-{f.get_attribute('data-figure').split('/')[-1][:-4]}-{scheme}.png"))
             ctx.close()
 
     if SHOTS:  # the Learn page's echo-ranging and scanning-lidar lessons, and a phone's one

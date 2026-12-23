@@ -935,3 +935,54 @@ lesson's assumed values and not for a changed one (a figure says so in its `Draw
 cannot draw a measured (unit's) number, the L-3 step; the figures were looked at in a browser by
 the author at 1440 and 390 px in both themes and not by a second reader; the `.woff` and `.ttf`
 fonts KaTeX's stylesheet also names are not vendored (every supported browser takes `.woff2`).
+
+### Addendum, 2026-12-23: charts from the API, and further reading
+
+The operator, on the figures: "one was to explain disparity and its relative change with
+distance, etc.", the handbook's plots drawn from the real numbers, and "links to academic
+resources at the bottom that cover that."
+
+**Built:**
+
+- **Charts.** `chartdata.py` evaluates a lesson's `charts` (in `lesson.json`: axes, series as
+  expressions of `x`, polylines, marks, and the chart's own `params` and `calc`) with the lesson's
+  evaluator for the sensor being viewed, and `charts.py` (standard library only) draws the SVG:
+  axes, ticks, gridlines, titles with units, a legend, marks with their values, dashed guides, an
+  inverted axis, panels in a column or a row, and an oblique 3D projection. The API answers with
+  `charts: {name: {svg, data}}`; a level draws one with a `:::chart NAME` block (a caption and a
+  `Draws:` paragraph, like a figure). The page inlines the SVG and computes nothing (ADR-0005);
+  the colours are the page's tokens. A chart is a plot of the lesson's numbers for that sensor:
+  the OAK's use its baseline and focal length, the D435f's its own.
+- **Stereo depth** has the handbook's nine plots (the geometry, the half field of view, disparity
+  against depth, the tangent, error against depth, the pixel offset, the similar triangles, the
+  3D point, a synthetic point cloud) and a chart that was asked for: disparity against depth,
+  with under it the disparity a further tenth of a metre costs at each depth and that loss as a
+  share of the disparity, marked at 1, 2, 4 and 8 m. Far away a whole tenth of a metre moves the
+  disparity by a small fraction of a pixel. The point cloud is synthetic, and says so.
+- **The other lessons** have charts of their own numbers: lidar (the gap against the distance, the
+  error across the beam against the error along it, meeting at one distance), echo ranging (the
+  time of an echo at two temperatures, the temperature's error), time of flight (a zone's
+  footprint, the share of a zone a small object fills), inertial (bias drift, noise), detections
+  (box width and the depth error), camera image (what a pixel covers). The schematic figures stay
+  where a sketch explains better and say "schematic".
+- **Lint, checks 11 and 12.** Check 11: each `:::chart` names a chart of the lesson, each chart is
+  used, and every chart evaluates for every sensor whose levels show it. Check 12: each lesson has a
+  `further_reading` of 2 to 5 entries, each with authors, title, year, venue, an https link and a
+  line on what it covers; no link twice.
+- **Further reading.** The API answers with `further_reading`; Learn and "How it works" show it as
+  a closed fold "Further reading (N)" after the checks, apart from the Sources fold, which credits
+  where the lesson's numbers came from. Each source was fetched on 2026-12-23 and its title or
+  text checked against what the entry says it covers; a book is linked to the publisher's, the
+  author's or the book's own page. Chapter numbers are not given where the page did not state them.
+- **Tests.** `test_charts.py` (ticks, the scale, where a value lands on the canvas, the SVG, every
+  chart for every sensor, the stereo chart's values), `test_lesson_visual.py` (the lint's check 12,
+  the answer's reading), and in the page tests: the charts of each lesson drawn at 1440 and 390
+  px in both themes, no two texts of a figure or a chart overlap and none leaves its drawing (for
+  the numbers of each sensor), and the reading fold.
+
+**Dropped, not verified:** Thrun, Burgard and Fox (*Probabilistic Robotics*) and Siegwart,
+Nourbakhsh and Scaramuzza (*Introduction to Autonomous Mobile Robots*), because the publisher's
+pages refused the fetch (403); Ganssle's guide to debouncing, because its address now leads to the
+site's front page; the Analog Devices article on switch bounce, which timed out twice; Benet et al.
+on infrared distance sensing, whose page redirects to a paywall that showed no text; Foix et al.
+on lock-in time-of-flight cameras (the IEEE page returned no text).
