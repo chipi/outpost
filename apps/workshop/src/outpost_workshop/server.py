@@ -1,7 +1,7 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages; the standard library, and runfile for the installation (cli.py).
 
-    GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /units/{label}/depth-error  /units/{label}/scan-view  /units/{label}/measure  /units/{label}/camera-ruler  /sensors/{id}/measured  /kinds  /drivers  /discover  /presets
-    POST /api/v1/units  /units/{label}/record  /units/{label}/measured  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
+    GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /units/{label}/depth-error  /units/{label}/scan-view  /units/{label}/tof-view  /units/{label}/imu-view  /units/{label}/measure  /units/{label}/camera-ruler  /sensors/{id}/measured  /kinds  /drivers  /discover  /presets
+    POST /api/v1/units  /units/{label}/record  /units/{label}/measured  /units/{label}/imu-view  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
          (a POST forwarded by the Observatory from a Host that is not loopback needs X-Workshop-Token: the reader's OUTPOST_SENSOR_TOKEN)
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers  /learn                           the pages (web/)
     GET /web/{file}                                                                    the pages' own files
@@ -189,6 +189,8 @@ class Handler(BaseHTTPRequestHandler):
             return 200, w.record_from_device(rest[1], body)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "measured":
             return 201, w.keep_measured(rest[1], body)
+        if len(rest) == 3 and rest[0] == "units" and rest[2] == "imu-view":
+            return 200, w.imu_view(rest[1], {}, body)   # a POST that only computes: the window is the request's, nothing is kept
         if rest and rest[0] in ("sensors", "lessons", "catalogs", "units", "kinds", "drivers", "discover", "presets"):  # a route that exists, for GET
             raise api.ApiError(405, "method_not_allowed", f"/api/v1/{'/'.join(rest)} is not a POST route")
         raise api.ApiError(404, "not_found", f"no such API route /api/v1/{'/'.join(rest)}")
@@ -219,6 +221,10 @@ class Handler(BaseHTTPRequestHandler):
             return w.depth_error(rest[1], query)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "scan-view":
             return w.scan_view(rest[1], query)
+        if len(rest) == 3 and rest[0] == "units" and rest[2] == "tof-view":
+            return w.tof_view(rest[1], query)
+        if len(rest) == 3 and rest[0] == "units" and rest[2] == "imu-view":
+            return w.imu_view(rest[1], query)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "measure":
             return w.measure_plan(rest[1])
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "camera-ruler":

@@ -6,7 +6,7 @@ from pathlib import Path
 from . import _check as c
 
 REQUIRED = ("sensor", "serial", "hardware_revision", "firmware", "where", "since", "acquired", "status", "history", "calibration", "notes")
-OPTIONAL = ("factory_calibration",)
+OPTIONAL = ("factory_calibration", "camera")
 STATUSES = ("ok", "unsure", "broken")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 # `where` is a robot and port, a shelf, a desk, or `on_order` (RFC-0043 section 3.3; `desk` is the cameras' place off the robot)
@@ -59,6 +59,7 @@ def validate_units(raw, where: str = "units", sensor_ids=None) -> None:
         if not isinstance(u["notes"], str):
             raise ValueError(f"{w}.notes must be a string")
         _factory(u.get("factory_calibration"), f"{w}.factory_calibration")
+        _camera(u.get("camera"), f"{w}.camera")
 
 
 def _calibration(v, where: str) -> None:
@@ -67,6 +68,32 @@ def _calibration(v, where: str) -> None:
     for name, e in v.items():
         c.obj(e, f"{where}.{name}", ("value", "evidence"))
         c.array(e["evidence"], f"{where}.{name}.evidence")
+
+
+MOUNT_SOURCES = ("measured", "assumed")
+
+
+def _camera(v, where: str) -> None:
+    """The camera beside a unit and how it is mounted against it (the operator's answer 8 of 2026-12-23: the zone grid of a time-of-flight unit laid over a camera image): the camera's unit label, its
+    offset from this unit's sensor in millimetres (x to the right, y down, z forward, both looking the same way) and its yaw and pitch in degrees, whether the mount was `measured` or is `assumed`,
+    and the day it was recorded."""
+    if v is None:
+        return
+    c.obj(v, where, ("unit", "mount", "source", "recorded"), ("note",))
+    c.text(v["unit"], f"{where}.unit")
+    c.obj(v["mount"], f"{where}.mount", ("offset_mm", "yaw_deg", "pitch_deg"))
+    off = v["mount"]["offset_mm"]
+    if not (isinstance(off, list) and len(off) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in off)):
+        raise ValueError(f"{where}.mount.offset_mm must be three numbers [x, y, z] in millimetres, not {off!r}")
+    for k in ("yaw_deg", "pitch_deg"):
+        x = v["mount"][k]
+        if not (isinstance(x, (int, float)) and not isinstance(x, bool) and -180 <= x <= 180):
+            raise ValueError(f"{where}.mount.{k} must be a number of degrees from -180 to 180, not {x!r}")
+    if v["source"] not in MOUNT_SOURCES:
+        raise ValueError(f"{where}.source must be one of {list(MOUNT_SOURCES)}, not {v['source']!r}")
+    c.date(v["recorded"], f"{where}.recorded")
+    if "note" in v:
+        c.text(v["note"], f"{where}.note")
 
 
 def _factory(v, where: str) -> None:

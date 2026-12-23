@@ -41,6 +41,7 @@ const SCAN_STEPS_M = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];   // the ring spacing
 const DEPTH_MAX_MM = 10000;
 const IMU_H = 160;                // each of the IMU panel's two plots, in canvas pixels at 1 device pixel to a CSS pixel; the width is the panel's own (a canvas scaled
                                   // down to a narrow panel made its labels a few pixels high), so a plot is as high as this at any width
+const IMU_HISTORY_MAX = 6000;     // the samples `imuHistory` keeps at most (the Workshop's imu-view takes this many)
 const IMU_WINDOW_S = 5;           // the plots show this many seconds of the device's own clock, up to the newest sample
 const AXIS_TOKENS = ['--ramp-cat-1', '--ramp-cat-2', '--ramp-cat-3'];   // x, y, z
 const POSE_PX = 640;              // the pose panel's canvas is square, this many pixels a side
@@ -132,7 +133,7 @@ function depthSamples(m) {
 const VIEW_NAMES = [['colour', 'Colour'], ['depth', 'Depth'], ['cloud', 'Point cloud'], ['wipe', 'Wipe'], ['sbs', 'Side by side']];
 const OVERLAY_NAMES = [['boxes', 'Boxes'], ['labels', 'Labels'], ['grid', 'Grid'], ['region', 'Region'], ['nearest', 'Nearest']];
 
-export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true, depthScale = null, depthError = null, scanView: scanViewOpt = null } = {}) {
+export function mount(root, { source, controls, views = false, overlays = false, transport: ownTransport = true, chrome = true, depthScale = null, depthError = null, scanView: scanViewOpt = null, imuHistory = null } = {}) {
   if (!source || !['live', 'recorded', 'run'].includes(source.kind)) throw new Error('mount: a source is required (live(url, {token}), recorded(url, {token}) or run(api, key))');
   const isRecorded = source.kind !== 'live';   // a recording and a run both have a playhead and no device
   const idPrefix = isRecorded ? 'vw-rec-' : 'vw-';   // a page may hold a live viewer and a replay: their controls' ids differ
@@ -168,6 +169,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
   let lut = buildLut(document.documentElement);
   let shade = buildShade(document.documentElement);
   let ruler = null;   // opt-in (setRuler): two clicks on the colour image give the page two points in the image's pixels
+  const imuKeepS = imuHistory && Number(imuHistory.seconds) > 0 ? Number(imuHistory.seconds) : 0;   // opt-in, 0 by default: no history is kept
   let scanView = normScanView(scanViewOpt);   // opt-in, null by default: the scan is drawn as it was
   let dscale = normScale(depthScale), derr = normError(depthError);   // opt-in, null by default: the depth image is drawn and read as before
   let range = { near: 0, far: 3000 };
@@ -771,6 +773,15 @@ export function mount(root, { source, controls, views = false, overlays = false,
     if (last && t < last[0]) s.length = 0;   // the playhead went back (a seek, a loop): the plot starts again from this sample
     const w = m.angular_velocity, a = m.linear_acceleration;
     s.push([t, w.x, w.y, w.z, a.x, a.y, a.z]);
+    if (imuKeepS > 0) {   // opt-in `imuHistory`: the same samples for longer, with the orientation when the message has one the device says to use
+      const q = m.orientation, cov = m.orientation_covariance || [];
+      const h = p.history || (p.history = []);
+      if (h.length && t < h[h.length - 1][0]) h.length = 0;
+      h.push(q && cov[0] !== -1 ? [t, w.x, w.y, w.z, a.x, a.y, a.z, q.x, q.y, q.z, q.w] : [t, w.x, w.y, w.z, a.x, a.y, a.z]);
+      let cut = 0;
+      while (cut < h.length - 1 && (h[cut][0] < t - imuKeepS || h.length - cut > IMU_HISTORY_MAX)) cut++;
+      if (cut) h.splice(0, cut);
+    }
     let drop = 0;
     while (drop < s.length && s[drop][0] < t - IMU_WINDOW_S) drop++;
     if (drop) s.splice(0, drop);
@@ -1624,6 +1635,19 @@ export function mount(root, { source, controls, views = false, overlays = false,
     // `ruler`, opt-in: set with { onPoints(p) } or cleared (null); the clicks so far and the image's size, or null: see CONTRACT.md "The ruler"
     get ruler() { return ruler ? { points: ruler.points.map((q) => ({ ...q })) } : null; },
     setRuler,
+    // opt-in reads for a page that asks the Workshop's API about what the viewer holds: the latest depth frame as millimetres (a time-of-flight grid), and `imuHistory`'s samples between two times
+    // of the device's clock (seconds) as [t, wx, wy, wz, ax, ay, az (, qx, qy, qz, qw)], or null when no history is kept
+    depthGrid() {
+      if (!depthPanel || !depthPanel.last) return null;
+      const { m, samples } = depthPanel.last, mm = [];
+      for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) mm.push(samples.u16[y * samples.stride + x]);
+      return { width: m.width, height: m.height, mm };
+    },
+    imuClock() { const p = [...panels.values()].find((x) => x.kind === 'imu'); return p && p.history && p.history.length ? p.history[p.history.length - 1][0] : null; },
+    imuSamples(t0 = -Infinity, t1 = Infinity) {
+      const p = [...panels.values()].find((x) => x.kind === 'imu');
+      return p && p.history ? p.history.filter((x) => x[0] >= t0 && x[0] <= t1).map((x) => x.slice()) : null;
+    },
     get held() { return held ? { topic: held.topic, width: held.width, height: held.height } : null; },
     destroy() {
       destroyed = true;

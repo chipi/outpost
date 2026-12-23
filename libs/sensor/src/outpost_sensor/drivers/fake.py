@@ -306,6 +306,49 @@ class FakeDevice(Device):
         return Frame(name, seq, int(seq * 1e9 / mode.fps), data, mode.encoding)
 
 
+TOF_SERIAL = "FAKETOF1"
+
+
+class FakeTofDevice(FakeDevice):
+    """A fake time-of-flight sensor of the VL53L8CX's shape: one depth stream (a grid of zone distances in mm, 8 x 8 at 15 Hz or 4 x 4), no colour and no model. The scene is a wall at `wall_mm`
+    with an object `near_mm` away over columns 3 and 4 of rows 2 to 4, and one zone that has no distance (0: the top left corner), the same in every frame but for the seeded noise. It
+    gives each zone a distance and nothing else: no per-zone status, as a driver that read only the distances would (the Workshop's range-now bar says so). Test data; no hardware."""
+
+    def __init__(self, serial: str = TOF_SERIAL, wall_mm: int = 1200, near_mm: int = 800, noise_mm: float = 2.0, **kw):
+        super().__init__(serial=serial, width=8, height=8, fps=15, wall_mm=wall_mm, hole=(0, 0, 0, 0), noise_mm=noise_mm, inference=False, **kw)
+        self.near_mm = near_mm
+
+    def identity(self) -> Identity:
+        return Identity("STMicroelectronics", "VL53L8CX", self.serial, "1.0.0", "A", "fake-tof-1")
+
+    def calibration(self) -> tuple[dict, str]:
+        return {}, canonical_hash({})   # a time-of-flight sensor has no factory calibration to read
+
+    def intrinsics(self, stream: str):
+        return None
+
+    def streams(self) -> list[StreamMode]:
+        return [self._cur["depth"]]
+
+    def available_modes(self) -> dict[str, list[StreamMode]]:
+        return {"depth": list(self._available["depth"])}
+
+    def _read_capabilities(self) -> dict:
+        return {**super()._read_capabilities(), "identity.maker": "STMicroelectronics", "identity.model": "VL53L8CX", "streams.color": False, "link.kind": "usb2", "link.speed": "fake",
+                "firmware.version": "1.0.0", "depth.where": "device", "depth.method": "dtof", "emitter.present": True}
+
+    def depth(self, sequence: int, mode: StreamMode | None = None) -> np.ndarray:
+        m = mode or self._cur["depth"]
+        rng = np.random.default_rng([self.seed, sequence])
+        k = m.width / self.width
+        out = np.full((m.height, m.width), float(self.wall_mm))
+        out[int(2 * k):int(5 * k), int(3 * k):int(5 * k)] = self.near_mm
+        out += rng.normal(0.0, self.noise_mm, out.shape)
+        out = np.rint(out).astype("<u2")
+        out[0, 0] = 0
+        return out
+
+
 class FakeDriver(Driver):
     kinds = ("depth_image", "image", "detections")
     hardware = False

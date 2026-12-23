@@ -725,3 +725,20 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .tag.how[data-tag=measured] { border-color: var(--accent-ring); color: var(--accent-text); }
 .tag.how[data-tag=assumed] { border-style: dashed; }
 .tag.how[data-tag=not-measured] { border-style: dashed; color: var(--status-warn-on); }
+
+/* a time-of-flight unit's zones and the camera beside it, and an inertial unit's window held still (sensorviews.js) */
+.zone-svg { display: block; width: 100%; height: auto; max-width: 320px; border: 1px solid var(--line); border-radius: var(--radius-2); }
+.zone-foot, .zone-now { fill: var(--accent-soft); stroke: var(--accent-ring); }
+.zone-none { stroke: var(--status-warn-on); stroke-width: 1.5; fill: none; }
+.zone-cam { max-width: 100%; min-width: 0; }
+.zone-cam .vw-header, .zone-cam .vw-bar { display: none; }
+.zone-cam .vw-panel:not([data-rank="1"]) { display: none; }   /* the camera's picture only: its other streams are its own unit's page's */
+.zone-cam .vw-panel { padding: 0; border: 0; background: none; max-width: 100%; }
+.zone-cam .vw-stage { position: relative; }
+.zone-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.zone-quad { fill: none; stroke: var(--accent-ring); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.zone-quad.out { stroke-dasharray: 2 2; opacity: .5; }
+.imu-line { fill: none; stroke-width: 1.6; }
+.imu-assumed { stroke: var(--text-3); }
+.nodata { margin: 0 0 var(--sp-1); }
+#imu-view .toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

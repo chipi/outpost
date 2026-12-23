@@ -12,6 +12,7 @@
 // Moments (the unit's stored events and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened). Pills in the bar.
 import { api, badge, fail, h, icon, keepReaderToken, link, onLoopback, post, readerToken, sensorHref, shell, table, put } from './common.js';
 import { howItWorks } from './lessons.js';
+import { imuView, tofView } from './sensorviews.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const label = decodeURIComponent(location.pathname.split('/').pop());
@@ -22,7 +23,7 @@ const main = shell('Inventory', label, {
 });
 // the vocabulary types a setting of each type may control (the reader checks it too): picks the right definition of a name two kinds define
 const FITS = { bool: ['bool'], enum: ['enum', 'text'], range: ['number'] };
-// a model's page names the model with its maker in front already for some makers ("SLAMTEC RPLIDAR C1"), for others not ("D435"): the maker is said once either way
+// a model's page names the model with its maker in front already for some makers ("SLAMTEC RPLIDAR C1"), for others not ("RPLIDAR C1" alone): the maker is said once either way
 const modelName = (maker, name) => (maker && name && !name.toLowerCase().startsWith(maker.toLowerCase()) ? `${maker} ${name}` : name || maker || '');
 const text = (v) => (v === null || v === undefined ? 'not recorded' : typeof v === 'string' ? v : JSON.stringify(v));
 // made once, not in drawControls: every redraw of the controls (a setting applied, a refresh) would otherwise put back an empty field
@@ -294,13 +295,16 @@ async function load() {
     if (!lv.reader) {
       setPills({ state: lv.state });
       strip.setLanes('Nothing to show: no frames are coming from the reader.');
-      const tabs = how ? makeTabs([['how', 'How it works', h('div', null, how.el)]], (key) => key === 'how' && how.load()) : null;
+      const inertial = u.kinds.includes('imu') || u.kinds.includes('gyro');
+      const learnBox = h('div', { id: 'sensor-learn', class: 'bench', hidden: true });   // an inertial unit no reader has: what each panel needs, and the lesson's numbers
+      const tabs = how || inertial ? makeTabs([...(inertial ? [['learn', 'Learning the sensor', h('div', null, learnBox)]] : []), ...(how ? [['how', 'How it works', h('div', null, how.el)]] : [])], (key) => key === 'how' && how.load()) : null;
       if (tabs && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
       put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'No live view'), null)),
         h('div', { class: 'view-empty', id: 'live-empty', 'data-state': lv.state }, h('b', null, DOWN[lv.state] || 'no live view'), h('p', { class: 'why', id: 'live-why' }, lv.why)),
         tabs ? [tabs.row, tabs.panels] : null,
         notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, notice) : null);
       put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment'), h('p', { class: 'muted' }, 'No reader has this unit, so there are no numbers.')), checks, calibration);
+      if (inertial) imuView({ unit: u, viewer: null, api, post, learnBox, right });
       loadRuns(u.label, strip);
       return;
     }
@@ -477,6 +481,7 @@ async function liveView(view, right, parts, lv, unit) {
   const benchBox = h('section', { id: 'bench', class: 'bench', hidden: true });   // a stereo unit's bench against the maker (Learning the camera)
   const scanBox = h('section', { id: 'scan-errors', class: 'bench', hidden: true });   // a lidar unit's errors, along the beam against across it: three zooms and a chart (Learning the lidar)
   const scanSide = h('section', { class: 'u-sec', id: 'scan-view', hidden: true });   // and its switches, the step and the blind range, in the right pane beside the scan
+  const sensorLearn = h('div', { id: 'sensor-learn', class: 'bench', hidden: true });   // a time-of-flight or inertial unit's lesson numbers (Learning the sensor)
   const measureBox = h('div', { id: 'measure', class: 'bench' });   // a phone's Measure tab: the LiDAR bench, the smallest object, the camera ruler
   const nowBox = h('section', { class: 'u-sec', id: 'stream-now', hidden: true });   // a phone's depth stream as it gives itself now, with Keep as measured facts (right pane)
   const spinBox = h('section', { class: 'u-sec', id: 'scan-spin', hidden: true });   // a lidar unit's spin rate beside the maker's, in the right pane
@@ -492,7 +497,7 @@ async function liveView(view, right, parts, lv, unit) {
   const tabs = makeTabs([
     ['record', 'Record', h('div', null, recordBox)],
     ['presets', 'Presets', h('div', null, h('p', { class: 'muted' }, 'Saved settings of this model, each named by its checksum. Save the settings in force under Settings, on the right.'), presets)],
-    ['learn', 'Learning the camera', h('div', null, scanBox, learnBox, benchBox)],
+    ['learn', 'Learning the camera', h('div', null, scanBox, sensorLearn, learnBox, benchBox)],
     ['runs', 'Runs', h('div', null, recordingsBox, olderBox, replayBox)],
     ...(parts.how ? [['how', 'How it works', h('div', null, parts.how.el)]] : [])], (key) => key === 'how' && parts.how.load());
   // the view's toolbar, under the frame: the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side) and Overlays button in the slot, and Snapshot
@@ -506,11 +511,17 @@ async function liveView(view, right, parts, lv, unit) {
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else {
     // `chrome: false`: the page has its own caption, Details and moment, so the viewer draws no identity line, titles or Stats, and holds the depth and confidence controls in its popovers
-    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: { nearest: true }, chrome: false });
+    window.viewer = mount(viewerBox, { source: liveSource(reader.ws), controls: { url: reader.rpc }, views: true, overlays: { nearest: true }, chrome: false, imuHistory: unit.kinds.includes('imu') ? { seconds: 60 } : null });
     const bar = viewerBox.querySelector('.vw-viewbar');   // the viewer makes its toolbar first in its own box; the unit page puts it under the frame
     if (bar) viewModes.append(bar);
   }
   const viewer = window.viewer instanceof HTMLElement ? null : window.viewer || null;   // a bare `window.viewer` is the #viewer element when nothing was mounted
+  // a time-of-flight or an inertial unit (the operator's answers 8 and 9 of 2026-12-23): the zones now and the camera beside it, or the window held still; both ask the API for every number
+  if (viewer && (unit.kinds.includes('tof8x8') || unit.kinds.includes('imu') || unit.kinds.includes('gyro'))) {
+    const tab = document.getElementById('tab-learn');
+    if (tab) tab.textContent = 'Learning the sensor';
+    window.sensorViews = unit.kinds.includes('tof8x8') ? tofView({ unit, viewer, api, learnBox: sensorLearn, right }) : imuView({ unit, viewer, api, post, learnBox: sensorLearn, right });
+  }
   let kinds = {};   // stream name -> its kind, from streams.list
   let offered = [];   // the streams the reader offers, with their size and encoding, from streams.list
   const titleOf = (n) => streamTitle(kinds[n], n, Object.values(kinds).filter((k) => k === kinds[n]).length);
@@ -610,8 +621,8 @@ async function liveView(view, right, parts, lv, unit) {
     kinds = Object.fromEntries(streams.offered.map((o) => [o.name, o.kind]));
     offered = streams.offered;
     depthView(streams.offered);
-    const seg = viewModes.querySelector('.vw-seg');   // the view switch is for pictures: a device with no image stream has nothing to switch between
-    if (seg) seg.hidden = !streams.offered.some((o) => o.kind === 'image' || o.kind === 'depth_image');
+    const seg = viewModes.querySelector('.vw-seg');   // the view switch is for a colour picture beside the depth one: a device with no image stream (a lidar, a time-of-flight grid) has nothing to switch between
+    if (seg) seg.hidden = !streams.offered.some((o) => o.kind === 'image');
     scanTick();
     // the frame's own aspect, from the stream's width and height as the reader declares them: the picture a running colour stream gives, else depth, else the first that has one
     const shaped = streams.offered.filter((o) => o.width > 0 && o.height > 0 && ['image', 'depth_image'].includes(o.kind));

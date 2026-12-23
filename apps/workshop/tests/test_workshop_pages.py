@@ -265,6 +265,7 @@ def main():
                 promote_checks(browser, base, scratch, private)
                 lidar_checks(browser, scratch)
                 iphone_checks(browser, scratch)
+                tof_checks(browser, scratch)
             finally:
                 browser.close()
     finally:
@@ -1651,6 +1652,195 @@ def lidar_view_checks(browser, base):
     ctx.close()
 
 
+def imu_view_checks(browser, base):
+    """The inertial view of the phone's unit (the operator's answer 9 of 2026-12-23), against a real reader over the phone simulator: the window the operator marks as still (Start, End), the API's answer
+    for exactly the samples the page sent drawn as the drift of each axis against the assumed bias, the bias and noise, the gravity check, the saturation (Apple states no range) and the orientation
+    beside the raw integration, every value marked source, measured, assumed or not measured. The simulator's gyro is not still (0.5 rad/s about z), which the Workshop cannot tell: the numbers are
+    the window's. The one-screen rule at 1440 x 900 and no sideways scroll at 390."""
+    for scheme in ("dark", "light"):
+        for w in (1440, 390):
+            tag = f"imu view {scheme} {w}"
+            ctx, page, problems = open_page(browser, base + "/units/PHONE-1", scheme, width=w)
+            posted = []
+            page.on("request", lambda r: r.method == "POST" and "imu-view" in r.url and posted.append(r.post_data))
+            streams_on(page, ["imu"])
+            page.wait_for_selector("#imu-view #imu-start", timeout=20000)
+            page.wait_for_function("window.viewer && window.viewer.imuClock() !== null", timeout=20000)
+            check(f"{tag}: before a window is marked each of the six panels says what it needs, marked not measured, and the page says the Workshop cannot tell a unit is still",
+                  page.locator("#imu-results [data-panel]").count() == 6 and page.locator("#imu-results svg").count() == 0 and page.locator("#imu-results [data-tag=not-measured]").count() == 6 and "cannot tell" in page.inner_text("#imu-status"), page.inner_text("#imu-results"))
+            page.click("#imu-start")
+            page.wait_for_function("window.viewer.imuClock() > 0 && document.querySelector('#imu-start').textContent.startsWith('End')")
+            t0 = page.evaluate("window.viewer.imuClock()")
+            page.wait_for_function(f"window.viewer.imuClock() - {t0} >= 2.5", timeout=20000)
+            page.click("#imu-start")
+            page.wait_for_selector("#imu-drift", timeout=20000)
+            page.wait_for_selector("#imu-fusion", timeout=20000)
+            settle(page)
+            sent = json.loads(posted[-1])
+            req = urllib.request.Request(base + "/api/v1/units/PHONE-1/imu-view", data=json.dumps(sent).encode(), headers={"content-type": "application/json"})
+            with urllib.request.urlopen(req) as r:
+                want = json.load(r)
+            d = page.evaluate("""(() => { const t = (s) => (document.querySelector(s) || {}).innerText || ''; const tags = (s) => [...document.querySelectorAll(s + ' [data-tag]')].map(e => e.dataset.tag);
+                return { win: t('#imu-results [data-k=window]'), bias: t('#imu-results [data-k=bias]'), err: t('#imu-results [data-k=error]'), grav: t('#imu-results [data-k=gravity]'), gtags: tags('#imu-results [data-k=gravity]'),
+                         lines: [...document.querySelectorAll('#imu-drift [data-line]')].map(e => e.dataset.line), fusion: t('#imu-results [data-k=fusion]'), flines: [...document.querySelectorAll('#imu-fusion [data-line]')].map(e => e.dataset.line),
+                         why: t('#imu-range-why'), sat: t('#imu-results [data-k=saturation]'), btags: tags('#imu-results [data-k=bias]'), results: t('#imu-results') }; })()""")
+            h_ = want["bias"]["headline"]
+            check(f"{tag}: the bias row is the API's own answer for the samples sent (axis {h_['axis']}: {h_['mean_dps']:.3f} deg/s, spread {h_['std_dps']:.3f}), marked measured",
+                  f"{h_['mean_dps']:.3f}" in d["bias"] and f"{h_['std_dps']:.3f}" in d["bias"] and f"axis {h_['axis']}" in d["bias"] and d["btags"] == ["measured"], [d["bias"], h_])
+            check(f"{tag}: the angle error after a minute and ten minutes is the API's ({h_['error_1min_deg']:.1f} and {h_['error_10min_deg']:.0f} degrees)", f"{h_['error_1min_deg']:.1f}" in d["err"] and f"{h_['error_10min_deg']:.0f}" in d["err"], d["err"])
+            check(f"{tag}: the drift plot draws the three axes and the assumed line", d["lines"] == ["x", "y", "z", "assumed"] and "assumed" in d["results"], d["lines"])
+            check(f"{tag}: the window row says the samples and seconds the API counted ({want['window']['n']} samples)", f"{want['window']['n']} samples" in d["win"], d["win"])
+            check(f"{tag}: the gravity row is the API's mean ({want['gravity']['mean_ms2']:.3f} m/s2) against 9.80665, with the measured and the source tags", f"{want['gravity']['mean_ms2']:.3f}" in d["grav"] and d["gtags"] == ["measured", "source"], [d["grav"], d["gtags"]])
+            check(f"{tag}: Apple states no range for the phone's gyroscope, so the saturation panel says so and shows no range", "Apple states no range" in d["why"] and "not measured" in d["why"].lower(), d["why"])
+            check(f"{tag}: the phone sent an orientation, so the orientation is drawn beside the raw integration and the gap is the API's ({want['fusion']['separation_deg']:.2f} degrees)",
+                  d["flines"] == ["raw", "orientation"] and f"{want['fusion']['separation_deg']:.2f}" in d["fusion"], [d["flines"], d["fusion"]])
+            tab(page, "learn")
+            l = page.inner_text("#sensor-learn")
+            check(f"{tag}: Learning the sensor names the assumed bias, 0.1 degrees a second, and its errors, marked assumed", "0.1" in l and "assumed" in l and "1\u00b0 in 10 s" in l.replace("1.0\u00b0", "1\u00b0") and page.get_attribute("#sensor-learn #imu-assumed [data-tag]", "data-tag") == "assumed", l[:300])
+            check(f"{tag}: the tab is named Learning the sensor", page.inner_text("#tab-learn") == "Learning the sensor", page.inner_text("#tab-learn"))
+            if w == 1440 and scheme == "dark":
+                fits_screen(page, tag)
+            page.evaluate("document.querySelector('#imu-view').scrollIntoView({ block: 'start' })")
+            shot(page, "imu-view", scheme, w)
+            if w == 390:
+                phone_audit(page, f"phone {tag}")
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            ctx.close()
+
+
+def tof_checks(browser, scratch):
+    """A time-of-flight unit and an inertial unit no reader has (the operator's answers 8 and 9 of 2026-12-23): the fake VL53L8CX (libs/sensor/tests/serve_fake_tof.py) behind a real reader, a camera
+    reader beside it, and a Workshop over copies of the repository's `tof`, `oak`, `imu` and `ev3-gyro` pages. The zones now (a top view of one row at each zone's footprint, the range now against the
+    maker's three ranges), the camera beside the sensor with the zone grid laid over its image from the mount recorded on the unit, and Learning the sensor: every number is the API's own answer for
+    the zones the page sent. The BNO085 and the EV3 gyro have no reader: each panel says what it needs. The one-screen rule at 1440 x 900 and no sideways scroll at 390."""
+    folder = scratch / "tof"
+    sensors, recordings = folder / "sensors", folder / "recordings"
+    for sid in ("tof", "oak", "imu", "ev3-gyro"):
+        shutil.copytree(REPO / "sensors" / sid, sensors / sid)
+    (recordings / "tof").mkdir(parents=True)
+    (recordings / "cam").mkdir()
+    (folder / "private" / "sensors").mkdir(parents=True)
+    base_unit = {"hardware_revision": None, "firmware": None, "where": {"desk": "the test desk"}, "since": "2026-12-23", "acquired": None, "status": "ok",
+                 "history": [{"at": "2026-12-23", "where": {"desk": "the test desk"}, "by": "operator"}], "calibration": {}, "notes": ""}
+    units = {"TOF-1": {**base_unit, "sensor": "tof", "serial": "FAKETOF1", "firmware": "1.0.0", "camera": {"unit": "CAM-1", "mount": {"offset_mm": [30, 0, 0], "yaw_deg": 0, "pitch_deg": 0}, "source": "assumed", "recorded": "2026-12-23"}},
+             "CAM-1": {**base_unit, "sensor": "oak", "serial": "FAKE0001", "firmware": "1.0.0", "hardware_revision": "A"},
+             "IMU-1": {**base_unit, "sensor": "imu", "serial": "IMU0001"}, "GYRO-1": {**base_unit, "sensor": "ev3-gyro", "serial": "GYRO0001"}}
+    units_path = folder / "units.json"
+    units_path.write_text(json.dumps(units))
+    py = str(SENSOR / ".venv" / "bin" / "python")
+    procs = []
+    try:
+        tof, ts = start([py, str(SENSOR / "tests" / "serve_fake_tof.py"), str(recordings / "tof"), f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(tof)
+        cam, cs = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "cam"), "noinference", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(cam)
+        port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
+        inst = folder / "installation.json"
+        inst.write_text(json.dumps({"installation": 1, "observatory": LAB["observatory"], "readers": {
+            "tof": {"control": port(ts["control seam: "]), "ws": port(ts["browser face: "]), "recordings": port(ts["recordings: "])},
+            "cam": {"control": port(cs["control seam: "]), "ws": port(cs["browser face: "]), "recordings": port(cs["recordings: "])}}}))
+        ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
+                           "--state", str(folder / "state"), "--installation", str(inst)], ["workshop: "])
+        procs.append(ws)
+        base = wport["workshop: "].rstrip("/")
+        for scheme in ("dark", "light"):
+            for w in (1440, 390):
+                tag = f"tof view {scheme} {w}"
+                asked = []
+                ctx, page, problems = open_page(browser, base + "/units/TOF-1", scheme, width=w)
+                page.on("request", lambda r: "tof-view" in r.url and asked.append(r.url))
+                streams_on(page, ["depth"])
+                page.wait_for_selector("#zone-top .zone-foot", timeout=30000)
+                page.wait_for_selector("#zone-camera .zone-grid[data-zones]", timeout=40000)
+                page.wait_for_selector("#zone-range [data-now]", timeout=20000)
+                settle(page)
+                deadline = time.monotonic() + 15
+                while not any("zones=" in u and "aspect=" in u for u in asked) and time.monotonic() < deadline:
+                    page.wait_for_timeout(250)
+                last = next(u for u in reversed(asked) if "zones=" in u and "aspect=" in u)
+                want = get_json(base, last.split("/api/v1", 1)[1])
+                d = page.evaluate("""(() => { const q = (s) => [...document.querySelectorAll(s)]; return { feet: q('#zone-top .zone-foot').map(e => +e.dataset.d), none: q('#zone-top .zone-none').length, row: document.querySelector('#zone-row').innerText,
+                    marks: q('#zone-range [data-maker]').map(e => e.dataset.maker), now: document.querySelector('[data-k=now]').innerText, status: document.querySelector('#zone-status').innerText,
+                    stags: [...document.querySelectorAll('#zone-status [data-tag]')].map(e => e.dataset.tag), ranges: document.querySelector('#zone-ranges').innerText, quads: q('.zone-grid polygon').length,
+                    cam: document.querySelector('#zone-mount').innerText, state: document.querySelector('#zone-cam') !== null }; })()""")
+                valid = [z for z in want["row"]["zones"] if z["valid"]]
+                check(f"{tag}: the top view draws one rect for each valid zone of the API's row {want['row']['index'] + 1}, at the API's distances, and a cross for each zone with none",
+                      len(d["feet"]) == len(valid) and d["none"] == 8 - len(valid) and all(abs(a - b["d_mm"]) < 1e-6 for a, b in zip(d["feet"], valid)), [d["feet"], want["row"]])
+                check(f"{tag}: the row is the nearest zone's, as the API chose it, and the page says it is measured", want["row"]["chosen"] == "nearest" and f"Row {want['row']['index'] + 1} of 8" in d["row"] and "nearest zone" in d["row"], d["row"])
+                check(f"{tag}: the fake's object (800 mm, rows 3 to 5) is the nearest zone, and 63 zones have a distance", want["now"]["nearest_mm"] <= 810 and want["row"]["index"] in (2, 3, 4) and want["now"]["valid"] == 63, [want["now"], want["row"]["index"]])
+                check(f"{tag}: the range bar marks the maker's three ranges, in the API's order, and the nearest to farthest zone now are the API's ({want['now']['nearest_mm']:.0f} to {want['now']['farthest_mm']:.0f} mm), marked measured",
+                      d["marks"] == [m["id"] for m in want["range_now"]["maker"]] and (lambda v: f"{v / 1000:.2f} m" if v >= 1000 else f"{v:.0f} mm")(want["now"]["nearest_mm"]) in d["now"] and (lambda v: f"{v / 1000:.2f} m" if v >= 1000 else f"{v:.0f} mm")(want["now"]["farthest_mm"]) in d["now"], [d["marks"], d["now"]])
+                check(f"{tag}: the maker's ranges are 4000, 2450 and 1550 mm marked source, with what the ambient light and a grey target keep", all(f"{m['mm']:g} mm" in d["ranges"] for m in want["range_now"]["maker"]) and "39 %" in d["ranges"] and "61 %" in d["ranges"], d["ranges"])
+                check(f"{tag}: a depth-only grid has no view switch: nothing to switch between", page.locator(".viewtools .vw-seg").evaluate("e => getComputedStyle(e).display") == "none")
+                check(f"{tag}: per-zone status is said not to be given (not measured), never made up", "not-measured" in d["stags"] and "status" in d["status"], [d["status"], d["stags"]])
+                inside = [q for q in want["camera"]["quads"] if q["pts"] and not q["outside"]]
+                check(f"{tag}: the camera beside it is CAM-1 with its mount marked assumed, and the grid over its image has a polygon for each zone the API placed ({len(want['camera']['quads'])})",
+                      want["camera"]["state"] == "ok" and d["quads"] == len([q for q in want["camera"]["quads"] if q["pts"]]) and "assumed" in d["cam"] and "aligned" in page.inner_text("#zone-mount"), [d["quads"], len(want["camera"]["quads"]), d["cam"]])
+                check(f"{tag}: the API asked for the camera image's own aspect, not a guess", any("aspect=" in u for u in asked) and abs(want["camera"]["aspect"] - 4 / 3) < 1e-3, [want["camera"].get("aspect"), asked[-1][-80:]])
+                tab(page, "learn")
+                l = page.evaluate("""(() => ({ ex: [...document.querySelectorAll('#zone-examples li')].map(e => e.innerText), obj: document.querySelector('#zone-object').innerText, objtag: document.querySelector('#zone-object [data-tag]').dataset.tag,
+                    foot: document.querySelector('#zone-foot').innerText, tab: document.querySelector('#tab-learn').innerText }))()""")
+                check(f"{tag}: Learning the sensor lists the footprint at 1, 3 and 4 m as the API computed it ({want['footprint']['examples'][0]['mm']:.1f} mm at 1 m)", len(l["ex"]) == 3 and "103.6 mm" in l["ex"][0] and "310.7 mm" in l["ex"][1] and "414.2 mm" in l["ex"][2] and l["tab"] == "Learning the sensor", l)
+                check(f"{tag}: the object's width is marked assumed and it fills 23 % of a zone at 1 m", l["objtag"] == "assumed" and "23 %" in l["obj"], l["obj"])
+                if w == 1440 and scheme == "dark":
+                    fits_screen(page, tag)
+                page.evaluate("document.querySelector('#zone-view').scrollIntoView({ block: 'start' })")
+                shot(page, "tof-view", scheme, w)
+                page.evaluate("document.querySelector('#zone-camera').scrollIntoView({ block: 'start' })")
+                shot(page, "tof-camera", scheme, w)
+                if w == 390:
+                    phone_audit(page, f"phone {tag}")
+                check(f"{tag}: no console error or failed request", not problems, problems)
+                ctx.close()
+
+        # the camera not recorded, and a camera with no field of view: the panel says so (the API's states, replaced in the answer)
+        for state, why in (("not_recorded", "no camera is recorded"), ("no_field_of_view", "no colour_hfov_deg")):
+            def replaced(state, why):
+                def handler(route):
+                    response = route.fetch()
+                    body = response.json()
+                    body["camera"] = {"state": state, "why": why}
+                    route.fulfill(response=response, body=json.dumps(body), content_type="application/json")
+                return handler
+            ctx, page, problems = open_page(browser, base + "/units/TOF-1", "dark", width=1440, route=("**/api/v1/units/TOF-1/tof-view*", replaced(state, why)))
+            page.wait_for_selector("#zone-camera-state", timeout=30000)
+            check(f"tof camera {state}: the camera panel says why there is no grid and marks it not measured", why in page.inner_text("#zone-camera-state") and page.get_attribute("#zone-camera-state", "data-state") == state
+                  and page.locator("#zone-camera [data-tag=not-measured]").count() == 1, page.inner_text("#zone-camera"))
+            check(f"tof camera {state}: no console error or failed request", not problems, problems)
+            page.unroute_all(behavior="ignoreErrors")
+            ctx.close()
+
+        # ---- the BNO085 and the EV3 gyro: no reader, so every panel says what it needs
+        for label, needs, extra in (("IMU-1", "BNO085 driver", ["3.5", "35 s", "50 s", "420 s", "simulation"]), ("GYRO-1", "LEGO connector", ["3\u00b0 within 90\u00b0", "30 s", "time since reset"])):
+            for scheme in ("dark", "light"):
+                for w in (1440, 390):
+                    tag = f"{label} no reader {scheme} {w}"
+                    ctx, page, problems = open_page(browser, base + f"/units/{label}", scheme, width=w)
+                    page.wait_for_selector("#imu-view [data-panel]", timeout=20000)
+                    want = get_json(base, f"/units/{label}/imu-view")
+                    panels = page.evaluate("[...document.querySelectorAll('#imu-view [data-panel]')].map(e => [e.dataset.panel, e.innerText, [...e.querySelectorAll('[data-tag]')].map(t => t.dataset.tag)])")
+                    check(f"{tag}: the six panels each say 'no data: needs' what the API says, marked not measured", [p[0] for p in panels] == list(want["panels"]) and all("no data: needs" in p[1] and needs in p[1] and p[2] == ["not-measured"] for p in panels), panels)
+                    check(f"{tag}: no number is drawn: no plot and no measured row", page.locator("#imu-view svg").count() == 0 and page.locator("#imu-view [data-k]").count() == 0)
+                    tab(page, "learn")
+                    l = page.inner_text("#sensor-learn")
+                    check(f"{tag}: Learning the sensor has the assumed bias and, for this unit, {extra}", "assumed" in l and all(x in l for x in extra), l[:500])
+                    if w == 1440 and scheme == "dark":
+                        fits_screen(page, tag)
+                    shot(page, f"imu-noreader-{label.lower()}", scheme, w)
+                    if w == 390:
+                        phone_audit(page, f"phone {tag}")
+                    check(f"{tag}: no console error or failed request", not problems, problems)
+                    ctx.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 def iphone_checks(browser, scratch):
     """The iPhone 15 Pro at the same level as the cameras and the C1: the phone simulator (libs/sensor/tests/phone_sim.py, as a program) behind a real `outpost-sensor serve --device iphone
     --serial HOST:PORT` and a Workshop over a copy of the repository's `iphone15pro` page. Discover offers the phone by that reader (a phone has no USB to look at) and says how it was
@@ -1779,6 +1969,7 @@ def iphone_checks(browser, scratch):
         check("iPhone unit page: the IMU plots are at least 160 canvas pixels high (a strip of 150 shrunk to the panel's width was unreadable)", plot_h >= 160, plot_h)
         check("iPhone unit page: no console error or failed request while it draws", not problems, problems)
         phone_view_checks(browser, base)
+        imu_view_checks(browser, base)
 
         # ---- record a few seconds, read the run back through the Observatory: five channels
         tab(page, "record")

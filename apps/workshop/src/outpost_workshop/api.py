@@ -16,7 +16,7 @@ from pathlib import Path
 
 from runfile import keys, provenance
 
-from . import catalogs as catalogs_mod, depthview, desk, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, runheader, scanview, seam, sensorpage, units
+from . import catalogs as catalogs_mod, depthview, desk, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -643,6 +643,82 @@ class Workshop:
             return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the scanning-lidar lesson does not cover this unit's sensor: only a scanning lidar's unit has a scan view"}
         try:
             return scanview.build(lesson, page, constants, label, rate, points)
+        except lesson_mod.LessonError as e:
+            raise ApiError(422, "lesson_unresolved", str(e)) from None
+
+    def tof_view(self, label: str, query: dict) -> dict:
+        """GET /api/v1/units/{label}/tof-view?zones=D0,...,D63&row=N&aspect=W/H: the zone view's numbers of a time-of-flight unit (`tofview.build`): each zone's footprint, the range now against the
+        maker's figures and the zone grid over the image of the camera recorded on the unit. `zones` is the 64 distances in mm of the latest frame, row by row (0 for none); `row` (0 to 7) the row
+        to draw (the nearest zone's by default); `aspect` (above 0) the camera image's width over its height (16 / 9 by default). All optional. A unit of another sensor is `{available: false, why}`, a 200."""
+        pages, row = self._unit_row(label)
+        zones = row_index = None
+        if "zones" in query:
+            try:
+                zones = tofview.parse_zones(query["zones"])
+            except ValueError as e:
+                raise ApiError(400, "bad_request", str(e)) from None
+        if "row" in query:
+            try:
+                row_index = int(query["row"])
+            except ValueError:
+                row_index = -1
+            if not 0 <= row_index <= 7:
+                raise ApiError(400, "bad_request", f"row is a row of the 8 x 8 grid, from 0 to 7, not {query['row']!r}")
+        aspect = 16 / 9
+        if "aspect" in query:
+            try:
+                aspect = float(query["aspect"])
+            except ValueError:
+                aspect = 0.0
+            if not (aspect == aspect and 0.05 <= aspect <= 20):
+                raise ApiError(400, "bad_request", f"aspect is the image's width over its height (from 0.05 to 20), not {query['aspect']!r}")
+        page = pages.get(row["sensor"])
+        try:
+            lessons, _, constants = self._lessons()
+        except ApiError:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the Workshop has no lessons folder (--lessons): the zone view's numbers are the tof-zones lesson's"}
+        lesson = lessons.get(tofview.LESSON)
+        if page is None or lesson is None or row["sensor"] not in lesson["sensors"] or row["sensor"] != "tof":
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the tof-zones lesson's zone view is for a time-of-flight unit: this unit's sensor is not one"}
+        try:
+            return tofview.build(lesson, page, constants, row["_record"], pages, self._unit_rows(pages), label, zones, row_index, aspect)
+        except lesson_mod.LessonError as e:
+            raise ApiError(422, "lesson_unresolved", str(e)) from None
+
+    def imu_view(self, label: str, query: dict, body=None) -> dict:
+        """GET or POST /api/v1/units/{label}/imu-view: the inertial view's numbers of a unit (`imuview.build`). Without samples: the lesson's assumed bias and its errors, the maker's fused figures, and what
+        each panel needs. POST `{samples: [[t, wx, wy, wz, ax, ay, az (, qx, qy, qz, qw)], ...], bias_dps?}` (the window of the unit's imu stream the operator marked as still, in seconds, rad/s and m/s2,
+        2 to 6000 samples) adds the integrated angles, the bias and noise, the gravity check, the saturation and the orientation beside the raw integration. `bias_dps` (above 0, at most 100), also
+        `?bias_dps=` on a GET, is the assumed bias. Nothing is kept. A unit of another sensor is `{available: false, why}`, a 200."""
+        pages, row = self._unit_row(label)
+        samples = None
+        bias = None
+        raw = query.get("bias_dps")
+        if body is not None:
+            if not isinstance(body, dict) or "samples" not in body or set(body) - {"samples", "bias_dps"}:
+                raise ApiError(400, "bad_request", "the body is {samples: [[t, wx, wy, wz, ax, ay, az], ...], bias_dps?}")
+            try:
+                samples = imuview.parse_samples(body["samples"])
+            except ValueError as e:
+                raise ApiError(400, "bad_request", str(e)) from None
+            raw = body.get("bias_dps", raw)
+        if raw is not None:
+            try:
+                bias = float(raw) if not isinstance(raw, bool) else float("nan")
+            except (TypeError, ValueError):
+                bias = float("nan")
+            if not (bias == bias and 0 < bias <= 100):
+                raise ApiError(400, "bad_request", f"bias_dps is the assumed gyro bias in degrees a second (above 0, at most 100), not {raw!r}")
+        page = pages.get(row["sensor"])
+        try:
+            lessons, _, constants = self._lessons()
+        except ApiError:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the Workshop has no lessons folder (--lessons): the inertial view's numbers are the inertial lesson's"}
+        lesson = lessons.get(imuview.LESSON)
+        if page is None or lesson is None or row["sensor"] not in lesson["sensors"]:
+            return {"available": False, "unit": label, "sensor": row["sensor"], "why": "the inertial lesson does not cover this unit's sensor: only an inertial unit has an inertial view"}
+        try:
+            return imuview.build(lesson, page, constants, label, samples, bias)
         except lesson_mod.LessonError as e:
             raise ApiError(422, "lesson_unresolved", str(e)) from None
 
