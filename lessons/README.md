@@ -7,6 +7,11 @@ a `{{slot}}` names an input or a formula, and `outpost_workshop.lesson.lint` (ru
 section 3.3 (the eighth: a `sources` list that credits the text and every input). A lesson holds
 no robot value and never mentions a robot.
 
+A chart that claims a true angle or shape sets `"equal": true`: the renderer then draws both axes
+with the same pixels per unit (every axis of such a chart is in one unit), and `test_charts.py`
+measures the angle drawn against the true one. A fact that holds only under a condition (the
+lidar's 12 m is for a white target) carries the condition in its quote, and the prose names it.
+
 Formulas are TeX between `$...$` (inline) and `$$...$$` (display), typeset by KaTeX; a number
 stays a
 `{{slot}}` outside the maths. A figure is an SVG in the lesson's `figures/` folder, named by a block

@@ -45,12 +45,14 @@ lesson does not say which this is.
 
 Apple's page for the iPhone 15 Pro lists a LiDAR Scanner and says it enables Night mode portraits.
 It does not publish how far it reads, how many points it measures or how wide its view is. The only
-distance Apple states for a LiDAR Scanner is {{range_phone}}, in a press release for another device,
-the 2020 iPad Pro; here it is an assumed number, only to set the scale. A round trip over that
-distance takes {{t_phone}}. That is in nanoseconds, the scale of the "nano-second speeds" Apple's
-press release for that device speaks of. Apple's words for the scanner on the iPhone 12 Pro,
-"measure light distance" (the sources below), describe time of flight, not a pair of cameras, so the
-stereo lesson's error that grows with the square of the distance does not apply to it.
+distance Apple states for a LiDAR Scanner is {{range_phone}}, in a press release for another
+device, the 2020 iPad Pro; here it is an assumed number, only to set the scale. A round trip over
+that distance takes {{t_phone}}. That is in nanoseconds, the scale of the "nano-second speeds"
+Apple's press release for that device speaks of. Apple's words for the scanner on the iPhone 12
+Pro, "measure light distance" (the sources below), do not use the words time of flight. That the
+scanner times light is an inference from them, and from the "nano-second speeds" above, not
+something Apple's pages say; on that inference it is not a pair of cameras, and the stereo lesson's
+error that grows with the square of the distance would not apply to it.
 <!-- end -->
 
 ## What this lesson ignores

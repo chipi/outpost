@@ -53,11 +53,12 @@ what was measured in the maker's stated conditions, not a constant of the sensor
 <!-- only: iphone15pro -->
 ## The phone's limits
 
-The same physics applies to a LiDAR that times light: a dark or shiny target, sunlight and light
-that bounces between surfaces can all change what it reports, and a zone or a pixel that covers two
-surfaces can mix them. Apple's page for the iPhone 15 Pro states none of the phone's limits: no
-range, no accuracy, no behaviour in light. They are therefore not known from the maker, and the
-lesson gives no figure for them.
+If the phone's LiDAR times light, as the lesson infers (Apple's pages do not say so), the same
+physics applies as to any LiDAR that does: a dark or shiny target, sunlight and light that bounces
+between surfaces can all change what it reports, and a zone or a pixel that covers two surfaces can
+mix them. Apple's page for the iPhone 15 Pro states none of the phone's limits: no range, no
+accuracy, no behaviour in light. They are therefore not known from the maker, and the lesson gives
+no figure for them.
 
 The Workshop does not guess them. They are found by measurement: the phone's depth stream against a
 tape, on a matte target and on a dark one, indoors and in daylight. Until that is done and recorded,

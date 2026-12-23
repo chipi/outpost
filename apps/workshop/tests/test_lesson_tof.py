@@ -129,6 +129,12 @@ class TofLesson(Served):
         self.assertIn("5 kLux is bright overcast daylight, or a place by a window, not direct sun, which is about 100 kLux", text)
         self.assertIn("average", text)
 
+    def test_the_phones_time_of_flight_is_an_inference_and_says_so(self):
+        text = " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson("iphone15pro")["levels"])
+        self.assertIn("That the scanner times light is an inference", text)
+        self.assertIn("Apple's pages do not say so", text)
+        self.assertNotIn("describe time of flight", text)
+
     def test_the_footprint_grows_in_proportion_to_the_distance(self):
         v = self.lesson("tof")["values"]
         self.assertAlmostEqual(v["foot3"]["value"] / v["foot1"]["value"], 3, places=9)
