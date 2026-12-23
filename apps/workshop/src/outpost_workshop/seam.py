@@ -84,13 +84,13 @@ def probe(name: str, address) -> dict:
     try:
         a = ask(address, ("hello", "devices.list", "streams.list"))
     except SeamError as e:
-        return {"name": name, "address": where, "reachable": False, "why": str(e), "hello": None, "devices": [], "kinds": []}
+        return {"name": name, "address": where, "reachable": False, "why": str(e), "hello": None, "devices": [], "kinds": [], "telemetry": None}
     hello = a["hello"]
     if not (isinstance(hello, dict) and hello.get("protocol") == "outpost-sensor"):
-        return {"name": name, "address": where, "reachable": False, "why": f"it did not answer hello as an outpost-sensor reader: {hello!r}", "hello": None, "devices": [], "kinds": []}
+        return {"name": name, "address": where, "reachable": False, "why": f"it did not answer hello as an outpost-sensor reader: {hello!r}", "hello": None, "devices": [], "kinds": [], "telemetry": None}
     offered = (a["streams.list"] or {}).get("offered", [])
     return {"name": name, "address": where, "reachable": True, "why": None, "hello": hello, "devices": a["devices.list"] or [],
-            "kinds": sorted({s["kind"] for s in offered if isinstance(s, dict) and "kind" in s})}
+            "kinds": sorted({s["kind"] for s in offered if isinstance(s, dict) and "kind" in s}), "telemetry": (a["streams.list"] or {}).get("telemetry")}
 
 
 class ReaderLink:

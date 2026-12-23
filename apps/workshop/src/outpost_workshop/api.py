@@ -17,6 +17,7 @@ from pathlib import Path
 from runfile import keys, provenance
 
 from . import cameraview, catalogs as catalogs_mod, depthview, desk, detectionsview, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
+from . import legoview
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -467,7 +468,25 @@ class Workshop:
         if thread is not None and thread.is_alive() and thread is not threading.current_thread():  # a SIGTERM can land between Thread() and start(): then there is nothing to join
             thread.join(timeout=10)  # a round in flight ends within the seam's connection timeouts
 
-    def _live_of(self, row: dict, snap: dict | None) -> str | None:
+    @staticmethod
+    def _port_match(record, page, probes):
+        """`(probe, device, port's telemetry)` of the reader that has a unit with no serial, or None. A LEGO sensor has none, so its unit is the one the operator names by `where {robot, port}`
+        and confirms by the label on it (RFC-0042, "Unit confirmation"): the reader named for the robot, whose gate device has a stream of the page's kind on that port (ADR-0042's
+        amendment of 2026-12-23). A unit with a serial is never matched this way."""
+        view = legoview.view_of(page) if isinstance(page, dict) else None
+        where = record.get("where") if isinstance(record, dict) else None
+        if view is None or (isinstance(record, dict) and record.get("serial")) or not (isinstance(where, dict) and isinstance(where.get("robot"), str) and isinstance(where.get("port"), str)):
+            return None
+        for p in probes:
+            if not p["reachable"] or p["name"] != where["robot"]:
+                continue
+            info = ((p.get("telemetry") or {}).get("ports") or {}).get(where["port"])
+            for d in p["devices"]:
+                if (d.get("identity") or {}).get("maker") == "LEGO" and (d.get("link") or {}).get("kind") == "gate" and isinstance(info, dict) and info.get("kind") == legoview.WORD[view]:
+                    return p, d, info
+        return None
+
+    def _live_of(self, row: dict, snap: dict | None, pages: dict | None = None) -> str | None:
         """`live` (its reader has its serial now), `stale` (it has it, and the record differs from the device: stale_check), `offline` (no answering reader has
         it and one did not answer), `no_reader` (none has it, or the unit names no serial), `None` (the readers have not been checked yet)."""
         if not self.readers:
@@ -476,6 +495,8 @@ class Workshop:
             return None
         serial = row["serial"]
         record = row["_record"] if isinstance(row["_record"], dict) else {}
+        if not serial and self._port_match(record, (pages or {}).get(row["sensor"]), snap["probes"]):
+            return "live"
         for p in snap["probes"]:
             for d in p["devices"] if p["reachable"] else []:
                 ident = d.get("identity") or {}
@@ -488,7 +509,8 @@ class Workshop:
         """({label: live}, checked_at, seconds since) of the units against the readers' last check; none is made here."""
         with self._live_lock:
             snap = self._live
-        return ({r["label"]: self._live_of(r, snap) for r in rows}, snap and snap["wall"], snap and round(time.monotonic() - snap["at"], 1))
+        pages, _ = self._pages()
+        return ({r["label"]: self._live_of(r, snap, pages) for r in rows}, snap and snap["wall"], snap and round(time.monotonic() - snap["at"], 1))
 
     def units_list(self, query: dict | None = None) -> dict:
         """The units, filtered by `q` (a word of the label, sensor, maker, serial or place), the facets `kind`, `maker`, `where` (its kind), `status` and `live` (the readers' last check, never asked here), and `sensor`
@@ -964,6 +986,15 @@ class Workshop:
         serial = record.get("serial") if isinstance(record, dict) else None
         seen = []
         probes = self._probes()
+        pages, _ = self._pages()
+        page = pages.get(record.get("sensor")) if isinstance(record, dict) else None
+        found = self._port_match(record, page, probes)
+        if found:
+            p, d, info = found
+            return {"label": label, "reader": {"name": p["name"], "ws": self._ws_url(p["name"], d), "rpc": f"api/v1/readers/{p['name']}/rpc", "recordings": self._recordings_url(p["name"]),
+                                               "ws_public": self.ws_public.get(p["name"]), "recordings_public": self.recordings_public.get(p["name"]), "device": d,
+                                               "stream": info.get("stream"), "matched_by": "port"},
+                    "why": None, "state": "live", "stale": None}
         for p in probes:
             if not p["reachable"]:
                 seen.append(f"reader {p['name']}: {p['why']}")
@@ -977,7 +1008,13 @@ class Workshop:
                                                        "recordings_public": self.recordings_public.get(p["name"]), "device": d},
                             "why": None, "state": "stale" if (check := stale_check(record, ident, sha, none))["stale"] else "live", "stale": check}
             seen.append(f"reader {p['name']} has {', '.join(str((d.get('identity') or {}).get('serial')) for d in p['devices']) or 'no device'}")
-        if not serial:
+        if not serial and legoview.view_of(page or {}):
+            where = record.get("where") if isinstance(record, dict) else None
+            word = legoview.WORD[legoview.view_of(page)]
+            why = (f"no reader named {where.get('robot')!r} has a {word} stream on port {where.get('port')!r}: a LEGO sensor has no serial, so its unit is found by its robot and port (the units file's `where`)"
+                   if isinstance(where, dict) and isinstance(where.get("robot"), str) and isinstance(where.get("port"), str) else
+                   "a LEGO sensor has no serial, so its unit is found by its robot and port: the unit's `where` names no robot and port")
+        elif not serial:
             why = "the unit record has no serial, so no device can be matched to it"
         elif not self.readers:
             why = "no reader configured (name it under `readers` in the installation file)"
@@ -987,6 +1024,27 @@ class Workshop:
         state = ("no_reader" if not serial or not probes else "offline" if not all(p["reachable"] for p in probes)
                  else "unplugged" if any(not p["devices"] for p in probes) else "no_reader")
         return {"label": label, "reader": None, "why": why, "state": state, "stale": None}
+
+    def _lego_page(self, label: str) -> dict:
+        """The page of the unit `label` when it has a LEGO view (legoview.view_of); 404 `no_view` saying why when it has none."""
+        record = self.unit(label)["record"]
+        pages, _ = self._pages()
+        page = pages.get(record.get("sensor")) if isinstance(record, dict) else None
+        if page is None or legoview.view_of(page) is None:
+            raise ApiError(404, "no_view", f"unit {label!r} has no LEGO view: its sensor page {record.get('sensor') if isinstance(record, dict) else None!r} does not name the `lego` driver on a range, colour or touch stream")
+        return page
+
+    def lego_view(self, label: str) -> dict:
+        """What the unit's page gives its LEGO view (legoview.spec): the page's facts, each with its mark."""
+        return legoview.spec(self._lego_page(label))
+
+    def lego_view_compute(self, label: str, body) -> dict:
+        """The view's numbers from the browser's window of readings (legoview.compute); 400 saying what is wrong with the body."""
+        page = self._lego_page(label)
+        try:
+            return legoview.compute(page, body)
+        except ValueError as e:
+            raise ApiError(400, "bad_request", str(e)) from None
 
     def _available_modes(self, name: str) -> dict | None:
         try:
