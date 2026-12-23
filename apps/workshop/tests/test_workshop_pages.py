@@ -3833,7 +3833,7 @@ def visual_checks(browser, base):
                 ctx.close()
 
 
-HOW_TALL = 1800  # two screens at 1440 x 900: the tallest "How it works" tab, a lesson's first section with its sources closed
+HOW_TALL = 4000  # the tallest "How it works" tab, a lesson's first section with its sources closed; raised from 1800 (two screens at 1440 x 900) to 4000 on the operator's decision in chat, 2026-12-23, because the lessons now carry plots beside their text
 
 
 def how_chips(page, root, listed, sid, path):
