@@ -1397,6 +1397,7 @@ def lidar_checks(browser, scratch):
         check("C1 unit page: Details' link is the USB serial port as the reader gives it (no speed made up), and Calibration says there is none",
               header["link"].startswith("USB serial, port /") and "-," not in header["link"] and "None recorded" in header["calibration"] and page.locator("#viewer .vw-header").count() == 0, header)
         check("C1 unit page: no console error or failed request while it draws", not problems, problems)
+        lidar_view_checks(browser, base)
 
         # ---- record a few seconds: a run of the unit, read back through the Observatory
         tab(page, "record")
@@ -1480,6 +1481,147 @@ def lidar_checks(browser, scratch):
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 proc.kill()
+
+
+def scan_on(page):
+    """The scan stream running on the page (the reader keeps it: a page that opens when it already runs must not switch it off)."""
+    page.wait_for_selector("#streams [data-stream=scan]", timeout=20000)
+    if not page.is_checked("#stream-scan"):
+        page.click("#stream-scan")
+    page.wait_for_function("document.getElementById('stream-scan').checked", timeout=20000)
+
+
+def as_lidar_rate(rate):
+    """A route that makes the page's `scan-view` question carry `rate_hz=<rate>` whatever the reader measured: the page draws what the API says for it, so the notes and warnings of the spin
+    panel are checked with the API's own answer for that rate."""
+    def handler(route):
+        url = re.sub(r"rate_hz=[0-9.]+", f"rate_hz={rate}", route.request.url) if "rate_hz=" in route.request.url else route.request.url + ("&" if "?" in route.request.url else "?") + f"rate_hz={rate}"
+        response = route.fetch(url=url)
+        route.fulfill(response=response, body=response.text(), content_type="application/json")
+    return ("**/api/v1/units/LIDAR-1/scan-view*", handler)
+
+
+def lidar_view_checks(browser, base):
+    """The scan view of a lidar unit (the operator's answer 6 of 2026-12-23), against a real reader over the fake C1 (10 revolutions a second): the rings labelled with the API's point
+    spacing and the blind range, the error bars and the three zoom panels in Learning the lidar, the spin rate in the right pane against the maker's; every value marked source, measured, assumed
+    or not measured. The page computes nothing: each number is compared with the API's own answer. The one-screen rule at 1440 x 900 and no sideways scroll at 390."""
+    def gap_text(mm):
+        return f"{mm:.1f}" if mm < 10 else f"{mm:.0f}"
+
+    for scheme in ("dark", "light"):
+        for w in (1440, 390):
+            tag = f"lidar view {scheme} {w}"
+            asked = []
+            ctx, page, problems = open_page(browser, base + "/units/LIDAR-1", scheme, width=w)
+            page.on("request", lambda r: "scan-view" in r.url and asked.append(r.url))
+            scan_on(page)
+            page.wait_for_function("window.viewer && window.viewer.counters.scanDraws >= 3 && window.viewer.scanView && window.viewer.stats && window.viewer.stats.streams.scan", timeout=30000)
+            page.wait_for_selector("#scan-spin [data-k=rate] [data-tag=measured]", timeout=20000)
+            settle(page)
+            want = get_json(base, "/units/LIDAR-1/scan-view")
+            a = page.evaluate("window.viewer.debug.scan")
+            # P1: the rings
+            check(f"{tag}: the tab is named for the lidar and the page asked the scan view of the API (with the spin rate the reader measured)", page.inner_text("#tab-learn") == "Learning the lidar"
+                  and any("rate_hz=" in u for u in asked), [page.inner_text("#tab-learn"), asked])
+            labels = a["ringLabels"]
+            check(f"{tag}: each ring is labelled with the point spacing at it, the API's gap at 1 m ({want['gap_at_1m_mm']:.2f} mm) times the ring's radius",
+                  labels and all(l == f"{r:g} m \u00b7 {gap_text(want['gap_at_1m_mm'] * r)} mm" for l, r in zip(labels, a["rings"])), [labels, a["rings"]])
+            check(f"{tag}: the readout says what the step is from: the maker's, as the API says (no point count from the reader)", "the maker's" in page.inner_text('.vw-panel[data-topic="/lidar/scan"] output.vw-readout')
+                  and want["step"]["source"] == "maker", page.inner_text('.vw-panel[data-topic="/lidar/scan"] output.vw-readout'))
+            # P2: the blind range
+            check(f"{tag}: the blind range is drawn as a dead circle with its inset, 5 cm from the API", a["blind"] is not None and a["blind"]["inset"] and want["blind"]["m"] == 0.05, a["blind"])
+            if w == 1440 and scheme == "dark":
+                fits_screen(page, tag)
+            shot(page, "lidar-view", scheme, w)
+            tab(page, "learn")
+            page.wait_for_selector("#scan-errors [data-zoom=crossing]", timeout=15000)
+            sv = page.evaluate("""(() => { const b = document.querySelector('#scan-errors'), side = document.querySelector('#scan-view'); const t = (s) => (document.querySelector(s) || {}).innerText || '';
+                return { toggles: [...side.querySelectorAll('input[type=checkbox]')].map(i => [i.id, i.checked]), step: t('#scan-step'), blind: t('#scan-blind'), tags: [...side.querySelectorAll('[data-tag]'), ...b.querySelectorAll('[data-tag]')].map(e => e.dataset.tag),
+                         zooms: [...b.querySelectorAll('[data-zoom]')].map(z => [z.dataset.zoom, z.innerText, z.querySelectorAll('svg').length]), chart: b.querySelectorAll('#scan-chart svg').length,
+                         cross: t('#scan-cross'), text: b.innerText }; })()""")
+            check(f"{tag}: the scan view in the right pane has the four switches (rings, blind range, bars along and across the beam), all on", sv["toggles"] == [["sv-rings", True], ["sv-blind", True], ["sv-along", True], ["sv-across", True]], sv["toggles"])
+            check(f"{tag}: the step is worded as the maker's, 0.72 degrees, marked source, and says why it is not measured", "0.72" in sv["step"] and "maker" in sv["step"] and "source" in sv["tags"] and "point count" in sv["step"], sv["step"])
+            check(f"{tag}: the blind range is 5 cm, marked source, with the page's fact named", "5 cm" in sv["blind"] and "blind_range_m" in sv["blind"], sv["blind"])
+            check(f"{tag}: three zoom panels: at 1 m, at the crossing and at 12 m, in that order, each with a picture", [z[0] for z in sv["zooms"]] == ["near", "crossing", "max"] and all(z[2] >= 1 for z in sv["zooms"]), sv["zooms"])
+            z = {x["id"]: x for x in want["zoom"]}
+            check(f"{tag}: each zoom says its along-beam error, its across-beam error (half the gap) and the gap, as the API has them, and which dominates",
+                  all(f"\u00b1{z[k]['along_mm']:g} mm" in text and f"\u00b1{gap_text(z[k]['across_mm'])} mm" in text and f"{gap_text(z[k]['gap_mm'])} mm apart" in text and {"along": "along the beam", "across": "across the beam", "equal": "equal"}[z[k]["dominant"]] in text
+                      for k, text in ((k, dict((x[0], x[1]) for x in sv["zooms"])[k]) for k in z)), [sv["zooms"], want["zoom"]])
+            check(f"{tag}: the crossing distance in the zoom's title and the sentence is the API's ({want['crossing']['m']:.2f} m)", f"{want['crossing']['m']:.2f} m" in dict((x[0], x[1]) for x in sv["zooms"])["crossing"] and f"{want['crossing']['m']:.2f} m" in sv["cross"], [sv["zooms"][1], sv["cross"]])
+            check(f"{tag}: a chart of the two errors against distance is drawn, with the crossing marked", sv["chart"] == 1)
+            check(f"{tag}: the maker gives the along-beam figure only, and the across-beam one is the lesson's (the panel says so), marked source", "maker gives" in sv["text"] and "across the beam" in sv["text"])
+            if w == 1440:
+                g = page.evaluate("(() => { const p = document.querySelector('#panel-learn'), s = document.querySelector('.u-strip').getBoundingClientRect(); return [p.getBoundingClientRect().bottom <= s.top + 1, document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]; })()")
+                check(f"{tag}: with Learning the lidar open the panel ends above the strip and the page is still one screen", g[0] and g[1] == g[2] and g[3] <= g[4], g)
+            # the switches
+            page.click("label:has(#sv-rings)")
+            page.wait_for_function("window.viewer.debug.scan.ringLabels[0].indexOf('\u00b7') < 0", timeout=10000)
+            page.click("label:has(#sv-blind)")
+            page.wait_for_function("window.viewer.debug.scan.blind === null", timeout=10000)
+            page.click("label:has(#sv-along)")
+            page.wait_for_function("window.viewer.debug.scan.barKinds.join() === 'across'", timeout=10000)
+            page.click("label:has(#sv-across)")
+            page.wait_for_function("window.viewer.debug.scan.bars === 0", timeout=10000)
+            check(f"{tag}: each switch turns its part off in the scan: the rings go back to metres alone, the dead circle goes, and the bars go one kind at a time", True)
+            for i in ("rings", "blind", "along", "across"):
+                page.click(f"label:has(#sv-{i})")
+            page.wait_for_function("window.viewer.debug.scan.barKinds.length === 2 && window.viewer.debug.scan.blind && window.viewer.debug.scan.ringLabels[0].indexOf('\u00b7') > 0", timeout=10000)
+            page.evaluate("document.querySelector('#scan-errors').scrollIntoView({ block: 'start' })")
+            shot(page, "lidar-learn", scheme, w)
+            page.evaluate("document.querySelector('#scan-chart').scrollIntoView({ block: 'start' })")
+            shot(page, "lidar-chart", scheme, w)
+            # P4: the spin rate beside the maker's
+            spin = page.evaluate("""(() => { const s = document.querySelector('#scan-spin'); const row = (k) => { const r = s.querySelector(`[data-k=${k}]`); return r ? [r.innerText, [...r.querySelectorAll('[data-tag]')].map(e => e.dataset.tag)] : null; };
+                return { rate: row('rate'), points: row('points'), step: row('step'), level: (s.querySelector('#spin-verdict') || {}).dataset && s.querySelector('#spin-verdict').dataset.level, text: s.innerText }; })()""")
+            m = want["spin"]["maker"]
+            check(f"{tag}: the spin rate is the reader's measured one, marked measured, beside the maker's {m['min_hz']:g} to {m['max_hz']:g} Hz and typical {m['typical_hz']:g} Hz, marked source",
+                  spin["rate"] and "measured" in spin["rate"][1] and "source" in spin["rate"][1] and "8 to 12 Hz" in spin["rate"][0] and "typical 10 Hz" in spin["rate"][0], spin["rate"])
+            check(f"{tag}: the points a turn are marked assumed (the maker's sample rate is assumed to hold) beside the maker's 500, and the step beside the maker's 0.72 degrees",
+                  "assumed" in spin["points"][1] and "500" in spin["points"][0] and "assumed" in spin["step"][1] and "0.72" in spin["step"][0], [spin["points"], spin["step"]])
+            check(f"{tag}: at the fake's 10 revolutions a second the rate is the maker's typical one: no note and no warning", spin["level"] == "same" and "warning" not in spin["text"].lower(), [spin["level"], spin["text"][-200:]])
+            check(f"{tag}: no value on the page is marked with a word outside source, measured, assumed, nominal-free or not measured: the tags are of the set", set(sv["tags"]) <= {"source", "measured", "assumed", "not-measured"}, sv["tags"])
+            if w == 1440:
+                page.evaluate("document.querySelector('#scan-spin').scrollIntoView({ block: 'nearest' })")
+            shot(page, "lidar-spin", scheme, w)
+            if w == 390:
+                phone_audit(page, f"phone {tag}")
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            ctx.close()
+
+    # the spin panel's notes and warnings are the API's verdict for the rate: a rate inside the maker's 8 to 12 Hz is a note, outside it a warning
+    for rate, level, word in (("11.2", "note", "inside"), ("7.4", "warning", "outside"), ("12", "note", "inside")):
+        tag = f"lidar spin {rate} Hz"
+        ctx, page, problems = open_page(browser, base + "/units/LIDAR-1", "dark", width=1440, route=[as_lidar_rate(rate)])
+        scan_on(page)
+        page.wait_for_selector(f"#scan-spin #spin-verdict[data-level={level}]", timeout=30000)
+        w_ = get_json(base, f"/units/LIDAR-1/scan-view?rate_hz={rate}")["spin"]
+        s = page.evaluate("""(() => { const s = document.querySelector('#scan-spin'); return { text: s.innerText, v: s.querySelector('#spin-verdict').innerText, vcls: s.querySelector('#spin-verdict').className, step: s.querySelector('[data-k=step]').innerText, rate: s.querySelector('[data-k=rate]').innerText }; })()""")
+        check(f"{tag}: the verdict is the API's ({level}: {w_['verdict']})", word in s["v"] and (("warning" in s["vcls"]) == (level == "warning")), s)
+        if level == "note":
+            check(f"{tag}: a rate inside the maker's range is a note, never a warning: no warning class, no 'warning' word", "warning" not in s["vcls"] and "warning" not in s["text"].lower(), s["vcls"])
+        check(f"{tag}: the angular step at that rate is the API's ({w_['step_at_rate']['deg']:.3f} degrees), marked assumed, beside the maker's", f"{w_['step_at_rate']['deg']:.3f}" in s["step"] and "assumed" in s["step"], s["step"])
+        check(f"{tag}: the rate shown is {rate} Hz, marked measured", f"{float(rate):g}" in s["rate"] and "measured" in s["rate"], s["rate"])
+        check(f"{tag}: no console error or failed request", not problems, problems)
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
+
+    # a stopped scan has no rate: not measured, and the maker's figures are still there
+    tag = "lidar spin not measured"
+    ctx, page, problems = open_page(browser, base + "/units/LIDAR-1", "dark", width=1440)
+    scan_on(page)
+    page.click("#stream-scan")
+    page.wait_for_function("!document.getElementById('stream-scan').checked", timeout=20000)
+    try:
+        page.wait_for_selector("#scan-spin [data-k=rate] [data-tag=not-measured]", timeout=20000)
+    except Exception:
+        print("DEBUG", page.inner_text("#scan-spin"), problems, page.evaluate("[window.viewer.stats && Object.keys(window.viewer.stats.streams), document.querySelector('#scan-why') && document.querySelector('#scan-why').innerText]"))
+        raise
+    s = page.inner_text("#scan-spin")
+    check(f"{tag}: with the scan stream off the spin rate is not measured, the maker's figures are shown and there is neither note nor warning",
+          "not measured" in page.inner_text("#scan-spin [data-k=rate]") and "8 to 12 Hz" in s and page.get_attribute("#spin-verdict", "data-level") == "not_measured", s)
+    check(f"{tag}: no console error or failed request", not problems, problems)
+    scan_on(page)
+    ctx.close()
 
 
 def iphone_checks(browser, scratch):

@@ -425,7 +425,8 @@ a.mo:hover { border-color: var(--line-strong); }
   #viewer > .vw { margin-block: auto; flex: none; }
   #viewer > p { margin-block: auto; }
   #viewer .vw-panels > .vw-panel:is([data-rank="0"], [data-rank="1"], [data-rank="2"], [data-rank="-1"]) { box-sizing: border-box; width: 100%; max-width: calc(100cqh * var(--frame-ar, 1.3333)); justify-self: center; padding: 0; border: 0; background: none; }
-  #viewer .vw-panels > .vw-panel[data-rank="2"] { max-width: calc(100cqh * 1.3333); }   /* the point cloud is always 4:3 */
+  #viewer .vw-panels > .vw-panel[data-rank="2"] { max-width: calc(100cqh * 1.3333); }
+  #viewer .vw-panels > .vw-panel[data-rank="3"] { max-width: max(220px, calc(100cqh - 84px)); justify-self: center; }   /* the scan is square, with its readout and range control under it: it fits the frame's height */   /* the point cloud is always 4:3 */
   #viewer .vw-panels > .vw-compose[data-mode="sbs"] { max-width: calc(100cqh * var(--frame-ar, 1.3333) * 2 + var(--sp-2)); }
 }
 /* the frame's box has the stream's own shape before its first picture comes (a canvas is 2:1 until then) */
@@ -672,3 +673,34 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .bench p { margin: 0; }
 .bench table { width: 100%; }
 .bench .tag.how { height: 18px; line-height: 16px; }
+
+/* A lidar unit's scan view (Learning the lidar) and its spin rate in the right pane */
+.scan-toggles { display: grid; gap: var(--sp-1); }
+#scan-view .muted, #scan-spin .muted { margin: 0; font-size: var(--fs-2); }
+.scan-zooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--sp-3); }
+.scan-zoom-cell { display: grid; gap: var(--sp-1); align-content: start; min-width: 0; }
+.scan-zoom-cell p, .scan-chartbox p { margin: 0; font-size: var(--fs-2); }
+.scan-zoom { width: 100%; max-width: 260px; height: auto; border: 1px solid var(--line); border-radius: var(--radius-2); }
+.scan-chartbox { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-3); align-items: start; }
+.scan-chart { width: 100%; max-width: 460px; height: auto; border: 1px solid var(--line); border-radius: var(--radius-2); }
+.sz-bg { fill: var(--scene-bg); }
+.sz-axes, .sz-cross { stroke: var(--scene-grid); stroke-width: 1; fill: none; }
+.sz-cross { stroke-dasharray: 3 3; }
+.sz-dot { fill: var(--data-belief); }
+.sz-box { fill: var(--accent-soft); stroke: var(--accent-ring); stroke-dasharray: 3 3; }
+.sz-along, .sz-key.along { stroke: var(--data-plan); stroke-width: 2.5; fill: none; }
+.sz-across, .sz-key.across { stroke: var(--data-obstacle); stroke-width: 2.5; fill: none; }
+.sz-t { fill: var(--text-3); font-size: 10px; font-family: var(--font-mono); }
+.sz-key { display: inline-block; width: 14px; height: 0; margin-right: var(--sp-2); vertical-align: middle; border-top: 3px solid; }
+.sz-key.along { border-color: var(--data-plan); }
+.sz-key.across { border-color: var(--data-obstacle); }
+.srow { display: grid; gap: 2px; padding: var(--sp-1) 0; border-top: 1px solid var(--line-subtle); }
+.srow-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); }
+.spin-verdict { margin: 0; padding-left: var(--sp-2); border-left: 3px solid var(--line-strong); font-size: var(--fs-2); color: var(--text-2); }
+.spin-verdict[data-level=same] { border-left-color: var(--status-ok); }
+.spin-verdict.note { border-left-color: var(--accent); color: var(--text-1); }
+.spin-verdict.warning { border-left-color: var(--status-error); color: var(--status-error-on); }
+/* what a number is: the maker's (source), measured, assumed, not measured (the operator's answer 13 of 2026-12-23) */
+.tag.how[data-tag=measured] { border-color: var(--accent-ring); color: var(--accent-text); }
+.tag.how[data-tag=assumed] { border-style: dashed; }
+.tag.how[data-tag=not-measured] { border-style: dashed; color: var(--status-warn-on); }

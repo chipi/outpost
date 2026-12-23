@@ -463,6 +463,9 @@ async function liveView(view, right, parts, lv, unit) {
   const status = h('p', { class: 'muted', id: 'control-status', role: 'status' }, 'Settings last until you release them or the Workshop stops.');
   const learnBox = h('div', { id: 'learn', class: 'controls' });
   const benchBox = h('section', { id: 'bench', class: 'bench', hidden: true });   // a stereo unit's bench against the maker (Learning the camera)
+  const scanBox = h('section', { id: 'scan-errors', class: 'bench', hidden: true });   // a lidar unit's errors, along the beam against across it: three zooms and a chart (Learning the lidar)
+  const scanSide = h('section', { class: 'u-sec', id: 'scan-view', hidden: true });   // and its switches, the step and the blind range, in the right pane beside the scan
+  const spinBox = h('section', { class: 'u-sec', id: 'scan-spin', hidden: true });   // a lidar unit's spin rate beside the maker's, in the right pane
   const recordBox = h('div', { id: 'record-controls', class: 'controls' });
   const recordingsBox = h('div', { id: 'recordings' });
   const olderBox = h('div', { id: 'older-recordings' });
@@ -475,7 +478,7 @@ async function liveView(view, right, parts, lv, unit) {
   const tabs = makeTabs([
     ['record', 'Record', h('div', null, recordBox)],
     ['presets', 'Presets', h('div', null, h('p', { class: 'muted' }, 'Saved settings of this model, each named by its checksum. Save the settings in force under Settings, on the right.'), presets)],
-    ['learn', 'Learning the camera', h('div', null, learnBox, benchBox)],
+    ['learn', 'Learning the camera', h('div', null, scanBox, learnBox, benchBox)],
     ['runs', 'Runs', h('div', null, recordingsBox, olderBox, replayBox)],
     ...(parts.how ? [['how', 'How it works', h('div', null, parts.how.el)]] : [])], (key) => key === 'how' && parts.how.load());
   // the view's toolbar, under the frame: the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side) and Overlays button in the slot, and Snapshot
@@ -483,7 +486,7 @@ async function liveView(view, right, parts, lv, unit) {
   put(capHead, caption('', ''));
   put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, fitButton(view), snapBtn), tabs.row, tabs.panels);
   if (parts.how && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
-  put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox),
+  put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox), scanSide, spinBox,
     h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,
     parts.notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, parts.notice) : null, parts.calibration);
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
@@ -593,6 +596,7 @@ async function liveView(view, right, parts, lv, unit) {
     kinds = Object.fromEntries(streams.offered.map((o) => [o.name, o.kind]));
     offered = streams.offered;
     depthView(streams.offered);
+    scanTick();
     // the frame's own aspect, from the stream's width and height as the reader declares them: the picture a running colour stream gives, else depth, else the first that has one
     const shaped = streams.offered.filter((o) => o.width > 0 && o.height > 0 && ['image', 'depth_image'].includes(o.kind));
     const shape = ['image', 'depth_image'].map((k) => shaped.find((o) => o.kind === k && streams.active.includes(o.name))).find(Boolean) || shaped[0];
@@ -870,7 +874,7 @@ async function liveView(view, right, parts, lv, unit) {
       near ? derived('Nearest', `${near[1]}${near[2] ? `, ${near[2]}` : ''}`, 'nearest-row') : null,
       overlay ? dl('Boxes', `${overlay.shown} of ${overlay.total}`) : null, readout('best') ? h('dd', { class: 'wide' }, readout('best')) : null]);
   }
-  if (viewer) viewer.onStats((m) => { strip.addStats(m, focus(m)); paintLive(); });
+  if (viewer) viewer.onStats((m) => { strip.addStats(m, focus(m)); paintLive(); scanTick(); });
   strip.setLanes(viewer ? null : 'Nothing to show: this page draws no live view, so it receives no numbers.');
   paintLive();
 
@@ -1023,6 +1027,108 @@ async function liveView(view, right, parts, lv, unit) {
       sessions);
   }
   const b1 = (t) => h('b', null, t);
+
+  // ---- the scan view of a lidar unit (the operator's answer 6 of 2026-12-23): the API's numbers (`GET /units/{label}/scan-view`, the scanning-lidar lesson's formulas over the page's facts)
+  // given to the viewer as display parameters, and drawn beside it: the step and where it is from, the blind range, three zoom panels and a chart of the two errors, and, in the right pane,
+  // the spin rate the reader measured beside the maker's. The page asks again when the measured rate changes (to 0.1 Hz). It computes no number: a zoom's pixels are the API's millimetres.
+  const scanOn = { rings: true, blind: true, along: true, across: true };
+  let scanKey, scanAnswer = null, scanAsking = false;
+  const sign = (mm) => `±${mm < 10 ? mm.toFixed(1) : mm.toFixed(0)} mm`;
+  const mmText = (mm) => `${mm < 10 ? mm.toFixed(1) : mm.toFixed(0)} mm`;
+  const factLink = (e) => link(e.key, e.source, true);
+  const WORDS = { along: 'mostly along the beam', across: 'mostly across the beam', equal: 'equal' };
+  async function scanTick() {
+    const sc = offered.find((o) => o.kind === 'scan2d');
+    if (!viewer || !sc) return;
+    const one = viewer.stats && viewer.stats.streams[sc.name], running = (active || []).includes(sc.name);
+    const hz = running && one && one.rate_hz > 0 ? Math.round(one.rate_hz * 10) / 10 : null;
+    const key = hz === null ? 'none' : String(hz);
+    if (key === scanKey || scanAsking) return;
+    scanAsking = true;
+    scanKey = key;
+    try {
+      const a = await api(`units/${encodeURIComponent(unit.label)}/scan-view${hz === null ? '' : `?rate_hz=${hz}`}`);
+      if (!a.available) { scanBox.hidden = scanSide.hidden = spinBox.hidden = true; viewer.setScanView(null); return; }
+      scanAnswer = a;
+      paintScan(a);
+    } catch (e) {
+      scanKey = undefined;
+      put(scanBox, h('p', { class: 'error', id: 'scan-why' }, e.message));
+      scanBox.hidden = false;
+    } finally { scanAsking = false; }
+  }
+  function applyScan() {
+    const a = scanAnswer;
+    if (!a) return;
+    viewer.setScanView({ gap_at_1m_mm: a.gap_at_1m_mm, along_mm: a.along.mm, blind_m: a.blind.m, rings: scanOn.rings, blind: scanOn.blind, along: scanOn.along, across: scanOn.across,
+      label: a.step.source === 'maker' ? `the maker's ${a.step.text} step` : `the measured ${a.step.text} step (${a.step.points} points a scan)` });
+  }
+  function zoomSvg(z) {
+    const W = 200, H = 130, cx = W / 2, cy = H / 2, box = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'scan-zoom', role: 'img', 'aria-label': `A ${W} by ${H} mm view around a point at ${z.d_m.toFixed(2)} m: along ${z.along_mm} mm, across ${z.across_mm.toFixed(1)} mm` });
+    const a = Math.min(z.along_mm, cy - 2), x = Math.min(z.across_mm, cx - 2);   // one pixel is one millimetre; an error past the view is cut at its edge
+    box.append(svgEl('rect', { width: W, height: H, class: 'sz-bg' }), svgEl('path', { d: `M${cx} 0V${H}M0 ${cy}H${W}`, class: 'sz-axes' }));
+    for (let k = -3; k <= 3; k++) { const px = cx + k * z.gap_mm; if (px > 3 && px < W - 3) box.append(svgEl('circle', { cx: px, cy, r: 3.2, class: 'sz-dot' })); }
+    box.append(svgEl('rect', { x: cx - x, y: cy - a, width: 2 * x, height: 2 * a, class: 'sz-box' }), svgEl('path', { d: `M${cx} ${cy - a}V${cy + a}`, class: 'sz-along' }), svgEl('path', { d: `M${cx - x} ${cy}H${cx + x}`, class: 'sz-across' }));
+    return box;
+  }
+  function errorChart(a) {
+    const W = 420, H = 190, L = 34, T = 14, R = 8, B = 26, xmax = a.range_max.m, ymax = Math.max(a.along.mm, (a.gap_at_1m_mm / 2) * xmax) * 1.08;
+    const X = (d) => L + (d / xmax) * (W - L - R), Y = (v) => H - B - (v / ymax) * (H - T - B);
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'scan-chart', role: 'img', 'aria-label': `The two errors against distance, crossing at ${a.crossing.m.toFixed(2)} m` });
+    svg.append(svgEl('rect', { width: W, height: H, class: 'sz-bg' }));
+    for (let d = 0; d <= xmax + 1e-9; d += 2) { const t = svgEl('text', { x: X(d), y: H - 10, class: 'sz-t', 'text-anchor': 'middle' }); t.textContent = String(d); svg.append(t); }
+    for (let i = 0; i <= 4; i++) { const v = (ymax * i) / 4, t = svgEl('text', { x: L - 4, y: Y(v) + 4, class: 'sz-t', 'text-anchor': 'end' }); t.textContent = v.toFixed(0); svg.append(t); }
+    svg.append(svgEl('path', { d: `M${X(0)} ${Y(a.along.mm)}H${X(xmax)}`, class: 'sz-along' }), svgEl('path', { d: `M${X(0)} ${Y(0)}L${X(xmax)} ${Y((a.gap_at_1m_mm / 2) * xmax)}`, class: 'sz-across' }),
+      svgEl('path', { d: `M${X(a.crossing.m)} ${T}V${H - B}`, class: 'sz-cross' }), svgEl('circle', { cx: X(a.crossing.m), cy: Y(a.along.mm), r: 4, class: 'sz-dot' }));
+    const lab = svgEl('text', { x: X(a.crossing.m) + 4, y: T + 10, class: 'sz-t' });
+    lab.textContent = `${a.crossing.m.toFixed(2)} m`;
+    svg.append(lab);
+    return svg;
+  }
+  function paintScan(a) {
+    const tab = document.getElementById('tab-learn');
+    if (tab) tab.textContent = 'Learning the lidar';
+    applyScan();
+    const st = a.step, across = tagged(a.crossing.label, a.crossing.label);
+    const sw = (k, words) => h('label', { class: 'tap' }, h('input', { type: 'checkbox', id: `sv-${k}`, checked: scanOn[k] }), ' ', words);
+    const switches = h('div', { class: 'scan-toggles', id: 'scan-toggles' }, sw('rings', 'Rings labelled with the point spacing'), sw('blind', 'Blind range as a dead circle'), sw('along', 'Error bars along the beam'), sw('across', 'Error bars across the beam'));
+    switches.addEventListener('change', (e) => { scanOn[e.target.id.slice(3)] = e.target.checked; applyScan(); });
+    const zooms = h('div', { class: 'scan-zooms' }, a.zoom.map((z) => h('div', { class: 'scan-zoom-cell', 'data-zoom': z.id },
+      h('p', null, h('b', null, z.id === 'crossing' ? `At the crossing, ${z.d_m.toFixed(2)} m` : `At ${z.d_m} m`), `: along ${sign(z.along_mm)}, across ${sign(z.across_mm)}, neighbours ${mmText(z.gap_mm)} apart. `,
+        h('span', { class: z.dominant === 'equal' ? 'good' : null }, WORDS[z.dominant])), zoomSvg(z))));
+    put(scanSide, h('h2', null, 'Scan view ', h('small', null, 'on the scan')),
+      switches,
+      h('p', { class: 'muted', id: 'scan-step' }, 'Spacing and across-beam error rest on the ', st.source === 'maker' ? h('span', null, `maker's angular step, ${st.text} `, tagged('source', 'source'), ' (fact ', factLink({ key: st.fact, source: st.source_url }), ')') : h('span', null, `measured step, ${st.text} `, tagged('measured', 'measured')),
+        `. ${cap(st.why)}.`),
+      h('p', { class: 'muted', id: 'scan-blind' }, 'Nothing nearer than ', h('b', null, `${+(a.blind.m * 100).toPrecision(2)} cm`), ' is measured ', tagged('source', 'source'), ' (fact ', factLink(a.blind), '): drawn as a dead circle, with the inset at a 0.25 m view.'));
+    scanSide.hidden = false;
+    put(scanBox,
+      h('h3', null, 'Along the beam against across it'),
+      zooms,
+      h('div', { class: 'scan-chartbox' }, h('div', { id: 'scan-chart' }, errorChart(a)),
+        h('div', { class: 'stack' },
+          h('p', { class: 'muted', id: 'scan-cross' }, `The two errors are equal at ${a.crossing.m.toFixed(2)} m, where each is ${a.along.mm} mm. Nearer, a point is wrong mostly in range (along the beam); farther, mostly in where along a wall it is (across the beam).`),
+          h('p', { class: 'muted' }, h('span', { class: 'sz-key along' }), `along the beam: ${sign(a.along.mm)}, the same at every distance `, tagged('source', 'source'), ' (fact ', factLink(a.along), '). The maker gives the along-beam figure only, with no statement of how it was measured.'),
+          h('p', { class: 'muted' }, h('span', { class: 'sz-key across' }), 'across the beam: half the gap between neighbouring points, ', across, ' counted from the step: the maker gives no figure for how well the sensor knows its angle.'))));
+    scanBox.hidden = false;
+    paintSpin(a.spin);
+  }
+  function paintSpin(sp) {
+    const m = sp.maker, hz = (v) => `${+v.toFixed(2)} Hz`, row = (k, title, value, tags, maker) => h('div', { class: 'srow', 'data-k': k },
+      h('div', { class: 'srow-top' }, h('span', null, title), h('span', { class: 'n' }, value, ' ', tags)), h('span', { class: 'muted' }, 'maker: ', maker, ' ', tagged('source', 'source')));
+    const deg = (v) => `${+v.toFixed(3)}°`;
+    const have = !!sp.measured;
+    const pending = () => tagged('not-measured', 'not measured');
+    put(spinBox, h('h2', null, 'Spin rate ', h('small', null, 'against the maker\'s')),
+      row('rate', 'Spin rate', have ? hz(sp.measured.rate_hz) : '', have ? tagged('measured', 'measured') : pending(), `${m.min_hz} to ${m.max_hz} Hz, typical ${m.typical_hz} Hz`),
+      row('points', 'Points a turn', have ? `${sp.points_per_turn.value.toFixed(0)}` : '', have ? tagged('assumed', 'assumed') : pending(), `${m.points_typical} at typical; ${m.points_slow} to ${m.points_fast.toFixed(0)}`),
+      row('step', 'Angular step', have ? deg(sp.step_at_rate.deg) : '', have ? tagged('assumed', 'assumed') : pending(), `${deg(m.step_typical_deg)} at typical; ${deg(m.step_slow_deg)} to ${deg(m.step_fast_deg)}`),
+      h('p', { id: 'spin-verdict', class: `spin-verdict ${sp.level === 'warning' ? 'warning' : sp.level === 'note' ? 'note' : ''}`, 'data-level': sp.level },
+        have ? `The rate ${sp.verdict}.` : `Not measured: ${sp.why}.`,
+        sp.level === 'note' || sp.level === 'warning' ? ` The rings keep the maker's step; at this rate every gap in them would be ${Math.abs((sp.gap_ratio - 1) * 100).toFixed(0)} % ${sp.gap_ratio >= 1 ? 'wider' : 'narrower'}.` : ''),
+      have ? h('p', { class: 'muted' }, 'The points a turn and the step assume the maker\'s sample rate of ', `${m.sample_rate_hz} a second`, ' holds at this spin rate: the reader gives no point count of its own.') : null);
+    spinBox.hidden = false;
+  }
 
   try { vocabulary = await rpc('vocabulary.terms'); } catch (e) { /* a reader without the method: the controls say the meaning is not given */ }
   try { await refresh(); await drawPresets(); } catch (e) { say(e.message, true); }
