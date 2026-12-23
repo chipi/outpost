@@ -282,8 +282,8 @@ check("the address file names the reader's pid and the addresses the row gives",
 hello = rpc(s["control"], "hello")["result"]
 check("the control seam answers hello (contract 1) and streams.list; no stream was started and no setting passed (the maker's defaults)",
       hello["contract"] == 1 and hello["protocol"] == "outpost-sensor" and rpc(s["control"], "streams.list")["result"]["active"] == [], hello)
-refused = rpc(s["control"], "streams.start", names=["depth"])
-check("the reader was given --gate: a controller method is refused `gate_unreachable` (nothing listens at the driver's gate address), and reads still answer",
+refused = rpc(s["control"], "settings.apply", settings={})
+check("the reader was given --gate: a setting is refused `gate_unreachable` (nothing listens at the driver's gate address), and reads still answer",
       refused["error"]["code"] == -32000 and refused["error"]["data"]["code"] == "gate_unreachable" and "result" in rpc(s["control"], "device.identity"), refused)
 check("the reader's log is in the entry's folder", (folder("r2") / "outpost-sensor-r2.log").exists())
 check("the record that lets a restarted service adopt names the reader, and holds no address", json.loads((folder("r2") / "up.json").read_text()).get("reader") == {"name": "r2", "address_file": token("r2")},
