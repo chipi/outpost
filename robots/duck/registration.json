@@ -5,7 +5,7 @@
   "status": "active",
   "image": "image.png",
   "environments": {
-    "pollen": {"status": "verified", "verified": {"at": "2026-12-22", "by": "make test-core-path VERIFY=1", "commit": "402759f8ffb578d926ef721a5cf5c8677d3b57ff", "profile_sha256": "1d0ce1758beb56c0a49f9f0bb9f8755b86a656ed607e5622a5cec1d97d783024", "check": "verified-pollen.json"}},
+    "pollen": {"status": "verified", "verified": {"at": "2026-12-23", "by": "make test-core-path VERIFY=1", "commit": "5eb732af1e2cfebd1aed3a11235dd20fa419e247", "profile_sha256": "1d0ce1758beb56c0a49f9f0bb9f8755b86a656ed607e5622a5cec1d97d783024", "check": "verified-pollen.json"}},
     "real": {"status": "draft"}
   },
   "payload": [".venv/bin/python", "-m", "duck.payload"],
