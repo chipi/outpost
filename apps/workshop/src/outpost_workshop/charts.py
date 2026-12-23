@@ -86,6 +86,12 @@ def _panel(p, x_axis, rect, axis_title_x, out, cid) -> None:
         out.append(f'<path d="{_path(s["points"], sx, sy)}" stroke="{TONES[s.get("tone", 0) % 4]}"' + (f' stroke-dasharray="{d}"' if d else "") + "/>")
     out.append("</g>")
     placed = []
+    curve = []  # the series as pixel points, a pixel or so apart: a label is kept off them
+    for sr in p["series"]:
+        pts = [(sx(x), sy(y)) for x, y in sr["points"]]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            n = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) / 2))
+            curve += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n + 1)]
     for m in p.get("marks", []):
         tone, mx, my = TONES[m.get("tone", 0) % 4], sx(m["x"]), sy(m["y"])
         if m.get("guides"):
@@ -98,16 +104,21 @@ def _panel(p, x_axis, rect, axis_title_x, out, cid) -> None:
             pdx = m.get("dx") if m.get("dx") is not None else (-6 if pa == "end" else 6)
             pdy = m.get("dy", -7)
             other = "start" if pa == "end" else "end"
-            cands = [(pa, pdx, pdy), (other, -pdx, pdy), (pa, pdx, 17), (other, -pdx, 17), (pa, pdx, -19), (other, -pdx, -19)]
-            chosen = cands[0]
-            for a, dx, dy in cands:
-                x0 = mx + dx if a == "start" else mx + dx - w
+            cands = [(pa, pdx, pdy), (other, -pdx, pdy), ("middle", 0, -12), ("middle", 0, 20), (pa, pdx, 17), (other, -pdx, 17), (pa, pdx, -19), (other, -pdx, -19),
+                     (pa, pdx, -31), (other, -pdx, -31), (pa, pdx, 31), (other, -pdx, 31), ("middle", 0, -26), ("middle", 0, 34),
+                     (pa, pdx, -43), (other, -pdx, -43), (pa, pdx, 43), (other, -pdx, 43), ("middle", 0, -42), ("middle", 0, 48)]
+            chosen, best = cands[0], None
+            for k, (a, dx, dy) in enumerate(cands):
+                x0 = mx + dx if a == "start" else mx + dx - w if a == "end" else mx + dx - w / 2
                 box = (x0, my + dy - 11, x0 + w, my + dy + 3)
                 if box[0] >= left + 1 and box[2] <= right - 1 and box[1] >= top and box[3] <= bottom and not any(box[0] < o[2] + 3 and o[0] < box[2] + 3 and box[1] < o[3] and o[1] < box[3] for o in placed):
-                    chosen = (a, dx, dy)
-                    break
+                    touches = sum(1 for cx, cy in curve if box[0] - 1 < cx < box[2] + 1 and box[1] - 1 < cy < box[3] + 1)
+                    if best is None or touches < best:  # the first candidate that is clear of the curve, else the one that touches it least
+                        best, chosen = touches, (a, dx, dy)
+                    if touches == 0:
+                        break
             a, dx, dy = chosen
-            x0 = mx + dx if a == "start" else mx + dx - w
+            x0 = mx + dx if a == "start" else mx + dx - w if a == "end" else mx + dx - w / 2
             placed.append((x0, my + dy - 11, x0 + w, my + dy + 3))
             out.append(f'<g fill="currentColor" stroke="none">{_text(mx + dx, my + dy, m["text"], a)}</g>')
     legend = [s for s in p["series"] if s.get("legend", True) and s.get("label")]

@@ -83,8 +83,11 @@ def build(spec, entries) -> dict:
             series.append({"label": _templated(s["label"], env, names, {}) if s.get("label") else None, "points": pts, "style": s.get("style", "solid"), "tone": s.get("tone", len(series)), "legend": s.get("legend", True)})
         ya = ps["y"]
         lo = ya["from"] if "from" in ya else (0 if ya.get("zero") else min(ys) - 0.05 * (max(ys) - min(ys)))
-        hi = ya["to"] if "to" in ya else max(ys) + 0.06 * (max(ys) - min(ys))
+        hi = ya["to"] if "to" in ya else max(ys) + 0.16 * (max(ys) - min(ys))  # room above the last point for its label
         lo, hi = (_val(lo, env, ya["unit"]) if isinstance(lo, str) else lo), (_val(hi, env, ya["unit"]) if isinstance(hi, str) else hi)
+        floor = lo if lo == 0 and min(ys) >= 0 else None  # a zero baseline keeps its tick, with a little room under it for a label
+        if floor is not None:
+            lo = -0.08 * (hi - lo)
         marks = []
         for m in ps.get("marks", []):
             x, y = _val(m["x"], env, pxu), _val(m["y"], env, ya["unit"])
@@ -99,7 +102,10 @@ def build(spec, entries) -> dict:
                 y = _val(sexpr, {**env, "x": L.Q(at, *L.unit(pxu))}, ya["unit"])
                 marks.append({"x": at, "y": y, "tone": s["tone"], "guides": ma.get("guides", False), "dx": ma.get("dx"), "dy": ma.get("dy", -7), "anchor": ma.get("anchor"),
                               "text": _templated(ma.get("text", "{y}"), env, names, {"x": text(at, pxu), "y": text(y, ya["unit"])})})
-        panel = {"y": {**_axis(ya, env, lo, hi)}, "series": series, "marks": marks}
+        yax = _axis(ya, env, lo, hi)
+        if floor is not None:
+            yax["ticks"] = [t for t in yax["ticks"] if t >= floor]
+        panel = {"y": yax, "series": series, "marks": marks}
         for k in ("title", "legend"):
             if k in ps:
                 panel[k] = ps[k]

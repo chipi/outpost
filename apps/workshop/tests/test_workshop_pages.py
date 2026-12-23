@@ -3739,6 +3739,11 @@ def visual_checks(browser, base):
             const s = f.querySelector('svg'), sb = s.getBoundingClientRect(), t = [...s.querySelectorAll('text')].map((x) => { const r = x.getBoundingClientRect(); return { s: x.textContent.trim(), l: r.left, r: r.right, t: r.top, b: r.bottom }; }).filter((x) => x.r > x.l);
             return { id: f.dataset.figure || 'chart:' + f.dataset.chart, sb: [sb.left, sb.right, sb.top, sb.bottom], t }; })""")
         bad = []
+        touching = page.evaluate("""() => [...document.querySelectorAll('figure.les-chart svg')].flatMap((s) => {
+            const curves = [...s.querySelectorAll('g[clip-path] > path')].flatMap((p) => { const m = p.getScreenCTM(), L = p.getTotalLength(), out = []; for (let d = 0; d <= L; d += 2) { const q = p.getPointAtLength(d); out.push([m.a * q.x + m.e, m.d * q.y + m.f]); } return out; });
+            return [...s.querySelectorAll('text')].filter((x) => x.closest('g[fill=currentColor]') && !x.closest('g[transform]') && x.textContent.trim()).flatMap((x) => { const r = x.getBoundingClientRect();
+              return curves.some(([cx, cy]) => cx > r.left + 1 && cx < r.right - 1 && cy > r.top + 3 && cy < r.bottom - 3) ? [s.closest('figure').dataset.chart + ': ' + x.textContent.trim()] : []; }); })""")
+        bad += [f"{t} touches its curve" for t in touching]
         for f in boxes:
             sl, sr, st, sb_ = f["sb"]
             bad += [f"{f['id']}: '{x['s']}' leaves the drawing" for x in f["t"] if x["l"] < sl - 0.5 or x["r"] > sr + 0.5 or x["t"] < st - 0.5 or x["b"] > sb_ + 0.5]

@@ -850,7 +850,7 @@
             {
               "x": "cx",
               "y": "cy",
-              "text": "({cx}, {cy})",
+              "text": "principal point",
               "dx": -8,
               "dy": 16,
               "anchor": "end"
@@ -858,10 +858,10 @@
             {
               "x": "u",
               "y": "v",
-              "text": "({u}, {v})",
-              "dx": -8,
+              "text": "pixel",
+              "dx": 8,
               "dy": -8,
-              "anchor": "end",
+              "anchor": "start",
               "tone": 1
             },
             {
@@ -924,7 +924,7 @@
             "label": "Offset",
             "unit": "mm",
             "from": 0,
-            "to": "X * 1.1"
+            "to": "X * 1.35"
           },
           "series": [
             {
@@ -978,7 +978,7 @@
           "y": {
             "label": "Offset",
             "unit": "mm",
-            "from": "Y * 1.1",
+            "from": "Y * 1.35",
             "to": 0
           },
           "series": [
