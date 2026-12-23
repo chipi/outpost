@@ -98,6 +98,26 @@ class Lessons(Served):
         self.assertEqual(status, 200, body)
         return body
 
+    def text(self, lid, sensor):
+        return " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson(lid, sensor)["levels"])
+
+    def test_900_nm_is_the_receivers_peak_and_the_emitters_wavelength_is_not_stated(self):
+        t = self.text("ir-proximity", "ev3-ir")
+        self.assertIn("the wavelength the receiver is most sensitive to", t)
+        self.assertIn("LEGO does not state the wavelength of the emitter", t)
+
+    def test_the_beacon_paragraph_says_no_more_than_the_quotes(self):
+        t = self.text("ir-proximity", "ev3-ir")
+        self.assertNotIn("continuously", t)
+        self.assertNotIn("blocks the light", t)
+        self.assertIn("will depend on the strength of the signal and other factors", t)
+
+    def test_the_bounce_gap_is_over_2n_minus_2_intervals_between_the_first_and_last_change(self):
+        t = self.text("touch", "ev3-touch")
+        self.assertIn("$2n - 2$ intervals", t)
+        self.assertIn("the time from the signal's first change to its last", t)
+        self.assertAlmostEqual(self.lesson("touch", "ev3-touch")["values"]["gap"]["value"], 5 / 4, places=9)
+
     def test_they_lint_clean_with_their_examples(self):
         self.assertEqual([str(p) for p in L.lint(LESSONS, SENSORS, REPO / "robots") if p.lesson in ("ir-proximity", "touch")], [])
         for lesson in (self.ir, self.touch):
@@ -187,7 +207,7 @@ class Lessons(Served):
         for sid in ("ev3-touch", "nxt-touch"):
             body = self.lesson("touch", sid)
             v = body["values"]
-            self.assertAlmostEqual(v["gap"]["value"], 5 / (2 * 3 - 1), places=9)
+            self.assertAlmostEqual(v["gap"]["value"], 5 / (2 * 3 - 2), places=9)
             self.assertEqual(v["gap"]["unit"], "ms")
             self.assertAlmostEqual(v["extra"]["value"], 2, places=9)
             self.assertAlmostEqual(v["in_fast"]["value"], 5.0, places=9)

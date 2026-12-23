@@ -90,7 +90,7 @@
   },
   "formulas": {
     "gap": {
-      "expr": "t_bounce / (2 * n_make - 1)",
+      "expr": "t_bounce / (2 * n_make - 2)",
       "unit": "ms"
     },
     "extra": {
@@ -129,7 +129,7 @@
         "window": 10
       },
       "expect": {
-        "gap": 1,
+        "gap": 1.25,
         "extra": 2,
         "in_fast": 5,
         "in_slow": 1,
@@ -149,7 +149,7 @@
         "window": 10
       },
       "expect": {
-        "gap": 1.6666666666666667,
+        "gap": 2.5,
         "extra": 1,
         "in_fast": 5,
         "in_slow": 2,

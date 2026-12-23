@@ -92,6 +92,15 @@ class LightLesson(Served):
         self.assertEqual(status, 200, body)
         return body
 
+    def test_the_inverse_square_fall_states_its_assumption_and_the_near_field_window(self):
+        t = " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson("ev3-col")["levels"])
+        self.assertIn("the detector's field of view is filled by the patch the lamp lights", t)
+        self.assertIn("near-field window", t)
+        self.assertIn("flat, or may peak", t)
+        self.assertIn("shows the shape of the law and is not what a sensor does at those heights", t)
+        self.assertIn("the spot is smaller than the offset between the lamp and the detector", t)
+        self.assertIn("a figure of the receiver and not of the lamp", t)
+
     def test_the_real_lesson_lints_clean_with_its_examples(self):
         self.assertEqual(L.lint(LESSONS, SENSORS), [])
 
