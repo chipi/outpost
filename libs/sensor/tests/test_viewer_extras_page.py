@@ -304,6 +304,7 @@ def chrome_checks(browser, url):
     page.keyboard.press("Escape")
     check("chrome off: Escape closes Depth controls", page.get_attribute(btn, "aria-expanded") == "false" and not page.evaluate(VISIBLE, ".vw-fold-pop"))
     page.click(".vw-ov-btn")
+    page.wait_for_function("(() => { const s = document.querySelector('.vw-pop .vw-det-summary'); return !!s && s.textContent.includes('boxes shown'); })()", timeout=15000)
     check("chrome off: the confidence floor and the boxes shown are in the Overlays popover, with the five switches",
           page.evaluate(VISIBLE, ".vw-pop #vw-det-min") and "boxes shown" in page.inner_text(".vw-pop .vw-det-summary")
           and page.evaluate("[...document.querySelectorAll('.vw-pop label:has(input[data-ov])')].map(l => l.textContent.trim())") == ["Boxes", "Labels", "Grid", "Region", "Nearest"])
