@@ -19,5 +19,38 @@
       "urdf": "robots/duck/robot.urdf",
       "stand_z": 0.116
     }
+  },
+  "nxt-shooterbot": {
+    "mujoco": {
+      "python": "/work/pollen/microduck_rl/.venv/bin/python",
+      "python_env": "VIDEO_MUJOCO_PYTHON",
+      "model_root": "robots/nxt-shooterbot",
+      "model": "robot.xml",
+      "free_joint": "chassis_free",
+      "cam_distance": 1.0,
+      "stand_z_numeric": "stand_z_m"
+    }
+  },
+  "ev3-base": {
+    "mujoco": {
+      "python": "/work/pollen/microduck_rl/.venv/bin/python",
+      "python_env": "VIDEO_MUJOCO_PYTHON",
+      "model_root": "robots/ev3-base",
+      "model": "robot.xml",
+      "free_joint": "chassis_free",
+      "cam_distance": 1.0,
+      "stand_z_numeric": "stand_z_m"
+    }
+  },
+  "ev3-track3r": {
+    "mujoco": {
+      "python": "/work/pollen/microduck_rl/.venv/bin/python",
+      "python_env": "VIDEO_MUJOCO_PYTHON",
+      "model_root": "robots/ev3-track3r",
+      "model": "robot.xml",
+      "free_joint": "chassis_free",
+      "cam_distance": 1.0,
+      "stand_z_numeric": "stand_z_m"
+    }
   }
 }

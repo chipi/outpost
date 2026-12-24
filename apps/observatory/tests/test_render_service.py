@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # ---- /engines
     code, body, _ = get(R, "/engines")
     eng = {e["name"]: e for e in body["engines"]}
-    check("/engines lists mujoco as available for the duck, with no reason", code == 200 and eng["mujoco"] == {"name": "mujoco", "available": True, "why": None, "robots": ["duck"]}, body)
+    check("/engines lists mujoco as available for the duck and the three LEGO robots, with no reason", code == 200 and eng["mujoco"] == {"name": "mujoco", "available": True, "why": None, "robots": ["duck", "nxt-shooterbot", "ev3-base", "ev3-track3r"]}, body)
     os.environ["VIDEO_BLENDER"] = str(tmp / "nowhere" / "blender")
     bl = {e["name"]: e for e in get(R, "/engines")[1]["engines"]}["blender"]
     check("blender whose program (VIDEO_BLENDER, else robots.json's) does not exist: not available, and says which",
@@ -136,7 +136,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stub_engine(tmp, "ok")
     code, body, _ = get(M, "/api/v1/render")
     check("OBSERVATORY_RENDER set: /api/v1/render is the service's engines", code == 200 and {e["name"] for e in body["engines"]} >= {"mujoco", "blender"}
-          and next(e for e in body["engines"] if e["name"] == "mujoco")["robots"] == ["duck"], body)
+          and next(e for e in body["engines"] if e["name"] == "mujoco")["robots"] == ["duck", "nxt-shooterbot", "ev3-base", "ev3-track3r"], body)
     check("a key that is not one is a 400", get(M, "/api/v1/runs/duck/apartment/UP/video", body={"engine": "mujoco"})[0] == 400)
     check("a body that is not JSON is a 400", get(M, f"/api/v1/runs/{K}/video", body="x")[0] == 400)
     check("the service's 404 (no such run) comes through with its reason", get(M, "/api/v1/runs/duck/apartment/nope/video", body={"engine": "mujoco"})[:2] == (404, {"error": "no run 'duck/apartment/nope'"}))

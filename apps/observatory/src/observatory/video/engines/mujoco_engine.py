@@ -32,6 +32,22 @@ MAP_RGBA = "0.55 0.45 0.35 1"
 EYE_AHEAD_M = 0.04        # the eye inset's camera, ahead of the head camera (out of the head's shell)
 FLOOR = '<geom name="floor" size="0 0 0.05" pos="0 0 0" type="plane" material="groundplane" />'
 
+LEGO_SCENE = """<mujoco>
+  <include file="{model}"/>
+  <visual><global offwidth="{w}" offheight="{h}"/><headlight ambient="0.45 0.45 0.45" diffuse="0.6 0.6 0.6"/></visual>
+  <asset>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.55 0.65 0.8" rgb2="0.12 0.13 0.18" width="256" height="256"/>
+    <texture name="floorgrid" type="2d" builtin="checker" rgb1="0.80 0.80 0.78" rgb2="0.68 0.68 0.66" width="128" height="128"/>
+    <material name="groundplane" texture="floorgrid" texrepeat="4 4" texuniform="true"/>
+  </asset>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" diffuse="0.5 0.5 0.5"/>
+    <geom name="floor" size="0 0 0.05" pos="0 0 0" type="plane" material="groundplane"/>
+    {room}
+  </worldbody>
+</mujoco>
+"""
+
 
 def _box(name: str, cx: float, cy: float, hx: float, hy: float, z0: float, z1: float, yaw: float, rgba: str) -> str:
     hz = max((z1 - z0) / 2, 0.0005)
@@ -65,13 +81,20 @@ def build(job: dict, work: Path) -> mujoco.MjModel:
     kept and the room added, the off-screen buffer as large as the video."""
     rb = job["robot"]
     root = Path(os.environ.get(rb.get("model_root_env", ""), rb["model_root"]))
+    w, h = job["size"]
+    if "keyframes_from" not in rb:
+        # a robot whose model is the whole robot (the LEGO robots'): no scene file of its own, so the floor, the light and the sky are
+        # written here, round the model's include; its meshes are found where the model says, next to it
+        if not (work / "meshes").exists():
+            os.symlink(root / "meshes", work / "meshes")
+        (work / "render.xml").write_text(LEGO_SCENE.format(model=root / rb["model"], w=w, h=h, room="\n    ".join(room(job))))
+        return mujoco.MjModel.from_xml_path(str(work / "render.xml"))
     if not (work / "assets").exists():
         os.symlink(root / "assets", work / "assets")
     text = (root / rb["keyframes_from"]).read_text()
     text = re.sub(r'<include file="[^"]+" />', f'<include file="{root / rb["model"]}" />', text, count=1)
     if FLOOR not in text:
         raise SystemExit(f"{rb['keyframes_from']} has no floor plane where the engine expects one")
-    w, h = job["size"]
     text = text.replace(FLOOR, FLOOR + "\n        " + "\n        ".join(room(job)))
     text = re.sub(r"<global ", f'<global offwidth="{w}" offheight="{h}" ', text, count=1)
     (work / "render.xml").write_text(text)
@@ -304,7 +327,7 @@ def render(job: dict) -> None:
     renderer = mujoco.Renderer(m, height=h, width=w)
     cam = mujoco.MjvCamera()
     cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-    cam.distance, cam.elevation = 2.4, -66.0            # high enough to see over the furniture what the robot finds (was 1.3, -40)
+    cam.distance, cam.elevation = float(rb.get("cam_distance", 2.4)), -66.0     # the duck: high enough to see over the furniture what it finds (was 1.3, -40); a 0.2 m LEGO robot: closer (robots.json)
     # Insets (the operator, 2026-11-17): the duck's own view (the model's head camera) and the room from above, as small
     # squares in the bottom corners.
     insets = [i for i in job.get("insets", []) if i in ("eye", "top", "hud")]
@@ -326,7 +349,7 @@ def render(job: dict) -> None:
             eye_cam = mujoco.MjvCamera()
             eye_cam.type, eye_cam.fixedcamid = mujoco.mjtCamera.mjCAMERA_FIXED, cid
         else:
-            print(f"no eye camera {rb.get('eye_camera')!r} in the model: the eye inset is left out", flush=True)
+            print(f"the model has no eye camera {rb.get('eye_camera')!r}: the eye inset is left out" if rb.get("eye_camera") else "the robot has no eye camera in robots.json: the eye inset is left out", flush=True)
     global_fovy = float(m.vis.global_.fovy)
     eye_fovy = global_fovy
     if eye_cam is not None:
@@ -420,9 +443,9 @@ def render(job: dict) -> None:
             # the robot's discovered map, as it was at this frame's time: what the robot knows, not the room
             if not trail or math.dist(trail[-1], f["pos"][:2]) > 0.1:
                 trail.append(tuple(f["pos"][:2]))
-            look, dist = _square_top(job)
+            top_look, dist = _square_top(job)
             half = dist * math.tan(math.radians(45.0 / 2)) / 1.1 * 1.05
-            mpx = lambda x, y: (map_side / 2 + (x - look[0]) / half * map_side / 2, map_side / 2 - (y - look[1]) / half * map_side / 2)  # noqa: E731
+            mpx = lambda x, y: (map_side / 2 + (x - top_look[0]) / half * map_side / 2, map_side / 2 - (y - top_look[1]) / half * map_side / 2)  # noqa: E731
             gi = f.get("grid_i")
             if gi not in map_cache:
                 map_cache.clear()

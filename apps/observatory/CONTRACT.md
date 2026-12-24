@@ -358,6 +358,10 @@ are final until the file changes (size, mtime, inode). A restart opens only runs
   service). The Observatory writes nothing: the service reads the runs from the same data folder
   and keeps the videos in its own `<state>/videos/`. One job at a time. `from` and `to` are run
   times in seconds (the whole run when absent); `size` is `1280x720` or any `WIDTHxHEIGHT`.
+  The MuJoCo engine renders the duck, `nxt-shooterbot`, `ev3-base` and `ev3-track3r` (the LEGO
+  robots from `robots/<robot>/robot.xml` and its generated `meshes/`, in the world frame with the
+  scene's boxes and drops; their `eye` inset is left out, the models have no camera; the standing
+  height is the model's `stand_z_m`); a robot absent from `video/robots.json` is a 400.
 - **A run of a scene with no `scene.json`** (the NXT's `unmapped`, ADR-0013) is listed under its scene
   (`kind` `no layout`); `GET /scenes/{id}` for it is a 404 and the pages draw none of a scene.
 - **Signals.** `.../signals?from=&to=` (time window, both optional; 400 for `from` after `to`)

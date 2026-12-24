@@ -11,6 +11,7 @@ import bisect
 import json
 import math
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -49,6 +50,17 @@ def command(engine: str, model: dict, job: Path) -> list:
         return [program(engine, model), "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(engine_script(engine)),
                 "--", str(job)]
     return [program(engine, model), str(engine_script(engine)), str(job)]
+
+
+def _model_stand_z(model: dict, default: float = 0.1) -> float:
+    """The chassis height the model stands at: robots.json's `stand_z`, else the model's own numeric `stand_z_numeric` (a LEGO
+    robot's `stand_z_m`, generated into robot.xml), else `default`."""
+    if "stand_z" in model:
+        return model["stand_z"]
+    name = model.get("stand_z_numeric")
+    xml = (REPO / model["model_root"] / model["model"]) if name and not model.get("keyframes_from") else None
+    m = re.search(rf'<numeric name="{re.escape(name)}" data="([^"]+)"', xml.read_text()) if xml and xml.is_file() else None
+    return float(m.group(1)) if m else default
 
 
 def _quat_yaw(yaw: float) -> list:
@@ -288,7 +300,7 @@ def export(data: Path, key: str, engine: str, out: Path, fps: float = 30.0, size
     model = ROBOTS.get(robot, {}).get(engine)
     if not model:
         raise SystemExit(f"no {engine} model for the robot {robot!r} in {HERE / 'robots.json'}")
-    tr = track(keys.run_dir(Path(data), key), fps, t_from, t_to, model.get("stand_z", 0.1), hud="hud" in insets,
+    tr = track(keys.run_dir(Path(data), key), fps, t_from, t_to, _model_stand_z(model), hud="hud" in insets,
                semantic=bool({"eye", "top", "hud"} & set(insets)))
     if not tr["frames"]:
         raise SystemExit(f"{key} has no poses to draw (no truth and no belief in the time asked)")
@@ -298,6 +310,8 @@ def export(data: Path, key: str, engine: str, out: Path, fps: float = 30.0, size
     with tempfile.TemporaryDirectory(prefix="video-") as tmp:
         job = Path(tmp) / "job.json"
         rb = dict(model, name=robot)
+        if rb.get("model_root") and not Path(rb["model_root"]).is_absolute():
+            rb["model_root"] = str((REPO / rb["model_root"]).resolve())      # a LEGO robot's model is in the repository's robots/
         if rb.get("urdf"):
             rb["urdf"] = str((REPO / rb["urdf"]).resolve())        # the description, from the repository's robots/
         job.write_text(json.dumps({"track": tr, "scene": scene, "robot": rb, "size": list(size), "insets": list(insets),
