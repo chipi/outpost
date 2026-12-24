@@ -1013,3 +1013,28 @@ Its code (branch `obstacle-memory-seen-through`) does not land. Runs:
 **Step 0's failures did not reproduce** on the current build in either mini lab's base arm; the
 fixes were re-aimed at today's failures (the stalls above), and fixes 3 to 5 were dropped (their
 section).
+
+### `reframe` in the simulator: not kept (2026-12-24)
+
+`--nav-fix reframe` (branch `fix1-reframe`, 2a054265: a plan made after the memory moved counts as a
+reroute for the stall rule) against base, interleaved, on ch25-s2, ch26-s3, ch30-s305, ch30-s308
+and guards ch26-s1, ch27-s1, ch30-s302, six repeats (81 of 84 runs; the tool's 2 h limit stopped
+the last three). Runs: `/work/microduck-nav-runs/r6/reframe-lab`.
+
+| arm | runs | passed | stalled | refused | contact | no verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| base | 39 | 30 | 7 | 1 | 0 | 1 |
+| reframe | 39 | 30 | 3 | 4 | 2 | 2 |
+
+The rule does what it was built for (stalls 7 to 3) but gains no pass: a duck that no longer stalls
+walks on and ends refused "no room to turn", twice after a contact (ch26-s3 repeat 5, the jaw into
+`chair3_leg1`, 2.2 mm; ch25-s2 repeat 6, the ankles into `dense7`, 1.0 mm). The keep rule allows no
+contact, so it is not kept and its code does not land. The refusals' room came from the map
+disagreeing with the sensor (ch30-s305 repeat 4: room 0.147 m by the map, 0.57 m by the sensor,
+after 13 `memory_moved` events of up to 0.13 m), the same family as criterion 1's ch25-s2 refusal
+(belief 0.142 m, truth 0.067 m). The base arm's no-verdict run (repeat 1, ch27-s1) was not rerun.
+
+**Where milestone A stands.** None of fixes 1 to 5 is kept; main fails criterion 1 (45 of 51) and
+criterion 4 (one contact). The traced failures share one cause: the duck's map drifts from the
+truth (walls 3 to 13 cm off, frame shifts at `memory_moved`), and the stalls, refusals and contacts
+follow from it.
