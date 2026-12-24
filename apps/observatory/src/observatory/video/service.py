@@ -27,6 +27,20 @@ from observatory import video
 log = logging.getLogger("observatory.render")
 SIZE = re.compile(r"^(\d{2,5})x(\d{2,5})$")
 MAX_BODY = 65536
+def _model_why(name: str, model: dict) -> str | None:
+    """Why the engine cannot load this robot's model, None when it can. Only a repository-relative model_root (a LEGO robot's generated
+    robot.xml and meshes/) is checked: the duck's model is Pollen's, outside the repository."""
+    root = model.get("model_root")
+    if name != "mujoco" or not root or Path(root).is_absolute():
+        return None
+    base = video.REPO / root
+    if not (base / model["model"]).is_file():
+        return f"{base / model['model']} does not exist: make ldraw-fetch build-robot ROBOT=lego"
+    if not model.get("keyframes_from") and not (base / "meshes").is_dir():
+        return f"{base / 'meshes'} does not exist: make ldraw-fetch build-robot ROBOT=lego"
+    return None
+
+
 def engines() -> list:
     """Every engine the service knows of: its name, whether it can render now, why not, and the robots it can render."""
     out = []
@@ -41,7 +55,10 @@ def engines() -> list:
                 if not model:
                     continue
                 prog = video.program(name, model)       # the model's Python, or Blender's binary for blender
-                if Path(prog).is_file():
+                missing = _model_why(name, model) if Path(prog).is_file() else None
+                if missing:
+                    whys.append(f"{robot}: {missing}")
+                elif Path(prog).is_file():
                     robots.append(robot)
                 else:
                     whys.append(f"{robot}: the {name} program {prog} does not exist")

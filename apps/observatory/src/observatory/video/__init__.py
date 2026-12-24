@@ -11,10 +11,10 @@ import bisect
 import json
 import math
 import os
-import re
 import subprocess
 import tempfile
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 from runfile import keys
 from runfile.mcapio import Follower
@@ -59,8 +59,11 @@ def _model_stand_z(model: dict, default: float = 0.1) -> float:
         return model["stand_z"]
     name = model.get("stand_z_numeric")
     xml = (REPO / model["model_root"] / model["model"]) if name and not model.get("keyframes_from") else None
-    m = re.search(rf'<numeric name="{re.escape(name)}" data="([^"]+)"', xml.read_text()) if xml and xml.is_file() else None
-    return float(m.group(1)) if m else default
+    try:
+        node = ET.parse(xml).getroot().find(f".//numeric[@name='{name}']") if xml and xml.is_file() else None
+        return float(node.get("data").split()[0]) if node is not None else default
+    except (ET.ParseError, ValueError, AttributeError, IndexError):
+        return default
 
 
 def _quat_yaw(yaw: float) -> list:

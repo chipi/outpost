@@ -84,15 +84,19 @@ are not built into miniview.
   of the semantic map are described in [ADR-0019](ADR-0019-semantic-map-records.md).
 
 - **The LEGO robots (built 2026-12-24):** `robots.json` has a MuJoCo entry for `nxt-shooterbot`,
-  `ev3-base` and `ev3-track3r`: `robots/<robot>/robot.xml` (generated, with its `meshes/`: `make
-  ldraw-fetch build-robot ROBOT=lego`) included by the engine in a scene it writes itself (floor,
+  `ev3-base` and `ev3-track3r`: `robots/<robot>/robot.xml` (generated and tracked; its `meshes/` are
+  generated and gitignored: `make ldraw-fetch build-robot ROBOT=lego`) included by the engine in a
+  scene it writes itself (floor,
   light, sky, the scene's boxes and drops), the free joint `chassis_free`, the standing height read
   from the model's `stand_z_m` where `stand_z` is not named, the camera closer (`cam_distance`, a
   0.2 m robot). The models have no camera, so the `eye` inset is left out for them, with a line
   saying so; `top` and `hud` apply. The engine's Python is the duck's (it has MuJoCo and mediapy;
   no LEGO environment has mediapy). Checked on a real NXT run and an EV3 run (10 s, 640x360, world
   frame, truth, `joint_left`, `joint_right`, `joint_shooter`); `apps/observatory/tests/test_video_lego.py`
-  checks where the robot's pixels fall. Not checked: a run of the Track3r, a run in the map frame.
+  checks where the robot's pixels fall; those pixel checks run only where the duck's Python and the
+  meshes exist (NOT RUN elsewhere, as on CI). The render service lists a LEGO robot only when its
+  `robot.xml` and `meshes/` are there, else unavailable with the make target. Not checked: a run of
+  the Track3r, a run in the map frame.
 
 ## Consequences
 

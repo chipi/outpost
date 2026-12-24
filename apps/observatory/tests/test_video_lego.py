@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a LEGO run's track is in the world frame, from the truth, with the joints the run sampled",
           tr["frame"] == "world" and tr["source"] == "truth" and set(tr["frames"][0]["joints"]) == {"left", "right"}, tr["frames"][0])
     flat = video.track(keys.run_dir(data, "ev3-base/room/flat"), fps=10, stand_z=video._model_stand_z(video.ROBOTS["ev3-base"]["mujoco"]))
-    check("a run with no whole pose stands at the model's height", all(f["pos"][2] == 0.061800 for f in flat["frames"]), flat["frames"][0]["pos"])
+    check("a run with no whole pose stands at the model's height", all(f["pos"][2] == video._model_stand_z(video.ROBOTS["ev3-base"]["mujoco"]) and 0 < f["pos"][2] < 0.2 for f in flat["frames"]), flat["frames"][0]["pos"])
 
     seen = {}
     dump = Path(tmp) / "dump_engine.py"

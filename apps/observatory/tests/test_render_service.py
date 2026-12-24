@@ -13,9 +13,13 @@ import urllib.request
 from pathlib import Path
 
 from helpers import Checks, catalog, get, import_fixture, scene, serve, stub_engine, wait_until
+from observatory import video
 from observatory.video import service
 
 check = Checks("RENDER SERVICE")
+LEGO = ("nxt-shooterbot", "ev3-base", "ev3-track3r")
+# a LEGO robot is listed only where its generated meshes/ are (make ldraw-fetch build-robot ROBOT=lego)
+WANT_MUJOCO = ["duck"] + [r for r in LEGO if (video.REPO / "robots" / r / "meshes").is_dir()]
 K = "duck/apartment/explore9"
 
 
@@ -51,7 +55,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # ---- /engines
     code, body, _ = get(R, "/engines")
     eng = {e["name"]: e for e in body["engines"]}
-    check("/engines lists mujoco as available for the duck and the three LEGO robots, with no reason", code == 200 and eng["mujoco"] == {"name": "mujoco", "available": True, "why": None, "robots": ["duck", "nxt-shooterbot", "ev3-base", "ev3-track3r"]}, body)
+    check("/engines lists mujoco as available for the duck and the three LEGO robots, with no reason", code == 200 and eng["mujoco"] == {"name": "mujoco", "available": True, "why": None, "robots": WANT_MUJOCO}, body)
     os.environ["VIDEO_BLENDER"] = str(tmp / "nowhere" / "blender")
     bl = {e["name"]: e for e in get(R, "/engines")[1]["engines"]}["blender"]
     check("blender whose program (VIDEO_BLENDER, else robots.json's) does not exist: not available, and says which",
@@ -136,7 +140,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stub_engine(tmp, "ok")
     code, body, _ = get(M, "/api/v1/render")
     check("OBSERVATORY_RENDER set: /api/v1/render is the service's engines", code == 200 and {e["name"] for e in body["engines"]} >= {"mujoco", "blender"}
-          and next(e for e in body["engines"] if e["name"] == "mujoco")["robots"] == ["duck", "nxt-shooterbot", "ev3-base", "ev3-track3r"], body)
+          and next(e for e in body["engines"] if e["name"] == "mujoco")["robots"] == WANT_MUJOCO, body)
     check("a key that is not one is a 400", get(M, "/api/v1/runs/duck/apartment/UP/video", body={"engine": "mujoco"})[0] == 400)
     check("a body that is not JSON is a 400", get(M, f"/api/v1/runs/{K}/video", body="x")[0] == 400)
     check("the service's 404 (no such run) comes through with its reason", get(M, "/api/v1/runs/duck/apartment/nope/video", body={"engine": "mujoco"})[:2] == (404, {"error": "no run 'duck/apartment/nope'"}))
@@ -165,5 +169,23 @@ with tempfile.TemporaryDirectory() as tmp:
     check("miniview wrote nothing into the data folder", tree(data) == before)
     for h in (mv, httpd):
         h.shutdown()
+
+# a LEGO entry whose model or meshes are not there is listed unavailable, with the make target that builds them
+saved = dict(video.ROBOTS)
+try:
+    base = dict(saved["nxt-shooterbot"]["mujoco"])
+    os.environ["VIDEO_MUJOCO_PYTHON"] = sys.executable
+    os.environ.pop("VIDEO_MUJOCO_SCRIPT", None)
+    video.ROBOTS["no-meshes"] = {"mujoco": dict(base, model_root="robots/no-such-robot")}
+    mj = next(e for e in service.engines() if e["name"] == "mujoco")
+    check("a robot whose model is not in the repository is not listed", "no-meshes" not in mj["robots"], mj)
+    video.ROBOTS.clear()
+    video.ROBOTS["no-meshes"] = {"mujoco": dict(base, model_root="robots/no-such-robot")}
+    mj = next(e for e in service.engines() if e["name"] == "mujoco")
+    check("... and when it is the only one, the engine is unavailable and the reason names make ldraw-fetch build-robot",
+          mj["available"] is False and "make ldraw-fetch build-robot ROBOT=lego" in mj["why"] and "no-meshes" in mj["why"], mj)
+finally:
+    video.ROBOTS.clear()
+    video.ROBOTS.update(saved)
 
 check.done()
