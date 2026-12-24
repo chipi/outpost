@@ -193,6 +193,9 @@ draw and compute nothing: every number below is the server's (ADR-0005). `/lesso
 - `charts` (additive 2026-12-23): `{name: {svg, data}}` for each `:::chart NAME` block the levels
   name, drawn server-side for this sensor's numbers (`chartdata.py` evaluates the lesson's
   `charts` with its evaluator, `charts.py` draws; `data` is what was drawn). The page inlines `svg`.
+  Lint check 11 refuses a chart name outside `[a-z0-9-]+` (it is part of an SVG id), a mark's `anchor`
+  that is not `start`, `middle` or `end`, and a dot's `r` that is not a number; `charts.py` quotes and
+  escapes each of them in the attribute anyway.
 - `further_reading` (additive 2026-12-23): `[{authors, title, year, venue, url, covers}]`, 2 to 5,
   each an https link to a source checked to cover the lesson's topic; Learn and "How it works" draw
   it as a closed fold after the checks.

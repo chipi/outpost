@@ -444,6 +444,48 @@ class TheEightChecks(Tree, unittest.TestCase):
         self.assertIn(0, self.checks())
 
 
+class ChartAttributes(Tree, unittest.TestCase):
+    """Check 11 and the SVG: a chart's `anchor`, a dot's `r` and the chart's id go into SVG attributes, so the lint says what each may be and the builder quotes them anyway."""
+
+    CHART = {"alt": "a chart", "x": {"label": "d", "unit": "cm", "from": 0, "to": 100},
+             "panels": [{"y": {"label": "t", "unit": "ms", "from": 0, "to": 10}, "series": [{"label": "s", "points": [[0, 0], [100, 10]]}],
+                         "marks": [{"x": 50, "y": 5, "text": "mid", "anchor": "end"}]}]}
+    MD = BASICS + "\n:::chart c1\nA caption.\n:::\n"
+
+    def problems(self, mutate=lambda c: None, chart_name="c1", md=None):
+        chart = copy.deepcopy(self.CHART)
+        mutate(chart)
+        doc = self.mutated(lambda d: d.update(charts={chart_name: chart}))
+        self.write(doc, md or self.MD.replace("c1", chart_name))
+        return [p for p in self.lint() if p.check == 11]
+
+    def test_a_good_chart_passes(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_an_anchor_that_is_not_start_middle_or_end_is_refused(self):
+        got = self.problems(lambda c: c["panels"][0]["marks"][0].update(anchor='end" onload="x'))
+        self.assertEqual(len(got), 1, [str(p) for p in got])
+        self.assertIn("anchor", got[0].message)
+
+    def test_each_of_the_three_anchors_is_accepted(self):
+        for a in ("start", "middle", "end"):
+            self.assertEqual(self.problems(lambda c: c["panels"][0]["marks"][0].update(anchor=a)), [], a)
+
+    def test_a_dots_r_that_is_not_a_number_is_refused(self):
+        def three_d(c):
+            c.clear()
+            c.update({"kind": "3d", "alt": "a", "x": {"label": "x", "unit": "cm", "from": 0, "to": 1}, "y": {"label": "y", "unit": "cm", "from": 0, "to": 1}, "z": {"label": "z", "unit": "cm", "from": 0, "to": 1},
+                      "dots": [{"points": [[0, 0, 0]], "r": "3\" onload=\"x"}]})
+        got = self.problems(three_d)
+        self.assertTrue(any(".r " in p.message for p in got), [str(p) for p in got])
+
+    def test_a_chart_name_that_is_not_lower_case_letters_digits_and_hyphens_is_refused(self):
+        doc = self.mutated(lambda d: d.update(charts={"Bad_Name": copy.deepcopy(self.CHART)}))
+        self.write(doc, BASICS)
+        got = [p for p in self.lint() if p.check == 11 and "Bad_Name" in p.message and "[a-z0-9-]" in p.message]
+        self.assertTrue(got, [str(p) for p in self.lint()])
+
+
 class Serve(Tree, unittest.TestCase):
     def setUp(self):
         super().setUp()

@@ -51,9 +51,14 @@ def _n(v) -> str:
     return f"{v:.1f}".rstrip("0").rstrip(".")
 
 
+def _q(v) -> str:
+    """A value for the inside of a double-quoted attribute: what a lesson's data gives (an anchor, an id, a radius) cannot close it."""
+    return escape(str(v), {'"': "&quot;"})
+
+
 def _text(x, y, s, anchor="start", tone=None, extra="") -> str:
-    fill = f' fill="{tone}"' if tone else ""
-    return f'<text x="{_n(x)}" y="{_n(y)}" text-anchor="{anchor}"{fill}{extra}>{escape(s)}</text>'
+    fill = f' fill="{_q(tone)}"' if tone else ""
+    return f'<text x="{_n(x)}" y="{_n(y)}" text-anchor="{_q(anchor)}"{fill}{extra}>{escape(s)}</text>'
 
 
 def _path(pts, scale_x, scale_y) -> str:
@@ -89,7 +94,7 @@ def _panel(p, x_axis, rect, axis_title_x, out, cid, equal=False) -> None:
     ty = (top + bottom) / 2
     out.append(f'<g transform="translate({_n(left - 36)} {_n(ty)}) rotate(-90)">{_text(0, 0, ya["label"] + (" (" + ya["unit"] + ")" if ya.get("unit") else ""), "middle", "currentColor")}</g>')
     out.append("</g>")
-    clip = cid
+    clip = _q(cid)
     out.append(f'<clipPath id="{clip}"><rect x="{_n(left)}" y="{_n(top)}" width="{_n(right - left)}" height="{_n(bottom - top)}"/></clipPath>')
     out.append(f'<g fill="none" stroke-width="1.8" stroke-linejoin="round" clip-path="url(#{clip})">')
     for s in p["series"]:
@@ -213,7 +218,7 @@ def render_3d(c) -> str:
                    + (f' stroke-dasharray="{dd}"' if dd else "") + "/>")
     for dset in c.get("dots", []):
         r = dset.get("r", 3)
-        out.append(f'<g fill="{TONES[dset.get("tone", 0) % 4]}" stroke="none">' + "".join(f'<circle cx="{_n(x)}" cy="{_n(y)}" r="{r}"/>' for x, y in (proj(*p) for p in dset["points"])) + "</g>")
+        out.append(f'<g fill="{TONES[dset.get("tone", 0) % 4]}" stroke="none">' + "".join(f'<circle cx="{_n(x)}" cy="{_n(y)}" r="{_q(r)}"/>' for x, y in (proj(*p) for p in dset["points"])) + "</g>")
     for m in c.get("marks", []):
         p = proj(*m["at"])
         out.append(f'<g fill="currentColor" stroke="none">{_text(p[0] + m.get("dx", 6), p[1] + m.get("dy", -6), m["text"], m.get("anchor", "start"))}</g>')

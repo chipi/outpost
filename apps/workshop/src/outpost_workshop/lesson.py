@@ -67,6 +67,30 @@ def figure_blocks(md) -> list:
     return [(m.group(1), m.group(2)) for m in FIGURE.finditer(md)]
 
 
+CHART_ID = re.compile(r"^[a-z0-9-]+$")
+ANCHORS = ("start", "middle", "end")
+
+
+def _chart_attribute_problems(spec) -> list:
+    """What a chart's data may put into an SVG attribute: an `anchor` is `start`, `middle` or `end`; an `r` is a number (the builder quotes both, so this is for the author to be told)."""
+    out = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k == "anchor" and v not in ANCHORS:
+                    out.append(f"{path}.anchor is {v!r}: it must be one of {', '.join(ANCHORS)}")
+                elif k == "r" and not (isinstance(v, (int, float)) and not isinstance(v, bool)):
+                    out.append(f"{path}.r (a dot's radius) is {v!r}: it must be a number")
+                walk(v, f"{path}.{k}")
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, f"{path}[{i}]")
+
+    walk(spec, "")
+    return out
+
+
 def chart_blocks(md) -> list:
     """[(name, body)] of the `:::chart NAME` ... `:::` blocks of a level's Markdown: a chart of the lesson's `charts`, and its caption."""
     return [(m.group(1), m.group(2)) for m in CHART.finditer(md)]
@@ -991,6 +1015,11 @@ def _lint_lesson(folder, lesson, pages, constants) -> list:
                 p(11, f"level {lv!r}: the chart {name!r} has no caption: say what it draws and where its numbers come from")
     for name in sorted(set(charts_) - used):
         p(11, f"the chart {name!r} is named by no level")
+    for name, spec in charts_.items():
+        if not CHART_ID.match(str(name)):
+            p(11, f"the chart name {name!r} must be lower-case letters, digits and hyphens ([a-z0-9-]+): it is part of an SVG id")
+        for what in _chart_attribute_problems(spec):
+            p(11, f"chart {name!r}: {what}")
     if not any(x.check in (1, 2) for x in out):
         from . import chartdata, lessonview
         for name in sorted(used & set(charts_)):

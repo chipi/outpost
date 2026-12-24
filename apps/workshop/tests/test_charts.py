@@ -87,6 +87,39 @@ class LessonCharts(unittest.TestCase):
             V._charts("x", {"charts": {}}, [{"id": "basics", "markdown": ":::chart ghost\ncap\n:::\n"}], {})
 
 
+class Attributes(unittest.TestCase):
+    """What a chart's data puts into an attribute is quoted and escaped: a value with a quote in it stays inside its attribute (and the SVG still parses)."""
+
+    EVIL = 'x" onload="alert(1)'
+
+    @staticmethod
+    def attrs(svg):
+        return {(e.tag.split("}")[1], k) for e in ET.fromstring(svg).iter() for k in e.attrib}
+
+    def test_a_mark_anchor_with_a_quote_stays_inside_its_attribute(self):
+        chart = {"alt": "t", "id": "t", "x": {"label": "x", "unit": "m", "lo": 0, "hi": 10, "ticks": [0, 10]},
+                 "panels": [{"y": {"label": "y", "unit": "m", "lo": 0, "hi": 100, "ticks": [0, 100]}, "series": [{"points": [(0, 0), (10, 100)], "tone": 0}],
+                             "marks": [{"x": 5, "y": 50, "text": "mid", "anchor": self.EVIL}]}]}
+        svg = C.render(chart)
+        self.assertFalse([a for a in self.attrs(svg) if a[1] == "onload"])
+        self.assertIn("&quot;", C._q(self.EVIL))
+
+    def test_a_3d_marks_anchor_with_a_quote_stays_inside_its_attribute(self):
+        ax = {"label": "x", "unit": "m", "lo": 0, "hi": 1, "ticks": [0, 1]}
+        chart = {"kind": "3d", "alt": "t", "x": ax, "y": ax, "z": ax, "marks": [{"at": (0, 0, 0), "text": "m", "anchor": self.EVIL}]}
+        self.assertFalse([a for a in self.attrs(C.render(chart)) if a[1] == "onload"])
+
+    def test_a_chart_id_with_a_quote_stays_inside_its_attribute(self):
+        chart = {"alt": "t", "id": self.EVIL, "x": {"label": "x", "unit": "m", "lo": 0, "hi": 10, "ticks": [0, 10]},
+                 "panels": [{"y": {"label": "y", "unit": "m", "lo": 0, "hi": 100, "ticks": [0, 100]}, "series": [{"points": [(0, 0), (10, 100)], "tone": 0}]}]}
+        self.assertFalse([a for a in self.attrs(C.render(chart)) if a[1] == "onload"])
+
+    def test_a_dots_r_with_a_quote_stays_inside_its_attribute(self):
+        ax = {"label": "x", "unit": "m", "lo": 0, "hi": 1, "ticks": [0, 1]}
+        chart = {"kind": "3d", "alt": "t", "x": ax, "y": ax, "z": ax, "dots": [{"points": [(0, 0, 0)], "r": self.EVIL}]}
+        self.assertFalse([a for a in self.attrs(C.render(chart)) if a[1] == "onload"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
