@@ -203,7 +203,10 @@ def old_recording(control, folder):
         assert "result" in call("controller.acquire")
         streams = call("streams.list")["result"]["active"]
         assert "result" in call("record.start", streams=streams, decimate_hz=5, note="made before runs")
-        time.sleep(1.5)
+        deadline = time.monotonic() + 20   # the recording holds eight frames of every stream, as the reader counts them: at 5 a second, 1.4 s, and the replay is played past 600 ms
+        while not (lambda f: f and all(f.get(n, 0) >= 8 for n in streams))(call("record.status")["result"].get("frames")):
+            assert time.monotonic() < deadline, "the reader recorded no frames"
+            time.sleep(0.1)
         assert "result" in call("record.stop")
         call("controller.release")
 
@@ -1728,7 +1731,7 @@ def imu_view_checks(browser, base):
             page.click("#imu-start")
             page.wait_for_function("window.viewer.imuClock() > 0 && document.querySelector('#imu-start').textContent.startsWith('End')")
             t0 = page.evaluate("window.viewer.imuClock()")
-            page.wait_for_function(f"window.viewer.imuClock() - {t0} >= 2.5", timeout=20000)
+            page.wait_for_function(f"window.viewer.imuSamples({t0}).length >= 250", timeout=20000)   # the simulator's gyro runs at 100 Hz: 2.5 s of samples
             want, _ = ask("#imu-start")
             d = read()
             check(f"{tag}: the simulator's window is judged not still by the API ({want['still']['verdict']}), and the page shows that sentence",
@@ -1996,8 +1999,9 @@ def detections_camera_checks(browser, scratch):
         for scheme in ("dark", "light"):
             for w in (1440, 390):
                 tag = f"detections {scheme} {w}"
-                sent = []
-                ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=w)
+                sent, held, hold = [], [], {"on": False}
+                ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=w,
+                                                route=("**/api/v1/units/OAK-D/detections-view", lambda route: held.append(route) if hold["on"] and route.request.method == "POST" else route.continue_()))
                 page.on("request", lambda r: r.url.endswith("/detections-view") and r.method == "POST" and sent.append(r.post_data))
                 page.wait_for_selector("#detections-view", state="attached", timeout=30000)
                 check(f"{tag}: with nothing running the view says the detections are off and draws no box", "off or has sent nothing" in page.inner_text("#det-status") or page.locator("#det-boxes .det-box").count() == 0)
@@ -2018,11 +2022,16 @@ def detections_camera_checks(browser, scratch):
                 page.wait_for_selector('#det-boxes [data-class="block"] [data-k=expected] [data-tag=derived]', timeout=20000)
                 check(f"{tag}: a width typed is marked assumed and the field says so", page.locator('#det-widths [data-k="w-block"] [data-tag=assumed]').count() == 1 and page.locator('#det-widths [data-k="w-disc"] [data-tag=not-measured]').count() == 1)
                 check(f"{tag}: typing did not take the field's focus", page.evaluate("document.activeElement && document.activeElement.dataset.class") == "block")
-                # freeze the boxes (the detections stream off keeps the latest message), then compare with the API's own answer for the page's last request
+                # freeze the page (the detections stream off keeps the latest message, and the next request is held), then compare with the API's own answer for the request whose answer the page drew:
+                # the page asks one request at a time and draws its answer before the next, so when a request is held the page shows the answer to the one before it
                 reader("streams.start", names=["depth", "color", "model_input"])
-                page.wait_for_function("!document.getElementById('stream-detections').checked || true", timeout=5000)
-                page.wait_for_timeout(2500)
-                body = json.loads(sent[-1])
+                with page.expect_event("request", lambda r: r.url.endswith("/detections-view") and r.method == "POST", timeout=20000):
+                    hold["on"] = True
+                deadline = time.monotonic() + 20
+                while not held:
+                    assert time.monotonic() < deadline, "the held request never reached the test"
+                    page.evaluate("0")
+                body = json.loads(sent[-2])
                 want = post_json(base, "/units/OAK-D/detections-view", body)
                 rows = page.evaluate("""(() => [...document.querySelectorAll('#det-boxes .det-box')].map(b => ({ cls: b.dataset.class, k: Object.fromEntries([...b.querySelectorAll('[data-k]')].map(r => [r.dataset.k, r.querySelector('dd').innerText.replace(/\\s+/g, ' ').trim()])),
                     near: !!b.querySelector('[data-tag=near]') })))()""")
@@ -2046,11 +2055,16 @@ def detections_camera_checks(browser, scratch):
                 check(f"{tag}: the box widths on the network's picture are page text drawn once (no SVG text scaled up), one for each box and at least 10 px", lab["text"] == 0 and len(lab["spans"]) == len(rows) and all(re.fullmatch(r"\d+ px", t) and f >= 10 for t, f in lab["spans"]), lab)
                 chart = page.evaluate("""(() => ({ curves: document.querySelectorAll('#det-chart-svg .det-curve').length, dots: document.querySelectorAll('#det-chart-svg .sz-dot').length }))()""")
                 check(f"{tag}: the chart has the curve of the width typed and a dot for each box that has a distance", chart["curves"] == 1 and chart["dots"] == len([b for b in want["boxes"] if b["distance_m"] is not None]) >= 1, chart)
+                hold["on"] = False
+                for r in held:
+                    r.continue_()
                 reader("streams.start", names=["depth", "color", "detections", "model_input"])
                 # flicker: the threshold raised and lowered again makes the third box (confidence 0.30) vanish and appear
+                boxes_at = {0.25: page.locator("#det-boxes .det-box").count()}
+                boxes_at[0.35] = boxes_at[0.25] - 1   # the box of confidence 0.30 drops out above the threshold 0.35
                 for v in (0.35, 0.25, 0.35, 0.25):
                     reader("settings.apply", settings={"detections.threshold": v})
-                    page.wait_for_timeout(500)
+                    page.wait_for_function(f"document.querySelectorAll('#det-boxes .det-box').length === {boxes_at[v]}", timeout=20000)
                 page.wait_for_function("(() => { const d = document.querySelector('#det-flicker [data-k=flicker-block] dd'); return !!d && /[1-9][0-9]* on/.test(d.innerText); })()", timeout=40000)
                 flick = page.evaluate("document.querySelector('#det-flicker [data-k=flicker-block]').querySelector('dd').innerText.replace(/\\s+/g, ' ').trim()")
                 check(f"{tag}: the flicker of the class that came and went counts it on and off, marked derived ({flick})", re.match(r"[1-9]\d* on, [1-9]\d* off", flick) is not None, flick)
@@ -2088,8 +2102,7 @@ def detections_camera_checks(browser, scratch):
                     tag = f"camera {unit} {scheme} {w}"
                     ctx, page, problems = open_page(browser, base + f"/units/{unit}", scheme, width=w)
                     streams_on(page, ["depth", "color"])
-                    page.wait_for_function("window.viewer && window.viewer.pixelFootprint && window.viewer.colourCalibration()", timeout=40000)
-                    page.wait_for_selector("#cam-rows [data-k=foot1]", timeout=20000)
+                    page.wait_for_selector("#cam-rows [data-k=f] [data-tag=measured]", timeout=40000)   # the page has the device's own focal length: the calibration and the footprint are there
                     settle(page)
                     calib = page.evaluate("window.viewer.colourCalibration()")
                     ex = 8000 if given else None
@@ -2108,7 +2121,7 @@ def detections_camera_checks(browser, scratch):
                               and c["blur"][0].startswith("not given") and c["blur"][1] == ["not-measured"] and "gives no exposure" in page.inner_text("#cam-note"), c)
                     # hover the colour image
                     page.click('[data-view-button="colour"]')
-                    page.wait_for_timeout(400)
+                    page.wait_for_function("""(() => { const c = document.querySelector('#viewer [data-topic$="color"] canvas.vw-canvas'); return !!c && c.getBoundingClientRect().width > 0 && getComputedStyle(c.closest('.vw-panel')).display !== 'none'; })()""", timeout=20000)
                     def hover(x, y):
                         return page.evaluate("""([x, y]) => { const c = document.querySelector('#viewer [data-topic$="color"] canvas.vw-canvas'), r = c.getBoundingClientRect();
                             c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + (x + 0.5) / c.width * r.width, clientY: r.top + (y + 0.5) / c.height * r.height, bubbles: true }));
@@ -2141,6 +2154,36 @@ def detections_camera_checks(browser, scratch):
                         phone_audit(page, f"phone {tag}")
                     check(f"{tag}: no console error or failed request", not problems, problems)
                     ctx.close()
+
+        # a value typed while the page's answer to an earlier request is still on its way is not lost: the page asks for the typed value (the field keeps the focus, so the answer is not drawn),
+        # the person leaves the field with the answer held, and the answer is let go: the page then draws the numbers of the value in the field
+        from playwright.sync_api import TimeoutError as PWTimeout
+        held = []
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", "dark", width=1440,
+                                        route=("**/api/v1/units/OAK-D/camera-view*", lambda route: held.append(route) if "speed_mps=6&" in route.request.url + "&" and not held else route.continue_()))
+        streams_on(page, ["depth", "color"])
+        page.wait_for_selector("#cam-rows [data-k=f] [data-tag=measured]", timeout=40000)
+        calib = page.evaluate("window.viewer.colourCalibration()")
+        blur_text = lambda speed: f"{get_json(base, f'/units/OAK-D/camera-view?width={calib['width']}&fx={calib['fx']}&exposure_us=8000&speed_mps={speed}&distance_m=2')['blur']['px']:.1f} px"  # noqa: E731
+        with page.expect_event("request", lambda r: "camera-view" in r.url and "speed_mps=6&" in r.url + "&", timeout=15000):
+            page.fill("#cam-speed", "6")   # an input event, no change event: the page's next tick asks for it
+        deadline = time.monotonic() + 20
+        while not held:
+            assert time.monotonic() < deadline, "the held request never reached the test"
+            page.evaluate("0")
+        check("lost update: the page's request for 6 m/s is held by the test while the field has the focus", page.evaluate("document.activeElement.id") == "cam-speed" and len(held) == 1 and blur_text(0.5) != blur_text(6), held)
+        page.dispatch_event("#cam-speed", "change")   # the person leaves the field while the answer is on its way
+        held[0].continue_()
+        try:
+            page.wait_for_function("(t) => ((document.querySelector('#cam-rows [data-k=blur] dd') || {}).innerText || '').startsWith(t)", arg=blur_text(6), timeout=8000)
+            drawn = True
+        except PWTimeout:
+            drawn = False
+        check(f"lost update: after the held answer is let go the page draws the blur of the speed in the field (6 m/s: {blur_text(6)}), not the one it drew before",
+              drawn and page.input_value("#cam-speed") == "6", page.inner_text("#cam-rows [data-k=blur]"))
+        check("lost update: no console error or failed request", not problems, problems)
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
     finally:
         for proc in procs:
             proc.terminate()
@@ -3007,7 +3050,7 @@ def tool_checks(page, tag):
           and page.get_attribute("#fit", "aria-pressed") == "false")
     page.click("#fit")
     page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'true'", timeout=5000)
-    page.wait_for_timeout(300)
+    page.wait_for_function(f"(() => {{ const f = {FRAME}.frame; return f.w > {before['w']} + 20 && document.querySelector('.u-centre').getBoundingClientRect().width >= innerWidth - 2; }})()", timeout=5000)
     full = page.evaluate("""(() => ({ fs: document.fullscreenElement ? document.fullscreenElement.className : null, cls: document.querySelector('.u-centre').classList.contains('fit'),
         centre: Math.round(document.querySelector('.u-centre').getBoundingClientRect().width), vw: innerWidth }))()""")
     after = page.evaluate(FRAME)["frame"]
@@ -3015,7 +3058,7 @@ def tool_checks(page, tag):
           and full["centre"] >= full["vw"] - 2 and after["w"] > before["w"] + 20, [full, before, after])
     page.click("#fit")
     page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'false'", timeout=5000)
-    page.wait_for_timeout(300)
+    page.wait_for_function(f"(() => {{ const f = {FRAME}.frame; return Math.abs(f.w - {before['w']}) < 2; }})()", timeout=5000)
     back = page.evaluate(FRAME)["frame"]
     check(f"{tag}: a second press puts the centre back, the frame at its size", abs(back["w"] - before["w"]) < 2 and not page.evaluate("document.fullscreenElement"), [back, before])
 
@@ -3333,6 +3376,12 @@ def origin_checks(page, base):
     page.click("#capabilities summary")
 
 
+# the page's requests to its API that are still open, counted until the page has read the answer's body: a redraw's decision is made in the microtasks after the last one, before any later task
+WATCH_FETCHES = """(() => { if (window.__open !== undefined) return; window.__open = 0; const f = window.fetch;
+    window.fetch = (...a) => { const counted = String(a[0]).includes('api/v1/'); if (!counted) return f.apply(window, a); window.__open++;
+        return f.apply(window, a).then((r) => { const j = r.json.bind(r); r.json = () => j().finally(() => { window.__open--; }); return r; }, (e) => { window.__open--; throw e; }); }; })()"""
+
+
 def stale_redraw_checks(page, base):
     """A redraw that lands while a stream switch is still with the reader drew the reader's state from before the switch: the switch came back on, and the
     next change read it and started the stream again (CI run 50311501151: detections running where only depth should). The switch's request is held here
@@ -3345,6 +3394,7 @@ def stale_redraw_checks(page, base):
         else:
             route.continue_()
 
+    page.evaluate(WATCH_FETCHES)
     # one switch in flight, the held one: the detections switch the step before turned off answers first (its checkbox changes before the reader does)
     page.wait_for_function("document.querySelector('#control-status').textContent === 'Streams running: depth, color.'", timeout=15000)
     page.route("**/readers/fake/rpc", hold)
@@ -3360,7 +3410,7 @@ def stale_redraw_checks(page, base):
         page.unroute("**/readers/fake/rpc", hold)
         check("Controls: a setting applied while a stream switch is held says Applied", False, [status, len(held), rpc(base, "streams.list")["active"]])
         raise
-    page.wait_for_timeout(500)  # the setting's redraw is answered at once: only the switch's request is held
+    page.wait_for_function("window.__open === 1", timeout=15000)   # the setting's redraw is answered at once and decided: only the switch's request is still open
     came_back = page.is_checked("#stream-color")
     for r in held:
         r.continue_()
@@ -3375,6 +3425,7 @@ def stale_redraw_checks(page, base):
 def mode_checks(page, base):
     """R8, R16: each stream's modes are the reader's declaration (`streams.list` `available`), drawn as a select; choosing one restarts the stream in it, and a
     mode picked for a stream that is off is used when it is switched on."""
+    page.evaluate(WATCH_FETCHES)
     available = rpc(base, "streams.list")["available"]
     shown = page.evaluate("[...document.querySelectorAll('[data-mode-of]')].map(s => [s.dataset.modeOf, [...s.options].map(o => o.textContent)])")
     want = [[n, [f"{m['width']} x {m['height']}, {m['fps']} fps, {m['encoding']}" for m in ms]] for n, ms in available.items() if len(ms) > 1]
@@ -3394,7 +3445,7 @@ def mode_checks(page, base):
         pass  # the check below says what the page showed (CI run 50249311500 timed out here and said nothing)
     check("Modes: switching colour off says so and leaves depth running", seen()[0] == "Streams running: depth." and seen()[1] is False,
           [seen(), rpc(base, "streams.list")["active"]])
-    page.wait_for_timeout(300)  # the controls are redrawn after the status is written
+    page.wait_for_function("window.__open === 0", timeout=15000)   # the controls are redrawn after the status is written: the redraw's requests are answered and drawn
     page.select_option("#mode-color", label="32 x 24, 15 fps, rgb8")
     check("Modes: a mode picked for a stream that is off is kept, and the stream is still off", not page.is_checked("#stream-color") and "color" not in rpc(base, "streams.list")["active"]
           and page.evaluate("document.querySelector('#mode-color').selectedOptions[0].textContent") == "32 x 24, 15 fps, rgb8",
@@ -3900,9 +3951,15 @@ def palette_shell_checks(browser, base):
     page.wait_for_selector("table.list tbody tr")
     page.focus("#q")
     page.keyboard.press("Control+k")
-    page.wait_for_timeout(500)
+    settle(page)
+    page.evaluate("fetch('api/v1/sensors').then((r) => r.json())")   # a request made after the key: the browser has issued any file the key asked for before this one
     check("palette: a Ctrl K typed in a field opens nothing and loads nothing", page.locator(".pal").count() == 0 and not PAL_FILES(urls), PAL_FILES(urls))
     ctx.close()
+
+
+def palette_in(page):
+    """The palette's box has finished fading in."""
+    page.wait_for_function("getComputedStyle(document.querySelector('.pal-box')).opacity === '1'", timeout=5000)
 
 
 def palette_list_checks(browser, base):
@@ -3923,7 +3980,7 @@ def palette_list_checks(browser, base):
         pal_field_check(page, f"palette inventory {scheme} 1440")
         if PALETTE_SHOTS:
             PALETTE_SHOTS.mkdir(parents=True, exist_ok=True)
-            page.wait_for_timeout(500)  # the box fades in
+            palette_in(page)
             page.screenshot(path=str(PALETTE_SHOTS / f"inventory-{scheme}-1440.png"))
         page.keyboard.type("go to sensors")
         titles = pal_titles(page)
@@ -3974,7 +4031,7 @@ def palette_list_checks(browser, base):
         phone_audit(page, f"phone palette inventory {scheme}")
         pal_field_check(page, f"palette inventory {scheme} 390")
         if PALETTE_SHOTS:
-            page.wait_for_timeout(500)  # the box fades in
+            palette_in(page)
             page.screenshot(path=str(PALETTE_SHOTS / f"inventory-{scheme}-390.png"))
         check(f"palette {scheme} 390: no console error or failed request", not problems, problems)
         ctx.close()
@@ -4016,7 +4073,7 @@ def palette_unit_checks(browser, base):
             pal_field_check(page, f"palette unit {scheme} {width}")
             if PALETTE_SHOTS:
                 PALETTE_SHOTS.mkdir(parents=True, exist_ok=True)
-                page.wait_for_timeout(500)  # the box fades in
+                palette_in(page)
                 page.screenshot(path=str(PALETTE_SHOTS / f"unit-{scheme}-{width}.png"))
             if width == 390:
                 check(f"palette unit {scheme} 390: the page does not scroll sideways with the palette open", page.evaluate("document.documentElement.scrollWidth <= innerWidth"),
@@ -4934,8 +4991,7 @@ def desk_checks(browser, base, scratch, recordings_url):
         open_depth_controls(page)
         page.fill("#vw-region-x0", "30"); page.fill("#vw-region-y0", "10"); page.fill("#vw-region-x1", "62"); page.fill("#vw-region-y1", "46")
         page.click("text=Set region")
-        page.wait_for_function("document.querySelector('.vw-region-stat')", timeout=15000)
-        page.wait_for_timeout(1200)
+        page.wait_for_function("/spread [0-9.]+ mm/.test((document.querySelector('.vw-region-stat') || {}).textContent || '')", timeout=15000)   # the region has a spread from the source
         quiet = spread(page)
         learn_region_numbers(page)
         tab(page, "learn")
@@ -5040,7 +5096,7 @@ def desk_checks(browser, base, scratch, recordings_url):
               and page2.get_attribute(f"{PAL_ROWS}[data-verb='unit.rerecord']", "data-danger") == "confirm", pal_verbs(page2))
         page2.keyboard.press("Enter")
         page2.wait_for_selector(".pal-confirm[data-armed]", timeout=5000)
-        page2.wait_for_timeout(500)
+        settle(page2)
         check("palette: the first Enter on a confirm verb writes nothing and the palette stays open, asking for the second",
               json.loads(units_path.read_text())["FAKE-1"]["firmware"] == "0.9.0" and page2.locator(PAL_OPEN).count() == 1 and page2.locator("#rerecord-done").count() == 0
               and "Press Enter again" in page2.inner_text(".pal-confirm"), page2.inner_text(".pal-confirm"))

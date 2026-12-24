@@ -102,7 +102,8 @@ class ScanningLidar(unittest.TestCase):
         theta = math.radians(60)
         self.assertAlmostEqual(self.got["tilt_ratio"], 1 / math.cos(theta) ** 2, places=9)
         self.assertAlmostEqual(self.got["range_tilt"], 4 / math.cos(theta), places=9)
-        self.assertAlmostEqual(self.got["gap_tilt4"], 4000 * math.tan(math.radians(0.72)) / math.cos(theta) ** 2, places=6)
+        self.assertAlmostEqual(self.got["gap_tilt4"], 2 * 4000 * math.tan(math.radians(0.72) / 2) / math.cos(theta) ** 2, places=6)   # the gap4 of the lesson, over cos squared
+        self.assertEqual(self.lesson["formulas"]["gap_tilt4"]["expr"], "gap4 * tilt_ratio")
         self.assertAlmostEqual(self.got["gap_tilt4"] / self.got["gap4"], self.got["tilt_ratio"], places=3)
 
     def test_the_farthest_range_is_for_a_white_target_and_a_black_one_gives_half_of_it(self):

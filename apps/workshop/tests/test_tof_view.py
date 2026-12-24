@@ -119,7 +119,31 @@ class Footprint(Tof):
         centre = 800 * math.tan(math.radians((3 - 3.5) * 5.625))
         self.assertAlmostEqual(z[3]["centre_mm"], centre, places=6)
         self.assertEqual(z[4]["width_mm"], None)
-        self.assertEqual(r["label"], "measured")
+        self.assertEqual(r["d_label"], "measured")
+        self.assertEqual(r["label"], "assumed")   # the width is drawn from a mapping the maker does not give
+        self.assertEqual(r["width_label"], "assumed")
+        self.assertEqual(r["mapping"], "equal_angle")
+        self.assertIn("not given", r["why"])
+        self.assertAlmostEqual(z[3]["width_rect_mm"], 800 / 1000 * FOOT_PER_M, places=6)   # the other bound: every zone the average
+        self.assertAlmostEqual(z[7]["width_rect_mm"] / z[7]["d_mm"], z[3]["width_rect_mm"] / z[3]["d_mm"], places=9)
+        self.assertEqual(z[4]["width_rect_mm"], None)
+        for x in (z[3], z[7]):
+            self.assertLessEqual(abs(x["width_mm"] - x["width_rect_mm"]), 0.1 * x["width_rect_mm"])
+
+    def test_the_footprint_gives_both_bounds_of_the_unpublished_mapping_as_assumed(self):
+        m = self.view()["footprint"]["mapping"]
+        self.assertEqual((m["given"], m["label"]), (False, "assumed"))
+        self.assertAlmostEqual(m["rectilinear"]["per_m_mm"], FOOT_PER_M, places=9)
+        self.assertAlmostEqual(m["equal_angle"]["centre_per_m_mm"], CENTRE_PER_M, places=9)
+        self.assertAlmostEqual(m["equal_angle"]["edge_per_m_mm"], EDGE_PER_M, places=9)
+        self.assertIn("does not publish", m["why"])
+
+    def test_the_fov_check_says_it_assumes_rectilinear_and_the_diagonal_is_nearer_equal_angle(self):
+        c = self.view()["footprint"]["fov_check"]
+        self.assertEqual(c["assumes"], "rectilinear")
+        self.assertAlmostEqual(c["diag_rectilinear_deg"], 60.7, places=1)
+        self.assertAlmostEqual(c["diag_equal_angle_deg"], 63.6, places=1)
+        self.assertEqual(c["nearer_to_makers_diagonal"], "equal_angle")
 
     def test_a_row_can_be_named(self):
         a = self.view("?zones=" + zones(1200, z0=300) + "&row=5")

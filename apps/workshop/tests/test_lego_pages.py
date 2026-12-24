@@ -53,6 +53,12 @@ def until(page, fn, seconds=8):
     return False
 
 
+def seen_for_a_second(page, key, value, n=5):
+    """The page's last second of readings (by the readings' own clock, which `keep` averages) holds at least `n` of them and every one says `value`."""
+    page.wait_for_function("""([k, v, n]) => { const p = document.querySelector('.vw-panel:not([hidden])'), r = p ? window.viewer.readings(p.dataset.topic) : []; if (!r.length) return false;
+        const end = r[r.length - 1].t, w = r.filter((x) => x.t >= end - 1); return w.length >= n && w.every((x) => x.valid && x.values[k] && +x.values[k].value === v); }""", arg=[key, value, n], timeout=15000)
+
+
 def marks_ok(page, tag):
     got = page.evaluate("[...document.querySelectorAll('#lego-view .mk')].map(m => m.dataset.mark)")
     allowed = {"source", "assumed", "example", "measured", "derived", "not_measured"}
@@ -83,7 +89,8 @@ def snap(browser, base, label, name, act=None):
             page.wait_for_selector("#moment [data-k=mode]")
             if act:
                 act(page)
-            page.wait_for_timeout(700)
+            with page.expect_response(lambda r: "/lego-view" in r.url and r.request.method == "POST", timeout=15000):   # the page's own answer, after the first has been drawn
+                pass
             settle(page)
             w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
             check(f"{name} {scheme} {width}: no sideways scroll, no console error or failed request", w[0] <= w[1] and not problems, [w, problems])
@@ -153,7 +160,7 @@ def checks(browser, base, gate):
     def keep(name, value):
         gate_call(gate, "fake.set", {"sensors": {"1": {"kind": "touch", "value": 0}, "2": {"kind": "color", "mode": "COL-REFLECT", "value": value}, "3": {"kind": "infrared", "mode": "IR-PROX", "value": 37}}})
         until(page, lambda: text(page, "#lv-reflected-value") == f"{value} %")
-        page.wait_for_timeout(1200)
+        seen_for_a_second(page, "reflected", value)   # the last second that `keep` averages holds only the new value
         page.click(f"[data-keep={name}]")
         until(page, lambda: "not kept" not in text(page, f"[data-kept={name}]"))
     keep("black", 8), keep("white", 72), keep("surface", 40)
@@ -175,7 +182,7 @@ def checks(browser, base, gate):
     page.wait_for_selector("#lego-view[data-view=touch]")
     for v in (1, 0, 1, 0):
         gate_call(gate, "fake.set", {"sensors": {"1": {"kind": "touch", "value": v}}})
-        page.wait_for_timeout(350)
+        page.wait_for_function("""(v) => { const p = document.querySelector('.vw-panel:not([hidden])'), r = p ? window.viewer.readings(p.dataset.topic) : []; const x = r.length && r[r.length - 1]; return !!x && x.valid && +x.values.pressed.value === v; }""", arg=v, timeout=15000)   # the page has the press before the next one is made
     check("the Moment says what its count is, and the view says what its own is: edges since start and edges in this window", "Edges since start" in text(page, "#moment") and "Edges in this window" in text(page, "#lv-pb"), text(page, "#moment")[-120:])
     check("presses show as edges with their times, closed and open", until(page, lambda: "closed" in text(page, "#lv-edge-list") and "open" in text(page, "#lv-edge-list")), text(page, "#lv-edges")[:300])
     check("the page says no bounce is measured and gives the lesson's example press apart, marked", "not measured" in text(page, "#lv-edges") and page.query_selector("#lv-edges .mk[data-mark=example]") is not None, text(page, "#lv-edges")[-200:])

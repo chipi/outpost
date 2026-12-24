@@ -170,12 +170,13 @@ export function cameraView({ unit, viewer, api, right, learnBox, offered }) {
   const speed = h('input', { type: 'number', min: '0.01', max: '10', step: '0.05', value: '0.5', class: 'ui-input det-w', id: 'cam-speed', 'aria-label': 'Speed across the view in metres a second' });
   const rows = h('div', { id: 'cam-rows' }, h('p', { class: 'muted', id: 'cam-waiting' }, 'Waiting for the colour stream and the reader\'s numbers.'));   // a section never shows a heading with nothing under it
   const note = h('div', { id: 'cam-note' });
-  let asking = false, lastKey = '';
+  let asking = false, pending = false, lastKey = '';
   const colourStream = () => (offered() || []).find((o) => o.kind === 'image' && o.name !== 'model_input');
 
   async function ask(force = false) {
     const colour = colourStream();
-    if (!colour || asking) return;
+    if (!colour) return;
+    if (asking) { pending = pending || force; return; }   // a change made while an answer is on its way is asked again when it lands: its own ask would otherwise be lost
     const calib = viewer.colourCalibration ? viewer.colourCalibration() : null;
     const width = calib && calib.width ? calib.width : colour.width;
     const stats = viewer.stats && viewer.stats.streams && viewer.stats.streams[colour.name];
@@ -205,7 +206,10 @@ export function cameraView({ unit, viewer, api, right, learnBox, offered }) {
       put(learnBox, h('h3', null, 'Pixels and blur'),
         h('p', { class: 'muted', id: 'cam-learn' }, `One pixel covers more of the scene with distance: ${a.footprint.examples.map((e) => `${fp(e.mm)} at ${e.z_m} m`).join(', ')} for this stream (${a.width_px} px wide). Motion blur is the speed times the exposure over what a pixel covers: it is smaller for a coarser pixel.`),
         a.f.hfov_deg ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.hfov_deg)) : a.f.focal_mm ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.focal_mm)) : null);
-    } catch (e) { put(rows, h('p', { class: 'error', id: 'cam-why' }, e.message)); box.hidden = false; } finally { asking = false; }
+    } catch (e) { put(rows, h('p', { class: 'error', id: 'cam-why' }, e.message)); box.hidden = false; } finally {
+      asking = false;
+      if (pending) { pending = false; ask(true); }
+    }
   }
   for (const f of [dist, speed]) f.addEventListener('change', () => ask(true));
   put(box, h('h2', null, 'Pixels and blur ', h('small', null, 'hover the colour image')), rows, note);

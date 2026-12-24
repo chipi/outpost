@@ -273,6 +273,14 @@
       "expr": "2 * degrees(atan(tan(radians(fov_diag) / 2) / sqrt(2)))",
       "unit": "deg"
     },
+    "diag_rect": {
+      "expr": "2 * degrees(atan(tan(radians(fov) / 2) * sqrt(2)))",
+      "unit": "deg"
+    },
+    "diag_equal": {
+      "expr": "fov * sqrt(2)",
+      "unit": "deg"
+    },
     "fov_gap": {
       "expr": "fov_implied - fov",
       "unit": "deg"
@@ -349,6 +357,8 @@
         "foot1_edge": 110.87,
         "fov_implied": 48.5,
         "fov_gap": 3.5,
+        "diag_rect": 60.72,
+        "diag_equal": 63.64,
         "foot_wide": 8.75,
         "foot_max": 414.21,
         "fill": 0.2331,
@@ -394,6 +404,8 @@
         "foot1_edge": 110.86687876575263,
         "fov_implied": 48.50090953254896,
         "fov_gap": 3.5009095325489596,
+        "diag_rect": 60.72238680964343,
+        "diag_equal": 63.63961030678928,
         "foot_wide": 8.754696231675396,
         "foot_max": 414.21356237309504,
         "fill": 0.2331370849898476,

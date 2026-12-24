@@ -122,6 +122,26 @@ class TofLesson(Served):
         self.assertAlmostEqual(v["fov_gap"]["value"], 3.5, places=1)
         self.assertAlmostEqual(v["foot_wide"]["value"], 8.75, places=2)
 
+    def test_the_makers_65_degree_diagonal_is_nearer_the_equal_angle_diagonal_than_the_rectilinear_one(self):
+        v = self.lesson("tof")["values"]
+        self.assertAlmostEqual(v["diag_rect"]["value"], 60.7, places=1)
+        self.assertAlmostEqual(v["diag_equal"]["value"], 45 * math.sqrt(2), places=6)
+        self.assertEqual(round(v["diag_equal"]["value"], 1), 63.6)
+        self.assertLess(abs(65 - v["diag_equal"]["value"]), abs(65 - v["diag_rect"]["value"]))
+
+    def test_the_zone_mapping_is_said_not_to_be_given_with_both_bounds_and_each_assumption_named(self):
+        text = " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson("tof")["levels"])
+        self.assertNotIn("the zones are equal in angle, not in width", text)
+        self.assertNotIn("the real zones are equal in angle", text)
+        self.assertIn("does not publish how the zones map", text)
+        for bound in ("103.6 mm", "98.25 mm", "110.9 mm"):
+            self.assertIn(bound, text)
+        self.assertIn("rectilinear", text)
+        self.assertIn("equal-angle", text)
+        self.assertIn("63.64 deg", text)
+        self.assertIn("60.72 deg", text)
+        self.assertIn("assumes the rectilinear mapping", text)
+
     def test_the_text_says_the_two_fields_disagree_and_the_5_klux_is_not_direct_sun(self):
         text = " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson("tof")["levels"])
         self.assertIn("The two disagree", text)

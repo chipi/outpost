@@ -242,7 +242,7 @@
       "unit": "m"
     },
     "gap_tilt4": {
-      "expr": "d4 * tan(step) * tilt_ratio",
+      "expr": "gap4 * tilt_ratio",
       "unit": "mm"
     },
     "half1": {
@@ -305,7 +305,7 @@
         "half12": 75.399216,
         "tilt_ratio": 4.0,
         "range_tilt": 8.0,
-        "gap_tilt4": 201.072514,
+        "gap_tilt4": 201.064576,
         "cross": 4.7745855,
         "half_at_cross": 30.0
       },

@@ -11,41 +11,50 @@ below). The same sensor has a 4x4 mode with fewer, larger zones.
 The maker gives the detection volume, the part of the scene in which a target is found and
 measured, as {{fov}} wide, and the same high. The view widens in proportion to the distance, and
 each zone sees one cell of it. Each zone is one step of angle, {{step}}, the field of view divided
-by the zones along a side. The patch of a flat wall that a zone sees at distance $d$ is not the
-same for every zone: the zones are equal in angle, not in width on the wall, so a zone at the edge
-of the view covers a wider patch than one at the centre. At the centre of the view, a zone one step
-wide and centred on the axis has the patch
+by the zones along a side. How wide the patch of a flat wall is that a zone sees at distance $d$
+depends on how the zones map onto angle, and the datasheet does not publish how the zones map. Two
+mappings bound it, and the lesson does not know which is the sensor's.
 
-$$
-\mathrm{centre} = 2\,d\tan\frac{\mathrm{step}}{2}
-$$
-
-and at the edge it is $d\left(\tan\frac{\mathrm{fov}}{2} - \tan\left(\frac{\mathrm{fov}}{2} -
-\mathrm{step}\right)\right)$. At {{d1}} the centre patch is {{foot1_centre}} across and the
-outermost zone's is {{foot1_edge}}. The average over the zones along a side is
+If the view is rectilinear, as a pinhole camera's, the wall is cut into equal squares and every
+zone has the average patch
 
 $$
 \mathrm{average} = \frac{2\,d\tan(\mathrm{fov}/2)}{\mathrm{zones\ per\ side}}
 $$
 
-which is {{foot1}} at {{d1}}. At {{d3}} the average is {{foot3}}: three times the distance, three
-times the patch. At the farthest distance the maker gives, {{range_max}}, the average is
-{{foot_max}}. This is what a zone "sees": not a point, but a patch that gets larger as the target
-gets farther.
+which is {{foot1}} at {{d1}}. If instead the zones are equal in angle (the equal-angle mapping),
+a zone at the centre, one step wide and centred on the axis, has the patch
+
+$$
+\mathrm{centre} = 2\,d\tan\frac{\mathrm{step}}{2}
+$$
+
+and the outermost zone has $d\left(\tan\frac{\mathrm{fov}}{2} - \tan\left(\frac{\mathrm{fov}}{2} -
+\mathrm{step}\right)\right)$. At {{d1}} the centre patch is {{foot1_centre}} across and the
+outermost zone's is {{foot1_edge}}. So at {{d1}} a zone's patch is between {{foot1_centre}} and
+{{foot1_edge}}, whichever mapping is the sensor's, and the average over the side, {{foot1}}, lies
+between them. At {{d3}} the average is {{foot3}}: three times the distance, three times the patch.
+At the farthest distance the maker gives, {{range_max}}, the average is {{foot_max}}. This is what a
+zone "sees": not a point, but a patch that gets larger as the target gets farther.
 
 The maker's own two fields of view do not agree with each other. The datasheet's {{fov}} detection
 volume is the one used here. Its 65 degree diagonal, for a rectilinear square view, would give
-{{fov_implied}} along a side: {{fov_gap}} more than the {{fov}}. The two disagree, and the lesson
-cannot tell which describes a zone's edge, so the footprints above are good to about {{foot_wide}}
-at most, on that account alone: a view of {{fov_implied}} would make every patch that much wider.
+{{fov_implied}} along a side: {{fov_gap}} more than the {{fov}}. That calculation assumes the
+rectilinear mapping, and so does the {{foot_wide}} widening used in the last sentence. Under the
+equal-angle mapping the {{fov}} side has a diagonal of {{diag_equal}}, under the rectilinear one
+{{diag_rect}}: the maker's 65 degrees is nearer the equal-angle diagonal, a hint at the mapping and
+not a proof of it. The two disagree, and the lesson cannot tell which describes a zone's edge, so,
+under the rectilinear assumption, the footprints above are good to about {{foot_wide}} at most on
+that account alone: a view of {{fov_implied}} would make every patch that much wider.
 
 :::figure figures/zone-footprints.svg
 Caption: Side view of the view's wedge, cut into the zones of one side. At the far distance each
 zone's patch is as many times wider as the distance is larger. The patches are drawn equal, as the
-average; the real zones are equal in angle, so the edge ones are wider.
+rectilinear average; if the zones are equal in angle instead, the edge ones are wider and the centre
+ones narrower.
 
 Draws: the wedge's angle {{fov}} is the maker's detection volume; the average patches {{foot1}} at
-{{d1}} and {{foot3}} at {{d3}} follow the formula above, and the cells along a side, {{per_side}},
+{{d1}} and {{foot3}} at {{d3}} follow the rectilinear formula above, and the cells along a side, {{per_side}},
 are the 8x8 mode's. The distances are drawn in the ratio of the assumed {{d1}} and {{d3}}, one to
 three, so the patches' widths are in that ratio; the wedge's angle is schematic.
 :::
