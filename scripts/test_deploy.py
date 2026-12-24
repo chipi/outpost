@@ -777,5 +777,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check("no machine's path is written in the script or the compose files", "/work/robotics-lab" not in (Path(d.__file__)).read_text()
           and all("/work/robotics-lab" not in (d.REPO / f).read_text() for f in ("apps/observatory/compose.yml", "apps/mission-control/compose.yml", "apps/workshop/compose.yml")))
 
+obs = (d.REPO / "apps/observatory/compose.yml").read_text()
+check("the Observatory's container sees every data folder its pages read, each read only: runs, scenes and evaluations (the compare page, RFC-0051)",
+      all(f'target: /data/{n}\n        read_only: true' in obs for n in ("runs", "scenes", "evaluations")), obs[:200])
+check("... and the deploy creates each before the containers start", all(f'"/{n}"' in Path(d.__file__).read_text() for n in ("runs", "scenes", "evaluations")))
+
 print("test_deploy", "FAIL: " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

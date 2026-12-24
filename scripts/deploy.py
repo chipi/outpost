@@ -758,7 +758,7 @@ def deploy(s: dict, sha: str, dry: bool, browser: bool = True, verb: str = "depl
             fcntl.flock(lf, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise DeployError(f"another deploy is running ({lock})") from None
-        for d in (s["data"] + "/runs", s["data"] + "/scenes", s["index_dir"], s["control_state"]):
+        for d in (s["data"] + "/runs", s["data"] + "/scenes", s["data"] + "/evaluations", s["index_dir"], s["control_state"]):
             Path(d).mkdir(parents=True, exist_ok=True)
         pl = plan(s, sha, create=True, workshop=workshop, recorded=recorded)
         c = pl["compose"]

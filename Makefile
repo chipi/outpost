@@ -707,7 +707,7 @@ OBSERVATORY_ENV   = OBSERVATORY_PORT=$(OBSERVATORY_PORT) OBSERVATORY_DATA=$(OBSE
 
 .PHONY: up-observatory down-observatory
 up-observatory: ## The Observatory's service in Docker on 127.0.0.1:$(OBSERVATORY_PORT), data from $(OBSERVATORY_DATA) (RFC-0009)
-	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(OBSERVATORY_INDEX_DIR)
+	@mkdir -p $(OBSERVATORY_DATA)/runs $(OBSERVATORY_DATA)/scenes $(OBSERVATORY_DATA)/evaluations $(OBSERVATORY_INDEX_DIR)
 	@$(OBSERVATORY_ENV) docker compose -f $(OBSERVATORY_DIR)/compose.yml up -d --build --wait \
 	  && echo "observatory at http://127.0.0.1:$(OBSERVATORY_PORT)/" \
 	  || { echo "up-observatory FAIL"; $(OBSERVATORY_ENV) docker compose -f $(OBSERVATORY_DIR)/compose.yml logs --tail 40; exit 1; }

@@ -1,5 +1,5 @@
 # The Observatory's service: `make up-observatory` / `make down-observatory` (RFC-0009 "Running in Docker", ADR-0012).
-# Published on loopback only. The lab's runs and scenes are mounted READ ONLY: the Observatory cannot change a
+# Published on loopback only. The lab's runs, scenes and evaluations are mounted READ ONLY: the Observatory cannot change a
 # record. The index is ONE: the host's index folder (OBSERVATORY_INDEX_DIR, the folder of the commands' OBSERVATORY_INDEX) is
 # mounted writable at /index, so the service and the commands share it; while the service holds it, the commands
 # only read it. Imports and writers run on the host, never in this container. The rendered videos are the render service's, on the host: not mounted.
@@ -39,6 +39,11 @@ services:
       - type: bind
         source: "${OBSERVATORY_DATA:?set by make or scripts/deploy.py}/scenes"
         target: /data/scenes
+        read_only: true
+      # the evaluations (RFC-0045), read only: the evaluations and compare pages and their API (RFC-0051)
+      - type: bind
+        source: "${OBSERVATORY_DATA:?set by make or scripts/deploy.py}/evaluations"
+        target: /data/evaluations
         read_only: true
       - type: bind
         source: "${OBSERVATORY_INDEX_DIR:?set by make or scripts/deploy.py}"
