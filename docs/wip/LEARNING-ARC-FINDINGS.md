@@ -1296,7 +1296,7 @@ the failures 1.8, 2.5, 0.7, 0.7. The runs fail where a gap or a pocket is within
 common error (the scenes' margins, the 0.14 to 0.16 m "no room to turn" refusals), which is what
 step 0 found point by point.
 
-#### 6. The smallest fix aimed at the dominant term (not built)
+#### 6. The smallest fix aimed at the dominant term (built 2026-12-24, [RFC-0035 section 14](../rfc/RFC-0035-odometry-play.md); not yet measured in the loop)
 
 The odometry's step at 0.2 m/s, in robotd where mapd takes it. In the simulator's
 `robots/duck/sim/robotd-sim.toml`, next to `[odometry] scale_by_speed`:

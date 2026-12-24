@@ -44,7 +44,8 @@ ETHER_PATCH = ROOT / "robots" / "duck" / "sim" / "patches" / "duck-sim-sudo-free
 MAC_PATCH = ROOT / "robots" / "duck" / "sim" / "patches" / "configd-macos-clock.patch"
 MAC_PATCHED = "robotics-lab's patch, so duck-sim builds on a Mac"
 ODOMETRY_PATCH = ROOT / "robots" / "duck" / "sim" / "patches" / "robotd-odometry-scale.patch"
-ODOMETRY_PATCHED = "robotics-lab's patch (its RFC-0035)"     # in odometry/src/lib.rs: robotd scales its odometry by speed
+ODOMETRY_PATCHED = "robotics-lab's patch (its RFC-0035, v2)"  # in odometry/src/lib.rs: robotd scales its odometry by speed and adds the sideways step
+ODOMETRY_ANY = "robotics-lab's patch (its RFC-0035"            # any version: an older one is taken off (reverse apply) before this one is applied
 TOUCH_PATCH = ROOT / "robots" / "duck" / "sim" / "patches" / "body-server-touches.patch"
 TOUCH_PATCHED = "robotics-lab's patch, the touches op, v4"     # this repo's version (v2: the contact points, ADR-0033; v3: the probe op; v4: its targets, forces)
 TOUCH_ANY = "robotics-lab's patch, the touches op"             # any version: an older one is reverted before this one is applied
@@ -117,6 +118,26 @@ def ours_only(git: str, rl: Path) -> bool:
     return False
 
 
+def revert_older_odometry_patch(git: str, microduck: Path) -> None:
+    """Takes an older version of our odometry patch off Pollen's checkout: the version in this repository's history that reverses cleanly
+    (`git apply -R --check`), so a checkout with anything else changed in those files is left alone and the step stops."""
+    import tempfile
+    rel = ODOMETRY_PATCH.relative_to(ROOT)
+    for rev in subprocess.run([git, "-C", ROOT, "log", "--format=%H", "--", rel], capture_output=True, text=True).stdout.split():
+        patch = subprocess.run([git, "-C", ROOT, "show", f"{rev}:{rel}"], capture_output=True, text=True)
+        if patch.returncode or ODOMETRY_PATCHED in patch.stdout:
+            continue
+        with tempfile.TemporaryDirectory() as d:
+            older = Path(d) / "older.patch"
+            older.write_text(patch.stdout)
+            if not subprocess.run([git, "-C", microduck, "apply", "-R", "--check", older], capture_output=True).returncode:
+                say("4 ours", f"robotd's odometry has an older version of our patch (from {rev[:8]}): taking it off, then applying this one")
+                run("4 ours", [git, "-C", microduck, "apply", "-R", older])
+                return
+    stop("4 ours", f"{microduck / 'odometry' / 'src' / 'lib.rs'} has an odometry patch no version of ours reverses: yours to sort out "
+                   f"(git -C {microduck} diff)")
+
+
 def tool(name: str, cargo_bin: Path) -> str | None:
     for d in (None, cargo_bin, Path("/opt/homebrew/bin"), Path.home() / ".local" / "bin"):
         p = shutil.which(name) if d is None else (str(d / name) if (d / name).exists() else None)
@@ -181,6 +202,8 @@ def main(argv=None) -> int:
     if odometry.exists() and ODOMETRY_PATCHED in odometry.read_text():
         say("4 ours", "robotd's odometry scale already patched, nothing to do")
     else:
+        if odometry.exists() and ODOMETRY_ANY in odometry.read_text():
+            revert_older_odometry_patch(git, paths["microduck"])
         run("4 ours", [git, "-C", paths["microduck"], "apply", ODOMETRY_PATCH])
     if platform.system() == "Darwin":
         clock_file = paths["microduck"] / "configd" / "src" / "wifi_ssh.rs"

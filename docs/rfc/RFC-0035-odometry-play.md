@@ -392,3 +392,61 @@ repeat (`baseline-floor-loaded/rep1`, before A1):
   about 2 cm at t 54. With A1 the localisation error still grows enough in 20 s to narrow the gap;
   every gating run drifts that much (`scripts/stabilize/drift.py`, floor-a1: the largest error per run
   5.5 to 17.1 cm, median 8.9; s305 10.4), so s305 failed because the drift met its gap.
+
+## 14. The 0.2 m/s entry and a sideways term, 2026-12-24
+
+The map-drift analysis of 273 recorded runs
+([LEARNING-ARC-FINDINGS.md](../wip/LEARNING-ARC-FINDINGS.md), "The duck's map drift: where it
+comes from") found the odometry's error at 0.2 m/s, the pace 72 % of the walking ticks are at, to
+be the dominant term of the map's drift: 2.9 % short forward (the table's 0.851 was fitted on
+straight walks; 1.8 % short straight, up to 5.5 % in a turn) and 2.5 % of the distance sideways:
+the truth moves to the left of the trunk's heading and the legs' count does not see it. At 0.3 m/s
+both are within 0.1 %. Built, the same patch (`robotd-odometry-scale.patch`, marked v2;
+`outpost-host setup` takes an older version off Pollen's checkout and applies this one):
+
+- **`scale_by_speed`'s 0.2 entry 0.851 to 0.877.** Odometry over truth 0.9710 (+-0.0006, bootstrap
+  over runs; even and odd runs 0.9706 and 0.9713) over 372 m of 1 s windows including the turns:
+  0.851 / 0.971 = 0.8765. Straight walks alone give 0.867; one number is a compromise.
+- **`[odometry] lateral_by_speed`**, `[[0.2, 0.025], [0.3, 0.0]]`: per metre walked, the trunk's
+  travel to the left of its heading, added to each step along the heading's left normal, read by
+  the commanded speed like `scale_by_speed`. Odometry less truth, sideways, was -0.0247 (+-0.0006;
+  halves -0.0250 and -0.0243) at 0.2 m/s and -0.0008 (+-0.0006) at 0.3 m/s. The step's length
+  along the heading counts, either way, so a turn on the spot adds nothing.
+- Where it is recorded: `robots/duck/sim/robotd-sim.toml`, as `scale_by_speed` always was. The
+  profile's `localisation.odometry` keeps its scale 1.0 (robotd's output is in metres walked) and
+  its `measured` prose points at that file; neither number is a profile value.
+- Tests: the crate's lateral tests (the table read like the scale's, the left of the heading along
+  +X and +Y, a backward walk, nothing on the spot) and robotd-params' reading of both tables;
+  probe `sim/probes/odom_correction_check.py`.
+
+K41 (section 9's "not covered") read the 0.2 m/s odometry about 3 % long in navigation, the
+opposite sign of these 273 runs; the two are not reconciled here.
+
+Checked 2026-12-24 with `sim/probes/odom_correction_check.py` (4 repeats of 9 segments of 10 s on
+the `backlash` scene, no navigator; before: patch v1 and the table's 0.851, after: patch v2 on a copy
+of Pollen's checkout and the new values). Odometry less truth per metre walked, and truth over
+odometry in path length; 0.3 m/s is the control (its values did not change):
+
+| class (segments) | truth / odometry before | after | forward error before | after | left error before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| straight 0.2 (8) | 1.006 | 0.977 | -0.0067 | +0.0226 | -0.0075 | +0.0149 |
+| arc 0.2 left (4) | 1.009 | 0.976 | -0.0078 | +0.0254 | -0.0515 | -0.0245 |
+| arc 0.2 right (4) | 1.031 | 0.992 | -0.0298 | +0.0067 | -0.0152 | +0.0171 |
+| straight 0.3 (8) | 1.005 | 1.005 | -0.0047 | -0.0047 | -0.0302 | -0.0313 |
+| arc 0.3 left (4) | 0.992 | 0.992 | +0.0077 | +0.0077 | -0.0205 | -0.0171 |
+| arc 0.3 right (4) | 1.018 | 1.027 | -0.0171 | -0.0257 | -0.0195 | -0.0193 |
+
+The 0.2 m/s rows move by what the values say (forward by +0.029 to +0.036 against the 0.0305 of
+0.877 / 0.851, sideways by +0.022 to +0.032 against 0.025). The probe's 0.2 m/s baseline was not the
+analysis's: straight walks read 0.7 % short before, not 2.9 %, so after the correction this probe
+reads 2.3 % long. It does not confirm that the corrected odometry is closer to the truth, only that
+the correction is applied as built; the 0.3 m/s rows differ by up to 0.9 % with nothing changed,
+the probe's noise on 0.5 to 3 m of walking. Turn on the spot: yaw odometry / truth 0.999 before,
+0.993 after, unchanged by design.
+
+Not covered: the corrected belief in navigation (the recorded steps re-integrated predict the
+odometry's end error falling from a median 6.3 to 2.9 cm, not a result; no challenge ran with it);
+backward walks (the sideways term uses the same size); the real duck; why the simulated duck walks
+sideways (the play, the gait, or both); why the probe's 0.2 m/s baseline is closer to the truth than
+the recorded runs' (walks without the navigator's head and stops, a different scene, or the
+analysis's builds).

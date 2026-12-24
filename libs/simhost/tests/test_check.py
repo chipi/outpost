@@ -26,5 +26,7 @@ check("the odometry patch changes files in microduck", len(odometry) >= 3, odome
 check("outpost-host check allows every file the odometry patch changes", all(f" M {f}" in hc.ALLOWED["microduck"] for f in odometry),
       [f for f in odometry if f" M {f}" not in hc.ALLOWED["microduck"]])
 check("... and the duck-sim patch's script", " M scripts/duck-sim" in hc.ALLOWED["microduck"])
+check("the odometry patch carries the marker outpost-host setup looks for, once", (patches / "robotd-odometry-scale.patch").read_text().count(hs.ODOMETRY_PATCHED) == 1)
+check("... and the marker of any version is in this one's, so setup can take an older one off first", hs.ODOMETRY_ANY in hs.ODOMETRY_PATCHED)
 print("HOST-CHECK SELF-TEST", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

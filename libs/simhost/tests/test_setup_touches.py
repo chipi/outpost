@@ -65,5 +65,35 @@ applied = subprocess.run(["git", "apply", str(hs.TOUCH_PATCH)], cwd=tmp, capture
 check("reverted, this version applies, and its marker is there", applied.returncode == 0 and hs.TOUCH_PATCHED in f.read_text(), applied.stderr)
 shutil.rmtree(tmp, ignore_errors=True)
 
+# The odometry patch (RFC-0035): a checkout carrying an older version has it taken off before this one is applied; one whose own lines were changed
+# is left alone, the step stops. On a scratch clone of Pollen's pin, from this repository's history.
+MD = RL.parent / "microduck"
+orel = hs.ODOMETRY_PATCH.relative_to(ROOT)
+olds = [r for r in git("-C", ROOT, "log", "--format=%H", "--", orel).split() if hs.ODOMETRY_PATCHED not in git("-C", ROOT, "show", f"{r}:{orel}")]
+if MD.exists() and olds:
+    clone = Path(tempfile.mkdtemp(prefix="outpost-host setup-")) / "microduck"
+    git("clone", "-q", MD, clone)
+    git("checkout", "-q", git("-C", MD, "rev-parse", "HEAD").strip(), cwd=clone)
+    old_patch = clone.parent / "old.patch"
+    old_patch.write_text(git("-C", ROOT, "show", f"{olds[0]}:{orel}"))
+    git("apply", old_patch, cwd=clone)
+    lib = clone / "odometry" / "src" / "lib.rs"
+    check("the older odometry patch carries the marker of any version, not this one's", hs.ODOMETRY_ANY in lib.read_text() and hs.ODOMETRY_PATCHED not in lib.read_text())
+    hs.revert_older_odometry_patch("git", clone)
+    check("taken off, Pollen's files are as pinned", git("status", "--short", cwd=clone) == "")
+    applied = subprocess.run(["git", "apply", str(hs.ODOMETRY_PATCH)], cwd=clone, capture_output=True, text=True)
+    check("this version then applies, and its marker is there", applied.returncode == 0 and hs.ODOMETRY_PATCHED in lib.read_text(), applied.stderr)
+    git("checkout", "-q", "--", ".", cwd=clone)
+    git("apply", old_patch, cwd=clone)
+    lib.write_text(lib.read_text().replace("pub struct ScaleBySpeed {", "pub struct ScaleBySpeed { // someone's own change", 1))
+    try:
+        hs.revert_older_odometry_patch("git", clone)
+        check("must fail: an older patch whose own lines were changed since is not taken off, the step stops", False)
+    except SystemExit:
+        check("must fail: an older patch whose own lines were changed since is not taken off, the step stops", True)
+    shutil.rmtree(clone.parent, ignore_errors=True)
+else:
+    print("SKIP the odometry upgrade: no Pollen checkout, or no older version in the history")
+
 print("HOST-SETUP TOUCHES", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

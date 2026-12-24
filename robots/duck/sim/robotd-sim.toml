@@ -3,7 +3,17 @@
 # patches/robotd-odometry-scale.patch: DUCK_SIM_ROBOTD_EXTRA, which simhost sets to this file).
 [odometry]
 # Truth over robotd's raw contact odometry on straight walks, by commanded forward speed. The joints'
-# play makes the legs' count long (RFC-0035). 0.2 and 0.3 m/s: 2026-12-04, sim/probes/odom_play_slip.py,
-# eight 8 s walks (0.845 to 0.853 at 0.2; 0.902 to 0.918 at 0.3), the means; 0.4 m/s: 2026-11-14,
-# sim/probes/odom_vs_truth.py. Not measured below 0.2 m/s or turning: held at 0.2's below it.
-scale_by_speed = [[0.2, 0.851], [0.3, 0.908], [0.4, 0.930]]
+# play makes the legs' count long (RFC-0035). 0.3 and 0.4 m/s: 2026-12-04 / 2026-11-14,
+# sim/probes/odom_play_slip.py, odom_vs_truth.py (0.902 to 0.918 at 0.3, eight 8 s walks, the mean; 0.4 m/s one set).
+# 0.2 m/s: 2026-12-24, from 273 recorded runs (docs/wip/LEARNING-ARC-FINDINGS.md, "The duck's map drift"): the
+# odometry read 0.971 (+-0.0006, bootstrap over runs; even and odd runs 0.9706 and 0.9713) of the truth over 372 m of
+# 1 s windows at 0.2 m/s including the turns, with the table's 0.851: 0.851 / 0.971 = 0.8765, rounded to 0.877. Straight
+# walks alone give 0.867 (the shortfall rises with the turn rate, 1.8 % straight to 5.5 % at 0.6 to 1.0 rad/s): a
+# compromise, as 0.2 m/s is walked mostly while turning. At 0.3 m/s the same windows read 0.9995 (+-0.0005): kept.
+# Not measured below 0.2 m/s: held at 0.2's below it.
+scale_by_speed = [[0.2, 0.877], [0.3, 0.908], [0.4, 0.930]]
+# The trunk's travel to the left of its heading, per metre walked (patches/robotd-odometry-scale.patch): the simulated
+# duck walks sideways and the legs' count does not see it. The odometry read 0.0247 (+-0.0006, bootstrap; even and odd
+# runs 0.0250 and 0.0243) per metre less to the left than the truth at 0.2 m/s, and 0.0008 (+-0.0006: no more than noise)
+# at 0.3 m/s. Measured forward; a backward walk uses the same size, unmeasured. Held at 0.3's beyond it.
+lateral_by_speed = [[0.2, 0.025], [0.3, 0.0]]
