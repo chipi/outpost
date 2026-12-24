@@ -19,6 +19,9 @@
       "input": "hfov"
     },
     {
+      "input": "vfov"
+    },
+    {
       "input": "maker_pct"
     },
     {
@@ -124,6 +127,11 @@
     "hfov": {
       "from": "fact",
       "key": "colour_hfov_deg",
+      "unit": "deg"
+    },
+    "vfov": {
+      "from": "fact",
+      "key": "colour_vfov_deg",
       "unit": "deg"
     },
     "maker_pct": {
@@ -253,6 +261,10 @@
       "expr": "w4 / W",
       "unit": "%"
     },
+    "vfov_full": {
+      "expr": "2 * degrees(atan(tan(radians(hfov) / 2) * H / W))",
+      "unit": "deg"
+    },
     "hfov_crop": {
       "expr": "2 * degrees(atan(H / (2 * f)))",
       "unit": "deg"
@@ -329,6 +341,7 @@
         "tops_ai": 1.4,
         "classes": 80.0,
         "hfov": 69.0,
+        "vfov": 54.0,
         "maker_pct": 2.0,
         "W": 640,
         "H": 480,
@@ -355,6 +368,7 @@
         "w4": 58.20036,
         "frac4": 9.093806,
         "hfov_crop": 54.538654,
+        "vfov_full": 54.538654,
         "scale": 0.8,
         "wm4": 46.56029,
         "Z_box": 2.910018,

@@ -1165,7 +1165,7 @@ async function liveView(view, right, parts, lv, unit) {
     const a = Math.min(z.along_mm, cy - 2), x = Math.min(z.half_gap_mm, cx - 2);   // one pixel is one millimetre; a length past the view is cut at its edge
     box.append(svgEl('rect', { width: W, height: H, class: 'sz-bg' }), svgEl('path', { d: `M${cx} 0V${H}M0 ${cy}H${W}`, class: 'sz-axes' }));
     for (let k = -3; k <= 3; k++) { const px = cx + k * z.gap_mm; if (px > 3 && px < W - 3) box.append(svgEl('circle', { cx: px, cy, r: 3.2, class: 'sz-dot' })); }
-    box.append(svgEl('rect', { x: cx - x, y: cy - a, width: 2 * x, height: 2 * a, class: 'sz-box' }), svgEl('path', { d: `M${cx} ${cy - a}V${cy + a}`, class: 'sz-along' }), svgEl('path', { d: `M${cx - x} ${cy}H${cx + x}`, class: 'sz-across' }));   // the dashed box is the range accuracy by half the spacing; the horizontal line is half the spacing each side of the dot: the most that can hide
+    box.append(svgEl('rect', { x: cx - x, y: cy - a, width: 2 * x, height: 2 * a, class: 'sz-box' }), svgEl('path', { d: `M${cx} ${cy - a}V${cy + a}`, class: 'sz-along' }), svgEl('path', { d: `M${cx - x} ${cy}H${cx + x}`, class: 'sz-across' }));   // the dashed box is the range accuracy by half the spacing; the horizontal line is half the spacing each side of the dot: how far a feature can lie from the nearer sample
     return box;
   }
   function errorChart(a) {
@@ -1191,7 +1191,7 @@ async function liveView(view, right, parts, lv, unit) {
     const switches = h('div', { class: 'scan-toggles', id: 'scan-toggles' }, sw('rings', 'Rings labelled with the point spacing'), sw('blind', 'Blind range as a dead circle'), sw('along', 'Range-accuracy bars along the beam'), sw('spacing', 'Spacing bars across the beam (what can hide)'));
     switches.addEventListener('change', (e) => { scanOn[e.target.id.slice(3)] = e.target.checked; applyScan(); });
     const zooms = h('div', { class: 'scan-zooms' }, a.zoom.map((z) => h('div', { class: 'scan-zoom-cell', 'data-zoom': z.id },
-      h('p', null, h('b', null, z.id === 'crossing' ? `Where they are equal, ${z.d_m.toFixed(2)} m` : z.id === 'max' ? `At ${z.d_m} m (white target)` : `At ${z.d_m} m`), `: range accuracy ${sign(z.along_mm)} along the beam; neighbouring samples ${mmText(z.gap_mm)} apart, so ${mmText(z.half_gap_mm)} is the most that can hide between two. `,
+      h('p', null, h('b', null, z.id === 'crossing' ? `Where they are equal, ${z.d_m.toFixed(2)} m` : z.id === 'max' ? `At ${z.d_m} m (white target)` : `At ${z.d_m} m`), `: range accuracy ${sign(z.along_mm)} along the beam; neighbouring samples ${mmText(z.gap_mm)} apart, so ${mmText(z.half_gap_mm)} is how far a feature can lie from the nearer of the two. `,
         h('span', { class: z.larger === 'equal' ? 'good' : null }, WORDS[z.larger])), zoomSvg(z))));
     put(scanSide, h('h2', null, 'Scan view ', h('small', null, 'on the scan')),
       switches,
@@ -1206,7 +1206,7 @@ async function liveView(view, right, parts, lv, unit) {
         h('div', { class: 'stack' },
           h('p', { class: 'muted', id: 'scan-cross' }, `Half the spacing between samples equals the range accuracy at ${a.crossing.m.toFixed(2)} m, where each is ${a.along.mm} mm. Beyond it, half the spacing is larger than the maker's ±${a.along.mm} mm range accuracy: what can hide between two points is wider than what the range gets wrong. These are two different quantities, not two errors.`),
           h('p', { class: 'muted' }, h('span', { class: 'sz-key along' }), `range accuracy, along the beam: ${sign(a.along.mm)}, the same at every distance `, tagged('source', 'source'), ' (fact ', factLink(a.along), '). The maker gives the along-beam figure only, with no statement of how it was measured.'),
-          h('p', { class: 'muted' }, h('span', { class: 'sz-key across' }), 'across the beam: the spacing between samples on a wall facing the sensor, ', across, ' counted from the step; half of it is the most a feature can hide. The maker gives no bearing error, so the across-beam position error is not given.'))));
+          h('p', { class: 'muted' }, h('span', { class: 'sz-key across' }), 'across the beam: the spacing between samples on a wall facing the sensor, ', across, ' counted from the step; half of it is how far a feature can lie from the nearer sample; a feature narrower than the spacing can hide between two points. The maker gives no bearing error, so the across-beam position error is not given.'))));
     scanBox.hidden = false;
     paintSpin(a.spin);
   }

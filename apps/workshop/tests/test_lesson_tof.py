@@ -111,13 +111,13 @@ class TofLesson(Served):
         self.assertAlmostEqual(v["keep_amb"]["value"], 1550 / 4000)
         self.assertNotIn("t_phone", v)
 
-    def test_the_centre_and_edge_zones_differ_and_the_average_is_between_them(self):
+    def test_the_inner_and_edge_zones_differ_and_the_average_is_between_them(self):
         v = self.lesson("tof")["values"]
         step = math.radians(45 / 8)
-        self.assertAlmostEqual(v["foot1_centre"]["value"], 2 * math.tan(step / 2) * 1000, places=6)
+        self.assertAlmostEqual(v["foot1_inner"]["value"], math.tan(step) * 1000, places=6)
         self.assertAlmostEqual(v["foot1_edge"]["value"], (math.tan(math.radians(22.5)) - math.tan(math.radians(22.5) - step)) * 1000, places=6)
-        self.assertEqual((round(v["foot1_centre"]["value"], 1), round(v["foot1_edge"]["value"], 1), round(v["foot1"]["value"], 1)), (98.3, 110.9, 103.6))
-        self.assertTrue(v["foot1_centre"]["value"] < v["foot1"]["value"] < v["foot1_edge"]["value"])
+        self.assertEqual((round(v["foot1_inner"]["value"], 1), round(v["foot1_edge"]["value"], 1), round(v["foot1"]["value"], 1)), (98.5, 110.9, 103.6))
+        self.assertTrue(v["foot1_inner"]["value"] < v["foot1"]["value"] < v["foot1_edge"]["value"])
         self.assertAlmostEqual(v["fov_implied"]["value"], 48.5, places=1)
         self.assertAlmostEqual(v["fov_gap"]["value"], 3.5, places=1)
         self.assertAlmostEqual(v["foot_wide"]["value"], 8.75, places=2)
@@ -128,13 +128,15 @@ class TofLesson(Served):
         self.assertAlmostEqual(v["diag_equal"]["value"], 45 * math.sqrt(2), places=6)
         self.assertEqual(round(v["diag_equal"]["value"], 1), 63.6)
         self.assertLess(abs(65 - v["diag_equal"]["value"]), abs(65 - v["diag_rect"]["value"]))
+        self.assertAlmostEqual(v["diag_azel"]["value"], 62.8, places=1)   # the azimuth and elevation convention
+        self.assertLess(abs(65 - v["diag_azel"]["value"]), abs(65 - v["diag_rect"]["value"]))
 
     def test_the_zone_mapping_is_said_not_to_be_given_with_both_bounds_and_each_assumption_named(self):
         text = " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson("tof")["levels"])
         self.assertNotIn("the zones are equal in angle, not in width", text)
         self.assertNotIn("the real zones are equal in angle", text)
         self.assertIn("does not publish how the zones map", text)
-        for bound in ("103.6 mm", "98.25 mm", "110.9 mm"):
+        for bound in ("103.6 mm", "98.49 mm", "110.9 mm"):
             self.assertIn(bound, text)
         self.assertIn("rectilinear", text)
         self.assertIn("equal-angle", text)
@@ -144,9 +146,9 @@ class TofLesson(Served):
 
     def test_the_text_says_the_two_fields_disagree_and_the_5_klux_is_not_direct_sun(self):
         text = " ".join(" ".join(lv["markdown"].split()) for lv in self.lesson("tof")["levels"])
-        self.assertIn("The two disagree", text)
+        self.assertIn("The two fields disagree", text)
         self.assertNotIn("agree to", text)
-        self.assertIn("5 kLux is bright overcast daylight, or a place by a window, not direct sun, which is about 100 kLux", text)
+        self.assertIn("5 kLux is bright overcast daylight, or a place by a window, not direct sun, which is tens of kLux, up to about 100", text)
         self.assertIn("average", text)
 
     def test_the_phones_time_of_flight_is_an_inference_and_says_so(self):

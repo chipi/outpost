@@ -36,15 +36,15 @@ curve has to be measured.
 
 ## The spot the sensor sees
 
-The sensor does not read a point: it reads an area. Its size grows with height, so a thin line seen
-from higher up is blended with the surface beside it. LEGO gives no spot size or beam angle for
-these sensors. To show the growth, the lesson assumes a cone with a half angle of {{half}}: it
-covers {{spot1}} across at {{h1}}, and {{spot2}} across at {{h2}}. The width grows in proportion to
-the height. At these heights the spot is smaller than the offset between the lamp and the detector,
-which sit side by side (LEGO gives no figure for it), so the cone drawn is only a way to show how a
-spot grows with height, not what a real sensor's lit patch and field overlap at these heights. A
-line narrower than the spot is read as a mixture of the line and its surroundings, so the reading
-at a line's centre is not the line's own value.
+The sensor does not read a point: it reads an area. Its size grows with height, so a thin line
+seen from higher up is blended with the surface beside it. LEGO gives no spot size or beam angle
+for these sensors. To show the growth, the lesson assumes a cone with a half angle of {{half}}: it
+covers {{spot1}} across at {{h1}}, and {{spot2}} across at {{h2}}. The width grows in proportion
+to the height. At these heights the spot may be smaller than the offset between the lamp and the
+detector, which sit side by side (LEGO gives no figure for it, so the lesson cannot say), so the
+cone drawn is only a way to show how a spot grows with height, not what a real sensor's lit patch
+and field overlap at these heights. A line narrower than the spot is read as a mixture of the line
+and its surroundings, so the reading at a line's centre is not the line's own value.
 
 :::figure figures/height-and-spot.svg
 A side view of the sensor at two heights over a surface: the cone it sees widens with the height,

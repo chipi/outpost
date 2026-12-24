@@ -6,7 +6,9 @@ A camera is, to a good first approximation, a pinhole: a point at the side $X$, 
 front, lands $\frac{f\,X}{Z}$ pixels from the middle of the image. The **focal length in pixels**
 $f$ comes from the image's width and the maker's horizontal field of view, {{hfov}} for the colour
 camera. That field is the one of the camera's full 4:3 image, so the formula holds only for a
-full-field 4:3 image, not for one cropped from it:
+full-field 4:3 image, not for one cropped from it. The page's vertical field, {{vfov}}, supports
+that: a 4:3 image with a horizontal field of {{hfov}} has a vertical one of {{vfov_full}}: close to
+the maker's figure, as a full-field image gives and a cropped one would not.
 
 $$
 f = \frac{W}{2\tan(\mathrm{hfov}/2)}

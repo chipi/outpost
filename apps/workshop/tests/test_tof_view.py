@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parents[3]
 FIXTURE_UNITS = Path(__file__).resolve().parent / "fixtures" / "units.json"
 FOOT_PER_M = 2 * math.tan(math.radians(45) / 2) / 8 * 1000   # the lesson's `2 * d * tan(radians(fov) / 2) / per_side`, in mm for d = 1 m: the AVERAGE over a side
 STEP = math.radians(45 / 8)
-CENTRE_PER_M = 2 * math.tan(STEP / 2) * 1000                  # the centre zone: two zones either side of the axis, one step wide
+INNER_PER_M = math.tan(STEP) * 1000                           # the innermost zone: from the axis out to one step (the grid is 8 wide, so no zone is centred on the axis)
 EDGE_PER_M = (math.tan(math.radians(22.5)) - math.tan(math.radians(22.5) - STEP)) * 1000   # the outermost zone
 CAMERA = {"unit": "OAK-1", "mount": {"offset_mm": [30, 0, 0], "yaw_deg": 0, "pitch_deg": 0}, "source": "assumed", "recorded": "2026-12-23"}
 
@@ -84,11 +84,11 @@ class Footprint(Tof):
 
     def test_the_footprint_differs_from_the_centre_to_the_edge_and_the_average_is_labelled_so(self):
         f = self.view()["footprint"]
-        self.assertAlmostEqual(f["centre_per_m_mm"], CENTRE_PER_M, places=9)
+        self.assertAlmostEqual(f["inner_per_m_mm"], INNER_PER_M, places=9)
         self.assertAlmostEqual(f["edge_per_m_mm"], EDGE_PER_M, places=9)
-        self.assertEqual((round(f["centre_per_m_mm"], 1), round(f["edge_per_m_mm"], 1), round(f["per_m_mm"], 1)), (98.3, 110.9, 103.6))
+        self.assertEqual((round(f["inner_per_m_mm"], 1), round(f["edge_per_m_mm"], 1), round(f["per_m_mm"], 1)), (98.5, 110.9, 103.6))
         self.assertIn("average", f["why"])
-        self.assertAlmostEqual(f["examples"][1]["centre_mm"], 3 * CENTRE_PER_M, places=6)
+        self.assertAlmostEqual(f["examples"][1]["inner_mm"], 3 * INNER_PER_M, places=6)
         self.assertAlmostEqual(f["examples"][1]["edge_mm"], 3 * EDGE_PER_M, places=6)
 
     def test_the_makers_two_fields_of_view_disagree_and_the_view_says_by_how_much(self):
@@ -113,11 +113,13 @@ class Footprint(Tof):
         self.assertEqual([x["valid"] for x in z], [True, True, True, True, False, True, True, True])
         lo, hi = math.radians((3 - 4) * 5.625), math.radians((3 + 1 - 4) * 5.625)   # the zone's own two edges: it is next to the axis, so narrower than the average
         self.assertAlmostEqual(z[3]["width_mm"], 800 * (math.tan(hi) - math.tan(lo)), places=6)
-        self.assertAlmostEqual(z[3]["width_mm"], 800 / 1000 * CENTRE_PER_M, delta=0.5)   # the lesson's centre figure is for a zone centred on the axis; the innermost real zone is 0.3 % wider
+        self.assertAlmostEqual(z[3]["width_mm"], 800 / 1000 * INNER_PER_M, places=6)   # the innermost zone runs from the axis to one step
         self.assertLess(z[3]["width_mm"], 800 / 1000 * FOOT_PER_M)
         self.assertGreater(z[7]["width_mm"], z[3]["width_mm"])
-        centre = 800 * math.tan(math.radians((3 - 3.5) * 5.625))
+        centre = 800 * (math.tan(hi) + math.tan(lo)) / 2   # the mid-point of the edge tangents, so zones at one distance abut
         self.assertAlmostEqual(z[3]["centre_mm"], centre, places=6)
+        for c in (0, 1, 5, 6):   # at one distance (1200 mm) each zone's drawn span meets its neighbour's
+            self.assertAlmostEqual(z[c]["centre_mm"] + z[c]["width_mm"] / 2, z[c + 1]["centre_mm"] - z[c + 1]["width_mm"] / 2, places=6)
         self.assertEqual(z[4]["width_mm"], None)
         self.assertEqual(r["d_label"], "measured")
         self.assertEqual(r["label"], "assumed")   # the width is drawn from a mapping the maker does not give
@@ -134,7 +136,7 @@ class Footprint(Tof):
         m = self.view()["footprint"]["mapping"]
         self.assertEqual((m["given"], m["label"]), (False, "assumed"))
         self.assertAlmostEqual(m["rectilinear"]["per_m_mm"], FOOT_PER_M, places=9)
-        self.assertAlmostEqual(m["equal_angle"]["centre_per_m_mm"], CENTRE_PER_M, places=9)
+        self.assertAlmostEqual(m["equal_angle"]["inner_per_m_mm"], INNER_PER_M, places=9)
         self.assertAlmostEqual(m["equal_angle"]["edge_per_m_mm"], EDGE_PER_M, places=9)
         self.assertIn("does not publish", m["why"])
 

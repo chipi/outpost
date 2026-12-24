@@ -47,7 +47,9 @@ points and not be seen at all, and a thin chair leg {{range_max}} away may be hi
 none.
 
 Away from the normal the gap is wider. Call $p$ the perpendicular distance from the sensor to the
-wall, and $\theta$ the angle between a beam and the wall's normal. That beam travels the **range**
+wall, and $\theta$ the angle between a beam and the wall's normal: the beam's angle of incidence on
+the wall. It is the same angle whether the wall is tilted to the sensor or the beam is off the
+wall's normal because it points to one side of the nearest point. That beam travels the **range**
 $r = p/\cos\theta$, longer than $p$, and it meets the wall at a slant, so neighbouring points are
 
 $$
@@ -87,9 +89,9 @@ limits it; the maker gives no reason for the figure.
 ## What this lesson ignores
 
 The turn is not perfectly steady and the measurements are not perfectly evenly spaced; the maker's
-{{maker_step}} is a nominal figure. The gap on a tilted wall is given above for a flat wall only; a
-curved or rough surface has its own. The sensor's own mounting, and the little the beam itself
-spreads, are not here.
+{{maker_step}} is a nominal figure. The gap away from the normal, whether from a tilted wall or an
+off-axis beam, is given above for a flat wall only; a curved or rough surface has its own. The
+sensor's own mounting, and the little the beam itself spreads, are not here.
 
 ## Sources
 

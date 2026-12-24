@@ -16,12 +16,12 @@ an edge is placed.
 
 ## Ambient light
 
-The sensor's own light competes with the light of the room and of the sun. In the maker's table for
-8x8 mode, the typical range for a white target in the dark is {{range_white_dark}}; with the maker's
-ambient condition, 5 kLux, it is {{range_white_amb}}. 5 kLux is bright overcast daylight, or a
-place by a window, not direct sun, which is about 100 kLux. The sensor keeps {{keep_amb}} of
-its dark range under that light. The maker's headline range, in the dark and for a good target, is
-not the range of a sunlit room.
+The sensor's own light competes with the light of the room and of the sun. In the maker's table
+for 8x8 mode, the typical range for a white target in the dark is {{range_white_dark}}; with the
+maker's ambient condition, 5 kLux, it is {{range_white_amb}}. 5 kLux is bright overcast daylight,
+or a place by a window, not direct sun, which is tens of kLux, up to about 100. The sensor keeps
+{{keep_amb}} of its dark range under that light. The maker's headline range, in the dark and for a
+good target, is not the range of a sunlit room.
 
 ## Dark targets
 

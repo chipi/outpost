@@ -35,7 +35,7 @@
       "unit": "m",
       "source": "https://www.slamtec.com/en/c1/spec",
       "quote": "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)",
-      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (12 m is for a white target at 70 % reflectivity)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (12 m is for a white target at 70 % reflectivity; the quote joins the table's two Distance Range rows, White and Black, with a semicolon)",
       "read_at": "2026-12-23",
       "official": true,
       "term": "scan.range_max_m"
@@ -45,7 +45,7 @@
       "unit": "m",
       "source": "https://www.slamtec.com/en/c1/spec",
       "quote": "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)",
-      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (6 m is for a black target at 10 % reflectivity)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (6 m is for a black target at 10 % reflectivity; the quote joins the table's two Distance Range rows, White and Black, with a semicolon)",
       "read_at": "2026-12-23",
       "official": true
     },
@@ -54,7 +54,7 @@
       "unit": "%",
       "source": "https://www.slamtec.com/en/c1/spec",
       "quote": "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)",
-      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (the white target's reflectivity)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (the white target's reflectivity; the quote joins the table's two Distance Range rows, White and Black, with a semicolon)",
       "read_at": "2026-12-23",
       "official": true
     },
@@ -63,7 +63,7 @@
       "unit": "%",
       "source": "https://www.slamtec.com/en/c1/spec",
       "quote": "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)",
-      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (the black target's reflectivity)",
+      "locator": "Spec page, table \"Measurement Performance\", row \"Distance Range\" (the black target's reflectivity; the quote joins the table's two Distance Range rows, White and Black, with a semicolon)",
       "read_at": "2026-12-23",
       "official": true
     },

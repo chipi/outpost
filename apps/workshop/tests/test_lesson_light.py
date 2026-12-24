@@ -98,7 +98,7 @@ class LightLesson(Served):
         self.assertIn("near-field window", t)
         self.assertIn("flat, or may peak", t)
         self.assertIn("shows the shape of the law and is not what a sensor does at those heights", t)
-        self.assertIn("the spot is smaller than the offset between the lamp and the detector", t)
+        self.assertIn("the spot may be smaller than the offset between the lamp and the detector", t)
         self.assertIn("a figure of the receiver and not of the lamp", t)
 
     def test_the_real_lesson_lints_clean_with_its_examples(self):

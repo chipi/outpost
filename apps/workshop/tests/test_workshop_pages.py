@@ -1586,8 +1586,8 @@ def lidar_view_checks(browser, base):
             check(f"{tag}: the blind range is 5 cm, marked source, with the page's fact named", "5 cm" in sv["blind"] and "blind_range_m" in sv["blind"], sv["blind"])
             check(f"{tag}: three zoom panels: at 1 m, where half the spacing equals the accuracy and at 12 m (white target), in that order, each with a picture", [z[0] for z in sv["zooms"]] == ["near", "crossing", "max"] and all(z[2] >= 1 for z in sv["zooms"]), sv["zooms"])
             z = {x["id"]: x for x in want["zoom"]}
-            check(f"{tag}: each zoom says its range accuracy, the spacing between samples and half of it (the most that can hide), as the API has them, and which is larger",
-                  all(f"\u00b1{z[k]['along_mm']:g} mm" in text and f"{gap_text(z[k]['half_gap_mm'])} mm is the most that can hide" in text and f"{gap_text(z[k]['gap_mm'])} mm apart" in text and {"accuracy": "The range accuracy is the larger", "spacing": "Half the spacing is the larger", "equal": "The two are equal"}[z[k]["larger"]] in text
+            check(f"{tag}: each zoom says its range accuracy, the spacing between samples and half of it (how far a feature can lie from the nearer sample), as the API has them, and which is larger",
+                  all(f"\u00b1{z[k]['along_mm']:g} mm" in text and f"{gap_text(z[k]['half_gap_mm'])} mm is how far a feature can lie from the nearer of the two" in text and f"{gap_text(z[k]['gap_mm'])} mm apart" in text and {"accuracy": "The range accuracy is the larger", "spacing": "Half the spacing is the larger", "equal": "The two are equal"}[z[k]["larger"]] in text
                       for k, text in ((k, dict((x[0], x[1]) for x in sv["zooms"])[k]) for k in z)), [sv["zooms"], want["zoom"]])
             check(f"{tag}: the crossing distance in the zoom's title and the sentence is the API's ({want['crossing']['m']:.2f} m)", f"{want['crossing']['m']:.2f} m" in dict((x[0], x[1]) for x in sv["zooms"])["crossing"] and f"{want['crossing']['m']:.2f} m" in sv["cross"], [sv["zooms"][1], sv["cross"]])
             check(f"{tag}: a chart of the range accuracy and half the spacing against distance is drawn, with where they are equal marked", sv["chart"] == 1)
@@ -1880,8 +1880,8 @@ def tof_checks(browser, scratch):
                 l = page.evaluate("""(() => ({ ex: [...document.querySelectorAll('#zone-examples li')].map(e => e.innerText), obj: document.querySelector('#zone-object').innerText, objtag: document.querySelector('#zone-object [data-tag]').dataset.tag,
                     foot: document.querySelector('#zone-foot').innerText, tab: document.querySelector('#tab-learn').innerText }))()""")
                 check(f"{tag}: Learning the sensor lists the footprint at 1, 3 and 4 m as the API computed it ({want['footprint']['examples'][0]['mm']:.1f} mm at 1 m)", len(l["ex"]) == 3 and "103.6 mm" in l["ex"][0] and "310.7 mm" in l["ex"][1] and "414.2 mm" in l["ex"][2] and l["tab"] == "Learning the sensor", l)
-                check(f"{tag}: each footprint is the average and the page gives the centre zone's and the edge zone's too (98.3 and 110.9 mm at 1 m), and says the maker's two fields of view disagree",
-                      "on average (98.3 mm at the centre, 110.9 mm at the edge)" in l["ex"][0] and "disagree" in page.inner_text("#zone-fov-check") and "Average footprint at 1 m" in page.inner_text("#sensor-learn"), [l["ex"], page.inner_text("#zone-fov-check")])
+                check(f"{tag}: each footprint is the average and the page gives the innermost zone's and the outermost zone's too (98.5 and 110.9 mm at 1 m), and says the maker's two fields of view disagree",
+                      "on average (98.5 mm for the innermost, 110.9 mm for the outermost)" in l["ex"][0] and "disagree" in page.inner_text("#zone-fov-check") and "Average footprint at 1 m" in page.inner_text("#sensor-learn"), [l["ex"], page.inner_text("#zone-fov-check")])
                 check(f"{tag}: the object's width is marked assumed and it fills 23 % of a zone at 1 m", l["objtag"] == "assumed" and "23 %" in l["obj"], l["obj"])
                 values_on_one_line(page, tag, "#sensor-learn")
                 if w == 1440 and scheme == "dark":

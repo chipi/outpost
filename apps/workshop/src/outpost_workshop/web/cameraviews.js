@@ -127,10 +127,11 @@ export function detectionsView({ unit, viewer, api, post, learnBox, right, caps,
       const c = caps() || {}, th = thresholdSetting();
       const colour = (offered() || []).find((o) => o.kind === 'image' && o.name !== 'model_input');
       const width = snap && snap.width ? snap.width : colour ? colour.width : null;
+      const height = snap && snap.width ? snap.height || null : colour && colour.height ? colour.height : null;   // the height of the same image the width is of
       const boxes = snap ? snap.boxes.map((b) => ({ label: b.label, confidence: b.confidence ?? 0, distance_m: b.distance_m, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 })) : [];
       const calib = viewer.colourCalibration ? viewer.colourCalibration() : null;
       const history = snap ? snap.history.slice(-300).map(([t, bs]) => [+(t - snap.clock).toFixed(3), bs.map((b) => ({ label: b.label, confidence: b.confidence ?? 0 }))]) : [];
-      const body = { ...(width ? { width } : {}), ...(calib && calib.width === width ? { fx: calib.fx } : {}), ...(th ? { threshold: +th.value } : {}), object_m: Object.fromEntries(widths),
+      const body = { ...(width ? { width } : {}), ...(height ? { height } : {}), ...(calib && calib.width === width ? { fx: calib.fx } : {}), ...(th ? { threshold: +th.value } : {}), object_m: Object.fromEntries(widths),
         boxes, history, ...(Array.isArray(c['model.input_px']) ? { model_px: c['model.input_px'] } : {}) };
       const a = await post(path, body);
       box.hidden = learnBox.hidden = !a.available;

@@ -18,7 +18,7 @@ LESSON = "detections"
 NEAR_MARGIN = 0.1   # a box whose confidence is less than this above the threshold is "near" it: assumed, a flag and no more
 CURVE_Z = [0.5 + 0.25 * i for i in range(23)]   # 0.5 m to 6 m
 MAX_BOXES, MAX_FRAMES, MAX_FRAME_BOXES, MAX_CLASSES = 200, 3000, 200, 40
-KEYS = {"width", "fx", "threshold", "object_m", "boxes", "history", "model_px", "dw_px"}
+KEYS = {"width", "height", "fx", "threshold", "object_m", "boxes", "history", "model_px", "dw_px"}
 
 
 def _num(v, where, lo, hi, *, open_low=False):
@@ -38,13 +38,15 @@ def parse_request(body) -> dict:
     if body is None:
         body = {}
     if not isinstance(body, dict):
-        raise ValueError("the body is an object of width, fx, threshold, object_m, boxes, history, model_px and dw_px")
+        raise ValueError("the body is an object of width, height, fx, threshold, object_m, boxes, history, model_px and dw_px")
     for k in body:
         if k not in KEYS:
             raise ValueError(f"the request has no {k!r}: it takes {', '.join(sorted(KEYS))}")
-    out = {"width": None, "fx": None, "threshold": None, "object_m": {}, "boxes": [], "history": [], "model_px": None, "dw_px": None}
+    out = {"width": None, "height": None, "fx": None, "threshold": None, "object_m": {}, "boxes": [], "history": [], "model_px": None, "dw_px": None}
     if body.get("width") is not None:
         out["width"] = _whole(body["width"], "width (the colour image's width in pixels)", 1, 16384)
+    if body.get("height") is not None:
+        out["height"] = _whole(body["height"], "height (the colour image's height in pixels)", 1, 16384)
     if body.get("fx") is not None:
         out["fx"] = _num(body["fx"], "fx (the device's focal length in pixels at that width)", 0, 100000, open_low=True)
     if body.get("threshold") is not None:
@@ -147,7 +149,13 @@ def build(lesson, page, constants, label, req) -> dict:
     hm = req["model_px"][1] if req["model_px"] is not None else entries["Hm"]["value"]
     scale = L._formula("scale", f_["scale"], {"Wm": q(wm, "px"), "W": q(image["width_px"], "px")}).value
     four_three = abs(wm / hm - 4 / 3) <= 0.01
-    shape = ({"state": "4_3", "model_px": [wm, hm], "why": "the model reads a 4:3 picture like the colour stream the lab asks for, so the view is neither cropped nor stretched, if the colour stream is the camera's full 4:3 field and the model's variant is the one declared: not run on a camera"}
+    if req["height"] is None:
+        basis = "the colour stream's height is not known to this view, so that rests on the model's aspect alone: it is not checked that the colour image is 4:3"
+    elif abs(image["width_px"] / req["height"] - 4 / 3) <= 0.01:
+        basis = f"the colour stream is {image['width_px']} by {req['height']}, a 4:3 shape (that it is the camera's full field is not checked)"
+    else:
+        basis = f"but the colour stream is {image['width_px']} by {req['height']}, not 4:3, so the colour image is itself cropped or stretched and the scale below does not describe it"
+    shape = ({"state": "4_3", "model_px": [wm, hm], "why": f"the model reads a 4:3 picture like the colour stream the lab asks for, so the view is neither cropped nor stretched, if the colour stream is the camera's full 4:3 field and the model's variant is the one declared; {basis}: not run on a camera"}
              if four_three else
              {"state": "not_4_3", "model_px": [wm, hm], "why": f"the model reads a {wm} by {hm} picture, not a 4:3 one: the camera must crop the view (keeping a narrower field than the maker's) or stretch it (scaling the two axes differently), so the one scale below and the focal length above do not describe that picture"})
     s_default = entries["S"]["value"]

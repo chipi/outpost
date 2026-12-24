@@ -61,7 +61,7 @@
       "from": "assumed",
       "value": 3,
       "unit": "1",
-      "why": "LEGO gives no figure for this, in the pages read; how many times the contacts close during one press, to show a count going wrong; not a measurement"
+      "why": "LEGO gives no figure for this, in the pages read; how many times the contacts close during one press, to show a count going wrong; at least 2 (one closing is no bounce, and the gap formula divides by 2 n - 2); not a measurement"
     },
     "t_press": {
       "from": "assumed",

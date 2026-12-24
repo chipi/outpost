@@ -3,7 +3,7 @@ samples (across it: what a feature can hide, not an error; the maker gives no be
 the three zoom distances, and the spin rate against the maker's. Standard library only, over `lesson.py` and `lessonview.py`.
 
 Every number comes from the scanning-lidar lesson's own formulas over the sensor page's facts, computed here (ADR-0005). The page gets the gap between neighbouring points at 1 m,
-`gap_at_1m_mm`: the gap at a ring of d metres is that times d (the formula is `2 * d * tan(step / 2)`, linear in d, on a wall facing the sensor), and half of it is the most a feature can hide between two points. That one multiply by a ring's
+`gap_at_1m_mm`: the gap at a ring of d metres is that times d (the formula is `2 * d * tan(step / 2)`, linear in d, on a wall facing the sensor), and half of it is how far a feature can lie from the nearer sample (a feature narrower than the gap can hide between two points). That one multiply by a ring's
 own radius is what a page does for each ring: a display transform of a coefficient the API gave, the way the stereo view's `error_at_1m_mm` is.
 
 The step is the maker's (the page's `angular_resolution_deg`) unless the reader gave a measured point count for a scan (`points`), then it is 360 degrees over that count; the answer says which.

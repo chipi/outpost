@@ -23,34 +23,41 @@ $$
 $$
 
 which is {{foot1}} at {{d1}}. If instead the zones are equal in angle (the equal-angle mapping),
-a zone at the centre, one step wide and centred on the axis, has the patch
+the grid has an even number of zones along a side, so none is centred on the axis: the two
+innermost zones each run from the axis out to one step, and the patch of the innermost zone is
 
 $$
-\mathrm{centre} = 2\,d\tan\frac{\mathrm{step}}{2}
+\mathrm{inner} = d\tan(\mathrm{step})
 $$
 
 and the outermost zone has $d\left(\tan\frac{\mathrm{fov}}{2} - \tan\left(\frac{\mathrm{fov}}{2} -
-\mathrm{step}\right)\right)$. At {{d1}} the centre patch is {{foot1_centre}} across and the
-outermost zone's is {{foot1_edge}}. So at {{d1}} a zone's patch is between {{foot1_centre}} and
-{{foot1_edge}}, whichever mapping is the sensor's, and the average over the side, {{foot1}}, lies
-between them. At {{d3}} the average is {{foot3}}: three times the distance, three times the patch.
-At the farthest distance the maker gives, {{range_max}}, the average is {{foot_max}}. This is what a
-zone "sees": not a point, but a patch that gets larger as the target gets farther.
+\mathrm{step}\right)\right)$. At {{d1}} the innermost patch is {{foot1_inner}} across and the
+outermost zone's is {{foot1_edge}}. So at {{d1}} a zone's patch is between {{foot1_inner}} and
+{{foot1_edge}} under either mapping, and the average over the side, {{foot1}}, lies between them.
+These are two bounding cases, not a guarantee: the lens's distortion, which the datasheet does not
+give, could put a zone's patch outside both. At {{d3}} the average is {{foot3}}: three times the
+distance, three times the patch. At the farthest distance the maker gives, {{range_max}}, the
+average is {{foot_max}}. This is what a zone "sees": not a point, but a patch that gets larger as
+the target gets farther.
 
 The maker's own two fields of view do not agree with each other. The datasheet's {{fov}} detection
 volume is the one used here. Its 65 degree diagonal, for a rectilinear square view, would give
 {{fov_implied}} along a side: {{fov_gap}} more than the {{fov}}. That calculation assumes the
-rectilinear mapping, and so does the {{foot_wide}} widening used in the last sentence. Under the
-equal-angle mapping the {{fov}} side has a diagonal of {{diag_equal}}, under the rectilinear one
-{{diag_rect}}: the maker's 65 degrees is nearer the equal-angle diagonal, a hint at the mapping and
-not a proof of it. The two disagree, and the lesson cannot tell which describes a zone's edge, so,
-under the rectilinear assumption, the footprints above are good to about {{foot_wide}} at most on
-that account alone: a view of {{fov_implied}} would make every patch that much wider.
+rectilinear mapping, and so does the {{foot_wide}} widening used in the last sentence. The lesson
+takes the diagonal of the equal-angle view as the field of view times the square root of two (the
+two angles of a corner added in quadrature), which gives {{diag_equal}}; the rectilinear view gives
+{{diag_rect}}. The maker's 65 degrees is nearer the equal-angle figure, a hint at the mapping and
+not a proof of it. If the datasheet's diagonal is instead meant as the combined azimuth and
+elevation, as angles about two axes, it is {{diag_azel}}, which is still nearer the equal-angle
+figure than the rectilinear one, so the conclusion holds under either convention. The two fields
+disagree, and the lesson cannot tell which describes a zone's edge, so, under the rectilinear
+assumption, the footprints above are good to about {{foot_wide}} on that account alone: a view of
+{{fov_implied}} would make every patch that much wider.
 
 :::figure figures/zone-footprints.svg
 Caption: Side view of the view's wedge, cut into the zones of one side. At the far distance each
 zone's patch is as many times wider as the distance is larger. The patches are drawn equal, as the
-rectilinear average; if the zones are equal in angle instead, the edge ones are wider and the centre
+rectilinear average; if the zones are equal in angle instead, the edge ones are wider and the inner
 ones narrower.
 
 Draws: the wedge's angle {{fov}} is the maker's detection volume; the average patches {{foot1}} at

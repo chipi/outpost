@@ -261,8 +261,8 @@
       "expr": "2 * d1 * tan(radians(fov) / 2) / per_side",
       "unit": "mm"
     },
-    "foot1_centre": {
-      "expr": "2 * d1 * tan(radians(step) / 2)",
+    "foot1_inner": {
+      "expr": "d1 * tan(radians(step))",
       "unit": "mm"
     },
     "foot1_edge": {
@@ -275,6 +275,10 @@
     },
     "diag_rect": {
       "expr": "2 * degrees(atan(tan(radians(fov) / 2) * sqrt(2)))",
+      "unit": "deg"
+    },
+    "diag_azel": {
+      "expr": "2 * degrees(atan(sqrt((1 + tan(radians(fov) / 2) * tan(radians(fov) / 2)) ** 2 - 1)))",
       "unit": "deg"
     },
     "diag_equal": {
@@ -353,12 +357,13 @@
         "step": 5.625,
         "foot1": 103.55,
         "foot3": 310.66,
-        "foot1_centre": 98.25,
+        "foot1_inner": 98.49,
         "foot1_edge": 110.87,
         "fov_implied": 48.5,
         "fov_gap": 3.5,
         "diag_rect": 60.72,
         "diag_equal": 63.64,
+        "diag_azel": 62.80,
         "foot_wide": 8.75,
         "foot_max": 414.21,
         "fill": 0.2331,
@@ -400,12 +405,13 @@
         "step": 5.625,
         "foot1": 103.55339059327376,
         "foot3": 310.66017177982127,
-        "foot1_centre": 98.25369953893451,
+        "foot1_inner": 98.49140335716424,
         "foot1_edge": 110.86687876575263,
         "fov_implied": 48.50090953254896,
         "fov_gap": 3.5009095325489596,
         "diag_rect": 60.72238680964343,
         "diag_equal": 63.63961030678928,
+        "diag_azel": 62.799429619838094,
         "foot_wide": 8.754696231675396,
         "foot_max": 414.21356237309504,
         "fill": 0.2331370849898476,

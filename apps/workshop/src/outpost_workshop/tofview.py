@@ -2,11 +2,11 @@
 zone grid laid over the image of the camera recorded on the unit. Standard library only, over `lesson.py`, `lessonview.py` and `scanview.py`'s fact helper.
 
 The maker publishes no mapping of the zones to angle, so the footprint of a zone is bounded by two assumptions: rectilinear (every zone the average, `foot1`: `2 * d * tan(fov / 2) / per_side`) and
-equal in angle (the centre zone's patch `foot1_centre` to the edge zone's `foot1_edge`), each for 1 m; the patch at d metres is that times d. Each zone of the row drawn gets its width here under the
+equal in angle (the innermost zone's patch `foot1_inner`, `tan(step)`, to the outermost zone's `foot1_edge`), each for 1 m; the patch at d metres is that times d. Each zone of the row drawn gets its width here under the
 equal-angle assumption, from the angles of its two edges (`width_mm`), and under the rectilinear one (`width_rect_mm`), and both are labelled assumed. The maker's 45 and 65 degree fields are not
 consistent with a rectilinear pyramid (the 65 degree diagonal implies a wider side, `fov_implied`, a rectilinear figure, as is `foot_wide`: the footprints are good to about that at most, if the view is
 rectilinear); the 65 degrees is nearer the equal-angle diagonal (`diag_equal`) than the rectilinear one (`diag_rect`). The answer carries that, from the lesson. The row drawn and each zone's centre across
-the axis are computed here from the zones the page sends.
+the axis (the mid-point of its two edges' tangents, so neighbouring zones abut) are computed here from the zones the page sends.
 
 The camera is geometry beyond the lesson: a pinhole camera looking the same way as the sensor, offset by the mount recorded on the unit (`camera`, units.py), its field of view the camera page's
 `colour_hfov_deg` and square pixels. The answer says whether the mount is measured or assumed, and that zone 0 is taken as the top left as seen from the sensor (the page states the order, not the
@@ -63,11 +63,11 @@ def _row(z, index, step, side, fov) -> dict:
         ok = d > 0
         lo, hi = math.radians((c - side / 2) * step), math.radians((c + 1 - side / 2) * step)   # the zone's two edges, from the axis
         out.append({"i": c, "zone": index * side + c, "valid": ok, "d_mm": d if ok else None,
-                    "centre_mm": d * math.tan(math.radians((c - (side - 1) / 2) * step)) if ok else None, "width_mm": d * (math.tan(hi) - math.tan(lo)) if ok else None,
+                    "centre_mm": d * (math.tan(hi) + math.tan(lo)) / 2 if ok else None, "width_mm": d * (math.tan(hi) - math.tan(lo)) if ok else None,
                     "width_rect_mm": d * 2 * _fov_tan(fov) / side if ok else None})
     return {"index": index, "chosen": "asked" if asked else "nearest", "label": "assumed", "d_label": "measured", "width_label": "assumed", "mapping": "equal_angle", "zones": out,
             "why": "a top view of one row: each zone at its measured distance (measured); its width is assumed, because the maker's mapping of the zones to angle is not given: drawn here as equal in angle, so "
-                   "the edge zones are wider than the centre ones (`width_mm`), where equal in width on the wall every zone would be the average (`width_rect_mm`)"}
+                   "the outer zones are wider than the inner ones (`width_mm`), where equal in width on the wall every zone would be the average (`width_rect_mm`)"}
 
 
 def _camera(record, pages, rows, zones, aspect, step, side) -> dict:
@@ -124,13 +124,13 @@ def build(lesson, page, constants, record, pages, rows, label, zones, row_index,
     obj = entries["obj"]["value"]
     return {"available": True, "unit": label, "sensor": sid, "lesson": lesson["id"],
             "grid": {"per_side": side, "zones": int(entries["zones"]["value"]), "step_deg": step, "fov_deg": _fact(entries["fov"], "value"), "orientation": ORIENTATION},
-            "footprint": {"per_m_mm": per_m, "average": True, "centre_per_m_mm": foot("foot1_centre", 1), "edge_per_m_mm": foot("foot1_edge", 1), "label": "derived",
+            "footprint": {"per_m_mm": per_m, "average": True, "inner_per_m_mm": foot("foot1_inner", 1), "edge_per_m_mm": foot("foot1_edge", 1), "label": "derived",
                           "formula": lesson["formulas"]["foot1"]["expr"],
-                          "why": "per_m_mm is the average over the zones along a side; if the zones are equal in angle the centre zone's patch is narrower and the edge zone's wider; the maker does not give the mapping",
+                          "why": "per_m_mm is the average over the zones along a side; if the zones are equal in angle the innermost zone's patch is narrower and the outermost one's wider; the maker does not give the mapping",
                           "mapping": {"given": False, "label": "assumed", "why": "the maker does not publish how the zones map to angle: the patch of a zone is between these two assumptions",
                                       "rectilinear": {"per_m_mm": per_m, "why": "every zone is the average patch"},
-                                      "equal_angle": {"centre_per_m_mm": foot("foot1_centre", 1), "edge_per_m_mm": foot("foot1_edge", 1), "why": "the zones are one step of angle each: the centre one narrowest, the outermost widest"}},
-                          "examples": [{"d_m": d, "mm": foot("foot1", d), "centre_mm": foot("foot1_centre", d), "edge_mm": foot("foot1_edge", d)} for d in (1, 3, entries["range_max"]["value"] / 100)],
+                                      "equal_angle": {"inner_per_m_mm": foot("foot1_inner", 1), "edge_per_m_mm": foot("foot1_edge", 1), "why": "the zones are one step of angle each: the innermost narrowest, the outermost widest"}},
+                          "examples": [{"d_m": d, "mm": foot("foot1", d), "inner_mm": foot("foot1_inner", d), "edge_mm": foot("foot1_edge", d)} for d in (1, 3, entries["range_max"]["value"] / 100)],
                           "fov_check": {"implied_deg": entries["fov_implied"]["value"], "gap_deg": entries["fov_gap"]["value"], "wider_pct": entries["foot_wide"]["value"], "label": "derived", "assumes": "rectilinear",
                                         "diag_rectilinear_deg": entries["diag_rect"]["value"], "diag_equal_angle_deg": entries["diag_equal"]["value"],
                                         "nearer_to_makers_diagonal": "equal_angle" if abs(entries["fov_diag"]["value"] - entries["diag_equal"]["value"]) < abs(entries["fov_diag"]["value"] - entries["diag_rect"]["value"]) else "rectilinear",

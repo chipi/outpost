@@ -188,7 +188,7 @@ class InertialLesson(Served):
         self.assertIn("angle random walk", imu)
         self.assertIn("bias instability", imu)
         self.assertIn("depends on the period and on the noise assumed", imu)
-        self.assertIn("in the direction of gravity, and", imu)
+        self.assertIn("for acceleration opposite to gravity (the direction it reads at rest), and", imu)
         self.assertIn("can be read in two ways, and the lesson does not choose between them", ev3)
         self.assertIn("each is a hypothesis", ev3)
         self.assertNotIn("sample rate", imu)

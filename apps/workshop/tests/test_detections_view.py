@@ -125,6 +125,9 @@ class Boxes(Detections):
         a = self.view({"width": 640, "model_px": [512, 384], "boxes": [BOX]})
         self.assertEqual(a["model"]["shape"]["state"], "4_3")
         self.assertIn("if the colour stream is the camera's full 4:3 field", a["model"]["shape"]["why"])
+        self.assertIn("rests on the model's aspect alone", a["model"]["shape"]["why"])   # no height was given for the colour stream
+        self.assertIn("a 4:3 shape", self.view({"width": 640, "height": 480, "model_px": [512, 384], "boxes": [BOX]})["model"]["shape"]["why"])
+        self.assertIn("not 4:3", self.view({"width": 640, "height": 640, "model_px": [512, 384], "boxes": [BOX]})["model"]["shape"]["why"])
         self.assertIn("full-field 4:3 colour image only", self.view({"width": 640})["f"]["why"])
         sq = self.view({"width": 640, "model_px": [512, 512], "boxes": [BOX]})
         self.assertEqual(sq["model"]["shape"]["state"], "not_4_3")

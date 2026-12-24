@@ -25,10 +25,10 @@ $$
 \mathrm{half\ spacing} = d\tan\frac{\mathrm{step}}{2}
 $$
 
-Half the spacing is the most a feature can hide between two points. At {{d1}} it is {{half1}}, at
-{{d4}} it is {{half4}}, and at {{range_max}} (the maker's farthest distance, for a white target) it
-is {{half12}}. The formula is for a wall facing the sensor; on a tilted wall the spacing is wider
-(geometry level).
+A feature narrower than the spacing can hide between two points; half the spacing is how far it
+can lie from the nearer sample. At {{d1}} it is {{half1}}, at {{d4}} it is {{half4}}, and at
+{{range_max}} (the maker's farthest distance, for a white target) it is {{half12}}. The formula is
+for a wall facing the sensor; on a tilted wall the spacing is wider (geometry level).
 
 ## Where the two compare
 
@@ -40,11 +40,11 @@ $$
 $$
 
 which is {{cross}} with the maker's figures; there half the spacing is {{half_at_cross}}, the same
-number as the accuracy by construction. Beyond {{cross}}, the spacing between samples is larger
-than the maker's ±{{acc}} range accuracy: what the scan leaves out between two points is wider than
-what it gets wrong in range. This compares two different quantities (a bound on what can hide and
-an accuracy), so it is not a crossing of two errors. Nearer than {{cross}}, a wall's range is the
-coarser information; farther, the spacing along the wall is.
+number as the accuracy by construction. Beyond {{cross}}, half the spacing between samples exceeds
+the maker's ±{{acc}} range accuracy: how far a feature can lie from the nearer sample is more than
+what the scan gets wrong in range. This compares two different quantities (a bound on what can
+hide and an accuracy), so it is not a crossing of two errors. Nearer than {{cross}}, a wall's
+range is the coarser information; farther, the spacing along the wall is.
 
 :::chart along-across
 Half the spacing between samples against the distance, and the maker's range accuracy, which does
