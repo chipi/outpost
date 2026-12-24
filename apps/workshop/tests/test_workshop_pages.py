@@ -3795,8 +3795,8 @@ def remote_checks(p, workshop, scratch, port, seen):
         check("remote: 'How it works' (a read of the lessons) is on the view-only page and opens a lesson", page.wait_for_selector("#panel-how article.lesson", timeout=20000) is not None)
         tab_text = page.inner_text("#runs")
         check("remote: the unit's runs are listed (a read) and each opens on the Observatory's own origin", "Recordings" in tab_text and page.evaluate("[...document.querySelectorAll('#recordings [data-open]')].every(a => a.href.startsWith('http://lab.test:" + str(port) + "/'))"), tab_text[:200])
-        unexpected = [x for x in problems if "wrong-token" not in x]   # the one refusal a wrong token was meant to get: the browser logs a WebSocket that fails with 401
-        check("remote: at lab.test no console error, no failed request, but the wrong token's refused WebSocket", not unexpected and len(problems) == 1, problems)
+        unexpected = [x for x in problems if "wrong-token" not in x]   # the refusal a wrong token was meant to get: the browser logs a WebSocket that fails with 401, once for each attempt (the viewer retries after 250 ms, so how many lands before 'Use another token' is a matter of the machine's speed)
+        check("remote: at lab.test no console error, no failed request, but the wrong token's refused WebSocket", not unexpected and len(problems) >= 1, problems)
         problems.clear()
         page.reload()   # the reload may abort a request in flight: the check above was made before it
         page.wait_for_function("window.viewer && window.viewer.counters && window.viewer.counters.depthUploads > 0", timeout=30000)
