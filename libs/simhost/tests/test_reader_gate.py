@@ -99,8 +99,9 @@ d = {"installation": 1, "state": str(tmp / "state"), "units": str(tmp / "units.j
      "robots": {"g1": {"registration": register("g1", {"range": US})}, "g2": {"registration": register("g2", {"range": US, "colour": COL})},
                 "g3": {"registration": register("g3", {"range": US, "cam": {"kind": "depth_image", "sensor": "fakecam", "port": "usb1"}})},
                 "g4": {"registration": register("g4", {"gyro": {"kind": "gyro", "sensor": "lego-gyro", "port": "2"}})},
-                "g5": {"registration": register("g5", {"range": US})}},
-     "environments": [{"robot": r, "environment": e, "host": "http://127.0.0.1:8050"} for r in ("g1", "g2", "g3", "g4", "g5") for e in ("real", "mujoco")]}
+                "g5": {"registration": register("g5", {"range": US})},
+                "g6": {"registration": register("g6", {"range": {"kind": "range", "sensor": "lego-us"}})}},
+     "environments": [{"robot": r, "environment": e, "host": "http://127.0.0.1:8050"} for r in ("g1", "g2", "g3", "g4", "g5", "g6") for e in ("real", "mujoco")]}
 inst = installation.parse(d, tmp / "installation.json")
 
 
@@ -220,6 +221,13 @@ down(url, "g4")
 st = up(url, "g5", "mujoco")
 check("a simulated robot whose profile is not a profile is up, with no reader and no failed row", st["state"] == "up" and "sensors" not in st, st)
 down(url, "g5")
+
+# ---- a simulated robot whose LEGO sensor names no port: the simulated brick puts a sensor in `sensors` by its profile's port, so a reader would find none; the row says why ---------------
+st = up(url, "g6", "mujoco")
+row = ((st.get("sensors") or {}).get("g6") or {}).get("g6", {})
+check("a simulated robot whose profile's LEGO sensor names no port is up, and its reader row is failed with the reason `the profile names no port`",
+      st["state"] == "up" and row.get("state") == "failed" and "the profile names no port" in row.get("reason", "") and "sensors.range" in row.get("reason", ""), st)
+down(url, "g6")
 
 # ---- the simulated camera's face is not started for a LEGO page (names_a_driver) --------------------------------------------------------------------------------------------------------------------
 class Job:

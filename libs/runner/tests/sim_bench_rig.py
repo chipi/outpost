@@ -63,6 +63,8 @@ def main() -> int:
             h = s.up(content)
             row = s.row()
             check("up: the robot is up with the bench's scene by content, no referee, and no connector (no robot or depth socket)", row["up"] and not row.get("referee") and not (row.get("sockets") or {}), row)
+            readers = (row.get("sensors") or {}).get(robot, {})
+            check("up: the rig's sensor reader (its profile names the ev3-us page, driver lego, on a port) started and is not a failed row", len(readers) == 1 and all(r.get("state") != "failed" and r.get("control") for r in readers.values()), row.get("sensors"))
             check("the host is the EV3 gate program on MuJoCo with the rig's own model", h.gate_program == "ev3-gate" and h.model == REPO / "robots" / robot / "robot.xml" and h.connector is None, (h.gate_program, h.model))
             pose = bench_run.truth_pose(h)
             check("the truth pose equals the start the scene named (1 mm, 1 mrad)", all(abs(a - b) < 1e-3 for a, b in zip(pose, first)), (pose, first))

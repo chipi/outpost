@@ -87,8 +87,12 @@ def _plan(job) -> dict | None:
     if job.environment != "real":
         try:        # a profile or registration that cannot be read does not fail a simulated up (it is the simulator's and the referee's to say), as `names_a_driver` has it
             found = {k: v for k, v in _sensors_of(job, "sim", units=False).items() if v.get("driver") in sensorreaders.GATE_DRIVERS}       # a simulated robot never gets a camera's reader
+            declared = profile.load_profile(_profile(job), "sim").data.get("sensors") or {} if found else {}
         except Exception:
             return None
+        for sid in sorted(found):       # the simulated brick puts a sensor in its `sensors` by the port the profile names, so with none the gate would list nothing and the reader would fail with no word about why
+            if not (isinstance(declared.get(sid), dict) and isinstance(declared[sid].get("port"), str) and declared[sid]["port"]):
+                return {"reason": f"sensors.{sid}: the profile names no port, so the simulated gate lists no reading for it"}
     else:
         found = _sensors_of(job, "real")
     if not found:

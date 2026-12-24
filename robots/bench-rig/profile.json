@@ -21,6 +21,7 @@
     "range": {
       "kind": "range",
       "sensor": "ev3-us",
+      "port": "4",
       "range_m": 2.55,
       "fov_deg": 30,
       "mount": {"x_m": 0.0, "y_m": 0.0, "z_m": 0.1},
@@ -29,7 +30,7 @@
         "range_m": "the page gives 250 cm as the sensor's range; the simulated sensor reads in whole centimetres up to 255, which is what the EV3's gate reports as nothing in range, so 2.55 m is the simulator's full scale, not the page's number"
       },
       "provenance": {"range_m": "assumed", "fov_deg": "assumed", "mount.x_m": "assumed", "mount.y_m": "assumed", "mount.z_m": "assumed"},
-      "measured": "assumed, not measured. mount: the ultrasonic site's pos in robots/bench-rig/robot.xml (0, 0, 0.10), in the body's frame, on the post's axis. range_m 2.55 and fov_deg 30: the EV3's own simulated numbers (robots/ev3-base/profile.json sensors.range), unverified on a brick",
+      "measured": "assumed, not measured. port 4: the simulated brick's choice, the port the EV3's profile has its ultrasonic on (robots/ev3-base/profile.json), where the gate's robot.state puts it. mount: the ultrasonic site's pos in robots/bench-rig/robot.xml (0, 0, 0.10), in the body's frame, on the post's axis. range_m 2.55 and fov_deg 30: the EV3's own simulated numbers (robots/ev3-base/profile.json sensors.range), unverified on a brick",
       "why": "what the bench rig's one sensor is in the simulator: the world's ultrasonic (libs/mujoco) reads from this site, and a bench places the rig by this mount and takes its truth from it"
     }
   },
