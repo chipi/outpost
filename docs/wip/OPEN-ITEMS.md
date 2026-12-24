@@ -408,10 +408,12 @@ operator's file, all six failed "which robot?".
 - ~~Battery limits are generic constants in code: the profiles have none (rule 1).~~
   `battery.empty_mv` and `full_mv` are in the three LEGO profiles (0daa7c81); the Track3r's speed
   and phase E's other values stay open.
-- **Phase E, the order (the operator, 2026-12-23):** first challenge 24's impossible seeds (the 7
-  NXT and 10 EV3 seeds narrower than two lethal rings are named as such, not counted as
-  failures); then the 0.025 m cell, judged before and after on the same seeds (rule 5); then the
-  camera's near range, from the recorded sightings' distances. Not built yet.
+- **Phase E, the order (the operator, 2026-12-23), as done:** step 1 (challenge 24's "impossible
+  seeds") dropped: no seed is under two lethal rings with today's profiles. Step 2, the 0.025 m
+  cell, measured before and after 2026-12-24 and **not taken**: 16 against 15 of 60, 7 pairs gained
+  and 8 lost (p = 1.0), more stalls, two deterministic EV3 28 losses; the cell is a lottery of
+  where door jambs fall, and the fix is the wall rule (RFC-0040), the operator's decision
+  ([phase-e/README.md](phase-e/README.md)). Step 3, the camera's near range: being measured.
 - **Phase E (RFC-0044), the LEGO prior map's cell:** challenges 24, 25 and 28 are refused "no
   path on the map" on a gap the continuous test at `lethal_m` passes. Seeds 1 to 30: the
   continuous test passes NXT 24: 23, 25: 30, 28: 30 (EV3 20, 30, 30); the planner on the
