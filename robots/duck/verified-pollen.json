@@ -24,10 +24,10 @@
       "result": "PASS"
     }
   ],
-  "commit": "a806e2cd1894dcea4b77919402ab6f1c6d2f582f",
+  "commit": "27b86545f1a0ae4288e2f13f058c8181bb7d17ae",
   "profile_sha256": "318882bf1faf5f591a975e3ca4499c88afdccc33b68c79b207bb47bdb1760f5f",
   "date": "2026-12-24",
   "run_keys": [
-    "duck/apartment/mc2-20261224-142125"
+    "duck/apartment/mc2-20261224-222918"
   ]
 }
