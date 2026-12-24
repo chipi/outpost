@@ -658,6 +658,14 @@ odometry_scale no longer run on their runs until values are chosen for them; the
 thresholds in `DEFAULTS` (windows, the odometry band, the belief tolerances) were read from duck
 runs and are still held for every robot.
 
+- `make test-gate-mutants` fails (found 2026-12-24, on branch sensor-views, the same on
+  origin/main 8f8015bd): the mutant "gyro sign flipped: counter-clockwise reads positive" in
+  `apps/ev3-gate/tests/run_mutants.py` names the text `"angle": -math.degrees(self._turned)`,
+  which `apps/ev3-gate/ev3_sim_mujoco.py` now has twice (the drive branch and the no-drive branch
+  of `read`), so the runner stops with "the text it mutates is in the program 2 times, not once"
+  before any mutant runs. The target is not in CI. Not fixed: the mutant list is a gate, and the
+  change needs the operator's go.
+
 ## 5. The plan to close sections 3 and 4, before Gate C
 
 The operator, 2026-12-13: Gate C comes only after phase C's leftovers (section 3, its first part)

@@ -327,6 +327,12 @@ HOVER = """(([x, y]) => { const c = document.querySelector('[data-topic="/cam/de
   return document.querySelector('[data-topic="/cam/depth"] .vw-readout').innerText; })"""
 
 
+def error_within_rounding(shown_e, shown_z, e1m):
+    """Whether a readout's error (shown to 0.1 mm) is e1m * Z^2 for some Z that rounds to the shown Z (shown to 0.01 m): the bounds come from the shown numbers, not from a fixed tolerance."""
+    lo, hi = e1m * (shown_z - 0.005) ** 2, e1m * (shown_z + 0.005) ** 2
+    return lo - 0.05 - 1e-9 <= shown_e <= hi + 0.05 + 1e-9
+
+
 def wall_mm(page):
     """The depth the fake's flat wall reads near pixel (40, 30): the readout of the viewer as it is by default, one reading to compare the scale's colours and numbers with."""
     return int(re.search(r": (\d+) mm", page.evaluate(HOVER, [40, 30])).group(1))
@@ -397,19 +403,24 @@ def scale_checks(browser, url):
     check("depth error: the readout is the distance and the error of each model, labelled: 'N.NN m \u00b1 E mm nominal', then 'calibrated', then the disparity error, assumed",
           re.fullmatch(r"\d\.\d\d m \u00b1 \d+\.\d mm nominal", lines[1]) and re.fullmatch(r"\d\.\d\d m \u00b1 \d+\.\d mm calibrated", lines[2]) and lines[3] == "dd 0.125 px assumed", lines)
     got = float(re.search(r"\u00b1 ([\d.]+) mm nominal", lines[1]).group(1))
-    check("depth error: the number is the API's error at 1 m times the distance squared (3.854 mm at 1 m)", abs(got - 3.854 * z * z) < 0.06, [got, 3.854 * z * z])
+    check("depth error: the number is the API's error at 1 m times the distance squared (3.854 mm at 1 m)", error_within_rounding(got, z, 3.854), [got, z])
     page.click(".vw-fold-btn")
     page.wait_for_selector(".vw-fold-pop .vw-err-ctl input", state="visible")
     check("depth error: Depth controls has the disparity error, 0.125 px, labelled assumed",
           page.input_value(".vw-err-ctl input") == "0.125" and "assumed" in page.inner_text(".vw-err-ctl") and page.get_attribute(".vw-err-ctl input", "type") == "number")
     page.fill(".vw-err-ctl input", "0.25")
     page.dispatch_event(".vw-err-ctl input", "change")
-    page.wait_for_function("window.__dd.length === 1", timeout=5000)
+    page.wait_for_function("window.__dd.length === 1", timeout=5000)      # the page's request has come, carrying the new dd
     lines = page.evaluate(HOVER, [40, 30]).split("\n")
+    for _ in range(50):      # the viewer's answer to the page's call (setDepthError) is an end state: the readout's last line names the new dd
+        if lines[-1] == "dd 0.25 px assumed":
+            break
+        settle(page, 100)
+        lines = page.evaluate(HOVER, [40, 30]).split("\n")
     got2 = float(re.search(r"\u00b1 ([\d.]+) mm nominal", lines[1]).group(1))
-    z2 = float(re.search(r"(\d\.\d\d) m", lines[1]).group(1))   # the wall's noise moves the depth between two hovers: the error is compared at its own distance squared
-    check("depth error: changing it asks the page (0.25), which gives the viewer the new coefficients: twice the error, one model, dd 0.25 assumed",
-          page.evaluate("window.__dd") == [0.25] and abs(got2 / (z2 * z2) - 2 * got / (z * z)) < 0.2 and lines[-1] == "dd 0.25 px assumed" and len(lines) == 3, [page.evaluate("window.__dd"), lines])
+    z2 = float(re.search(r"(\d\.\d\d) m", lines[1]).group(1))   # the wall's noise moves the depth between two hovers: the error is compared at its own shown distance
+    check("depth error: changing it asks the page (0.25) once, and the readout's error is the new API answer (7.708 mm at 1 m) times the shown distance squared, within the display rounding",
+          page.evaluate("window.__dd") == [0.25] and error_within_rounding(got2, z2, 3.854 * 0.25 / 0.125) and lines[-1] == "dd 0.25 px assumed" and len(lines) == 3, [page.evaluate("window.__dd"), lines])
     page.keyboard.press("Escape")
     page.evaluate("window.viewer.setDepthError(null); window.viewer.setDepthScale(null)")
     check("depth error: cleared, the readout is as it was and the control and legend are gone",
