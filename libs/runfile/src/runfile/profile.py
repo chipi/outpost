@@ -314,7 +314,9 @@ SCHEMA = {
     "sensors": Sensors(),
     "looking": {"head_joints": "strs", "walk_command": "num_map", "floor_z_m": "num", "settle_frames": "int", "yaw_tol_deg": "pos",
                 "max_s": "pos", "collect_s": "pos", "back_s": "pos", "along_m": "pos", "continue_m": "pos", "survey_steps": "int",
-                "survey_step_deg": "pos"},
+                "survey_step_deg": "pos",
+                # when a look that did not see an object counts as a miss (worldmodel.SemanticMap.forget): from a new vantage only
+                "forget": {"vantage_m": "pos", "vantage_deg": "pos"}},
     "localisation": {
         "source": "str", "maps_only_at_stops": "bool", "grid_res_m": "pos", "free_box_m": "pos",
         "odometry": {"scale": "pos", "at_speed_mps": "pos", "by_speed": "pos_map", "straight_rad_s": "pos",

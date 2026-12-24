@@ -82,7 +82,7 @@ PLUGIN_SETS = {
 LEAKS = {
     "locomotion": (Locomotion, ("pivot_vx", "pivot_drop_m", "pivot_edge_m", "pivot_obstacle_m", "tight_pivot_m", "arc", "tight_spots", "step_over_m",
                                 "stand_turn_rate")),
-    "looking": (Looking, ("along_m", "continue_m", "survey_steps", "survey_step_deg", "overhead_clear_m", "standoff_m")),
+    "looking": (Looking, ("along_m", "continue_m", "survey_steps", "survey_step_deg", "overhead_clear_m", "standoff_m", "vantage_m", "vantage_rad")),
     "range_sensing": (RangeSensing, ("reflex_ahead_m", "reflex_half_w_m", "emergency_mm", "impairment", "set_impairment", "below_counts",
                                      "obstacle_points", "low_points", "unseen_ahead", "layer_m", "drops")),
     "localisation": (Localisation, ("belief", "scale", "by_speed", "seen", "place", "source", "live_map", "grid", "landmarks", "closure_agree_m", "assoc_m", "unique_m")),
@@ -194,8 +194,8 @@ for label, spec in PLUGIN_SETS.items():
               and loc.by_speed == [] and loc.seen is None, (lw.pivot_vx, lw.tight_spots, loc.by_speed, loc.seen))
         check(f"{tag} pinned: the localisation names its map service, mapd (the navigator binds a map socket for it)", loc.source == "mapd", loc.source)
         check(f"{tag} pinned: the head looks along an edge 0.4 m and goes on 1.0 m, surveys 4 turns of 90 deg, and gives the objects its 0.30 m and 0.25 m",
-              (lk.along_m, lk.continue_m, lk.survey_steps, lk.survey_step_deg, lk.overhead_clear_m, lk.standoff_m) == (0.4, 1.0, 4, 90, 0.30, 0.25),
-              (lk.along_m, lk.continue_m, lk.survey_steps, lk.survey_step_deg, lk.overhead_clear_m, lk.standoff_m))
+              (lk.along_m, lk.continue_m, lk.survey_steps, lk.survey_step_deg, lk.overhead_clear_m, lk.standoff_m, lk.vantage_m, lk.vantage_rad) == (0.4, 1.0, 4, 90, 0.30, 0.25, 0.25, math.radians(15)),
+              (lk.along_m, lk.continue_m, lk.survey_steps, lk.survey_step_deg, lk.overhead_clear_m, lk.standoff_m, lk.vantage_m, lk.vantage_rad))
         check(f"{tag} pinned: the walk steps over 1 cm, and a turn on the spot is the kick 1.2 rad/s for 1 s, then the hold 0.8",
               lw.step_over_m == 0.01 and [lw.stand_turn_rate(t) for t in (0.0, 0.99, 1.0, 5.0)] == [1.2, 1.2, 0.8, 0.8],
               [lw.stand_turn_rate(t) for t in (0.0, 0.99, 1.0, 5.0)])

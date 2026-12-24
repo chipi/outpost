@@ -22,7 +22,7 @@ NAMES = {"locomotion": "diffdrive@1", "range_sensing": "range1d@1", "localisatio
 LEAKS = {
     "locomotion": (Locomotion, ("pivot_vx", "pivot_drop_m", "pivot_edge_m", "pivot_obstacle_m", "tight_pivot_m", "arc", "tight_spots", "step_over_m",
                                 "stand_turn_rate")),
-    "looking": (Looking, ("along_m", "continue_m", "survey_steps", "survey_step_deg", "overhead_clear_m", "standoff_m")),
+    "looking": (Looking, ("along_m", "continue_m", "survey_steps", "survey_step_deg", "overhead_clear_m", "standoff_m", "vantage_m", "vantage_rad")),
     "range_sensing": (RangeSensing, ("reflex_ahead_m", "reflex_half_w_m", "emergency_mm", "impairment", "set_impairment", "below_counts",
                                      "obstacle_points", "low_points", "unseen_ahead", "layer_m", "drops")),
     "localisation": (Localisation, ("belief", "scale", "by_speed", "seen", "place", "source", "live_map", "grid", "landmarks", "closure_agree_m", "assoc_m",
@@ -146,7 +146,7 @@ for robot, variants in SETS.items():
         check(f"{tag} pinned: it turns on the spot at its profile's yaw_max_rad_s from the first moment, has no objects' step limit or standoff, looks along nothing, "
               f"surveys no turns and its overhead clear is the profile's",
               [lw.stand_turn_rate(t) for t in (0.0, 5.0)] == [STAND_TURN[(robot, variant)]] * 2 and lw.step_over_m is None
-              and (lk.along_m, lk.continue_m, lk.survey_steps, lk.survey_step_deg, lk.overhead_clear_m, lk.standoff_m) == (0.0, 0.0, 0, 0.0, prof.footprint.overhead_clear_m, None)
+              and (lk.along_m, lk.continue_m, lk.survey_steps, lk.survey_step_deg, lk.overhead_clear_m, lk.standoff_m, lk.vantage_m, lk.vantage_rad) == (0.0, 0.0, 0, 0.0, prof.footprint.overhead_clear_m, None, None, None)
               and prof.footprint.overhead_clear_m == prof.footprint.height_m,
               ([lw.stand_turn_rate(t) for t in (0.0, 5.0)], lw.step_over_m))
         check(f"{tag} pinned: the ultrasonic reports no drop (NO_DROPS) and its obstacle memory reaches its own 0.8 m", rs.drops is NO_DROPS and rs.layer_m == 0.8,

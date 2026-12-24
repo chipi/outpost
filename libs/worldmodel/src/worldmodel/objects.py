@@ -4,7 +4,7 @@ duck may pass a part follows from its height: over it (no higher than the robot'
 under it (its bottom above the robot's head, overhead_m), or around it.
 
 What the robot is enters as `Limits`, built from its profile by whoever runs the navigator (the profile's locomotion.step_over_m,
-footprint.overhead_clear_m, footprint.standoff_m, error_budget.assoc_m and unique_m). DUCK_LIMITS is the duck's, kept as the default so
+footprint.overhead_clear_m, footprint.standoff_m, error_budget.assoc_m and unique_m, looking.forget.vantage_m and vantage_deg). DUCK_LIMITS is the duck's, kept as the default so
 the callers that predate profiles (the site tools, the tests) read as they did; the navigator passes the profile's own. A second
 robot passes its own, and the default goes (docs/wip/KNOWN-ISSUES.md K32).
 """
@@ -24,9 +24,12 @@ class Limits:
     stand_m: float             # where to stand to reach an object: this far from its outline (the duck's lethal 0.12 + room)
     assoc_m: float             # a detection this close to a tracked object of its kind is that object
     unique_m: float            # ... for a kind the home has one of: drift between two sightings of the fridge
+    vantage_m: float           # a look not seen counts as a miss only after the pose moved more than this since the last counted miss ...
+    vantage_rad: float         # ... or turned more than this (the profile's looking.forget.vantage_deg, in radians)
 
 
-DUCK_LIMITS = Limits(walk_over_m=0.01, overhead_m=0.30, stand_m=0.25, assoc_m=0.5, unique_m=1.5)
+DUCK_LIMITS = Limits(walk_over_m=0.01, overhead_m=0.30, stand_m=0.25, assoc_m=0.5, unique_m=1.5, vantage_m=0.25,
+                     vantage_rad=math.radians(15))
 
 
 def load_kinds(path: Path = KINDS_FILE) -> dict:

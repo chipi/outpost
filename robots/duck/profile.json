@@ -157,7 +157,14 @@
     "along_m": 0.4,
     "continue_m": 1.0,
     "survey_steps": 4,
-    "survey_step_deg": 90
+    "survey_step_deg": 90,
+    "forget": {
+      "vantage_m": 0.25,
+      "vantage_deg": 15.0,
+      "provenance": {"vantage_m": "chosen", "vantage_deg": "chosen"},
+      "measured": "not measured: chosen from the camera's and the map's geometry, then compared before and after by replaying worldmodel's forget over every recorded duck run with sightings (docs/wip/OPEN-ITEMS.md, the camera's near range entry). The case: fullb-3's red_cylinder_1 was forgotten on 8 misses, 6 from one standing pose (docs/wip/phase-e/near-range/mc10.py).",
+      "why": "An object expected in view and not seen counts a miss only from a new vantage: the pose has moved more than vantage_m, or turned more than vantage_deg, since the object's last counted miss. A robot that stands or creeps looks along one sight line again and again, and if the same wall end hides the object each time (a cell mapd holds free that the camera cannot see past) that is one piece of evidence, not eight. The sight line must change by more than the belief's own error and than the map's cell: 0.25 m is five cells of localisation.grid_res_m (0.05 m) and more than twice the pose's p95 error near obstacles (error_budget.terms.normal_error_m 0.089 m, plan_loss_m 0.113 m), so a move smaller than it cannot be told from the belief's jitter. 15 deg of turn moves a sight line by tan(15 deg) x 1 m = 0.27 m at 1 m, the same quarter metre at the range the camera sees best (68 to 70 % from 0.4 to 0.9 m), and is a quarter of its 60 deg field. The walk's own steps (a few cm, a few degrees) never make a new vantage; a stride to another spot or a turn on the spot does."
+    }
   },
   "localisation": {
     "source": "mapd",

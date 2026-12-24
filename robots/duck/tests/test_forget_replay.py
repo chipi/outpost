@@ -14,9 +14,11 @@ import json
 import sys
 from pathlib import Path
 
+from dataclasses import replace
+
 from duck.profile import load
 from worldmodel import semantic_map as SM
-from worldmodel.objects import load_kinds
+from worldmodel.objects import DUCK_LIMITS, load_kinds
 
 failures = []
 
@@ -35,10 +37,13 @@ CAMERA = load("sim").sensors.camera              # the simulated camera's field 
 HFOV, RANGE = CAMERA.hfov_deg, CAMERA.range_m
 
 
-def replay(goal: dict) -> list:
+EVERY_LOOK = replace(DUCK_LIMITS, vantage_m=-1.0, vantage_rad=-1.0)       # every look is a new vantage: the rule as it was
+
+
+def replay(goal: dict, limits=DUCK_LIMITS) -> list:
     seeds = [{**o, "n": max(o["n"], SM.CONFIRM_N), "misses": 0, "gone": False, "gone_t": None, "missing": False,
               "sources": ["site"]} for o in goal["seeds"]]
-    m = SM.SemanticMap.from_json({"objects": seeds}, KINDS)
+    m = SM.SemanticMap.from_json({"objects": seeds}, KINDS, limits=limits)
     gone = []
     for look in goal["looks"]:
         grid = None
@@ -59,16 +64,18 @@ check("the fixture holds the three goals, each with seeds, looks and grids",
 now = SM.sight_clear
 SM.sight_clear = lambda grid, a, b: not SM.wall_between(grid, a, b)      # the rule of before: only a mapped wall stops a miss
 try:
-    before = [replay(g) for g in GOALS]
+    before = [replay(g, EVERY_LOOK) for g in GOALS]
 finally:
     SM.sight_clear = now
 for g, b in zip(GOALS, before):
     check(f"faithful: with the rule of before, the replay marks gone what the run did ({g['source']})", b == g["gone"],
           (b, g["gone"]))
 
-after = [replay(g) for g in GOALS]
+after = [replay(g, EVERY_LOOK) for g in GOALS]
 for g, a in zip(GOALS, after):
     check(f"with sight_clear none of the run's seeds is gone ({g['source']}: was {g['gone']})", a == [], a)
+for g, a in zip(GOALS, [replay(g) for g in GOALS]):
+    check(f"counting a miss from a new vantage only, none of the run's seeds is gone either ({g['source']})", a == [], a)
 
 print()
 print("FORGET REPLAY", "FAIL " + ", ".join(failures) if failures else "PASS")

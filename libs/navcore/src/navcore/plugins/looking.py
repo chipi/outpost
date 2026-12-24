@@ -1,6 +1,8 @@
 """The LEGO robots' looking (RFC-0038 section 3.3, `looking@none`): they cannot look. `capable = False`, so the navigator leaves a spot
 the sensor cannot see unseen, not blocked, and never asks for a look; `look_at` still answers as a robot that refuses one does."""
 
+import math
+
 
 class NoLooking:
     name = "looking"
@@ -14,6 +16,9 @@ class NoLooking:
         # the objects' footprint keys, when the profile has them (a robot with a camera); none: the objects are refused
         self.overhead_clear_m = profile.get("footprint.overhead_clear_m") if profile is not None else None
         self.standoff_m = profile.get("footprint.standoff_m") if profile is not None else None
+        deg = profile.get("looking.forget.vantage_deg") if profile is not None else None
+        self.vantage_m = profile.get("looking.forget.vantage_m") if profile is not None else None
+        self.vantage_rad = math.radians(deg) if deg is not None else None
         self.robot = None
 
     def bind(self, robot) -> None:

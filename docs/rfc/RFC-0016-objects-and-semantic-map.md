@@ -194,6 +194,21 @@ confidence (not built yet).
   again. The constants are guesses for the simulated camera (hit chance 0.4 to 0.8): at its worst
   in-view range (0.8 of 3 m: hit chance 0.8·(1-0.5·0.8) = 0.48), eight misses in a row for an
   object that is there happen 0.52^8 = 0.5 % of the time.
+- 2026-12-24, forgetting counts a miss only from a new vantage (the operator's decision, candidate
+  (a) of OPEN-ITEMS "the camera's near range"). The 0.52^8 above assumed the eight looks were
+  independent; they were not: in `fullb-3` `red_cylinder_1` was forgotten on 8 misses, 6 from one
+  standing pose, behind a wall end that mapd's grid held free. `forget` now counts a miss only
+  when the look's pose has moved more than `Limits.vantage_m` or turned more than
+  `Limits.vantage_rad` since the object's last counted miss (`Tracked.miss_pose`, not saved: after
+  a load the next look counts); a look from nearer than that changes nothing, not the count and
+  not the confidence. The two numbers are the robot's, read from its profile
+  (`looking.forget.vantage_m` 0.25 and `vantage_deg` 15, chosen, with the reasoning in the block's
+  `why`) through the looking plugin, as the other objects' limits. `FORGET_N`, `FORGET_DECAY`,
+  `FORGET_FOV` and `FORGET_MIN_M` stay constants of the rule (they were never profile values; not
+  moved here). Built. The replay of every recorded run before and after is in OPEN-ITEMS and
+  `docs/wip/phase-e/near-range/forget_replay.py`. What it costs: forgetting an object that really
+  went now needs eight vantages, so a walk past it (in view over about 1.3 m at 1.5 m range) is
+  not enough by itself; a second pass or a turn is.
 - 2026-11-18, relocalisation built (RFC-0014 §3.5.4 as far as the simulator goes).
   - **The gate.** `Localizer(max_jump_m=0.3, hold_n=None)`: a mapd fix that would move the belief more
     than 0.3 m (or turn it 0.35 rad) is held, the belief stays on odometry, and mapd's later fixes

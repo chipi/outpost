@@ -252,6 +252,8 @@ class Looking(Protocol):
     survey_step_deg: float
     overhead_clear_m: float | None   # the head's height: a part whose bottom is this high passes over the robot (the objects' limit); None: no objects
     standoff_m: float | None         # where to stand to reach an object: this far from its outline (the objects' limit); None: no objects
+    vantage_m: float | None          # an object not seen counts a miss only after the pose moved this far since its last counted miss (the objects' limit); None: no objects
+    vantage_rad: float | None        # ... or turned this far (radians)
 
     def bind(self, robot) -> None:
         """The channel the look's commands go over."""

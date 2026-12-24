@@ -21,6 +21,7 @@ ROOM_TICKS = 3             # looks a new room must win in a row before the duck 
 EVIDENCE_KEEP = 3          # evidence (frames) kept per object
 LANDMARK_MIN = 0.7         # a landmark value (kinds.json) this high, and fixed in place: it can correct the duck's position
 FORGET_N = 8              # looks an object was expected in view and not seen, in a row, before it is gone (or flagged)
+                           # (each from a new vantage: Limits.vantage_m and vantage_rad, the robot's, say what is new)
 FORGET_DECAY = 0.85        # its confidence's factor per such look
 FORGET_FOV = 0.8           # "in view" for forgetting: this fraction of the field's half-angle and of the range (the
                            # belief's drift and the camera's falling chance near its edge must not count as a miss)
@@ -67,10 +68,11 @@ class Tracked:
     label: str | None = None       # a name the operator gave it ("my desk"; RFC-0016 rev. 3)
     named_by: str | None = None
     pinned: bool = False           # named by hand: never merged away or forgotten by a recogniser
-    misses: int = 0                # looks in a row it was expected in view and not seen
+    misses: int = 0                # looks in a row it was expected in view and not seen, each from a new vantage (forget)
     gone: bool = False             # forgotten: kept in the history, out of finding, votes and costs
     gone_t: float | None = None
     missing: bool = False          # a pinned object expected and not seen for FORGET_N looks: flagged, never forgotten
+    miss_pose: tuple | None = None # the pose (x, y, yaw) of the last counted miss; not saved: after a load the next look counts
 
     @property
     def confirmed(self) -> bool:
@@ -182,7 +184,7 @@ class SemanticMap:
                     o.gone, o.gone_t = False, None
                     changes.append(("back", o))
                 was = o.confirmed
-                o.misses, o.missing = 0, False
+                o.misses, o.miss_pose, o.missing = 0, None, False
                 o.parts = [q.shifted(nx - o.x, ny - o.y) for q in o.parts]
                 o.x, o.y, o.n, o.last_t = nx, ny, o.n + 1, t
                 self._matched.add(o.oid)
@@ -202,9 +204,12 @@ class SemanticMap:
 
     def forget(self, pose: tuple, hfov_deg: float, range_m: float, grid: dict = None, t: float = 0.0) -> list:
         """After a look's integrate(): each confirmed object that should be in the camera's view — inside the field and
-        range (FORGET_FOV of both) with the whole sight line mapped and free in mapd's grid (sight_clear) — and was not matched in this look loses
-        confidence and counts a miss; FORGET_N misses in a row and it is gone (kept, not deleted; summary() says so), or,
-        pinned (named by the operator), only flagged missing. A sighting resets the count. Returns the changes as
+        range (FORGET_FOV of both) with the whole sight line mapped and free in mapd's grid (sight_clear) — and was not matched in this look
+        counts a miss, but only from a new vantage: the pose has moved more than limits.vantage_m or turned more than limits.vantage_rad
+        since the object's last counted miss (a robot standing still, or creeping, looks along one sight line again and again: the
+        same wall end hides the object each time, which is not evidence it is gone; fullb-3, 8 misses from about one spot). A counted miss
+        costs confidence; FORGET_N of them in a row and the object is gone (kept, not deleted; summary() says so), or, pinned (named by
+        the operator), only flagged missing. A sighting resets the count. Returns the changes as
         ("gone" | "missing", object) pairs. Call once per look, after integrate()."""
         changes = []
         half = math.radians(hfov_deg) / 2 * FORGET_FOV
@@ -217,7 +222,10 @@ class SemanticMap:
             b = math.atan2(o.y - pose[1], o.x - pose[0]) - pose[2]
             if abs(math.atan2(math.sin(b), math.cos(b))) > half or not sight_clear(grid, pose[:2], (o.x, o.y)):
                 continue
+            if o.miss_pose is not None and not self._new_vantage(o.miss_pose, pose):
+                continue
             o.misses += 1
+            o.miss_pose = tuple(pose[:3])
             o.confidence *= FORGET_DECAY
             if o.misses < FORGET_N:
                 continue
@@ -229,6 +237,10 @@ class SemanticMap:
                 o.gone, o.gone_t = True, t
                 changes.append(("gone", o))
         return changes
+
+    def _new_vantage(self, last: tuple, pose: tuple) -> bool:
+        turn = abs(math.atan2(math.sin(pose[2] - last[2]), math.cos(pose[2] - last[2])))
+        return math.dist(pose[:2], last[:2]) > self.limits.vantage_m or turn > self.limits.vantage_rad
 
     def inventory(self, grid: dict = None) -> dict:
         """What is where (the "find all objects" goal's answer): the confirmed objects by room — each object's room by

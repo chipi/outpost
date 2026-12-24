@@ -53,6 +53,7 @@ class DuckHead:
         self.along_m, self.continue_m = look.along_m, look.continue_m
         self.survey_steps, self.survey_step_deg = look.survey_steps, look.survey_step_deg
         self.overhead_clear_m, self.standoff_m = profile.footprint.overhead_clear_m, profile.footprint.standoff_m
+        self.vantage_m, self.vantage_rad = look.forget.vantage_m, math.radians(look.forget.vantage_deg)
         self.robot = None
         self._steady = False
         self._yaw0 = 0.0

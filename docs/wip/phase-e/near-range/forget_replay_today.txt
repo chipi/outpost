@@ -1,0 +1,61 @@
+run duck/apartment/explore-1117: its writer is gone and the file stopped growing; stopped
+run duck/apartment/frames-after-r1: its writer is gone and the file stopped growing; stopped
+run duck/apartment/frames-before-r1: its writer is gone and the file stopped growing; stopped
+run duck/ch10-s2/run-20261116-234119: its writer is gone and the file stopped growing; stopped
+run duck/ch10-s8/run-20261118-010814: its writer is gone and the file stopped growing; stopped
+run duck/ch11-s3/run-20261116-232914: its writer is gone and the file stopped growing; stopped
+run duck/ch11-s3/run-20261116-233131: its writer is gone and the file stopped growing; stopped
+run duck/ch11-s3/run-20261117-003352: its writer is gone and the file stopped growing; stopped
+run duck/ch13-s1/run-20261117-125818: its writer is gone and the file stopped growing; stopped
+run duck/ch22-s4/run-20261119-110308: its writer is gone and the file stopped growing; stopped
+run duck/ch23-s4/run-20261119-121540: its writer is gone and the file stopped growing; stopped
+run duck/ch7-s3/run-20261116-183628: its writer is gone and the file stopped growing; stopped
+run                                                            looks  rec | old: gone false | new: gone false | faithful
+obs:duck/apartment/explore-b11-r1                               2056   10 |    0     0 |    0     0 | NO
+obs:duck/apartment/explore-b11-r2                                 72    0 |    0     0 |    0     0 | yes
+obs:duck/apartment/explore-b11-r3                                264    1 |    0     0 |    0     0 | NO
+obs:duck/apartment/explore-b11-r4                                345    1 |    0     0 |    0     0 | NO
+obs:duck/apartment/explore-b11-r5                                428    1 |    0     0 |    0     0 | NO
+obs:duck/apartment/explore-b12-r1                                239    0 |    0     0 |    0     0 | yes
+obs:duck/apartment/explore-b12-r2                               1488    7 |    0     0 |    0     0 | NO
+obs:duck/apartment/explore-b12-r3                               1218    4 |    0     0 |    0     0 | NO
+obs:duck/apartment/explore-b13-r1                               2384    9 |    0     0 |    0     0 | NO
+obs:duck/apartment/explore-b13-r2                                158    0 |    0     0 |    0     0 | yes
+obs:duck/apartment/explore-b13-r3                                816    3 |    0     0 |    0     0 | NO
+obs:duck/apartment/explore-split-113248                          598    1 |    0     0 |    0     0 | NO
+obs:duck/apartment/find2                                         337    1 |    0     0 |    0     0 | NO
+obs:duck/apartment/frames-after-r1                                 8    0 |    0     0 |    0     0 | yes
+obs:duck/apartment/frames-after-r2                              1193    5 |    0     0 |    0     0 | NO
+obs:duck/apartment/frames-before-r1                               33    0 |    0     0 |    0     0 | yes
+obs:duck/apartment/frames-before-r2                              338    0 |    0     0 |    0     0 | yes
+obs:duck/apartment/k27-base-r1                                  2382   15 |    0     0 |    0     0 | NO
+obs:duck/apartment/k27-gate-r1                                  1568    3 |    0     0 |    0     0 | NO
+obs:duck/apartment/mc1-20261121-123627                            50    0 |    0     0 |    0     0 | yes
+obs:duck/apartment/relo-fault-nogate-on-r1                       448   11 |    0     0 |    0     0 | NO
+obs:duck/apartment/relo-fault-nogate-r1                          745   12 |    0     0 |    0     0 | NO
+obs:duck/apartment/relo-fault-off-r1                             522    7 |    0     0 |    0     0 | NO
+obs:duck/apartment/relo-fault-on-r1                             1193   13 |    0     0 |    0     0 | NO
+obs:duck/apartment/relo-plain-off-r1                             952   13 |    0     0 |    0     0 | NO
+obs:duck/apartment/relo-plain-on-r1                             1165   13 |    0     0 |    0     0 | NO
+obs:duck/apartment/relo-plain-on2-r1                            1195    9 |    0     0 |    0     0 | NO
+obs:duck/apartment/relo-seed-r1                                 1195    4 |    0     0 |    0     0 | NO
+nav:fullb-3.dir/mc1-20261215-021524                               63    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc10-20261215-022143                             117    1 |    1     1 |    0     0 | yes
+nav:fullb-3.dir/mc11-20261215-022320                              93    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc13-20261215-022419                              16    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc14-20261215-022439                              85    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc15-20261215-022524                              50    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc16-20261215-022550                              56    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc17-20261215-022621                              54    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc18-20261215-022700                              74    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc19-20261215-022749                              56    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc20-20261215-022839                              57    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc21-20261215-022911                              22    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc25-20261215-022952                              66    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc27-20261215-023037                              68    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc4-20261215-021614                               59    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc6-20261215-021704                               94    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc7-20261215-021805                               93    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc8-20261215-021905                               87    0 |    0     0 |    0     0 | yes
+nav:fullb-3.dir/mc9-20261215-022011                              179    0 |    0     0 |    0     0 | yes
+runs 47; faithful 26; old gone 1 (false 1), new gone 0 (false 0)

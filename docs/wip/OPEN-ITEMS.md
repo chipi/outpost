@@ -448,12 +448,48 @@ operator's file, all six failed "which robot?".
   t = 41.1 s: 8 misses, 6 from one standing spot. No `FORGET_MIN_M` under 1.1 m changes that, so
   the profile and `FORGET_MIN_M` are not changed. A first measurement of mine, with no frame
   change, showed a false fall-off under 0.5 m; the advisor caught it. Scripts:
-  [phase-e/near-range/](phase-e/near-range/). **For the operator:** the fix is in `forget`'s miss
-  counting, a navigator behaviour change (rule 5), not built: (a) a miss counts only from a new
-  vantage (moved or turned since the last counted one; in `fullb-3` 8 misses become 3, no
-  `gone`), or (b) `sight_clear` with a one-cell margin (may not have saved this case: the wall
-  end's cell was free). Both can be compared offline, replaying `forget` over every recorded run.
-  `FORGET_MIN_M` 0.3 stays a constant of the forgetting rule, not a camera value.
+  [phase-e/near-range/](phase-e/near-range/). `FORGET_MIN_M` 0.3 stays a constant of the
+  forgetting rule, not a camera value.
+  **Built 2026-12-24 (the operator chose (a)): a miss counts only from a new vantage.** `forget`
+  counts a miss only when the look's pose has moved more than 0.25 m or turned more than 15 deg
+  since the object's last counted miss (a look from nearer changes neither the count nor the
+  confidence; a sighting resets it). The two numbers are the duck's profile's, `looking.forget`
+  (`vantage_m`, `vantage_deg`, provenance `chosen`, the reasoning in the block's `why`: five map
+  cells, more than twice the pose's p95 error near obstacles, and the sight line's shift at 1 m for
+  a 15 deg turn), read through the looking plugin into `Limits.vantage_m` and `vantage_rad`;
+  `FORGET_N`, `FORGET_DECAY`, `FORGET_FOV` and `FORGET_MIN_M` were never profile values and stay
+  constants of the rule (not moved: a different change). Rejected, (b) `sight_clear` with a
+  one-cell margin: the wall end's cell was free in `fullb-3`, so it would not have saved it.
+  **Before and after, replaying `forget` over every recorded duck run with sightings** (28
+  Observatory runs and `fullb-3`'s 19 nav folders; the grid at a look is the last `world` record
+  before it; `phase-e/near-range/forget_replay.py`, output in `forget_replay_today.txt`):
+
+  | Arm | Runs | Objects gone | Gone, truth says still there (false) | Gone, truth says removed (true) | Flagged missing |
+  | --- | --- | --- | --- | --- | --- |
+  | before (every look not seen counts) | 47 | 1 (`fullb-3` mc10, `red_cylinder_1`) | 1 | 0 | 0 |
+  | after (a miss from a new vantage) | 47 | 0 | 0 | 0 | 0 |
+
+  Faithful: the before arm reproduces what the run recorded in all 19 `fullb-3` runs (mc10's
+  `gone` at t = 44.6 s included). It does not for 21 of the 28 Observatory runs, which were
+  recorded in November, before K45 (2026-11-22) changed which sight lines count; their recorded
+  `gone` objects (143) are the old rule's. So the before arm is today's rule, and those 21 runs
+  show 0 gone in both arms. For them only, the same replay with the rule of before K45 (a sight
+  line counts unless mapd's grid has a wall on it; `forget_replay_wall_rule.txt`, faithful in 22 of
+  47 runs, so a diagnostic and not a measure) gives 185 gone, 184 false, before the new-vantage
+  rule and 68 gone, 67 false after it: the rule cuts those false forgets by 63 %, and
+  `sight_clear` (K45) is what removed the rest.
+  **The true-forget side is untested by any recorded run:** no run removes an object from the scene
+  (the apartment's objects are fixed in every one), so no `gone` is a true one in either arm.
+  What stands instead is a synthetic case in `robots/duck/tests/test_world_model.py`: an object the
+  map has and the scene does not, a robot walking toward where it was and back along another line,
+  is forgotten at the eighth new vantage, and not before. **What it costs:** eight vantages at
+  0.25 m or 15 deg: a walk past an object in view over about 1.3 m (at 1.5 m range) counts five,
+  so a really removed object needs a second pass or a turn before it is gone. Not covered: the
+  simulator check (the X3's load was 21 to 29 and another batch was running, so the duck was not
+  driven with both arms on one seed); the belief's frame changes during a run (`SemanticMap.move`)
+  are not replayed; `miss_pose` is not saved with the map, so after a load the next look counts.
+  The duck's registration reads `stale` until `make test-core-path ROBOT=duck ENV=pollen VERIFY=1`
+  runs again (the profile's checksum moved; it needs the simulator).
 - ~~Profile "why" texts still name `labrunner`, `duck_lab` and say a robot file's speeds win.~~
   Corrected as a new profile version per robot, 2026-12-15 (0daa7c81; W8 has the checksums).
 - ~~The referee waits up to 2640 s for a placement.~~ It waits per step on the host service's

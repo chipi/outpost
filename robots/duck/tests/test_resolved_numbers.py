@@ -43,7 +43,7 @@ RESOLVED = {"cliff_stop_m": 0.6, "corridor_m": 0.25, "drop_lethal_m": 0.35, "dro
             "look_along_m": 0.4, "continue_m": 1.0, "drop_frames": 3, "layer_m": 0.6, "reflex_ahead_m": 0.3, "reflex_half_w_m": 0.123,
             "emergency_mm": 150, "pivot_drop_m": 0.3, "pivot_edge_m": 0.26, "tight_pivot_m": 0.15, "arc_clear_mm": 300, "scale": 1.0}
 REST = (0.2, 0.002, math.radians(1.0), 2.0)
-LIMITS = (0.01, 0.3, 0.25, 0.5, 1.5)
+LIMITS = (0.01, 0.3, 0.25, 0.5, 1.5, 0.25, math.radians(15))
 LANDMARKS = {"match_m": 1.0, "range_m": 1.2, "anchor_range_m": 1.2, "anchor_n": 4, "anchor_spread_m": 0.12, "window_s": 6.0, "min_n": 4,
              "spread_m": 0.12, "deadband_m": 0.15, "gain": 0.7, "max_step_m": 0.3}
 
@@ -57,7 +57,7 @@ for variant in ("sim", None):
     check(f"{tag}: the rest's limits", (r.window_s, r.still_m, r.still_rad, r.max_s) == REST, r)
     lim = nav.limits
     check(f"{tag}: the objects' limits (the gait's step, the head's clearance and stand-off, the association's)",
-          (lim.walk_over_m, lim.overhead_m, lim.stand_m, lim.assoc_m, lim.unique_m) == LIMITS, lim)
+          (lim.walk_over_m, lim.overhead_m, lim.stand_m, lim.assoc_m, lim.unique_m, lim.vantage_m, lim.vantage_rad) == LIMITS, lim)
     s = nav.pace_cfg
     check(f"{tag}: the pace", (s.caution_mps, s.look_m, s.unknown_reach_m) == (0.2, 0.7, 0.4), s)
     lo = nav.loco
@@ -87,7 +87,7 @@ for variant in ("sim", None):
     nav.enable_objects(types.SimpleNamespace(cfg={"period_s": 1e6, "hfov_deg": 60.0, "range_m": 3.0}), load_kinds())
     nav._closing.set()
     lim = nav.semantic.limits
-    check(f"{tag}: enable_objects gives the semantic map the duck's limits", (lim.walk_over_m, lim.overhead_m, lim.stand_m, lim.assoc_m, lim.unique_m)
+    check(f"{tag}: enable_objects gives the semantic map the duck's limits", (lim.walk_over_m, lim.overhead_m, lim.stand_m, lim.assoc_m, lim.unique_m, lim.vantage_m, lim.vantage_rad)
           == LIMITS, lim)
     got = {k: getattr(nav.reloc.numbers, k) for k in LANDMARKS}
     check(f"{tag}: ... and the relocaliser localisation.landmarks", got == LANDMARKS, got)

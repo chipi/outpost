@@ -179,11 +179,14 @@ def confirmed_stool(pinned=False):
     return fm
 
 
-def looks(fm, n, pose=ORIGIN, found=(), grid=FREE):
+def looks(fm, n, pose=ORIGIN, found=(), grid=FREE, moving=True):
+    """n looks; `moving`: from pose and from 0.4 m to its left in turn (a new vantage each time: the duck's looking.forget is 0.25 m or
+    15 deg), else from the one pose every time"""
     out = []
     for k in range(n):
-        fm.integrate(list(found), pose, 10.0 + k)
-        out += fm.forget(pose, 60.0, 3.0, grid, 10.0 + k)
+        p = (pose[0], pose[1] + 0.4 * (k % 2 if moving else 0), pose[2])
+        fm.integrate(list(found), p, 10.0 + k)
+        out += fm.forget(p, 60.0, 3.0, grid, 10.0 + k)
     return out
 
 
@@ -234,6 +237,58 @@ check("an object the operator named is flagged missing, never forgotten", fm.obj
       and [c for c, _ in ch] == ["missing"], [(c, o.oid) for c, o in ch])
 fm.integrate([det("stool", 1.5, 0.0, 0.15, 0.6)], ORIGIN, 99.0)
 check("... and seen again, the flag clears", not fm.objects[0].missing and fm.objects[0].misses == 0)
+
+# ---- a miss counts only from a new vantage (the duck's looking.forget: 0.25 m, 15 deg; fullb-3: 8 misses from one spot) ----------
+import dataclasses  # noqa: E402
+from worldmodel.objects import DUCK_LIMITS  # noqa: E402
+
+fm = confirmed_stool()
+ch = looks(fm, FORGET_N * 5, moving=False)
+check("a robot standing on one spot never forgets: any number of looks from it count one miss", ch == [] and not fm.objects[0].gone
+      and fm.objects[0].misses == 1, (fm.objects[0].misses, ch))
+fm = confirmed_stool()
+ch = looks(fm, FORGET_N * 5, pose=(0.0, 0.0, 0.0), moving=False)
+for k in range(FORGET_N * 5):          # a creep of 2 cm a look: 0.25 m takes 13 looks to be a new vantage
+    p = (0.02 * k % 0.2, 0.0, 0.0)
+    fm.integrate([], p, 100.0 + k)
+    ch += fm.forget(p, 60.0, 3.0, FREE, 100.0 + k)
+check("... or one that only creeps back and forth within 0.2 m", ch == [] and not fm.objects[0].gone and fm.objects[0].misses == 1,
+      (fm.objects[0].misses, ch))
+fm = confirmed_stool()
+turns = []
+for k in range(FORGET_N * 2):          # turning on the spot, 17 deg either side: a new vantage by the turn alone
+    p = (0.0, 0.0, math.radians(17) * (k % 2))
+    fm.integrate([], p, 200.0 + k)
+    turns += fm.forget(p, 60.0, 3.0, FREE, 200.0 + k)
+check("a turn of more than 15 deg is a new vantage: looking again from the same place after it counts", turns == [("gone", fm.objects[0])]
+      and fm.objects[0].misses == FORGET_N, (fm.objects[0].misses, turns))
+fm = confirmed_stool()
+ch = looks(fm, FORGET_N * 2)
+check(f"a robot that moves 0.4 m between looks and still sees nothing forgets at the {FORGET_N}th, one change only",
+      ch == [("gone", fm.objects[0])] and fm.objects[0].misses == FORGET_N, (fm.objects[0].misses, ch))
+fm = confirmed_stool()
+looks(fm, FORGET_N - 1)
+fm.integrate([det("stool", 1.5, 0.0, 0.15, 0.6)], ORIGIN, 300.0)
+check("a sighting resets the count and the last vantage: the next look from the same pose counts again",
+      fm.objects[0].misses == 0 and fm.objects[0].miss_pose is None, (fm.objects[0].misses, fm.objects[0].miss_pose))
+fm.forget(ORIGIN, 60.0, 3.0, FREE, 300.0)
+fm.integrate([], ORIGIN, 301.0)
+fm.forget(ORIGIN, 60.0, 3.0, FREE, 301.0)
+check("... after a sighting, a look from the pose of the sighting is a miss", fm.objects[0].misses == 1, fm.objects[0].misses)
+# an object really removed, the robot walks past it: along y = 0 toward where it was and back along y = 0.6 (a different sight line)
+fm = confirmed_stool()
+gone = []
+walk = [(-0.9 + 0.1 * k, 0.0, 0.0) for k in range(20)] + [(1.1 - 0.1 * k, 0.6, 0.0) for k in range(20)]
+for k, p in enumerate(walk):
+    fm.integrate([], p, 400.0 + k)
+    gone += fm.forget(p, 60.0, 3.0, FREE, 400.0 + k)
+check("an object removed from where the map has it is still forgotten when the robot walks past it from several vantages",
+      gone == [("gone", fm.objects[0])] and fm.objects[0].gone, (fm.objects[0].misses, gone))
+fm = confirmed_stool()
+fm.limits = dataclasses.replace(DUCK_LIMITS, vantage_m=-1.0, vantage_rad=-1.0)
+looks(fm, FORGET_N, moving=False)
+check(f"the thresholds are the robot's (Limits), not the rule's: a robot that counts every look forgets in {FORGET_N} looks from one pose",
+      fm.objects[0].gone, fm.objects[0].misses)
 
 # ---- landmark relocalisation (RFC-0016 §4) ---------------------------------------------------------------------------
 from worldmodel.relocalise import DUCK_LANDMARKS, Relocaliser  # noqa: E402

@@ -147,7 +147,9 @@ OLD = {
                 "max_s": 3.0, "collect_s": 1.0, "back_s": 2.0,    # run.LOOK_MAX_S, LOOK_COLLECT_S, HEAD_BACK_S
                 "along_m": 0.4, "continue_m": 1.0,                # run.LOOK_ALONG_M, CONTINUE_M
                 "survey_steps": 4,                                # explore_run.SURVEY_STEPS
-                "survey_step_deg": 90},                           # explore_run.SURVEY_STEP_RAD = math.pi / 2
+                "survey_step_deg": 90,                            # explore_run.SURVEY_STEP_RAD = math.pi / 2
+                # new with the new-vantage forgetting rule (no constant before it): DUCK_LIMITS' vantage_m and vantage_rad
+                "forget": {"vantage_m": DUCK_LIMITS.vantage_m, "vantage_deg": 15.0}},
     "localisation": {
         "grid_res_m": WAS_ROBOT_FILE["capabilities"]["map"]["resolution_m"],      # run.mapd_grid asks mapd for 0.05 (a literal there)
         "odometry": {"scale": 1.0, "at_speed_mps": 0.3,     # by_speed: robotd's now (RFC-0035); was calibration/sim.json
@@ -219,8 +221,9 @@ check("the head joints are the code's four, and the sensor's valid statuses are 
       and set(tof.valid_status) == {5, 9})
 check("the world model library's duck limits are the profile's (until a second robot passes its own)",
       (SIM.locomotion.step_over_m, SIM.footprint.overhead_clear_m, SIM.footprint.standoff_m, SIM.error_budget.assoc_m,
-       SIM.error_budget.unique_m) == (DUCK_LIMITS.walk_over_m, DUCK_LIMITS.overhead_m, DUCK_LIMITS.stand_m, DUCK_LIMITS.assoc_m,
-                                      DUCK_LIMITS.unique_m))
+       SIM.error_budget.unique_m, SIM.looking.forget.vantage_m, math.radians(SIM.looking.forget.vantage_deg))
+      == (DUCK_LIMITS.walk_over_m, DUCK_LIMITS.overhead_m, DUCK_LIMITS.stand_m, DUCK_LIMITS.assoc_m,
+          DUCK_LIMITS.unique_m, DUCK_LIMITS.vantage_m, DUCK_LIMITS.vantage_rad))
 check("the navigator reads the same numbers: its calibration loaders return the profile's",
       run.load_scale("sim") == 1.0 and run.load_tof("sim") == {"pitch_offset_deg": 2.5, "range_kind": "radial"}
       and run.load_pivot_vx("sim") == -0.06 and run.load_scale(None) == 1.0 and run.load_pivot_vx(None) == 0.0)

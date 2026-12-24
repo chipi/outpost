@@ -333,7 +333,8 @@ class Navigator:
         r = loco.rest
         self.rest_limits = rest.Limits(r.window_s, r.still_m, math.radians(r.still_deg), r.max_s)
         # the objects' limits, each from the plugin that owns it; a robot whose plugins give no such number has no objects (enable_objects refuses)
-        parts = (lw.step_over_m, self.looking.overhead_clear_m, self.looking.standoff_m, mp.assoc_m, mp.unique_m)
+        parts = (lw.step_over_m, self.looking.overhead_clear_m, self.looking.standoff_m, mp.assoc_m, mp.unique_m,
+                 self.looking.vantage_m, self.looking.vantage_rad)
         self.limits = Limits(*parts) if None not in parts else None
         # the robot-tagged anomalies' numbers (RFC-0019 step 1); a profile without the block raises none that need them
         an = profile.get("anomalies")
