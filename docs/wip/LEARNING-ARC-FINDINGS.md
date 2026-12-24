@@ -1038,3 +1038,321 @@ after 13 `memory_moved` events of up to 0.13 m), the same family as criterion 1'
 criterion 4 (one contact). The traced failures share one cause: the duck's map drifts from the
 truth (walls 3 to 13 cm off, frame shifts at `memory_moved`), and the stalls, refusals and contacts
 follow from it.
+
+### The duck's map drift: where it comes from (2026-12-24)
+
+Asked: where the duck's map error comes from, from the 273 recorded runs of milestone A's labs,
+offline (no simulator run): `crit1-2f7d6d2c` (55, with the four no-verdict originals), `reframe-lab`
+(78), `seen-through-lab2` (48), `f1` (42), `fix345/lab1` (50); four profile checksums (b84e0cc,
+f1e4343, 2661fa0, 5a17c93), all the simulator, all with the depth impairment on (seeded per scene).
+The four no-verdict originals are left out of the pooled figures, and 266 runs walked over 0.5 m;
+four more guardrail stops (a silent state or depth stream: load, not map) are in the pooled figures
+and not in the failure list. Method: the belief against the truth in the belief's frame, anchored at
+the first tick (a 1 cm start offset); the clock between the robot's stamps and the truth fitted per
+run from the odometry (`c`, a 30 to 50 ms shift on the wall-time estimate, then checked against the
+walls, below); every depth frame's points re-placed with the truth's pose at the frame's capture
+time and measured against `scene.xml`'s boxes; the memory rebuilt from the frames and the
+`memory_moved` deltas and matched to the `world` snapshots (92 % of a snapshot's points match a
+stored frame point within 3 mm; the rest are the navigator's own probe points). Scripts and every
+output: `/home/marko/.cache/rls/drift/` (`out/per_run.csv` has one row per run; `perr.py`,
+`pose.py`, `budget.py`, `win1s.py`, `growth.py`, `fixjit.py`, `events.py`, `wall.py`,
+`memdecomp.py`, `memstats.py`, `timescan.py`, `counterfactual.py`).
+
+**Answer.** The dominant term is the odometry's error while walking at the 0.2 m/s pace. It is a
+sideways under-read (2.5 % of the distance, to the left of the heading) plus a forward under-read
+(1.8 % straight, up to 5.5 % in a turn), and it is the only term that grows: 3.1 cm per metre walked
+at 0.2 m/s against 0.3 cm per metre at 0.3 m/s, and nothing per radian turned. The localisation
+corrections (mapd's pose, the source of every `memory_moved`) are noise around a stable frame: they
+move the belief toward the truth as often as away (49 %), and net they change its error by 0.0 cm.
+The simulated depth sensor's impairment (the injected stress, not drift) puts as much error on the
+wall points as the odometry does. Timing between the frame and the pose: none found.
+
+#### 1. Pose error
+
+Belief minus truth, 266 runs (median 3.0 m walked, 5 rad turned):
+
+| | median | p90 | max |
+| --- | --- | --- | --- |
+| position error at the end of the run | 6.3 cm | 9.9 cm | 19.2 cm |
+| largest position error in the run | 7.1 cm | 10.9 cm | 19.3 cm |
+| heading error at the end | 1.0 deg | 2.4 deg | 4.1 deg |
+| largest heading error in the run | 2.3 deg | 3.4 deg | 9.5 deg |
+| the odometry alone (no fix), position at the end | 6.3 cm | 10.0 cm | 19.2 cm |
+
+The belief is as far from the truth as the odometry alone: the fixes add and remove nothing. Growth
+(least squares over the runs, 1 s windows so the gait's sway is not counted as turning, 400
+bootstrap resamples): the end error is 1.65 (+-0.14) cm per metre walked plus 0.24 (+-0.07) cm per
+radian turned (R2 0.31); by pace, 3.10 (+-0.19) cm per metre at 0.2 m/s, 0.31 (+-0.14) at 0.3 m/s,
+and -0.11 (+-0.07) per radian. 72 % of the walking ticks are at 0.2 m/s (the "caution" pace). Failed
+runs are not further off than passed ones (end error median 5.4 cm against 6.5 cm; they walked 2.0 m
+against 3.1 m).
+
+The odometry against the truth over 1 s windows (the odometry rotated by the window's heading error,
+in the truth's heading frame; forward and sideways error per metre walked, odometry less truth):
+
+| commanded | metres (windows) | forward | sideways | heading drift |
+| --- | --- | --- | --- | --- |
+| 0.2 m/s straight (turn rate under 0.1) | 78 (759) | -1.8 % | -2.6 % | -0.35 deg/m |
+| 0.2 m/s, turning 0.1 to 0.3 rad/s | 125 (1207) | -2.1 % | -2.5 % | -0.26 deg/m |
+| 0.2 m/s, turning 0.3 to 0.6 rad/s | 118 (1122) | -3.4 % | -2.5 % | +0.01 deg/m |
+| 0.2 m/s, turning 0.6 to 1.0 rad/s | 51 (477) | -5.5 % | -2.1 % | -0.27 deg/m |
+| 0.3 m/s straight | 88 (642) | -0.1 % | 0.0 % | +0.08 deg/m |
+| 0.3 m/s, turning 0.1 to 0.6 rad/s | 202 (1501) | 0.0 % | 0.0 % | -0.02 deg/m |
+| on the spot (1 to 2 rad/s) | 14.5 rad | yaw gain 0.997 | | |
+
+So `scale_by_speed` is right at 0.3 m/s (0.1 % left) and still 1.8 % short at 0.2 m/s on straight
+walks, growing with the turn rate while walking (the table was fitted on straight walks; turns were
+not checked). The sideways error at 0.2 m/s is the odometry reading 1.3 % to the right of the
+heading while the truth moves 1.3 % to the left of the trunk's heading (a crab); at 0.3 m/s both are
+0.2 %. A turn on the spot costs nothing (the yaw gain is 0.997; the creep during a pivot is 6.3 cm
+per radian in the truth and 6.1 in the odometry). Walking speeds under 0.17 m/s are 3 % of the
+walking ticks and not windowed (0.998 and 0.984 over 3.5 m: too little to say). A regression on
+ticks instead of windows gave a 3.9 % yaw gain error; it was the gait's sway, not the turn, and is
+not used.
+
+End-of-run position error of the odometry split by what made it (first order in the heading error;
+the closure of the split is 0.3 cm median), mean over the 266 runs, projected on the error's
+direction:
+
+| term | cm | of which at 0.2 m/s straight | walking with a turn (3.1 m a run) |
+| --- | --- | --- | --- |
+| sideways step error | +4.5 | +0.9 | +3.2 |
+| step length error | +1.9 | +0.3 | +1.9 |
+| heading increments (all regimes) | +0.0 (mean absolute 1.05) | +0.3 | -0.5 |
+| the end error | 6.5 | | |
+
+Heading error grows -0.35 deg per metre at 0.2 m/s straight and by nothing in a turn; its effect on
+the end position is 1.05 cm either way and cancels across the runs. Turns on the spot and standing:
+0.0 cm.
+
+#### 2. The `memory_moved` events
+
+1409 events in 238 of 266 runs, 5 a run (median). Every one is a taken fix: no `fix` event (a held
+jump), `frames_parted` or `mapd_status` appears in the 272 runs, and `belief_from_mapd` is zero in
+all 4680 snapshots, so the belief is mapd's pose, with no landmark offset and no closure.
+
+What emits it: `Mapd.fix` asks mapd for `map.status` about once a second (the median gap between
+changes of the belief's frame is 1.01 s), `Localizer.on_fix` sets `map_from_odom` to mapd's pose
+less the navigator's odometry sample *nearest* mapd's `t_ns` (not interpolated; the states are 60 ms
+apart), and `sync_memory` moves the whole memory rigidly when that frame is 0.05 m or 0.02 rad (1.15
+deg) from the frame the memory sits in (`localisation.fix.move_m`, `move_rad`). 97 % of the events
+are the yaw threshold (1364 of 1409), 3 % the translation.
+
+| | p10 | p50 | p90 | max |
+| --- | --- | --- | --- | --- |
+| translation of the frame change | 1.3 cm | 4.2 cm | 8.0 cm | 20.2 cm |
+| yaw of the frame change | 1.19 deg | 1.53 deg | 2.33 deg | 4.2 deg |
+| shift of a remembered point (median over the memory, per event) | 0.8 cm | 1.6 cm | 4.2 cm | 14.2 cm |
+
+Toward or away from the truth: 7816 steps of the belief's frame (a change of the correction between
+two ticks) are 0.35 cm and 0.54 deg at the median (p90 0.74 cm, 1.5 deg), the belief gets closer to
+the truth in 49 % of them and the yaw in 48 %; the sum of the changes in position error is +0.06 m
+over 7816 steps against 30.7 m of jumps. The steps are independent draws around a stable frame, not
+a walk: the lag-1 autocorrelation of successive changes is -0.48 in x, y and yaw (independent noise
+is -0.5; a correction that accumulated would be 0), and the memory frame went out and came back
+within 4 s in the first record I looked at (ch25-s2: -1.5 cm, 1.3 deg, then the reverse). Per fix
+the noise is 0.33 cm and 0.65 deg (1 sigma). Its size is 0.50 deg standing and 0.74 deg walking, and
+the gait's yaw sway between two consecutive odometry states is 1.5 deg (sd): a pairing with the
+neighbouring state (the nearest by stamp, not mapd's own) would make this size, but mapd's `t_ns` is
+not in the logs, so that is a hypothesis with this support, not a finding. The events move the
+remembered points toward their true place in 47 % of the 1367 events with points (mean displacement
+from the true placement 2.57 cm before, 2.68 cm after); the belief ends no closer to the truth than
+the odometry alone (48 % of events leave it closer). Memory moves cost 0.6 cm rms of wall offset and
+fix noise 0.5 cm: not the dominant term, though they are what shows in the logs.
+
+#### 3. The remembered points against the true walls
+
+Each remembered point within 0.8 m of the duck in a `world` snapshot (126,163 points in 267 runs,
+vertical faces only; the points on a low box's top are inside the box and are left out) traced to
+the frame that stored it, and its signed offset from the nearest true obstacle (negative inside)
+split, exactly, into the sensor (truth-placed points), the odometry (odometry-placed less
+truth-placed), the fix noise (belief-placed less odometry-placed) and the memory's moves since:
+
+| term | rms | mean | share over 3 cm into free space |
+| --- | --- | --- | --- |
+| depth sensor (truth-placed) | 2.04 cm | +0.4 cm | 4.7 % |
+| odometry, absolute | 2.30 cm | +0.9 cm | 12.9 % |
+| fix noise | 0.47 cm | 0.0 cm | 0.0 % |
+| memory moves | 0.61 cm | 0.0 cm | 0.1 % |
+| total | 3.22 cm | +1.3 cm | 23.2 % |
+
+Is the wall error just the pose error? Mostly, plus a sensor term of the same size. At the time a
+point is stored the belief-placed offset is 1.8 cm at the median (p90 5.8, p99 9.4) against 1.1 cm
+(p90 2.7) when it is placed with the truth's pose: the pose term is 2.6 cm at the median (p90 7.2).
+What the planner sees is each point against the duck's own error: the odometry's drift since the
+point was stored, 0.8 cm rms for a point stored under 3 s ago, 1.8 cm at 3 to 10 s, 3.2 cm at 10 to
+30 s, 4.1 cm over 30 s (2.6 cm over all: the points live a median of 11 s), against a fixed 0.8 cm
+for the fix noise and 0.9 cm for the memory moves. Of the points that put a wall 3 cm or more into
+free space as the duck sees it (12.3 % of them), the mean 4.5 cm is sensor +2.2, odometry +2.0,
+moves +0.2, fix +0.1; for points stored over 10 s ago the odometry is +2.6 to +3.2 against the
+sensor's +1.6 to +1.9, for those under 3 s old the sensor +3.3 against +0.3.
+
+The sensor term is the simulator's own impairment (`sensors.tof8x8.impairment`, NVIDIA's priors:
+bias U(-2, 2) cm, scale U(0.98, 1.02), zone bias U(-1, 1) cm, a latency of 0 or 1 frames, each drawn
+per run), not drift: per run, the fitted offset follows the drawn bias (0.83 of it, correlation
+0.37) and the drawn scale (1.27, 0.20); 1.9 cm sd is left that the drawn values do not explain (the
+zone biases, the ray noise, the geometry; not separated). The clock: the points of frames taken
+while the duck turned (over 0.4 rad/s, 2408 frames), placed with the truth's pose shifted by -100 to
++100 ms, sit nearest the walls at 0 ms (mean offset 1.18 cm; 1.21 at -20 ms, 1.24 at +20 ms, 1.68 at
+-100 ms, 1.92 at +100 ms); the sensor term less the drawn impairment is within 0.4 mm of zero at
+turn rates under 0.7 rad/s and -3.1 mm over it (0.1 mm standard error: small, real, not explained by
+a shift in time, which is symmetric). The timing of a frame against its pose is right to within
+about 20 ms (0.3 to 0.6 mm of wall offset), so the timing term is zero here.
+
+The range model (`UPSTREAM-MAPD-RANGE-DRAFT.md`): mapd reads the simulator's radial ranges as axial,
+which puts off-axis returns 6 to 12.7 % too far. It does not touch the navigator's points
+(`range_kind` radial in the sim profile) and shows in mapd's grid only: the occupied cells within
+0.8 m of the duck sit -0.4 cm (mean) from the true walls against +1.3 cm for the memory's points, a
+1.7 cm difference in the draft's 1 to 2 cm, with an rms of 4.0 cm (1.4 cm of it the 5 cm cell's
+quantisation) and 17.5 % of the cells over 3 cm in free space. It cannot be separated from the
+odometry's drift in the grid from these records.
+
+#### 4. The error budget
+
+| term | what it does to the end pose | what it does to the wall points (rms) | grows |
+| --- | --- | --- | --- |
+| odometry, sideways at 0.2 m/s | +4.5 cm of 6.5 (3.1 cm per metre at 0.2 m/s, 0.3 at 0.3) | 2.6 cm relative to the duck, 2.3 absolute (0.8 under 3 s old to 4.1 over 30 s) | yes |
+| odometry, forward (1.8 % straight to 5.5 % in a turn at 0.2 m/s) | +1.9 cm | (in the above) | yes |
+| odometry, heading and turns | 0.0 mean (1.05 cm absolute) | (in the above) | no net |
+| depth sensor (the injected impairment) | none | 2.0 cm; 2.2 of the 4.5 cm mean in the points 3 cm in free space | no |
+| localisation corrections (mapd's fixes) | 0.0 net; 0.33 cm, 0.65 deg of noise a fix | 0.5 absolute, 0.8 relative | no |
+| memory moves (1.5 deg, 4 cm, 5 a run) | none | 0.6 absolute, 0.9 relative | no |
+| mapd's range model | none | none in the points; about 1.7 cm in the grid | no |
+| timing of frame and pose | none found (+-20 ms bounds it at 0.6 mm) | 0 | no |
+
+The dominant term is the odometry at 0.2 m/s: 70 % of the end error is its sideways step and 29 %
+its length, and it is the one term that grows with distance. The sensor term ties it in the tail of
+points that close a gap (+2.2 against +2.0 cm), and is larger for fresh points; the fixes and the
+memory moves, the visible symptom, are the smallest terms.
+
+#### 5. The failures, each against the largest term just before it
+
+The 42 failed runs with a verdict (the guardrail stops for a silent state or depth stream are load,
+not map, and are left out). Window: 15 s before the stall, stuck, refusal or contact. Columns: the
+points within 0.8 m of the duck that put a wall more than 2 cm into free space (as the duck sees
+it), the mean of each term over them in cm, and the belief's position error at the failure.
+"Largest" is the largest of the four means.
+
+| run (index) | failure | t (s) | points | sensor | odometry | fix | moves | belief error (cm) | largest |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| crit1 ch25-s2 (4) | stall | 44 | 0 | +0.0 | +0.0 | +0.0 | +0.0 | 1.7 | none (0 pts) |
+| crit1 ch25-s2 (21) | refused + contact | 41 | 50 | +1.0 | +1.2 | +0.6 | +0.5 | 2.7 | odometry |
+| crit1 ch26-s3 (24) | stall | 44 | 152 | +1.7 | +2.5 | +0.4 | -0.0 | 7.2 | odometry |
+| crit1 ch27-s4 (33) | stuck | 20 | 20 | +3.9 | -0.1 | -0.0 | +0.0 | 0.3 | sensor |
+| crit1 ch26-s3 (41) | stall | 47 | 102 | +2.0 | +2.0 | +0.1 | +0.2 | 10.1 | odometry |
+| crit1 ch26-s6 (44) | stall | 46 | 15 | +1.9 | +0.6 | +0.4 | +0.4 | 3.9 | sensor |
+| f1 ch30-s305 (58) | stall | 73 | 124 | +2.1 | +1.4 | +0.1 | -0.0 | 3.7 | sensor |
+| f1 ch30-s308 (60) | refused | 15 | 4 | +0.0 | +0.0 | +0.0 | +0.0 | 0.2 | none (4 pts) |
+| f1 ch30-s302 (63) | stall | 44 | 11 | +2.0 | +1.4 | -0.4 | -0.0 | 3.6 | sensor |
+| f1 ch30-s308 (67) | stall | 46 | 97 | +2.0 | +1.4 | -0.3 | +0.5 | 3.2 | sensor |
+| f1 ch30-s306 (73) | stall | 49 | 115 | +0.7 | +2.9 | +0.0 | +0.0 | 5.3 | odometry |
+| f1 ch30-s308 (74) | refused | 15 | 0 | +0.0 | +0.0 | +0.0 | +0.0 | 0.1 | none (0 pts) |
+| f1 ch30-s305 (79) | stall | 59 | 145 | +1.6 | +2.3 | -0.1 | -0.2 | 5.9 | odometry |
+| f1 ch30-s308 (81) | stall | 60 | 43 | +0.9 | +3.1 | -0.0 | +0.0 | 6.3 | odometry |
+| f1 ch30-s301 (83) | stall | 85 | 36 | +2.2 | +0.9 | -0.1 | +0.3 | 4.7 | sensor |
+| f1 ch30-s303 (85) | stall | 52 | 20 | +2.9 | +1.0 | -0.2 | +0.0 | 2.3 | sensor |
+| f1 ch30-s308 (88) | stall | 67 | 87 | +3.0 | +0.2 | +0.2 | -0.1 | 8.3 | sensor |
+| fix345 ch30-s306 (102) | stall | 50 | 61 | +1.4 | +1.2 | -0.4 | +0.7 | 2.8 | sensor |
+| fix345 ch30-s302 (105) | stuck | 51 | 35 | +0.3 | +3.4 | -0.5 | +0.6 | 6.3 | odometry |
+| fix345 ch31-s304 (121) | stuck | 40 | 7 | +2.8 | -0.3 | +0.1 | +0.0 | 3.4 | sensor |
+| fix345 ch30-s301 (128) | stall | 61 | 273 | +1.2 | +4.4 | -0.2 | +0.4 | 6.4 | odometry |
+| fix345 ch30-s302 (136) | reached + contact | 46 | 23 | +0.4 | +3.0 | -0.5 | +0.8 | 8.6 | odometry |
+| reframe ch26-s3 (149) | refused | 51 | 98 | +2.4 | +0.7 | -0.1 | +0.1 | 7.5 | sensor |
+| reframe ch26-s3 (156) | refused | 66 | 313 | +1.6 | +1.6 | +0.1 | +0.0 | 4.7 | sensor |
+| reframe ch30-s308 (167) | stall | 56 | 89 | +2.0 | +1.0 | +0.2 | -0.1 | 1.1 | sensor |
+| reframe ch25-s2 (168) | stall | 70 | 14 | +1.8 | +2.0 | -0.2 | -0.1 | 7.9 | odometry |
+| reframe ch25-s2 (175) | stall | 54 | 74 | +0.2 | +2.5 | -0.3 | +0.6 | 3.9 | odometry |
+| reframe ch26-s1 (176) | stall | 52 | 54 | +2.1 | +1.5 | +0.0 | +0.0 | 5.2 | sensor |
+| reframe ch30-s308 (181) | stall | 56 | 66 | +1.0 | +3.3 | -0.0 | +0.0 | 5.6 | odometry |
+| reframe ch30-s302 (186) | stall | 66 | 5 | +2.5 | +1.0 | +0.1 | +0.0 | 4.2 | sensor |
+| reframe ch25-s2 (189) | stall | 50 | 47 | +1.5 | +2.7 | +0.0 | -0.1 | 6.3 | odometry |
+| reframe ch30-s305 (201) | refused | 71 | 156 | +2.5 | +0.2 | -0.0 | +0.6 | 7.9 | sensor |
+| reframe ch26-s3 (205) | stall | 81 | 306 | +1.8 | +1.6 | +0.2 | -0.1 | 9.8 | sensor |
+| reframe ch25-s2 (210) | stall | 62 | 32 | -0.5 | +4.0 | -0.0 | +0.0 | 7.5 | odometry |
+| reframe ch26-s3 (212) | refused + contact | 46 | 97 | +2.2 | +0.7 | -0.2 | +0.3 | 9.2 | sensor |
+| reframe ch30-s305 (219) | stall | 71 | 105 | +1.6 | +1.4 | +0.0 | +0.2 | 4.4 | sensor |
+| reframe ch25-s2 (221) | refused + contact | 49 | 19 | +1.3 | +2.3 | -0.1 | +0.2 | 3.7 | odometry |
+| seen2 ch29-s302 (233) | stuck | 38 | 22 | +2.6 | +0.2 | +0.0 | +1.3 | 2.4 | sensor |
+| seen2 ch30-s306 (239) | stall | 44 | 43 | +1.3 | +1.7 | +0.2 | +0.3 | 3.4 | odometry |
+| seen2 ch29-s308 (250) | stall | 43 | 48 | +2.8 | +0.4 | +0.0 | +0.1 | 3.6 | sensor |
+| seen2 ch30-s301 (251) | stall | 52 | 159 | +0.4 | +4.3 | -0.0 | +0.1 | 8.4 | odometry |
+| seen2 ch30-s305 (254) | stall | 66 | 216 | +2.3 | +0.9 | +0.0 | +0.3 | 7.3 | sensor |
+
+Tally of the largest term over the 42: odometry 17, depth sensor 22, none (under 5 such points: runs
+4, 60, 74) 3. Stalls (33): odometry 14, sensor 18, none 1; refusals (8): odometry 2, sensor 4, none
+2; the four with a contact (21, 136, 212, 221): odometry 3, sensor 1. The fix noise and the memory
+moves are never the largest (at most +1.3 cm, run 233, with a +2.6 cm sensor term beside it). Four
+of the 42 are "stuck: walking without moving" (33, 105, 121, 233): not a map failure; the map is the
+same size there.
+
+What the table says and does not say. In most windows the odometry and the sensor are within 1 to 4
+cm of each other and of the same sign, so "largest" is a close call: the means over the 42 are
+sensor 1.7 cm and odometry 1.7 cm (rms over all near points 1.8 and 2.5), fix 0.0 and moves 0.2. The
+odometry is largest where the belief was far off (runs 24, 81, 128, 210, 251: belief error 6 to 8
+cm, odometry +2.5 to +4.4 cm), the sensor where it was close (runs 44, 63, 85, 250: 2 to 4 cm,
+sensor +1.9 to +2.8 cm). **The failures do not have a bigger map error than the passes**: over the
+passed runs the rms near-point terms are sensor 1.9 cm, odometry 2.2 cm, fix 0.7, moves 0.7; over
+the failures 1.8, 2.5, 0.7, 0.7. The runs fail where a gap or a pocket is within a few cm of that
+common error (the scenes' margins, the 0.14 to 0.16 m "no room to turn" refusals), which is what
+step 0 found point by point.
+
+#### 6. The smallest fix aimed at the dominant term (not built)
+
+The odometry's step at 0.2 m/s, in robotd where mapd takes it. In the simulator's
+`robots/duck/sim/robotd-sim.toml`, next to `[odometry] scale_by_speed`:
+
+- `scale_by_speed` 0.2 entry 0.851 to 0.877 (odometry/truth 0.971 over 372 m of 0.2 m/s windows
+  including the turns; 0.982 on straight walks alone, which would give 0.867). A single number is a
+  compromise: the shortfall rises with the turn rate (1.8 % straight, 5.5 % at 0.6 to 1.0 rad/s).
+- a new per-speed sideways term, the trunk's travel to the left of the heading per metre walked:
+  `lateral_by_speed = [[0.2, 0.025], [0.3, 0.0]]`, applied where `scale_by_speed` is (the 130-line
+  patch, `robots/duck/sim/patches/robotd-odometry-scale.patch`): code, one more column of the table.
+
+Evidence: fitted on the even-numbered runs and applied to the odd ones, and the reverse (the two
+fits agree to 0.1 %), the recorded odometry's local steps at 0.2 m/s corrected and re-integrated
+with the recorded heading: the end error of the odometry falls from a median 6.3 cm to 2.9 cm (p90
+10.0 to 5.8, max 19.2 to 10.5; 90 % of the 266 runs improve; the 42 runs that did not reach 5.3 to
+3.4 cm). The sideways term alone gives 6.3 to 3.7 cm, the forward alone 6.3 to 5.9 cm. It has to be
+in robotd, not in `localisation.odometry.by_speed`: the belief takes mapd's pose at every fix
+(`belief_from_mapd` is zero in all 4680 snapshots), and mapd builds from robotd's odometry, so a
+correction made in the navigator is undone at the next fix, a second later, and the grid would not
+have it.
+
+This is a prediction from recorded steps, not a result: the belief would change the paths. The check
+is rule 5's: the same scenes, before and after, under `outpost-host lock`, for criterion 1's 17
+scenes and the six failing ones; and `robots/duck/sim/probes/odom_play_slip.py`'s straight walks
+with a turn at 0.2 m/s, since turns were never checked. Not the fix for the 0.2 m/s crab's cause
+(the truth's 1.3 % to the left and the odometry's 1.3 % to the right are not told apart here), which
+is the open question for Pollen's draft in `UPSTREAM-ODOMETRY-DRAFT.md`.
+
+Two smaller ones, for the noise terms (each under 1 cm rms, not the dominant term):
+`Localizer.on_fix` placing mapd's pose against the odometry *interpolated* at mapd's `t_ns`
+(`navcore.capture.pose_at` exists) instead of the nearest sample, and `localisation.fix.move_rad`
+0.02 to 0.04 (97 % of the events are the 1.15 deg threshold against a 0.65 deg noise per fix; 0.04
+would have left a handful of the 1409). Neither is measured here against the failures.
+
+#### Not covered
+
+- The real duck: everything above is the simulator, with the depth impairment (NVIDIA's priors, not
+  measured on the real sensor) on; the real duck's odometry, crab and sensor are unmeasured.
+- Why the sim's odometry reads 1.3 % to the right and the truth walks 1.3 % to the left at 0.2 m/s
+  (the play in robotd's kinematics, the walker's gait, or both): not separated; robotd's odometry
+  was not replayed on these runs.
+- Speeds under 0.17 m/s (3 % of the walking ticks, 3.5 m): too little to window. Walking while
+  turning at over 1 rad/s at 0.2 m/s: no windows; at 0.3 m/s and 0.6 to 1 rad/s: 4.8 m.
+- The corrected belief in the loop: the counterfactual re-integrates the recorded steps; the paths,
+  the stalls and the contacts would change, and are not predicted.
+- Why mapd's pose jitters 0.65 deg a fix: the nearest-sample pairing is a hypothesis (the gait's yaw
+  sway between states is 1.5 deg); mapd's `t_ns` is not in the logs (`fix` events are written only
+  for held or large fixes), and mapd's own matcher (`maploc` `track`) was read, not run; no
+  `mapd_status` event (lost, loop, relocalization) occurs in any of the 273 runs.
+- The sensor term's other 1.9 cm (after the drawn impairment): the zone biases, the ray noise and
+  the geometry are not separated; the head's mount and extrinsics were not measured apart (the pitch
+  offset 2.5 deg is the profile's and does not move a vertical wall's range). Points on a low box's
+  top and 8 % of the memory (the navigator's own probe points) are left out.
+- The attribution in section 5 is by the mean outward contribution in a 15 s window, a correlation
+  with the failure, not a replay of it with a term removed (step 0's replays are that, for some of
+  these runs); three failures have too few points to attribute; the largest is a close call in most.
+- The truth and the belief are paired by a per-run fitted clock and anchored at the first tick; a
+  common bias of both against the truth, and a start offset under 1 cm, would not show.
+- The datasets are four builds pooled, not split by build; the per-run table is `out/per_run.csv`.
