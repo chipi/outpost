@@ -124,12 +124,13 @@ class MujocoHardware(object):
             nothing = cm >= self.world.params.us_max_cm
             sensors = {self.us_port: {"kind": "ultrasonic", "unit": "cm", "value": None if nothing else float(cm)}} if self.us_port else {}
             rate = float(self.world.data.qvel[self._dof + 5])           # the body's z rate: the yaw rate, the model being level to a degree
+            gyro = {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)}    # once: the mutation tests change this text and need it to be one place
             if not self.drive:
-                return {"positions": None, "speeds": None, "gyro": {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)},
+                return {"positions": None, "speeds": None, "gyro": gyro,
                         "range_cm": None if nothing else float(cm), "has_range": True, "sensors": sensors, "battery_mv": BATTERY_MV}
             speeds = [round(math.degrees(float(self.world.data.qvel[d])) * self.world._tacho_ratio, 1) for d in self._wheel_dof]
             return {"positions": [int(round(self.world.tacho_deg("left"))), int(round(self.world.tacho_deg("right")))], "speeds": speeds,
-                    "gyro": {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)},
+                    "gyro": gyro,
                     "range_cm": None if nothing else float(cm), "has_range": True, "sensors": sensors, "battery_mv": BATTERY_MV}
 
     def sim_truth(self):

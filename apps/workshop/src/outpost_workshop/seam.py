@@ -27,7 +27,7 @@ def require_loopback(host: str) -> str:
     except ValueError:
         ok = host == "localhost"
     if not ok:
-        raise ValueError(f"refusing {host!r}: the Workshop and the readers it asks are on loopback only (the remote entrance is not built, ADR-0042 decisions 4 and 5)")
+        raise ValueError(f"refusing {host!r}: the Workshop and the readers it asks are on loopback only (a reader on another machine is reached by its view-only remote entrance, not by the Workshop's controls: ADR-0042 decisions 4 and 5)")
     return host
 
 

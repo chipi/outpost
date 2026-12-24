@@ -720,18 +720,16 @@ odometry_scale no longer run on their runs until values are chosen for them; the
 thresholds in `DEFAULTS` (windows, the odometry band, the belief tolerances) were read from duck
 runs and are still held for every robot.
 
-- `make test-gate-mutants` fails (found 2026-12-24 on branch sensor-views; run again at
-  origin/main `65d4f7fe` in a detached worktree the same day: `test-gate-mutants FAIL`, exit 2,
-  **3 SURVIVED** (the MuJoCo ones: "range stop removed from the move", "range stop
-  removed from the watchdog", "deadman removed", each `test_sim_mujoco.py exit 0, failed []`) and
-  1 BROKEN (the one below), so the failure is not only that one; the survivors were not
-  investigated, and whether they survived before the no-drive change is not known): the mutant
-  "gyro sign flipped: counter-clockwise reads positive" in
-  `apps/ev3-gate/tests/run_mutants.py` names the text `"angle": -math.degrees(self._turned)`,
-  which `apps/ev3-gate/ev3_sim_mujoco.py` now has twice (the drive branch and the no-drive branch
-  of `read`), so the runner stops with "the text it mutates is in the program 2 times, not once"
-  before any mutant runs. The target is not in CI. Not fixed: the mutant list is a gate, and the
-  change needs the operator's go.
+- **Fixed 2026-12-24:** `make test-gate-mutants` failed after the bench rig's no-drive change
+  (25ba57a0): `apps/ev3-gate/ev3_sim_mujoco.py`'s `read` held the gyro text
+  `"angle": -math.degrees(self._turned)` twice (the drive and the no-drive branch), so the mutant
+  "gyro sign flipped" was BROKEN and the runner stopped before the mutants after it. The code now
+  builds the gyro value once; the mutant list is unchanged. The baseline at 049e0b79 (before the
+  no-drive change) gave "27 mutants, all killed". The "3 SURVIVED" seen in one run that day was a
+  tree with no MuJoCo meshes: `test_sim_mujoco.py` then prints SKIP and exits 0, which the runner
+  counts as survived; on a tree with the meshes all three are killed on main as on the base. Open,
+  for the operator (a change to a gate): the runner could treat a SKIP of a MuJoCo test as BROKEN
+  instead of SURVIVED.
 
 ## 5. The plan to close sections 3 and 4, before Gate C
 

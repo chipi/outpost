@@ -112,14 +112,12 @@ has error 0, so it says nothing about a real sensor.
 
 ## Open items
 
-1. **`make test-gate-mutants` fails on main.** Run at origin/main `65d4f7fe` in a detached worktree
-   on 2026-12-24: `test-gate-mutants FAIL`, exit 2. The mutant "gyro sign flipped" is BROKEN (the
-   text it mutates is now in `apps/ev3-gate/ev3_sim_mujoco.py` twice, the drive and the no-drive
-   branch), and **three MuJoCo mutants SURVIVED** ("range stop removed from the move", "range stop
-   removed from the watchdog", "deadman removed"; `test_sim_mujoco.py exit 0, failed []`). The
-   survivors were not investigated. The target is not in CI; a mutant list is a gate, so changing
-   it needs the operator's go. [OPEN-ITEMS](OPEN-ITEMS.md), the entry starting "`make
-   test-gate-mutants` fails", says the same.
+1. **`make test-gate-mutants`: fixed in this branch.** The bench rig's no-drive change had put the
+   gyro text in `apps/ev3-gate/ev3_sim_mujoco.py` twice, so one mutant was BROKEN and the run
+   stopped; the code now builds the gyro value once (the mutant list is unchanged). Three MuJoCo
+   "survivors" seen once were a tree without meshes (the test skips and exits 0); with meshes all
+   are killed. Open for the operator: whether the runner should treat a skipped MuJoCo test as
+   BROKEN. [OPEN-ITEMS](OPEN-ITEMS.md), the entry "Fixed 2026-12-24: `make test-gate-mutants`".
 2. **The `remote_checks` wait for `/cam/depth` is measured, not explained.** The 30 s wait for the
    Observatory's run page failed on CI (twice at `11012f79`) and once locally at load about 30;
    measured 1.0 to 1.3 s at load 24 and at most 7.2 s at load 75 to 77. Next sighting: capture the
