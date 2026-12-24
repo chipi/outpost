@@ -205,6 +205,12 @@ def _map_image(grid: dict, size: int, px, scene: dict | None = None, show_map: b
     return img
 
 
+def _top_map(grid: dict | None, size: int, px, scene: dict | None, show_map: bool) -> "object":
+    """The top inset's picture before the robot is drawn on it. Before the robot's first map (`grid` None) it is still the room
+    (the scene's outlines) on the unknown colour, not a blank square."""
+    return _map_image(grid, size, px, scene, show_map and grid is not None)
+
+
 def _cam_projector(cam, w: int, h: int, fovy_deg: float):
     """World point -> (x, y) pixels in the main view (a free camera: lookat, distance, azimuth, elevation), None behind it."""
     az, el = math.radians(cam.azimuth), math.radians(cam.elevation)
@@ -449,10 +455,10 @@ def render(job: dict) -> None:
             gi = f.get("grid_i")
             if gi not in map_cache:
                 map_cache.clear()
-                map_cache[gi] = (_map_image(grids[gi], map_side, mpx, None if "truth" in hide or tr.get("frame") == "map" else job.get("scene"),
-                                            "map" not in hide) if gi is not None else None)
+                map_cache[gi] = _top_map(grids[gi] if gi is not None else None, map_side, mpx,
+                                         None if "truth" in hide or tr.get("frame") == "map" else job.get("scene"), "map" not in hide)
             from PIL import Image, ImageDraw
-            img = (map_cache[gi].copy() if map_cache[gi] is not None else Image.new("RGB", (map_side, map_side), MAP_UNKNOWN))
+            img = map_cache[gi].copy()
             dr = ImageDraw.Draw(img, "RGBA")
             if f.get("sighting") and f["sighting"].get("pose") and "wedge" not in hide:
                 dr.polygon([mpx(*q) for q in overlay.wedge(f["sighting"]["pose"], f["sighting"]["hfov_deg"], f["sighting"]["range_m"])],

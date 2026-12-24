@@ -151,4 +151,29 @@ print(json.dumps({"n0": n0, "c0": c0, "n1": n1, "c1": c1, "size": [W, H], "room"
         check("a short clip of an NXT run with every inset asked renders to a video file; the eye inset is left out for a model with no camera, and says so",
               e.returncode == 0 and out.is_file() and out.stat().st_size > 1000 and "eye inset is left out" in e.stdout, (e.stderr or e.stdout)[-300:])
 
+    # The top inset before the robot's first map (a duck run's first grid can come 10 s in): the room's outlines, not a blank square.
+    if not Path(PY).is_file():
+        print(f"NOT RUN top inset before the first map: needs the engine's MuJoCo Python ({PY})")
+    else:
+        TOP = '''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import mujoco_engine as E
+import numpy as np
+scene = json.loads(sys.argv[2])
+size = 200
+px = lambda x, y: (size / 2 + (x - 1.0) * 50, size / 2 - (y - 0.5) * 50)
+def lit(img):
+    return int((np.asarray(img).reshape(-1, 3) != np.array(E.MAP_UNKNOWN)).any(axis=1).sum())
+print(json.dumps({"before": lit(E._top_map(None, size, px, scene, True)), "no_scene": lit(E._top_map(None, size, px, None, True)),
+                  "hidden": lit(E._top_map(None, size, px, None, False))}))
+'''
+        t = subprocess.run([PY, "-c", TOP, str(Path(video.__file__).resolve().parent / "engines"), json.dumps(SCENE)], capture_output=True, text=True)
+        try:
+            res = json.loads(t.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            res = None
+        check("the top inset before the robot has a map draws the scene's outlines (pixels off the unknown colour); with no scene it is the unknown colour only",
+              res is not None and res["before"] > 50 and res["no_scene"] == 0 and res["hidden"] == 0, (res, (t.stderr or t.stdout)[-300:]))
+
 check.done()
