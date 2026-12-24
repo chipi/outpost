@@ -1182,14 +1182,16 @@ async function liveView(view, right, parts, lv, unit) {
     svg.append(lab);
     return svg;
   }
+  // the switches are made once: the spin rate the reader measures moves by a tenth of a hertz on a loaded machine, which draws the panel again, and a control replaced under a click takes the click with it
+  const sw = (k, words) => h('label', { class: 'tap' }, h('input', { type: 'checkbox', id: `sv-${k}`, checked: scanOn[k] }), ' ', words);
+  const switches = h('div', { class: 'scan-toggles', id: 'scan-toggles' }, sw('rings', 'Rings labelled with the point spacing'), sw('blind', 'Blind range as a dead circle'), sw('along', 'Range-accuracy bars along the beam'), sw('spacing', 'Spacing bars across the beam (what can hide)'));
+  switches.addEventListener('change', (e) => { scanOn[e.target.id.slice(3)] = e.target.checked; applyScan(); });
+
   function paintScan(a) {
     const tab = document.getElementById('tab-learn');
     if (tab) tab.textContent = 'Learning the lidar';
     applyScan();
     const st = a.step, across = tagged(a.crossing.label, a.crossing.label);
-    const sw = (k, words) => h('label', { class: 'tap' }, h('input', { type: 'checkbox', id: `sv-${k}`, checked: scanOn[k] }), ' ', words);
-    const switches = h('div', { class: 'scan-toggles', id: 'scan-toggles' }, sw('rings', 'Rings labelled with the point spacing'), sw('blind', 'Blind range as a dead circle'), sw('along', 'Range-accuracy bars along the beam'), sw('spacing', 'Spacing bars across the beam (what can hide)'));
-    switches.addEventListener('change', (e) => { scanOn[e.target.id.slice(3)] = e.target.checked; applyScan(); });
     const zooms = h('div', { class: 'scan-zooms' }, a.zoom.map((z) => h('div', { class: 'scan-zoom-cell', 'data-zoom': z.id },
       h('p', null, h('b', null, z.id === 'crossing' ? `Where they are equal, ${z.d_m.toFixed(2)} m` : z.id === 'max' ? `At ${z.d_m} m (white target)` : `At ${z.d_m} m`), `: range accuracy ${sign(z.along_mm)} along the beam; neighbouring samples ${mmText(z.gap_mm)} apart, so ${mmText(z.half_gap_mm)} is how far a feature can lie from the nearer of the two. `,
         h('span', { class: z.larger === 'equal' ? 'good' : null }, WORDS[z.larger])), zoomSvg(z))));

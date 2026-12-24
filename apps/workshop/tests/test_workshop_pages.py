@@ -43,7 +43,10 @@ def launch(p, *extra):
     path = os.environ.get("OBSERVATORY_CHROMIUM", "").strip()
     if not path and os.environ.get("CI", "").lower() != "true" and Path("/usr/bin/chromium").exists():
         path = "/usr/bin/chromium"
-    return p.chromium.launch(executable_path=path or None, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox", *extra])
+    # --disable-gpu-compositing: the page is composited in the browser process, not drawn again in the GPU process by SwiftShader on the CPU. Measured on this machine (2 cores, load 20 to 30) over a
+    # unit page with a live depth and colour stream: the GPU process took 140 % of a core for nothing a check reads; with the flag it takes 30 %, the whole browser 190 % to 140 %, the inertial view's
+    # 2.5 s of samples came in 4.6 s and not 15 to 20 s, and the Learn page's ten lessons took 2.4 to 4.9 s and not 3.4 to 14.5 s with 20 busy loops on the two cores. WebGL (the point cloud) is still SwiftShader's.
+    return p.chromium.launch(executable_path=path or None, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-compositing", "--no-sandbox", *extra])
 
 
 def start(argv, wait_for, env=None):
@@ -1698,6 +1701,8 @@ def lidar_view_checks(browser, base):
     tag = "lidar spin not measured"
     ctx, page, problems = open_page(browser, base + "/units/LIDAR-1", "dark", width=1440)
     scan_on(page)
+    page.wait_for_selector("#scan-spin [data-k=rate] [data-tag=measured]", timeout=30000)
+    page.evaluate("window.__switch = document.getElementById('sv-rings')")
     page.click("#stream-scan")
     page.wait_for_function("!document.getElementById('stream-scan').checked", timeout=20000)
     try:
@@ -1708,6 +1713,8 @@ def lidar_view_checks(browser, base):
     s = page.inner_text("#scan-spin")
     check(f"{tag}: with the scan stream off the spin rate is not measured, the maker's figures are shown and there is neither note nor warning",
           "not measured" in page.inner_text("#scan-spin [data-k=rate]") and "8 to 12 Hz" in s and page.get_attribute("#spin-verdict", "data-level") == "not_measured", s)
+    check(f"{tag}: the panel was drawn again for the new rate and the switches are the same elements: a rate that moves a tenth of a hertz (any loaded machine) must not replace a control under a click",
+          page.evaluate("window.__switch === document.getElementById('sv-rings') && window.__switch.isConnected"))
     check(f"{tag}: no console error or failed request", not problems, problems)
     scan_on(page)
     ctx.close()
@@ -2573,7 +2580,9 @@ def learn_before_after(page):
     page.wait_for_function("document.querySelector('#held-settings').textContent.includes('fake.noise_mm: 2 to 8')", timeout=20000)
     page.wait_for_function("(() => { const n = (k) => parseFloat(document.querySelector(`#numbers [data-key=spread] [data-k=${k}]`).textContent);"
                            " return n('live') > n('held') + 3; })()", timeout=20000)
-    held, live, diff = (float(row("spread", c).split()[0]) for c in ("held", "live", "diff"))
+    # one evaluate: the page repaints the held, live and difference cells together on each stats message (twice a second, each with a new noise), so three reads can come from two paints
+    # (CI under load: held 2.03, live 7.88, difference 5.8, when the paint that gave 7.88 gave 5.85)
+    held, live, diff = (float(t.split()[0]) for t in page.evaluate("['held', 'live', 'diff'].map((c) => document.querySelector(`#numbers [data-key=spread] [data-k=${c}]`).textContent)"))
     check("a hold, then noise 2 to 8 mm: the spread's live number is above the held one by the difference the table shows", live > held + 3 and abs((live - held) - diff) < 0.02, [held, live, diff])
     check("the difference is marked worse, through the warn status token", page.locator("#numbers [data-key=spread] .ui-badge[data-status=warn]").count() == 1
           and page.get_attribute("#numbers [data-key=spread]", "data-verdict") == "worse")
