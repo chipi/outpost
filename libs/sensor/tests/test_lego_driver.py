@@ -1,8 +1,10 @@
 """The `lego` driver (ADR-0042's amendment of 2026-12-23): the sensors of a LEGO robot, read through its gate's `robot.state` as reader streams. Against a stand-in for the gate
 (tests/lego_gate.py), the conformance kit, and the Reader's own face. No brick: the driver has never read a real one."""
 
+import os
 import time
 import unittest
+from unittest import mock
 
 from outpost_sensor import conformance, registry
 from outpost_sensor.conformance import DriverConformance
@@ -111,6 +113,16 @@ class TestValues(GateCase):
         s = self.samples(d, ["proximity3"])["proximity3"][0]
         self.assertEqual((s.kind, s.mode, s.values), ("range", "IR-PROX", (("proximity", 64.0, "level", None),)))
 
+    def test_a_sensor_the_gate_did_not_put_in_a_mode_this_driver_reads_is_not_valid_and_says_its_mode(self):
+        g = self.gate()
+        g.set("3", mode="IR-SEEK", value=-20.0)
+        g.set("2", mode="COL-RAW-REFLECT", value=300.0)
+        d = self.device(g)
+        d.open()
+        got = self.samples(d, ["proximity3", "colour2"])
+        self.assertEqual((got["proximity3"][0].mode, got["proximity3"][0].valid, got["proximity3"][0].values), ("IR-SEEK", False, ()))
+        self.assertEqual((got["colour2"][0].mode, got["colour2"][0].valid, got["colour2"][0].values), ("COL-RAW-REFLECT", False, ()))
+
     def test_a_touch_sensor_is_pressed_or_not_and_counts_the_edges_it_saw(self):
         g = self.gate()
         d = self.device(g)
@@ -179,6 +191,56 @@ class TestTruthAndGate(GateCase):
         self.assertEqual(d.calibration()[0], {})
         self.assertEqual({p: s["kind"] for p, s in d.telemetry()["ports"].items()}, {"1": "touch", "2": "colour", "3": "infrared", "4": "ultrasonic"})
         self.assertEqual(d.telemetry()["gate"], "ev3-gate")
+
+
+TOKEN = "t0ken-of-the-host-service"
+
+
+class TestToken(GateCase):
+    """A gate bound beyond loopback (outpost_gate core.py) refuses `robot.state` until a `hello` carries its token; the driver sends the one libs/legoconnect sends: $OUTPOST_HOST_TOKEN."""
+
+    def test_a_gate_that_needs_a_token_is_read_with_the_hosts_token_from_the_environment(self):
+        g = self.gate(token=TOKEN)
+        with mock.patch.dict(os.environ, {"OUTPOST_HOST_TOKEN": TOKEN}):
+            d = self.device(g)
+            d.open()
+        got = self.samples(d, ["range4"], n=2)
+        self.assertTrue(got["range4"][0].valid)
+
+    def test_without_the_token_the_open_says_the_gate_refused_it_as_unauthorized(self):
+        g = self.gate(token=TOKEN)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("OUTPOST_HOST_TOKEN", None)
+            with self.assertRaisesRegex(DeviceError, "unauthorized"):
+                self.device(g).open()
+
+    def test_a_wrong_token_is_refused_and_never_echoed(self):
+        g = self.gate(token=TOKEN)
+        with mock.patch.dict(os.environ, {"OUTPOST_HOST_TOKEN": "not-the-token"}):
+            with self.assertRaises(DeviceError) as ctx:
+                self.device(g).open()
+        self.assertNotIn("not-the-token", str(ctx.exception))
+
+    def test_a_gate_on_loopback_without_a_token_is_read_as_before_and_the_token_is_not_sent_when_unset(self):
+        g = self.gate()
+        sent = []
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("OUTPOST_HOST_TOKEN", None)
+            d = self.device(g)
+            real = d._call
+            d._call = lambda m, p=None: (sent.append((m, p)), real(m, p))[1]
+            d.open()
+        self.assertEqual(sent[0], ("hello", {"client": "outpost-sensor"}))
+
+
+class TestTimeBound(GateCase):
+    def test_a_gate_that_answers_a_byte_at_a_time_is_given_up_on_within_the_total_bound_not_per_read(self):
+        g = self.gate(dribble_s=0.02)       # a reply of about 100 bytes takes 2 s; each byte is well inside a per-read timeout
+        d = self.device(g, timeout=0.5)
+        start = time.monotonic()
+        with self.assertRaisesRegex(DeviceError, "did not answer"):
+            d.open()
+        self.assertLess(time.monotonic() - start, 1.5)
 
 
 class TestConforms(DriverConformance):

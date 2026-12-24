@@ -684,7 +684,12 @@ infrared sensor: kind `range`, a level 0 to 100), `colour<port>` and `touch<port
 `range`, `colour` and `touch` are published as `outpost.Reading` (`readingproto.py`: kind, mode,
 `valid`, named values with a unit and a text), one `ReadingSample` each, `width` and `height` 0. The
 driver asks the gate for `hello` and `robot.state` only, polls at 20 Hz (`POLL_HZ`, the connector's)
-and stamps a sample with its receipt: the stream's rate is **as delivered through the gate**. The
+and stamps a sample with its receipt: the stream's rate is **as delivered through the gate**. A gate
+bound beyond loopback asks for the host service's token in `hello` (ADR-0040 decision 11): the driver
+sends `$OUTPOST_HOST_TOKEN` when it is set, as `libs/legoconnect`'s `GateLink` does (the reader
+inherits the host service's environment), and never prints it; without it such a gate answers
+`robot.state` `unauthorized` and the open says so. One call has one deadline (3 s for the write and
+every read of the reply together), so a gate that answers a byte at a time cannot hold it open. The
 streams are fixed at `open`. `Device.autostart` (additive, default False) is True for it: the reader
 runs every stream at once, since reading a gate needs no controller and the lease rule would refuse
 a start where nobody holds the robot. Its serial is the gate's address; the sensors have none.

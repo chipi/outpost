@@ -51,21 +51,33 @@ put(root / "tacho-motor" / "motor0", address="outB", position=0, speed=0, count_
 put(root / "tacho-motor" / "motor1", address="outC", position=0, speed=0, count_per_rot=360)
 put(root / "power_supply" / "lego-ev3-battery", voltage_now=7400000)
 put(root / "lego-sensor" / "sensor0", driver_name="lego-ev3-us", address="ev3-ports:in4", mode="", decimals=1, value0=1234)
-put(root / "lego-sensor" / "sensor1", driver_name="lego-ev3-color", address="ev3-ports:in2", mode="", decimals=0, value0=57)
+put(root / "lego-sensor" / "sensor1", driver_name="lego-ev3-color", address="ev3-ports:in2", mode="COL-COLOR", decimals=0, value0=57)
 put(root / "lego-sensor" / "sensor2", driver_name="lego-ev3-touch", address="ev3-ports:in1", mode="", decimals=0, value0=1)
-put(root / "lego-sensor" / "sensor3", driver_name="lego-ev3-ir", address="ev3-ports:in3", mode="", decimals=0, value0=64)
+put(root / "lego-sensor" / "sensor3", driver_name="lego-ev3-ir", address="ev3-ports:in3", mode="IR-SEEK", decimals=0, value0=64)
 
 hw = ev3_gate.Ev3devHardware(root=str(root))
 reading = hw.read()
 sensors = reading["sensors"]
 check("each sensor is on the port its address names: touch 1, colour 2, infrared 3, ultrasonic 4", sorted(sensors) == ["1", "2", "3", "4"], sorted(sensors))
 check("the ultrasonic is in centimetres, the decimals applied", sensors["4"] == {"kind": "ultrasonic", "unit": "cm", "value": 123.4}, sensors["4"])
-check("the colour sensor is read in reflected-light mode: its mode is said", sensors["2"] == {"kind": "color", "mode": "COL-REFLECT", "value": 57.0}, sensors["2"])
-check("the infrared sensor is read as a proximity level", sensors["3"] == {"kind": "infrared", "mode": "IR-PROX", "value": 64.0}, sensors["3"])
+check("the colour sensor is reported in the mode it is in (read from its `mode` file, never set by the gate)", sensors["2"] == {"kind": "color", "mode": "COL-COLOR", "value": 57.0}, sensors["2"])
+check("the infrared sensor is reported in the mode it is in (IR-SEEK here: beside an ultrasonic the gate does not put it in IR-PROX, as before)", sensors["3"] == {"kind": "infrared", "mode": "IR-SEEK", "value": 64.0}, sensors["3"])
 check("the touch sensor is 1 pressed and 0 not", sensors["1"] == {"kind": "touch", "value": 1}, sensors["1"])
-check("the colour sensor was put in the mode it is reported in, the infrared sensor too", (root / "lego-sensor" / "sensor1" / "mode").read_text() == "COL-REFLECT"
-      and (root / "lego-sensor" / "sensor3" / "mode").read_text() == "IR-PROX", (root / "lego-sensor" / "sensor1" / "mode").read_text())
+modes = {n: (root / "lego-sensor" / n / "mode").read_text() for n in ("sensor0", "sensor1", "sensor2", "sensor3")}
+check("the gate wrote no mode but the ultrasonic's, as before: the colour sensor and the infrared sensor (beside an ultrasonic) keep theirs, the touch sensor has none",
+      modes == {"sensor0": "US-DIST-CM", "sensor1": "COL-COLOR", "sensor2": "", "sensor3": "IR-SEEK"}, modes)
 check("the range the gate has always given is unchanged: the ultrasonic's, 123.4 cm", reading["range_cm"] == 123.4 and reading["has_range"] is True, reading["range_cm"])
 put(root / "lego-sensor" / "sensor0", value0=2550)
 check("an ultrasonic at 255 cm reads nothing in range, as the range does", hw.read()["sensors"]["4"]["value"] is None, hw.read()["sensors"]["4"])
+
+# the old startup writes, and no new ones: an infrared sensor alone is put in IR-PROX (the elif it was), beside an ultrasonic it is not; a colour sensor is never written
+alone = Path(tempfile.mkdtemp(prefix="ev3sens-ir-"))
+put(alone / "tacho-motor" / "motor0", address="outB", position=0, speed=0, count_per_rot=360)
+put(alone / "tacho-motor" / "motor1", address="outC", position=0, speed=0, count_per_rot=360)
+put(alone / "power_supply" / "lego-ev3-battery", voltage_now=7400000)
+put(alone / "lego-sensor" / "sensor0", driver_name="lego-ev3-ir", address="ev3-ports:in3", mode="IR-SEEK", decimals=0, value0=10)
+put(alone / "lego-sensor" / "sensor1", driver_name="lego-ev3-color", address="ev3-ports:in2", mode="COL-AMBIENT", decimals=0, value0=5)
+ev3_gate.Ev3devHardware(root=str(alone))
+check("an infrared sensor with no ultrasonic is put in IR-PROX, as it always was", (alone / "lego-sensor" / "sensor0" / "mode").read_text() == "IR-PROX")
+check("a colour sensor's mode is left as it is", (alone / "lego-sensor" / "sensor1" / "mode").read_text() == "COL-AMBIENT")
 finish("test_sensors")

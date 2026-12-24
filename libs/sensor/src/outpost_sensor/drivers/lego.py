@@ -11,6 +11,7 @@ A LEGO sensor has no serial. The device's serial is the gate's address, so the r
 {robot, port}` and confirms by the label on it (RFC-0042, "Unit confirmation"). Nothing here has run against a real brick."""
 
 import json
+import os
 import socket
 import time
 from collections import deque
@@ -21,7 +22,8 @@ from outpost_sensor.device import READING_ENCODING, Device, DeviceError, Driver,
 from outpost_sensor.lease import PROBE_CLIENT, parse_address
 
 POLL_HZ = 20.0       # libs/legoconnect's POLL_HZ: the rate the connector asks the gate at, the same path (RFC-0042's note on a LEGO sensor's rate)
-TIMEOUT_S = 3.0
+TIMEOUT_S = 3.0      # one call's whole time: the connect, the write and every read of the reply together
+TOKEN_ENV = "OUTPOST_HOST_TOKEN"      # the host service's name for its token, in the environment the reader is started with; a gate bound beyond loopback asks for it in `hello` (ADR-0040 decision 11), as libs/legoconnect's GateLink sends it
 ULTRASONIC_NOTHING_CM = 255      # what the NXT gate says for no echo; the EV3 gate says null
 
 # the gate's word for a sensor -> (the reader's kind, the stream's name before the port, our word for it)
@@ -58,12 +60,13 @@ class LegoDevice(Device):
     autostart = True       # reading the gate needs no lease and changes nothing; the lease rule would refuse a start with `lease_not_held` where nobody holds the robot
     found_by = "named by the gate's address it was started with (--serial); the driver does not look for gates, so this is the operator's word, not a discovery"
 
-    def __init__(self, address: str, poll_hz: float = POLL_HZ):
+    def __init__(self, address: str, poll_hz: float = POLL_HZ, timeout: float = TIMEOUT_S):
         self.serial = address
+        self.timeout = timeout
         self.kind, self.target = parse_address(address)
         self.poll_hz = poll_hz
         self._sock = None
-        self._file = None
+        self._buffer = b""
         self._id = 0
         self._hello: dict | None = None
         self._ports: dict[str, dict] = {}          # stream name -> {port, gate_kind, kind, mode}
@@ -80,23 +83,36 @@ class LegoDevice(Device):
     def _connect(self):
         if self.kind == "unix":
             sock = socket.socket(socket.AF_UNIX)
-            sock.settimeout(TIMEOUT_S)
+            sock.settimeout(self.timeout)
             sock.connect(self.target)
         else:
-            sock = socket.create_connection(self.target, timeout=TIMEOUT_S)
-        sock.settimeout(TIMEOUT_S)
+            sock = socket.create_connection(self.target, timeout=self.timeout)
+        sock.settimeout(self.timeout)
         return sock
 
     def _call(self, method: str, params: dict | None = None):
         if self._sock is None:
             raise DeviceError("device not open")
         self._id += 1
+        end = time.monotonic() + self.timeout        # one deadline for the write and every read, so a gate that answers a byte at a time cannot hold the call open
+
+        def left() -> float:
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"no answer within {self.timeout:g} s")
+            return remaining
+
         try:
+            self._sock.settimeout(left())
             self._sock.sendall((json.dumps({"jsonrpc": "2.0", "id": self._id, "method": method, "params": params or {}}) + "\n").encode())
             while True:
-                line = self._file.readline()
-                if not line:
-                    raise ConnectionError("the gate closed the connection")
+                while b"\n" not in self._buffer:
+                    self._sock.settimeout(left())
+                    chunk = self._sock.recv(4096)
+                    if not chunk:
+                        raise ConnectionError("the gate closed the connection")
+                    self._buffer += chunk
+                line, _, self._buffer = self._buffer.partition(b"\n")
                 reply = json.loads(line)
                 if isinstance(reply, dict) and reply.get("id") == self._id:
                     break
@@ -111,9 +127,10 @@ class LegoDevice(Device):
             self._sock = self._connect()
         except OSError as exc:
             raise DeviceError(f"cannot connect to the gate at {self.serial}: {type(exc).__name__}: {exc}") from None
-        self._file = self._sock.makefile("rb")
+        self._buffer = b""
         try:
-            self._hello = self._call("hello", {"client": PROBE_CLIENT}) or {}
+            token = os.environ.get(TOKEN_ENV)
+            self._hello = self._call("hello", {"client": PROBE_CLIENT, **({"token": token} if token else {})}) or {}
             try:
                 check_protocol(self._hello, f"the gate at {self.serial}")
             except ProtocolError as exc:
@@ -127,13 +144,12 @@ class LegoDevice(Device):
             raise
 
     def close(self) -> None:
-        for closer in (self._file, self._sock):
-            try:
-                if closer is not None:
-                    closer.close()
-            except OSError:
-                pass
-        self._file = self._sock = None
+        try:
+            if self._sock is not None:
+                self._sock.close()
+        except OSError:
+            pass
+        self._sock = None
         self._active, self._pending = [], deque()
 
     def _classify(self, sensors: dict) -> None:
@@ -230,7 +246,9 @@ class LegoDevice(Device):
             ok = _number(v) and v < ULTRASONIC_NOTHING_CM
             return "US-DIST-CM", ok, (("distance", float(v), "cm", None),) if ok else ()
         if word == "infrared":
-            return r.get("mode") or "IR-PROX", _number(v), (("proximity", float(v), "level", None),) if _number(v) else ()
+            mode = r.get("mode") or "IR-PROX"
+            ok = _number(v) and mode == "IR-PROX"       # the gate does not set an infrared sensor's mode beside an ultrasonic: in another mode the value is not a proximity
+            return mode, ok, (("proximity", float(v), "level", None),) if ok else ()
         if word == "touch":
             if not _number(v):
                 return "TOUCH", False, ()
@@ -246,4 +264,6 @@ class LegoDevice(Device):
             return mode, True, (("colour_id", float(v), None, r.get("label")),)
         if mode == "COL-AMBIENT":
             return mode, True, (("ambient", float(v), "%", None),)
-        return mode, True, (("reflected", float(v), "%", None),)
+        if mode == "COL-REFLECT":
+            return mode, True, (("reflected", float(v), "%", None),)
+        return mode, False, ()      # a mode the gate did not set and this driver has no value for (COL-RAW-REFLECT, RGB-RAW...)

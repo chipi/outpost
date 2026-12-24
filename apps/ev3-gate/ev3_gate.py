@@ -446,10 +446,8 @@ class Ev3devHardware(object):
             self._write(self.gyro_dir, "mode", "GYRO-G&A")      # value0 angle in degrees, value1 rate in degrees per second
         if self.us_dir:
             self._write(self.us_dir, "mode", "US-DIST-CM")
-        if self.ir_dir:
-            self._write(self.ir_dir, "mode", "IR-PROX")      # value0 a reflected level, 0 to 100
-        if self.color_dir:
-            self._write(self.color_dir, "mode", "COL-REFLECT")      # value0 the reflected light, 0 to 100
+        elif self.ir_dir:
+            self._write(self.ir_dir, "mode", "IR-PROX")
         self.has_range = bool(self.us_dir or self.ir_dir)
         self.has_gyro = bool(self.gyro_dir)
 
@@ -500,15 +498,15 @@ class Ev3devHardware(object):
         return self._read(directory, "address").rsplit("in", 1)[-1]
 
     def _sensors(self):
-        """Every sensor the gate knows by its driver, by port, in the NXT gate's words (`{kind, value, ...}`): what is read, never a conversion."""
+        """Every sensor the gate knows by its driver, by port, in the NXT gate's words (`{kind, value, ...}`): what is read, never a conversion. A colour or infrared sensor is said in the mode its `mode` file gives; the gate sets none (only the gyro's and the ultrasonic's, or the infrared's alone, as it always did)."""
         out = {}
         if self.us_dir:
             cm = self._value(self.us_dir)
             out[self._port(self.us_dir)] = {"kind": "ultrasonic", "unit": "cm", "value": None if cm >= 255 else cm}
         if self.color_dir:
-            out[self._port(self.color_dir)] = {"kind": "color", "mode": "COL-REFLECT", "value": self._value(self.color_dir)}
+            out[self._port(self.color_dir)] = {"kind": "color", "mode": self._read(self.color_dir, "mode"), "value": self._value(self.color_dir)}
         if self.ir_dir:
-            out[self._port(self.ir_dir)] = {"kind": "infrared", "mode": "IR-PROX", "value": self._value(self.ir_dir)}
+            out[self._port(self.ir_dir)] = {"kind": "infrared", "mode": self._read(self.ir_dir, "mode"), "value": self._value(self.ir_dir)}
         if self.touch_dir:
             out[self._port(self.touch_dir)] = {"kind": "touch", "value": int(self._value(self.touch_dir))}
         return out

@@ -472,11 +472,12 @@ def detection_extras_checks(browser, url):
     check("default: no detection history, no model picture, no footprint option, and no readout on the colour image",
           page.evaluate("[window.viewer.detections(), window.viewer.modelPictureCanvas(), window.viewer.pixelFootprint]") == [None, None, None] and page.locator("[data-readout=footprint]").count() == 0)
     page.wait_for_function("window.viewer.debug.panels.includes('/cam/color')", timeout=30000)
+    page.wait_for_function("window.viewer.debug.panels.includes('/cam/model_input')", timeout=30000)
     settle(page, 800)
     topics = page.evaluate("[...document.querySelectorAll('.vw-panel[data-topic]')].map((p) => p.dataset.topic)")
     notes = page.evaluate("[...document.querySelectorAll('.vw-notes li')].map((n) => n.textContent)")
-    check("default: the network's input picture is no panel (it would be taken for the colour image) and a note says a page must ask for it",
-          "/cam/model_input" not in topics and any("/cam/model_input" in n and "modelPicture" in n for n in notes) and page.evaluate("window.viewer.counters.modelPictures") == 0, [topics, notes])
+    check("default: the network's input picture is a panel of its own, as it was before `modelPicture`, with no note about it, and no canvas is kept for a page",
+          "/cam/model_input" in topics and not any("model_input" in n for n in notes) and page.evaluate("[window.viewer.counters.modelPictures, window.viewer.modelPictureCanvas()]") == [0, None], [topics, notes])
     check("default: the colour image is still the one panel the boxes are over", page.evaluate("window.viewer.debug.overlay && window.viewer.debug.overlay.total") > 0 and topics.count("/cam/color") == 1, topics)
     check("default: no console error or failed request", not problems, problems)
     ctx.close()
@@ -491,6 +492,8 @@ def detection_extras_checks(browser, url):
           all(a[0] <= b[0] for a, b in zip(got["history"], got["history"][1:])) and got["clock"] - got["history"][0][0] <= 5.5 and all(isinstance(b["label"], str) for _, bs in got["history"] for b in bs))
     pic = page.evaluate("(() => { const c = window.viewer.modelPictureCanvas(); return c && [c.width, c.height]; })()")
     check("model picture: the network's input is a canvas of its own size, 48 x 36, and not a panel", pic == [48, 36] and "/cam/model_input" not in page.evaluate("[...document.querySelectorAll('.vw-panel[data-topic]')].map((p) => p.dataset.topic)"), pic)
+    notes = page.evaluate("[...document.querySelectorAll('.vw-notes li')].map((n) => n.textContent)")
+    check("model picture: with the option the note says the picture is on the page's own canvas, not a panel", any("/cam/model_input" in n and "modelPicture" in n for n in notes), notes)
     check("model picture: the colour image is still the one the boxes are over", page.evaluate("window.viewer.debug.overlay.total") > 0 and page.locator(f"{COLOUR} canvas.vw-canvas").count() == 1)
     check("detections: no console error or failed request", not problems, problems)
     ctx.close()
