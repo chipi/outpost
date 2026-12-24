@@ -1121,7 +1121,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     det.advertised = true;
     det.prefix = c.topic.slice(0, c.topic.lastIndexOf('/') + 1);
     det.model = c.metadata || {};
-    for (const p of panels.values()) if (p.kind === 'colour' && p.topic.startsWith(det.prefix)) overlayFor(p);
+    for (const p of panels.values()) if (isColourImage(p) && p.topic.startsWith(det.prefix)) overlayFor(p);   // the network's input gets no overlay: one confidence slider, one id
   }
 
   function prepare(p, w, h) {
