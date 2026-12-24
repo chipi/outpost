@@ -3718,7 +3718,9 @@ def remote_checks(p, workshop, scratch, port, seen):
     gate_port = int(seen["browser face: "].rsplit(":", 1)[1])
     forward = TlsLessForward(gate_port, PUBLIC_HOST)
     shim = ("(() => { const W = window.WebSocket; window.WebSocket = function (u, p) { return new W(u.replace('wss://" + PUBLIC_HOST + "/', 'ws://127.0.0.1:" + str(forward.port)
-            + "/'), p); }; window.WebSocket.prototype = W.prototype; for (const k of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) window.WebSocket[k] = W[k]; })()")
+            + "/'), p); }; window.WebSocket.prototype = W.prototype; for (const k of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) window.WebSocket[k] = W[k];"
+            # the viewer's probe of a refused token (foxglove.js) is a fetch to the same public name over https: the stand-in terminator, which does no TLS, takes it the same way
+            " const F = window.fetch; window.fetch = function (u, o) { return F.call(this, typeof u === 'string' ? u.replace('https://" + PUBLIC_HOST + "/', 'http://127.0.0.1:" + str(forward.port) + "/') : u, o); }; })()")
     browser = launch(p, "--host-resolver-rules=MAP lab.test 127.0.0.1")
     unit_url = f"http://lab.test:{port}/workshop/units/FAKE-1"
 
