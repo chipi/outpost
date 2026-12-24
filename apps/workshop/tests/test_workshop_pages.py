@@ -2180,6 +2180,8 @@ def detections_camera_checks(browser, scratch):
                     ctx, page, problems = open_page(browser, base + f"/units/{unit}", scheme, width=w)
                     streams_on(page, ["depth", "color"])
                     page.wait_for_selector("#cam-rows [data-k=f] [data-tag=measured]", timeout=40000)   # the page has the device's own focal length: the calibration and the footprint are there
+                    if given:   # the first answer may be asked for before the reader's first stats message, so without the exposure; the page asks again within a second when it has it
+                        page.wait_for_selector("#cam-rows [data-k=exposure] [data-tag=measured]", timeout=20000)
                     settle(page)
                     calib = page.evaluate("window.viewer.colourCalibration()")
                     ex = 8000 if given else None
