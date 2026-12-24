@@ -115,7 +115,10 @@ test-libs: sync-libs ## The libraries' own tests, each in its own environment (n
 navigator-schema: ## Write the navigator API's JSON Schema (libs/runfile/src/runfile/schemas/navigator-api-<contract>.json) from runfile.navschema; run it after changing navcontract.py or navschema.py (test-libs fails while the file differs)
 	@cd libs/runfile && uv sync --frozen --quiet && uv run --frozen python -m runfile.navschema --write
 
-.PHONY: test-sensor test-workshop
+.PHONY: sync-sensor test-sensor test-workshop
+sync-sensor: ## Create/refresh the sensor reader's venv (libs/sensor) from its lock (uv): the host service starts `outpost-sensor` from it; not in sync-libs (it carries the camera and web stack: numpy, pillow, foxglove, websockets, which no other library's test needs)
+	@cd libs/sensor && uv sync --frozen --quiet && echo "sync-sensor PASS"
+
 test-sensor: ## The sensor reader (libs/sensor, ADR-0042): drivers as plug-ins, the conformance kit, stats, the control seam and the Foxglove face, against a fake device (no camera)
 	@cd libs/sensor && uv sync --frozen --quiet && log=$$(mktemp) && if uv run --frozen python -m unittest discover -s tests >$$log 2>&1; \
 	  then tail -1 $$log; rm -f $$log; echo "test-sensor PASS"; else cat $$log; rm -f $$log; echo "test-sensor FAIL"; exit 1; fi
@@ -267,7 +270,7 @@ test-gate-pages: sync-observatory sync-gate ## nxt-web's page takes, keeps and g
 .PHONY: test-gate
 test-gate: sync-gate ## The gate programs against simulated bricks (never moves a real robot): ROBOT=nxt-shooterbot (the default) the NXT's gate and web UI, ROBOT=ev3-base the EV3's gate program (apps/ev3-gate) against its fake hardware and on MuJoCo hardware where the meshes are built: the lease, the 0.6 s deadman, the 15 cm stop, the Python 3.5 syntax, the shared server it carries equal to libs/gateserver's, the constants against robotgate and runfile (no brick, loopback only)
 ifeq ($(ROBOT),ev3-base)
-	@for t in test_py35_syntax test_vendored_gate test_constants test_ev3dev_sysfs test_sensors test_gate test_truth_token test_sim_mujoco test_sim_track3r test_sim_no_drive; do log=$$(mktemp); \
+	@for t in test_py35_syntax test_vendored_gate test_constants test_ev3dev_sysfs test_sensors test_gate test_truth_token test_sim_mujoco test_sim_track3r test_sim_no_drive test_bench_rig_profile; do log=$$(mktemp); \
 	  if $(GATE_PY) $(GATE_BRICK_DIR)/tests/$$t.py >$$log 2>&1; then echo "PASS $(GATE_BRICK_DIR)/tests/$$t.py"; \
 	  else echo "FAIL $(GATE_BRICK_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-gate FAIL"; exit 1; fi; rm -f $$log; done
 else

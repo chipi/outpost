@@ -558,9 +558,11 @@ page lists `detections` and, for the footprint, on a colour camera's.
 - `mount(..., { modelPicture: true })` draws the network's input picture, the reader's
   `/<name>/model_input` stream (`libs/sensor/CONTRACT.md`), on a canvas of its own off the page:
   `modelPictureCanvas()` returns it (its size is the picture's) or `null` before a frame has come.
-  **It is never a panel**: with the option off, the topic is not drawn and a note says a page must
-  ask for it, so it cannot be taken for the colour image or take the boxes (the boxes stay on the
-  colour image). `counters.modelPictures` counts the frames drawn.
+  **With the option on it is never a panel**, and a note says it is on the page's own canvas. With
+  the option off (the default, as before `modelPicture` existed) the stream is a colour panel like
+  any image, with no note and no canvas kept. Either way it is never taken for the sensor's colour
+  image: the boxes, the wipe, `detections()`' size and `colourCalibration()` skip a `*/model_input`
+  panel, so the boxes stay on the colour image. `counters.modelPictures` counts the frames drawn.
 - `mount(..., { pixelFootprint })` and `setPixelFootprint(o)` (`null` clears it; `pixelFootprint`
   reads back `{mm_per_m, fallback_m}` or null) give the colour image a readout on hover:
   `{ mm_per_m, f_text, f_label, fallback_m, fallback_label }`, where `mm_per_m` (above 0) is the

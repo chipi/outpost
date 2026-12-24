@@ -134,7 +134,7 @@ const fmtLen = (mm) => (mm < 10 ? `${mm.toFixed(2)} mm` : mm < 1000 ? `${mm.toFi
 
 // what `detectionHistory` keeps of a box: its class, confidence and distance as the label says them, and its corners in the image's pixels
 const DET_HISTORY_MAX = 3000;     // the detections messages kept at most (the Workshop's detections-view takes this many)
-const MODEL_TOPIC = /\/model_input$/;   // the network's input picture (an opt-in stream): never a colour panel, so the boxes stay on the colour image
+const MODEL_TOPIC = /\/model_input$/;   // the network's input picture (an opt-in stream): a panel of its own as any image is, unless a page asks for `modelPicture`; never the colour image the boxes, the wipe and `detections()` take
 
 // the depth image's samples as Uint16Array with a stride in samples; a payload at an odd offset is copied once, to align it
 function depthSamples(m) {
@@ -1015,8 +1015,9 @@ export function mount(root, { source, controls, views = false, overlays = false,
   const boxesOf = (m) => m.points.flatMap((box, i) => {
     if (!box.points || box.points.length < 2) return [];
     const label = m.texts[i] ? m.texts[i].text : '', parsed = LABEL.exec(label);
-    const xs = box.points.map((q) => q.x), ys = box.points.map((q) => q.y);
-    return [{ label: parsed ? parsed[1] : label, confidence: parsed ? +parsed[2] : null, distance_m: parsed && parsed[3] !== undefined ? +parsed[3] : null, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;       // a loop, not Math.min(...xs): a polygon of many points must not overflow the call's arguments
+    for (const q of box.points) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
+    return [{ label: parsed ? parsed[1] : label, confidence: parsed ? +parsed[2] : null, distance_m: parsed && parsed[3] !== undefined ? +parsed[3] : null, x0, y0, x1, y1 }];
   });
   function keepDetections(m) {
     const t = performance.now() / 1000;
@@ -1024,7 +1025,8 @@ export function mount(root, { source, controls, views = false, overlays = false,
     while (detHistory.length > DET_HISTORY_MAX || (detHistory.length && detHistory[0][0] < t - detKeepS)) detHistory.shift();
   }
 
-  const overlayPanel = () => { for (const p of panels.values()) if (p.kind === 'colour' && p.topic.startsWith(det.prefix)) return p; return null; };
+  const isColourImage = (p) => p.kind === 'colour' && !MODEL_TOPIC.test(p.topic);       // the sensor's colour image: the picture the boxes, the wipe and the calibration belong to, not the network's input
+  const overlayPanel = () => { for (const p of panels.values()) if (isColourImage(p) && p.topic.startsWith(det.prefix)) return p; return null; };
 
   function drawOverlay() {
     const m = det.last;
@@ -1416,8 +1418,8 @@ export function mount(root, { source, controls, views = false, overlays = false,
         break;
       }
       case 'foxglove.CompressedImage': {
-        if (MODEL_TOPIC.test(topic)) {   // the network's input picture: its own canvas off the page when the page asked (`modelPicture`), else not drawn, so it is never taken for the colour image
-          if (!modelPic) { if (!notes.has(topic)) { notes.set(topic, 'the network\'s input picture is drawn when a page asks for it (modelPicture)'); paintNotes(); } break; }
+        if (modelPic && MODEL_TOPIC.test(topic)) {   // a page asked (`modelPicture`): the network's input picture is a canvas of its own off the page, no panel; without it the stream is a panel like any image
+          if (!notes.has(topic)) { notes.set(topic, 'the network\'s input picture is drawn on the page\'s own canvas (modelPicture), not as a panel'); paintNotes(); }
           const bitmap = await createImageBitmap(new Blob([m.data], { type: `image/${m.format || 'jpeg'}` }));
           if (destroyed) { bitmap.close(); break; }
           if (modelPic.canvas.width !== bitmap.width || modelPic.canvas.height !== bitmap.height) { modelPic.canvas.width = bitmap.width; modelPic.canvas.height = bitmap.height; }
@@ -1566,7 +1568,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
   // ---- the extras. Views: which image panel shows (colour, depth, the cloud), and Wipe and Side by side, which move the two EXISTING stages (the canvases the frames are
   // already drawn on) into one panel, so no frame is uploaded or decoded for them: the switch is layout, never a draw. Overlays: what the colour panel's boxes show; a toggle changes
   // what is drawn on the page and sends nothing anywhere.
-  const colourFor = (d) => { let first = null; for (const p of panels.values()) if (p.kind === 'colour') { first ??= p; if (d && p.topic.startsWith(d.topic.slice(0, d.topic.lastIndexOf('/') + 1))) return p; } return first; };
+  const colourFor = (d) => { let first = null; for (const p of panels.values()) if (isColourImage(p)) { first ??= p; if (d && p.topic.startsWith(d.topic.slice(0, d.topic.lastIndexOf('/') + 1))) return p; } return first; };
   const firstColour = () => colourFor(null);
   const available = (v) => v === 'colour' ? !!firstColour() : v === 'depth' ? !!depthPanel : v === 'cloud' ? !!cloud : !!(depthPanel && colourFor(depthPanel));
   const effectiveView = () => (wanted && available(wanted) ? wanted : ['colour', 'depth', 'cloud'].find(available) || 'colour');
@@ -1788,13 +1790,13 @@ export function mount(root, { source, controls, views = false, overlays = false,
     // `detectionHistory`: the latest message's boxes and the window's, or null when no history is kept; `modelPicture`: the network's input picture as a canvas to copy from, or null
     detections() {
       if (!detKeepS) return null;
-      const colour = [...panels.values()].find((x) => x.kind === 'colour' && det.prefix && x.topic.startsWith(det.prefix));
+      const colour = [...panels.values()].find((x) => isColourImage(x) && det.prefix && x.topic.startsWith(det.prefix));
       const last = det.last ? boxesOf(det.last) : [];
       return { width: colour ? colour.canvas.width : 0, height: colour ? colour.canvas.height : 0, boxes: last, history: detHistory.map(([t, b]) => [t, b.map((x) => ({ ...x }))]), clock: performance.now() / 1000 };
     },
     // the device's own K for the colour stream (the reader's CameraCalibration of its frame): { fx, fy, width, height }, or null before it has arrived
     colourCalibration() {
-      const p = [...panels.values()].find((x) => x.kind === 'colour');
+      const p = [...panels.values()].find((x) => isColourImage(x));
       if (!p) return null;
       const stream = p.topic.slice(p.topic.lastIndexOf('/') + 1);
       for (const [id, c] of calibrations) if (id.endsWith(`_${stream}`)) return { fx: c.K[0], fy: c.K[4], width: c.width, height: c.height };
