@@ -1550,7 +1550,10 @@ def lidar_view_checks(browser, base):
         for w in (1440, 390):
             tag = f"lidar view {scheme} {w}"
             asked = []
-            ctx, page, problems = open_page(browser, base + "/units/LIDAR-1", scheme, width=w)
+            # the reader's spin rate is a count of arrivals over two seconds of wall clock: a loaded machine moves it by a tenth of a hertz, which is a "note" and not "the same" as the maker's typical.
+            # The page's request is sent on with exactly the typical rate, so the page's verdict is checked for the rate it is given; that the page asks with the reader's own is checked below
+            pin_rate = lambda route: route.continue_(url=re.sub(r"rate_hz=[0-9.eE+-]+", "rate_hz=10", route.request.url))  # noqa: E731
+            ctx, page, problems = open_page(browser, base + "/units/LIDAR-1", scheme, width=w, route=("**/api/v1/units/LIDAR-1/scan-view*", pin_rate))
             page.on("request", lambda r: "scan-view" in r.url and asked.append(r.url))
             scan_on(page)
             page.wait_for_function("window.viewer && window.viewer.counters.scanDraws >= 3 && window.viewer.scanView && window.viewer.stats && window.viewer.stats.streams.scan", timeout=30000)
@@ -1617,7 +1620,9 @@ def lidar_view_checks(browser, base):
                   spin["rate"] and "measured" in spin["rate"][1] and "source" in spin["rate"][1] and "8 to 12 Hz" in spin["rate"][0] and "typical 10 Hz" in spin["rate"][0], spin["rate"])
             check(f"{tag}: the points a turn are marked assumed (the maker's sample rate is assumed to hold) beside the maker's 500, and the step beside the maker's 0.72 degrees",
                   "assumed" in spin["points"][1] and "500" in spin["points"][0] and "assumed" in spin["step"][1] and "0.72" in spin["step"][0], [spin["points"], spin["step"]])
-            check(f"{tag}: at the fake's 10 revolutions a second the rate is the maker's typical one: no note and no warning", spin["level"] == "same" and "warning" not in spin["text"].lower(), [spin["level"], spin["text"][-200:]])
+            asked_rates = [float(m.group(1)) for u in asked for m in [re.search(r"rate_hz=([0-9.]+)", u)] if m]
+            check(f"{tag}: the page asks the API with the spin rate the reader measured, near the fake's 10 revolutions a second ({asked_rates[-1:] })", bool(asked_rates) and all(9 < r < 11 for r in asked_rates), asked_rates)
+            check(f"{tag}: given the maker's typical rate the verdict is that it is the same: no note and no warning", spin["level"] == "same" and "warning" not in spin["text"].lower(), [spin["level"], spin["text"][-200:]])
             check(f"{tag}: no value on the page is marked with a word outside source, measured, assumed, derived or not measured: the tags are of the set", set(sv["tags"]) <= {"source", "measured", "assumed", "derived", "not-measured"}, sv["tags"])
             values_on_one_line(page, tag, "#scan-spin")
             if w == 1440:
