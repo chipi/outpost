@@ -162,7 +162,7 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
     ia, ib = {i["id"]: i for i in a["items"]}, {i["id"]: i for i in b["items"]}
     excluded, rows, items_out = [], {}, []
     vcount = {"weaker": 0, "stronger": 0, "same": 0, "not_comparable": 0}
-    vchanged, facts, readings, ready_of = [], {}, {}, {}
+    vchanged, vnot, vwhy, facts, readings, ready_of = [], [], {}, {}, {}, {}
     band_ok = not only_a and not only_b
 
     def read(key):
@@ -204,6 +204,10 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
             va, vb = ra["verdict"], rb["verdict"]
             if va in ("no_verdict", "missing") or vb in ("no_verdict", "missing"):
                 vcount["not_comparable"] += 1
+                why = "; ".join(f"{n} {r['verdict']}" + (f" ({r['no_verdict']})" if r.get("no_verdict") else "") for n, r in (("A", ra), ("B", rb))
+                                if r["verdict"] in ("no_verdict", "missing"))
+                vwhy[why] = vwhy.get(why, 0) + 1
+                vnot.append({"item": iid, "seed": seed, "why": why, "a": {"run": ra["run"], "verdict": va}, "b": {"run": rb["run"], "verdict": vb}})
             elif (va == "pass") != (vb == "pass"):
                 word = "weaker" if va == "pass" else "stronger"
                 vcount[word] += 1
@@ -259,7 +263,8 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
                     and r["why_not_comparable"]}
     fact_rows = [{"rule": f["rule"], "version": f["version"], "number": f["number"], "pairs": len(f["a"]), "a": span(f["a"]), "b": span(f["b"])} for f in facts.values()]
     n_pairs = vcount["weaker"] + vcount["stronger"] + vcount["same"]
-    verdicts = {**vcount, "pairs": n_pairs, **sign_test(vcount["weaker"], vcount["stronger"]), "changed_pairs": vchanged, "items": items_out, "within_band": band_ok}
+    verdicts = {**vcount, "pairs": n_pairs, **sign_test(vcount["weaker"], vcount["stronger"]), "changed_pairs": vchanged, "not_comparable_pairs": vnot,
+                "why_not_comparable": vwhy, "items": items_out, "within_band": band_ok}
     return {"a": describe(a), "b": describe(b), "same_dataset": pairs.same_dataset(a, b), "headline": headline(n_pairs, verdicts, rule_rows), "arm_diff": arm_diff(a, b),
             "verdicts": verdicts, "rules": rule_rows, "facts": fact_rows, "excluded": excluded, "only_a": only_a, "only_b": only_b,
             "how": {"version": COMPARE_VERSION, "rules": {r.id: r.version for r in debrief.RULES.values()},

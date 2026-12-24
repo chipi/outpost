@@ -1,7 +1,7 @@
 # RFC-0051: Before and after: two evaluations compared claim by claim, in the Observatory
 
 **Status:** Accepted, 2026-12-23 (the operator took the four recommendations, section 7). Built:
-C-0 to C-3 (section 4.1); C-4, the first real use, is not.
+C-0 to C-3 (section 4.1); C-4, the first real use, ran 2026-12-24 (section 7.1).
 **Date:** 2026-12-23
 **From:** the operator, 2026-12-23: "write that RFC now, this seems like a big gap", on RFC-0050's
 hand-off ("a before-and-after page is its own RFC").
@@ -210,3 +210,25 @@ The questions as they were asked:
 3. **Different datasets.** Refuse two evaluations of different datasets (proposed, as `evaluation
    compare` does), or compare the items they share?
 4. **The evaluations list's place.** A page of its own (proposed), or a filter on the scenes page?
+
+### 7.1 What C-4 found (2026-12-24)
+
+C-4 ran on RFC-0044 6b's two evaluations (`20261220-201602-rfc0044-6b-base` against
+`20261220-205954-rfc0044-6b-6b-flags`), in an Observatory of this branch over a copy of the data
+folder. The page says: "Over 49 paired runs, 2 no longer passed and none newly passed; 3 claims got
+weaker over the pairs, none stronger." It names `duck-ch3` seed 3 and `duck-ch5` seed 2 (pass to
+fail; both "Did not reach the one place it set out for.", and `duck-ch5` seed 2 also "Refused one
+leg."); the sign test is p = 0.5 over 2 changed pairs.
+
+What the comparison needed and did not give, now added:
+
+- **The third run that stopped passing was only counted.** `duck-ch1` seed 2 went from pass to
+  `no_verdict` (lag: the state was 3.123 s old at a decision, past the duck's 3 s), which judges
+  nothing (4.1, item 3), so it is not comparable. The 6b record's "50
+  passed, then 47" counts it, and the page showed "Not comparable: 1" with no run. The verdict row
+  now lists its not-comparable pairs with both runs and the reason (`not_comparable_pairs`,
+  `why_not_comparable`), and the page shows them under the changed pairs.
+- **The first ask is slow:** 41.7 s and about 1.5 GB of memory in the Observatory for 50 pairs,
+  on the X3 (40.5 s again after a restart). The answer is kept in memory, so a second ask took
+  0.12 s; a restart loses it. Keeping the
+  readings in the derived index is later work, not built.

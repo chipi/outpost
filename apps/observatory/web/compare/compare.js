@@ -115,7 +115,7 @@ function renderRules(d) {
 function pairItem(p, isVerdict) {
   const li = el('li', 'cp-pair'); li.dataset.item = p.item; li.dataset.seed = p.seed;
   const head = el('div', 'cp-phead');
-  head.append(mono(`${p.item} · seed ${p.seed}`), badge(p.change === 'weaker' ? 'warn' : 'ok', p.change));
+  head.append(mono(`${p.item} · seed ${p.seed}`), badge(p.change === 'weaker' ? 'warn' : p.change === 'stronger' ? 'ok' : 'neutral', p.change));
   li.append(head);
   const sides = el('div', 'cp-sides');
   for (const [name, s] of [['A', p.a], ['B', p.b]]) {
@@ -142,6 +142,11 @@ function select(id) {
   else hint.textContent = `${r.changed_pairs.length} ${r.changed_pairs.length === 1 ? 'pair' : 'pairs'} changed. Each run's sentence under its side; open a run in its debrief for the evidence.`;
   const why = Object.entries(r.why_not_comparable || {});
   for (const p of r.changed_pairs) list.append(pairItem(p, id === 'verdict'));
+  for (const p of r.not_comparable_pairs || []) {
+    const li = pairItem({ ...p, change: 'not comparable' }, true); li.classList.add('cp-whynot');
+    li.querySelector('.cp-phead').append(el('span', 'cp-why', p.why));
+    list.append(li);
+  }
   if (why.length) {
     const li = el('li', 'cp-pair cp-whynot'); li.append(el('p', 'cp-why', 'Not comparable: ' + why.map(([k, n]) => `${n} (${k})`).join('; ')));
     list.append(li);

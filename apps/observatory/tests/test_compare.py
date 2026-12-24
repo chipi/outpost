@@ -70,6 +70,16 @@ check("a rule's pairs are the 11 less the 3 left out (not ready, load, not in th
 v = out["verdicts"]
 check("the evaluator's verdict is a row of its own: pass to fail weaker (1, 10 and 11 stopped passing, 9 stayed failing), fail to pass stronger (3), counts and a sign test",
       (v["weaker"], v["stronger"]) == (3, 1) and v["changed"] == 4 and v["p"] == 0.625 and [p["seed"] for p in v["changed_pairs"]] == [1, 3, 10, 11], {k: v[k] for k in ("weaker", "stronger", "same", "not_comparable")})
+rtf = json.loads((data / "evaluations" / "after" / "evaluation.json").read_text())
+rtf["id"] = "after-rtf"
+rtf["items"][0]["runs"][1].update(verdict="no_verdict", no_verdict="rtf_low")
+F.put(data, rtf)
+server._readings.clear()
+vr = server.evaluation_comparison(cat, "before", "after-rtf")["verdicts"]
+check("a pair that lost its verdict is named, with both runs and why, not only counted: seed 2's B is no_verdict (rtf_low)",
+      [(p["seed"], p["why"], p["a"]["verdict"], p["b"]["run"]) for p in vr["not_comparable_pairs"]] == [(2, "B no_verdict (rtf_low)", "pass", after[2])]
+      and vr["why_not_comparable"] == {"B no_verdict (rtf_low)": 1} and vr["not_comparable"] == 1, (vr["not_comparable_pairs"], vr["why_not_comparable"]))
+shutil.rmtree(data / "evaluations" / "after-rtf")
 item_row = [i for i in v["items"] if i["item"] == "i1"][0]
 check("... and the band is runfile's own: the item's passed counts, the seed set aside left out, within A's band of 2 or not",
       item_row["set_aside"] == [5] and item_row["band"] == 2 and item_row["compared"] == 10 and item_row["diff"] == 3 - 1 + 0 and item_row["within"] is True, item_row)
