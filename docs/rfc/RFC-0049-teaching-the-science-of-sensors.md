@@ -269,8 +269,9 @@ in the sentence are slots, so a changed fact changes the sentence and the exampl
 
 Built at L-2 (2026-12-22), additive to the Workshop's contract, which stays number 1: the two
 lesson routes, `lessons` and `checks` on `/sensors/{id}`, and the physics checks below. Every other
-route of this section (explain, compare, notebook, results) is **not built**, and no screen is: they
-wait for UXS-003. The shape of what the built routes answer is in `apps/workshop/CONTRACT.md`,
+route of this section (explain, compare, notebook, results) is **not built**. (The screens for the
+built routes came on 2026-12-23: the amendment "what the lesson screens showed", below.) The
+shape of what the built routes answer is in `apps/workshop/CONTRACT.md`,
 "Lessons". All derived numbers are computed by `apps/workshop/src/outpost_workshop/lesson.py` and
 `lessonview.py` (standard library only) and drawn by the pages.
 
@@ -466,7 +467,8 @@ device reports.
 Each step ends with `make test-workshop`, `make check-boundaries` and `make docs-validate`, plus the
 gates named. The order is the operator's (2026-12-21, PRD-009 question 3): the OAK's stereo first,
 then the D435f's, then the lidar, then the iPhone, then the ultrasonic and the rest. No screen
-is built before UXS-003 settles; the data steps do not wait.
+was built before UXS-003 settled (it did, and the screens are built since 2026-12-23: the amendment
+below); the data steps did not wait.
 
 | Step | What | Tests |
 | --- | --- | --- |
@@ -555,7 +557,8 @@ open. One more is the design's:
 - **That a 1 by 1 `stats.region` set by the Workshop's own connection is returned and does not
   disturb a viewer's region.** Not tried.
 - **That the Observatory opens a run keyed `workshop/<bench>/<run>`** (RFC-0042 section 8).
-- **What L-2 did not run.** No screen exists, so no page draws a lesson or a check. A lesson with
+- **What L-2 did not run.** No screen existed then (one does since 2026-12-23), so no page drew a
+  lesson or a check. A lesson with
   an input from a unit (`calibration`, `stream`, `live`) is refused by `GET /lessons/{id}` until
   L-3; the stereo lesson has none. The deployed image's `lessons/` is checked by the deploy smoke,
   not run here (Docker is the operator's). A fact's significant figures are read from its value,

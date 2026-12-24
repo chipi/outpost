@@ -272,7 +272,9 @@ adds `refused`. `evaluation compare` shows the refused counts of both evaluation
 robot's table, what the goal is; a repeat that was refused in one evaluation and reached in the
 other is in the list of seeds that differ, with both tags.
 
-Not built yet: `--profile-version`, MCP, `--json`, `--resume`, a tag column in the Observatory.
+Not built yet: `--profile-version`, MCP in the runner itself (the Observatory's MCP tools
+`list_evaluations` and `compare_evaluations` read the same pairing, RFC-0051), `--json`,
+`--resume`, a tag column in the Observatory.
 
 ## A goal
 
