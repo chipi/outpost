@@ -533,9 +533,11 @@ Opt-in and off by default; a page that asks for neither sees the viewer as befor
 - `depthGrid()` returns the latest depth frame as `{width, height, mm}` (millimetres, row by row) or
   null. A time-of-flight page sends the 64 zones of an 8 x 8 frame to the Workshop's `tof-view`.
 - `mount(..., { imuHistory: { seconds } })` keeps that many seconds (and at most 6000 samples) of
-  each imu panel's samples, with the orientation when the message has one and its covariance does
-  not say to ignore it. `imuClock()` is the newest sample's time on the device's clock (seconds) or
-  null; `imuSamples(t0, t1)` the samples between two times as
+  each imu topic's samples, every message the device sent (taken when it arrives, not when a frame
+  draws it: a frame draws only the newest message of a channel), with the orientation when the
+  message has one and its covariance does not say to ignore it. `imuClock()` is the newest
+  sample's time on the device's clock (seconds) or null; `imuSamples(t0, t1)` the samples between
+  two times as
   `[t, wx, wy, wz, ax, ay, az (, qx, qy, qz, qw)]`
   (rad/s, m/s2) or null when no history is kept. Nothing is drawn differently and nothing is sent.
 - Checked through the Workshop's page tests (`imu_view_checks`, `tof_checks`); the viewer's own stub

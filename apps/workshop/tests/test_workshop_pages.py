@@ -1740,6 +1740,18 @@ def imu_view_checks(browser, base):
     still unit with a noise of 0.05 deg/s, and one with none at all), and draws the API's own answer for exactly those samples; a zero spread is "noise not measurable". Every value is marked source,
     measured, assumed or not measured, a value is a label and a value with its chip after it, and the one-screen rule holds at 1440 x 900 with no sideways scroll at 390."""
     dps = 180 / 3.141592653589793
+    # the history is every sample the reader sent, not the newest of each animation frame: the page's frames come slowly on a loaded machine (the test's own browser drew 13 a second while the reader
+    # sent 78 samples a second), and a window with a fifth of its samples is a different window. Here the page's frames are held to five a second, whatever the machine does
+    five_fps = "(() => { window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 200); })()"
+    ctx, page, problems = open_page(browser, base + "/units/PHONE-1", "dark", width=1440, init_script=five_fps)
+    streams_on(page, ["imu"])
+    page.wait_for_function("window.viewer && window.viewer.imuClock() !== null", timeout=20000)
+    t0 = page.evaluate("window.viewer.imuClock()")
+    page.wait_for_timeout(3000)
+    got, t1, rate = page.evaluate("[window.viewer.imuSamples(%s).length, window.viewer.imuClock(), window.viewer.stats.streams.imu.rate_hz]" % t0)
+    check(f"imu view: with the page's frames at five a second the history still holds the reader's samples ({got} in {t1 - t0:.1f} s of the device's clock, the reader sends {rate:.0f} a second)",
+          got >= 0.8 * rate * (t1 - t0) and t1 - t0 > 2.5, [got, t1 - t0, rate])
+    ctx.close()
     for scheme in ("dark", "light"):
         for w in (1440, 390):
             tag = f"imu view {scheme} {w}"

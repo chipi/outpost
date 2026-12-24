@@ -831,6 +831,22 @@ export function mount(root, { source, controls, views = false, overlays = false,
       frame: m.header && m.header.frame_id, window_s: IMU_WINDOW_S };
   }
 
+  // opt-in `imuHistory`: every sample the device sent for longer, with the orientation when the message has one the device says to use. Taken when the message arrives, not when it is drawn: a frame
+  // draws the newest message of a channel (below), so a history kept by the drawing would hold one sample a frame, a fifth of them on a machine that draws 13 frames a second to the device's 78 samples
+  function recordImu(topic, m) {
+    const h = imuHistoryOf.get(topic) || imuHistoryOf.set(topic, []).get(topic);
+    let t = stampS(m.header && m.header.stamp);
+    if (!Number.isFinite(t)) t = performance.now() / 1000;
+    const w = m.angular_velocity, a = m.linear_acceleration, q = m.orientation, cov = m.orientation_covariance || [];
+    if (h.length && t < h[h.length - 1][0]) h.length = 0;   // the playhead went back
+    h.push(q && cov[0] !== -1 ? [t, w.x, w.y, w.z, a.x, a.y, a.z, q.x, q.y, q.z, q.w] : [t, w.x, w.y, w.z, a.x, a.y, a.z]);
+    let cut = 0;
+    while (cut < h.length - 1 && (h[cut][0] < t - imuKeepS || h.length - cut > IMU_HISTORY_MAX)) cut++;
+    if (cut) h.splice(0, cut);
+  }
+  const imuHistoryOf = new Map();   // topic: its samples, oldest first
+  const imuHistory_ = () => (imuKeepS > 0 ? [...imuHistoryOf.values()][0] || null : null);   // the first imu topic's, as before
+
   function onImu(p, m) {
     const s = p.samples, last = s[s.length - 1];
     let t = stampS(m.header && m.header.stamp);
@@ -838,15 +854,6 @@ export function mount(root, { source, controls, views = false, overlays = false,
     if (last && t < last[0]) s.length = 0;   // the playhead went back (a seek, a loop): the plot starts again from this sample
     const w = m.angular_velocity, a = m.linear_acceleration;
     s.push([t, w.x, w.y, w.z, a.x, a.y, a.z]);
-    if (imuKeepS > 0) {   // opt-in `imuHistory`: the same samples for longer, with the orientation when the message has one the device says to use
-      const q = m.orientation, cov = m.orientation_covariance || [];
-      const h = p.history || (p.history = []);
-      if (h.length && t < h[h.length - 1][0]) h.length = 0;
-      h.push(q && cov[0] !== -1 ? [t, w.x, w.y, w.z, a.x, a.y, a.z, q.x, q.y, q.z, q.w] : [t, w.x, w.y, w.z, a.x, a.y, a.z]);
-      let cut = 0;
-      while (cut < h.length - 1 && (h[cut][0] < t - imuKeepS || h.length - cut > IMU_HISTORY_MAX)) cut++;
-      if (cut) h.splice(0, cut);
-    }
     let drop = 0;
     while (drop < s.length && s[drop][0] < t - IMU_WINDOW_S) drop++;
     if (drop) s.splice(0, drop);
@@ -1354,6 +1361,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     } else {
       if (latest.has(channel.topic)) counters.replaced++;
       latest.set(channel.topic, { channel, payload });
+      if (imuKeepS > 0 && channel.schemaName === 'outpost.Imu') decoderFor(channel).then((decode) => { if (!destroyed) recordImu(channel.topic, decode(payload)); }, () => { /* noted by decoderFor */ });
     }
     if (rafId === null && !busy) rafId = requestAnimationFrame(frame);
   }
@@ -1803,10 +1811,10 @@ export function mount(root, { source, controls, views = false, overlays = false,
       return null;
     },
     modelPictureCanvas() { return modelPic && modelPic.shown ? modelPic.canvas : null; },
-    imuClock() { const p = [...panels.values()].find((x) => x.kind === 'imu'); return p && p.history && p.history.length ? p.history[p.history.length - 1][0] : null; },
+    imuClock() { const h = imuHistory_(); return h && h.length ? h[h.length - 1][0] : null; },
     imuSamples(t0 = -Infinity, t1 = Infinity) {
-      const p = [...panels.values()].find((x) => x.kind === 'imu');
-      return p && p.history ? p.history.filter((x) => x[0] >= t0 && x[0] <= t1).map((x) => x.slice()) : null;
+      const h = imuHistory_();
+      return h ? h.filter((x) => x[0] >= t0 && x[0] <= t1).map((x) => x.slice()) : null;
     },
     get held() { return held ? { topic: held.topic, width: held.width, height: held.height } : null; },
     destroy() {
