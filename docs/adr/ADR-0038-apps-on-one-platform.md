@@ -66,7 +66,10 @@ This ADR keeps every rule of ADR-0025 that protects something and drops the coun
    Mission Control and the Workshop, each a container on the host's network on loopback, and the
    Observatory forwards `/workshop/` to the Workshop and checks the Host (and a POST's Origin) itself.
    The rule's content, one origin and one shell, is unchanged; only the count of containers moved.
-   Built in code and tested on stand-ins; **no image has been built or run and no deploy has happened.**
+   Built in code and tested on stand-ins; **no image had been built or run and no deploy had
+   happened when this was written**
+   (amendment of 2026-12-24: the stack with the Workshop was deployed to `svc-1` on 2026-12-23
+   and 2026-12-24, `DEPLOY PASS`, with no real reader behind it).
 6. **Link, do not copy.** Apps link to each other's objects at the same moment (a run, a robot, a
    sensor, a goal run); none rebuilds another's view or stores another's record again.
 7. **A new app is added by owning a kind of state**, not by a trigger: it names the state it owns

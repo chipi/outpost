@@ -28,7 +28,7 @@
     "hardware_revision": null,
     "firmware": null,
     "where": {
-      "desk": "X3 or MBP, not yet set"
+      "desk": "X3"
     },
     "since": "2026-12-24",
     "acquired": null,
@@ -37,13 +37,13 @@
       {
         "at": "2026-12-24",
         "where": {
-          "desk": "X3 or MBP, not yet set"
+          "desk": "X3"
         },
         "by": "operator"
       }
     ],
     "calibration": {},
-    "notes": "RealSense D435f. Draft: which machine it is on, and its serial, are not yet known."
+    "notes": "RealSense D435f. Draft: pyrealsense2 is Linux only (libs/sensor/pyproject.toml), so it can only be on the X3; its serial is not yet known."
   },
   "LIDAR-1": {
     "sensor": "lidar",

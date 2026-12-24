@@ -179,7 +179,8 @@ operator's file, all six failed "which robot?".
   b):** watching and recording need no lease; a setting stays under the gate's lease. **Built
   2026-12-23** (`SETTING_METHODS`, ADR-0042's amendment of that date). What a setting on a robot still
   needs, a Workshop session holding the gate's lease as `workshop`, comes with the first robot whose
-  profile names a sensor page with a driver (none does). Belongs to ADR-0042 decision 7; d7 and d8
+  profile names a sensor page with a driver (only `robots/bench-rig` does: `ev3-us`, driver `lego`,
+  and only in MuJoCo). Belongs to ADR-0042 decision 7; d7 and d8
   of the integration plan.
 
 - **Recce: how the lab integrates with it (the operator, 2026-12-23).** Recce, the operator's
@@ -719,8 +720,13 @@ odometry_scale no longer run on their runs until values are chosen for them; the
 thresholds in `DEFAULTS` (windows, the odometry band, the belief tolerances) were read from duck
 runs and are still held for every robot.
 
-- `make test-gate-mutants` fails (found 2026-12-24, on branch sensor-views, the same on
-  origin/main 8f8015bd): the mutant "gyro sign flipped: counter-clockwise reads positive" in
+- `make test-gate-mutants` fails (found 2026-12-24 on branch sensor-views; run again at
+  origin/main `65d4f7fe` in a detached worktree the same day: `test-gate-mutants FAIL`, exit 2,
+  **3 SURVIVED** (the MuJoCo ones: "range stop removed from the move", "range stop
+  removed from the watchdog", "deadman removed", each `test_sim_mujoco.py exit 0, failed []`) and
+  1 BROKEN (the one below), so the failure is not only that one; the survivors were not
+  investigated, and whether they survived before the no-drive change is not known): the mutant
+  "gyro sign flipped: counter-clockwise reads positive" in
   `apps/ev3-gate/tests/run_mutants.py` names the text `"angle": -math.degrees(self._turned)`,
   which `apps/ev3-gate/ev3_sim_mujoco.py` now has twice (the drive branch and the no-drive branch
   of `read`), so the runner stops with "the text it mutates is in the program 2 times, not once"

@@ -23,7 +23,8 @@ Since 2026-12-21 the deploy starts it by default beside the Observatory and Miss
 `/workshop/` to it): `apps/workshop/Dockerfile` and `apps/workshop/compose.yml`, on the host's
 network because it serves loopback only, with the installation's folders mounted at the same paths
 and the private catalog passed as `--catalog`. `make test-workshop-image` builds the image and
-checks it. **Not run yet:** no image has been built or run, and no deploy has happened.
+checks it. **Run:** the stack with the Workshop was deployed to `svc-1` on 2026-12-23 and 2026-12-24
+(`DEPLOY PASS`, the handovers of those days); no real reader has run behind it.
 
 ## Run it
 

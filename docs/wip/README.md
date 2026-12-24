@@ -23,12 +23,12 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   settlement to RFC-0044's reference runs, their gates and a tracker; 2026-12-11.
 - [Renaming to outpost](RENAME-OUTPOST.md) — the plan for the repository, the site, the running
   names and the machines' folders; steps 1 and 2 done 2026-12-20, 3 to 6 open.
+- [Handover, 2026-12-24](HANDOVER-2026-12-24.md) — start here: the night of 2026-12-23 to 24
+  (RFC-0051, phase E measured, the LEGO films), what waits for the operator
 - [Handover, computer vision, 2026-12-24](HANDOVER-2026-12-24-computer-vision.md) — what the
   sensor and Workshop work built and what ran only on fakes, the open items, the units file draft
   ([the file](units-draft-2026-12-24.json)), the readers' Phase 2 choice (not decided), and what
   waits on the operator
-- [Handover, 2026-12-24](HANDOVER-2026-12-24.md) — start here: the night of 2026-12-23 to 24
-  (RFC-0051, phase E measured, the LEGO films), what waits for the operator
 - [Handover, 2026-12-23](HANDOVER-2026-12-23.md) — what was built since 2026-12-11,
   what is deployed, what is open, what waits on the operator, where to start; it adds to the one below.
 - [Handover](HANDOVER.md) — the pick-up point of 2026-12-20, what is on main, what runs,
