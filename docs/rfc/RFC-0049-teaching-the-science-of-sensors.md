@@ -866,8 +866,10 @@ Open lesson X. Tests: `test_workshop_pages.py` (the drawn lessons against the AP
 
 **Reviewed 2026-12-23:** the first build stacked every lesson on the tab (7,477 px for the OAK).
 "How it works" is now one lesson at a time behind a chip each (`?tab=how&lesson=ID`), the numbers
-table first, the sources a closed fold of one-line credits; the tab is at most 1,103 px tall at
-1440 for any lesson (tested against two screens, 1,800 px). Learn has an index of anchors.
+table first, the sources a closed fold of one-line credits; the tab was at most 1,103 px tall at
+1440 for any lesson then, and the page test held it to two screens (1,800 px). The test's limit is
+4,000 px since the operator's decision of 2026-12-23, because the lessons now carry plots beside
+their text (`HOW_TALL`). Learn has an index of anchors.
 
 **Shown differently from the lesson files:** each level file ends in a Sources list; the page
 draws the credits once for the lesson from `sources`, so a level's own Sources heading is cut. The
@@ -966,7 +968,9 @@ resources at the bottom that cover that."
   (box width and the depth error), camera image (what a pixel covers). The schematic figures stay
   where a sketch explains better and say "schematic".
 - **Lint, checks 11 and 12.** Check 11: each `:::chart` names a chart of the lesson, each chart is
-  used, and every chart evaluates for every sensor whose levels show it. Check 12: each lesson has a
+  used, a chart's name is lower-case letters, digits and hyphens (it is part of an SVG id), an
+  `anchor` is `start`, `middle` or `end`, an `r` is a number, and every chart evaluates for every
+  sensor whose levels show it. Check 12: each lesson has a
   `further_reading` of 2 to 5 entries, each with authors, title, year, venue, an https link and a
   line on what it covers; no link twice.
 - **Further reading.** The API answers with `further_reading`; Learn and "How it works" show it as

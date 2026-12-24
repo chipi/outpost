@@ -237,7 +237,8 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   `2a6f181a`. The sensor pages (`sensors/oak`, `sensors/d435`): V1 `fa5fdf46`.
 - **Decision 4, the browser's face, in part.** The Foxglove WebSocket on loopback, protobuf for the
   Foxglove schemas and for `/<name>/stats` (`outpost.SensorStats`: a `.proto` in `libs/sensor`, its
-  descriptor advertised like theirs; it was JSON until 2026-12-16). No TLS and no token.
+  descriptor advertised like theirs; it was JSON until 2026-12-16). No TLS and no token at that
+  date; the token is built since 2026-12-23, TLS is not (the remote entrance amendment, below).
 - **Decision 6.** `outpost.SensorStats` at the source, a region as a view parameter, and a held
   reading's difference and verdict from the reader too (`stats.hold`, `stats.compare`), so the
   Workshop's page only draws them.
@@ -247,7 +248,7 @@ Built, and where (`libs/sensor`, `libs/web/viewer`, `apps/workshop`, `sensors/`)
   of its own (`outpost-sensor serve --recordings-port`): GET only, byte ranges, CORS for a loopback
   origin. No app forwards them: the Workshop and `view` give the page the reader's address;
   `record.read` is not in the control seam. (The rest of decision 5, the browser address from the
-  installation, TLS, is not built.)
+  installation, TLS, was not built then; the public bases are built since 2026-12-23, TLS is not.)
 - **Decision 8, in part.** Per sensor `/<name>/depth` (`foxglove.RawImage`, `16UC1`),
   `/<name>/color` (`foxglove.CompressedImage`, JPEG, encoded by the reader at Pillow's default
   quality: the reader's current choice, not a decision of this ADR), `/calibration` (one
@@ -593,8 +594,9 @@ chosen by the agent: **watching and recording need no lease; a setting does.** W
 `controller.release` ask the gate nothing; they still need the reader's controller. Why: a stream or
 a recording changes nothing the navigator reads (ADR-0022), while a setting changes the device under
 it. The refusal codes are unchanged. Not built: a Workshop session that takes the gate's lease as
-`workshop`, which a setting on a robot's reader needs; no robot's reader runs with `--gate` until a
-robot names a sensor page with a driver.
+`workshop`, which a setting on a robot's reader needs. Only `robots/bench-rig` names a sensor page
+with a driver today (`ev3-us`, driver `lego`, the second amendment of this date), so its simulated
+reader is the one the host starts with `--gate`.
 
 ## Amendment of 2026-12-23: the remote entrance
 
@@ -622,10 +624,12 @@ The operator's decisions:
 What was built, and what was not:
 
 - **Built, the reader** (`outpost_sensor.entrance`, `wsgate`, `recordings`): with the token set, the
-  browser face and the recordings server answer a request that is local exactly as before, and one
-  that is not (Caddy's: Caddy's connection is from loopback, so the request's own Host and its
-  `X-Forwarded-*` headers decide, not the address) only with an allowed Host, an allowed Origin and
-  the token. The SDK's WebSocket server has no hook for either, so with an entrance it is on a
+  browser face and the recordings server answer a request that is local as before, except that an
+  Origin it carries must be a loopback page's (403 `bad_origin`; a tool that sends none passes),
+  and one that is not (Caddy's: Caddy's connection is from loopback, so the request's own Host and
+  its `X-Forwarded-*` headers decide, not the address) only with an allowed Host, an Origin that is
+  a loopback or an allowed host's (when it carries one) and the token. The SDK's WebSocket server
+  has no hook for either, so with an entrance it is on a
   loopback port of its own and a gate on `--ws-port` checks the opening request and then passes the
   connection through byte for byte. Tests: `libs/sensor/tests/test_entrance.py`.
 - **Built, the public bases** (`runfile.installation`, additive): a reader's `ws_public` (`wss://`)
@@ -645,7 +649,9 @@ What was built, and what was not:
   reader for a `real` robot with neither the token nor `--allow-host`, so a host-started reader has
   no remote entrance. `scripts/deploy.py` does not give the Workshop the token. No viewer replays a
   recording remotely (`recorded` takes the token and the Workshop's page does not use it). No limit
-  on wrong tokens. No other machine opened a reader.
+  on wrong tokens (the gate on `--ws-port` judges a request head within 10 s and closes a new
+  connection at once past 32 whose heads are not yet judged, and the viewer does not retry a refused
+  token, but a client that keeps trying wrong tokens is not stopped). No other machine opened a reader.
 
 Defaults chosen by the agent, open for the operator to change:
 
@@ -756,8 +762,10 @@ it adds no second path to a brick and takes no lease (a read: `robotgate.READS`)
 
 **Not built, and not covered:**
 
-- **Any real brick**: the EV3 gate's sysfs reads, the lego driver against a real gate and the USB
-  path ("on the desk, a brick on USB") are untested here (AGENTS.md rule 6).
+- **Any real brick**: the EV3 gate's sysfs reads, the lego driver against a real gate, the driver's
+  sending of `OUTPOST_HOST_TOKEN` in `hello` to a gate bound beyond loopback (tested against a
+  stand-in gate only) and the USB path ("on the desk, a brick on USB") are untested here
+  (AGENTS.md rule 6).
 - **A colour sensor's other modes**: the gate puts the colour sensor in reflected light and reads
   that; ambient light and the colour number on an EV3 need a mode change, which is a write. So the
   light view's ambient reading and its stale flag from a change of ambient light are `not measured`;

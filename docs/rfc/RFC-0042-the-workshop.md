@@ -64,8 +64,9 @@ a lidar on order). Under its rules:
    **Amended 2026-12-21: reversed.** The operator, 2026-12-21: "We should by default start all 3
    apps". The Workshop is a container of its own in the deployed stack (`scripts/deploy.py`, the
    third service beside the Observatory and Mission Control, `apps/workshop/Dockerfile`), so "No new
-   container" no longer holds; the one origin does. Built in code, **not run**: no image has been
-   built or run and no deploy has happened.
+   container" no longer holds; the one origin does. Built in code; **run since 2026-12-23**, when the
+   stack with the Workshop was deployed to `svc-1` (`DEPLOY PASS`, HANDOVER-2026-12-23); the
+   Workshop's container has never run a real reader.
    The sensor reader is a separate program on each machine with sensors, whose streams pages reach
    outside the origin (ADR-0042 decision 5).
 3. **What it never does (rules 1 to 3):** drive, hold STOP, write a profile version, edit a
@@ -926,7 +927,7 @@ have the `recordings` key; the `docs-validate` build is the only check this amen
 
 ## Amendment of 2026-12-22: bench sessions on the bench rig (W1b, first slice)
 
-**Status: built (first slice), 2026-12-22, in the worktree `integ-g`, not pushed.** One range
+**Status: built (first slice), 2026-12-22, on main.** One range
 bench, in MuJoCo, on a rig of its own. Each default below is marked **default chosen by the agent,
 open for the operator to change**; what the operator decided is marked so. The sim truth has error
 0, so a session on it tests the simulated sensor's **conformance to the sensor's page and to the
@@ -957,10 +958,11 @@ names one. Every reader decides from `body.drive`. **Built:**
 `real` draft, placements `workstation`); `robot.json` `{"backend": "ev3-gate"}`; a
 **hand-written** `robot.xml` (a free body `chassis`, a base disc that collides as the EV3's wheels
 do, a post, and the `ultrasonic` site); a profile that declares `body.drive` "none", has no
-`locomotion` and `sensors.range {kind, sensor: "ev3-us", range_m 2.55, fov_deg 30, mount {0, 0,
-0.10}}`, its values **assumed** as the EV3's are, with `page_why` for the fov (the page's 90
-degree receive angle against the simulator's 30 degree cone) and for the range (the page's 250 cm
-against the simulator's 255). A test holds the xml's site equal to the profile's mount. The rig's
+`locomotion` and `sensors.range {kind, sensor: "ev3-us", port "4", range_m 2.55, fov_deg 30,
+mount {0, 0, 0.10}}`, its values **assumed** as the EV3's are, with `page_why` for the fov (the
+page's 90 degree receive angle against the simulator's 30 degree cone) and for the range (the
+page's 250 cm against the simulator's 255). A test holds the xml's site equal to the profile's
+mount. The rig's
 size and mass are assumed, not weighed. `make test-core-path ROBOT=bench-rig` is **refused** by
 the Makefile, pointing to `make test-bench-rig` (the operator approved this change of a gate;
 before it an unknown `ROBOT` ran `sim_nxt.py` silently).

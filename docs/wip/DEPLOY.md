@@ -2,8 +2,9 @@
 
 The Observatory, Mission Control and the Workshop, one origin, from a named commit (the Workshop
 since 2026-12-21: the operator, "We should by default start all 3 apps"). **Built in code and in
-`make test-deploy` (stand-ins, no Docker); no Workshop image has been built or run, and no deploy of
-the three has happened.** `scripts/deploy.py` is the whole procedure; the `make` targets wrap it. It
+`make test-deploy` (stand-ins, no Docker); the three were deployed to `svc-1` on 2026-12-23 and
+2026-12-24 (`DEPLOY PASS`, the handovers of those days), with no real reader behind the Workshop.**
+`scripts/deploy.py` is the whole procedure; the `make` targets wrap it. It
 replaces `make stack-up` for the machine that runs the robot: that target builds whatever the
 checkout holds under the tag `local`, gives Mission Control no robot, and leaves a solo Observatory
 project holding the port.

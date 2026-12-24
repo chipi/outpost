@@ -31,9 +31,11 @@ server" below). **Not built:** proposals, a drafted catalog page (discovery show
 calls no agent), and the confirmation of a unit by serial beyond the matching `live` and `discover`
 do. The `/workshop/` mount behind the Observatory's origin is built (2026-12-21: the Observatory
 forwards it and checks Host and Origin, `apps/observatory/CONTRACT.md`). **Starting the Workshop in
-a deploy is built in code, not run (2026-12-21):** `scripts/deploy.py` lays it over the
+a deploy is built (2026-12-21) and has run:** `scripts/deploy.py` lays it over the
 repository's compose files as the third container, with the Observatory's `OBSERVATORY_WORKSHOP`
-and `OBSERVATORY_HOSTS`; no image has been built or run and no deploy has happened (below).
+and `OBSERVATORY_HOSTS`; the stack with the Workshop was deployed to `svc-1` on 2026-12-23 and
+2026-12-24 (`DEPLOY PASS`, [the handovers](../../docs/wip/HANDOVER-2026-12-23.md)); that container
+has never run a real reader (below).
 
 ## How it is deployed
 
@@ -52,8 +54,8 @@ recordings folder and no data folder (it reads runs through the Observatory). It
 route: its container's health check is `GET /api/v1/catalogs`,
 which reads the catalogs' files and asks no reader. It ends cleanly on SIGTERM. The Observatory
 forwards `/workshop/` and answers it only to its own Host names (the deploy's `--host-name`). **Not
-run:** no image built, no container started, no deploy; the unit tests and `make test-deploy` use
-stand-ins.
+run:** a real reader behind it; the unit tests and `make test-deploy` use stand-ins, and the
+deploys of 2026-12-23 and 2026-12-24 passed their smoke with the Workshop's pages in it.
 
 ## The process
 
@@ -1114,7 +1116,8 @@ Observatory's is. It depends on `mcp>=2.3.0`, imported only by this command.
   `sort`, `dir`, `limit`, `offset`), `get_unit(label)`, `list_sensors` (`/sensors`; `q`, `kind`,
   `status`, `catalog`, `maker`, `sort`, `dir`, `limit`, `offset`), `get_sensor(id)`,
   `list_lessons` and `get_lesson(id, sensor?)`. Each answers the route's JSON as the pages read it
-  (the Inventory, Sensors and sensor pages read the first four; no page reads the lessons yet).
+  (the Inventory, Sensors and sensor pages read the first four; the Learn page and "How it works"
+  read the lessons, as the API's own pages do).
   An API error comes back as a tool error with its status and message; a Workshop that does not
   answer is `unreachable`.
 - **Not tools:** a unit's live state and runs, discovery, drivers, kinds, catalogs and presets.

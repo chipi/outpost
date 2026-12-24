@@ -228,8 +228,9 @@ watching, recording and a connection's own stats region are never refused by the
 With no `--gate` the
 reader behaves as before (the desk, a stand-in, a test). The host service passes `--gate` for a
 real robot's reader (VIEWER-PLATFORM-PLAN step 7). The Workshop does not hold a gate's lease yet, so
-a setting on a robot's reader is refused until it does; no robot names a sensor page with a driver
-today, so no robot's reader runs with `--gate`. A bad `--gate` is exit 2.
+a setting on a robot's reader is refused until it does; only `robots/bench-rig` names a sensor page
+with a driver today (`ev3-us`, driver `lego`), so its simulated reader is the one the host starts
+with `--gate`. A bad `--gate` is exit 2.
 
 ## Comparing a held reading
 
