@@ -1518,7 +1518,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
       onChannels: noteChannels,
       onState: (state, d) => {
         linkEl.dataset.state = state === 'open' ? 'live' : state;
-        linkEl.textContent = state === 'open' ? 'live' : state === 'closed' ? `lost, retrying in ${d.retryMs} ms` : 'connecting';
+        linkEl.textContent = state === 'open' ? 'live' : state === 'refused' ? 'the token was refused' : state === 'closed' ? `lost, retrying in ${d.retryMs} ms` : 'connecting';
         if (state === 'closed') counters.reconnects++;
         if (state === 'open') loadHeader();
       },

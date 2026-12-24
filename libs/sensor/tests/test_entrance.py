@@ -232,6 +232,21 @@ class TestGateHardening(unittest.TestCase):
         data = raw(self.port, upgrade(self.port).replace("Upgrade: websocket", "uPgRaDe: WEBSOCKET").replace("Connection: Upgrade", "connection: keep-alive, UPGRADE"), wait=1.0)
         self.assertEqual(self.status(data), 101)
 
+    def test_a_probe_gets_a_readable_200_that_says_whether_the_token_is_the_readers(self):
+        def probe(token, host, origin="http://lab.example.net"):
+            t = f"/?token={token}&probe=token" if token else "/?probe=token"
+            return raw(self.port, f"GET {t} HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\n\r\n")
+        host = "reader.example.net"
+        bad = probe("wrong", host, f"http://{host}")
+        self.assertEqual(self.status(bad), 200)
+        self.assertIn(b'"token": "refused"', bad)
+        self.assertIn(f"Access-Control-Allow-Origin: http://{host}".encode(), bad)
+        self.assertIn(b'"token": "accepted"', probe(TOKEN, host, f"http://{host}"))
+        other = probe("wrong", host, "http://evil.example.org")
+        self.assertEqual(self.status(other), 403)   # a bad Origin is refused as ever, with no CORS header
+        self.assertNotIn(b"Access-Control-Allow-Origin", other)
+        self.assertEqual(self.status(probe("wrong", "evil.example.org")), 403)
+
     def test_a_request_pipelined_behind_the_handshake_is_refused(self):
         data = raw(self.port, upgrade(self.port) + f"GET /x HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n")
         self.assertEqual(self.status(data), 400)

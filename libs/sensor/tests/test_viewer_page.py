@@ -1123,6 +1123,29 @@ def run_every_checks(browser, stub, key, table):
     check("the remote entrance's token is opt-in: live(url) and recorded(url) carry none, live(url, 'abc') as before and live(url, {token}) and recorded(url, {token}) carry it",
           shapes == {"none": {"kind": "live", "url": "ws://h/"}, "text": {"kind": "live", "url": "ws://h/", "token": "abc"}, "opts": {"kind": "live", "url": "ws://h/", "token": "abc"},
                      "empty": {"kind": "live", "url": "ws://h/"}, "rec": {"kind": "recorded", "url": "http://h/a.mcap"}, "recTok": {"kind": "recorded", "url": "http://h/a.mcap", "token": "abc"}}, shapes)
+    refusal = page.evaluate("""import('./lib/viewer/foxglove.js').then(async (m) => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const run = async (token, answer, openFirst) => {
+          const urls = [], states = [], probes = [];
+          class FakeWS {   // the browser's view of a refused opening: it never opens and closes at once, the same as a dropped network
+            constructor(url) { urls.push(url); this.protocol = ''; setTimeout(() => { if (openFirst) this.onopen && this.onopen({}); setTimeout(() => this.onclose && this.onclose({ code: 1006, reason: '' }), 5); }, 5); }
+            close() {} send() {}
+          }
+          const c = m.connect('ws://h:1/', { token, WebSocketImpl: FakeWS, onState: (s) => states.push(s),
+            fetchImpl: async (u) => { probes.push(u); if (answer === 'throw') throw new TypeError('network'); return { ok: true, json: async () => ({ token: answer }) }; } });
+          await wait(1000);
+          c.close();
+          return { sockets: urls.length, probes, states };
+        };
+        return { refused: await run('bad', 'refused', false), down: await run('good', 'accepted', false), dropped: await run('good', 'accepted', true), nonet: await run('good', 'throw', false) };
+    })""")
+    r = refusal
+    check("a refused token is not retried: one socket, one probe at the gate with probe=token, state 'refused' and no 'closed' (no reconnect attempt within 1 s)",
+          r["refused"]["sockets"] == 1 and len(r["refused"]["probes"]) == 1 and "probe=token" in r["refused"]["probes"][0] and r["refused"]["probes"][0].startswith("http://h:1/")
+          and r["refused"]["states"].count("refused") == 1 and "closed" not in r["refused"]["states"], r)
+    check("a connection that never opened and was not refused (the gate says accepted, or does not answer) still reconnects, as before",
+          r["down"]["sockets"] >= 2 and "refused" not in r["down"]["states"] and r["nonet"]["sockets"] >= 2 and "refused" not in r["nonet"]["states"], r)
+    check("a connection that opened and dropped reconnects without asking the gate", r["dropped"]["sockets"] >= 2 and r["dropped"]["probes"] == [], r)
     o.ctx.close()
 
 

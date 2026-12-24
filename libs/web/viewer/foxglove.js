@@ -18,12 +18,12 @@ const BACKOFF_MS = [250, 500, 1000, 2000, 4000];
 export const withToken = (url, token) => (token ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : url);
 
 // connect(url, { onChannels(channels), onMessage(channel, payload, logNs), onState(state, detail), subscribe(channel) => bool, token, WebSocketImpl })
-//   state: 'connecting' | 'open' | 'closed' (and a reconnect follows). subscribe decides per advertised channel; default all.
+//   state: 'connecting' | 'open' | 'closed' (and a reconnect follows) | 'refused' (the reader refused the token: no reconnect, until the caller connects again with another). subscribe decides per advertised channel; default all.
 // -> { close(), get channels(), get attempts }
 export function connect(url, opts = {}) {
-  const { onChannels = () => {}, onMessage = () => {}, onState = () => {}, subscribe = () => true, token, WebSocketImpl = WebSocket } = opts;
+  const { onChannels = () => {}, onMessage = () => {}, onState = () => {}, subscribe = () => true, token, WebSocketImpl = WebSocket, fetchImpl = (...a) => fetch(...a) } = opts;
   const target = withToken(url, token);
-  let client = null, ws = null, timer = null, closed = false, attempts = 0;
+  let client = null, ws = null, timer = null, closed = false, attempts = 0, opened = false;
   let channels = new Map();   // channel id -> channel
   let subs = new Map();       // subscription id -> channel
 
@@ -32,15 +32,25 @@ export function connect(url, opts = {}) {
     timer = setTimeout(open, BACKOFF_MS[Math.min(attempts++, BACKOFF_MS.length - 1)]);
   }
 
+  // a browser shows a WebSocket refused with 401 as a failed connection, the same as a dropped network, so a connection that never opened is asked about at the reader's gate (wsgate.py,
+  // `probe=token`): "refused" means no retry can succeed until the token changes. Any other answer, or none, is a network matter and the reconnect goes on.
+  async function tokenRefused() {
+    try {
+      const r = await fetchImpl(target.replace(/^ws/, 'http') + (target.includes('?') ? '&' : '?') + 'probe=token', { cache: 'no-store' });
+      return r.ok && (await r.json()).token === 'refused';
+    } catch (e) { return false; }
+  }
+
   async function open() {
     if (closed) return;
+    opened = false;
     onState('connecting', { attempt: attempts });
     let FoxgloveClient;
     try { ({ FoxgloveClient } = await loadLib()); } catch (e) { if (!closed) retry(); return; }
     if (closed) return;
     ws = new WebSocketImpl(target, SUBPROTOCOLS);
     client = new FoxgloveClient({ ws });
-    client.on('open', () => { attempts = 0; onState('open', { protocol: ws.protocol }); });
+    client.on('open', () => { opened = true; attempts = 0; onState('open', { protocol: ws.protocol }); });
     client.on('advertise', (list) => {
       for (const c of list) {
         channels.set(c.id, c);
@@ -63,6 +73,13 @@ export function connect(url, opts = {}) {
       subs = new Map();
       client = ws = null;
       if (closed) return;
+      if (token && !opened) {
+        tokenRefused().then((refused) => {
+          if (closed) return;
+          if (refused) { closed = true; onState('refused', {}); } else retry();
+        });
+        return;
+      }
       retry();
     });
   }

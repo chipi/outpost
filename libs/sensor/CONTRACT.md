@@ -60,7 +60,11 @@ it is loopback only and never behind Caddy.
   entrance, requires `Upgrade: websocket` and `Connection: upgrade` (426), allows nothing pipelined
   behind it (400), and either refuses (400, 401, 403, 405, 426, 431, 502 when the SDK server does
   not answer or does not answer 101; a JSON body) or, on the SDK server's real 101, passes the bytes
-  both ways. `Reader.ws_port` is the gate's, which is what is printed.
+  both ways. A plain `GET` with `probe=token` in the query and no `Upgrade` is a page's question
+  whether its token is the reader's (a browser cannot read the status of a refused WebSocket): it
+  gets a 200 `{"token": "refused" | "accepted"}` with `Access-Control-Allow-Origin` for its own
+  Origin, only when the Host and Origin pass (else the usual 403). `Reader.ws_port` is the gate's,
+  which is what is printed.
 - **The recordings server** (`recordings.py`) applies the same verdict to `GET`, and to a CORS
   preflight (`OPTIONS`) on the Host and Origin alone; it gives CORS to a remote page's own allowed
   origin, and to a refusal for the token alone (so a page can tell a wrong token from a lost

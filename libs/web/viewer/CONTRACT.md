@@ -782,6 +782,19 @@ client is Foxglove's own
 `foxglove.websocket.v1` (the SDK's server accepts the first only, see `libs/sensor/CONTRACT.md`;
 the client checks none) and adds the reconnect, which the client does not have.
 
+**A refused token is not retried (2026-12-24).** A browser shows a WebSocket whose opening the
+reader refused with 401 as a failed connection (code 1006, no status), the same as a dropped
+network, and a retry with the same token can never succeed. So when a `token` was given and the
+socket closed **before it ever opened**, `foxglove.js` asks the reader's gate once
+(`GET <url as http>?token=...&probe=token`, `libs/sensor/src/outpost_sensor/wsgate.py`): the gate
+answers a 200 a page may read, `{"token": "refused" | "accepted"}`, with CORS for the page's own
+allowed Origin (a bad Host or Origin is a 403 as ever, with no CORS header). On `refused` the client
+calls `onState('refused')`, stops for good (no `closed` state, no timer) and the page's link line
+says "the token was refused" once; it connects again only when the caller mounts a new source with
+another token. Any other answer, or none (the reader is down), and every close of a socket that
+**had opened**, go on with the doubling reconnect unchanged, with no probe. The probe is a 200, so
+it adds no console error beyond the one the browser logs for the refused WebSocket itself.
+
 ## Not covered
 
 The extras on a real camera's frames (the page test runs on the fake's 64 x 48 colour and depth: Wipe's

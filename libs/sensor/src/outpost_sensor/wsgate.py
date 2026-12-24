@@ -10,6 +10,7 @@ import logging
 import socket
 import threading
 import time
+from urllib.parse import urlsplit
 
 from outpost_sensor.entrance import Entrance, query_token, without_token
 from outpost_sensor.net import LOOPBACK
@@ -26,6 +27,25 @@ def refuse(conn: socket.socket, status: int, code: str, message: str) -> None:
     try:
         conn.sendall((f"HTTP/1.1 {status} {REASONS.get(status, 'Error')}\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\nCache-Control: no-store\r\n"
                       "Connection: close\r\n\r\n").encode() + body)
+    except OSError:
+        pass
+
+
+def is_probe(target: str, headers: dict) -> bool:
+    """A page's question whether its token is the reader's: a plain GET (no Upgrade) with `probe=token`."""
+    return "upgrade" not in headers and "probe=token" in urlsplit(target).query.split("&")
+
+
+def answer_probe(conn: socket.socket, headers: dict, refusal) -> None:
+    """A browser cannot read the status of a WebSocket's refused opening (it sees a failed connection, the same as a dropped network), so a page that was refused asks here, where the answer is a
+    200 it may read: `{"token": "refused" | "accepted"}`. Only a wrong or missing token is answered so; a bad Host or Origin (403) is refused as ever, with no CORS header."""
+    if refusal is not None and refusal[0] != 401:
+        return refuse(conn, *refusal)
+    body = json.dumps({"token": "accepted" if refusal is None else "refused"}).encode()
+    origin = headers.get("origin")
+    cors = f"Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n" if origin else ""
+    try:
+        conn.sendall((f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\nCache-Control: no-store\r\n{cors}Connection: close\r\n\r\n").encode() + body)
     except OSError:
         pass
 
@@ -126,6 +146,8 @@ class WsGate:
             if method != "GET":
                 return refuse(conn, 405, "method_not_allowed", "this port is a WebSocket: GET with an Upgrade")
             refusal = self.entrance.judge(headers, self.port, query_token(target))
+            if is_probe(target, headers):
+                return answer_probe(conn, headers, refusal)
             if refusal is not None:
                 return refuse(conn, *refusal)
             if not (headers.get("upgrade", "").lower() == "websocket" and "upgrade" in {t.strip() for t in headers.get("connection", "").lower().split(",")}):
