@@ -142,7 +142,7 @@ class TestTheDeviceAgainstTheFake(FakeCase):
         d.open()
         caps, origins = d.capabilities(), d.capability_origins()
         self.assertEqual((caps["scan.range_min_m"], caps["scan.range_max_m"]), ([0.05], [12]))
-        self.assertEqual(origins["scan.range_max_m"]["quote"], "RPLIDAR C1 has a measuring distance of up to a radius of 12 meters")
+        self.assertEqual(origins["scan.range_max_m"]["quote"], "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)")
         self.assertEqual(origins["identity.serial"], "device")
         self.assertNotIn("scan.zero_angle", caps)  # not read from any document: left out, never guessed
         self.assertNotIn("scan.direction", caps)
@@ -430,7 +430,7 @@ class TestTheReaderPublishesAndRecordsIt(FakeCase):
         self.assertGreaterEqual(len(scans), 5)
         self.assertEqual(json.loads(head["streams"]), ["scan"])
         self.assertEqual(json.loads(head["capabilities"])["scan.range_max_m"], [12])
-        self.assertEqual(json.loads(head["capability_origins"])["scan.range_max_m"]["url"], "https://www.slamtec.com/en/C1")
+        self.assertEqual(json.loads(head["capability_origins"])["scan.range_max_m"]["url"], "https://www.slamtec.com/en/c1/spec")
         self.assertEqual(head["unit.serial"], SERIAL.hex().upper())
         self.assertAlmostEqual(scans[0]["ranges"][beam(90)], Scene.LEFT_BLOCK, places=3)
         self.assertEqual(status["recording"], True)

@@ -1012,12 +1012,14 @@ quotable gives them.
 
 **Range limits.** The reader cannot read the sensor page, so the driver declares
 `scan.range_min_m` `[0.05]` and `scan.range_max_m` `[12]` as `MakerFact`s with the page's own
-quotes (`a low blind range of only 0.05 meters`, `RPLIDAR C1 has a measuring distance of up to a
-radius of 12 meters`, <https://www.slamtec.com/en/C1>), and `tests/test_rplidar_driver.py` checks
-them against `sensors/lidar/sensor.json`, so a change to the page that is not made in the driver
-fails. They are in the capabilities with their origins, in a recording's header, and in the
-`/<name>/scan` channel's metadata (`scan.range_min_m`, `scan.range_max_m`, as text), because
-`foxglove.LaserScan` has no field for them. A scan with no such metadata is still drawn.
+quotes (`a low blind range of only 0.05 meters`, <https://www.slamtec.com/en/C1>; and, for the 12
+m, the spec table's distance range, `White：0.05~12m (70% Reflectivity); Black：0.05~6m (10%
+Reflectivity)`, <https://www.slamtec.com/en/c1/spec>: the 12 m is for a white target), and
+`tests/test_rplidar_driver.py` checks them against `sensors/lidar/sensor.json`, so a change to the
+page that is not made in the driver fails. They are in the capabilities with their origins, in a
+recording's header, and in the `/<name>/scan` channel's metadata (`scan.range_min_m`,
+`scan.range_max_m`, as text), because `foxglove.LaserScan` has no field for them. A scan with no
+such metadata is still drawn.
 
 **REP-117 special values** in the published ranges, made in the driver from those limits: a
 distance of **0** (no distance: Slamtec's ROS driver sends it as `+inf`; REP-117 calls a reading

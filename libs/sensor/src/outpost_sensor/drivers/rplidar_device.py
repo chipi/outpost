@@ -75,8 +75,9 @@ MAKER = "SLAMTEC"
 # The sensor page's facts (sensors/lidar/sensor.json), with their quotes: a driver declares a value from a document only with a verbatim quote of it (device.MakerFact).
 # tests/test_rplidar_driver.py checks these against the page, so the two cannot drift.
 C1_PAGE = "https://www.slamtec.com/en/C1"
+C1_SPEC_PAGE = "https://www.slamtec.com/en/c1/spec"
 C1_FACTS = (
-    MakerFact("scan.range_max_m", [12], C1_PAGE, "RPLIDAR C1 has a measuring distance of up to a radius of 12 meters", "Overview"),
+    MakerFact("scan.range_max_m", [12], C1_SPEC_PAGE, "White：0.05~12m (70% Reflectivity); Black：0.05~6m (10% Reflectivity)", "Spec page, table \"Measurement Performance\", row \"Distance Range\" (12 m is for a white target at 70 % reflectivity)"),
     MakerFact("scan.range_min_m", [0.05], C1_PAGE, "a low blind range of only 0.05 meters", "Overview"),
     MakerFact("scan.method", "time_of_flight", C1_PAGE, "fusion-type DTOF (Direct Time of Flight) laser scanner", "Overview"),
     MakerFact("scan.modes", ["Standard"], "https://github.com/Slamtec/rplidar_ros/blob/ros2/launch/rplidar_c1_launch.py",
