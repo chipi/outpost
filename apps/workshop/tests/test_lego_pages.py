@@ -183,7 +183,7 @@ def checks(browser, base, gate):
     for v in (1, 0, 1, 0):
         gate_call(gate, "fake.set", {"sensors": {"1": {"kind": "touch", "value": v}}})
         page.wait_for_function("""(v) => { const p = document.querySelector('.vw-panel:not([hidden])'), r = p ? window.viewer.readings(p.dataset.topic) : []; const x = r.length && r[r.length - 1]; return !!x && x.valid && +x.values.pressed.value === v; }""", arg=v, timeout=15000)   # the page has the press before the next one is made
-    check("the Moment says what its count is, and the view says what its own is: edges since start and edges in this window", "Edges since start" in text(page, "#moment") and "Edges in this window" in text(page, "#lv-pb"), text(page, "#moment")[-120:])
+    check("the Moment says what its count is, and the view says what its own is: edges since start and edges in this window", until(page, lambda: "Edges since start" in text(page, "#moment") and "Edges in this window" in text(page, "#lv-pb")), text(page, "#moment")[-120:])
     check("presses show as edges with their times, closed and open", until(page, lambda: "closed" in text(page, "#lv-edge-list") and "open" in text(page, "#lv-edge-list")), text(page, "#lv-edges")[:300])
     check("the page says no bounce is measured and gives the lesson's example press apart, marked", "not measured" in text(page, "#lv-edges") and page.query_selector("#lv-edges .mk[data-mark=example]") is not None, text(page, "#lv-edges")[-200:])
     check("Pressed and Bumped are against the program loop of 500 ms", page.input_value("#lv-loop") == "500" and "100 %" in text(page, "#lv-pb"), text(page, "#lv-pb"))
