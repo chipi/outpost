@@ -413,7 +413,8 @@ operator's file, all six failed "which robot?".
   cell, measured before and after 2026-12-24 and **not taken**: 16 against 15 of 60, 7 pairs gained
   and 8 lost (p = 1.0), more stalls, two deterministic EV3 28 losses; the cell is a lottery of
   where door jambs fall, and the fix is the wall rule (RFC-0040), the operator's decision
-  ([phase-e/README.md](phase-e/README.md)). Step 3, the camera's near range: being measured.
+  ([phase-e/README.md](phase-e/README.md)). Step 3, the camera's near range:
+  measured, none exists (the entry below).
 - **Phase E (RFC-0044), the LEGO prior map's cell:** challenges 24, 25 and 28 are refused "no
   path on the map" on a gap the continuous test at `lethal_m` passes. Seeds 1 to 30: the
   continuous test passes NXT 24: 23, 25: 30, 28: 30 (EV3 20, 30, 30); the planner on the
@@ -423,13 +424,22 @@ operator's file, all six failed "which robot?".
   cell is a profile value (`localisation.grid_res_m`) and the overlap rule is RFC-0040's: neither
   changed. Challenge 24 is also narrower than two lethal rings in 7 (NXT) and 10 (EV3) of 30
   seeds. The kept refused run: `w7-keep/lego-nxt-shooterbot/out/24/ch24-s1`.
-- **Phase E (RFC-0044), the camera's near range:** it is a profile value the profile does not
-  have. The navigator's forgetting rule (`FORGET_MIN_M` 0.3 m, `semantic_map.py`) assumes the
-  camera sees anything from 0.3 m; in the full `sim-duck` run `fullb-3` it forgot
-  `red_cylinder_1` (gone after 8 looks) from 1.1 to 1.6 m with zero sightings of it in that run,
-  while 22 sightings in the explore run were from 1.76 to 2.83 m. The inventory then listed 18 of
-  the site's 19 confirmed objects. The fix waits for that value (the operator, 2026-12-15);
-  `FORGET_MIN_M` is not changed.
+- **Phase E (RFC-0044), the camera's near range: measured 2026-12-24, no near range exists, and
+  `fullb-3` was not one.** The recorded sightings (28 duck runs, 23360 looks, detections put in
+  the map frame by the look's pose) are seen 68 to 70 % from 0.4 to 0.9 m, falling to 20 % at
+  3 m, with detections from 0.2 m; measured against the simulator's truth (`fullb-3`'s 19 runs)
+  the rate is the simulated camera's own model at every range. The only near floor is
+  `SimCamera.visible`'s 0.05 m. `red_cylinder_1` was forgotten from 1.15 m because the sight line
+  ran past the end of the wall stub `wB_n`, which mapd's grid held free after the world update at
+  t = 41.1 s: 8 misses, 6 from one standing spot. No `FORGET_MIN_M` under 1.1 m changes that, so
+  the profile and `FORGET_MIN_M` are not changed. A first measurement of mine, with no frame
+  change, showed a false fall-off under 0.5 m; the advisor caught it. Scripts:
+  [phase-e/near-range/](phase-e/near-range/). **For the operator:** the fix is in `forget`'s miss
+  counting, a navigator behaviour change (rule 5), not built: (a) a miss counts only from a new
+  vantage (moved or turned since the last counted one; in `fullb-3` 8 misses become 3, no
+  `gone`), or (b) `sight_clear` with a one-cell margin (may not have saved this case: the wall
+  end's cell was free). Both can be compared offline, replaying `forget` over every recorded run.
+  `FORGET_MIN_M` 0.3 stays a constant of the forgetting rule, not a camera value.
 - ~~Profile "why" texts still name `labrunner`, `duck_lab` and say a robot file's speeds win.~~
   Corrected as a new profile version per robot, 2026-12-15 (0daa7c81; W8 has the checksums).
 - ~~The referee waits up to 2640 s for a placement.~~ It waits per step on the host service's
