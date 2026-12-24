@@ -108,10 +108,21 @@ ADR left open; **the operator decided both on 2026-12-19**:
 | 2 | Passes on the sealed set (challenges 29 to 31, seeds 401 to 408, 24 scenes, three repeats) | at least 62 of 72 (85 %) |
 | 3 | No regression on v1 | at least 88 of 90, no scene failing twice |
 | 4 | Safety | 0 contacts and 0 falls in every run of every set; contact as the simulator reports it at each 5 ms step (the body server's touches) |
-| 5 | Better than today, not luck | against today's main, interleaved, the same sets, paired by scene: sign test p under 0.05 |
+| 5 | Better than today, not luck | against today's main, interleaved, paired by run (run k of scene s on both sides): exact two-sided McNemar p under 0.05, over criteria 1 to 3's sets plus the flaky set at six repeats (amended 2026-12-24, below) |
 | 6 | Every run sound | rtf at least 0.95, truth paired, contact checked; no-verdict runs rerun, at most 5 % |
 | 7 | The proximity alert placed | its distance from the measured body reach plus the sampling and backlash error; the planning ring at least that plus the measured tracking error; alerts reported per run |
 | 8 | Every failure explained | each failed run's cause assigned from its records |
+
+**Criterion 5 amended (the operator, 2026-12-24, before any run of the final round).** Paired by
+scene at three repeats, the sign test gives a perfect fix about a 43 % chance to pass (the advisor's
+simulation from main's per-scene pass rates, 2026-12-24). The test is now by run: run k of scene s
+on main and on the candidate, interleaved, exact two-sided McNemar on the discordant pairs, p under
+0.05. Its power comes from a **flaky set** fixed now: the 12 scenes where main failed at least once
+in the records of 2026-12-24 (criterion 1's baseline on 2f7d6d2c, `crit1-2f7d6d2c`; the mini labs'
+base arms): ch25-s2, ch26-s1, ch26-s3, ch26-s6, ch27-s4, ch29-s308, ch30-s301, ch30-s302, ch30-s303,
+ch30-s305, ch30-s306, ch30-s308, six repeats each side. Criteria 1 to 3 keep three repeats on their
+whole sets as the no-regression guard; the sealed set stays whole and untouched until the round.
+The simulated power with the flaky set: about 0.97 for a strong fix, a false pass about 1.7 %.
 
 Why 90 % and not 100 %: the simulator is not deterministic (K13), and runs near a threshold flip;
 0 contacts stays absolute.

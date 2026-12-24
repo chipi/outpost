@@ -990,3 +990,26 @@ they need the step's task as a parameter) or what the watched real run shows in 
 before its pre-registration as `step2b_parent` was, and its mechanism measure should be the task's
 own request in (0, 0.2), zero by construction, plus a CPU unit test of the request law, not
 `under_floor_share` (read after the residual and the guards, its noise never measured).
+
+### Criterion 1 on main, and fix 2 in the simulator (2026-12-24)
+
+**Criterion 1's baseline on 2f7d6d2c** (the forgetting change landed): 45 of 51, under the 46 the
+criterion needs. Failures: ch25-s2 repeat 1 stalled and repeat 2 refused "no room to turn" after a
+contact (an ankle into `dense7`, 1.9 mm: criterion 4 fails too); ch26-s3 repeats 2 and 3 stalled;
+ch26-s6 repeat 3 stalled; ch27-s4 repeat 2 "walking without moving". No scene failed all three. Four
+runs had no verdict (state over 3 s old at a decision, machine load 30 to 58, four duck labs at once)
+and passed when rerun: 7.8 % reruns, over criterion 6's 5 %. Runs:
+`/work/microduck-nav-runs/r6/crit1-2f7d6d2c` (the no-verdict originals in `noverdict/`); lab
+script `/home/marko/.cache/rls/crit1/lab.sh`.
+
+**Fix 2 (`seen-through`, clearing remembered points that rays pass on both sides) is not kept.** Its
+mini lab, base against the fix interleaved, eight scenes (ch29-s308, ch30-s301, s303, s305, s306;
+guards ch29-s302, ch30-s302, ch31-s304), three repeats, every run at rtf 1.0: base 24 of 24, fix 19
+of 24 (five stalls), Fisher one-sided p about 0.025 against the fix. The offline replay had shown it
+clearing wrong points cheaply but not the ones that close the gaps; in the simulator it lost runs.
+Its code (branch `obstacle-memory-seen-through`) does not land. Runs:
+`/work/microduck-nav-runs/r6/seen-through-lab2`.
+
+**Step 0's failures did not reproduce** on the current build in either mini lab's base arm; the
+fixes were re-aimed at today's failures (the stalls above), and fixes 3 to 5 were dropped (their
+section).

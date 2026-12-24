@@ -436,6 +436,14 @@ operator's file, all six failed "which robot?".
   `stalled, 15 s without getting closer, by its own map`. The same scenario then passed 4 of 4,
   two on main (e31b07e9) and two on the branch, and the next `VERIFY=1` passed whole. A load flake
   until it shows again; the run records no `clock.rtf`, so the load is not shown to be the cause.
+- **The LEGO robots' dead-reckoning drift** (2026-12-24): in the exact-walls batch (branch
+  `phase-e-exact-walls`, `/home/marko/.cache/rls/batch/`), passes rose 15 to 36 of 60 (sign test
+  22 to 1) but contacts 3 to 6 runs, all on challenge 25: the planned path was 0.17 to 0.24 m from
+  the box in all nine, the belief 0.07 to 0.16 m off truth toward it
+  (`/home/marko/.cache/rls/contacts/`). Pivot geometry (MuJoCo, `scripts/measure_pivot_shift.py` on
+  branch `worktree-agent-a6b5c5e074302e2d7`) explains at most about 35 %: a fixed 9 to 11 mm frame
+  offset and an EV3-only forward creep of 0.004 m per radian. The EV3 shows about 0.11 m of error per
+  metre driven, not traced. Exact walls stay off main until the drift is bounded.
 - **Two LEGO point goals refused "no path on the map" in production's apartment** (2026-12-24,
   `map_mode: scene`, from the start (0, 2.3)): the NXT to the bedroom (1.3, 1.6), run
   `nxt-shooterbot/apartment/mc4-20261224-070758`, and the EV3 to the office (2.0, 0.35),
