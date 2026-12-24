@@ -26,7 +26,9 @@ first epoch and events are lost from them.
   timeout. The commands read it;
   `miniview index` (rebuild) refuses while a service holds its lock.
 - **It is read.** Tables: `runs` (key, uuid, robot, scene, kind, status, verdict, started_at, t0,
-  t1, ticks, events, rejects, error, file size, mtime, inode), `streams`, `events`, `segments`. The
+  t1, ticks, events, rejects, error, file size, mtime, inode), `streams`, `events`, `segments`,
+  `scenes`, `readings` (*updated 2026-12-24: `scenes` was built earlier and not listed here;
+  `readings` holds the comparison's reading of a run, RFC-0051 section 7.1*). The
   listing and the scenes page come from it; so do questions across runs (`miniview events --all
   --kind cliff_stop`). The per-tick table is dropped: the moment comes from the loaded run.
 - **Written in one transaction per change**, with its counters reset together (the lost-epoch bug

@@ -62,8 +62,9 @@ superseded only in that the pages now read through a small API process instead o
 
 4. **The database** is the service's `index.sqlite` ([ADR-0009](ADR-0009-index-and-lifecycle.md)),
    with these tables: scenes,
-   runs, streams, events and segments. It answers the run list, the scenes page and questions across
-   runs; the inspector's
+   runs, streams, events and segments (*updated 2026-12-24: and readings, the comparison's
+   reading of a run, RFC-0051 section 7.1*). It answers the run list, the scenes page and
+   questions across runs; the inspector's
    Moment and the timeline's rows come from the run loaded in memory (there is no per-tick table).
    Records (poses, depth
    points, grids, plans) stay in the run's MCAP and are read by time range.

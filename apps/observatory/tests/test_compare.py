@@ -214,6 +214,8 @@ try:
     again2 = server.evaluation_comparison(cat2, "before", "after")
     check("... on a new catalog over the same index it loads no run into memory (the memory the first ask took), the debrief's files only looked at",
           not made_reads and not cat2.loaded and json.dumps(again2, sort_keys=True) == json.dumps(first, sort_keys=True), (len(made_reads), len(cat2.loaded)))
+    check("what a reading was made from names the robot's profile file judged_profile falls back to, stamped whether or not it was taken",
+          "nxt-shooterbot/profile.json" in cat.index.reading("nxt-shooterbot/s1/a1")[0], cat.index.reading("nxt-shooterbot/s1/a1"))
     run_files = sorted(next((data / "runs" / "nxt-shooterbot" / "s1").iterdir()).iterdir())
     st0 = run_files[0].stat()
     os.utime(run_files[0], ns=(st0.st_atime_ns, st0.st_mtime_ns + 10 ** 9))
@@ -227,6 +229,14 @@ try:
         check("a new rule version reads every run again: a reading made at an older version is not reused (RFC-0051 section 3.2)", len(made_reads) > 1, len(made_reads))
     finally:
         debrief.TRY_VERSION -= 1
+    asked()
+    real_hash = server._source_hash
+    server._source_hash = lambda: "edited-without-a-version-bump"
+    try:
+        asked()
+        check("a changed source of the debrief, the detectors or the comparison reads every run again, with no version bump", len(made_reads) > 1, len(made_reads))
+    finally:
+        server._source_hash = real_hash
     asked()
     compare.COMPARE_VERSION += 1
     try:

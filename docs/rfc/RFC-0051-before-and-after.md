@@ -169,7 +169,8 @@ Each step passes `make ci-fast` and `make check-boundaries`.
   cannot serve a comparison (`no`: no goals) is left out of the rules and named; a `partly` run is
   compared. (3) The evaluator's own verdict is paired apart from the rules: pass against fail or
   refused is a change; no verdict and missing judge nothing. (4) A run's reading is kept in memory
-  (4000 at most), not in the derived index, as the debrief is. (5) The CLI names the page only with
+  (4000 at most) and in the derived index (section 7.1), unlike the debrief, which is kept in
+  memory only. (5) The CLI names the page only with
   `--observatory URL`, not from the environment, so its output stays what it was.
 
 ## 5. What this does not change
@@ -241,4 +242,8 @@ What the comparison needed and did not give, now added:
   before; 57.3 s and 1.48 GB with the code before the change), second ask 0.15 s, and the first ask
   after a restart 0.007 s at 50 MB (without the index it takes as long as a first ask). The first
   ask of a pair whose runs have no reading yet is as slow as it was; making it faster is the
-  debrief's reading of a whole run, not built here.
+  debrief's reading of a whole run, not built here. A reading is also made again when the source
+  of `debrief`, `anomalies` or `compare` changes (a sha256 of those files is part of what it was
+  made from), so an edit without a version bump is not served from an old reading. The profile
+  files the judging may fall back to (the recorded path and the robot's own `profile.json`) are
+  part of it whether or not it took them.

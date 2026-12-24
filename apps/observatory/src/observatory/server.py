@@ -366,18 +366,44 @@ _debriefs: dict = {}            # run key -> (what it was computed from, the ans
 _debriefs_lock = threading.Lock()
 
 
+def _rules_made() -> tuple:
+    """The rules' and detectors' versions, and the hash of the source of the modules that make a reading: an edit without a version bump is read again too."""
+    from observatory import anomalies, debrief
+
+    return (tuple((r.id, r.version) for r in debrief.RULES.values()), debrief.TRY_VERSION, tuple((d.id, d.version) for d in anomalies.DETECTORS.values()),
+            _source_hash())
+
+
+_source_hashes: dict = {}
+
+
+def _source_hash() -> str:
+    """sha256 over the source files of observatory.debrief, .anomalies and .compare (read once per process)."""
+    if "v" not in _source_hashes:
+        import hashlib
+
+        h = hashlib.sha256()
+        for m in ("debrief", "anomalies", "compare"):
+            h.update((Path(__file__).parent / f"{m}.py").read_bytes())
+        _source_hashes["v"] = h.hexdigest()
+    return _source_hashes["v"]
+
+
 def _debrief_made(data: Path, run_dir: Path, run: dict | None):
     """What a run's debrief is computed from (the key of its kept answer): its files, its scene file, the judging profile's file and the rules' and detectors'
     versions; None when `run` (the catalog's record) gives no key or a file cannot be looked at."""
-    from observatory import anomalies, debrief
+    from observatory import anomalies
 
     if run is None or not run.get("key"):
         return None
     try:
         judged_path = anomalies.judged_profile(run, robots.ROOT).get("path")
         own = Path(data) / "scenes" / str(run.get("scene") or "") / "scene.json"
-        return (_stamp(sorted(Path(run_dir).iterdir())), _stamp([own, *([judged_path] if judged_path else [])]),
-                tuple((r.id, r.version) for r in debrief.RULES.values()), debrief.TRY_VERSION, tuple((d.id, d.version) for d in anomalies.DETECTORS.values()))
+        # the files judged_profile may fall back to are stamped whether or not it took them, so a fast path that only looks at the named files sees them change
+        ev = run.get("evaluator_profile") if isinstance(run.get("evaluator_profile"), dict) else {}
+        candidates = [ev["path"]] if ev.get("path") else []
+        candidates.append(Path(robots.ROOT) / keys.split_key(run["key"])[0] / "profile.json")
+        return (_stamp(sorted(Path(run_dir).iterdir())), _stamp([own, *([judged_path] if judged_path else []), *candidates]), *_rules_made())
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -474,13 +500,10 @@ def _kept_reading(cat, key: str) -> dict | None:
         if row is None or kept is None or row["status"] not in ("ended", "stopped") or row["error"]:
             return None
         stored_made = json.loads(kept[0])
-        if not (isinstance(stored_made, list) and len(stored_made) == 2 and isinstance(stored_made[0], list) and len(stored_made[0]) == 5):
+        if not (isinstance(stored_made, list) and len(stored_made) == 2 and isinstance(stored_made[0], list) and len(stored_made[0]) == 6):
             return None
-        from observatory import anomalies, debrief
-
         deps = [p for p, _, _ in stored_made[0][1]]
-        now = [_stamp(sorted(Path(run_dir).iterdir())), _stamp(deps), tuple((r.id, r.version) for r in debrief.RULES.values()), debrief.TRY_VERSION,
-               tuple((d.id, d.version) for d in anomalies.DETECTORS.values())]
+        now = [_stamp(sorted(Path(run_dir).iterdir())), _stamp(deps), *_rules_made()]
         if json.dumps([tuple(now), compare.COMPARE_VERSION], default=str) != kept[0]:
             return None
     except (sqlite3.Error, OSError, ValueError, TypeError):      # the index is a cache of what the files say: a reading it cannot give is made again
