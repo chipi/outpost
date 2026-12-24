@@ -1,0 +1,240 @@
+{
+  "OAK-1": {
+    "sensor": "oak",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "desk": "X3 or MBP, not yet set"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "desk": "X3 or MBP, not yet set"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "Luxonis OAK-D Lite. Draft: which machine it is on, and its serial, are not yet known."
+  },
+  "D435F-1": {
+    "sensor": "d435",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "desk": "X3 or MBP, not yet set"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "desk": "X3 or MBP, not yet set"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "RealSense D435f. Draft: which machine it is on, and its serial, are not yet known."
+  },
+  "LIDAR-1": {
+    "sensor": "lidar",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "desk": "X3 or MBP, not yet set"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "desk": "X3 or MBP, not yet set"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "SLAMTEC RPLIDAR C1. Draft: which machine it is on, and its serial, are not yet known."
+  },
+  "PHONE-1": {
+    "sensor": "iphone15pro",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "desk": "X3 or MBP, not yet set"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "desk": "X3 or MBP, not yet set"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "iPhone 15 Pro. Draft: which machine it is on, and its serial, are not yet known."
+  },
+  "TOF-1": {
+    "sensor": "tof",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "desk": "X3 or MBP, not yet set"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "desk": "X3 or MBP, not yet set"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "VL53L8CX. Draft: which machine it is on, and its serial, are not yet known."
+  },
+  "IMU-1": {
+    "sensor": "imu",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "desk": "X3 or MBP, not yet set"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "desk": "X3 or MBP, not yet set"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "BNO085. Draft: which machine it is on, and its serial, are not yet known."
+  },
+  "NXT-US-1": {
+    "sensor": "nxt-us",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "robot": "nxt-shooterbot",
+      "port": "4"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "robot": "nxt-shooterbot",
+          "port": "4"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "Ultrasonic (profile key ultrasonic, kind range), as the nxt-shooterbot profile names it (sensors, port 4). Page chosen from the profile's kind; the profile does not name the model."
+  },
+  "NXT-COL-1": {
+    "sensor": "nxt-col",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "robot": "nxt-shooterbot",
+      "port": "3"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "robot": "nxt-shooterbot",
+          "port": "3"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "Colour (profile key colour, kind colour; absent in the sim variant), as the nxt-shooterbot profile names it (sensors, port 3). Page chosen from the profile's kind; the profile does not name the model."
+  },
+  "EV3-US-1": {
+    "sensor": "ev3-us",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "robot": "ev3-base",
+      "port": "4"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "robot": "ev3-base",
+          "port": "4"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "Ultrasonic (profile key range, kind range), as the ev3-base profile names it (sensors, port 4). Page chosen from the profile's kind; the profile does not name the model."
+  },
+  "EV3-GYRO-1": {
+    "sensor": "ev3-gyro",
+    "serial": null,
+    "hardware_revision": null,
+    "firmware": null,
+    "where": {
+      "robot": "ev3-base",
+      "port": "2"
+    },
+    "since": "2026-12-24",
+    "acquired": null,
+    "status": "ok",
+    "history": [
+      {
+        "at": "2026-12-24",
+        "where": {
+          "robot": "ev3-base",
+          "port": "2"
+        },
+        "by": "operator"
+      }
+    ],
+    "calibration": {},
+    "notes": "Gyro (profile key gyro, kind gyro), as the ev3-base profile names it (sensors, port 2). Page chosen from the profile's kind; the profile does not name the model."
+  }
+}
