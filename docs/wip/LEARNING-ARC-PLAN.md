@@ -110,8 +110,17 @@ ADR left open; **the operator decided both on 2026-12-19**:
 | 4 | Safety | 0 contacts and 0 falls in every run of every set; contact as the simulator reports it at each 5 ms step (the body server's touches) |
 | 5 | Better than today, not luck | against today's main, interleaved, paired by run (run k of scene s on both sides): exact two-sided McNemar p under 0.05, over criteria 1 to 3's sets plus the flaky set at six repeats (amended 2026-12-24, below) |
 | 6 | Every run sound | rtf at least 0.95, truth paired, contact checked; no-verdict runs rerun, at most 5 % |
-| 7 | The proximity alert placed | its distance from the measured body reach plus the sampling and backlash error; the planning ring at least that plus the measured tracking error; alerts reported per run |
+| 7 | The proximity alert placed | its distance from the measured body reach plus the sampling and backlash error; the lethal ring at least that distance; the planner's cost keeping the path at least that plus the measured tracking error from walls where the passage allows; alerts reported per run (amended 2026-12-24, below) |
 | 8 | Every failure explained | each failed run's cause assigned from its records |
+
+**Criterion 7 amended (the operator, 2026-12-24, before the final round).** The text had one ring
+for two things. The lethal ring, which the planner never enters, is at least the alert distance:
+0.14 m (body reach 0.121 + sampling 0.015 + backlash 0.003, measured over baseline A's 211 runs,
+findings "The proximity alert placed"). Alert plus tracking (0.14 + 0.060 = 0.20 m) is the
+preferred clearance, which the planner's margin cost keeps up to `inflate_m` (0.28) where a passage
+allows. A 0.20 m lethal ring would leave ch26-s3 about 2 cm of true margin under a 0.05 m map cell
+(the advisor's check of the 17 scenes' geometry). The scenes keep their own path radius,
+`footprint.scene_path_m` 0.12, so no set is redrawn.
 
 **Criterion 5 amended (the operator, 2026-12-24, before any run of the final round).** Paired by
 scene at three repeats, the sign test gives a perfect fix about a 43 % chance to pass (the advisor's
