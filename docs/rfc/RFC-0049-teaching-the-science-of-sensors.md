@@ -609,8 +609,11 @@ open. One more is the design's:
 - **The beam angle is the receive transducer's, and the Kit does not say if it is the full angle.**
   "has a beam angle of approximately 90 degree" is said of the receive transducer. The lesson reads
   it as the full angle across the cone and says so; how the sent sound is spread is not published.
-  A narrow post being missed is then reasoning (the share of the cone it fills, its width in
-  wavelengths), not a LEGO figure, and the lesson says that it models no echo strength.
+  A narrow post being missed is then reasoning (the share of the receiver's sensitivity angle it
+  fills), not a LEGO figure, and the lesson says that it models no echo strength. **Corrected
+  2026-12-23, after the scientific review:** the 90 degrees is a sensitivity width at a level the
+  Kit does not state, not a sharp edge, so the usable cone is narrower, by an amount nobody
+  publishes; the argument from the post's width in wavelengths was removed.
 - **The resolution has no unit in the source.** The Kit says the centimeter mode "returns the value
   with a 0.1 resolution"; the fact is in `cm` because that is the mode, and the locator says so.
 - **The burst's length does not explain the minimum range.** A burst of 12 pulses at 40 kHz lasts
@@ -644,7 +647,10 @@ open. One more is the design's:
   (they need a browser), so the depth image's size is not a fact of the page either. The iPhone's
   error is therefore found by measurement, as this RFC always said, and the phone has no footprint,
   no physics check and no comparison until then.
-- **The datasheet's two fields of view differ, and are not an error.** The "65 degree diagonal
+- **The datasheet's two fields of view differ.** (Reworded 2026-12-23: the lesson now says the
+  two disagree by about 9 percent, takes the 65 degrees as nearer the equal-angle mapping, a hint
+  and not a proof, and says the maker does not publish the zone mapping, so a zone's footprint is
+  given as the average with an inner and an outer bound.) The "65 degree diagonal
   square FoV" of the features and the 45 degree "detection volume" of Table 2 are not the same view:
   by pinhole geometry a square view with a 65 degree diagonal is 48.5 degrees per side, and one 45
   degrees each way has a 60.7 degree diagonal. The datasheet's own note says the detection volume
@@ -778,8 +784,10 @@ open. One more is the design's:
   fact: the D435f's computes to 76.5, on the edge of the rounding.
 - **Apple's page gives the main camera no field of view and does not say its 24 mm is an
   equivalent.** The only field of view on the page is the Ultra Wide's 120 deg. The lesson holds
-  the equivalent frame (36 mm) and the 4:3 shape as assumptions with their why, and shows no
-  check for the phone.
+  the equivalent frame (36 by 24 mm) and the 4:3 shape as assumptions with their why, and shows no
+  check for the phone. (Corrected 2026-12-23: the lesson takes the equivalent focal length by the
+  frame's 43.27 mm diagonal, the usual convention, which gives 71.6 degrees and 5547 px, and says
+  it is a convention.)
 - **The comparison block does not fit.** `compare` names a disparity error and a disparity read;
   the footprint at 1, 2 and 4 m is a different quantity, as for `tof-zones`. `GET
   /lessons/camera-image/compare` answers `404 no_comparison`.
@@ -962,7 +970,8 @@ resources at the bottom that cover that."
   share of the disparity, marked at 1, 2, 4 and 8 m. Far away a whole tenth of a metre moves the
   disparity by a small fraction of a pixel. The point cloud is synthetic, and says so.
 - **The other lessons** have charts of their own numbers: lidar (the gap against the distance, the
-  error across the beam against the error along it, meeting at one distance), echo ranging (the
+  range accuracy against half the spacing between samples, equal at one distance: not two errors,
+  as the lesson says since the review of 2026-12-23), echo ranging (the
   time of an echo at two temperatures, the temperature's error), time of flight (a zone's
   footprint, the share of a zone a small object fills), inertial (bias drift, noise), detections
   (box width and the depth error), camera image (what a pixel covers). The schematic figures stay

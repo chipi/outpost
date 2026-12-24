@@ -373,8 +373,9 @@ profile's `page_why` (`libs/runfile/tests/test_profile_schema.py`); `runfile.pro
 (`libs/runfile/tests/test_provenance.py`); the referee's `navapi.provenance_field`
 (`libs/runner/tests/test_goal_provenance.py`); the Workshop's header (`apps/workshop/tests/test_runs.py`)
 and the reader's `run.provenance` (`libs/sensor/tests/test_run_writer.py`). Section 4's step 3 is built
-except the proposal writer; step 4 is not (no profile names a page, so the check compares nothing in
-the repository today: section 3.7's LEGO profiles are marked as disagreeing only once they name a
+except the proposal writer; step 4 is not (only `robots/bench-rig`'s profile names a page, `ev3-us`
+with a `page_why` for its field of view and its range, so the check compares that one sensor in the
+repository today: section 3.7's LEGO profiles are marked as disagreeing only once they name a
 page, an operator decision, d7). **Not built:** the provenance in the batch courses' runs
 (`outpost-runner challenge` and the others, `remote.py`); showing it in the Observatory (the run
 view returns it, no page draws it); a check that a `page_why` names a field the page gives; the

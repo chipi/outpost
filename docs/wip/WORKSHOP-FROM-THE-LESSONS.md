@@ -4,9 +4,10 @@
 from what the lessons of [RFC-0049](../rfc/RFC-0049-teaching-the-science-of-sensors.md) work out
 about it. The operator asked for it on 2026-12-22: "learn from these lessons how to enhance the
 Workshop modes for these sensors, with more features, options and how we visualise data". **Status:
-a list of candidates, none decided and none built.** It is input for the Workshop's redesign from
-[UXS-003](../uxs/README.md), which comes after Mission Control's; each item is decided there, with
-the operator, before anything is built. A section is added as each lesson lands.
+a list of candidates. The operator decided on 2026-12-23 which to build (the answers below); a row
+marked Built is built as of `14a612c0`, and a row with no such word is still a candidate.**
+It was input for the Workshop's redesign from [UXS-003](../uxs/README.md), which is built. A
+section is added as each lesson lands.
 
 **Answers (the operator, 2026-12-23): question 12, "build readers"** for the EV3 colour, infrared,
 touch and ultrasonic sensors and the NXT ones where they share a path (built the same day,
@@ -82,7 +83,7 @@ zoom to it (three fixed distances instead), the mockup's drawn example room.
 | --- | --- | --- |
 | The gap between neighbouring points grows with distance (13 mm at 1 m, 15 cm at 12 m) | Range rings on the scan panel labelled with the point spacing at that ring | **Built.** Scan, yes (the scan panel is built); the labels are the API's gap at 1 m times the ring's radius |
 | Nothing nearer than 5 cm is measured | The blind range drawn as a dead circle at the centre | **Built.** Yes |
-| Along-beam error (±30 mm) against across-beam error (half the gap); they cross near 4.8 m | An option to draw both error bars on the points, so the operator sees which dominates where | **Built.** Yes; the values are the maker's; three zoom panels and a chart, the crossing from the API |
+| Along-beam range accuracy (±30 mm) against the spacing between samples across the beam (half of it is how far a feature can lie from the nearer sample, **not an error**: the maker gives no bearing error); half the spacing equals the accuracy near 4.8 m | An option to draw the accuracy bar along the beam and the half-spacing bar across it on the points, so the operator sees which is larger where | **Built.** Yes; the values are the maker's; three zoom panels and a chart, the distance where they are equal from the API (the lesson was reworded after the scientific review of 2026-12-23: the bars are the accuracy and the spacing, not two errors) |
 | The spin rate (8 to 12 Hz) sets the angular step | The measured spin rate and points per turn beside the maker's, flagged when they differ | **Built**, with one difference: the reader's stats give the rate only, not points per scan, so the points a turn and the step at that rate are marked assumed (the maker's sample rate is assumed to hold) |
 
 ## Time-of-flight zones: the VL53L8CX and the iPhone 15 Pro (`lessons/tof-zones`)
@@ -130,12 +131,12 @@ flagged between runs.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
-| A box's width falls as one over the distance (233 px at 1 m, 58 px at 4 m for a 0.5 m object) | For a box with a known object width, the width it should have at the box's measured distance, drawn dashed beside the real box | Boxes in colour pixels and, where depth is aligned, a distance: the `detections` stream. The unit's own `f` is not read yet (L-3), so the nominal one |
-| The size gives a distance only for an object of known size; the depth image needs none, and the two errors cross near 2.3 m | Two distance readings on a box, by size and by depth, with each one's error band, and where they part | Both inputs exist; the object width is the operator's to enter, and no live reading of it exists |
-| The camera's threshold decides which boxes exist at all; a box 0.05 over it is one frame from vanishing | Each box's margin over the camera's threshold, a flicker count for boxes near it, and a plain note that the viewer's floor only hides | The confidence is in each box's label, the threshold is a reader setting (`detections.threshold`); both read from the contract, not run on a camera |
+| A box's width falls as one over the distance (233 px at 1 m, 58 px at 4 m for a 0.5 m object) | For a box with a known object width, the width it should have at the box's measured distance, drawn dashed beside the real box | **Built** (`Boxes now`). Boxes in colour pixels and, where depth is aligned, a distance: the `detections` stream. The page sends the device's own focal length when the reader has the colour stream's calibration, with the nominal one (from the 69 degrees) beside it; the object's width is the operator's, marked assumed |
+| The size gives a distance only for an object of known size; the depth image needs none, and the two errors cross near 2.3 m | Two distance readings on a box, by size and by depth, with each one's error band, and where they part | **Built**: the two distances with their errors (by size derived, by depth the maker's 2 % below 4 m), the object width typed by the operator and marked assumed (no live reading of it exists), and the crossing from the API (2.33 m for 0.5 m) |
+| The camera's threshold decides which boxes exist at all; a box 0.05 over it is one frame from vanishing | Each box's margin over the camera's threshold, a flicker count for boxes near it, and a plain note that the viewer's floor only hides | **Built** (the margin, a box within 0.1 flagged near, the flicker count): the confidence is in each box's label and the threshold a reader setting (`detections.threshold`); run over the fake camera only |
 | The message does not say what the threshold was, so dropped boxes cannot be recovered | A recording mode that sets the camera's threshold low and filters at view time, with the camera's setting written beside the run | The setting exists; whether a recording keeps the value used is not in the contract |
-| The model is named by its checksum, and the same checksum means the same network | The model's name and checksum on the unit page and beside every run, a change flagged between two runs | The channel's metadata and the recording header carry them (the contract); not run on a camera |
-| The network sees a shrunk picture (0.8 of the colour image for the lab's pin) | The model-size image beside the colour one, the box drawn on both, and the box's size in each | No: the driver asks for the model-size image only for the network and does not publish it |
+| The model is named by its checksum, and the same checksum means the same network | The model's name and checksum on the unit page and beside every run, a change flagged between two runs | **Built** for the unit page (name, twelve-character checksum, threshold and input size, marked device, from the reader); **not built**: the checksum beside every run and a change flagged between two runs. Not run on a camera |
+| The network sees a shrunk picture (0.8 of the colour image for the lab's pin) | The model-size image beside the colour one, the box drawn on both, and the box's size in each | **Built**, not run on a device: the opt-in `model_input` stream (the network's input picture, 512 x 384 for the pinned model; the OAK's is the network's `passthrough`, written against a stub), drawn on its own canvas with the boxes over it |
 | The distance is the median of the depth in a scaled copy of the box; a thin object reads the background | The depth region the camera used, drawn on the depth image, and the fraction of it that is the object | No: the scale factor and method the pipeline sets are not in the contract, and the region is not published |
 | The confidence is a score, not shown to be a probability | A panel that keeps the operator's own right-or-wrong calls on boxes and plots them against the confidence | No live data: needs a labelled bench (RFC-0049 L-4 shape) |
 
@@ -150,17 +151,23 @@ operator's answer: the two-camera comparison.** Not built: the slant test. Not r
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
-| One pixel covers more of the scene with distance (0.65 mm at 2 m on the OAK, 1.4 mm on the D435f, 0.38 mm on the phone if its two assumptions hold) | Hover a pixel of the colour image: "this pixel covers 1.4 mm here", using the depth under the cursor | Colour and depth, yes, on the OAK and the D435f (the OAK's depth is aligned to the colour camera). The `f` is the nominal one until the unit's calibration is read (L-3) |
+| One pixel covers more of the scene with distance (0.65 mm at 2 m on the OAK, 1.4 mm on the D435f, 0.38 mm on the phone if its two assumptions hold) | Hover a pixel of the colour image: "this pixel covers 1.4 mm here", using the depth under the cursor | Colour and depth, yes, on the OAK and the D435f (the OAK's depth is aligned to the colour camera). **Built** (pixel footprint on hover): the focal length is the device's own calibration where the reader gives it, with the nominal one beside it |
 | Two cameras with the same 69 degree view differ in pixels across it (4208 against 1920): the OAK resolves detail 2.2 times finer in the pixel count alone | The two cameras' images of one scene side by side, with the smallest feature each can tell apart at the distance shown | Both colour streams, yes. The compare route is stereo-shaped, so none exists for this lesson |
-| Motion blur is speed x exposure over what a pixel covers (15 px at 1 m, 0.5 m/s, 10 ms, OAK) | A blur estimate on the live image from the frame's exposure time and the measured motion | The images, yes. The exposure time of a frame is not in the reader's streams as the contract lists them: not checked on a device |
+| Motion blur is speed x exposure over what a pixel covers (15 px at 1 m, 0.5 m/s, 10 ms, OAK) | A blur estimate on the live image from the frame's exposure time and the measured motion | **Built** (the answer 11 blur estimate): `exposure_us` is in the reader's stats (the fake's; the OAK's `getExposureTime()` and the D435f's `actual_exposure` read from the SDKs' frames, **not run on a device**; the phone's is not given, and the row says so) |
 | A rolling shutter slants a moving edge, up to about 13 px at 2 m for the OAK's colour camera (a bound from the frame time); the OAK's stereo pair is global | A "slant test" bench mode: a straight edge moved across the view, the slant measured against the bound | Colour image, yes; needs a target and a mover, and the readout time is in no document read |
 | Apple publishes no field of view, size or shutter for the main camera, so the phone's footprint rests on two assumptions | A measurement panel: a ruler at a known distance gives the field of view and the pixel footprint, kept as the first facts of the phone's page | The phone's image stream and its intrinsics, built and not run on a phone (RFC-0049 section 2.2) |
 
 ## Light and colour: the EV3 and NXT colour sensors and the NXT light sensor (`lessons/light-and-colour`)
 
 **Built 2026-12-23 (the agent, against fakes: no brick ran):** the unit page's view of this sensor
-from the live reading through the gate; see the amendment and the Workshop CONTRACT's `lego-view`.
-Not built: the benches, the other colour modes.
+from the live reading through the gate (the reader's `lego` driver, polled at 20 Hz, so every rate
+is "as delivered through the gate"); see ADR-0042's second amendment of 2026-12-23 and the
+Workshop CONTRACT's `lego-view`. The "Live data today" column below was written before that driver
+and says there is no reader; it is out of date for what is listed here as built.
+**Built:** the same surface at two heights, lights on against lights off, and a calibration panel
+whose stale flag is the black reference read again. **Not built:** the ambient and colour-number
+modes (the gate reads reflected light only, so the ambient level is "not measured"), the raw-value
+sweep, the spot-size panel, the NXT light sensor's sample interval.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
@@ -174,8 +181,15 @@ Not built: the benches, the other colour modes.
 ## Echo ranging: the EV3 and NXT ultrasonic sensors (`lessons/echo-ranging`)
 
 **Built 2026-12-23 (the agent, against fakes: no brick ran):** the unit page's view of this sensor
-from the live reading through the gate; see the amendment and the Workshop CONTRACT's `lego-view`.
-Not built: the benches, the other colour modes.
+from the live reading through the gate (the reader's `lego` driver, polled at 20 Hz, so every rate
+is "as delivered through the gate"); see ADR-0042's second amendment of 2026-12-23 and the
+Workshop CONTRACT's `lego-view`. The "Live data today" column below was written before that driver
+and says there is no reader; it is out of date for what is listed here as built.
+**Built:** the receiver's sensitivity width drawn as a cone (from the maker's receive angle: not a
+sharp edge, and the usable cone is narrower), the reading shown to the accuracy with the last
+digit greyed, the dead zone, and a temperature entry. **Not built:** the sweep bench for the narrow
+post, the wall-turn curve, "who else is pinging". MuJoCo models the ultrasonic only, so that is
+the one tested through a simulator; the EV3 gate's fake hardware stands in for the rest.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
@@ -190,8 +204,13 @@ Not built: the benches, the other colour modes.
 ## Infrared proximity: the EV3 infrared sensor (`lessons/ir-proximity`)
 
 **Built 2026-12-23 (the agent, against fakes: no brick ran):** the unit page's view of this sensor
-from the live reading through the gate; see the amendment and the Workshop CONTRACT's `lego-view`.
-Not built: the benches, the other colour modes.
+from the live reading through the gate (the reader's `lego` driver, polled at 20 Hz, so every rate
+is "as delivered through the gate"); see ADR-0042's second amendment of 2026-12-23 and the
+Workshop CONTRACT's `lego-view`. The "Live data today" column below was written before that driver
+and says there is no reader; it is out of date for what is listed here as built.
+**Built:** the level read as "far or absent" at its undetected value, the interval between readings
+against the maker's, and the distance moved between two readings. **Not built:** the two-target
+bench, a measured range, beacon mode.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
@@ -201,13 +220,16 @@ Not built: the benches, the other colour modes.
 | LEGO gives no maximum range in a length, only a nearer limit of about 1 cm | A measured range, from a recording against a tape, as the first range fact on the page, beside LEGO's "none stated" | No live data; a bench of the L-4 shape |
 | Beacon mode is a level of the beacon's own signal, with a heading of -25 to 25 | The mode on the unit page, and a heading and proximity plot for a beacon moved around the sensor | Same as the first row: no reader driver |
 
-Nothing in this section is decided.
-
 ## Touch: the EV3 and NXT touch sensors (`lessons/touch`)
 
 **Built 2026-12-23 (the agent, against fakes: no brick ran):** the unit page's view of this sensor
-from the live reading through the gate; see the amendment and the Workshop CONTRACT's `lego-view`.
-Not built: the benches, the other colour modes.
+from the live reading through the gate (the reader's `lego` driver, polled at 20 Hz, so every rate
+is "as delivered through the gate"); see ADR-0042's second amendment of 2026-12-23 and the
+Workshop CONTRACT's `lego-view`. The "Live data today" column below was written before that driver
+and says there is no reader; it is out of date for what is listed here as built.
+**Built:** the edge log of the presses as polled, Pressed and Bumped against the edges, and a
+debounce window. **Not built:** the raw voltage and its timing (the gate gives the state only), a
+measured bounce, the NXT touch reader's own path.
 
 | The lesson's finding | What the Workshop could show | Live data today |
 | --- | --- | --- |
@@ -215,8 +237,6 @@ Not built: the benches, the other colour modes.
 | A press shorter than the program's loop is missed by Pressed and kept by Bumped (an assumed 80 ms tap against a 500 ms loop: seen 16 % of the time) | A presses-and-Bumped counter side by side with a count from the raw edges, so a miss shows as a difference | The state, yes through the gate; the Bumped memory is the EV3 software's, not read today |
 | A debounce window trades delay for a clean edge (10 ms: at most 50 press cycles a second) | A debounce window setting on a bench, with the count it gives for a recorded press | No: needs the raw edges and a recording |
 | The NXT page gives "single or multiple button presses" and no more | A page note that the NXT's states and rate are not stated by LEGO, and a measured count as a first fact | No NXT touch reader; the NXT's brick program has its own path: not checked |
-
-Nothing in this section is decided.
 
 ## The other way round
 
