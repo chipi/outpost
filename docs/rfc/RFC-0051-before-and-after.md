@@ -229,6 +229,16 @@ What the comparison needed and did not give, now added:
   now lists its not-comparable pairs with both runs and the reason (`not_comparable_pairs`,
   `why_not_comparable`), and the page shows them under the changed pairs.
 - **The first ask is slow:** 41.7 s and about 1.5 GB of memory in the Observatory for 50 pairs,
-  on the X3 (40.5 s again after a restart). The answer is kept in memory, so a second ask took
-  0.12 s; a restart loses it. Keeping the
-  readings in the derived index is later work, not built.
+  on the X3 (40.5 s again after a restart). The answer was kept in memory, so a second ask took
+  0.12 s; a restart lost it. **Built (2026-12-24):** each run's reading is also kept in the
+  Observatory's derived index (the `readings` table: the run's key, the text of what the reading
+  was made from, the reading as JSON). It is made from the run's files (name, size, mtime), the
+  scene and judging-profile files, the debrief's and the detectors' rule versions and the
+  comparison's own version (section 3.2): a reading made at another rule version, or from files
+  that have since changed, is not reused and is made again. A finished run with a valid reading is
+  not loaded at all. Measured on the same pair, on the X3 (a scratch Observatory of this branch
+  over the data folder, its own index): first ask 52.5 s and 1.48 GB (the readings are made, as
+  before; 57.3 s and 1.48 GB with the code before the change), second ask 0.15 s, and the first ask
+  after a restart 0.007 s at 50 MB (without the index it takes as long as a first ask). The first
+  ask of a pair whose runs have no reading yet is as slow as it was; making it faster is the
+  debrief's reading of a whole run, not built here.

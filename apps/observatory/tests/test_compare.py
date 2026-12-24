@@ -4,6 +4,7 @@ numbers), a pair left out for load, a run not in the Observatory, a run not read
 share. Run: cd apps/observatory && uv run python tests/test_compare.py"""
 
 import json
+import os
 import shutil
 import tempfile
 import threading
@@ -128,11 +129,13 @@ server._debrief_now = slow_now
 try:
     server._readings.clear()
     server._debriefs.clear()
+    cat.index.db.execute("delete from readings")
     one = server.evaluation_comparison(cat, "before", "after")
     sequential = len(reads)
     reads.clear()
     server._readings.clear()
     server._debriefs.clear()
+    cat.index.db.execute("delete from readings")
     got, errs = [], []
     go = threading.Barrier(3)
 
@@ -176,6 +179,67 @@ try:
 finally:
     _mcapio.read = real_read
 check("one debrief reads its run once, the found anomalies working on the run already read", d1["available"] and len(calls) == 1, len(calls))
+
+# ---- the readings are kept in the index (RFC-0051 section 7.1) ----
+from observatory import debrief
+
+made_reads = []
+
+
+def counting_now(d, r):
+    made_reads.append(str(r))
+    return real_now(d, r)
+
+
+def asked():
+    made_reads.clear()
+    server._readings.clear()
+    server._debriefs.clear()
+    return server.evaluation_comparison(cat, "before", "after")
+
+
+server._debrief_now = counting_now
+try:
+    server._readings.clear()
+    server._debriefs.clear()
+    cat.index.db.execute("delete from readings")
+    first = server.evaluation_comparison(cat, "before", "after")
+    check("a first ask keeps each run's reading in the index", made_reads and cat.index.db.execute("select count(*) from readings").fetchone()[0] >= len(made_reads), len(made_reads))
+    again = asked()
+    check("after a restart (nothing in memory) the same ask reads no run again and gives the same answer",
+          not made_reads and json.dumps(again, sort_keys=True) == json.dumps(first, sort_keys=True), len(made_reads))
+    cat2 = catalog(data, index=cat.index.path)
+    cat2.scan()
+    server._readings.clear()
+    again2 = server.evaluation_comparison(cat2, "before", "after")
+    check("... on a new catalog over the same index it loads no run into memory (the memory the first ask took), the debrief's files only looked at",
+          not made_reads and not cat2.loaded and json.dumps(again2, sort_keys=True) == json.dumps(first, sort_keys=True), (len(made_reads), len(cat2.loaded)))
+    run_files = sorted(next((data / "runs" / "nxt-shooterbot" / "s1").iterdir()).iterdir())
+    st0 = run_files[0].stat()
+    os.utime(run_files[0], ns=(st0.st_atime_ns, st0.st_mtime_ns + 10 ** 9))
+    asked()
+    check("a run whose file changed is read again, and only that run", len(made_reads) == 1, made_reads)
+    os.utime(run_files[0], ns=(st0.st_atime_ns, st0.st_mtime_ns))
+    asked()
+    debrief.TRY_VERSION += 1
+    try:
+        asked()
+        check("a new rule version reads every run again: a reading made at an older version is not reused (RFC-0051 section 3.2)", len(made_reads) > 1, len(made_reads))
+    finally:
+        debrief.TRY_VERSION -= 1
+    asked()
+    compare.COMPARE_VERSION += 1
+    try:
+        asked()
+        check("... and so does a new version of the reading's own shape", len(made_reads) > 1, len(made_reads))
+    finally:
+        compare.COMPARE_VERSION -= 1
+    cat.index.put_reading("x/y/z", "m", {"claims": {}})
+    check("a reading is kept with the text of what it was made from, and dropped with its run",
+          cat.index.reading("x/y/z") == ("m", {"claims": {}}) and cat.index.reading("x/y/z/other") is None
+          and not cat.index.drop("x/y/z") and cat.index.reading("x/y/z") is None)
+finally:
+    server._debrief_now = real_now
 
 # ---- the routes ----
 httpd, base = serve(cat, follow=False)

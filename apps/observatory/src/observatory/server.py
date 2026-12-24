@@ -69,6 +69,7 @@ import mimetypes
 import os
 import re
 import shutil
+import sqlite3
 import threading
 import time
 import types
@@ -452,16 +453,50 @@ def _thinned(pts: list) -> dict | None:
     return {"points": [[round(t, 3), round(x, 3), round(y, 3)] for t, x, y in kept], "ticks": len(pts)}
 
 
-READINGS_KEEP = 4000            # a comparison reads two runs a pair, 50 pairs an item: their readings (a few KB each) are kept so the next one is quick
+READINGS_KEEP = 4000            # a comparison reads two runs a pair, 50 pairs an item: their readings (a few KB each) are kept (here and in the index) so the next one is quick
 _readings: dict = {}            # run key -> (what its debrief was computed from, its reading)
 _readings_lock = threading.Lock()
+
+
+def _kept_reading(cat, key: str) -> dict | None:
+    """The index's reading of a finished run, when what it was made from is as it was, without loading the run (loading reads the whole file: a comparison of
+    50 pairs held 1.5 GB). What it was made from is the text the reading was kept under: the files it names (the run's folder, the scene file, the judging
+    profile), looked at again, and the rules' and detectors' versions as they are now. None when the run is not known, is live or broken, or has no reading
+    kept at these files and versions."""
+    with cat.lock:
+        k = cat.resolve(key)
+        run_dir = cat.paths.get(k) if k else None
+    if run_dir is None:
+        return None
+    try:
+        row = cat.index.row(k)
+        kept = cat.index.reading(k)
+        if row is None or kept is None or row["status"] not in ("ended", "stopped") or row["error"]:
+            return None
+        stored_made = json.loads(kept[0])
+        if not (isinstance(stored_made, list) and len(stored_made) == 2 and isinstance(stored_made[0], list) and len(stored_made[0]) == 5):
+            return None
+        from observatory import anomalies, debrief
+
+        deps = [p for p, _, _ in stored_made[0][1]]
+        now = [_stamp(sorted(Path(run_dir).iterdir())), _stamp(deps), tuple((r.id, r.version) for r in debrief.RULES.values()), debrief.TRY_VERSION,
+               tuple((d.id, d.version) for d in anomalies.DETECTORS.values())]
+        if json.dumps([tuple(now), compare.COMPARE_VERSION], default=str) != kept[0]:
+            return None
+    except (sqlite3.Error, OSError, ValueError, TypeError):      # the index is a cache of what the files say: a reading it cannot give is made again
+        return None
+    return kept[1]
 
 
 def run_reading(cat, key: str) -> dict:
     """compare.reading of the run `key`, from its debrief computed now by the rules as they are (never from a kept debrief of an older version: the key holds the
     rules' versions). compare.Unreadable for a run the catalog does not have, one that is live or broken, or whose debrief cannot be made.
     It keeps its own cache and not `_debriefs` (32 whole answers, each with the map's tracks): one comparison reads a hundred runs and would push out every debrief
-    a viewer has open, and it needs only the compact reading."""
+    a viewer has open, and it needs only the compact reading. The reading is also kept in the index (`readings`, with what the debrief is made from and the comparison's version),
+    and asked of it first (`_kept_reading`): a restart reads no run again, and a finished run is not even loaded."""
+    kept = _kept_reading(cat, key)
+    if kept is not None:
+        return kept
     ld = cat.get(key)
     if ld is None:
         raise compare.Unreadable("the run is not in the Observatory")
@@ -480,8 +515,13 @@ def run_reading(cat, key: str) -> dict:
                 _readings[key] = kept
                 if kept[0] == made:
                     return kept[1]
+        stored_as = json.dumps([made, compare.COMPARE_VERSION], default=str)
     out = compare.reading(run_debrief(cat.data, ld.dir))
     if made is not None:
+        try:
+            cat.index.put_reading(key, stored_as, out)
+        except sqlite3.Error:
+            pass
         with _readings_lock:
             _readings[key] = (made, out)
             while len(_readings) > READINGS_KEEP:
