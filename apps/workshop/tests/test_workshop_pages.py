@@ -94,6 +94,21 @@ def settle(page):
         .then(() => Promise.all([...document.images].filter((i) => i.loading !== 'lazy' || i.getBoundingClientRect().top < innerHeight).map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))))""")  # a picture on screen is loaded, not cut off by the next page
 
 
+def cut_cells(page, table):
+    """What a table hides at this width: a kind chip outside its cell, or a cell whose text is cut off with no title to say it in full."""
+    return page.evaluate("""(sel) => { const out = [];
+        for (const tr of document.querySelectorAll(sel + ' tbody tr')) for (const td of tr.querySelectorAll('td')) {
+            if (getComputedStyle(td).display === 'none') continue;
+            const c = td.getBoundingClientRect();
+            for (const t of td.querySelectorAll('.kind-tag')) { const r = t.getBoundingClientRect(); if (r.left < c.left - 1 || r.right > c.right + 1 || r.top < c.top - 1 || r.bottom > c.bottom + 1 || !r.width) out.push([tr.dataset.sensor || tr.dataset.unit, 'chip', t.dataset.kind]); }
+            const cut = td.scrollWidth > td.clientWidth + 1 || td.scrollHeight > td.clientHeight + 1;
+            if (cut && !td.title && !td.querySelector('[title]')) out.push([tr.dataset.sensor || tr.dataset.unit, 'cut', td.className, td.innerText]);
+        } return out; }""", table)
+
+
+LONG_MAKER = "RealSense (formerly Intel RealSense Technology)"  # the production page's longest maker, as the Maker column cut it off
+
+
 def tab(page, name):
     """The unit page keeps Record, Presets, Learning the camera and Runs in tabs under the view, all closed until one is asked for: one panel shows at a time, so a test opens the one it uses
     (a tab clicked while its panel is open closes it, so an open one is left as it is)."""
@@ -766,6 +781,19 @@ def inventory_checks(browser, base, scratch):
             body["checked_at"], body["checked_age_s"] = None, None
             route.fulfill(json=body)
 
+        def three_kinds(route):
+            body = route.fetch().json()
+            body["units"][0]["kinds"] = list(get_json(base, "/sensors")["kind_words"])[:5]
+            body["units"][0]["maker"] = LONG_MAKER
+            route.fulfill(json=body)
+
+        ctx, page, problems = open_page(browser, base + "/", "dark", width=1440, route=("**/api/v1/units?*", three_kinds))
+        page.wait_for_selector("table.list tbody tr")
+        settle(page)
+        hidden = cut_cells(page, "table.inv")
+        check("inventory at 1440 px: no kind chip is outside its cell and no cell's text is cut off without a title", not hidden, hidden)
+        ctx.close()
+
         ctx, page, problems = open_page(browser, base + "/", "dark", width=1440, route=("**/api/v1/units?*", patched))
         page.wait_for_selector("table.list tbody tr")
         settle(page)
@@ -1028,6 +1056,22 @@ def sensors_checks(browser, scratch):
         everything = api_sensors("sort=name&limit=20")
         check("sensors fixture: 29 models in three catalogs, so the list has two pages of 20", everything["total"] == 29 and everything["pages"] == 2 and set(everything["facets"]["catalog"]) == {"shared", "private", f"other:{other}"},
               [everything["total"], everything["pages"], everything["facets"]["catalog"]])
+
+        def three_kinds(route):
+            body = route.fetch().json()
+            body["sensors"][0]["kinds"] = list(body["kind_words"])[:3]  # as the iPhone 15 Pro has depth, image and imu
+            body["sensors"][0]["maker"] = LONG_MAKER
+            route.fulfill(json=body)
+
+        ctx, page, problems = open_page(browser, base + "/sensors", "dark", width=1440, route=("**/api/v1/sensors?*", three_kinds))
+        page.wait_for_selector("table.mod tbody tr")
+        settle(page)
+        first = page.locator("table.mod tbody tr").first
+        shown = first.locator(".c-kind .kind-tag").evaluate_all("els => els.map(e => e.dataset.kind)")
+        check("sensors at 1440 px: every kind of a model is a chip in its row, and the maker is read in full", len(shown) == 3 and first.locator(".c-maker").inner_text() == LONG_MAKER, shown)
+        hidden = cut_cells(page, "table.mod")
+        check("sensors at 1440 px: no kind chip is outside its cell and no cell's text is cut off without a title", not hidden, hidden)
+        ctx.close()
 
         for scheme in ("dark", "light"):
             ctx, page, problems = open_page(browser, base + "/sensors", scheme)

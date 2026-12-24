@@ -147,6 +147,7 @@ table.inv { table-layout: fixed; }
 table.inv th[data-col="label"] { width: 9em; } table.inv th[data-col="maker"] { width: 14em; } table.inv th[data-col="kind"] { width: 25em; } table.inv th[data-col="where"] { width: 14em; }
 table.inv th[data-col="since"] { width: 9em; } table.inv th[data-col="live"] { width: 10em; } table.inv th[data-col="status"] { width: 8.5em; }
 table.inv td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.inv td.c-kind, table.inv td.c-maker { white-space: normal; padding-block: 2px; }
 .sensor-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap; }
 .sensor-cell { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
@@ -215,6 +216,7 @@ table.mod th[aria-sort="ascending"], table.mod th[aria-sort="descending"] { colo
 table.mod th[data-col="maker"] { width: 13em; } table.mod th[data-col="kind"] { width: 17em; } table.mod th[data-col="status"] { width: 8em; } table.mod th[data-col="catalog"] { width: 8em; }
 table.mod th[data-col="units"] { width: 6.5em; } table.mod th[data-col="driver"] { width: 9em; }
 table.mod td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.mod td.c-kind, table.mod td.c-maker { white-space: normal; padding-block: 2px; }   /* a table never hides data: the chips and the maker wrap inside their cell, the row grows */
 .page > #models-pane, .page > #kinds-pane { padding: 0; }
 #models-pane:not([hidden]) { display: grid; }
 #models-pane > * { min-width: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line-subtle); }
