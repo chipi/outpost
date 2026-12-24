@@ -424,6 +424,20 @@ operator's file, all six failed "which robot?".
   cell is a profile value (`localisation.grid_res_m`) and the overlap rule is RFC-0040's: neither
   changed. Challenge 24 is also narrower than two lethal rings in 7 (NXT) and 10 (EV3) of 30
   seeds. The kept refused run: `w7-keep/lego-nxt-shooterbot/out/24/ch24-s1`.
+- **The deployed Observatory sees no evaluations (found 2026-12-24, after deploying 14a612c0):**
+  its container mounts only `data/runs` and `data/scenes` (and the index), so `/evaluations`
+  lists none and `/compare/<a>/<b>` is 404 on production, though `svc-1` has 22. The fix is one
+  read-only mount of `data/evaluations` in the Observatory's compose service: a change to the
+  production pipeline, the operator's go, then a deploy. Not made.
+- **`make sync-sensor` not run on `svc-1`** (2026-12-24): the deploy moved the checkout to
+  14a612c0, whose `libs/sensor` declares the new `lego` reader. No production robot names a sensor
+  page (only `bench-rig`, which production does not run) and no lock file changed, so nothing on
+  production needs it; the step changes a production venv, the operator's to approve.
+- **Two LEGO point goals refused "no path on the map" in production's apartment** (2026-12-24,
+  `map_mode: scene`, from the start (0, 2.3)): the NXT to the bedroom (1.3, 1.6), run
+  `nxt-shooterbot/apartment/mc4-20261224-070758`, and the EV3 to the office (2.0, 0.35),
+  `ev3-base/apartment/mc5-20261224-070801`. Both doorways are wider than challenge 24's; not
+  traced; the map's wall rule ([phase-e/README.md](phase-e/README.md)) is the first suspect.
 - **Phase E (RFC-0044), the camera's near range: measured 2026-12-24, no near range exists, and
   `fullb-3` was not one.** The recorded sightings (28 duck runs, 23360 looks, detections put in
   the map frame by the look's pose) are seen 68 to 70 % from 0.4 to 0.9 m, falling to 20 % at
