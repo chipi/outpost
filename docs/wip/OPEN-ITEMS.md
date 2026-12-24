@@ -424,15 +424,18 @@ operator's file, all six failed "which robot?".
   cell is a profile value (`localisation.grid_res_m`) and the overlap rule is RFC-0040's: neither
   changed. Challenge 24 is also narrower than two lethal rings in 7 (NXT) and 10 (EV3) of 30
   seeds. The kept refused run: `w7-keep/lego-nxt-shooterbot/out/24/ch24-s1`.
-- **The deployed Observatory sees no evaluations (found 2026-12-24, after deploying 14a612c0):**
-  its container mounts only `data/runs` and `data/scenes` (and the index), so `/evaluations`
-  lists none and `/compare/<a>/<b>` is 404 on production, though `svc-1` has 22. The fix is one
-  read-only mount of `data/evaluations` in the Observatory's compose service: a change to the
-  production pipeline, the operator's go, then a deploy. Not made.
-- **`make sync-sensor` not run on `svc-1`** (2026-12-24): the deploy moved the checkout to
-  14a612c0, whose `libs/sensor` declares the new `lego` reader. No production robot names a sensor
-  page (only `bench-rig`, which production does not run) and no lock file changed, so nothing on
-  production needs it; the step changes a production venv, the operator's to approve.
+- ~~**The deployed Observatory sees no evaluations**~~ (closed 2026-12-24): the read-only mount of
+  `data/evaluations` (4c67d4d3, the operator's go), deployed at e31b07e9: `DEPLOY PASS`,
+  `/api/v1/evaluations` lists 22, `/compare/20261220-201602-rfc0044-6b-base/20261220-205954-rfc0044-6b-6b-flags`
+  200; that comparison's first ask took 203 s on `svc-1`, the second 0.07 s (the readings kept in
+  the index).
+- ~~**`make sync-sensor` not run on `svc-1`**~~ (closed 2026-12-24, the operator's go):
+  `sync-sensor PASS` on `svc-1` at e31b07e9.
+- **The duck's "guardrails do not stop a good run" stalled once** (2026-12-24, `sim_duck.py`'s
+  drop scenario, in a `VERIFY=1` run on the forgetting branch at a 1-minute load over 30):
+  `stalled, 15 s without getting closer, by its own map`. The same scenario then passed 4 of 4,
+  two on main (e31b07e9) and two on the branch, and the next `VERIFY=1` passed whole. A load flake
+  until it shows again; the run records no `clock.rtf`, so the load is not shown to be the cause.
 - **Two LEGO point goals refused "no path on the map" in production's apartment** (2026-12-24,
   `map_mode: scene`, from the start (0, 2.3)): the NXT to the bedroom (1.3, 1.6), run
   `nxt-shooterbot/apartment/mc4-20261224-070758`, and the EV3 to the office (2.0, 0.35),
