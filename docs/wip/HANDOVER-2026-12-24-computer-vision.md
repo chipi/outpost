@@ -30,6 +30,12 @@ table below). Four decisions, in this order (details in
 3. **Approve `make sync-sensor` on `svc-1`, and the SDK installs** (`depthai`, `pyrealsense2`).
 4. **Run the experiments** once the devices are plugged in (the views mark each "not measured").
 
+**Decided by the operator, 2026-12-24 (evening):** deploy b371fb51 to svc-1 (the go to be given
+in the robotics lab's chat); the 10-unit file is installed on svc-1 (`units.json`, the old empty
+file kept as `units.json.old-2026-12-24`; the Workshop's API reads back 10 units, each `ok`);
+phase 2 is option (a), a Workshop on each machine that has sensors; the two gate changes already
+on main (the `/learn` lint path, `mcp` allowed in `mcp_server.py`) stay.
+
 ## What is built and deployed (code only)
 
 `14a612c0` is deployed on `svc-1` (`DEPLOY PASS commit 14a612c0bbfa`, `SMOKE PAGES PASS`; rollback
