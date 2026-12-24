@@ -7,7 +7,13 @@ import { lazyOpen } from '../lib/lazy.js';
 
 // an API path has no leading slash: it is appended to `api/v1/`, which is relative to the page's <base>
 export async function api(path) {
-  const r = await fetch('api/v1/' + path);
+  let r;
+  try { r = await fetch('api/v1/' + path); } catch (e) {
+    // a GET is safe to ask again, once: the browser fails the requests that are waiting for a connection when the machine's network configuration changes (net::ERR_NETWORK_CHANGED), and a page
+    // that took that for the answer showed "could not load" until it was reloaded
+    await new Promise((done) => setTimeout(done, 300));
+    r = await fetch('api/v1/' + path);
+  }
   const body = await r.json();
   if (!r.ok) throw new Error(`${body.error.code}: ${body.error.message}`);
   return body;

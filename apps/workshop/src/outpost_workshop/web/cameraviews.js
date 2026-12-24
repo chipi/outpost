@@ -207,7 +207,7 @@ export function cameraView({ unit, viewer, api, right, learnBox, offered }) {
       put(learnBox, h('h3', null, 'Pixels and blur'),
         h('p', { class: 'muted', id: 'cam-learn' }, `One pixel covers more of the scene with distance: ${a.footprint.examples.map((e) => `${fp(e.mm)} at ${e.z_m} m`).join(', ')} for this stream (${a.width_px} px wide). Motion blur is the speed times the exposure over what a pixel covers: it is smaller for a coarser pixel.`),
         a.f.hfov_deg ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.hfov_deg)) : a.f.focal_mm ? h('p', { class: 'muted facts' }, 'Fact: ', factLink(a.f.focal_mm)) : null);
-    } catch (e) { put(rows, h('p', { class: 'error', id: 'cam-why' }, e.message)); box.hidden = false; } finally {
+    } catch (e) { lastKey = ''; put(rows, h('p', { class: 'error', id: 'cam-why' }, e.message)); box.hidden = false; } finally {   // lastKey cleared: the next tick asks again, as the scan view does
       asking = false;
       if (pending) { pending = false; ask(true); }
     }

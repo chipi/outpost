@@ -127,6 +127,15 @@ def open_depth_controls(page):
     page.wait_for_selector(".vw-fold-pop #vw-region-x0", state="visible")
 
 
+def host_noise(text):
+    """Chromium cancels the requests that wait for a connection when the machine's network configuration changes (a container's interface coming up, on a host the agents share): `net::ERR_NETWORK_CHANGED`,
+    on loopback too. That is the host's, not the page's, so it is not a problem of the page (the page asks a GET again, common.js `api`), and it is said, not hidden."""
+    if "ERR_NETWORK_CHANGED" not in (text or ""):
+        return False
+    print(f"NOTE the host's network changed under a request: {text}")
+    return True
+
+
 def open_page(browser, url, scheme="dark", width=1100, route=None, init_script=None):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
     if init_script:
@@ -134,8 +143,8 @@ def open_page(browser, url, scheme="dark", width=1100, route=None, init_script=N
     page = ctx.new_page()
     problems = []
     page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
-    page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
-    page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
+    page.on("console", lambda m: m.type == "error" and not host_noise(m.text) and problems.append(f"console: {m.text}"))
+    page.on("requestfailed", lambda r: not host_noise(r.failure) and problems.append(f"failed: {r.url}"))
     page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
     for r in (route if isinstance(route, list) else [route] if route else []):
         page.route(*r)
@@ -2223,6 +2232,26 @@ def detections_camera_checks(browser, scratch):
                     check(f"{tag}: no console error or failed request", not problems, problems)
                     ctx.close()
 
+        # an answer that failed is asked for again: the page asks every second for what has changed, and a failure stayed as the page's answer for as long as nothing else changed (the numbers
+        # never came: a 40 s wait in CI). The first two questions are cut (the page asks each GET twice before it gives up), the third is answered
+        cut = []
+
+        def cut_twice(route):
+            if len(cut) < 2:
+                cut.append(route.request.url)
+                return route.abort("connectionreset")
+            return route.continue_()
+
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", "dark", width=1440, route=("**/api/v1/units/OAK-D/camera-view*", cut_twice))
+        streams_on(page, ["depth", "color"])
+        try:
+            page.wait_for_selector("#cam-rows [data-k=f] [data-tag=measured]", timeout=20000)
+            came = True
+        except Exception:
+            came = False
+        check("camera: a question the page asked twice and was not answered is asked again within the next seconds, and the numbers come", came and len(cut) == 2, [len(cut), page.inner_text("#cam-rows")[:120]])
+        ctx.close()
+
         # a value typed while the page's answer to an earlier request is still on its way is not lost: the page asks for the typed value (the field keeps the focus, so the answer is not drawn),
         # the person leaves the field with the answer held, and the answer is let go: the page then draws the numbers of the value in the field
         from playwright.sync_api import TimeoutError as PWTimeout
@@ -3631,8 +3660,8 @@ def prefix_checks(browser, base):
         page = ctx.new_page()
         problems, requested = [], []
         page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
-        page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
-        page.on("requestfailed", lambda r: problems.append(f"failed: {r.url}"))
+        page.on("console", lambda m: m.type == "error" and not host_noise(m.text) and problems.append(f"console: {m.text}"))
+        page.on("requestfailed", lambda r: not host_noise(r.failure) and problems.append(f"failed: {r.url}"))
         page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
         page.on("request", lambda r: requested.append(urllib.parse.urlsplit(r.url)) if r.url.startswith(proxy.base) else None)
 
@@ -4334,6 +4363,21 @@ def learn_checks(browser, base):
                 page.screenshot(path=str(SHOTS / f"learn-top-{scheme}-{width}.png"))
                 page.screenshot(path=str(SHOTS / f"learn-lesson-{scheme}-{width}.png"), full_page=True, clip=page.evaluate("(() => { const r = document.getElementById('stereo-depth').getBoundingClientRect(); return { x: 0, y: r.top + scrollY - 8, width: innerWidth, height: r.height + 16 }; })()"))
             ctx.close()
+
+    # a request the browser cancels is asked again: Chromium fails the requests that are waiting for a connection when the machine's network configuration changes (net::ERR_NETWORK_CHANGED, seen on
+    # a host where containers come and go), and a lesson that failed once stayed "could not load" for good, so the page waited for ten lessons and had nine
+    cut = []
+
+    def reset_once(route):
+        if not cut:
+            cut.append(route.request.url)
+            return route.abort("connectionreset")
+        return route.continue_()
+
+    ctx, page, problems = open_page(browser, base + "/learn", "dark", width=1440, route=("**/api/v1/lessons/*", reset_once))
+    page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
+    check("Learn: a lesson request that is cancelled once is asked again, and every lesson is drawn", len(cut) == 1 and page.locator("article.lesson .error").count() == 0, cut)
+    ctx.close()
 
     # a lesson over two sensors: the buttons choose which sensor's numbers it draws, from the API's own answer for that sensor
     ctx, page, problems = open_page(browser, base + "/learn", "dark", width=1440)
