@@ -307,6 +307,11 @@ operator's file, all six failed "which robot?".
   and `test_viewer_extras_page.py`'s reader-call checks counted the page's own viewer's header calls
   (`standalone.js` mounts one with controls) when they left after the re-mount under load. Both now
   wait for what they read.
+- **Sighted once, 2026-12-24 (CI run 51645789889, commit b371fb51):**
+  `libs/runner/tests/test_nxt_navigator_sim.py`, scene mode: the NXT stopped at (0.939, 1.987),
+  0.316 m from the goal (1.0, 2.3) against the 0.3 m `evaluator.reached_m`. The commit touched no
+  file on the NXT's path; `make test-runner-sim` passed 2 of 2 locally at that commit, and the
+  rerun of the job passed. Not diagnosed; the tolerance is unchanged (a gate).
 - **Load flakes: investigated 2026-12-17 (observe only), partly closed.** One investigation, two
   reproduced causes, measured with a sampler of our own (`/proc/pressure/*`, `/proc/vmstat`, and
   every thread's state, `wchan` and `schedstat` of the test's process tree, every 0.25 s) while the
