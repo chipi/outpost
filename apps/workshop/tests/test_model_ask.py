@@ -4,7 +4,6 @@ import base64
 import hashlib
 import json
 import os
-import socket
 import struct
 import tempfile
 import threading
@@ -16,15 +15,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from outpost_workshop import api, framegrab, modelask
+from outpost_workshop import api, modelask
 from outpost_workshop.server import WorkshopServer
 
 from test_app import Base, page, unit
 
 KEY = "sk-fake-canary-for-tests-wxyz"   # letters last, so a nanosecond timestamp cannot contain its tail
 JPEG = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + b"\xff\xc0\x00\x11\x08\x01\xe0\x02\x80\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01" + b"\xff\xd9")   # 640 x 480
-BOXES = [{"label": "block", "confidence": 0.9, "distance_m": 0.58, "box": {"x0": 211.0, "y0": 158.0, "x1": 322.0, "y1": 242.0}},
-         {"label": "disc", "confidence": 0.55, "distance_m": 0.64, "box": {"x0": 76.0, "y0": 334.0, "x1": 184.0, "y1": 388.0}}]
+BOXES = [{"label": "block", "confidence": 0.9, "distance_m": 0.58, "x0": 211.0, "y0": 158.0, "x1": 322.0, "y1": 242.0},
+         {"label": "disc", "confidence": 0.55, "distance_m": 0.64, "x0": 76.0, "y0": 334.0, "x1": 184.0, "y1": 388.0}]
+REAL = {"identity": {"maker": "Luxonis", "model": "OAK-D", "sdk": "depthai 3.1"}}
+FAKE = {"identity": {"maker": "Fake", "model": "FakeCam", "sdk": "fake-1"}}
+
+
+def sof(width, height):
+    """A JPEG stub of a size: only the header the server reads."""
+    return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + b"\xff\xc0\x00\x11\x08" + struct.pack(">HH", height, width) + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01" + b"\xff\xd9"
 
 
 class FakeLiteLLM:
@@ -69,12 +75,10 @@ POINT = '```json\n[{"point": [416, 416], "label": "red cube"}]\n```'            
 BOX = '[{"box_2d": [333, 332, 500, 500], "label": "red cube"}]'.replace("box_2d", "box")  # [ymin, xmin, ymax, xmax]: pixels x 212.5 to 320, y 159.8 to 240
 
 
-def held(*boxes, detector=True):
-    return framegrab.Grabbed(JPEG, 640, 480, 1798199998000000000, list(boxes), detector, "fake-detector 982053e097bb" if detector else None)
-
-
 class Models(Base):
     detector = True
+    allow_test_frames = False
+    device = REAL
     answer = staticmethod(lambda body: chat(POINT))
 
     def setUp(self):
@@ -87,19 +91,18 @@ class Models(Base):
         self.key_file = self.root / "key.env"
         self.key_file.write_text(f"# the robotics-vision key\nLITELLM_API_KEY={KEY}\nLITELLM_API_BASE=http://127.0.0.1:1/v1\n")
         self.key_file.chmod(0o600)
-        self.grabbed = held(*BOXES) if self.detector else held(detector=False)
-        self.desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000", "robot-vlm": "xy1000"}, self.root / "state", grab=lambda url, want_boxes=True: self.grabbed)
+        self.desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000", "robot-vlm": "xy1000"}, self.root / "state", allow_test_frames=self.allow_test_frames)
         self.workshop = api.Workshop(self.sensors, self.units_file, readers, self.root / "state", models=self.desk)
         self.server = WorkshopServer(0, self.workshop)
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
         self.base = f"http://127.0.0.1:{self.server.port}"
-        live = mock.patch.object(self.workshop, "live", lambda label: {"label": label, "reader": {"name": "cam", "ws": "ws://127.0.0.1:9"}, "state": "live"})
+        live = mock.patch.object(self.workshop, "live", lambda label: {"label": label, "reader": {"name": "cam", "ws": "ws://127.0.0.1:9", "device": self.device}, "state": "live"})
         live.start()
         self.addCleanup(live.stop)
 
-    def post(self, path, body=None):
-        req = urllib.request.Request(self.base + "/api/v1" + path, data=json.dumps(body or {}).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    def post(self, path, body=None, headers=None):
+        req = urllib.request.Request(self.base + "/api/v1" + path, data=json.dumps(body or {}).encode(), headers={"Content-Type": "application/json", **(headers or {})}, method="POST")
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status, json.loads(r.read())
@@ -111,13 +114,19 @@ class Models(Base):
         self.put_page(page("cam", provides=provides))
         self.put_units({"T-1": unit("tst"), "C-1": unit("cam", serial="2")})
 
-    def hold(self, label="C-1"):
-        status, body = self.post(f"/units/{label}/model/frames")
+    def upload(self, jpeg=JPEG, boxes="detector", **over):
+        w, h = modelask.jpeg_size(jpeg)
+        if boxes == "detector":
+            boxes = BOXES if self.detector else None
+        return {"encoding": "jpeg", "width": w, "height": h, "data": base64.b64encode(jpeg).decode(), "captured_at_ns": 1798199998000000000, "camera_boxes": boxes, **over}
+
+    def hold(self, label="C-1", **kw):
+        status, body = self.post(f"/units/{label}/model/frames", self.upload(**kw))
         self.assertEqual(status, 201, body)
         return body
 
-    def ask(self, frame, labels=("red cube",), segment="vision.point", model="robot-er2", mode="live", people=True, label="C-1"):
-        return self.post(f"/units/{label}/model/ask", {"frame": frame["frame"]["id"], "segment": segment, "labels": list(labels), "model": model, "mode": mode, "people_checked": people})
+    def ask(self, frame, labels=("red cube",), segment="vision.point", model="robot-er2", mode="live", people=True, label="C-1", **extra):
+        return self.post(f"/units/{label}/model/ask", {"frame": frame["frame"]["id"], "segment": segment, "labels": list(labels), "model": model, "mode": mode, "people_checked": people, **extra})
 
 
 class NotConfigured(Base):
@@ -155,13 +164,58 @@ class Visibility(Models):
 
 
 class Hold(Models):
-    def test_a_held_frame_has_an_id_a_picture_and_the_cameras_boxes(self):
+    def test_a_held_frame_has_an_id_the_pages_boxes_and_a_server_set_origin(self):
         self.add_camera()
         body = self.hold()
         f = body["frame"]
         self.assertEqual((f["width"], f["height"], f["origin"], f["sha256"]), (640, 480, "real", hashlib.sha256(JPEG).hexdigest()))
-        self.assertEqual(base64.b64decode(f["image"].split(",", 1)[1]), JPEG)
-        self.assertEqual((body["camera"]["detector"], len(body["camera"]["boxes"]), body["camera"]["model"]), (True, 2, "fake-detector 982053e097bb"))
+        self.assertNotIn("image", f)
+        self.assertEqual((body["camera"]["detector"], [b["label"] for b in body["camera"]["boxes"]], body["camera"]["boxes"][0]["box"]), (True, ["block", "disc"], {"x0": 211.0, "y0": 158.0, "x1": 322.0, "y1": 242.0}))
+        status, again = self.post("/units/C-1/model/frames", {**self.upload(), "origin": "sim"})
+        self.assertEqual(again["frame"]["origin"], "real", "the body never sets the origin")
+
+    def test_boxes_not_seen_are_null_and_never_an_empty_list(self):
+        self.add_camera()
+        unseen = self.hold(boxes=None)
+        self.assertEqual((unseen["camera"]["detector"], unseen["camera"]["boxes"]), (True, None))
+        a = self.ask(unseen)[1]
+        self.assertEqual((a["status"], a["compare"]), ("answer", None), "no agreement is computed against boxes nobody saw")
+        none_seen = self.hold(boxes=[])
+        self.assertEqual(none_seen["camera"]["boxes"], [])
+        b = self.ask(none_seen)[1]
+        self.assertEqual((len(b["compare"]["only_model"]), b["compare"]["only_camera"]), (1, []), "a detector that saw nothing is an empty list, and the model's item is only the model's")
+
+    def test_the_frames_route_takes_four_mib_and_the_others_one(self):
+        self.add_camera()
+        big = JPEG[:-2] + b"\x00" * (2 << 20) + b"\xff\xd9"   # 2 MiB: about 2.8 MiB in base64
+        self.assertEqual(self.post("/units/C-1/model/frames", self.upload(jpeg=big))[0], 201)
+        import http.client
+
+        def declared(path, n):   # a body length declared and not sent: the refusal comes before the body is read
+            c = http.client.HTTPConnection("127.0.0.1", self.server.port)
+            c.putrequest("POST", "/api/v1" + path)
+            c.putheader("Content-Type", "application/json")
+            c.putheader("Content-Length", str(n))
+            c.endheaders()
+            r = c.getresponse()
+            out = r.status, json.loads(r.read())["error"]["code"]
+            c.close()
+            return out
+        self.assertEqual(declared("/units/C-1/model/frames", (4 << 20) + 1), (413, "too_large"))
+        self.assertEqual(declared("/units/C-1/model/ask", (1 << 20) + 1), (413, "too_large"))
+
+    def test_bad_uploads(self):
+        self.add_camera()
+        for name, over in [("a size that is not the JPEG's", {"width": 641}), ("png", {"encoding": "png"}), ("not base64", {"data": "!!"}), ("not a JPEG", {"data": base64.b64encode(b"hello world, not an image").decode()}),
+                           ("boxes not a list", {"camera_boxes": "x"}), ("a box with no corner", {"camera_boxes": [{"label": "b"}]}), ("a time", {"captured_at_ns": -1})]:
+            status, body = self.post("/units/C-1/model/frames", {**self.upload(), **over})
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), name)
+
+    def test_a_frame_expires(self):
+        self.add_camera()
+        f = self.hold()
+        self.desk._clock_ns = lambda: time.time_ns() + (modelask.HELD_TTL_S + 1) * 1_000_000_000
+        self.assertEqual(self.ask(f)[1]["error"]["code"], "no_such_frame")
 
     def test_at_most_eight_are_held_and_an_unknown_one_is_a_404(self):
         self.add_camera()
@@ -171,21 +225,67 @@ class Hold(Models):
         status, body = self.ask(first)
         self.assertEqual((status, body["error"]["code"]), (404, "no_such_frame"))
 
-    def test_a_frame_expires(self):
+
+class FakeReader(Models):
+    device = FAKE
+
+    def test_a_fake_readers_frame_is_not_a_real_frame(self):
+        self.add_camera()
+        status, body = self.post("/units/C-1/model/frames", self.upload())
+        self.assertEqual((status, body["error"]["code"]), (422, "not_a_real_frame"))
+        self.assertEqual(self.provider.requests, [])
+
+
+class TestFrames(Models):
+    device = FAKE
+    allow_test_frames = True
+
+    def test_with_the_flag_a_fake_readers_frame_is_sim_needs_no_tick_and_is_never_real(self):
         self.add_camera()
         f = self.hold()
-        self.desk._clock_ns = lambda: time.time_ns() + (modelask.HELD_TTL_S + 1) * 1_000_000_000
-        self.assertEqual(self.ask(f)[1]["error"]["code"], "no_such_frame")
+        self.assertEqual(f["frame"]["origin"], "sim")
+        status, a = self.ask(f, people=False)
+        self.assertEqual((status, a["status"], a["what_was_sent"]["origin"], a["what_was_sent"]["people_checked"]), (200, "answer", "sim", False))
+        self.assertNotIn("people_checked", json.dumps(self.desk.calls.lines()))
+        self.assertEqual(len(self.provider.requests), 1)
 
-    def test_a_reader_with_no_picture_is_a_409_with_its_words(self):
+
+class RealWithFlag(Models):
+    allow_test_frames = True
+
+    def test_the_flag_does_not_make_a_real_device_sim(self):
         self.add_camera()
+        f = self.hold()
+        self.assertEqual(f["frame"]["origin"], "real")
+        self.assertEqual(self.ask(f, people=False)[1]["error"]["code"], "people_not_confirmed")
 
-        def none(url, want_boxes=True):
-            raise framegrab.GrabError("the reader sent no colour picture: switch the Colour stream on")
-        self.desk._grab = none
-        status, body = self.post("/units/C-1/model/frames")
-        self.assertEqual((status, body["error"]["code"]), (409, "no_frame"))
-        self.assertIn("Colour stream", body["error"]["message"])
+
+class Remote(Models):
+    def test_every_model_route_refuses_a_forwarded_request_token_or_not(self):
+        self.add_camera()
+        f = self.hold()
+        a = self.ask(f)[1]
+        fwd = {"X-Forwarded-Host": "lab.example.org", "X-Workshop-Token": "x" * 20}
+        before = len(self.provider.requests)
+        for method, path in [("POST", "/units/C-1/model/frames"), ("POST", "/units/C-1/model/ask"), ("GET", "/units/C-1/model/calls?frame=" + f["frame"]["id"]), ("GET", "/units/C-1/model/calls/" + a["call_id"])]:
+            req = urllib.request.Request(self.base + "/api/v1" + path, data=b"{}" if method == "POST" else None, headers={"Content-Type": "application/json", **fwd}, method=method)
+            with self.assertRaises(urllib.error.HTTPError, msg=path) as cm:
+                urllib.request.urlopen(req)
+            self.assertEqual((cm.exception.code, json.loads(cm.exception.read())["error"]["code"]), (403, "remote_model_calls_off"), path)
+        self.assertEqual(len(self.provider.requests), before)
+        # a loopback forward (the Observatory's own request from this machine) is let through
+        req = urllib.request.Request(self.base + "/api/v1/units/C-1/model/calls?frame=" + f["frame"]["id"], headers={"X-Forwarded-Host": "127.0.0.1:8070"})
+        self.assertEqual(urllib.request.urlopen(req).status, 200)
+
+    def test_the_spend_is_not_in_a_remotely_forwarded_unit_answer(self):
+        self.add_camera()
+        self.ask(self.hold())
+        here = self.j("/api/v1/units/C-1")[1]["model_tools"]
+        self.assertEqual(here["spend"]["key_spend_usd"], 0.41)
+        req = urllib.request.Request(self.base + "/api/v1/units/C-1", headers={"X-Forwarded-Host": "lab.example.org"})
+        there = json.load(urllib.request.urlopen(req))["model_tools"]
+        self.assertNotIn("spend", there)
+        self.assertEqual(there["tools"], ["compare"])
 
 
 class Ask(Models):
@@ -300,13 +400,66 @@ class Ask(Models):
         self.assertEqual(self.provider.requests, [])
 
 
+class Ask2(Models):
+    def test_a_frame_over_the_size_limit_is_refused_and_nothing_is_sent(self):
+        self.add_camera()
+        f = self.hold(jpeg=sof(3840, 2160), boxes=None)
+        status, a = self.ask(f)
+        self.assertEqual((status, a["status"], a["reason"]), (200, "no_answer", "refused"))
+        self.assertIn("2048", a["detail"])
+        self.assertEqual(self.provider.requests, [], "nothing left the lab")
+        ok = self.hold(jpeg=sof(2048, 1152), boxes=None)
+        self.assertEqual(self.ask(ok)[1]["status"], "answer", "2048 px on the longest side is the limit and is allowed")
+
+    def test_labels_are_capped_and_all_objects_is_alone(self):
+        self.add_camera()
+        f = self.hold()
+        for name, labels in [("a label of 201 characters", ["x" * 201]), ("* with another", ["*", "cube"])]:
+            status, body = self.post("/units/C-1/model/ask", {"frame": f["frame"]["id"], "segment": "vision.point", "labels": labels, "people_checked": True})
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), name)
+        self.assertEqual(self.ask(f, labels=("x" * 200,))[0], 200)
+        self.assertEqual(self.ask(f, labels=("*",))[0], 200)
+
+    def test_a_match_says_whether_the_labels_agree(self):
+        self.add_camera()
+        _, a = self.ask(self.hold())
+        row = a["compare"]["rows"][0]
+        self.assertEqual((row["camera"]["label"], row["item"]["label"], row["same_label"], a["compare"]["matched"][0]["same_label"]), ("block", "red cube", False, False))
+        type(self).answer = staticmethod(lambda body: chat('[{"point": [416, 416], "label": "Block"}]'))
+        self.addCleanup(lambda: setattr(type(self), "answer", staticmethod(lambda body: chat(POINT))))
+        _, b = self.ask(self.hold())
+        self.assertTrue(b["compare"]["rows"][0]["same_label"])
+
+    def test_a_half_written_last_line_does_not_take_the_next_record_with_it(self):
+        self.add_camera()
+        f = self.hold()
+        self.ask(f)
+        with open(self.desk.calls.path, "ab") as fh:
+            fh.write(b'{"id": "cut')
+        a = self.ask(f, mode="live")[1]
+        self.assertTrue(a["recorded"])
+        calls = self.j("/api/v1/units/C-1/model/calls?frame=" + f["frame"]["id"])[1]["calls"]
+        self.assertEqual(len(calls), 2, "both whole records are read; the cut line is not a call")
+        self.assertEqual(self.j("/api/v1/units/C-1/model/calls/" + a["call_id"])[0], 200)
+
+    def test_a_record_that_cannot_be_written_does_not_lose_the_paid_answer(self):
+        self.add_camera()
+        f = self.hold()
+        with mock.patch.object(self.desk.calls, "append", side_effect=OSError(28, "No space left on device")):
+            status, a = self.ask(f)
+        self.assertEqual((status, a["status"], a["recorded"]), (200, "answer", False))
+        self.assertIn("record could not be written", a["warning"])
+        self.assertEqual(len(self.provider.requests), 1)
+        self.assertEqual(self.ask(f, mode="live")[1]["recorded"], True)
+
+
 class NoDetector(Models):
     detector = False
 
     def test_a_camera_with_no_detector_has_no_compare(self):
         self.add_camera(detector=False)
         f = self.hold()
-        self.assertEqual(f["camera"], {"detector": False, "model": None, "boxes": []})
+        self.assertEqual(f["camera"], {"detector": False, "boxes": None})
         self.assertIsNone(self.ask(f)[1]["compare"])
 
 
@@ -378,121 +531,28 @@ class KeyChecks(unittest.TestCase):
             key = Path(d) / "k.env"
             key.write_text(f"LITELLM_API_KEY={KEY}\n")
             key.chmod(0o600)
-            gw = I.ModelGateway("https://litellm.example.test/v1", key, {"robot-er2": "yx1000"})
+            gw = I.ModelGateway("https://litellm.example.test/v1", key, {"robot-er2": "yx1000"}, True)
             self.assertEqual(modelask.ModelDesk.from_installation(None, Path(d)), (None, None))
             desk, why = modelask.ModelDesk.from_installation(gw, Path(d))
             self.assertIsNone(why)
-            self.assertEqual(list(desk.models), ["robot-er2"])
+            self.assertEqual((list(desk.models), desk.allow_test_frames), (["robot-er2"], True))
             key.chmod(0o644)
             desk, why = modelask.ModelDesk.from_installation(gw, Path(d))
             self.assertIsNone(desk)
             self.assertIn("0600", why)
             self.assertNotIn(KEY, why)
             key.chmod(0o600)
-            desk, why = modelask.ModelDesk.from_installation(I.ModelGateway("http://example.com/v1", key, {"m": "yx1000"}), Path(d))   # plain http to the public internet: the gateway refuses it
+            desk, why = modelask.ModelDesk.from_installation(I.ModelGateway("http://example.com/v1", key, {"m": "yx1000"}, False), Path(d))   # plain http to the public internet: the gateway refuses it
             self.assertIsNone(desk)
             self.assertIn("base_url", why)
 
 
-class FakeFace:
-    """A reader's browser face: the Foxglove WebSocket handshake, an advertise, and, once a client subscribes, a binary message per channel."""
-
-    def __init__(self, with_boxes=True, with_colour=True):
-        self.with_boxes, self.with_colour = with_boxes, with_colour
-        self.sock = socket.socket()
-        self.sock.bind(("127.0.0.1", 0))
-        self.sock.listen(1)
-        self.url = f"ws://127.0.0.1:{self.sock.getsockname()[1]}"
-        self.subscribed = None
-        self.thread = threading.Thread(target=self.serve, daemon=True)
-        self.thread.start()
-
-    @staticmethod
-    def frame(op, payload):
-        n = len(payload)
-        return bytes([0x80 | op]) + (bytes([n]) if n < 126 else bytes([126]) + struct.pack(">H", n) if n < 65536 else bytes([127]) + struct.pack(">Q", n)) + payload
-
-    def serve(self):
-        conn, _ = self.sock.accept()
-        with conn:
-            conn.settimeout(5)
-            head = b""
-            while b"\r\n\r\n" not in head:
-                head += conn.recv(4096)
-            key = next(l.split(":", 1)[1].strip() for l in head.decode().split("\r\n") if l.lower().startswith("sec-websocket-key"))
-            accept = base64.b64encode(hashlib.sha1(key.encode() + framegrab.GUID).digest()).decode()
-            conn.sendall(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\nSec-WebSocket-Protocol: foxglove.sdk.v1\r\n\r\n".encode())
-            channels = ([{"id": 1, "topic": "/cam/depth", "encoding": "protobuf", "schemaName": "foxglove.RawImage"}]
-                        + ([{"id": 2, "topic": "/cam/color", "encoding": "protobuf", "schemaName": "foxglove.CompressedImage"}] if self.with_colour else [])
-                        + ([{"id": 3, "topic": "/cam/detections", "encoding": "protobuf", "schemaName": "foxglove.ImageAnnotations", "metadata": {"model.name": "fake-detector", "model.sha256": "9" * 64}},
-                            {"id": 4, "topic": "/cam/model_input", "encoding": "protobuf", "schemaName": "foxglove.CompressedImage"}] if self.with_boxes else []))
-            conn.sendall(self.frame(1, json.dumps({"op": "serverInfo", "name": "fake"}).encode()))
-            conn.sendall(self.frame(1, json.dumps({"op": "advertise", "channels": channels}).encode()))
-            first = conn.recv(2)
-            if len(first) < 2:   # the client gave up (no colour channel to subscribe to)
-                return
-            b0, b1 = first
-            n = b1 & 0x7F
-            if n == 126:
-                n = struct.unpack(">H", conn.recv(2))[0]
-            mask = conn.recv(4)
-            data = b""
-            while len(data) < n:
-                data += conn.recv(n - len(data))
-            msg = json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
-            self.subscribed = {s["channelId"]: s["id"] for s in msg["subscriptions"]}
-            from foxglove_schemas_protobuf.CompressedImage_pb2 import CompressedImage
-            from foxglove_schemas_protobuf.ImageAnnotations_pb2 import ImageAnnotations
-            if self.with_boxes:
-                ann = ImageAnnotations()
-                for lab, (x0, y0, x1, y1) in (("block 0.90 · 0.58 m", (211, 158, 322, 242)), ("disc 0.55", (76, 334, 184, 388))):
-                    p = ann.points.add()
-                    p.type = 2
-                    for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
-                        pt = p.points.add()
-                        pt.x, pt.y = x, y
-                    t = ann.texts.add()
-                    t.text = lab
-                    t.position.x, t.position.y = x0, y0
-                conn.sendall(self.frame(2, bytes([1]) + struct.pack("<IQ", self.subscribed[3], 7) + ann.SerializeToString()))
-            time.sleep(0.05)
-            if self.with_colour:
-                img = CompressedImage()
-                img.format, img.data, img.frame_id = "jpeg", JPEG, "cam_color"
-                conn.sendall(self.frame(2, bytes([1]) + struct.pack("<IQ", self.subscribed[2], 1798199998000000000) + img.SerializeToString()))
-            time.sleep(0.3)
-
-    def close(self):
-        self.sock.close()
-
-
-class Grab(unittest.TestCase):
-    def test_the_picture_and_the_boxes_come_off_the_browser_face(self):
-        face = FakeFace()
-        self.addCleanup(face.close)
-        got = framegrab.grab(face.url, timeout=5)
-        self.assertEqual((got.jpeg, got.width, got.height, got.captured_at_ns, got.detector, got.model), (JPEG, 640, 480, 1798199998000000000, True, "fake-detector 999999999999"))
-        self.assertEqual(face.subscribed.keys(), {2, 3}, "colour and detections only: not the depth, not the model's input picture")
-        self.assertEqual([(b["label"], b["confidence"], b["distance_m"]) for b in got.boxes], [("block", 0.9, 0.58), ("disc", 0.55, None)])
-        self.assertEqual(got.boxes[0]["box"], {"x0": 211.0, "y0": 158.0, "x1": 322.0, "y1": 242.0})
-
-    def test_a_camera_with_no_detections_channel(self):
-        face = FakeFace(with_boxes=False)
-        self.addCleanup(face.close)
-        got = framegrab.grab(face.url, timeout=5)
-        self.assertEqual((got.detector, got.boxes, got.model), (False, [], None))
-
-    def test_no_colour_stream_says_so(self):
-        face = FakeFace(with_boxes=False, with_colour=False)
-        self.addCleanup(face.close)
-        with self.assertRaises(framegrab.GrabError) as cm:
-            framegrab.grab(face.url, timeout=1.5)
-        self.assertIn("no colour stream", str(cm.exception))
-
+class Jpeg(unittest.TestCase):
     def test_jpeg_size(self):
-        self.assertEqual(framegrab.jpeg_size(JPEG), (640, 480))
-        with self.assertRaises(framegrab.GrabError):
-            framegrab.jpeg_size(b"\xff\xd8\xff\xd9")
+        self.assertEqual(modelask.jpeg_size(JPEG), (640, 480))
+        for bad in (b"", b"\xff\xd8\xff\xd9", b"GIF89a....."):
+            with self.assertRaises(ValueError):
+                modelask.jpeg_size(bad)
 
 
 if __name__ == "__main__":

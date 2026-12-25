@@ -1800,7 +1800,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
       if (!detKeepS) return null;
       const colour = [...panels.values()].find((x) => isColourImage(x) && det.prefix && x.topic.startsWith(det.prefix));
       const last = det.last ? boxesOf(det.last) : [];
-      return { width: colour ? colour.canvas.width : 0, height: colour ? colour.canvas.height : 0, boxes: last, history: detHistory.map(([t, b]) => [t, b.map((x) => ({ ...x }))]), clock: performance.now() / 1000 };
+      return { width: colour ? colour.canvas.width : 0, height: colour ? colour.canvas.height : 0, seen: Boolean(det.last), boxes: last, history: detHistory.map(([t, b]) => [t, b.map((x) => ({ ...x }))]), clock: performance.now() / 1000 };
     },
     // the device's own K for the colour stream (the reader's CameraCalibration of its frame): { fx, fy, width, height }, or null before it has arrived
     colourCalibration() {
@@ -1810,6 +1810,8 @@ export function mount(root, { source, controls, views = false, overlays = false,
       for (const [id, c] of calibrations) if (id.endsWith(`_${stream}`)) return { fx: c.K[0], fy: c.K[4], width: c.width, height: c.height };
       return null;
     },
+    // the colour image's canvas (the picture the boxes are over), or null when none has been drawn: a page copies from it (the Workshop's "Ask a model" uploads the frame the person is looking at)
+    colourCanvas() { const p = [...panels.values()].find((x) => isColourImage(x)); return p && p.shown ? p.canvas : null; },
     modelPictureCanvas() { return modelPic && modelPic.shown ? modelPic.canvas : null; },
     imuClock() { const h = imuHistory_(); return h && h.length ? h[h.length - 1][0] : null; },
     imuSamples(t0 = -Infinity, t1 = Infinity) {

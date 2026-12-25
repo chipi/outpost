@@ -615,14 +615,15 @@ class Workshop:
         except modelask.DeskError as e:
             raise ApiError(e.status, e.code, e.message) from None
 
-    def model_hold(self, label: str) -> dict:
-        """POST /api/v1/units/{label}/model/frames: hold the unit's latest colour frame, and, for a camera with a detector, its own boxes, from the reader's browser face (`framegrab`)."""
+    def model_hold(self, label: str, body) -> dict:
+        """POST /api/v1/units/{label}/model/frames: hold the frame the page uploaded (`modelask.ModelDesk.hold`). The server decides the origin: the reader that has the unit says what device it is,
+        and a fake one is `422 not_a_real_frame` (or origin `sim` where the installation allows test frames)."""
         desk = self._desk("frames", label)
         live = self.live(label)
-        ws = (live.get("reader") or {}).get("ws")
         if not live.get("reader"):
             raise ApiError(409, "no_live_view", live.get("why") or "no reader has this unit")
-        return self._desked(lambda: desk.hold(label, ws, "detections" in self.unit(label)["unit"]["kinds"]))
+        fake = modelask.is_fake_device(((live["reader"].get("device") or {}).get("identity")))
+        return self._desked(lambda: desk.hold(label, body, "detections" in self.unit(label)["unit"]["kinds"], fake))
 
     def model_ask(self, label: str, body) -> dict:
         """POST /api/v1/units/{label}/model/ask: one call to the gateway on a held frame (`modelask.ModelDesk.ask`)."""

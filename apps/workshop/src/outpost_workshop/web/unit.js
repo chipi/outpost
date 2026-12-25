@@ -558,7 +558,7 @@ async function liveView(view, right, parts, lv, unit) {
   put(capHead, caption('', ''));
   put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, fitButton(view), snapBtn), tabs.row, tabs.panels);
   // "Ask a model" (RFC-0055): only when the unit's answer says this machine offers it; the drawer and its stylesheet are loaded then and not otherwise
-  if (parts.modelTools) import('./askmodel.js').then(({ askModel }) => askModel({ unit, tools: parts.modelTools, main, toolbar: view.querySelector('.viewtools') })).catch((e) => console.error('askmodel', e));
+  if (parts.modelTools) import('./askmodel.js').then(({ askModel }) => askModel({ unit, tools: parts.modelTools, main, toolbar: view.querySelector('.viewtools'), viewer: () => window.viewer })).catch((e) => console.error('askmodel', e));
   if (parts.how && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
   put(right, nowBox, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox), scanSide, spinBox,
     h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,

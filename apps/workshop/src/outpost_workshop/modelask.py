@@ -4,7 +4,8 @@ Configured when the lab's installation file has a `gateway` block (runfile.insta
 `ModelDesk`: every route of `api.py` that reaches it is the 404 any unknown path gets, and the unit's answer has no `model_tools`.
 
 What this module decides (each is one place to change):
- - a held frame lives in memory: at most HELD_MAX, each for HELD_TTL_S; the people tick is the ask's, never stored with the frame;
+ - a held frame lives in memory: at most HELD_MAX, each for HELD_TTL_S; the PAGE uploads the picture it shows and the camera's boxes it shows over it (RFC-0055 section 2.1), so the pair
+   the person saw is the pair held; the people tick is the ask's, never stored with the frame; the origin is the server's, from the reader's device (a fake one is not a real frame);
  - the key is read for each live call (`read_key_file(path, var="LITELLM_API_KEY")`) and dropped; startup only checks the file's rules with `os.stat`;
  - every call, replays and refusals too, is one line of `<state>/calls/calls.jsonl` (mode 0600): the unit, the frame, what was asked and the gateway's call record,
    which holds no key, no header and no picture. A replay is answered from the earliest live answer of the same request key in that file (RFC-0052 section 4);
@@ -14,6 +15,7 @@ import hashlib
 import json
 import os
 import stat
+import struct
 import threading
 import time
 from collections import OrderedDict
@@ -22,14 +24,15 @@ from pathlib import Path
 from outpost_modelgate import Gateway, ModelEntry, Registry, redact
 from outpost_modelgate.keyfile import KeyFileError, read_key_file
 
-from . import framegrab
-
 KEY_VAR = "LITELLM_API_KEY"
 HELD_MAX = 8
 HELD_TTL_S = 15 * 60
+FRAME_BODY_MAX = 4 << 20   # the frames route's own body limit (RFC-0055 section 2.1); every other route keeps 1 MiB
 VISION_TIMEOUT_S = 60       # ER 2 thinks by default; the library's 20 s was set for a faster model (scripts/experiments/b2_vision.py)
 LONGEST_SIDE_PX = 2048          # the library's 1,024 would refuse a camera's 1080p colour frame; proposed, unmeasured, to be checked against each model's page (RFC-0052 section 1)
 MAX_LABELS = 50
+MAX_LABEL_CHARS = 200
+MAX_BOXES = 200
 IOU_MATCH = 0.5
 SEGMENTS = {"point": "vision.point", "box": "vision.detect"}
 COORD_WORDS = {"yx1000": "Answers in 0 to 1000, y then x; the page shows pixels.", "xy1000": "Answers in 0 to 1000, x then y; the page shows pixels.", "pixels": "Answers in pixels."}
@@ -39,6 +42,32 @@ class DeskError(Exception):
     def __init__(self, status: int, code: str, message: str):
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+
+
+def jpeg_size(data: bytes) -> tuple:
+    """(width, height) from the first start-of-frame marker of a JPEG, or raises ValueError."""
+    if data[:2] != b"\xff\xd8":
+        raise ValueError("not a JPEG")
+    i = 2
+    while i + 9 < len(data):
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7 or marker == 0xFF:
+            i += 1 if marker == 0xFF else 2
+            continue
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            h, w = struct.unpack(">HH", data[i + 5:i + 9])
+            return w, h
+        i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
+    raise ValueError("no frame header")
+
+
+def is_fake_device(identity) -> bool:
+    """Whether a reader's device is a stand-in: the fake driver says so in its identity (maker Fake, an SDK named fake-...). Only the fake is recognised today (RFC-0055 question 6 is answered in part)."""
+    ident = identity if isinstance(identity, dict) else {}
+    return str(ident.get("maker", "")).lower() == "fake" or str(ident.get("sdk", "")).lower().startswith("fake")
 
 
 def key_problem(path) -> str | None:
@@ -78,6 +107,7 @@ def compare(items: list, camera: list) -> dict:
     A box item takes the untaken camera box it overlaps most, at IoU 0.5 or more; a point item takes the smallest untaken camera box that contains it. Items are taken in the order the model
     gave them. Returns {matched: [{item, camera}], only_camera: [camera box], only_model: [item], rows: [{item, camera or None}] in the model's order}; each `camera` is the box with
     its label, confidence and distance."""
+    same = lambda it, c: it["label"].strip().lower() == str(c["label"]).strip().lower()  # noqa: E731  (geometry decides a match; the labels are said beside it, never required)
     taken, matched, only_model, rows = set(), [], [], []
     for it in items:
         best, best_score = None, None
@@ -96,8 +126,8 @@ def compare(items: list, camera: list) -> dict:
             only_model.append(it)
         else:
             taken.add(best)
-            matched.append({"item": it, "camera": camera[best]})
-        rows.append({"item": it, "camera": None if best is None else camera[best]})
+            matched.append({"item": it, "camera": camera[best], "same_label": same(it, camera[best])})
+        rows.append({"item": it, "camera": None if best is None else camera[best], "same_label": None if best is None else same(it, camera[best])})
     return {"matched": matched, "only_camera": [c for j, c in enumerate(camera) if j not in taken], "only_model": only_model, "rows": rows}
 
 
@@ -113,9 +143,13 @@ class CallsFile:
         text = redact(json.dumps(line, ensure_ascii=False, sort_keys=True), secrets) + "\n"   # belt: a key that got into a line anyhow is not written
         with self._lock:
             self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-            with os.fdopen(fd, "a", encoding="utf-8") as f:
-                f.write(text)
+            fd = os.open(self.path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+            with os.fdopen(fd, "a+b") as f:
+                if f.tell() > 0:   # a line cut short by a crash must not take the next call's record with it
+                    f.seek(-1, os.SEEK_END)
+                    if f.read(1) != b"\n":
+                        f.write(b"\n")
+                f.write(text.encode("utf-8"))
 
     def lines(self) -> list:
         with self._lock:
@@ -154,7 +188,7 @@ class _Replays:
 
 
 class ModelDesk:
-    def __init__(self, base_url: str, key_file, models: dict, state: Path, *, clock_ns=time.time_ns, grab=framegrab.grab):
+    def __init__(self, base_url: str, key_file, models: dict, state: Path, *, allow_test_frames: bool = False, clock_ns=time.time_ns):
         entries = [ModelEntry(alias=alias, provider_model_id=alias, adapter="openai", base_url=base_url, segments=tuple(SEGMENTS.values()), coords=coords,
                               max_side_px=LONGEST_SIDE_PX, timeout_s={"vision": VISION_TIMEOUT_S}) for alias, coords in models.items()]
         first = next(iter(models))
@@ -164,7 +198,7 @@ class ModelDesk:
         self.replays = _Replays(self.calls)
         self.gateway = Gateway(Registry(entries, {s: first for s in SEGMENTS.values()}), self.replays, clock_ns=clock_ns)
         self._clock_ns = clock_ns
-        self._grab = grab
+        self.allow_test_frames = allow_test_frames
         self._held = OrderedDict()   # frame id -> {unit, jpeg, ...}
         self._lock = threading.Lock()
         self._spend = None
@@ -179,7 +213,7 @@ class ModelDesk:
         if why:
             return None, why
         try:
-            return cls(gw.base_url, gw.key_file, gw.models, state), None
+            return cls(gw.base_url, gw.key_file, gw.aliases, state, allow_test_frames=gw.allow_test_frames), None
         except ValueError as e:
             return None, str(e)
 
@@ -191,7 +225,7 @@ class ModelDesk:
         first = next(iter(self.models))
         return {"contract_version": 1, "tools": ["compare"], "timeout_s": VISION_TIMEOUT_S,
                 "models": [{"alias": a, "segments": list(SEGMENTS.values()), "default": a == first, "note": COORD_WORDS[c]} for a, c in self.models.items()],
-                "camera_detector": "detections" in kinds, "score": False, "spend": self._spend}
+                "camera_detector": "detections" in kinds, "score": False, "spend": self._spend, "frame_upload_limit_bytes": FRAME_BODY_MAX}
 
     # ---- hold ----
     def _sweep(self, now_ns: int) -> None:
@@ -200,28 +234,50 @@ class ModelDesk:
         while len(self._held) > HELD_MAX:
             self._held.popitem(last=False)
 
-    def hold(self, label: str, ws_url: str | None, detector: bool) -> dict:
-        """Hold the unit's latest colour frame; `detector` is whether the unit's sensor page provides detections (RFC-0055's `camera_detector`), not whether the reader happens to advertise a channel."""
-        if not ws_url:
-            raise DeskError(409, "no_browser_face", "this unit's reader has no browser address (`ws` in the installation file), so its picture cannot be held")
+    def hold(self, label: str, body, detector: bool, fake: bool) -> dict:
+        """Hold the frame the page uploaded: `{encoding: "jpeg", width, height, data (base64), captured_at_ns, camera_boxes}`. `detector` is whether the unit's sensor page provides detections
+        (RFC-0055's `camera_detector`); `camera_boxes` is a list of {label, confidence, distance_m, x0, y0, x1, y1} in the picture's pixels, or null when the page has not seen the detector's boxes
+        (held as "not seen": no agreement is computed, never an empty list). `fake` is whether the reader's device is a stand-in: refused 422 `not_a_real_frame`, unless the installation allows test frames,
+        and then the frame's origin is `sim`, never `real`."""
+        if fake and not self.allow_test_frames:
+            raise DeskError(422, "not_a_real_frame", "this unit's reader is a fake or simulated device, so its frame is not a real frame; a Workshop that sends test frames says so with `allow_test_frames` in its gateway settings")
+        if not isinstance(body, dict):
+            raise DeskError(400, "bad_request", "the body must be a JSON object")
+        if body.get("encoding") != "jpeg":
+            raise DeskError(400, "bad_request", "encoding must be jpeg")
         try:
-            got = self._grab(ws_url, want_boxes=detector)
-        except framegrab.GrabError as e:
-            raise DeskError(409, "no_frame", str(e)) from None
-        except OSError as e:
-            raise DeskError(502, "reader_unreachable", f"the reader's browser face could not be reached: {e}") from None
+            jpeg = base64.b64decode(body.get("data") if isinstance(body.get("data"), str) else "", validate=True)
+            w, h = jpeg_size(jpeg)
+        except (ValueError, struct.error):
+            raise DeskError(400, "bad_request", "data must be a base64 JPEG") from None
+        if (body.get("width"), body.get("height")) != (w, h):
+            raise DeskError(400, "bad_request", f"width and height say {body.get('width')} x {body.get('height')} and the JPEG is {w} x {h}")
+        at = body.get("captured_at_ns")
+        if not (isinstance(at, int) and not isinstance(at, bool) and at >= 0):
+            raise DeskError(400, "bad_request", "captured_at_ns must be a non-negative integer")
+        boxes = None
+        raw = body.get("camera_boxes")
+        if detector and raw is not None:
+            if not (isinstance(raw, list) and len(raw) <= MAX_BOXES):
+                raise DeskError(400, "bad_request", f"camera_boxes must be null or a list of at most {MAX_BOXES} boxes")
+            boxes = []
+            for b in raw:
+                ok = isinstance(b, dict) and all(isinstance(b.get(k), (int, float)) and not isinstance(b.get(k), bool) and b[k] == b[k] and abs(b[k]) < 1e7 for k in ("x0", "y0", "x1", "y1")) \
+                    and isinstance(b.get("label"), str) and (b.get("confidence") is None or isinstance(b["confidence"], (int, float))) and (b.get("distance_m") is None or isinstance(b["distance_m"], (int, float)))
+                if not ok:
+                    raise DeskError(400, "bad_request", "a camera box is {label, confidence, distance_m, x0, y0, x1, y1}")
+                boxes.append({"label": b["label"], "confidence": b.get("confidence"), "distance_m": b.get("distance_m"), "box": {k: float(b[k]) for k in ("x0", "y0", "x1", "y1")}})
+        origin = "sim" if fake else "real"
         now = self._clock_ns()
-        sha = hashlib.sha256(got.jpeg).hexdigest()
+        sha = hashlib.sha256(jpeg).hexdigest()
         with self._lock:
             self._n += 1
             fid = f"{label}-{now // 1_000_000}-{self._n}"
-            self._held[fid] = {"unit": label, "jpeg": got.jpeg, "sha256": sha, "width": got.width, "height": got.height, "captured_at_ns": got.captured_at_ns,
-                               "boxes": got.boxes if detector else [], "detector": detector, "expires_at_ns": now + HELD_TTL_S * 1_000_000_000}
+            self._held[fid] = {"unit": label, "jpeg": jpeg, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "boxes": boxes, "detector": detector, "origin": origin,
+                               "expires_at_ns": now + HELD_TTL_S * 1_000_000_000}
             self._sweep(now)
-        return {"frame": {"id": fid, "sha256": sha, "width": got.width, "height": got.height, "captured_at_ns": got.captured_at_ns, "origin": "real",
-                          "held_at_ns": now, "image": "data:image/jpeg;base64," + base64.b64encode(got.jpeg).decode()},
-                "expires_at_ns": now + HELD_TTL_S * 1_000_000_000,
-                "camera": {"detector": detector, "model": got.model if detector else None, "boxes": got.boxes if detector else []}}
+        return {"frame": {"id": fid, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "held_at_ns": now, "origin": origin},
+                "expires_at_ns": now + HELD_TTL_S * 1_000_000_000, "camera": {"detector": detector, "boxes": boxes}}
 
     def _frame(self, label: str, fid) -> dict:
         with self._lock:
@@ -238,8 +294,10 @@ class ModelDesk:
         segment, labels, mode = body.get("segment"), body.get("labels"), body.get("mode", "live")
         if segment not in SEGMENTS.values():
             raise DeskError(400, "bad_request", "segment must be vision.point or vision.detect")
-        if not (isinstance(labels, list) and 1 <= len(labels) <= MAX_LABELS and all(isinstance(x, str) and x.strip() for x in labels)):
-            raise DeskError(400, "bad_request", f"labels must be a list of 1 to {MAX_LABELS} non-empty strings")
+        if not (isinstance(labels, list) and 1 <= len(labels) <= MAX_LABELS and all(isinstance(x, str) and x.strip() and len(x.strip()) <= MAX_LABEL_CHARS for x in labels)):
+            raise DeskError(400, "bad_request", f"labels must be a list of 1 to {MAX_LABELS} non-empty strings of at most {MAX_LABEL_CHARS} characters")
+        if "*" in [x.strip() for x in labels] and len(labels) > 1:
+            raise DeskError(400, "bad_request", "\"*\" (all objects) must be the only label")
         if mode not in ("live", "replay"):
             raise DeskError(400, "bad_request", "mode must be live or replay")
         if not isinstance(body.get("people_checked"), bool):
@@ -248,7 +306,7 @@ class ModelDesk:
         if alias not in self.models:
             raise DeskError(422, "unknown_model", f"model {alias!r} is not one of {sorted(self.models)}")
         held = self._frame(label, body.get("frame"))
-        if not body["people_checked"]:
+        if held["origin"] != "sim" and not body["people_checked"]:
             raise DeskError(409, "people_not_confirmed", "a real frame is sent to a cloud model only after a person confirms there is no one in it (RFC-0052 section 10); nothing was sent")
         key = None
         if mode == "live":
@@ -258,26 +316,30 @@ class ModelDesk:
                 raise DeskError(503, "key_unreadable", str(e)) from None
         request = {"contract_version": 1, "segment": segment, "model": alias, "mode": mode,
                    "frame": {"id": body["frame"], "width": held["width"], "height": held["height"], "encoding": "jpeg", "data": base64.b64encode(held["jpeg"]).decode(),
-                             "captured_at_ns": held["captured_at_ns"], "origin": "real", "people_checked": True},
+                             "captured_at_ns": held["captured_at_ns"], "origin": held["origin"], **({"people_checked": True} if held["origin"] != "sim" else {})},
                    "query": {"labels": [x.strip() for x in labels]}}
         meta = {}
         doc, record = self.gateway.call(request, key=key, meta=meta)
         secrets = (key,) if key else ()
         asked = {"segment": segment, "labels": request["query"]["labels"]}
         call_id = f"{record['request_sha256']}-{record['started_at_ns']}"
-        self.calls.append({"id": call_id, "unit": label, "frame_id": body["frame"], "at_ns": self._clock_ns(), "asked": asked, "record": record}, secrets)
+        recorded, warning = True, None
+        try:
+            self.calls.append({"id": call_id, "unit": label, "frame_id": body["frame"], "at_ns": self._clock_ns(), "asked": asked, "record": record}, secrets)
+        except OSError as e:   # the call was made and paid for: the answer is still the person's, and they are told it was not written down
+            recorded, warning = False, f"the call was made but its record could not be written ({e.strerror}); it will not be in the calls list"
         with self._lock:
             if "key_spend_usd" in meta:
                 self._spend = {"key_spend_usd": meta["key_spend_usd"], "key_max_budget_usd": meta.get("key_max_budget_usd")}
             spend = self._spend
         out = dict(doc)
-        out.update(call_id=call_id, cost_usd=record.get("cost_usd"), spend=spend, original=None, compare=None,
-                   what_was_sent={"segment": segment, "labels": asked["labels"], "model": alias, "frame": body["frame"], "origin": "real", "people_checked": True,
+        out.update(call_id=call_id, recorded=recorded, warning=warning, cost_usd=record.get("cost_usd"), spend=spend, original=None, compare=None,
+                   what_was_sent={"segment": segment, "labels": asked["labels"], "model": alias, "frame": body["frame"], "origin": held["origin"], "people_checked": held["origin"] != "sim",
                                   "image_bytes": len(held["jpeg"])})
         if doc["status"] == "answer":
             if mode == "replay":
                 out["original"] = self.replays.original(record["request_sha256"])
-            if held["detector"]:
+            if held["detector"] and held["boxes"] is not None:
                 out["compare"] = compare(doc["items"], held["boxes"])
         return out
 

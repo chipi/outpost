@@ -117,3 +117,7 @@ dialog.ask-rec pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; 
   .ask-chips button { min-height: var(--tap-min) !important; }
   .ask-link { display: inline-flex; align-items: center; min-height: var(--tap-min); }
 }
+.ask-confirm[data-sim] { background: transparent; border-style: dashed; border-color: var(--line-strong); }
+.ask-confirm[data-sim] p { color: var(--text-2); }
+.ask-confirm label[hidden] { display: none; }
+.ask-sub.error { color: var(--status-error-on, var(--text-1)); }

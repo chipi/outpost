@@ -5360,9 +5360,10 @@ def ask_model_checks(browser, scratch):
         port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
         readers = {"cam": {"control": port(sa["control seam: "]), "ws": port(sa["browser face: "]), "recordings": port(sa["recordings: "])},
                    "cam2": {"control": port(sb["control seam: "]), "ws": port(sb["browser face: "]), "recordings": port(sb["recordings: "])}}
-        gateway = {"base_url": litellm.url, "key_file": str(key_file), "models": {"robot-er2": "yx1000", "robot-vlm": "xy1000"}}
+        gateway = {"base_url": litellm.url, "key_file": str(key_file), "aliases": {"robot-er2": "yx1000", "robot-vlm": "xy1000"}}
         bases = {}
-        for name, extra in (("plain", {}), ("models", {"gateway": gateway})):
+        # "models": the fake readers' frames are test frames (origin sim); "strict": the same without the flag, where a fake reader's frame is refused
+        for name, extra in (("plain", {}), ("models", {"gateway": {**gateway, "allow_test_frames": True}}), ("strict", {"gateway": gateway})):
             inst = folder / f"installation-{name}.json"
             inst.write_text(json.dumps({"installation": 1, "observatory": LAB["observatory"], "readers": readers, **extra}))
             ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
@@ -5417,15 +5418,16 @@ def ask_model_checks(browser, scratch):
                   boxes >= 1 and "Camera:" in page.inner_text(".ask-legend") and page.locator("#ask-stage img").evaluate("i => i.naturalWidth") > 0, boxes)
             check(f"{tag}: with nothing asked Ask is disabled and says what is missing", page.is_disabled("#ask-go") and "Write what" in page.inner_text("#ask-why"))
             page.fill("#ask-q", "the red cube")
-            check(f"{tag}: with a question and no tick Ask is still disabled, and the reason is the tick", page.is_disabled("#ask-go") and "Tick" in page.inner_text("#ask-why"))
-            page.check("#ask-people")
-            check(f"{tag}: with the tick Ask is enabled", page.is_enabled("#ask-go"))
+            check(f"{tag}: the fake reader's frame is a test frame (origin sim): nothing to confirm, no tick, and Ask is enabled", page.is_enabled("#ask-go") and not page.is_visible("#ask-people")
+                  and "Nothing to confirm" in page.inner_text("#ask-confirm"))
             page.click("#ask-form summary")
             sends = page.inner_text("#ask-sends")
-            check(f"{tag}: What is sent: segment, labels, model, frame, origin and people_checked", all(w in sends for w in ("vision.point", '["the red cube"]', "robot-er2", "origin real", "people_checked true")), sends)
+            check(f"{tag}: What is sent: segment, labels, model, frame, origin and people_checked", all(w in sends for w in ("vision.point", '["the red cube"]', "robot-er2", "origin sim", "people_checked not needed")), sends)
             page.click("#ask-go")
             page.wait_for_selector("#ask-answer", timeout=30000)
             check(f"{tag}: exactly one call reached the fake LiteLLM, with the key in its header", len(litellm.requests) == before + 1 and litellm.requests[-1][0] == f"Bearer {key}")
+            up = get_json(base, "/units/OAK-D/model/calls?frame=" + page.evaluate("document.querySelector('#ask-frame-line .mono').textContent"))["calls"]
+            check(f"{tag}: the picture the server holds is the page's upload (its 64 x 48) and the page's boxes are the camera's: the frame line says so", "64 x 48" in page.inner_text("#ask-frame-line") and len(up) == 1)
             check(f"{tag}: the answer is drawn as a dashed model layer beside the camera's, labelled by a pill", page.locator("#ask-layer-mdl .ask-mdl-pt").count() == 1 and page.is_visible("#ask-layer-mdl")
                   and page.inner_text("#ask-pill") == "model: robot-er2 · vision.point · live" and page.locator("#ask-layer-dev .ask-det").count() == boxes)
             agree = page.inner_text("#ask-agree")
@@ -5462,12 +5464,29 @@ def ask_model_checks(browser, scratch):
             check(f"{tag}: no console error or failed request", not problems, problems)
             ctx.close()
 
+        # a fake reader's frame is refused where the installation does not allow test frames: the drawer says so in a sentence and holds nothing
+        ctx, page, problems = open_page(browser, bases["strict"] + "/units/OAK-D", "dark", width=1440, init_script=opened)
+        page.wait_for_selector("#ask-hold-error", timeout=30000)
+        check("ask a model, a fake reader without allow_test_frames: the drawer says the frame is not a real frame, holds none and offers Hold again", "not a real frame" in page.inner_text("#ask-hold-error")
+              and page.locator("#ask-stage").count() == 0 and page.is_disabled("#ask-go") and page.locator("#ask-hold").count() == 1)
+        check("ask a model, a fake reader without allow_test_frames: the refusal's own 422 is the only failed request, and no script error", not [p for p in problems if not p.startswith("422") and "422" not in p], problems)
+        ctx.close()
+
+        # a real frame (the response is made to say origin real here, for the page's own rule only; no ask is sent): the tick is required and Ask waits for it
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", "dark", width=1440, init_script=opened,
+                                        route=("**/model/frames", lambda route: (lambda r: route.fulfill(response=r, json={**r.json(), "frame": {**r.json()["frame"], "origin": "real"}}))(route.fetch())))
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        page.fill("#ask-q", "the red cube")
+        check("ask a model, a real frame: the tick is there, Ask is disabled until it is ticked, and the reason says so", page.is_visible("#ask-people") and page.is_disabled("#ask-go") and "Tick" in page.inner_text("#ask-why"))
+        page.check("#ask-people")
+        check("ask a model, a real frame: ticked, Ask is enabled", page.is_enabled("#ask-go") and "people_checked true" in page.evaluate("document.getElementById('ask-sends').textContent"))
+        ctx.close()
+
         # a no-answer: the sentence for its reason, no overlay, a record
         litellm.mode = "budget"
         ctx, page, problems = open_page(browser, base + "/units/OAK-D", "dark", width=1440, init_script=opened)
         page.wait_for_selector("#ask-stage img", timeout=30000)
         page.fill("#ask-q", "all objects")
-        page.check("#ask-people")
         page.click("#ask-go")
         page.wait_for_selector("#ask-noanswer", timeout=30000)
         na = page.inner_text("#ask-noanswer")
@@ -5483,7 +5502,6 @@ def ask_model_checks(browser, scratch):
         ctx, page, problems = open_page(browser, base + "/units/D435-D", "dark", width=1440, init_script=opened)
         page.wait_for_selector("#ask-stage img", timeout=30000)
         page.fill("#ask-q", "the red cube")
-        page.check("#ask-people")
         page.click("#ask-go")
         page.wait_for_selector("#ask-answer", timeout=30000)
         check("ask a model, a camera with no detector: only the model's layer, and the sentence says why nothing is compared",
@@ -5498,7 +5516,6 @@ def ask_model_checks(browser, scratch):
                 ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=w, init_script=opened)
                 page.wait_for_selector("#ask-stage img", timeout=30000)
                 page.fill("#ask-q", "the red cube")
-                page.check("#ask-people")
                 page.click("#ask-go")
                 page.wait_for_selector("#ask-answer", timeout=30000)
                 settle(page)

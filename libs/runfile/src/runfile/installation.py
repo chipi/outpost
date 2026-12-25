@@ -50,8 +50,10 @@ reader itself stays on loopback (ADR-0042's amendment of 2026-12-23). Neither ca
 `catalog` is the private sensor catalog's folder and `catalogs` a list of other people's (RFC-0046 A3); a relative one is relative to this file's folder.
 
 `gateway` (absent: no model is offered; RFC-0052, RFC-0055) is the Workshop's settings for asking a model about a unit's frame: `base_url` (the LiteLLM proxy's OpenAI-compatible
-base), `key_file` (the absolute path of the mode-0600 env-format file holding `LITELLM_API_KEY`; the key itself is never in this file) and `models`, {alias: the coordinate convention
-the model answers in (`pixels`, `xy1000` or `yx1000`)}, for example {"robot-er2": "yx1000", "robot-vlm": "xy1000"}. This reader checks the shape only; the Workshop checks the base and the file.
+base), `key_file` (the absolute path of the mode-0600 env-format file holding `LITELLM_API_KEY`; the key itself is never in this file) and `aliases`, {model alias: the coordinate convention
+the model answers in (`pixels`, `xy1000` or `yx1000`)}, for example {"robot-er2": "yx1000", "robot-vlm": "xy1000"} (named `aliases`, not `models`, which is the learned models' folder above). `allow_test_frames` (default false)
+lets the Workshop hold a frame from a fake or simulated reader and send it as origin `sim`; without it only a real device's frame is held. This reader checks the shape only; the Workshop checks the base and the file.
+Every program that reads this file (the Workshop, Mission Control, the host service) must be built with this version of runfile before a file gains `gateway`: an older one refuses the unknown key and will not start.
 
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is
 `observatory archive`'s age (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
@@ -79,7 +81,8 @@ ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
         "units", "readers", "catalog", "catalogs", "gateway"}
-GATEWAY_KEYS = {"base_url", "key_file", "models"}
+GATEWAY_KEYS = {"base_url", "key_file", "aliases"}
+GATEWAY_OPTIONAL = {"allow_test_frames"}
 GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate convention (RFC-0052 section 6; outpost_modelgate's COORDS)
 ENVIRONMENT_KEYS = {"robot", "environment", "host", "takeover", "referee", "allow_real_runs"}
 WORLD_KEYS = ("scene", "spawn")        # an entry's world and start before RFC-0048: refused, with where they went
@@ -154,7 +157,8 @@ class Reader:
 class ModelGateway:
     base_url: str                         # the LiteLLM proxy's OpenAI-compatible base, https (or http on a lab network; the gateway checks which)
     key_file: Path                        # the file holding LITELLM_API_KEY, mode 0600 (outpost_modelgate.keyfile); never the key
-    models: dict                          # alias -> the coordinate convention that model answers in
+    aliases: dict                         # model alias -> the coordinate convention that model answers in
+    allow_test_frames: bool = False       # a fake or simulated reader's frame may be held and sent as origin `sim` (a demo or a test); never as `real`
 
 
 @dataclass(frozen=True)
@@ -309,9 +313,9 @@ def parse(d, source: Path) -> Installation:
 def _gateway(raw, bad) -> ModelGateway:
     if not isinstance(raw, dict):
         raise bad("'gateway' must be an object with base_url, key_file and models")
-    extra = set(raw) - GATEWAY_KEYS
+    extra = set(raw) - GATEWAY_KEYS - GATEWAY_OPTIONAL
     if extra:
-        raise bad(f"gateway: unknown keys {sorted(extra)} (known: {sorted(GATEWAY_KEYS)})")
+        raise bad(f"gateway: unknown keys {sorted(extra)} (known: {sorted(GATEWAY_KEYS | GATEWAY_OPTIONAL)})")
     missing = sorted(GATEWAY_KEYS - set(raw))
     if missing:
         raise bad(f"gateway lacks {', '.join(missing)}")
@@ -319,10 +323,12 @@ def _gateway(raw, bad) -> ModelGateway:
         raise bad(f"gateway.base_url must be an http(s) URL, not {raw['base_url']!r}")
     if not (isinstance(raw["key_file"], str) and raw["key_file"] and _path(raw["key_file"]).is_absolute()):
         raise bad("gateway.key_file must be the absolute path of the file holding the key (~ is allowed); the key itself never goes in this file")
-    models = raw["models"]
-    if not (isinstance(models, dict) and models and all(isinstance(a, str) and a and c in GATEWAY_COORDS for a, c in models.items())):
-        raise bad(f"gateway.models must be {{alias: coordinate convention}} with a convention from {list(GATEWAY_COORDS)}")
-    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(models))
+    aliases = raw["aliases"]
+    if not (isinstance(aliases, dict) and aliases and all(isinstance(a, str) and a and c in GATEWAY_COORDS for a, c in aliases.items())):
+        raise bad(f"gateway.aliases must be {{model alias: coordinate convention}} with a convention from {list(GATEWAY_COORDS)}")
+    if not isinstance(raw.get("allow_test_frames", False), bool):
+        raise bad("gateway.allow_test_frames must be true or false")
+    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(aliases), raw.get("allow_test_frames", False))
 
 
 def _port(v) -> bool:

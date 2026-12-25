@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import api, seam
+from . import api, modelask, seam
 
 log = logging.getLogger("outpost_workshop")
 WEB = Path(__file__).resolve().parent / "web"
@@ -29,7 +29,7 @@ LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "proven
 # what a page loads from /lib/: code, styles, data and fonts and images; the READMEs and licence texts that sit beside them are not served
 LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
 PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html", "learn": "learn.html"}
-MAX_BODY = 1 << 20   # the model tools take no upload: the server holds the frame itself (modelask)
+MAX_BODY = 1 << 20   # the frames route of the model tools takes FRAME_BODY_MAX (modelask)
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
          ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".md": "text/markdown; charset=utf-8",
          ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
@@ -119,15 +119,19 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def _body(self):
+    def _remote(self) -> bool:
+        """The request was forwarded (by the Observatory's mount) from a Host that is not loopback."""
+        return any(not loopback_host(v) for v in self.headers.get_all("X-Forwarded-Host") or [])
+
+    def _body(self, limit: int = MAX_BODY):
         """The JSON body of a POST. The body is always read, so a refusal leaves the connection usable."""
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             n = -1
-        if not 0 <= n <= MAX_BODY:
+        if not 0 <= n <= limit:
             self.close_connection = True
-            raise api.ApiError(413, "too_large", f"a request body is at most {MAX_BODY} bytes")
+            raise api.ApiError(413, "too_large", f"a request body is at most {limit} bytes")
         raw = self.rfile.read(n)
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
             raise api.ApiError(415, "unsupported_media_type", "a POST is application/json (a cross-origin page cannot send that without our leave)")
@@ -149,6 +153,9 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         segs = [unquote(s) for s in (url.path[1:] if url.path != "/" else "").rstrip("/").split("/")]
         try:
+            if len(segs) >= 5 and segs[:3] == ["api", "v1", "units"] and segs[4] == "model" and self._remote():
+                # the model tools spend money and send a picture out: on the machine they run on, never through the Observatory's mount from another (RFC-0055 section 5), token or not
+                return self._refuse(403, "remote_model_calls_off", "the model tools answer on the machine the Workshop runs on only: this request was forwarded from another machine")
             if self.command == "POST":
                 if segs[:2] != ["api", "v1"]:
                     return self._refuse(405, "method_not_allowed", "POST is for /api/v1 only", {"Allow": "GET"})
@@ -156,12 +163,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._refuse(403, "bad_origin", "the Origin of a POST must be this server's own")
                 if not self._remote_post_ok():
                     return None
-                status, value = self._post(segs[2:], self._body())
+                status, value = self._post(segs[2:], self._body(modelask.FRAME_BODY_MAX if len(segs) == 6 and segs[4:] == ["model", "frames"] else MAX_BODY))
                 return self._json(status, value)
             if len(segs) == 6 and segs[:2] == ["api", "v1"] and segs[2] == "sensors" and segs[4] == "pictures":
                 return self._file(self.server.workshop.picture(segs[3], segs[5]))
             if segs[:2] == ["api", "v1"]:
-                return self._json(200, self._api(segs[2:], {k: v[-1] for k, v in parse_qs(url.query).items()}))
+                value = self._api(segs[2:], {k: v[-1] for k, v in parse_qs(url.query).items()})
+                if isinstance(value, dict) and isinstance(value.get("model_tools"), dict) and self._remote():
+                    value = {**value, "model_tools": {k: v for k, v in value["model_tools"].items() if k != "spend"}}   # what the key has spent is the machine's own
+                return self._json(200, value)
             self._page(segs)
         except api.ApiError as e:
             self._error(e.status, e.code, e.message)
@@ -186,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "promote":
             return 200, w.promote(rest[1], body)
         if len(rest) == 4 and rest[0] == "units" and rest[2] == "model" and rest[3] == "frames":
-            return 201, w.model_hold(rest[1])
+            return 201, w.model_hold(rest[1], body)
         if len(rest) == 4 and rest[0] == "units" and rest[2] == "model" and rest[3] == "ask":
             return 200, w.model_ask(rest[1], body)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "record":

@@ -556,7 +556,11 @@ page lists `detections` and, for the footprint, on a colour camera's.
   distance as the label says them, the corners in the image's own pixels; `confidence` null for a
   label that does not read as the reader writes it), and the window as `[t, boxes]` with `t` the
   arrival time in seconds on the page's clock (`clock` is now on that clock). It returns `null`
-  when no history is kept. The Workshop's `detections-view` counts the flicker from it.
+  when no history is kept. It also has `seen`, true once a detections message has arrived
+  (an empty `boxes` is then "none", not "not seen"). The Workshop's `detections-view` counts
+  the flicker from it.
+- `colourCanvas()` returns the colour image's canvas (the picture the boxes are over; its size is
+  the image's) or `null` before one is drawn. The Workshop's "Ask a model" uploads a JPEG of it.
 - `mount(..., { modelPicture: true })` draws the network's input picture, the reader's
   `/<name>/model_input` stream (`libs/sensor/CONTRACT.md`), on a canvas of its own off the page:
   `modelPictureCanvas()` returns it (its size is the picture's) or `null` before a frame has come.
