@@ -1,8 +1,9 @@
 # RFC-0053: The runner and host side of the model gateway
 
 **Status:** Accepted, 2026-12-25, by the operator, after three review rounds with the computer
-vision session (nothing open at `6bc5fa2f`). Nothing in it is built. The questions were answered
-by the operator on 2026-12-25 (the "Answered" column of section 9).
+vision session (nothing open at `6bc5fa2f`). Part 2 is built (2026-12-25, the allowlist in
+`runfile.childenv`); the rest is not. The questions were answered by the operator on 2026-12-25
+(the "Answered" column of section 9).
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: "a generic gateway and then segments per capability inside",
 and the answers recorded in the arm plan's "Decided" section (Q11, Q12a, Q12b: "both ADRs are
