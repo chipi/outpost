@@ -433,11 +433,18 @@ that change (AGENTS.md section 1a), and no other gate changes with it.
    (a module beside `parentwatch.py`), and `remote.py` imports it, because the host service's
    replace-env mode (3.3) builds the perception process's environment from the same function and
    `outpost_host` imports nothing of the runner; the canary test calls it from `runfile`.
-3. **Confirm the guessed names:** run the navigator tests and one core-path run per robot under the
-   allowlist (`make test-core-path ROBOT=nxt-shooterbot ENV=mujoco`, `ROBOT=ev3-base`,
-   `ROBOT=duck ENV=pollen`), read `payload.log` for a missing variable, and add the names found
-   with a reason. Remove what no run needs.
-4. The canary test green; `make check-boundaries`.
+3. **Confirm the guessed names** (changed by the operator on 2026-12-25, after the stream 2
+   review; the six core-path runs before and after are dropped): a **static test** in CI that
+   every name read by `os.environ` or `getenv` under `libs/navcore`, `libs/runfile` and
+   `robots/*/src` is on the allowlist or excluded with a reason, which is what answers "did a
+   dropped variable change a navigator"; then `make test-runner-sim`, one short duck run
+   (`make test-core-path ROBOT=duck ENV=pollen` on one scenario) and `make test-evaluation` for
+   the NXT and the duck, the only path that runs `privatehost.program_env` (Q12). Read
+   `payload.log` for a missing variable and add the names found with a reason.
+4. The canary test green and listed in `LIBS_TESTS` (`Makefile:102`), so it runs in CI;
+   `make check-boundaries`. Mission Control's test copy of the denylist
+   (`apps/mission-control/tests/corepath.py:153-156`, `program_env`) uses the same function: Q12's
+   one rule.
 5. Update the documents that name `NOT_INHERITED`: `docs/architecture.md:105`,
    `docs/adr/ADR-0042-one-sensor-viewer.md:616`,
    `docs/rfc/RFC-0044-simulator-and-real-values.md:70`,
@@ -1056,9 +1063,13 @@ The amendment is part 7's C3 (Q18, answered).
    is a column in `tokens`, a check in each route that moves or changes something, a field in
    `POST /tokens` and `mission-control token create`, and a documented change to
    `apps/mission-control/CONTRACT.md`. The first scope is one that **cannot run a real goal**
-   (7.2); the planner's token and any agent's use it. The tests: a scoped token's call to a
-   real-goal route is refused and the same token's simulator goal is not; STOP stays open to every
-   token (`auth.py:4`). Steps 1 and 2 below wait for it.
+   (7.2); any agent's token uses it (`mission-control mcp --token`), and so does the tool-calling
+   form of C3 when it is built. The tests: a scoped token's call to a real-goal route is refused
+   and the same token's simulator goal is not; STOP stays open to every token (`auth.py:4`).
+   **Corrected 2026-12-25 (the stream 2 review):** steps 1 and 2 do not wait for it. The planner
+   holds no Mission Control token: `LlmPlanner.plan` is an HTTP client of `base_url`
+   (`libs/missions/src/missions/planner.py:100-130`), called from the `/plan` route under the
+   operator's token, and the proxy's `token_file` is the proxy's token, not Mission Control's.
 1. `planner.json`'s settings and `load_planner` lose the key (stage 1), with the test that refuses
    a key.
 2. The call goes to the proxy (stage 1); `plan()` returns `provenance`, and the goal's run row
@@ -1153,8 +1164,11 @@ amendment of Q18 is written with C3, and the scopes' contract change with the sc
 
 ### 7.1 Rule 5 and not verified
 
-C2 is a new arm (the plugin against the scene's known object position, contacts as the stop rule),
-compared pair by pair; C1 and C3 change no robot's behaviour. Nothing in this part has run; the
+C2 is a new arm (the plugin against the scene's known object position, contacts as the stop rule).
+**It is judged only once the lockstep simulator (B3) exists** (the operator, 2026-12-25): the
+ADR-0028 amendment holds, a closed-loop run that calls a model live is never evaluated, so until
+B3 a C2 run is labelled `build.remote: live` and read, not compared; C1 and C3 change no robot's
+behaviour. Nothing in this part has run; the
 vocabulary's declared form (a capability key beside `recognisers`,
 `libs/runfile/src/runfile/profile.py:157`) is not specified here.
 
@@ -1199,17 +1213,22 @@ the operator's and is recorded here.
 | --- | --- | --- |
 | 1 | 2, the environment allowlist | nothing |
 | 2 | 5 step 0, Mission Control's token scopes | nothing of the gateway's |
-| 3 | 5 stage 1 (the passthrough proxy) with C3 (the operator's second use case, 7.2) | step 0; the proxy (`modelgate serve`, the gateway owner's) |
-| 4 | 1, H1 (the referee, the batch courses, `bench run`) | the plan's acceptance and the robotics session's milestone A |
+| 3 | 1, H1: the referee first, the batch courses second, `bench run` last (only once a bench has a reader attached) | nothing: released by the operator on 2026-12-25 while milestone A is paused; it lands before A's final round, never during it |
+| 4 | 5 stage 1 (the passthrough proxy) with C3 (the operator's second use case, 7.2) | the proxy (`modelgate serve`) and its wire contract (RFC-0052 section 2.2), the gateway owner's; not the token scopes (5.4 step 0, corrected) |
 | 5 | 4, the camera contract 2 (the one atomic commit), **landing with the first camera server that serves `camera.image`**: the duck's face render or the augmented LEGO's (5a), not before | that server; the other session's review of the `libs/sensor` rows (Q14's table). Its tests use a stub image face until then |
 | 5a | the augmented LEGO's simulated camera (Q28) | RFC-0039's sensor kits (a named revision or its own RFC), when that work starts |
-| 6 | 3, the perception process, with navigator contract 1.13 | part 1; the image method's spec (4.3), tested against the stub image face, so it does not wait for the bump |
-| 7 | 7, C1 and C2 | parts 3 and 6, **and the augmented LEGO's simulated camera (Q28)**: C1 and C2 run only on augmented LEGO; C2 also waits for the navigator's perception client (3.2) |
+| 6 | 3, the perception process, with navigator contract 1.13 | part 1 **and the first camera server that serves `camera.image`** (5 or 5a; deferred by the operator on 2026-12-25: no robot renders today, so it is not built on the stub). Its spec (3.2, 3.3) stays frozen as the interface. Its 3.4 edits the duck navigator's parsers (`robots/duck/src/duck/payload.py:57`, `nav/server.py:89`), milestone A's code. The arm's steps also claim navigator contract 1.13 (`docs/wip/ARM-STEPS.md`, A8): whichever lands second takes 1.14 |
+| 7 | 7, C1 and C2 | parts 3 and 6, **and the augmented LEGO's simulated camera (Q28)**: C1 and C2 run only on augmented LEGO; C2 also waits for the navigator's perception client (3.2), and **C2 is judged only once the lockstep simulator (B3) exists** (7.1) |
 | - | 5 stage 2, the typed `language.goals` | the language segment's own RFC (RFC-0052 section 8) |
 | - | 6, the ADR-0028 amendment | the other session's draft |
 
 Section 1's hand-off covers every path that writes an official run with a reader beside it (the
 referee, the batch courses, `bench run`); this RFC knows of no second way left.
+
+**Milestone A's instrument.** Part 2 (the navigator's environment, `remote.py:277`) and part 1
+(`truthcopy.py`, `Remote.__init__`) change the path milestone A's runs are written on, and A's
+final round compares against `b371fb51`. Each lands before that round starts or after it ends,
+never during it, and the round's record names which were on main.
 
 ## 9. The operator's questions, numbered
 
