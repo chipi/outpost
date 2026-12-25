@@ -27,6 +27,7 @@ import urllib.request
 from pathlib import Path
 
 from common import check
+from runfile import childenv
 from runfile.scratch import SCRATCH_CANDIDATES, SCRATCH_ENV, SCRATCH_MIN_BYTES, SCRATCH_MIN_INODES, _fstype, free_port, scratch_root  # noqa: F401 - moved to runfile.scratch (a pass shares it); the tests name them here
 
 REPO = Path(__file__).resolve().parents[3]
@@ -151,9 +152,9 @@ def pose(p) -> dict:
 
 
 def program_env() -> dict:
-    """This process's environment for the programs it starts: without the Python environment the test itself runs in (a page test runs in the Observatory's, with Mission Control's
-    source on PYTHONPATH), which would reach into each program's own `uv run` environment."""
-    return {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "UV_PROJECT_ENVIRONMENT")}
+    """This process's environment for the programs it starts: the allowlist of runfile.childenv (RFC-0053 Q12), so no key of the operator's reaches them, and without the Python environment the
+    test itself runs in (a page test runs in the Observatory's, with Mission Control's source on PYTHONPATH), which would reach into each program's own `uv run` environment."""
+    return childenv.service_env(os.environ)
 
 
 def start_host_service(installation: Path, bind: str, log: Path, env: dict | None = None) -> subprocess.Popen:

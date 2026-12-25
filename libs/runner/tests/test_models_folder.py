@@ -1,6 +1,6 @@
 """The models folder reaches the navigator (RFC-0044 section 4.3): the runner reads the installation's `models` key and hands the folder on as `--models DIR`, as it
 hands `--profile`, in both of its ways to start a navigator (the referee's NavRunner and a course's Remote); the navigator's environment still lacks the installation
-(ADR-0022, the operator's decision i: NOT_INHERITED). An installation with no `models` gives no `--models`. Stand-in processes: nothing starts.
+(ADR-0022, the operator's decision i: the allowlist of runfile.childenv). An installation with no `models` gives no `--models`. Stand-in processes: nothing starts.
 Run: cd libs/runner && uv run python tests/test_models_folder.py"""
 
 import atexit

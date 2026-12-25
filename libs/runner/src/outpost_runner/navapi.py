@@ -362,7 +362,7 @@ class NavRunner:
     def _start_navigator(self) -> None:
         """The navigator API as its own process, with only the robot's sockets and the camera's, and its `hello` checked (another major version of
         the contract is refused before it serves). Started again by a placement, after the simulator restarted."""
-        env = navigator_env()                                   # nothing of the host but its sockets, nothing of the installation
+        env = navigator_env(self.log)                           # only the listed names (runfile.childenv); the names left out go to navigator.log
         self.proc = subprocess.Popen(self._command(), stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
         self._connect()
         self.hello = check_hello(self.api("hello"))

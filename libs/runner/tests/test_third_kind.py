@@ -50,6 +50,9 @@ own.write_text(json.dumps(profile))
 STAND_IN = tmp / "stand_in.py"
 STAND_IN.write_text('''
 import argparse, json, os, socketserver, time
+# not the environment: a navigator carries only the allowlist's names (RFC-0053 part 2); the test's settings are in a file beside this one, read at each use
+def stand():
+    return json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "stand_in.json")))
 ap = argparse.ArgumentParser()
 ap.add_argument("--bind")
 a, _ = ap.parse_known_args()
@@ -59,11 +62,11 @@ class H(socketserver.StreamRequestHandler):
             req = json.loads(line)
             m = req["method"]
             if m == "hello":
-                r = {"name": "stand-in", "version": "0", "contract": os.environ["CONTRACT"], "kinds": ["point"], "camera": False}
+                r = {"name": "stand-in", "version": "0", "contract": stand()["contract"], "kinds": ["point"], "camera": False}
             elif m == "localise":
                 r = {"pose": [0.0, 0.0, 0.0]}
             elif m == "goal.status":
-                time.sleep(float(os.environ["GOAL_S"]))       # the goal takes a few truth samples (20 Hz)
+                time.sleep(float(stand()["goal_s"]))       # the goal takes a few truth samples (20 Hz)
                 r = {"state": "reached", "reason": None, "result": {"time_s": 1.0}, "broken": None, "pose": [0, 0, 0]}
             elif m == "goal.start":
                 r = {"run_key": "rover/x/y"}
@@ -80,7 +83,12 @@ robots.get = lambda name=None: fake_robot
 os.environ[installation.ENV] = str(tmp / "installation.json")
 from runfile.navcontract import CONTRACT  # noqa: E402
 
-os.environ["CONTRACT"], os.environ["GOAL_S"] = CONTRACT, "0.4"
+def set_stand(**kw):
+    cur = json.loads((tmp / "stand_in.json").read_text()) if (tmp / "stand_in.json").exists() else {}
+    (tmp / "stand_in.json").write_text(json.dumps({**cur, **kw}))
+
+
+set_stand(contract=CONTRACT, goal_s=0.4)
 robots._resolved.clear()
 
 
@@ -222,7 +230,7 @@ try:
     scene = build("1", seed)
     where["pose"] = (scene.goal[0], scene.goal[1], 0.0)        # the fake simulator's robot stands on the goal
     data, out = tmp / "data", tmp / "out"
-    os.environ["GOAL_S"] = "2.2"        # past the 40th truth sample: the runner counts the payload's connections to the truth's address
+    set_stand(goal_s=2.2)        # past the 40th truth sample: the runner counts the payload's connections to the truth's address
     slow["contacts_s"] = 0.3            # the runner's setup after the sampler's first sample (the source, the evaluator, the navigator) takes this long
     class StandIn:
         """The host service's session, for a kind that is no service's: the course asks it to restart the simulator in the scene, and it does so by the kind's own reset."""
@@ -232,7 +240,7 @@ try:
 
     row = challenge.one(StandIn(), "1", seed, data, out, payload=fake_robot.PAYLOAD)
     slow["contacts_s"] = 0.0
-    os.environ["GOAL_S"] = "0.1"
+    set_stand(goal_s=0.1)
     run_out = next((out / scene.id).iterdir())
     result = json.loads((run_out / "result.json").read_text())
     log = [json.loads(x) for x in (run_out / "truth.jsonl").read_text().splitlines()]

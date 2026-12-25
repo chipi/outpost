@@ -24,6 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from outpost_runner.placement import HostService, Refused
+from runfile import childenv
 from runfile.scratch import free_port, scratch_root
 
 SOCKET_PATH_MAX = 107          # a Unix socket's path is at most 107 bytes
@@ -72,9 +73,10 @@ def service_argv(arm: Path, bind: str) -> list:
     return ["uv", "run", "--frozen", "--project", str(Path(arm) / "libs" / "simhost"), "outpost-host", "serve", "--bind", bind]
 
 
-def program_env() -> dict:
-    """This process's environment for a program it starts: without the Python environment it runs in, and without a token of the operator's host service."""
-    return {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "UV_PROJECT_ENVIRONMENT", "OUTPOST_HOST_TOKEN")}
+def program_env(log=None) -> dict:
+    """This process's environment for a program it starts, by the allowlist of runfile.childenv (the one rule of the navigator's, RFC-0053 Q12): without the Python environment it runs in,
+    without a token of the operator's host service, and without any other name nobody listed. `log`, an open file, gets one line naming what was left out (names, never values)."""
+    return childenv.service_env(os.environ, log)
 
 
 def processes_with(needle: str, ignore: tuple = ()) -> list:
@@ -105,8 +107,8 @@ class PrivateHost:
         """Every URL the evaluation uses to reach a host service: the one."""
         return {self.url}
 
-    def env(self) -> dict:
-        return dict(program_env(), OUTPOST_INSTALLATION=str(self.installation))
+    def env(self, log=None) -> dict:
+        return dict(program_env(log), OUTPOST_INSTALLATION=str(self.installation))
 
     def __enter__(self):
         self.tmp = Path(tempfile.mkdtemp(prefix=self.prefix, dir=scratch_root()))
@@ -123,9 +125,10 @@ class PrivateHost:
             self.installation.write_text(json.dumps(installation_for(self.arm, self.pairs, self.url, self.tmp, self.data,
                                                                      pollen_settings() if any(e == "pollen" for _, e in self.pairs) else None), indent=1))
             # nxt-web, a program the service starts, records into $OBSERVATORY_DATA and keeps its settings under $OUTPOST_GATE_DATA: in this folder, never the checkout's or the operator's
-            env = dict(self.env(), OBSERVATORY_DATA=str(self.tmp / "service-data"), OUTPOST_GATE_DATA=str(self.tmp / "gate-data"))
+            log = open(self.tmp / "host.log", "w")
+            env = dict(self.env(log), OBSERVATORY_DATA=str(self.tmp / "service-data"), OUTPOST_GATE_DATA=str(self.tmp / "gate-data"))
             self.proc = subprocess.Popen(self.argv(self.arm, self.url.removeprefix("http://")),
-                                         env=env, stdout=open(self.tmp / "host.log", "w"), stderr=subprocess.STDOUT, start_new_session=True, cwd=self.arm)
+                                         env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, cwd=self.arm)
             self._wait_up()
         except BaseException:
             self._stop()

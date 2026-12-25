@@ -22,7 +22,7 @@ import outpost_host
 from outpost_runner import geometry, robots
 from outpost_runner.rpc import Rpc
 from runfile import build as runbuild
-from runfile import keys, parentwatch, scenefile
+from runfile import childenv, keys, parentwatch, scenefile
 from runfile.navcontract import ContractError, ENDS, check_hello, check_state
 from runfile.profilestore import copy_of, describe
 from runfile.truthcopy import TruthCopy
@@ -109,16 +109,14 @@ def impairment_in_force(variant: str, seed: int | None, profile=None) -> dict | 
 
 
 PROC = Path("/proc")       # where a process's sockets are read, when the host has it (a test points it elsewhere)
-# what a navigator's process does not inherit: the simulator host (it gets the sockets) and the installation file (it gets its profile
-# as an argument and never reads this machine's installation: the operator's decision i)
-# nor the truth port's token (the referee's alone, ADR-0022) nor the host service's (a navigator must not be able to up, down or place)
-# nor the sensor reader's (ADR-0042's amendment of 2026-12-23, the operator's decision: a navigator that had it could open the reader's remote entrance)
-NOT_INHERITED = ("OUTPOST_INSTALLATION", "OUTPOST_TRUTH_TOKEN", "OUTPOST_HOST_TOKEN", "OUTPOST_SENSOR_TOKEN")
-
-
-def navigator_env() -> dict:
-    """The environment a navigator's process starts with: this one, less NOT_INHERITED, and this process's pid as the one its navigator ends with (runfile.parentwatch)."""
-    return {**{k: v for k, v in os.environ.items() if k not in NOT_INHERITED}, parentwatch.ENV: str(os.getpid())}
+def navigator_env(log=None) -> dict:
+    """The environment a navigator's process starts with: only the names runfile.childenv lists (an allowlist, RFC-0053 part 2: not the installation file, the truth port's, the host
+    service's or the sensor reader's token, ADR-0022, ADR-0040 decision 11, ADR-0042's amendment of 2026-12-23), and this process's pid as the one its navigator ends with
+    (runfile.parentwatch). `log`, an open file, gets one line naming what was left out: names, never values."""
+    env, removed = childenv.inherit(os.environ)
+    if log is not None:
+        print(childenv.removed_line(removed), file=log, flush=True)
+    return {**env, parentwatch.ENV: str(os.getpid())}
 
 
 def truth_connections(pid: int, address: tuple) -> int | None:
@@ -274,8 +272,8 @@ class Remote:
             (["--depth-impairment", str(depth_impairment)] if depth_impairment is not None else []) + models_options(models) + \
             (["--recover-refusals"] if recover_refusals else []) + \
             (["--nav-fix", ",".join(sorted(nav_fixes))] if nav_fixes else []) + list(extra or [])
-        env = navigator_env()                                     # nothing of the host but its sockets, nothing of the installation
         self.log = open(self.run_out / "payload.log", "a")       # an evaluation's payloads, one after another
+        env = navigator_env(self.log)                             # only the listed names (runfile.childenv); the names left out go to payload.log
         self.proc = subprocess.Popen(cmd, stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
         self.rpc = None
         try:

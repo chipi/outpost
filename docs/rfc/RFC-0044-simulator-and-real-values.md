@@ -67,8 +67,9 @@ another file; a real variant naming one is refused (ADR-0028 decisions 2 and 6,
 `validate_profile`). The model's own facts (robot, layer, observation layout, policy step, lateral
 limit) are in its ONNX metadata or sidecar `<model>.onnx.json` (`learned.py`, `model_spec`,
 `declaration`). The duck's walker is a policy from Pollen's `microduck_rl`, pinned by commit in
-`robots/duck/sim/pollen-pins.json`. The navigator never reads the installation (`NOT_INHERITED` in
-`libs/runner/src/outpost_runner/remote.py`: the operator's decision i, ADR-0022): what it needs
+`robots/duck/sim/pollen-pins.json`. The navigator never reads the installation (the allowlist of
+`libs/runfile/src/runfile/childenv.py`, which `navigator_env` in
+`libs/runner/src/outpost_runner/remote.py` calls: the operator's decision i, ADR-0022): what it needs
 reaches it as an argument, as `--profile` does.
 
 **Derived values.** The NXT's `yaw_gain` 2.87 is described by its text as `yaw_max_rad_s` over

@@ -35,7 +35,9 @@ import argparse, json, os, socketserver, sys
 ap = argparse.ArgumentParser()
 ap.add_argument("--bind")
 a, _ = ap.parse_known_args()
-seen = open(os.environ["SEEN"], "a")
+# not the environment: a navigator's carries only the allowlist's names (RFC-0053 part 2), so the test's settings are in a file beside this one
+cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "stand_in.json")))
+seen = open(cfg["seen"], "a")
 seen.write(json.dumps(["process", {"token_vars": sorted(k for k in os.environ if "TOKEN" in k), "argv": sys.argv}]) + "\\n"); seen.flush()
 class H(socketserver.StreamRequestHandler):
     def handle(self):
@@ -44,11 +46,11 @@ class H(socketserver.StreamRequestHandler):
             m, p = req["method"], req.get("params") or {}
             seen.write(json.dumps([m, p]) + "\\n"); seen.flush()
             if m == "hello":
-                r = {"name": "stand-in", "version": "0", "contract": os.environ["CONTRACT"], "kinds": ["point"], "camera": False}
+                r = {"name": "stand-in", "version": "0", "contract": cfg["contract"], "kinds": ["point"], "camera": False}
             elif m == "goal.start":
                 r = {"run_key": "rover/apartment/c1"}
             elif m == "goal.status":
-                r = {"state": os.environ["STATE"], "reason": "said by the stand-in", "result": {"time_s": 1.0}, "broken": None,
+                r = {"state": cfg["state"], "reason": "said by the stand-in", "result": {"time_s": 1.0}, "broken": None,
                      "pose": [0, 0, 0]}
             else:
                 r = {"ok": True}
@@ -89,7 +91,7 @@ tempfile.tempdir = str(tmp)                           # the payload's socket fol
 
 
 def payload(contract: str, state: str, n: int, on=None):
-    os.environ.update(SEEN=str(SEEN), CONTRACT=contract, STATE=state)
+    (tmp / "stand_in.json").write_text(json.dumps({"seen": str(SEEN), "contract": contract, "state": state}))
     SEEN.write_text("")
     out = tmp / f"run{n}"
     out.mkdir()

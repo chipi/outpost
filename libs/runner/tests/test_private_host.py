@@ -56,10 +56,17 @@ os.environ["OUTPOST_HOST_TOKEN"] = "operators-token"
 env = privatehost.program_env()
 del os.environ["OUTPOST_HOST_TOKEN"]
 check("the operator's host token is not handed to a program of the evaluation", "OUTPOST_HOST_TOKEN" not in env)
+saved_env = dict(os.environ)
+os.environ.update({"GEMINI_API_KEY": "canary", "UV_PROJECT_ENVIRONMENT": "/runner/venv", "OUTPOST_SIM_LOCK_HELD": "/lock", "PYTHONPATH": "/x", "VIRTUAL_ENV": "/v"})
+env = privatehost.program_env()
+os.environ.clear()
+os.environ.update(saved_env)
+check("a program of the evaluation has the allowlist, with the lock's names and without a key, the runner's venv or the python path",
+      env.get("OUTPOST_SIM_LOCK_HELD") == "/lock" and not {"GEMINI_API_KEY", "UV_PROJECT_ENVIRONMENT", "PYTHONPATH", "VIRTUAL_ENV"} & set(env), sorted(env))
 
 
-def fake(record: Path):
-    return lambda arm, bind: [sys.executable, str(HERE / "fake_host_service.py"), bind, json.dumps(PAIRS), str(record)]
+def fake(record: Path, stuck: str = ""):
+    return lambda arm, bind: [sys.executable, str(HERE / "fake_host_service.py"), bind, json.dumps(PAIRS), str(record)] + ([stuck] if stuck else [])
 
 
 # ---- the lifecycle: robots down first, then the service stopped ---------------------------------------------------------------------------------
@@ -92,15 +99,13 @@ check("the service is gone, and the evaluation's folder removed", not alive and 
 
 # ---- a robot that does not go down: said, the folder kept ---------------------------------------------------------------------------------------
 privatehost.DOWN_S = 1.0
-os.environ["FAKE_STUCK"] = "ev3-base"
 record2 = tmp / "record2.txt"
-with privatehost.PrivateHost(REPO, PAIRS, tmp / "data", prefix="ph-", argv=fake(record2)) as stuck:
+with privatehost.PrivateHost(REPO, PAIRS, tmp / "data", prefix="ph-", argv=fake(record2, "ev3-base")) as stuck:
     left = stuck.take_down()
     kept = stuck.tmp
 check("a robot the service does not take down is reported by take_down", left == ["ev3-base"], left)
 check("... and its folder is kept for diagnosis (not removed under a robot that is up)", kept.is_dir(), kept)
 shutil.rmtree(kept, True)
-del os.environ["FAKE_STUCK"]
 
 # ---- a stopped stack's leftovers are found by the folder they were given ------------------------------------------------------------------------
 needle = str(tmp / "robot-state-folder")

@@ -329,7 +329,8 @@ So the LEGO robots come first.
 - **Rules:** the truth rule holds: the frame is the robot's own camera's, real or rendered at the
   mount. ADR-0028 needs an amendment first: a remote model has no checksum; only runs replayed from
   a recorded-answer cache can be evaluated, and the cache's hash is in the model's name. The API key
-  is kept out of the navigator's environment (`NOT_INHERITED`,
+  is kept out of the navigator's environment (the allowlist of
+  `libs/runfile/src/runfile/childenv.py`, RFC-0053 part 2; it was `NOT_INHERITED` in
   `libs/runner/src/outpost_runner/remote.py`) and handed to the plugin's process only.
 - **Evaluation:** a goal set of named objects in the LEGO scenes, paired arms (the plugin against
   the scene's known object position), contacts as the stop rule.

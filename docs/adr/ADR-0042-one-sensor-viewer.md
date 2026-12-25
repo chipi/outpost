@@ -613,9 +613,10 @@ The operator's decisions:
    Caddy ends TLS and passes bytes to the reader's two ports; it does not know the token, and no app
    (the Workshop, the Observatory) forwards a stream or a recording.
 3. **One shared token**, in the reader's environment variable `OUTPOST_SENSOR_TOKEN` (the
-   `OUTPOST_*` pattern of ADR-0040 decision 11), listed in `NOT_INHERITED` (`outpost_runner.remote`)
-   so that a child process, a navigator's, does not inherit it. The operator types it in the page
-   once. It is rotated by restarting the reader with a new value.
+   `OUTPOST_*` pattern of ADR-0040 decision 11), kept out of the allowlist of
+   `runfile.childenv` (RFC-0053 part 2; `NOT_INHERITED` in `outpost_runner.remote` held it until
+   2026-12-25) so that a child process, a navigator's, does not inherit it. The operator types it
+   in the page once. It is rotated by restarting the reader with a new value.
 4. **Remote use is view only; control stays on loopback.** The control seam is not behind Caddy, and
    the page opened away from the reader's machine has no settings and no stream switches.
 5. **The Workshop's POSTs reached remotely through the Observatory's `/workshop/` mount need the

@@ -102,10 +102,12 @@ handed over: ADR-0022's amendment of 2026-12-08).
 A fourth, from the core path ([ADR-0040](adr/ADR-0040-the-core-path.md) amendments 3 to 5): **the
 truth port of the LEGO robots answers only with a token.** The host service makes one per `up` and
 gives it to the truth server and the referee by environment variable, never to the navigator
-(`NOT_INHERITED` in `libs/runner/src/outpost_runner/remote.py` also lists `OUTPOST_INSTALLATION`,
-`OUTPOST_HOST_TOKEN` and, since 2026-12-23, `OUTPOST_SENSOR_TOKEN`). A batch course asks for the truth
-token once per `up` (`POST /truth-token`, `hostsession.py`). The simulated duck's body server is
-Pollen's code and takes no token: for the duck the count of connections is the whole rule. A
+(the navigator's environment is an allowlist, `libs/runfile/src/runfile/childenv.py`,
+since 2026-12-25, RFC-0053 part 2: none of `OUTPOST_INSTALLATION`, `OUTPOST_HOST_TOKEN` or
+`OUTPOST_SENSOR_TOKEN` is on it, and a secret pattern in a name outranks the list). A batch
+course asks for the truth token once per `up` (`POST /truth-token`, `hostsession.py`). The
+simulated duck's body server is Pollen's code and takes no token: for the duck the count of
+connections is the whole rule. A
 simulator-only method on a robot's gate port would be a hole in the third check (the EV3's
 `sim.truth` was one; it has a port of its own).
 

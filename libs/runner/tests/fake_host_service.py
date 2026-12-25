@@ -1,5 +1,5 @@
 """A stand-in for `outpost-host serve` in the private host service's tests (test_private_host.py): `python fake_host_service.py HOST:PORT 'JSON [[robot, env], ...]' RECORD`.
-It answers GET /environments and GET /status, takes POST /down (the robot named in $FAKE_STUCK never goes down) and writes one line to RECORD for each request and for the
+It answers GET /environments and GET /status, takes POST /down (the robot named as the fourth argument never goes down: an environment name would not reach it, RFC-0053 part 2) and writes one line to RECORD for each request and for the
 SIGTERM that stops it, so a test sees the order: every robot down before the stop. Standard library only; the real service is tested in libs/simhost/tests/test_service.py."""
 
 import json
@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 bind, pairs, record = sys.argv[1], json.loads(sys.argv[2]), sys.argv[3]
 state = {r: "up" for r, _ in pairs}
-stuck = os.environ.get("FAKE_STUCK")
+stuck = sys.argv[4] if len(sys.argv) > 4 else None
 lock = threading.Lock()
 
 
