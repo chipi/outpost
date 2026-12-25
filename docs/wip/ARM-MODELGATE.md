@@ -25,7 +25,7 @@ the RFC, so a review can change one without touching the rest.
   unit is default-deny (`ALLOWED` is a whitelist), so extra `FORBIDDEN_MODULES` rows for the
   navigators are redundant; the rows needed are the allowed ones:
   `ALLOWED["outpost_modelgate"]` (empty if the caller writes the record, `{"runfile"}` with
-  `truthcopy`, `scenefile` and `scenemap` forbidden if the library does: the plan's Q14), and the
+  `truthcopy`, `scenefile` and `scenemap` forbidden if the library does: the plan's Q13b), and the
   consumers: `outpost_workshop`, the perception unit, the Observatory's server (the language
   segment, if built) and the command of B2. `outpost_sensor`, the nearest precedent, is
   `{runfile, robotgate}`, not empty. Not listed, so forbidden: `navcore`, `duck_nav`, `armcore`,
@@ -53,80 +53,138 @@ the RFC, so a review can change one without touching the rest.
 - **Egress and keys elsewhere.** B3 (the Workshop's server) and the language segment (the
   Observatory's server) put network egress and a key into two servers whose contracts say nothing
   about either. The Workshop's owner is the computer vision session; the Observatory's is the
-  robotics lab session. Both must accept it before B3 or B6.
+  robotics lab session. Both must accept it: the Workshop before B3, the Observatory before the
+  language segment's RFC.
 
 ## 2. Request and response, per segment call
 
-Every call is one JSON object in and one out. A **frame** is
-`{"id": "cam0-000123", "width": 640, "height": 480, "encoding": "jpeg", "data": "<base64>"}`.
+Every call is one JSON object in and one out, and both carry `contract_version` (an integer, 1
+here; a reader refuses another major version, as the navigator contract does). Conventions that
+hold for every segment:
 
 - **Pixel coordinates.** The origin is the frame's top-left corner, `x` to the right, `y` downward,
   in the frame's own width and height, floats allowed. A model adapter converts its own convention
   (Gemini Robotics-ER's `[y, x]` in 0 to 1000 becomes pixels) and keeps the raw answer.
 - **Encoding and size.** JPEG or PNG. The registry sets, per model, a longest side and a byte limit;
-  the plan proposes 1,024 px and 4 MB to start, to be checked against each model's page. An image
-  over the limit is a `refused` answer, not a silent resize.
+  the default is 1,024 px and 4 MB, to be checked against each model's page. An image over the
+  limit is a `refused` answer, not a silent resize.
 - **Labels.** Free lowercase text from the model, matched by the caller against the labels it
   asked for; an unknown label is kept as given.
 - **Confidence** is optional and `null` when the model gives none (Gemini-ER gives none).
 
-`vision.point` request and answer:
+**Frame** (a field of every vision and planning request):
+
+| Field | Type | Required | Unit | Source |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | none | the camera server (a counter and the sensor's name) |
+| `width`, `height` | integer | yes | px | the camera server |
+| `encoding` | `"jpeg"` or `"png"` | yes | none | the camera server |
+| `data` | string, base64 | yes | none | the camera server |
+
+**`vision.point` and `vision.detect` request:**
+
+| Field | Type | Required | Unit | Source |
+| --- | --- | --- | --- | --- |
+| `contract_version` | integer | yes | none | the caller |
+| `segment` | `"vision.point"` or `"vision.detect"` | yes | none | the caller |
+| `frame` | frame | yes | none | the caller |
+| `query.labels` | list of strings, at least one | yes | none | the goal or the profile, never the scene |
+| `query.max_items` | integer, 1 to 50 | no (default 10) | count | the caller |
+
+**Vision answer** (`status` is `"answer"`):
+
+| Field | Type | Required | Unit | Source |
+| --- | --- | --- | --- | --- |
+| `contract_version`, `segment`, `status` | integer, string, string | yes | none | the gateway |
+| `frame_id` | string | yes | none | echoed from the request |
+| `model` | string, the registry alias | yes | none | the gateway |
+| `items[].label` | string | yes | none | the model |
+| `items[].x`, `items[].y` (point) | number | yes | px | the model, converted by its adapter |
+| `items[].box.x0`, `y0`, `x1`, `y1` (detect) | number | yes | px | the model, converted |
+| `items[].confidence` | number 0 to 1, or `null` | no | none | the model |
+| `call` | the call record of 3, without the raw response | yes | none | the gateway |
+
+`vision.describe` answers `{"text": "..."}` in place of `items`; `vision.segment` is offered only
+for
+a model that has it.
 
 ```json
-{"segment": "vision.point", "frame": {"id": "cam0-000123", "width": 640, "height": 480,
-  "encoding": "jpeg", "data": "<base64>"}, "query": {"labels": ["cube"], "max_items": 10}}
-{"status": "answer", "segment": "vision.point", "frame_id": "cam0-000123", "model": "er2",
- "items": [{"label": "cube", "x": 412.5, "y": 233.0, "confidence": null}],
- "call": {"request_sha256": "<hex>", "latency_ms": 1840, "tokens": {"in": 1500, "out": 300}}}
+{"contract_version": 1, "segment": "vision.point", "frame": {"id": "cam0-000123", "width": 640,
+  "height": 480, "encoding": "jpeg", "data": "<base64>"},
+ "query": {"labels": ["cube"], "max_items": 10}}
+{"contract_version": 1, "status": "answer", "segment": "vision.point", "frame_id": "cam0-000123",
+ "model": "er2", "items": [{"label": "cube", "x": 412.5, "y": 233.0, "confidence": null}],
+ "call": {"request_sha256": "<hex>", "latency_ms": 1840, "tokens_in": 1500, "tokens_out": 300}}
 ```
 
-`vision.detect` has the same request and `items` of
-`{"label", "box": {"x0", "y0", "x1", "y1"}, "confidence"}`. `vision.describe` answers
-`{"text": "..."}`. `vision.segment` is offered only for a model that has it.
-
-`planning.propose` request and answer. **Recommendation: a proposal is a list of tool poses, not
-joint angles**, because IK stays the navigator's (the arm navigator solves each pose and refuses an
-unreachable one), the model needs no robot model, and the reach map and keep-out checks apply to
-poses:
+**`planning.propose` request:** `contract_version`, `segment` `"planning.propose"` and `frame` as
+above;
+`task.verb` (string, `"pick_place"`, required, from the goal); `task.target.label` and
+`task.destination.label` (strings, from the goal); `constraints.pose_frame` (`"base"` or `"world"`,
+required, from the profile); `constraints.surface_z_m` (number, metres, from the goal);
+`constraints.max_steps` (integer, default 8). **Answer:** `proposal.checked` (boolean, always false
+from the gateway), `proposal.pose_frame`, and `proposal.steps[]`, each `{verb, pose?}`. The verbs
+are a closed list: `move_to` (with `pose`), `grip_open`, `grip_close`. A `pose` is `x`, `y`, `z` in
+metres and a unit quaternion `qw`, `qx`, `qy`, `qz`, in `pose_frame`. **Recommendation (the plan's
+Q13c): a proposal is tool poses, not joint angles**, because IK stays the navigator's (it solves
+each
+pose and refuses an unreachable one), the model needs no robot model, and the reach map and keep-out
+checks apply to poses. The arm side sets `checked` true only after those checks.
 
 ```json
-{"segment": "planning.propose", "frame": {"id": "cam0-000124", "width": 640, "height": 480,
-  "encoding": "jpeg", "data": "<base64>"}, "task": {"verb": "pick_place",
-  "target": {"label": "cube"}, "destination": {"label": "bin"}},
- "constraints": {"pose_frame": "base", "surface_z_m": 0.0, "max_steps": 8}}
-{"status": "answer", "segment": "planning.propose", "model": "er2",
+{"contract_version": 1, "status": "answer", "segment": "planning.propose", "model": "er2",
  "proposal": {"checked": false, "pose_frame": "base", "steps": [
-   {"verb": "move_to", "pose": {"x": 0.21, "y": 0.05, "z": 0.12,
-                                "qw": 1, "qx": 0, "qy": 0, "qz": 0}},
-   {"verb": "grip_close"}, {"verb": "move_to", "pose": {"x": 0.10, "y": -0.15, "z": 0.12,
-                                "qw": 1, "qx": 0, "qy": 0, "qz": 0}}, {"verb": "grip_open"}]}}
+   {"verb": "move_to", "pose": {"x": 0.21, "y": 0.05, "z": 0.12, "qw": 1, "qx": 0, "qy": 0, "qz": 0}},
+   {"verb": "grip_close"},
+   {"verb": "move_to", "pose": {"x": 0.10, "y": -0.15, "z": 0.12, "qw": 1, "qx": 0, "qy": 0, "qz": 0}},
+   {"verb": "grip_open"}]}}
 ```
-
-The waypoint is a tool pose in metres and a unit quaternion, in `pose_frame`, which is `base` (the
-arm's base frame) or `world`. The step verbs are a closed list: `move_to`, `grip_open`,
-`grip_close`. A proposal is always `checked: false`; the arm side sets it true only after the reach
-map, keep-out and IK feasibility checks. The `constraints` come from the goal and the profile,
-never from the scene.
 
 **The language segment is deferred** to a later RFC (recommended): it has no schema here. The
 Observatory's debrief (RFC-0050) is rule-based and is not replaced; a model paragraph, if ever
 added, is shown beside the rule-based claims, labelled as model text with its call record. It sends
 run text (the site, its layout) as well as frames, so the plan's Q11 covers text.
 
-## 3. No answer, limits, recording and replay
+## 3. No answer, defaults, the call record, recording and replay
 
-- **A failure is a state, never an exception in a control loop:**
-  `{"status": "no_answer", "reason": "<one of the list>", "detail": "..."}`. The list is closed:
-  `timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`.
-- **Limits.** A timeout per segment, set in the registry; a budget per segment, which is the cap on
-  its LiteLLM key; a key at its cap answers `over_budget`.
-- **A call record** holds the segment, the model alias, the settings, the prompt-template version,
-  the request's hash and the image's hash, the raw response, the parsed answer, latency, token
-  counts and the status. No key or header is recorded. **A call record is not a sensor sample**:
-  putting it in a run needs a topic and a schema in `runfile.sensors`, which is an amendment of
-  ADR-0042 (listed in 4). It reaches the official run as a part, merged by `TruthCopy.add_part`
-  (ADR-0022's amendment of 2026-12-17: built, with nothing yet handing it a recording; the runner
-  contract's "Proposed" line for it is stale, see the plan's sources).
+**A failure is a state, never an exception in a control loop.** The reasons are a closed list:
+`timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`.
+
+```json
+{"contract_version": 1, "status": "no_answer", "segment": "vision.point", "reason": "timeout",
+ "detail": "no answer from er2 in 20 s"}
+{"contract_version": 1, "status": "no_answer", "segment": "vision.point", "reason": "refused",
+ "detail": "frame cam0-000125 is 2048 px on its longest side; the limit for er2 is 1024 px"}
+```
+
+**Numeric defaults, all proposed and unmeasured** (check on the first ten frames): timeout per
+segment, vision 20 s, planning 45 s, language 30 s; image limit 1,024 px and 4 MB; `max_items` 10;
+budget cap per segment key $5 (the plan's Q13b), raised on request. A key at its cap answers
+`over_budget`.
+
+**The call record** (one line of JSON in the calling process's part file):
+
+| Field | Type | Required | Unit | Source |
+| --- | --- | --- | --- | --- |
+| `contract_version` | integer | yes | none | the gateway |
+| `segment`, `model` | string, string (alias) | yes | none | the gateway |
+| `mode` | `"live"` or `"replay"` | yes | none | the gateway |
+| `settings` | object (temperature, thinking level, token limit) | yes | none | the registry |
+| `prompt_template_version` | string | yes | none | the adapter |
+| `request_sha256`, `image_sha256` | hex strings | yes | none | the gateway |
+| `response_raw` | string | yes (empty on no answer) | none | the provider |
+| `answer` | object or `null` | yes | none | the adapter's parser |
+| `status`, `reason` | string, string or `null` | yes | none | the gateway |
+| `latency_ms` | integer | yes | ms | the gateway |
+| `tokens_in`, `tokens_out` | integer or `null` | yes | tokens | the provider |
+| `started_at_ns` | integer | yes | ns, wall clock | the gateway |
+
+No key or header is recorded. **A call record is not a sensor sample**: putting it in a run needs a
+topic and a schema in `runfile.sensors`, an amendment of ADR-0042 (listed in 4). It reaches the
+official run as a part, merged by `TruthCopy.add_part` (ADR-0022's amendment of 2026-12-17,
+accepted), **which nothing yet hands a recording**: the plan's step H1 builds that, and recording
+calls into a run waits for it.
+
 - **The cache key** covers the segment, the model alias, the prompt-template version, the settings
   and the image's bytes (its hash).
 - **Replay** answers from the cache and makes no call; a miss is `no_answer: cache_miss`.

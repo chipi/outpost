@@ -3,7 +3,7 @@
 Status: **proposed, not decided.** What the arm work, the research and the posts suggest for the
 lab's
 other robots and views. These are items D1 to D7 of [the arm plan](ARM-PLAN.md) (its Track D); they
-are not the plan's questions Q1 to Q16. Each item says what it is tied to, what the lab already has,
+are not the plan's questions Q1 to Q15. Each item says what it is tied to, what the lab already has,
 what is new, and its effort in sessions (a rough guess). Terms are in the plan's glossary. The lab
 facts were read on 2026-12-25 and are named by symbol where one exists.
 
@@ -55,7 +55,7 @@ leaves out; it is not what the page **claims without a check behind it**. *New:*
 `stale` (`runfile.registry.states_of`), with the reason. The arm's page then says "the gripper force
 is assumed; the real environment is draft" with no author's help. *Files:*
 `libs/web/provenance.js`, each app's call, UXS-003's amendment. *Reviewer:* the three apps share
-the footer. *Effort:* about one session. *Needs:* the operator's yes on the plan's Q16 (a fifth
+the footer. *Effort:* about one session. *Needs:* the operator's yes on the plan's Q15 (a fifth
 footer word), the operator's, since UXS-003 is the shared
 design.
 
@@ -77,7 +77,7 @@ behind post 1. *Have:* lessons are folders under `lessons/` with levels, inputs 
 sensor page's facts or the stream, formulas, examples with tolerances, charts from the API
 (`:::chart NAME`) and a lint that "prose never types a value". *Gap found:* `lesson.json`'s
 `sensors` list must be non-empty (`apps/workshop/src/outpost_workshop/lesson.py`), and a lesson's
-inputs come from a **sensor** page. An arms lesson names a robot. The plan's Q16 offers two options:
+inputs come from a **sensor** page. An arms lesson names a robot. The plan's Q15 offers two options:
 (1) amend RFC-0049
 so a lesson may apply to a robot, listed on the robot's page and on Learn, with an input source
 `from: "profile"` for link lengths and limits (recommended); (2) invent a sensor page for the

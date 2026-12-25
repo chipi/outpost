@@ -1,13 +1,15 @@
 # Robotic arms in the lab: a research note (2026-12-25)
 
-Status: **research input to [the arm plan](ARM-PLAN.md), kept as it was written.** Some of its claims
+Status: **research input to [the arm plan](ARM-PLAN.md), kept as it was written.** Some of its
+claims
 were checked against the code and the web afterwards; the table just below lists what was wrong
 or left open. Where this note and the plan disagree, the plan wins.
 
 ## Corrections made by the plan (checked 2026-12-25)
 
 The plan checked what section 7 left open. Each row says what this note claimed and what the check
-found; the stale lines below are marked with their row. The evidence is in [the steps page](ARM-STEPS.md#what-the-check-found).
+found; the stale lines below are marked with their row. The evidence is in [the steps
+page](ARM-STEPS.md#what-the-check-found).
 
 | # | This note said | The check found |
 | --- | --- | --- |
@@ -173,7 +175,7 @@ Source: [Google's robotics overview](https://aistudio.google.com/docs/robotics-o
     repo](https://github.com/TheRobotStudio/SO-ARM100) (Apache-2.0, includes URDF and MJCF);
     assembled kits about $220-299
     ([Seeed](https://www.seeedstudio.com/SO-101-Assembled-Kit-Pro-p-6691.html),
-    [CNX](https://www.cnx-software.com/2025/05/02/so-arm101-open-source-dual-robotic-arm-kit-works-with-hugging-faces-lerobot/)).
+[CNX](https://www.cnx-software.com/2025/05/02/so-arm101-open-source-dual-robotic-arm-kit-works-with-hugging-faces-lerobot/)).
     Cheapest, and LeRobot supports it.
   - myCobot 280: $499 to $759 by variant (retailer listings).
   - AgileX PiPER: $1,999 on one listing, up to about $3,500 on others. In Menagerie.

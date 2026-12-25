@@ -365,7 +365,7 @@ not involved: the rig has none.
 (the host service starts the reader and gives the runner its recording in step 3), so no goal
 run has a reader yet. With no recording the official run is what it was, byte for byte
 (`test_part_merge.py` in libs/runfile holds the digests, taken before the change). ADR-0022's
-amendment that this follows is Proposed, not accepted.**
+amendment that this follows was accepted on 2026-12-17.**
 
 A reader (`libs/sensor`) writes its own MCAP recording, in wall-clock time; the runner stays the
 official run's one writer and merges it. This is not a navigator method and the navigator sees

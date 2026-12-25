@@ -7,7 +7,8 @@ has run. The experiment needs the operator's answers to the plan's Q11 to Q13 fi
 
 ## 1. What the first model is (re-read 2026-12-25)
 
-Read on 2026-12-25 from [Google's robotics overview](https://aistudio.google.com/docs/robotics-overview):
+Read on 2026-12-25 from [Google's robotics
+overview](https://aistudio.google.com/docs/robotics-overview):
 
 - The model is in preview. Its ids are `gemini-robotics-er-2-preview` (built on Gemini 3.5 Flash)
   and `gemini-robotics-er-2-streaming-preview` (for the Live API). ER 1.6 was deprecated on

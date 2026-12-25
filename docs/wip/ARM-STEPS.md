@@ -6,17 +6,16 @@ shared areas the robotics lab session reviews. The plan keeps one table of the s
 holds the rest. A step is a section with the same five parts, so a change from the review is one
 edit in one place.
 
-Code facts here were read in the code on 2026-12-25 and are named by symbol where one exists; a
+Code facts here were read in the code at `476851fb` on 2026-12-25 and are named by symbol where one
+exists; a
 line number is given only where the symbol is too common to find. Terms are in the plan's
 glossary.
 
 ## What the check found
 
 The research left RFC-0021, RFC-0028, the run format and the Mission Control robot page unread.
-They were read, with the code of 2026-12-25. Six findings change the research's fit.
-
-The research left RFC-0021, RFC-0028, the run format and the Mission Control robot page unread.
-They were read now, with the code at `476851fb`. Six findings change the research's fit.
+They were read with the code at `476851fb` (later commits of `main` changed only documents). Six
+findings change the research's fit.
 
 - **F1. Menagerie has the SO-101.** The folder `robotstudio_so101` is Apache-2.0, has 19 STL
   meshes, was added 2025-12-18 and last changed 2026-09-27; `trs_so_arm100` is the SO-100.
@@ -183,7 +182,8 @@ read** in this plan; A1 reads them before anything is fetched.
   - `reach_m`, whose provenance kind is `sim-measured` (from the reach sweep in the simulator;
     the schema's kinds are `real-measured`, `sim-measured`, `datasheet`, `derived`, `chosen`,
     `assumed`), never `derived`: a `derived` number needs a function in `runfile.profile.DERIVED`.
-    Its `measured` note names the sweep file (A6) it came from.
+    At A2 it is `assumed` (a figure taken from the model and noted as such); A6 replaces it with
+    `sim-measured` and its `measured` note names the sweep file it came from.
 
   The joint **names** stay in the existing `joints.names` (ADR-0016's signal names and the
   anomalies' limits); the block refers to them rather than repeating them. The MJCF's joint ranges
@@ -332,7 +332,8 @@ read** in this plan; A1 reads them before anything is fetched.
   height, and the tool's tilt) it asks IK for a pose and records success and the joint-limit
   margin. It writes a file keyed by the profile's checksum and the model's sha256, so a changed
   profile marks the map stale the way a registration's `verified` goes stale. The file also gives
-  `manipulator.reach_m` (a `sim-measured` value, written into the profile by a recorded change, never
+  `manipulator.reach_m` (a `sim-measured` value, written into the profile by a recorded change,
+  never
   by hand). Cells are sampled with a fixed seed. The post's arm has a map of 102 cells and 25 maps;
   this
   plan copies the idea, not the numbers.
@@ -485,6 +486,28 @@ read** in this plan; A1 reads them before anything is fetched.
   ENV=mujoco VERIFY=1` writes the registration's `verified` record as for the others.
 - **Reviewer:** the verification records (`runfile.registry.states_of`).
 
+## H1. The hand-off of a recording to the run merge
+
+- **Builds:** the runner and the host service give a goal run's merge the recording of a program
+  beside the navigator (a sensor reader today, the perception process later) and call
+  `TruthCopy.add_part` for it. Today `add_part` (`libs/runfile`, `truthcopy.py`) has only tests as
+  callers (`test_part_merge.py`, the runner's `tests/fake_reader.py`), so the hand-off is not
+  built, as `libs/runner/CONTRACT.md` says. `ADR-0022`'s amendment of 2026-12-17 it follows is
+  accepted (the contract's "Proposed" word was corrected).
+- **Owner and status:** the robotics lab session, in `libs/runner` and `libs/simhost`. **Not
+  started.** It builds it after the operator accepts the plan and after its milestone A's final
+  round, unless the operator orders it sooner.
+- **Needs first:** nothing from this plan; B4 and the recording of model calls into a run wait for
+  it.
+- **Files:** the host service's reader row and recordings folder (`libs/simhost`, `reader.py`),
+  `libs/runner` `hostsession.py` and the navigator API's `reader_routes` and run setup
+  (`navapi.py`, where `TruthCopy` is built), `remote.py`.
+- **Tests and gates:** a goal run with a fake reader attached on the core path has the reader's
+  records in its official run, placed by the navigator's clock; with no reader the official run is
+  byte for byte what it was (`test_part_merge.py` holds the digests). The rule-5 check is the
+  existing sensor-recording tests plus that run.
+- **Reviewer:** `libs/runfile` (`truthcopy.py`), the runner and host service, ADR-0022.
+
 ## B1 to B5. The model gateway
 
 Timing: B1 and B2 do not wait for A9; B4 and B5 do (they need the arm's scene, camera and goals).
@@ -505,9 +528,10 @@ The contracts, boundaries and amendments are in [ARM-MODELGATE.md](ARM-MODELGATE
   - B5 the planning segment, checked on the arm side, simulator only; it needs its own seam, since
     seam 7 carries detections only.
   - The language segment is deferred to a later RFC (the plan recommends), so it has no step.
-- **Needs first:** B1 the operator's answers on the gateway (the plan's Q11, Q12, Q14) and the new
-  ADR with the ADR-0028 amendment; B2 B1, a key and Q13; B3 B2 and the computer vision session
-  landed; B4 B1, A9 and the camera-contract amendment of A0; B5 B4, A7 and Q13.
+- **Needs first:** B1 the plan's Q12a, Q12b and Q13b and the new ADR with the ADR-0028 amendment
+  (the library does not wait for H1); B2 B1, a key, Q11 and Q13a; B3 B2, Q11 and the computer
+  vision session landed; B4 B1, H1, A9 and the camera-contract amendment of A0; B5 B4, A7 and
+  Q13c.
 - **Files:** B1 `libs/modelgate`; `scripts/check_boundaries.py` (a `MODULES` entry for each new
   unit, the `ALLOWED` rows of the consumers, each consumer's `pyproject.toml` path entry);
   `libs/missions` (`planner.py`) and Mission Control's planner settings; `runfile.profile` (four
