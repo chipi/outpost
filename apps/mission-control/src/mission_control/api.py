@@ -212,7 +212,9 @@ def drive(c: Ctx):
 
 @route("POST", "/robots/{id}/lock")
 def lock_acquire(c: Ctx):
-    return {"ok": True, "lock": c.mc.robot(c.args["id"]).acquire(c.identity or c.body.get("client"))}
+    rt = c.mc.robot(c.args["id"])
+    c.refuse_real(rt, "take the lock of a real robot")
+    return {"ok": True, "lock": rt.acquire(c.identity or c.body.get("client"))}
 
 
 @route("POST", "/robots/{id}/lock/renew")
@@ -228,7 +230,9 @@ def lock_release(c: Ctx):
 
 @route("POST", "/robots/{id}/lock/takeover")
 def lock_takeover(c: Ctx):
-    return {"ok": True, "lock": c.mc.robot(c.args["id"]).acquire(c.identity or c.body.get("client"), takeover=True)}
+    rt = c.mc.robot(c.args["id"])
+    c.refuse_real(rt, "take over the lock of a real robot")
+    return {"ok": True, "lock": rt.acquire(c.identity or c.body.get("client"), takeover=True)}
 
 
 @route("POST", "/robots/{id}/stop")

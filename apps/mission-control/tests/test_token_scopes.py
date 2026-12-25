@@ -96,6 +96,16 @@ check("choosing the real environment is 403 scope_forbids_real", scope_refused(s
 st, b = call("POST", "/robots/duck-sim/environment", {"environment": "mujoco", "up": False}, T_PLANNER)
 check("... choosing a simulator is not refused by the scope", code(b) != "scope_forbids_real", (st, b))
 
+st, b = call("POST", "/robots/duck-real/lock", {}, T_PLANNER)
+check("taking the lock of a robot that runs real is 403 scope_forbids_real", scope_refused(st, b), (st, b))
+st, b = call("POST", "/robots/duck-real/lock/takeover", {}, T_PLANNER)
+check("a takeover of it is 403 scope_forbids_real", scope_refused(st, b), (st, b))
+check("... and nobody holds it", mc.get_robot("duck-real")["lock"] is None or mc.get_robot("duck-real")["lock"].get("holder") != "planner", mc.get_robot("duck-real")["lock"])
+st, b = call("POST", "/robots/duck-sim/lock", {}, T_PLANNER)
+check("the lock of a simulated robot is not refused by the scope (it is held by its own goal run: 409 held)", code(b) != "scope_forbids_real" and st in (200, 409), (st, b))
+st, b = call("POST", "/robots/duck-real/lock", {}, T_FULL)
+check("an unscoped token takes the real robot's lock as before", st == 200 and mc.get_robot("duck-real")["lock"]["holder"] == "operator", (st, b))
+
 # --- STOP is open to every token -----------------------------------------------------------------------------------------------------
 for name, path in (("STOP of one robot", "/robots/duck-real/stop"), ("STOP all", "/stop")):
     st, b = call("POST", path, {}, T_PLANNER)

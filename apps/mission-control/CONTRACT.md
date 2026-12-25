@@ -735,19 +735,23 @@ works and a client names itself in the body.
   had, and a store of schema 8 opens unchanged (the column is added null). `POST /tokens {client, scope?}`
   and `mission-control token create --client NAME [--scope no-real]` make one; `GET /tokens` and
   `token list` show each token's `scope` (`null`, or `-` in the list, for none); a scope that does
-  not exist is `422 bad_scope`. The first scope, **`no-real`**, cannot move a real robot: the planner's
+  not exist is `422 bad_scope`. The first scope, **`no-real`**, cannot move a real robot: the
+  planner's
   token and any agent's use it. With it, these are `403 scope_forbids_real` and nothing is started:
   `POST /goals/{id}/runs` and `POST /goal-runs`, alone or for a group, whose `target` is `real` or
   whose robot (any robot of the group) runs real (the robot's own `runs_real`: its variant or chosen
-  environment is `real`); `POST /robots/{id}/drive` and `POST /robots/{id}/calibration` on a robot
-  that runs real; `POST /robots/{id}/environment` choosing `real`. A simulator goal is not refused.
+  environment is `real`); `POST /robots/{id}/drive`, `POST /robots/{id}/calibration`,
+  `POST /robots/{id}/lock` and `POST /robots/{id}/lock/takeover` on a robot that runs real (a
+  takeover would put the operator out of control of it); `POST /robots/{id}/environment`
+  choosing `real`. A simulator goal is not refused.
   **STOP is open to every token**, scoped or not, and a scope never limits a read. A scoped token
   makes tokens of its own scope only (`403 scope_widening` for one with no limit or another's), so it
   cannot lift its own limit; a token with no scope may make any. The scope holds only where tokens
-  are required (`--require-tokens`): a call with no token has none. Not limited by the scope:
-  a lock (a drive is, and holding a lease moves nothing), a profile save or use, a calibration's
-  reference and keep, sites, goals and maps; they do not start a real robot's motion, and the
-  real-run key (`allow_real_runs`) and the rehearsal still apply to a token with no scope.
+  are required (`--require-tokens`): a call with no token has none. Open to the scope: a profile
+  save or use, a calibration's reference and keep, sites, goals, maps, and an environment's
+  bring-up and take-down; they do not start a real robot's motion, and the real-run key
+  (`allow_real_runs`) and the rehearsal still apply
+  to a token with no scope.
 - **Always open, with no token or a wrong one**: STOP (`POST /robots/{id}/stop`, `POST /stop`),
   `GET /health` and the page's own files (it has to load to ask for a token). A STOP with a valid
   token is logged under the token's client, otherwise under the name it gave.
