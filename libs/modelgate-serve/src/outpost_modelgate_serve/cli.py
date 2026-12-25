@@ -12,10 +12,15 @@ from . import __version__
 from .config import ConfigError, load
 from .server import build
 
+MIN_TOKEN_CHARS = 32
+
 
 def serve(config) -> int:
     try:
         token = read_key_file(config.token_file)
+        if len(token) < MIN_TOKEN_CHARS:
+            print(f"modelgate: the token is shorter than {MIN_TOKEN_CHARS} characters", file=sys.stderr)
+            return 2
         read_key_file(config.key_file)      # fail at the start, not at the first call; the value is dropped at once
     except KeyFileError as e:
         print(f"modelgate: {e}", file=sys.stderr)
@@ -29,7 +34,9 @@ def serve(config) -> int:
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     stop.wait()
-    srv.shutdown()
+    srv.shutdown()     # no new connection; a call in flight still finishes, and its record is written before the file is closed
+    if not proxy.drain(config.provider_timeout_s + 2):
+        print("modelgate: stopped with a call still in flight; its record is lost", file=sys.stderr, flush=True)
     proxy.ledger.close()
     return 0
 

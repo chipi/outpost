@@ -5,7 +5,7 @@ this unit's own tests. Nothing here reaches a network beyond loopback and no rea
 
 writes `key`, `token`, `config.json` and `ledger/` in the folder (the key and token files mode 0600, kept if they exist so a planner.json stays valid across
 restarts) and serves the real proxy on 127.0.0.1. The fake answers a chat completion with `{"goals": []}`; the last user message picks another behaviour:
-`standin:over_budget`, `standin:unavailable`, `standin:timeout` (outlasts the proxy's provider timeout), `standin:echo-key` (a 401 that echoes the key)."""
+`standin:over_budget`, `standin:unavailable`, `standin:timeout` (outlasts the proxy's provider timeout), `standin:slow` (answers after 2 s), `standin:echo-key` (a 401 that echoes the key)."""
 
 import argparse
 import json
@@ -20,7 +20,7 @@ from pathlib import Path
 from . import cli
 from .config import parse
 
-TRIGGERS = ("over_budget", "unavailable", "timeout", "echo-key")
+TRIGGERS = ("over_budget", "unavailable", "timeout", "slow", "echo-key")
 
 
 def default_respond(key, provider_timeout_s=5.0):
@@ -40,7 +40,7 @@ def default_respond(key, provider_timeout_s=5.0):
             return 500, {"error": {"type": "internal_error", "message": "the model is down"}}, {}, 0
         if "standin:echo-key" in last:
             return 401, {"error": {"type": "auth_error", "message": f"Incorrect API key provided: sk-...{key[-4:]} (key {key})"}}, {}, 0
-        delay = provider_timeout_s + 1.0 if "standin:timeout" in last else 0
+        delay = provider_timeout_s + 1.0 if "standin:timeout" in last else 2.0 if "standin:slow" in last else 0
         out = {"id": "chatcmpl-standin", "object": "chat.completion", "model": body.get("model"),
                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": '{"goals": []}'}}],
                "usage": {"prompt_tokens": 120, "completion_tokens": 8, "total_tokens": 128}}

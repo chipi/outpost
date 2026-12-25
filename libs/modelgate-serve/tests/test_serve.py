@@ -4,6 +4,8 @@ Everything runs on 127.0.0.1 against a fake LiteLLM; no key is real."""
 import hashlib
 import json
 import os
+import threading
+from unittest import mock
 import re
 import signal
 import socket
@@ -15,7 +17,7 @@ import unittest
 from pathlib import Path
 
 from outpost_modelgate import canon
-from outpost_modelgate_serve import __version__, config as cfg
+from outpost_modelgate_serve import __version__, cli, config as cfg, server
 from outpost_modelgate_serve.standin import FakeLiteLLM
 from runfile import mcapio, modelcallmsg, sensors
 
@@ -67,8 +69,12 @@ class TestWire(Base):
         self.assertEqual((len(self.rig.fake.requests), self.count()), (0, 0))
 
     def test_unauthorised_big_body_still_401_and_no_record(self):
-        s, _, _ = self.rig.chat(raw=b"x" * (2 * 1024 * 1024), token="nope")
-        self.assertEqual((s, self.count(), len(self.rig.fake.requests)), (401, 0, 0))
+        try:
+            s, _, _ = self.rig.chat(raw=b"x" * (2 * 1024 * 1024), token="nope")
+            self.assertEqual(s, 401)
+        except OSError:      # the unauthorised body is read only up to a bound, then the connection closes: a reset is a fair answer
+            pass
+        self.assertEqual((self.count(), len(self.rig.fake.requests)), (0, 0))
 
     def test_body_over_1_mib_is_413_and_never_forwarded(self):
         s, _, b = self.rig.chat(raw=b'{"model": "goals", "pad": "' + b"x" * (1024 * 1024) + b'"}')
@@ -150,6 +156,97 @@ class TestWire(Base):
         self.assertEqual((s, json.loads(b)["error"]["type"]), (502, "unavailable"))
         self.assertNotIn(KEY.encode(), b)
         self.assertEqual(len(rig.fake.requests), 0)
+
+
+class TestUnrecordable(Base):
+    def test_a_lone_surrogate_and_a_nan_are_refused_before_anything_is_sent(self):
+        sys_msg = '{"role": "system", "content": "s"}'
+        for raw in ('{"model": "goals", "messages": [' + sys_msg + ', {"role": "user", "content": "x\\ud800y"}]}',
+                    '{"model": "goals", "temperature": NaN, "messages": [' + sys_msg + ']}',
+                    '{"model": "goals", "temperature": Infinity, "messages": [' + sys_msg + ']}',
+                    '{"model": "goals", "messages": [{"role": "system", "content": "s\\udfff"}]}'):
+            s, _, b = self.rig.chat(raw=raw.encode())
+            self.assertEqual((s, json.loads(b)["error"]["type"]), (400, "refused"), raw)
+        self.assertEqual((len(self.rig.fake.requests), self.count()), (0, 0))
+
+    def test_settings_outside_the_allowlist_are_refused_never_forwarded_or_recorded(self):
+        for extra in ({"fallbacks": ["other-model"]}, {"api_base": "http://127.0.0.1:1"}, {"api_key": "sk-leak-me-1234"}, {"metadata": {"a": 1}},
+                      {"models": ["x"]}, {"user_id": "u"}, {"tools": []}):
+            s, h, b = self.rig.chat(chat(**extra))
+            self.assertEqual((s, json.loads(b)["error"]["type"]), (400, "refused"), extra)
+            self.assertNotIn(b"sk-leak", b)
+        self.assertEqual((len(self.rig.fake.requests), self.count()), (0, 0))
+        self.assertFalse(self.rig.ledger_files()[0].read_bytes().count(b"sk-leak"))
+
+    def test_the_allowlisted_settings_are_forwarded_and_recorded(self):
+        extra = {"temperature": 0.2, "max_tokens": 9, "top_p": 0.5, "response_format": {"type": "json_object"}, "seed": 3, "stop": ["x"]}
+        s, _, _ = self.rig.chat(chat(**extra))
+        self.assertEqual(s, 200)
+        self.assertEqual(self.rig.fake.requests[0][2], {**chat(**extra), "model": "provider-goals"})
+        self.assertEqual(self.last()["settings"], extra)
+
+    def test_a_transport_that_raises_is_a_recorded_no_answer(self):
+        with mock.patch.object(server, "post_json", side_effect=RuntimeError("boom " + KEY)):
+            s, h, b = self.rig.chat()
+        self.assertEqual((s, json.loads(b)["error"]["type"]), (502, "unavailable"))
+        self.assertNotIn(KEY.encode(), b)
+        self.assertEqual((self.count(), self.last()["reason"]), (1, "unavailable"))
+
+
+class TestLoad(unittest.TestCase):
+    def test_concurrent_calls_all_answer_and_all_record(self):
+        rig = Rig(respond=lambda *a: (200, {"choices": [{"message": {"content": "ok"}}]}, {}, 0.3))
+        self.addCleanup(rig.stop)
+        out = []
+        threads = [threading.Thread(target=lambda i=i: out.append(rig.chat(chat(f"call {i}"))[0])) for i in range(8)]
+        t0 = time.monotonic()
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(out, [200] * 8)
+        self.assertLess(time.monotonic() - t0, 2.0, "the calls ran side by side")
+        recs = records(rig.ledger_files()[0])[1]
+        self.assertEqual(sorted(r[2]["request"]["messages"][1]["content"] for r in recs), sorted(f"call {i}" for i in range(8)))
+
+    def test_a_stalled_client_is_dropped_before_and_after_authorization(self):
+        with mock.patch.object(server, "REQUEST_TIMEOUT_S", 1):
+            rig = Rig()
+        self.addCleanup(rig.stop)
+        t0 = time.monotonic()
+        for head in (b"", b"POST /v1/chat/completions HTTP/1.0\r\nAuthorization: Bearer " + TOKEN.encode() + b"\r\nContent-Length: 500\r\n\r\n{"):
+            with socket.create_connection(("127.0.0.1", rig.port), timeout=10) as c:
+                c.sendall(head)
+                c.settimeout(10)
+                try:
+                    got = c.recv(4096)
+                except OSError:
+                    got = b""
+                self.assertEqual(got, b"")      # closed by the proxy, not answered
+        self.assertLess(time.monotonic() - t0, 6)
+        self.assertEqual((len(rig.fake.requests), rig.proxy.ledger.count), (0, 0))
+        self.assertEqual(rig.chat()[0], 200)       # and the proxy still serves
+
+    def test_over_the_concurrency_cap_is_503(self):
+        rig = Rig(respond=lambda *a: (200, {"choices": []}, {}, 1.5), max_concurrent=1)
+        self.addCleanup(rig.stop)
+        first = []
+        t = threading.Thread(target=lambda: first.append(rig.chat()[0]))
+        t.start()
+        time.sleep(0.4)
+        s, _, b = rig.chat()
+        t.join()
+        self.assertEqual((s, json.loads(b)["error"]["type"], first), (503, "unavailable", [200]))
+        self.assertEqual(rig.proxy.ledger.count, 1)
+
+    def test_short_token_files_are_refused(self):
+        rig = Rig()
+        self.addCleanup(rig.stop)
+        (rig.dir / "token").unlink()
+        from rig import secret
+        secret(rig.dir / "token", "short-token")
+        c = cfg.parse({**json.loads((rig.dir / "config.json").read_text())}) if (rig.dir / "config.json").exists() else rig.config
+        self.assertEqual(cli.serve(c), 2)
 
 
 class TestTimeout(unittest.TestCase):
@@ -276,7 +373,8 @@ class TestConfig(unittest.TestCase):
 
     def test_defaults_and_refusals(self):
         c = cfg.parse(self.BASE)
-        self.assertEqual((c.listen_port, c.provider_timeout_s, c.provider_model_id), (4010, 40.0, "goals"))
+        self.assertEqual((c.listen_port, c.provider_timeout_s, c.provider_model_id), (4010, 25.0, "goals"))
+        self.assertEqual(c.listen_host, "127.0.0.1")
         for bad in ({"api_key": "sk-x"}, {"key": "sk-x"}, {"token": "t"}, {"key_file": "relative"}, {"base_url": "http://api.openai.com"},
                     {"listen_port": "4010"}, {"alias": ""}, {"client_timeout_s": 0}):
             with self.assertRaises(cfg.ConfigError, msg=bad):
@@ -287,6 +385,50 @@ class TestConfig(unittest.TestCase):
 
 
 class TestStandin(unittest.TestCase):
+    def start(self, folder, port):
+        return subprocess.Popen([sys.executable, "-m", "outpost_modelgate_serve.standin", "--dir", str(folder), "--port", str(port)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def test_a_term_during_a_slow_call_still_records_it(self):
+        import http.client
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        folder = Path(tempfile.mkdtemp(prefix="standin-"))
+        p = self.start(folder, port)
+        got = []
+        try:
+            for _ in range(100):
+                try:
+                    c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+                    c.request("GET", "/healthz")
+                    c.getresponse().read()
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            token = (folder / "token").read_text().strip()
+
+            def slow():
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+                c.request("POST", "/v1/chat/completions", json.dumps(chat("standin:slow")), {"Authorization": f"Bearer {token}"})
+                got.append(c.getresponse().status)
+
+            t = threading.Thread(target=slow)
+            t.start()
+            time.sleep(0.8)
+            p.send_signal(signal.SIGTERM)
+            t.join(20)
+        finally:
+            try:
+                out, _ = p.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                out, _ = p.communicate()
+        self.assertEqual((got, p.returncode), ([200], 0), out)
+        (ledger,) = (folder / "ledger").glob("*.mcap")
+        self.assertEqual(len(records(ledger)[1]), 1)
+        self.assertTrue(ledger.read_bytes().endswith(b"\x89MCAP0\r\n"), "the file was finished")
+
     def test_the_documented_command_serves_and_stops(self):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))

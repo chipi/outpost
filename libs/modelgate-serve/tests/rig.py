@@ -27,7 +27,7 @@ def secret(path: Path, value: str, mode=0o600):
 
 
 class Rig:
-    def __init__(self, respond=None, provider_timeout_s=5.0, client_timeout_s=8.0, folder=None, key_mode=0o600):
+    def __init__(self, respond=None, provider_timeout_s=5.0, client_timeout_s=8.0, folder=None, key_mode=0o600, max_concurrent=32):
         self.dir = Path(folder or tempfile.mkdtemp(prefix="modelgate-serve-"))
         self.own = folder is None
         secret(self.dir / "key", KEY, key_mode)
@@ -36,7 +36,7 @@ class Rig:
         self.config = cfg.parse({"listen_host": "127.0.0.1", "listen_port": 0, "base_url": self.fake.base_url, "alias": "goals",
                                  "provider_model_id": "provider-goals", "key_file": str(self.dir / "key"), "token_file": str(self.dir / "token"),
                                  "ledger_dir": str(self.dir / "ledger"), "provider_timeout_s": provider_timeout_s, "client_timeout_s": client_timeout_s})
-        self.srv, self.proxy = build(self.config, TOKEN)
+        self.srv, self.proxy = build(self.config, TOKEN, max_concurrent)
         self.port = self.srv.server_address[1]
         self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
         self.thread.start()

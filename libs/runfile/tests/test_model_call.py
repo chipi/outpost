@@ -104,6 +104,13 @@ def _raises(f):
 
 
 check("a field the table lacks is refused", _raises(lambda: modelcallmsg.encode({**RECORD, "headers": {}})))
+LONE = "a\ud800b \u00e9 \u4e2d"
+odd = {**RECORD, "settings": {"stop": LONE}, "request": {"messages": [{"role": "user", "content": LONE}], "settings": {}}, "answer": {"text": LONE, "n": [1.5, None]}}
+check("a lone surrogate in settings, request and answer round-trips", modelcallmsg.decode_record(modelcallmsg.encode(odd)) == odd)
+check("the JSON text is ASCII", all(ord(c) < 128 for c in modelcallmsg.decode(modelcallmsg.encode(odd))["answer"]))
+for field, bad in (("tokens_in", 2**63), ("tokens_out", -(2**63) - 1), ("latency_ms", 2**64), ("tokens_in", True), ("tokens_in", 1.5)):
+    check(f"{field} {bad!r} is refused with a ValueError", _raises(lambda f=field, b=bad: modelcallmsg.encode({**RECORD, f: b})))
+check("the largest int64 is kept", modelcallmsg.decode_record(modelcallmsg.encode({**RECORD, "tokens_in": 2**63 - 1}))["tokens_in"] == 2**63 - 1)
 check("a no-answer's reason survives", modelcallmsg.decode_record(modelcallmsg.encode({**RECORD, "status": "no_answer", "reason": "timeout"}))["reason"] == "timeout")
 
 # ---- PartFollower reads a ledger with no footer, and part_entry takes it --------------------------------------------------

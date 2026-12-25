@@ -119,9 +119,9 @@ does not define is refused.
 | `key_file` | yes | | absolute path, the segment's key |
 | `token_file` | yes | | absolute path, the shared token (the same file as `planner.json`'s `token_file`) |
 | `ledger_dir` | yes | | absolute path, the folder of ledger files (a mounted volume) |
-| `client_timeout_s` | yes | | Mission Control's `timeout_s`, stated here so the proxy can refuse a config where it would give up second |
-| `provider_timeout_s` | no | 40 | the deadline for the whole call to LiteLLM; must be at least 1 s below `client_timeout_s` or the proxy does not start |
-| `listen_host`, `listen_port` | no | `0.0.0.0`, 4010 | |
+| `client_timeout_s` | yes | | **must equal Mission Control's `planner.json` `timeout_s`** (or its default 30); the proxy cannot read that file, so a mismatch is not caught: a value larger than Mission Control's lets the client give up first on a call the proxy still bills; a smaller one only shortens the provider's deadline |
+| `provider_timeout_s` | no | 25 | the deadline for the whole call to LiteLLM; must be at least 1 s below `client_timeout_s` or the proxy does not start. 25 sits under Mission Control's default `LLM_TIMEOUT_S` of 30 |
+| `listen_host`, `listen_port` | no | `127.0.0.1`, 4010 | the compose config sets `0.0.0.0` explicitly; the default is loopback |
 
 Environment: none. The proxy reads no variable; the key, the token and the ledger are the three
 files above. The proxy refuses to start if the token file or the key file is unreadable (a missing
@@ -133,3 +133,23 @@ file, a mode other than 0600, another owner, anything but the key and a newline)
 error echoing the key, redacted in the reply and the ledger; a provider timeout giving 504 below the
 client's timeout; the ledger's metadata and records; `PartFollower` over a ledger with no footer and
 `part_entry`; the config's refusals; the stand-in command started and stopped as a subprocess.
+
+## Limits and shutdown
+
+- **Allowed body fields:** `model`, `messages`, `stream` (only `false`, and it is not forwarded) and
+  the settings `temperature`, `max_tokens`, `top_p`, `response_format`, `seed`, `stop`. Any other
+  field (`fallbacks`, `api_base`, `api_key`, `metadata`, `models`, `tools`) is 400 `refused`, named
+  by key only, never forwarded and never recorded.
+- **Unhashable bodies:** the record and its hashes are built before anything is sent. A body that
+  has no canonical JSON form (a lone surrogate, NaN, Infinity) is 400 `refused`: nothing is
+  forwarded or billed, and no record is written.
+- **Slow clients:** every read of the request has a 15 s timeout, before and after authorization; a
+  client that stalls is closed with no reply. A request without the token has at most 64 KiB of its
+  body read before the 401.
+- **Concurrency:** at most 32 connections are served at once; the next gets 503 `unavailable` and is
+  closed.
+- **Shutdown (SIGINT, SIGTERM):** the proxy stops accepting, waits up to `provider_timeout_s` + 2 s
+  for calls in flight to finish and be recorded, then finishes the ledger file.
+- **Counts in the record are 64-bit integers** (`runfile.modelcallmsg.encode` refuses any other);
+  the JSON-text fields carry ASCII escapes, so any string the gateway accepts round-trips.
+- **The token** must be at least 32 characters; the proxy does not start with a shorter one.

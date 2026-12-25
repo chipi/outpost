@@ -11,7 +11,7 @@ from outpost_modelgate.registry import check_base_url
 KEYS = ("listen_host", "listen_port", "base_url", "alias", "provider_model_id", "key_file", "token_file", "ledger_dir", "provider_timeout_s",
         "client_timeout_s")
 REQUIRED = ("base_url", "alias", "key_file", "token_file", "ledger_dir", "client_timeout_s")
-DEFAULTS = {"listen_host": "0.0.0.0", "listen_port": 4010, "provider_timeout_s": 40}
+DEFAULTS = {"listen_host": "127.0.0.1", "listen_port": 4010, "provider_timeout_s": 25}      # Mission Control's LLM_TIMEOUT_S is 30
 MAX_BODY_BYTES = 1024 * 1024
 # the margin between the proxy's give-up and Mission Control's: the proxy's 504 has to arrive before the client's own timeout fires
 MIN_MARGIN_S = 1.0

@@ -5,7 +5,7 @@ Both may import runfile, so unlike `outpost.Imu` there is no copy in another uni
 `.proto` text, and `tests/test_model_call.py` holds the descriptor set, that text and the RFC's record table equal, field by field.
 
 The library `outpost_modelgate` imports nothing of the lab, so it builds the record as a dict; `encode` turns that dict into the message.
-`settings`, `request` and `answer` are objects in the record and JSON text here (compact, keys sorted), `answer` absent when it is null; every
+`settings`, `request` and `answer` are objects in the record and JSON text here (compact, keys sorted, ASCII escapes), `answer` absent when it is null; every
 `null` of the record's table is a field left off the wire.
 
 The header's stamp is the call's completion time, `started_at_ns + latency_ms * 1e6`, which is also the MCAP log time that places the record in a
@@ -80,6 +80,7 @@ def encode(record: dict, frame_id: str = FRAME_ID) -> bytes:
     """The message for a call record (RFC-0052 section 2's table, as a dict); a key the table does not hold is an error, a `None` is left off."""
     cls = sensorstats.message_class(MESSAGES, FILE, NAME)
     fields = {f.name for f in cls.DESCRIPTOR.fields} - {"header"}
+    kinds = {name: kind for name, _, kind, *_ in MESSAGES[NAME]}
     extra = set(record) - fields
     if extra:
         raise ValueError(f"not in the call record's table: {', '.join(sorted(extra))}")
@@ -91,7 +92,10 @@ def encode(record: dict, frame_id: str = FRAME_ID) -> bytes:
         if value is None:
             continue
         if name in JSON_FIELDS:
-            value = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            # ASCII escapes: a lone surrogate (which JSON allows and UTF-8 does not) survives the round trip, and the text is valid protobuf string
+            value = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        elif kinds[name] == INT64 and (isinstance(value, bool) or not isinstance(value, int) or not -(2**63) <= value < 2**63):
+            raise ValueError(f"{name} must be an integer of 64 bits (the gateway keeps every count, size and clock in 64 bits)")
         setattr(msg, name, value)
     return msg.SerializeToString()
 
