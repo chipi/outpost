@@ -52,8 +52,8 @@ are the rest.
   simulator and a robot's programs) that sits between a camera and a model. A navigator asks it
   as it would ask a sensor, over a socket; it holds the model's key and is the only way a
   navigator reaches a model.
-- **Proxy:** `modelgate serve`, a loopback HTTP server in `libs/modelgate` that Mission Control
-  calls instead of a provider (section 12).
+- **Proxy:** `modelgate serve`, an HTTP server in `libs/modelgate` that Mission Control calls
+  instead of a provider; a compose service beside Mission Control (section 12).
 - **H1:** the arm plan's step that hands the runner a sensor-style recording to merge into a run.
 - **B1 to B5:** the arm plan's gateway steps: B1 the library, B2 the first experiment's commands,
   B3 the Workshop's route, B4 the perception process, B5 the planning segment.
@@ -71,9 +71,12 @@ are the rest.
 ## 1. Request and answer, per segment call
 
 Every call is one JSON object in and one out. Both carry `contract_version`, one integer, 1
-here. A reader refuses any value but the one it was built for. Any change to a frozen field, a
-reason or a closed list takes a new value, additive or not, so adding a reason is a new
-`contract_version`; the contract has no minor number. Segments and what this RFC freezes:
+here. **Nothing has been built or shipped against `contract_version` 1, so `goal_ended` and
+`language.goals`, added after RFC-0053 cited these interfaces, stay in 1. The first build freezes 1,
+and any later addition moves it to 2.** A reader refuses any value but the one it was built for.
+Any change to a frozen field, a reason or a closed list takes a new value, additive or not, so
+adding a reason is a new `contract_version`; the contract has no minor number. Segments and what
+this RFC freezes:
 
 | Segment | Frozen here | Provisional, fields not defined here |
 | --- | --- | --- |
@@ -365,9 +368,15 @@ the robotics lab session's review of the schema; the fifth is H1, the lab's):
 4. **The recording's writer.** The `outpost.recording` metadata is written by `outpost_sensor`'s
    recorder (`recorder.py`, `writer.write_metadata`), which the perception process may not
    import. **Decided: the perception process writes the metadata itself, with the same MCAP
-   writer `runfile.mcapio` uses** (the operator's answer to RFC-0053's Q22, 2026-12-25, recorded by
-   the robotics lab session), naming the keys `part_entry` reads,
-   and a test holds those keys equal to the recorder's.
+   `mcap` package's writer, with `runfile.schemas` for the schema** (the operator's answer to
+   RFC-0053's Q22, 2026-12-25, recorded by the robotics lab session: the perception process writes
+   its own metadata). `runfile.mcapio`'s `Recorder` writes run folders and has no writer for a plain
+   followed recording, so it is not used for this. The metadata is written as `outpost_sensor`'s
+   recorder writes it (`libs/sensor/src/outpost_sensor/recorder.py`, `writer.write_metadata
+   ("outpost.recording", ...)` near lines 274 and 594), naming the keys `part_entry` reads.
+   **Two tests are required:** one holds those keys equal to the recorder's; one has
+   `runfile.mcapio.PartFollower` read a half-written perception file (no footer yet) and return
+   the records written so far.
 5. **One recording per goal** (the operator's answer to RFC-0053's Q21, 2026-12-25, recorded by the
    robotics lab session): H1 hands each goal its own file.
 6. **The Observatory.** It reads the merged record unchanged (`sensors.channel` on the run's
@@ -377,8 +386,9 @@ the robotics lab session's review of the schema; the fifth is H1, the lab's):
 
 ### 2.2 The proxy's ledger
 
-The loopback proxy of section 12 (`modelgate serve`, in `libs/modelgate`) keeps an append-only
-ledger of its calls in its state folder, and a ledger is not a run part. It uses the same
+The proxy of section 12 (`modelgate serve`, in `libs/modelgate`) keeps an append-only
+ledger of its calls in a folder on a mounted volume (the compose service's state, so a restart
+keeps it), and a ledger is not a run part. It uses the same
 `outpost.ModelCall` schema as the run part, so one reader serves both. **Format, recommended: MCAP
 with the `calls` stream and `outpost.recording`-style metadata**, the same file shape as a part.
 The reasons from the code:
@@ -393,6 +403,34 @@ Append-only is by file: one MCAP file per start of the proxy, in a folder, each 
 metadata, never a file reopened for writing. JSON lines would be simpler to write and need a
 second reader; there is no reason in the code to choose them. The Observatory opens runs and
 merged parts today, not a standalone recording, so opening a ledger there is not built.
+
+**The proxy's exposure.** It is a compose service beside Mission Control (RFC-0053's Q25), and
+Mission Control's container is on a bridge network, so the proxy cannot be on loopback. Proposed:
+
+- it listens on the compose network only, with no published port;
+- a shared token between Mission Control and the proxy, so another container on the network
+  cannot spend the key (proposed, not decided);
+- the key file is a mounted secret and must be mode 0600, owned by the container's uid
+  (`MISSION_CONTROL_UID` in `apps/mission-control/compose.yml`, default 1000); **unverified**, since
+  the proxy's own container and its uid are not built;
+- the ledger is on a mounted volume.
+
+### 2.3 The planner's passthrough call (proposed, for the robotics lab session's review)
+
+Stage 1 of `LlmPlanner`'s move (RFC-0053 part 5) is a raw OpenAI chat passthrough through the
+proxy. A passthrough call has no typed request, answer, prompt template or parser, so the record
+and the hash are defined here and are not the typed forms of sections 1 and 4.
+
+- **The record** is an `outpost.ModelCall` with `segment` `"language"`, `call` `"language.goals"`,
+  `prompt_template_version` `"passthrough"`, `parser_version` `"passthrough"`, `answer` `null`, and
+  `response_raw` holding the provider's raw response, capped as in section 2 (`response_truncated`
+  as there).
+- **`request_sha256`** is the SHA-256 of one canonical JSON document, in section 4's form, over
+  `contract_version`, `segment`, `call`, `alias`, `provider_model_id`, `prompt_template_version`
+  (`"passthrough"`), `settings` and `messages` (the chat messages as sent).
+- **The key and budget** are the `language` segment's own, never `planning`'s (RFC-0053's Q26).
+- **The hash is returned in a response header** and Mission Control stores it with the goal (the
+  lab's side, RFC-0053 part 5).
 
 ## 3. The key-file convention
 
@@ -414,7 +452,8 @@ value of an environment variable. The environment holds a path:
   environment or a file itself.
 - **A navigator's environment.** No gateway name reaches a navigator. The names do not end in
   `_KEY` or `_TOKEN` (`OUTPOST_MODELGATE_KEY_FILE_VISION` ends in `_VISION`), so the pattern
-  guard does not catch them. The guard is the robotics lab session's RFC: `navigator_env` drops
+  guard does not catch them. The guard is
+  [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md): `navigator_env` drops
   `OUTPOST_MODELGATE_*` and any name matching KEY, TOKEN, SECRET or PASSW, through an allowlist,
   and the perception process gets its own allowlisted environment. **Today `navigator_env` in
   `outpost_runner.remote` is a denylist of four names (`NOT_INHERITED`)**, so this is not built.
@@ -490,12 +529,16 @@ value of an environment variable. The environment holds a path:
   host service's, like `outpost-runner face`:
   - It starts before the referee, as a sibling of the navigator and not its child, because
     `truth_connections` counts one process id. It serves the camera socket the host service gives
-    the referee in `reader_routes`.
+    the referee in `reader_routes`. **Two sockets, not one** (RFC-0053's Q13, answered): the
+    navigator's perception socket, given to the navigator as `--perception <socket>`, which carries
+    the detections only; and a perception-only image socket, held by this process alone, which
+    carries the image method. RFC-0053 specifies both protocols.
   - Its frames come from a new image method of the camera contract (section 9), which the
     navigator's camera socket does not have. It never imports `outpost_runner` or `outpost_host`,
     never reads the truth, and its environment is its own allowlist (section 3).
-  - **Isolating the image method** is specified in the robotics lab session's RFC (not yet in this
-    repository): a separate socket for the perception process only; a test that the navigator's
+  - **Isolating the image method** is specified in
+    [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md) (parts 3 and 4):
+    a separate socket for the perception process only; a test that the navigator's
     camera socket answers no image method; and the connection count running on the perception
     process's pid too.
   - Its prompts and constraints come from the goal and the profile, never the scene file: a
@@ -505,7 +548,8 @@ value of an environment variable. The environment holds a path:
 - **The keys' guard.** `NOT_INHERITED` in `outpost_runner.remote` is a denylist of four names
   (`OUTPOST_INSTALLATION`, `OUTPOST_TRUTH_TOKEN`, `OUTPOST_HOST_TOKEN`, `OUTPOST_SENSOR_TOKEN`);
   a denylist misses the next variable. The guard is the key file of section 3, the allowlist
-  environments of the robotics lab session's RFC, and the canary test of section 3.
+  environments of
+  [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md), and the canary test of section 3.
 - **Planning has no seam yet.** Seam 7 carries detections only, so the planning segment needs its
   own method and contract.
 - **Simulator only.** ADR-0028 decision 6 refuses a remote model on a real robot, so a goal that
@@ -602,9 +646,11 @@ at the end.
 ## 12. Open questions
 
 1. **How Mission Control's `LlmPlanner` reaches the gateway.** From the robotics lab session's
-   RFC-0053 (not yet in this repository), whose questions the operator answered on 2026-12-25:
-   - a loopback `modelgate serve` proxy, in `libs/modelgate` (ours), speaking OpenAI
-     chat/completions; Mission Control's use of it is the lab's;
+   [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md),
+   whose questions the operator answered on 2026-12-25:
+   - a `modelgate serve` proxy, in `libs/modelgate` (ours), speaking OpenAI
+     chat/completions, as a compose service beside Mission Control, not on loopback (Q25); Mission
+     Control's use of it is the lab's;
    - the proxy holds the key, enforces the cap through LiteLLM, and keeps an append-only ledger
      in its state folder (section 2.2); it is not a run part;
    - `planner.json` becomes `{base_url, model alias}` with no key, and a test refuses a file
@@ -612,7 +658,8 @@ at the end.
    - `ALLOWED["mission_control"]` stays unchanged;
    - the `request_sha256` comes back in a response header and is stored with the goal;
    - the typed call is `language.goals`, with its own key and budget (Q26), provisional (section 1);
-   - `modelgate serve` runs as a compose service beside Mission Control (Q25).
+   - `modelgate serve` runs as a compose service beside Mission Control (Q25); its network
+     exposure is in section 2.2.
 2. **The part-merge and the viewers** (section 2.1): how the
    Observatory's sensor panels treat `perception`; opening a ledger in the Observatory.
 3. **Detecting a person in a frame** automatically, to replace the operator's confirmation
@@ -635,7 +682,7 @@ at the end.
 - **Google's terms.** The statement that the paid tier does not use inputs to improve products is
   read from the arm plan and the experiment page, not rechecked against Google's text.
 - **Not read in code:** the Observatory's panels (the robotics lab session's review says they
-  group by sensor); RFC-0053 and the robotics lab session's RFC, which are not in this repository.
+  group by sensor); RFC-0053, read for its answers and not for its code.
 - **Not built:** every item in this RFC. The code claims about the part merge, `NOT_INHERITED`,
   `CAMERA_CONTRACT` and the profile were read in the code on 2026-12-25 and not run.
 

@@ -44,9 +44,10 @@ Three things in the repository make a model call different from any other call:
    exemption; the operator,
    2026-12-25). `planner.json` loses its
    key. Mission Control may not import a library outside `robotgate`, `runfile` and `missions`, so
-   it reaches the gateway over HTTP, through a loopback `modelgate serve` proxy that holds the key
-   ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md) open question 1: the robotics lab session's
-   proposal, not yet decided).
+   it reaches the gateway over HTTP, through a `modelgate serve` proxy that holds the key. The proxy
+   is a compose service beside Mission Control (the operator's answer to RFC-0053's Q25,
+   2026-12-25), listening on the compose network only, with no published port; it is not on
+   loopback ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md) section 2.2 and open question 1).
 2. **Segmented by capability.** A segment is a capability with a model-neutral typed request and
    answer, each with a `contract_version`: `vision` and `planning` now, `language` deferred to its
    own RFC. A model registers to segments through a thin adapter (prompt template, output parser,

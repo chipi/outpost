@@ -22,7 +22,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   [RFC-0052](../rfc/RFC-0052-the-model-gateway.md) and
   [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md).
 - [Draft: an amendment of ADR-0028 for remote models](ADR-0028-AMENDMENT-REMOTE-MODELS.md) —
-  proposed, 2026-12-25: the gateway side written, the runner side the robotics lab session's.
+  draft, 2026-12-25: both sides written (the gateway's and, folded in, the runner's), for the
+  operator's acceptance; supersedes the runner-side page below.
 - [Arms: improvements to the rest of the lab](ARM-IMPROVEMENTS.md) — the plan's Track D: seven items
   tied to the posts and the research.
 - [Arms: the steps](ARM-STEPS.md) — each plan step's files, tests and gates, and the shared areas
@@ -84,9 +85,10 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   nothing built or decided, after milestone A: the obstacle memory with evidence, the odometry
   estimate, the link proxy and the simulator's clock, and what not to take.
 - [ADR-0028 amendment for remote models: the runner's side](ADR-0028-AMENDMENT-RUNNER-SIDE.md) —
-  draft 2026-12-25, not decided: replay evaluation in the runner, `remote@` in a run's identity,
-  what a simulator run with a remote model means for the rehearsal; handed to the amendment's
-  owner ([RFC-0053](../rfc/RFC-0053-the-model-gateway-runner-and-host-side.md) part 6).
+  superseded by the amendment page above, which holds it as its runner section (the lab's to
+  delete); replay evaluation in the runner, `remote@` in a run's identity, what a simulator run
+  with a remote model means for the rehearsal
+  ([RFC-0053](../rfc/RFC-0053-the-model-gateway-runner-and-host-side.md) part 6).
 - [Inputs for the architecture document](ARCHITECTURE-INPUTS.md) — what we settle while labs run,
   kept for the architecture document of packages 1 and 2: rates and latency, observability.
 - [The learning arc: findings](LEARNING-ARC-FINDINGS.md) — the dated readings behind the plan: the
