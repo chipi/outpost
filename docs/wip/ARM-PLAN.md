@@ -461,9 +461,9 @@ that app network egress and a key: not recommended. The view's `boxes` carry a `
 (`apps/workshop/CONTRACT.md`) that Gemini does not give; the view must take a box with none, or
 the comparison lives beside it.
 
-**Phase 2.** The operator's ask puts the real arm on the X3 "per phase 2(a)". The handover of
-2026-12-24 records Phase 2 (where the readers run) as **not decided**; this plan takes (a), a
-Workshop on each machine with sensors, as the operator's current word and asks to confirm it (D13).
+**Phase 2.** Decided by the operator on 2026-12-24 (evening, in the computer vision session's chat):
+option (a), a Workshop on each machine with sensors. The real arm goes on the X3 under that
+decision; the handover's later note records it (not yet on main when this plan was written).
 
 ## 4. Track C: cheap real arms
 
@@ -684,7 +684,7 @@ Each is the operator's. A recommendation is the plan's, not a decision.
 | D10 | What STOP does to a real arm | hold the present position and end the lease; or torque off | hold; "limp" is a separate action |
 | D11 | A cloud model at all, and its cost | no; simulator renders only on the free tier; recorded real frames on the paid tier | renders only first; the operator decides on real frames; the operator creates and holds the key |
 | D12 | ADR-0028's amendment for a remote model | 3.3 as written; a simpler "never" for remote models | 3.3 |
-| D13 | The purchase and where it plugs in | SO-101 pair; follower only; assembled kit; Phase 2 option (a) confirmed or not | the pair, printed or a kit as the operator likes; confirm 2(a) |
+| D13 | The purchase and where it plugs in | SO-101 pair; follower only; assembled kit | the pair, printed or a kit as the operator likes (Phase 2 (a) is decided) |
 | D14 | The arms lesson's home | amend RFC-0049 for a robot lesson; a sensor page for the servo's encoder | amend RFC-0049 |
 | D15 | A fifth provenance word `notChecked`, derived from data | yes, amending UXS-003; no | yes |
 | D16 | Order against the computer vision session | arms start now on the areas it does not own; or wait for it | start now, within 6.2 |
