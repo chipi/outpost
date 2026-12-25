@@ -76,17 +76,17 @@ RFC-0054 changes, the statements below are what this RFC means, and they would n
 
 - The four tools, optional, with Label and Score as tools 3 and 4 (PRD-007 FR12).
 - Rejected boxes are kept as recorded negatives.
-- Score has a budget cap of its own, separate from the key's cap for Ask, and shows the number of
-  calls and the cost before it runs.
+- Score shows the number of calls and the cost before it runs.
+- **Score shares the vision key (2026-12-26).** There is no second key and no second cap. A scoring
+  batch counts against the same $5 as Ask. This replaces the separate Score cap decided on
+  2026-12-25, and removes the exception to RFC-0052's "one key per segment".
 - The D435f's "local detector: not built" row is shown.
 
 **Asked of them now.**
 
-1. **A second key for Score runs** (section 4): a second LiteLLM virtual key, so LiteLLM enforces the
-   Score cap. Yes, or the Workshop's own sum alone.
-2. **The dataset's place** (section 1): `datasets/` and `heldout/` in the Workshop machine's data
+1. **The dataset's place** (section 1): `datasets/` and `heldout/` in the Workshop machine's data
    folder, as RFC-0054 (proposed) places them. Yes, or another folder.
-3. **The build order** (section 6): Label first, then Score.
+2. **The build order** (section 6): Label first, then Score.
 
 Everything in section 7 is open.
 
@@ -114,7 +114,7 @@ below are that RFC's guesses, kept so the two do not drift.
   device_detections: {model_sha256, threshold, boxes} | null, boxes: [...], rejected: [...]}`.
   - `stream` is recorded because the labels' pixel space is that stream's (RFC-0054 section 3.2).
   - `recording` and `split` are empty. A held frame belongs to no recording, and RFC-0054 splits by
-    recording (open question 3).
+    recording (open question 1).
   - `device_detections` holds what the camera's chip found on this frame, with the model's checksum
     (AGENTS.md rule 7), so that Score can rate the chip without a device.
   - Every box is in the pixels of the stored frame: `x0, y0` the top-left corner and `x1, y1` the
@@ -136,7 +136,7 @@ below are that RFC's guesses, kept so the two do not drift.
   them and says so in its README.
 - **A frame with no accepted box** cannot be saved. RFC-0054 section 3.2 wants at least 20 % frames
   with no object in the held-out set, which needs "no objects in this frame" as a person's act
-  (open question 4).
+  (open question 2).
 - **Held-out sets are labelled blind.** The person never sees a proposal on a frame of a held-out
   set. The ask route therefore refuses a `heldout/` target (`409 blind_set`). This RFC builds no way
   to create a held-out set: RFC-0054's draw-only tool does. The folder and the rule are named here so
@@ -156,8 +156,8 @@ All under `/api/v1/units/{label}/model/`, and all absent when the machine is not
 | `GET datasets/{name}` | 200 | 404 `no_such_dataset` |
 | `POST datasets/{name}/freeze` | 201 | 404 `no_such_dataset`, 409 `empty_draft` |
 | `GET datasets/{name}/export?rev=&format=coco\|yolo` | 200, a zip | 400 `bad_request`, 404 `no_such_dataset` |
-| `POST score/plan` | 200 | 400, 404, 422 `no_cap` |
-| `POST score/run` | 202 | 404 `no_such_plan`, 409 `over_cap` |
+| `POST score/plan` | 200 | 400, 404 |
+| `POST score/run` | 202 | 404 `no_such_plan`, 409 `over_budget` |
 | `GET score/runs/{id}` | 200 | 404 `no_such_run` |
 
 The common errors are RFC-0055's: 403 `remote_model_calls_off`, 404 `not_found`, 413, 415. The
@@ -169,7 +169,7 @@ x0, y0, x1, y1 (numbers, pixels of the held frame), state ("accepted" or "reject
 people tick was not given with the ask.
 
 The people tick, in RFC-0055's code, is the ask's and is not stored with the held frame. W1c
-therefore needs it sent again with `POST labels`, or stored with the frame. That is open question 5.
+therefore needs it sent again with `POST labels`, or stored with the frame. That is open question 3.
 
 ## 3. Score (W1d)
 
@@ -185,18 +185,23 @@ therefore needs it sent again with `POST labels`, or stored with the frame. That
   The table states this.
 - **Run the score: the plan first.**
   - `POST score/plan` takes `{dataset, rev | "draft", detectors}` and answers `{plan_id, frames,
-    calls, replays, est_cost_usd, basis, cap_usd, spent_usd, over_cap}`. It calls nothing.
+    calls, replays, est_cost_usd, basis, budget_usd, spent_usd, over_budget}`. It calls nothing.
   - `calls` is the frames with no recorded answer, times the cloud detectors. `est_cost_usd` is
     `calls` times the median `cost_usd` of earlier calls of that alias, and `basis` says so.
   - With no earlier cost there is no estimate. ER 2 may report no cost (`cost_usd` null;
     RFC-0052). The plan then says "cost not known", the page shows the number of calls and no dollars,
     and a run needs a `max_calls`.
-  - `POST score/run` takes `{plan_id}` and runs that plan and no other. It refuses `409 over_cap`
-    when the estimate would pass the cap, and stops between calls when the spend passes it.
+  - `budget_usd` and `spent_usd` are the shared key's `key_max_budget_usd` and `key_spend_usd` from
+    the last reply (RFC-0055 section 1). Both are null before the first call, and the plan then says
+    "budget not known".
+  - `POST score/run` takes `{plan_id}` and runs that plan and no other. It refuses `409 over_budget`
+    when the estimate would pass what is left of the budget. It stops between calls when a call
+    answers `over_budget` (RFC-0052).
   - `GET score/runs/{id}` gives the progress and, at the end, the table. A run's calls are written
     to the calls file like any call, marked as belonging to a score run.
-- **A separate budget cap.** The Score cap counts only score runs' calls, summed from the calls
-  file. Its place is open question 1: the `gateway` block of RFC-0055 has no such key today.
+- **No budget of its own.** A score run's calls are Ask's calls on the same key, and LiteLLM's
+  cap on that key ($5 to start) stops them all. A large batch can use the budget that Ask needs.
+  The plan's cost estimate, shown before the run, is how a person sees that first.
 - **The spend line** is RFC-0055's: what the last reply's LiteLLM headers said, held in memory.
 - **Relation to the benches.**
   - RFC-0042 section 3.5 names a `detections` kind. RFC-0054 section 3.6 proposes the amendment that
@@ -210,22 +215,16 @@ therefore needs it sent again with `POST labels`, or stored with the frame. That
     A score on a frozen revision says which one (name, number, sha256). No score here promotes
     anything.
   - The bench's scorer lives in `libs/runner`, which the Workshop may not import. Two copies would
-    drift (open question 6).
+    drift (open question 4).
   - A replayed number is the original call's, labelled (PRD-007 FR12).
 - **The table's figures are examples until a run makes them.** The page says so.
 
-## 4. The second key for Score runs
+## 4. Score uses the vision key
 
-RFC-0052 section 5 gives one LiteLLM key per segment. The Workshop's W1a calls all use the one vision
-key named by `gateway.key_file` (RFC-0055 section 1).
-
-- **Recommended:** a second virtual key for Score runs, its file named by a new `gateway` key
-  (`score_key_file`, a name not decided). LiteLLM then enforces the Score cap, and the Workshop's own
-  sum is only a check.
-- This is an exception to "one key per segment": two keys for the vision segment. It needs an
-  amendment of RFC-0052 section 5, which this RFC proposes and does not make.
-- Without it, the Score cap is the Workshop's own bookkeeping, and the key's own cap still stops
-  every call at its limit ($5 to start).
+RFC-0052 section 5 gives one LiteLLM key per segment. The Workshop's calls all use the one vision key
+named by `gateway.key_file` (RFC-0055 section 1), and Score runs use it too. The operator decided on
+2026-12-26 that there is no second key and no second cap. The rule of one key per segment holds, and
+RFC-0052 section 5 needs no amendment.
 
 ## 5. Egress and the people rule
 
@@ -243,25 +242,22 @@ Nothing is built. The order proposed:
    relabel changes a revision's sha256; a rejected box is not exported and is not a label;
    `blind_set` refuses an ask.
 2. **W1d, Score:** the plan, the run and the cap. The OAK chip row first, because it needs no key. It
-   waits for W1c and for open questions 1 and 6.
+   waits for W1c and for open question 4.
 
 W1c needs RFC-0055's W1a on `main` first.
 
 ## 7. Open questions
 
-1. **Where does the Score cap go?** The built `gateway` block has four keys (RFC-0055 section 1) and
-   no cap. Proposed: `score_cap_usd`, and `score_key_file` if the second key is wanted. Not built.
-2. **A second key for Score,** against the Workshop's own bookkeeping alone (section 4).
-3. **Which recording does a held frame belong to?** RFC-0054 splits by recording. A held frame has
+1. **Which recording does a held frame belong to?** RFC-0054 splits by recording. A held frame has
    none. A Snapshot (CONTRACT: a run of role `snapshot`) might give one.
-4. **"No objects in this frame" as a saved negative frame:** wanted for RFC-0054's 20 %?
-5. **Where the people tick is kept for a saved frame:** sent again with `POST labels`, or stored
+2. **"No objects in this frame" as a saved negative frame:** wanted for RFC-0054's 20 %?
+3. **Where the people tick is kept for a saved frame:** sent again with `POST labels`, or stored
    with the held frame (RFC-0055 does not store it).
-6. **Where does the shared scorer live,** so that the Workshop's Score and RFC-0054's bench compute
+4. **Where does the shared scorer live,** so that the Workshop's Score and RFC-0054's bench compute
    one way?
-7. **Can LiteLLM answer the key's spend on request?** The spend line has no window otherwise.
+5. **Can LiteLLM answer the key's spend on request?** The spend line has no window otherwise.
    Not read.
-8. **Whether a frame with people may be saved to a dataset** is RFC-0054's question 2. Until it is
+6. **Whether a frame with people may be saved to a dataset** is RFC-0054's question 2. Until it is
    answered, no frame is saved without the tick.
 
 ## 8. Not verified

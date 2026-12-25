@@ -2,9 +2,9 @@
 
 **Status:** Accepted, 2026-12-09, and built in part (see "Built"). FR12 (added 2026-12-25) is
 Proposed: W1a is built on the unmerged branch `w1-build`, and W1b to W1d are not built. FR12's
-server side is in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) and
-[RFC-0056](../rfc/RFC-0056-the-workshops-dataset-and-score.md). The revision history is in "Changes"
-at the end.
+server side is in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) (W1a and W1b; accepted by
+the operator 2026-12-26) and [RFC-0056](../rfc/RFC-0056-the-workshops-dataset-and-score.md) (W1c and
+W1d; Proposed). The revision history is in "Changes" at the end.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -333,8 +333,9 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     detector for the D435f): recall and precision at IoU 0.5, centre error, median latency, cost
     per frame, where it runs and which loop it could serve. The D435f's "local detector" row reads
     "not built". "Run the score" shows the number of calls and the cost before it runs, and a score
-    run has its own budget cap, separate from the key's cap for Ask. Until real figures exist the
-    page says the table's figures are examples.
+    run shares the vision key and its $5 cap with Ask, so a batch counts against the same budget (the
+    operator, 2026-12-26, replacing the separate cap decided 2026-12-25). Until real figures exist
+    the page says the table's figures are examples.
   - **Also decided, from round 1:** "Ask live again" on a replayed answer (a replay would otherwise
     be the only outcome of asking twice); a replay shows the original call's latency, cost and
     tokens, labelled as the original's; the model aliases `robot-er2` and `robot-vlm` (LiteLLM's
@@ -352,7 +353,7 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     rule (the operator's, 2026-12-25): before a recorded or real frame is sent, the page asks the
     operator to confirm "no people in this frame"; without it the frame is not sent. The same
     confirmation covers a frame saved by Label.
-  - **Chosen in the W1a code, and not yet confirmed by the operator:** nine choices, each with its
+  - **Chosen in the W1a code, accepted by the operator 2026-12-26:** nine choices, each with its
     effect, in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) section 7. In short: the
     settings are a `gateway` block in the installation file; the page uploads the frame and the
     camera's boxes; the model routes answer a direct request only, never one through the
@@ -406,8 +407,8 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
 - **FR12.1** [Proposed] The browser never calls a provider, holds no key and computes nothing: the
   Workshop's server calls `libs/modelgate`; the key's file path is `gateway.key_file` in the installation
   file, not an environment variable, and the key is read only when it calls. This amends RFC-0052
-  section 3 for the Workshop (RFC-0055 section 8). A key for Score runs would be a second key for the
-  one vision segment, an exception to "one key per segment" that RFC-0056 section 4 proposes.
+  section 3 for the Workshop (RFC-0055 section 8). Score runs use the same key, so "one key per segment"
+  holds (RFC-0056 section 4).
 - **FR12.2** [Proposed] An overlay names its source, the model's alias, the segment and whether it
   is live or replayed. A box with no `confidence` is drawn (the model gives none); the detections
   view's contract takes a box with none, or the comparison lives beside it.
@@ -541,6 +542,8 @@ against the reader or a recording.
 
 ## Changes
 
+- **2026-12-26:** the operator accepted RFC-0055, with all nine of its W1a choices as written, and
+  decided that Score shares the vision key: no second key and no second cap (RFC-0056).
 - **2026-12-25:** FR12 added, a model run on a unit's frames, server side
   ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md),
   [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md)). The operator decided

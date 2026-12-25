@@ -1,7 +1,9 @@
 # RFC-0055: The Workshop's model tools
 
-**Status:** Proposed, 2026-12-25. **W1a (Compare) is built on the unmerged branch `w1-build`,
-reviewed at commit `450aa460`**, and is not on `main`. W1b (Find in 3D) is designed
+**Status:** Accepted by the operator, 2026-12-26, with all nine choices of section 7 as written.
+**W1a (Compare) is built on the unmerged branch `w1-build`, reviewed at commit `450aa460`**, and is
+not on `main`. Merging it waits for one test: `POST frames` through the Observatory's mount, refused
+403. W1b (Find in 3D) is designed
 here and not built. W1c (Label) and W1d (Score) moved to
 [RFC-0056](RFC-0056-the-workshops-dataset-and-score.md) and are not built.
 **Date:** 2026-12-25
@@ -60,13 +62,10 @@ the earlier design differ, it describes the code and says what differed.
   aliases `robot-er2` and `robot-vlm`; the key's spend shown; several labels separated by commas;
   a calls drawer; the model's layer dashed, in the `--data-seen` colour.
 
-**Chosen in the W1a code.** Nine choices, in section 7, each with
-its plain effect. For each, say yes or say what to change. They stay in force on the branch until you
-do.
+**Accepted by the operator, 2026-12-26.** The nine choices of section 7, as written.
 
-**Asked of them now.** What the operator is asked about W1c and W1d (a second key for Score, the
-dataset's location, the build order) is in RFC-0056. For this RFC: the nine, and the open questions
-of section 10.
+**Asked of them now.** For this RFC, the open questions of section 10. What is asked about W1c and
+W1d (the dataset's location and the build order) is in RFC-0056.
 
 ## 1. The gateway block and the visibility signal
 
@@ -92,11 +91,11 @@ the operator has not been asked about any of these names):
   (`LONGEST_SIDE_PX`, marked there "proposed, unmeasured").
 - The timeout. As built, 60 seconds for every model (`VISION_TIMEOUT_S`). The library's 20 seconds
   was set for a faster model.
-- A Score cap and a Score key: RFC-0056.
+- A Score cap and a Score key: none. Score shares the vision key (RFC-0056).
 
 An alias's value is a string today, so a per-model setting needs an object form (open question 2).
-The block's key names are in the W1a code, and the operator has not confirmed them (open
-question 1).
+The `gateway` block was accepted (decision 1). Its four key names were not listed in the nine and
+are not separately confirmed (open question 1).
 
 - **Rolling it out.** `runfile.installation` refuses an unknown key. Every program that reads the
   installation file (the Workshop, Mission Control, the host service) must be built with this
@@ -392,10 +391,9 @@ request that reached the Workshop directly, and refuses one that came through th
   - **Not covered by either:** `POST frames` is not sent through the mount, and no browser is driven
     through it.
 
-## 7. What was chosen in the W1a build
+## 7. The nine choices of the W1a code
 
-These nine are what the W1a code does. The operator has not been asked. For each, say yes or
-say what to change.
+These nine are what the W1a code does. They were accepted by the operator, 2026-12-26, as written.
 
 1. **The gateway settings are a `gateway` block in the installation file.** You configure the
    Workshop in the lab's one file. An image built before this change refuses a file that has the
@@ -436,8 +434,8 @@ not built.
   it.** The Workshop reads it with `read_key_file(path, var="LITELLM_API_KEY")`. The file is in env
   format, and `var` names the line to read. The other callers (the perception process, the
   experiment's command, the proxy) are unchanged.
-- **One key per segment.** The Workshop holds one key file, for the vision segment. A second key for
-  Score runs would be two keys for one segment, an exception that RFC-0056 proposes.
+- **One key per segment holds.** The Workshop holds one key file, for the vision segment. Score
+  runs use the same key (RFC-0056 section 4), so there is no exception to RFC-0052's rule.
 - **`CONTRACT.md`** (built on the branch): the routes, `model_tools`, the 403 for a remote caller.
   Still to change: the provenance label **model** and the changed label list (PRD-007).
 - **`libs/web/provenance.js`** gains the **model** label. Not built.
@@ -470,8 +468,9 @@ operator's go.
 
 ## 10. Open questions
 
-1. **The gateway block's names.** `gateway`, `base_url`, `key_file`, `aliases` and
-   `allow_test_frames` are in the W1a code. The operator has not confirmed them.
+1. **The gateway block's inner key names.** `base_url`, `key_file`, `aliases` and
+   `allow_test_frames` are in the W1a code. The block itself was accepted (decision 1); these four
+   names were not listed in the nine.
 2. **How a model gets its own settings.** An alias's value is a string, so a per-model longest side,
    timeout or segment list needs an object form. Not built, and the operator has not been asked.
 3. **Which reader method gives the intrinsics,** and are they the stream's size or the sensor's?
