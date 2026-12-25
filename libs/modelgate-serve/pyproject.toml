@@ -1,0 +1,26 @@
+[project]
+name = "outpost-modelgate-serve"
+version = "0.1.0"
+description = "The model proxy (RFC-0052 section 2.2, ADR-0044): `modelgate serve`, OpenAI chat/completions in front of LiteLLM, with the segment's key and an MCAP ledger of its calls"
+requires-python = ">=3.10"
+dependencies = [
+    "runfile",
+    "outpost-modelgate",
+    "mcap>=1.2",
+]
+
+# runfile: the ledger's schema and its sensor rules (outpost.ModelCall); outpost-modelgate: the transport, the passthrough record, the key-file reader and the redaction.
+# mcap is runfile's own dependency, named here because this package imports its writer.
+[tool.uv.sources]
+runfile = { path = "../runfile", editable = true }
+outpost-modelgate = { path = "../modelgate", editable = true }
+
+[project.scripts]
+modelgate = "outpost_modelgate_serve.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/outpost_modelgate_serve"]

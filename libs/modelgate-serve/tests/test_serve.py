@@ -1,0 +1,328 @@
+"""`modelgate serve`: every row of RFC-0052 section 2.2's wire table, the ledger, redaction, a provider timeout, and the unit's boundary with runfile.
+Everything runs on 127.0.0.1 against a fake LiteLLM; no key is real."""
+
+import hashlib
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from outpost_modelgate import canon
+from outpost_modelgate_serve import __version__, config as cfg
+from outpost_modelgate_serve.standin import FakeLiteLLM
+from runfile import mcapio, modelcallmsg, sensors
+
+from rig import KEY, SYSTEM, TOKEN, Rig, chat
+
+
+def records(path):
+    """(the file's metadata, [(topic, log time, record, decoded message)]): read as the Observatory's part reader does, so a file with no footer reads too."""
+    pf = mcapio.PartFollower(path)
+    out = [(g[0], g[1], modelcallmsg.decode_record(g[4]), modelcallmsg.decode(g[4])) for g in pf.poll()]
+    assert pf.take_errors() == []
+    return pf.meta, out
+
+
+class Base(unittest.TestCase):
+    rig_args = {}
+
+    def setUp(self):
+        self.rig = Rig(**self.rig_args)
+        self.addCleanup(self.rig.stop)
+
+    def last(self):
+        return records(self.rig.ledger_files()[-1])[1][-1][2]
+
+    def count(self):
+        return self.rig.proxy.ledger.count
+
+
+class TestWire(Base):
+    def test_routes(self):
+        s, h, b = self.rig.call("GET", "/healthz", token=None)
+        self.assertEqual((s, json.loads(b)), (200, {"status": "ok", "version": __version__}))
+        self.assertEqual(self.count(), 0)
+        self.assertFalse(any(k.startswith("x-outpost") for k in h))
+        for method, path in (("GET", "/"), ("GET", "/v1/models"), ("POST", "/v1/models"), ("GET", "/v1/chat/completions"), ("PUT", "/v1/chat/completions"),
+                             ("DELETE", "/v1/chat/completions"), ("POST", "/healthz"), ("GET", "/healthz/x"), ("POST", "/v1/chat/completions/x")):
+            s, _, b = self.rig.call(method, path, chat() if method in ("POST", "PUT") else None)
+            self.assertEqual(s, 404, (method, path))
+            self.assertEqual(json.loads(b)["error"]["type"], "not_found")
+        self.assertEqual((len(self.rig.fake.requests), self.count()), (0, 0))
+
+    def test_unauthorised_is_401_with_no_call_and_no_record(self):
+        for token, headers in ((None, None), ("wrong-token", None), ("", None), (TOKEN + "x", None), (None, {"Authorization": f"Basic {TOKEN}"}),
+                               (None, {"Authorization": TOKEN})):
+            s, h, b = self.rig.chat(token=token, headers=headers)
+            self.assertEqual(s, 401, (token, headers))
+            self.assertEqual(json.loads(b)["error"]["type"], "unauthorized")
+            self.assertFalse(any(k.startswith("x-outpost") for k in h))
+        self.assertEqual((len(self.rig.fake.requests), self.count()), (0, 0))
+
+    def test_unauthorised_big_body_still_401_and_no_record(self):
+        s, _, _ = self.rig.chat(raw=b"x" * (2 * 1024 * 1024), token="nope")
+        self.assertEqual((s, self.count(), len(self.rig.fake.requests)), (401, 0, 0))
+
+    def test_body_over_1_mib_is_413_and_never_forwarded(self):
+        s, _, b = self.rig.chat(raw=b'{"model": "goals", "pad": "' + b"x" * (1024 * 1024) + b'"}')
+        self.assertEqual((s, json.loads(b)["error"]["type"]), (413, "request_too_large"))
+        self.assertEqual(len(self.rig.fake.requests), 0)
+
+    def test_other_model_is_400_refused_never_forwarded(self):
+        for model in ("provider-goals", "gpt-4o", "", None, 7):
+            s, h, b = self.rig.chat({**chat(), "model": model})
+            self.assertEqual((s, json.loads(b)["error"]["type"]), (400, "refused"), model)
+            self.assertEqual(h["x-outpost-call-status"], "no_answer")
+        self.assertEqual(len(self.rig.fake.requests), 0)
+        self.assertEqual(self.last()["reason"], "refused")
+        self.assertEqual(self.count(), 5)
+
+    def test_malformed_bodies_are_400_refused(self):
+        for raw in (b"not json", b"[1]", b'"s"', b"{}"):
+            s, _, b = self.rig.chat(raw=raw)
+            self.assertEqual((s, json.loads(b)["error"]["type"]), (400, "refused"), raw)
+        s, _, _ = self.rig.chat({"model": "goals", "messages": [{"role": "user", "content": "no system message"}]})
+        self.assertEqual(s, 400)
+        s, _, _ = self.rig.chat(chat(stream=True))
+        self.assertEqual(s, 400)
+        self.assertEqual(len(self.rig.fake.requests), 0)
+
+    def test_answer_is_the_providers_body_unchanged_with_the_three_headers(self):
+        s, h, b = self.rig.chat(chat(max_tokens=50))
+        self.assertEqual(s, 200)
+        self.assertEqual(json.loads(b)["choices"][0]["message"]["content"], '{"goals": []}')
+        (path, fh, sent), = self.rig.fake.requests
+        self.assertEqual(path, "/chat/completions")
+        self.assertEqual(fh["Authorization"], f"Bearer {KEY}")
+        self.assertNotIn(TOKEN, json.dumps(fh))
+        self.assertEqual(sent, {**chat(max_tokens=50), "model": "provider-goals"})
+        rec = self.last()
+        self.assertEqual(h["x-outpost-request-sha256"], rec["request_sha256"])
+        self.assertEqual(h["x-outpost-prompt-sha256"], "sha256:" + hashlib.sha256(SYSTEM.encode()).hexdigest())
+        self.assertEqual(h["x-outpost-call-status"], "answer")
+        self.assertEqual(rec["response_raw"].encode(), b)
+
+    def test_body_bytes_are_unchanged(self):
+        exact = b'{"x":  1,\n "choices": [{"message": {"content": "caf\xc3\xa9"}}]}'
+        rig = Rig(respond=lambda *a: (200, exact, {}, 0))
+        self.addCleanup(rig.stop)
+        s, _, b = rig.chat()
+        self.assertEqual((s, b), (200, exact))
+
+    def test_request_hash_is_the_passthrough_audit_key(self):
+        _, h, _ = self.rig.chat(chat(max_tokens=9))
+        want = canon.request_sha256(segment="language.goals", model="goals", provider_model_id="provider-goals",
+                                    prompt_template_version=h["x-outpost-prompt-sha256"], settings={"temperature": 0, "max_tokens": 9},
+                                    body={"messages": chat()["messages"]}, image_sha256=None)
+        self.assertEqual(h["x-outpost-request-sha256"], want)
+
+    def test_no_answers_by_reason(self):
+        want = {"standin:over_budget": (429, "over_budget"), "standin:unavailable": (502, "unavailable"), "standin:echo-key": (502, "unavailable")}
+        for text, (status, reason) in want.items():
+            before = len(self.rig.fake.requests)
+            s, h, b = self.rig.chat(chat(text))
+            self.assertEqual((s, json.loads(b)["error"]["type"]), (status, reason), text)
+            self.assertEqual(set(json.loads(b)), {"error"})
+            self.assertEqual(set(json.loads(b)["error"]), {"type", "message"})
+            self.assertEqual(len(self.rig.fake.requests) - before, 1, "no retry")
+            self.assertEqual((h["x-outpost-call-status"], self.last()["reason"], self.last()["status"]), ("no_answer", reason, "no_answer"))
+            self.assertEqual(self.last()["response_raw"], "")
+        self.assertEqual(self.count(), 3)
+
+    def test_connection_refused_is_502_unavailable(self):
+        rig = Rig()
+        self.addCleanup(rig.stop)
+        rig.fake.stop()
+        s, _, b = rig.chat()
+        self.assertEqual((s, json.loads(b)["error"]["type"]), (502, "unavailable"))
+
+    def test_key_file_unreadable_is_502_and_names_no_key(self):
+        rig = Rig(key_mode=0o644)
+        self.addCleanup(rig.stop)
+        s, _, b = rig.chat()
+        self.assertEqual((s, json.loads(b)["error"]["type"]), (502, "unavailable"))
+        self.assertNotIn(KEY.encode(), b)
+        self.assertEqual(len(rig.fake.requests), 0)
+
+
+class TestTimeout(unittest.TestCase):
+    def test_provider_timeout_is_504_before_the_client_gives_up(self):
+        rig = Rig(provider_timeout_s=1.0, client_timeout_s=3.0, respond=lambda *a: (200, {"choices": []}, {}, 2.5))
+        self.addCleanup(rig.stop)
+        t0 = time.monotonic()
+        s, h, b = rig.chat()
+        took = time.monotonic() - t0
+        self.assertEqual((s, json.loads(b)["error"]["type"]), (504, "timeout"))
+        self.assertLess(took, rig.config.client_timeout_s)
+        self.assertEqual(h["x-outpost-call-status"], "no_answer")
+        self.assertEqual(len(rig.fake.requests), 1, "no retry")
+        rec = records(rig.ledger_files()[0])[1][-1][2]
+        self.assertEqual((rec["reason"], rec["response_raw"]), ("timeout", ""))
+        self.assertGreaterEqual(rec["latency_ms"], 900)
+
+    def test_provider_timeout_must_sit_below_the_clients(self):
+        base = {"base_url": "http://127.0.0.1:1", "alias": "goals", "key_file": "/k", "token_file": "/t", "ledger_dir": "/l", "client_timeout_s": 10}
+        cfg.parse({**base, "provider_timeout_s": 9})
+        for bad in (10, 9.5, 20):
+            with self.assertRaises(cfg.ConfigError):
+                cfg.parse({**base, "provider_timeout_s": bad})
+
+
+class TestRedaction(Base):
+    def test_a_provider_error_that_echoes_the_key_leaves_no_trace(self):
+        s, h, b = self.rig.chat(chat("standin:echo-key"))
+        self.assertEqual(s, 502)
+        for secret in (KEY, KEY[-4:], TOKEN, "sk-"):
+            self.assertNotIn(secret.encode(), b, secret)
+        self.assertIn("[redacted]", json.loads(b)["error"]["message"])
+        self.assertNotIn(KEY.encode(), json.dumps(h).encode())
+        for f in self.rig.ledger_files():
+            data = f.read_bytes()
+            for secret in (KEY, KEY[-4:], TOKEN, "Bearer", "Authorization"):
+                self.assertNotIn(secret.encode(), data, secret)
+
+    def test_an_answer_that_echoes_the_key_is_redacted_in_the_ledger_only(self):
+        rig = Rig(respond=lambda p, h, body: (200, {"choices": [{"message": {"content": f"your key is {KEY} and Bearer {TOKEN}"}}]}, {}, 0))
+        self.addCleanup(rig.stop)
+        s, _, b = rig.chat()
+        self.assertEqual(s, 200)
+        self.assertIn(KEY.encode(), b)      # the provider's body is passed through unchanged
+        data = rig.ledger_files()[0].read_bytes()
+        self.assertNotIn(KEY.encode(), data)
+        self.assertNotIn(TOKEN.encode(), data)
+
+    def test_the_key_and_the_token_never_reach_the_ledger_of_an_ordinary_call(self):
+        self.rig.chat()
+        data = self.rig.ledger_files()[0].read_bytes()
+        for secret in (KEY, TOKEN, "Bearer"):
+            self.assertNotIn(secret.encode(), data)
+
+
+class TestLedger(Base):
+    def test_metadata_topic_and_record(self):
+        s, _, body = self.rig.chat(chat(max_tokens=20))
+        self.assertEqual(s, 200)
+        self.rig.chat(chat("standin:over_budget"))
+        meta, recs = records(self.rig.ledger_files()[0])
+        m = meta["outpost.recording"]
+        self.assertEqual({k: m[k] for k in ("sensor", "kind", "reader.program", "reader.version")},
+                         {"sensor": "modelgate", "kind": "record", "reader.program": "modelgate", "reader.version": __version__})
+        self.assertTrue(m["started_at_ns"].isdigit() and abs(int(m["started_at_ns"]) - time.time_ns()) < 60 * 10**9)
+        self.assertEqual([r[0] for r in recs], ["/modelgate/calls"] * 2)
+        topic, log_time, rec, raw = recs[0]
+        self.assertEqual(sensors.channel(topic).schema, "outpost.ModelCall")
+        self.assertEqual({k: rec[k] for k in ("segment", "model", "provider_model_id", "mode", "status", "reason", "parser_version", "answer", "contract_version",
+                                              "image_sha256", "response_truncated", "tokens_in", "tokens_out", "cost_usd", "served_model")},
+                         {"segment": "language.goals", "model": "goals", "provider_model_id": "provider-goals", "mode": "live", "status": "answer",
+                          "reason": None, "parser_version": "passthrough", "answer": None, "contract_version": 1, "image_sha256": None,
+                          "response_truncated": False, "tokens_in": 120, "tokens_out": 8, "cost_usd": 0.0004, "served_model": "standin-model"})
+        self.assertEqual(rec["settings"], {"temperature": 0, "max_tokens": 20})
+        self.assertEqual(rec["request"], {"messages": chat()["messages"], "settings": {"temperature": 0, "max_tokens": 20}})
+        self.assertEqual(rec["response_raw"], body.decode())
+        self.assertEqual(rec["prompt_template_version"], "sha256:" + hashlib.sha256(SYSTEM.encode()).hexdigest())
+        self.assertEqual(log_time, rec["started_at_ns"] + rec["latency_ms"] * 10**6)
+        self.assertEqual(set(rec), set(modelcallmsg.decode_record(modelcallmsg.encode(rec))))
+        self.assertEqual(recs[1][2]["reason"], "over_budget")
+
+    def test_one_file_for_each_start(self):
+        folder = self.rig.dir
+        self.rig.chat()
+        second = Rig(folder=folder)
+        self.addCleanup(second.stop)
+        second.chat()
+        files = second.ledger_files()
+        self.assertEqual(len(files), 2)
+        self.assertEqual([len(records(f)[1]) for f in files], [1, 1])
+        self.assertEqual(oct(os.stat(files[0]).st_mode & 0o777), oct(0o600))
+
+    def test_a_response_over_the_cap_is_cut_and_marked(self):
+        big = {"choices": [{"message": {"content": "x" * (70 * 1024)}}]}
+        rig = Rig(respond=lambda *a: (200, big, {}, 0))
+        self.addCleanup(rig.stop)
+        s, _, b = rig.chat()
+        self.assertEqual(s, 200)
+        self.assertGreater(len(b), 70 * 1024)
+        rec = records(rig.ledger_files()[0])[1][0][2]
+        self.assertTrue(rec["response_truncated"])
+        self.assertEqual(len(rec["response_raw"].encode()), 64 * 1024)
+
+    def test_part_follower_reads_a_half_written_ledger_and_part_entry_accepts_it(self):
+        for text in ("one", "two", "standin:unavailable"):
+            self.rig.chat(chat(text))
+        path = self.rig.ledger_files()[0]
+        pf = mcapio.PartFollower(path)
+        got = pf.poll()        # the proxy is running: no footer yet
+        self.assertEqual([g[0] for g in got], ["/modelgate/calls"] * 3)
+        self.assertEqual([modelcallmsg.decode_record(g[4])["reason"] for g in got], [None, None, "unavailable"])
+        self.assertEqual(pf.take_errors(), [])
+        entry = sensors.part_entry(path, pf.meta, set())
+        self.assertEqual((entry["program"], entry["sensor"], entry["version"]), ("modelgate", "modelgate", __version__))
+        self.rig.chat(chat("four"))
+        self.assertEqual(len(pf.poll()), 1)       # followed: the next record arrives
+        self.rig.proxy.ledger.close()
+        self.assertEqual(len(mcapio.PartFollower(path).poll()), 4)     # and the finished file reads the same
+
+
+class TestConfig(unittest.TestCase):
+    BASE = {"base_url": "http://127.0.0.1:4000/v1", "alias": "goals", "key_file": "/run/secrets/k", "token_file": "/run/secrets/t",
+            "ledger_dir": "/var/lib/modelgate", "client_timeout_s": 60}
+
+    def test_defaults_and_refusals(self):
+        c = cfg.parse(self.BASE)
+        self.assertEqual((c.listen_port, c.provider_timeout_s, c.provider_model_id), (4010, 40.0, "goals"))
+        for bad in ({"api_key": "sk-x"}, {"key": "sk-x"}, {"token": "t"}, {"key_file": "relative"}, {"base_url": "http://api.openai.com"},
+                    {"listen_port": "4010"}, {"alias": ""}, {"client_timeout_s": 0}):
+            with self.assertRaises(cfg.ConfigError, msg=bad):
+                cfg.parse({**self.BASE, **bad})
+        for k in cfg.REQUIRED:
+            with self.assertRaises(cfg.ConfigError, msg=k):
+                cfg.parse({a: b for a, b in self.BASE.items() if a != k})
+
+
+class TestStandin(unittest.TestCase):
+    def test_the_documented_command_serves_and_stops(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        folder = Path(tempfile.mkdtemp(prefix="standin-"))
+        p = subprocess.Popen([sys.executable, "-m", "outpost_modelgate_serve.standin", "--dir", str(folder), "--port", str(port)],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            import http.client
+            for _ in range(100):
+                try:
+                    c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+                    c.request("GET", "/healthz")
+                    self.assertEqual(c.getresponse().status, 200)
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                self.fail("the stand-in did not come up")
+            token = (folder / "token").read_text().strip()
+            for text, status in (("hello", 200), ("standin:over_budget", 429), ("standin:unavailable", 502)):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+                c.request("POST", "/v1/chat/completions", json.dumps(chat(text)), {"Authorization": f"Bearer {token}"})
+                self.assertEqual(c.getresponse().status, status, text)
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            c.request("POST", "/v1/chat/completions", json.dumps(chat("standin:timeout")), {"Authorization": f"Bearer {token}"})
+            self.assertEqual(c.getresponse().status, 504)
+        finally:
+            p.send_signal(signal.SIGTERM)
+            out, _ = p.communicate(timeout=20)
+        self.assertEqual(p.returncode, 0, out)
+        (ledger,) = (folder / "ledger").glob("*.mcap")
+        self.assertEqual(len(records(ledger)[1]), 4)
+        self.assertFalse(re.search(r"sk-standin", out), "the key is never printed")
+        self.assertNotIn((folder / "key").read_text().strip(), out)
+
+
+if __name__ == "__main__":
+    unittest.main()
