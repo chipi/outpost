@@ -78,8 +78,8 @@ reason or a closed list takes a new value, additive or not, so adding a reason i
 | Segment | Frozen here | Provisional, fields not defined here |
 | --- | --- | --- |
 | `vision` | `vision.point`, `vision.detect` | `vision.describe`; `vision.segment`, for a model that has it |
-| `planning` | `planning.propose` | `planning.goals`: text in, goal specs out, for Mission Control's `LlmPlanner` (section 12) |
-| `language` | none: deferred (section 8) | all |
+| `planning` | `planning.propose` | none |
+| `language` | none: deferred (section 8) | `language.goals`: text in, goal specs out, for Mission Control's `LlmPlanner`, with its own key and budget (section 12); the rest of the segment |
 
 A provisional call has no frozen request or answer: its fields are written when a consumer needs
 it, and a caller must not code against them until then. A provisional call is outside the
@@ -236,7 +236,7 @@ RFC adds them so a planning answer pairs with its frame and its call as a vision
 ### 1.1 No answer, and `refused`
 
 A failure is a state, never an exception in a control loop. Every failure is one answer with
-`status` `"no_answer"` and one `reason` from a closed list of six:
+`status` `"no_answer"` and one `reason` from a closed list of seven:
 
 | Reason | Meaning |
 | --- | --- |
@@ -246,6 +246,7 @@ A failure is a state, never an exception in a control loop. Every failure is one
 | `cache_miss` | replay mode, and the cache holds no answer for this key (section 4) |
 | `refused` | the gateway declined the request before sending it, and `detail` says why |
 | `unavailable` | the transport or the provider failed, and `detail` carries the status |
+| `goal_ended` | the call was still in flight when the goal's recording stopped (`record.stop`); it is written as this no-answer (the operator's answer to RFC-0053's Q27, 2026-12-25, recorded by the robotics lab session) |
 
 `refused` covers an image over the model's limit and a frame of origin `recorded` or `real`
 without `people_checked: true` (the people rule, section 10), in each case named in `detail`.
@@ -264,7 +265,7 @@ is empty is a normal answer, and does say the model found nothing.
 | `contract_version` | integer | yes | none | the gateway |
 | `segment` | string | yes | none | echoed from the request |
 | `status` | `"no_answer"` | yes | none | the gateway |
-| `reason` | one of the six above | yes | none | the gateway |
+| `reason` | one of the seven above | yes | none | the gateway |
 | `detail` | string, a sentence | yes | none | the gateway |
 | `frame_id` | string, or `null` for a call with no frame | yes | none | echoed from the request |
 | `captured_at_ns` | integer, or `null` for a call with no frame | yes | ns, wall clock | echoed |
@@ -298,7 +299,7 @@ One call is one record. It has two forms, so that the answer and the record do n
 | `contract_version` | integer | yes | none | the gateway |
 | `mode` | `"live"` or `"replay"` | yes | none | the gateway |
 | `status` | `"answer"` or `"no_answer"` | yes | none | the gateway |
-| `reason` | `null` for an answer, else one of the six reasons of section 1.1 | yes | none | the gateway |
+| `reason` | `null` for an answer, else one of the seven reasons of section 1.1 | yes | none | the gateway |
 | `request_sha256` | hex string | yes | none | the gateway |
 | `image_sha256` | hex string or `null` (a text-only call) | yes | none | the gateway |
 | `latency_ms` | integer | yes | ms | the gateway |
@@ -336,7 +337,7 @@ mapping:
 | --- | --- |
 | A sensor channel is a topic `/<sensor>/<stream>` with `<stream>` in `runfile.sensors.STREAMS`; any other topic in a part is refused (`ValueError`), never skipped | a new stream `calls`, schema `outpost.ModelCall`, is added to `STREAMS` |
 | `<sensor>` is lower-case letters, digits and hyphens, and not a reserved root | the sensor name is the perception process's: `perception`; the topic is `/perception/calls` |
-| A recording is `kind: record` with `outpost.recording` metadata naming `sensor` and `reader.version`; one sensor is merged once per run | the perception process writes that metadata, one recording per run |
+| A recording is `kind: record` with `outpost.recording` metadata naming `sensor` and `reader.version`; one sensor is merged once per run | the perception process writes that metadata, one recording per goal (the operator's answer to RFC-0053's Q21 and Q22, 2026-12-25, recorded by the robotics lab session) |
 | A record is placed at its source's window start plus its log time (`_part_head`, `t = (ns - start)/1e9 + offset`); one outside every window is cut and counted `outside` | **the record's log time is its completion time**, `started_at_ns + latency_ms * 1e6` |
 | The payload's records are held `PART_LAG_S` (1 s) behind the wall clock; a part record whose time is before the run's last time is dropped and counted `late` | a completion-time record is never behind the copy |
 | A record is a message of the `sensor` kind, never passed through `_pair` | the call record carries no truth, pose or tick |
@@ -363,12 +364,12 @@ the robotics lab session's review of the schema; the fifth is H1, the lab's):
    gain it.
 4. **The recording's writer.** The `outpost.recording` metadata is written by `outpost_sensor`'s
    recorder (`recorder.py`, `writer.write_metadata`), which the perception process may not
-   import. **Recommended: the perception process writes the metadata itself, with the same MCAP
-   writer `runfile.mcapio` uses**, naming the keys `part_entry` reads, and a test holds those
-   keys equal to the recorder's. The alternative, moving a shared writer into `runfile`, changes
-   a library the reader owns.
-5. **One recording per run.** Either H1 hands each goal its own file, or it cuts one lifetime file
-   into a window per run (`truthcopy.py` windows, around lines 330 to 346). That is H1's call.
+   import. **Decided: the perception process writes the metadata itself, with the same MCAP
+   writer `runfile.mcapio` uses** (the operator's answer to RFC-0053's Q22, 2026-12-25, recorded by
+   the robotics lab session), naming the keys `part_entry` reads,
+   and a test holds those keys equal to the recorder's.
+5. **One recording per goal** (the operator's answer to RFC-0053's Q21, 2026-12-25, recorded by the
+   robotics lab session): H1 hands each goal its own file.
 6. **The Observatory.** It reads the merged record unchanged (`sensors.channel` on the run's
    topics), but its panels group by sensor, so `perception` shows as a sensor with no frames. It
    filters the `calls` stream or decodes it. This is the robotics lab session's review, not read
@@ -552,10 +553,9 @@ before the safety review (ADR-0028 decision 6).
 1. **ADR-0028**: one joint amendment with the robotics lab session, which also serves the
    navigator v2 plan's Track C: the identity of a remote model (section 4) and the profile's four
    places. Drafted separately: [the draft](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md).
-2. **ADR-0042 decision 4: the camera contract. Version open: settled with RFC-0053's review**
-   (the robotics lab session's RFC), which puts the image method under contract 1, with no bump;
-   this RFC's earlier text said 2. What the repository's rules say is in section 12, question 6.
-   `runfile.cameracontract.CAMERA_CONTRACT` is 1:
+2. **ADR-0042 decision 4: the camera contract moves to 2** (the operator's answer to RFC-0053's Q14,
+   2026-12-25, recorded by the robotics lab session): every
+   camera client and server moves together. Today `runfile.cameracontract.CAMERA_CONTRACT` is 1:
    `hello`, `camera.info`, `camera.detect`, with a result of exactly the keys `kind, x, y, radius,
    z0, z1, range_m, confidence, source`. The image method is a change of that contract, with
    its own schema, and whatever version RFC-0053's review settles. It returns an image and its
@@ -601,8 +601,8 @@ at the end.
 
 ## 12. Open questions
 
-1. **How Mission Control's `LlmPlanner` reaches the gateway.** Proposals from the robotics lab
-   session's RFC-0053 (not yet in this repository), not yet decided:
+1. **How Mission Control's `LlmPlanner` reaches the gateway.** From the robotics lab session's
+   RFC-0053 (not yet in this repository), whose questions the operator answered on 2026-12-25:
    - a loopback `modelgate serve` proxy, in `libs/modelgate` (ours), speaking OpenAI
      chat/completions; Mission Control's use of it is the lab's;
    - the proxy holds the key, enforces the cap through LiteLLM, and keeps an append-only ledger
@@ -611,26 +611,18 @@ at the end.
      that holds one;
    - `ALLOWED["mission_control"]` stays unchanged;
    - the `request_sha256` comes back in a response header and is stored with the goal;
-   - the typed segment is `planning.goals`: text in, goal specs out (provisional, section 1).
-2. **The part-merge and the viewers** (section 2.1): H1's one recording per run; how the
+   - the typed call is `language.goals`, with its own key and budget (Q26), provisional (section 1);
+   - `modelgate serve` runs as a compose service beside Mission Control (Q25).
+2. **The part-merge and the viewers** (section 2.1): how the
    Observatory's sensor panels treat `perception`; opening a ledger in the Observatory.
 3. **Detecting a person in a frame** automatically, to replace the operator's confirmation
    (section 10). Not planned.
 4. **The bundle form of `model import`** (section 4).
 5. **Planning: the camera model or pixel waypoints** (section 1). Recommended: the camera model.
-6. **Does adding the camera contract's image method bump its version?** Not settled here; it is
-   settled with RFC-0053's review. What the repository's rules say:
-   - `libs/runfile/src/runfile/cameracontract.py:11` sets `CAMERA_CONTRACT = 1`, and line 28
-     refuses a `hello` whose `contract` is anything else (`!= CAMERA_CONTRACT`): it is one
-     integer with no major and minor, so a bump to 2 makes every reader of 1 refuse the face.
-   - `libs/runner/CONTRACT.md` (lines 131 to 132) gives the navigator contract's rule: a reader
-     refuses another major version, and "a minor version adds and never changes". Lines 66 to 67
-     say the referee's own methods "are additive and carry no contract version", because they
-     are the runner's and not a navigator's.
-   - The face's check and its copy (`outpost_sensor/cameracontract.py`, held byte-equal by
-     `libs/sensor/tests/test_cameracontract_copy.py`) change with either choice.
-   The repository has no stated rule for the camera contract that says whether a new method on a
-   separate socket bumps it.
+6. **The camera contract's version.** Answered: it moves to 2 (RFC-0053's Q14, section 9). One
+   integer, refused by any reader built for another value
+   (`libs/runfile/src/runfile/cameracontract.py`), so the copy in `outpost_sensor`, every face and
+   every client move in one change.
 
 ## 13. Not verified
 

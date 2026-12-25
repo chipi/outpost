@@ -55,8 +55,8 @@ Three things in the repository make a model call different from any other call:
    LiteLLM by default, plus a native adapter for Gemini
    Robotics-ER 2, which no OpenAI-compatible route was found to serve. The adapter is untested.
 4. **Every failure is a state.** A call that gives no answer returns `no_answer` with one reason
-   from a closed list of six (`timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`,
-   `unavailable`), never an exception in a control loop.
+   from a closed list of seven (`timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`,
+   `unavailable`, `goal_ended`), never an exception in a control loop.
 5. **Every call is recorded**, by the calling process (Q13b: who writes the record? The
    caller), with a record that holds no key and
    no header. A record reaches an official run as a part, merged by `TruthCopy.add_part`
@@ -108,7 +108,7 @@ Three things in the repository make a model call different from any other call:
   `remote@<sha8>` form (RFC-0052 section 4).
 - **[ADR-0042](ADR-0042-one-sensor-viewer.md) (the sensor viewer): amended in two places,** each
   proposed in RFC-0052 section 9: decision 4's camera contract gains an image method
-  (whether that bumps `CAMERA_CONTRACT` from 1 is open: RFC-0052 section 12, question 6), and
+  and `CAMERA_CONTRACT` moves from 1 to 2 (the operator's answer to RFC-0053's Q14), and
   decision 8's channels gain a `calls` stream for the call record.
 
 ## Consequences

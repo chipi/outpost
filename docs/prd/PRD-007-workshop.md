@@ -311,7 +311,7 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     model's overlay is a second layer the view does not have, and its boxes carry no `confidence`
     (ER 2 gives none), which the view must accept.
   - Asking again for the same frame is answered from the cache, labelled "replayed", with no call.
-  - A call that fails shows which of the six reasons in a sentence and no overlay, never an old
+  - A call that fails shows which of the seven reasons in a sentence and no overlay, never an old
     answer as the new one.
   - Success: the use 4 threshold below. Q11 allows real frames, on the paid tier. The people
     rule (the operator's, 2026-12-25): before a recorded or real frame is sent, the page asks the
