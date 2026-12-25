@@ -42,6 +42,10 @@ twice. Cut:
 Kept: the decided lidar-first order (section 3, the note after the steps), the IMU, the iPhone, the
 deck and the Jetson question.
 
+**Revision note, 2026-12-25:** section 2.8 records the operator's augmentation kits (a Pi 5 with
+the OAK-D Lite, the Jetson with the D435f, the iPhone), recorded and not designed. No decided text
+changed.
+
 ## 1. Why
 
 The LEGO robots are generic moving platforms that a Raspberry Pi 5 turns into hybrids (the
@@ -151,6 +155,55 @@ the offset from the phone to the robot's base frame is measured once and kept wi
 in the mount file), so its pose converts to the robot's. It must not block the lidar's plane or a
 camera's view. The phone is not carried by the tracked NXT (narrow, top-heavy).
 
+### 2.8 Augmentation kits (the operator, 2026-12-25)
+
+**Recorded, not designed.** This section keeps the operator's plan of 2026-12-25. It will be
+designed when the operator starts assembling. Nothing here is decided beyond what the operator said.
+
+**Kits** for the LEGO robots and for any other robot body. Three, and the operator is open to other
+pairings:
+
+- **Kit A:** a Raspberry Pi 5 (8 GB) with the OAK-D Lite. The camera's on-board AI processor runs
+  detection, so a Pi is enough.
+- **Kit B:** the Jetson, with the Intel RealSense D435f, whose raw depth the Jetson's GPU handles.
+  Section 5 records the Jetson as an Orin Nano Super developer kit; the operator called it "Jetson
+  Nano Pro", so the model is to be confirmed.
+- **Kit C:** the iPhone 15 Pro, placed on any robot (depth, LiDAR, IMU; section 2.5).
+
+**Sensors on hand:** the RPLIDAR C1 and two IMUs (the BNO085 of 2.4; whether both are that model is
+to be confirmed). A second lidar is to be bought, and the operator wants to learn something
+different. The recommendation, unverified: a small 3D lidar, on kit B and the desk first, compared
+on weight, power, price and drivers before buying. Candidates: the Livox Mid-360 (already looked at
+in section 4) and the Unitree L2. The reason: it addresses the low box and thin legs that a single
+scan plane misses (milestone A's findings). A second C1 or a small 2D lidar would teach less.
+
+**Mounting:** on the top of the two LEGO base robots, in a Technic enclosure (the deck of 2.7).
+
+**Power:** a battery per kit. The operator has one; its model is to be recorded. Each kit is to be
+specced and measured with a USB power meter. Facts to verify:
+
+- The Pi 5 wants 5 V and 5 A, and many power banks give 3 A, which limits the USB power left for
+  the camera.
+- The Jetson developer kit takes about 19 V and draws roughly 7 to 25 W by power mode, so it needs
+  a 20 V USB-PD bank with a trigger cable, or a pack with a regulator.
+
+**Wireless:** the kit joins the lab over Wi-Fi. The Pi 5 has Wi-Fi built in; the Jetson developer
+kit's Wi-Fi card is to be verified. Reaching a robot's sockets on another computer is built
+(PRD-004 FR3.7).
+
+**Kit to brick:** a cable, proposed as USB. The EV3 on ev3dev gets a network over USB, and its gate
+runs over it; the NXT's connector link is to be checked in `libs/legoconnect`. The kit runs the
+robot's gate and sensors locally.
+
+**Open questions:**
+
+- Whether kits go on non-LEGO bodies (the duck, a future robot).
+- One kit per body, or any kit on any body.
+- The battery model.
+- The second IMU's model.
+- A 3D printer for the adapter plate (section 5 already asks).
+- The second lidar.
+
 ## 3. Steps
 
 1. Mount kits: the file, its loader, one kit per robot with today's ultrasonic (no behaviour
@@ -184,6 +237,8 @@ recordings the operator mentioned (a separate idea).
   own grid step.
 - The Pi's adapter plate (2.7): printed, cut, or improvised, depending on whether the operator has
   a 3D printer or access to one.
+- **The augmentation kits (2026-12-25):** the operator's plan, recorded in 2.8, with its own open
+  questions.
 - **The Jetson (added 2026-12-08):** the operator has a Jetson Orin Nano Super developer kit
   coming. Where it serves: (a) on the desk, as the camera host: the D435f sends raw depth to its
   host, which the Jetson's GPU handles easily and a Pi 5 only tightly; (b) Isaac ROS, which makes
