@@ -96,6 +96,15 @@ Terms used below:
 - **Q13b:** a $5 cap per segment key, which the operator mints; the key in a file read only by
   the perception process; the calling process writes each call's record.
 
+- **The order of use cases for the model gateway:**
+  - W1 first: a model asked about a unit's frame in the Workshop.
+  - Planning's first use second: plain-words missions turned into goals for the robots that
+    exist now, simulator first. This goes through Mission Control's LLM planner on the gateway and
+    the navigator v2 plan's Track C3; the robotics lab session owns that code.
+  - Arm pick-and-place planning third, after A9.
+- **Who builds the arms:** not yet assigned. A split was proposed to the robotics lab session on
+  2026-12-25, awaiting its answer.
+
 The other answers are still open.
 
 ## 1. Goal, users, scope
