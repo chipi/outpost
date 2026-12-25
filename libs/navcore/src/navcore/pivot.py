@@ -64,7 +64,7 @@ def tight_pivot_ok(room_m: float, xy: tuple, drops: list, edges: list, now: floa
 
 def arc_room_ok(room_m: float, reach_m: float) -> bool:
     """--nav-fix arc-room: an arc needs the grid's room beside the trunk (navcore.grid.clearance, the room the pivot checks read) at least
-    the footprint's walking reach (profile footprint.reach_m: the radius and what the gait swings beyond it). arc_clear reads only
+    the footprint radius (profile footprint.radius_m, 0.083 m: the body's measured reach). arc_clear reads only
     the nearest return ahead, one cell ahead and the hazards; odo14 rep3 arced at a room of 0.07 m."""
     return room_m >= reach_m
 

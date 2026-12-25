@@ -98,8 +98,8 @@ check("an obstacle dead ahead (bearing 0) is left either way: the short way; a h
       away(0.0, math.pi, 0.0) == 1.0 and away(0.0, 1.0, 0.02) == -1.0 and away(0.0, -1.0, -0.02) == 1.0)
 check("no obstacle (None): the error's sign", away(0.0, 1.0, None) == 1.0 and away(0.0, -1.0, None) == -1.0)
 
-check("arc_room_ok (--nav-fix arc-room): the room at the walking reach clears an arc, a hair under it does not",
-      pivot.arc_room_ok(0.1175, 0.1175) and not pivot.arc_room_ok(0.1174, 0.1175) and not pivot.arc_room_ok(0.07, 0.1175))
+check("arc_room_ok (--nav-fix arc-room): the room at the footprint radius clears an arc, a hair under it does not",
+      pivot.arc_room_ok(0.083, 0.083) and not pivot.arc_room_ok(0.0829, 0.083) and not pivot.arc_room_ok(0.07, 0.083))
 
 print("PIVOT PASS" if not failures else "PIVOT FAIL " + ", ".join(failures))
 sys.exit(1 if failures else 0)

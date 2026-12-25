@@ -1238,8 +1238,8 @@ class Navigator:
 
     def _arc_clear(self, costs: CostGrid, pose: tuple, turn: float, room: float | None = None) -> bool:
         """Clear floor for a slow turn while walking (the locomotion plugin evaluates it against the sensor and the hazard memory).
-        With --nav-fix arc-room also the room beside the trunk (`room`, the tick's clearance): under the footprint's reach, no arc."""
-        if "arc-room" in self.nav_fixes and room is not None and not pivot.arc_room_ok(room, getattr(self.fp, "reach_m", None) or self.fp.radius_m):
+        With --nav-fix arc-room also the room beside the trunk (`room`, the tick's clearance): under the footprint radius, no arc."""
+        if "arc-room" in self.nav_fixes and room is not None and not pivot.arc_room_ok(room, self.fp.radius_m):
             return False
         return self.locomotion.arc_clear(costs, pose, turn, self.range.nearest_mm(), self.drops, self.edges, self.suspects.points())
 

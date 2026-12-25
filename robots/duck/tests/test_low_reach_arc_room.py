@@ -1,7 +1,7 @@
 """--nav-fix low-reach and --nav-fix arc-room (both off by default; the night traces of odo14 rep3 and ch25-s2).
 low-reach: the low band joins the obstacle memory out to sensors.tof8x8.low_reach.layer_m (1.0 m), the obstacle class keeping layer_m (0.6 m):
 ch25-s2's 8.2 cm box is classed low within 0.45 m but seen mostly at 0.6 to 1.7 m, where today's layer_m drops it.
-arc-room: an arc (a turn while walking) is refused, "no room to turn", when the grid's room beside the duck is under footprint.reach_m: odo14 rep3
+arc-room: an arc (a turn while walking) is refused, "no room to turn", when the grid's room beside the duck is under footprint.radius_m (0.083 m): odo14 rep3
 commanded one (0.2 m/s, -1.0 rad/s) at a room of 0.07 m, because arc_clear reads only the nearest return ahead, one cell ahead and the hazards.
 No simulator. Run: cd robots/duck && uv run python tests/test_low_reach_arc_room.py"""
 
@@ -129,8 +129,8 @@ check("arc-room: the same arc is refused", on._arc_clear(walled, POSE, -1.0, roo
 check("... either way round", on._arc_clear(walled, POSE, 1.0, room) is False)
 open_floor = floor()
 check("arc-room: open floor (room 0.5) still clears an arc", on._arc_clear(open_floor, POSE, -1.0, clearance(open_floor, POSE[:2], 0.5)) is True)
-reach = P.footprint.reach_m
-check("the threshold is the profile's footprint.reach_m (0.1175): a room a hair under it refuses, at it clears",
-      not pivot.arc_room_ok(reach - 0.001, reach) and pivot.arc_room_ok(reach, reach) and reach == 0.1175, reach)
+reach = P.footprint.radius_m
+check("the threshold is the profile's footprint.radius_m (0.083): a room a hair under it refuses, at it clears, and odo14 rep3's 0.068 to 0.071 m rooms refuse",
+      not pivot.arc_room_ok(reach - 0.001, reach) and pivot.arc_room_ok(reach, reach) and reach == 0.083 and not pivot.arc_room_ok(0.071, reach) and not pivot.arc_room_ok(0.068, reach), reach)
 
 sys.exit(1 if failures else 0)
