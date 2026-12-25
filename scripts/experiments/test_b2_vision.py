@@ -73,6 +73,27 @@ def run(argv):
         return b.main(argv)
 
 
+# ---- the committed run, scored offline from the repository ---------------------------------------------------------------------
+import shutil  # noqa: E402
+
+COMMITTED = HERE.parents[1] / "datasets" / "b2-vision-t1"
+with Net() as net:
+    got = b.report(b.score(COMMITTED))
+    check("the committed run scores offline (manifest checked, cache identity checked) with no connection attempt", net.attempts == 0, net.attempts)
+stored = json.loads((COMMITTED / "results.json").read_text())["rows"]
+check("and its rows are the committed results.json's, to the last digit", json.loads(json.dumps(got)) == stored)
+check("the sealed cache's identity is the one the experiment page names",
+      (COMMITTED / "cache.sha256").read_text().startswith("550a27d5476d2d68") and len(list((COMMITTED / "frames").glob("f*.png"))) == 200)
+with tempfile.TemporaryDirectory() as tmp:
+    copy = Path(tmp) / "copy"
+    shutil.copytree(COMMITTED, copy)
+    (copy / "truth.json").write_text((copy / "truth.json").read_text().replace("red", "rEd", 1))
+    try:
+        b.score(copy)
+        check("a changed file fails the manifest check", False)
+    except SystemExit as e:
+        check("a changed file fails the manifest check", "MANIFEST.json" in str(e), str(e)[:80])
+
 try:
     import mujoco  # noqa: F401
     from outpost_mujoco.render import OffscreenRenderer  # noqa: F401

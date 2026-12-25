@@ -88,6 +88,11 @@ test-mujoco: sync-mujoco ## The LEGO robots' MuJoCo world (libs/mujoco, outpost_
 	  else echo "FAIL libs/mujoco/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-mujoco FAIL"; exit 1; fi; rm -f $$log; done
 	@echo "test-mujoco PASS"
 
+.PHONY: test-b2-vision
+test-b2-vision: sync-mujoco ## The B2 T1 experiment (scripts/experiments/b2_vision.py, ARM-GEMINI-EXPERIMENT section 5): the scoring maths, the cost guard and the committed run (datasets/b2-vision-t1) rescored offline with the network blocked, in libs/mujoco's environment (the gateway is standard library); a fake provider on 127.0.0.1 only, never a real model; the render steps print SKIP where there is no offscreen GL (MUJOCO_GL=egl)
+	@log=$$(mktemp); if (cd libs/mujoco && uv run --frozen --extra mujoco python ../../scripts/experiments/test_b2_vision.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; tail -1 $$log; rm -f $$log; echo "test-b2-vision PASS"; \
+	  else cat $$log; rm -f $$log; echo "test-b2-vision FAIL"; exit 1; fi
+
 .PHONY: sync-mission-control
 sync-mission-control: ## Create/refresh Mission Control's venv from its lock (uv; the gate and the run format are path sources, no robot's package)
 	@cd $(MISSION_CONTROL_DIR) && uv sync --frozen && echo "sync-mission-control PASS"
@@ -474,7 +479,7 @@ test-workshop-image: ## the Workshop's image: build it, run it on the host's net
 # ---- Composite tiers ---------------------------------------------------------
 
 .PHONY: ci-fast
-ci-fast: lint test-deploy test-makefile test-libs test-model-call test-modelgate test-modelgate-serve test-sensor test-workshop test-connect test-host test-web test-mujoco test-gate test-observatory test-mission-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
+ci-fast: lint test-deploy test-makefile test-libs test-model-call test-modelgate test-modelgate-serve test-sensor test-workshop test-connect test-host test-web test-mujoco test-b2-vision test-gate test-observatory test-mission-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
 	@$(MAKE) --no-print-directory test-robot ROBOT=nxt-shooterbot
 	@$(MAKE) --no-print-directory test-robot ROBOT=duck
 	@$(MAKE) --no-print-directory test-gate ROBOT=ev3-base

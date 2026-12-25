@@ -10,6 +10,7 @@ Three steps, each its own command, run in the libs/mujoco environment (it has Mu
     outpost-host lock -- libs/mujoco/.venv/bin/python scripts/experiments/b2_vision.py render --out DIR
     libs/mujoco/.venv/bin/python scripts/experiments/b2_vision.py call --out DIR --env-file ~/robotics-lab/vision-litellm.env
     libs/mujoco/.venv/bin/python scripts/experiments/b2_vision.py score --out DIR
+    libs/mujoco/.venv/bin/python scripts/experiments/b2_vision.py score --out datasets/b2-vision-t1      # the committed run, offline
 
 `render` writes DIR/frames/fNNN.png and DIR/truth.json (the only step that needs the simulator, so the only one under the lock).
 `call` makes the live calls with a cost guard, writes every call record to DIR/calls.jsonl and seals a cache from them
@@ -42,6 +43,7 @@ sys.path[:0] = [str(REPO / "libs" / "modelgate" / "src"), str(REPO / "libs" / "m
 import numpy as np  # noqa: E402
 
 from outpost_modelgate import Gateway, ModelEntry, Registry, SealedCache  # noqa: E402
+from outpost_modelgate.keyfile import read_key_file  # noqa: E402
 
 SEED = 20261225
 WIDTH, HEIGHT, FOVY = 640, 480, 50.0
@@ -260,21 +262,6 @@ def plan(truth):
 # ---- the live calls ------------------------------------------------------------------------------------------------------------
 
 
-def read_env_file(path):
-    """KEY=VALUE lines of a mode-0600 file of the user's. (outpost_modelgate.keyfile reads a file that is the key and nothing else; this
-    file holds three variables, so it cannot be used as it is.) The values are never printed."""
-    p = Path(path)
-    st = p.stat()
-    if st.st_mode & 0o077 or st.st_uid != os.geteuid():
-        raise SystemExit(f"{p} must be owned by you and mode 0600")
-    env = {}
-    for line in p.read_text().splitlines():
-        if "=" in line and not line.lstrip().startswith("#"):
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip().strip("'\"")
-    return env
-
-
 class Spend:
     """What the calls cost: the sum of the records' cost_usd, and what the key's own spend header says it rose by; the larger counts."""
 
@@ -309,8 +296,8 @@ def cmd_call(args):
     calls = out / "calls.jsonl"
     if calls.exists() and not args.resume:
         raise SystemExit(f"{calls} exists: a second run would spend again; remove it or pass --resume")
-    env = read_env_file(args.env_file)
-    key, base = env["LITELLM_API_KEY"], env["LITELLM_API_BASE"]
+    key = read_key_file(args.env_file, var="LITELLM_API_KEY")
+    base = read_key_file(args.env_file, var="LITELLM_API_BASE")
     gw = Gateway(registry(base))
     lock, spend, stop = threading.Lock(), Spend(), {"why": None}
     n_calls = {"live": 0}
@@ -424,8 +411,38 @@ def box_of(item):
     return [b["x0"], b["y0"], b["x1"], b["y1"]]
 
 
+def manifest_files(out):
+    out = Path(out)
+    return sorted(p for p in out.rglob("*") if p.is_file() and p.name != "MANIFEST.json" and p.name != "README.md")
+
+
+def make_manifest(out):
+    """MANIFEST.json: the sha256 and size of every file of a call folder, and the sealed cache's identity."""
+    import hashlib
+    out = Path(out)
+    files = {str(p.relative_to(out)): {"sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "bytes": p.stat().st_size} for p in manifest_files(out)}
+    doc = {"dataset": "b2-vision-t1", "cache_sha256": (out / "cache.sha256").read_text().strip(), "files": files}
+    (out / "MANIFEST.json").write_text(json.dumps(doc, indent=1) + "\n")
+    return doc
+
+
+def check_manifest(out):
+    """Raise SystemExit if a file of a folder that has a MANIFEST.json is missing, changed or not listed."""
+    import hashlib
+    out = Path(out)
+    m = out / "MANIFEST.json"
+    if not m.exists():
+        return
+    doc = json.loads(m.read_text())
+    have = {str(p.relative_to(out)) for p in manifest_files(out)}
+    bad = sorted(set(doc["files"]) ^ have) + sorted(f for f, v in doc["files"].items() if f in have and hashlib.sha256((out / f).read_bytes()).hexdigest() != v["sha256"])
+    if bad:
+        raise SystemExit(f"{out}: MANIFEST.json does not match these files: {', '.join(bad[:5])}")
+
+
 def score(out):
     out = Path(out)
+    check_manifest(out)
     truth = load_truth(out)
     cache_text = (out / "cache.jsonl").read_text()
     cache = SealedCache([json.loads(line) for line in cache_text.splitlines() if line], expected_sha256=(out / "cache.sha256").read_text().strip())
@@ -552,10 +569,12 @@ def cmd_score(args):
     results = score(out)
     rows = report(results)
     results["rows"] = rows
-    (out / "results.json").write_text(json.dumps(results, indent=1))
+    if args.write:
+        (out / "results.json").write_text(json.dumps(results, indent=1))
     for r in rows:
         print(json.dumps(r, indent=1))
-    print(f"score PASS: replayed from cache {results['cache_sha256'][:12]} ({results['cache_requests']} requests), no network call made; wrote {out / 'results.json'}")
+    print(f"score PASS: replayed from cache {results['cache_sha256'][:12]} ({results['cache_requests']} requests), no network call made"
+          + (f"; wrote {out / 'results.json'}" if args.write else ""))
 
 
 def main(argv=None):
@@ -573,8 +592,11 @@ def main(argv=None):
     c.add_argument("--resume", action="store_true")
     s = sub.add_parser("score", help="replay the sealed cache and score it; makes no network call")
     s.add_argument("--out", required=True)
+    s.add_argument("--write", action="store_true", help="also write results.json into the folder")
+    k = sub.add_parser("manifest", help="write MANIFEST.json (sha256 of every file) into a call folder")
+    k.add_argument("--out", required=True)
     args = ap.parse_args(argv)
-    code = {"render": cmd_render, "call": cmd_call, "score": cmd_score}[args.cmd](args)
+    code = {"render": cmd_render, "call": cmd_call, "score": cmd_score, "manifest": lambda a: print(f"manifest PASS: {len(make_manifest(a.out)['files'])} files")}[args.cmd](args)
     return code or 0
 
 

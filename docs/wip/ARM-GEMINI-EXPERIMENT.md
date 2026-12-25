@@ -194,8 +194,9 @@ assembles its own stack, as section 4 allows for T1: its output is this table, n
   `550a27d5476d2d68cd213bf6ea202d8afe2e5c1fad12a0a1e21ff32a3b93ab48`. The scoring step loads it and
   replays every request in replay mode. `test_b2_vision.py` runs the scorer with every connection
   refused and counts 0 attempts, and shows the block is real (a live call under it is refused).
-- **Where the files are.** Not committed: the folder `$TMPDIR/b2-vision-t1` (`frames/`,
-  `truth.json`, `calls.jsonl`, `cache.jsonl`, `cache.sha256`, `results.json`), 5 MB.
+- **Where the files are.** Committed in `datasets/b2-vision-t1/` (its README)
+  (frames, truth, every call record, the sealed cache, `results.json`, a manifest of sha256), 5 MB;
+  `score --out datasets/b2-vision-t1` rebuilds the table offline.
 
 ### Results
 
@@ -236,8 +237,10 @@ the live calls' (replay does not carry them).
   call: in all ten the reply was JSON the adapter refuses (`parse_failure`): a single bare object
   instead of a list (7 times), objects separated by a comma with no brackets (once), a list inside
   `{"objects": ...}` (once, ER 2), a bare object for a point (once). The readable answer is in each
-  record's `response_raw`. Whether the adapter should accept those shapes is a decision for the
-  gateway's owners; nothing was changed for this run.
+  record's `response_raw`. The gateway's parser was
+  then made tolerant of those three shapes (`openai-compat-3`, with these ten texts as its tests, which
+  now read all ten: 8 bare objects, 1 comma-separated list, 1 wrapper). The recorded results are
+  the run's, read by `openai-compat-2`; they were not changed.
 - Labels: asked for "every distinct object", with the prompt saying `<lowercase name>`, the models
   named the kind of object (cube, block) and not the colour. This measures the prompt, not the
   models' eyes: colour was never asked for.
@@ -288,6 +291,9 @@ libs/mujoco/.venv/bin/python scripts/experiments/b2_vision.py call  --out $TMPDI
 libs/mujoco/.venv/bin/python scripts/experiments/b2_vision.py score --out $TMPDIR/b2-vision-t1
 ```
 
-The key file holds three variables, so `outpost_modelgate.keyfile.read_key_file` (a file that is the
-key alone) could not read it; the script reads `KEY=VALUE` lines itself, after the same mode-0600
-and owner checks, and never prints a value.
+The key file holds three variables; the script reads two of them with
+`outpost_modelgate.keyfile.read_key_file(path, var=...)`, which checks the mode, the owner and
+links and never prints a value.
+
+A rescore with the tolerant parser is a separate, later run: it needs the ten replies read again
+from `calls.jsonl`, not a new call, and its table is a new section, not an edit of this one.

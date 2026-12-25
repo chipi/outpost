@@ -49,6 +49,8 @@ jobs:
           key: ldraw-${{ steps.ldraw.outputs.sha }}
       - name: "The LEGO meshes (make ldraw-fetch build-robot ROBOT=lego): the MuJoCo robot tests skip without them (RFC-0037), and a skip fails the job below (ADR-0039)"
         run: make ldraw-fetch build-robot ROBOT=lego
+      - name: "Offscreen OpenGL for the render tests (libs/mujoco tests/test_render.py, scripts/experiments/test_b2_vision.py): Mesa's EGL; without it they print SKIP and the job fails below"
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri libglx-mesa0
       - name: make ci-fast
         run: |
           set -o pipefail
