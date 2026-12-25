@@ -155,5 +155,7 @@ the work was in use.
   evidence](RFC-0050-the-run-debrief.md) (Accepted, 2026-12-22; built, D-0 to D-3)
 - [RFC-0051 — Before and after: two evaluations compared claim by claim, in the
   Observatory](RFC-0051-before-and-after.md) (Accepted, 2026-12-23; not built)
+- [RFC-0052 — The model gateway: segments, typed calls, a call record, sealed caches, budgets and
+  keys](RFC-0052-the-model-gateway.md) (Proposed, 2026-12-25; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

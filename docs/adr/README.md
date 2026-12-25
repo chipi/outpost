@@ -142,5 +142,7 @@ hold ADR-0022's and ADR-0038's boundaries in code; they have no ADR of their own
   Gate C)
 - [ADR-0043 — Where the lab keeps its files: one root, `data`, with fixed names under it](ADR-0043-where-the-lab-keeps-its-files.md)
   (Accepted, 2026-12-19; amends the folder defaults of ADR-0009 and ADR-0012)
+- [ADR-0044 — One model gateway, segmented by capability](ADR-0044-one-model-gateway-segmented-by-capability.md)
+  (Proposed, 2026-12-25; not built)
 
 Accepted RFCs ([Proposals](../rfc/README.md)) become ADRs here, or rows of the inventory.

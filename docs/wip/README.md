@@ -18,7 +18,11 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   decisions for the operator, effort in rough sessions, for the robotics lab session's review. Its
   Track B is one model gateway with segments (vision, planning, language).
 - [Arms: the model gateway](ARM-MODELGATE.md) — Track B's contracts for an RFC: segments, typed
-  requests and answers, boundaries, the perception process, identity and keys.
+  requests and answers, boundaries, the perception process, identity and keys. Lifted into
+  [RFC-0052](../rfc/RFC-0052-the-model-gateway.md) and
+  [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md).
+- [Draft: an amendment of ADR-0028 for remote models](ADR-0028-AMENDMENT-REMOTE-MODELS.md) —
+  proposed, 2026-12-25: the gateway side written, the runner side the robotics lab session's.
 - [Arms: improvements to the rest of the lab](ARM-IMPROVEMENTS.md) — the plan's Track D: seven items
   tied to the posts and the research.
 - [Arms: the steps](ARM-STEPS.md) — each plan step's files, tests and gates, and the shared areas

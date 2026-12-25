@@ -102,7 +102,8 @@ The `call` object above is abbreviated; the answer carries every field of sectio
 | `proposal.steps[].verb` | `"move_to"`, `"grip_open"` or `"grip_close"` (closed list) | yes | none | the model |
 | `proposal.steps[].pose` | `x`, `y`, `z` and a unit quaternion `qw`, `qx`, `qy`, `qz` | for `move_to` | m | the model |
 
-A proposal is tool poses, not joint angles: inverse kinematics stays the arm navigator's, which
+A proposal is tool poses, not joint angles (the arm plan's recommendation for Q13c, which the
+operator has not yet answered): inverse kinematics stays the arm navigator's, which
 solves each pose and refuses an unreachable one; the model needs no robot model; and the reach map
 and keep-out checks apply to poses. The arm side sets `checked` true only after those checks.
 
@@ -209,4 +210,178 @@ in an environment variable's value. The environment holds a path:
   environment. It does not stop code run by the same user, which can read the file or
   `/proc/<pid>/environ`.
 
-<!-- the remaining sections follow -->
+## 4. The cache, sealed caches and replay
+
+- **The cache key** is the hash of the segment, the model alias, the prompt-template version, the
+  settings and the image's bytes (`image_sha256`). It is `request_sha256` of the call record.
+- **Replay** answers from the cache and makes no call. A key the cache does not hold is
+  `no_answer` with reason `cache_miss`. A test with the network blocked shows a replay makes no
+  call.
+- **A sealed cache is an artefact.** The recordings, the prompt template and the parser version
+  are one bundle, named by its SHA-256 (ADR-0028 decision 2's rule, applied to a remote model).
+  `remote@<sha8>` is the bundle's first eight hash characters; the profile's `models` block holds
+  the full hash, so `_check_models` has it up front. Loading refuses a mismatch. A live call is
+  recorded and shown, and is never named as a model.
+- **Importing a bundle** is proposed as `outpost-runner model import` taking a bundle. Today that
+  command takes an `.onnx` named by its checksum and a sidecar (`libs/runner/src/outpost_runner/
+  model.py`); the bundle form does not exist.
+- **Replay-only evaluation, for frozen-frame sets.** Only a replay run is evaluated or promoted.
+  Replay covers only unchanged navigator behaviour: if the navigator asks something else, the
+  cache misses and the replay says nothing about it. A cache keyed on an image hash also misses
+  in a real-time simulator, because the next frame never repeats. So replay meets ADR-0028
+  decision 2 only for sets of frozen frames. A closed-loop run is recorded live and never
+  promoted, until a lockstep simulator exists (the navigator v2 plan's B3).
+- **The profile changes in four places** (`libs/runfile/src/runfile/profile.py`): the `PLUGIN`
+  pattern (`name@version` only, so `remote@<sha8>` fails it); the `learned@` exemption, which is
+  for `local_controller` alone; `_check_models`, which ties a name to its hash for `learned@`
+  only; and the real-variant refusal, which names `LEARNED`. A `perception` interface in
+  `INTERFACES` carries the name. These changes belong to the joint ADR-0028 amendment
+  ([the draft](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md)).
+
+## 5. Budgets
+
+- **One LiteLLM virtual key per segment**, minted by the operator, with a cap of $5 to start,
+  raised on request. The caps are the operator's answer to Q13b.
+- A key at its cap makes the gateway answer `no_answer` with `over_budget`. The cap is enforced by
+  LiteLLM, not by the library; the library reports what LiteLLM refuses.
+- **Defaults, all proposed and unmeasured** (check them on the first ten frames): timeout per
+  segment, vision 20 s, planning 45 s, language 30 s; image limit 1,024 px and 4 MB; `max_items`
+  10.
+
+## 6. Routes, the perception process and the keys
+
+- **Routes (Q12a).** LiteLLM is the default transport: OpenAI-compatible HTTP, an image as a data
+  URL. A small native adapter reaches Gemini Robotics-ER 2, which is documented on Google's own
+  endpoint and on no OpenAI-compatible route found. **The native adapter is untested.** Without a
+  tested route, ER 2 cannot be tried.
+- **Registry.** A registry says which model is registered to which segment, through a thin
+  adapter: prompt template, output parser, coordinate convention.
+- **The perception process** (package `outpost_perception`, `apps/perception`) is a program of the
+  host service's, like `outpost-runner face`:
+  - It starts before the referee, as a sibling of the navigator and not its child, because
+    `truth_connections` counts one process id. It serves the camera socket the host service gives
+    the referee in `reader_routes`.
+  - Its frames come from a new image method of the camera contract (section 9). It never imports
+    `outpost_runner` or `outpost_host`, never reads the truth, and its environment drops the
+    truth token.
+  - Its prompts and constraints come from the goal and the profile, never the scene file: a
+    keep-out zone read from the scene would leak the truth to the model and the navigator.
+  - From the navigator it is a sensor on a socket. Its network egress is a new trust boundary,
+    which ADR-0044 reviews.
+- **The keys' guard.** `NOT_INHERITED` in `outpost_runner.remote` is a denylist of four names
+  (`OUTPOST_INSTALLATION`, `OUTPOST_TRUTH_TOKEN`, `OUTPOST_HOST_TOKEN`, `OUTPOST_SENSOR_TOKEN`);
+  a denylist misses the next variable. The guard is the key file of section 3, plus a canary test
+  that every navigator's environment lacks the gateway's names and any name matching `*_KEY` or
+  `*_TOKEN`.
+- **Planning has no seam yet.** Seam 7 carries detections only, so the planning segment needs its
+  own method and contract.
+- **Simulator only.** ADR-0028 decision 6 refuses a remote model on a real robot, so a goal that
+  needs one cannot pass the simulator rehearsal ADR-0027 decision 5 asks of a real run. Remote
+  models are the simulator's, and never the last word (decision 4): a point or a proposal passes
+  the arm side's checks first.
+
+## 7. The boundary rows
+
+`scripts/check_boundaries.py` skips a module that no `MODULES` entry names, so the first change is
+an entry for each new unit. Once mapped, a unit is default-deny (`ALLOWED` is a whitelist), so
+`FORBIDDEN_MODULES` rows for the navigators are redundant.
+
+| Table | Row | Value |
+| --- | --- | --- |
+| `MODULES` | `outpost_modelgate`, the perception package, `armcore`, the arm navigator's server package | one entry each, so they are checked |
+| `ALLOWED` | `outpost_modelgate` | empty: the caller writes the record (Q13b), so the library imports nothing of the lab |
+| `ALLOWED` | `outpost_workshop` | gains `outpost_modelgate` (now `{runfile}`) |
+| `ALLOWED` | the perception unit | `runfile` and `outpost_modelgate`; `outpost_sensor`'s `{runfile, robotgate}` is the precedent |
+| `FORBIDDEN_MODULES` | the perception unit | `runfile.truthcopy`, `runfile.scenefile`, `runfile.scenemap`, as `outpost_sensor` |
+| `ALLOWED` | the Observatory's server | only if the language segment is built |
+| `ALLOWED` | the command of the experiment (B2) | `outpost_modelgate` |
+
+Not listed, so forbidden: `navcore`, `duck_nav`, `armcore`, `outpost_host`, Mission Control and
+the runner. Each consumer's `pyproject.toml` gains a path entry for the library. The experiment's
+scoring is a runner command, because `outpost_runner` may not import the gateway: a command in
+`libs/modelgate` calls the model and writes the results file; a runner command scores it.
+
+Mission Control imports only `robotgate`, `runfile` and `missions` (AGENTS.md rule 3), so it
+cannot import the gateway: see open question 1.
+
+## 8. The language segment, and what is out
+
+The language segment is deferred to its own RFC and has no schema here. The Observatory's debrief
+(RFC-0050) is rule-based and is not replaced. A model paragraph, if ever added, is shown beside
+the rule-based claims, labelled as model text with its call record. It sends run text (a site and
+its layout) as well as frames, so section 10 covers text.
+
+Out of this RFC: streaming (Gemini Robotics-ER 2's Live API); any model in a real robot's loop
+before the safety review (ADR-0028 decision 6).
+
+## 9. Amendments this RFC carries
+
+1. **ADR-0028**: one joint amendment with the robotics lab session, which also serves the
+   navigator v2 plan's Track C: the identity of a remote model (section 4) and the profile's four
+   places. Drafted separately: [the draft](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md).
+2. **ADR-0042 decision 4: the camera contract.** `runfile.cameracontract.CAMERA_CONTRACT` is 1:
+   `hello`, `camera.info`, `camera.detect`, with a result of exactly the keys `kind, x, y, radius,
+   z0, z1, range_m, confidence, source`. The image method is a change of that contract, with a
+   version bump to 2 and its own schema. It returns an image and its depth, with the frame id and
+   the intrinsics, to the perception process only: in a simulator a rendered image from the truth
+   side, on a real robot from the sensor reader. The detection result gains pixel coordinates
+   and the frame id; the arm navigator back-projects them with the profile's camera mount and the
+   goal's surface height. The navigator never receives an image. This is not the navigator's
+   contract 1.13.
+3. **ADR-0042 decision 8: the channels.** A `calls` stream and its schema (section 2.1).
+4. **Not an amendment of ADR-0022.** The perception process is a sensor the navigator asks; the
+   truth is untouched. The reviewer is asked whether that reading is right.
+
+## 10. What may leave the lab
+
+- **Simulator frames** (rendered): allowed, on the free or the paid tier.
+- **Recorded real frames and run text** (the operator's decision of 2026-12-25): allowed on
+  Google's paid tier only, where inputs are not used to improve products. The free tier is never
+  used for real frames.
+- **No frames with people in them: proposed, for the operator to confirm.** Google's terms ask
+  that the models be run away from identifiable persons. The arm plan's "Decided" section records
+  that real frames with people in them are not sent; this RFC takes that as a proposed rule from
+  Google's terms, not as a decision of the operator's, and asks him to confirm it. How a frame is
+  known to hold a person is not specified here: see open question 3.
+
+## 11. Ownership
+
+**Agreed with the robotics lab session, 2026-12-25.**
+
+| Session | Owns |
+| --- | --- |
+| Computer vision | this RFC and ADR-0044; `libs/modelgate` and its tests; the Workshop consumer; the `check_boundaries.py` rows; the `runfile.sensors` call-record stream |
+| Robotics lab | step H1 (handing the runner a recording); the perception process as a host-service program; the key environment and the canary test; the `LlmPlanner` move; `CAMERA_CONTRACT` 2's image and depth method (rendered on the truth side); the Track C consumers |
+
+**Reviews before any push, both ways.** The `MODULES` and `ALLOWED` rows and the call-record
+schema go to the robotics lab session first, because H1 merges the record. `CAMERA_CONTRACT` 2
+comes to the computer vision session first, because the Workshop reads cameras. The Workshop's
+server (B3) puts network egress and a key into a server whose contract says nothing about either:
+the computer vision session accepts that before B3. The Observatory's owner, the robotics lab
+session, accepts it before any language-segment RFC.
+
+## 12. Open questions
+
+1. **How Mission Control's `LlmPlanner` reaches the gateway**, since Mission Control may not
+   import `outpost_modelgate`: by a process or by HTTP (for example a `base_url` pointing at a
+   recording proxy). Then who writes the call record of a planner call, and into which run, is
+   undecided. `planner.json` loses its key either way (it has `api_key_env` and `api_key_file`
+   today).
+2. **The part-merge fit** of section 2.1: the `program` field, and how a viewer treats
+   `/perception/calls`.
+3. **Detecting a person in a frame** before it leaves, if the proposed rule of section 10 is
+   confirmed.
+4. **The bundle form of `model import`** (section 4).
+
+## 13. Not verified
+
+- **The ER 2 route.** Nothing in this RFC was run against Gemini Robotics-ER 2. The native
+  adapter is untested, and no OpenAI-compatible route was found.
+- **The live LiteLLM model list.** Which models the homelab's LiteLLM serves today was not read
+  for this RFC.
+- **Timeouts and limits.** The timeouts, the image limit, `max_items` and the $5 cap are proposed
+  values, unmeasured.
+- **Google's terms.** The person rule of section 10 is read from the arm plan, not from Google's
+  text.
+- **Not built:** every item in this RFC. The code claims about the part merge, `NOT_INHERITED`,
+  `CAMERA_CONTRACT` and the profile were read in the code on 2026-12-25 and not run.

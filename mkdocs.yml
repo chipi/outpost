@@ -149,6 +149,7 @@ nav:
     - "RFC-0049 — Teaching the science of sensors": rfc/RFC-0049-teaching-the-science-of-sensors.md
     - "RFC-0050 — The run debrief": rfc/RFC-0050-the-run-debrief.md
     - "RFC-0051 — Before and after": rfc/RFC-0051-before-and-after.md
+    - "RFC-0052 — The model gateway": rfc/RFC-0052-the-model-gateway.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md
@@ -210,11 +211,13 @@ nav:
     - ADR-0041 — One ecosystem, one naming: adr/ADR-0041-one-ecosystem-one-naming.md
     - ADR-0042 — One sensor viewer: adr/ADR-0042-one-sensor-viewer.md
     - ADR-0043 — Where the lab keeps its files: adr/ADR-0043-where-the-lab-keeps-its-files.md
+    - ADR-0044 — One model gateway, segmented by capability: adr/ADR-0044-one-model-gateway-segmented-by-capability.md
   - In progress:
     - Overview: wip/README.md
     - "Arms in the lab: the plan": wip/ARM-PLAN.md
     - "Arms: the steps": wip/ARM-STEPS.md
     - "Arms: the model gateway": wip/ARM-MODELGATE.md
+    - "Draft: an amendment of ADR-0028 for remote models": wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md
     - "Arms: improvements to the lab": wip/ARM-IMPROVEMENTS.md
     - "Arms: the first vision experiment": wip/ARM-GEMINI-EXPERIMENT.md
     - "Arms: the research note": wip/ARM-RESEARCH.md
