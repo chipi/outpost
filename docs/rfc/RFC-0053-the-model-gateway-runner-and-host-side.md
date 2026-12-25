@@ -1,6 +1,8 @@
 # RFC-0053: The runner and host side of the model gateway
 
 **Status:** Proposed, 2026-12-25. A draft for the operator's decision. Nothing in it is built.
+Questions answered by the operator 2026-12-25 (the "Answered" column of section 9); the RFC stays
+Proposed until the computer vision session's review and the operator's acceptance.
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: "a generic gateway and then segments per capability inside",
 and the answers recorded in the arm plan's "Decided" section (Q11, Q12a, Q12b: "both ADRs are
@@ -28,7 +30,8 @@ breaking the truth rule.
 It has seven parts. Each has a design, the options that are open, the operator's questions,
 build steps, the AGENTS.md rule 5 comparison and what was not verified:
 
-1. H1: a sensor reader's recording enters the official run (the hand-off to `TruthCopy.add_part`).
+1. H1: a sensor reader's recording enters the official run (the hand-off to `TruthCopy.add_part`),
+   for the referee's goals, the batch courses and `bench run`.
 2. The navigator's environment becomes an allowlist, with a canary test.
 3. The perception process, the one program that talks to a model for a navigator.
 4. The camera contract's second version: an image and its depth.
@@ -36,10 +39,11 @@ build steps, the AGENTS.md rule 5 comparison and what was not verified:
 6. The ADR-0028 amendment: what a remote model's identity is (this session's part).
 7. Track C of the navigator v2 plan becomes a consumer of the gateway.
 
-Build order after acceptance (section 8): **part 2** (independent of everything), then **part 5
-stage 1 with the scoped token** (the operator's second use case), then **part 1**, then **parts 4,
-3 and 7** (C1, C2) once the gateway's interfaces are frozen. Part 6 is a document, written with the
-other session.
+Build order after acceptance (section 8): **part 2** (independent of everything), then **part 5**,
+whose first step is Mission Control's token scopes and then stage 1 (the operator's second use
+case),
+then **part 1**, then **parts 4, 3 and 7** (C1, C2) once the gateway's interfaces are frozen. Part 6
+is a document, written with the other session.
 
 ## The gateway's interfaces: cited, not copied
 
@@ -50,7 +54,7 @@ not copy their tables; it cites them by section, and where it needs one it says 
 
 | What this RFC needs | Where it is | Used by parts |
 | --- | --- | --- |
-| the request and answer, per segment (`vision.*`, `planning.propose`, and `planning.goals`, provisional), the frame object (`captured_at_ns`, `origin`) and the six `no_answer` reasons, `unavailable` among them | RFC-0052 sections 1 and 1.1 | 3, 4, 5, 7 |
+| the request and answer, per segment (`vision.*`, `planning.propose`, and `language.goals`), the frame object (`captured_at_ns`, `origin`) and the seven `no_answer` reasons, `unavailable` and `goal_ended` among them | RFC-0052 sections 1 and 1.1 | 3, 4, 5, 7 |
 | the call record, and how it reaches a run (stream `calls`, schema `outpost.ModelCall`, topic `/perception/calls`, sensor name `perception`) | RFC-0052 sections 2 and 2.1 | 1, 3 |
 | the key-file convention (`OUTPOST_MODELGATE_KEY_FILE_<SEGMENT>`, a path only, mode 0600) | RFC-0052 section 3 | 2, 3 |
 | the sealed cache, `remote@<sha8>` and replay | RFC-0052 section 4 | 6 |
@@ -113,6 +117,10 @@ build starts from the design below.
   (a non-sensor topic, a snapshot, no metadata) is not worked around.
 - **With no reader** (every robot in the repository today): no connection, no new field in
   `runner.json`, the official run as it was.
+- **One helper, three callers (Q7, answered: no gap).** The recording client (`partrecord.py`) is
+  used by the referee's `GoalWatch`, by the batch courses and by `bench run`, so a path that
+  works only in the referee is not left (AGENTS.md, the core model). Where each calls it is in
+  1.3a.
 - **The navigator is given nothing new.** Its connections to the control seam stay counted
   (`reader_routes`). The referee's own connection is a different process id, and `truth_connections`
   counts one pid (`libs/runner/src/outpost_runner/remote.py:124`, called with
@@ -133,9 +141,10 @@ design records only what runs and starts none. Starting a stream needs the contr
 
 **Q2. A reader whose controller is held** (the Workshop's page, another client): does the goal
 **refuse** (`reader_refused`, nothing starts), or **run without the part**, said in `runner.json`?
-Recommended: refuse, because a run that is meant to carry a recording and silently lacks it is an
+Answered: refuse. Reason: a run that is meant to carry a recording and silently lacks it is an
 evaluation with a missing arm. **The cost:** the Workshop's server takes the controller before the
-first `streams.start`, `streams.stop` or `settings.apply` and keeps it (`apps/workshop/CONTRACT.md:373-376`),
+first `streams.start`, `streams.stop` or `settings.apply` and keeps it
+(`apps/workshop/CONTRACT.md:373-376`),
 so once a setting is changed the Workshop holds it, and goals are refused until it releases.
 Two ways to lessen the cost, both the computer vision session's (`libs/sensor`, the Workshop):
 a `record.start` that needs no controller when it starts no stream (today `record.*` sits under
@@ -168,11 +177,28 @@ source of parts. Recommended: yes, so there is one hand-off. The call record's f
 (a stream `calls`, a topic `/perception/calls`, the sensor name `perception`) is RFC-0052 section
 2.1; the two things that section says the merge does not yet fit are in 1.4.
 
-**Q7. Batch courses and `bench run` record no reader.** The runner's batch courses write their run
-through `remote.py`, not the referee, and `bench run` has its own path. AGENTS.md says a path that
-works only in the referee is a gap. Recommended: accept the gap for this step, name it in
-`CONTRACT.md`, and add the batch courses' hand-off when a robot with a reader is evaluated by one.
-This is the operator's to accept.
+**Q7. Batch courses and `bench run`: answered, include them.** The operator's word, 2026-12-25:
+H1 covers the batch courses and `bench run`, with no gap. The design for them is 1.3a.
+
+### 1.3a The batch courses and `bench run`
+
+- **The batch courses** (`outpost-runner challenge` and the others) write their run through `Remote`
+  (`libs/runner/src/outpost_runner/remote.py:209`), which builds its own `TruthCopy`
+  (`remote.py:256`) or is handed one for the next seed (`copy.next_source`, `remote.py:258`). They
+  already hold a host-service session (`hostsession.Session`), so they read the same row's `sensors`
+  and the reader's control address. The helper records per course run, as per goal (Q21), and adds
+  the part to the copy before its first pump, as `GoalWatch` does. Where a course's runs share one
+  copy across seeds, a sensor is merged once per run (`part_entry`), so each seed's recording is
+  its own file and the copy's windows place it (RFC-0052 section 2.1, change 5).
+- **`bench run`** (`libs/runner/src/outpost_runner/bench_run.py:124-160`) reads a sensor through the
+  gate and writes a finished run with `bench.write_run` (`bench.py:257-279`), which uses
+  `mcapio.Recorder`, not `TruthCopy`. The helper records around `measure`
+  (`bench_run.py:104`) and stops after the last step. **Its merge is not built:** `mcapio.Recorder`
+  has no part merge, and the rules of the merge live in `TruthCopy`. The design is a shared part
+  merge in `libs/runfile` that `TruthCopy` and the bench's writer both call; its shape is settled
+  at build, and the existing digests in `test_part_merge.py` must not change.
+- **Both stay refused-never-skipped** (1.2): a held controller refuses the course run or the bench,
+  a merge refusal cancels it.
 
 ### 1.4 Build steps
 
@@ -183,8 +209,15 @@ This is the operator's to accept.
 4. `NavRunner` takes the control address from `served_by_service`; `goal.start` records before
    the navigator is asked; `GoalWatch` adds the part before the first pump, stops it before the
    last, and writes `part` and `part_refused` to `runner.json`.
+4a. **The batch courses:** `Remote` takes the control address from the session's row, records per
+   course run and adds the part to its copy before the first pump (1.3a). A test: a course run on
+   the stand-in reader has the reader's topics in its official run.
+4b. **`bench run`:** the helper around `measure`, and the shared part merge in `libs/runfile`
+   (1.3a). A test: a bench run on the stand-in reader has the part in `run.mcap`; with no reader
+   the run and its `report.json` are as before.
 5. Test, in `libs/runner/tests`: the real host service starts a stand-in reader (the registration's
-   temporary `reader` switch and the fake it started are gone, `libs/simhost/src/outpost_host/reader.py:9`
+   temporary `reader` switch and the fake it started are gone,
+   `libs/simhost/src/outpost_host/reader.py:9`
    and ADR-0042's amendment of 2026-12-22; the stopped branch's test used the sensor catalog's
    `fake` driver, and **that this still starts is not verified**, so the build names the device
    before it relies on it); a goal run
@@ -227,10 +260,13 @@ the computer vision session's step (1.4, step 8).
 
 ### 1.5 Rule 5: before and after
 
-The change can move a robot's behaviour only through the referee's extra connection and a goal
-that now refuses. **Before:** the existing sensor-recording tests and the official run's digests in
-`test_part_merge.py`, taken before the change. **After:** the same tests, and the same core-path
-run on a robot with no reader (`make test-core-path ROBOT=nxt-shooterbot ENV=mujoco`, `ROBOT=ev3-base`,
+The change can move a robot's behaviour only through the extra connection and a run that now
+refuses. **Before:** the existing sensor-recording tests and the official run's digests in
+`test_part_merge.py`, taken before the change; one batch course run (`outpost-runner challenge` on
+each of the NXT and the EV3) and one `bench run` on a robot with no reader. **After:** the same
+tests, the same course run and bench run (the bench's `run.mcap` and `report.json` unchanged), and
+the same core-path run on a robot with no reader (`make test-core-path ROBOT=nxt-shooterbot
+ENV=mujoco`, `ROBOT=ev3-base`,
 `ROBOT=duck ENV=pollen`): the run must be byte for byte what it was, because nothing here runs
 without a reader. A second run, with a stand-in reader attached (1.4 step 5), shows the reader's
 records in the official run, placed by the navigator's clock.
@@ -242,6 +278,8 @@ records in the official run, placed by the navigator's clock.
   session is not measured.
 - The merge's behaviour with a recording longer than 300 s, and with two readers, is not tested
   (one reader per robot is all that is built).
+- Whether `mcapio.Recorder` can take a part's records at their clock (the bench's merge) is not
+  read; 1.3a says only that the merge is shared.
 - The control seam's behaviour when the referee dies while holding the controller (the connection
   drops; the reader releases it) is read from `control.py`, not run.
 
@@ -249,7 +287,8 @@ records in the official run, placed by the navigator's clock.
 
 ### 2.1 What is true today
 
-- A navigator is started with `navigator_env()` (`libs/runner/src/outpost_runner/remote.py:119-121`):
+- A navigator is started with `navigator_env()`
+(`libs/runner/src/outpost_runner/remote.py:119-121`):
   the whole environment of the starter, less four names in `NOT_INHERITED`
   (`remote.py:116`): `OUTPOST_INSTALLATION`, `OUTPOST_TRUTH_TOKEN`, `OUTPOST_HOST_TOKEN`,
   `OUTPOST_SENSOR_TOKEN`; plus `OUTPOST_EXIT_WITH_PARENT` (`runfile/parentwatch.py:15`, read at
@@ -265,7 +304,8 @@ records in the official run, placed by the navigator's clock.
   (`libs/runner/src/outpost_runner/privatehost.py:75-77`).
 - **Names a navigator reads, from the code** (the grep of `os.environ` and `getenv` under
   `libs/navcore`, `libs/runfile` and `robots/*/src`): `OUTPOST_EXIT_WITH_PARENT`;
-  `OUTPOST_SITES` (`robots/duck/src/duck/robot.py:15`, reached by `robots/duck/src/duck/payload.py:16`,
+  `OUTPOST_SITES` (`robots/duck/src/duck/robot.py:15`, reached by
+  `robots/duck/src/duck/payload.py:16`,
   the duck navigator's memory between runs: if it is dropped the default is a folder in the
   repository, not the operator's); `OUTPOST_SCRATCH` (`libs/runfile/src/runfile/scratch.py:16`, read
   at `:45`). **Unconfirmed for `OUTPOST_SCRATCH`:** the grep found callers only in the runner's
@@ -392,7 +432,8 @@ gateway's own description of it is RFC-0052 section 6.
 
 ### 3.1 Design
 
-- **A host-service program, beside `outpost-runner face`** (`libs/runner/src/outpost_runner/face.py:1-10`):
+- **A host-service program, beside `outpost-runner face`**
+(`libs/runner/src/outpost_runner/face.py:1-10`):
   started by the host service with `start_daemon` (`libs/simhost/src/outpost_host/drivers.py:51`),
   before the referee, with its pid file and log in the entry's folder, adopted after a service
   restart as the face is (`libs/simhost/src/outpost_host/face.py`). Package `outpost_perception`,
@@ -429,7 +470,10 @@ gateway's own description of it is RFC-0052 section 6.
   zone read from the scene would leak the truth to the model and the navigator
   (ADR-0022, `FORBIDDEN_MODULES`).
 - **It never imports `outpost_runner` or `outpost_host`** and never reads the truth; its frames
-  come from the camera seam's image method (part 4).
+  come from the camera seam's image method (part 4), on the face's perception-only socket.
+- **Two navigator-facing sockets (Q13, answered: option A).** The face keeps the navigator's
+  camera socket (`--camera`, detections only); the perception process serves a second socket with
+  the model's detections, which the navigator is handed as `--perception` (3.2).
 - **Simulator only** (ADR-0028 decision 6): a goal that needs it cannot meet `sim_first`
   (ADR-0027 decision 5), because the simulator rehearsal that real runs require would be a run with
   a model a real robot may not use. Mission Control must refuse a real goal whose robot declares a
@@ -444,25 +488,35 @@ gateway's own description of it is RFC-0052 section 6.
 
 ### 3.2 Open design points
 
-**Q13. How does the navigator reach the perception process's detections?** The face serves the
-navigator's camera socket (`--camera`, `navapi.py:332`). The perception process also needs the
-image method, which only it may call (Q15). Options:
+**Q13. How does the navigator reach the perception process's detections? Answered: option A,
+two sockets.** The face keeps the navigator's camera socket (`--camera`, `navapi.py:332`;
+detections only); the perception process serves its own navigator-facing socket with the model's
+detections; the image method is on a third socket, the face's perception-only one (Q15). (Option B,
+one socket with a proxy, was recommended and not chosen.)
 
-| Option | What | Cost |
+**The navigator-contract change this needs.** The navigator is started with `--camera <socket>`
+(`navapi.py:358`, `remote.py:272`) and no argument for a second seam. Two ways to hand it one:
+
+| Way | What | Cost |
 | --- | --- | --- |
-| A | the face keeps the navigator's socket (detections only); the perception process serves its own, second navigator-facing socket with the model's detections | the navigator must be handed a second address: a change to the navigator contract or to a plugin setting |
-| B (recommended) | **one socket for the navigator**: the perception process serves it, proxies `camera.info` and `camera.detect` from the face, and never serves the image method; the image method is on the face's separate socket that only the perception process holds | the navigator contract is unchanged; the proxy must forward nothing but the two methods, which the unknown-method test checks |
+| a navigator contract minor, **1.13** (recommended) | a start argument `--perception <socket>`, additive, given only to a robot whose profile names a perception plugin; documented in `libs/runner/CONTRACT.md` (a minor "adds and never changes", its line 132), with the schema file renamed (`navigator-api-1.12.json`, its line 135) | a contract version, the runner's two command builders and the navigator's two parsers change |
+| a plugin setting | the profile's `plugins` names the perception interface and the socket | a socket address is a runtime path, not a robot value, and AGENTS.md rule 1 sends only robot values through the profile; so it is the wrong place |
 
-RFC-0052 section 6 describes B ("it serves the camera socket, which the host service gives the
-referee"). Recommended B, because the navigator is handed one camera address as today. This is the
-operator's choice, with the Workshop's and the gateway's owners' views.
+Recommended and chosen here: **the 1.13 minor with `--perception`**. Build step (3.3, step 7): the
+runner adds the argument beside `--camera` in `navapi.py` (line 358) and `remote.py` (line 272) when
+the profile names a perception plugin and the perception process is up; the navigators' parsers
+accept it (`libs/navcore/src/navcore/payload.py`, `generic_payload.py:96` refuses `--camera` for a
+robot with no camera and takes the same refusal for `--perception`, `server.py`); the navigator's
+`hello` says 1.13. **The test:** connect to every socket the navigator is handed (the face's camera
+socket and the perception socket) and assert each answers no image method (an unknown-method
+error), and that the image socket's path is not in the navigator's command line or environment.
 
-**Q27. A call in flight when `record.stop` arrives.** The perception process may be waiting on a
-model (the timeouts are 20 to 45 s, RFC-0052 section 5) when the referee stops its recording at
-a goal's end. Options: it **writes a `no_answer` call record with a reason** for the call in
-flight and stops at once (recommended: the stop is prompt, the record says what happened, and
-`unavailable` or `timeout` is a reason RFC-0052 section 1.1 already has); or **the stop waits
-for the call's timeout**, which delays `GoalWatch.finish` by up to 45 s and holds the controller.
+**Q27. A call in flight when `record.stop` arrives. Answered:** the perception process writes a
+`no_answer` call record with the reason **`goal_ended`** for the call in flight and stops at once
+(the alternative, waiting for the call's timeout of 20 to 45 s, RFC-0052 section 5, would delay
+`GoalWatch.finish` and hold the controller). **`goal_ended` is a seventh `no_answer` reason,**
+which RFC-0052 section 1.1 now lists (a local
+commit on the `arm-plan` branch, `94666fb6`, not yet on `main`).
 
 ### 3.3 Build steps
 
@@ -482,6 +536,7 @@ for the call's timeout**, which delays `GoalWatch.finish` by up to 45 s and hold
 6. The runner's second count: the perception process's pid, its connections to the truth's
    address, a new `runner.json` field (3.1), expected 0, and a test that a connection it makes is
    counted.
+7. The navigator contract 1.13 and `--perception` (3.2), with the sockets' unknown-method test.
 
 ### 3.4 Rule 5: before and after
 
@@ -525,9 +580,9 @@ then referee) holds after an adopt is read from the face's code, not run.
   host service's or the face's process, because the render needs the simulator's world. On a real
   robot the frame comes from the sensor reader.
 - **The image method is not a method a navigator can call.** It is on **its own socket**, handed
-  to the perception process only (Q15), and a test connects to the navigator's camera socket and
-  asserts that it answers no image method (an unknown-method error), in every face that serves the
-  seam.
+  to the perception process only (Q15, answered), and the test of 3.2 connects to **each of the
+  navigator's sockets** and asserts that it answers no image method (an unknown-method error), in
+  every face that serves the seam.
 - **An explicit `unavailable` state in the camera seam**, distinct from an empty detection list.
   A face that times out, has no frame or cannot render answers `unavailable` with a reason, never
   `detections: []`: a timeout must not read as "nothing is there". This is the face's own answer,
@@ -543,54 +598,88 @@ then referee) holds after an adopt is read from the face's code, not run.
   the truth.
 - **Frame, encoding and size** conventions are the gateway's (the frame object, RFC-0052 section
   1); the image method returns what that frame object needs.
-- **The contract's version, its schema and an amendment of ADR-0042 decision 4** are part of the
-  change. **RFC-0052 leaves the version to this RFC** (its section 9, item 2, and open question
-  6: `CAMERA_CONTRACT` is one integer and a `hello` of another value is refused, so a bump to 2
-  makes every reader of 1 refuse the face). The contract's two copies (`runfile` and
+- **The contract goes to version 2** (Q14, answered: bump). RFC-0052 leaves the version to this
+  RFC (its section 9, item 2, and open question 6: `CAMERA_CONTRACT` is one integer and a `hello`
+  of another value is refused, so every reader of 1 refuses a face on 2). The schema and an
+  amendment of ADR-0042 decision 4 are part of the change. The contract's two copies (`runfile` and
   `outpost_sensor`) move together, and the Workshop's owner (the computer vision session) reviews
   the change, since the Workshop's detections view reads the same seam.
 
 ### 4.3 Options and the operator's questions
 
-**Q14. A bump to 2, or an addition under 1?** RFC-0052 leaves the version to this RFC.
-`cameracontract.py:28` refuses a `hello` whose `contract` is not `CAMERA_CONTRACT`, so a bump breaks
-all four robots' navigators for a method one program uses. Options: **bump to 2**, with every face
-and navigator moving together; **add the method under 1**, with `hello` listing the methods **per
-socket** (the navigator's socket lists `info` and `detect`; the image socket lists `image`); or
-**accept 1 and 2** in the navigator's `hello` check. The repository's rule for the navigator
-contract is that a minor version "adds and never changes" (`libs/runner/CONTRACT.md`, which also says
-the referee's own methods are additive and carry no version). Recommended: **under 1, with `hello`
-listing methods per socket**.
+**Q14. The camera contract's version. Answered: bump to 2** (the operator's word, 2026-12-25;
+the recommendation was an addition under 1). A `hello` of another value is refused
+(`cameracontract.py:28`), so **every camera client and server moves together**, in one change with
+no interim state (`docs/process.md`, rule 5). They are:
 
-**Q15. Who may call the image method?** Options: a second socket only the perception process holds
-(the face's image socket, held by the perception process only, with Q13's option B in front); or
-the same socket with a caller check. Recommended: a second socket, so the navigator cannot reach it
-by any method name.
+| Role | Where | Owner |
+| --- | --- | --- |
+| the contract and its check | `libs/runfile/src/runfile/cameracontract.py:11` (`CAMERA_CONTRACT`), re-exported by `runfile/navcontract.py:4` | robotics lab |
+| the contract's byte-equal copy | `libs/sensor/src/outpost_sensor/cameracontract.py`, held equal by `libs/sensor/tests/test_cameracontract_copy.py` | computer vision |
+| a server: the simulated face | `libs/runner/src/outpost_runner/camera.py:44` (`hello`), run by `outpost-runner face` (`libs/runner/src/outpost_runner/face.py`) and the referee; its detections come from `sim_camera.py` | robotics lab |
+| a server: the real face | `libs/sensor/src/outpost_sensor/face.py:23,137` | computer vision |
+| a client: the host service's adopt check | `libs/simhost/src/outpost_host/face.py:26,40` | robotics lab |
+| a client: the navigators | `libs/navcore/src/navcore/camera.py:10-20` (`CameraClient`, refuses a mismatch) | robotics lab |
+| clients: the Workshop's readers | `apps/workshop/src/outpost_workshop/api.py`, `web/cameraviews.js`, `web/unit.js` | computer vision |
+| tests that name the version | `libs/runfile/tests/test_cameracontract.py`, `libs/sensor/tests/test_face.py`, `robots/duck/tests/test_camera_server.py`, `robots/duck/tests/test_face_program.py`, `apps/workshop/tests/test_lesson_detections.py` | both |
 
-**Q23. Does rendered depth carry the depth impairment?** The simulator's depth can be degraded to
+**The order, inside one change set:** (1) the contract module and its sensor copy, with the equality
+test; (2) the two servers answer 2 (and `check_face` holds both to it); (3) the clients accept 2
+(`navcore`, the host service's adopt check, the Workshop's readers); (4) the tests; (5) the
+contract documents (`libs/runner/CONTRACT.md`, `libs/sensor/CONTRACT.md`, ADR-0042 decision 4).
+The operator's deployed services (Mission Control, the host service, the reader) must run both
+sides of the bump at the same time; deploying is the operator's (AGENTS.md section 1).
+
+**Q15. Who may call the image method? Answered: a perception-only socket.** The face's image
+socket is held by the perception process only (with Q13's option A, the navigator is handed two
+other sockets); the alternative, the same socket with a caller check, was not chosen. The
+navigator cannot reach the socket by any method name.
+
+**Q23. Does rendered depth carry the depth impairment? Answered: yes, impaired, and the frame says
+so.** The simulator's depth can be degraded to
 a real sensor's noise (`tof@` preset in the run's identity, `libs/runfile/src/runfile/build.py`).
 Options: the image method returns clean depth (the model sees more than a real camera gives, and the
 experiment overstates); or it applies the profile's impairment, so rendered depth is what the real
-one would give (rule 1: the numbers are the profile's). Recommended: apply the impairment, and
-record in the frame that it was applied.
+one would give (rule 1: the numbers are the profile's). The image method applies the impairment
+and records in the frame that it was applied.
 
 ### 4.4 Build steps
 
-1. The contract text and schema, in `runfile.cameracontract` and its sensor copy together.
-2. The simulated face's image method: the renderer at the mount (MuJoCo), a render call in the
+Q14's bump is **one atomic commit, written by this session**, so no client or server is left on 1
+while another is on 2 (`docs/process.md`, rule 5). It changes:
+
+1. `libs/runfile/src/runfile/cameracontract.py` (`CAMERA_CONTRACT` 2, the new methods' checks, the
+   `unavailable` answer) and `libs/runfile/tests/test_cameracontract.py` (which asserts version 1).
+2. `libs/sensor/src/outpost_sensor/cameracontract.py`, the byte-equal copy, held by
+   `libs/sensor/tests/test_cameracontract_copy.py`.
+3. The real face's `hello` (`libs/sensor/src/outpost_sensor/face.py:137`) and
+   `libs/sensor/tests/test_face.py`; `libs/sensor/CONTRACT.md` (the face's section, about line
+   1156, which says `contract: 1`).
+4. The clients and servers of the table in Q14: `libs/navcore/src/navcore/camera.py`,
+   `libs/runner/src/outpost_runner/camera.py` (the simulated face's `hello` and its image method
+   and `unavailable`), `libs/simhost/src/outpost_host/face.py`, and
+   `robots/duck/tests/test_camera_server.py` (with `test_face_program.py`).
+5. The simulated face's image method: the renderer at the mount (MuJoCo), a render call in the
    LEGO world (`libs/mujoco`), the depth channel. The renderer needs the depth impairment preset
    (Q23), which the referee reads at `navapi.py:123` (`impairment_in_force`) and the face does not
    hold today; how it reaches the face is part of this step.
-3. The real face's image method, from the sensor reader (the computer vision session's).
-4. `check_face` gains the method's check; the byte-equal test stays green.
-5. The ADR-0042 decision 4 amendment.
+6. The contract documents (`libs/runner/CONTRACT.md`, ADR-0042 decision 4's amendment).
+
+**Review and the other session's part.** The `libs/sensor` files (items 2 and 3) are the computer
+vision session's library: they review them before the commit lands. The Workshop's readers
+(`apps/workshop`) move with the commit and are reviewed by the Workshop's owner. **The real
+reader's image method is built by the other session after the commit**, against part 4's socket
+spec (the face's perception-only socket, the frame object of RFC-0052 section 1, `origin: real`,
+`captured_at_ns`); until it exists the real face answers `unavailable` to it, never an empty list.
 
 ### 4.5 Rule 5: before and after
 
-A contract change moves every navigator's `hello`. **Before:** `libs/runfile/tests/test_cameracontract.py`,
-`libs/sensor/tests/test_face.py` and a core-path run per robot. **After:** the same, with no change
-in the run (a navigator that never calls the image method sees the same answers); an addition under
-1 keeps this by construction, a bump does not.
+The bump moves every camera client's and server's `hello`. **Before:** the tests listed under Q14
+and a core-path run per robot. **After:** the same, with no change in the run (a navigator that
+never calls the image method sees the same answers); a bump does not keep that by construction, so
+each robot's core-path run (`ROBOT=nxt-shooterbot ENV=mujoco`, `ROBOT=ev3-base`,
+`ROBOT=duck ENV=pollen`) is compared before and after, and the Workshop's detections view is
+opened on a unit.
 
 ### 4.6 Not verified
 
@@ -599,11 +688,13 @@ render has been made. Depth's units, range and noise are not specified here.
 
 ## 5. Mission Control's `LlmPlanner` moves onto the gateway
 
-The planner's move has two stages. **Stage 1** is a passthrough: the key, the budget and a ledger
+The planner's move has a first build step and two stages. **Step 0** is Mission Control's token
+scopes (Q19, answered: now), built before anything else of this part. **Stage 1** is a passthrough:
+the key, the budget and a ledger
 line leave `planner.json` and Mission Control, behind a loopback proxy, and the prompt stays in
-`planner.py`. **Stage 2** is a typed segment, `planning.goals`, which RFC-0052 section 1 names
-provisionally (its section 8 defers the language segment's own RFC, and `planning.propose` is a
-pose proposal for an arm, not text to goals).
+`planner.py`. **Stage 2** is a typed segment, **`language.goals`** with its own key and budget (Q26,
+answered; RFC-0052 section 1 and 12 name it so). `planning.propose` is a pose proposal for an arm,
+not text to goals.
 
 ### 5.1 What is true today
 
@@ -647,26 +738,25 @@ this RFC's.
 - **Stage 1, passthrough:** the `SYSTEM` prompt stays in `planner.py` (`planner.py:107`), and
   Mission Control records the **sha256 of that prompt** with the goal, so a goal names the prompt it
   was made under.
-- **Stage 2, a typed segment `planning.goals`** (text and context in, goal specs out, no image),
+- **Stage 2, a typed segment `language.goals`** (text and context in, goal specs out, no image),
   with the prompt moved into the adapter's versioned template, so the prompt has a version in the
-  call record. **Proposed to the gateway's owner** is the segment's name and budget (Q26): the
-  segment sits under the `planning` key, which has one shared $5 cap (RFC-0052 section 5), and
-  the arm's `planning.propose` would share it.
+  call record. Its **own key and budget** (Q26, answered): the key file is
+  `OUTPOST_MODELGATE_KEY_FILE_LANGUAGE` by RFC-0052 section 3's convention, and the segment does not
+  share the `planning` key's $5 cap (RFC-0052 section 5) with the arm's `planning.propose`.
 
-**Q25. Where does `modelgate serve` run?** Mission Control is a container whose compose file
-publishes its port and sets no `network_mode` (`apps/mission-control/compose.yml:13-14`), so it
-is on a bridge network and the host's loopback is not the container's. Options: **a compose service
-beside Mission Control** (recommended: `base_url` is the service's name on the compose network,
-the key file is a mounted secret, and `docker compose up` starts both); or **on the host**, with
-`base_url` the host-gateway address (Mission Control then reaches a host loopback process only
-if it listens beyond loopback, which weakens the proxy's "loopback" guard). Either way the
-operator starts it (the docker engine for Mission Control is the operator's, AGENTS.md), and
-`planner.json`'s `base_url` names it.
+**Q25. Where does `modelgate serve` run? Answered: a compose service beside Mission Control.**
+Mission Control is a container whose compose file publishes its port and sets no `network_mode`
+(`apps/mission-control/compose.yml:13-14`), so it is on a bridge network and the host's loopback is
+not the container's. The proxy is a compose service beside it: `base_url` is the service's name on
+the compose network, the key file is a mounted secret, and `docker compose up` starts both. (The
+alternative, on the host with a host-gateway address, would need the proxy to listen beyond
+loopback.) The operator starts the stack (the docker engine for Mission Control is the operator's,
+AGENTS.md section 3), and `planner.json`'s `base_url` names the service.
 
-**Q26. The segment's name and budget.** Proposed to the gateway's owner: name the segment
-`language.goals` (its own key and cap), or accept `planning.goals` under the `planning` key's one
-shared $5 cap with the arm's proposals. Recommended: `language.goals`, so a planner loop cannot
-spend the arm's budget. The segment RFC-0052 defers (its section 8) is then the language one.
+**Q26. The segment's name and budget. Answered: `language.goals`, its own key and budget.**
+RFC-0052 now names it `language.goals` with its own key and budget (its section 1 and 12, the same
+local commit `94666fb6`); an earlier text of it had `planning.goals` on the `planning` key's
+shared $5 cap.
 
 ### 5.2a Who writes the planner's call record
 
@@ -687,22 +777,30 @@ Option A is the proxy's ledger (RFC-0052 section 2.2). Recommended A, because th
 never reaches a robot and a calls file answers "what was sent, what did it cost" without
 touching a run.
 
-**Q24. The proxy, and the two stages.** Does the operator want the planner to move by the proxy of
-5.2b, as a passthrough first and a typed `planning.goals` segment second? Recommended: yes, because
-it gives the planner a ledger line per call at once and a versioned prompt later.
+**Q24. The proxy, and the two stages. Answered: accept both stages.** The planner moves by the
+proxy of 5.2b, as a passthrough first and a typed `language.goals` segment second; it gives the
+planner a ledger line per call at once and a versioned prompt later.
 
 ### 5.3 The operator's question
 
-**Q16. Does PRD-002 (Mission Control) need an amendment?** (Mission Control's own question; the
-planner's call record is Q16a.) FR4.2 ("goals in words go through a
+**Q16. Does PRD-002 (Mission Control) need an amendment? Answered: no amendment for the move
+itself.** (Mission Control's own question; the planner's call record is Q16a.) FR4.2 ("goals in
+words go through a
 planner that returns data: the operator reads the goal back and presses Run") is unchanged by a
 change of route, and the PRD's non-goals say "a language model in the motion loop" is out
 (`docs/prd/PRD-002-mission-control.md:81`). The move changes the how (this RFC), not the what.
-Recommended: no amendment for the move; an amendment for part 7's C3 (Q18). This is the operator's
-to answer.
+The amendment is part 7's C3 (Q18, answered).
 
 ### 5.4 Build steps
 
+0. **Mission Control's token scopes, first** (Q19, answered: now, and useful beyond the planner).
+   `auth.py` stores a token's `client`, hash and creation time (`auth.py:31`) and no scope. A scope
+   is a column in `tokens`, a check in each route that moves or changes something, a field in
+   `POST /tokens` and `mission-control token create`, and a documented change to
+   `apps/mission-control/CONTRACT.md`. The first scope is one that **cannot run a real goal**
+   (7.2); the planner's token and any agent's use it. The tests: a scoped token's call to a
+   real-goal route is refused and the same token's simulator goal is not; STOP stays open to every
+   token (`auth.py:4`). Steps 1 and 2 below wait for it.
 1. `planner.json`'s settings and `load_planner` lose the key (stage 1), with the test that refuses
    a key.
 2. The call goes to the proxy (stage 1); Mission Control stores `request_sha256` and the prompt's
@@ -749,9 +847,8 @@ a real run needs). The bullets here are its summary.
 - **Decision 6's consequence:** a remote model is the simulator's; a real profile naming one is
   refused, and part 3's `sim_first` refusal follows.
 
-**Q17. Confirm the three points?** Replay-only for frozen-frame sets; closed-loop never promoted;
-identity is the sealed cache's hash. Recommended: confirm; they are in the plan as recommendations
-and not yet the operator's words.
+**Q17. Confirm the three points? Answered: confirmed, all three.** Replay-only for frozen-frame
+sets; closed-loop never promoted; identity is the sealed cache's hash.
 
 Not covered: the amendment's text, its numbering and the profile's schema change.
 
@@ -781,13 +878,13 @@ RFC makes it a consumer of the gateway.
   API and its contract (`apps/mission-control/CONTRACT.md`), and the PRD's non-goal "a language
   model in the motion loop" (`PRD-002:81`) is touched, since C3 has a model start goals.
   **C3 is the operator's second use case** (7.2), so it does not wait for C2: it is built with
-  part 5 stage 1. **Q18.** Confirm that the PRD-002 amendment goes with C3. Recommended:
-  confirm; the amendment names the scoped token, and ADR-0026's "an LLM never moves the robot"
-  stays true (the model proposes a goal; Mission Control's guards, the lease, STOP and
-  `sim_first` still decide).
+  part 5 stage 1. **Q18. Answered: amend PRD-002 with C3.** The amendment names the scoped token,
+  and ADR-0026's "an LLM never moves the robot" stays true (the model proposes a goal; Mission
+  Control's guards, the lease, STOP and `sim_first` still decide).
 
-**Q19. Scoped tokens.** The token scope in Mission Control (a column in `tokens`, a check in each
-route) is **built with C3**, not later. Confirm. Recommended: confirm.
+**Q19. Scoped tokens. Answered: build them now, first in part 5** (the recommendation was with
+C3), because scopes are useful beyond the planner. They are part 5's step 0 (5.4); the PRD-002
+amendment of Q18 is written with C3, and the scopes' contract change with the scopes.
 
 ### 7.1 Rule 5 and not verified
 
@@ -808,72 +905,81 @@ this RFC.
   (`apps/mission-control/src/mission_control/goals.py:27`) and the guardrails, as a goal typed by
   hand does. The planner returns data the operator reads back (PRD-002 FR4.2); that read-back stays.
 - **The model never drives.** C3's Mission Control token has a scope that cannot run a real goal;
-  the scope does not exist today (`auth.py:31`, part 7 above), so building it is the first step,
-  with part 5 stage 1 (section 8).
+  the scope does not exist today (`auth.py:31`), so building it is part 5's step 0 (5.4), before
+  stage 1 (section 8).
 - **Simulator first.** `sim_first` and the rehearsal rule are unchanged (ADR-0027 decision 5); the
   model proposes goals, never a rehearsal's verdict.
 - **Success is measured over a frozen set of mission texts**, in two steps: first the **share of
   texts that give a valid goal** (accepted by `capability_refusal` and the guardrails, no human
   edit), then the **share of goals run in the simulator that succeed by the referee's truth**
   (the evaluation path of RFC-0045, compared pair by pair as in RFC-0051). The thresholds are not
-  set here (Q20). The set is frozen by hash, as a dataset is, and a model change is a new arm.
-- **Built in this order:** part 5 stage 1 (the passthrough proxy, the prompt in `planner.py`) with
-  the scoped token, then the measures above on it; stage 2 follows (section 8).
-- **Not covered:** the typed text-to-goals request and answer (RFC-0052 section 1 names
-  `planning.goals` provisionally; Q26); the mission texts themselves; any real robot (AGENTS.md
+  set by the operator (Q20): **at least 90 percent of the mission texts give a valid goal with no
+  human edit, and at least 80 percent of the goals run in the simulator succeed by the referee's
+  truth**. The set is frozen by hash, as a dataset is, and a model change is a new arm.
+- **Built in this order:** part 5's step 0 (the token scopes), then stage 1 (the passthrough proxy,
+  the prompt in `planner.py`), then the measures above on it; stage 2 follows (section 8).
+- **Not covered:** the typed text-to-goals request and answer (`language.goals`, Q26; RFC-0052
+  section 1); the mission texts themselves; any real robot (AGENTS.md
   rule 6).
 
-**Q20. Confirm the two measures and set their thresholds?** The share of valid goals and the
-simulator success share over a frozen set of mission texts. Recommended: confirm; set the thresholds
-after a first run on the set, not before, because no number is measured.
+**Q20. The two measures and their thresholds. Answered, thresholds set now** (the recommendation
+was to set them after a first run): at least 90 percent of the mission texts give a valid goal
+with no human edit, and at least 80 percent of the simulator runs succeed by the referee's truth.
+Neither number is measured yet, so a first run on the set may show that they are wrong; a change is
+the operator's and is recorded here.
 
 ## 8. Order of build, once accepted
 
 | Order | Part | Waits for |
 | --- | --- | --- |
 | 1 | 2, the environment allowlist | nothing |
-| 2 | 5 stage 1 with the scoped token (C3, the operator's second use case, 7.2) | the proxy (`modelgate serve`, the gateway owner's); Q18, Q19, Q24, Q25 |
-| 3 | 1, H1 | Q1 to Q7, Q21, Q22; the plan's acceptance and the robotics session's milestone A |
-| 4 | 4, the camera contract | Q14, Q15, Q23; the Workshop's owner's review |
-| 5 | 3, the perception process | parts 1 and 4; Q13, Q27 |
-| 6 | 7, C1 and C2 | parts 3 and 6 |
-| - | 5 stage 2, the typed `planning.goals` | Q26; RFC-0052 section 1 |
+| 2 | 5 step 0, Mission Control's token scopes | nothing of the gateway's |
+| 3 | 5 stage 1 (the passthrough proxy) with C3 (the operator's second use case, 7.2) | step 0; the proxy (`modelgate serve`, the gateway owner's) |
+| 4 | 1, H1 (the referee, the batch courses, `bench run`) | the plan's acceptance and the robotics session's milestone A |
+| 5 | 4, the camera contract 2 | the Workshop's owner's review; the other session's servers and clients (Q14's table) |
+| 6 | 3, the perception process, with navigator contract 1.13 | parts 1 and 4 |
+| 7 | 7, C1 and C2 | parts 3 and 6 |
+| - | 5 stage 2, the typed `language.goals` | RFC-0052 section 1 |
 | - | 6, the ADR-0028 amendment | the other session's draft |
 
-**Q7 is the only second-way gap this RFC knows:** the batch courses and `bench run` record no
-reader. The perception process and the planner add none.
+Section 1's hand-off covers every path that writes an official run with a reader beside it (the
+referee, the batch courses, `bench run`); this RFC knows of no second way left.
 
 ## 9. The operator's questions, numbered
 
-| Q | Part | Question | Recommended |
-| --- | --- | --- | --- |
-| Q1 | 1 | Who starts the reader's streams for a goal | the host service, from the profile (`--start`) |
-| Q2 | 1 | A held controller refuses the goal, or the goal runs without the part | refuse |
-| Q3 | 1 | The 300 s cap on a recording | accept, say it in `runner.json`; ask for a parameter later |
-| Q4 | 1 | The recording rate | a profile key; the default until then, said in the run |
-| Q5 | 1 | A mid-run merge refusal | cancel the goal |
-| Q6 | 1 | Does the perception process answer `record.start` and `record.stop` | yes |
-| Q7 | 1 | Batch courses and `bench run` record no reader | accept the gap for now |
-| Q8 | 2 | `PYTHONPATH` and `LD_LIBRARY_PATH` at all | no, until a run needs one |
-| Q9 | 2 | `OUTPOST_SITES` per robot | one list for every navigator |
-| Q10 | 2 | `OUTPOST_SCRATCH` and `TMPDIR` | `TMPDIR` yes; `OUTPOST_SCRATCH` only if read |
-| Q11 | 2 | Log the removed names | yes |
-| Q12 | 2 | Fix `privatehost.py:77` in the same change | yes |
-| Q13 | 3 | How the navigator reaches the perception process's detections | one socket, the perception process proxies detect and info (option B) |
-| Q14 | 4 | The camera contract's version (RFC-0052 leaves it to this RFC) | under 1, `hello` listing methods per socket |
-| Q15 | 4 | Who may call the image method | a second socket only the perception process holds |
-| Q16 | 5 | Does PRD-002 need an amendment for the planner's move | no |
-| Q17 | 6 | Confirm replay-only, never-promoted closed loops, the cache hash as identity | confirm |
-| Q18 | 7 | C3 is use case 2: does the PRD-002 amendment go with it | confirm |
-| Q19 | 7 | The token scope in Mission Control | built with C3 |
-| Q20 | 7 | The two measures of plain-words missions and their thresholds | confirm; set the thresholds after a first run |
-| Q21 | 1 | One perception recording per goal, or one file for the process's life cut per window | per goal |
-| Q22 | 1 | Who writes the recording's metadata: `runfile`, or the perception process with `runfile.mcapio` | the perception process |
-| Q23 | 4 | Does rendered depth carry the depth impairment | yes, and the frame says so |
-| Q24 | 5 | The loopback proxy, a passthrough first and a typed `planning.goals` second | yes |
-| Q25 | 5 | Where `modelgate serve` runs, who starts it, how `base_url` names it | a compose service beside Mission Control |
-| Q26 | 5 | The typed segment's name and budget: `language.goals`, or `planning.goals` on the shared $5 cap | `language.goals` |
-| Q27 | 3 | A call in flight at `record.stop` | a `no_answer` record with a reason, and stop at once |
+The operator answered all 27 on 2026-12-25, in the session that drafted this RFC. "Differs" marks an
+answer that is not the recommendation; the text above agrees with the answer.
+
+| Q | Part | Question | Recommended | Answered (the operator, 2026-12-25) |
+| --- | --- | --- | --- | --- |
+| Q1 | 1 | Who starts the reader's streams for a goal | the host service, from the profile (`--start`) | the host service, from the profile (`--start`) |
+| Q2 | 1 | A held controller refuses the goal, or the goal runs without the part | refuse | refuse |
+| Q3 | 1 | The 300 s cap on a recording | accept, say it in `runner.json`; ask for a raise later | accept the 300 s cap and say it |
+| Q4 | 1 | The recording rate | a profile key; the default until then, said in the run | a profile key |
+| Q5 | 1 | A mid-run merge refusal | cancel the goal | cancel the goal |
+| Q6 | 1 | Does the perception process answer `record.start` and `record.stop` | yes | yes, the same record commands |
+| Q7 | 1 | Batch courses and `bench run` record no reader | accept the gap for now | **differs:** include the batch courses and `bench run` in H1, no gap (1.3a) |
+| Q8 | 2 | `PYTHONPATH` and `LD_LIBRARY_PATH` at all | no, until a run needs one | neither |
+| Q9 | 2 | `OUTPOST_SITES` per robot | one list for every navigator | one list for every navigator |
+| Q10 | 2 | `OUTPOST_SCRATCH` and `TMPDIR` | `TMPDIR` yes; `OUTPOST_SCRATCH` only if read | `TMPDIR` yes; `OUTPOST_SCRATCH` only if read |
+| Q11 | 2 | Log the removed names | yes | yes |
+| Q12 | 2 | Fix `privatehost.py:77` in the same change | yes | yes |
+| Q13 | 3 | How the navigator reaches the perception process's detections | one socket, a proxy (option B) | **differs:** option A, two sockets, with navigator contract 1.13 and `--perception` (3.2) |
+| Q14 | 4 | The camera contract's version (RFC-0052 leaves it to this RFC) | under 1, `hello` listing methods per socket | **differs:** bump to 2, every client and server together (4.3) |
+| Q15 | 4 | Who may call the image method | a second socket only the perception process holds | a perception-only socket |
+| Q16 | 5 | Does PRD-002 need an amendment for the planner's move | no | no amendment for the move itself |
+| Q16a | 5 | Where a planner call's record goes | the proxy's ledger | (not among the 27; unchanged) |
+| Q17 | 6 | Replay-only, never-promoted closed loops, the cache hash as identity | confirm | confirmed, all three |
+| Q18 | 7 | C3 is use case 2: does the PRD-002 amendment go with it | confirm | amend PRD-002 with C3 |
+| Q19 | 7 | The token scope in Mission Control | built with C3 | **differs:** build the scopes now, first in part 5 (5.4, step 0) |
+| Q20 | 7 | The two measures and their thresholds | confirm; set after a first run | **differs:** set now: at least 90 percent valid goals with no human edit, at least 80 percent of simulator runs succeed by the referee's truth |
+| Q21 | 1 | One perception recording per goal, or one file for the process's life | per goal | per goal |
+| Q22 | 1 | Who writes the recording's metadata | the perception process | the perception process, with `runfile.mcapio` |
+| Q23 | 4 | Does rendered depth carry the depth impairment | yes, and the frame says so | yes, impaired, and the frame says so |
+| Q24 | 5 | The loopback proxy, a passthrough first and a typed segment second | yes | accept both stages |
+| Q25 | 5 | Where `modelgate serve` runs | a compose service beside Mission Control | a compose service beside Mission Control |
+| Q26 | 5 | The typed segment's name and budget | `language.goals` | `language.goals`, its own key and budget |
+| Q27 | 3 | A call in flight at `record.stop` | a `no_answer` record with a reason, and stop at once | a `no_answer` with reason `goal_ended`, stop at once; `goal_ended` is the seventh reason, now in RFC-0052 |
 
 ## 10. Alternatives considered
 
