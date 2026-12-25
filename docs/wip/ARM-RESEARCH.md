@@ -7,7 +7,7 @@ or left open. Where this note and the plan disagree, the plan wins.
 ## Corrections made by the plan (checked 2026-12-25)
 
 The plan checked what section 7 left open. Each row says what this note claimed and what the check
-found; the stale lines below are marked with their row. The evidence is in [the plan's section 2.1](ARM-PLAN.md#21-what-the-check-of-2026-12-25-changed).
+found; the stale lines below are marked with their row. The evidence is in [the steps page](ARM-STEPS.md#what-the-check-found).
 
 | # | This note said | The check found |
 | --- | --- | --- |
@@ -22,9 +22,11 @@ found; the stale lines below are marked with their row. The evidence is in [the 
 | 9 | The servos "give position only" (section 6) | Not verified: the STS3215 servos are said to report load, temperature and voltage. The first unit settles it |
 
 Scope: five Instagram screenshots from @open.the.pod.bay.doors, web research, and a read of the repo
-at /work/robotics-lab/sensor-views. No code was touched.
+at the time. No code was touched.
 
 ## 1. What the posts show, and what likely does it
+
+**Not used by the plan, except as ideas:** this section's guesses about the posts' software.
 
 I could not open the posts. Everything below comes from your screenshot descriptions and is
 inferred, not confirmed.

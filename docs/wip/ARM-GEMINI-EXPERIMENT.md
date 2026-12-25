@@ -1,42 +1,91 @@
-# The vision segment's first experiment: Gemini-ER pointing
+# Gemini-ER pointing: the facts and the first experiment
 
-Status: **proposed, not decided.** The protocol for the first experiment of Track B in [the arm
-plan](ARM-PLAN.md) (section 3): the model gateway's vision segment, with Gemini Robotics-ER 2 as
-the first model registered to it. It needs the operator's Q11a, Q11b, Q11c, Q11f, Q12a and Q12b
-first. Written 2026-12-25; nothing here has run. The Gemini facts were re-read from Google's
-robotics overview on 2026-12-25; the route to the model is unverified (the plan's 3.2).
+Status: **proposed, not decided.** The facts about the first model of Track B of [the arm
+plan](ARM-PLAN.md) and the protocol of its first experiment, through the vision segment of the
+model gateway ([the contracts](ARM-MODELGATE.md)). Terms are in the plan's glossary. Nothing here
+has run. The experiment needs the operator's answers to the plan's Q11 to Q13 first.
+
+## 1. What the first model is (re-read 2026-12-25)
+
+Read on 2026-12-25 from [Google's robotics overview](https://aistudio.google.com/docs/robotics-overview):
+
+- The model is in preview. Its ids are `gemini-robotics-er-2-preview` (built on Gemini 3.5 Flash)
+  and `gemini-robotics-er-2-streaming-preview` (for the Live API). ER 1.6 was deprecated on
+  2026-08-31.
+- It points at objects, tracks them in video, detects with boxes, plans trajectories, runs code on
+  an image and orchestrates tools. A point comes back as JSON `{"point": [y, x], "label": ...}`
+  normalised to 0 to 1000.
+- Prices per million tokens: free on the free tier, where the page says inputs are used to improve
+  Google's products; on the paid tier $1.00 in and $5.00 out through 2026-12-31, then $2.00 and
+  $10.00; batch half of those; the page says the paid tier's inputs are not used that way.
+- The privacy notice says the models may collect data from identifiable persons and asks that they
+  be operated in areas without them where practicable. The page leaves robot safety to the user.
+- **Its documented call is Google's `interactions` endpoint** (`/v1beta/interactions`). The page
+  does not mention an OpenAI-compatible route.
+
+## 2. What was checked about the route (2026-12-25)
+
+- **Google's OpenAI-compatible endpoint** (`/v1beta/openai/`, read at
+  [ai.google.dev/gemini-api/docs/openai](https://ai.google.dev/gemini-api/docs/openai)): its
+  examples use other Gemini models and it does not list the robotics-ER models. Whether ER 2 is
+  served there, and whether its point and box output survives, is **unverified**. Testing it
+  needs a Gemini key, which the plan does not ask for.
+- **OpenRouter's public model list:** 490 models, none named robotics or ER 2.
+- **The homelab's LiteLLM gateway**, read-only from `agentic-ai-homelab` at commit `84bd6609`
+  (`docs/recipes/agent-access.md`, section 9, and `infra/litellm/config.yaml`). It serves an
+  OpenAI-compatible API on the mini and hands out per-project virtual keys with a model list and a
+  budget, which the operator mints (the `mint-credential` skill). The robot already has one, the
+  key `robotics-brain` (models `robot-vlm`, `robot-planner`, `robot-vlm-gemma`; $10 per 30 days;
+  proven with an image; a copy on the X3), from RFC-0004. The config's aliases are Qwen3-VL-30B-A3B
+  and Gemma 4 through OpenRouter, a `vision` and a `vision-cloud` alias and the vision bake-off's
+  aliases (including Gemini 4 models through OpenRouter). **No alias serves a Gemini Robotics-ER
+  model.** The live `/v1/models` needs a key, so the live list is not read.
+- **So** ER 2 joins the gateway one of two ways: LiteLLM is taught a route to it (its Gemini
+  provider, or a pass-through to `interactions`; neither tested), or the gateway library carries a
+  small native adapter for it behind the same segment contract. The plan recommends the adapter,
+  with LiteLLM carrying the other models; this is untested.
+
+## 3. Cost, keys and privacy
+
+Cost of the experiment, as arithmetic on assumed token counts that are **not measured**: 200 frames
+at about 1,500 input tokens and 300 output tokens is 0.3 M in and 0.06 M out, about $0.6 at the
+paid prices above and about $1.2 from 2027-01-01. Check it on the first ten frames. The budget is
+the cap on the segment's LiteLLM key; a key at its cap answers `over_budget`. Only rendered frames
+of the simulator go on the free tier. Real frames of the operator's home go only on the paid tier,
+if at all (the plan's Q11). The keys are the operator's to create and are handled under the global
+rules: a mode-600 file, an environment variable to the one process, never a browser, a run, a log or
+a commit.
+
+## 4. The experiment
 
 **Question.** Does ER 2's pointing find the objects that the OAK's detections and the iPhone's
-frames show, and how well, at what cost and how steadily? And, with a second model registered to
-the same segment (the gateway's `robot-vlm`, Qwen3-VL), is ER 2 better than an open model?
+frames show, and how well, at what cost and how steadily? With a second model registered to the
+same segment (the gateway's `robot-vlm`, Qwen3-VL), is ER 2 better than an open model?
 
-**Calls.** The experiment calls the vision segment's `point` (and `detect`), never a provider. The
-adapter turns ER 2's `[y, x]` in 0 to 1000 into pixel coordinates of the frame and keeps the raw
-answer. Every call is recorded; the experiment's results are reported from a **replay** of the
-recorded calls, so that they can be repeated offline (the plan's 3.5).
+**Calls.** The experiment calls the vision segment's `point` and `detect`, never a provider. Every
+call is recorded, and the results are reported from a **replay** of the recorded calls, so that
+they can be repeated offline.
 
 **Ground truth is the problem.** The OAK's detections are another model's output, not truth, and
 the OAK's driver has not run on real hardware (the computer vision handover of 2026-12-24: only the
-fake device and a stub of the SDK). So the experiment has three tiers, and only the first two have
-ground truth:
+fake device and a stub of the SDK). So there are three tiers, and only the first two have truth:
 
 | Tier | Frames | Truth | Needs |
 | --- | --- | --- | --- |
-| T1 | MuJoCo renders with cubes at known poses, projected to pixels | exact | no hardware; A9's camera, or earlier a plain render |
-| T2 | Recorded OAK and iPhone colour frames, boxes labelled by hand (about 50 frames) | the labels | the devices plugged in and recorded: the operator's, and Phase 2 (below) |
+| T1 | MuJoCo renders with cubes at known poses, projected to pixels | exact | no hardware; the arm's camera, or earlier a plain render |
+| T2 | Recorded OAK and iPhone colour frames, boxes labelled by hand (about 50 frames) | the labels | the devices plugged in and recorded: the operator's |
 | T3 | The same frames, the model against the OAK's own boxes | none: agreement only | T2's frames and a real OAK stream |
 
 **T1 is a script that assembles its own stack.** That is acceptable only because it never yields an
-evaluated run: its results are a table in this experiment, not a run of the lab, and a plain render
-is not the core path. Once A9's camera exists, T1 runs on it.
+evaluated run: its results are a table here, not a run of the lab, and a plain render is not the
+core path. Once the arm's camera exists, T1 runs on it.
 
 Measures: a point inside the labelled box (rate), centre error in pixels, label agreement, five
-repeats of one frame (spread: determinism), latency, and cost per frame. A test holds the `[y, x]`
-conversion to pixels.
+repeats of one frame (spread: determinism), latency, and cost per frame.
 
-**Where it runs.** First (B2) as a command that reads recorded frames and writes a results file,
-with the gateway's key in its environment, run by the operator. Then (B3) the Workshop's server
-calls the gateway and its detections view **shows** the answer as an overlay labelled with its
+**Where it runs.** First (step B2) as a command that reads recorded frames and writes a results
+file, with the gateway's key in its environment, run by the operator. Then (B3) the Workshop's
+server calls the gateway and the detections view shows the answer as an overlay labelled with its
 source and model: the browser never calls a provider, holds no key and computes nothing. That is
 network egress and a key for the Workshop, which are new for that app: the gateway's ADR reviews
 them. A bench of kind `detections` with a `labels` truth source scores it, an RFC-0042 amendment (a
@@ -47,3 +96,6 @@ take a box with none, or the comparison lives beside it.
 **Phase 2, in plain words.** On 2026-12-24 the operator chose a Workshop on each machine that has
 sensors (the computer vision handover's "Phase 2, option (a)"). The real arm plugs into the X3,
 so the X3's Workshop is where recorded frames and the arm meet.
+
+**Done when:** the table of T1 results exists for ER 2 and for Qwen3-VL, and a replay of the
+recorded calls makes no call (a test with the network blocked).

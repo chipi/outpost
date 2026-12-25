@@ -17,6 +17,10 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   aid, a cheap real SO-101 pair, and what the arm work teaches the other robots and views; sixteen
   decisions for the operator, effort in rough sessions, for the robotics lab session's review. Its
   Track B is one model gateway with segments (vision, planning, language).
+- [Arms: the model gateway](ARM-MODELGATE.md) — Track B's contracts for an RFC: segments, typed
+  requests and answers, boundaries, the perception process, identity and keys.
+- [Arms: improvements to the rest of the lab](ARM-IMPROVEMENTS.md) — the plan's Track D: seven items
+  tied to the posts and the research.
 - [Arms: the steps](ARM-STEPS.md) — each plan step's files, tests and gates, and the shared areas
   the robotics lab session reviews.
 - [Arms: the first vision experiment](ARM-GEMINI-EXPERIMENT.md) — Gemini-ER pointing through the
