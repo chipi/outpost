@@ -321,7 +321,8 @@ One call is one record. It has two forms, so that the answer and the record do n
 | `settings` | object (temperature, thinking level, token limit) | yes | none | the registry |
 | `prompt_template_version`, `parser_version` | string, string | yes | none | the adapter |
 | `request` | the request's `query`, or `task` and `constraints` (no `frame.data`) | yes | per field | the caller |
-| `response_raw` | string, empty on no answer, capped (below) | yes | none | the provider |
+| `response_raw` | string: the provider's whole response; empty on a no-answer except `parse_failure`, where it is what failed to parse; capped (below) | yes | none | the provider |
+| `cost_usd`, `served_model` | number or `null`, string or `null` (proposed 2026-12-25, after the library's build: LiteLLM returns the call's cost and the provider's model name) | yes | US dollars, none | the provider, through LiteLLM |
 | `answer` | the answer without `call`, or `null` | yes | none | the adapter's parser |
 | `response_truncated` | boolean | yes | none | the gateway |
 
@@ -504,7 +505,10 @@ value of an environment variable. The environment holds a path:
   object keys sorted, no whitespace, numbers normalised (an integer value written without a
   fraction or exponent, other numbers in their shortest round-trip form). The document holds:
   `contract_version`, `segment`, the model alias, `provider_model_id`, `prompt_template_version`,
-  `settings`, the request's `query` (or `task` and `constraints`), and `image_sha256`.
+  `settings`, the request's `query` (or `task` and `constraints`), `image_sha256`, and the frame's
+  declared `width` and `height`, which a model's 0 to 1000 coordinates are converted with (added
+  2026-12-25 after the library's code review: without them, one image declared at two sizes shared
+  an answer in the wrong pixel space).
   - **Excluded:** `frame.id`, `frame.captured_at_ns`, `frame.people_checked` and `mode`: the
     same pixels asked the same way are the same call, whenever and wherever they were captured.
   - **`image_sha256`** is over the decoded image bytes, not the base64 text, and is `null` for a
