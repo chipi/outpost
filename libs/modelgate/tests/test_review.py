@@ -136,7 +136,7 @@ class RedactionKeepsWords(unittest.TestCase):
     """6."""
 
     def test_benign_text_survives(self):
-        text = "a desk-lamp, a risk-averse bearer of news, Bearer of bad tidings, boxes 1234 and 5678 at ask-me"
+        text = "a desk-lamp, a risk-averse bearer of news, Bearer of bad tidings, boxes wxyz and 5678 at ask-me"
         self.assertEqual(redact(text, (KEY,)), text)
 
     def test_tokens_and_masked_forms_go(self):

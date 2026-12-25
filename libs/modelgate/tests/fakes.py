@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from outpost_modelgate import ModelEntry, Registry
 
-KEY = "sk-fake-canary-for-tests-1234"
+KEY = "sk-fake-canary-for-tests-wxyz"  # letters last: a key tail of digits turned up inside a nanosecond timestamp and failed leak_free about 1 run in 250
 JPEG = b"\xff\xd8\xff\xe0fake-jpeg-bytes\xff\xd9"
 
 
