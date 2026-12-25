@@ -61,6 +61,9 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   models in MuJoCo, the reader's `sim` driver, who builds what, the order (lidar, IMU, depth).
 - [The learning arc: the plan and its gates](LEARNING-ARC-PLAN.md) — the plan of record: where we
   are, the milestones and milestone A's definition of done, the steps, the gates.
+- [Navigator v2 and firmware in the loop: the plan](NAVIGATOR-V2-PLAN.md) — proposed 2026-12-25,
+  nothing built or decided, after milestone A: the obstacle memory with evidence, the odometry
+  estimate, the link proxy and the simulator's clock, and what not to take.
 - [Inputs for the architecture document](ARCHITECTURE-INPUTS.md) — what we settle while labs run,
   kept for the architecture document of packages 1 and 2: rates and latency, observability.
 - [The learning arc: findings](LEARNING-ARC-FINDINGS.md) — the dated readings behind the plan: the
