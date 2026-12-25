@@ -5464,6 +5464,29 @@ def ask_model_checks(browser, scratch):
             check(f"{tag}: no console error or failed request", not problems, problems)
             ctx.close()
 
+        # through the real Observatory mount (OBSERVATORY_WORKSHOP names this Workshop): a browser at 127.0.0.1 reaches it as local, and the model tools still refuse it; the unit answer has no spend
+        mount_port = free_port()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("OBSERVATORY_")} | {"OBSERVATORY_INDEX": str(folder / "mount-index.sqlite"), "OBSERVATORY_WORKSHOP": base, "OUTPOST_INSTALLATION": "/nonexistent/outpost-installation.json"}
+        mount, _ = start([str(REPO / "apps" / "observatory" / ".venv" / "bin" / "observatory"), "--data", str(LAB["data"]), "serve", "--bind", f"127.0.0.1:{mount_port}"], ["observatory at "], env)
+        procs.append(mount)
+        seen_codes = []
+        for path in ("/units/OAK-D/model/calls?frame=x", "/units/OAK-D/model/calls/x"):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{mount_port}/workshop/api/v1{path}")
+                seen_codes.append(200)
+            except urllib.error.HTTPError as e:
+                seen_codes.append((e.code, json.loads(e.read())["error"]["code"]))
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{mount_port}/workshop/api/v1/units/OAK-D/model/ask", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+            urllib.request.urlopen(req)
+            seen_codes.append(200)
+        except urllib.error.HTTPError as e:
+            seen_codes.append((e.code, json.loads(e.read())["error"]["code"]))
+        via = json.load(urllib.request.urlopen(f"http://127.0.0.1:{mount_port}/workshop/api/v1/units/OAK-D"))
+        check("ask a model, through the real Observatory mount from 127.0.0.1: every model route is 403 remote_model_calls_off and the unit answer has no spend",
+              seen_codes == [(403, "remote_model_calls_off")] * 3 and "model_tools" in via and "spend" not in via["model_tools"], (seen_codes, list(via.get("model_tools", {}))))
+        check("ask a model, direct on the Workshop's own port: the same route is not refused as remote", get_json(base, "/units/OAK-D/model/calls?frame=x")["calls"] == [])
+
         # a fake reader's frame is refused where the installation does not allow test frames: the drawer says so in a sentence and holds nothing
         ctx, page, problems = open_page(browser, bases["strict"] + "/units/OAK-D", "dark", width=1440, init_script=opened)
         page.wait_for_selector("#ask-hold-error", timeout=30000)

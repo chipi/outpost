@@ -273,18 +273,25 @@ class Remote(Models):
                 urllib.request.urlopen(req)
             self.assertEqual((cm.exception.code, json.loads(cm.exception.read())["error"]["code"]), (403, "remote_model_calls_off"), path)
         self.assertEqual(len(self.provider.requests), before)
-        # a loopback forward (the Observatory's own request from this machine) is let through
-        req = urllib.request.Request(self.base + "/api/v1/units/C-1/model/calls?frame=" + f["frame"]["id"], headers={"X-Forwarded-Host": "127.0.0.1:8070"})
-        self.assertEqual(urllib.request.urlopen(req).status, 200)
+        # what the Observatory's /workshop/ mount sends (apps/observatory server.py `_forward`): X-Forwarded-Host is the browser's Host, which is 127.0.0.1:8070 for a browser on this machine or
+        # at the end of a tunnel; the Host is the Workshop's own. The value does not matter: the mark is that the mount set it.
+        for headers in ({"X-Forwarded-Host": "127.0.0.1:8070"}, {"X-Forwarded-Host": "localhost"}, {"X-Workshop-Token": "x" * 20}):
+            req = urllib.request.Request(self.base + "/api/v1/units/C-1/model/calls?frame=" + f["frame"]["id"], headers=headers)
+            with self.assertRaises(urllib.error.HTTPError, msg=str(headers)) as cm:
+                urllib.request.urlopen(req)
+            self.assertEqual(cm.exception.code, 403, headers)
+        req = urllib.request.Request(self.base + "/api/v1/units/C-1/model/calls?frame=" + f["frame"]["id"])
+        self.assertEqual(urllib.request.urlopen(req).status, 200, "a direct request is local")
 
     def test_the_spend_is_not_in_a_remotely_forwarded_unit_answer(self):
         self.add_camera()
         self.ask(self.hold())
         here = self.j("/api/v1/units/C-1")[1]["model_tools"]
         self.assertEqual(here["spend"]["key_spend_usd"], 0.41)
-        req = urllib.request.Request(self.base + "/api/v1/units/C-1", headers={"X-Forwarded-Host": "lab.example.org"})
-        there = json.load(urllib.request.urlopen(req))["model_tools"]
-        self.assertNotIn("spend", there)
+        for host in ("lab.example.org", "127.0.0.1:8070"):
+            req = urllib.request.Request(self.base + "/api/v1/units/C-1", headers={"X-Forwarded-Host": host})
+            there = json.load(urllib.request.urlopen(req))["model_tools"]
+            self.assertNotIn("spend", there, host)
         self.assertEqual(there["tools"], ["compare"])
 
 

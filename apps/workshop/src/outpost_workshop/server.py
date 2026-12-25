@@ -120,8 +120,10 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _remote(self) -> bool:
-        """The request was forwarded (by the Observatory's mount) from a Host that is not loopback."""
-        return any(not loopback_host(v) for v in self.headers.get_all("X-Forwarded-Host") or [])
+        """The request came through the Observatory's /workshop/ mount (or claims to). The mount replaces the Host with the Workshop's own loopback address and says the browser's in `X-Forwarded-Host`,
+        which it sets on every request it forwards (apps/observatory server.py, `_forward`): a browser at 127.0.0.1:8070 (a tunnel, a local one) would look local if that value were read. So the
+        mark is the header's presence, not its value, and the Workshop's own token header marks it too. A direct request, from a script or a page on the Workshop's own port, has neither."""
+        return bool(self.headers.get_all("X-Forwarded-Host") or self.headers.get_all("X-Workshop-Token"))
 
     def _body(self, limit: int = MAX_BODY):
         """The JSON body of a POST. The body is always read, so a refusal leaves the connection usable."""

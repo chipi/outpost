@@ -312,7 +312,7 @@ def parse(d, source: Path) -> Installation:
 
 def _gateway(raw, bad) -> ModelGateway:
     if not isinstance(raw, dict):
-        raise bad("'gateway' must be an object with base_url, key_file and models")
+        raise bad("'gateway' must be an object with base_url, key_file and aliases")
     extra = set(raw) - GATEWAY_KEYS - GATEWAY_OPTIONAL
     if extra:
         raise bad(f"gateway: unknown keys {sorted(extra)} (known: {sorted(GATEWAY_KEYS | GATEWAY_OPTIONAL)})")
