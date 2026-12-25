@@ -421,16 +421,42 @@ Stage 1 of `LlmPlanner`'s move (RFC-0053 part 5) is a raw OpenAI chat passthroug
 proxy. A passthrough call has no typed request, answer, prompt template or parser, so the record
 and the hash are defined here and are not the typed forms of sections 1 and 4.
 
-- **The record** is an `outpost.ModelCall` with `segment` `"language"`, `call` `"language.goals"`,
-  `prompt_template_version` `"passthrough"`, `parser_version` `"passthrough"`, `answer` `null`, and
-  `response_raw` holding the provider's raw response, capped as in section 2 (`response_truncated`
-  as there).
-- **`request_sha256`** is the SHA-256 of one canonical JSON document, in section 4's form, over
-  `contract_version`, `segment`, `call`, `alias`, `provider_model_id`, `prompt_template_version`
-  (`"passthrough"`), `settings` and `messages` (the chat messages as sent).
+- **The record** is an `outpost.ModelCall` with `segment` `"language.goals"` (the dotted name,
+  as in sections 1 and 2; there is no separate `call` field), `parser_version` `"passthrough"`,
+  `answer` `null`, and `response_raw` holding the provider's raw response, capped as in section 2
+  (`response_truncated` as there). The parse is Mission Control's (`planner.py`), not the
+  gateway's.
+- **The prompt is named by its hash.** `prompt_template_version` is `"sha256:"` followed by the
+  SHA-256 of the system message as sent; the proxy computes it from `messages[0]` and refuses a
+  call whose first message is not a system message. A test holds it equal to the hash of
+  `LlmPlanner`'s `SYSTEM` text.
+- **The record's `request`** is `{messages, settings}` as forwarded, so the hash below can be
+  recomputed from the record.
+- **`settings`** is every field of the forwarded request body except `model` and `messages`
+  (Mission Control sends `temperature` 0 in the body today).
+- **`request_sha256`** is section 4's canonical document with `query` (or `task`) replaced by
+  `messages`, and `image_sha256` `null`: over `contract_version`, `segment`, the model alias (as
+  in section 4), `provider_model_id`, `prompt_template_version`, `settings`, `messages` and
+  `image_sha256`. It is an audit key, not a replay key: Mission Control's own JSON key order sits
+  inside the messages, so the same plan asked twice may hash differently. **A passthrough call is
+  never replayed and never evaluated.**
 - **The key and budget** are the `language` segment's own, never `planning`'s (RFC-0053's Q26).
 - **The hash is returned in a response header** and Mission Control stores it with the goal (the
   lab's side, RFC-0053 part 5).
+- **The ledger holds site text.** The user message carries the site's areas and objects
+  (`planner.py`, `Context.to_json`), so the ledger holds site layout text. The ledger's volume is
+  readable only by the proxy's uid, and it is sent nowhere.
+- **The ledger's metadata.** A ledger file is a plain recording that `PartFollower` follows, so
+  its `outpost.recording` metadata names a sensor that `sensors.valid_name` accepts: `modelgate`
+  (not `perception`, which is another program), `reader.program` `"modelgate"`,
+  `reader.version` the proxy's version, and the proxy's start time. One file per start of the
+  proxy, against one part per goal for the perception process (section 2.1).
+- **Provider text is redacted before it is recorded.** A provider's or LiteLLM's error body can
+  echo a masked key (`Incorrect API key provided: sk-...abcd`). Before `detail` or `response_raw`
+  is written, the gateway removes the key's value, its last four characters, any
+  `Bearer <token>` and any `sk-` token. A canary test uses a fake provider whose 401 echoes the
+  key, and checks that no record or ledger holds any of them. This applies to every segment, not
+  only the passthrough.
 
 ## 3. The key-file convention
 
