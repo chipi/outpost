@@ -48,9 +48,12 @@ All in the simulator, depth impairment on. The real duck, NXT and EV3 are unmeas
 | B3 | lockstep MuJoCo with the LEGO gate | an ADR-0027 amendment, decided first |
 | B4 | ev3dev userland in QEMU | B1 and B2 done, a gap still named |
 | B5 | Athrill | the operator's decision after B1 to B4 |
+| C1 | Gemini Robotics-ER, offline accuracy on recorded and rendered frames | its points against the truth, per object and range |
+| C2 | Gemini as a pointing plugin: "go to the object" goals | C1 good enough; ADR-0028's amendment decided |
+| C3 | Gemini planning missions through Mission Control | C2; STOP and every guard unchanged |
 
-The tracks are independent. Within A the order follows what the findings leave after the odometry
-correction: P4, P6, P5.
+The tracks are independent; C waits for the cameras on the LEGO robots. Within A the order
+follows what the findings leave after the odometry correction: P4, P6, P5.
 
 ## How every item is evaluated
 
@@ -284,6 +287,60 @@ firmware problems and stay open for a real measurement.
   of the gain.
 - **Dependency:** Athrill: **new, the operator's approval first.** **Not covered:** everything; a
   decision for after B1 to B4.
+
+## Track C: Gemini Robotics-ER for perception and missions
+
+Gemini Robotics-ER takes an image and a question and returns points, boxes, trajectories or a
+plan, in seconds. It is eyes and a planner, never the driver: the navigator, its guards and STOP
+keep the robot safe. The model facts (`gemini-robotics-er-2-preview`, pricing, the free tier's data
+use) are from the arm plan's research (`docs/wip/ARM-RESEARCH.md` on the `arm-plan` branch),
+not checked here.
+
+**The cameras.** The LEGO robots get the operator's OAK-D Lite and Intel RealSense D435f (work in
+progress): [RFC-0039](../rfc/RFC-0039-lego-sensor-kits.md) section 2.2 puts them at the front,
+tilted down, rendered in MuJoCo from a camera at the mount; the drivers exist
+([ADR-0042](../adr/ADR-0042-one-sensor-viewer.md): `oak`, `realsense`) and nothing has run on a
+real camera. The duck's camera today is a stand-in that returns guessed detections, not images
+(`robots/duck/profile.json`, `sensors.camera`; `libs/runner/src/outpost_runner/sim_camera.py`);
+whether Pollen's simulator renders a frame, and whether the real duck has a camera, is not checked.
+So the LEGO robots come first.
+
+### C1. Offline accuracy first
+
+- **Add:** a script that sends recorded or rendered frames with a question ("where is the blue
+  box") and compares the returned points with the simulator's truth for that object: error per
+  object, range and lighting; how often it answers nothing or the wrong object; time per call.
+- **Where:** `scripts/`, outside every run; it never produces an evaluated run (it assembles its own
+  stack, so it is a probe, not the core path).
+- **Rules:** truth is used only to judge. **Dependency:** none (standard library HTTP); a key in a
+  gitignored file, never in a commit; Google's SDK would be new and the operator's to approve.
+  Frames from the operator's home stay off the free tier until its data terms are read.
+- **Gate:** the error small enough to aim the navigator (a number to set from the navigator's own
+  goal tolerance), and the operator's go on the cost.
+
+### C2. A pointing plugin: "go to the object"
+
+- **Add:** a perception plugin that turns a camera frame and an object's name into a bearing and a
+  range (from the depth image), and a goal for the navigator. The navigator plans and drives; the
+  plugin only names where.
+- **Where:** a new image method beside `camera.info` and `camera.detect` (the camera seam returns
+  detections today, not images), the plugin behind its interface in the profile's `plugins`, its
+  numbers (rate, timeout, minimum confidence) profile values with provenance.
+- **Rules:** the truth rule holds: the frame is the robot's own camera's, real or rendered at the
+  mount. ADR-0028 needs an amendment first: a remote model has no checksum; only runs replayed from
+  a recorded-answer cache can be evaluated, and the cache's hash is in the model's name. The API key
+  is kept out of the navigator's environment (`NOT_INHERITED`,
+  `libs/runner/src/outpost_runner/remote.py`) and handed to the plugin's process only.
+- **Evaluation:** a goal set of named objects in the LEGO scenes, paired arms (the plugin against
+  the scene's known object position), contacts as the stop rule.
+
+### C3. Missions through Mission Control
+
+- **Add:** Gemini as a mission planner calling Mission Control's API as tools ("the EV3 to the
+  door, then the NXT to the box"). Mission Control and the navigators run it.
+- **Rules:** STOP, guardrails and refusals unchanged; Gemini never sends a motion command.
+  **Evaluation:** a mission set judged by the referee's truth, not by Gemini.
+- **Not covered:** the real robots (rule 6); the duck until its camera is checked.
 
 ## Not to take
 
