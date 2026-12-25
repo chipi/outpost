@@ -16,7 +16,7 @@ from runfile import goalspec, gridfile
 from . import description, goals, planning, worlds
 from .errors import ApiError, conflict, invalid, not_found
 from .alarms import RecentAlarms
-from .auth import Tokens
+from .auth import Tokens, scope_forbids_real
 from .events import EventBus
 from .environments import HostRefused
 from .robots import ConfigError, RobotRuntime, make_adapter, unreadable_config
@@ -463,14 +463,19 @@ class MissionControl:
 
     # --- goal runs ------------------------------------------------------------------------------------
 
-    def run_goal(self, gid: int, body, client: str | None = None) -> dict:
+    def run_goal(self, gid: int, body, client: str | None = None, sim_only: bool = False) -> dict:
         row = self._goal_row(gid)
-        return self._start_run(loads(row["spec"]), body, gid, client)
+        return self._start_run(loads(row["spec"]), body, gid, client, sim_only)
 
-    def run_adhoc(self, body, client: str | None = None) -> dict:
+    def run_adhoc(self, body, client: str | None = None, sim_only: bool = False) -> dict:
         if not isinstance(body, dict) or "goal" not in body:
             raise invalid("body is {goal, robots, target}")
-        return self._start_run(body["goal"], body, None, client)
+        return self._start_run(body["goal"], body, None, client, sim_only)
+
+    def _sim_only(self, rts, target: str, sim_only: bool) -> None:
+        """For a token whose scope cannot move a real robot: a goal on one, by its target or because the robot runs real, is refused before a run exists."""
+        if sim_only and any(target == "real" or rt.cfg.runs_real for rt in rts):
+            raise scope_forbids_real("run a goal on a real robot")
 
     def _site_of(self, body: dict, rt: RobotRuntime):
         site = body.get("site") or self.sites.robot_site(rt.cfg.id)
@@ -496,7 +501,7 @@ class MissionControl:
             p["areas"] = [self._area_id(site_id, a) for a in p["areas"]]
         return p
 
-    def _start_run(self, goal_spec, body, goal_id, client: str | None = None) -> dict:
+    def _start_run(self, goal_spec, body, goal_id, client: str | None = None, sim_only: bool = False) -> dict:
         if not isinstance(body, dict):
             raise invalid("body is {robots, target, site?}")
         if body.get("team") is not None or (isinstance(body.get("robots"), list) and len(body["robots"]) > 1):
@@ -504,7 +509,7 @@ class MissionControl:
                 raise invalid("a start pose is where one robot stands: name one robot, not several or a team", "bad_start_pose")
             if body.get("map_mode") is not None or body.get("map") is not None:
                 raise invalid("a map is placed for one robot: name one robot, not several or a team", "bad_map_mode")
-            return self._start_group(goal_spec, body, goal_id, client)
+            return self._start_group(goal_spec, body, goal_id, client, sim_only)
         robots = body.get("robots")
         if not isinstance(robots, list) or not robots or not all(isinstance(r, str) for r in robots):
             raise invalid("robots is a list with the ids of the robots to run on, or team names a team")
@@ -516,6 +521,7 @@ class MissionControl:
         target = body.get("target", "sim")
         if target not in ("sim", "real"):
             raise invalid("target is 'sim' or 'real'")
+        self._sim_only([rt], target, sim_only)
         if target == "real" and rt.cfg.kind == "fake":
             raise invalid("the fake robot is not a real robot")
         goal = planning.validate(goal_spec, require_name=False)
@@ -658,7 +664,7 @@ class MissionControl:
             self.robot(rid)
         return sorted(robots)
 
-    def _start_group(self, goal_spec, body: dict, goal_id, client: str | None = None) -> dict:
+    def _start_group(self, goal_spec, body: dict, goal_id, client: str | None = None, sim_only: bool = False) -> dict:
         """A goal run for several robots: a parent run and one child run per robot. `each`: every robot does the whole goal,
         independently, and the parent holds one result per robot. `any`: the first robot to reach it ends the goal and the
         others are cancelled. A robot that cannot take part is left out with its reason (a child run in the state refused); if none
@@ -674,6 +680,7 @@ class MissionControl:
         if target not in ("sim", "real"):
             raise invalid("target is 'sim' or 'real'")
         rts = [self.robot(i) for i in ids]
+        self._sim_only(rts, target, sim_only)
         for rt in rts:
             if not getattr(rt.adapter, "drive", True):
                 raise conflict("no_drive", f"{rt.cfg.id} has no drive: its profile declares body.drive none, so no goal runs on it (it is in this group)", robot=rt.cfg.id)

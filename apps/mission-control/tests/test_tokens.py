@@ -33,7 +33,7 @@ tid, tok = tokens.create(" phone ")
 check("a token is mc_ and random, made for a client", tok.startswith("mc_") and len(tok) > 30 and tokens.verify(tok) == "phone")
 check("only its hash is kept: the token is not in the store", tok not in json.dumps(store.all("SELECT * FROM tokens")) and len(store.one("SELECT hash FROM tokens")["hash"]) == 64)
 check("a token that is not known, or not a token, names nobody", tokens.verify("mc_nope") is None and tokens.verify("nope") is None and tokens.verify(None) is None and tokens.verify("") is None)
-check("the list has no secrets", tokens.list() == [{"id": tid, "client": "phone", "created_at": tokens.list()[0]["created_at"], "revoked_at": None}])
+check("the list has no secrets", tokens.list() == [{"id": tid, "client": "phone", "scope": None, "created_at": tokens.list()[0]["created_at"], "revoked_at": None}])
 _, tok2 = tokens.create("agent")
 check("two tokens are two names", tok != tok2 and tokens.verify(tok2) == "agent" and tokens.active() == 2)
 rev = tokens.revoke(tid)
@@ -254,6 +254,18 @@ with tempfile.TemporaryDirectory() as tmp:
     st2.close()
     check("token revoke", run("token", "revoke", "1", "--state", tmp)[0] == 0 and "revoked" in run("token", "list", "--state", tmp)[1])
     check("token create without a client is refused", run("token", "create", "--state", tmp)[0] == 2)
+    code, out, _ = run("token", "create", "--client", "planner", "--scope", "no-real", "--state", tmp)
+    scoped_token = out.split(": ")[1].strip()
+    st2 = Store(Path(tmp) / "mission-control.sqlite")
+    check("token create --scope no-real makes a scoped token, token list shows the scope, and a token with none shows -",
+          code == 0 and "(scope no-real)" in out and Tokens(st2).lookup(scoped_token) == ("planner", "no-real")
+          and "planner\tactive\tno-real" in run("token", "list", "--state", tmp)[1] and "page\trevoked\t-" in run("token", "list", "--state", tmp)[1], out)
+    st2.close()
+    try:
+        code = run("token", "create", "--client", "x", "--scope", "everything", "--state", tmp)[0]
+    except SystemExit as exc:
+        code = exc.code
+    check("token create with a scope that does not exist is refused by the parser", code == 2)
     check("token revoke without an id, or of one that is not there, is refused", run("token", "revoke", "--state", tmp)[0] == 2 and run("token", "revoke", "42", "--state", tmp)[0] == 2)
 
     robots = Path(tmp) / "robots"
@@ -305,7 +317,36 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a store of version 2 is brought to this one: goal runs gain client, the tokens and anomalies tables exist, the old run is kept",
           "client" in {r["name"] for r in s.all("PRAGMA table_info(goal_runs)")} and s.one("SELECT COUNT(*) AS n FROM tokens")["n"] == 0
           and s.one("SELECT COUNT(*) AS n FROM anomalies")["n"] == 0
-          and s.one("SELECT COUNT(*) AS n FROM goal_runs")["n"] == 1 and s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 8)
+          and s.one("SELECT COUNT(*) AS n FROM goal_runs")["n"] == 1 and s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 9)
     s.close()
+
+# a store made by the code before scopes (tests/fixtures/store-v8.sql, written by that code): opened by this build, every token keeps its rights
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "v8.sqlite"
+    db = sqlite3.connect(path)
+    db.executescript((Path(__file__).resolve().parent / "fixtures" / "store-v8.sql").read_text())
+    db.commit()
+    check("the fixture is a version 8 store with no scope column, an active token, a revoked one and a run",
+          db.execute("PRAGMA user_version").fetchone()[0] == 8 and "scope" not in {r[1] for r in db.execute("PRAGMA table_info(tokens)")}
+          and db.execute("SELECT COUNT(*) FROM tokens").fetchone()[0] == 2 and db.execute("SELECT COUNT(*) FROM goal_runs").fetchone()[0] == 1)
+    before = db.execute("SELECT id, client, hash, created_at, revoked_at FROM tokens ORDER BY id").fetchall()
+    runs_before = db.execute("SELECT * FROM goal_runs").fetchall()
+    db.close()
+    s = Store(path)
+    check("opened by this build it is at version 9 and the tokens table has a scope column",
+          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 9 and "scope" in {r["name"] for r in s.all("PRAGMA table_info(tokens)")})
+    check("every token row is as it was, with no scope", [tuple(r.values())[:3] + tuple(r.values())[4:] for r in s.all("SELECT id, client, hash, scope, created_at, revoked_at FROM tokens ORDER BY id")] ==
+          [(b[0], b[1], b[2], b[3], b[4]) for b in before] and all(r["scope"] is None for r in s.all("SELECT scope FROM tokens")))
+    check("... and the run is kept", [tuple(r) for r in sqlite3.connect(path).execute("SELECT * FROM goal_runs")][0][:len(runs_before[0])] == runs_before[0])
+    old = Tokens(s, Clock())
+    check("the old active token still verifies, has no scope (no limit), and the revoked one is still refused",
+          old.verify("mc_old-phone-token") == "phone" and old.lookup("mc_old-phone-token") == ("phone", None) and old.lookup("mc_old-agent-token") is None)
+    check("the list shows scope null for both", [t["scope"] for t in old.list()] == [None, None])
+    _, scoped = old.create("planner", "no-real")
+    check("a token made after the migration can carry a scope", old.lookup(scoped) == ("planner", "no-real"))
+    s.close()
+    again = Store(path)
+    check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 9 and again.one("SELECT COUNT(*) AS n FROM tokens")["n"] == 3)
+    again.close()
 
 finish("test_tokens")

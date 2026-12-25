@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # version -> what takes a store of that version to the next.
 MIGRATIONS = {
@@ -36,6 +36,8 @@ MIGRATIONS = {
     6: "ALTER TABLE goal_runs ADD COLUMN placement TEXT;",
     # to 8: the environment the operator chose for a robot (ADR-0040 decision 4), kept across a restart of Mission Control
     7: "CREATE TABLE robot_environments (robot_id TEXT PRIMARY KEY, environment TEXT NOT NULL);",
+    # to 9: a token's scope (RFC-0053 part 5, step 0). Null is no limit: every token made before this keeps the rights it had
+    8: "ALTER TABLE tokens ADD COLUMN scope TEXT;",
 }
 
 SCHEMA = """
@@ -73,7 +75,7 @@ CREATE TABLE goal_runs (
   parent_id INTEGER, share TEXT, client TEXT, facts TEXT, placement TEXT);
 CREATE TABLE tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT, client TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
-  created_at REAL NOT NULL, revoked_at REAL);
+  created_at REAL NOT NULL, revoked_at REAL, scope TEXT);
 CREATE TABLE decisions (
   run_id INTEGER NOT NULL REFERENCES goal_runs(id), n INTEGER NOT NULL, at REAL NOT NULL,
   text TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, n));

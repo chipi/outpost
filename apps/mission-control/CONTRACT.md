@@ -21,13 +21,13 @@ is `{"ok": false, "error": {"code", "message", ...data}}` with an honest status 
 | Status | Codes |
 | --- | --- |
 | 400 | `bad_json` (also a body with `NaN` or `Infinity`, or that is not UTF-8), `bad_length` (Content-Length is not a count of bytes), `unknown_method` (a gate's: a method the robot's gate does not have) |
-| 403 | `not_allowed` (takeover by a name not on the robot's list), `forbidden_client` (`client`: over HTTP, a token made or revoked for a name that is not the caller's own, or for a name on any robot's takeover list; the message names `mission-control token create --client NAME` on the host) |
+| 403 | `scope_forbids_real` (`scope`: a token whose scope is `no-real` asked for a goal, a hand drive, a calibration or an environment that moves a real robot), `scope_widening` (`scope`: a scoped token asked for a token with fewer limits than its own), `not_allowed` (takeover by a name not on the robot's list), `forbidden_client` (`client`: over HTTP, a token made or revoked for a name that is not the caller's own, or for a name on any robot's takeover list; the message names `mission-control token create --client NAME` on the host) |
 | 401 | `unauthorized` (tokens are required and the call has none, or one that is not valid) |
 | 404 | `not_found` (`what`, `id`), `no_route`, `no_map`, `no_recogniser`, `no_sighting` (the duck's camera runs with a goal), `no_profile` (the robot's file holds the robot itself: no versions), `no_calibration` (the navigator does not calibrate), `no_calibration_run`, `no_facts` and `no_actions` (RFC-0032: the robot's adapter reads no facts, or it reports no actions and its robot file names none) |
 | 405 | `method_not_allowed` |
 | 409 | `held` (`holder`, `since`), `lease_ended` (`reason`), `no_lease`, `not_holder`, `unknown_connection` (the gate's: that connection is closed), `robot_busy`, `no_drive` (`robot`: a goal run, alone or in a group, on a robot whose profile declares `body.drive` "none", the bench rig; refused before `robot_offline`, nothing is queued; a hand drive on it is refused `no_drive` too), `run_ended`, `goal_running`, `name_taken`, `label_taken`, `site_in_use`, `area_in_use`, `map_in_use` (`runs`: the ids of the queued or running goal runs that name the map), `map_retired` (`site`, `map`: a run names a retired map), `map_files_damaged` (`sha256`: a map's stored files are no longer the map they were kept as), `already_revoked` (a token), `real_runs_not_allowed` (a drive or a calibration on a real robot whose file lacks `allow_real_runs`; a goal run is `refused` instead); the profile versions: `installation` (the installation file is wrong), `no_store` (no version store on this machine; also a map import when Mission Control has no state folder to keep the file in), `profile` (the stored profile cannot be read), `profile_not_writable`; a calibration: `calibration_running`, `not_done`, `reference_by_truth`, `already_kept`, `no_value`, `implausible` (`value`), and the navigator's own refusal under its own code (`refused` when it gives none; `holder`) |
 | 413 | `too_large` (a body over 1 MB; the one call that takes a map file, `POST /sites/{s}/maps`, takes 16 MB) |
-| 422 | `invalid` (also a drive `vx`/`vyaw` that is null or not finite, and a `site` that is not text), `stand_turn_below_floor` (a hand drive, `min_rad_s`), `bad_goal`, `unknown_kind`, `bad_guardrail`, `bad_outline`, `bad_bundle`, `bad_map` (a map import the reader refuses: its message names the file and the rule), `bad_anchor`, `bad_start_pose`, `bad_map_mode` (a run's `map_mode` or `map`; also `bad_map` for a map of another site), `scene_needs_sim`, `map_needs_site`, `no_default_map` (a run's map: "Goals"), `bad_params` (a calibration's), `profile` (a profile that does not validate) |
+| 422 | `bad_scope` (a token scope that does not exist), `invalid` (also a drive `vx`/`vyaw` that is null or not finite, and a `site` that is not text), `stand_turn_below_floor` (a hand drive, `min_rad_s`), `bad_goal`, `unknown_kind`, `bad_guardrail`, `bad_outline`, `bad_bundle`, `bad_map` (a map import the reader refuses: its message names the file and the rule), `bad_anchor`, `bad_start_pose`, `bad_map_mode` (a run's `map_mode` or `map`; also `bad_map` for a map of another site), `scene_needs_sim`, `map_needs_site`, `no_default_map` (a run's map: "Goals"), `bad_params` (a calibration's), `profile` (a profile that does not validate) |
 | 500 | `internal` (a bug: the server's stderr has the line) |
 | 501 | `not_built` (`share: split`, RFC-0014 step 10; an NXT robot file that declares no navigator) |
 | 502 | `planner_failed` (the LLM planner did not answer, or not with goals) |
@@ -730,6 +730,24 @@ works and a client names itself in the body.
   caller's own included), is `403 forbidden_client`, and so is revoking another client's token; that
   is `mission-control token create --client NAME` / `token revoke ID` on the host, which can name
   anyone. The MCP server cannot reach these routes.
+- **A token's scope** (RFC-0053 part 5, step 0; schema 9, the `tokens.scope` column): a limit on what
+  the token may do. **No scope is no limit**: every token made before scopes has the rights it
+  had, and a store of schema 8 opens unchanged (the column is added null). `POST /tokens {client, scope?}`
+  and `mission-control token create --client NAME [--scope no-real]` make one; `GET /tokens` and
+  `token list` show each token's `scope` (`null`, or `-` in the list, for none); a scope that does
+  not exist is `422 bad_scope`. The first scope, **`no-real`**, cannot move a real robot: the planner's
+  token and any agent's use it. With it, these are `403 scope_forbids_real` and nothing is started:
+  `POST /goals/{id}/runs` and `POST /goal-runs`, alone or for a group, whose `target` is `real` or
+  whose robot (any robot of the group) runs real (the robot's own `runs_real`: its variant or chosen
+  environment is `real`); `POST /robots/{id}/drive` and `POST /robots/{id}/calibration` on a robot
+  that runs real; `POST /robots/{id}/environment` choosing `real`. A simulator goal is not refused.
+  **STOP is open to every token**, scoped or not, and a scope never limits a read. A scoped token
+  makes tokens of its own scope only (`403 scope_widening` for one with no limit or another's), so it
+  cannot lift its own limit; a token with no scope may make any. The scope holds only where tokens
+  are required (`--require-tokens`): a call with no token has none. Not limited by the scope:
+  a lock (a drive is, and holding a lease moves nothing), a profile save or use, a calibration's
+  reference and keep, sites, goals and maps; they do not start a real robot's motion, and the
+  real-run key (`allow_real_runs`) and the rehearsal still apply to a token with no scope.
 - **Always open, with no token or a wrong one**: STOP (`POST /robots/{id}/stop`, `POST /stop`),
   `GET /health` and the page's own files (it has to load to ask for a token). A STOP with a valid
   token is logged under the token's client, otherwise under the name it gave.

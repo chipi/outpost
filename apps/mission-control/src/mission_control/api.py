@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import calibration, description, mapsave, profiles, robotruns, robotscene, worlds
-from .auth import unauthorized
+from .auth import NO_REAL, SCOPES, scope_forbids_real, unauthorized
 from .core import MissionControl
 from .errors import ApiError, invalid, not_found
 
@@ -118,9 +118,18 @@ def route(method: str, pattern: str):
 class Ctx:
     """What a route function gets: the core, the path's parts, the query, the body."""
 
-    def __init__(self, mc: MissionControl, args: dict, query: dict, body, headers, server, identity: str | None = None):
+    def __init__(self, mc: MissionControl, args: dict, query: dict, body, headers, server, identity: str | None = None, scope: str | None = None):
         self.mc, self.args, self.query, self.body, self.headers, self.server = mc, args, query, body, headers, server
         self.identity = identity            # the client a valid token names, else None
+        self.scope = scope                  # the limit that token carries (auth.SCOPES), else None: no limit
+
+    def sim_only(self) -> bool:
+        return self.scope == NO_REAL
+
+    def refuse_real(self, rt, what: str) -> None:
+        """A token that cannot move a real robot is refused a call that would, on a robot that runs real (STOP never asks this)."""
+        if self.sim_only() and rt.cfg.runs_real:
+            raise scope_forbids_real(what)
 
     def client(self) -> str:
         """Who is calling: what the token says, else (home-lab mode) what the caller says, else 'api'. A token's client cannot
@@ -170,6 +179,8 @@ def robot_environment(c: Ctx):
     bring_up = c.body.get("up", True)
     if not isinstance(bring_up, bool):
         raise ApiError(422, "invalid", "up is true (the default: ask the host service to bring it up) or false (only choose it)")
+    if c.sim_only() and c.body.get("environment") == "real":
+        raise scope_forbids_real("choose a real environment")
     row = c.mc.choose_environment(c.args["id"], c.body.get("environment"), bring_up, c.body.get("world"))
     return (202 if bring_up and not row["up"] else 200), {"ok": True, "environment": row}
 
@@ -192,6 +203,7 @@ def robot_environment_down(c: Ctx):
 @route("POST", "/robots/{id}/drive")
 def drive(c: Ctx):
     rt = c.mc.robot(c.args["id"])
+    c.refuse_real(rt, "drive a real robot")
     vx, vyaw = _number(c.body, "vx", required=True), _number(c.body, "vyaw", 0.0)
     if not rt.online():
         raise ApiError(503, "robot_offline", f"{rt.cfg.id} is offline: nothing was queued", robot=rt.cfg.id)
@@ -371,7 +383,9 @@ def calibration_view(c: Ctx):
 
 @route("POST", "/robots/{id}/calibration")
 def calibration_start(c: Ctx):
-    return 201, {"ok": True, "run": calibration.start(c.mc.robot(c.args["id"]), c.body)}
+    rt = c.mc.robot(c.args["id"])
+    c.refuse_real(rt, "start a calibration on a real robot")
+    return 201, {"ok": True, "run": calibration.start(rt, c.body)}
 
 
 @route("POST", "/robots/{id}/calibration/cancel")
@@ -430,13 +444,13 @@ def goal_delete(c: Ctx):
 @route("POST", "/goals/{id}/runs")
 def goal_run(c: Ctx):
     _site(c.body)
-    return 201, {"ok": True, "run": c.mc.run_goal(_int(c.args["id"], "goal"), c.body, c.client())}
+    return 201, {"ok": True, "run": c.mc.run_goal(_int(c.args["id"], "goal"), c.body, c.client(), c.sim_only())}
 
 
 @route("POST", "/goal-runs")
 def adhoc_run(c: Ctx):
     _site(c.body)
-    return 201, {"ok": True, "run": c.mc.run_adhoc(c.body, c.client())}
+    return 201, {"ok": True, "run": c.mc.run_adhoc(c.body, c.client(), c.sim_only())}
 
 
 @route("GET", "/goal-runs")
@@ -663,8 +677,13 @@ def tokens_create(c: Ctx):
         takeover = {n for rt in c.mc.robots.values() for n in rt.cfg.takeover}
         if client != c.own() or client in takeover:
             raise _forbidden_client(client, "make a token")
-    tid, token = c.mc.tokens.create(client)
-    return 201, {"ok": True, "token": {"id": tid, "client": client, "token": token}}
+    scope = c.body.get("scope")
+    if scope is not None and scope not in SCOPES:
+        raise invalid(f"scope is one of {', '.join(SCOPES)}, or absent for a token with no limit", "bad_scope")
+    if c.scope is not None and scope != c.scope:
+        raise ApiError(403, "scope_widening", f"this token's scope is {c.scope}: it can make a token of that scope only, never one with no limit or another's", scope=c.scope)
+    tid, token = c.mc.tokens.create(client, scope)
+    return 201, {"ok": True, "token": {"id": tid, "client": client, "scope": scope, "token": token}}
 
 
 @route("DELETE", "/tokens/{id}")
@@ -806,11 +825,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _identity(self, query: dict) -> str | None:
-        """The client a valid token names. The token is `Authorization: Bearer ...`, or `?token=` (an EventSource sets no header)."""
+    def _identity(self, query: dict) -> tuple:
+        """(client, scope) of a valid token, else (None, None). The token is `Authorization: Bearer ...`, or `?token=` (an EventSource sets no header)."""
         auth = self.headers.get("Authorization", "")
         token = auth[len("Bearer "):] if auth.startswith("Bearer ") else (query.get("token") or [None])[0]
-        return self.server.mc.tokens.verify(token) if token else None
+        return (self.server.mc.tokens.lookup(token) if token else None) or (None, None)
 
     def _body(self, limit: int = MAX_BODY):
         try:
@@ -853,7 +872,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(405, "method_not_allowed", f"{method} is not allowed here: {sorted({r.method for r in known})}")
                 raise ApiError(404, "no_route", f"no such path {url.path}")
             query = parse_qs(url.query)
-            identity = self._identity(query)
+            identity, token_scope = self._identity(query)
             scope = self.server.require_tokens      # True: every call; "actions": only what is not a read (RFC-0024 question 4)
             if identity is None and r.fn.__name__ not in OPEN_ROUTES and (scope is True or (scope == "actions" and method != "GET")):
                 raise unauthorized("this server wants a token: Authorization: Bearer mc_... (the event stream also takes ?token=)"
@@ -865,7 +884,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ApiError:
                     if r.fn.__name__ not in ("stop", "stop_all"):
                         raise                  # STOP is accepted whatever the body says (RFC-0017 §3.4): the client falls back to X-Client
-            ctx = Ctx(self.server.mc, m.groupdict(), query, body, self.headers, self.server, identity)
+            ctx = Ctx(self.server.mc, m.groupdict(), query, body, self.headers, self.server, identity, token_scope)
             result = r.fn(ctx)
             if isinstance(result, tuple) and result and result[0] == "stream":
                 serve_events(self, result[1])

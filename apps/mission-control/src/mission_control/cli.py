@@ -14,6 +14,7 @@ from pathlib import Path
 from runfile import installation, lag, layout
 
 from .api import serve
+from .auth import SCOPES
 from .core import MissionControl
 from .planning import load_planner
 from .environments import Environments, robot_configs
@@ -65,12 +66,12 @@ def token_command(args) -> int:
             if not args.client:
                 print("mission-control: token create needs --client NAME", file=sys.stderr)
                 return 2
-            tid, token = tokens.create(args.client)
-            print(f"token {tid} for {args.client.strip()}: {token}")
+            tid, token = tokens.create(args.client, args.scope)
+            print(f"token {tid} for {args.client.strip()}{f' (scope {args.scope})' if args.scope else ''}: {token}")
             print("This is the only time it is shown; only its hash is kept.", file=sys.stderr)
         elif args.action == "list":
             for t in tokens.list():
-                print(f"{t['id']}\t{t['client']}\t{'revoked' if t['revoked_at'] else 'active'}")
+                print(f"{t['id']}\t{t['client']}\t{'revoked' if t['revoked_at'] else 'active'}\t{t['scope'] or '-'}")
         else:
             if args.id is None or not args.id.isdigit():
                 print("mission-control: token revoke needs the token's id", file=sys.stderr)
@@ -104,6 +105,7 @@ def main(argv=None) -> int:
     t.add_argument("action", choices=("create", "list", "revoke"))
     t.add_argument("id", nargs="?", help="the token's id, for revoke")
     t.add_argument("--client", help="the client the token names, for create (page, phone, an agent)")
+    t.add_argument("--scope", choices=SCOPES, help="for create: a limit on the token ('no-real': it cannot run a goal, drive or calibrate on a real robot; the planner's and any agent's); none: no limit")
     t.add_argument("--state", type=Path, default=os.environ.get("MISSION_CONTROL_STATE"), help="the state folder of the server (env MISSION_CONTROL_STATE; default <data>/state/control from the installation)")
     m = sub.add_parser("mcp", help="the MCP server for an agent, over stdio, a client of a running API")
     m.add_argument("--token", default=os.environ.get("MISSION_CONTROL_TOKEN"), help="the token this agent's calls carry (env MISSION_CONTROL_TOKEN)")
