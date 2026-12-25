@@ -654,6 +654,33 @@ compared pair by pair; C1 and C3 change no robot's behaviour. Nothing in this pa
 vocabulary's declared form (a capability key beside `recognisers`,
 `libs/runfile/src/runfile/profile.py:157`) is not specified here.
 
+### 7.2 Planning's first use: plain-words missions for the robots that exist now
+
+The operator agreed (recorded in the arm plan, on the `arm-plan` branch) that planning's first use,
+after the gateway's first vision use in the Workshop (W1), is **plain-words missions turned into
+goals for the NXT, the EV3 and the duck, simulator first**. It is built by `LlmPlanner`'s move
+(part 5) plus C3. Arm pick-and-place planning comes third, after the arm plan's A9, and is not in
+this RFC.
+
+- **Every proposed goal passes `capability_refusal`**
+  (`apps/mission-control/src/mission_control/goals.py:27`) and the guardrails, as a goal typed by
+  hand does. The planner returns data the operator reads back (PRD-002 FR4.2); that read-back stays.
+- **The model never drives.** C3's Mission Control token has a scope that cannot run a real goal;
+  the scope does not exist today (`auth.py:31`, part 7 above), so building it is the first step.
+- **Simulator first.** `sim_first` and the rehearsal rule are unchanged (ADR-0027 decision 5); the
+  model proposes goals, never a rehearsal's verdict.
+- **Success is measured over a frozen set of mission texts**, in two steps: first the **share of
+  texts that give a valid goal** (accepted by `capability_refusal` and the guardrails, no human
+  edit), then the **share of goals run in the simulator that succeed by the referee's truth**
+  (the evaluation path of RFC-0045, compared pair by pair as in RFC-0051). The thresholds are not
+  set here (Q20). The set is frozen by hash, as a dataset is, and a model change is a new arm.
+- **Not covered:** the text-to-goals request and answer (RFC-0052 section 8 defers the language
+  segment); the mission texts themselves; any real robot (AGENTS.md rule 6).
+
+**Q20. Confirm the two measures and set their thresholds?** The share of valid goals and the
+simulator success share over a frozen set of mission texts. Recommended: confirm; set the thresholds
+after a first run on the set, not before, because no number is measured.
+
 ## 8. Order of build, once accepted
 
 | Order | Part | Waits for |
@@ -689,6 +716,7 @@ vocabulary's declared form (a capability key beside `recognisers`,
 | Q17 | 6 | Confirm replay-only, never-promoted closed loops, the cache hash as identity | confirm |
 | Q18 | 7 | Is C3 in scope, and does it need a PRD-002 amendment | later, with an amendment |
 | Q19 | 7 | A token scope in Mission Control | only when C3 is built |
+| Q20 | 7 | The two measures of plain-words missions and their thresholds | confirm; set the thresholds after a first run |
 
 ## 10. Alternatives considered
 
