@@ -72,11 +72,12 @@ needs four runner rules.
   `_rehearsal`); it does not look at which navigator or model ran. **A simulator run that used a
   remote model would therefore count as the rehearsal of a real run that cannot use it.** That
   misleads: the real run's navigator is another arm.
-- **Proposed:** a simulator run whose identity carries `remote@` (replay or live) does not
-  rehearse a real run. A goal that needs a remote model is refused on a real robot, with the
+- **Proposed:** a twin's simulator run rehearses a real run only if the twin's `sim` profile
+  names no remote model. `_rehearsal` checks it from the robot's capabilities, so no new column in
+  `goal_runs` is needed. A goal that needs a remote model is refused on a real robot, with the
   reason (decision 6), before the rehearsal is asked about.
-- **Not verified:** whether `goal_runs` rows hold the run's build identity (the rehearsal query
-  reads the table at `core.py:955-960`), so how the rule reaches the row is open.
+- **Not verified:** that the capabilities `_rehearsal` can reach name the twin's remote model; the
+  capabilities' keys are `profile.py:157` and a perception key is not among them today.
 
 ## What this section does not decide
 
