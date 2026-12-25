@@ -185,8 +185,11 @@ class Reader:
         state = job.state / STATE
         state.mkdir(parents=True, exist_ok=True)
         serial = str(gate) if plan.get("gate") else plan["serial"]       # a gate driver's device is the gate itself
+        merged = profile.load_profile(_profile(job), "real" if job.environment == "real" else "sim").data
+        streams = sensorreaders.record_plan(merged.get("sensors"))["streams"]       # the profile's `record_streams`: the reader runs them from the start, so a goal's recording has them (RFC-0053 Q1)
         argv = [str(program), "serve", "--device", plan["device"], *(["--serial", serial] if serial else []), "--gate", str(gate), "--name", job.robot,
-                "--ws-port", "0", "--control-port", "0", "--recordings-port", "0", "--state", str(state), "--address-file", str(address)]
+                "--ws-port", "0", "--control-port", "0", "--recordings-port", "0", "--state", str(state), "--address-file", str(address),
+                *(["--start", ",".join(streams)] if streams else [])]
         job.report("starting the sensor reader")
         proc = start_daemon(argv, job.state, _name(job), program=str(address))
         end = time.monotonic() + self.ready_s

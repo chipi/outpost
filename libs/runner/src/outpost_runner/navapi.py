@@ -53,7 +53,7 @@ from outpost_runner import robots, scenemode
 from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_impairment_arg, evaluator_layout, impairment_in_force,
                               evaluator_truth, models_options, navigator_env, truth_connections)
-from outpost_runner.partrecord import CAP_S, PartRecording, PartRefused
+from outpost_runner.partrecord import CAP_S, PartRecording, PartRefused, rate_of
 from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
 from outpost_runner.placement import HostService, Refused as PlaceRefused
@@ -520,8 +520,8 @@ class NavRunner:
         part = None
         if self.reader:             # before the navigator is asked, so the recording covers the goal's first record; refused, never skipped (RFC-0053 Q2)
             try:
-                part = PartRecording(self.reader).start()
-            except PartRefused as exc:
+                part = PartRecording(self.reader, hz=rate_of(self.variant, evaluator)).start()
+            except (PartRefused, ValueError) as exc:
                 return {"error": {"code": "reader_refused", "message": str(exc)}}
         # told to the navigator (contract 1.2), which raises one anomaly each; a 1.1 navigator ignores the field and raises none
         try:

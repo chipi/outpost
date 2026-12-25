@@ -15,8 +15,9 @@ class PartRefused(Exception):
 
 
 class PartRecording:
-    def __init__(self, control: str, timeout: float = 10.0):
-        self.control, self.timeout = control, timeout
+    def __init__(self, control: str, timeout: float = 10.0, hz: float | None = None):
+        """`hz`: the recording's rate, the profile's `record_hz` (RFC-0053 Q4), sent as `decimate_hz`; None sends none and the reader's own default applies."""
+        self.control, self.timeout, self.hz = control, timeout, hz
         self.path: Path | None = None       # the file the reader is writing; None until `start`, and when no stream was running
         self.none: str | None = None        # why there is no recording, when there is none
         self._sock = self._fh = None
@@ -55,7 +56,7 @@ class PartRecording:
                 self.none = "no stream was running"
                 self.close()
                 return self
-            started = self._call("record.start", streams=active)
+            started = self._call("record.start", streams=active, **({"decimate_hz": self.hz} if self.hz is not None else {}))
             path = started.get("path") if isinstance(started, dict) else None
             if not path:
                 raise PartRefused(f"the sensor reader at {self.control} started a recording and named no file")
@@ -106,6 +107,14 @@ def begin(session) -> "PartRecording | None":
     if control is None:
         return None
     try:
-        return PartRecording(control).start()
-    except PartRefused as exc:
+        return PartRecording(control, hz=rate_of("real" if session.row().get("environment") == "real" else "sim")).start()
+    except (PartRefused, ValueError) as exc:
         raise Refused("reader_refused", str(exc)) from None
+
+
+def rate_of(variant: str, profile=None) -> float | None:
+    """The recording's rate from the robot's profile in `variant` (`record_hz` of its sensors, RFC-0053 Q4), None when it names none; ValueError when its sensors name two."""
+    from outpost_runner import robots
+    from runfile import sensorreaders
+    merged = (profile or robots.profile(variant)).data
+    return sensorreaders.record_plan(merged.get("sensors"))["hz"]

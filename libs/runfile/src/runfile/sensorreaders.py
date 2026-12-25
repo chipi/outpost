@@ -147,3 +147,19 @@ def for_robot(inst, robot: str, merged, shared: Path) -> dict:
         units = None
     data = getattr(merged, "data", merged)
     return readers(robot, data.get("sensors") if isinstance(data, dict) else None, catalog_roots(inst, shared), units)
+
+
+def record_plan(sensors) -> dict:
+    """What a robot's reader is started with and recorded at, from the merged profile's `sensors` (RFC-0053 Q1 and Q4): `{"streams": [...], "hz": float | None}`. `streams` are the
+    `record_streams` of every sensor, in the order first named (the host service starts them with the reader, `--start`); `hz` is the one `record_hz` they name, None when none does
+    (the recording then asks for no rate, and the reader's default applies). Sensors that name two rates for the one reader are a ValueError: nothing is guessed."""
+    streams, rates = [], set()
+    for entry in (sensors or {}).values():
+        if not isinstance(entry, dict):
+            continue
+        streams += [n for n in entry.get("record_streams") or [] if n not in streams]
+        if entry.get("record_hz") is not None:
+            rates.add(float(entry["record_hz"]))
+    if len(rates) > 1:
+        raise ValueError(f"the profile's sensors name {len(rates)} recording rates ({', '.join(f'{r:g}' for r in sorted(rates))} Hz) for one reader: record_hz is one number")
+    return {"streams": streams, "hz": next(iter(rates), None)}

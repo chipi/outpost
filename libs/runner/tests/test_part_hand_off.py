@@ -72,7 +72,9 @@ page.mkdir(parents=True)
 (tmp / "units.json").write_text(json.dumps({"U-r2": {"sensor": "fakecam", "serial": "FAKE0001", "hardware_revision": None, "firmware": None, "where": {"robot": "r2", "port": "usb1"},
                                                     "since": "2026-12-01", "acquired": None, "status": "ok", "history": [], "calibration": {}, "notes": ""}}))
 profile = json.loads((REPO / "robots" / "nxt-shooterbot" / "profile.json").read_text())
-profile["sensors"]["cam"] = {"kind": "depth_image", "sensor": "fakecam", "port": "usb1"}
+READER_SENSOR = {"kind": "depth_image", "sensor": "fakecam", "port": "usb1", "record_streams": ["depth", "color"], "record_hz": 2.0,
+                "measured": "chosen for the test: a rate and the streams a goal records", "provenance": {"record_hz": "chosen"}}
+profile["sensors"]["cam"] = dict(READER_SENSOR)
 folder = tmp / "robots" / "r2"
 folder.mkdir(parents=True)
 (folder / "profile.json").write_text(json.dumps(profile))
@@ -149,20 +151,18 @@ reader = row["sensors"]["r2"]["r2"]
 check("the host service brings the robot up with its fake reader, and the row names the reader's control address and its recordings folder",
       call("/status")["robots"]["r2"]["state"] == "up" and reader.get("control") and reader.get("recordings_dir"), row.get("sensors"))
 
-desk = Seam(reader["control"])       # the operator's part: the reader's streams run (the host service starts none)
-desk("controller.acquire")
-started = desk("streams.start", names=["depth", "color"])
-desk.close()
-time.sleep(0.3)
-check("the streams keep running when the operator's connection goes", Seam(reader["control"])("streams.list")["result"]["active"] == ["depth", "color"], started)
+probe = Seam(reader["control"])
+started = probe("streams.list")
+probe.close()
+check("the host service started the reader with the profile's `record_streams` (RFC-0053 Q1: --start), and no controller was needed", started["result"]["active"] == ["depth", "color"], started)
 
 # ---- the referee, with stand-ins for the navigator's process, the truth and the simulator ---------------------------------------------------------------------------------------
 own = tmp / "own.json"
-own.write_text(json.dumps({"profile_version": 4, "id": "r2", "label": "R2", "kind": "rover", "factsheet": {"typeSpecification": {"seriesName": "R2", "mobileRobotKinematics": "DIFFERENTIAL"},
+own.write_text(json.dumps({"sensors": {"cam": dict(READER_SENSOR)}, "profile_version": 4, "id": "r2", "label": "R2", "kind": "rover", "factsheet": {"typeSpecification": {"seriesName": "R2", "mobileRobotKinematics": "DIFFERENTIAL"},
                                                                                                    "physicalParameters": {"maximumSpeed": 0.5}},
                            "control": {"deadman_s": 0.5, "lease_s": 20.0}, "footprint": {"radius_m": 0.1, "height_m": 0.2, "overhead_clear_m": 0.3, "goal_clearance_m": 0.3},
                            "evaluator": {"fall_z_m": 0.05, "drop_margin_m": 0.15, "reached_m": 0.25, "bounds_margin_m": 0.05}, "locomotion": {"cruise_mps": 0.3},
-                           "plugins": {"locomotion": "wheels@1"}, "variants": {"sim": {}, "real": {}}}))
+                           "plugins": {"locomotion": "wheels@1", "range_sensing": "range1d@1"}, "variants": {"sim": {}, "real": {}}}))
 fake = types.SimpleNamespace(NAME="r2", PAYLOAD=["/bin/false"], NAVIGATOR_API=["r2-nav"], SIM=tmp, PROFILE=own)
 api_calls = []
 
@@ -235,7 +235,7 @@ def run_goal(r, seconds):
 try:
     served = navapi.served_by_service(url)
     check("the referee reads the reader's control address from the service's row, with the face and the routes it read before",
-          len(served) == 3 and served[0] is None and {("127.0.0.1", int(reader["ws"].rpartition(":")[2])), ("127.0.0.1", int(reader["control"].rpartition(":")[2]))} <= set(served[1])
+          len(served) == 3 and served[0] is None and {("127.0.0.1", int(reader[k].rstrip("/").rpartition(":")[2])) for k in ("ws", "control", "recordings")} == set(served[1])
           and served[2] == reader["control"], served)
     control = served[2] if len(served) == 3 else None
 
@@ -251,7 +251,7 @@ try:
         run = next((p for _, k, p in recs if k == "run"), {})
         check("the official run's MCAP holds the reader's topics, each a sensor channel",
               {"/r2/depth", "/r2/color"} <= set(topics) and all(sensors.channel(t) for t in topics), topics)
-        check("the run record's `parts` names the reader's recording, its sensor and program", len(run.get("parts") or []) == 1 and run["parts"][0]["sensor"] == "r2"
+        check("the run record's `parts` names the reader's recording, its sensor and program, and the profile's rate (`record_hz`, RFC-0053 Q4)", len(run.get("parts") or []) == 1 and run["parts"][0]["sensor"] == "r2" and run["parts"][0]["rate_hz"] == 2.0
               and run["parts"][0]["program"] == "outpost-sensor" and run["parts"][0]["recording"] == g.part.path.name, run.get("parts"))
         sensor_recs = [p for _, k, p in recs if k == "sensor"]
         check("no sensor record has a truth, a pose or a tick part; every tick is whole", all(set(p) == {"topic", "schema", "metadata", "ns", "bytes", "data"} for p in sensor_recs)
@@ -270,11 +270,13 @@ try:
     if r is not None:
         stand = real_popen([sys.executable, "-c",
                                   "import socket, sys\n"
-                                  "sys.stdin.readline()\n"
-                                  "host, _, port = sys.argv[1].rpartition(':')\n"
-                                  "s = socket.create_connection((host, int(port)))\n"
-                                  "print('connected', flush=True)\n"
-                                  "sys.stdin.read()\n", control], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                                  "held = []\n"
+                                  "for address in sys.argv[1:]:\n"
+                                  "    sys.stdin.readline()\n"
+                                  "    host, _, port = address.rpartition(':')\n"
+                                  "    held.append(socket.create_connection((host, int(port))))\n"
+                                  "    print('connected', flush=True)\n"
+                                  "sys.stdin.read()\n", control, reader["recordings"].rstrip("/").rpartition("//")[2]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         spawned.append(stand)
         reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
         g, r.proc.pid = r.goal, stand.pid
@@ -289,6 +291,12 @@ try:
         said = stand.stdout.readline().strip()
         g._count_route()
         check("a connection of the navigator's own pid to the control address (a stand-in) is counted: `max` 1", said == "connected" and g.route["max"] == 1, (said, g.route))
+        stand.stdin.write("go\n")
+        stand.stdin.flush()
+        said = stand.stdout.readline().strip()
+        g._count_route()
+        check("... and one to the recordings address, which the row gives with a trailing slash (`http://127.0.0.1:PORT/`), is counted too: `max` 2 (it was skipped)",
+              said == "connected" and g.route["max"] == 2, (said, g.route, reader["recordings"]))
         stand.stdin.close()
         stand.wait(10)
         g.state = "passed"
@@ -429,7 +437,8 @@ socketserver.UnixStreamServer(a.bind, H).serve_forever()
     topics = sorted({p["topic"] for _, k, p in recs if k == "sensor"})
     parts_field = next(p for _, k, p in recs if k == "run").get("parts") or []
     check("a course run on the stand-in reader has the reader's topics in its official run, and `parts` names the recording",
-          {"/r2/depth", "/r2/color"} <= set(topics) and len(parts_field) == 1 and parts_field[0]["recording"] == part.path.name, (topics, parts_field))
+          {"/r2/depth", "/r2/color"} <= set(topics) and len(parts_field) == 1 and parts_field[0]["recording"] == part.path.name
+          and parts_field[0]["rate_hz"] == 2.0, (topics, parts_field))
     after = Seam(reader["control"])
     check("... and the course's end stopped the recording and released the controller", after("record.status")["result"].get("recording") is False and "result" in after("controller.acquire"), after("record.status"))
     after.close()

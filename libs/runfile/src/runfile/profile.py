@@ -212,7 +212,9 @@ MODEL_OPTIONS = ("lateral", "floor", "pivot")
 # `page_why` is {field: sentence}: why this sensor's value of a field differs from its page's `settings.navigator` (scripts/check_profile_pages.py; the amendment of 2026-12-22, step e).
 # Not `why`: a block's `why` is META, one text for the whole block.
 SENSOR_ID = {"kind": "str", "source": "str", "frame": "str", "latency_ms": "nonneg", "latency_measured": "str"}
-SENSOR_COMMON = {**SENSOR_ID, "port": "str", "sensor": "str", "page_why": "str_map", "rate_hz": "pos", "range_m": "pos", "fov_deg": "pos", "noise": "num_map",
+# `record_streams` and `record_hz` (RFC-0053 Q1 and Q4): the reader's streams the host service starts with it, and the rate the referee and the courses record them at (`decimate_hz`);
+# with no `record_hz` the recording asks for none and the reader's own default applies, said in the run's `parts` (`rate_hz`). `record_hz` is a number, so a sensor with `measured` names its kind.
+SENSOR_COMMON = {**SENSOR_ID, "port": "str", "sensor": "str", "page_why": "str_map", "rate_hz": "pos", "record_streams": "strs", "record_hz": "pos", "range_m": "pos", "fov_deg": "pos", "noise": "num_map",
                  "mount": {"x_m": "num", "y_m": "num", "z_m": "num", "roll_deg": "num", "pitch_deg": "num", "yaw_deg": "num"}}
 SENSOR_IMAGE = {"width_px": "int", "height_px": "int", "hfov_deg": "pos", "encoding": "str"}
 SENSOR_KINDS = {

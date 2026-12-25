@@ -61,7 +61,7 @@ def reader_routes(row: dict) -> tuple:
     for readers in (row.get("sensors") or {}).values():
         for reader in readers.values():
             for key in ("ws", "control", "recordings"):
-                address = str(reader.get(key) or "").rpartition("//")[2].rpartition(":")
+                address = str(reader.get(key) or "").rpartition("//")[2].partition("/")[0].rpartition(":")      # `http://127.0.0.1:PORT/`: the path is not the port
                 if address[1] and address[2].isdigit():
                     out.append((address[0] or "127.0.0.1", int(address[2])))
     return tuple(out)
