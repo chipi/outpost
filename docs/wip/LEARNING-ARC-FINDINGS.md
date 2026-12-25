@@ -1356,3 +1356,34 @@ would have left a handful of the 1409). Neither is measured here against the fai
 - The truth and the belief are paired by a per-run fitted clock and anchored at the first tick; a
   common bias of both against the truth, and a start offset under 1 cm, would not show.
 - The datasets are four builds pooled, not split by build; the per-run table is `out/per_run.csv`.
+
+### The odometry correction in navigation: kept (2026-12-25)
+
+The robotd correction above (`scale_by_speed` 0.2 entry 0.877, `lateral_by_speed` 0.025 at 0.2 m/s,
+patch v2), compared before and after (rule 5) on the twelve flaky scenes of criterion 5's amendment,
+six repeats, `--seed s --depth-impairment s`, interleaved per scene and repeat with the first arm
+rotating. `main` is b371fb51 on robotd v1; `odo` is this branch on a copy of Pollen's `microduck`
+with robotd v2; `odo14` is `odo` with the duck's lethal ring at 0.14 m. Runs:
+`/work/microduck-nav-runs/r6/night-odo/`.
+
+| arm, 72 runs | pass | stalled | refused | simulator contact | falls | lag max |
+| --- | --- | --- | --- | --- | --- | --- |
+| main | 55 | 10 | 7 | 0 | 0 | 0.62 s |
+| odo | 67 | 5 | 0 | 1 | 0 | 0.99 s |
+| odo14 | 61 | 8 | 1 | 2 | 0 | 2.45 s |
+
+- Paired by run, exact two-sided McNemar: `odo` against `main` 15 against 3, p = 0.008; `odo14`
+  against `main` 11 against 5, p = 0.21; `odo14` against `odo` 3 against 9, p = 0.146.
+- Every refusal `main` had ("no room to turn") is gone with the correction; ch30-s305, s306 and s308
+  go from 3 of 6 to 6 of 6.
+- The contacts are all ch25-s2's low box (dense7, 8.2 cm): the duck did not know the box was there
+  (the recorded memory held at most one point of it, the room read 0.20 to 0.25 m against a true
+  0.07 to 0.11 m). The low-band range and the arc's side room are the next fixes, measured on their
+  own branch (`duck-low-reach-arc-room`).
+- The 0.14 ring changes no route; it moves the replan trigger and the pivot gate to 0.19 m, and the
+  duck replans more (6.4 new-obstacle replans a run against 3.9).
+- Eleven runs ended without a verdict (the body server closed about 25 s in, on `main` and `odo`);
+  all eleven were rerun with a verdict, the originals kept. The cause is not found.
+
+Not covered: the criteria's full sets (1 to 3) with the correction; the real duck, which needs its
+own measurement of the play.

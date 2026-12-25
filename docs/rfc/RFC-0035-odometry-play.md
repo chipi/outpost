@@ -444,9 +444,14 @@ the correction is applied as built; the 0.3 m/s rows differ by up to 0.9 % with 
 the probe's noise on 0.5 to 3 m of walking. Turn on the spot: yaw odometry / truth 0.999 before,
 0.993 after, unchanged by design.
 
-Not covered: the corrected belief in navigation (the recorded steps re-integrated predict the
-odometry's end error falling from a median 6.3 to 2.9 cm, not a result; no challenge ran with it);
-backward walks (the sideways term uses the same size); the real duck; why the simulated duck walks
+In navigation (2026-12-25, the night lab, `docs/wip/LEARNING-ARC-FINDINGS.md` "The odometry
+correction in navigation"): 67 of 72 against main's 55 of 72 on the twelve flaky scenes, paired by
+run 15 against 3, exact McNemar p = 0.008.
+
+Not covered: whether the corrected belief is closer to the truth in navigation (the recorded steps
+re-integrated predict the odometry's end error falling from a median 6.3 to 2.9 cm; not measured
+on the night lab's runs); backward walks (the sideways term uses the same size); the real duck;
+why the simulated duck walks
 sideways (the play, the gait, or both); why the probe's 0.2 m/s baseline is closer to the truth than
 the recorded runs' (walks without the navigator's head and stops, a different scene, or the
 analysis's builds).
