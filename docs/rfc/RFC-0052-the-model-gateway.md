@@ -428,7 +428,8 @@ and the hash are defined here and are not the typed forms of sections 1 and 4.
   gateway's.
 - **The prompt is named by its hash.** `prompt_template_version` is `"sha256:"` followed by the
   SHA-256 of the system message as sent; the proxy computes it from `messages[0]` and refuses a
-  call whose first message is not a system message. A test holds it equal to the hash of
+  call whose first message is not a system message. It is the same value as RFC-0053's
+  `prompt_sha256`. A test holds it equal to the hash of
   `LlmPlanner`'s `SYSTEM` text.
 - **The record's `request`** is `{messages, settings}` as forwarded, so the hash below can be
   recomputed from the record.
@@ -679,7 +680,8 @@ at the end.
      Control's use of it is the lab's;
    - the proxy holds the key, enforces the cap through LiteLLM, and keeps an append-only ledger
      in its state folder (section 2.2); it is not a run part;
-   - `planner.json` becomes `{base_url, model alias}` with no key, and a test refuses a file
+   - `planner.json` becomes `{base_url, model, timeout_s, token_file}` (`token_file` the path of
+     the shared proxy token, proposed in section 2.2) with no model key, and a test refuses a file
      that holds one;
    - `ALLOWED["mission_control"]` stays unchanged;
    - the `request_sha256` comes back in a response header and is stored with the goal;
@@ -695,7 +697,9 @@ at the end.
 6. **The camera contract's version.** Answered: it moves to 2 (RFC-0053's Q14, section 9). One
    integer, refused by any reader built for another value
    (`libs/runfile/src/runfile/cameracontract.py`), so the copy in `outpost_sensor`, every face and
-   every client move in one change.
+   every client move in one change. Asked again on 2026-12-25, after the image method moved to
+   its own socket and the existing calls stopped changing, the operator answered in the computer
+   vision session's chat: bump to 2 anyway, so the version marks the change.
 
 ## 13. Not verified
 
