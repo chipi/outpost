@@ -36,6 +36,15 @@ answers `{wall_ns, pose: [x, y, yaw]}` (the chassis from the world) and `GET /ap
 wheel diameter and the effective track width the model's own odometry needs (measured by a turn on
 the spot, a few seconds). `robot.state` says `simulated: true` and `fake: false`.
 
+For a robot whose profile declares a depth camera (`robots/ev3-base-oak`, RFC-0039's revision of
+2026-12-25) `GET /api/sim/render` answers `{wall_ns, pose, z, width, height, rgb, depth, camera}`:
+the camera's RGB (base64 of the uint8 pixels) and depth (base64 of little-endian float32 metres
+along the optical axis, 0 where nothing is in range), with the pose of the same instant. The render
+runs under the gate's lock after the world is advanced, in one thread that owns the GL context
+(`MUJOCO_GL=egl`, which the host service sets); a robot with no camera answers 404 `no_camera`, a
+render that fails 500 `render_failed`. No overlay and no segmentation. Like the rest of the truth it
+is on the truth port only, with the token; `outpost-runner image-face` is its one client.
+
 What the simulated sensors are, none of it measured on a brick:
 
 - Positions: the wheel joints' degrees, positive going forward.

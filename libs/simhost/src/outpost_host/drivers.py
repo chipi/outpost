@@ -110,6 +110,14 @@ def _has_drive(profile_path: Path) -> bool:
     return profile.load_profile(profile_path, "sim").get("body.drive") != profile.NO_DRIVE
 
 
+def declares_image(profile_path: Path) -> bool:
+    """Whether the robot's profile, merged for the simulator, declares a depth camera whose frames come from the host's `image` socket (a sensor of kind `depth_image` with `source`
+    "image", RFC-0039's revision of 2026-12-25, R5): the one rule for the host's `image` socket and the image face. The sensor page's id (`oak`) names facts, never a device."""
+    from runfile import profile
+    sensors = profile.load_profile(profile_path, "sim").get("sensors") or {}
+    return any(isinstance(s, dict) and s.get("kind") == "depth_image" and s.get("source") == "image" for s in sensors.values())
+
+
 def _profile(job: Job) -> Path:
     from runfile import installation, layout, registry
     from runfile.profilestore import Store
@@ -180,7 +188,11 @@ class Mujoco:
         if d["gate_program"] == "nxt-web":
             d["page_port"] = page
         elif (model := self._robot_dir(job) / "robot.xml").is_file():
-            d["model"] = str(model)         # the robot's own model, not the EV3 base's that the host's default is
+            # the robot's own model, not the EV3 base's that the host's default is; a symlink to a body's model (a kit variant's) is resolved here, because MuJoCo reads the
+            # meshes beside the file it is given and the variant's folder has none
+            d["model"] = str(model.resolve() if model.is_symlink() else model)
+        if d["gate_program"] == "ev3-gate" and declares_image(profile):
+            d["image"] = True               # the gate renders the profile's depth camera, and the image face serves it on the host's `image` socket
         names = _takeover_file(job)
         if names is not None:
             d["takeover_names"] = str(names)

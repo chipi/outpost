@@ -104,6 +104,16 @@ check("a navigator, the runner, the duck and Mission Control importing the rende
 got = run(lambda r: (project(r, "robots/nxt-shooterbot", "outpost_brick", {"nxt.py": "from observatory.shots import launch\n"}),
                      project(r, "apps/observatory", "observatory", {})))
 check("... its source may not", len(got) == 1, got)
+# the simulated depth camera's image face (RFC-0039's revision of 2026-12-25, R5) reads the gate's render, which is the truth side: its program (outpost_runner.image_face) and its
+# host class (outpost_host.imageface) may be imported by no navigator, and no unit that imports neither the runner nor the host library may import the render either
+got = run(lambda r: (project(r, "libs/runner", "outpost_runner", {"image_face.py": "import outpost_host\n"}), project(r, "libs/simhost", "outpost_host", {"imageface.py": ""}),
+                     project(r, "libs/navcore", "navcore", {"a.py": "from outpost_runner import image_face\n", "b.py": "from outpost_host import imageface\n",
+                                                           "c.py": "from outpost_runner.image_face import ImageServer\n"}),
+                     project(r, "robots/duck", "duck", {"nav/d.py": "import outpost_runner.image_face\n", "nav/e.py": "from outpost_host.imageface import ImageFace\n"})))
+check("a navigator (navcore, the duck's) importing the image face's program or its host class fails, five times", len(got) == 5, got)
+got = run(lambda r: (project(r, "libs/mujoco", "outpost_mujoco", {}), project(r, "libs/runfile", "runfile", {}), project(r, "libs/runner", "outpost_runner", {"image_face.py": "from runfile import depthcamera\nimport outpost_host\n"}),
+                     project(r, "libs/simhost", "outpost_host", {"imageface.py": "from runfile.navcontract import CAMERA_CONTRACT\n"})))
+check("the image face itself imports only the run format and the host library, and the one intrinsics function is the run format's", got == [], got)
 
 # an exception is by module and unit, and only that
 exc = {"mission_control.duck": {"duck_nav"}}     # (duck.nav is the navigator's own unit, RFC-0022)

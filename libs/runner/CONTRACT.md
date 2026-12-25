@@ -476,6 +476,26 @@ is handed `--camera <socket>` either way and sees seam 7 only; it is handed no a
 service or the reader. The truth is read by the face as by the thread (the host's truth reader,
 connected again after a restart of the simulator); the face holds no truth token (the duck's body
 server takes none, and the LEGO kinds have no camera socket, so no face).
+**The image face (built 2026-12-25, RFC-0039's revision of that date, R5; RFC-0053 4.3).** For a
+simulated robot whose profile declares a depth camera with `source: "image"` (`robots/ev3-base-oak`,
+and no other robot today), the host service starts a second program beside the face,
+`outpost-runner image-face --robot R --host-service URL` (`outpost_runner.image_face`; its own pid
+file and log, `image-face.pid` and `image-face.log`, so the face's stop and adopt never touch it),
+which serves `hello` (`methods: ["camera.image"]`) and `camera.image` on the host's `image` socket.
+The row has it under `image: {socket}`, never `face`: a referee hands the `face` socket to its
+navigator as `--camera`, and the LEGO host has no `camera` socket, so a navigator is handed no
+camera and sees nothing of it. The answer is `{status: "answer", frame, depth, intrinsics}` or
+`{status: "unavailable", reason}` with `no_camera` (the profile declares no depth camera) or
+`render_failed`. `frame` is a PNG (`encoding: "png"`, the base64 of the file), id `<sensor>-NNNNNN`,
+`captured_at_ns` the gate's own stamp, `origin: "sim"`; `depth` is `uint16-mm` (0 for no return and
+for a surface nearer than the profile's `range_min_m`, which the renderer does not apply) with
+`impairment: {applied: false, preset: null}` (the depth is clean; Q23 is the operator's to amend);
+`intrinsics` is `runfile.depthcamera.intrinsics`, the one place the focal length is derived. The
+face renders nothing itself: it reads the gate's `GET /api/sim/render` (the truth port, the truth
+token, which the service gives it by environment), where the render runs under the gate's lock after
+the world is advanced, so the pose and the image are one instant; it sends none of the pose. It is
+the runner's, not the navigator's (`scripts/check_boundaries.py`). `CAMERA_CONTRACT` is not bumped
+by it (RFC-0053 Q14's bump is its own commit): `hello` answers the constant.
 **Counting (ADR-0022):** with a reader, the referee counts the navigator's connections to the
 reader's three addresses (the row's `sensors`: stream, control seam, recordings) beside those to the
 truth and to its own port, in `truth_connections`; expected 0. With no reader the addresses counted

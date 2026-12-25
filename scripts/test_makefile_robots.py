@@ -52,6 +52,14 @@ check("test-core-path ROBOT=bench-rig is refused by the Makefile itself, with a 
 code, out, err = core_path(ROBOT="ev3-base", ENV="mujoco")
 check("another robot is planned as it was", code == 0 and "sim_ev3.py" in out, (code, err[-200:]))
 
+for robot, flag in (("ev3-track3r", "--robot ev3-track3r"), ("ev3-base-oak", "--robot ev3-base-oak")):
+    code, out, err = core_path(ROBOT=robot, ENV="mujoco")
+    check(f"an EV3-gate robot ({robot}) takes the EV3's suite and is named to it, by its robot.json's backend and not by a list of names", code == 0 and f"sim_ev3.py {flag}" in out and "sim_nxt.py" not in out, (code, out[-300:]))
+code, out, err = core_path(ROBOT="ev3-base", ENV="mujoco")
+check("the base is not told its own name (as it was)", code == 0 and "sim_ev3.py --robot" not in out, out[-300:])
+code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="mujoco")
+check("the NXT keeps its suite", code == 0 and "sim_nxt.py" in out and "sim_ev3.py" not in out, out[-300:])
+
 if failures:
     sys.exit(f"FAIL: {failures}")
 print("test_makefile_robots PASS")

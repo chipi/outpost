@@ -3,8 +3,8 @@ runner and the commands that start one do, and hand the payload its sockets. The
 
 from outpost_host.client import Client, ServiceError, running
 from outpost_host.host import SOCKET_NAMES, Host, HostError, MujocoHost, parse
-from outpost_host.kinds import KINDS, checkout, contacts, down, gate, has_truth, require_socket, reset, simulates, socket, truth_address, truth_reader, world
+from outpost_host.kinds import KINDS, checkout, contacts, down, gate, has_truth, render, require_socket, reset, simulates, socket, truth_address, truth_reader, world
 from outpost_host.simulator import DEFAULT_SCENE, PLACE_WORST_S, RESTART_S, duck_sim
 
 __all__ = ["Client", "DEFAULT_SCENE", "Host", "HostError", "KINDS", "MujocoHost", "PLACE_WORST_S", "RESTART_S", "SOCKET_NAMES", "ServiceError", "checkout", "contacts", "down", "duck_sim",
-           "gate", "has_truth", "parse", "require_socket", "reset", "running", "simulates", "socket", "truth_address", "truth_reader", "world"]
+           "gate", "has_truth", "parse", "render", "require_socket", "reset", "running", "simulates", "socket", "truth_address", "truth_reader", "world"]

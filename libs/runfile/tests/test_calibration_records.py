@@ -165,9 +165,14 @@ def readers(root: Path) -> dict:
 # --- the repo's profiles and records -------------------------------------------------------------------------------------------
 PROFILES = {p.parent.name: validate_profile(json.loads(p.read_text())) for p in sorted((REPO / "robots").glob("*/profile.json"))}
 RECS = records()
-by_robot = {r: {env: [rec for rb, e, _, rec in RECS if rb == r and e == env] for env in ENVS} for r in PROFILES}
+# a robot that is a body with a kit (RFC-0039's revision of 2026-12-25) has the body's profile but for the kit's blocks (tests/test_kit_variants.py holds that), so the body's wheel
+# geometry, measured on the body's model, is its numbers too: its records are the body's, and it has none of its own to write until the kit's own geometry is measured
+BODY_OF = {"ev3-base-oak": "ev3-base"}
+by_robot = {r: {env: [rec for rb, e, _, rec in RECS if rb == BODY_OF.get(r, r) and e == env] for env in ENVS} for r in PROFILES}
 
-check("the repo has the six robots' profiles (the bench rig is one: it has no drive and no battery)", sorted(PROFILES) == ["bench-rig", "duck", "ev3-base", "ev3-spike3r", "ev3-track3r", "nxt-shooterbot"], sorted(PROFILES))
+check("the repo has the seven robots' profiles (the bench rig is one: it has no drive and no battery; the EV3 base with a kit is another)",
+      sorted(PROFILES) == ["bench-rig", "duck", "ev3-base", "ev3-base-oak", "ev3-spike3r", "ev3-track3r", "nxt-shooterbot"], sorted(PROFILES))
+check("a kit variant has no record of its own: it names its body's", all(not [1 for rb, *_ in RECS if rb == v] for v in BODY_OF))
 
 # shape and names, on every record of the repo
 for robot, env, f, rec in RECS:
@@ -189,8 +194,8 @@ check("the duck's sim record names those three and nothing else",
       by_robot["duck"]["sim"] and set(by_robot["duck"]["sim"][0]["values"]) == DUCK_SIM, [sorted(r["values"]) for r in by_robot["duck"]["sim"]])
 others = {r: {p: k for env in ENVS for p, k in kinds(merged(raw, env)) if k in KIND_OF.values()} for r, raw in PROFILES.items() if r != "duck"}
 ODOMETRY = {f"localisation.odometry.{k}": "sim-measured" for k in ("sprocket_diameter_m", "track_width_m")}      # RFC-0044 step 4a: the simulator's own geometry
-check("no other robot has a measured value but the NXT's, the EV3 base's and the Track3r's (sim variant only) wheel geometry, `sim-measured` (nothing is measured on a real robot)",
-      others == {r: (ODOMETRY if r in ("nxt-shooterbot", "ev3-base", "ev3-track3r") else {}) for r in others}, others)
+check("no other robot has a measured value but the NXT's, the EV3 base's (and the base with a kit, which has its numbers) and the Track3r's (sim variant only) wheel geometry, `sim-measured` (nothing is measured on a real robot)",
+      others == {r: (ODOMETRY if r in ("nxt-shooterbot", "ev3-base", "ev3-base-oak", "ev3-track3r") else {}) for r in others}, others)
 check("no robot has a real/ record: nothing has been measured on a real robot", not [(r, f.name) for r, e, f, _ in RECS if e == "real"])
 check("the three terms' records agree with the profile: the value, the term's stat and its n",
       all(v["value"] == get(merged(PROFILES["duck"], "sim"), p) and v["stat"] == get(merged(PROFILES["duck"], "sim"), p.removesuffix(".value") + ".stat")

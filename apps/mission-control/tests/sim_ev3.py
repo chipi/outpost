@@ -19,19 +19,27 @@ from pathlib import Path
 
 from common import check, finish
 from corepath import REPO, Stack, Stop, check_imports, wait_for
+from runfile.profile import load_profile
 
 SCENE = REPO / "scenes" / "apartment" / "scene.json"
 START = (0.0, 2.0, math.pi / 2)           # facing north, down the corridor to the north wall
 SCENARIOS = ("start", "drive", "wall", "deadman", "reset")
 ap = argparse.ArgumentParser()
-ap.add_argument("--robot", default="ev3-base", choices=("ev3-base", "ev3-track3r"), help="the EV3-gate robot (the Track3r has the infrared, no gyro of its own)")
+ap.add_argument("--robot", default="ev3-base", help="the EV3-gate robot: any registered robot whose robot.json says `backend` ev3-gate (the base, the Track3r, a kit variant of either; the Track3r has the infrared, no gyro of its own)")
 ap.add_argument("--only", help="comma separated: " + ", ".join(SCENARIOS))
 ap.add_argument("--keep", action="store_true", help="keep the working folder (the programs' logs, Mission Control's state) to read after a failure")
 ARGS = ap.parse_args()
 ROBOT = ARGS.robot
-# what differs between the two robots: the base has an ultrasonic (`range`, 2.55 m, the model's site 0.086 m ahead) and a gyro; the Track3r an infrared (`infrared`, 0.7 m, its
-# site 0.0792 m ahead) and no gyro of its own (the gate's simulated brick reads one anyway, which nothing declares). Its tracks coast a few cm further out of a stop.
-RANGE_ID, MOUNT_M, HAS_GYRO, TURN_DRIFT_M = ("range", 0.086, True, 0.03) if ROBOT == "ev3-base" else ("infrared", 0.0792, False, 0.05)
+_FOLDER = REPO / "robots" / ROBOT
+if not (_FOLDER / "robot.json").is_file() or json.loads((_FOLDER / "robot.json").read_text()).get("backend") != "ev3-gate":
+    raise SystemExit(f"--robot {ROBOT}: not an EV3-gate robot (robots/{ROBOT}/robot.json has no `backend` ev3-gate): this suite drives the EV3 gate on MuJoCo")
+PROFILE = load_profile(_FOLDER / "profile.json", "sim")
+# what differs between the robots, by the drive their profile declares (the rule that takes a new EV3 robot, RFC-0039's revision of 2026-12-25, R5): a wheeled base has an ultrasonic
+# (`range`, 2.55 m, the model's site 0.086 m ahead) and a gyro; a tracked one (the Track3r) an infrared (`infrared`, 0.7 m, its site 0.0792 m ahead) and no gyro of its own (the gate's
+# simulated brick reads one anyway, which nothing declares), and its tracks coast a few cm further out of a stop. The sensors Mission Control lists are the profile's declared ones.
+WHEELED = PROFILE.get("body.drive") == "wheels"
+RANGE_ID, MOUNT_M, HAS_GYRO, TURN_DRIFT_M = ("range", 0.086, True, 0.03) if WHEELED else ("infrared", 0.0792, False, 0.05)
+DECLARED = sorted(i for i, e in PROFILE.get("sensors").items() if isinstance(e, dict) and "kind" in e)
 only = set(ARGS.only.split(",")) if ARGS.only else None
 if only is not None and only - set(SCENARIOS):
     raise SystemExit(f"--only takes {', '.join(SCENARIOS)}; not {sorted(only - set(SCENARIOS))}")
@@ -116,7 +124,7 @@ def session(s: Stack) -> None:
         r = robot()
         check("Mission Control has it online through its registration: the ev3-base, the sim variant, the range and the gyro declared, and a sim is not a real run",
               r["online"] and r["profile"]["robot"] == ROBOT and r["profile"]["variant"] == "sim"
-              and sorted(x["id"] for x in r["capabilities"]["sensors"]) == (["gyro", "range"] if HAS_GYRO else [RANGE_ID]) and r["real"] is False,
+              and sorted(x["id"] for x in r["capabilities"]["sensors"]) == DECLARED and r["real"] is False,
               (r["online"], (r.get("profile") or {}).get("robot"), (r.get("profile") or {}).get("variant")))
         if HAS_GYRO:
             check("free, and the facts line has a real range (the north wall about 0.85 m ahead) and a gyro at zero, the battery the fixed simulated value",

@@ -1,0 +1,9 @@
+{
+  "label": "EV3 base + OAK-D Lite (simulated kit)",
+  "description": "the EV3 base (robots/ev3-base) with the RFC-0039 kit A mounted on top, in the simulator only: boxes with a mass at the kit's mount poses (the profile's `payload`), a depth camera (OAK-D Lite), an RPLIDAR C1 and a BNO085, all assumed and none built (RFC-0039's revision of 2026-12-25). The body, its model and its meshes are the base's: robot.xml is a symlink to robots/ev3-base/robot.xml",
+  "backend": "ev3-gate",
+  "ports": {"B": "left", "C": "right", "2": "gyro", "4": "ultrasonic"},
+  "ports_why": "the base's: the motor letters are the EV3 education convention (B left, C right), the sensor ports the operator's choice to wire (gyro on 2, ultrasonic on 4)",
+  "stand_z": 0.0618,
+  "stand_z_why": "the base's: the root link's bounding-box centre above the floor, from the model (the generator's summary line)"
+}

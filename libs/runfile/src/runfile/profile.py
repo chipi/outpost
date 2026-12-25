@@ -257,6 +257,19 @@ class Sensors(dict):
         return SENSOR_KINDS[kind]
 
 
+# The payload block (RFC-0039's revision of 2026-12-25, R2 and R4): the parts a kit adds to a body, a table by id, each a box with a mass at a pose. `size_m` is the
+# box's x, y, z, `pos_m` its centre in the body's base frame with z measured from the floor (as a sensor's mount `z_m` is), `mass_kg` its mass. Each part carries its own
+# `measured` and `why` and the provenance of its numbers, as a sensor does; the table has none of its own. A vanilla body has no payload block.
+PAYLOAD_ITEM = {"size_m": "pos3", "pos_m": "num3", "mass_kg": "pos"}
+
+
+class Payload(Sensors):
+    """The payload block's schema: any id, each a PAYLOAD_ITEM (the table shape of `sensors`: the ids are the robot's own, the block has no field of its own)."""
+
+    def entry(self, key: str, value, where: str = "payload") -> dict:
+        return PAYLOAD_ITEM
+
+
 # The error budget's measured terms (RFC-0034 section 3.1, profile_version 2): one record per term, the same shape for every term, so a
 # reader needs no per-term code. `value` null is not measured; `stat` the statistic and what `n` counts, or `derived:` and its formula;
 # `procedure` the one that measures it. Every term, in the base or a variant, is whole (all six fields, null or not), so a variant's
@@ -315,6 +328,7 @@ SCHEMA = {
         "stand_turn": {"min_rad_s": "pos"},
     },
     "sensors": Sensors(),
+    "payload": Payload(),
     "looking": {"head_joints": "strs", "walk_command": "num_map", "floor_z_m": "num", "settle_frames": "int", "yaw_tol_deg": "pos",
                 "max_s": "pos", "collect_s": "pos", "back_s": "pos", "along_m": "pos", "continue_m": "pos", "survey_steps": "int",
                 "survey_step_deg": "pos",
@@ -399,6 +413,10 @@ def _leaf(v, kind: str, where: str) -> None:
         ok = isinstance(v, list) and bool(v) and all(isinstance(s, int) and not isinstance(s, bool) for s in v)
     elif kind == "nums":
         ok = isinstance(v, list) and bool(v) and all(_is_number(s) and s > 0 for s in v)
+    elif kind == "pos3":
+        ok = isinstance(v, list) and len(v) == 3 and all(_is_number(s) and s > 0 for s in v)
+    elif kind == "num3":
+        ok = isinstance(v, list) and len(v) == 3 and all(_is_number(s) for s in v)
     elif kind in ("pos_map", "num_map"):
         ok = isinstance(v, dict) and bool(v) and all(isinstance(k, str) and _is_number(x) and (kind == "num_map" or x > 0)
                                                      for k, x in v.items())
@@ -412,7 +430,7 @@ def _leaf(v, kind: str, where: str) -> None:
                 "opt_num": "a number or null",
                 "opt_str": "a non-empty string or null",
                 "nonneg": "a number, 0 or more", "num": "a number", "strs": "a list of strings", "ints": "a list of whole numbers",
-                "nums": "a list of numbers above 0", "pos_map": "an object of numbers above 0",
+                "nums": "a list of numbers above 0", "pos3": "a list of three numbers above 0", "num3": "a list of three numbers", "pos_map": "an object of numbers above 0",
                 "num_map": "an object of numbers", "str_map": "an object of field names to non-empty texts"}[kind]
         raise FormatError(f"{where} must be {want}, not {v!r}")
 

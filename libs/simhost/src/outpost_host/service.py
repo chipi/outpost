@@ -11,7 +11,8 @@ it, and takes it down. `outpost-host serve [--bind HOST:PORT]` (default 127.0.0.
     POST /truth-token    {robot}                                                    200 {"truth_token"}: once per `up`, to the caller of an `up` with `referee: false` (ADR-0040 amendment 5)
     GET  /status         {"robots": {R: {"state": down|starting|up|placing|failed, "reason"?, "environment"?, "op"?, "sensors"?}}, "lock": {held, holder}}
                          `sensors` ({R: {name: {name, ws, control, recordings, recordings_dir, device, contract, unit?}}}; `unit` is `{label, serial, model, page}`, the Workshop's unit behind the reader, only when one was found) is there for a robot whose profile names a sensor page with a driver (outpost_host.reader): a `real` robot's, or, for a page whose driver reads the robot's own gate (`lego`), a simulated one's too; a reader that could not start is `{name, state: "failed", reason}` and the robot is up;
-                         the /environments row alone has `face` ({socket}), only when the simulated camera's face runs as the service's program (outpost_host.face, for a robot whose profile names a sensor page with a driver, on a host with a camera socket and a truth)
+                         the /environments row alone has `face` ({socket}), only when the simulated camera's face runs as the service's program (outpost_host.face, for a robot whose profile names a sensor page with a driver, on a host with a camera socket and a truth),
+                         and `image` ({socket}), only when the simulated depth camera's image face runs (outpost_host.imageface, for a robot whose profile declares a `depth_image` sensor with `source` "image", on a host with an image socket and a truth; RFC-0039's revision of 2026-12-25): never in `face`, which a referee hands its navigator as `--camera`
 
 `up` and `place` answer at once and work in a thread; `/status` is how a caller waits. `op` is there while a thread works (`down` is one: the state
 stays `up` until it is done). `scene` is the scene's own JSON by content (the service writes the world file under the entry's folder) or the path of
@@ -164,6 +165,7 @@ class Slot:
     steps: int = 0                      # how many it has told: `progress.step`, which moves with every report
     truth_claimed: bool = False         # the truth token was given to its one reader (`truth_token`): for the life of this `up`; an adopted entry's is, so a restarted service never gives it out
     face: dict | None = None            # the simulated camera's face this `up` started (outpost_host.face, for a robot whose profile names a sensor page with a driver): {socket}; the row says it, a referee and a course serve no camera of their own then
+    image: dict | None = None           # the simulated depth camera's image face this `up` started (outpost_host.imageface, for a robot whose profile declares a depth camera the gate renders): {socket}; the row says it under `image`, never `face`
     sensors: dict | None = None         # the sensor reader this `up` started (outpost_host.reader, a `real` robot whose profile names a sensor page with a driver, or a simulated one whose page's driver reads the robot's gate, `lego`): {robot: {name: {name, ws, control, recordings, recordings_dir, device, contract}}}, or {robot: {name: {name, state: "failed", reason}}}
 
 
@@ -232,12 +234,14 @@ class _Cancelled(Exception):
 
 class Service:
     def __init__(self, installation, drivers: dict, referee=None, bind: str = DEFAULT_BIND, token: str | None = None, ask=referee_goal_running,
-                 say=lambda m: print(m, flush=True), reader=None, face=None):
+                 say=lambda m: print(m, flush=True), reader=None, face=None, image_face=None):
         """`drivers`: environment name -> a driver (`starts_simulator` False when it starts none: it takes no simulator lock; `up(job) -> Running`, `place(job, running, start, scene) -> Running`, `down(job, running)`,
         `refuses_place(job, start) -> str | None`). `referee`: `start(job, running) -> address`, `stop(job)`; None: no referee at all. `reader`: the sensor reader
         (outpost_host.reader.Reader: `start(job, running) -> sensors | None`, `stop(job)`, `record(job, sensors)`, `adopt(job, record) -> sensors | None`); None: none is ever started. `face`: the simulated camera's face
-        (outpost_host.face.Face: `start(job, running) -> {socket} | None`, `stop(job)`, `adopt(job, record) -> {socket} | None`); None: none is ever started."""
+        (outpost_host.face.Face: `start(job, running) -> {socket} | None`, `stop(job)`, `adopt(job, record) -> {socket} | None`); None: none is ever started. `image_face`: the simulated depth camera's
+        image face, the same three methods (outpost_host.imageface.ImageFace); None: none is ever started."""
         self.inst, self.drivers, self.referee, self.ask, self.say, self.reader, self.face = installation, drivers, referee, ask, say, reader, face
+        self.image_face = image_face
         self.host, self.port = split_bind(bind)
         self.token = token or None
         if not is_loopback(self.host) and not self.token:
@@ -314,6 +318,8 @@ class Service:
                         row["sensors"] = slot.sensors
                     if slot.face:
                         row["face"] = slot.face
+                    if slot.image:
+                        row["image"] = slot.image
                 out.append(row)
         return {"environments": out}
 
@@ -472,7 +478,8 @@ class Service:
                                                         "start": None if job.spawn is None else list(job.spawn),
                                                         "profile_version": job.profile_version,
                                                         **({"reader": self.reader.record(job, slot.sensors)} if slot.sensors and self.reader is not None else {}),      # the key only when one runs: no reader, the record is as it was
-                                                        **({"face": slot.face} if slot.face and self.face is not None else {})}))
+                                                        **({"face": slot.face} if slot.face and self.face is not None else {}),
+                                                        **({"image": slot.image} if slot.image and self.image_face is not None else {})}))
         except OSError as exc:
             self.say(f"outpost-host: {job.robot}: the record that lets a restarted service adopt it could not be written: {exc}")
 
@@ -484,7 +491,7 @@ class Service:
         with self._mutex:
             slot.state, slot.reason, slot.op = "failed", f"{type(exc).__name__}: {exc}"[:1500], None
             if not keep:
-                slot.running, slot.referee, slot.sensors, slot.face = None, None, None, None
+                slot.running, slot.referee, slot.sensors, slot.face, slot.image = None, None, None, None, None
                 self._forget(slot.job)
         self.say(f"outpost-host: {slot.job.robot} failed: {slot.reason}")
 
@@ -499,6 +506,11 @@ class Service:
                 self.face.stop(slot.job)
         except Exception as exc:
             self.say(f"outpost-host: stopping {slot.job.robot}'s camera face: {exc}")
+        try:
+            if self.image_face is not None:     # by its pid file, as the face's
+                self.image_face.stop(slot.job)
+        except Exception as exc:
+            self.say(f"outpost-host: stopping {slot.job.robot}'s image face: {exc}")
         try:
             if self.reader is not None:     # by its pid file, whether or not the profile names a camera now
                 self.reader.stop(slot.job)
@@ -549,6 +561,12 @@ class Service:
                     cancelled = slot.cancel
                 if cancelled:
                     raise _Cancelled()
+                image = self.image_face.start(job, running) if self.image_face is not None else None      # the depth camera's, beside the face and never in its place: a face that fails fails the `up`
+                with self._mutex:
+                    slot.image = image
+                    cancelled = slot.cancel
+                if cancelled:
+                    raise _Cancelled()
                 # a real robot's referee needs the host its driver describes (the sockets the installation names); a driver that gave none has a robot with no navigator of ours
                 address = self.referee.start(job, running) if with_referee and (job.environment != "real" or running.host_json is not None) else None
                 with self._mutex:
@@ -560,7 +578,7 @@ class Service:
             if isinstance(exc, _Cancelled) or slot.cancel:
                 with self._mutex:
                     slot.state, slot.reason, slot.op, slot.running, slot.referee, slot.cancel = "down", None, None, None, None, False
-                    slot.sensors = slot.face = None
+                    slot.sensors = slot.face = slot.image = None
                 self._forget(job)
                 self.say(f"outpost-host: {job.robot} start cancelled")
             else:
@@ -589,7 +607,7 @@ class Service:
         finally:
             with self._mutex:
                 slot.state, slot.reason, slot.op, slot.running, slot.referee = "down", None, None, None, None
-                slot.sensors = slot.face = None
+                slot.sensors = slot.face = slot.image = None
             self._forget(slot.job)
 
     # -- what an earlier service left ---------------------------------------------------------------------------------------------------------
@@ -643,16 +661,21 @@ class Service:
                 face = self.face.adopt(job, up["face"]) if self.face is not None else None
                 if face is None:
                     gone.append("outpost-runner face")
+            image = None
+            if up and up.get("image"):          # an image face this entry's `up` started: still that program, or the entry is not adopted (and it is stopped with the rest)
+                image = self.image_face.adopt(job, up["image"]) if self.image_face is not None else None
+                if image is None:
+                    gone.append("outpost-runner image-face")
             with self._mutex:
                 taken = self.slots.get(e.robot)
             if up and running is not None and (programs or sensors) and not gone and not (taken and taken.state != "down"):      # a real robot's reader is a program of the entry that no driver lists
                 job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
                 job.spawn = tuple(up["start"]) if up.get("start") else None
                 with self._mutex:
-                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True, sensors=sensors, face=face)
+                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True, sensors=sensors, face=face, image=image)
                 job.progress = self._reporter(slot)
                 self.say(f"outpost-host: adopted {e.robot} in {e.environment}: {len(programs)} programs still running from an earlier service"
-                         + (" and its sensor reader" if sensors else "") + (" and its camera face" if face else ""))
+                         + (" and its sensor reader" if sensors else "") + (" and its camera face" if face else "") + (" and its image face" if image else ""))
                 continue
             slot = Slot("down", None, e.environment, None, job, running)
             self._cleanup_locked(slot, driver, "adopt (cleanup)")

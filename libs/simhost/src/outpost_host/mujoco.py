@@ -83,6 +83,22 @@ def read_truth(host: MujocoHost) -> tuple:
     return r["wall_ns"], tuple(r["pose"])
 
 
+def read_render(host: MujocoHost, timeout: float = 30.0) -> dict:
+    """The gate's render now (`GET /api/sim/render` on the truth port, the same token as the truth): `{wall_ns, pose, z, width, height, rgb, depth, camera}`, `rgb` and `depth` base64
+    of the raw bytes (ev3_sim_mujoco.sim_render says which). A robot with no camera is a `LookupError("no_camera")`, a render that failed a `RuntimeError("render_failed: ...")`,
+    a truth port that does not answer an OSError."""
+    try:
+        return _get(_truth_url(host, "/api/sim/render"), timeout=timeout, token=_token(host))
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read())
+        except ValueError:
+            body = {}
+        if exc.code == 404 and body.get("error") == "no_camera":
+            raise LookupError("no_camera") from None
+        raise RuntimeError(f"render_failed: {body.get('detail') or body.get('error') or exc}") from None
+
+
 class Truth:
     """The reader a Sampler uses (the duck's is truth.Body): the same `read()` and `close()`. The truth is a pose on the floor and the chassis's height (`z`: a
     fall is a height under the profile's `evaluator.fall_z_m`), and the orientation is the yaw alone; it is read on the wall clock, so there is no sim_time."""
@@ -145,8 +161,8 @@ def stop(host: MujocoHost) -> None:
 
 
 def socket_of(host: MujocoHost, name: str) -> Path | None:
-    """The host's `robot` or `depth` socket, the connector's; None for any other name, and for a host with no connector block."""
-    return host.connector_sockets.get(name)
+    """The host's `robot` or `depth` socket, the connector's, or its `image` socket, the image face's; None for any other name, for a host with no connector block and for one with no `image`."""
+    return host.image_socket if name == "image" else host.connector_sockets.get(name)
 
 
 def world(host: MujocoHost, scene, out=None) -> Path:
@@ -303,7 +319,8 @@ def reset(host: MujocoHost, scene=None) -> None:
     host.state.mkdir(parents=True, exist_ok=True)
     name = host.gate_program
     log = open(host.state / f"{name}.log", "w")
-    env = {**lock.child_env(), **({TOKEN_ENV: host.truth_token} if host.truth_token else {})}       # the token is the truth server's, by environment: never an argument
+    env = {**lock.child_env(), **({TOKEN_ENV: host.truth_token} if host.truth_token else {}),       # the token is the truth server's, by environment: never an argument
+           **({"MUJOCO_GL": os.environ.get("MUJOCO_GL") or "egl"} if host.image else {})}       # the gate renders offscreen: headless EGL, before MuJoCo is imported
     proc = own(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env))
     (host.state / f"{name}.pid").write_text(str(proc.pid))
     deadline = time.monotonic() + SETTLE_S[name]

@@ -17,15 +17,22 @@ What is read, and what it is not:
 - range_cm: the range site's ray fan (MjWorld.range_cm), whole centimetres; the profile's full scale (the world's us_max_cm: 255 for the ultrasonic, 70 for the
   infrared, whose IR-PROX reads 100 percent there) is nothing in range, None, as Ev3devHardware reads it (ev3_gate.py: 255 cm, 100 percent).
 - battery: BATTERY_MV, a fixed value. SIMULATED: nothing drains it.
+- sim_render (a robot whose profile declares a depth camera, RFC-0039's revision of 2026-12-25): the camera's RGB and depth at this instant, on the truth protocol like sim_truth
+  and never on the gate's port. The body takes the lock and advances the world first, so the pose and the image are one instant; one thread owns the GL context (a
+  context belongs to the thread that made it, and the truth server runs a thread per request). RGB and depth only: no overlay, and no segmentation (that is for tests).
 Every number of the physics is the model's assumption (robots/ev3-base/robot.xml's header), not the brick's."""
 
+import atexit
+import base64
 import math
+import queue
 import threading
 import time
 from pathlib import Path
 
 from outpost_mujoco.mj_world import MjWorld
 from outpost_mujoco.world import WorldParams
+from runfile import depthcamera
 from runfile.profile import load_profile
 
 BATTERY_MV = 7400               # SIMULATED, a fixed value: six AA cells, fresh
@@ -52,12 +59,64 @@ def range_port(profile):
     return str(port) if port is not None else None
 
 
+class NoCamera(Exception):
+    """The robot's profile declares no depth camera: sim_render has nothing to render."""
+
+
+class RenderThread(object):
+    """The one thread that owns the offscreen GL context: the renderer is made in it, on the first call, and every render runs in it. A caller waits for its result."""
+
+    def __init__(self, world, width, height):
+        self._world, self._size = world, (width, height)
+        self._jobs = queue.Queue()
+        self._thread = None
+        self._guard = threading.Lock()
+
+    def _run(self):
+        from outpost_mujoco.render import OffscreenRenderer
+        renderer = None
+        while True:
+            job = self._jobs.get()
+            if job is None:
+                break
+            fn, done, box = job
+            try:
+                if renderer is None:
+                    renderer = OffscreenRenderer(self._world, *self._size)
+                box["result"] = fn(renderer)
+            except BaseException as exc:         # handed to the caller, which raises it in its own thread
+                box["error"] = exc
+            done.set()
+        if renderer is not None:
+            renderer.close()
+
+    def call(self, fn):
+        with self._guard:
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="render", daemon=True)
+                self._thread.start()
+                atexit.register(self.close)
+        done, box = threading.Event(), {}
+        self._jobs.put((fn, done, box))
+        done.wait()
+        if "error" in box:
+            raise box["error"]
+        return box["result"]
+
+    def close(self):
+        if self._thread is not None:
+            self._jobs.put(None)
+            self._thread.join(5.0)
+            self._thread = None
+
+
 class MujocoHardware(object):
     """The brick's motors and sensors as the gate reads them, from a MjWorld."""
 
     fake = False
     simulated = True
     engine = "mujoco"
+    NoCamera = NoCamera
 
     def __init__(self, robot_xml, scene=None, start=(0.0, 0.0, 0.0), clock=time.monotonic, params=None, us_port=None):
         robot_xml = Path(robot_xml)
@@ -79,6 +138,8 @@ class MujocoHardware(object):
         self.braked = 0
         self.start = tuple(start)
         self._dof = self.world.model.jnt_dofadr[self.world._jid("chassis_free")]
+        cam = params.depth_camera
+        self._render = None if cam is None else RenderThread(self.world, int(cam["width_px"]), int(cam["height_px"]))
         self.reset(self.start)
 
     def reset(self, start=None):
@@ -138,6 +199,25 @@ class MujocoHardware(object):
         with self.lock:
             self._advance()
             return {"wall_ns": time.time_ns(), "pose": [round(v, 5) for v in self.world.pose()], "z": round(self.world.height(), 5)}
+
+    def sim_render(self):
+        """The depth camera's RGB and depth now, with the chassis pose of the same instant: `{wall_ns, pose, z, width, height, rgb, depth, camera}`. `rgb` is the base64 of the
+        uint8 pixels (height rows of width x 3, row-major) and `depth` the base64 of the little-endian float32 metres along the optical axis (0 where nothing is in range or in front
+        of the far plane); `camera` is the camera's `pos` and `rot` in the world (columns x right, y down, z forward), a test's check against the analytic floor. LookupError("no_camera")
+        for a robot whose profile declares no depth camera. Taken under the same lock as sim_truth, after `_advance()`, and `wall_ns` is stamped inside it."""
+        if self._render is None:
+            raise NoCamera("no_camera")
+        from outpost_mujoco.render import Camera
+        k = depthcamera.intrinsics(self.world.params.depth_camera)
+        with self.lock:
+            self._advance()
+            pos, rot = self.world.site_pose("camera")
+            camera = Camera(k["width"], k["height"], k["vfov_deg"], tuple(float(v) for v in pos), tuple(tuple(float(v) for v in row) for row in rot))
+            wall_ns = time.time_ns()
+            rgb, depth = self._render.call(lambda r: r.render(camera))
+            return {"wall_ns": wall_ns, "pose": [round(v, 5) for v in self.world.pose()], "z": round(self.world.height(), 5), "width": k["width"], "height": k["height"],
+                    "rgb": base64.b64encode(rgb.tobytes()).decode("ascii"), "depth": base64.b64encode(depth.astype("<f4").tobytes()).decode("ascii"),
+                    "camera": {"pos": list(camera.pos), "rot": [list(row) for row in camera.rot]}}
 
     def sim_geometry(self):
         """(sprocket diameter, effective track width) in metres that read this model's tachos back as its motion: what a recording's

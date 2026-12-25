@@ -9,6 +9,7 @@ connections to it (ADR-0022):
 | --- | --- |
 | `GET /api/sim/truth` | `{wall_ns, pose: [x, y, yaw], z}`, the chassis pose and height from the world; the shape of nxt-web's |
 | `GET /api/sim/geometry` | `{sprocket_diameter_m, track_width_m}`, what the model's tachos imply (measured on first use, a few seconds) |
+| `GET /api/sim/render` | `{wall_ns, pose, z, width, height, rgb, depth, camera}`, the depth camera's RGB and depth with the pose of the same instant (RFC-0039's revision of 2026-12-25); 404 `no_camera` for a robot whose profile declares none, 500 `render_failed` |
 
 Both are read-only and need no lease. Run it under nxt-web's interpreter (MuJoCo and outpost_mujoco are in its venv): it prints
 `ev3-sim truth on HOST:PORT` and then the gate's own `ev3-gate listening on HOST:PORT`, each with the port it got (0 picks a free one).
@@ -57,9 +58,18 @@ def truth_server(hardware, host, port):
                 self.wfile.write(body)
                 return
             reads = {"/api/sim/truth": hardware.sim_truth, "/api/sim/geometry": hardware.sim_geometry}
+            if hasattr(hardware, "sim_render"):
+                reads["/api/sim/render"] = hardware.sim_render
             read = reads.get(self.path.split("?", 1)[0])
-            body = json.dumps(read() if read else {"error": "not found"}).encode()
-            self.send_response(200 if read else 404)
+            status = 200 if read else 404
+            try:
+                answer = read() if read else {"error": "not found"}
+            except getattr(hardware, "NoCamera", ()) as exc:   # a robot with no camera: said, not a server error
+                status, answer = 404, {"error": str(exc)}
+            except Exception as exc:                    # a render that failed (no GL, a context lost): the face says render_failed
+                status, answer = 500, {"error": "render_failed", "detail": "{}: {}".format(type(exc).__name__, exc)}
+            body = json.dumps(answer).encode()
+            self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

@@ -1,0 +1,201 @@
+"""outpost-runner image-face: the simulated depth camera's image method as a program of the host service's (RFC-0039's revision of 2026-12-25, R5; RFC-0053 4.3).
+
+    outpost-runner image-face --robot ev3-base-oak --host-service http://127.0.0.1:8050
+
+Serves `camera.image` on the host's `image` socket, from the gate's render (outpost_host.render: the truth port's `/api/sim/render`, with the truth token the service gives it by
+environment). It is the runner's, not the navigator's: it reads the truth side, and no navigator may import it (check_boundaries). It is not `outpost-runner face`: that program serves
+seam 7 (the navigator's camera, detections from the truth pose) on a `camera` socket, which a LEGO host does not have; this one serves the image socket, which only the perception process
+holds, so a navigator is never handed it (`--camera` stays unset). Newline JSON-RPC 2.0 on a Unix socket:
+
+  hello         -> {name, version, contract, methods: ["camera.image"]}      contract: runfile.navcontract.CAMERA_CONTRACT
+  camera.image  -> {status: "answer", frame, depth, intrinsics}  or  {status: "unavailable", reason}
+
+  frame      {id, width, height, encoding: "png", data, captured_at_ns, origin: "sim"}: `data` the base64 of the PNG file's bytes; `id` is `<sensor>-NNNNNN` (the profile's sensor id and
+             a six-digit counter from 1, as RFC-0052 section 1's example); `captured_at_ns` is the gate's wall clock inside the lock that read the pose and rendered, so it is the instant
+             of both
+  depth      {width, height, encoding: "uint16-mm", data, impairment: {applied: false, preset: null}}: row-major little-endian uint16, base64; millimetres along the optical axis (the z of
+             the camera frame, not the ray's length), clipped to 65535; 0 where nothing is within the far plane and where the surface is nearer than the profile's `range_min_m`, which
+             the renderer does not apply. The depth is clean: no impairment is modelled yet, and every answer says so
+  intrinsics {fx, fy, cx, cy, width, height} from runfile.depthcamera.intrinsics, the one function; the pixel origin is the image's top-left corner and the camera frame x right, y down, z forward
+  unavailable reasons: `no_camera` (the profile declares no depth camera: a robot with no kit) and `render_failed` (the gate could not render or did not answer)
+
+It sends no pose, no camera position and no segmentation: RGB and depth, as a real camera's driver gives them. Standard library only. It stops on SIGTERM and removes its socket."""
+
+from __future__ import annotations
+
+import argparse
+import array
+import base64
+import itertools
+import json
+import signal
+import socket
+import socketserver
+import struct
+import sys
+import threading
+import zlib
+from pathlib import Path
+
+import outpost_host
+from outpost_runner import robots
+from outpost_runner.navapi import referee_host
+from runfile import depthcamera, jsonrpc
+from runfile.navcontract import CAMERA_CONTRACT
+
+METHODS = ["camera.image"]
+MM_MAX = 65535
+
+
+def png(rgb: bytes, width: int, height: int) -> bytes:
+    """The bytes of an 8-bit RGB PNG file of `rgb` (height rows of width x 3 bytes, row-major): every scanline unfiltered, the data deflated by zlib."""
+    stride = width * 3
+    if len(rgb) != stride * height:
+        raise ValueError(f"{len(rgb)} bytes are not a {width} by {height} RGB image")
+    raw = b"".join(b"\0" + rgb[y * stride:(y + 1) * stride] for y in range(height))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 3)) + chunk(b"IEND", b"")
+
+
+def depth_mm(metres: bytes, range_min_m: float) -> bytes:
+    """Little-endian float32 metres to little-endian uint16 millimetres: rounded, clipped to 65535, and 0 where there is no return (0 or not a number) or the surface is nearer than range_min_m."""
+    d = array.array("f")
+    d.frombytes(metres)
+    if sys.byteorder == "big":
+        d.byteswap()
+    out = array.array("H", [0 if not v >= range_min_m else min(MM_MAX, int(v * 1000.0 + 0.5)) for v in d])
+    if sys.byteorder == "big":
+        out.byteswap()
+    return out.tobytes()
+
+
+def depth_block(profile):
+    """(the sensor's id, its block) of the profile's depth camera the host renders (kind `depth_image`, source `image`), or (None, None) for a robot with none."""
+    for name, s in (profile.get("sensors") or {}).items():
+        if isinstance(s, dict) and s.get("kind") == "depth_image" and s.get("source") == "image":
+            return name, s
+    return None, None
+
+
+class ImageServer:
+    """`camera.image` over the render the host gives. `render`: a callable returning the gate's answer (outpost_host.render of the host, by default a test names a stand-in); `block`: the
+    profile's depth camera block, None for a robot with no kit (every `camera.image` is then `no_camera`)."""
+
+    def __init__(self, path: Path, render, sensor: str | None, block: dict | None):
+        self.path, self._render, self.sensor, self.block = Path(path), render, sensor, block
+        self._count = itertools.count(1)
+        self._lock = threading.Lock()
+        self._server = None
+        self.k = depthcamera.intrinsics(block) if block is not None else None
+
+    def call(self, method: str, p: dict):
+        if method == "hello":
+            return {"name": "sim-image-face", "version": 1, "contract": CAMERA_CONTRACT, "methods": list(METHODS)}
+        if method == "camera.image":
+            return self.image()
+        raise jsonrpc.UnknownMethod(method)
+
+    def image(self) -> dict:
+        if self.block is None:
+            return {"status": "unavailable", "reason": "no_camera"}
+        try:
+            r = self._render()
+            if (r["width"], r["height"]) != (self.k["width"], self.k["height"]):
+                raise ValueError(f"the gate rendered {r['width']} by {r['height']}, the profile's camera is {self.k['width']} by {self.k['height']}")
+            frame = png(base64.b64decode(r["rgb"]), r["width"], r["height"])
+            depth = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)))
+            captured = int(r["wall_ns"])
+        except LookupError as exc:
+            if str(exc).strip("'\"") == "no_camera":
+                return {"status": "unavailable", "reason": "no_camera"}
+            return {"status": "unavailable", "reason": "render_failed"}
+        except (OSError, RuntimeError, ValueError, TypeError, zlib.error):         # the gate did not answer, could not render, or answered what is not a frame
+            return {"status": "unavailable", "reason": "render_failed"}
+        with self._lock:
+            n = next(self._count)
+        return {"status": "answer",
+                "frame": {"id": f"{self.sensor}-{n:06d}", "width": r["width"], "height": r["height"], "encoding": "png", "data": base64.b64encode(frame).decode("ascii"),
+                          "captured_at_ns": captured, "origin": "sim"},
+                "depth": {"width": r["width"], "height": r["height"], "encoding": "uint16-mm", "data": base64.b64encode(depth).decode("ascii"),
+                          "impairment": {"applied": False, "preset": None}},
+                "intrinsics": {key: self.k[key] for key in ("fx", "fy", "cx", "cy", "width", "height")}}
+
+    def start(self) -> "ImageServer":
+        if self.path.exists():
+            probe = socket.socket(socket.AF_UNIX)
+            try:
+                probe.connect(str(self.path))
+                in_use = True
+            except OSError:
+                in_use = False         # a file left by a face that ended: no one answers on it
+            finally:
+                probe.close()
+            if in_use:
+                raise RuntimeError(f"{self.path}: an image face already serves there (another runner on this host): one per simulator")
+        self.path.unlink(missing_ok=True)
+        server = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self) -> None:
+                for line in self.rfile:
+                    out = jsonrpc.answer(line, server.call)
+                    try:
+                        self.wfile.write((json.dumps(out) + "\n").encode())
+                        self.wfile.flush()
+                    except OSError:
+                        return
+
+        class Server(socketserver.ThreadingUnixStreamServer):
+            daemon_threads = True
+
+        self._server = Server(str(self.path), Handler)
+        threading.Thread(target=self._server.serve_forever, name="image-face", daemon=True).start()
+        return self
+
+    def stop(self) -> None:
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
+        self.path.unlink(missing_ok=True)
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc):
+        self.stop()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--host-service", help="the host service's URL, which describes the robot's simulator host (default: the installation's entry for the robot)")
+    robots.add_robot_arg(ap)
+    robots.add_profile_version_arg(ap)
+    args = ap.parse_args()
+    robots.select(args.robot)
+    robots.pin_profile_version(args.profile_version)
+    host = referee_host(args.host_service)
+    path = outpost_host.socket(host, "image")
+    if path is None or not outpost_host.has_truth(host):
+        sys.exit(f"outpost-runner image-face: {host.source} has no image socket to serve: {'no truth' if path is not None else 'its host declares no depth camera to render'}")
+    sensor, block = depth_block(robots.profile("sim"))
+    try:
+        server = ImageServer(path, lambda: outpost_host.render(host), sensor, block).start()
+    except (RuntimeError, ValueError, OSError) as exc:
+        sys.exit(f"outpost-runner image-face: cannot serve the image: {exc}")
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    print(f"outpost-runner image-face: the depth camera of {robots.get().NAME} served on {path}", flush=True)
+    try:
+        stop.wait()
+    finally:
+        server.stop()
+
+
+if __name__ == "__main__":
+    main()

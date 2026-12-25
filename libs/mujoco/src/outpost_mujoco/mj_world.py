@@ -20,6 +20,22 @@ from outpost_mujoco.world import WorldParams, check_start, load_scene
 
 DEFAULT_ROBOT = Path(__file__).resolve().parents[4] / "robots" / "nxt-shooterbot" / "robot.xml"
 SIDES = ("left", "right")
+_CAMERA_FRAME = np.array([[0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]])        # the OpenCV camera's axes (x right, y down, z forward) in a body frame (x forward, y left, z up), as columns
+
+
+def _rx(a: float) -> np.ndarray:
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
+
+
+def _ry(a: float) -> np.ndarray:
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
+
+
+def _rz(a: float) -> np.ndarray:
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
 
 class MjWorld:
@@ -42,6 +58,7 @@ class MjWorld:
         spec = mujoco.MjSpec.from_file(str(robot))
         mj_scene.add_scene(spec, boxes, bounds)
         self._add_ultrasonic(spec)
+        self._kit_sites = self._add_kit(spec)
         self.model = spec.compile()
         self.data = mujoco.MjData(self.model)
         self._box_geoms = np.array([mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, b.name) for b in boxes], dtype=int)
@@ -114,6 +131,66 @@ class MjWorld:
             sensor = spec.add_sensor(name=f"us{k}", type=mujoco.mjtSensor.mjSENS_RANGEFINDER, objtype=mujoco.mjtObj.mjOBJ_SITE,
                                      objname=f"us{k}")
             sensor.intprm[0] = 1                                   # what <rangefinder> writes: one value, the distance
+
+    def _add_kit(self, spec: "mujoco.MjSpec") -> dict:
+        """What a kit adds to the body, for a profile that has the blocks (RFC-0039's revision of 2026-12-25, R2 to R4) and nothing for one that has not: each `payload`
+        part as a box with its mass in a body welded to the chassis (the chassis keeps its own explicit inertia; a welded child's mass counts in the dynamics all the same), with no
+        contact and in the visual group, and a site on the chassis for the depth camera, the lidar and the IMU. A mount's `z_m` is from the floor, so the chassis-frame z is `z_m`
+        less stand_z (as the EV3's own ultrasonic's `us_height_m` is). The camera's site frame is the camera's: x right, y down, z forward (the OpenCV camera that outpost_mujoco.render
+        takes), turned by the mount's yaw, pitch (positive nose down) and roll about fixed axes (REP-103), so a site's own matrix is the render's `rot`. The offscreen buffer is raised to
+        the camera's size (MuJoCo's own is 640 by 480). Returns {name: site name} of the sites it added."""
+        p = self.params
+        added = {}
+        if not (p.payload or p.depth_camera or p.lidar or p.imu):
+            return added
+        body = spec.worldbody.first_body()
+        stand_z = float(next(n for n in spec.numerics if n.name == "stand_z_m").data[0])
+        for name, size, pos, mass in p.payload:
+            part = body.add_body(name=f"payload_{name}", pos=[pos[0], pos[1], pos[2] - stand_z])
+            part.add_geom(name=f"payload_{name}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[v / 2.0 for v in size], mass=mass, rgba=[0.25, 0.27, 0.32, 1.0],
+                          contype=0, conaffinity=0, group=2)
+        for name, block, base in (("camera", p.depth_camera, _CAMERA_FRAME), ("lidar", p.lidar, np.eye(3)), ("imu", p.imu, np.eye(3))):
+            if block is None:
+                continue
+            m = block.get("mount") or {}
+            roll, pitch, yaw = (math.radians(m.get(k, 0.0)) for k in ("roll_deg", "pitch_deg", "yaw_deg"))
+            rot = _rz(yaw) @ _ry(pitch) @ _rx(roll) @ base
+            quat = np.zeros(4)
+            mujoco.mju_mat2Quat(quat, rot.flatten())
+            body.add_site(name=name, pos=[m.get("x_m", 0.0), m.get("y_m", 0.0), m.get("z_m", stand_z) - stand_z], quat=quat, size=[0.002, 0.002, 0.002], group=4)
+            added[name] = name
+        if p.depth_camera is not None:
+            glob = spec.visual.global_
+            glob.offwidth, glob.offheight = max(glob.offwidth, int(p.depth_camera["width_px"])), max(glob.offheight, int(p.depth_camera["height_px"]))
+        return added
+
+    def has_site(self, name: str) -> bool:
+        """Whether the kit gave the body a site called `name` (camera, lidar, imu)."""
+        return name in self._kit_sites
+
+    def site_pose(self, name: str) -> tuple:
+        """(position (3,), rotation (3, 3)) of a kit site in the world, from the current state (columns are the site's axes in the world frame). The camera's is the render's `pos` and `rot`."""
+        if name not in self._kit_sites:
+            raise ValueError(f"this robot has no {name} (its profile declares no such sensor)")
+        mujoco.mj_forward(self.model, self.data)
+        sid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, name)
+        return self.data.site_xpos[sid].copy(), self.data.site_xmat[sid].reshape(3, 3).copy()
+
+    def lidar_scan(self) -> np.ndarray:
+        """The planar scan from the lidar's site: one range in metres per sample of the profile's `angle_min_deg` and `angle_increment_deg` (counter-clockwise, 0 along the mount's x),
+        `inf` where nothing is within `range_m` or nearer than `range_min_m`. The rays are in the horizontal plane of the site, so they follow the chassis's tilt; they see the scene
+        (the world's own geoms, group 0) and not the body or its kit. No noise: the C1's stated 30 mm accuracy is not modelled."""
+        if "lidar" not in self._kit_sites:
+            raise ValueError("this robot has no lidar (its profile declares no scan2d sensor)")
+        cfg = self.params.lidar
+        pos, rot = self.site_pose("lidar")
+        angles = np.radians(cfg["angle_min_deg"] + cfg["angle_increment_deg"] * np.arange(int(cfg["samples"])))
+        vec = (np.stack([np.cos(angles), np.sin(angles), np.zeros_like(angles)], axis=1) @ rot.T).flatten()
+        n = len(angles)
+        geomid, dist = np.zeros(n, dtype=np.int32), np.zeros(n)
+        mujoco.mj_multiRay(self.model, self.data, pos, vec, np.array([1, 0, 0, 0, 0, 0], dtype=np.uint8), True, -1, geomid, dist, None, n, float(cfg["range_m"]))
+        out = np.where((dist >= float(cfg.get("range_min_m", 0.0))) & (geomid >= 0), dist, np.inf)
+        return out
 
     def _place(self, start: tuple, z: float) -> None:
         x, y, yaw = start

@@ -5,10 +5,13 @@ Run: cd libs/simhost && uv run python tests/test_mujoco_model.py"""
 
 import atexit
 import json
+import os
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
+import outpost_host
 from outpost_host import drivers, mujoco, service
 from runfile import installation
 from runfile.scratch import scratch_root
@@ -56,6 +59,40 @@ for robot in ("ev3-base", "ev3-track3r"):
 job = job_for("bare-ev3", bare / "registration.json")
 host = driver._host(job, SCENE, (0.0, 2.0, 1.57))
 check("a registration folder with no robot.xml: the host's default (the EV3 base's) as before", host.model == REPO / "robots" / "ev3-base" / "robot.xml", host.model)
+
+# a robot that is a body with a kit (RFC-0039's revision of 2026-12-25, R5 and R9): robots/ev3-base-oak has a robot.xml that is a symlink to the base's, which the host resolves before MuJoCo
+# reads it (MuJoCo finds the meshes beside the file it is given, and the variant's folder has none); the model is the body the profile's `body.description` names, not the host's default by
+# chance; the host has an `image` socket, the vanilla base's has none. A kit variant's model is loaded below, through the host's own description
+vanilla = driver._host(job_for("ev3-base", REPO / "robots" / "ev3-base" / "registration.json"), SCENE, (0.0, 2.0, 1.57))
+check("a vanilla robot's host has no image socket and its description no `image` key (as it was)",
+      vanilla.image is False and outpost_host.socket(vanilla, "image") is None and "image" not in vanilla.as_json() and outpost_host.socket(vanilla, "camera") is None, vanilla.as_json())
+for robot, body in (("ev3-base-oak", "ev3-base"),):
+    job = job_for(robot, REPO / "robots" / robot / "registration.json")
+    host = driver._host(job, SCENE, (0.0, 2.0, 1.57))
+    prof = json.loads((REPO / "robots" / robot / "profile.json").read_text())
+    check(f"{robot}: robot.xml in its folder is a symlink, and the host's model is the body's file, resolved", (REPO / "robots" / robot / "robot.xml").is_symlink()
+          and host.model == (REPO / "robots" / body / "robot.xml").resolve() and not host.model.is_symlink(), host.model)
+    check(f"{robot}: the model is the body its profile names (body.description), and not the host's default by chance", prof["body"]["description"] == body == host.model.parent.name)
+    cmd = mujoco._command(host, SCENE)
+    check(f"{robot}: the gate is started with the body's model and the variant's own profile (the kit's payload and camera), not the body's",
+          cmd[cmd.index("--model") + 1] == str(host.model) and cmd[cmd.index("--profile") + 1] == str(REPO / "robots" / robot / "profile.json"), cmd)
+    check(f"{robot}: the host has an image socket in its state folder, no camera socket (a navigator is handed none), and its description round-trips with `image`",
+          host.image is True and outpost_host.socket(host, "image") == job.state / f"{robot}-image.sock" and outpost_host.socket(host, "camera") is None
+          and host.as_json()["image"] is True and outpost_host.parse(host.as_json(), job.state / "host").image is True, host.as_json())
+    check(f"{robot}: the camera and the connector's sockets are separate (robot and depth only in the row's sockets)", sorted(host.connector_sockets) == ["depth", "robot"])
+    nxt = driver._host(job_for("nxt-shooterbot", REPO / "robots" / "nxt-shooterbot" / "registration.json"), SCENE, (0.0, 2.0, 1.57))
+    check("the NXT's host has no image socket either", nxt.image is False and outpost_host.socket(nxt, "image") is None)
+    python = host.project / ".venv" / "bin" / "python"
+    if mujoco.has_mujoco(host.project) and (host.model.parent / "meshes" / "chassis_collision.stl").is_file():
+        # the model, through the host: the world is built from the host's own model path and the variant's own profile, in the gate's interpreter (it has MuJoCo)
+        code = ("import sys; from runfile.profile import load_profile; from outpost_mujoco.mj_world import MjWorld; from outpost_mujoco.world import WorldParams; "
+                "p = WorldParams.from_profile(load_profile(sys.argv[2], 'sim')); w = MjWorld([], None, p, (0.0, 0.0, 0.0), robot=sys.argv[1]); "
+                "print('LOADED', w.model.nbody, w.has_site('camera'), len(p.payload))")
+        done = subprocess.run([str(python), "-c", code, str(host.model), str(REPO / "robots" / robot / "profile.json")], capture_output=True, text=True, timeout=120)
+        check(f"{robot}: its model loads through the host (the meshes beside the body's file are found): the chassis, the wheels, the caster and seven payload bodies, and the camera's site",
+              done.returncode == 0 and "LOADED 12 True 7" in done.stdout, (done.returncode, done.stdout[-200:], done.stderr[-300:]))
+    else:
+        print(f"SKIP {robot}: the model's load through the host (no MuJoCo in {python}, or no meshes: make sync-gate, make ldraw-fetch build-robot ROBOT=lego)")
 
 # a robot whose profile has no `locomotion` (the bench rig, RFC-0042's amendment of 2026-12-22) has no drive: no outpost-connect, so no robot or depth socket and no wait for the connector's `odom`
 nod = tmp / "robots" / "no-drive"

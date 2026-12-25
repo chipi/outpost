@@ -3,6 +3,7 @@ its own (`lab-challenge` and the others); its flags are its own, and `--robot R 
 
     referee        the navigator server in front of one robot's navigator (RFC-0022)
     face           the simulated camera's seam 7 as a program the host service starts (VIEWER-PLATFORM-PLAN step 4)
+    image-face     the simulated depth camera's `camera.image` (RFC-0053 4.3) as a program the host service starts, for a robot with a kit (RFC-0039's revision of 2026-12-25, R5)
     challenge, explore, go, eval, rooms, scenarios, score-sheet, link, model
     profile candidate   a candidate version of a robot's profile in the store, naming a model and its options (RFC-0044 step 6b)
     evaluation run | compare   a dataset played on a private host service, and two evaluations compared (RFC-0045)
@@ -17,6 +18,7 @@ import sys
 COMMANDS = {
     ("referee",): "outpost_runner.navapi",
     ("face",): "outpost_runner.face",
+    ("image-face",): "outpost_runner.image_face",
     ("challenge",): "outpost_runner.challenge",
     ("evaluation", "run"): "outpost_runner.evaluation_run",
     ("evaluation", "compare"): "outpost_runner.evaluation_compare",

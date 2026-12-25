@@ -39,6 +39,12 @@ class WorldParams:
     # False for a robot whose profile declares `body.drive` "none" (the bench rig, RFC-0042's amendment of 2026-12-22): from_profile sets it, nothing else does.
     # Then speed_m_s is None: a robot that cannot be driven has no speed, and nothing reads it
     drive: bool = True
+    # What a kit adds to the body (RFC-0039's revision of 2026-12-25, R2 to R4), all from the profile and all empty for a vanilla body: `payload` is a tuple of
+    # (id, size_m, pos_m, mass_kg) boxes (pos_m's z from the floor); `depth_camera`, `lidar` and `imu` are the profile's sensor blocks (mount, size, field of view).
+    payload: tuple = ()
+    depth_camera: dict | None = None
+    lidar: dict | None = None
+    imu: dict | None = None
 
     def validate(self) -> None:
         for name in (*(("speed_m_s",) if self.drive else ()), "body_radius_m", "body_height_m", "us_max_cm", "us_resolution_cm",
@@ -70,7 +76,15 @@ class WorldParams:
         if missing:
             raise ValueError(f"the profile's sensors.{name}, footprint and locomotion do not give the world {missing}")
         height = (sensor.get("mount") or {}).get("z_m")
-        params = cls(**wanted, **({} if drive else {"speed_m_s": None}), drive=drive, **({} if height is None else {"us_height_m": height}))
+        kit = {}
+        for key, kind in (("depth_camera", "depth_image"), ("lidar", "scan2d"), ("imu", "imu")):
+            found = [s for s in (profile.get("sensors") or {}).values() if isinstance(s, dict) and s.get("kind") == kind]
+            if len(found) > 1:
+                raise ValueError(f"the profile has {len(found)} sensors of kind {kind}: the world models one {key}")
+            if found:
+                kit[key] = found[0]
+        parts = tuple((name, tuple(item["size_m"]), tuple(item["pos_m"]), float(item["mass_kg"])) for name, item in (profile.get("payload") or {}).items())
+        params = cls(**wanted, **({} if drive else {"speed_m_s": None}), drive=drive, **({} if height is None else {"us_height_m": height}), payload=parts, **kit)
         params.validate()
         return params
 

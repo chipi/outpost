@@ -131,3 +131,12 @@ def require_socket(host, name):
     if path is None:
         raise H.HostError(f"{host.source}: a {host.kind} host has no {name!r} socket")
     return path
+
+
+def render(host) -> dict:
+    """The gate's render of the robot's depth camera now, `{wall_ns, pose, z, width, height, rgb, depth, camera}` (RFC-0039's revision of 2026-12-25): the LEGO robots' kind, read from the
+    truth port with the truth's token (the caller's environment). LookupError("no_camera") for a robot with no camera; RuntimeError("render_failed: ...") when the gate could not
+    render; ValueError for a kind that renders nothing (the duck's, a real robot's)."""
+    if host.kind != "mujoco":
+        raise ValueError(f"{host.source}: a {host.kind} host has no render: only the LEGO robots' gate renders a camera")
+    return mujoco.read_render(host)

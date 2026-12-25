@@ -1,0 +1,155 @@
+"""`outpost-runner image-face` (RFC-0039's revision of 2026-12-25, R5; RFC-0053 4.3): `camera.image` on the image socket, from the gate's render. A stand-in render, a real Unix socket: no
+simulator, no MuJoCo. hello answers the camera contract and `methods: ["camera.image"]`; `camera.image` answers a PNG frame (its size, encoding, a `<sensor>-NNNNNN` id and the gate's capture
+time, origin `sim`), a uint16-millimetre depth of the same size with 0 for no return and for a surface nearer than the profile's `range_min_m`, the intrinsics of the one function
+(runfile.depthcamera.intrinsics), and `impairment: {applied: false, preset: null}`; a robot with no kit answers `unavailable` `no_camera`, a render that fails `unavailable` `render_failed`;
+nothing of the truth (no pose, no camera position) is in an answer; the host's `image` socket is no `camera` socket, so a referee has none to hand a navigator as `--camera`.
+Run: cd libs/runner && uv run python tests/test_image_face.py"""
+
+import atexit
+import base64
+import json
+import shutil
+import socket
+import struct
+import tempfile
+import threading
+import zlib
+from pathlib import Path
+
+import outpost_host
+from outpost_host.host import MujocoHost
+from outpost_runner import image_face
+from runfile import depthcamera
+from runfile.navcontract import CAMERA_CONTRACT
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{str(detail)[:300]}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+tmp = Path(tempfile.mkdtemp(prefix="imgface-"))
+atexit.register(shutil.rmtree, tmp, True)
+W, H = 8, 6
+BLOCK = {"kind": "depth_image", "sensor": "oak", "source": "image", "width_px": W, "height_px": H, "hfov_deg": 69.0, "range_min_m": 0.8, "range_m": 4.0}
+
+
+def gate_answer(depth, w=W, h=H, **over):
+    """What the gate's /api/sim/render answers: base64 of raw RGB bytes (a ramp, so every pixel is told apart) and of little-endian float32 metres, with the truth beside it."""
+    rgb = bytes((x * 31 + y * 17 + c * 5) % 256 for y in range(h) for x in range(w) for c in range(3))
+    return {"wall_ns": 123456789, "pose": [1.0, 2.0, 0.3], "z": 0.06, "width": w, "height": h, "rgb": base64.b64encode(rgb).decode(),
+            "depth": base64.b64encode(struct.pack(f"<{len(depth)}f", *depth)).decode(), "camera": {"pos": [1.0, 2.0, 0.145], "rot": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}, **over}, rgb
+
+
+DEPTH = [0.0] * (W * H)
+DEPTH[0], DEPTH[1], DEPTH[2], DEPTH[3], DEPTH[4], DEPTH[5] = 0.0, 0.5, 0.8, 1.2345, 70.0, float("nan")        # no return, nearer than 0.8, exactly the minimum, 1.2345 m, beyond uint16, not a number
+DEPTH[6] = 3.9996
+answer, RGB = gate_answer(DEPTH)
+calls = []
+
+
+def render():
+    calls.append(1)
+    return answer
+
+
+def ask(path, method, params=None):
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(10)
+        s.connect(str(path))
+        s.sendall((json.dumps({"jsonrpc": "2.0", "id": 7, "method": method, "params": params or {}}) + "\n").encode())
+        return json.loads(s.makefile().readline())
+
+
+def decode_png(data):
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    pos, chunks = 8, []
+    while pos < len(data):
+        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + n]
+        crc = struct.unpack(">I", data[pos + 8 + n:pos + 12 + n])[0]
+        assert crc == zlib.crc32(kind + body) & 0xFFFFFFFF, kind
+        chunks.append((kind, body))
+        pos += 12 + n
+    ihdr = dict(zip(("w", "h", "depth", "colour", "comp", "filter", "interlace"), struct.unpack(">IIBBBBB", chunks[0][1])))
+    raw = zlib.decompress(b"".join(b for k, b in chunks if k == b"IDAT"))
+    stride = ihdr["w"] * 3
+    rows = [raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)] for y in range(ihdr["h"])]
+    assert all(raw[y * (stride + 1)] == 0 for y in range(ihdr["h"]))
+    return ihdr, b"".join(rows), [k for k, _ in chunks]
+
+
+server = image_face.ImageServer(tmp / "image.sock", render, "depth_camera", BLOCK).start()
+atexit.register(server.stop)
+r = ask(tmp / "image.sock", "hello")["result"]
+check("hello answers the camera contract and the one method, camera.image", r["contract"] == CAMERA_CONTRACT and r["methods"] == ["camera.image"] and r["name"] == "sim-image-face", r)
+
+a = ask(tmp / "image.sock", "camera.image")["result"]
+check("camera.image answers `answer` with the frame, the depth and the intrinsics, and nothing else", a["status"] == "answer" and set(a) == {"status", "frame", "depth", "intrinsics"}, sorted(a))
+f = a["frame"]
+check("the frame: width, height, encoding png, origin sim, the gate's capture time, and the id `<sensor>-NNNNNN` from 1",
+      (f["width"], f["height"], f["encoding"], f["origin"], f["captured_at_ns"], f["id"]) == (W, H, "png", "sim", 123456789, "depth_camera-000001"), {k: v for k, v in f.items() if k != "data"})
+ihdr, pixels, kinds = decode_png(base64.b64decode(f["data"]))
+check("its data is the base64 of a PNG file: 8-bit RGB, the frame's size, IHDR IDAT IEND, and the pixels are the gate's, unchanged",
+      (ihdr["w"], ihdr["h"], ihdr["depth"], ihdr["colour"]) == (W, H, 8, 2) and kinds == [b"IHDR", b"IDAT", b"IEND"] and pixels == RGB, ihdr)
+d = a["depth"]
+check("the depth: the same size as the frame, encoding uint16-mm, impairment applied false and preset null (clean: no impairment is modelled)",
+      (d["width"], d["height"], d["encoding"], d["impairment"]) == (W, H, "uint16-mm", {"applied": False, "preset": None}), {k: v for k, v in d.items() if k != "data"})
+mm = struct.unpack(f"<{W * H}H", base64.b64decode(d["data"]))
+check("depth is millimetres, row-major little-endian uint16: 1.2345 m is 1235 (rounded), 3.9996 m is 4000, exactly the minimum 0.8 m is 800", mm[3] == 1235 and mm[6] == 4000 and mm[2] == 800, mm[:8])
+check("0 for no return (0 m), for a surface nearer than range_min_m (0.5 m), and for a value that is not a number", mm[0] == 0 and mm[1] == 0 and mm[5] == 0, mm[:6])
+check("a value past 65.535 m is clipped to 65535 (a uint16 millimetre cell)", mm[4] == 65535, mm[4])
+k = depthcamera.intrinsics(BLOCK)
+check("the intrinsics are runfile.depthcamera.intrinsics' fx, fy, cx, cy, width and height and nothing more, the pixel origin the corner (cx = width / 2)",
+      a["intrinsics"] == {key: k[key] for key in ("fx", "fy", "cx", "cy", "width", "height")} and a["intrinsics"]["cx"] == W / 2 and set(a["intrinsics"]) == {"fx", "fy", "cx", "cy", "width", "height"}, a["intrinsics"])
+def keys_of(o):
+    return {k for k, v in o.items()} | {x for v in o.values() if isinstance(v, dict) for x in keys_of(v)}
+
+
+check("nothing of the truth is in an answer: no pose, no camera position, no world", not ({"pose", "pos", "rot", "camera", "z", "wall_ns"} & keys_of(a)), sorted(keys_of(a)))
+check("the next frame has the next id", ask(tmp / "image.sock", "camera.image")["result"]["frame"]["id"] == "depth_camera-000002")
+check("an unknown method is method-not-found", ask(tmp / "image.sock", "camera.detect").get("error", {}).get("code") == -32601)
+
+# ---- a render that fails, a gate that has no camera, a frame of the wrong size ------------------------------------------------------------------------------------------------------
+for why, boom, reason in (("the gate did not answer", OSError("refused"), "render_failed"), ("the gate could not render", RuntimeError("render_failed: no GL"), "render_failed"),
+                          ("the gate says no_camera", LookupError("no_camera"), "no_camera"), ("a gate that answers what is not a frame", KeyError("rgb"), "render_failed")):
+    def bad(boom=boom):
+        raise boom
+    with image_face.ImageServer(tmp / "bad.sock", bad, "depth_camera", BLOCK) as s:
+        got = ask(tmp / "bad.sock", "camera.image")["result"]
+        check(f"{why}: unavailable, reason {reason}, and no frame, never an empty one", got == {"status": "unavailable", "reason": reason}, got)
+wrong, _ = gate_answer([1.0] * 4, w=2, h=2)
+with image_face.ImageServer(tmp / "wrong.sock", lambda: wrong, "depth_camera", BLOCK) as s:
+    got = ask(tmp / "wrong.sock", "camera.image")["result"]
+    check("a render of another size than the profile's camera is render_failed, not a frame the intrinsics do not fit", got == {"status": "unavailable", "reason": "render_failed"}, got)
+
+# ---- a robot with no kit: refused ----------------------------------------------------------------------------------------------------------------------------------------------------
+vanilla_calls = []
+with image_face.ImageServer(tmp / "none.sock", lambda: vanilla_calls.append(1), None, None) as s:
+    got = ask(tmp / "none.sock", "camera.image")["result"]
+    check("a face with no camera in the profile answers camera.image with unavailable / no_camera, and asks the gate for nothing", got == {"status": "unavailable", "reason": "no_camera"} and not vanilla_calls, got)
+    check("... and its hello is the same", ask(tmp / "none.sock", "hello")["result"]["methods"] == ["camera.image"])
+check("depth_block finds a depth_image sensor with source image, by its id, and none in a profile with only a camera or a range sensor",
+      image_face.depth_block({"sensors": {"depth_camera": BLOCK, "range": {"kind": "range"}}}) == ("depth_camera", BLOCK)
+      and image_face.depth_block({"sensors": {"range": {"kind": "range"}, "camera": {"hfov_deg": 60}}}) == (None, None)
+      and image_face.depth_block({"sensors": {"d": {**BLOCK, "source": "usb1"}}}) == (None, None))
+out = []
+ts = [threading.Thread(target=lambda: out.append(ask(tmp / "image.sock", "camera.image")["result"]["status"])) for _ in range(2)]
+for t in ts:
+    t.start()
+for t in ts:
+    t.join()
+check("two threads asking at once are both answered", out == ["answer"] * 2, out)
+
+# ---- the host's image socket is no camera socket -------------------------------------------------------------------------------------------------------------------------------
+host = MujocoHost(tmp / "host", "mujoco", "kit", tmp / "sim", "ev3-gate", "127.0.0.1:1", 2, tmp, tmp / "p", tmp / "s.json", (0.0, 0.0, 0.0), image=True)
+plain = MujocoHost(tmp / "host", "mujoco", "plain", tmp / "sim", "ev3-gate", "127.0.0.1:1", 2, tmp, tmp / "p", tmp / "s.json", (0.0, 0.0, 0.0))
+check("a host with a kit has an `image` socket and no `camera` one, so a referee hands its navigator no --camera (navapi reads `camera`)",
+      outpost_host.socket(host, "image") == tmp / "sim" / "kit-image.sock" and outpost_host.socket(host, "camera") is None, outpost_host.socket(host, "image"))
+check("a vanilla host has neither", outpost_host.socket(plain, "image") is None and outpost_host.socket(plain, "camera") is None)
+
+print("IMAGE FACE", "FAIL " + ", ".join(failures) if failures else "PASS")
+raise SystemExit(1 if failures else 0)
