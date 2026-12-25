@@ -537,7 +537,9 @@ The gateway's own description of it is RFC-0052 section 6.
   keeps the navigator's camera socket (`--camera`, detections only); the face serves a third,
   **perception-only image socket** (Q15); the perception process serves a **second
   navigator-facing socket**, the perception seam (3.2), which the navigator is handed as
-  `--perception` (3.4). The navigator never gets the image socket.
+  `--perception` (3.4). The navigator never gets the image socket. **Revision 1 (proposed): that
+  is the duck's case.** A LEGO robot's host has no camera socket, so its navigator gets no
+  `--camera`, and from stage (a) only `--perception`.
 - **Its own control address, the same record commands** (Q6, answered). It answers `hello`,
   `controller.acquire`, `controller.release`, `record.start` and `record.stop` on a loopback TCP
   port, as a reader does, so the referee records it with the same client (1.2). Its row key is
@@ -564,17 +566,16 @@ The gateway's own description of it is RFC-0052 section 6.
   stages (3.5). Stage (c) builds and proves everything up to a `Detection` in the run's record:
   the navigator is handed neither `--perception` nor a new camera, and navigator contract 1.13 is
   not touched. Stage (a) adds the navigator's side: the perception seam of 3.2, `--perception`,
-  the semantic map (3.8) and the goal-kind gate (3.10). The first bullet's "the face keeps the
-  navigator's camera socket (`--camera`, detections only)" holds for the duck only. Today the
+  the semantic map (3.8) and the goal-kind gate (3.10). The socket bullet above ("the face keeps
+  the navigator's camera socket (`--camera`, detections only)") holds for the duck only. The
   runner hands a navigator `--camera` when the host has a camera socket
   (`libs/runner/src/outpost_runner/navapi.py:370-375` sets `camera_path` from
   `outpost_host.socket(host, "camera")`, `:402` passes it; a batch course's payload,
   `libs/runner/src/outpost_runner/remote.py:276`), and the generic LEGO payload refuses it
-  (`libs/navcore/src/navcore/generic_payload.py:96` and `:99-100`). Once an augmented LEGO's host
-  has a camera socket, that rule would hand `--camera` to a payload that exits on it. So **the
-  runner passes `--camera` only when the robot's profile declares `sensors.camera`**, decided from
-  the profile (rule 1) and not from a socket's presence; the LEGO profiles declare none. The
-  augmented LEGO gets the image socket for perception only, then `--perception` from stage (a).
+  (`libs/navcore/src/navcore/generic_payload.py:96` and `:99-100`). A LEGO host has no camera
+  socket, so that lookup gets `None` and **no `--camera` is passed: no camera socket, no
+  `--camera`, and no change to `navapi.py` is needed.** The augmented LEGO gets the image socket
+  for perception only (4.4), then `--perception` from stage (a).
   **The face never builds a `SimCamera` for a LEGO robot**: `CameraServer` builds one from
   `sensors.camera` (`libs/runner/src/outpost_runner/camera.py:35`), and `SimCamera` reads the
   apartment's layout and objects and keeps defaults in code
@@ -862,9 +863,9 @@ c5. The host service: replace-env mode in `start_daemon`, the perception program
     augmented LEGO serves the image socket and **no navigator-facing camera socket**, and never
     builds a `SimCamera` (3.1). [accepted step 4]
 c6. The runner: the `perception` row's addresses in the counted routes, the second count (3.3),
-    the referee records the process as a second controller (1.4, step 1), and **`--camera` is
-    passed only when the profile declares `sensors.camera`** (3.1), in `navapi.py` (`:370-375`,
-    `:402`) and in `remote.py` (`:276`). It passes no `--perception`. [accepted step 5, less
+    the referee records the process as a second controller (1.4, step 1). It passes no
+    `--perception`, and no `--camera` either: a LEGO host has no camera socket (3.1), so
+    `navapi.py:370-375` and `remote.py:276` need no change. [accepted step 5, less
     `--perception`]
 c7. The referee's after-the-run check of 3.8.6: it reads the recording it holds and its own truth
     log, and writes `perception_check` to `runner.json`. It changes no verdict.
@@ -941,8 +942,8 @@ perception seam's methods are a proposal of this RFC; the navigator's client and
 
 - **Stage (c):** that the face's `captured_at_ns` and the pose the render used are one instant
   (`MjWorld` has no lock that the computer vision session found; the EV3 gate's hardware takes an
-  `RLock` and advances the world before a read, `apps/ev3-gate/ev3_sim_mujoco.py:65`, `:94`,
-  `:120`, which 4.2 asks the render to do too; the NXT's gate was not read); that the truth log
+  `RLock` and advances the world before a read, `apps/ev3-gate/ev3_sim_mujoco.py:65`, `:111`
+  to `:139`, which 4.2 asks the render to do too; the NXT's gate was not read); that the truth log
   (samples stamped `wall_ns`, looked up within 0.1 s, `libs/runfile/src/runfile/truthcopy.py:34`)
   and `captured_at_ns` are on one clock; how the referee reads a MuJoCo scene's objects for the
   check of 3.8.6 (not read); that a scene has objects a model can name (3.8.6, not covered); a
@@ -1354,7 +1355,8 @@ hold from stage (c).
   only**: segmentation is available to tests in `libs/mujoco` and never on the truth protocol
   (3.8.5, rule 1). The render takes the gate hardware's lock and advances the world first
   (`_advance()`), so the pose and the image are one instant, on one render thread, as the EV3
-  gate's reads do (`apps/ev3-gate/ev3_sim_mujoco.py:65`, `:94`, `:120`; the NXT's gate was not
+  gate's reads do (`apps/ev3-gate/ev3_sim_mujoco.py:65` is the `RLock`; `_advance` is called at
+  `:111`, `:116`, `:122` and `:139`, and `sim_truth` is `:136-139`; the NXT's gate was not
   read). **The render path has no overlays**: the image is the camera's own view, not drawn by the
   Observatory's overlay engine (`apps/observatory/src/observatory/video/engines/overlay.py:126-129`
   draws wedges, object boxes and labels from the truth); a model that saw those would be handed
@@ -1423,14 +1425,13 @@ are, so we will have vanilla LEGO and augmented LEGO; approach it like that."
     (`CameraServer._truth`), not an image.
   - So it needs, **Revision 1 (proposed):** an **image socket** name for the `mujoco` kind
     (`kinds.py`, `mujoco.py`, `host.py:64-65`, whose `SOCKETS` has `camera` but not an image
-    socket), given **only when the robot's profile declares a `depth_image` sensor**; a face that
-    serves that socket and **no navigator-facing camera socket** for a LEGO robot, so the runner
-    hands the navigator no `--camera` (3.1); the socket in the `/environments` row and `up.json`
+    socket), given **only when the profile declares a `depth_image` sensor with
+    `source: "image"` and the host has truth**, as the RFC-0039 revision's R5 words it; a face
+    that serves that socket and **no navigator-facing camera socket** for a LEGO robot, so the
+    runner hands the navigator no `--camera` (3.1); the socket in the `/environments` row and `up.json`
     (`service.py:315`, `:474`, `:642`); and, **in the gate program, a render through the truth
     protocol**, which is where the render runs (4.2), since only the gate's `MjData` has the
-    chassis's tilt. The RFC-0039 revision's R5 adds a `camera` socket as well; this revision
-    proposes not to, for a LEGO robot, and that is to be reconciled with its author. That is a
-    feature of its own.
+    chassis's tilt. That is a feature of its own.
 - **Where it is designed.** With RFC-0039's sensor kits, in its revision of 2026-12-25 (proposed).
   **RFC-0053's part 4 covers the contract (the image method of 4.3) and the face's side**; the
   augmented LEGO's render must meet 4.3. **Revision 1 (proposed):** the duck's face render is no
