@@ -1,14 +1,20 @@
 # ADR-0044 — One model gateway, segmented by capability
 
 **Status:** Proposed, 2026-12-25. For the operator's acceptance and the robotics lab session's
-review. Nothing is built: `libs/modelgate` does not exist.
-**Date:** 2026-12-25
+review. Accepting this ADR does not accept the ADR-0028 amendment it names (see "Relation to
+other decisions"). Amends [ADR-0042](ADR-0042-one-sensor-viewer.md) (decisions 4 and 8, as
+proposed in RFC-0052 section 9). **Date:** 2026-12-25
+**Not built:** nothing. `libs/modelgate` does not exist; every decision below is proposed. The
+arm plan's steps B1 to B5 (the library, the first experiment, the Workshop route, the perception
+process, planning) are not started; B4 waits for H1, the step that hands the runner a recording.
 **Scope:** every call the lab makes to a model over a network: who may make it, with what key, how
 it is recorded, and how a model's answer is evaluated.
 **From:** the operator, 2026-12-25: "a generic gateway and then segments per capability inside",
-and his answers Q11, Q12a, Q12b and Q13b in [the arm plan](../wip/ARM-PLAN.md) ("Decided").
+and the operator's answers in [the arm plan](../wip/ARM-PLAN.md) ("Decided"), each stated where
+it is used below.
 **Context documents:** [RFC-0052](../rfc/RFC-0052-the-model-gateway.md) (the contracts),
-[the gateway's draft pages](../wip/ARM-MODELGATE.md), [the first experiment](../wip/ARM-GEMINI-EXPERIMENT.md).
+[the gateway's draft pages](../wip/ARM-MODELGATE.md), [the first
+experiment](../wip/ARM-GEMINI-EXPERIMENT.md).
 
 ## Context
 
@@ -30,31 +36,39 @@ Three things in the repository make a model call different from any other call:
   SHA-256 of its files. A remote model has none, and a call to it changes with the provider.
 - **Data.** A frame or a run's text leaves the lab.
 
-## Decision
+## Decisions
 
 1. **One library is the lab's route to a model.** Every model call goes through `libs/modelgate`
    (package `outpost_modelgate`, standard library only). **Mission Control's `LlmPlanner` moves
-   onto it; no exemption** (the operator's answer to Q12b, 2026-12-25). `planner.json` loses its
+   onto it; no exemption** (Q12b: should Mission Control's planner use the gateway? Yes, no
+   exemption; the operator,
+   2026-12-25). `planner.json` loses its
    key. Mission Control may not import a library outside `robotgate`, `runfile` and `missions`, so
    it reaches the gateway over HTTP, through a loopback `modelgate serve` proxy that holds the key
-   ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md) open question 1, resolved).
+   ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md) open question 1: the robotics lab session's
+   proposal, not yet decided).
 2. **Segmented by capability.** A segment is a capability with a model-neutral typed request and
    answer, each with a `contract_version`: `vision` and `planning` now, `language` deferred to its
    own RFC. A model registers to segments through a thin adapter (prompt template, output parser,
    coordinate convention). No model's format reaches a caller.
-3. **The routes** (Q12a): the homelab's LiteLLM by default, plus a native adapter for Gemini
+3. **The routes** (Q12a: what route? LiteLLM plus a native adapter for ER 2): the homelab's
+   LiteLLM by default, plus a native adapter for Gemini
    Robotics-ER 2, which no OpenAI-compatible route was found to serve. The adapter is untested.
 4. **Every failure is a state.** A call that gives no answer returns `no_answer` with one reason
    from a closed list of six (`timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`,
    `unavailable`), never an exception in a control loop.
-5. **Every call is recorded**, by the calling process (Q13b), with a record that holds no key and
+5. **Every call is recorded**, by the calling process (Q13b: who writes the record? The
+   caller), with a record that holds no key and
    no header. A record reaches an official run as a part, merged by `TruthCopy.add_part`
    ([ADR-0022](ADR-0022-the-truth-rule.md)'s amendment of 2026-12-17).
-6. **Keys and budgets.** One LiteLLM virtual key per segment, minted by the operator, capped at $5
+6. **Keys and budgets** (Q13b: $5 per segment key, minted by the operator, the key in a file).
+   One LiteLLM virtual key per segment, minted by the operator, capped at $5
    to start. The key sits in a file; the environment holds only its path; each caller reads its own
    segment's file, and no caller is a navigator. A canary test checks that no navigator's
    environment holds a gateway name or a name matching a key pattern. No key in a repository.
-7. **A navigator reaches a model only through a perception process.** From the navigator the
+7. **A navigator reaches a model only through a perception process:** a program of the host
+   service (the part of the lab that starts simulators and robots' programs) that holds the key,
+   asks the model and answers the navigator over a socket. From the navigator the
    process is a sensor on a socket, like the OAK. Its network egress is a trust boundary this ADR
    accepts, and the import table (`scripts/check_boundaries.py`) says who may import the library:
    the Workshop, the perception process and the experiment's command; not `navcore`, the
@@ -62,9 +76,12 @@ Three things in the repository make a model call different from any other call:
 8. **Replay is the only evaluable mode, for frozen-frame sets.** A remote model's identity is its
    sealed cache, a bundle named by its SHA-256; only a replay of it is evaluated or promoted. A
    live or closed-loop run is recorded and shown, never promoted.
-9. **Simulator only.** A remote model is the simulator's ([ADR-0028](ADR-0028-the-learning-lifecycle.md)
+9. **Simulator only.** A remote model is the simulator's
+   ([ADR-0028](ADR-0028-the-learning-lifecycle.md)
    decision 6), never the last word (decision 4): an arm side checks a proposal before it acts.
-10. **What may leave the lab** (Q11): simulator frames; recorded real frames and run text on
+10. **What may leave the lab** (Q11: may a cloud model be used, and what data may leave? Yes;
+    simulator frames, and recorded real frames and run text on the paid tier only): simulator
+    frames; recorded real frames and run text on
     Google's paid tier only. Frames with people in them are not sent: a rule proposed from Google's
     terms, for the operator to confirm (RFC-0052 section 10).
 
@@ -74,19 +91,21 @@ Three things in the repository make a model call different from any other call:
   is a sensor the navigator asks; the truth is untouched. It never imports the runner or the host
   library, never reads the truth, and its prompts come from the goal and the profile, never the
   scene file. The perception unit's `FORBIDDEN_MODULES` row keeps the truth modules out, as
-  `outpost_sensor`'s does. The reviewer is asked whether this reading is right.
+  `outpost_sensor`'s does (see "Review needed").
 - **[ADR-0028](ADR-0028-the-learning-lifecycle.md) (learned models): to be amended, jointly** with
   the robotics lab session, in a document drafted separately
   ([the draft](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md)). Decision 2 (a model is its checksums)
   needs the sealed-cache identity; decision 6 (simulator only) is the reason a remote model
-  cannot pass a real run's rehearsal. This ADR names the amendment and does not write it.
+  cannot pass a real run's rehearsal. This ADR names the amendment and does not write it, and
+  accepting this ADR does not accept the amendment: the operator decides that separately.
 - **[ADR-0035](ADR-0035-a-robot-is-a-type-of-robot.md) (one navigator, plugins by capability):
   kept.** A model is reached as a capability, through a plugin or a sensor socket, in the one
   navigator; no robot gets its own route. Plugin names and the profile's `models` block gain a
   `remote@<sha8>` form (RFC-0052 section 4).
 - **[ADR-0042](ADR-0042-one-sensor-viewer.md) (the sensor viewer): amended in two places,** each
   proposed in RFC-0052 section 9: decision 4's camera contract gains an image method
-  (`CAMERA_CONTRACT` 2), and decision 8's channels gain a `calls` stream for the call record.
+  (whether that bumps `CAMERA_CONTRACT` from 1 is open: RFC-0052 section 12, question 6), and
+  decision 8's channels gain a `calls` stream for the call record.
 
 ## Consequences
 
@@ -133,8 +152,9 @@ Neutral:
   answered by the operator): it ties the model to one arm and bypasses the reach checks; the
   segment returns tool poses.
 
-## Built
+## Review needed
 
-Nothing. Every decision above is proposed. The plan's steps are B1 to B5 (the library, the
-experiment, the Workshop route, the perception process, planning); B4 waits for H1, which hands
-the runner a recording.
+- **The robotics lab session** reviews this ADR, and the import-table rows and call-record schema
+  of RFC-0052, before anything is pushed.
+- **A reviewer** is asked whether the reading under ADR-0022 above is right: the perception
+  process is a sensor the navigator asks, so the truth rule is not amended.

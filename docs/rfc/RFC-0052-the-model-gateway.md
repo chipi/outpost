@@ -3,8 +3,18 @@
 **Status:** Proposed, 2026-12-25. Nothing in this RFC is built: `libs/modelgate` does not exist.
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: "a generic gateway and then segments per capability inside",
-with Gemini Robotics-ER 2 the first model in it; answers Q11, Q12a, Q12b and Q13b of
-[the arm plan](../wip/ARM-PLAN.md) (its "Decided" section).
+with Gemini Robotics-ER 2 the first model in it. Their answers in [the arm
+plan](../wip/ARM-PLAN.md) ("Decided"):
+
+- Q11 (may a cloud model be used, and what data may leave the lab?): yes; simulator frames, and
+  recorded real frames and run text on Google's paid tier only.
+- Q12a (what route does the gateway use?): the homelab's LiteLLM, plus a native adapter for ER 2.
+- Q12b (what happens to Mission Control's existing LLM planner?): it moves onto the gateway; no
+  exemption.
+- Q13b (budget, key handling, where call records are written?): $5 per segment key, minted by the
+  operator; the key in a file whose path alone is in the environment; the calling process writes
+  each call's record.
+
 **Builds on:** [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md) (the
 decision this RFC carries out), [ADR-0022](../adr/ADR-0022-the-truth-rule.md) (the truth rule and
 its amendment of 2026-12-17), [ADR-0028](../adr/ADR-0028-the-learning-lifecycle.md) (a model is
@@ -15,11 +25,48 @@ This RFC gives the gateway's contracts. Sections 1 to 3 are the three interfaces
 code against; they are written first and change only by a new `contract_version`. Sections 4 on
 are the rest.
 
+## What the operator decides
+
+- **Accept this RFC and ADR-0044**, or name what to change.
+- **Who may read a key file:** the perception process, the Workshop's server, the experiment's
+  command and the proxy, each its own segment's key (section 3). Awaiting the operator.
+- **The paid key for real frames:** whether a frame of origin `real` may use a second, paid-tier
+  key (sections 3 and 10). Awaiting the operator.
+- **The people rule:** whether a frame with a person in it is never sent (section 10). Awaiting
+  the operator.
+- **Poses or joint angles** from the planning segment (Q13c; recommended: tool poses), and whether
+  the planning request carries the camera model (section 12, question 5).
+- **The names** `OUTPOST_MODELGATE_KEY_FILE_<SEGMENT>` and the sensor name `perception`, which are
+  proposals (sections 2.1 and 3).
+
+## Terms used in this RFC
+
+- **Perception process:** a program of the host service (the part of the lab that starts a
+  simulator and a robot's programs) that sits between a camera and a model. A navigator asks it
+  as it would ask a sensor, over a socket; it holds the model's key and is the only way a
+  navigator reaches a model.
+- **Proxy:** `modelgate serve`, a loopback HTTP server in `libs/modelgate` that Mission Control
+  calls instead of a provider (section 12).
+- **H1:** the arm plan's step that hands the runner a sensor-style recording to merge into a run.
+- **B1 to B5:** the arm plan's gateway steps: B1 the library, B2 the first experiment's commands,
+  B3 the Workshop's route, B4 the perception process, B5 the planning segment.
+- **Track C:** the navigator v2 plan's track that uses Gemini for the LEGO robots.
+- **OAK:** the OAK-D Lite camera, which runs a detector on the device.
+- **TruthCopy:** the runner's class that writes the official run and merges a sensor
+  recording into it (`libs/runfile/src/runfile/truthcopy.py`).
+- **`PART_LAG_S`:** 1 s, how long the merge holds the payload's records so that a recording that
+  reaches it late still lands in time order (`truthcopy.py`).
+- **`reader_routes`:** the host service's setting that gives the referee the sockets of the
+  robot's sensor programs.
+- **Referee:** the runner's program that gives a navigator its goal and judges the run
+  (`outpost-runner referee`).
+
 ## 1. Request and answer, per segment call
 
-Every call is one JSON object in and one out. Both carry `contract_version`, an integer, 1 here;
-a reader refuses another major version, as the navigator contract does. Segments and what this
-RFC freezes:
+Every call is one JSON object in and one out. Both carry `contract_version`, one integer, 1
+here. A reader refuses any value but the one it was built for. Any change to a frozen field, a
+reason or a closed list takes a new value, additive or not, so adding a reason is a new
+`contract_version`; the contract has no minor number. Segments and what this RFC freezes:
 
 | Segment | Frozen here | Provisional, fields not defined here |
 | --- | --- | --- |
@@ -28,20 +75,23 @@ RFC freezes:
 | `language` | none: deferred (section 8) | all |
 
 A provisional call has no frozen request or answer: its fields are written when a consumer needs
-it, and a caller must not code against them until then.
+it, and a caller must not code against them until then. A provisional call is outside the
+`contract_version` rule until it is frozen.
 
 Conventions that hold for every segment:
 
 - **Pixel coordinates.** The origin is the frame's top-left corner, `x` to the right, `y`
   downward, in the frame's own width and height; floats are allowed. A model's adapter converts
-  its own convention (Gemini Robotics-ER's `[y, x]` in 0 to 1000 becomes pixels) and keeps the raw
-  answer in the call record.
+  its own convention and keeps the raw answer in the call record. For Gemini Robotics-ER 2 a point
+  is `[y, x]` normalised to 0 to 1000 (Google's robotics overview, read 2026-12-25, as quoted in
+  [the experiment page](../wip/ARM-GEMINI-EXPERIMENT.md) section 1); that becomes pixels.
 - **Encoding and size.** JPEG or PNG. The registry sets a longest side and a byte limit per
-  model; the default is 1,024 px and 4 MB, to be checked against each model's page. An image over
-  the limit is a `refused` answer, never a silent resize.
+  model; the default is 1,024 px and 4 MB (proposed, unmeasured; to be checked against each
+  model's page). An image over the limit is a `refused` answer, never a silent resize.
 - **Labels.** Free lowercase text from the model, matched by the caller against the labels it
   asked for; an unknown label is kept as given.
-- **Confidence** is optional and `null` when the model gives none (Gemini-ER gives none).
+- **Confidence** is optional and `null` when the model gives none. ER 2 gives none: the
+  experiment page says so, and that was not rechecked against Google's page.
 
 **Frame**, a field of every vision and planning request:
 
@@ -67,8 +117,17 @@ in a simulator-side evaluation, never for a robot's loop.
 | `contract_version` | integer | yes | none | the caller |
 | `segment` | `"vision.point"` or `"vision.detect"` | yes | none | the caller |
 | `frame` | frame | yes | none | the caller |
-| `query.labels` | list of strings, at least one | yes | none | the goal or the profile, never the scene |
-| `query.max_items` | integer, 1 to 50 | no (default 10) | count | the caller |
+| `query.labels` | list of strings, at least one, or `["*"]` | yes | none | the goal or the profile, never the scene |
+| `query.max_items` | integer, 1 to 50 | no (default 10, proposed) | count | the caller |
+| `model` | string, a registry alias | no (default: the segment's default in the registry) | none | the caller |
+| `mode` | `"live"` or `"replay"` | no (default `"live"`) | none | the caller |
+
+**Who picks.** The caller picks `model` and `mode`; the registry supplies the default model. A
+replay evaluation sets `mode` to `"replay"`; a live caller leaves it.
+
+**`["*"]` means every object the model sees.** It must be the only label. The adapter sends no
+label list: its prompt asks for every distinct object it can see, and the labels in the answer are
+whatever the model gives. With one or more named labels the prompt asks for those only.
 
 **Vision answer** (`status` is `"answer"`):
 
@@ -90,16 +149,20 @@ An empty `items` list is a normal answer: the model looked and found nothing. It
 `vision.describe` (provisional) would answer `{"text": "..."}` in place of `items`.
 
 ```json
-{"contract_version": 1, "segment": "vision.point", "frame": {"id": "cam0-000123", "width": 640,
-  "height": 480, "encoding": "jpeg", "data": "<base64>"},
+{"contract_version": 1, "segment": "vision.point", "model": "er2", "mode": "live",
+ "frame": {"id": "cam0-000123", "width": 640, "height": 480, "encoding": "jpeg",
+           "data": "<base64>", "captured_at_ns": 1798199998000000000, "origin": "sim"},
  "query": {"labels": ["cube"], "max_items": 10}}
 {"contract_version": 1, "status": "answer", "segment": "vision.point", "frame_id": "cam0-000123",
- "model": "er2", "items": [{"label": "cube", "x": 412.5, "y": 233.0, "confidence": null}],
- "call": {"request_sha256": "<hex>", "latency_ms": 1840, "tokens_in": 1500, "tokens_out": 300}}
+ "captured_at_ns": 1798199998000000000, "model": "er2",
+ "items": [{"label": "cube", "x": 412.5, "y": 233.0, "confidence": null}],
+ "call": {"contract_version": 1, "mode": "live", "status": "answer", "reason": null,
+          "request_sha256": "<hex>", "image_sha256": "<hex>", "latency_ms": 1840,
+          "tokens_in": 1500, "tokens_out": 300, "started_at_ns": 1798200000000000000}}
 ```
 
-The `call` object above is abbreviated; the answer carries every field of the call summary of
-section 2.
+Every example in this RFC is complete against its tables, except that `"<base64>"` and `"<hex>"`
+stand for long values.
 
 **`planning.propose` request:**
 
@@ -112,7 +175,8 @@ section 2.
 | `constraints.pose_frame` | `"base"` only | yes | none | the profile |
 | `constraints.surface_z_m` | number | yes | m, in the base frame | the goal |
 | `constraints.camera` | `fx`, `fy`, `cx`, `cy` (px), `width`, `height` (px) and `mount`: a pose `x`, `y`, `z`, `qw`, `qx`, `qy`, `qz` of the camera in the base frame (m) | yes | see the fields | the profile |
-| `constraints.max_steps` | integer | no (default 8) | count | the caller |
+| `constraints.max_steps` | integer | no (default 8, proposed, unmeasured) | count | the caller |
+| `model`, `mode` | as in the vision request | no | none | the caller |
 
 Two properties of the request:
 
@@ -127,7 +191,9 @@ Two properties of the request:
   comes from the goal and is never read from the scene file: a test (the perception unit's) fills
   the request from a goal whose scene file holds another height, and fails if that height appears.
 
-**Planning answer** (`status` is `"answer"`): the common fields of the vision answer, and:
+**Planning answer** (`status` is `"answer"`): it carries `contract_version`, `segment`, `status`,
+`frame_id`, `captured_at_ns`, `model` and `call` as in the vision answer, and no `items`; in their
+place:
 
 | Field | Type | Required | Unit | Source |
 | --- | --- | --- | --- | --- |
@@ -136,18 +202,26 @@ Two properties of the request:
 | `proposal.steps[].verb` | `"move_to"`, `"grip_open"` or `"grip_close"` (closed list) | yes | none | the model |
 | `proposal.steps[].pose` | `x`, `y`, `z` and a unit quaternion `qw`, `qx`, `qy`, `qz` | for `move_to` | m | the model |
 
-A proposal is tool poses, not joint angles (the arm plan's recommendation for Q13c, which the
-operator has not yet answered): inverse kinematics stays the arm navigator's, which
+A proposal is tool poses, not joint angles. This is the arm plan's recommendation for Q13c (what
+should the planning segment return?), which the operator has not yet answered: inverse kinematics
+stays the arm navigator's, which
 solves each pose and refuses an unreachable one; the model needs no robot model; and the reach map
 and keep-out checks apply to poses. The arm side sets `checked` true only after those checks.
 
+The arm plan's own example of this answer omits `frame_id`, `captured_at_ns` and `call`; this
+RFC adds them so a planning answer pairs with its frame and its call as a vision answer does.
+
 ```json
-{"contract_version": 1, "status": "answer", "segment": "planning.propose", "model": "er2",
+{"contract_version": 1, "status": "answer", "segment": "planning.propose",
+ "frame_id": "cam0-000123", "captured_at_ns": 1798199998000000000, "model": "er2",
  "proposal": {"checked": false, "pose_frame": "base", "steps": [
    {"verb": "move_to", "pose": {"x": 0.21, "y": 0.05, "z": 0.12, "qw": 1, "qx": 0, "qy": 0, "qz": 0}},
    {"verb": "grip_close"},
    {"verb": "move_to", "pose": {"x": 0.10, "y": -0.15, "z": 0.12, "qw": 1, "qx": 0, "qy": 0, "qz": 0}},
-   {"verb": "grip_open"}]}}
+   {"verb": "grip_open"}]},
+ "call": {"contract_version": 1, "mode": "live", "status": "answer", "reason": null,
+        "request_sha256": "<hex>", "image_sha256": "<hex>", "latency_ms": 1840,
+        "tokens_in": 1500, "tokens_out": 300, "started_at_ns": 1798200000000000000}}
 ```
 
 ### 1.1 No answer, and `refused`
@@ -174,16 +248,30 @@ in `detail`. Adding a reason is a new `contract_version`.
 scene is empty, and the caller must not read it as an empty answer. An answer whose `items` list
 is empty is a normal answer, and does say the model found nothing.
 
+**A no-answer** (`status` is `"no_answer"`):
+
+| Field | Type | Required | Unit | Source |
+| --- | --- | --- | --- | --- |
+| `contract_version` | integer | yes | none | the gateway |
+| `segment` | string | yes | none | echoed from the request |
+| `status` | `"no_answer"` | yes | none | the gateway |
+| `reason` | one of the six above | yes | none | the gateway |
+| `detail` | string, a sentence | yes | none | the gateway |
+| `frame_id` | string, or `null` for a call with no frame | yes | none | echoed from the request |
+| `captured_at_ns` | integer, or `null` for a call with no frame | yes | ns, wall clock | echoed |
+| `call` | the call summary of section 2 | yes | none | the gateway |
+
 ```json
-{"contract_version": 1, "status": "no_answer", "segment": "vision.point", "reason": "timeout",
- "detail": "no answer from er2 in 20 s"}
 {"contract_version": 1, "status": "no_answer", "segment": "vision.point", "reason": "refused",
- "detail": "frame cam0-000125 is 2048 px on its longest side; the limit for er2 is 1024 px"}
-{"contract_version": 1, "status": "no_answer", "segment": "vision.point", "reason": "unavailable",
- "detail": "HTTP 429 from the provider"}
+ "detail": "frame cam0-000125 is 2048 px on its longest side; the limit for er2 is 1024 px",
+ "frame_id": "cam0-000125", "captured_at_ns": 1798200001000000000,
+ "call": {"contract_version": 1, "mode": "live", "status": "no_answer", "reason": "refused",
+          "request_sha256": "<hex>", "image_sha256": "<hex>", "latency_ms": 2,
+          "tokens_in": null, "tokens_out": null, "started_at_ns": 1798200001500000000}}
 ```
 
-A no-answer carries the same `call` summary as an answer, and `captured_at_ns` of the frame.
+Another `no_answer` has the same shape with another `reason` and `detail`: for example `timeout`
+with "no answer from er2 in 20 s", or `unavailable` with "HTTP 429 from the provider".
 
 ## 2. The call record
 
@@ -200,7 +288,8 @@ One call is one record. It has two forms, so that the answer and the record do n
 | --- | --- | --- | --- | --- |
 | `contract_version` | integer | yes | none | the gateway |
 | `mode` | `"live"` or `"replay"` | yes | none | the gateway |
-| `status`, `reason` | string, string or `null` | yes | none | the gateway |
+| `status` | `"answer"` or `"no_answer"` | yes | none | the gateway |
+| `reason` | `null` for an answer, else one of the six reasons of section 1.1 | yes | none | the gateway |
 | `request_sha256` | hex string | yes | none | the gateway |
 | `image_sha256` | hex string or `null` (a text-only call) | yes | none | the gateway |
 | `latency_ms` | integer | yes | ms | the gateway |
@@ -218,10 +307,11 @@ One call is one record. It has two forms, so that the answer and the record do n
 | `request` | the request's `query`, or `task` and `constraints` (no `frame.data`) | yes | per field | the caller |
 | `response_raw` | string, empty on no answer, capped (below) | yes | none | the provider |
 | `answer` | the answer without `call`, or `null` | yes | none | the adapter's parser |
+| `response_truncated` | boolean | yes | none | the gateway |
 
 No key and no header is ever recorded. **`response_raw` is capped** at a size set in the registry
-(proposed 64 KiB, unmeasured); a longer response is cut and the record says so in a boolean
-`response_truncated`. The calling process writes the record; the library writes nothing and
+(proposed 64 KiB, unmeasured); a longer response is cut and `response_truncated` is true. The
+calling process writes the record; the library writes nothing and
 imports nothing of the lab (section 7).
 
 ### 2.1 How a record reaches an official run
@@ -367,16 +457,20 @@ value of an environment variable. The environment holds a path:
 ## 5. Budgets
 
 - **One LiteLLM virtual key per segment**, minted by the operator, with a cap of $5 to start,
-  raised on request. The caps are the operator's answer to Q13b.
+  raised on request. The caps are the operator's answer to Q13b (budget, key handling and where
+  call records are written).
 - A key at its cap makes the gateway answer `no_answer` with `over_budget`. The cap is enforced by
   LiteLLM, not by the library; the library reports what LiteLLM refuses.
 - **Defaults, all proposed and unmeasured** (check them on the first ten frames): timeout per
-  segment, vision 20 s, planning 45 s, language 30 s; image limit 1,024 px and 4 MB; `max_items`
-  10.
+  segment, vision 20 s and planning 45 s; image limit 1,024 px and 4 MB; `max_items` 10;
+  `max_steps` 8; `response_raw` cap 64 KiB. The language segment has no timeout until it has a
+  schema. The arm plan's success test asks for a cost of at most $0.01 per frame, which is also
+  proposed.
 
 ## 6. Routes, the perception process and the keys
 
-- **Routes (Q12a).** LiteLLM is the default transport: OpenAI-compatible HTTP, an image as a data
+- **Routes (Q12a: what route?).** LiteLLM is the default transport: OpenAI-compatible HTTP, an
+  image as a data
   URL. A small native adapter reaches Gemini Robotics-ER 2, which is documented on Google's own
   endpoint and on no OpenAI-compatible route found. **The native adapter is untested.** Without a
   tested route, ER 2 cannot be tried.
@@ -418,7 +512,7 @@ an entry for each new unit. Once mapped, a unit is default-deny (`ALLOWED` is a 
 | Table | Row | Value |
 | --- | --- | --- |
 | `MODULES` | `outpost_modelgate`, the perception package, `armcore`, the arm navigator's server package | one entry each, so they are checked |
-| `ALLOWED` | `outpost_modelgate` | empty: the caller writes the record (Q13b), so the library imports nothing of the lab |
+| `ALLOWED` | `outpost_modelgate` | empty: the calling process writes the record (Q13b), so the library imports nothing of the lab |
 | `ALLOWED` | `outpost_workshop` | gains `outpost_modelgate` (now `{runfile}`) |
 | `ALLOWED` | the perception unit | `runfile` and `outpost_modelgate`; `outpost_sensor`'s `{runfile, robotgate}` is the precedent |
 | `FORBIDDEN_MODULES` | the perception unit | `runfile.truthcopy`, `runfile.scenefile`, `runfile.scenemap`, as `outpost_sensor` |
@@ -456,7 +550,8 @@ before the safety review (ADR-0028 decision 6).
    `hello`, `camera.info`, `camera.detect`, with a result of exactly the keys `kind, x, y, radius,
    z0, z1, range_m, confidence, source`. The image method is a change of that contract, with
    its own schema, and whatever version RFC-0053's review settles. It returns an image and its
-   depth, with the frame id and the intrinsics, to the perception process only: in a simulator a rendered
+   depth, with the frame id and the intrinsics, to the perception process only: in a simulator
+   a rendered
    image from the truth side, on a real robot from the sensor reader. The detection result gains
    pixel coordinates and the frame id; the arm navigator back-projects them with the profile's
    camera mount and the goal's surface height. The navigator never receives an image. This is not
@@ -464,7 +559,7 @@ before the safety review (ADR-0028 decision 6).
    method is served on a socket for the perception process only (section 6).
 3. **ADR-0042 decision 8: the channels.** A `calls` stream and its schema (section 2.1).
 4. **Not an amendment of ADR-0022.** The perception process is a sensor the navigator asks; the
-   truth is untouched. The reviewer is asked whether that reading is right.
+   truth is untouched (see "Review needed").
 
 ## 10. What may leave the lab
 
@@ -475,7 +570,7 @@ before the safety review (ADR-0028 decision 6).
 - **No frames with people in them: proposed, for the operator to confirm.** Google's terms ask
   that the models be run away from identifiable persons. The arm plan's "Decided" section records
   that real frames with people in them are not sent; this RFC takes that as a proposed rule from
-  Google's terms, not as a decision of the operator's, and asks him to confirm it. A frame known
+  Google's terms, not as a decision of the operator's, and asks them to confirm it. A frame known
   to hold a person is `refused`, and `detail` names this rule. How a frame is known to hold a
   person is not specified here: open question 3.
 
@@ -491,17 +586,13 @@ before the safety review (ADR-0028 decision 6).
 Each caller reads its own segment's key file (section 3): the perception process, the Workshop's
 server, the experiment's command and the proxy.
 
-**Reviews before any push, both ways.** The `MODULES` and `ALLOWED` rows and the call-record
-schema go to the robotics lab session first, because H1 merges the record. The camera contract's
-image method comes to the computer vision session first, because the Workshop reads cameras.
-The Workshop's server (B3) puts network egress and a key into a server whose contract says
-nothing about either: the computer vision session accepts that before B3. The Observatory's
-owner, the robotics lab session, accepts it before any language-segment RFC.
+The reviews each side owes the other before anything is pushed are listed under "Review needed"
+at the end.
 
 ## 12. Open questions
 
-1. **How Mission Control's `LlmPlanner` reaches the gateway. Resolved: see the robotics lab
-   session's RFC.** The proposal, agreed by both sessions and written into that RFC:
+1. **How Mission Control's `LlmPlanner` reaches the gateway.** Proposals from the robotics lab
+   session's RFC-0053 (not yet in this repository), not yet decided:
    - a loopback `modelgate serve` proxy, in `libs/modelgate` (ours), speaking OpenAI
      chat/completions; Mission Control's use of it is the lab's;
    - the proxy holds the key, enforces the cap through LiteLLM, and keeps an append-only ledger
@@ -545,3 +636,16 @@ owner, the robotics lab session, accepts it before any language-segment RFC.
   group by sensor); RFC-0053 and the robotics lab session's RFC, which are not in this repository.
 - **Not built:** every item in this RFC. The code claims about the part merge, `NOT_INHERITED`,
   `CAMERA_CONTRACT` and the profile were read in the code on 2026-12-25 and not run.
+
+## Review needed
+
+- **The robotics lab session** reviews, before anything is pushed: the `MODULES` and `ALLOWED`
+  rows of section 7 and the call-record schema of section 2, because H1 merges the record.
+- **The computer vision session** reviews, before anything is pushed, the camera contract's image
+  method (section 9 item 2), because the Workshop reads cameras.
+- **The computer vision session** accepts, before B3, that the Workshop's server gains network
+  egress and a key; its contract says nothing about either today.
+- **The robotics lab session** (the Observatory's owner) accepts the same before any
+  language-segment RFC.
+- **A reviewer** is asked whether this RFC's reading is right that the perception process is a
+  sensor the navigator asks and leaves ADR-0022 (the truth rule) unamended.

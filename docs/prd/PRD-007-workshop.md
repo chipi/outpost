@@ -320,7 +320,7 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
   entry. It is a suggestion the operator confirms; nothing is written without that. It bears on an
   open item: the handover of 2026-12-24 lists LEGO parts that the profiles do not name (the
   infrared sensor of `ev3-track3r`; `nxt-touch`, `ev3-col` and `ev3-touch`, which have pages and
-  no profile). I have not checked that item's state since. The Workshop has no photo-upload route
+  no profile). The Workshop has no photo-upload route
   today (none is in `CONTRACT.md` or `server.py`), so W2 needs a new route and a place the photo
   is kept.
 - **W3 (later). Explain this pixel or this reading** (language). Beside a depth, scan or ToF view, a
@@ -426,6 +426,8 @@ the operator owns them.
 - Checkerboard calibration, sensor pictures from makers' STEP files (a converter is a new
   dependency), the Gazebo column's details.
 - How the navigator's bench shares code with this one.
+- Not checked (FR12, W2): the state, since 2026-12-24, of the handover's item on LEGO parts that
+  the profiles do not name.
 - Costs: no paid API or GPU is needed; live mode needs the robot leased, which blocks missions on
 it.
   FR12 (2026-12-25) needs a paid API call per frame, under a $5 cap per key that the operator mints

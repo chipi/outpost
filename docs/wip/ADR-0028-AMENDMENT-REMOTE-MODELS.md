@@ -1,6 +1,7 @@
 # Draft: an amendment of ADR-0028 for remote models
 
-**Status:** Draft, Proposed, 2026-12-25. Not accepted, and not yet in
+**Status:** Draft: gateway side proposed, runner side not written. 2026-12-25. Not accepted, and
+not yet in
 [ADR-0028](../adr/ADR-0028-the-learning-lifecycle.md). This repository records an amendment as a
 dated note at the top of the ADR or under the part it changes (`docs/adr/README.md`; ADR-0022's
 amendment of 2026-12-17 is a section of the ADR). When the operator accepts this draft, its text
@@ -28,14 +29,10 @@ bundle named by its SHA-256. `remote@<sha8>` is the bundle's first eight hash ch
 profile's `models` block holds the full hash. Loading refuses a mismatch. A live call is recorded
 and shown and is never named as a model.
 
-**The profile changes in four places** (`libs/runfile/src/runfile/profile.py`, read 2026-12-25):
-
-1. the `PLUGIN` pattern (`name@version` only), so `remote@<sha8>` fails it today;
-2. the `learned@` exemption, which is for `local_controller` alone;
-3. `_check_models`, which ties a name to its hash for `learned@` only;
-4. the real-variant refusal, which names `LEARNED`.
-
-A `perception` interface in `INTERFACES` carries the name.
+**The profile changes in four places**, listed in
+[RFC-0052](../rfc/RFC-0052-the-model-gateway.md) section 4 (the `PLUGIN` pattern, the `learned@`
+exemption, `_check_models` and the real-variant refusal), with a `perception` interface carrying
+the name.
 
 **Decision 4 stands.** A remote model never has the last word: a point or a proposal passes the
 arm side's checks first.
