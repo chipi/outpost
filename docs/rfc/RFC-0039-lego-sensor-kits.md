@@ -442,58 +442,76 @@ profile adds an `impairment` field to the `depth_image` kind, a change to `runfi
 #### R5. The host-side wiring
 
 - **An `image` socket only, for a robot whose profile declares a `depth_image` sensor.** Not a
-  `camera` socket. A `camera` socket makes every goal fail: `navapi.py:370-375` sets the navigator's
-  `--camera` from the host's camera socket and `:402` passes it, and the generic navigator refuses
-  it (`generic_payload.py:96`, `:99-100`: "this robot has no camera: --camera is the duck's"). So
-  `--camera` is passed only when the profile declares `sensors.camera`, never from a socket alone
-  (**agreed**; the robotics lab session amends RFC-0053 3.1 and 4.4 to match). From RFC-0053 part 3
-  on, the navigator is also handed `--perception`; that is not built.
+  `camera` socket. A host with no `camera` socket gives `navapi.py:370` `None`, so no `--camera` is
+  passed to the navigator and nothing changes there (**agreed**; a `camera` socket would make every
+  goal fail, because `navapi.py:375` and `:402` pass the socket as `--camera` and the generic
+  navigator refuses it, `generic_payload.py:96`, `:99-100`). From RFC-0053 part 3 on, the navigator
+  is also handed `--perception`; that is not built.
 - **`camera.detect` and seam 7 are not served for the augmented LEGO** (**agreed**, Q-I). This also
   avoids `SimCamera`, which cannot be built for a LEGO robot: it calls `robots.sim_dir()`
   (`sim_camera.py:49`), which exits for a robot registered with no simulator files
   (`robots.py:80-83`), and its `DEFAULTS` (`hfov_deg` 60) are constants in code. The image face
   never
   constructs a `SimCamera`.
-- **How the face starts.** Today `outpost_host.face` starts `outpost-runner face` when the entry is
-  not `real` and `names_a_driver(job)` is true (`face.py:62`), and reads the host's `camera` socket
-  (`_socket_of`, `face.py:45`). That condition is wrong for the image face: `oak` and `rplidar` are
-  both drivers, so it would be true for a robot whose sensors are all simulated by ray and render.
-  The start condition is: **the entry's environment is not `real`, the profile declares a sensor of
-  kind `depth_image` with `source: "image"`, and the host has an image socket and a truth.** The
-  readiness check is a `hello` on the image socket that answers `contract: 2`. `sensor: "oak"` is a
-  page id for facts; it never selects a device in a simulated entry. (The first draft said a
-  temporary `reader` switch started the face; that switch is gone at this head, `reader.py`'s
-  module text says so.)
+- **The image face is its own program and its own start.** `outpost-runner face` cannot serve it: it
+  exits for a host with no camera socket (`runner/face.py:32-35`) and builds a `CameraServer`. This
+  revision recommends **a new subcommand, `outpost-runner image-face`**, started by a second class
+  in
+  `outpost_host` beside `Face`, with its own pid file and log (so `Face.stop` and `adopt`, which
+  identify the program by name, never touch it). It serves the image socket from the gate's render
+  and never reads the profile's `sensors.camera`. A new mode of the existing program was the
+  alternative: rejected because the two differ in socket, holder and the class they build.
+- **How it starts.** Today `outpost_host.face` starts `outpost-runner face` when the entry is not
+  `real` and `names_a_driver(job)` is true (`face.py:62`), and reads the `camera` socket
+  (`_socket_of`, `face.py:45`). **That condition stays as it is**, or the duck's face stops
+  starting.
+  The image face has an added, separate condition: **the entry's environment is not `real`, the
+  profile declares a sensor of kind `depth_image` with `source: "image"`, and the host has an image
+  socket and a truth.** (`names_a_driver` cannot be the image face's condition: `oak` and `rplidar`
+  are both drivers, so it is true for any kit variant, and `_socket_of` then finds no camera
+  socket.)
+  `sensor: "oak"` is a page id for facts; it never selects a device in a simulated entry
+  (`reader.py`'s module text: a simulated entry never gets a real reader).
+- **Readiness.** `_hello` (`face.py:33`) opens a socket, sends `hello` and compares `contract` with
+  `CAMERA_CONTRACT`. For the image socket it is the same call on the image path; it differs in the
+  socket and in the answer's `methods: ["camera.image"]`. After RFC-0053 Q14's bump both seams
+  answer
+  the one constant, 2.
+- **Where the socket's path is kept.** The image face's path goes in the `/environments` row under
+  **its own key, `image`** (`{socket}`), never in `face`: `navapi.py` reads `face` as the camera
+  socket (`hostsession.face_of`, and `served_by_service`, `navapi.py:880-935`), so a path there
+  would
+  be handed to the navigator as `--camera`.
 - **The `mujoco` kind** gains `image` in `socket_of` (`mujoco.py:147-150`), `kinds.py`'s `socket`,
-  and
-  `host.py`'s `SOCKETS`, and the `/environments` row and `up.json`. A vanilla robot's host answers
-  `None`.
+  and `host.py`'s `SOCKETS`, and the row and `up.json`. A vanilla robot's host answers `None`.
 - **The render is in the gate program, on its truth protocol** (**agreed**, Q-D; RFC-0053 4.2 says
-  "in
-  the face's process", 4.4 says the gate program, and this follows 4.4). It returns **RGB and depth
-  only**: the segmentation image is for tests, and no overlay is drawn. Two conditions:
+  "in the face's process", 4.4 says the gate program, and this follows 4.4). It returns **RGB and
+  depth only**: the segmentation image is for tests, and no overlay is drawn. Two conditions:
   - **One thread owns the GL context, or the context is made current per call.** The truth server is
     a `ThreadingHTTPServer` (`ev3_sim.py:71`; the NXT's `web.py:601`), so a request runs in a thread
-    of
-    its own, and a MuJoCo renderer's context belongs to the thread that made it. **Not run.**
+    of its own, and a MuJoCo renderer's context belongs to the thread that made it. **Not run.**
   - **The render takes the gate's lock and advances the world first**, as `sim_truth` does
-    (`ev3_sim_mujoco.py:65` the `RLock`, `:138-139`): so the pose and the image are one instant, and
-    `captured_at_ns` is stamped inside it. The NXT's gate was not read for its lock.
+    (`ev3_sim_mujoco.py:65` the `RLock`; `sim_truth` at `:136-140`, `_advance()` at `:139`): so the
+    pose and the image are one instant, and `captured_at_ns` is stamped inside it. The NXT's gate
+    was not read for its lock.
 - **The offscreen buffer** is set in the model from `width_px` and `height_px`
   (`spec.visual.global_.offwidth`, `offheight`); `MjWorld` sets neither, and a render over 640x480
   raises today.
-- **The payload** is read from the profile into `WorldParams` like the `us_*` values, and `MjWorld`
-  adds each item as a box with its mass on the chassis body through `MjSpec`, as `_add_ultrasonic`
-  adds the rays; the IMU is a sensor site on the chassis (section 2.4) and the C1 a fan of 500
-  rangefinder rays in a horizontal plane at its mount (section 2.2). **Not built; not verified that
-  `MjWorld`'s speed, tacho and stand-height calibration survive added mass.**
-- **Where the body's model comes from.** The EV3 gate's `host.py:289` defaults the model to
-  `robots/ev3-base/robot.xml`, so `ev3-base-oak` shares the body through it with no robot file of
-  its
-  own; the Track3r variants name `robots/ev3-track3r/robot.xml` in their host file's `model`; the
-  NXT's
+- **The payload** is read from the profile into `WorldParams` like the `us_*` values
+  (`WorldParams.from_profile`, `ev3_sim.py:94`), and `MjWorld` adds each item as a box with its mass
+  on the chassis body through `MjSpec`, as `_add_ultrasonic` adds the rays; the IMU is a sensor site
+  on the chassis (section 2.4) and the C1 a fan of 500 rangefinder rays in a horizontal plane at its
+  mount (section 2.2). **Not built.**
+- **Where the body's model comes from: no host file exists, and a missing model is silent.**
+  `drivers.py:182-183` takes `robot.xml` from the registration's own folder when it has one; with
+  none, `host.py:289` falls back to `robots/ev3-base/robot.xml` **for any `ev3-gate` robot**. A
+  Track3r kit variant with no `robot.xml` would therefore run the EV3 base's body without a word.
+  So **every variant of a body other than `ev3-base` has its own `robot.xml` in its folder, a
+  symlink
+  to the body's** (and `ev3-base-oak` has one too, so the default is never the answer). The NXT's
   program is `nxt-web`, which the host gives no model (`host.py:289`), so its variants use the
-  program's own body (`MjWorld`'s `DEFAULT_ROBOT`, **not verified** for the program).
+  program's own body (`MjWorld`'s `DEFAULT_ROBOT`, **not verified** for the program). A test (R9)
+  checks that the model the host resolves is the body the profile names.
 - **`camera.image` on a robot with no kit.** There is no image socket, so nothing is asked. A face
   started without a render answers `{status: "unavailable", reason: "no_camera"}`.
 
@@ -502,11 +520,11 @@ variants carry the phone as mass and a mount, the C1 and the IMU, and no `depth_
 have no image socket, so no perception.
 
 **Making the core path generic over a new EV3 robot** (**agreed**, the Track3r's precedent). Today
-`make test-core-path` picks `sim_ev3.py` only for `ev3-base` and `ev3-track3r` (`Makefile:518`) and
-passes `--robot` only for the Track3r (`:521`); `scripts/test_nightly.py` and `test_deploy.py` list
-robots by name; and the registration needs a `robot.json` whose `backend` is `ev3-gate`
-(`drivers.py:147-153`). Each of those takes the new variant, by a rule (a robot whose `robot.json`
-backend is `ev3-gate`), not by one more name.
+`make test-core-path` picks `sim_ev3.py` only for `ev3-base` and `ev3-track3r` (`Makefile:523`) and
+passes `--robot` only for the Track3r (`:526`); `scripts/test_nightly.py` (`:57`, `:63`, `:71`) and
+`scripts/test_deploy.py` (`:146`, `:162`) list robots by name; and the registration needs a
+`robot.json` whose `backend` is `ev3-gate` (`drivers.py:152-160`). Each of those takes the new
+variant by a rule (a robot whose `robot.json` backend is `ev3-gate`), not by one more name.
 
 #### R6. What the navigator does with the lidar and the IMU
 
@@ -521,58 +539,101 @@ revision's.
 **Purpose:** say, in MuJoCo, which body can carry which kit. A failing variant stays registered; the
 result is recorded (Q-M asks what a FAIL changes).
 
+**It is a scenario on the core path, not a script of its own.** A test that builds its own `MjWorld`
+assembles its own stack, which AGENTS.md calls a gap in the core path. The gate already takes the
+hard
+commands (drive and brake under the lease and the deadman, `ev3_sim_mujoco.py`), and the EV3 suite's
+`sim_ev3.py` already drives a robot as a client does (`hold(sess, vx, vyaw, seconds)`,
+`SCENARIOS = start, drive, wall, deadman, reset`). The check is **a new scenario, `payload`**, in
+`sim_ev3.py` (and in `sim_nxt.py` for the NXT variants), run by `make test-core-path ROBOT=<variant>
+ENV=mujoco`, which writes `robots/<variant>/payload-check.json` **the way `verify_write.py` writes
+the
+verified record** (beside the registration, or under `VERIFY_OUT`; only when the run passed its
+stages; a checkout with other uncommitted changes refuses).
+
+**What the gate lacks:** `sim_truth` gives pose and height only (`ev3_sim_mujoco.py:136-140`). The
+scenario needs **a new token-gated truth read, beside the render's, that returns the chassis's pitch
+and roll and which drive elements touch the floor** (under the same lock, after `_advance()`), on
+the
+truth port and not on the robot's gate port (ADR-0040 decision 8: a simulator-only method on a gate
+port is a hole in the truth rule).
+
 **The profile has no acceleration.** `locomotion` holds `cruise_mps` and `yaw_max_rad_s` for the
 three bodies (EV3 0.497 and 4.2, NXT 0.3 and 1.85, Track3r 0.39 and 1.7) and no acceleration or
-brake limit; `MjWorld` maps power to speed through `cruise_mps`, and the actuators decide the rest.
-So the check uses **the hardest command the gate accepts**, at the profile's speeds:
+brake limit. So the cases drive at the profile's own limits, as a client would:
 
-| Case | Command (power, left and right) | Length |
+| Case | Command (the scenario's `hold`) | Length |
 | --- | --- | --- |
-| start | 100, 100 from rest | 2 s |
-| stop | 100, 100 until the speed is steady, then 0, 0 (the gate's brake) | 1 s after the stop |
-| pivot | 100, -100 from rest | 2 s |
-| arc | 100, 50 from rest | 3 s |
+| start | `vx` = `cruise_mps`, `vyaw` 0, from rest | 2 s |
+| stop | the same until steady, then the always-accepted STOP | 1 s after |
+| pivot | `vx` 0, `vyaw` = `yaw_max_rad_s`, from rest | 2 s |
+| arc | `vx` = `cruise_mps`, `vyaw` = half of `yaw_max_rad_s`, from rest | 3 s |
 
-**What is read each step:** the chassis's pitch and roll from its orientation, the contact of each
-drive wheel or track element with the floor, and the combined centre of mass. **Static, before the
-cases:** the combined centre of mass and the tilt at which it passes over the front contact line
-and over a side line (`atan(distance / height)`).
+**What is read:** the chassis's pitch and roll, and the floor contact of each drive element, at
+every
+sample; before the cases, the combined centre of mass and the tilt at which it passes over the front
+contact line and over a side line (`atan(distance / height)`). **The drive elements are named by the
+rule `MjWorld` itself uses for a side's row** (`_rows`: a joint or actuator called `left` or
+`right`,
+or beginning `left_` or `right_`; `rotor` is not one): on the EV3 base the two drive wheels, on the
+Track3r the sprockets, idlers and road wheels of its two tracks (`left_wheel`, `left_idler`,
+`left_w1` and so on), and the NXT's likewise. Which of their geoms carry collision was not read.
 
 **Thresholds (all chosen, the operator's to change):**
 
 - **FAIL:** a peak pitch or roll of 30 degrees or more, or any drive element off the floor for 0.1 s
   or more.
 - **MARGINAL:** no fail, and a peak tilt more than 5 degrees above the **vanilla body's peak in the
-  same case** (section 2.7: the bare EV3 base pitches 20 degrees onto its nose when braked hard;
-  that
-  figure is from LEGO-V1 and was not repeated here).
+  same case**.
 - **PASS:** otherwise.
 
-**What is recorded**, in `robots/<variant>/payload-check.json` beside the registration: the variant,
-the body's and the kit's mass, the combined centre of mass, the static angles, each case's peak
-pitch
-and roll with the time of the peak, each case's longest lift-off, the vanilla body's peaks, the
-result and the margin to each threshold, the profile's sha256, MuJoCo's version and the commit. The
-check is a script and a test in `libs/mujoco/tests`; it runs for the nine variants and for the three
-vanilla bodies as its baseline. **Not run.** Whether `MjWorld`'s motor model gives a faithful start
-and stop at 1.7 kg is unknown.
+**The vanilla baseline gates the verdict, and so does the model.** The bare EV3 base pitches about
+20
+degrees onto its nose when braked hard (section 2.7, from LEGO-V1, not repeated here): 30 degrees is
+10 degrees above that, so without the vanilla run a FAIL may be the model's brake and not the kit.
+So
+each variant's record carries the vanilla body's peaks from the same scenario on the same commit,
+and
+**a result is `inconclusive`, not PASS or FAIL, until three things are shown to survive the added
+mass:**
+
+1. **Speed:** the steady speed in the `drive` scenario against `cruise_mps`, within the tolerance
+   that scenario already uses for the vanilla body (not read).
+2. **Tacho:** the tacho against the truth's distance, within the vanilla body's own error in the
+   same scenario.
+3. **Stand height:** the chassis's resting height (the truth's `z`) against the vanilla body's, so a
+   payload that sank the chassis into its floor contacts shows.
+
+All three are read from the same runs by the same truth read. A variant that fails one is
+`inconclusive`, and its record says which.
+
+**What is recorded** in `payload-check.json`: the variant, the body's and the kit's mass, the
+combined
+centre of mass, the static angles, each case's peak pitch and roll with the time of the peak, each
+case's longest lift-off, the vanilla body's peaks, the three survival checks, the result and the
+margin to each threshold, the profile's sha256, MuJoCo's version and the commit. **Not run.**
+Whether `MjWorld`'s motor model gives a faithful start and stop at 1.7 kg is unknown.
 
 #### R8. Order of build
 
 1. `outpost_mujoco.render` lands on `main` (the computer vision session).
 2. `runfile`: the `payload` block, the one intrinsics function, and (if Q-F is yes) `impairment`.
-3. `MjWorld` adds the payload, the C1's rays and the IMU's site; the tipping check runs (R7) for
-   `ev3-base-oak` and the vanilla baselines.
-4. **`ev3-base-oak` registered**: its folder, `robot.json` with `backend: ev3-gate`, a profile
-   that passes the drift test (R9), `mujoco` only; the core path made generic (R5).
-5. The gate's render on its truth protocol; the host's `image` socket and the image face; the
-   face's image method **in the same commit as RFC-0053 Q14's contract bump** (4.6).
+3. `MjWorld` adds the payload, the C1's rays and the IMU's site; the gate's new posture read; the
+   `payload` scenario runs (R7) for `ev3-base-oak` and the vanilla baselines.
+4. **`ev3-base-oak` registered**: its folder, `robot.json` with `backend: ev3-gate`, its own
+   `robot.xml` (a symlink), a profile that passes the drift test (R9), `mujoco` only; the core path
+   made generic (R5).
+5. The gate's render on its truth protocol; the host's `image` socket and `outpost-runner
+   image-face`
+   with its `image` row key; the face's image method **in the same commit as RFC-0053 Q14's contract
+   bump** (4.6).
 6. The other eight variants, later, each with its own check.
 
 #### R9. What a vanilla LEGO robot keeps, and the tests
 
 No `depth_camera`, `lidar`, `imu` or `payload` block, no image socket, no face started for it
-(`outpost-runner face` exits for a host with no camera socket, `face.py:32-35`), no perception
+(`outpost-runner face` exits for a host with no camera socket, `runner/face.py:32-35`), no
+perception
 process
 started for it, and its profile bytes are unchanged. Rule 5 in the cheap form: the vanilla core-path
 runs (`make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` and `ROBOT=ev3-base`) report the same
@@ -594,9 +655,13 @@ before and after.
    `{status: "unavailable", reason: "no_camera"}`; the perception process refuses it.
 4. **The drift test, for all nine variants:** the variant's profile equals its body's except the
    `id`, the `label`, the kit's sensor blocks, the `payload` block, `footprint.height_m`,
-   `overhead_clear_m` and their provenance entries. A body's later change then fails the variant's
-   test instead of leaving it behind.
-5. **The tipping check (R7)** and **rule 5**: the vanilla core-path runs before and after.
+   `overhead_clear_m` and their provenance entries, and the variant's `robot.xml` is the body's
+   (a symlink to it). A body's later change then fails the variant's test instead of leaving it
+   behind.
+5. **The model test:** for each variant, the model path the host resolves (`up.json`'s `model`, or
+   the program's own for the NXT) is the body the profile's `body.urdf` and `id` name, not
+   `host.py:289`'s default.
+6. **The `payload` scenario (R7)** and **rule 5**: the vanilla core-path runs before and after.
 
 #### R10. Open questions
 
@@ -644,7 +709,7 @@ Still open:
 - That a mounted payload leaves `MjWorld`'s speed, tacho and stand-height calibration intact; the
   tipping check itself; the vanilla body's 20 degree peak (from LEGO-V1, not repeated).
 - That one GL context can serve a `ThreadingHTTPServer`'s threads; the NXT gate's lock.
-- That a registration may share another robot's body folder beyond the EV3 default (`host.py:289`).
+- That a symlinked `robot.xml` is read as the body's by `drivers.py:182` (not run).
 - A 1 to 2 MB answer on the image socket.
 - RFC-0053 4.3's keys are proposals; this revision stands or changes with
   [the check](../wip/CAMERA-IMAGE-CHECK.md).
