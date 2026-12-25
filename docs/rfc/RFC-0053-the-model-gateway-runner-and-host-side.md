@@ -59,7 +59,7 @@ does not copy their tables; it cites them by section, and where it needs one it 
 | the sealed cache, `remote@<sha8>` and replay | RFC-0052 section 4 | 6 |
 | the perception process and the boundary rows | RFC-0052 sections 6 and 7 | 3 |
 | the amendments it carries; the camera contract's version is left open to this RFC (9.2, 12.6) | RFC-0052 sections 9 and 12.6 | 4, 6 |
-| the language segment, deferred; the loopback proxy `modelgate serve` and its ledger | RFC-0052 sections 8, 2.2 and 12.1 | 5, 7 |
+| the language segment, deferred; the proxy `modelgate serve` and its ledger | RFC-0052 sections 8, 2.2 and 12.1 | 5, 7 |
 | the ownership, the part-merge changes, and the open questions (the camera contract's version is 12.6, left to this RFC) | RFC-0052 sections 11, 2.1 and 12 | 1, 4, 5 |
 
 If an interface changes after this RFC, the change is raised with its owner, not papered over
@@ -193,15 +193,28 @@ H1 covers the batch courses and `bench run`, with no gap. The design for them is
   the first `Remote`, hands the file to the copy that `Remote.__init__` builds (a `part`
   argument, used only when `copy` is None), before the first pump, and stops it when the course
   ends. The copy's windows, one per seed, place the records (`_part_head`, `truthcopy.py:336-346`).
-  **No change to `truthcopy.py` or `sensors.py` is needed.** A later `Remote` that is handed
-  `copy=` gets no part. The 300 s cap (Q3, accepted) truncates a long course's part, and the
+  **`sensors.py` needs no change; `truthcopy.py` changes by Q29's window extension** (below). A
+  later `Remote` that is handed `copy=` gets no part. The 300 s cap (Q3, accepted) truncates a long
+  course's part, and the
   course says so in its output.
 - **How it squares with Q21** ("per goal"): Q21's unit is the official run. A goal has its own
   copy, so a goal has its own recording; a course has one copy, so a course has one. The rule is
   one recording per copy.
-- **The merge's digests still hold:** `libs/runfile/tests/test_part_merge.py` ran on
-  `origin/main` at `721290cb` and ended `PART MERGE PASS`; this design changes neither module,
-  and the test is rerun after the build.
+- **The `truthcopy.py` change (Q29, answered).** `_part_head` cuts a part record after a closed
+  window as `outside` (`truthcopy.py:336-346`). The change: **when the copy is finishing (`final`),
+  a part record after the last window's end and not after the finish moves into the last window**
+  (placed at its offset plus the record's time), where today it is cut. Only the last window is
+  extended. In a shared copy with several payload windows (a course's seeds), a record in the gap
+  between two windows stays `outside`, as it is today, and is counted; a record after the last
+  seed, such as a `goal_ended` record written at the course's `record.stop`, is merged. A goal's
+  own copy has one window, so for it the extension is the whole rule. The shape of the edit is
+  inside `_part_head` and `finish`; its tests: a gap record is still `outside`, an after-last record
+  up to the finish is merged, and one after the finish is `outside`.
+- **The merge's digests must still hold, and that is a build-step test, not a claim.**
+  `libs/runfile/tests/test_part_merge.py` ran on `origin/main` at `721290cb` and ended
+  `PART MERGE PASS` (before any change). Because `truthcopy.py` now changes, the test is rerun
+  after Q29's change and its digests must be unchanged (1.4 step 3c): a run with no part record
+  after the last window takes the same path as before.
 - **`bench run`** (`libs/runner/src/outpost_runner/bench_run.py:124-160`) reads a sensor through
   the gate and writes a finished run with `bench.write_run` (`bench.py:257-279`), which uses
   `mcapio.Recorder`, not `TruthCopy`. The helper records around `measure` (`bench_run.py:104`)
@@ -226,6 +239,10 @@ H1 covers the batch courses and `bench run`, with no gap. The design for them is
    once per shared copy and adds the part to the copy `Remote` builds, before its first pump
    (1.3a). A test: a course run on the stand-in reader has the reader's topics in its official
    run, and `test_part_merge.py` still passes.
+3c. **Q29's window extension in `libs/runfile/src/runfile/truthcopy.py`** (1.3a): the part's
+   records after the last window's end, up to the copy's finish, are merged into it when `final`.
+   The tests of 1.3a, **and `test_part_merge.py` rerun with its digests unchanged**, which is
+   this step's gate.
 3b. **`bench run`:** the helper around `measure`, and the shared part merge in `libs/runfile`
    (1.3a). A test: a bench run on the stand-in reader has the part in `run.mcap`; with no reader
    the run and its `report.json` are as before.
@@ -319,10 +336,11 @@ records in the official run, placed by the navigator's clock.
   batch course's payload).
 - **A denylist misses the next variable.** An API key for a model (`GEMINI_API_KEY`,
   `OPENAI_API_KEY`) set in the starter's environment today reaches every navigator.
-- The host service's programs are different: `start_daemon` gives a program an explicit
-  environment, not a copy (`libs/simhost/src/outpost_host/drivers.py:55-56`: the lock's
-  `child_env` plus the caller's dict), as `outpost-runner face` gets only `OUTPOST_INSTALLATION`
-  (`libs/simhost/src/outpost_host/face.py:71-72`).
+- The host service's programs inherit its environment: `start_daemon` passes
+  `{**lock.child_env(), **env}` (`libs/simhost/src/outpost_host/drivers.py:55-56`), the service's
+  whole environment less the lock's `HELD` name, plus the caller's dict (the face adds
+  `OUTPOST_INSTALLATION`, `libs/simhost/src/outpost_host/face.py:71-72`). Part 3 adds a replace
+  mode for the perception process.
 - A second denylist exists for programs the evaluation starts: `program_env` drops four names
   (`libs/runner/src/outpost_runner/privatehost.py:75-77`).
 - **Names a navigator reads, from the code** (the grep of `os.environ` and `getenv` under
@@ -411,7 +429,10 @@ that change (AGENTS.md section 1a), and no other gate changes with it.
 
 1. Move the red canary test into `libs/runner/tests/` (it runs red).
 2. The allowlist, the secret pattern, the URL-credential check and the log line in `remote.py`;
-   `navigator_env()` returns the same shape.
+   `navigator_env()` returns the same shape. **The allowlist function itself lives in `runfile`**
+   (a module beside `parentwatch.py`), and `remote.py` imports it, because the host service's
+   replace-env mode (3.3) builds the perception process's environment from the same function and
+   `outpost_host` imports nothing of the runner; the canary test calls it from `runfile`.
 3. **Confirm the guessed names:** run the navigator tests and one core-path run per robot under the
    allowlist (`make test-core-path ROBOT=nxt-shooterbot ENV=mujoco`, `ROBOT=ev3-base`,
    `ROBOT=duck ENV=pollen`), read `payload.log` for a missing variable, and add the names found
@@ -494,7 +515,7 @@ The gateway's own description of it is RFC-0052 section 6.
   count as a rehearsal of a real run that cannot use it. **Proposed rule:** a twin's simulator
   run rehearses only if the twin's `sim` profile names no remote model, checked inside
   `_rehearsal` from the robot's capabilities, with no new column in `goal_runs`. Recommended; it
-  is also in the runner-side file of part 6.
+  is also in the amendment's runner section (part 6).
 
 ### 3.2 The perception seam: the navigator-facing socket
 
@@ -764,7 +785,7 @@ this RFC**, to settle with the sensor owner; the frame's keys are RFC-0052 secti
 | Answer | `{status: "answer", frame, depth, intrinsics}` or `{status: "unavailable", reason}` |
 | `frame` | `{id, width, height, encoding, data, captured_at_ns, origin}`: `encoding` `"png"` or `"jpeg"`, `data` base64, `origin` `"sim"` here |
 | `depth` | `{width, height, encoding: "uint16-mm", data, impairment}`: row-major, base64, **millimetres, 0 for no return**, the same size as the frame; `impairment` is `{applied: true, preset}` (Q23), so a reader knows whether the numbers are clean |
-| `intrinsics` | `{fx, fy, cx, cy, width, height}`, in pixels, from the profile's camera (hfov and size) |
+| `intrinsics` | `{fx, fy, cx, cy, width, height}`, in pixels. **They need new profile keys (rule 1):** the profile's `sensors.camera` holds `hfov_deg`, `range_m` and `period_s` (`INFO_KEYS`, `cameracontract.py:12`), so the frame's `width` and `height` and the focal lengths `fx` and `fy` (or the vertical field of view that gives them) are new keys, each with a value, a source and a `measured` note; `cx` and `cy` default to the image centre |
 | Who enforces 1,024 px and 4 MB | **the gateway**: RFC-0052 refuses an image over the model's limit and never resizes. The profile's camera size must fit, or every call is `refused`; the face and the perception process do not resize |
 | Depth's consumer | C2's range: the perception process turns a pixel into a robot-relative disc with it (3.2). Without depth, a detection has a bearing and no range, and C2 would have to drop `range_m` |
 | `origin` other than `sim` | refused by the perception process (4.2) |
@@ -884,7 +905,7 @@ range and noise are not specified here.
 The planner's move has a first build step and two stages. **Step 0** is Mission Control's token
 scopes (Q19, answered: now), built before anything else of this part. **Stage 1** is a passthrough:
 the key, the budget and a ledger
-line leave `planner.json` and Mission Control, behind a loopback proxy, and the prompt stays in
+line leave `planner.json` and Mission Control, behind a proxy, and the prompt stays in
 `planner.py`. **Stage 2** is a typed segment, **`language.goals`** with its own key and budget (Q26,
 answered; RFC-0052 section 1 and 12 name it so). `planning.propose` is a pose proposal for an arm,
 not text to goals.
@@ -895,8 +916,9 @@ not text to goals.
   client. It records nothing and has no budget. `load_planner` (`planner.py:132-143`) reads
   `planner.json` (`base_url`, `model`, `api_key_env` or `api_key_file`, `timeout_s`, default
   30 s, `planner.py:25`); `api_key_env` is read from the environment at `planner.py:140-141`, a
-  second route for a key to a process. **`timeout_s` stays in `planner.json`** with `base_url` and
-  `model`, as a Mission Control setting, not a gateway one.
+  second route for a key to a process. **After the move `planner.json` is
+  `{base_url, model, timeout_s, token_file}`**: `timeout_s` stays a Mission Control setting, and
+  `token_file` is the proxy's shared token (5.2b), not the gateway's key.
 - **`plan()` returns specs with no provenance** (`planner.py:158-173`: `source`, `goals`,
   `dropped`), and `Core.plan` adds only `site` (`core.py:1160-1162`).
 - It is wired into Mission Control: `core.py:79` (`self.planner`), `planning.py:13` (the import
@@ -911,27 +933,30 @@ Mission Control reaches the gateway **by a process or by HTTP**, never by import
 
 | Option | What | Cost |
 | --- | --- | --- |
-| A (recommended) | `planner.json` keeps `base_url` and `model` and loses the key; `base_url` points at the loopback proxy of 5.2b (RFC-0052 sections 2.2 and 12.1), which adds the key and appends the ledger line | Mission Control's code barely changes; the proxy is the gateway owner's to build, and Mission Control reaches it over HTTP |
+| A (recommended) | `planner.json` is `{base_url, model, timeout_s, token_file}` and loses the key; `base_url` points at the proxy of 5.2b (RFC-0052 sections 2.2 and 12.1), which adds the key and appends the ledger line | Mission Control's code barely changes; the proxy is the gateway owner's to build, and Mission Control reaches it over HTTP |
 | B | `libs/missions` calls a gateway command as a process and reads its JSON | no network listener; a process per call; the gateway's command is the interface |
 | C | `libs/missions` imports the gateway | refused by `check_boundaries`; would need an exception, which AGENTS.md rule 3 forbids |
 
 Whichever is chosen, `api_key_env` and `api_key_file` leave `planner.json` and `load_planner`.
 
-### 5.2b The loopback proxy
+### 5.2b The proxy
 
 Agreed with the gateway's owner and written in RFC-0052 as sections 2.2 (the ledger) and 12.1
 (the proposal). It is `libs/modelgate`'s, so its build is theirs; Mission Control's use of it is
 this RFC's.
 
-- **`modelgate serve`**: a loopback process, an OpenAI-compatible `chat/completions` endpoint. It
+- **`modelgate serve`**: a process on the compose network (Q25), an OpenAI-compatible
+  `chat/completions` endpoint. It
   holds the key (RFC-0052 section 3), enforces the cap through LiteLLM (section 5) and appends every
   call to an **append-only call ledger** in its state folder (section 2.2, MCAP with the `calls`
   stream). The ledger is not a run part.
-- **`planner.json` is `{base_url, model}`**: `api_key_env` and `api_key_file` are removed from the
-  file and from `load_planner`, and a **test refuses a `planner.json` that holds a key** (any key
-  field, or a header).
+- **`planner.json` is `{base_url, model, timeout_s, token_file}`**: `api_key_env` and
+  `api_key_file` are removed from the file and from `load_planner`, and a **test refuses a
+  `planner.json` that holds a key** (any key field, or a header; `token_file`, a path to the
+  proxy's shared token, is allowed).
 - **Mission Control stores `request_sha256`**, which the proxy returns in a response header
-  (RFC-0052 section 12.1), with the goal the planner proposed, so a goal's text can be traced to
+  (RFC-0052 sections 2.3 and 12.1), with the goal the planner proposed, so a goal's text can be
+  traced to
   its ledger line. **What carries it:** `plan()` gains a `provenance` field in its answer
   (`{source, request_sha256, prompt_sha256, model}`); the goal the operator reads back and runs
   keeps it in the `goal_runs` row beside the goal (the table `_rehearsal` reads,
@@ -939,9 +964,18 @@ this RFC's.
 - **Stage 1, passthrough, on the `language.goals` key and budget** (Q26), not the `planning` key's:
   the `SYSTEM` prompt stays in `planner.py` (`planner.py:107`), and Mission Control records the
   **sha256 of that prompt** as `prompt_sha256`, so a goal names the prompt it was made under.
-  The passthrough's record and hash are drafted by the computer vision session in RFC-0052
-  (sections 2.2 and 12.1); **how a passthrough's `request_sha256` is computed is not stated there
-  for a call that has no typed request, and we check it when it is**.
+  The passthrough's record and hash are defined in **RFC-0052 section 2.3**:
+  - the record is an `outpost.ModelCall` with `segment` `language.goals` and `parser_version`
+    `passthrough`; the parse is Mission Control's, not the gateway's;
+  - **`request_sha256`** is section 4's canonical document with `messages` in place of the query,
+    and it is **an audit key, not a replay key**: a passthrough call is never replayed and never
+    evaluated;
+  - **`prompt_sha256` is the same value as the record's `prompt_template_version`**, which is
+    `"sha256:"` followed by the SHA-256 of the system message as sent (the proxy computes it from
+    `messages[0]`). Mission Control computes the hash of `LlmPlanner.SYSTEM` (`planner.py:107`) and
+    stores it with the prefix, so the two are comparable by equality;
+  - the ledger holds site text (the user message carries the site's areas and objects), and
+    provider text is redacted before it is recorded.
 - **Stage 2, a typed segment `language.goals`** (text and context in, goal specs out, no image),
   with the prompt moved into the adapter's versioned template, so the prompt has a version in the
   call record. Its **own key and budget** (Q26, answered): the key file is
@@ -1024,7 +1058,10 @@ The amendment is part 7's C3 (Q18, answered).
    stores `request_sha256` and `prompt_sha256` (5.2b). **Stage 2, the typed `language.goals`
    segment, waits for the language segment's own RFC** (RFC-0052 section 8), not for the name:
    the name is Q26, answered.
-3. A test with a stand-in endpoint: the request is the gateway's, the answer is read back as before,
+3. **The equality test:** the `prompt_sha256` Mission Control stores for a goal equals the
+   `prompt_template_version` of the ledger line named by its `request_sha256` (RFC-0052 section
+   2.3 holds the proxy's side: it equals the hash of `SYSTEM`).
+   A test with a stand-in endpoint: the request is the gateway's, the answer is read back as before,
    and a failure is `planner_failed` as today (`planning.py:17`, `STATUS`).
 4. Mission Control's CONTRACT and the operator's planner settings (a file beside the robot files)
    are updated.
@@ -1199,7 +1236,7 @@ Q29 came from the computer vision session's review and were answered the same da
 | Q21 | 1 | One perception recording per goal, or one file for the process's life | per goal | per goal |
 | Q22 | 1 | Who writes the recording's metadata | the perception process | the perception process, with `runfile.mcapio` (read as the `mcap` writer with `runfile.schemas`, 1.4) |
 | Q23 | 4 | Does rendered depth carry the depth impairment | yes, and the frame says so | yes, impaired, and the frame says so |
-| Q24 | 5 | The loopback proxy, a passthrough first and a typed segment second | yes | accept both stages |
+| Q24 | 5 | The proxy, a passthrough first and a typed segment second | yes | accept both stages |
 | Q25 | 5 | Where `modelgate serve` runs | a compose service beside Mission Control | a compose service beside Mission Control |
 | Q26 | 5 | The typed segment's name and budget | `language.goals` | `language.goals`, its own key and budget |
 | Q27 | 3 | A call in flight at `record.stop` | a `no_answer` record with a reason, and stop at once | a `no_answer` with reason `goal_ended`, stop at once; `goal_ended` is the seventh reason, in RFC-0052 section 1.1 |
