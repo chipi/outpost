@@ -271,7 +271,8 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
   only by replaying that cache on frozen-frame sets, which makes no call; a closed-loop or live run
   is recorded and shown and is **never promoted**, and a remote model is the simulator's (ADR-0028
   decision 6). The amendment of ADR-0028 is
-  [drafted](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md); nothing here is built.
+  [accepted](../adr/ADR-0028-the-learning-lifecycle.md#amendment-of-2026-12-25-remote-models);
+  nothing here is built.
 
 ### FR6: Promotion, the operator's
 

@@ -1,12 +1,12 @@
 # ADR-0044 — One model gateway, segmented by capability
 
-**Status:** Proposed, 2026-12-25. For the operator's acceptance and the robotics lab session's
-review. Accepting this ADR does not accept the ADR-0028 amendment it names (see "Relation to
-other decisions"). Amends [ADR-0042](ADR-0042-one-sensor-viewer.md) (decisions 4 and 8, as
-proposed in RFC-0052 section 9). **Date:** 2026-12-25
-**Not built:** nothing. `libs/modelgate` does not exist; every decision below is proposed. The
-arm plan's steps B1 to B5 (the library, the first experiment, the Workshop route, the perception
-process, planning) are not started; B4 waits for H1, the step that hands the runner a recording.
+**Status:** Accepted by the operator, 2026-12-25 (in the computer vision session's chat), with
+RFC-0052, RFC-0053 and the ADR-0028 amendment. Amends [ADR-0042](ADR-0042-one-sensor-viewer.md)
+(decisions 4 and 8, as proposed in RFC-0052 section 9). **Date:** 2026-12-25
+**Not built:** nothing. `libs/modelgate` does not exist; every decision below is accepted and none
+is built. The arm plan's steps B1 to B5 (the library, the first experiment, the Workshop route, the
+perception process, planning) are not started; B4 waits for H1, the step that hands the runner a
+recording.
 **Scope:** every call the lab makes to a model over a network: who may make it, with what key, how
 it is recorded, and how a model's answer is evaluated.
 **From:** the operator, 2026-12-25: "a generic gateway and then segments per capability inside",
@@ -99,7 +99,8 @@ Three things in the repository make a model call different from any other call:
   `outpost_sensor`'s does (see "Review needed").
 - **[ADR-0028](ADR-0028-the-learning-lifecycle.md) (learned models): to be amended, jointly** with
   the robotics lab session, in a document drafted separately
-  ([the draft](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md)). Decision 2 (a model is its checksums)
+  ([the draft](ADR-0028-the-learning-lifecycle.md#amendment-of-2026-12-25-remote-models)). Decision
+  2 (a model is its checksums)
   needs the sealed-cache identity; decision 6 (simulator only) is the reason a remote model
   cannot pass a real run's rehearsal. This ADR names the amendment and does not write it, and
   accepting this ADR does not accept the amendment: the operator decides that separately.

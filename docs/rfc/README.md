@@ -156,7 +156,7 @@ the work was in use.
 - [RFC-0051 — Before and after: two evaluations compared claim by claim, in the
   Observatory](RFC-0051-before-and-after.md) (Accepted, 2026-12-23; not built)
 - [RFC-0052 — The model gateway: segments, typed calls, a call record, sealed caches, budgets and
-  keys](RFC-0052-the-model-gateway.md) (Proposed, 2026-12-25; not built)
+  keys](RFC-0052-the-model-gateway.md) (Accepted, 2026-12-25; not built)
 - [RFC-0053 — The runner and host side of the model gateway](RFC-0053-the-model-gateway-runner-and-host-side.md)
   (Accepted, 2026-12-25; not built; the gateway's own RFC is RFC-0052)
 

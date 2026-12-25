@@ -1,6 +1,8 @@
 # RFC-0052: The model gateway
 
-**Status:** Proposed, 2026-12-25. Nothing in this RFC is built: `libs/modelgate` does not exist.
+**Status:** Accepted by the operator, 2026-12-25 (in the computer vision session's chat), with
+ADR-0044, RFC-0053 and the ADR-0028 amendment. Nothing in this RFC is built: `libs/modelgate`
+does not exist.
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: "a generic gateway and then segments per capability inside",
 with Gemini Robotics-ER 2 the first model in it. Their answers in [the arm
@@ -28,7 +30,7 @@ are the rest.
 
 ## What the operator decides
 
-- **Accept this RFC and ADR-0044**, or name what to change.
+- **Accepted 2026-12-25:** this RFC, ADR-0044, RFC-0053 and the ADR-0028 amendment.
 - **Decided 2026-12-25, for the operator to confirm in the RFC's acceptance:**
   - **Who reads a key.** Each caller reads only its own segment's key file: the perception
     process, the Workshop's server, the experiment's command and the proxy. No navigator gets a
@@ -528,7 +530,7 @@ value of an environment variable. The environment holds a path:
   for `local_controller` alone; `_check_models`, which ties a name to its hash for `learned@`
   only; and the real-variant refusal, which names `LEARNED`. A `perception` interface in
   `INTERFACES` carries the name. These changes belong to the joint ADR-0028 amendment
-  ([the draft](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md)).
+  ([the draft](../adr/ADR-0028-the-learning-lifecycle.md#amendment-of-2026-12-25-remote-models)).
 
 ## 5. Budgets
 
@@ -623,7 +625,7 @@ before the safety review (ADR-0028 decision 6).
 
 1. **ADR-0028**: one joint amendment with the robotics lab session, which also serves the
    navigator v2 plan's Track C: the identity of a remote model (section 4) and the profile's four
-   places. Drafted separately: [the draft](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md).
+   places. Drafted separately: [the draft](../adr/ADR-0028-the-learning-lifecycle.md#amendment-of-2026-12-25-remote-models).
 2. **ADR-0042 decision 4: the camera contract moves to 2** (the operator's answer to RFC-0053's Q14,
    2026-12-25, recorded by the robotics lab session): every
    camera client and server moves together. Today `runfile.cameracontract.CAMERA_CONTRACT` is 1:

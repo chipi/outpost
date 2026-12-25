@@ -1100,7 +1100,9 @@ not exist.
 The other session (the computer vision session) owns the amendment's document, joint with the
 navigator v2 plan's Track C (RFC-0052 section 9, item 1). This section is the robotics lab
 session's part: what it asks of the amendment. **The runner-side text is folded into
-[the amendment's page](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md)** (replay evaluation in the
+[the amendment's
+page](../adr/ADR-0028-the-learning-lifecycle.md#amendment-of-2026-12-25-remote-models)** (replay
+evaluation in the
 runner, where `remote@` appears in a run's identity, and what a simulator run with a remote model
 means for the rehearsal a real run needs). The bullets here are its summary.
 

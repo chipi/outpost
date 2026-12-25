@@ -218,7 +218,6 @@ nav:
     - "Arms in the lab: the plan": wip/ARM-PLAN.md
     - "Arms: the steps": wip/ARM-STEPS.md
     - "Arms: the model gateway": wip/ARM-MODELGATE.md
-    - "Draft: an amendment of ADR-0028 for remote models": wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md
     - "Arms: improvements to the lab": wip/ARM-IMPROVEMENTS.md
     - "Arms: the first vision experiment": wip/ARM-GEMINI-EXPERIMENT.md
     - "Arms: the research note": wip/ARM-RESEARCH.md
