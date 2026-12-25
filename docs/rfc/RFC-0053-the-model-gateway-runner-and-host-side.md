@@ -197,6 +197,25 @@ sensor (RFC-0052 section 2.1, second bullet; ADR-0042 decision 8's table). Wheth
 the Observatory show it as calls or ignore it is theirs and the computer vision session's; H1
 changes neither. Listed so it is not lost.
 
+**Q21. One perception recording per goal, or one file for the process's life?** The merge already
+cuts a recording by the run's windows: a record before the first window or outside one is dropped
+and counted (`outside`, `libs/runfile/src/runfile/truthcopy.py:336-346`, `_part_head`). So either
+works. **Per goal** (the referee's `record.start` and `record.stop` at each goal, as for a reader):
+one file per run, no cutting, the same hand-off as a reader. **One file for the process's life**:
+the file is cut per window at merge, but a sensor is merged once per run (`part_entry`), the file
+grows without end, and a goal's part would hold records of other goals' windows only as `outside`
+counts. Recommended: per goal. It needs the perception process to answer `record.start` and
+`record.stop` (Q6).
+
+**Q22. Who writes the recording's metadata?** `part_entry` needs `outpost.recording` metadata with
+`sensor`, `reader.version` and now the program name. Today the writer is in `libs/sensor`. Options:
+the writer moves into `libs/runfile` (both programs import it); or the perception process writes
+its file itself with `runfile.mcapio` and its own metadata. Recommended: the second, since the
+perception process may not import `outpost_sensor` (RFC-0052 section 7) and a move of
+`libs/sensor`'s writer is that session's change. Either way `part_entry` reads the program name
+from the metadata, which is build step 8 above, so the entry no longer says `outpost-sensor` for a
+part of another program.
+
 ### 1.5 Rule 5: before and after
 
 The change can move a robot's behaviour only through the referee's extra connection and a goal
@@ -273,6 +292,11 @@ secret pattern removes it even if it is.
    (`UV_INDEX_URL` with a password).
 5. **The removed names are logged** (names only, never values), once per start, in the navigator's
    `payload.log` or the referee's log (Q11).
+   **`navigator_env()` itself drops `OUTPOST_MODELGATE_*`** (the gateway's key-file variables and
+   any other name of that prefix), by name and by prefix, in the function and not only in a test:
+   the allowlist has no `OUTPOST_MODELGATE_` entry, and the secret pattern removes the key-file
+   names as well. The canary test then checks the function's answer, so a later edit that adds a
+   prefix rule fails it.
 6. **The canary test** (`libs/runner/tests/test_navigator_env.py`, from the untracked file) is the
    gate: every secret name and pattern set to a canary is absent; every legitimate name is present;
    `OUTPOST_EXIT_WITH_PARENT` is the starter's pid; a child started with the result holds no
@@ -365,6 +389,18 @@ gateway's own description of it is RFC-0052 section 6.
   process id (`remote.py:124-150`, called at `navapi.py:172` with the navigator's pid). A model
   call made from inside the navigator's process would be invisible to that count, and a child's
   connections are not counted under the parent's pid.
+- **The runner learns its pid and counts its connections too.** `truth_connections` counts one
+  process id (`remote.py:124-150`, called with the navigator's pid, `navapi.py:172`). The perception
+  process is a second pid the referee must know (from the pid file the host service writes,
+  `start_daemon`'s `<name>.pid`, or the row) and count against the truth's addresses: a model's
+  process that held a truth connection would defeat the sibling design. `runner.json` reports the
+  count beside the navigator's.
+- **Its own allowlist environment, not the host service's.** The host service's environment holds
+  the truth token, `OUTPOST_HOST_TOKEN` and the installation path. `start_daemon` replaces the
+  environment with an explicit dict (`drivers.py:55-56`), and the perception process's dict is a
+  short allowlist of its own: the interpreter's names, the segment's key-file path, and neither
+  token nor `OUTPOST_INSTALLATION`. A test reads its `/proc/<pid>/environ` and fails on any of the
+  three.
 - **Its sockets are in `reader_routes`** (`navapi.py:171`, from the row), so a navigator's
   connection to the perception process's control or stream address is counted like the reader's,
   with its own count in `runner.json` (a navigator reaches the perception process only through the
@@ -458,8 +494,22 @@ then referee) holds after an adopt is read from the face's code, not run.
 - **The renderer is truth-side**: in MuJoCo, a camera at the mount (RFC-0039 section 2.2), in the
   host service's or the face's process, because the render needs the simulator's world. On a real
   robot the frame comes from the sensor reader.
-- **The image method is not a method a navigator can call.** How it is restricted is the open
-  point in Q14.
+- **The image method is not a method a navigator can call.** It is on **its own socket**, handed
+  to the perception process only (Q15), and a test connects to the navigator's camera socket and
+  asserts that it answers no image method (an unknown-method error), in every face that serves the
+  seam.
+- **An explicit `unavailable` state**, distinct from an empty detection list. A face that times out,
+  has no frame or cannot render answers `unavailable` with a reason, never `detections: []`: a
+  timeout must not read as "nothing is there". `check_face` tests both answers.
+- **The frame carries `captured_at_ns`**, echoed in every answer built from it, so a late answer
+  is matched to the frame it was for, and **`origin`**, one of `sim`, `recorded` or `real`, so a run
+  and an experiment can tell which kind of frame a model saw. Both are fields asked of the frame
+  object (RFC-0052 section 1, which the review of that RFC is amending; this RFC does not define
+  them).
+- **The render path has no overlays.** The image is the camera's own view. It is not drawn by the
+  Observatory's overlay engine (`apps/observatory/src/observatory/video/engines/overlay.py:126-129`
+  draws wedges, object boxes and labels from the truth); a model that saw those would be handed
+  the truth.
 - **Frame, encoding and size** conventions are the gateway's (the frame object, RFC-0052 section
   1); the image method returns what that frame object needs.
 - **The contract bump, its schema and an amendment of ADR-0042 decision 4** are part of the change
@@ -482,6 +532,13 @@ it, and the operator decides.
 **Q15. Who may call the image method?** Options: a second socket only the perception process holds
 (part 3, Q13 option A); or the same socket with a caller check. Recommended: a second socket, so
 the navigator cannot reach it by any method name.
+
+**Q23. Does rendered depth carry the depth impairment?** The simulator's depth can be degraded to
+a real sensor's noise (`tof@` preset in the run's identity, `libs/runfile/src/runfile/build.py`).
+Options: the image method returns clean depth (the model sees more than a real camera gives, and the
+experiment overstates); or it applies the profile's impairment, so rendered depth is what the real
+one would give (rule 1: the numbers are the profile's). Recommended: apply the impairment, and
+record in the frame that it was applied.
 
 ### 4.4 Build steps
 
@@ -536,6 +593,24 @@ Mission Control reaches the gateway **by a process or by HTTP**, never by import
 
 Whichever is chosen, `api_key_env` and `api_key_file` leave `planner.json` and `load_planner`.
 
+### 5.2b Proposed to the gateway's owner: a loopback proxy
+
+This is a proposal to the computer vision session, which owns the gateway; it is not in RFC-0052.
+
+- **`modelgate serve`**: a loopback process of the gateway's, an OpenAI-compatible
+  `chat/completions` endpoint. It holds the key (RFC-0052 section 3), applies the LiteLLM caps
+  (section 5) and appends every call to an **append-only call ledger**. The ledger is not a run
+  part.
+- **`planner.json` is `{base_url, model}`**: `api_key_env` and `api_key_file` are removed from the
+  file and from `load_planner`, and a **test refuses a `planner.json` that holds a key** (any key
+  field, or a header).
+- **Mission Control stores `request_sha256`**, returned by the proxy in a response header, with
+  the goal the planner proposed, so a goal's text can be traced to its ledger line.
+- **A typed segment `planning.goals`** (text and context in, goals out, no image) with the
+  `SYSTEM` prompt of `LlmPlanner` (`planner.py:107`) moved into the adapter's versioned prompt
+  template, so the prompt has a version in the call record. It is the language segment's first
+  case, which RFC-0052 section 8 defers; this proposes it be built for the planner.
+
 ### 5.2a Who writes the planner's call record
 
 The library writes no record, and the calling process writes it (RFC-0052 section 2). Mission
@@ -551,8 +626,13 @@ goal back and presses Run), so there is no official run to carry it as a part.
 | B | Mission Control writes the record itself from the answer | the answer's `call` object omits `response_raw` (RFC-0052 section 1), so the record would be incomplete; and Mission Control would write a format it does not own |
 | C | the record enters the run the goal later makes, as a part | needs a hand-off of a file from before the run to the run: a design this RFC does not make |
 
-Recommended A, because the planner's text never reaches a robot and a calls file answers "what was
-sent, what did it cost" without touching a run.
+Option A is the proxy of 5.2b. Recommended A, because the planner's text never reaches a robot
+and a calls file answers "what was sent, what did it cost" without touching a run.
+
+**Q24. The proxy and `planning.goals`.** Does the operator want the planner to move by the proxy
+of 5.2b, with a typed `planning.goals` segment, rather than by a plain endpoint with no segment?
+Recommended: yes, if the gateway's owner accepts, because it gives the planner a versioned prompt
+and a ledger line per call.
 
 ### 5.3 The operator's question
 
@@ -717,6 +797,10 @@ after a first run on the set, not before, because no number is measured.
 | Q18 | 7 | Is C3 in scope, and does it need a PRD-002 amendment | later, with an amendment |
 | Q19 | 7 | A token scope in Mission Control | only when C3 is built |
 | Q20 | 7 | The two measures of plain-words missions and their thresholds | confirm; set the thresholds after a first run |
+| Q21 | 1 | One perception recording per goal, or one file for the process's life cut per window | per goal |
+| Q22 | 1 | Who writes the recording's metadata: `runfile`, or the perception process with `runfile.mcapio` | the perception process |
+| Q23 | 4 | Does rendered depth carry the depth impairment | yes, and the frame says so |
+| Q24 | 5 | The loopback proxy of 5.2b, proposed to the gateway's owner, and `planning.goals` as the language segment's first case | yes, if the gateway's owner accepts |
 
 ## 10. Alternatives considered
 
