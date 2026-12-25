@@ -85,6 +85,19 @@ Terms used below:
 | Q14 | What to buy | an SO-101 leader and follower pair (parts $229.88, printed by you; or an assembled kit, about $220 to $299); or a follower only ($121.94) | the pair; a kit if you would rather not print | A follower only saves about $108 and leaves no leader for demonstrations or posing by hand | Track C |
 | Q15 | Improvements to the rest of the lab | yes to both: let a lesson apply to a robot (amend RFC-0049) and add a fifth page-footer word "not checked" derived from data (amend UXS-003); or no | yes to both | The arms lesson and the footer word are dropped; the other improvements stand | D4, D7 |
 
+## Decided (the operator, 2026-12-25)
+
+- **Q11:** cloud models may be sent simulator frames **and** recorded real frames and run text.
+  This needs Google's paid tier, where inputs are not used to improve products; the free tier
+  is not used for real frames. Google asks that the models be run away from identifiable
+  persons, so real frames with people in them are not sent.
+- **Q12a:** LiteLLM, plus a native adapter for ER 2 (the ER 2 route is still untested).
+- **Q12b:** both ADRs are written, and Mission Control's LLM planner moves onto the gateway.
+- **Q13b:** a $5 cap per segment key, which the operator mints; the key in a file read only by
+  the perception process; the calling process writes each call's record.
+
+The other answers are still open.
+
 ## 1. Goal, users, scope
 
 **The problem.** The lab drives wheeled and walking robots and can say where they went. It has no
