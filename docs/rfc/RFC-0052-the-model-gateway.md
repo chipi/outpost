@@ -433,7 +433,8 @@ and where its bearer value comes from:
 | Routes | `POST /v1/chat/completions` and `GET /healthz`; every other path is 404 |
 | Port | 4010 on the compose network (proposed); no published port |
 | Authorization | `Authorization: Bearer <shared token>`, the token read from `planner.json`'s `token_file`. A missing or wrong token is 401 with no call and no ledger record. The token is not a model key and never reaches a provider |
-| Request | the body `LlmPlanner` sends today; `model` names the registry alias of the `language.goals` entry. A body over 1 MiB is 413 |
+| Request | the body `LlmPlanner` sends today; `model` names the registry alias of the `language.goals` entry. A body over 1 MiB is 413; a `model` that is not that alias is 400 `refused`, never forwarded, so a raw provider model id cannot bypass the registry |
+| Timeout and retries | the proxy's provider timeout is shorter than Mission Control's `timeout_s`, so the proxy's 504 arrives first and Mission Control never gives up on a call the proxy still bills; the proxy does not retry, and neither does Mission Control |
 | Answer | 200 with the provider's body unchanged |
 | Headers on every reply but 401 | `X-Outpost-Request-Sha256` (section 2.3's audit hash), `X-Outpost-Prompt-Sha256` (the system message's hash, the same value as RFC-0053's `prompt_sha256`), `X-Outpost-Call-Status` (`answer` or `no_answer`) |
 | A no-answer | an OpenAI-style error body, `{"error": {"type": <reason>, "message": <detail, redacted>}}`, with the status by reason: `refused` 400, `over_budget` 429, `timeout` 504, `unavailable` 502. `parse_failure`, `cache_miss` and `goal_ended` do not occur: the proxy parses nothing, never replays, and has no goal |
@@ -712,7 +713,8 @@ at the end.
      Control's use of it is the lab's;
    - the proxy holds the key, enforces the cap through LiteLLM, and keeps an append-only ledger
      in its state folder (section 2.2); it is not a run part;
-   - `planner.json` becomes `{base_url, model, timeout_s, token_file}` (`token_file` the path of
+   - `planner.json` becomes `{base_url, model, timeout_s, token_file}`, with `base_url`
+     `http://<service>:4010/v1` (`LlmPlanner` appends `/chat/completions`) (`token_file` the path of
      the shared proxy token, proposed in section 2.2) with no model key, and a test refuses a file
      that holds one;
    - `ALLOWED["mission_control"]` stays unchanged;
