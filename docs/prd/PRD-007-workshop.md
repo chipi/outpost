@@ -8,9 +8,10 @@ findings. Revised 2026-12-15 with the cameras' first day on the makers' viewers 
 operator's four answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md):
 a viewer per unit, detection, one viewer shared with Mission Control and the Observatory, the link,
 drops and the device's own calibration). Built in part, 2026-12-16: see "Built" at the end.
-**Amended 2026-12-25 (Proposed):** FR12, a model run on a unit's frames, server-side
-([RFC-0052](../rfc/RFC-0052-the-model-gateway.md), [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md));
-nothing of it is built.
+**Amended 2026-12-25 (Proposed; the order of its journeys decided by the operator):** FR12, a
+model run on a unit's frames, server-side
+([RFC-0052](../rfc/RFC-0052-the-model-gateway.md),
+[ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md)); nothing of it is built.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -53,7 +54,8 @@ place.
 - **The simulators.** MuJoCo runs today; its sensor `noise` attribute "does not affect the
   simulation" (MuJoCo's modelling guide), so a simulated ultrasonic or lidar is perfect unless an
   adapter adds the real sensor's faults. Gazebo comes with MVP 2.
-- **Who owns what** ([architecture](../architecture.md#who-owns-what-and-where-each-part-shows-itself)):
+- **Who owns what**
+([architecture](../architecture.md#who-owns-what-and-where-each-part-shows-itself)):
   Mission Control operates robots, the navigator navigates, the Observatory shows what happened, the
   Workshop owns sensors. It never drives a robot.
 
@@ -182,7 +184,8 @@ renders of the bench scene (the sensor, its beam, frustum or rays, the targets, 
 Live mode reads a unit on a robot, the robot still (a bench that moves it is Mission Control's
 calibration), and a unit on the desk through its maker's SDK. Every live session on a robot takes
 the lease (`POST /robots/{id}/lock`) and never calls drive; a desk unit takes none. LEGO sensors
-are read on the connector's path; its `robot.state` read takes no lease (`outpost_connect.connector`),
+are read on the connector's path; its `robot.state` read takes no lease
+(`outpost_connect.connector`),
 so a live session reads while Mission Control holds the lease. The session first measures the
 read rate of its path and stops if the bench needs more; the kind's `rate` test measures the
 path, not a LEGO sensor's own rate
@@ -293,13 +296,14 @@ box for a named object) and, through the same route, any later vision model. The
 Workshop's detections view; the gateway behind it is not a surface
 ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md)).
 
-**Candidate journeys: proposed; the operator picks.** The operator asked whether AI inside the
-Workshop can be among its first use cases. W1 is recommended first. Each is checked below against
-`apps/workshop` and its `CONTRACT.md`, read 2026-12-25; none is built.
+**Journeys: decided by the operator, 2026-12-25.** AI inside the Workshop: W1 is the first use
+case, W2 comes next and W3 later. Each is checked below against `apps/workshop` and its
+`CONTRACT.md`, read 2026-12-25; none is built.
 
-- **W1. Ask a model about a unit's frame** (vision: detect and point). On a camera unit's page
-  (labels as in the tests' fixtures: `OAK-1`, `D435F-1`, `PHONE-1`), the operator asks for "the red
-  cube" or "all objects" and gets the model's boxes or points over the frame.
+- **W1 (first). Ask a model about a unit's frame** (vision: detect and point). On a camera
+  unit's page (labels as in the tests' fixtures: `OAK-1`, `D435F-1`, `PHONE-1`),
+  the operator asks for "the red cube" or "all objects" and
+  gets the model's boxes or points over the frame.
   - Where the unit has an on-device detector (the OAK; the detections view serves an OAK unit
     only, `/units/{label}/detections-view`), the model's boxes sit beside the device's. That side
     by side is new: the view today takes the device's own boxes (its POST takes up to 200,
@@ -311,14 +315,15 @@ Workshop can be among its first use cases. W1 is recommended first. Each is chec
     answer as the new one.
   - Success: the use 4 threshold below. Q11 allows real frames on the paid tier only; no frames
     with people in them (a proposed rule).
-- **W2. Identify a part from a photo** (vision: describe). The operator gives a photo of a sensor or
-  a LEGO part; the model proposes what it is and the matching sensor page or profile entry. It is a
-  suggestion the operator confirms; nothing is written without that. It bears on an open item: the
-  handover of 2026-12-24 lists LEGO parts that the profiles do not name (the infrared sensor of
-  `ev3-track3r`; `nxt-touch`, `ev3-col` and `ev3-touch`, which have pages and no profile). I have
-  not checked that item's state since. The Workshop has no photo-upload route today (none is in
-  `CONTRACT.md` or `server.py`), so W2 needs a new route and a place the photo is kept.
-- **W3. Explain this pixel or this reading** (language). Beside a depth, scan or ToF view, a
+- **W2 (next). Identify a part from a photo** (vision: describe). The operator gives a photo of a
+  sensor or a LEGO part; the model proposes what it is and the matching sensor page or profile
+  entry. It is a suggestion the operator confirms; nothing is written without that. It bears on an
+  open item: the handover of 2026-12-24 lists LEGO parts that the profiles do not name (the
+  infrared sensor of `ev3-track3r`; `nxt-touch`, `ev3-col` and `ev3-touch`, which have pages and
+  no profile). I have not checked that item's state since. The Workshop has no photo-upload route
+  today (none is in `CONTRACT.md` or `server.py`), so W2 needs a new route and a place the photo
+  is kept.
+- **W3 (later). Explain this pixel or this reading** (language). Beside a depth, scan or ToF view, a
   plain-words explanation of a value, tied to its lesson. It waits for the language segment's own
   RFC (RFC-0052 section 8) and is listed only as later.
 
@@ -421,7 +426,8 @@ the operator owns them.
 - Checkerboard calibration, sensor pictures from makers' STEP files (a converter is a new
   dependency), the Gazebo column's details.
 - How the navigator's bench shares code with this one.
-- Costs: no paid API or GPU is needed; live mode needs the robot leased, which blocks missions on it.
+- Costs: no paid API or GPU is needed; live mode needs the robot leased, which blocks missions on
+it.
   FR12 (2026-12-25) needs a paid API call per frame, under a $5 cap per key that the operator mints
   (RFC-0052 section 5).
 
@@ -434,7 +440,8 @@ the operator owns them.
   [the cameras' notes](../wip/lego-v1/CAMERAS.md)
 - [Onboarding a sensor: the stages and the fourteen gaps](../wip/SENSOR-ONBOARDING.md)
 - [The profile's sensor kinds against ROS](../wip/SENSORS-VS-ROS.md)
-- [The architecture: who owns what](../architecture.md#who-owns-what-and-where-each-part-shows-itself)
+- [The architecture: who owns
+what](../architecture.md#who-owns-what-and-where-each-part-shows-itself)
 
 ## Built
 
