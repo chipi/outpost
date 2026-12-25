@@ -382,6 +382,8 @@ ap = argparse.ArgumentParser()
 for flag in ("--bind", "--data", "--scene", "--name"):
     ap.add_argument(flag)
 a, _ = ap.parse_known_args()
+# not the environment: a navigator's carries only the allowlist's names (RFC-0053 part 2), so the test's setting is in a file beside this one
+cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "stand_in.json")))
 key = keys.make_key("r2", a.scene, a.name)
 start = time.time_ns()
 rec = mcapio.Recorder(keys.run_dir(a.data, key), mcapio.new_run(key, {"name": "r2", "radius": 0.1, "height": 0.1}, a.scene, "goal-run", start, "writer"))
@@ -391,7 +393,7 @@ class H(socketserver.StreamRequestHandler):
             req = json.loads(line)
             m = req["method"]
             if m == "hello":
-                r = {"name": "stand-in", "version": "0", "contract": os.environ["CONTRACT"], "kinds": ["point"], "camera": False}
+                r = {"name": "stand-in", "version": "0", "contract": cfg["contract"], "kinds": ["point"], "camera": False}
             elif m == "goal.start":
                 for i in range(1, 16):
                     time.sleep(0.1)
@@ -407,7 +409,7 @@ class H(socketserver.StreamRequestHandler):
                 os._exit(0)
 socketserver.UnixStreamServer(a.bind, H).serve_forever()
 """)
-    os.environ["CONTRACT"] = CONTRACT
+    (tmp / "stand_in.json").write_text(json.dumps({"contract": CONTRACT}))
     chost = types.SimpleNamespace(source=tmp / "host-source", kind="pollen-duck-sim", truth_port=1, microduck_rl=None,
                                   sockets={"robot": tmp / "r.sock", "depth": tmp / "d.sock", "map": tmp / "m.sock"})
     session = hostsession.Session("r2", "real", url)
