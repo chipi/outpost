@@ -15,9 +15,14 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 - [Arms in the lab: the plan](ARM-PLAN.md) — proposed, not decided, 2026-12-25: Menagerie arms in
   MuJoCo through the core path (SO-101 first), Gemini Robotics-ER 2 as a simulator-only perception
   aid, a cheap real SO-101 pair, and what the arm work teaches the other robots and views; sixteen
-  decisions for the operator, effort in rough sessions, for the robotics lab session's review.
+  decisions for the operator, effort in rough sessions, for the robotics lab session's review. Its
+  Track B is one model gateway with segments (vision, planning, language).
+- [Arms: the steps](ARM-STEPS.md) — each plan step's files, tests and gates, and the shared areas
+  the robotics lab session reviews.
+- [Arms: the first vision experiment](ARM-GEMINI-EXPERIMENT.md) — Gemini-ER pointing through the
+  model gateway's vision segment: three tiers of frames, the ground truth each has, where it runs.
 - [Arms: the research note](ARM-RESEARCH.md) — the five posts, Menagerie, IK, Gemini-ER and cheap
-  arms, as written 2026-12-25, with the plan's corrections in its section 8.
+  arms, as written 2026-12-25, with the plan's corrections in a table at its top.
 - [The lidar track](LIDAR-TRACK.md) — the RPLIDAR C1 in the sensor reader: the driver, the `scan`
   channel and the viewer's panel built, no C1 run; the steps left and what the first run must settle,
   2026-12-20.
