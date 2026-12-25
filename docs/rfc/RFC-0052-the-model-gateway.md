@@ -320,7 +320,7 @@ One call is one record. It has two forms, so that the answer and the record do n
 | `provider_model_id` | string | yes | none | the registry |
 | `settings` | object (temperature, thinking level, token limit) | yes | none | the registry |
 | `prompt_template_version`, `parser_version` | string, string | yes | none | the adapter |
-| `request` | the request's `query`, or `task` and `constraints` (no `frame.data`) | yes | per field | the caller |
+| `request` | the request's `query`, or `task` and `constraints`, and `frame: {width, height}` (no `frame.data`), so the key recomputes from the record | yes | per field | the caller |
 | `response_raw` | string: the provider's whole response; empty on a no-answer except `parse_failure`, where it is what failed to parse; capped (below) | yes | none | the provider |
 | `cost_usd`, `served_model` | number or `null`, string or `null` (proposed 2026-12-25, after the library's build: LiteLLM returns the call's cost and the provider's model name) | yes | US dollars, none | the provider, through LiteLLM |
 | `answer` | the answer without `call`, or `null` | yes | none | the adapter's parser |
