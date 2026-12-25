@@ -73,6 +73,7 @@ MODULES = {
     "duck.robot": "duck_nav",
     "outpost_sensor": "outpost_sensor",
     "outpost_workshop": "outpost_workshop",
+    "outpost_modelgate": "outpost_modelgate",
 }
 
 # who may import whom, in a project's source: libraries import only libraries, apps never import apps, robots never apps;
@@ -106,6 +107,9 @@ ALLOWED = {
     "outpost_sensor": {"runfile", "robotgate"},
     # the Workshop reads the lab's one installation file through runfile (integration step a, the operator, 2026-12-21); the truth's modules stay out
     "outpost_workshop": {"runfile"},
+    # the model gateway (RFC-0052 section 7, ADR-0044): the calling process writes the record, so the library imports nothing of the lab. Once mapped a unit is
+    # default-deny, so no navigator, no runner and no Mission Control may import it without a row of its own
+    "outpost_modelgate": set(),
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
 }
 

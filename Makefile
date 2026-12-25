@@ -123,6 +123,14 @@ test-sensor: ## The sensor reader (libs/sensor, ADR-0042): drivers as plug-ins, 
 	@cd libs/sensor && uv sync --frozen --quiet && log=$$(mktemp) && if uv run --frozen python -m unittest discover -s tests >$$log 2>&1; \
 	  then tail -1 $$log; rm -f $$log; echo "test-sensor PASS"; else cat $$log; rm -f $$log; echo "test-sensor FAIL"; exit 1; fi
 
+.PHONY: sync-modelgate test-modelgate
+sync-modelgate: ## Create/refresh the model gateway's venv (libs/modelgate) from its lock (uv); standard library only
+	@cd libs/modelgate && uv sync --frozen --quiet && echo "sync-modelgate PASS"
+
+test-modelgate: ## The model gateway (libs/modelgate, RFC-0052): contract, cache key and hashes, sealed caches and replay, redaction, the two adapters, the passthrough record; fakes on 127.0.0.1 only, never a real model (not in ci-fast or ci: a gate change needs the operator's go)
+	@cd libs/modelgate && uv sync --frozen --quiet && log=$$(mktemp) && if uv run --frozen python -m unittest discover -s tests >$$log 2>&1; \
+	  then tail -1 $$log; rm -f $$log; echo "test-modelgate PASS"; else cat $$log; rm -f $$log; echo "test-modelgate FAIL"; exit 1; fi
+
 test-workshop: ## The Workshop (apps/workshop, PRD-007): the sensor pages in sensors/ and a units file, validated
 	@cd apps/workshop && uv sync --frozen --quiet && log=$$(mktemp) && if OUTPOST_INSTALLATION=/nonexistent/outpost-installation.json uv run --frozen python -m unittest discover -s tests >$$log 2>&1; \
 	  then tail -1 $$log; rm -f $$log; echo "test-workshop PASS"; else cat $$log; rm -f $$log; echo "test-workshop FAIL"; exit 1; fi
