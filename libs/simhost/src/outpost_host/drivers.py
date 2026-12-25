@@ -48,12 +48,14 @@ def _repo_path(*parts: str) -> Path:
     return p
 
 
-def start_daemon(argv: list, state: Path, name: str, env: dict | None = None, program: str | None = None) -> subprocess.Popen:
-    """A program in its own session, logging to `<state>/<name>.log`, its pid in `<state>/<name>.pid`; the lock claim is not passed on."""
+def start_daemon(argv: list, state: Path, name: str, env: dict | None = None, program: str | None = None, replace_env: bool = False) -> subprocess.Popen:
+    """A program in its own session, logging to `<state>/<name>.log`, its pid in `<state>/<name>.pid`; the lock claim is not passed on. With `replace_env` the program starts with `env` and
+    nothing else (RFC-0053 3.3: the perception process, which holds a model's key and may not inherit the service's installation path, its tokens or another segment's key file); the face
+    and the reader keep the merge, which passes the service's whole environment."""
     stop_daemon(state, name, program=program)
     state.mkdir(parents=True, exist_ok=True)
     proc = own(subprocess.Popen(argv, stdout=open(state / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True,
-                                env={**lock.child_env(), **(env or {})}))
+                                env=dict(env or {}) if replace_env else {**lock.child_env(), **(env or {})}))
     (state / f"{name}.pid").write_text(str(proc.pid))
     return proc
 

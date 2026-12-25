@@ -74,6 +74,29 @@ def reader_control(row: dict) -> str | None:
     return str(found[0]) if len(found) == 1 else None
 
 
+def perception_of(row: dict) -> dict | None:
+    """The robot's perception process from its row's own `perception` key (RFC-0053 3.3: a key of its own, because `reader_control` takes none when `sensors` holds two readers); None for a
+    robot with no such process. A failed one is returned as it is, `{state: "failed", reason}`: the referee refuses the goal with it (`perception_failure`)."""
+    row = row.get("perception")
+    return row if isinstance(row, dict) else None
+
+
+def perception_failure(perception: dict | None) -> str | None:
+    """Why a goal on a robot with a perception row cannot run: the row says it failed, or names no control seam. None when there is none or it runs."""
+    if perception is None:
+        return None
+    if perception.get("state") == "failed":
+        return f"the perception process failed to start: {perception.get('reason') or 'no reason given'}"
+    return None if perception.get("control") else "the perception process has no control address in the host service's row"
+
+
+def perception_routes(perception: dict | None) -> tuple:
+    """The perception process's TCP address (its control seam, loopback `host:port`) as `(host, port)`: the navigator reaches it through no path (ADR-0022), so its connections to it are counted
+    with the truth's, expected 0. The image socket is a Unix socket and is not counted (RFC-0053 3.3). Nothing for a robot with none, or a failed one."""
+    control = str((perception or {}).get("control") or "").rpartition(":")
+    return ((control[0] or "127.0.0.1", int(control[2])),) if control[1] and control[2].isdigit() else ()
+
+
 def service_url(robot: str, environment: str | None = None, given: str | None = None) -> str:
     """The service to ask: the one given, else the host of the installation's entry for the robot, else the default."""
     if given:

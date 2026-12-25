@@ -15,9 +15,10 @@ class PartRefused(Exception):
 
 
 class PartRecording:
-    def __init__(self, control: str, timeout: float = 10.0, hz: float | None = None):
-        """`hz`: the recording's rate, the profile's `record_hz` (RFC-0053 Q4), sent as `decimate_hz`; None sends none and the reader's own default applies."""
-        self.control, self.timeout, self.hz = control, timeout, hz
+    def __init__(self, control: str, timeout: float = 10.0, hz: float | None = None, max_s: float | None = None, what: str = "sensor reader"):
+        """`hz`: the recording's rate, the profile's `record_hz` (RFC-0053 Q4), sent as `decimate_hz`; None sends none and the reader's own default applies. `max_s`: the time the goal may
+        run, sent as `max_s` (the perception process's cap on its asks, RFC-0053 3.9; the sensor reader takes none); None sends none. `what`: what the seam is, for the refusals' words."""
+        self.control, self.timeout, self.hz, self.max_s, self.what = control, timeout, hz, max_s, what
         self.path: Path | None = None       # the file the reader is writing; None until `start`, and when no stream was running
         self.none: str | None = None        # why there is no recording, when there is none
         self._sock = self._fh = None
@@ -31,12 +32,12 @@ class PartRecording:
             self._fh.flush()
             reply = json.loads(self._fh.readline())
         except (OSError, ValueError) as exc:
-            raise PartRefused(f"the sensor reader at {self.control} did not answer {method}: {exc}") from None
+            raise PartRefused(f"the {self.what} at {self.control} did not answer {method}: {exc}") from None
         if not isinstance(reply, dict) or reply.get("id") != self._n:
-            raise PartRefused(f"the sensor reader at {self.control} answered {method} with something that is not a reply: {str(reply)[:200]}")
+            raise PartRefused(f"the {self.what} at {self.control} answered {method} with something that is not a reply: {str(reply)[:200]}")
         if "error" in reply:
             error = reply["error"] if isinstance(reply["error"], dict) else {}
-            raise PartRefused(f"the sensor reader refused {method}: {error.get('message') or reply['error']}")
+            raise PartRefused(f"the {self.what} refused {method}: {error.get('message') or reply['error']}")
         return reply.get("result")
 
     def start(self) -> "PartRecording":
@@ -45,21 +46,21 @@ class PartRecording:
         try:
             self._sock = socket.create_connection((host, int(port)), timeout=self.timeout)
         except (OSError, ValueError) as exc:
-            raise PartRefused(f"the sensor reader at {self.control} cannot be reached: {exc}") from None
+            raise PartRefused(f"the {self.what} at {self.control} cannot be reached: {exc}") from None
         self._fh = self._sock.makefile("rwb")
         try:
             self._call("controller.acquire")
             active = (self._call("streams.list") or {}).get("active")
             if not isinstance(active, list):
-                raise PartRefused(f"the sensor reader at {self.control} did not say which streams run")
+                raise PartRefused(f"the {self.what} at {self.control} did not say which streams run")
             if not active:
                 self.none = "no stream was running"
                 self.close()
                 return self
-            started = self._call("record.start", streams=active, **({"decimate_hz": self.hz} if self.hz is not None else {}))
+            started = self._call("record.start", streams=active, **({"decimate_hz": self.hz} if self.hz is not None else {}), **({"max_s": self.max_s} if self.max_s is not None else {}))
             path = started.get("path") if isinstance(started, dict) else None
             if not path:
-                raise PartRefused(f"the sensor reader at {self.control} started a recording and named no file")
+                raise PartRefused(f"the {self.what} at {self.control} started a recording and named no file")
             self.path = Path(path)
             self.began = time.monotonic()
         except PartRefused:

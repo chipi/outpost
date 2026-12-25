@@ -1,0 +1,170 @@
+"""The process's control seam: a reader's own commands, so the referee records it with the one client (RFC-0053 Q6, 1.2; `outpost_runner.partrecord`). Newline JSON-RPC 2.0 on a loopback TCP port, a
+connection per client, and the connection IS the controller: it is held until `controller.release` or until the connection drops, and a controller that drops while a recording runs ends the
+recording and the asking at once (the referee died: paid calls must not go on with no one to read them).
+
+    hello                {protocol: "outpost-perception", contract: 1, version}
+    streams.list         {active: ["answers", "calls"], offered: [...]}      the streams the process always runs; the referee records "what runs"
+    controller.acquire   {controller: true}  or the refusal `held`
+    controller.release   {controller: false}
+    record.start         (the controller) {streams?, max_s?, decimate_hz?, note?} -> {path, streams, max_s}: a recording and the asks begin, the goal's first moment
+    record.stop          (the controller) {path, messages, perception}: the file whole; a call in flight is written `goal_ended` and abandoned (Q27)
+    record.status        {recording: bool, path?, messages?}
+
+A command the reader has and this process has not (`settings.apply`, `streams.start`, `snapshot`) is -32601: this process is not a device.
+"""
+
+import json
+import socketserver
+import threading
+import uuid
+
+from outpost_perception import CONTROL_CONTRACT, PROTOCOL
+from outpost_perception.record import STREAMS, Recording, Refused, program_version
+
+
+class RpcError(Exception):
+    def __init__(self, code: int, message: str, data: dict | None = None):
+        super().__init__(message)
+        self.code, self.data = code, data
+
+
+def refusal(code: str, message: str) -> RpcError:
+    return RpcError(-32000, message, {"code": code})
+
+
+class Control:
+    """The state behind the seam: who is the controller, and the goal's recording and loop. `start_goal(max_s)` -> a Loop (already started) and `recording`: the process's own."""
+
+    def __init__(self, recording: Recording, make_loop, say=lambda m: None):
+        self.recording, self.make_loop, self.say = recording, make_loop, say
+        self._lock = threading.Lock()
+        self._controller = None
+        self.loop = None
+
+    def acquire(self, who) -> None:
+        with self._lock:
+            if self._controller not in (None, who):
+                raise refusal("held", "another client holds the controller")
+            self._controller = who
+
+    def release(self, who) -> None:
+        with self._lock:
+            if self._controller == who:
+                self._controller = None
+        self._end_if_dropped(who)
+
+    def _end_if_dropped(self, who) -> None:
+        with self._lock:
+            loop = self.loop if self._controller is None else None
+        if loop is not None:
+            self.say("the controller left with a recording running: the asks end")
+            self.stop()
+
+    def hold(self, who) -> None:
+        with self._lock:
+            if self._controller != who:
+                raise refusal("not_controller", "this call needs the controller: call controller.acquire")
+
+    def start(self, params: dict):
+        streams = params.get("streams")
+        if streams is not None and (not isinstance(streams, list) or not set(streams) <= set(STREAMS)):
+            raise RpcError(-32602, f"param 'streams' is a list of {list(STREAMS)}")
+        max_s = params.get("max_s")
+        if max_s is not None and (isinstance(max_s, bool) or not isinstance(max_s, (int, float))):
+            raise RpcError(-32602, "param 'max_s' must be a number of seconds")
+        with self._lock:
+            if self.loop is not None:
+                raise refusal("recording", "a recording is already running")
+        try:
+            path = self.recording.start(max_s)
+        except ValueError as exc:
+            raise RpcError(-32602, str(exc)) from None
+        except Refused as exc:
+            raise refusal("write_failed", str(exc)) from None
+        with self._lock:
+            self.loop = self.make_loop(max_s)
+        self.loop.start()
+        return {"path": str(path), "streams": list(STREAMS), "max_s": max_s}
+
+    def stop(self) -> dict:
+        with self._lock:
+            loop, self.loop = self.loop, None
+        if loop is None:
+            return {"path": str(self.recording.path) if self.recording.path else None, "messages": dict(self.recording.messages)}
+        try:
+            return loop.stop()
+        except Refused as exc:
+            raise refusal("write_failed", str(exc)) from None
+
+    def status(self) -> dict:
+        with self._lock:
+            running = self.loop is not None
+        return {"recording": running, **({"path": str(self.recording.path), "messages": dict(self.recording.messages)} if self.recording.path else {})}
+
+    def call(self, who, method: str, params: dict):
+        if method == "hello":
+            return {"protocol": PROTOCOL, "contract": CONTROL_CONTRACT, "version": program_version()}
+        if method == "streams.list":
+            return {"offered": [{"name": s} for s in STREAMS], "active": list(STREAMS), "refused": {}, "fault": None}
+        if method == "controller.acquire":
+            self.acquire(who)
+            return {"controller": True}
+        if method == "controller.release":
+            self.release(who)
+            return {"controller": False}
+        if method == "record.status":
+            return self.status()
+        if method in ("record.start", "record.stop"):
+            self.hold(who)
+            return self.start(params) if method == "record.start" else self.stop()
+        raise RpcError(-32601, f"no method {method!r}")
+
+
+class _Handler(socketserver.StreamRequestHandler):
+    def handle(self) -> None:
+        control: Control = self.server.control
+        who = object()
+        try:
+            for line in self.rfile:
+                reply = self._answer(control, who, line)
+                if reply is not None:
+                    self.wfile.write((json.dumps(reply) + "\n").encode())
+                    self.wfile.flush()
+        except (OSError, ValueError):
+            pass
+        finally:
+            control.release(who)        # the connection is the controller: it dropped
+
+    @staticmethod
+    def _answer(control: Control, who, line: bytes):
+        try:
+            call = json.loads(line)
+            if not isinstance(call, dict) or not isinstance(call.get("method"), str):
+                raise ValueError("not a call")
+        except ValueError:
+            return {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "not a JSON-RPC 2.0 call"}}
+        ident, params = call.get("id"), call.get("params") or {}
+        if not isinstance(params, dict):
+            return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32602, "message": "params must be an object"}}
+        try:
+            result = control.call(who, call["method"], params)
+        except RpcError as exc:
+            return {"jsonrpc": "2.0", "id": ident, "error": {"code": exc.code, "message": str(exc), **({"data": exc.data} if exc.data else {})}}
+        except Exception as exc:        # noqa: BLE001 - what raised is for the log, not a client: a repr can carry a path
+            ref = uuid.uuid4().hex[:8]
+            control.say(f"control call failed (ref {ref}): {type(exc).__name__}: {exc}")
+            return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32603, "message": f"internal error (ref {ref}; the log has the detail)"}}
+        return None if "id" not in call else {"jsonrpc": "2.0", "id": ident, "result": result}
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, control: Control, port: int = 0):
+        super().__init__(("127.0.0.1", port), _Handler)
+        self.control = control
+
+    @property
+    def address(self) -> str:
+        return f"127.0.0.1:{self.server_address[1]}"

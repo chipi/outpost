@@ -148,13 +148,14 @@ def serve(a) -> int:
     import signal
     import threading
 
-    from outpost_host import drivers, face, imageface, reader, service
+    from outpost_host import drivers, face, imageface, perception, reader, service
     from runfile import installation
 
     try:
         inst = installation.load(a.installation)
         referee = drivers.Referee()
-        svc = service.Service(inst, drivers.default_drivers(), referee, a.bind, os.environ.get(service.TOKEN_ENV), reader=reader.Reader(), face=face.Face(), image_face=imageface.ImageFace())
+        svc = service.Service(inst, drivers.default_drivers(), referee, a.bind, os.environ.get(service.TOKEN_ENV), reader=reader.Reader(), face=face.Face(), image_face=imageface.ImageFace(),
+                              perception=perception.Perception())
     except (installation.InstallationError, ValueError) as e:
         print(f"outpost-host: {e}", file=sys.stderr)
         return 2

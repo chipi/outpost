@@ -457,6 +457,35 @@ service changes nothing.
   the official run and in its `parts`; a non-sensor topic and a held controller are refused; a robot
   with no reader is as it was) and `libs/runfile/tests/test_part_tail.py` (the window extension).
 
+### The perception process: a second controller, a second count, a check (RFC-0053 3.3, 3.8.6)
+
+**Built, 2026-12-26 (stage (c), steps c6 and c7; not run live).** For a robot whose host-service
+row has a `perception` key (the host service starts `outpost-perception` for a robot whose sim
+profile has a `perception` sensor; none of the repository's robots has one yet), the referee:
+
+- **records it as a second controller** over the control address of that row (`PartRecording(...,
+  what="perception process")`, the same seam as the reader's): a goal's `record.start` begins its
+  asks, its end stops them and writes the call in flight as `goal_ended` (Q27); its file is a second
+  part of the official run (`parts`, sensor `perception`). `runner.json` has `perception_part`.
+  A row that says `failed`, a seam another client holds, or one that is gone refuses the goal
+  `reader_refused`, and the first controller is given back;
+- **counts**: the navigator's connections to the process's control address with the truth's
+  (expected 0), and, as a second count, the process's own connections to the truth's address and to
+  the referee's port (`runner.json` `perception_connections`, expected 0). The Unix sockets are not
+  counted;
+- **checks after the goal** (`outpost_runner.perceptioncheck`, `runner.json` `perception_check`):
+  each detection placed in the world with the TRUTH pose at the capture, matched to the nearest
+  scene object of its kind; matches with their error, false detections, missed objects in the
+  camera's field, the counters, `remote`. It sets no threshold (Q43) and changes no verdict. The
+  scene's objects are the optional `objects` key of the scene file (a stand-in until the operator
+  decides how a MuJoCo world's objects are read; with none the check says `no_objects`).
+
+It passes the navigator no `--perception` and no `--camera`. **Not covered:** the batch courses
+(`partrecord.begin`) do not record the perception process; two readers' controllers are not both
+held for a course. Test: `libs/runner/tests/test_perception_hand_off.py` (the real
+`outpost-perception` on a stand-in image socket and the gateway's fake provider) and
+`test_perception_check.py` (known errors).
+
 ## The simulated camera's face (VIEWER-PLATFORM-PLAN step 4)
 
 **Built, 2026-12-19; its switch changed 2026-12-22 (integration step d, a default chosen by the

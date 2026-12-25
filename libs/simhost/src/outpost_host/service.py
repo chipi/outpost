@@ -166,6 +166,7 @@ class Slot:
     truth_claimed: bool = False         # the truth token was given to its one reader (`truth_token`): for the life of this `up`; an adopted entry's is, so a restarted service never gives it out
     face: dict | None = None            # the simulated camera's face this `up` started (outpost_host.face, for a robot whose profile names a sensor page with a driver): {socket}; the row says it, a referee and a course serve no camera of their own then
     image: dict | None = None           # the simulated depth camera's image face this `up` started (outpost_host.imageface, for a robot whose profile declares a depth camera the gate renders): {socket}; the row says it under `image`, never `face`
+    perception: dict | None = None      # the perception process this `up` started (outpost_host.perception, for a robot whose simulator profile has a `perception` sensor): {name, socket, control, recordings_dir, pid, contract}, or {name, state: "failed", reason}; the row says it under its own key (RFC-0053 3.3)
     sensors: dict | None = None         # the sensor reader this `up` started (outpost_host.reader, a `real` robot whose profile names a sensor page with a driver, or a simulated one whose page's driver reads the robot's gate, `lego`): {robot: {name: {name, ws, control, recordings, recordings_dir, device, contract}}}, or {robot: {name: {name, state: "failed", reason}}}
 
 
@@ -234,14 +235,16 @@ class _Cancelled(Exception):
 
 class Service:
     def __init__(self, installation, drivers: dict, referee=None, bind: str = DEFAULT_BIND, token: str | None = None, ask=referee_goal_running,
-                 say=lambda m: print(m, flush=True), reader=None, face=None, image_face=None):
+                 say=lambda m: print(m, flush=True), reader=None, face=None, image_face=None, perception=None):
         """`drivers`: environment name -> a driver (`starts_simulator` False when it starts none: it takes no simulator lock; `up(job) -> Running`, `place(job, running, start, scene) -> Running`, `down(job, running)`,
         `refuses_place(job, start) -> str | None`). `referee`: `start(job, running) -> address`, `stop(job)`; None: no referee at all. `reader`: the sensor reader
         (outpost_host.reader.Reader: `start(job, running) -> sensors | None`, `stop(job)`, `record(job, sensors)`, `adopt(job, record) -> sensors | None`); None: none is ever started. `face`: the simulated camera's face
         (outpost_host.face.Face: `start(job, running) -> {socket} | None`, `stop(job)`, `adopt(job, record) -> {socket} | None`); None: none is ever started. `image_face`: the simulated depth camera's
-        image face, the same three methods (outpost_host.imageface.ImageFace); None: none is ever started."""
+        image face, the same three methods (outpost_host.imageface.ImageFace); None: none is ever started. `perception`: the perception
+        process (outpost_host.perception.Perception: `start(job, running) -> row | None`, `stop(job)`, `record(job, row)`, `adopt(job, record) -> row | None`, `failure(row)`); None: none is ever started."""
         self.inst, self.drivers, self.referee, self.ask, self.say, self.reader, self.face = installation, drivers, referee, ask, say, reader, face
         self.image_face = image_face
+        self.perception = perception
         self.host, self.port = split_bind(bind)
         self.token = token or None
         if not is_loopback(self.host) and not self.token:
@@ -320,6 +323,8 @@ class Service:
                         row["face"] = slot.face
                     if slot.image:
                         row["image"] = slot.image
+                    if slot.perception:         # a key of its own: `sensors` holds the one reader, and the referee picks the one reader of it
+                        row["perception"] = slot.perception
                 out.append(row)
         return {"environments": out}
 
@@ -479,7 +484,8 @@ class Service:
                                                         "profile_version": job.profile_version,
                                                         **({"reader": self.reader.record(job, slot.sensors)} if slot.sensors and self.reader is not None else {}),      # the key only when one runs: no reader, the record is as it was
                                                         **({"face": slot.face} if slot.face and self.face is not None else {}),
-                                                        **({"image": slot.image} if slot.image and self.image_face is not None else {})}))
+                                                        **({"image": slot.image} if slot.image and self.image_face is not None else {}),
+                                                        **({"perception": self.perception.record(job, slot.perception)} if slot.perception and self.perception is not None else {})}))
         except OSError as exc:
             self.say(f"outpost-host: {job.robot}: the record that lets a restarted service adopt it could not be written: {exc}")
 
@@ -491,11 +497,16 @@ class Service:
         with self._mutex:
             slot.state, slot.reason, slot.op = "failed", f"{type(exc).__name__}: {exc}"[:1500], None
             if not keep:
-                slot.running, slot.referee, slot.sensors, slot.face, slot.image = None, None, None, None, None
+                slot.running, slot.referee, slot.sensors, slot.face, slot.image, slot.perception = None, None, None, None, None, None
                 self._forget(slot.job)
         self.say(f"outpost-host: {slot.job.robot} failed: {slot.reason}")
 
     def _cleanup(self, slot: Slot, driver) -> None:
+        try:
+            if self.perception is not None:     # first (RFC-0053 3.3): by its pid file, as the reader's; a call it has out is not waited for
+                self.perception.stop(slot.job)
+        except Exception as exc:
+            self.say(f"outpost-host: stopping {slot.job.robot}'s perception process: {exc}")
         try:
             if self.referee is not None:
                 self.referee.stop(slot.job)
@@ -564,6 +575,12 @@ class Service:
                 image = self.image_face.start(job, running) if self.image_face is not None else None      # the depth camera's, beside the face and never in its place: a face that fails fails the `up`
                 with self._mutex:
                     slot.image = image
+                perception = self.perception.start(job, running) if self.perception is not None else None      # after the face and the image face (its image socket) and before the referee; one that fails is a row that says so, the robot is up
+                why = self.perception.failure(perception) if self.perception is not None else None
+                if why:
+                    self.say(f"outpost-host: {job.robot}: its perception process failed, and the robot is up without it (a goal that needs it is refused): {why}")
+                with self._mutex:
+                    slot.perception = perception
                     cancelled = slot.cancel
                 if cancelled:
                     raise _Cancelled()
@@ -578,7 +595,7 @@ class Service:
             if isinstance(exc, _Cancelled) or slot.cancel:
                 with self._mutex:
                     slot.state, slot.reason, slot.op, slot.running, slot.referee, slot.cancel = "down", None, None, None, None, False
-                    slot.sensors = slot.face = slot.image = None
+                    slot.sensors = slot.face = slot.image = slot.perception = None
                 self._forget(job)
                 self.say(f"outpost-host: {job.robot} start cancelled")
             else:
@@ -607,7 +624,7 @@ class Service:
         finally:
             with self._mutex:
                 slot.state, slot.reason, slot.op, slot.running, slot.referee = "down", None, None, None, None
-                slot.sensors = slot.face = slot.image = None
+                slot.sensors = slot.face = slot.image = slot.perception = None
             self._forget(slot.job)
 
     # -- what an earlier service left ---------------------------------------------------------------------------------------------------------
@@ -666,16 +683,22 @@ class Service:
                 image = self.image_face.adopt(job, up["image"]) if self.image_face is not None else None
                 if image is None:
                     gone.append("outpost-runner image-face")
+            perception = None
+            if up and up.get("perception"):     # a perception process this entry's `up` started (or its failure): still that process, or the entry is not adopted (and the process is stopped with the rest)
+                perception = self.perception.adopt(job, up["perception"]) if self.perception is not None else None
+                if perception is None:
+                    gone.append("outpost-perception")
             with self._mutex:
                 taken = self.slots.get(e.robot)
             if up and running is not None and (programs or sensors) and not gone and not (taken and taken.state != "down"):      # a real robot's reader is a program of the entry that no driver lists
                 job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
                 job.spawn = tuple(up["start"]) if up.get("start") else None
                 with self._mutex:
-                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True, sensors=sensors, face=face, image=image)
+                    self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True, sensors=sensors, face=face, image=image, perception=perception)
                 job.progress = self._reporter(slot)
                 self.say(f"outpost-host: adopted {e.robot} in {e.environment}: {len(programs)} programs still running from an earlier service"
-                         + (" and its sensor reader" if sensors else "") + (" and its camera face" if face else "") + (" and its image face" if image else ""))
+                         + (" and its sensor reader" if sensors else "") + (" and its camera face" if face else "") + (" and its image face" if image else "")
+                         + (" and its perception process" if perception else ""))
                 continue
             slot = Slot("down", None, e.environment, None, job, running)
             self._cleanup_locked(slot, driver, "adopt (cleanup)")

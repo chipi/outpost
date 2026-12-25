@@ -86,6 +86,9 @@ def main(out, streams):
     # runfile, so the channel carries the schema's name, an empty descriptor and an empty payload: this fixture proves the stream is accounted for, not the message
     makers["outpost.ModelCall"] = (lambda t: foxglove.Channel(t, schema=foxglove.Schema(name="outpost.ModelCall", encoding="protobuf", data=b""),
                                                               message_encoding="protobuf", context=ctx), lambda s, ns, i: b"")
+    # the perception process's answers (runfile.perceptionmsg, RFC-0053 3.8.6): the same, an empty payload
+    makers["outpost.PerceptionAnswer"] = (lambda t: foxglove.Channel(t, schema=foxglove.Schema(name="outpost.PerceptionAnswer", encoding="protobuf", data=b""),
+                                                                     message_encoding="protobuf", context=ctx), lambda s, ns, i: b"")
     opened = {}
     for stream, schema in streams.items():
         if stream == "calibration":

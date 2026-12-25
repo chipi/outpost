@@ -1,0 +1,46 @@
+// Generated from runfile/perceptionmsg.py (`proto_text()`); a test holds the two equal.
+syntax = "proto3";
+package outpost;
+
+message PerceptionAnswer {
+  Header header = 1;
+  int64 contract_version = 2;
+  int64 seq = 3;
+  string status = 4;
+  optional string reason = 5;
+  bool final = 6;
+  optional int64 captured_at_ns = 7;
+  optional int64 answered_at_ns = 8;
+  optional string frame_id = 9;
+  optional string request_sha256 = 10;
+  repeated Detection detections = 11;
+  repeated Dropped dropped = 12;
+}
+
+message Detection {
+  string kind = 1;
+  double x = 2;
+  double y = 3;
+  double radius = 4;
+  double z0 = 5;
+  double z1 = 6;
+  double range_m = 7;
+  double confidence = 8;
+  string source = 9;
+  optional string evidence = 10;
+}
+
+message Dropped {
+  string label = 1;
+  int64 n = 2;
+}
+
+message Header {
+  Timestamp stamp = 1;
+  string frame_id = 2;
+}
+
+message Timestamp {
+  int64 sec = 1;
+  int64 nsec = 2;
+}

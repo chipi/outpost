@@ -1,0 +1,26 @@
+[project]
+name = "outpost-perception"
+version = "0.1.0"
+description = "The perception process (RFC-0053 part 3): the one program that talks to a vision model for a robot, beside its navigator and never in it; a host service's program, with its own control seam and its own recording"
+requires-python = ">=3.10"
+dependencies = [
+    "runfile",
+    "outpost-modelgate",
+    "mcap>=1.2",
+]
+
+# runfile: the recording's schemas and the sensor rules (outpost.ModelCall, outpost.PerceptionAnswer), the profile and the environment allowlist; outpost-modelgate: the typed call to a model.
+# mcap is runfile's own dependency, named here because this package imports its writer.
+[tool.uv.sources]
+runfile = { path = "../../libs/runfile", editable = true }
+outpost-modelgate = { path = "../../libs/modelgate", editable = true }
+
+[project.scripts]
+outpost-perception = "outpost_perception.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/outpost_perception"]

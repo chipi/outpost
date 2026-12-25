@@ -1,0 +1,173 @@
+"""One ask of a model, and the loop that makes them (RFC-0053 3.2's reason table, 3.8.1, 3.9).
+
+`Asker.ask_once()` takes one frame from the image socket, asks the gateway for it (`vision.point` or `vision.detect`, the labels the profile's vocabulary names), converts the answer, and writes
+the call record and the result to the recording. Every failure is one state, never an exception: a result of status `unavailable` with a reason and no detection, which a consumer reads as no
+information and never as nothing there. `Loop` makes asks at `period_s` start to start, never two in flight, from the goal's first moment (`record.start`) to its end (`record.stop`, Q27).
+
+Nothing here reads the scene or the truth: the prompt is the vocabulary, the frame is the camera's, the numbers are the profile's.
+"""
+
+import threading
+import time
+
+from outpost_modelgate import Gateway
+from runfile import perceptioncontract as pc
+
+from outpost_perception import convert, imageclient
+from outpost_perception.config import Config
+
+BACKOFF_CAP = 10        # RFC-0053 3.2: after `unavailable`, the period doubled per failure in a row, at most 10 periods
+
+
+class Asker:
+    def __init__(self, config: Config, image_path, gateway: Gateway, key: str, recording, clock_ns=time.time_ns, image=imageclient.image, say=lambda m: None):
+        self.cfg, self.image_path, self.gateway, self.key, self.recording = config, image_path, gateway, key, recording
+        self._clock, self._image, self._say = clock_ns, image, say
+        self._lock = threading.Lock()
+        self.begin()
+
+    def begin(self, max_s: float | None = None) -> None:
+        """A goal's first moment: the counters are the goal's (Q21), the cap is the goal's own time over the period, never above the profile's ceiling (3.9.3)."""
+        self.seq = 0
+        self.final = None                   # the reason of the last result when it was final
+        self.latest = self.result("unavailable", "starting")
+        ceiling = self.cfg.max_calls_per_goal
+        self.cap = ceiling if max_s is None else min(ceiling, int(max_s // self.cfg.period_s))
+        self.counts = {"asks": 0, "answers": 0, "unavailable": {}, "unranged": 0, "calls": 0, "live_calls": 0, "cost_usd": 0.0}
+        self.refused_in_a_row = self.unavailable_in_a_row = 0
+        self.budget = None
+        self._inflight = None
+        self._closed = False
+
+    # ---- the result of one finished ask ---------------------------------------------------------------------------------------------------------------
+
+    def result(self, status: str, reason: str | None, captured_at_ns=None, detections=(), dropped=(), final=False, answered=None) -> dict:
+        """3.2's result as the socket serves it: `seq` is 0 before any ask has finished, then one more for every ask, answer or no-answer."""
+        out = {"wall_ns": self._clock(), "seq": self.seq, "status": status, "final": bool(final), "captured_at_ns": captured_at_ns,
+               "answered_at_ns": answered, "detections": list(detections), "dropped": list(dropped)}
+        if reason is not None:
+            out["reason"] = reason
+        return out
+
+    def _finish(self, status, reason, frame_id=None, sha=None, **kw) -> dict:
+        """The result of a finished ask, kept as `latest` and written to the recording with the ask's frame and request hash (3.8.6); None when the goal has ended under it."""
+        with self._lock:
+            if self._closed:
+                return None
+            self.seq += 1
+            final = kw.pop("final", False) or pc.is_final(reason, self.refused_in_a_row)
+            res = self.result(status, reason, answered=self._clock(), final=final, **kw)
+            if status == "answer":
+                self.counts["answers"] += 1
+            else:
+                self.counts["unavailable"][reason] = self.counts["unavailable"].get(reason, 0) + 1
+            if final:
+                self.final = reason or "answer"
+            self.latest = res
+            self.recording.write_answer({**{k: v for k, v in res.items() if k != "wall_ns"}, "frame_id": frame_id, "request_sha256": sha})
+            return res
+
+    # ---- one ask --------------------------------------------------------------------------------------------------------------------------------
+
+    def ask_once(self) -> dict | None:
+        """One ask, finished: its result (also written), or None when the goal has ended under it (`stop`) and the result belongs to no recording."""
+        if self.final is not None:
+            return None
+        if self.counts["asks"] >= self.cap:
+            return self._finish("unavailable", "goal_cap", final=True)
+        self.counts["asks"] += 1
+        try:
+            got = self._image(self.image_path)
+        except imageclient.ImageError as exc:
+            self._say(f"no frame: {exc}")
+            return self._finish("unavailable", "no_frame")
+        if got["status"] == "unavailable":
+            return self._finish("unavailable", "no_camera" if got["reason"] == "no_camera" else "no_frame")
+        frame = got["frame"]
+        captured = frame["captured_at_ns"]
+        if frame["origin"] != "sim":      # ADR-0028 decision 6: a remote model is the simulator's; this process never sends another frame's origin
+            self.refused_in_a_row += 1
+            return self._finish("unavailable", "refused", captured_at_ns=captured, frame_id=frame["id"])
+        request = {"contract_version": 1, "segment": self.cfg.segment, "frame": frame, "query": {"labels": self.cfg.labels}}
+        started = self._clock()
+        with self._lock:
+            if self._closed:
+                return None
+            self._inflight = (request, started)
+        meta = {}
+        doc, record = self.gateway.call(request, key=self.key, meta=meta)
+        with self._lock:
+            if self._closed:
+                return None                 # the goal's recording ended while the call was out: `stop` wrote its `goal_ended`, and this answer is the goal's no more
+            self._inflight = None
+        self.counts["calls"] += 1
+        self.counts["live_calls"] += record["mode"] == "live"
+        self.counts["cost_usd"] += record.get("cost_usd") or 0.0
+        if {"key_spend_usd", "key_max_budget_usd"} <= set(meta):
+            self.budget = {"spent_usd": meta["key_spend_usd"], "max_usd": meta["key_max_budget_usd"]}
+        self.recording.write_call(record)
+        sha = record["request_sha256"]
+        if doc["status"] != "answer":
+            reason = doc["reason"]
+            self.refused_in_a_row = self.refused_in_a_row + 1 if reason == "refused" else 0
+            self.unavailable_in_a_row = self.unavailable_in_a_row + 1 if reason == "unavailable" else 0
+            return self._finish("unavailable", reason, captured_at_ns=captured, frame_id=frame["id"], sha=sha)
+        self.refused_in_a_row = self.unavailable_in_a_row = 0
+        depth = (got.get("depth") or {}).get("values")
+        evidence = {"frame_id": frame["id"], "answer_seq": self.seq + 1, "captured_at_ns": captured, "request_sha256": sha}
+        found, dropped, unranged = convert.detections(doc["items"], self.cfg.segment, self.cfg.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
+                                                      self.cfg.assoc_m, doc["model"], evidence)
+        self.counts["unranged"] += unranged
+        if unranged:
+            self._say(f"{unranged} item(s) of {frame['id']} had no depth and no ground range: not detections")
+        return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha)
+
+    def delay_s(self) -> float:
+        """The start-to-start spacing of the next ask: the period, doubled per `unavailable` in a row, at most 10 periods."""
+        return self.cfg.period_s * min(2 ** self.unavailable_in_a_row, BACKOFF_CAP)
+
+    # ---- the goal's end -------------------------------------------------------------------------------------------------------------------------
+
+    def stop(self) -> dict:
+        """`record.stop`: a call in flight is written as the no-answer `goal_ended` (Q27) and abandoned, at once (waiting out its timeout would hold the goal's end); the recording is closed whole.
+        What the goal did: the counters and the reason it ended asking, if it did."""
+        with self._lock:
+            inflight, self._inflight, self._closed = self._inflight, None, True
+        if inflight is not None:
+            _, record = self.gateway.goal_ended(inflight[0], started_at_ns=inflight[1])
+            self.counts["calls"] += 1
+            self.recording.write_call(record)
+        return {**self.recording.stop(), "perception": {**self.counts, "final": self.final, "budget": self.budget}}
+
+
+class Loop:
+    """The asks of one goal: started at `record.start`, stopped at `record.stop`. One ask at a time in one thread; the next starts `delay_s` after the last one started, or when it finishes."""
+
+    def __init__(self, asker: Asker, mono=time.monotonic):
+        self.asker, self._mono = asker, mono
+        self._done = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="perception-asks", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        while not self._done.is_set():
+            began = self._mono()
+            try:
+                res = self.asker.ask_once()
+            except Exception as exc:        # noqa: BLE001 - an ask that raises is the process's own bug: said, and the loop ends rather than spend on a loop that cannot work
+                self.asker._say(f"ask failed: {type(exc).__name__}: {exc}")
+                return
+            if res is None or res["final"]:
+                return
+            if self._done.wait(max(self.asker.delay_s() - (self._mono() - began), 0.0)):
+                return
+
+    def stop(self) -> dict:
+        self._done.set()
+        out = self.asker.stop()
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout=0.3)      # a call in flight was written `goal_ended` and is abandoned (a daemon thread): its timeout is not waited for
+        return out

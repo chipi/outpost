@@ -1,0 +1,116 @@
+"""The referee's after-the-run check of a perception recording (RFC-0053 3.8.6, step c7): a part file whose answers have KNOWN truth errors, a truth log, a scene's objects and the camera's field;
+the check returns those errors, counts the false, the missed and the unplaced, sets no threshold and reads nothing the navigator is given. The part is written with the `mcap` writer and
+runfile's encoders (what apps/perception's recording does), never by the process itself: this proves the judge, apps/perception/tests/test_serve.py the process.
+Run: cd libs/runner && uv run python tests/test_perception_check.py"""
+
+import json
+import math
+import shutil
+import tempfile
+from pathlib import Path
+
+from mcap.writer import Writer
+from outpost_runner import perceptioncheck
+from runfile import modelcallmsg, perceptionmsg, sensors, wire
+from runfile.scratch import scratch_root
+from runfile.truthcopy import TruthLog
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{str(detail)[:400]}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+tmp = Path(tempfile.mkdtemp(prefix="pcheck-", dir=scratch_root()))
+T0 = 1_798_200_000 * 10**9
+CALL = {"contract_version": 1, "mode": "live", "status": "answer", "reason": None, "request_sha256": "a" * 64, "image_sha256": "c" * 64, "latency_ms": 3000, "tokens_in": 1500, "tokens_out": 30,
+        "started_at_ns": T0, "segment": "vision.point", "model": "lite", "provider_model_id": "x", "settings": {}, "prompt_template_version": "v1", "parser_version": "p1",
+        "request": {"query": {"labels": ["red cube"]}}, "response_raw": "{}", "cost_usd": 0.0036, "served_model": None, "answer": None, "response_truncated": False}
+
+
+def det(kind, x, y):
+    return {"kind": kind, "x": x, "y": y, "radius": 0.03, "z0": 0.0, "z1": 0.06, "range_m": math.hypot(x, y), "confidence": 0.9, "source": "vision.point", "evidence": None}
+
+
+def answer(seq, captured_ns, detections, status="answer", reason=None):
+    return {"seq": seq, "status": status, "reason": reason, "final": False, "captured_at_ns": captured_ns, "answered_at_ns": captured_ns + 3_000_000_000, "frame_id": f"oak-{seq:06d}",
+            "request_sha256": "a" * 64, "detections": detections, "dropped": []}
+
+
+def write_part(path, answers, calls=(CALL,)):
+    with open(path, "wb") as fh:
+        w = Writer(fh, use_chunking=False)
+        w.start()
+        w.add_metadata("outpost.recording", {"kind": "record", "sensor": "perception", "created_utc": "2026-12-25T12:00:00.000+00:00", "streams": '["answers", "calls"]', "decimate_hz": "full",
+                                             "reader.contract": "1", "reader.version": "0", "reader.program": "outpost-perception", "host.os": "Linux"})
+        ch = {}
+        for stream, schema in (("calls", "outpost.ModelCall"), ("answers", "outpost.PerceptionAnswer")):
+            topic = sensors.topic("perception", stream)
+            name, enc, data, meta = wire.sensor_schema({"topic": topic, "schema": schema, "data": b""})
+            ch[stream] = w.register_channel(topic, "protobuf", w.register_schema(name, enc, data), meta)
+        for c in calls:
+            ns = modelcallmsg.completed_ns(c)
+            w.add_message(ch["calls"], ns, modelcallmsg.encode(c), ns)
+        for a in answers:
+            w.add_message(ch["answers"], a["answered_at_ns"], perceptionmsg.encode(a), a["answered_at_ns"])
+        w.finish()
+
+
+# the robot faces +x at the origin for the first capture and has turned to face +y, at (1, 0), for the second; the camera is 0.10 m ahead of the base, a 69 degree field, 0.2 to 3 m
+PROFILE = {"sensors": {"oak": {"kind": "depth_image", "source": "image", "hfov_deg": 69, "range_m": 3.0, "range_min_m": 0.2, "mount": {"x_m": 0.10, "y_m": 0.0, "yaw_deg": 0.0}}}}
+OBJECTS = [{"kind": "red_cube", "x": 1.0, "y": 0.0}, {"kind": "blue_ball", "x": 1.0, "y": 0.8}, {"kind": "red_cube", "x": 1.0, "y": 2.0}, {"kind": "red_cube", "x": -2.0, "y": 0.0}]
+truth = TruthLog()
+for i in range(0, 20):
+    ns = T0 + i * 1_000_000_000
+    truth.add(ns, [0.0, 0.0, 0.0] if i < 10 else [1.0, 0.0, math.pi / 2])
+
+a1 = answer(1, T0 + 2_000_000_000, [det("red_cube", 1.03, 0.04)])                                    # robot at the origin facing +x: world (1.03, 0.04), 0.0500 m from the cube at (1, 0)
+a2 = answer(2, T0 + 12_000_000_000, [det("blue_ball", 0.8, -0.0), det("red_cube", 2.0, 0.0)])         # robot at (1, 0) facing +y: base (0.8, 0) is world (1.0, 0.8): exact; red_cube at base (2, 0) is world (1, 2): exact
+a3 = answer(3, T0 + 15_000_000_000, [det("green_cone", 0.5, 0.0)])                                   # no such object: a false detection
+a4 = answer(4, T0 + 400_000_000_000, [det("red_cube", 1.0, 0.0)])                                    # no truth sample within 0.1 s: unplaced
+a5 = answer(5, T0 + 17_000_000_000, [], status="unavailable", reason="timeout")                       # a result with no detection
+part = tmp / "p.mcap"
+write_part(part, [a1, a2, a3, a4, a5])
+out = perceptioncheck.check(part, truth, OBJECTS, PROFILE, {"enabled": True, "seed": 3})
+
+check("a part of five answers is read: the check is made (state `checked`), judged by truth", out["state"] == "checked" and out["by"] == "truth" and out["answers"] == 5, out)
+check("the answer with no truth sample within 0.1 s is counted unplaced, and its detection is judged by nothing", out["answers_unplaced"] == 1 and out["answers_placed"] == 3
+      and next(r for r in out["per_answer"] if r["seq"] == 4)["placed"] is False, out["per_answer"])
+check("three detections matched an object of their kind, with their known errors: 0.05, 0 and 0 m (median 0, largest 0.05)", out["matched"] == 3
+      and out["match_error_m"]["max"] == 0.05 and out["match_error_m"]["median"] == 0.0, out["match_error_m"])
+errs = {(r["seq"], m["kind"]): m.get("error_m") for r in out["per_answer"] for m in r.get("matches", ())}
+check("... a1's red cube is 0.05 m off (1.03, 0.04) against (1, 0); a2's two are exact, in the world frame of the turned robot", errs[(1, "red_cube")] == 0.05 and errs[(2, "blue_ball")] == 0.0 and errs[(2, "red_cube")] == 0.0, errs)
+check("a detection of a kind the scene has no object of is false", out["false_detections"] == 1 and errs[(3, "green_cone")] is None, out["per_answer"][2])
+check("the objects in the field at a capture that no detection matched are missed: a1's blue ball at (1, 0.8) is 0.8 m left of the axis at 1.0 m (39 degrees: outside 34.5), the rest are matched or out of the field",
+      next(r for r in out["per_answer"] if r["seq"] == 1)["missed"] == [], next(r for r in out["per_answer"] if r["seq"] == 1))
+a3_missed = next(r for r in out["per_answer"] if r["seq"] == 3)["missed"]
+check("a3 (robot at (1, 0) facing +y, no real detection): the red cube at (1, 2) and the blue ball at (1, 0.8) are in the field and missed", a3_missed == [1, 2], a3_missed)
+check("the counters of the results are kept: 4 answers, 1 unavailable:timeout", out["results"] == {"answer": 4, "unavailable:timeout": 1}, out["results"])
+check("the part's calls say `live`, so the check says it was a live model", out["remote"] == "live", out["remote"])
+check("it sets no threshold and says so, and carries the depth impairment in force", "no threshold" in out["note"] and out["depth_impairment"] == {"enabled": True, "seed": 3}, out["note"])
+json.dumps(out)
+
+# no objects in the scene: nothing to judge against, and no error is reported as zero
+bare = perceptioncheck.check(part, truth, None, PROFILE)
+check("a scene with no `objects` is said so, and reports no error (never a zero)", bare["state"] == "no_objects" and bare["match_error_m"] is None and "objects" in bare["why"], bare)
+# no truth at all (a run with none): every answer is unplaced
+blind = perceptioncheck.check(part, None, OBJECTS, PROFILE)
+check("a run with no truth places no answer", blind["answers_placed"] == 0 and blind["answers_unplaced"] == 4 and blind["matched"] == 0, blind)
+# no camera in the profile: the misses are not known, not zero
+nocam = perceptioncheck.check(part, truth, OBJECTS, {"sensors": {}})
+check("a profile with no image camera cannot say what was in the field: `missed` is None with a reason", nocam["missed"] is None and "missed_why" in nocam, nocam.get("missed"))
+check("no part: the state says so", perceptioncheck.check(None, truth, OBJECTS, PROFILE)["state"] == "none")
+(tmp / "bad.mcap").write_bytes(b"not an mcap")
+check("a file that is not an MCAP, and one that is not there, are `unreadable` with the reason, never a crash and never a check of nothing",
+      perceptioncheck.check(tmp / "bad.mcap", truth, OBJECTS, PROFILE)["state"] == "unreadable" and perceptioncheck.check(tmp / "none.mcap", truth, OBJECTS, PROFILE)["state"] == "unreadable")
+replay = tmp / "replay.mcap"
+write_part(replay, [a1], calls=({**CALL, "mode": "replay"},))
+check("a part whose calls are all replays is not `live`", perceptioncheck.check(replay, truth, OBJECTS, PROFILE)["remote"] == "replay")
+
+shutil.rmtree(tmp, True)
+print()
+print("PERCEPTION CHECK", "FAIL " + ", ".join(failures) if failures else "PASS")
+raise SystemExit(1 if failures else 0)

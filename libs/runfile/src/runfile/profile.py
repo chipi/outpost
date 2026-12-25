@@ -243,6 +243,11 @@ SENSOR_KINDS = {
     "scan2d": {**SENSOR_COMMON, "samples": "int", "range_min_m": "pos", "angle_min_deg": "num", "angle_max_deg": "num",
                "angle_increment_deg": "pos"},
     "image": {**SENSOR_COMMON, **SENSOR_IMAGE}, "depth_image": {**SENSOR_COMMON, **SENSOR_IMAGE, "range_min_m": "pos"},
+    # the perception process's numbers (RFC-0053 3.9.1, Revision 1): a remote model is the simulator's (ADR-0028 decision 6), so a real variant that names one is refused. `segment` is the
+    # gateway's (`vision.point` or `vision.detect`); the times are seconds; `assoc_m` is how close two detections of a kind in one answer are one (the process merges its own duplicates,
+    # 3.8.1); `vocabulary` is the kinds the model is asked for, each with its nominal size (a declared prior, never read from the scene) and, optionally, other names for it
+    "perception": {**SENSOR_ID, "segment": "str", "period_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos", "max_calls_per_goal": "int",
+                   "assoc_m": "pos", "vocabulary": "vocab"},
 }
 
 
@@ -386,6 +391,18 @@ def _is_number(v) -> bool:
     return isinstance(v, Real) and not isinstance(v, bool)
 
 
+VOCAB_NUMBERS = ("radius_m", "z0", "z1", "radius_min_m", "radius_max_m")
+
+
+def _vocab_row(x) -> bool:
+    """One kind of a perception vocabulary: its nominal radius, its height band (metres above the floor), and optionally a range for a measured radius and other names for the kind."""
+    if not isinstance(x, dict) or not {"radius_m", "z0", "z1"} <= set(x) or set(x) - {*VOCAB_NUMBERS, "aliases"}:
+        return False
+    if not all(_is_number(x[k]) and (x[k] > 0 if k.startswith("radius") else True) for k in VOCAB_NUMBERS if k in x) or x["z0"] > x["z1"]:
+        return False
+    return "aliases" not in x or (isinstance(x["aliases"], list) and all(isinstance(a, str) and a for a in x["aliases"]))
+
+
 def _leaf(v, kind: str, where: str) -> None:
     if kind == "str":
         ok = isinstance(v, str) and bool(v)
@@ -422,6 +439,8 @@ def _leaf(v, kind: str, where: str) -> None:
                                                      for k, x in v.items())
     elif kind == "str_map":
         ok = isinstance(v, dict) and bool(v) and all(isinstance(k, str) and k and isinstance(x, str) and x.strip() for k, x in v.items())
+    elif kind == "vocab":
+        ok = isinstance(v, dict) and bool(v) and all(isinstance(k, str) and k and _vocab_row(x) for k, x in v.items())
     else:
         raise AssertionError(f"{where}: kind {kind!r}")
     if not ok:
@@ -431,7 +450,8 @@ def _leaf(v, kind: str, where: str) -> None:
                 "opt_str": "a non-empty string or null",
                 "nonneg": "a number, 0 or more", "num": "a number", "strs": "a list of strings", "ints": "a list of whole numbers",
                 "nums": "a list of numbers above 0", "pos3": "a list of three numbers above 0", "num3": "a list of three numbers", "pos_map": "an object of numbers above 0",
-                "num_map": "an object of numbers", "str_map": "an object of field names to non-empty texts"}[kind]
+                "num_map": "an object of numbers", "str_map": "an object of field names to non-empty texts",
+                "vocab": "an object of kind name to {radius_m above 0, z0, z1 with z0 not above z1; optional radius_min_m, radius_max_m above 0, aliases a list of strings}"}[kind]
         raise FormatError(f"{where} must be {want}, not {v!r}")
 
 
@@ -476,6 +496,8 @@ def counted(raw: dict, schema, prefix: str = "") -> list:
                 out += counted(v, kind, f"{prefix}{k}.")
         elif kind in ("pos_map", "num_map"):
             out.append(f"{prefix}{k}")
+        elif kind == "vocab" and isinstance(v, dict):
+            out += [f"{prefix}{k}.{name}.{f}" for name, row in v.items() if isinstance(row, dict) for f in VOCAB_NUMBERS if f in row]
         elif _is_number(v) or (isinstance(v, list) and any(_is_number(x) for x in v)):
             out.append(f"{prefix}{k}")
     return out
@@ -847,6 +869,9 @@ def validate_profile(raw) -> dict:
         merged = merge_variant(raw, name)
         _check_one(merged, f"variants.{name} merged")
         named = merged["plugins"].get("local_controller")
+        remote = next((i for i, e in (merged.get("sensors") or {}).items() if isinstance(e, dict) and e.get("kind", i) == "perception"), None)
+        if name == "real" and remote is not None:
+            raise FormatError(f"variants.real merged: sensors.{remote}: a perception sensor (a remote model's) is the simulator's until the real-robot safety review (ADR-0028 decision 6)")
         if name == "real" and isinstance(named, str) and LEARNED.match(named):
             raise FormatError(f"variants.real merged: plugins.local_controller {named}: a learned controller is the simulator's until the "
                               f"real-robot safety review (ADR-0028 decision 6)")

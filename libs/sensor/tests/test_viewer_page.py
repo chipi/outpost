@@ -1095,7 +1095,7 @@ def run_every_checks(browser, stub, key, table):
         "imu": ('[data-topic="/cam/imu"] .vw-imu-rows', None), "pose": ('[data-topic="/cam/pose"] canvas.vw-pose', None),
         "phone_status": ('[data-topic="/cam/phone_status"] .vw-phone-rows', None), "depth_confidence": (None, "mono8"),
         # a call to a model (RFC-0052): written by the perception process and the model proxy, never by a reader; no panel
-        "calls": (None, "outpost.ModelCall")}
+        "calls": (None, "outpost.ModelCall"), "answers": (None, "outpost.PerceptionAnswer")}
     check("every stream of runfile.sensors.STREAMS is accounted for, drawn or not drawn (a new stream fails here until it is decided)", set(expect) == set(table), sorted(set(expect) ^ set(table)))
     mark = len(stub.log)
     o = RunPage(browser, f"{stub.base}/?run={key}")

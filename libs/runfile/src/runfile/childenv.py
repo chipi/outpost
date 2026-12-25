@@ -83,3 +83,20 @@ def service_env(environ, log=None) -> dict:
     if log is not None:
         print(removed_line(removed), file=log, flush=True)
     return env
+
+
+# the one gateway name the perception process is given (RFC-0053 3.3, RFC-0052 section 3): the vision segment's key file, a path and never the key; the other segments' (the language
+# proxy's, planning's) never reach it
+VISION_KEY_FILE = GATEWAY_PREFIX + "KEY_FILE_VISION"
+
+
+def perception_env(environ, log=None) -> dict:
+    """The environment the perception process starts with, and only that (the host service's replace-env mode, RFC-0053 3.3): `inherit`'s allowlist (the interpreter's and the system's names;
+    not the installation, the truth's, the host service's or the sensor reader's token, not the other segments' key files) and the vision key file's path when `environ` has it.
+    `log`, an open file, gets `removed_line`."""
+    env, removed = inherit(environ)
+    if log is not None:
+        print(removed_line(removed), file=log, flush=True)
+    if environ.get(VISION_KEY_FILE):
+        env[VISION_KEY_FILE] = environ[VISION_KEY_FILE]
+    return env

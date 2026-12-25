@@ -75,6 +75,7 @@ MODULES = {
     "outpost_workshop": "outpost_workshop",
     "outpost_modelgate": "outpost_modelgate",
     "outpost_modelgate_serve": "outpost_modelgate_serve",
+    "outpost_perception": "outpost_perception",
 }
 
 # who may import whom, in a project's source: libraries import only libraries, apps never import apps, robots never apps;
@@ -115,6 +116,10 @@ ALLOWED = {
     # the model proxy (RFC-0052 section 2.2, decided by the operator 2026-12-25: its own unit): its ledger is MCAP in the `outpost.ModelCall` schema, which come from
     # runfile, while the library imports nothing of the lab; the truth's modules stay out of it (FORBIDDEN_MODULES), as outpost_sensor's
     "outpost_modelgate_serve": {"runfile", "outpost_modelgate"},
+    # the perception process (RFC-0053 section 3.5 step c1, accepted 2026-12-25): a program the host service starts, a sibling of the navigator and never its child. It
+    # asks a model through the gateway library and writes an MCAP part in runfile's schemas; it never imports the runner or the host library, and the truth's
+    # modules stay out of it (FORBIDDEN_MODULES): it sees the camera's image through a socket and nothing of the simulator
+    "outpost_perception": {"runfile", "outpost_modelgate"},
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
 }
 
@@ -145,6 +150,8 @@ FORBIDDEN_MODULES = {
     "outpost_sensor": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
     # the model proxy, for the same reason: the allowed set lets `runfile` in whole, and the copy of the simulator's truth, the scene file and its converter stay out
     "outpost_modelgate_serve": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
+    # the perception process, for the same reason (RFC-0053 3.8.6): it never reads the scene or the truth, and the referee's `perception_check` places its answers on the evaluator side alone
+    "outpost_perception": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap"),
     # the Workshop, for the same reason: a bench reads a sensor as a real robot gives it, never the simulator's truth or the scene; and, as Mission Control,
     # it never opens the run store: it builds a run's header (runfile.keys, runfile.sensors.STAND) and reads runs through the Observatory's API (RFC-0042's
     # amendment of 2026-12-22, A2 and A4)

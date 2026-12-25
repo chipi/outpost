@@ -49,7 +49,7 @@ from pathlib import Path
 
 import outpost_host
 from outpost_host.service import is_loopback
-from outpost_runner import robots, scenemode
+from outpost_runner import hostsession, perceptioncheck, robots, scenemode
 from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_impairment_arg, evaluator_layout, impairment_in_force,
                               evaluator_truth, models_options, navigator_env, truth_connections)
@@ -107,14 +107,19 @@ class GoalWatch:
     """One goal run: its truth sampled, its truth guardrails checked, its run copied into the official one."""
 
     def __init__(self, runner: "NavRunner", key: str, guardrails: list, evaluator, navigator_profile: dict | None = None,
-                 map_record: dict | None = None, part: PartRecording | None = None):
+                 map_record: dict | None = None, part: PartRecording | None = None,
+                 perception_part: PartRecording | None = None, perception: dict | None = None):
         """`evaluator`: the profile this goal is evaluated by (outpost_runner.robots.read_profile, read at its goal.start), recorded in the
         official run and runner.json beside what the navigator said it runs (`navigator_profile`). `map_record`: the map mode the runner
         handed the navigator (`scenemode.hand_over`), recorded as the official run's `map` and in runner.json; none for a goal that plans on
         what its robot senses (nothing is added then: such a run is as it was). `part`: the reader's recording the referee began for this goal (`PartRecording`, started before
-        the navigator was asked); its file is merged into the official run, and it is stopped when the goal ends."""
+        the navigator was asked); its file is merged into the official run, and it is stopped when the goal ends.
+        `perception_part` and `perception`: the perception process's recording for this goal (RFC-0053 1.4, 3.3: a second controller, its file a second part) and its row (its pid,
+        for the second count); neither for a robot with no perception process (nothing is added then: such a run is as it was)."""
         self.runner, self.key, self.map_record = runner, key, map_record
         self.part, self.part_refused = part, None
+        self.pcp, self.perception = perception_part, perception
+        self.perception_route = {"checks": 0, "max": None}       # the perception process's own connections to the truth (RFC-0053 3.3, the second count): expected 0
         self.evaluator, self.navigator_profile = evaluator.meta, navigator_profile
         self.evaluator_copy = getattr(evaluator, "copy", None)      # the profile itself, kept in the official run only (not runner.json)
         _, _, name = keys.split_key(key)
@@ -123,7 +128,9 @@ class GoalWatch:
         # asked for and checked by no one: the goal runs, and says so (here, and in the run's evaluator_truth)
         self.not_enforced = unchecked(runner.has_truth, guardrails)
         self.evaluator_truth = evaluator_truth(runner.host, self.not_enforced)
-        self.build = runbuild.of(REPO, runner.host, runner.variant, impairment_in_force(runner.variant, getattr(runner, "depth_impairment", None), evaluator),
+        self.impairment = impairment_in_force(runner.variant, getattr(runner, "depth_impairment", None), evaluator)
+        self.evaluator_data = getattr(evaluator, "data", None)
+        self.build = runbuild.of(REPO, runner.host, runner.variant, self.impairment,
                                 ctrl=runbuild.controller(evaluator),
                                 sim_checkout=outpost_host.checkout(runner.host) if runner.variant == "sim" else None)
         self.truth_log = TruthLog(self.dir / "truth.jsonl") if runner.has_truth else None
@@ -134,8 +141,9 @@ class GoalWatch:
                                    "evaluator_truth": self.evaluator_truth, "build": self.build, **({"map": map_record} if map_record else {}),
                                    **provenance_field(runner, evaluator),
                                    **({"evaluator_layout": layout} if (layout := evaluator_layout(runner.scene.path, runner.data)) else {})})
-        if part is not None and part.path is not None:
-            self.copy.add_part(part.path)           # before the first pump: the run record names it
+        for each in (part, perception_part):
+            if each is not None and each.path is not None:
+                self.copy.add_part(each.path)           # before the first pump: the run record names it
         self.guard = TruthGuard(guardrails, profile=evaluator, scene=runner.scene) if runner.has_truth else None
         self.broken = None
         self.state = None
@@ -174,11 +182,25 @@ class GoalWatch:
         address = outpost_host.truth_address(self.runner.host) or getattr(self.runner, "truth_known", None)
         routes = [a for a in (address, ("127.0.0.1", self.runner.listen_port) if self.runner.listen_port else None) if a]     # `runner.truth` is open on loopback: the referee's own port too
         routes += getattr(self.runner, "reader_routes", ())         # a reader's stream, control seam and recordings: the navigator reaches a sensor through its camera socket only
+        routes += hostsession.perception_routes(self.perception)    # the perception process's control seam: the navigator is handed none of it (RFC-0053 3.3)
         counts = [n for n in (truth_connections(self.runner.proc.pid, a) for a in routes) if n is not None]
         n = sum(counts) if counts else None
         if n is not None:
             self.route["checks"] += 1
             self.route["max"] = max(self.route["max"] or 0, n)
+        self._count_perception(address)
+
+    def _count_perception(self, truth_address) -> None:
+        """The second count (RFC-0053 3.3): the perception PROCESS's own connections to the truth's address and the referee's port. A model process that held one would defeat the sibling
+        design, and the navigator's count does not see it. Nothing for a goal with no perception process."""
+        pid = (self.perception or {}).get("pid")
+        if not isinstance(pid, int) or isinstance(pid, bool):
+            return
+        routes = [a for a in (truth_address, ("127.0.0.1", self.runner.listen_port) if self.runner.listen_port else None) if a]
+        counts = [n for n in (truth_connections(pid, a) for a in routes) if n is not None]
+        if counts:
+            self.perception_route["checks"] += 1
+            self.perception_route["max"] = max(self.perception_route["max"] or 0, sum(counts))
 
     def _watch(self) -> None:
         ticks = 0
@@ -227,7 +249,7 @@ class GoalWatch:
             except FileNotFoundError:
                 pass                    # the navigator has not opened its run yet
             except ValueError as exc:
-                if self.part is None or self.part.path is None or str(self.part.path) not in str(exc):
+                if not any(p is not None and p.path is not None and str(p.path) in str(exc) for p in (self.part, self.pcp)):
                     raise
                 self._refuse_part(exc)
 
@@ -255,12 +277,16 @@ class GoalWatch:
             if stop_error:
                 say(f"{self.key}: the reader's recording did not stop cleanly: {stop_error}")
             self.part_stop_error = stop_error
+            pcp_error = self.pcp.stop() if self.pcp is not None else None         # the perception process writes its last answers here, a call in flight as `goal_ended` (Q27)
+            if pcp_error:
+                say(f"{self.key}: the perception process's recording did not stop cleanly: {pcp_error}")
+            self.pcp_stop_error = pcp_error
             with self._lock:
                 if self.truth_log:
                     self.copy.truth_ended(self.truth_log.last_ns)
                 try:
                     # the navigator's own run ends `ended` whatever its goal came to; the runner saw the goal's state, so the official run's end says it
-                    until = time.time_ns() if self.part is not None and self.part.path is not None else None     # the recording's stop: the part's last window runs to here (Q29)
+                    until = time.time_ns() if any(p is not None and p.path is not None for p in (self.part, self.pcp)) else None     # the recording's stop: the part's last window runs to here (Q29)
                     more = {"part_until_ns": until} if until is not None else {}        # a goal with no reader finishes its copy as it always did
                     if self.state in ENDS:
                         self.copy.finish(self.state, **more)
@@ -271,6 +297,8 @@ class GoalWatch:
             if self.truth_log:
                 self.truth_log.close()
             summary = self.summary()
+            if self.pcp is not None:        # after the run is copied: the check reads the recording and the truth log, and changes nothing of the run (Q43)
+                summary["perception_check"] = self.perception_check()
             (self.dir / "runner.json").write_text(json.dumps(summary, indent=1))
             say(f"{self.key} {self.state}: {json.dumps(summary)}")
 
@@ -291,15 +319,35 @@ class GoalWatch:
                 "evaluator_scene": self.runner.evaluator_scene, "evaluator_truth": self.evaluator_truth, "build": self.build,
                 **({"map": self.map_record} if self.map_record else {}), **self.part_summary()}
 
+    def perception_check(self) -> dict:
+        try:
+            return perceptioncheck.check(self.pcp.path, self.truth_log, (self.runner.scene.raw or {}).get("objects"), self.evaluator_data, self.impairment)
+        except Exception as exc:        # noqa: BLE001 - a check that fails is said in runner.json; the run, its verdict and its record are as they were
+            return {"state": "error", "why": f"{type(exc).__name__}: {exc}"}
+
     def part_summary(self) -> dict:
         """`part` (and `part_refused`) only for a goal the referee began a reader's recording for, so a robot with no reader has the summary it had."""
         if self.part is None:
-            return {}
-        out = {"part": {"recording": self.part.path.name} if self.part.path else {"none": self.part.none}}
+            return self.perception_summary()
+        out = {**self.perception_summary(), "part": {"recording": self.part.path.name} if self.part.path else {"none": self.part.none}}
         if self.part.capped:
             out["part"]["capped_at_s"] = CAP_S          # the reader's cap (Q3): the goal's records after it are not in the run
         if getattr(self, "part_stop_error", None):
             out["part"]["stop_error"] = self.part_stop_error
+        if self.part_refused:
+            out["part_refused"] = self.part_refused
+        return out
+
+    def perception_summary(self) -> dict:
+        """The perception process's recording and its second count (RFC-0053 3.3), only for a goal the referee began one for."""
+        if self.pcp is None:
+            return {}
+        part = {"recording": self.pcp.path.name} if self.pcp.path else {"none": self.pcp.none}
+        if self.pcp.capped:
+            part["capped_at_s"] = CAP_S
+        if getattr(self, "pcp_stop_error", None):
+            part["stop_error"] = self.pcp_stop_error
+        out = {"perception_part": part, "perception_connections": dict(self.perception_route)}
         if self.part_refused:
             out["part_refused"] = self.part_refused
         return out
@@ -334,12 +382,14 @@ class NavRunner:
     placement: dict | None = None     # runner.place's state, the one `runner.status` keeps (None until the first)
     host_service: HostService | None = None
     reader: str | None = None           # the reader's control address (set at start): the referee records for each goal over it
+    perception: dict | None = None      # the perception process's row (set at start): a second controller per goal, a second count, a check after it (RFC-0053 3.3)
     listen_port: int | None = None      # the referee's own TCP port (set by the server that answers on it): the navigator may not connect to it either
 
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "outpost-runner referee",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
                  host_service: str | None = None, no_truth: bool = False,
-                 scene_root: Path | None = None, face: Path | None = None, reader_routes: tuple = (), reader: str | None = None):
+                 scene_root: Path | None = None, face: Path | None = None, reader_routes: tuple = (), reader: str | None = None,
+                 perception: dict | None = None):
         self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
         self.truth_known = outpost_host.truth_address(host)    # kept when the truth is not read: the connections to it are still counted (ADR-0022)
         host = blind(host) if no_truth else host
@@ -374,6 +424,7 @@ class NavRunner:
         self.camera = CameraServer(host, camera).start() if self.has_truth and camera is not None and self.face is None else None
         self.camera_path = self.face or (self.camera.path if self.camera else None)       # what the navigator is handed as --camera
         self.reader = reader                                    # the reader's control address: the referee records for each goal over it (libs/runner/CONTRACT.md, "The hand-off"); None: no reader
+        self.perception = perception                            # the perception process's row (RFC-0053 3.3), a key of its own: the referee records it as a second controller; None: no such process
         self.reader_routes = tuple(reader_routes)               # a reader's addresses (ADR-0022): the navigator's connections to them are counted with the truth's, expected 0
         robot = self.robot_socket = robot_socket or robots.gate_socket(host)     # the installation's gate, where Mission Control's is
         # the map socket is the robot's localisation's: asked of the host (and refused, naming it, when the host has none) only when the
@@ -519,31 +570,46 @@ class NavRunner:
             except (LookupError, ValueError, OSError) as exc:     # SceneError, GridFileError are ValueErrors
                 return {"error": {"code": "bad_map_mode", "message": f"the scene cannot be made a map for this robot: {exc}"}}
         asked = unchecked(self.has_truth, (p.get("conditions") or {}).get("guardrails") or [])
-        part = None
+        part = pcp = None
+        failed = hostsession.perception_failure(self.perception)
+        if failed:                  # a goal on a robot whose perception process is not running is refused, never run without it (RFC-0053 3.3)
+            return {"error": {"code": "reader_refused", "message": failed}}
         if self.reader:             # before the navigator is asked, so the recording covers the goal's first record; refused, never skipped (RFC-0053 Q2)
             try:
                 part = PartRecording(self.reader, hz=rate_of(self.variant, evaluator)).start()
             except (PartRefused, ValueError) as exc:
                 return {"error": {"code": "reader_refused", "message": str(exc)}}
+        if self.perception:         # the second controller (RFC-0053 1.4, 3.3): its own seam, its own `held` refusal; the first is given back when this one refuses
+            try:
+                pcp = PartRecording(self.perception["control"], what="perception process").start()
+            except (PartRefused, ValueError) as exc:
+                if part is not None:
+                    part.stop()
+                return {"error": {"code": "reader_refused", "message": str(exc)}}
         # told to the navigator (contract 1.2), which raises one anomaly each; a 1.1 navigator ignores the field and raises none
         try:
             reply = self.api("goal.start", {**p, "not_enforced": asked} if asked else p)
         except BaseException:
-            if part is not None:
-                part.stop()
+            for each in (part, pcp):
+                if each is not None:
+                    each.stop()
             raise
-        if part is not None and not (isinstance(reply, dict) and reply.get("run_key")):
-            part.stop()             # the navigator refused the goal: nothing runs, the controller is given back
-            part = None
+        if not (isinstance(reply, dict) and reply.get("run_key")):
+            for each in (part, pcp):        # the navigator refused the goal: nothing runs, the controllers are given back
+                if each is not None:
+                    each.stop()
+            part = pcp = None
         if isinstance(reply, dict) and reply.get("run_key"):
             guardrails = (p.get("conditions") or {}).get("guardrails") or []
             theirs = reply.get("profile")
             try:
                 self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, **({"part": part} if part is not None else {}),
+                                      **({"perception_part": pcp, "perception": self.perception} if pcp is not None else {}),
                                       **({"map_record": map_record} if map_record else {})).start()
             except (Exception, SystemExit) as exc:      # SystemExit: robots.get() exits. A goal the navigator started must not run with no one watching it
-                if part is not None:
-                    part.stop()
+                for each in (part, pcp):
+                    if each is not None:
+                        each.stop()
                 try:
                     self.api("goal.cancel")
                 except Exception:           # noqa: BLE001 - the navigator API gone: the gate stops the robot
@@ -904,6 +970,17 @@ def served_by_service(service_url: str | None, version: int | None = None) -> tu
     return hostsession.face_of(row), hostsession.reader_routes(row), hostsession.reader_control(row)
 
 
+def perception_served(service_url: str | None) -> dict | None:
+    """The robot's perception process's row from the host service's /environments (RFC-0053 3.3, its own key), `{socket, control, recordings_dir, pid, ...}` or the failed one; None for a
+    robot with none or a service that cannot be asked (no reader to refuse a goal for then). Kept apart from `served_by_service`, whose three values other callers unpack."""
+    from outpost_runner.placement import HostService, Refused
+    try:
+        url = service_url or hostsession.service_url(robots.get().NAME)
+        return hostsession.perception_of(hostsession.pick(robots.get().NAME, None, HostService(url).environments()))
+    except (Refused, OSError):
+        return None
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--bind", default="127.0.0.1:8061", help="host:port (loopback by default, open; beyond loopback it needs $OUTPOST_HOST_TOKEN and each request carries it)")
@@ -939,7 +1016,7 @@ def main() -> None:
     host = referee_host(args.host_service)
     face, readers, reader = served_by_service(args.host_service, version)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.gate, args.rtf_low, args.depth_impairment,
-                       args.host_service, args.no_truth, args.scene_root, face, readers, reader)
+                       args.host_service, args.no_truth, args.scene_root, face, readers, reader, perception_served(args.host_service))
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     runner.listen_port = srv.server_address[1]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)

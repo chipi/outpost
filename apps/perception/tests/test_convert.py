@@ -1,0 +1,109 @@
+"""A model's answer into detections (RFC-0053 3.8.1, 3.8.5): the pixel, the intrinsics and the mount place a point in the robot's frame; the depth when the frame has one and the ground plane when not
+(Q37); the nominal size is the profile's, never the scene's; a label outside the vocabulary is dropped and counted; an unscored model carries the profile's confidence; one detection per kind within
+`assoc_m`. Pure numbers: no socket, no model.
+Run: cd apps/perception && uv run python tests/test_convert.py"""
+
+import math
+
+from outpost_perception import config, convert
+from rig import INTRINSICS, PROFILE, WIDTH, HEIGHT, Checks
+
+check = Checks("PERCEPTION CONVERT")
+cfg = config.load(PROFILE)
+M, V = cfg.mount, cfg.vocabulary
+EVIDENCE = {"frame_id": "oak-000001", "answer_seq": 1, "captured_at_ns": 1, "request_sha256": "a" * 64}
+
+
+def close(a, b, tol=1e-3):
+    return abs(a - b) <= tol
+
+
+check("the config is the profile's: the camera's mount, size and field, the vocabulary, the labels", cfg.segment == "vision.point" and cfg.camera == "oak" and (cfg.width_px, cfg.height_px) == (640, 480)
+      and M["pitch_deg"] == 15.0 and M["z_m"] == 0.12 and cfg.labels == ["red cube", "blue ball"] and cfg.period_s == 3.0, cfg)
+
+# the optical centre sees the floor at h / sin(pitch) along the axis, h / tan(pitch) ahead of the camera: a worked number
+h, p = M["z_m"], math.radians(M["pitch_deg"])
+axis = h / math.sin(p)
+x, y, z = convert.at_depth(M, INTRINSICS, 320.0, 240.0, axis)
+check("the centre pixel at the floor's depth is on the floor, ahead by the camera's x plus h / tan(pitch)", close(x, M["x_m"] + h / math.tan(p)) and close(y, 0.0) and close(z, 0.0), (x, y, z))
+hit = convert.on_plane(M, INTRINSICS, 320.0, 240.0, 0.0)
+check("the ground plane puts the same point there, and the distance along the axis is the depth", hit is not None and close(hit[0][0], x) and close(hit[0][1], 0.0) and close(hit[1], axis), hit)
+check("a pixel above the horizon has no ground range", convert.on_plane(M, INTRINSICS, 320.0, 5.0, 0.0) is None)
+xr, yr, _ = convert.at_depth(M, INTRINSICS, 420.0, 240.0, axis)
+check("a pixel to the right of the centre is to the robot's right (y negative: y is left)", yr < -0.05 and xr > M["x_m"], (xr, yr))
+xl, yl, _ = convert.at_depth(M, INTRINSICS, 220.0, 240.0, axis)
+check("... and to the left of the centre to the left", yl > 0.05 and close(yl, -yr), (xl, yl))
+x2, _, z2 = convert.at_depth(M, INTRINSICS, 320.0, 340.0, axis)
+check("a pixel below the centre is nearer the robot (a steeper look down)", x2 < x, (x2, x))
+yawed = {**M, "yaw_deg": 90.0, "pitch_deg": 0.0}
+xy, yy, _ = convert.at_depth(yawed, INTRINSICS, 320.0, 240.0, 1.0)
+check("a camera yawed 90 degrees left looks along the robot's y", close(xy, M["x_m"]) and close(yy, M["y_m"] + 1.0), (xy, yy))
+check("a positive pitch looks down: the optical axis's point is below the camera", convert.at_depth(M, INTRINSICS, 320.0, 240.0, 1.0)[2] < M["z_m"])
+
+# the depth at a pixel: the median of the valid values in a window, 0 is no return
+flat = [500] * (WIDTH * HEIGHT)
+check("a flat 500 mm frame has 0.5 m at every pixel", convert.depth_at(flat, WIDTH, HEIGHT, 100, 100) == 0.5)
+holes = list(flat)
+for dy in range(-2, 3):
+    for dx in range(-2, 3):
+        holes[(100 + dy) * WIDTH + 100 + dx] = 0
+check("a window with no return has none", convert.depth_at(holes, WIDTH, HEIGHT, 100, 100) is None)
+holes[100 * WIDTH + 100] = 800
+check("a window with one return takes it", convert.depth_at(holes, WIDTH, HEIGHT, 100, 100) == 0.8)
+check("a pixel at the corner reads its clipped window", convert.depth_at(flat, WIDTH, HEIGHT, 0, 0) == 0.5 and convert.depth_at(flat, WIDTH, HEIGHT, WIDTH + 5, HEIGHT + 5) == 0.5)
+
+# kinds
+check("a label is lower case with spaces as underscores; an alias is the kind's", convert.kind_of("Red Cube", V) == "red_cube" and convert.kind_of(" cube ", V) == "red_cube"
+      and convert.kind_of("RED BLOCK", V) == "red_cube" and convert.kind_of("blue ball", V) == "blue_ball")
+check("a label outside the vocabulary is none", convert.kind_of("lamp", V) is None)
+
+
+def run(items, depth=flat, segment="vision.point", vocab=V, assoc=0.15):
+    return convert.detections(items, segment, vocab, INTRINSICS, M, depth, cfg.unscored_confidence, assoc, "robot-er2", EVIDENCE)
+
+
+found, dropped, unranged = run([{"label": "red cube", "x": 320.0, "y": 240.0, "confidence": None}])
+d = found[0]
+check("a point with a depth is a detection of seam 7's nine keys and an evidence", set(d) == {"kind", "x", "y", "radius", "z0", "z1", "range_m", "confidence", "source", "evidence"} and d["kind"] == "red_cube"
+      and d["source"] == "perception:robot-er2", d)
+ex, ey, _ = convert.at_depth(M, INTRINSICS, 320.0, 240.0, 0.5)
+check("its place is the pixel at the depth, its range the planar distance", close(d["x"], ex, 1e-4) and close(d["y"], ey, 1e-4) and close(d["range_m"], math.hypot(ex, ey), 1e-4), d)
+check("the radius and the band are the vocabulary's nominal; the model gave no score, so the profile's confidence, and the evidence says so", d["radius"] == 0.025 and (d["z0"], d["z1"]) == (0.0, 0.05)
+      and d["confidence"] == 0.5 and d["evidence"]["scored"] is False and d["evidence"]["ranged_by"] == "depth" and d["evidence"]["px"] == [320.0, 240.0]
+      and d["evidence"]["request_sha256"] == "a" * 64 and d["evidence"]["answer_seq"] == 1, d["evidence"])
+check("the evidence carries no image data", not any("data" in k for k in d["evidence"]))
+scored = run([{"label": "red cube", "x": 320.0, "y": 240.0, "confidence": 0.9}])[0][0]
+check("a model's own score is used, and is scored", scored["confidence"] == 0.9 and scored["evidence"]["scored"] is True)
+bigger = run([{"label": "red cube", "x": 320.0, "y": 240.0, "confidence": None}], depth=[300] * (WIDTH * HEIGHT))[0][0]
+check("a cube that looks bigger or nearer does not change a point's radius: it is the profile's nominal, never read from the scene (3.8.5 rule 2)", bigger["radius"] == d["radius"] == V["red_cube"]["radius_m"])
+
+nodepth, _, _ = run([{"label": "red cube", "x": 320.0, "y": 300.0, "confidence": None}], depth=None)
+n = nodepth[0]
+mid = (V["red_cube"]["z0"] + V["red_cube"]["z1"]) / 2
+gp = convert.on_plane(M, INTRINSICS, 320.0, 300.0, mid)
+check("with no depth a point is ranged by the ground plane at the object's middle height, and says so", n["evidence"]["ranged_by"] == "ground_plane" and close(n["x"], gp[0][0], 1e-4), n)
+holes_all = [0] * (WIDTH * HEIGHT)
+fall, _, _ = run([{"label": "red cube", "x": 320.0, "y": 300.0, "confidence": None}], depth=holes_all)
+check("with a depth of no return (Q37 C) the ground plane is the fallback", fall[0]["evidence"]["ranged_by"] == "ground_plane")
+none, _, unr = run([{"label": "red cube", "x": 320.0, "y": 5.0, "confidence": None}], depth=None)
+check("a pixel above the horizon with no depth is not a detection, and is counted", none == [] and unr == 1)
+
+found, dropped, _ = run([{"label": "lamp", "x": 10.0, "y": 10.0, "confidence": None}, {"label": "Lamp", "x": 20.0, "y": 20.0, "confidence": None},
+                         {"label": "blue ball", "x": 400.0, "y": 300.0, "confidence": None}])
+check("a label outside the vocabulary is dropped and counted by label, never a kind", [d["kind"] for d in found] == ["blue_ball"] and dropped == [{"label": "lamp", "n": 1}, {"label": "Lamp", "n": 1}], dropped)
+near = run([{"label": "red cube", "x": 320.0, "y": 240.0, "confidence": None}, {"label": "cube", "x": 322.0, "y": 240.0, "confidence": None}])[0]
+check("two detections of a kind within assoc_m in one answer are one (the semantic map counts one sighting per detection)", len(near) == 1, near)
+apart = run([{"label": "red cube", "x": 200.0, "y": 240.0, "confidence": None}, {"label": "cube", "x": 440.0, "y": 240.0, "confidence": None}])[0]
+check("two a metre apart are two", len(apart) == 2)
+other = run([{"label": "red cube", "x": 320.0, "y": 240.0, "confidence": None}, {"label": "blue ball", "x": 320.0, "y": 240.0, "confidence": None}])[0]
+check("two kinds at one place are two", {d["kind"] for d in other} == {"red_cube", "blue_ball"})
+
+# detect: a box, placed by its bottom centre, its size from the width at the range, clamped
+box = {"label": "red cube", "box": {"x0": 300.0, "y0": 200.0, "x1": 340.0, "y1": 260.0}, "confidence": None}
+bd = run([box], segment="vision.detect")[0][0]
+bx, by, _ = convert.at_depth(M, INTRINSICS, 320.0, 260.0, 0.5)
+check("a box is placed by its bottom centre", close(bd["x"], bx, 1e-4) and bd["evidence"]["px"] == [300.0, 200.0, 340.0, 260.0], bd)
+check("its radius is half its width at the range, 20 px at 0.5 m of fx 465.6", close(bd["radius"], 20 * 0.5 / INTRINSICS["fx"], 1e-4), bd["radius"])
+vocab = {**V, "red_cube": {**V["red_cube"], "radius_min_m": 0.03, "radius_max_m": 0.04}}
+check("a measured radius is clamped to the vocabulary's range", run([box], segment="vision.detect", vocab=vocab)[0][0]["radius"] == 0.03)
+check.done()

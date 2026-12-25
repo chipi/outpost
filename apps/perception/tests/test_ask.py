@@ -1,0 +1,215 @@
+"""One ask and the loop (RFC-0053 3.2's reason table, 3.8.5, 3.9, Q27): the asker is driven through every row of the table against the gateway's fake provider on 127.0.0.1 and a stand-in image
+socket; each result conforms to the contract as recorded, `final` is as the table says, the cap is the goal's time over the period under the profile's ceiling, one ask is in flight at a time, and a call
+in flight at the goal's end is written `goal_ended` and abandoned. No real model, no render.
+Run: cd apps/perception && uv run python tests/test_ask.py"""
+
+import dataclasses
+import json
+import shutil
+import threading
+import time
+from pathlib import Path
+
+from outpost_modelgate import Gateway
+from outpost_perception import ask, config, record
+from rig import PROFILE, T0, Checks, Face, fakes, points, scratch
+from runfile import mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg
+
+check = Checks("PERCEPTION ASK")
+tmp = scratch("pa-")
+cfg = config.load(PROFILE)
+KEY = fakes.KEY
+SCENE_NAMES = ("stair_1", "kitchen_table", "red_box_7")       # a scene file's own names: they may never reach a request
+
+
+def read(path):
+    """The recording's messages: ([call records], [answers])."""
+    got = mcapio.PartFollower(Path(path)).poll()
+    return ([modelcallmsg.decode_record(g[4]) for g in got if g[0].endswith("/calls")], [perceptionmsg.decode_record(g[4]) for g in got if g[0].endswith("/answers")])
+
+
+class Rig:
+    """A provider (what it replies is `respond`), a face, a recording and an asker; `with` closes them."""
+
+    def __init__(self, name, respond, face_kw=None, config=cfg, timeout_s=None, gateway=None):
+        self.dir = tmp / name
+        self.dir.mkdir()
+        self.provider = fakes.FakeProvider(respond)
+        self.face = Face(self.dir / "f.sock", **(face_kw or {}))
+        reg = fakes.registry(self.provider.url, **({"timeout_s": {"vision": timeout_s}} if timeout_s else {}))
+        self.recording = record.Recording(self.dir / "rec", config.segment)
+        self.recording.start()
+        self.gateway = (gateway or Gateway)(reg) if gateway is None else gateway(reg)
+        self.asker = ask.Asker(config, self.dir / "f.sock", self.gateway, KEY, self.recording)
+
+    def close(self):
+        self.recording.stop()
+        self.face.close()
+        self.provider.close()
+
+    def messages(self):
+        self.recording.stop()
+        return read(self.recording.path)
+
+
+def good(*items):
+    return lambda *a: fakes.reply(payload=fakes.chat(points(*items)))
+
+
+# ---- an answer ----------------------------------------------------------------------------------------------------------------------------------
+r = Rig("answer", good(("red cube", 320, 240), ("lamp", 10, 10)))
+res = r.asker.ask_once()
+check("an answer: status answer, seq 1, not final, one detection of the vocabulary and the lamp dropped", res["status"] == "answer" and res["seq"] == 1 and res["final"] is False
+      and [d["kind"] for d in res["detections"]] == ["red_cube"] and res["dropped"] == [{"label": "lamp", "n": 1}] and "reason" not in res, res)
+check("the capture is the face's, and the answer is later", res["captured_at_ns"] == T0 + 3_000_000_000 and res["answered_at_ns"] >= res["captured_at_ns"])
+calls, answers = r.messages()
+check("the result conforms to the contract as the socket would serve it and as the recording holds it", pc.check_result(res) == [] and pc.check_result(answers[0], recorded=True) == [], pc.check_result(answers[0], recorded=True))
+check("the call record and the answer are in the recording, tied by the request's hash and the frame", len(calls) == 1 and len(answers) == 1 and answers[0]["request_sha256"] == calls[0]["request_sha256"]
+      and answers[0]["frame_id"] == "oak-000001" and answers[0]["detections"][0]["evidence"]["request_sha256"] == calls[0]["request_sha256"], answers)
+check("the call is live, of the vision segment, and its request holds the labels the vocabulary names", calls[0]["mode"] == "live" and calls[0]["segment"] == "vision.point"
+      and calls[0]["request"]["query"]["labels"] == ["red cube", "blue ball"], calls[0]["request"])
+body = json.dumps(r.provider.requests[0][2])
+check("the prompt carries the labels and nothing of the scene (3.8.5 rule 3): no scene name is in what was sent or recorded", not any(n in body or n in json.dumps(calls[0]) for n in SCENE_NAMES)
+      and "red cube" in body)
+check("the key is in no record of the file", KEY.encode() not in Path(r.recording.path).read_bytes() and KEY not in json.dumps(calls[0]))
+check("the counters", r.asker.counts["asks"] == 1 and r.asker.counts["answers"] == 1 and r.asker.counts["live_calls"] == 1 and r.asker.counts["calls"] == 1, r.asker.counts)
+r.face.close(); r.provider.close()
+
+# ---- the reason table: every row ---------------------------------------------------------------------------------------------------------------
+BUDGET = lambda *a: fakes.reply(status=429, payload=fakes.BUDGET_429)
+ROWS = [
+    ("timeout", lambda *a: fakes.reply(payload=fakes.chat(points()), delay=1.5), {}, 0.3, "timeout", False),
+    ("parse_failure", lambda *a: fakes.reply(payload=fakes.chat("I see a cube on the left.")), {}, None, "parse_failure", False),
+    ("unavailable", lambda *a: fakes.reply(status=503, payload={}), {}, None, "unavailable", False),
+    ("over_budget", BUDGET, {}, None, "over_budget", True),
+    ("no_frame (the face has a render failure)", good(), {"unavailable": "render_failed"}, None, "no_frame", False),
+    ("no_camera", good(), {"unavailable": "no_camera"}, None, "no_camera", True),
+    ("refused (a frame that is not the simulator's)", good(), {"origin": "real"}, None, "refused", False),
+]
+for name, respond, face_kw, timeout_s, reason, final in ROWS:
+    r = Rig(f"row-{reason}-{final}", respond, face_kw, timeout_s=timeout_s)
+    res = r.asker.ask_once()
+    calls, answers = r.messages()
+    check(f"{name}: unavailable, reason {reason}, final {final}, no detections, seq 1", res["status"] == "unavailable" and res["reason"] == reason and res["final"] is final and res["detections"] == []
+          and res["seq"] == 1, res)
+    check(f"{name}: the result conforms and is the one message of the answers", pc.check_result(res) == [] and pc.check_result(answers[0], recorded=True) == [] and len(answers) == 1
+          and answers[0]["reason"] == reason, answers)
+    gateway_called = reason not in ("no_frame", "no_camera", "refused")
+    check(f"{name}: {'a' if gateway_called else 'no'} call record, and the model {'was' if gateway_called else 'was not'} reached", len(calls) == int(gateway_called) and len(r.provider.requests) == int(gateway_called),
+          (len(calls), len(r.provider.requests)))
+    if reason == "over_budget":
+        check("over_budget is final: the loop makes no further ask", r.asker.ask_once() is None)
+    r.face.close(); r.provider.close()
+
+# a refusal is final only after three in a row
+r = Rig("refused3", good(), {"origin": "recorded"})
+seen = [r.asker.ask_once() for _ in range(3)]
+check("refused is not final the first and second time, and is the third in a row", [s["final"] for s in seen] == [False, False, True] and [s["seq"] for s in seen] == [1, 2, 3], seen)
+check("a recorded frame is never sent: the model was not reached", r.provider.requests == [])
+r.face.close(); r.provider.close()
+
+# cache_miss: replay mode is never used by the live loop, so a miss here is a bug, reported and not retried
+class Replay:
+    def __init__(self, reg):
+        self.real = Gateway(reg)
+
+    def call(self, request, **kw):
+        return self.real.call({**request, "mode": "replay"}, **kw)
+
+    def goal_ended(self, *a, **kw):
+        return self.real.goal_ended(*a, **kw)
+
+
+r = Rig("cache", good(), gateway=Replay)
+res = r.asker.ask_once()
+check("cache_miss: unavailable, final (a bug, not retried)", res["status"] == "unavailable" and res["reason"] == "cache_miss" and res["final"] is True and r.provider.requests == [], res)
+r.face.close(); r.provider.close()
+
+# the goal's end of asking: the cap
+r = Rig("cap", good(("red cube", 320, 240)))
+r.asker.begin(max_s=7.0)
+check("the cap is the goal's time over the period under the ceiling: 7 s at 3 s is 2 asks", r.asker.cap == 2 and r.asker.latest["reason"] == "starting" and r.asker.latest["seq"] == 0)
+first, second, third = r.asker.ask_once(), r.asker.ask_once(), r.asker.ask_once()
+check("two asks, then goal_cap: unavailable, final, no frame, no call", [x["status"] for x in (first, second, third)] == ["answer", "answer", "unavailable"] and third["reason"] == "goal_cap" and third["final"]
+      and third["captured_at_ns"] is None and r.asker.counts["calls"] == 2 and r.asker.ask_once() is None, third)
+r.asker.begin(max_s=None)
+check("a goal with no time named is capped by the profile's ceiling", r.asker.cap == cfg.max_calls_per_goal)
+r.asker.begin(max_s=10_000.0)
+check("... and a long goal by the ceiling too", r.asker.cap == cfg.max_calls_per_goal)
+check("a new goal starts the counters at 0", r.asker.seq == 0 and r.asker.final is None and r.asker.counts["asks"] == 0)
+r.face.close(); r.provider.close()
+
+# backoff: the period doubled per `unavailable` in a row, at most 10 periods; any other result resets it
+r = Rig("backoff", lambda *a: fakes.reply(status=503, payload={}))
+delays = []
+for _ in range(6):
+    r.asker.ask_once()
+    delays.append(r.asker.delay_s())
+check("after unavailable the period doubles per failure in a row, capped at ten periods", delays == [6.0, 12.0, 24.0, 30.0, 30.0, 30.0], delays)
+r.provider.respond = good(("red cube", 320, 240))
+r.asker.ask_once()
+check("an answer resets it", r.asker.delay_s() == cfg.period_s)
+r.face.close(); r.provider.close()
+
+# ---- the loop: one ask in flight, start to start -----------------------------------------------------------------------------------------------
+live = {"now": 0, "max": 0}
+lock = threading.Lock()
+
+
+def slow(*a):
+    with lock:
+        live["now"] += 1
+        live["max"] = max(live["max"], live["now"])
+    time.sleep(0.5)
+    with lock:
+        live["now"] -= 1
+    return fakes.reply(payload=fakes.chat(points(("red cube", 320, 240))))
+
+
+quick = dataclasses.replace(cfg, period_s=0.1)
+r = Rig("loop", slow, config=quick)
+loop = ask.Loop(r.asker)
+loop.start()
+time.sleep(2.3)
+out = loop.stop()
+check("a model slower than the period is never asked twice at once: the effective period is its latency", live["max"] == 1 and 3 <= r.asker.counts["calls"] <= 5, (live, r.asker.counts))
+check("the loop's stop gives the file whole and what the goal did", Path(out["path"]).exists() and out["perception"]["answers"] == r.asker.counts["answers"] and out["perception"]["final"] is None, out)
+r.face.close(); r.provider.close()
+
+# a final result ends the loop by itself
+r = Rig("loopfinal", BUDGET, config=quick)
+loop = ask.Loop(r.asker)
+loop.start()
+loop._thread.join(5)
+check("a final result ends the loop's asking", not loop._thread.is_alive() and r.asker.final == "over_budget" and len(r.provider.requests) == 1, r.asker.final)
+loop.stop()
+r.face.close(); r.provider.close()
+
+# ---- Q27: a call in flight at record.stop ------------------------------------------------------------------------------------------------------
+sent = threading.Event()
+
+
+def hang(*a):
+    sent.set()
+    time.sleep(2.0)
+    return fakes.reply(payload=fakes.chat(points(("red cube", 320, 240))))
+
+
+r = Rig("goalended", hang, config=quick)
+loop = ask.Loop(r.asker)
+loop.start()
+check("the model was asked", sent.wait(5))
+t = time.monotonic()
+out = loop.stop()
+took = time.monotonic() - t
+check("record.stop does not wait for the call's timeout", took < 1.0, took)
+calls, answers = read(out["path"])
+check("the call in flight is written, no-answer, reason goal_ended, and there is no answer for it", [c["reason"] for c in calls] == ["goal_ended"] and calls[0]["status"] == "no_answer" and answers == [], (calls, answers))
+check("the abandoned call is billed to no goal: its record's time is the stop's, after its start", modelcallmsg.completed_ns(calls[0]) >= calls[0]["started_at_ns"])
+size = Path(out["path"]).stat().st_size
+time.sleep(2.2)
+check("the late reply is not written: the closed file does not grow", Path(out["path"]).stat().st_size == size and r.asker.counts["answers"] == 0 and r.asker.latest["seq"] == 0)
+r.face.close(); r.provider.close()
+
+shutil.rmtree(tmp, True)
+check.done()

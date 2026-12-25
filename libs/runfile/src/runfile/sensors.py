@@ -29,6 +29,7 @@ STREAMS = {                                       # stream -> the schema its mes
     "depth_confidence": "foxglove.RawImage",      # mono8, the device's per-pixel confidence of its depth
     "phone_status": "outpost.PhoneStatus",        # ours: runfile.phonestatus
     "calls": "outpost.ModelCall",                 # ours: runfile.modelcallmsg (RFC-0052): a call to a model, written by the perception process and the model proxy
+    "answers": "outpost.PerceptionAnswer",        # ours: runfile.perceptionmsg (RFC-0053 3.8.6): the result of one finished ask of the perception process, its detections in the robot's frame at the capture
 }
 
 

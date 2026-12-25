@@ -1,0 +1,114 @@
+"""`outpost-perception serve`: the host service's program (RFC-0053 3.1, 3.3). Started with its profile path and the face's image socket as arguments (no installation, no truth, no token: the
+host service gives it a replaced environment, `runfile.childenv.perception_env`), it checks that the profile fits the model and that the image socket answers, binds its control seam on a loopback
+port, writes its address file (the host service waits for it, as for a reader), and waits. It asks a model only between a controller's `record.start` and `record.stop`.
+
+    outpost-perception serve --profile P --image-socket S --state DIR --address-file F [--name N] [--ready-s 30]
+
+Exit 2 and one `outpost-perception:` line on stderr for what stops it from starting: a profile it cannot read, a key file it cannot use, a camera that does not fit the model's size limit,
+an image socket that does not answer. A failure here fails the perception row, never the robot's `up` (RFC-0053 3.3).
+"""
+
+import argparse
+import json
+import os
+import signal
+import sys
+import threading
+import time
+from pathlib import Path
+
+from outpost_modelgate.keyfile import KeyFileError
+
+from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, gatewayconf, imageclient, record
+
+READY_S = 30.0      # chosen, as the reader's and the face's: the face binds its socket after the host service started the robot
+
+
+def die(message: str):
+    print(f"{PROTOCOL}: {message}", file=sys.stderr, flush=True)
+    raise SystemExit(2)
+
+
+def check_size(cfg: config.Config, registry) -> None:
+    """The camera's size against the model's limit, once, at start (RFC-0053 4.3, Size): a profile that does not fit fails early and not as a `refused` on every call."""
+    entry, why = registry.resolve(cfg.segment)
+    if entry is None:
+        die(why)
+    side = max(cfg.width_px, cfg.height_px)
+    if side > entry.max_side_px:
+        die(f"sensors.{cfg.camera} is {cfg.width_px}x{cfg.height_px}: its longest side {side} px is over {entry.alias}'s limit of {entry.max_side_px} px; the face and this process do not resize")
+
+
+def wait_for_image(path, ready_s: float) -> None:
+    end = time.monotonic() + ready_s
+    last = None
+    while True:
+        try:
+            imageclient.hello(path, timeout=3.0)
+            return
+        except imageclient.ImageError as exc:
+            last = exc
+        if time.monotonic() > end:
+            die(str(last))
+        time.sleep(0.2)
+
+
+def build(args, registry, key, gateway=None):
+    """The process's parts: (the control server, the asker's factory). `gateway`: a test's own; None builds the library's from `registry`."""
+    cfg = config.load(args.profile)
+    check_size(cfg, registry)
+    gw = gateway or gatewayconf.gateway_for(registry)
+    rec = record.Recording(Path(args.state) / "recordings", cfg.segment)
+    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
+
+    def make_loop(max_s):
+        asker.begin(max_s)
+        return ask.Loop(asker)
+
+    return cfg, control.Control(rec, make_loop, say=asker._say), asker
+
+
+def serve(args, registry=None, key=None, gateway=None) -> None:
+    try:
+        if registry is None:
+            registry, key = gatewayconf.from_environment()
+        cfg, ctl, asker = build(args, registry, key, gateway)
+    except (config.ConfigError, KeyFileError, ValueError) as exc:
+        die(str(exc))
+    wait_for_image(args.image_socket, args.ready_s)
+    server = control.Server(ctl)
+    threading.Thread(target=server.serve_forever, name="perception-control", daemon=True).start()
+    address = Path(args.address_file)
+    tmp = address.with_name(address.name + ".tmp")
+    tmp.write_text(json.dumps({"name": args.name, "pid": os.getpid(), "control": server.address, "contract": CONTROL_CONTRACT, "image": str(args.image_socket),
+                               "recordings_dir": str(Path(args.state) / "recordings"), "labels": cfg.labels, "segment": cfg.segment}))
+    tmp.replace(address)        # whole or not at all: the host service reads it as soon as it exists
+    print(f"{PROTOCOL}: control {server.address}, image socket {args.image_socket}, segment {cfg.segment}", file=sys.stderr, flush=True)
+    stopped = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stopped.set())
+    try:
+        stopped.wait()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        ctl.stop()
+        server.shutdown()
+        address.unlink(missing_ok=True)
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(prog=PROTOCOL, description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("serve", help="serve the control seam and ask a model between a controller's record.start and record.stop")
+    s.add_argument("--profile", required=True, type=Path, help="the robot's profile file: its sim variant's perception and depth_image sensors")
+    s.add_argument("--image-socket", required=True, type=Path, help="the face's image socket (RFC-0053 4.3), which this process alone holds")
+    s.add_argument("--state", required=True, type=Path, help="the folder of this process's recordings (state/recordings)")
+    s.add_argument("--address-file", required=True, type=Path, help="where the control address is written, whole, when the process is ready")
+    s.add_argument("--name", default="perception")
+    s.add_argument("--ready-s", type=float, default=READY_S, help="how long to wait for the image socket's hello")
+    args = ap.parse_args(argv)
+    serve(args)
+
+
+if __name__ == "__main__":
+    main()

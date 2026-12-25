@@ -266,6 +266,23 @@ got = run(lambda r: (project(r, "apps/workshop", "outpost_workshop", {"a.py": "f
 check("... and the Workshop may import runfile's installation and layout", got == [], got)
 got = run(lambda r: (project(r, "apps/workshop", "outpost_workshop", {"a.py": "from runfile import keys, sensors\n"}), project(r, "libs/runfile", "runfile", {})))
 check("... and its keys and sensors, which build a run header", got == [], got)
+# RFC-0053 step c1: the perception process is a unit of its own: runfile and the gateway library, never the truth's modules, the runner or the host library
+for mod in ("truthcopy", "scenefile", "scenemap"):
+    got = run(lambda r: (project(r, "apps/perception", "outpost_perception", {"a.py": f"from runfile import {mod}\n"}), project(r, "libs/runfile", "runfile", {})))
+    check(f"outpost_perception may not import runfile.{mod}, naming FORBIDDEN_MODULES",
+          len(got) == 1 and "FORBIDDEN_MODULES" in got[0] and f"runfile.{mod}" in got[0] and "apps/perception/src/outpost_perception/a.py" in got[0], got)
+got = run(lambda r: (project(r, "apps/perception", "outpost_perception", {"a.py": "from runfile import profile, perceptioncontract, childenv\nimport outpost_modelgate\n"}),
+                     project(r, "libs/runfile", "runfile", {}), project(r, "libs/modelgate", "outpost_modelgate", {})))
+check("... and the perception process may import runfile's profile and contract and the gateway library", got == [], got)
+for mod in ("outpost_host", "outpost_runner", "navcore", "mission_control", "outpost_sensor"):
+    got = run(lambda r: (project(r, "apps/perception", "outpost_perception", {"a.py": f"import {mod}\n"}), project(r, "libs/runfile", "runfile", {}), project(r, "libs/robotgate", "robotgate", {}),
+                         project(r, "libs/simhost", "outpost_host", {}), project(r, "libs/navcore", "navcore", {}), project(r, "apps/mission-control", "mission_control", {}),
+                         project(r, "libs/runner", "outpost_runner", {}), project(r, "libs/sensor", "outpost_sensor", {})))
+    check(f"... but still not {mod}: its allowed set is {{runfile, outpost_modelgate}} and nothing else", len(got) == 1 and mod in got[0], got)
+for unit, where, pkg in (("the runner", "libs/runner", "outpost_runner"), ("the host library", "libs/simhost", "outpost_host"), ("the navigator's core", "libs/navcore", "navcore"),
+                         ("Mission Control", "apps/mission-control", "mission_control")):
+    got = run(lambda r: (project(r, where, pkg, {"a.py": "import outpost_perception\n"}), project(r, "apps/perception", "outpost_perception", {}), project(r, "libs/runfile", "runfile", {})))
+    check(f"{unit} may not import outpost_perception: the process is a program it starts or reads by its seam, never a library", len(got) == 1, got)
 # VIEWER-PLATFORM-PLAN step 2: the runner merges a reader's recording by reading its file through runfile (mcapio.PartFollower), never by
 # importing the reader; no one that sits on the truth's side, nor the navigator, nor Mission Control, imports outpost_sensor either
 for unit, where, pkg in (("the runner", "libs/runner", "outpost_runner"), ("the host library", "libs/simhost", "outpost_host"),
