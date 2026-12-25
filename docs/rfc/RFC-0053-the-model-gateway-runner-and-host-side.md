@@ -829,7 +829,10 @@ C2 on LEGO run only on augmented LEGO and depend on that work** (part 7, section
 ### 4.5 Options and the operator's questions
 
 **Q14. The camera contract's version. Answered: bump to 2** (the operator's word, 2026-12-25;
-the recommendation was an addition under 1). A `hello` of another value is refused
+the recommendation was an addition under 1). **Re-answered the same day, "Bump to 2 anyway",** after
+the image method moved to its own socket, which had removed the reason to avoid a bump: the version
+marks the change, so a reader of 1 refuses a face that has a method it does not know. A `hello` of
+another value is refused
 (`cameracontract.py:28`), so **every camera client and server moves together**, in one change
 with no interim state (`docs/process.md`, rule 5). They are:
 
@@ -868,7 +871,11 @@ the profile's.
 ### 4.6 Build steps
 
 Q14's bump is **one atomic commit, written by this session**, so no client or server is left on 1
-while another is on 2 (`docs/process.md`, rule 5). It changes the rows of Q14's table: the
+while another is on 2 (`docs/process.md`, rule 5). **It lands together with the first camera
+server that serves `camera.image`** (the duck's face render or the augmented LEGO's, whichever
+is built first), **not before**: a bump with no server of the new method would move every face and
+client to 2 for nothing. Until then its tests use a **stub image face**, and the perception
+process's tests use the same stub. The commit changes the rows of Q14's table: the
 contract and its sensor copy with their tests; the real face's `hello` and its test
 (`libs/sensor/src/outpost_sensor/face.py:137`, `test_face.py`); the two clients; the simulated face
 (`hello`, the image method, `unavailable`); the host service's adopt check and its tests; the
@@ -1194,9 +1201,9 @@ the operator's and is recorded here.
 | 2 | 5 step 0, Mission Control's token scopes | nothing of the gateway's |
 | 3 | 5 stage 1 (the passthrough proxy) with C3 (the operator's second use case, 7.2) | step 0; the proxy (`modelgate serve`, the gateway owner's) |
 | 4 | 1, H1 (the referee, the batch courses, `bench run`) | the plan's acceptance and the robotics session's milestone A |
-| 5 | 4, the camera contract 2 | the other session's review of the `libs/sensor` rows (Q14's table) |
+| 5 | 4, the camera contract 2 (the one atomic commit), **landing with the first camera server that serves `camera.image`**: the duck's face render or the augmented LEGO's (5a), not before | that server; the other session's review of the `libs/sensor` rows (Q14's table). Its tests use a stub image face until then |
 | 5a | the augmented LEGO's simulated camera (Q28) | RFC-0039's sensor kits (a named revision or its own RFC), when that work starts |
-| 6 | 3, the perception process, with navigator contract 1.13 | parts 1 and 4 |
+| 6 | 3, the perception process, with navigator contract 1.13 | part 1; the image method's spec (4.3), tested against the stub image face, so it does not wait for the bump |
 | 7 | 7, C1 and C2 | parts 3 and 6, **and the augmented LEGO's simulated camera (Q28)**: C1 and C2 run only on augmented LEGO; C2 also waits for the navigator's perception client (3.2) |
 | - | 5 stage 2, the typed `language.goals` | the language segment's own RFC (RFC-0052 section 8) |
 | - | 6, the ADR-0028 amendment | the other session's draft |
@@ -1225,7 +1232,7 @@ Q29 came from the computer vision session's review and were answered the same da
 | Q11 | 2 | Log the removed names | yes | yes |
 | Q12 | 2 | Fix `privatehost.py:77` in the same change | yes | yes |
 | Q13 | 3 | How the navigator reaches the perception process's detections | one socket, a proxy (option B) | **differs:** option A, two sockets, with navigator contract 1.13 and `--perception` (3.4) |
-| Q14 | 4 | The camera contract's version (RFC-0052 leaves it to this RFC) | under 1, `hello` listing methods per socket | **differs:** bump to 2, every client and server together (4.5) |
+| Q14 | 4 | The camera contract's version (RFC-0052 leaves it to this RFC) | under 1, `hello` listing methods per socket | **differs:** bump to 2, every client and server together (4.5); **re-answered "Bump to 2 anyway" the same day** (the version marks the change); lands with the first server of `camera.image` (4.6) |
 | Q15 | 4 | Who may call the image method | a second socket only the perception process holds | a perception-only socket |
 | Q16 | 5 | Does PRD-002 need an amendment for the planner's move | no | no amendment for the move itself |
 | Q16a | 5 | Where a planner call's record goes | the proxy's ledger | (not among the 27; unchanged) |
