@@ -79,7 +79,7 @@ def _convert(values, n, coords, w, h, raw, box):
 
 class OpenAICompatAdapter:
     kind = "openai"
-    parser_version = "openai-compat-2"
+    parser_version = "openai-compat-3"
 
     def _template(self, segment, coords):
         if segment == "planning.propose":
@@ -134,14 +134,38 @@ class OpenAICompatAdapter:
         return content, {"tokens_in": _tokens(usage, "prompt_tokens"), "tokens_out": _tokens(usage, "completion_tokens"),
                          "cost_usd": cost if is_num(cost) else None}
 
-    def parse(self, req, text, entry):
-        doc = _json_from_text(text)
-        if req["segment"] == "planning.propose":
-            return {"proposal": self._proposal(req, doc, text)}
+    @staticmethod
+    def _item_list(text):
+        """The list of items a vision answer means. Besides a list: {"items": [...]}, a dict whose one value is a list
+        ({"objects": [...]}), one bare object, and objects separated by commas with no brackets. Anything else is a parse failure."""
+        try:
+            doc = _json_from_text(text)
+        except ParseFailure:
+            s = _FENCE.sub("", text.strip()).strip()
+            try:
+                doc = json.loads("[" + s + "]")
+            except (ValueError, RecursionError):
+                raise ParseFailure("the model's text holds no JSON", text) from None
+            if not doc or not all(isinstance(o, dict) for o in doc):
+                raise ParseFailure("the model's text holds no JSON", text)
+            return doc
         if isinstance(doc, dict):
-            doc = doc.get("items")
+            if isinstance(doc.get("items"), list):
+                return doc["items"]
+            lists = [v for v in doc.values() if isinstance(v, list)]
+            if len(doc) == 1 and len(lists) == 1:
+                return lists[0]
+            if "label" in doc:
+                return [doc]
+            raise ParseFailure("the model's JSON is not a list of items", text)
         if not isinstance(doc, list):
             raise ParseFailure("the model's JSON is not a list of items", text)
+        return doc
+
+    def parse(self, req, text, entry):
+        if req["segment"] == "planning.propose":
+            return {"proposal": self._proposal(req, _json_from_text(text), text)}
+        doc = self._item_list(text)
         w, h = req["frame"]["width"], req["frame"]["height"]
         shape = _SHAPE[req["segment"]]
         items = []

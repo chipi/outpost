@@ -10,7 +10,9 @@ class KeyFileError(Exception):
     """The message never holds the key."""
 
 
-def read_key_file(path) -> str:
+def read_key_file(path, var=None) -> str:
+    """The key in a mode-0600 file of the caller's: the whole file when `var` is None, else the value of that variable in an
+    env-format file (`NAME=value` lines, `#` comments, an optional `export `, one pair of quotes), which may hold others."""
     path = os.fspath(path)
     if not os.path.isabs(path):
         raise KeyFileError("the key file's path must be absolute")
@@ -42,7 +44,32 @@ def read_key_file(path) -> str:
         text = raw.decode("ascii")
     except UnicodeDecodeError:
         raise KeyFileError("the key file is not ASCII") from None
+    if var is not None:
+        return _from_env(text, var)
     key = text[:-1] if text.endswith("\n") else text
     if not key or any(c.isspace() or not c.isprintable() for c in key):
         raise KeyFileError("the key file holds the key and a trailing newline, nothing else")
+    return key
+
+
+def _from_env(text, var):
+    found = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        name = name.strip()
+        if name.startswith("export "):
+            name = name[7:].strip()
+        if name == var:
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            found.append(value)
+    if len(found) != 1:
+        raise KeyFileError(f"the key file has {'no' if not found else 'more than one'} line for {var}")
+    key = found[0]
+    if not key or any(c.isspace() or not c.isprintable() for c in key):
+        raise KeyFileError(f"the value of {var} is empty or holds a space or a character a header cannot carry")
     return key

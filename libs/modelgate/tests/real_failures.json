@@ -1,0 +1,62 @@
+[
+ {
+  "model": "robot-vlm",
+  "segment": "vision.detect",
+  "text": "{\"label\": \"cube\", \"box\": [503, 472, 587, 575], \"confidence\": 0.95}",
+  "detail_then": "the model's JSON is not a list of items"
+ },
+ {
+  "model": "robot-vlm",
+  "segment": "vision.detect",
+  "text": "{\"label\": \"cube\", \"box\": [428, 441, 519, 569], \"confidence\": 0.95}",
+  "detail_then": "the model's JSON is not a list of items"
+ },
+ {
+  "model": "robot-vlm",
+  "segment": "vision.detect",
+  "text": "{\"label\": \"cube\", \"box\": [474, 233, 594, 382], \"confidence\": 0.95}, {\"label\": \"cube\", \"box\": [500, 351, 614, 520], \"confidence\": 0.95}",
+  "detail_then": "the model's text holds no JSON"
+ },
+ {
+  "model": "robot-vlm",
+  "segment": "vision.detect",
+  "text": "{\"label\": \"eraser\", \"box\": [508, 426, 581, 548], \"confidence\": 0.95}",
+  "detail_then": "the model's JSON is not a list of items"
+ },
+ {
+  "model": "robot-vlm",
+  "segment": "vision.detect",
+  "text": "{\"label\": \"rectangle\", \"box\": [437, 647, 524, 795], \"confidence\": 0.95}",
+  "detail_then": "the model's JSON is not a list of items"
+ },
+ {
+  "model": "robot-er2",
+  "segment": "vision.point",
+  "text": "```json\n{\n  \"objects\": [\n    {\n      \"label\": \"the green cube\",\n      \"point\": [417, 310],\n      \"confidence\": 0.9\n    }\n  ]\n}\n```",
+  "detail_then": "the model's JSON is not a list of items"
+ },
+ {
+  "model": "robot-vlm",
+  "segment": "vision.detect",
+  "text": "{\"label\": \"cube\", \"box\": [483, 338, 613, 515], \"confidence\": 0.95}",
+  "detail_then": "the model's JSON is not a list of items"
+ },
+ {
+  "model": "robot-vlm",
+  "segment": "vision.detect",
+  "text": "{\"label\": \"cube\", \"box\": [391, 417, 475, 540], \"confidence\": 0.95}",
+  "detail_then": "the model's JSON is not a list of items"
+ },
+ {
+  "model": "robot-vlm",
+  "segment": "vision.point",
+  "text": "{\"label\": \"the blue cube\", \"point\": [622, 470], \"confidence\": 0.95}",
+  "detail_then": "the model's JSON is not a list of items"
+ },
+ {
+  "model": "robot-vlm",
+  "segment": "vision.detect",
+  "text": "{\"label\": \"cube\", \"box\": [544, 383, 666, 562], \"confidence\": 0.95}",
+  "detail_then": "the model's JSON is not a list of items"
+ }
+]

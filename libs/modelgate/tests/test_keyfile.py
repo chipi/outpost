@@ -44,6 +44,56 @@ class KeyFileTests(unittest.TestCase):
             self.assertNotIn(SECRET, str(cm.exception))
 
 
+class EnvFormatTests(unittest.TestCase):
+    ENV = f"# LiteLLM virtual key\nLITELLM_API_KEY={SECRET}\nLITELLM_API_BASE=https://litellm.example/v1\n"
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+
+    def file(self, content, mode=0o600):
+        p = os.path.join(self.dir.name, "env")
+        with open(p, "w") as f:
+            f.write(content)
+        os.chmod(p, mode)
+        return p
+
+    def test_a_named_variable_is_read_and_the_others_are_not_mixed_in(self):
+        p = self.file(self.ENV)
+        self.assertEqual(read_key_file(p, var="LITELLM_API_KEY"), SECRET)
+        self.assertEqual(read_key_file(p, var="LITELLM_API_BASE"), "https://litellm.example/v1")
+
+    def test_export_and_quotes(self):
+        self.assertEqual(read_key_file(self.file(f'export K="{SECRET}"\n'), var="K"), SECRET)
+        self.assertEqual(read_key_file(self.file(f"K='{SECRET}'\n"), var="K"), SECRET)
+
+    def test_the_same_mode_owner_and_link_checks_apply(self):
+        for mode in (0o640, 0o644, 0o604):
+            with self.subTest(oct(mode)), self.assertRaises(KeyFileError) as cm:
+                read_key_file(self.file(self.ENV, mode), var="LITELLM_API_KEY")
+            self.assertNotIn(SECRET, str(cm.exception))
+        target = self.file(self.ENV)
+        link = os.path.join(self.dir.name, "link")
+        os.symlink(target, link)
+        with self.assertRaises(KeyFileError):
+            read_key_file(link, var="LITELLM_API_KEY")
+        with self.assertRaises(KeyFileError):
+            read_key_file("env", var="LITELLM_API_KEY")
+
+    def test_a_missing_repeated_or_empty_variable_is_refused_without_echoing_a_value(self):
+        cases = {"missing": self.ENV, "twice": self.ENV + f"LITELLM_API_KEY={SECRET}x\n", "empty": "LITELLM_API_KEY=\n",
+                 "space": f"LITELLM_API_KEY={SECRET} more\n", "only a comment": f"#LITELLM_API_KEY={SECRET}\n"}
+        for name, content in cases.items():
+            var = "OTHER" if name == "missing" else "LITELLM_API_KEY"
+            with self.subTest(name), self.assertRaises(KeyFileError) as cm:
+                read_key_file(self.file(content), var=var)
+            self.assertNotIn(SECRET, str(cm.exception))
+
+    def test_a_whole_file_read_still_refuses_an_env_file(self):
+        with self.assertRaises(KeyFileError):
+            read_key_file(self.file(self.ENV))
+
+
 class CallPathTests(unittest.TestCase):
     def test_importing_the_gateway_does_not_import_the_key_reader(self):
         code = ("import sys, outpost_modelgate\n"
