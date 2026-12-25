@@ -5,7 +5,8 @@ vision session (nothing open at `6bc5fa2f`). Part 2 is built (2026-12-25, the al
 `runfile.childenv`); the rest is not. The questions were answered by the operator on 2026-12-25
 (the "Answered" column of section 9).
 
-**Revision 1 (2026-12-25, proposed).** The operator decided the slow loop's path on 2026-12-25:
+**Revision 1 (2026-12-25, accepted by the operator the same day, every open question as
+recommended).** The operator decided the slow loop's path on 2026-12-25:
 **(c) first, then (a)**. (c) proves the slow loop without navigation: rendered frames, then
 perception through the gateway, then a `Detection`, checked against the simulator's truth. (a)
 then gives the generic LEGO navigator `go_to_object` in MuJoCo, on an augmented LEGO. (b), the
@@ -537,7 +538,7 @@ The gateway's own description of it is RFC-0052 section 6.
   keeps the navigator's camera socket (`--camera`, detections only); the face serves a third,
   **perception-only image socket** (Q15); the perception process serves a **second
   navigator-facing socket**, the perception seam (3.2), which the navigator is handed as
-  `--perception` (3.4). The navigator never gets the image socket. **Revision 1 (proposed): that
+  `--perception` (3.4). The navigator never gets the image socket. **Revision 1: that
   is the duck's case.** A LEGO robot's host has no camera socket, so its navigator gets no
   `--camera`, and from stage (a) only `--perception`.
 - **Its own control address, the same record commands** (Q6, answered). It answers `hello`,
@@ -562,7 +563,7 @@ The gateway's own description of it is RFC-0052 section 6.
   run rehearses only if the twin's `sim` profile names no remote model, checked inside
   `_rehearsal` from the robot's capabilities, with no new column in `goal_runs`. Recommended; it
   is also in the amendment's runner section (part 6).
-- **Revision 1 (proposed): two stages, and who passes `--camera`.** The slow loop is built in two
+- **Revision 1: two stages, and who passes `--camera`.** The slow loop is built in two
   stages (3.5). Stage (c) builds and proves everything up to a `Detection` in the run's record:
   the navigator is handed neither `--perception` nor a new camera, and navigator contract 1.13 is
   not touched. Stage (a) adds the navigator's side: the perception seam of 3.2, `--perception`,
@@ -584,7 +585,7 @@ The gateway's own description of it is RFC-0052 section 6.
 
 ### 3.2 The perception seam: the navigator-facing socket
 
-**Revision 1 (proposed) rewrites this section.** The result of one ask is fixed in stage (c),
+**Revision 1 rewrites this section.** The result of one ask is fixed in stage (c),
 where the process records it (3.8.6). The socket that serves it to a navigator is built in stage
 (a).
 
@@ -747,7 +748,7 @@ changes", its line 132). The runner gives it only to a robot whose profile names
 plugin and whose `perception` row has a socket. A plugin setting was rejected: a socket path is a
 runtime address, not a robot value (AGENTS.md rule 1).
 
-**Revision 1 (proposed): stage (c) does not use this section; stage (a) does.** In stage (c) the
+**Revision 1: stage (c) does not use this section; stage (a) does.** In stage (c) the
 navigator is handed no new socket and no new flag, so there is no 1.13 and no parser change.
 Stage (a) uses everything below, with these two corrections to the accepted text:
 
@@ -820,7 +821,7 @@ finish (a `libs/runfile` change, in H1's change set), and the test of 3.5 step 6
 
 ### 3.5 Build steps
 
-**Revision 1 (proposed) rewrites this section into the operator's order of 2026-12-25: stage (c),
+**Revision 1 rewrites this section into the operator's order of 2026-12-25: stage (c),
 then stage (a).** The accepted steps are kept in them, with their numbers in brackets.
 
 #### Stage (c): the slow loop without navigation
@@ -919,7 +920,7 @@ robot's core-path run is compared before and after the parser change as well (th
 unchanged without a perception plugin). A closed-loop run with a model is recorded live and is
 never a promotion (part 6).
 
-**Revision 1 (proposed).** Stage (c) changes no navigator, so it moves no robot's behaviour
+**Revision 1.** Stage (c) changes no navigator, so it moves no robot's behaviour
 through the navigator's code. What it can move is the load on the simulator machine (a render per
 frame, a process beside the referee). Its before and after is the same `point` goal on
 `ev3-base-oak` with and without the perception process, the navigator's own run compared as
@@ -938,7 +939,7 @@ Nothing here has run. Whether a model's latency (seconds) fits a navigator's cam
 perception seam's methods are a proposal of this RFC; the navigator's client and C2's use of
 `unavailable` are not designed.
 
-**Revision 1 (proposed) adds:**
+**Revision 1 adds:**
 
 - **Stage (c):** that the face's `captured_at_ns` and the pose the render used are one instant
   (`MjWorld` has no lock that the computer vision session found; the EV3 gate's hardware takes an
@@ -959,7 +960,7 @@ perception seam's methods are a proposal of this RFC; the navigator's client and
   anything; that `assoc_m` fits a 5 cm cube seen with the depth impairment; that the LEGO
   profiles can supply the limits `enable_objects` needs.
 
-### 3.8 A model's answer into a `Detection` (Revision 1, proposed)
+### 3.8 A model's answer into a `Detection` (Revision 1)
 
 The semantic map's code does not change: `Detection`
 (`libs/worldmodel/src/worldmodel/semantic_map.py:33-50`) and `SemanticMap.integrate` (`:169-203`)
@@ -1174,7 +1175,7 @@ depth is clean, Q44). B: a threshold now, for example an error under the object'
 `assoc_m`. **Recommended A**, because B would be a number with no measure behind it; the check's
 fields are the same either way.
 
-### 3.9 Rate and budget (Revision 1, proposed)
+### 3.9 Rate and budget (Revision 1)
 
 Stage (c) builds all of it; stage (a) adds what the navigator does at `final` (3.9.4).
 
@@ -1273,7 +1274,7 @@ were billed and not parsed.
    dropped_unplaced, final: reason}`, so a `not_found` is read as "the model was out of budget"
    and not as "the cube is not there".
 
-### 3.10 The goal-kind gate (stage (a), Revision 1, proposed)
+### 3.10 The goal-kind gate (stage (a), Revision 1)
 
 `capability_refusal` (`apps/mission-control/src/mission_control/goals.py:27`) gives a
 `go_to_object` goal two ways in: a robot with a recogniser, or one localised in the site's frame
@@ -1333,7 +1334,7 @@ hold from stage (c).
   navigator is handed.
 - **`unavailable` lives in the image method and in the perception seam (3.2) only.** A face that
   times out, has no frame or cannot render answers `camera.image` with
-  `{status: "unavailable", reason}`, never an empty frame. **Revision 1 (proposed):** the
+  `{status: "unavailable", reason}`, never an empty frame. **Revision 1:** the
   simulated face's reasons are `no_camera` (a robot with no depth camera in its profile) and
   `render_failed`; the real face's are the other session's. `camera.detect` keeps its answer:
   the real face still answers `detections: []` for a stale frame
@@ -1342,12 +1343,12 @@ hold from stage (c).
   seam's navigators untouched. `check_face` tests the image method's two answers.
 - **The frame carries `captured_at_ns` and `origin`**, which RFC-0052 section 1 defines
   (`captured_at_ns` is echoed in the answer so a late answer pairs with the state at capture;
-  `origin` is `sim`, `recorded` or `real`). **Revision 1 (proposed):** the face stamps
+  `origin` is `sim`, `recorded` or `real`). **Revision 1:** the face stamps
   `captured_at_ns` with the wall clock at the render call; the renderer has no clock. **The
   perception process refuses every origin but `sim`** (ADR-0028 decision 6); a `recorded` frame
   would also need `people_checked` (RFC-0052 section 1), and a `real` one is the Workshop's use,
   not this process's.
-- **The renderer is truth-side. Revision 1 (proposed), reconciling 4.2 with 4.4: the render runs
+- **The renderer is truth-side. Revision 1, reconciling 4.2 with 4.4: the render runs
   in the gate program, through the truth protocol (4.4), not in the face's process.** Only the
   gate's `MjData` has the chassis's tilt and the track joints (the face reads a pose, which is x,
   y and yaw); the accepted text of this bullet said the face's process. The face asks the gate
@@ -1372,7 +1373,7 @@ hold from stage (c).
 
 ### 4.3 The image method
 
-**Revision 1 (proposed) rewrites this section.** It takes the 11 changes the computer vision
+**Revision 1 rewrites this section.** It takes the 11 changes the computer vision
 session asked for after checking the accepted keys against its renderer
 (`docs/wip/CAMERA-IMAGE-CHECK.md`, section 3, on that session's branch and not yet on `main`).
 The renderer is `libs/mujoco/src/outpost_mujoco/render.py`, built and tested on the `b2-vision`
@@ -1405,7 +1406,7 @@ are, so we will have vanilla LEGO and augmented LEGO; approach it like that."
 - **Vanilla LEGO** is today's bodies with no camera. **No perception, no image method, and nothing
   in this part applies to it.** Its runs and its goals are as they are.
 - **Augmented LEGO** is a body with a depth camera mounted: the OAK-D Lite or the D435f kit of
-  [RFC-0039](RFC-0039-lego-sensor-kits.md) section 2.1. **Revision 1 (proposed): it is a
+  [RFC-0039](RFC-0039-lego-sensor-kits.md) section 2.1. **Revision 1: it is a
   separately registered robot with its own profile, and it has no robot file.** The accepted
   text said a body with a kit is "a robot file and a profile variant in Mission Control"
   (RFC-0039 section 2.1 says the same, and so does this RFC's accepted 4.4); that contradicts the
@@ -1423,7 +1424,7 @@ are, so we will have vanilla LEGO and augmented LEGO; approach it like that."
   - `outpost-runner face` exits when the host has no camera socket or no truth
     (`libs/runner/src/outpost_runner/face.py:32-35`), and the face's truth gives a pose only
     (`CameraServer._truth`), not an image.
-  - So it needs, **Revision 1 (proposed):** an **image socket** name for the `mujoco` kind
+  - So it needs, **Revision 1:** an **image socket** name for the `mujoco` kind
     (`kinds.py`, `mujoco.py`, `host.py:64-65`, whose `SOCKETS` has `camera` but not an image
     socket), given **only when the profile declares a `depth_image` sensor with
     `source: "image"` and the host has truth**, as the RFC-0039 revision's R5 words it; a face
@@ -1434,7 +1435,7 @@ are, so we will have vanilla LEGO and augmented LEGO; approach it like that."
     chassis's tilt. That is a feature of its own.
 - **Where it is designed.** With RFC-0039's sensor kits, in its revision of 2026-12-25 (proposed).
   **RFC-0053's part 4 covers the contract (the image method of 4.3) and the face's side**; the
-  augmented LEGO's render must meet 4.3. **Revision 1 (proposed):** the duck's face render is no
+  augmented LEGO's render must meet 4.3. **Revision 1:** the duck's face render is no
   longer named as a candidate first server; the duck in Pollen, (b), is not pursued now.
 
 **Q28. The LEGO camera. Answered: two kinds of LEGO robot** (the operator's word above): vanilla
@@ -1484,7 +1485,7 @@ so** (the `impairment` field of 4.3). The simulator's depth is degraded to a rea
 (`tof@` preset in the run's identity, `libs/runfile/src/runfile/build.py`); rule 1: the numbers are
 the profile's.
 
-**Revision 1 (proposed) to Q23: the first build renders clean, and the frame says so.** Q23's
+**Revision 1 to Q23: the first build renders clean, and the frame says so.** Q23's
 answer is that rendered depth carries the depth impairment and the frame says so. The renderer's
 depth is clean geometry, and the profile's `depth_image` kind has no `impairment` field today (4.3),
 so `{applied: true}` cannot hold at the first build. The first build answers
@@ -1503,7 +1504,7 @@ number, so no clean-depth result can be read as an impaired one.
 
 Q14's bump is **one atomic commit, written by this session**, so no client or server is left on 1
 while another is on 2 (`docs/process.md`, rule 5). **It lands together with the first camera
-server that serves `camera.image`, not before.** **Revision 1 (proposed): that server is the
+server that serves `camera.image`, not before.** **Revision 1: that server is the
 augmented LEGO's (`ev3-base-oak`, 4.4)**; the accepted text also named the duck's face render,
 which is not pursued now. A bump with no server of the new method would move every face and
 client to 2 for nothing. Until then its tests use a **stub image face**, and the perception
@@ -1513,7 +1514,7 @@ its sensor copy with their tests; the real face's `hello` and its test
 face (`hello`, the image method, `unavailable`); the host service's adopt check and its tests; the
 duck's tests; and the documents of the table's last row.
 
-0. **Revision 1 (proposed): `outpost_mujoco.render` lands on `main`**, from `b2-vision`
+0. **Revision 1: `outpost_mujoco.render` lands on `main`**, from `b2-vision`
    (`3f291177`), by the computer vision session. It is truth-side code that no navigator, runner,
    duck or Mission Control unit may import (its own docstring and the boundary self-test in that
    commit); only the gate programs import it. 4.4's render and step 2 build on it, so its landing
@@ -1523,7 +1524,7 @@ duck's tests; and the documents of the table's last row.
 2. The simulated face's image method **for a host that has a camera and a truth-side render**:
    the gate program's render through the truth protocol (4.4), the host's `offwidth` and
    `offheight` from the profile, and the face's stamp, PNG encoding, millimetre conversion and
-   `range_min_m`. Today that is no robot; **Revision 1 (proposed): it is `ev3-base-oak`** (the
+   `range_min_m`. Today that is no robot; **Revision 1: it is `ev3-base-oak`** (the
    RFC-0039 revision's R8 order). Its depth impairment is `applied: false` (Q44); a preset reaches
    the face when an impairment is built (Q23).
 3. **The real reader's image method is built by the other session after the commit**, against
@@ -1542,7 +1543,7 @@ compared before and after.
 
 ### 4.8 Not verified
 
-**Revision 1 (proposed) updates this section.** A render has been made: the computer vision
+**Revision 1 updates this section.** A render has been made: the computer vision
 session rendered the EV3 base in an empty 6 m square world with MuJoCo 3.10.0 and EGL on
 2026-12-25, at 640x480 (and 800x600 and 1,024x768, which raised the buffer's `ValueError`), with a
 15 degree downward pitch, and the floor's depth matched the analytic value to 1e-6 m for 0 to 2 m
@@ -1825,7 +1826,7 @@ behaviour. Nothing in this part has run; the
 vocabulary's declared form (a capability key beside `recognisers`,
 `libs/runfile/src/runfile/profile.py:157`) is not specified here.
 
-**Revision 1 (proposed):** C2 is stage (a) of the slow loop (3.5). Stage (c) is not C2: it has no
+**Revision 1:** C2 is stage (a) of the slow loop (3.5). Stage (c) is not C2: it has no
 navigator, and its live run is read and labelled `build.remote: live`, never compared as arms.
 
 ### 7.2 Planning's first use: plain-words missions for the robots that exist now
@@ -1871,18 +1872,18 @@ the operator's and is recorded here.
 | 2 | 5 step 0, Mission Control's token scopes | nothing of the gateway's |
 | 3 | 1, H1: the referee first, the batch courses second, `bench run` last (only once a bench has a reader attached) | nothing: released by the operator on 2026-12-25 while milestone A is paused; it lands before A's final round, never during it |
 | 4 | 5 stage 1 (the passthrough proxy) with C3 (the operator's second use case, 7.2) | the proxy (`modelgate serve`) and its wire contract (RFC-0052 section 2.2), the gateway owner's; not the token scopes (5.4 step 0, corrected) |
-| 5 (Revision 1, proposed) | 4, the camera contract 2 (the one atomic commit), **landing with the first camera server that serves `camera.image`: the augmented LEGO's (`ev3-base-oak`, 5a)**, not before | that server; `outpost_mujoco.render` on `main` (4.6, step 0); the other session's review of the `libs/sensor` rows (Q14's table). Its tests use a stub image face until then |
-| 5a (Revision 1, proposed) | the augmented LEGO's simulated camera: `ev3-base-oak`'s profile and registration, the gate program's render through the truth protocol, the image socket (Q28; the RFC-0039 revision's R8 order) | RFC-0039's revision accepted; `outpost_mujoco.render` on `main`; Q44's answer |
-| 6 (Revision 1, proposed) | **stage (c)**: 3, the perception process, the referee's check, and no navigator change (3.5, c0 to c9) | part 1 (H1) **and rows 5 and 5a**: the augmented LEGO's face (deferred by the operator on 2026-12-25: no robot renders today, so it is not built on the stub). Its spec (3.2, 3.3) stays frozen as the interface. Q42 to Q44, Q33, Q34, Q36 to Q38 and Q40 |
-| 6a (Revision 1, proposed) | **stage (a)**: the generic LEGO navigator's `go_to_object` in MuJoCo on `ev3-base-oak`: its design (3.5, a0), navigator contract 1.13 and `--perception` (3.4), the seam socket, `PerceptionClient`, the pose trail, the catalogue and the goal-kind gate (3.5, a1 to a5). The arm's steps also claim navigator contract 1.13 (`docs/wip/ARM-STEPS.md`, A8): whichever lands second takes 1.14 | stage (c) run and read; a0's design accepted by the operator; Q31, Q32, Q35, Q39 and Q41 |
-| 7 (Revision 1, proposed) | 7, C1 and C2: C2 is stage (a) | parts 3 and 6, **and the augmented LEGO's simulated camera (Q28)**: C1 and C2 run only on augmented LEGO; **C2 is judged only once the lockstep simulator (B3) exists** (7.1) |
+| 5 (Revision 1) | 4, the camera contract 2 (the one atomic commit), **landing with the first camera server that serves `camera.image`: the augmented LEGO's (`ev3-base-oak`, 5a)**, not before | that server; `outpost_mujoco.render` on `main` (4.6, step 0); the other session's review of the `libs/sensor` rows (Q14's table). Its tests use a stub image face until then |
+| 5a (Revision 1) | the augmented LEGO's simulated camera: `ev3-base-oak`'s profile and registration, the gate program's render through the truth protocol, the image socket (Q28; the RFC-0039 revision's R8 order) | RFC-0039's revision accepted; `outpost_mujoco.render` on `main`; Q44's answer |
+| 6 (Revision 1) | **stage (c)**: 3, the perception process, the referee's check, and no navigator change (3.5, c0 to c9) | part 1 (H1) **and rows 5 and 5a**: the augmented LEGO's face (deferred by the operator on 2026-12-25: no robot renders today, so it is not built on the stub). Its spec (3.2, 3.3) stays frozen as the interface. Q42 to Q44, Q33, Q34, Q36 to Q38 and Q40 |
+| 6a (Revision 1) | **stage (a)**: the generic LEGO navigator's `go_to_object` in MuJoCo on `ev3-base-oak`: its design (3.5, a0), navigator contract 1.13 and `--perception` (3.4), the seam socket, `PerceptionClient`, the pose trail, the catalogue and the goal-kind gate (3.5, a1 to a5). The arm's steps also claim navigator contract 1.13 (`docs/wip/ARM-STEPS.md`, A8): whichever lands second takes 1.14 | stage (c) run and read; a0's design accepted by the operator; Q31, Q32, Q35, Q39 and Q41 |
+| 7 (Revision 1) | 7, C1 and C2: C2 is stage (a) | parts 3 and 6, **and the augmented LEGO's simulated camera (Q28)**: C1 and C2 run only on augmented LEGO; **C2 is judged only once the lockstep simulator (B3) exists** (7.1) |
 | - | 5 stage 2, the typed `language.goals` | the language segment's own RFC (RFC-0052 section 8) |
 | - | 6, the ADR-0028 amendment | the other session's draft |
 
 Section 1's hand-off covers every path that writes an official run with a reader beside it (the
 referee, the batch courses, `bench run`); this RFC knows of no second way left.
 
-**Revision 1 (proposed): the order inside the slow loop** (the operator, 2026-12-25: (c) first,
+**Revision 1: the order inside the slow loop** (the operator, 2026-12-25: (c) first,
 then (a); (b), the duck in Pollen, is not pursued now).
 
 1. **Stage (c).** What it builds: the augmented robot and its render (rows 5 and 5a), the
@@ -1911,7 +1912,7 @@ The operator answered Q1 to Q27 on 2026-12-25, in the session that drafted this 
 marks an answer that is not the recommendation; the text above agrees with the answer. **Q28 and
 Q29 came from the computer vision session's review and were answered the same day.**
 
-**Revision 1 (proposed) adds Q30 to Q44.** Q30 was answered by the operator on 2026-12-25 (the
+**Revision 1 adds Q30 to Q44.** Q30 was answered by the operator on 2026-12-25 (the
 path: (c) first, then (a)); Q31 to Q44 are open, each with options and a recommendation. A "(c)"
 or "(a)" in the Part column says which stage the question belongs to.
 
@@ -1947,21 +1948,21 @@ or "(a)" in the Part column says which stage the question belongs to.
 | Q27 | 3 | A call in flight at `record.stop` | a `no_answer` record with a reason, and stop at once | a `no_answer` with reason `goal_ended`, stop at once; `goal_ended` is the seventh reason, in RFC-0052 section 1.1 |
 | Q28 | 4 | The LEGO camera and truth-side render: its own RFC, or build steps here | its own RFC | **differs:** two kinds of LEGO robot: vanilla (no camera, nothing here applies) and augmented (a depth camera mounted); the augmented camera is designed with RFC-0039's sensor kits when that work starts; C1 and C2 run only on augmented LEGO (4.4) |
 | Q29 | 3 | Where a `goal_ended` record falls in the run (3.4) | extend the part's window | extend the window |
-| Q30 (Revision 1, proposed) | 3 | Which navigator and robot first runs "go to the red cube" in MuJoCo, and in what order? Options of the draft: (a) the generic LEGO navigator gains `go_to_object` on an augmented LEGO; (b) the duck in Pollen, if it renders a frame; (c) the slow loop without navigation first | none: the draft left it to the operator | **answered: (c) first, then (a); the robot is `ev3-base-oak`, the EV3 base registered separately with a simulated depth camera; (b) is not pursued now** |
-| Q31 (Revision 1, proposed) | 3 | Do `seq`, `captured_at_ns`, `answered_at_ns`, `final` and `dropped` belong to PERCEPTION_CONTRACT 1? A: yes, nothing is built against it (3.2). B: leave them out and bump later | A | open |
-| Q32 (Revision 1, proposed) | 3 (a) | Where does a perception kind get its catalogue entry? A: `kinds.json` gains the vocabulary's kinds by hand. B: the navigator builds an entry from the profile's recogniser `kinds` at start (`movable`, landmark 0.0), so `kinds.json` is not edited | B: one source (the profile, rule 1); a test that no perception kind is a landmark | open |
-| Q33 (Revision 1, proposed) | 3 (c) | Which segment does the loop ask, and with which labels? A: `vision.point` (ER 2: 1.1 px, about 2 s; size from the profile's nominal). B: `vision.detect` (2 to 5 s, a box gives a size). C: point, and detect once on a new object. Labels: the vocabulary with the goal's target first, or the goal's target alone | A with the vocabulary; `segment` is a profile key, so B is a profile edit and a new arm | open |
-| Q34 (Revision 1, proposed) | 3 (c) | A model with no confidence (ER 2): what number does `Detection.confidence` carry? A: `unscored_confidence`, a profile number (0.5, `chosen`), `evidence.scored: false`. B: 1.0. C: refuse the model's answers until it scores | A | open |
-| Q35 (Revision 1, proposed) | 3 (a) | Does a model's sighting ever count for more than one, and does perception forget? A: one answer, one sighting; `forget` not called (3.8.4). B: a profile `confirm_n` for perception. C: call `forget` with the capture's pose and a miss counted only for an `answer` with at least one detection | A for v1; B if confirmation takes too long in a goal's time (measure) | open |
-| Q36 (Revision 1, proposed) | 3 (c) | Which key pays for the loop? A: the vision segment's shared key ($5). B: a second key for the perception process (RFC-0052 section 3 names keys by segment, so a name is needed). C: raise the vision cap | B or C: the operator mints keys; A lets a goal spend the Workshop's budget | open |
-| Q37 (Revision 1, proposed) | 3 (c) | How does a pixel become a range? A: the depth at the pixel from `camera.image`, the median of a small window. B: ground-plane intersection from the mount and tilt (a floor object only). C: A with B as the fallback when depth is 0 (no return) | C; the result says which it used (`evidence.ranged_by`) | open |
-| Q38 (Revision 1, proposed) | 3 (c) | Is the period start to start with one ask in flight, or after the previous returns plus a gap? A: start to start, never two in flight (3.9.1). B: a gap after each reply | A | open |
-| Q39 (Revision 1, proposed) | 3 (a) | At `over_budget` (or any `final`) mid-goal with no confirmed object of the goal's kind: A: continue exploring to the time limit. B: end the goal at once `failed`, reason `perception_over_budget`. C: B, and the run has no verdict (`as_expected` null, a new entry in `NO_VERDICT_ANOMALIES`, `goals.py:19`, as `rtf_low` has) | B; C only with the operator's go: the list decides verdicts, so adding to it is a change to a gate (AGENTS.md 1a) | open |
-| Q40 (Revision 1, proposed) | 3 (c) | The per-goal cap, and what sets `build.remote: live`. Cap: A: derived from the `max_s` the referee sends in `record.start` divided by `period_s`, no constant. B: a profile `max_calls_per_goal`. Label: any live-mode record in the part sets it, a no-answer included (3.9.4); the computer vision session confirms | A with a profile ceiling, and "any live record" | open |
-| Q41 (Revision 1, proposed) | 3 (a) | How does a goal say it needs perception? A: a goal parameter on `go_to_object` (`goals.py`'s gate reads it). B: a new goal kind in the navigator's `goal_kinds` | A: with Q30 answered, stage (a) is `go_to_object` itself | open |
-| Q42 (Revision 1, proposed) | 3 (c) | Where do stage (c)'s detections live, since the LEGO navigator holds no semantic map and refuses a camera? (i) the perception process records each answer as the run's perception part, and the referee places and judges it against the truth after the run, with no navigator change; (ii) the generic navigator takes `--perception` and holds a semantic map in (c) already (3.8.6) | (i) for (c): it proves camera to perception to `Detection` with no navigator change; (a) then adds (ii). In (i) any world placement for judging uses the truth pose on the evaluator side only; (a)'s navigator-side placement uses the navigator's own pose estimate at `captured_at_ns` | open |
-| Q43 (Revision 1, proposed) | 3 (c) | What counts as a correct detection in (c)? A: the check reports and sets no threshold in the first run. B: a threshold now (3.8.6) | A: the numbers are unmeasured and the depth is clean | open |
-| Q44 (Revision 1, proposed) | 4 (c) | Does the first build render clean depth, amending Q23's first build? A: yes, `impairment: {applied: false}` in every record, impaired depth after (c) proves the loop. B: hold (c) until an impairment exists (4.5) | A | **answered (the operator, 2026-12-25): A, clean first, impaired after (c)** |
+| Q30 (Revision 1) | 3 | Which navigator and robot first runs "go to the red cube" in MuJoCo, and in what order? Options of the draft: (a) the generic LEGO navigator gains `go_to_object` on an augmented LEGO; (b) the duck in Pollen, if it renders a frame; (c) the slow loop without navigation first | none: the draft left it to the operator | **answered: (c) first, then (a); the robot is `ev3-base-oak`, the EV3 base registered separately with a simulated depth camera; (b) is not pursued now** |
+| Q31 (Revision 1) | 3 | Do `seq`, `captured_at_ns`, `answered_at_ns`, `final` and `dropped` belong to PERCEPTION_CONTRACT 1? A: yes, nothing is built against it (3.2). B: leave them out and bump later | A | **answered (the operator, 2026-12-25): as recommended** |
+| Q32 (Revision 1) | 3 (a) | Where does a perception kind get its catalogue entry? A: `kinds.json` gains the vocabulary's kinds by hand. B: the navigator builds an entry from the profile's recogniser `kinds` at start (`movable`, landmark 0.0), so `kinds.json` is not edited | B: one source (the profile, rule 1); a test that no perception kind is a landmark | **answered (the operator, 2026-12-25): as recommended** |
+| Q33 (Revision 1) | 3 (c) | Which segment does the loop ask, and with which labels? A: `vision.point` (ER 2: 1.1 px, about 2 s; size from the profile's nominal). B: `vision.detect` (2 to 5 s, a box gives a size). C: point, and detect once on a new object. Labels: the vocabulary with the goal's target first, or the goal's target alone | A with the vocabulary; `segment` is a profile key, so B is a profile edit and a new arm | **answered (the operator, 2026-12-25): as recommended** |
+| Q34 (Revision 1) | 3 (c) | A model with no confidence (ER 2): what number does `Detection.confidence` carry? A: `unscored_confidence`, a profile number (0.5, `chosen`), `evidence.scored: false`. B: 1.0. C: refuse the model's answers until it scores | A | **answered (the operator, 2026-12-25): as recommended** |
+| Q35 (Revision 1) | 3 (a) | Does a model's sighting ever count for more than one, and does perception forget? A: one answer, one sighting; `forget` not called (3.8.4). B: a profile `confirm_n` for perception. C: call `forget` with the capture's pose and a miss counted only for an `answer` with at least one detection | A for v1; B if confirmation takes too long in a goal's time (measure) | **answered (the operator, 2026-12-25): as recommended** |
+| Q36 (Revision 1) | 3 (c) | Which key pays for the loop? A: the vision segment's shared key ($5). B: a second key for the perception process (RFC-0052 section 3 names keys by segment, so a name is needed). C: raise the vision cap | B or C: the operator mints keys; A lets a goal spend the Workshop's budget | **answered (the operator, 2026-12-25): as recommended** |
+| Q37 (Revision 1) | 3 (c) | How does a pixel become a range? A: the depth at the pixel from `camera.image`, the median of a small window. B: ground-plane intersection from the mount and tilt (a floor object only). C: A with B as the fallback when depth is 0 (no return) | C; the result says which it used (`evidence.ranged_by`) | **answered (the operator, 2026-12-25): as recommended** |
+| Q38 (Revision 1) | 3 (c) | Is the period start to start with one ask in flight, or after the previous returns plus a gap? A: start to start, never two in flight (3.9.1). B: a gap after each reply | A | **answered (the operator, 2026-12-25): as recommended** |
+| Q39 (Revision 1) | 3 (a) | At `over_budget` (or any `final`) mid-goal with no confirmed object of the goal's kind: A: continue exploring to the time limit. B: end the goal at once `failed`, reason `perception_over_budget`. C: B, and the run has no verdict (`as_expected` null, a new entry in `NO_VERDICT_ANOMALIES`, `goals.py:19`, as `rtf_low` has) | B; C only with the operator's go: the list decides verdicts, so adding to it is a change to a gate (AGENTS.md 1a) | **answered (the operator, 2026-12-25): as recommended** |
+| Q40 (Revision 1) | 3 (c) | The per-goal cap, and what sets `build.remote: live`. Cap: A: derived from the `max_s` the referee sends in `record.start` divided by `period_s`, no constant. B: a profile `max_calls_per_goal`. Label: any live-mode record in the part sets it, a no-answer included (3.9.4); the computer vision session confirms | A with a profile ceiling, and "any live record" | **answered (the operator, 2026-12-25): as recommended** |
+| Q41 (Revision 1) | 3 (a) | How does a goal say it needs perception? A: a goal parameter on `go_to_object` (`goals.py`'s gate reads it). B: a new goal kind in the navigator's `goal_kinds` | A: with Q30 answered, stage (a) is `go_to_object` itself | **answered (the operator, 2026-12-25): as recommended** |
+| Q42 (Revision 1) | 3 (c) | Where do stage (c)'s detections live, since the LEGO navigator holds no semantic map and refuses a camera? (i) the perception process records each answer as the run's perception part, and the referee places and judges it against the truth after the run, with no navigator change; (ii) the generic navigator takes `--perception` and holds a semantic map in (c) already (3.8.6) | (i) for (c): it proves camera to perception to `Detection` with no navigator change; (a) then adds (ii). In (i) any world placement for judging uses the truth pose on the evaluator side only; (a)'s navigator-side placement uses the navigator's own pose estimate at `captured_at_ns` | **answered (the operator, 2026-12-25): as recommended** |
+| Q43 (Revision 1) | 3 (c) | What counts as a correct detection in (c)? A: the check reports and sets no threshold in the first run. B: a threshold now (3.8.6) | A: the numbers are unmeasured and the depth is clean | **answered (the operator, 2026-12-25): as recommended** |
+| Q44 (Revision 1) | 4 (c) | Does the first build render clean depth, amending Q23's first build? A: yes, `impairment: {applied: false}` in every record, impaired depth after (c) proves the loop. B: hold (c) until an impairment exists (4.5) | A | **answered (the operator, 2026-12-25): A, clean first, impaired after (c)** |
 
 ## 10. Alternatives considered
 
@@ -1986,7 +1987,7 @@ or "(a)" in the Part column says which stage the question belongs to.
 - Keys and budgets (LiteLLM virtual keys, the operator's).
 - A decision inventory row set: the acceptance is one line in
   [the decision inventory](../adr/INVENTORY.md), after the extraction, not rows.
-- **Revision 1 (proposed):** stage (c)'s scene objects. A model can name an object only if it
+- **Revision 1:** stage (c)'s scene objects. A model can name an object only if it
   looks like something: a colour, a distinct shape. A scene of grey boxes gives it nothing to name,
   and the check of 3.8.6 then proves nothing. Which objects a MuJoCo scene holds, and what they
   look like, is not designed here; it is the scene's owner's. The referee's reading of a scene's
@@ -2003,7 +2004,7 @@ or "(a)" in the Part column says which stage the question belongs to.
   was run against this RFC's designs.
 - Whether the Workshop's owner and the Observatory's owner accept the egress and keys the gateway
   brings to their servers is the gateway RFC's question, not this one.
-- **Revision 1 (proposed):** the file and line numbers of 3.1 to 3.10 and 4.2 to 4.8 were read on
+- **Revision 1:** the file and line numbers of 3.1 to 3.10 and 4.2 to 4.8 were read on
   `origin/main` at `aba69537` on 2026-12-25, by reading the code; nothing was run, and the
   gateway's code was read, not called. The renderer is not on `main` and was not read by this
   session: what 4.3 says of it is the computer vision session's check
