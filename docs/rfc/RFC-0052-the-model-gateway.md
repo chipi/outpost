@@ -7,7 +7,8 @@ with Gemini Robotics-ER 2 the first model in it. Their answers in [the arm
 plan](../wip/ARM-PLAN.md) ("Decided"):
 
 - Q11 (may a cloud model be used, and what data may leave the lab?): yes; simulator frames, and
-  recorded real frames and run text on Google's paid tier only.
+  recorded real frames and run text on Google's paid tier only. Amended the same day: every key
+  is a paid-tier key, there is no free key.
 - Q12a (what route does the gateway use?): the homelab's LiteLLM, plus a native adapter for ER 2.
 - Q12b (what happens to Mission Control's existing LLM planner?): it moves onto the gateway; no
   exemption.
@@ -28,12 +29,18 @@ are the rest.
 ## What the operator decides
 
 - **Accept this RFC and ADR-0044**, or name what to change.
-- **Who may read a key file:** the perception process, the Workshop's server, the experiment's
-  command and the proxy, each its own segment's key (section 3). Awaiting the operator.
-- **The paid key for real frames:** whether a frame of origin `real` may use a second, paid-tier
-  key (sections 3 and 10). Awaiting the operator.
-- **The people rule:** whether a frame with a person in it is never sent (section 10). Awaiting
-  the operator.
+- **Decided 2026-12-25, for the operator to confirm in the RFC's acceptance:**
+  - **Who reads a key.** Each caller reads only its own segment's key file: the perception
+    process, the Workshop's server, the experiment's command and the proxy. No navigator gets a
+    key; no key is in the repository or in an environment variable (the environment carries only
+    the path). This supersedes Q13b's "read only by the perception process".
+  - **The key.** One paid-tier key per segment, for every frame, simulated or real. There is no
+    free-tier key, so no input is used to improve Google's products. The cap is $5 per key to
+    start; the operator mints it.
+  - **The people rule.** A frame showing people is never sent to a cloud model. For now the
+    Workshop asks the operator to confirm "no people in this frame" before a real frame is sent;
+    there is no automatic person detection. A real frame sent without that confirmation is
+    `refused`.
 - **Poses or joint angles** from the planning segment (Q13c; recommended: tool poses), and whether
   the planning request carries the camera model (section 12, question 5).
 - **The names** `OUTPOST_MODELGATE_KEY_FILE_<SEGMENT>` and the sensor name `perception`, which are
@@ -103,10 +110,12 @@ Conventions that hold for every segment:
 | `data` | string, base64 | yes | none | the camera server |
 | `captured_at_ns` | integer | yes | ns, wall clock | the camera server |
 | `origin` | `"sim"`, `"recorded"` or `"real"` | yes | none | the camera server |
+| `people_checked` | boolean | required `true` when `origin` is `"recorded"` or `"real"`; absent for `"sim"` | none | the Workshop, from the operator's confirmation "no people in this frame" |
 
 `captured_at_ns` is echoed in the answer, so a late answer pairs with the state at capture and
-not with the state when it arrived. `origin` decides which key may be used (section 3): a frame
-of origin `real` needs the paid-tier key (section 10), and without it the call is `refused`.
+not with the state when it arrived. A frame of origin `recorded` or `real` shows the real world:
+it is sent only when `people_checked` is `true`, and otherwise the call is `refused` with the
+reason in `detail` (the people rule, section 10). A simulated frame needs no confirmation.
 ADR-0028 decision 6 refuses a remote model in a real run, so `real` is for recorded real frames
 in a simulator-side evaluation, never for a robot's loop.
 
@@ -238,8 +247,8 @@ A failure is a state, never an exception in a control loop. Every failure is one
 | `refused` | the gateway declined the request before sending it, and `detail` says why |
 | `unavailable` | the transport or the provider failed, and `detail` carries the status |
 
-`refused` covers an image over the model's limit, a frame of origin `real` with no paid-tier key,
-and a frame that holds a person (the proposed rule of section 10), in each case named in `detail`.
+`refused` covers an image over the model's limit and a frame of origin `recorded` or `real`
+without `people_checked: true` (the people rule, section 10), in each case named in `detail`.
 `unavailable` covers a refused connection, a DNS failure, an HTTP 401, 403, 404, 429 or 5xx, a
 deprecated model alias, and a refusal by the provider; the HTTP status or the provider's reason is
 in `detail`. Adding a reason is a new `contract_version`.
@@ -392,15 +401,15 @@ value of an environment variable. The environment holds a path:
 - **One key per segment**, minted by the operator through LiteLLM as a virtual key (section 5).
   The variable for a segment is `OUTPOST_MODELGATE_KEY_FILE_<SEGMENT>` with the segment in upper
   case: `OUTPOST_MODELGATE_KEY_FILE_VISION`, `OUTPOST_MODELGATE_KEY_FILE_PLANNING`. Its value is an
-  absolute path. The names are proposed; none exists in the code. A second key, for the paid
-  tier, is named the same way with a `_PAID` suffix and is used only for a frame of origin `real`
-  (section 10).
+  absolute path. The names are proposed; none exists in the code. Every key is a paid-tier key,
+  for every frame; there is no free-tier key and no second key for real frames (section 10).
 - **The file** holds the key and a trailing newline, nothing else. It sits outside every
   repository and outside the lab's `data` folder, readable by the user the reading process runs
   as and by no one else (mode 0600); the reader refuses a file that is group- or world-readable.
-- **Who reads it.** Each caller reads its own segment's key file, when it calls: the perception
-  process, the Workshop's server, the experiment's command (B2), and the proxy of section 12. No
-  caller is a navigator. The gateway library takes the key as an argument and never reads the
+- **Who reads it (decided 2026-12-25).** Each caller reads only its own segment's key file, when
+  it calls: the perception process, the Workshop's server, the experiment's command (B2), and
+  the proxy of section 12. No caller is a navigator. The gateway library takes the key as an
+  argument and never reads the
   environment or a file itself.
 - **A navigator's environment.** No gateway name reaches a navigator. The names do not end in
   `_KEY` or `_TOKEN` (`OUTPOST_MODELGATE_KEY_FILE_VISION` ends in `_VISION`), so the pattern
@@ -421,8 +430,8 @@ value of an environment variable. The environment holds a path:
   fraction or exponent, other numbers in their shortest round-trip form). The document holds:
   `contract_version`, `segment`, the model alias, `provider_model_id`, `prompt_template_version`,
   `settings`, the request's `query` (or `task` and `constraints`), and `image_sha256`.
-  - **Excluded:** `frame.id`, `frame.captured_at_ns` and `mode`: the same pixels asked the same
-    way are the same call, whenever and wherever they were captured.
+  - **Excluded:** `frame.id`, `frame.captured_at_ns`, `frame.people_checked` and `mode`: the
+    same pixels asked the same way are the same call, whenever and wherever they were captured.
   - **`image_sha256`** is over the decoded image bytes, not the base64 text, and is `null` for a
     text-only call.
   - **The parser version** is not in the key: it lives in the sealed bundle (below), so a parser
@@ -563,16 +572,17 @@ before the safety review (ADR-0028 decision 6).
 
 ## 10. What may leave the lab
 
-- **Simulator frames** (rendered, origin `sim`): allowed, on the free or the paid tier.
-- **Recorded real frames and run text** (the operator's decision of 2026-12-25): allowed on
-  Google's paid tier only, where inputs are not used to improve products. A frame of origin
-  `real` with no paid-tier key is a `refused` call; the free tier is never used for real frames.
-- **No frames with people in them: proposed, for the operator to confirm.** Google's terms ask
-  that the models be run away from identifiable persons. The arm plan's "Decided" section records
-  that real frames with people in them are not sent; this RFC takes that as a proposed rule from
-  Google's terms, not as a decision of the operator's, and asks them to confirm it. A frame known
-  to hold a person is `refused`, and `detail` names this rule. How a frame is known to hold a
-  person is not specified here: open question 3.
+- **Every key is a paid-tier key** (decided 2026-12-25): one per segment, for simulated and real
+  frames alike. Google's paid tier does not use inputs to improve its products. There is no
+  free-tier key.
+- **Simulator frames** (rendered, origin `sim`), **recorded real frames and run text** are
+  allowed (Q11), under the keys above.
+- **The people rule (the operator's, decided 2026-12-25).** A frame showing people is never sent
+  to a cloud model. Google's terms ask that the models be run away from identifiable persons; the
+  rule is the operator's, and goes further than that reading. For now, the Workshop asks the
+  operator to confirm "no people in this frame" before a frame of origin `recorded` or `real` is
+  sent, and sets `people_checked` to `true`. There is no automatic person detection. A frame of
+  those origins without it is `refused`, and `detail` names this rule.
 
 ## 11. Ownership
 
@@ -604,8 +614,8 @@ at the end.
    - the typed segment is `planning.goals`: text in, goal specs out (provisional, section 1).
 2. **The part-merge and the viewers** (section 2.1): H1's one recording per run; how the
    Observatory's sensor panels treat `perception`; opening a ledger in the Observatory.
-3. **Detecting a person in a frame** before it leaves, if the proposed rule of section 10 is
-   confirmed.
+3. **Detecting a person in a frame** automatically, to replace the operator's confirmation
+   (section 10). Not planned.
 4. **The bundle form of `model import`** (section 4).
 5. **Planning: the camera model or pixel waypoints** (section 1). Recommended: the camera model.
 6. **Does adding the camera contract's image method bump its version?** Not settled here; it is
@@ -630,8 +640,8 @@ at the end.
   for this RFC.
 - **Timeouts and limits.** The timeouts, the image limit, `max_items` and the $5 cap are proposed
   values, unmeasured.
-- **Google's terms.** The person rule of section 10 is read from the arm plan, not from Google's
-  text.
+- **Google's terms.** The statement that the paid tier does not use inputs to improve products is
+  read from the arm plan and the experiment page, not rechecked against Google's text.
 - **Not read in code:** the Observatory's panels (the robotics lab session's review says they
   group by sensor); RFC-0053 and the robotics lab session's RFC, which are not in this repository.
 - **Not built:** every item in this RFC. The code claims about the part merge, `NOT_INHERITED`,

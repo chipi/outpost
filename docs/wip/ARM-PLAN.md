@@ -88,13 +88,17 @@ Terms used below:
 ## Decided (the operator, 2026-12-25)
 
 - **Q11:** cloud models may be sent simulator frames **and** recorded real frames and run text.
-  This needs Google's paid tier, where inputs are not used to improve products; the free tier
-  is not used for real frames. Google asks that the models be run away from identifiable
-  persons, so real frames with people in them are not sent.
+  Every key is a paid-tier key (answered 2026-12-25), where inputs are not used to improve
+  products; there is no free-tier key.
+- **The people rule** (answered 2026-12-25; first proposed by the computer vision session from
+  Google's terms): a frame showing people is never sent to a cloud model. The Workshop asks the
+  operator to confirm "no people in this frame" before a recorded or real frame is sent.
 - **Q12a:** LiteLLM, plus a native adapter for ER 2 (the ER 2 route is still untested).
 - **Q12b:** both ADRs are written, and Mission Control's LLM planner moves onto the gateway.
-- **Q13b:** a $5 cap per segment key, which the operator mints; the key in a file read only by
-  the perception process; the calling process writes each call's record.
+- **Q13b:** a $5 cap per segment key, which the operator mints; the key in a file; the calling
+  process writes each call's record. Who reads a key (answered 2026-12-25, superseding "read only
+  by the perception process"): each caller reads only its own segment's key file (the perception
+  process, the Workshop's server, the experiment's command and the proxy); no navigator.
 
 - **The order of use cases for the model gateway:**
   - W1 first: a model asked about a unit's frame in the Workshop.

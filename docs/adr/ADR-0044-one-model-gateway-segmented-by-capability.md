@@ -61,10 +61,13 @@ Three things in the repository make a model call different from any other call:
    caller), with a record that holds no key and
    no header. A record reaches an official run as a part, merged by `TruthCopy.add_part`
    ([ADR-0022](ADR-0022-the-truth-rule.md)'s amendment of 2026-12-17).
-6. **Keys and budgets** (Q13b: $5 per segment key, minted by the operator, the key in a file).
-   One LiteLLM virtual key per segment, minted by the operator, capped at $5
-   to start. The key sits in a file; the environment holds only its path; each caller reads its own
-   segment's file, and no caller is a navigator. A canary test checks that no navigator's
+6. **Keys and budgets** (Q13b: $5 per segment key, minted by the operator, the key in a file;
+   the operator's answers of 2026-12-25 on who reads a key and on the tier). One LiteLLM virtual
+   key per segment, minted by the operator, capped at $5 to start. Every key is a paid-tier key,
+   for simulated and real frames alike; there is no free-tier key. The key sits in a file; the
+   environment holds only its path; each caller reads only its own segment's file (the perception
+   process, the Workshop's server, the experiment's command and the proxy), and no caller is a
+   navigator. A canary test checks that no navigator's
    environment holds a gateway name or a name matching a key pattern. No key in a repository.
 7. **A navigator reaches a model only through a perception process:** a program of the host
    service (the part of the lab that starts simulators and robots' programs) that holds the key,
@@ -81,9 +84,10 @@ Three things in the repository make a model call different from any other call:
    decision 6), never the last word (decision 4): an arm side checks a proposal before it acts.
 10. **What may leave the lab** (Q11: may a cloud model be used, and what data may leave? Yes;
     simulator frames, and recorded real frames and run text on the paid tier only): simulator
-    frames; recorded real frames and run text on
-    Google's paid tier only. Frames with people in them are not sent: a rule proposed from Google's
-    terms, for the operator to confirm (RFC-0052 section 10).
+    frames; recorded real frames and run text, all on Google's paid tier. **The people rule**
+    (the operator's, 2026-12-25): a frame showing people is never sent to a cloud model. For now
+    the Workshop asks the operator to confirm "no people in this frame" before a recorded or real
+    frame is sent; without that the call is refused (RFC-0052 section 10).
 
 ## Relation to other decisions
 

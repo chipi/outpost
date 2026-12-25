@@ -313,8 +313,9 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
   - Asking again for the same frame is answered from the cache, labelled "replayed", with no call.
   - A call that fails shows which of the six reasons in a sentence and no overlay, never an old
     answer as the new one.
-  - Success: the use 4 threshold below. Q11 allows real frames on the paid tier only; no frames
-    with people in them (a proposed rule).
+  - Success: the use 4 threshold below. Q11 allows real frames, on the paid tier. The people
+    rule (the operator's, 2026-12-25): before a recorded or real frame is sent, the page asks the
+    operator to confirm "no people in this frame"; without it the frame is not sent.
 - **W2 (next). Identify a part from a photo** (vision: describe). The operator gives a photo of a
   sensor or a LEGO part; the model proposes what it is and the matching sensor page or profile
   entry. It is a suggestion the operator confirms; nothing is written without that. It bears on an
