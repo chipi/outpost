@@ -991,6 +991,225 @@ before its pre-registration as `step2b_parent` was, and its mechanism measure sh
 own request in (0, 0.2), zero by construction, plus a CPU unit test of the request law, not
 `under_floor_share` (read after the residual and the guards, its noise never measured).
 
+## Where the odometry correction stands against milestone A's criteria (offline read, 2026-12-25)
+
+Offline: recorded runs only, no simulator, no repository change. Truth was used to judge and
+never fed to a navigator. Scripts and tables: `/home/marko/.cache/rls/a-offline/` (`c1.py`,
+`c4.py`, `c6.py`, `c7a.py`, `c7b.py`, `t1.py`).
+
+### What was read
+
+Three navigation labs, 2026-12-24 and 2026-12-25, `/work/microduck-nav-runs/r6/`, 12 scenes
+(ch25-s2, ch26-s1, s3, s6, ch27-s4, ch29-s308, ch30-s301, s302, s303, s305, s306, s308), 6
+repeats, 72 runs an arm, rtf 0.999 to 1.0 on all 504 runs that carry a verdict:
+
+| lab | arms (build.brain) | odo arm |
+| --- | --- | --- |
+| `night-odo` (night of 2026-12-24) | main `b371fb51`, odo `31a97985`, odo14 `136d65c6` (odo with the alert and lethal ring at 0.14, `scene_path_m` branch) | 67 of 72 |
+| `fix3` | odo `3d218871` (flags off), fix3 (`--nav-fix low-reach,arc-room,sweep-guard`) | 60 of 72 |
+| `cand` | odo `476851fb` (flags off), cand (candidate A, `layer_m` 1.0, the three fixes plus `stand-memory`) | 67 of 72 |
+
+**The "odo" arm is not one commit.** It is the odometry correction with every `--nav-fix` flag
+off, on three trees (`31a97985`, `3d218871`, `476851fb`). Pooled below as 18 runs a scene; the
+labs are not identical (fix3's odo arm passed 60 of 72, the other two 67 of 72).
+
+Pooled odo arms, per scene (passes, contacts; 3 labs x 6 repeats = 18):
+
+| scene | passes | contacts | by lab (night-odo, fix3, cand) | main in the night lab | odo14 |
+| --- | --- | --- | --- | --- | --- |
+| ch25-s2 | 13 of 18 | 1 | 5, 3, 5 of 6 | 3 of 6 | 3 of 6 (2 contacts) |
+| ch26-s1 | 18 of 18 | 0 | 6, 6, 6 | 6 | 6 |
+| ch26-s3 | 9 of 18 | 4 | 4, 2, 3 | 3 | 5 |
+| ch26-s6 | 17 of 18 | 0 | 6, 6, 5 | 6 | 5 |
+| ch27-s4 | 18 of 18 | 0 | 6, 6, 6 | 6 | 6 |
+| ch29-s308 | 18 of 18 | 0 | 6, 6, 6 | 6 | 6 |
+| ch30-s301 | 17 of 18 | 0 | 6, 5, 6 | 4 | 5 |
+| ch30-s302 | 16 of 18 | 0 | 4, 6, 6 | 6 | 6 |
+| ch30-s303 | 17 of 18 | 0 | 6, 5, 6 | 6 | 4 |
+| ch30-s305 | 17 of 18 | 0 | 6, 5, 6 | 3 | 6 |
+| ch30-s306 | 17 of 18 | 0 | 6, 5, 6 | 3 | 5 |
+| ch30-s308 | 17 of 18 | 0 | 6, 5, 6 | 3 | 4 |
+| all 12 | 194 of 216 (89.8 %) | 5 | 67, 60, 67 of 72 | 55 of 72 | 61 of 72 |
+
+The 22 odo failures: 10 stalled, 1 stalled with a contact, 4 reached with a contact, 6 refused
+(no room to turn), 1 "stuck". No run of the 504 reports a fall (string search of every `failed`
+list); the lowest trunk was 0.113 m.
+
+### Criterion by criterion
+
+| # | Criterion | Where odo stands | Basis |
+| --- | --- | --- | --- |
+| 1 | 46 of 51, no scene failing all three | **Not met with confidence.** About 0.82 that no scene fails all three; about 0.6 to 0.7 that both halves hold | below |
+| 2 | sealed set 62 of 72 | **Not measured.** No lab ran seeds 401 to 408. Only a hint: odo passed 119 of 126 (94.4 %) on the 7 ch29/ch30 scenes of the development seeds, the scenes chosen because main failed on them; it is not a sealed-set rate | `c4.py` |
+| 3 | v1, 88 of 90 | **Not measured.** No v1 scene in these labs | |
+| 4 | 0 contacts | **Not met.** 5 contacts in 216 odo runs (2.3 %); about 0.94 that a round of odo alone has at least one | below |
+| 5 | beats main, paired | **Met on the part measured.** Night lab, same 12 scenes, paired by run: odo passed where main failed 15 times, the reverse 3 times, exact two-sided McNemar p = 0.0075. This is the flaky-set half only; criteria 1 to 3's sets are not in the labs | `c7a.py` |
+| 6 | rtf 0.95, truth paired, contact checked, no-verdict at most 5 % | rtf, contact checked: met on all 504 verdict runs. No-verdict: 3.1 % over the odo arms, 5.7 % in the night lab (13 of 229 starts), 0 of 288 in the other two labs. Two verdict runs have unpaired truth ticks | below |
+| 7 | alert and lethal ring at 0.14 | odo14: 61 of 72, 2 contacts, 8 stalls, 1 refusal. Neither contact is a ring failure; see below | below |
+| 8 | every failure explained | Partly. The 5 odo contacts are explained from the records (below). The other 17 odo failures (stalls, refusals) have a status, not a cause: the lab's attribution table (`cand-attr/table.txt`) covers candidate A's failures only | |
+
+### Criterion 1: the 17 v2 scenes
+
+The labs cover 5 of the 17 scenes (ch25-s2, ch26-s1, s3, s6, ch27-s4). The other 12 (ch26-s2,
+s4, s5, s7, s8, ch27-s1, s2, s3, s5, s6, s7, s8) were not run on odo. Main passed all 12 three
+of three in the criterion-1 baseline (`crit1-2f7d6d2c`, 36 of 36; main's whole baseline 45 of
+51), the flaky set was built from main's failures, and odo is better than main on the flaky
+scenes; this is an assumption, not a measurement.
+
+Chance that no scene fails all three repeats. A scene's pass rate p has a Beta(1 + passes, 1 +
+fails) posterior from the 18 pooled runs; a scene fails all three with probability E[(1 - p)^3];
+scenes are independent:
+
+| scene | pooled pass | P(fail all 3), plug-in | P(fail all 3), Beta |
+| --- | --- | --- | --- |
+| ch25-s2 | 13 of 18 | 0.021 | 0.036 |
+| ch26-s3 | 9 of 18 | 0.125 | 0.143 |
+| ch26-s6 | 17 of 18 | 0.000 | 0.003 |
+| ch26-s1, ch27-s4 | 18 of 18 | 0 | 0.001 each |
+
+- Five observed scenes: no scene fails all three **0.86 (plug-in), 0.82 (Beta)**.
+- With the 12 unobserved scenes (odo passing each at 0.97 down to 0.90): 0.82 to 0.81. A rate of
+  0.85 on them would give 0.79. Using the 36 of 36 of main: 0.82.
+- By lab: night-odo's odo 0.86, cand lab's 0.77, fix3 lab's 0.58. The spread is the labs'
+  ch26-s3 (4, 2, 3 of 6) and ch25-s2 (5, 3, 5 of 6).
+- The count half (at least 46 of 51), Monte Carlo with the same posterior: 0.79 if the 12 scenes
+  pass at 0.97, 0.66 at 0.95. **Both halves together: 0.71 and 0.60.**
+- The scene that decides it is ch26-s3. Its 4 failures that are a contact on a run that reached
+  the goal are the 4 chair-leg contacts. If the contact fix removed those 4 contacts and nothing
+  else changed (the runs reached; pass-neutral for every other run), ch26-s3 would be 13 of 18,
+  and no scene fails all three rises to **0.93**, both halves to **0.84 and 0.74**. That is a
+  what-if, not a measurement: the reached-with-contact runs count as passes only if the fix leaves
+  their route as it was.
+
+### Criterion 4: contacts
+
+Odo arms: 5 runs with a contact in 216: ch26-s3 4 of 18 (chair3_leg1 each time; fix3 lab reps 1,
+4, 6 and cand lab rep 5), ch25-s2 1 of 18 (night lab rep 4, dense7, 7 samples, a stalled run).
+The night lab's main arm: 0 of 72 (main's criterion-1 baseline had 1 contact in 51, also ch25-s2).
+
+Chance of at least one contact in the round, odo alone. The final round gives each scene 3 runs
+in criterion 1 (the v2 ones) plus 6 in the flaky set: ch25-s2, ch26-s1, s3, s6, ch27-s4 9 runs
+each, the 7 ch29/ch30 scenes 6 each (87 runs on these 12 scenes). With each scene's observed
+contact rate as the per-run chance:
+
+- plug-in: ch26-s3 (0.222 x 9 runs) P(no contact) 0.104, ch25-s2 (0.056 x 9) 0.598, the rest
+  1.0 -> **P(at least one) 0.94**.
+- Beta on the two scenes with contacts only: 0.452 x 0.118 = 0.053 -> **0.95**. (A uniform prior
+  on the scenes with 0 of 18 would claim 0.998, which counts a 5 % contact rate where none was
+  seen; not used.)
+- The sealed set (72 runs) and v1 (90 runs) add more exposure on scenes the labs did not cover;
+  main had 0 contacts in 288 runs of the night A/B (2026-12-20) and 3 in baseline A (210 runs).
+
+With the fix arms: fix3 0 of 72, cand 0 of 72 (flaky scenes). On ch26-s3, 0 of 12 against odo's
+4 of 18: Fisher one-sided p = 0.11. Over the 12 scenes, 0 of 144 against 5 of 216: p = 0.076. 0
+of 144 gives a 95 % upper bound of 2.1 % a run, so zero contacts in about 290 round runs per arm
+cannot be promised from it either.
+
+### Criterion 6: the no-verdict rate
+
+A start is no-verdict if there is no `result.json`, or it ends `BrokenPipeError` / "the truth
+sampler stopped".
+
+| lab and arm | starts | no verdict | rate |
+| --- | --- | --- | --- |
+| night-odo main | 77 | 5 (BrokenPipe, rep 6) | 6.5 % |
+| night-odo odo | 79 | 7 (5 BrokenPipe in rep 6, 2 with no result: rep 3 ch27-s4 and rep 6 ch30-s308) | 8.9 % |
+| night-odo odo14 | 73 | 1 (rep 6 ch27-s4, no result) | 1.4 % |
+| fix3 lab, cand lab (4 arms) | 288 | 0 | 0 % |
+| all | 517 | 13 | 2.5 % |
+| odo arms (3 labs) | 223 | 7 | 3.1 % |
+
+All 13 were rerun: every one of the 504 cells has a verdict. The night lab alone is at 13 of 229
+starts (5.7 %), over the 5 % line; 11 of the 13 are one episode (rep 6, run folders 01:26 to 01:54
+on 2026-12-25, main and odo, 5 and 6 scenes; the one payload log read ends in "Bad file
+descriptor"). Two of the 504 verdict runs have unpaired truth ticks (night odo rep 5 ch30-s308: 6
+of 761; night odo14 rep 1 ch30-s308: 1 of 583; both with `max_gap_ms` 81 to 94): both counted as
+verdicts here, "truth paired" read strictly would make them no-verdict (rate 3.4 % for the odo
+arms). The cause of the rep-6 episode is not read.
+
+### Criterion 7: odo14 at 0.14
+
+odo14 (alert 0.14, lethal ring 0.14, `scene_path_m` 0.12), same 72 starts as odo in the night
+lab: **61 of 72** (odo 67, main 55). Failures: 8 stalled, 1 refused (no room to turn 0.18 m,
+ch30-s301 rep 2), 2 reached with a contact. Paired by run against odo: odo14 passes where odo
+fails 3, the reverse 9, exact two-sided McNemar p = 0.146 (not a difference at this size); against
+main 11 against 5, p = 0.21. Stalls rose from 4 (odo) to 8; ch30-s303 (4 of 6, odo 6) and
+ch30-s308 (4 of 6, 6) fell, ch26-s3 rose (5 of 6, odo 4). Alerts (a run with `proximity_samples` >
+0): odo14 8 runs, odo 12, main 8; runs whose truth `min_clearance_m` was under 0.14: 8, 15 and
+10.
+
+Both contacts are on ch25-s2 against dense7, the 0.178 x 0.178 m box with its top 0.082 m high
+(classed "low"):
+
+| run | contact | truth, trunk centre to dense7 | the navigator's memory of dense7 at the contact | last plan's distance to dense7 (belief frame), ring 0.14 |
+| --- | --- | --- | --- | --- |
+| odo14 rep 3 | 33.833 s, upper_leg_left, 0.6 mm, 1 sample, on the first step after a 2.5 s look | 0.071 m | **0 points**; nearest remembered point 0.33 m | 0.078 m |
+| odo14 rep 4 | 39.349 s, upper_leg_right, 0.7 mm, 22 samples (1.3 mm deepest), walking an arc (vx 0.2, vyaw 0.55) | 0.068 m | **1 point** (first at 27.2 s), 0.21 m from the trunk | 0.024 m |
+| odo rep 4 (ring 0.12, for reference) | 39.398 s, 7 samples, a stalled run | 0.068 m | 1 point (first at 35.4 s) | 0.049 m |
+
+The ring was not what failed: the planner put the path 0.02 to 0.08 m from a box it held as 0 or
+1 point, so the ring (a disc around each remembered point) never stood between the path and the
+box. The cause is the memory of a low box, not the ring's radius: the box is seen mostly at 0.6 to
+1.7 m and 8.2 cm tall (the findings, "The proximity alert placed", and the profile's `low_reach`
+note, replays of these three runs). Moving the ring to 0.14 neither caused nor prevented these.
+Truth `min_clearance_m` at the contacts, 0.061 and 0.068, is inside the body's reach 0.1175 m,
+the same value as odo's. Not measured here: what a 0.14 ring does once the box is held (the fix3
+and cand arms ran at 0.12, with `low-reach`, and had 0 contacts on ch25-s2 in 12 runs, with 7 of
+12 passes).
+
+### Not covered in these reads
+
+- Criteria 2 and 3 were not run: no seeds 401 to 408, no v1 scene. The 94.4 % is on 7 development
+  scenes.
+- Criterion 1: 12 of the 17 scenes have no odo run. Their share (0.82 against 0.82 with main's
+  rate) is an assumption. The independence of the three repeats is assumed; repeats share a scene
+  and differ in jitter and depth-impairment seed.
+- The odo arms are three trees; the pooled rates hide a lab effect (fix3 lab 60 of 72, the others
+  67).
+- "At least one contact" uses scene-level rates from 18 runs; a scene with 0 of 18 is taken as
+  safe. The chance is a lower bound for the unmeasured sets.
+- Criterion 6: the cause of the rep-6 BrokenPipe episode and of the two no-result starts is not
+  read; the strict reading of "truth paired" is applied only as a second figure.
+- Criterion 8 is not assessed for the odo arm's 17 stalls and refusals.
+- Criterion 7: no run of the contact fix at 0.14; the ring's effect on pass rate is a 9-to-3
+  split that is not significant, from 72 runs of one lab.
+- `contact.repose` (re-pose pairs) shows `posed` > 0 in 103 runs with no contact; not read.
+
+### Checks 2 to 4 (offline, 2026-12-25)
+
+**The chair leg chair3_leg1 on ch26-s3, 4 contacts.** Fix class per contact:
+
+- fix3/odo rep 1 and rep 4: memory reach (obstacle layer_m 1.0 puts 8 and 5 points on the leg
+  about 17.5 to 17.8 s before);
+- fix3/odo rep 6: only memory while standing (it was seen at 0.21 to 0.27 m during a look hold);
+- cand/odo rep 5: never sensed (a simulator-geometry limit, the one-ray-per-zone ToF model,
+  accepted by the operator on 2026-12-25).
+
+A reflex could not help any of the four: the leg was 47 to 120 degrees off the heading, outside
+the sensor's wedge, and no zone hit it in the last second. Scripts: `/home/marko/.cache/rls/a-offline/c2*.py`.
+
+**The 147 false standing points of candidate A.** All were taken in look holds. The paired state
+was 27 to 61 ms older than the frame (median 54) while the head turned at 1.8 to 6.7 rad/s for
+141 of them. The predicted lift matched in sign for all 81 high obstacle points and 21 of 21 mid
+ones. 45 low points are only partly explained. A suspected pose-pairing bug (`_pair`, libs/navcore
+navigator.py ~987) is being reproduced by a failing test. stand-memory stays out of every arm
+until then. Scripts: c3*.py, c3_147.csv.
+
+**The 7 stalls of candidate A:**
+
+- 4 were moving while the plan length did not fall below the best of an earlier, shorter route (a
+  plan flip resets nothing);
+- 3 were not moving (reflex stops, sweep-guard stops).
+
+The odo arm reached the goal in all 7 cells. Progress.pause does not cover look_along's glances
+(navigator.py ~1605), which wasn't exercised in these runs. The stall rule is not loosened.
+Scripts: c4*.py.
+
+**The decision of 2026-12-25 (the operator): milestone A is reframed.** The candidate is the
+odometry correction plus a pass-neutral contact fix. The final round runs at the lethal ring 0.14.
+layer_m 1.0 goes in the profile's sim variant only. Thin legs are a simulator limit for now. No
+further 72-run pass labs.
+
 ### Criterion 1 on main, and fix 2 in the simulator (2026-12-24)
 
 **Criterion 1's baseline on 2f7d6d2c** (the forgetting change landed): 45 of 51, under the 46 the
