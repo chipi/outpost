@@ -62,6 +62,13 @@ def tight_pivot_ok(room_m: float, xy: tuple, drops: list, edges: list, now: floa
     return room_m >= tight_m and clear_of_drops(xy, drops, edges, drop_m, edge_m) and spot_allowed(spots, xy, now, spot_m, gap_s)
 
 
+def arc_room_ok(room_m: float, reach_m: float) -> bool:
+    """--nav-fix arc-room: an arc needs the grid's room beside the trunk (navcore.grid.clearance, the room the pivot checks read) at least
+    the footprint's walking reach (profile footprint.reach_m: the radius and what the gait swings beyond it). arc_clear reads only
+    the nearest return ahead, one cell ahead and the hazards; odo14 rep3 arced at a room of 0.07 m."""
+    return room_m >= reach_m
+
+
 def arc_clear(costs, pose: tuple, turn: float, nearest_mm, hazards: list, clear_mm: float, ahead_m: float, reach_m: float,
               outer_deg: float, inner_deg: float, drop_lethal_m: float) -> bool:
     """Clear floor for a slow turn while walking, turn > 0 to the left: the range sensor (nearest_mm at least clear_mm), the grid

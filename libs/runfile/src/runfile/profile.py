@@ -221,6 +221,7 @@ SENSOR_KINDS = {
                "look_m": "pos", "extra_m": "pos", "min_zones": "int", "floor_margin_m": "pos", "floor_margin_per_m": "nonneg",
                "low_margin_m": "pos", "low_margin_per_m": "nonneg", "emergency_mm": "pos", "reflex_ahead_m": "pos",
                "reflex_margin_m": "nonneg", "drop_frames": "int", "layer_m": "pos",
+               "low_reach": {"layer_m": "pos"},
                "mount": {"pitch_offset_deg": "num", "range_kind": "str"},
                "floor_view": {"from_m": "pos", "to_m": "pos", "half_width_m": "pos"},
                "side_drops": {"below_slope": "nonneg", "suspect_frames": "int", "suspect_ratio": "pos", "clear_m": "pos"},

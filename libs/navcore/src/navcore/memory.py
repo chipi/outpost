@@ -23,6 +23,12 @@ def persistent_low(low: dict, pts: list, pose: tuple, frame_key) -> list:
     return keep
 
 
+def low_reach_m(layer_m: float, low_layer_m: float | None, on: bool) -> float:
+    """How far from the sensor the low band joins the memory (--nav-fix low-reach): the sensor's own low reach when the fix is on and
+    the profile has one, else layer_m, the obstacle class's reach. The persistence rule (LOW_FRAMES) is the same at any reach."""
+    return low_layer_m if on and low_layer_m is not None else layer_m
+
+
 def moved_low(low: dict, mv) -> dict:
     """The low cells re-placed by mv (a map-frame point to a point): each cell's frames kept, cells that land together pooled."""
     out = {}

@@ -26,7 +26,10 @@ STALLED_WHY = f"{NO_PROGRESS_S:.0f} s without getting closer, by its own map"
 # sweep-guard: each walking or arcing tick, before the command is sent, a disc of the profile's footprint.reach_m is swept round the trunk
 # along the command for SWEEP_HORIZON_S against the remembered obstacle points (nav/sweep.py); one it closes on stops the duck and replans
 # (ch24-s3 and ch24-s4 walked on into a post the memory held, the belief 0.1175 m of it or less)
-NAV_FIXES = ("detour", "narrow", "stand-memory", "stuck-gap", "sweep-guard")
+# low-reach: the low band (a box a few cm high) joins the obstacle memory out to the profile's sensors.tof8x8.low_reach.layer_m, not layer_m
+# (ch25-s2's 8.2 cm box is classed low within 0.45 m but seen mostly at 0.6 to 1.7 m); the obstacle class keeps layer_m
+# arc-room: an arc is refused ("no room to turn") when the grid's room is under the profile's footprint.reach_m (odo14 rep3 arced at 0.07 m)
+NAV_FIXES = ("detour", "narrow", "stand-memory", "stuck-gap", "sweep-guard", "low-reach", "arc-room")
 
 
 def goal_ring(fp, clearance_m=None) -> float:

@@ -77,6 +77,9 @@ check("place_drops: h = 0 is not scaled: the same point five times", r(drops) ==
 check("place_drops: no points, nothing; no beyond distances, the point once", memory.place_drops([], (0.0, 0.0, 0.0), BEYOND) == ([], [])
       and r(memory.place_drops([(0.4, 0.0, 0.5)], (0.0, 0.0, 0.0), ())[1]) == [(0.4, 0.0)])
 
+check("low_reach_m (--nav-fix low-reach): on with the profile's low reach takes it, off or no low reach takes layer_m",
+      memory.low_reach_m(0.6, 1.0, True) == 1.0 and memory.low_reach_m(0.6, 1.0, False) == 0.6 and memory.low_reach_m(0.6, None, True) == 0.6)
+
 print()
-print("MEMORY", "FAIL " + ", ".join(failures) if failures else "PASS")
+print("MEMORY","FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

@@ -162,6 +162,7 @@ class Tof8x8:
         # (error_budget); the core reads them here (RFC-0038 step 6d), not from the profile
         eb, sd = profile.error_budget, t.side_drops
         self.layer_m = t.layer_m
+        self.low_layer_m = t.low_reach.layer_m if t.get("low_reach") else None       # --nav-fix low-reach: the low band's own reach
         self.drops = DropRules(frames=t.drop_frames, cliff_stop_m=eb.cliff_stop_m, lethal_m=eb.drop_lethal_m, inflate_m=eb.drop_inflate_m,
                                edge_lethal_m=eb.edge_lethal_m, edge_inflate_m=eb.edge_inflate_m, confirm_m=eb.confirm_m,
                                hold_off_m=eb.hold_off_m, hold_detour=eb.hold_detour, glanced_m=eb.glanced_m, absorb_m=eb.absorb_m,

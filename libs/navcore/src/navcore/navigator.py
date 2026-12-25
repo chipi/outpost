@@ -933,7 +933,9 @@ class Navigator:
         if pts and explains is not None and explains(fv.frame, pose, self._map_raw or self.mapd_grid(), self.ring_m):
             pts = []       # the map's own surface, which the planner grows already: a point on the beam's axis would be a wall where there is none
         return self._remember(pts, pose) + (
-            self._remember_low(self.range.low_points(fv.frame, fv.state, within_m=self.layer_m), pose, (fv.frame.get("seq"), fv.frame.get("t_ns"))) if self._low_counts else [])
+            self._remember_low(self.range.low_points(fv.frame, fv.state, within_m=memory.low_reach_m(
+                self.layer_m, getattr(self.range, "low_layer_m", None), "low-reach" in self.nav_fixes)),
+                pose, (fv.frame.get("seq"), fv.frame.get("t_ns"))) if self._low_counts else [])
 
     def _remember_low(self, pts: list, pose: tuple, frame_key) -> list:
         """Low-band points (cliff.low_points) join the memory once LOW_FRAMES different frames saw their LOW_CELL_M
@@ -1234,8 +1236,11 @@ class Navigator:
         return any((cx + dx, cy + dy) in self.floor_seen for dx in range(-r, r + 1) for dy in range(-r, r + 1)
                    if math.hypot(dx, dy) * FLOOR_CELL_M <= radius_m)
 
-    def _arc_clear(self, costs: CostGrid, pose: tuple, turn: float) -> bool:
-        """Clear floor for a slow turn while walking (the locomotion plugin evaluates it against the sensor and the hazard memory)."""
+    def _arc_clear(self, costs: CostGrid, pose: tuple, turn: float, room: float | None = None) -> bool:
+        """Clear floor for a slow turn while walking (the locomotion plugin evaluates it against the sensor and the hazard memory).
+        With --nav-fix arc-room also the room beside the trunk (`room`, the tick's clearance): under the footprint's reach, no arc."""
+        if "arc-room" in self.nav_fixes and room is not None and not pivot.arc_room_ok(room, getattr(self.fp, "reach_m", None) or self.fp.radius_m):
+            return False
         return self.locomotion.arc_clear(costs, pose, turn, self.range.nearest_mm(), self.drops, self.edges, self.suspects.points())
 
     def _record_world(self) -> None:
@@ -1601,7 +1606,7 @@ class Navigator:
                 self.survey()
                 path = None
                 continue
-            if st.turning and tw.vx > 0 and not self._arc_clear(costs, pose, tw.vyaw) and \
+            if st.turning and tw.vx > 0 and not self._arc_clear(costs, pose, tw.vyaw, room) and \
                     self.locomotion.tight_pivot_ok(room, pose[:2], self.drops, self.edges, now):
                 # Nav2's spin recovery with a collision check, by the tick: in a squeeze (exploration
                 # trial 7, wedged by a cabinet) pivot anyway while the room stays above TIGHT_PIVOT_M.
@@ -1620,7 +1625,7 @@ class Navigator:
                                                   room_m=round(room, 3), min_room_m=self.tight_pivot_m,
                                                   nearest_drop_m=round(nearest_drop, 3), drop_clear_m=self.pivot_drop_m, edge_clear_m=self.pivot_edge_m,
                                                   nearest_mm=self.range.nearest_mm(), arc_clear_mm=self.arc_clear_mm))
-            if st.turning and tw.vx > 0 and not self._arc_clear(costs, pose, tw.vyaw):
+            if st.turning and tw.vx > 0 and not self._arc_clear(costs, pose, tw.vyaw, room):
                 self.move(Twist())
                 self.record(event="refused", why="no room to turn", pose=pose, room_m=round(room, 3),
                             nearest_drop_m=round(nearest_drop, 3), nearest_mm=self.range.nearest_mm(),

@@ -134,6 +134,12 @@
       "reflex_margin_m": 0.04,
       "drop_frames": 3,
       "layer_m": 0.6,
+      "low_reach": {
+        "layer_m": 1.0,
+        "provenance": {"layer_m": "chosen"},
+        "measured": "2026-12-25, in the simulator, from the night traces (replays of odo14 r3, r4 and crit1 and ch25-s2): ch25-s2's 8.2 cm box is classed low (above low_margin_m, under floor_margin_m) within 0.45 m but seen mostly at 0.6 to 1.7 m. Replayed with a low band reach of 1.0 m, 8 to 16 box points were in the memory by the contact, the first 10.6 to 19.0 s before it (odo14 r3, r4, crit1, odo r4), against 0 to 4 with 0.6 m; of the low points kept over those four runs (152, 132, 95 and 95) 1 was more than 0.15 m from any obstacle. The simulator's floor noise is sd 0.007 m to 0.6 m and 0.011 m at 0.8 to 1.0 m. Not measured on the real duck.",
+        "why": "How far from the sensor a low-band return (a box a few cm high, which the floor margin takes for floor) joins the obstacle memory, where layer_m is the obstacle class's reach; read only with --nav-fix low-reach (off by default), the persistence rule (3 frames per cell) unchanged. The real duck's floor noise is unmeasured, up to 6.5 cm at 0.4 m (the tof8x8 plugin's docstring), as much as the band is high, so this value must be measured on the real duck (floor returns classed low at 0.6 to 1.0 m, standing and walking) before the fix is used there."
+      },
       "mount": {
         "pitch_offset_deg": 3.0,
         "range_kind": "axial",
