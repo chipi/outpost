@@ -128,7 +128,8 @@ the work was in use.
 - [RFC-0039 — Sensor kits for the LEGO robots: one body, many sensor sets, the same in sim and on
   the floor](RFC-0039-lego-sensor-kits.md) (Accepted, 2026-12-19, after a trim: the camera
   adapter and the characterisation are the Workshop's, RFC-0042 and RFC-0043; built after RFC-0038
-  step 10; the lidar with SLAM Toolbox is the first map source, the 8x8 with mapd second)
+  step 10; the lidar with SLAM Toolbox is the first map source, the 8x8 with mapd second; a revision
+  of 2026-12-25 proposes the augmented LEGO's simulated camera)
 - [RFC-0040 — Locations and prior maps: a site that holds its maps, and a navigator that plans on
   one before it has been there](RFC-0040-locations-and-prior-maps.md) (Accepted, 2026-12-08: the
   ten questions answered one by one, four against the recommendation; RFC-0038 step 6e)
