@@ -64,9 +64,10 @@ correction: P4, P6, P5.
    ch28), six repeats, `--seed s --depth-impairment s`, interleaved, exact two-sided McNemar.
 4. **The power problem, before any arm runs.** Against `odo` (67 of 72) a new arm can fix at most 5:
    5 against 0 gives exact p = 0.0625, so criterion 5 cannot pass on those 72 pairs. For scale: 15
-   against 3 gives 0.0075, 9 against 1 gives 0.021, 7 against 1 gives 0.070. The operator chooses:
-   12 repeats (144 pairs, about 10 failures to fix, an estimate; 6 against 0 passes), the stretch
-   scenes, or `main` as the comparison arm so the odometry correction's gain counts.
+   against 3 gives 0.0075, 9 against 1 gives 0.021, 7 against 1 gives 0.070. Decided for
+   milestone A (the operator, 2026-12-25): criterion 5 compares against main before that day's
+   work (b371fb51, robotd v1). A v2 item compared against the arm it builds on needs 12 repeats
+   (144 pairs; 6 against 0 passes) or the stretch scenes; which, is decided per item.
 5. Criterion 6 (rtf at least 0.95) guards each item's tick cost; criterion 7 is re-checked when
    the memory's error terms change.
 
