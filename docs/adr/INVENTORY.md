@@ -5,7 +5,7 @@ Every decision the RFCs made, one row each: 352 rows from 37 RFCs, extracted on 
 and RFC-0038's D14 to D21 on 2026-12-08 after the advisor's review). Built, by row: Yes 149,
 Partial 82, No 101, Unknown 10, n/a 10. (The header of 2026-12-02 said 255 rows from 29 RFCs; the
 file had 265 rows from 30 sections, counted on 2026-12-08.) The decisions of 2026-12-11 to
-2026-12-20 are [listed at the end](#after-the-extraction-2026-12-11-to-2026-12-20), not as rows.
+2026-12-25 are [listed at the end](#after-the-extraction-2026-12-11-to-2026-12-25), not as rows.
 An RFC is a long read and carries several decisions; this is the list of them, with where each
 is recorded as an architecture decision, whether it is built, and whether a later RFC changed it.
 
@@ -682,7 +682,7 @@ status: Accepted
 | 18 | The free box is refused where the host's scene has hazards the robot cannot sense; step 10 is proved on the scene mode or a prior map (RFC-0038 D19) | - | - | No | - |
 | 19 | S0 is RFC-0038's 6e and goes before 6m and 7a (RFC-0038 D16) | - | - | No | - |
 
-## After the extraction: 2026-12-11 to 2026-12-20
+## After the extraction: 2026-12-11 to 2026-12-25
 
 The 352 rows above stop at RFC-0040 and were read on 2026-12-08; their "Built" column was not
 redone: RFC-0040's rows read "No" while RFC-0038, whose step 6e is its S0, has been Built since
@@ -707,3 +707,4 @@ at `94c5af55` on 2026-12-20. They are not rows and are not counted above.
 | 2026-12-19 | Milestone A: targets from the night A/B's `off` side, a sealed set (challenges 29 to 31, seeds 401 to 408), criterion 1 on the 17 v2 scenes above the floor; the odometry draft waits for the real duck | [BEFORE-MVP2](../wip/BEFORE-MVP2.md) section 6, [LEARNING-ARC-PLAN](../wip/LEARNING-ARC-PLAN.md) | The set and the scenes yes |
 | 2026-12-19 | Cut-over to the `staging` engine, as the runbook says | [BEFORE-MVP2](../wip/BEFORE-MVP2.md), [STAGING-CUTOVER](../wip/STAGING-CUTOVER.md) | Names in `deploy.py` and the guides; the cut-over is the operator's |
 | 2026-12-20 | The night A/B read: `--nav-fix detour` is not kept (141 of 144 against 137 of 144, Fisher p 0.1675); the targets are fixed at 90 % and 85 %, 46 of 51 and 62 of 72 | [LEARNING-ARC-PLAN](../wip/LEARNING-ARC-PLAN.md) | Yes (read) |
+| 2026-12-25 | The model gateway's runner and host side: the navigator's environment as an allowlist, the perception process beside the face, one recording per goal, the planner through `modelgate serve`, CAMERA_CONTRACT 2 with the first image server; 29 questions answered | [RFC-0053](../rfc/RFC-0053-the-model-gateway-runner-and-host-side.md) | No |

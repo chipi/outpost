@@ -1,8 +1,8 @@
 # RFC-0053: The runner and host side of the model gateway
 
-**Status:** Proposed, 2026-12-25. A draft for the operator's decision. Nothing in it is built.
-Questions answered by the operator 2026-12-25 (the "Answered" column of section 9); the RFC stays
-Proposed until the computer vision session's review and the operator's acceptance.
+**Status:** Accepted, 2026-12-25, by the operator, after three review rounds with the computer
+vision session (nothing open at `6bc5fa2f`). Nothing in it is built. The questions were answered
+by the operator on 2026-12-25 (the "Answered" column of section 9).
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: "a generic gateway and then segments per capability inside",
 and the answers recorded in the arm plan's "Decided" section (Q11, Q12a, Q12b: "both ADRs are
@@ -1271,8 +1271,8 @@ Q29 came from the computer vision session's review and were answered the same da
 - Real-robot use of any remote model (ADR-0028 decision 6).
 - The language segment (deferred by the gateway's draft).
 - Keys and budgets (LiteLLM virtual keys, the operator's).
-- A decision inventory row set: rows are added when an RFC is accepted or revised
-  ([the process](../process.md), "The decision inventory"), so none is written for a Proposed RFC.
+- A decision inventory row set: the acceptance is one line in
+  [the decision inventory](../adr/INVENTORY.md), after the extraction, not rows.
 
 ## 12. Not verified
 
