@@ -124,21 +124,21 @@ test-sensor: ## The sensor reader (libs/sensor, ADR-0042): drivers as plug-ins, 
 	  then tail -1 $$log; rm -f $$log; echo "test-sensor PASS"; else cat $$log; rm -f $$log; echo "test-sensor FAIL"; exit 1; fi
 
 .PHONY: test-model-call sync-modelgate test-modelgate sync-modelgate-serve test-modelgate-serve modelgate-standin
-test-model-call: ## The call record's schema in runfile (RFC-0052 section 2): outpost.ModelCall's descriptor, .proto and the RFC's table, PartFollower over a ledger, part_entry's program (not in test-libs, ci-fast or ci: adding it to a CI suite needs the operator's go)
+test-model-call: ## The call record's schema in runfile (RFC-0052 section 2): outpost.ModelCall's descriptor, .proto and the RFC's table, PartFollower over a ledger, part_entry's program (in ci-fast by the operator's go, 2026-12-25; its own target, not test-libs)
 	@cd libs/runfile && uv sync --frozen --quiet && log=$$(mktemp) && if uv run --frozen python tests/test_model_call.py >$$log 2>&1; \
 	  then tail -1 $$log; rm -f $$log; echo "test-model-call PASS"; else cat $$log; rm -f $$log; echo "test-model-call FAIL"; exit 1; fi
 
 sync-modelgate: ## Create/refresh the model gateway's venv (libs/modelgate) from its lock (uv); standard library only
 	@cd libs/modelgate && uv sync --frozen --quiet && echo "sync-modelgate PASS"
 
-test-modelgate: ## The model gateway (libs/modelgate, RFC-0052): contract, cache key and hashes, sealed caches and replay, redaction, the two adapters, the passthrough record; fakes on 127.0.0.1 only, never a real model (not in ci-fast or ci: a gate change needs the operator's go)
+test-modelgate: ## The model gateway (libs/modelgate, RFC-0052): contract, cache key and hashes, sealed caches and replay, redaction, the two adapters, the passthrough record; fakes on 127.0.0.1 only, never a real model (in ci-fast by the operator's go, 2026-12-25)
 	@cd libs/modelgate && uv sync --frozen --quiet && log=$$(mktemp) && if uv run --frozen python -m unittest discover -s tests >$$log 2>&1; \
 	  then tail -1 $$log; rm -f $$log; echo "test-modelgate PASS"; else cat $$log; rm -f $$log; echo "test-modelgate FAIL"; exit 1; fi
 
 sync-modelgate-serve: ## Create/refresh the model proxy's venv (libs/modelgate-serve) from its lock (uv): runfile and outpost-modelgate as path sources
 	@cd libs/modelgate-serve && uv sync --frozen --quiet && echo "sync-modelgate-serve PASS"
 
-test-modelgate-serve: ## The model proxy (libs/modelgate-serve, RFC-0052 section 2.2): the wire table, the ledger, redaction, a provider timeout, the stand-in; the proxy against a fake LiteLLM on 127.0.0.1 only (not in ci-fast or ci: a gate change needs the operator's go)
+test-modelgate-serve: ## The model proxy (libs/modelgate-serve, RFC-0052 section 2.2): the wire table, the ledger, redaction, a provider timeout, the stand-in; the proxy against a fake LiteLLM on 127.0.0.1 only (in ci-fast by the operator's go, 2026-12-25)
 	@cd libs/modelgate-serve && uv sync --frozen --quiet && log=$$(mktemp) && if uv run --frozen python -m unittest discover -s tests >$$log 2>&1; \
 	  then tail -1 $$log; rm -f $$log; echo "test-modelgate-serve PASS"; else cat $$log; rm -f $$log; echo "test-modelgate-serve FAIL"; exit 1; fi
 
@@ -474,7 +474,7 @@ test-workshop-image: ## the Workshop's image: build it, run it on the host's net
 # ---- Composite tiers ---------------------------------------------------------
 
 .PHONY: ci-fast
-ci-fast: lint test-deploy test-makefile test-libs test-sensor test-workshop test-connect test-host test-web test-mujoco test-gate test-observatory test-mission-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
+ci-fast: lint test-deploy test-makefile test-libs test-model-call test-modelgate test-modelgate-serve test-sensor test-workshop test-connect test-host test-web test-mujoco test-gate test-observatory test-mission-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
 	@$(MAKE) --no-print-directory test-robot ROBOT=nxt-shooterbot
 	@$(MAKE) --no-print-directory test-robot ROBOT=duck
 	@$(MAKE) --no-print-directory test-gate ROBOT=ev3-base
