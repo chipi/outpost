@@ -8,10 +8,12 @@ findings. Revised 2026-12-15 with the cameras' first day on the makers' viewers 
 operator's four answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md):
 a viewer per unit, detection, one viewer shared with Mission Control and the Observatory, the link,
 drops and the device's own calibration). Built in part, 2026-12-16: see "Built" at the end.
-**Amended 2026-12-25 (Proposed; the order of its journeys decided by the operator):** FR12, a
+**Amended 2026-12-25 (Proposed; the order of its journeys decided by the operator; W1 decided as
+four optional tools, with its mockup, the same day):** FR12, a
 model run on a unit's frames, server-side
 ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md),
-[ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md)); nothing of it is built.
+[ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md); the server side of W1a
+to W1d: [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md)); nothing of it is built.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -300,22 +302,76 @@ Workshop's detections view; the gateway behind it is not a surface
 case, W2 comes next and W3 later. Each is checked below against `apps/workshop` and its
 `CONTRACT.md`, read 2026-12-25; none is built.
 
-- **W1 (first). Ask a model about a unit's frame** (vision: detect and point). On a camera
-  unit's page (labels as in the tests' fixtures: `OAK-1`, `D435F-1`, `PHONE-1`),
-  the operator asks for "the red cube" or "all objects" and
-  gets the model's boxes or points over the frame.
+- **W1 (first), in four tools: W1a to W1d. Ask a model about a unit's frame** (vision: detect and
+  point). Decided by the operator on 2026-12-25 after two rounds of
+  [a mockup](https://claude.ai/artifact/XyPeksa4Aga5J26b7NCsnZ) (version 2): "approved, with every
+  recommendation". It replaces the single tool this section first described. Nothing is built.
+  - **Fully optional.** A Workshop machine with no gateway settings and no key file has no model
+    feature: no button, not even a disabled one, and no route answers (RFC-0055 section 1). A
+    configured one has a single "Ask a model" button in the live view's toolbar. It opens a drawer,
+    closed by default, and the choice is remembered per viewer. On a desktop the drawer is docked to
+    the right of the live view; at 1,099 px and below it is a full-screen panel. The live view and
+    the camera's own boxes are never changed.
+  - **The tools work on a held copy of one real frame,** not on the moving live view. Real frames
+    only for now: a recorded or simulated frame on a unit page waits for a source the page does not
+    have. The drawer's four tabs share the held frame, the question box, the model choice, the key's
+    spend against its cap ("$0.41 of $5.00 used in the last 30 days") and the people tick.
+  - **W1a, Compare.** The model's boxes or points beside the camera's own: matched (IoU 0.5 or more
+    for boxes; a point inside a camera box for points), only the camera, only the model. A box with
+    no `confidence` is drawn and labelled "none given", never as 0. On a unit with no detector of
+    its own (the D435f) the camera layer does not exist and the page says so. The model layer is
+    dashed, in the `--data-seen` colour.
+  - **W1b, Find in 3D.** The model's point, the depth under it (the median of the valid pixels in
+    the 5 x 5 patch around it), the position in metres in the camera's frame (x right, y down, z
+    forward) and the distance, each row marked model, device or derived, beside the OAK's own
+    spatial position for the matching box. A hole in the depth is a state with a sentence, not an
+    invented number. The server does the depth read and the projection from the profile's
+    intrinsics (ADR-0005; FR12.1).
+  - **W1c, Label.** The model's boxes arrive as proposals. A person accepts, edits, drags an edge,
+    rejects, or draws a box by hand. Only accepted boxes are saved as a labelled frame, each with
+    its provenance (the proposing model and the call, edited or not, or "drawn by hand", and who
+    confirmed, when). **A rejected box is kept as a recorded negative**: the model proposed it and a
+    person said no, which scores a detector later. The tab shows the dataset's counts (frames, boxes,
+    labels) and an Export.
+  - **W1d, Score.** One table, a row per detector (the OAK's chip, each cloud model, a local
+    detector for the D435f): recall and precision at IoU 0.5, centre error, median latency, cost
+    per frame, where it runs and which loop it could serve. The D435f's "local detector" row reads
+    "not built". "Run the score" shows the number of calls and the cost before it runs, and a score
+    run has its own budget cap, separate from the key's cap for Ask. Until real figures exist the
+    page says the table's figures are examples.
+  - **Also decided, from round 1:** "Ask live again" on a replayed answer (a replay would otherwise
+    be the only outcome of asking twice); a replay shows the original call's latency, cost and
+    tokens, labelled as the original's; the model aliases `robot-er2` and `robot-vlm` (LiteLLM's
+    names, not the `er2` of RFC-0052's examples); several labels in the question separated by
+    commas, "all objects" alone; and a calls drawer listing every call on the held frame, failed
+    ones too, each opening its call record.
   - Where the unit has an on-device detector (the OAK; the detections view serves an OAK unit
-    only, `/units/{label}/detections-view`), the model's boxes sit beside the device's. That side
-    by side is new: the view today takes the device's own boxes (its POST takes up to 200,
-    `{label, confidence, distance_m, x0..y1}`, and "computes only and keeps nothing"), so the
-    model's overlay is a second layer the view does not have, and its boxes carry no `confidence`
-    (ER 2 gives none), which the view must accept.
+    only, `/units/{label}/detections-view`), the model's boxes sit beside the device's. That is new:
+    the view today takes the device's own boxes (its POST takes up to 200, `{label, confidence,
+    distance_m, x0..y1}`, and "computes only and keeps nothing").
   - Asking again for the same frame is answered from the cache, labelled "replayed", with no call.
   - A call that fails shows which of the seven reasons in a sentence and no overlay, never an old
     answer as the new one.
   - Success: the use 4 threshold below. Q11 allows real frames, on the paid tier. The people
     rule (the operator's, 2026-12-25): before a recorded or real frame is sent, the page asks the
-    operator to confirm "no people in this frame"; without it the frame is not sent.
+    operator to confirm "no people in this frame"; without it the frame is not sent. The same
+    confirmation covers a frame saved by Label.
+  - **Where labelled frames are kept (a recommendation, not decided).** In the Workshop machine's
+    data folder, in `datasets/` and a separate `heldout/`, as RFC-0054 (proposed) names them: a
+    dataset is a name, a revision and a sha256, and the held-out set is its own frozen artefact. The
+    frames are pictures of a real room and stay on that machine. RFC-0055 section 6 gives the
+    format.
+  - **Open, checked in the code on 2026-12-25 (the answers are not decisions).**
+    - Does the OAK's detection message carry x, y, z? No: the camera has them and the driver drops
+      them. `oak_device.py` reads `spatialCoordinates.z` only and publishes `Box.distance_m`
+      (metres, or none); the page's boxes are `{label, confidence, x0..y1, distance_m}`. A
+      position in the OAK's own frame needs the driver to keep x and y: a change to `libs/sensor`,
+      not to the Workshop. Until then the "device" row of Find in 3D is a distance only.
+    - Is the depth aligned to the colour camera? The OAK driver asks for it
+      (`setDepthAlign(CAM_A)`, `ALIGN_TO`) and the code marks it `CHECK`: not run on a device. The
+      sizes differ: depth 640 x 400, colour 640 x 480 (`DEPTH_SIZE`, `COLOR_SIZE`), so a colour
+      pixel is not the same index in depth, and whether the aligned depth covers the colour view
+      is unverified. The D435f's alignment was not read.
 - **W2 (next). Identify a part from a photo** (vision: describe). The operator gives a photo of a
   sensor or a LEGO part; the model proposes what it is and the matching sensor page or profile
   entry. It is a suggestion the operator confirms; nothing is written without that. It bears on an
@@ -369,8 +425,9 @@ the operator owns them.
 - No navigator or robot acts on the Workshop's answer. A model's answer is shown, and a model is
   the simulator's (ADR-0028 decision 6).
 - No language (text) model here: RFC-0052 defers that segment.
-- No benching of the model's answers as a sensor kind. A `detections` bench with a `labels` truth
-  source would be an amendment of RFC-0042; it is not part of this one.
+- No benching of the model's answers as a sensor kind in the run store. W1d's Score is the
+  Workshop's own table; a `detections` bench with a `labels` truth source would be an amendment of
+  RFC-0042 (RFC-0054 (proposed) proposes it), and RFC-0055 section 8 says how the two relate.
 
 ## Success Criteria
 
@@ -436,6 +493,8 @@ it.
 
 ## Related Documents
 
+- [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md): the Workshop's model tools, the server
+  side of W1a to W1d
 - [RFC-0052](../rfc/RFC-0052-the-model-gateway.md) and
   [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md): the gateway behind FR12
 - [The Workshop plan](../wip/WORKSHOP-PLAN.md)
@@ -466,4 +525,5 @@ against the reader or a recording.
   `catalog` and `catalogs`, since 2026-12-21; its `recordings` key is gone, RFC-0042's
   amendment of 2026-12-22), the SQLite
   index and the Workshop's MCP server; the viewer in Mission Control and in the Observatory.
-- **FR12 (2026-12-25):** not built; `libs/modelgate` does not exist.
+- **FR12 (2026-12-25):** not built in the Workshop. `libs/modelgate` exists (steps G2a on), the
+  Workshop's server does not import it, and none of W1a to W1d is built.

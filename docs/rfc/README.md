@@ -161,5 +161,7 @@ the work was in use.
 - [RFC-0053 — The runner and host side of the model gateway](RFC-0053-the-model-gateway-runner-and-host-side.md)
   (Accepted, 2026-12-25; parts 2, 1 and 5 to stage 1 built; Revision 1, the slow loop in the
   order (c) then (a), accepted 2026-12-25; the gateway's own RFC is RFC-0052)
+- [RFC-0055 — The Workshop's model tools: the server side of Compare, Find in 3D, Label and
+  Score](RFC-0055-the-workshops-model-tools.md) (Proposed, 2026-12-25; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).
