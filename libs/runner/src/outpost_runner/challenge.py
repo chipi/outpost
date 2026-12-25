@@ -35,7 +35,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from outpost_runner import contact, explore, hostsession, robots, scenemode, sequence
+from outpost_runner import contact, explore, hostsession, partrecord, robots, scenemode, sequence
 from outpost_runner import challenges as challenges_mod
 from outpost_runner.challenges import CHALLENGES, build
 from outpost_runner.geometry import profile as geometry_profile
@@ -100,16 +100,17 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
     obstacles, floors = {b.name for b in scene.boxes}, {f.name for f in scene.floors}
     trail = explore.Trail(scene)
     truth_log = TruthLog(run_out / "truth.jsonl")
-    nav = sampler = stopped = lag = None
+    nav = sampler = stopped = lag = part = None
     t0 = time.monotonic()
     try:
+        part = partrecord.begin(session)        # a reader's recording of this run (RFC-0053 1.3a): None for a robot with no reader
         sampler = Sampler(host).probe()      # the sampler knows if the touches op is live, and has taken no sample: the first one is the watcher's
         source = outpost_host.contacts(host, sampler, obstacles, floors, contact.checker_script())
         evaluator = Evaluator(scene, contact_by="circle" if source and source.by == "circle" else "mujoco")
         nav = Remote(host, run_out, scene.id, name, data, key, truth_log, payload=payload, scene_file=sc, depth_impairment=depth_impairment,
                      recover_refusals=recover_refusals, nav_fixes=nav_fixes, clearance_m=clearance_m,
                      extra=scene_map_args(sc, run_out, robots.variant(host)) if payload is None else [],      # a navigator named by --payload is on its own options
-                     run=run_fields(tag, seed))
+                     run=run_fields(tag, seed), part=part)
         evaluator.on_alert = lambda a: nav.anomaly(a["values"]["truth_t"], a)
         evaluator.on_broken = breaker(nav)
         episodes = contact.Episodes(obstacles, source.by, nav.contact) if source is not None and source.by == "simulator" else None
@@ -167,6 +168,8 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
         if nav is not None:
             nav.truth_ended(truth_log.last_ns)
             nav.close()
+        if part is not None:
+            part.stop()             # a Remote that was never built (or failed) left it held; after `close` this is a no-op
         truth_log.close()
     copy = nav.copy.stats() if nav is not None else None
     row = {"challenge": challenge, "seed": seed, "scene": scene.id, "run": key, "right": scene.right,

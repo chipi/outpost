@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from outpost_runner import hostsession, robots
+from outpost_runner import hostsession, partrecord, robots
 from outpost_runner.cli import add_args
 from runfile.catalog import default_data
 
@@ -42,7 +42,8 @@ def main() -> None:
     from runfile.truthcopy import TruthLog
     from outpost_host.truth import Sampler
 
-    host = hostsession.Session(robots.get().NAME, args.environment, args.host_service).up(args.scene)     # brought up in the run's world through the host service, with no referee of its own: this course is it
+    session = hostsession.Session(robots.get().NAME, args.environment, args.host_service)
+    host = session.up(args.scene)     # brought up in the run's world through the host service, with no referee of its own: this course is it
     if not outpost_host.has_truth(host):
         sys.exit(f"outpost-runner go: {host.source} has no truth: the runner needs it for the run")
     name = args.run or time.strftime("go-%Y%m%d-%H%M%S")
@@ -52,13 +53,14 @@ def main() -> None:
     if keys.run_dir(Path(data), key).exists():
         sys.exit(f"outpost-runner go: the run {key} exists in {data}: give another --run")
     truth_log = TruthLog(out / "truth.jsonl")
-    sampler = nav = None
+    sampler = nav = part = None
     code = 0
     try:
+        part = partrecord.begin(session)        # a reader's recording of this run (RFC-0053 1.3a): None for a robot with no reader
         sampler = Sampler(host, on_sample=lambda s: truth_log.add(s.wall_ns, s.pose, s.z, s.quat)).start()
         try:
             nav = Remote(host, out, args.scene, name, Path(data), key, truth_log, run={"kind": "go-to"},
-                         robot=args.gate, client=args.client)
+                         robot=args.gate, client=args.client, part=part)
         except PayloadError as exc:
             print(json.dumps({"status": "refused", "why": str(exc)}))
             code = 3
@@ -75,6 +77,8 @@ def main() -> None:
             nav.truth_ended(truth_log.last_ns)
             nav.close()
             print(f"the official run's truth copy: {nav.copy.stats()}", file=sys.stderr)
+        if part is not None:
+            part.stop()             # a Remote that was never built left it held; after `close` this is a no-op
         truth_log.close()
         if code:
             sys.exit(code)

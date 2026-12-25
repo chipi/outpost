@@ -53,6 +53,7 @@ from outpost_runner import robots, scenemode
 from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_impairment_arg, evaluator_layout, impairment_in_force,
                               evaluator_truth, models_options, navigator_env, truth_connections)
+from outpost_runner.partrecord import CAP_S, PartRecording, PartRefused
 from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
 from outpost_runner.placement import HostService, Refused as PlaceRefused
@@ -106,12 +107,14 @@ class GoalWatch:
     """One goal run: its truth sampled, its truth guardrails checked, its run copied into the official one."""
 
     def __init__(self, runner: "NavRunner", key: str, guardrails: list, evaluator, navigator_profile: dict | None = None,
-                 map_record: dict | None = None):
+                 map_record: dict | None = None, part: PartRecording | None = None):
         """`evaluator`: the profile this goal is evaluated by (outpost_runner.robots.read_profile, read at its goal.start), recorded in the
         official run and runner.json beside what the navigator said it runs (`navigator_profile`). `map_record`: the map mode the runner
         handed the navigator (`scenemode.hand_over`), recorded as the official run's `map` and in runner.json; none for a goal that plans on
-        what its robot senses (nothing is added then: such a run is as it was)."""
+        what its robot senses (nothing is added then: such a run is as it was). `part`: the reader's recording the referee began for this goal (`PartRecording`, started before
+        the navigator was asked); its file is merged into the official run, and it is stopped when the goal ends."""
         self.runner, self.key, self.map_record = runner, key, map_record
+        self.part, self.part_refused = part, None
         self.evaluator, self.navigator_profile = evaluator.meta, navigator_profile
         self.evaluator_copy = getattr(evaluator, "copy", None)      # the profile itself, kept in the official run only (not runner.json)
         _, _, name = keys.split_key(key)
@@ -131,6 +134,8 @@ class GoalWatch:
                                    "evaluator_truth": self.evaluator_truth, "build": self.build, **({"map": map_record} if map_record else {}),
                                    **provenance_field(runner, evaluator),
                                    **({"evaluator_layout": layout} if (layout := evaluator_layout(runner.scene.path, runner.data)) else {})})
+        if part is not None and part.path is not None:
+            self.copy.add_part(part.path)           # before the first pump: the run record names it
         self.guard = TruthGuard(guardrails, profile=evaluator, scene=runner.scene) if runner.has_truth else None
         self.broken = None
         self.state = None
@@ -215,10 +220,28 @@ class GoalWatch:
 
     def pump(self) -> None:
         with self._lock:
+            if self.part_refused is not None:
+                return                  # the copy stopped at the refusal with records read and dropped: it is not pumped again, the run is not compacted
             try:
                 self.copy.pump()
             except FileNotFoundError:
                 pass                    # the navigator has not opened its run yet
+            except ValueError as exc:
+                if self.part is None or self.part.path is None or str(self.part.path) not in str(exc):
+                    raise
+                self._refuse_part(exc)
+
+    def _refuse_part(self, exc: ValueError) -> None:
+        """The merge refused the reader's recording (a topic outside the sensor rule, a snapshot, no metadata: never skipped, ADR-0022): said once, and the goal is cancelled, since a run
+        that is meant to carry the recording cannot. `runner.json` keeps the sentence."""
+        if self.part_refused is not None:
+            return
+        self.part_refused = str(exc)
+        say(f"{self.key}: the reader's recording is refused, so the goal is cancelled: {exc}")
+        try:
+            self.runner.api("goal.cancel")
+        except Exception as e:      # noqa: BLE001 - the navigator API gone: the gate stops the robot
+            say(f"goal.cancel failed: {type(e).__name__}: {e}")
 
     def finish(self) -> None:
         with self._finish_lock:
@@ -228,15 +251,21 @@ class GoalWatch:
             self._done.set()
             if self.sampler:
                 self.sampler.stop()
+            stop_error = self.part.stop() if self.part is not None else None      # before the copy's last pump: the file is whole when it is read
+            if stop_error:
+                say(f"{self.key}: the reader's recording did not stop cleanly: {stop_error}")
+            self.part_stop_error = stop_error
             with self._lock:
                 if self.truth_log:
                     self.copy.truth_ended(self.truth_log.last_ns)
                 try:
                     # the navigator's own run ends `ended` whatever its goal came to; the runner saw the goal's state, so the official run's end says it
+                    until = time.time_ns() if self.part is not None and self.part.path is not None else None     # the recording's stop: the part's last window runs to here (Q29)
+                    more = {"part_until_ns": until} if until is not None else {}        # a goal with no reader finishes its copy as it always did
                     if self.state in ENDS:
-                        self.copy.finish(self.state)
+                        self.copy.finish(self.state, **more)
                     else:
-                        self.copy.finish()
+                        self.copy.finish(**more)
                 except (FileNotFoundError, ValueError) as e:
                     say(f"the run {self.key} could not be copied: {e}")
             if self.truth_log:
@@ -260,7 +289,20 @@ class GoalWatch:
                 "truth_samples": self.sampler.samples if self.sampler else 0, "truth_error": self.sampler.error if self.sampler else None, "truth_copy": self.copy.stats(),
                 "truth_connections": dict(self.route), "evaluator_profile": self.evaluator, "navigator_profile": self.navigator_profile,
                 "evaluator_scene": self.runner.evaluator_scene, "evaluator_truth": self.evaluator_truth, "build": self.build,
-                **({"map": self.map_record} if self.map_record else {})}
+                **({"map": self.map_record} if self.map_record else {}), **self.part_summary()}
+
+    def part_summary(self) -> dict:
+        """`part` (and `part_refused`) only for a goal the referee began a reader's recording for, so a robot with no reader has the summary it had."""
+        if self.part is None:
+            return {}
+        out = {"part": {"recording": self.part.path.name} if self.part.path else {"none": self.part.none}}
+        if self.part.capped:
+            out["part"]["capped_at_s"] = CAP_S          # the reader's cap (Q3): the goal's records after it are not in the run
+        if getattr(self, "part_stop_error", None):
+            out["part"]["stop_error"] = self.part_stop_error
+        if self.part_refused:
+            out["part_refused"] = self.part_refused
+        return out
 
 
 class CalibrationWatch:
@@ -291,12 +333,13 @@ class NavRunner:
     placing = False             # True while the navigator is stopped for a restart of the simulator (runner.place): its methods answer {error: placing}
     placement: dict | None = None     # runner.place's state, the one `runner.status` keeps (None until the first)
     host_service: HostService | None = None
+    reader: str | None = None           # the reader's control address (set at start): the referee records for each goal over it
     listen_port: int | None = None      # the referee's own TCP port (set by the server that answers on it): the navigator may not connect to it either
 
     def __init__(self, host, data: Path, out: Path, scene: str = "apartment", client: str = "outpost-runner referee",
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
                  host_service: str | None = None, no_truth: bool = False,
-                 scene_root: Path | None = None, face: Path | None = None, reader_routes: tuple = ()):
+                 scene_root: Path | None = None, face: Path | None = None, reader_routes: tuple = (), reader: str | None = None):
         self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
         self.truth_known = outpost_host.truth_address(host)    # kept when the truth is not read: the connections to it are still counted (ADR-0022)
         host = blind(host) if no_truth else host
@@ -330,6 +373,7 @@ class NavRunner:
         self.face = face if self.has_truth and camera is not None else None
         self.camera = CameraServer(host, camera).start() if self.has_truth and camera is not None and self.face is None else None
         self.camera_path = self.face or (self.camera.path if self.camera else None)       # what the navigator is handed as --camera
+        self.reader = reader                                    # the reader's control address: the referee records for each goal over it (libs/runner/CONTRACT.md, "The hand-off"); None: no reader
         self.reader_routes = tuple(reader_routes)               # a reader's addresses (ADR-0022): the navigator's connections to them are counted with the truth's, expected 0
         robot = self.robot_socket = robot_socket or robots.gate_socket(host)     # the installation's gate, where Mission Control's is
         # the map socket is the robot's localisation's: asked of the host (and refused, naming it, when the host has none) only when the
@@ -473,14 +517,31 @@ class NavRunner:
             except (LookupError, ValueError, OSError) as exc:     # SceneError, GridFileError are ValueErrors
                 return {"error": {"code": "bad_map_mode", "message": f"the scene cannot be made a map for this robot: {exc}"}}
         asked = unchecked(self.has_truth, (p.get("conditions") or {}).get("guardrails") or [])
+        part = None
+        if self.reader:             # before the navigator is asked, so the recording covers the goal's first record; refused, never skipped (RFC-0053 Q2)
+            try:
+                part = PartRecording(self.reader).start()
+            except PartRefused as exc:
+                return {"error": {"code": "reader_refused", "message": str(exc)}}
         # told to the navigator (contract 1.2), which raises one anomaly each; a 1.1 navigator ignores the field and raises none
-        reply = self.api("goal.start", {**p, "not_enforced": asked} if asked else p)
+        try:
+            reply = self.api("goal.start", {**p, "not_enforced": asked} if asked else p)
+        except BaseException:
+            if part is not None:
+                part.stop()
+            raise
+        if part is not None and not (isinstance(reply, dict) and reply.get("run_key")):
+            part.stop()             # the navigator refused the goal: nothing runs, the controller is given back
+            part = None
         if isinstance(reply, dict) and reply.get("run_key"):
             guardrails = (p.get("conditions") or {}).get("guardrails") or []
             theirs = reply.get("profile")
             try:
-                self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, **({"map_record": map_record} if map_record else {})).start()
+                self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, **({"part": part} if part is not None else {}),
+                                      **({"map_record": map_record} if map_record else {})).start()
             except (Exception, SystemExit) as exc:      # SystemExit: robots.get() exits. A goal the navigator started must not run with no one watching it
+                if part is not None:
+                    part.stop()
                 try:
                     self.api("goal.cancel")
                 except Exception:           # noqa: BLE001 - the navigator API gone: the gate stops the robot
@@ -817,18 +878,18 @@ def referee_host(service_url: str | None, wait_s: float = 60.0):
 
 def served_by_service(service_url: str | None, version: int | None = None) -> tuple:
     """What the host service itself serves for this robot (VIEWER-PLATFORM-PLAN step 4), from its /environments row: the camera's face socket (None for every robot with no
-    reader: the referee then serves the camera) and the addresses of its sensor reader (none). A service that cannot be asked gives neither, as the host above would have failed."""
+    reader: the referee then serves the camera) its sensor reader's routes (the navigator's connections to them are counted) and its control address (where the referee records for a goal; None with no reader). A service that cannot be asked gives none, as the host above would have failed."""
     from outpost_runner import hostsession
     from outpost_runner.placement import HostService, Refused
     try:
         url = service_url or hostsession.service_url(robots.get().NAME)
         row = hostsession.pick(robots.get().NAME, None, HostService(url).environments())
     except (Refused, OSError):
-        return None, ()
+        return None, (), None
     why = hostsession.version_mismatch(row, version)
     if why:
         sys.exit(f"outpost-runner referee: {why}")
-    return hostsession.face_of(row), hostsession.reader_routes(row)
+    return hostsession.face_of(row), hostsession.reader_routes(row), hostsession.reader_control(row)
 
 
 def main() -> None:
@@ -864,9 +925,9 @@ def main() -> None:
     except ValueError as exc:
         sys.exit(str(exc))
     host = referee_host(args.host_service)
-    face, readers = served_by_service(args.host_service, version)
+    face, readers, reader = served_by_service(args.host_service, version)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.gate, args.rtf_low, args.depth_impairment,
-                       args.host_service, args.no_truth, args.scene_root, face, readers)
+                       args.host_service, args.no_truth, args.scene_root, face, readers, reader)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     runner.listen_port = srv.server_address[1]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)

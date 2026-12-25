@@ -67,6 +67,13 @@ def reader_routes(row: dict) -> tuple:
     return tuple(out)
 
 
+def reader_control(row: dict) -> str | None:
+    """The control seam (`host:port`) of the robot's sensor reader, from the row's `sensors`: where the referee records for a goal (libs/runner/CONTRACT.md, "The hand-off"); None for a
+    robot with no reader, and for one whose reader failed to start (its row has no address). One reader per robot is built; with more, none is picked by guess."""
+    found = [r.get("control") for readers in (row.get("sensors") or {}).values() for r in readers.values() if r.get("state") != "failed" and r.get("control")]
+    return str(found[0]) if len(found) == 1 else None
+
+
 def service_url(robot: str, environment: str | None = None, given: str | None = None) -> str:
     """The service to ask: the one given, else the host of the installation's entry for the robot, else the default."""
     if given:

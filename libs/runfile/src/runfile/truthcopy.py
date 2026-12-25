@@ -120,6 +120,7 @@ class TruthCopy:
         self._hold_base = None       # the started_at_ns of the run the payload's records now being read belong to
         self._src_last_t = 0.0       # the last time (the source's own) copied from the current source: its window's end
         self.part_stats = {"merged": 0, "outside": 0, "late": 0}
+        self._part_until_ns = None   # set by `finish(part_until_ns=)`: the last window takes the part's records up to here (RFC-0053 Q29)
 
     @property
     def last_t(self) -> float:
@@ -333,13 +334,17 @@ class TruthCopy:
 
     def _part_head(self, limit: float, final: bool) -> tuple | None:
         """The reader's next record that may be written, as (the official run's time, record), or None. Records before the first window and
-        outside a window are cut (counted); one after a closed window, before the next run's has opened, waits unless the run is over."""
+        outside a window are cut (counted); one after a closed window, before the next run's has opened, waits unless the run is over. When the
+        copy is finishing with a `part_until_ns`, the last window (only) takes the records after its end up to that time (RFC-0053 Q29): a record
+        a perception process writes at the recording's stop falls after the navigator's last record and is not cut."""
         while self._pbuf:
             ns = self._pbuf[0][0]
             w = next((w for w in reversed(self._windows) if w["start"] <= ns), None)
             if w is not None and w["end"] is not None and ns > w["end"] and w is self._windows[-1] and not final:
                 return None
-            if w is None or (w["end"] is not None and ns > w["end"]):
+            tail = (final and w is not None and w is self._windows[-1] and w["end"] is not None and w["end"] < ns
+                    and self._part_until_ns is not None and ns <= self._part_until_ns)
+            if not tail and (w is None or (w["end"] is not None and ns > w["end"])):
                 self._pbuf.pop(0)
                 self.part_stats["outside"] += 1
                 continue
@@ -347,8 +352,11 @@ class TruthCopy:
             return (t, self._pbuf[0][1]) if t <= limit else None
         return None
 
-    def finish(self, verdict: str | None = None) -> Path:
-        """What the payload wrote last, then the end (the runner's verdict, else the payload's), then the run compacted."""
+    def finish(self, verdict: str | None = None, part_until_ns: int | None = None) -> Path:
+        """What the payload wrote last, then the end (the runner's verdict, else the payload's), then the run compacted. `part_until_ns`: the wall
+        time the reader's recording was stopped at (RFC-0053 Q29): the last window is extended to it, so a part's record after the payload's
+        last, up to then, is merged and not cut; one after it, or in a gap between two windows, is cut as before. None: no extension."""
+        self._part_until_ns = part_until_ns
         self.pump(final=True)
         if self.rec is None:
             raise ValueError(f"{self.src}: no run to copy")

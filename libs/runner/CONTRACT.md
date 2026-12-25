@@ -361,11 +361,13 @@ not involved: the rig has none.
 
 ## A reader's recording in the official run (VIEWER-PLATFORM-PLAN step 2)
 
-**Built, 2026-12-17: the merge (`TruthCopy.add_part`). Not built: nothing hands it a recording
-(the host service starts the reader and gives the runner its recording in step 3), so no goal
-run has a reader yet. With no recording the official run is what it was, byte for byte
-(`test_part_merge.py` in libs/runfile holds the digests, taken before the change). ADR-0022's
-amendment that this follows was accepted on 2026-12-17.**
+**Built, 2026-12-17: the merge (`TruthCopy.add_part`). Built, 2026-12-25 (RFC-0053 part 1, H1): the
+referee's hand-off of a reader's recording to it, and the batch courses' (`challenge`, `eval`,
+`explore`, `go`), below. Not built: `bench run`'s (a bench has no reader attached yet), the host
+service starting the reader's streams for a goal, and the recording's rate as a profile key. With no
+recording the official run is what it was, byte for byte (`test_part_merge.py` in libs/runfile holds
+the digests, taken before the change). ADR-0022's amendment that this follows was accepted on
+2026-12-17.**
 
 A reader (`libs/sensor`) writes its own MCAP recording, in wall-clock time; the runner stays the
 official run's one writer and merges it. This is not a navigator method and the navigator sees
@@ -399,6 +401,55 @@ and the runner's count of connections to the truth is not touched.
   {merged, outside, late}` only then.
 - **Test.** `libs/runner/tests/test_part_fake_reader.py` runs the reader's fake device as a
   program (its own venv, its control seam over a socket) and merges what it records.
+
+### The hand-off: the referee and the batch courses record the reader (RFC-0053 part 1, H1)
+
+**Built, 2026-12-25.** The host service already starts the reader and gives each reader's
+`control` address in its `/environments` row (`sensors`); the referee reads it where it reads
+`face` and `reader_routes` (`served_by_service`, `hostsession.reader_control`), and the host
+service changes nothing.
+
+- **Who records.** The referee (`outpost_runner.partrecord.PartRecording`), as the reader's
+  controller over the control seam (`controller.acquire`, `streams.list`, `record.start`,
+  `record.stop`: a line of JSON each way, standard library only, nothing of `outpost_sensor`).
+  Its connection is the controller. The navigator is given nothing new and its connections to the
+  control seam are still counted (`reader_routes`); the referee's own connection is another pid, so
+  it is not counted (`test_part_hand_off.py` holds both).
+- **When.** At `goal.start`, before the navigator is asked, so the window covers the goal's first
+  record. It records **the streams the reader is running** (`streams.list`'s `active`) and starts
+  none (RFC-0053 Q1 option A, the host service's `--start`, is not built). The file goes to
+  `TruthCopy.add_part` before the first pump, so the run record names it (`parts`).
+- **The end.** `GoalWatch.finish` stops the recording and releases the controller before the copy's
+  last pump, and finishes the copy with `part_until_ns`, the stop's wall time: the copy's last
+  window is extended to it (RFC-0053 Q29, `TruthCopy.finish`), so a record written at the stop is
+  merged and not cut as `outside`. Only the last window is extended; a gap between two windows is
+  cut as before, and so is a record after the stop.
+- **The 300 s cap.** The reader ends a recording at 300 s (`recorder.MAX_S`, the computer vision
+  session's); a longer goal loses the records after it. `runner.json` says `part.capped_at_s`, and
+  a course prints it (RFC-0053 Q3: accepted).
+- **No stream running.** No recording, the controller released, no `parts`, and `runner.json`
+  says `part: {none: "no stream was running"}`.
+- **Refused, never skipped.** A reader whose controller another client holds (`held`), one that
+  cannot record, or that does not answer: the goal is refused `{error: {code: "reader_refused"}}`
+  and nothing starts (a course is refused `reader_refused`, as the session's own refusals are). A
+  recording the merge refuses mid-run (a non-sensor topic, a snapshot, no metadata) cancels the
+  goal, is said, and is `part_refused` in `runner.json`; the run is then not compacted.
+- **With no reader** (every robot of the repository today) nothing here runs: no connection, no
+  new field in `runner.json`, the official run as it was.
+- **The batch courses** (`outpost_runner.partrecord.begin(session)`, in `challenge.one`, `eval`,
+  `explore` and `go`): **one recording per shared copy.** The course takes the controller before it
+  builds its first `Remote`, which gives the file to the copy it builds (`Remote(part=)`, only when
+  `copy` is None); a course whose runs share a copy (`eval`) hands the same recording to each
+  `Remote`, and the one that finishes the copy (`close(finish=True)`) stops it before the copy's last
+  pump. The copy's windows, one per goal, place the records.
+- **Not covered.** `bench run` (`bench.write_run` writes with `mcapio.Recorder`, which has no part
+  merge; RFC-0053 1.3a). A program that is not a reader (the perception process, RFC-0053 part 3)
+  would answer the same `record.start` and `record.stop` on its control address; not built. Two
+  readers on one robot: `reader_control` gives none.
+- **Tests.** `libs/runner/tests/test_part_hand_off.py` (the real host service starts libs/sensor's
+  fake reader as a stand-in robot driver; a goal run and a course run end with the reader's topics in
+  the official run and in its `parts`; a non-sensor topic and a held controller are refused; a robot
+  with no reader is as it was) and `libs/runfile/tests/test_part_tail.py` (the window extension).
 
 ## The simulated camera's face (VIEWER-PLATFORM-PLAN step 4)
 

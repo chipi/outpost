@@ -20,6 +20,7 @@ from pathlib import Path
 
 import outpost_host
 from outpost_runner import geometry, robots
+from outpost_runner.partrecord import CAP_S
 from outpost_runner.rpc import Rpc
 from runfile import build as runbuild
 from runfile import childenv, keys, parentwatch, scenefile
@@ -211,7 +212,7 @@ class Remote:
                  copy: TruthCopy | None = None, run: dict | None = None, payload: list | None = None,
                  camera: Path | None = None, extra: list | None = None, robot: Path | None = None, client: str | None = None,
                  scene_file: Path | None = None, depth_impairment: int | None = None,
-                 recover_refusals: bool = False, nav_fixes: tuple = (), clearance_m: float | None = None):
+                 recover_refusals: bool = False, nav_fixes: tuple = (), clearance_m: float | None = None, part=None):
         """`copy`: an official run already being written (an evaluation's earlier goals), which this payload's run is copied
         on into (TruthCopy.next_source), else a new one; `run`: its run record's fields that are the runner's (`kind`);
         `camera`: the camera's socket the runner serves (outpost_runner.camera), handed to the payload as one of the robot's;
@@ -223,7 +224,9 @@ class Remote:
         `recover_refusals`: a goal leg refused at its pose recovers and tries again (the payload's
         --recover-refusals; `-recover` after the controller in the build's ctrl part); `nav_fixes`: the navigator's fixes under test
         (the payload's --nav-fix; `-fix-<name>` each, after those); `clearance_m`: every goal's own lethal ring (conditions.clearance_m;
-        `-clearance-<m>` last). The run records its build (runfile.build), read here, at the run's start."""
+        `-clearance-<m>` last); `part`: the reader's recording the course began (`outpost_runner.partrecord.begin`), given to the official run's copy this builds, before its first
+        pump (only when `copy` is None: one recording per copy, RFC-0053 1.3a); a course whose runs share a copy hands it to each, and the one that finishes the copy
+        (`close(finish=True)`) stops it, before the copy's last pump. The run records its build (runfile.build), read here, at the run's start."""
         if depth_impairment is not None and variant != "sim":
             raise ValueError(f"--depth-impairment is the simulator's: the {variant!r} robot's depth frames are not impaired")
         # the profile version this machine runs the robot on, resolved once before anything starts (a named one that does not exist
@@ -250,8 +253,11 @@ class Remote:
         self.sock = self.dir / "payload.sock"
         self.payload_data = self.run_out / "payload-data"         # the payload's own run: not the Observatory's data folder
         src = keys.run_dir(self.payload_data, keys.make_key(robots.get().NAME, scene, name))
+        self.part = part if part is not None and part.path is not None else None
         if copy is None:
             self.copy = TruthCopy(src, keys.run_dir(Path(data), key), key, truth_log.nearest, run=run)
+            if self.part is not None:
+                self.copy.add_part(self.part.path)          # before the first pump: the run record names it
         else:
             self.copy = copy
             copy.next_source(src)
@@ -466,7 +472,13 @@ class Remote:
             self._write_early(force=True)
             if not finish:
                 return None             # all of this payload's run is copied, before the next one's
-            return self.copy.finish(verdict) if self.copy.rec is not None or self.copy.follower.dir.exists() else None
+            until = None
+            if self.part is not None:   # the recording ends before the copy's last pump: the file is whole when it is read
+                stop_error = self.part.stop()
+                until = time.time_ns()
+                print(f"the reader's recording {self.part.path.name}: " + (f"did not stop cleanly: {stop_error}" if stop_error else "stopped")
+                      + (f"; it ran past the reader's {CAP_S:g} s cap, so its records after that are not in the official run" if self.part.capped else ""), file=sys.stderr)
+            return self.copy.finish(verdict, **({"part_until_ns": until} if until is not None else {})) if self.copy.rec is not None or self.copy.follower.dir.exists() else None
 
     def truth_connections(self, address: tuple) -> int | None:
         """How many TCP connections the payload's process holds to `address` now (the truth's): its own sockets (/proc/<pid>/fd)

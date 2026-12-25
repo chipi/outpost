@@ -25,7 +25,7 @@ import random
 import time
 from pathlib import Path
 
-from outpost_runner import robots
+from outpost_runner import partrecord, robots
 from outpost_runner.cli import add_args
 from outpost_runner.frames import compose, inverse
 from outpost_runner import geometry
@@ -96,7 +96,7 @@ def main() -> None:
         raise SystemExit(f"cannot write the Observatory run: {key} exists")
     truth_log = TruthLog(args.out / "truth.jsonl")
     results = []
-    nav = sampler = copy = None
+    nav = sampler = copy = part = None
     samples = []
 
     def watch(s) -> None:
@@ -109,12 +109,13 @@ def main() -> None:
         host = session.restart(args.scene)       # the simulator restarted in the run's world at its start, a fresh map (`place`), and the host as it describes it now
         sampler = Sampler(host, on_sample=watch).start()
         n_ = Remote(host, args.out, args.scene, f"{name}-g{i}", Path(data), key, truth_log, copy=copy,
-                    run={"kind": "go-to evaluation"})
+                    run={"kind": "go-to evaluation"}, part=part)       # one recording per shared copy: the first Remote gives it to the copy, the last one stops it
         copy = n_.copy
         pose = n_.localise()
         return n_, compose(pose, inverse(sampler.latest.pose)) if pose is not None else None
 
     try:
+        part = partrecord.begin(session)        # a reader's recording of the whole course (RFC-0053 1.3a): None for a robot with no reader
         if args.chain:
             nav, map_from_world = start(1)
         for i, (gx, gy, room) in enumerate(goals, 1):
@@ -154,6 +155,8 @@ def main() -> None:
         if nav is not None:
             nav.truth_ended(truth_log.last_ns)
             nav.close()             # the last goal's run copied, then the official run ends
+        if part is not None:
+            part.stop()             # a course that ended before a Remote finished the copy left it held; after `close` this is a no-op
         truth_log.close()
         (args.out / "results.json").write_text(json.dumps(results, indent=1))
     if copy is not None:

@@ -13,7 +13,7 @@ import sys
 import threading
 from pathlib import Path
 
-from outpost_runner import hostsession, robots
+from outpost_runner import hostsession, partrecord, robots
 from outpost_runner.cli import add_args
 from outpost_runner.guard import GUARD_M, drop_distance
 from outpost_runner.remote import add_impairment_arg
@@ -90,9 +90,10 @@ def main() -> None:
         (["--no-frames"] if args.no_frames else []) + (["--fix-fault", args.fix_fault] if args.fix_fault else []) + \
         (["--frame-fault", args.frame_fault] if args.frame_fault else [])
     truth_log = TruthLog(args.out / "truth.jsonl")
-    camera = sampler = nav = served = None
+    camera = sampler = nav = served = part = None
     route = {"checks": 0, "max": None}
     try:
+        part = partrecord.begin(session)        # a reader's recording of this run (RFC-0053 1.3a): None for a robot with no reader
         if not args.no_objects:
             path = outpost_host.socket(host, "camera")
             camera = CameraServer(host, path).start() if path is not None and face is None else None
@@ -100,7 +101,7 @@ def main() -> None:
         sampler = Sampler(host)      # started below, once the watcher is attached: the first sample is the guard's and the log's
         nav = Remote(host, args.out, args.scene, name, Path(data), key, truth_log, run={"kind": "exploration"}, scene_file=scene.path,
                      payload=shlex.split(args.payload) if args.payload else None, camera=camera.path if camera else served,
-                     extra=extra, depth_impairment=args.depth_impairment)
+                     extra=extra, depth_impairment=args.depth_impairment, part=part)
         print(f"Observatory run {key} -> {keys.run_dir(Path(data), key)}", file=sys.stderr)
         guarded = threading.Event()
 
@@ -141,6 +142,8 @@ def main() -> None:
             nav.truth_ended(truth_log.last_ns)
             nav.close()
             print(f"the official run's truth copy: {nav.copy.stats()}", file=sys.stderr)
+        if part is not None:
+            part.stop()             # a Remote that was never built left it held; after `close` this is a no-op
         if camera is not None:
             print(f"camera: {camera.looks} looks served", file=sys.stderr)
             camera.stop()
