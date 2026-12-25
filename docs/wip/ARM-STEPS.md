@@ -537,7 +537,8 @@ The contracts, boundaries and amendments are in [ARM-MODELGATE.md](ARM-MODELGATE
   `libs/missions` (`planner.py`) and Mission Control's planner settings; `runfile.profile` (four
   places). B2 a command beside the others of `outpost-runner`. B3 `apps/workshop`. B4
   `apps/perception`, `libs/runner/.../camera.py` (the image method), `hostsession.py` (the
-  camera socket in `reader_routes`) and `remote.py` `NOT_INHERITED`.
+  camera socket in `reader_routes`) and the navigator's environment (`runfile.childenv`, which
+  replaced `remote.py`'s `NOT_INHERITED`).
 - **Tests and gates:** a recorded response replays byte for byte and a cache miss in replay mode is
   "no answer: cache_miss", not a call (a test with the network blocked); the parser maps `[y, x]`
   in 0 to 1000 to pixels (a test with a known image size) and keeps the raw answer; no file in a
@@ -547,7 +548,8 @@ The contracts, boundaries and amendments are in [ARM-MODELGATE.md](ARM-MODELGATE
   capped key give "no answer"; `truth_connections` is 0 for the navigator and the perception
   process in a pick run.
 - **Reviewer:** `scripts/check_boundaries.py` (an unmapped unit is skipped, so each new unit needs a
-  `MODULES` entry first); `NOT_INHERITED`; the Workshop's and the Observatory's contracts (egress
+  `MODULES` entry first); the navigator's environment (`runfile.childenv`); the Workshop's and the
+  Observatory's contracts (egress
   and
   a key are new for both); Mission Control's planner; `runfile.profile` (the `remote@` name in four
   places).

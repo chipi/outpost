@@ -30,8 +30,9 @@ integration would pick its own route, key and record.
 
 Three things in the repository make a model call different from any other call:
 
-- **Keys.** `NOT_INHERITED` in `outpost_runner.remote` is a denylist of four names; a key in an
-  environment variable is one name the denylist does not hold.
+- **Keys.** A navigator's environment was a denylist of four names (`NOT_INHERITED` in
+  `outpost_runner.remote`), and a key in an environment variable was one name it did not hold. It
+  is now an allowlist, `runfile.childenv.inherit` (RFC-0053 part 2).
 - **Evaluation.** [ADR-0028](ADR-0028-the-learning-lifecycle.md) decision 2 names a model by the
   SHA-256 of its files. A remote model has none, and a call to it changes with the provider.
 - **Data.** A frame or a run's text leaves the lab.
@@ -152,8 +153,9 @@ Neutral:
 - **The library writes the record.** Rejected (Q13b): the library would need a boundary row for
   `runfile` and the truth modules forbidden to it; the caller writes, and the library imports
   nothing of the lab.
-- **The key in an environment variable.** Rejected (Q13b): easier to leak, and the denylist
-  `NOT_INHERITED` misses the next name.
+- **The key in an environment variable.** Rejected (Q13b): easier to leak; a denylist (the old
+  `NOT_INHERITED`) misses the next name, and even the allowlist that replaced it is one guard
+  where the key file is two.
 - **Joint angles from the planning segment.** Not chosen (Q13c: the plan's recommendation, not yet
   answered by the operator): it ties the model to one arm and bypasses the reach checks; the
   segment returns tool poses.

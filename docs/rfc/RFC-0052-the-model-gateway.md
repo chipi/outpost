@@ -512,8 +512,10 @@ value of an environment variable. The environment holds a path:
   guard does not catch them. The guard is
   [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md): `navigator_env` drops
   `OUTPOST_MODELGATE_*` and any name matching KEY, TOKEN, SECRET or PASSW, through an allowlist,
-  and the perception process gets its own allowlisted environment. **Today `navigator_env` in
-  `outpost_runner.remote` is a denylist of four names (`NOT_INHERITED`)**, so this is not built.
+  and the perception process gets its own allowlisted environment. This is built for navigators:
+  `remote.navigator_env` calls `runfile.childenv.inherit`, an allowlist (RFC-0053 part 2; it
+  replaced the four-name denylist `NOT_INHERITED`). The perception process's own environment is
+  not built.
   The canary test asks that every navigator's environment lacks the gateway's names and any name
   matching those patterns.
 - **Limit.** This stops an accident: a key in a log, a dump or a child process's inherited
@@ -605,9 +607,9 @@ value of an environment variable. The environment holds a path:
     keep-out zone read from the scene would leak the truth to the model and the navigator.
   - From the navigator it is a sensor on a socket. Its network egress is a new trust boundary,
     which ADR-0044 reviews.
-- **The keys' guard.** `NOT_INHERITED` in `outpost_runner.remote` is a denylist of four names
-  (`OUTPOST_INSTALLATION`, `OUTPOST_TRUTH_TOKEN`, `OUTPOST_HOST_TOKEN`, `OUTPOST_SENSOR_TOKEN`);
-  a denylist misses the next variable. The guard is the key file of section 3, the allowlist
+- **The keys' guard.** A navigator's environment is an allowlist, `runfile.childenv.inherit`
+  (RFC-0053 part 2), which replaced the four-name denylist `NOT_INHERITED`; a denylist missed the
+  next variable. The guard is the key file of section 3, the allowlist
   environments of
   [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md), and the canary test of section 3.
 - **Planning has no seam yet.** Seam 7 carries detections only, so the planning segment needs its
@@ -747,7 +749,7 @@ at the end.
   read from the arm plan and the experiment page, not rechecked against Google's text.
 - **Not read in code:** the Observatory's panels (the robotics lab session's review says they
   group by sensor); RFC-0053, read for its answers and not for its code.
-- **Not built:** every item in this RFC. The code claims about the part merge, `NOT_INHERITED`,
+- **Not built:** every item in this RFC. The code claims about the part merge, the navigator's environment,
   `CAMERA_CONTRACT` and the profile were read in the code on 2026-12-25 and not run.
 
 ## Review needed

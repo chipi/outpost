@@ -218,7 +218,8 @@ calls into a run waits for it.
    them with the profile's camera mount and the goal's surface height. The navigator never
    receives an image.
 5. **ADR-0042 amendment** for the call record's topic and schema (3).
-6. **Keys.** `NOT_INHERITED` in `outpost_runner.remote` is a denylist of four names; a denylist
+6. **Keys.** `NOT_INHERITED` in `outpost_runner.remote` was a denylist of four names (replaced by
+   the allowlist `runfile.childenv.inherit`, RFC-0053 part 2, after this page was written); a denylist
    misses the next variable. **Recommendation:** the key lives in a file whose path alone is in the
    environment, read only by the perception process (or an allowlist environment for it), plus a
    canary test that every navigator's environment lacks the gateway's names and any name matching

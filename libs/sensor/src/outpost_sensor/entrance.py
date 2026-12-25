@@ -11,7 +11,7 @@ terminator's connection is from 127.0.0.1 too.
   one or an allowed host (the cross-site check a browser's WebSocket needs: it sends its page's Origin and no other protection applies), and the token.
 
 The token is the reader's environment's `OUTPOST_SENSOR_TOKEN` (the pattern of ADR-0040 decision 11: never an argument, never in a file, never printed) and is in
-`runner.remote.NOT_INHERITED`, so no navigator's process has it. A browser cannot set a WebSocket's headers, so the token travels as the query parameter `token`, on both ports: the
+never inherited by a navigator (`runfile.childenv.inherit` is an allowlist and the name matches its secret pattern), so no navigator's process has it. A browser cannot set a WebSocket's headers, so the token travels as the query parameter `token`, on both ports: the
 viewer already sends it so (libs/web/viewer/CONTRACT.md) and Lichtblick and Foxglove can be given a URL and nothing else. The cost is that a URL with a query is what a proxy's access log
 writes; the Caddyfile in `deploy/caddy/` drops `token` from the log. With no token set there is no remote entrance: nothing here changes a request."""
 
