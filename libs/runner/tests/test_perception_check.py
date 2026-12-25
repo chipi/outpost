@@ -61,7 +61,11 @@ def write_part(path, answers, calls=(CALL,)):
 
 # the robot faces +x at the origin for the first capture and has turned to face +y, at (1, 0), for the second; the camera is 0.10 m ahead of the base, a 69 degree field, 0.2 to 3 m
 PROFILE = {"sensors": {"oak": {"kind": "depth_image", "source": "image", "hfov_deg": 69, "range_m": 3.0, "range_min_m": 0.2, "mount": {"x_m": 0.10, "y_m": 0.0, "yaw_deg": 0.0}}}}
-OBJECTS = [{"kind": "red_cube", "x": 1.0, "y": 0.0}, {"kind": "blue_ball", "x": 1.0, "y": 0.8}, {"kind": "red_cube", "x": 1.0, "y": 2.0}, {"kind": "red_cube", "x": -2.0, "y": 0.0}]
+def obj(i, kind, x, y, size=(0.06, 0.06, 0.06)):
+    return {"id": i, "kind": kind, "label": kind.replace("_", " "), "colour": [0.8, 0.1, 0.1, 1.0], "pose": {"x": x, "y": y, "yaw": 0.0}, "size_m": list(size)}
+
+
+OBJECTS = [obj("cube-a", "red_cube", 1.0, 0.0), obj("ball-b", "blue_ball", 1.0, 0.8, (0.08, 0.08, 0.08)), obj("cube-c", "red_cube", 1.0, 2.0), obj("cube-d", "red_cube", -2.0, 0.0)]
 truth = TruthLog()
 for i in range(0, 20):
     ns = T0 + i * 1_000_000_000
@@ -81,13 +85,18 @@ check("the answer with no truth sample within 0.1 s is counted unplaced, and its
       and next(r for r in out["per_answer"] if r["seq"] == 4)["placed"] is False, out["per_answer"])
 check("three detections matched an object of their kind, with their known errors: 0.05, 0 and 0 m (median 0, largest 0.05)", out["matched"] == 3
       and out["match_error_m"]["max"] == 0.05 and out["match_error_m"]["median"] == 0.0, out["match_error_m"])
+check("an entry's size is its `size_m`: the match carries the larger half of its footprint, 0.03 for a 6 cm cube and 0.04 for the 8 cm ball",
+      next(m for r in out["per_answer"] if r["seq"] == 1 for m in r["matches"])["object_radius_m"] == 0.03
+      and next(m for r in out["per_answer"] if r["seq"] == 2 for m in r["matches"] if m["kind"] == "blue_ball")["object_radius_m"] == 0.04)
+check("an entry with no id, a `size_m` that is not three positive numbers, and an old flat `{kind, x, y}` are left out",
+      len(perceptioncheck._objects([{"kind": "red_cube", "x": 1.0, "y": 0.0}, {**obj("a", "red_cube", 0, 0), "size_m": [0.1, 0.1]}, {**obj("b", "red_cube", 0, 0), "id": None}, obj("ok", "red_cube", 0, 0)])) == 1)
 errs = {(r["seq"], m["kind"]): m.get("error_m") for r in out["per_answer"] for m in r.get("matches", ())}
 check("... a1's red cube is 0.05 m off (1.03, 0.04) against (1, 0); a2's two are exact, in the world frame of the turned robot", errs[(1, "red_cube")] == 0.05 and errs[(2, "blue_ball")] == 0.0 and errs[(2, "red_cube")] == 0.0, errs)
 check("a detection of a kind the scene has no object of is false", out["false_detections"] == 1 and errs[(3, "green_cone")] is None, out["per_answer"][2])
 check("the objects in the field at a capture that no detection matched are missed: a1's blue ball at (1, 0.8) is 0.8 m left of the axis at 1.0 m (39 degrees: outside 34.5), the rest are matched or out of the field",
       next(r for r in out["per_answer"] if r["seq"] == 1)["missed"] == [], next(r for r in out["per_answer"] if r["seq"] == 1))
 a3_missed = next(r for r in out["per_answer"] if r["seq"] == 3)["missed"]
-check("a3 (robot at (1, 0) facing +y, no real detection): the red cube at (1, 2) and the blue ball at (1, 0.8) are in the field and missed", a3_missed == [1, 2], a3_missed)
+check("a3 (robot at (1, 0) facing +y, no real detection): the red cube at (1, 2) and the blue ball at (1, 0.8) are in the field and missed", a3_missed == ["ball-b", "cube-c"], a3_missed)
 check("the counters of the results are kept: 4 answers, 1 unavailable:timeout", out["results"] == {"answer": 4, "unavailable:timeout": 1}, out["results"])
 check("the part's calls say `live`, so the check says it was a live model", out["remote"] == "live", out["remote"])
 check("it sets no threshold and says so, and carries the depth impairment in force", "no threshold" in out["note"] and out["depth_impairment"] == {"enabled": True, "seed": 3}, out["note"])

@@ -475,10 +475,13 @@ profile has a `perception` sensor; none of the repository's robots has one yet),
   counted;
 - **checks after the goal** (`outpost_runner.perceptioncheck`, `runner.json` `perception_check`):
   each detection placed in the world with the TRUTH pose at the capture, matched to the nearest
-  scene object of its kind; matches with their error, false detections, missed objects in the
-  camera's field, the counters, `remote`. It sets no threshold (Q43) and changes no verdict. The
-  scene's objects are the optional `objects` key of the scene file (a stand-in until the operator
-  decides how a MuJoCo world's objects are read; with none the check says `no_objects`).
+  scene object of its kind; matches with their error and the object's `object_radius_m`, false
+  detections, missed objects in the camera's field, the counters, `remote`. It sets no threshold
+  (Q43) and changes no verdict. The scene's objects are the `objects` list of the scene JSON, the
+  only truth source (agreed with the computer vision session, 2026-12-26): each `{id, kind, label,
+  colour (RGBA), pose {x, y, yaw}, size_m [x, y, z]}`; the referee reads them and the perception
+  process never does; the world builder adds each as a geom `obj/<id>` and nothing reads identity
+  from MJCF names. With none the check says `no_objects`.
 
 It passes the navigator no `--perception` and no `--camera`. **Not covered:** the batch courses
 (`partrecord.begin`) do not record the perception process; two readers' controllers are not both

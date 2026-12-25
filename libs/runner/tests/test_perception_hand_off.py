@@ -318,7 +318,7 @@ try:
 
     # ---- the check, given truth: the known errors come back through the goal's own watch (the camera and the objects are the profile's and the scene's) -------------------------------
     r, err = referee("judged", perception=row)
-    r.scene = types.SimpleNamespace(**{**vars(r.scene), "raw": {**r.scene.raw, "objects": [{"kind": "red_cube", "x": 1.0, "y": 0.0}]}}) if hasattr(r.scene, "__dict__") else r.scene
+    r.scene = types.SimpleNamespace(**{**vars(r.scene), "raw": {**r.scene.raw, "objects": [{"id": "cube-a", "kind": "red_cube", "label": "red cube", "colour": [0.8, 0.1, 0.1, 1.0], "pose": {"x": 1.0, "y": 0.0, "yaw": 0.0}, "size_m": [0.06, 0.06, 0.06]}]}}) if hasattr(r.scene, "__dict__") else r.scene
     reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
     g = r.goal
     time.sleep(1.5)

@@ -6,9 +6,10 @@ compared as arms.
 What it needs and how it gets it:
 - the answers: `/perception/answers` and `/perception/calls` of the part file (`runfile.perceptionmsg`, `runfile.modelcallmsg`);
 - the truth pose at `captured_at_ns`: the nearest sample of the run's truth log within `truthcopy.MAX_GAP_NS`, else the answer is `unplaced` and none of its detections is judged;
-- the scene's objects: the optional `objects` list of the scene file, `[{"kind": "red_cube", "x": 1.0, "y": 0.5, "radius": 0.03}]`, in the world frame, a kind named as the profile's
-  vocabulary names it. RFC-0053 3.8.6 says how a MuJoCo world's objects are read "is not designed here": this key is the build's stand-in, to be replaced by the design the operator chooses.
-  A scene with no `objects` has nothing to judge against, and the check says so instead of reporting zero error;
+- the scene's objects: the `objects` list of the scene JSON, the only truth source (agreed with the computer vision session, 2026-12-26), each
+  `{id, kind, label, colour, pose {x, y, yaw}, size_m [x, y, z]}` in the world frame, `kind` as the profile's vocabulary names it. The referee reads them; the perception process never does.
+  The world builder adds each as a coloured geom named `obj/<id>`, and nothing reads identity from MJCF names. A scene with no `objects` has nothing to judge against, and the check says so
+  instead of reporting zero error. An object's size is `size_m` (its footprint's larger half, `object_radius_m`, is reported beside the error, with no threshold);
 - the camera's place and field, from the evaluator's profile (its `depth_image` sensor whose source is `image`): the mount's x, y and yaw, the horizontal field and the range.
 A missed object is one in the camera's field and range at a capture that no detection of its kind matched; occlusion is not modelled, so a miss is an upper bound."""
 
@@ -34,6 +35,20 @@ def _camera(profile_data: dict | None) -> dict | None:
             except (KeyError, TypeError, ValueError):
                 return None
     return None
+
+
+def _objects(raw) -> list:
+    """The scene's `objects` as flat dicts {id, kind, x, y, radius}; an entry without an id, a kind, a pose x and y, or a `size_m` of three positive numbers is left out."""
+    out = []
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    for o in raw or ():
+        if not isinstance(o, dict) or not isinstance(o.get("kind"), str) or o.get("id") is None:
+            continue
+        pose, size = o.get("pose"), o.get("size_m")
+        if not (isinstance(pose, dict) and num(pose.get("x")) and num(pose.get("y")) and isinstance(size, (list, tuple)) and len(size) == 3 and all(num(v) and v > 0 for v in size)):
+            continue
+        out.append({"id": o["id"], "kind": o["kind"], "x": float(pose["x"]), "y": float(pose["y"]), "radius": round(max(size[0], size[1]) / 2, 4)})
+    return out
 
 
 def _world(pose, x: float, y: float) -> tuple:
@@ -77,7 +92,7 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
     except (OSError, ValueError) as exc:
         return {"state": "unreadable", "why": str(exc), "note": NO_THRESHOLD}
     camera = _camera(profile_data)
-    objects = [o for o in (objects or ()) if isinstance(o, dict) and all(isinstance(o.get(k), (int, float)) for k in ("x", "y")) and isinstance(o.get("kind"), str)]
+    objects = _objects(objects)
     placed = unplaced = 0
     errors, false, missed, per_answer = [], 0, 0, []
     detections = 0
@@ -107,9 +122,9 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
             err, i = near[0]
             taken.add(i)
             errors.append(err)
-            row["matches"].append({"kind": d["kind"], "object": i, "error_m": round(err, 4)})
+            row["matches"].append({"kind": d["kind"], "object": objects[i]["id"], "error_m": round(err, 4), "object_radius_m": objects[i]["radius"]})
         if camera is not None:
-            row["missed"] = [i for i, o in enumerate(objects) if i not in taken and _in_field(camera, pose, o)]
+            row["missed"] = [o["id"] for i, o in enumerate(objects) if i not in taken and _in_field(camera, pose, o)]
             missed += len(row["missed"])
     reasons = {}
     for a in answers:
