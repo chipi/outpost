@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 PROTO = HERE.parent / "src" / "runfile" / "schemas" / "outpost.ModelCall.proto"
 RFC = HERE.parents[2] / "docs" / "rfc" / "RFC-0052-the-model-gateway.md"
 
-# RFC-0052 section 2, "Call summary" then "Call record" (the arm-plan branch's text of 2026-12-25 with cost_usd, served_model and response_truncated):
+# RFC-0052 section 2, "Call summary" then "Call record":
 # (field, the RFC's type text, may it be null). `settings`, `request` and `answer` are objects there and JSON text in the message.
 RFC_TABLE = [
     ("contract_version", "integer", False), ("mode", '`"live"` or `"replay"`', False), ("status", '`"answer"` or `"no_answer"`', False),
@@ -76,13 +76,10 @@ for want in ("cost_usd", "served_model", "response_truncated"):
 check("the table's numbers are 1 to N with no gap", [f.number for f in fds.file[0].message_type[0].field] == list(range(1, len(RFC_TABLE) + 2)))
 check("the stored text holds every field once", all(len(re.findall(rf"\b{n} = ", PROTO.read_text())) == 1 for n in fields if n not in ("stamp", "frame_id")))
 
-if "cost_usd" in RFC.read_text():
-    rows = re.findall(r"^\| `([a-z_0-9]+)`(?:, `([a-z_0-9]+)`)?(?:[^|]*)\|", RFC.read_text(), re.M)
-    named = {n for row in rows for n in row if n}
-    check("every field of the message is named in a row of the repository's RFC-0052", all(n in named for n in fields if n != "header"),
-          sorted(n for n in fields if n != "header" and n not in named))
-else:
-    print("NOTE the repository's RFC-0052 predates cost_usd, served_model and response_truncated (the arm-plan branch has them): the table above is the check")
+rows = re.findall(r"^\| `([a-z_0-9]+)`(?:, `([a-z_0-9]+)`)?(?:[^|]*)\|", RFC.read_text(), re.M)
+named = {n for row in rows for n in row if n}
+check("every field of the message is named in a row of the repository's RFC-0052", all(n in named for n in fields if n != "header"),
+      sorted(n for n in fields if n != "header" and n not in named))
 
 # ---- a record in, the same record out ---------------------------------------------------------------------------------
 T0 = 1_798_200_000 * 10**9
