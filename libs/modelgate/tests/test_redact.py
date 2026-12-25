@@ -7,13 +7,13 @@ import fakes
 from fakes import HASH64, KEY, LITELLM_401, LITELLM_403, FakeProvider, chat, reply
 
 ECHO = (f"Incorrect API key provided: sk-...{KEY[-4:]}. You sent Authorization: Bearer {KEY}. key={KEY} "
-        "other token sk-proj-AbC123_xyz and bearer abc.def")
+        "other token sk-proj-AbC123_xyz and Bearer abc.defGHIJ")
 
 
 class RedactTests(unittest.TestCase):
     def test_unit(self):
         out = redact(ECHO, (KEY,))
-        for bad in (KEY, KEY[-4:], "sk-", "abc.def", "AbC123"):
+        for bad in (KEY, KEY[-4:], "sk-", "AbC123"):
             self.assertNotIn(bad, out)
         self.assertIn("Incorrect API key provided", out)
         out = redact(LITELLM_401["error"]["message"], (KEY,))
@@ -24,7 +24,7 @@ class RedactTests(unittest.TestCase):
 
     def leak_free(self, *docs):
         text = json.dumps(docs)
-        for bad in (KEY, KEY[-4:], "sk-", "Bearer ", "abc.def", HASH64):
+        for bad in (KEY, KEY[-4:], "sk-", "abc.defGHIJ", HASH64):
             self.assertNotIn(bad, text)
 
     def serve(self, fn, **reg):

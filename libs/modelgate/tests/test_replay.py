@@ -13,15 +13,22 @@ POINTS = '[{"label": "cube", "point": [412.5, 233]}]'
 STEPS = '{"steps": [{"verb": "grip_close"}]}'
 
 
-def minimal_record(**over):
-    sha = request_sha256(segment="vision.point", model="lite", provider_model_id="robot-vlm", prompt_template_version="p1",
-                         settings={}, body={"query": {"labels": ["cube"], "max_items": 10}}, image_sha256="a" * 64)
-    r = {"contract_version": 1, "mode": "live", "status": "answer", "reason": None, "request_sha256": sha,
-         "image_sha256": "a" * 64, "latency_ms": 7, "tokens_in": 1, "tokens_out": 2, "started_at_ns": 3,
-         "segment": "vision.point", "model": "lite", "provider_model_id": "robot-vlm", "settings": {},
-         "prompt_template_version": "p1", "parser_version": "v1",
-         "request": {"query": {"labels": ["cube"], "max_items": 10}}, "response_raw": "", "response_truncated": False,
-         "answer": {"items": [{"label": "cube", "x": 1, "y": 2, "confidence": None}]}}
+BODY = {"query": {"labels": ["cube"], "max_items": 10}, "frame": {"width": 640, "height": 480}}
+
+
+def key_of(image="a" * 64, body=BODY):
+    return request_sha256(segment="vision.point", model="lite", provider_model_id="robot-vlm",
+                          prompt_template_version="p1", settings={}, body=body, image_sha256=image)
+
+
+def minimal_record(image="a" * 64, started=3, x=1, **over):
+    call = {"contract_version": 1, "mode": "live", "status": "answer", "reason": None, "request_sha256": key_of(image),
+            "image_sha256": image, "latency_ms": 7, "tokens_in": 1, "tokens_out": 2, "started_at_ns": started}
+    r = dict(call, segment="vision.point", model="lite", provider_model_id="robot-vlm", settings={},
+             prompt_template_version="p1", parser_version="v1", request=BODY, response_raw="",
+             response_truncated=False, cost_usd=None, served_model=None,
+             answer={"contract_version": 1, "status": "answer", "segment": "vision.point", "frame_id": "f",
+                     "captured_at_ns": 1, "model": "lite", "items": [{"label": "cube", "x": x, "y": 2, "confidence": None}]})
     r.update(over)
     return r
 
@@ -31,39 +38,50 @@ class SealedCacheTests(unittest.TestCase):
         r = minimal_record()
         cache = SealedCache([r])
         self.assertEqual(cache.sha256, sha256_hex(canonical_json([r])))
-        # from `printf '%s' <the canonical text of [r]> | sha256sum`, with the record's key from the fixed-hash rules
-        self.assertEqual(r["request_sha256"], "097a18fc8c102f4235c92765328f70542f5d84b5ecec73f06856a51968ec3463")
-        self.assertEqual(cache.sha256, "5649b190abdb689c6424a069982c37ef63d5013289a53461cef7305072c87738")
+        # from `printf '%s' <the canonical text of [r]> | sha256sum`
+        self.assertEqual(r["request_sha256"], "3686c082bccc351dcdb632f3854764b1fec8812fd926fe573b541cd6d65203f2")
+        self.assertEqual(cache.sha256, "83cf88fe94e81240b4dc7432e6b87a02820bb683b5dbe8e5b49f1d8382117120")
         self.assertEqual(cache.short, cache.sha256[:8])
 
     def test_order_does_not_matter_and_a_change_does(self):
-        a = minimal_record()
-        b = minimal_record(image_sha256="b" * 64)
-        b["request_sha256"] = request_sha256(segment="vision.point", model="lite", provider_model_id="robot-vlm",
-                                             prompt_template_version="p1", settings={},
-                                             body={"query": {"labels": ["cube"], "max_items": 10}}, image_sha256="b" * 64)
+        a, b = minimal_record(), minimal_record(image="b" * 64)
         self.assertEqual(SealedCache([a, b]).sha256, SealedCache([b, a]).sha256)
-        c = copy.deepcopy(a)
-        c["answer"]["items"][0]["x"] = 99
-        self.assertNotEqual(SealedCache([c]).sha256, SealedCache([a]).sha256)
+        self.assertNotEqual(SealedCache([minimal_record(x=99)]).sha256, SealedCache([a]).sha256)
 
     def test_a_mismatched_identity_is_refused(self):
-        r = minimal_record()
-        good = SealedCache([r]).sha256
-        SealedCache([r], expected_sha256=good)
-        r["answer"]["items"][0]["x"] = 99
+        good = SealedCache([minimal_record()]).sha256
+        SealedCache([minimal_record()], expected_sha256=good)
         with self.assertRaisesRegex(CacheError, "identity"):
-            SealedCache([r], expected_sha256=good)
+            SealedCache([minimal_record(x=99)], expected_sha256=good)
 
     def test_records_that_are_not_sealable(self):
-        r = minimal_record()
-        cases = {"no answer": {"status": "no_answer", "reason": "timeout"}, "replay record": {"mode": "replay"},
-                 "key does not recompute": {"settings": {"temperature": 1}}}
-        for name, over in cases.items():
+        bad_answer = minimal_record()
+        bad_answer["answer"]["items"][0]["x"] = 9999
+        no_items = minimal_record()
+        del no_items["answer"]["items"]
+        cases = {"no answer": minimal_record(status="no_answer", reason="timeout"),
+                 "replay record": minimal_record(mode="replay"),
+                 "key does not recompute": minimal_record(settings={"temperature": 1}),
+                 "answer outside the frame": bad_answer, "answer without items": no_items,
+                 "missing field": {k: v for k, v in minimal_record().items() if k != "request"},
+                 "not a dict": 5, "bad hex": minimal_record(request_sha256="Z" * 64)}
+        for name, rec in cases.items():
             with self.subTest(name), self.assertRaises(CacheError):
-                SealedCache([minimal_record(**over)])
-        with self.assertRaisesRegex(CacheError, "two records"):
-            SealedCache([r, copy.deepcopy(r)])
+                SealedCache([rec])
+
+    def test_duplicates_keep_the_earliest_in_any_order_and_are_counted(self):
+        early, late = minimal_record(started=1, x=1), minimal_record(started=2, x=2)
+        for order in ([early, late], [late, early]):
+            c = SealedCache(order)
+            self.assertEqual((len(c), c.duplicates), (1, 1))
+            self.assertEqual(c.lookup(early["request_sha256"])["items"][0]["x"], 1)
+        self.assertEqual(SealedCache([early, late]).sha256, SealedCache([late, early]).sha256)
+        self.assertEqual(SealedCache([early]).duplicates, 0)
+
+    def test_lookup_returns_a_copy(self):
+        c = SealedCache([minimal_record()])
+        c.lookup(minimal_record()["request_sha256"])["items"][0]["x"] = 500
+        self.assertEqual(c.lookup(minimal_record()["request_sha256"])["items"][0]["x"], 1)
 
 
 class ReplayTests(unittest.TestCase):

@@ -74,14 +74,14 @@ class AnswerTests(Base):
         self.assertEqual(doc["proposal"]["checked"], False)
         self.assertEqual(doc["proposal"]["pose_frame"], "base")
         self.assertEqual(doc["proposal"]["steps"][1], {"verb": "grip_close"})
-        self.assertEqual(rec["request"].keys(), {"task", "constraints"})
+        self.assertEqual(rec["request"].keys(), {"task", "constraints", "frame"})
 
     def test_the_record_holds_no_frame_data(self):
         _, gw = self.serve(lambda *a: reply(payload=chat(POINTS)))
         req = fakes.vision()
         _, rec = gw.call(req, key=KEY)
         self.assertNotIn(req["frame"]["data"], json.dumps(rec))
-        self.assertEqual(rec["request"], {"query": {"labels": ["cube"], "max_items": 10}})
+        self.assertEqual(rec["request"], {"query": {"labels": ["cube"], "max_items": 10}, "frame": {"width": 640, "height": 480}})
 
 
 class FailureTests(Base):

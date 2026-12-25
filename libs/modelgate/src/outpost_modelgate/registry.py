@@ -2,12 +2,37 @@
 
 Every default here is proposed and unmeasured (RFC-0052 section 5)."""
 
+import ipaddress
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 DEFAULT_TIMEOUT_S = {"vision": 20, "planning": 45}
 DEFAULT_LONGEST_SIDE_PX = 1024
 DEFAULT_MAX_BYTES = 4 * 1024 * 1024
 DEFAULT_RESPONSE_CAP = 64 * 1024
+
+
+_LOCAL_SUFFIXES = (".ts.net", ".local", ".lan", ".internal")
+
+
+def _plain_http_ok(host: str) -> bool:
+    """http carries the key in the clear, so only to a host that is not on the public internet: loopback, a private,
+    link-local or tailnet address, localhost, a one-label name (`homelab`) or a lab-network suffix."""
+    if host == "localhost" or "." not in host and ":" not in host:
+        return True
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return host.endswith(_LOCAL_SUFFIXES)
+
+
+def check_base_url(url: str):
+    parts = urlsplit(url)
+    if parts.scheme == "https" and parts.hostname:
+        return
+    if parts.scheme == "http" and parts.hostname and _plain_http_ok(parts.hostname):
+        return
+    raise ValueError("base_url must be https, or http to a loopback, private or lab-network host")
 
 
 @dataclass(frozen=True)
@@ -25,6 +50,10 @@ class ModelEntry:
     coords: str = "pixels"        # the model's own coordinate convention, a key of adapters.COORDS (per model, not per route)
 
     def __post_init__(self):
+        from .adapters import ADAPTERS
+        if self.adapter not in ADAPTERS:
+            raise ValueError(f"{self.alias}: adapter must be one of {', '.join(ADAPTERS)}")
+        check_base_url(self.base_url)
         if self.coords not in ("pixels", "xy1000", "yx1000"):
             raise ValueError(f"{self.alias}: coords must be pixels, xy1000 or yx1000")
 

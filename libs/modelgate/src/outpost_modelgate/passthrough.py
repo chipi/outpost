@@ -37,7 +37,8 @@ def cap_text(text: str, cap: int):
 
 
 def passthrough_record(*, messages, settings, model, provider_model_id, response_raw="", reason=None, started_at_ns,
-                       latency_ms, tokens_in=None, tokens_out=None, secrets=(), response_cap=DEFAULT_RESPONSE_CAP):
+                       latency_ms, tokens_in=None, tokens_out=None, cost_usd=None, served_model=None, secrets=(),
+                       response_cap=DEFAULT_RESPONSE_CAP):
     """The call record of a forwarded request, `reason` None when the provider answered. `settings` is every field of the
     forwarded body except `model` and `messages`. Provider text is redacted of `secrets` before it is capped."""
     version = prompt_template_version(messages)
@@ -51,4 +52,4 @@ def passthrough_record(*, messages, settings, model, provider_model_id, response
     return call_record(summary, segment=SEGMENT, model=model, provider_model_id=provider_model_id, settings=settings,
                        prompt_template_version=version, parser_version=PARSER_VERSION,
                        request={"messages": messages, "settings": settings}, response_raw=raw, answer=None,
-                       response_truncated=truncated)
+                       response_truncated=truncated, cost_usd=cost_usd, served_model=served_model)

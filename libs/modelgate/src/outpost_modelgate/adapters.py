@@ -13,7 +13,7 @@ import math
 import re
 
 from .canon import sha256_hex
-from .contract import STEP_VERBS, is_int, is_num, is_text
+from .contract import STEP_VERBS, is_int, is_num
 from .transport import CallFailure, ParseFailure
 
 COORDS = {
@@ -45,14 +45,14 @@ def _json_from_text(text):
     s = _FENCE.sub("", text.strip()).strip()
     try:
         return json.loads(s)
-    except ValueError:
+    except (ValueError, RecursionError):
         pass
     for open_, close in (("[", "]"), ("{", "}")):
         a, b = s.find(open_), s.rfind(close)
         if 0 <= a < b:
             try:
                 return json.loads(s[a:b + 1])
-            except ValueError:
+            except (ValueError, RecursionError):
                 pass
     raise ParseFailure("the model's text holds no JSON", text)
 
@@ -118,7 +118,9 @@ class OpenAICompatAdapter:
             doc = json.loads(raw)
             choice = doc["choices"][0]
             msg = choice["message"]
-        except (ValueError, KeyError, IndexError, TypeError):
+            if not isinstance(doc, dict) or not isinstance(choice, dict) or not isinstance(msg, dict):
+                raise TypeError
+        except (ValueError, KeyError, IndexError, TypeError, RecursionError):
             raise ParseFailure("the reply is not a chat completion", raw.decode("utf-8", "replace")) from None
         if choice.get("finish_reason") == "content_filter" or msg.get("refusal"):
             raise CallFailure("unavailable", "the provider refused the request")
@@ -144,18 +146,19 @@ class OpenAICompatAdapter:
         shape = _SHAPE[req["segment"]]
         items = []
         for it in doc[:req["query"]["max_items"]]:
-            if not isinstance(it, dict) or not is_text(it.get("label")):
+            label = it.get("label").strip() if isinstance(it, dict) and isinstance(it.get("label"), str) else ""
+            if not label:
                 raise ParseFailure("an item has no label", text)
             conf = it.get("confidence")
             conf = conf if is_num(conf) and 0 <= conf <= 1 else None
             if shape == "point":
                 x, y = _convert(it.get("point"), 2, entry.coords, w, h, text, False)
-                items.append({"label": it["label"].strip(), "x": x, "y": y, "confidence": conf})
+                items.append({"label": label, "x": x, "y": y, "confidence": conf})
                 continue
             x0, y0, x1, y1 = _convert(it.get("box"), 4, entry.coords, w, h, text, True)
             if x0 > x1 or y0 > y1:
                 raise ParseFailure("a box's corners are out of order", text)
-            items.append({"label": it["label"].strip(), "box": {"x0": x0, "y0": y0, "x1": x1, "y1": y1},
+            items.append({"label": label, "box": {"x0": x0, "y0": y0, "x1": x1, "y1": y1},
                           "confidence": conf})
         return {"items": items}
 

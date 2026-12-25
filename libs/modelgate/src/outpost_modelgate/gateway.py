@@ -23,7 +23,7 @@ def _audit_hash(request) -> str:
         if isinstance(doc, dict) and isinstance(doc.get("frame"), dict):
             doc["frame"].pop("data", None)
         return sha256_hex(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode())
-    except (TypeError, ValueError):
+    except Exception:
         return sha256_hex(b"")
 
 
@@ -67,15 +67,18 @@ class Gateway:
         self._mono_ns = monotonic_ns
 
     def call(self, request, *, key=None, meta=None):
-        """(answer or no-answer, call record). A dict passed as `meta` is filled with what the frozen record has no field
-        for: cost_usd (the provider's usage.cost, else LiteLLM's x-litellm-response-cost header), key_spend_usd and
-        key_max_budget_usd (LiteLLM's headers) and served_model (x-litellm-model-name); each only when the reply gave it."""
-        ctx, early = self._prepare(request, key)
+        """(answer or no-answer, call record); it does not raise. A dict passed as `meta` is filled with what the reply gave
+        beyond the record: cost_usd (usage.cost, else LiteLLM's x-litellm-response-cost header), key_spend_usd,
+        key_max_budget_usd and served_model; each only when the reply gave it. cost_usd and served_model are also in the record."""
+        ctx, early = self._guarded_prepare(request, key)
         if early:
             return early
-        if ctx["req"]["mode"] == "replay":
-            return self._replay(ctx)
-        out = self._live(ctx, key)
+        try:
+            if ctx["req"]["mode"] == "replay":
+                return self._replay(ctx)
+            out = self._live(ctx, key)
+        except Exception:
+            return self._failed(ctx, "unavailable")
         if meta is not None:
             meta.update(ctx["meta"])
         return out
@@ -84,18 +87,36 @@ class Gateway:
         """The call the caller cut because the goal's recording stopped, as the no-answer RFC-0052 section 1.1 names.
 
         The library does not know a goal: the caller that abandons a call in flight records it here, with the time it began."""
-        ctx, early = self._prepare(request, None, need_key=False)
+        ctx, early = self._guarded_prepare(request, None, need_key=False)
         if early:
             return early
         ctx["t0"] = self._mono_ns() - (self._clock_ns() - started_at_ns)
         ctx["started"] = started_at_ns
         return self._finish(ctx, "no_answer", "goal_ended", detail="the call was still in flight when the goal's recording stopped")
 
-    def _prepare(self, request, key, need_key=True):
+    def _context(self, request, key):
+        return {"started": self._clock_ns(), "t0": self._mono_ns(), "secrets": (key,) if isinstance(key, str) else (),
+                "raw": "", "tokens": (None, None), "src": request if isinstance(request, dict) else {},
+                "req": None, "entry": None, "adapter": None, "sha": None, "image_sha": None, "prompt": "", "meta": {}}
+
+    def _guarded_prepare(self, request, key, need_key=True):
+        ctx = self._context(request, key)
+        try:
+            return self._prepare(request, key, need_key, ctx)
+        except Exception:
+            ctx.update(req=None, entry=None, adapter=None, sha=_audit_hash(request), image_sha=None)
+            return None, self._failed(ctx, "refused", "the request could not be processed")
+
+    def _failed(self, ctx, reason, detail="the call failed inside the gateway"):
+        """The no-answer for an error nobody planned for. Its detail is fixed text: an exception's own text could carry a key."""
+        try:
+            return self._finish(ctx, "no_answer", reason, detail=detail)
+        except Exception:
+            ctx.update(req=None, entry=None, adapter=None, src={}, raw="", meta={})
+            return self._finish(ctx, "no_answer", reason, detail=detail)
+
+    def _prepare(self, request, key, need_key, ctx):
         """(context, None) for a call that may go on, else (None, its refusal)."""
-        ctx = {"started": self._clock_ns(), "t0": self._mono_ns(), "secrets": (key,) if isinstance(key, str) else (),
-               "raw": "", "tokens": (None, None), "src": request if isinstance(request, dict) else {},
-               "req": None, "entry": None, "adapter": None, "sha": None, "image_sha": None, "prompt": "", "meta": {}}
 
         def refuse(why):
             return None, self._finish(ctx, "no_answer", "refused", detail=why)
@@ -116,6 +137,9 @@ class Gateway:
         except (binascii.Error, ValueError):
             ctx["sha"] = _audit_hash(request)
             return refuse("frame.data is not valid base64")
+        if not image:
+            ctx["sha"] = _audit_hash(request)
+            return refuse("frame.data holds no image")
         ctx["image_sha"] = sha256_hex(image)
         ctx["sha"] = request_sha256(segment=req["segment"], model=entry.alias, provider_model_id=entry.provider_model_id,
                                     prompt_template_version=ctx["prompt"], settings=entry.settings,
@@ -155,21 +179,27 @@ class Gateway:
 
     def _live(self, ctx, key):
         req, entry, adapter = ctx["req"], ctx["entry"], ctx["adapter"]
+        stage = "send"
         try:
             url, headers, body = adapter.wire(entry, req, key)
             status, raw, headers = post_json(url, headers, body, entry.timeout_for(req["segment"]))
+            ctx["meta"] = _meta({"cost_usd": None}, headers)
             if not 200 <= status < 300:
-                raise failure_for_status(status, raw)
+                raise failure_for_status(status, raw, ctx["secrets"])
+            stage = "read"
+            ctx["raw"] = raw.decode("utf-8", "replace")
             text, usage = adapter.read(raw)
             ctx["tokens"] = (usage["tokens_in"], usage["tokens_out"])
-            ctx["raw"] = raw.decode("utf-8", "replace")
             ctx["meta"] = _meta(usage, headers)
             return self._finish(ctx, "answer", None, result=adapter.parse(req, text, entry))
         except CallFailure as f:
             return self._finish(ctx, "no_answer", f.reason, detail=f.detail)
         except ParseFailure as p:
-            ctx["raw"] = p.raw
             return self._finish(ctx, "no_answer", "parse_failure", detail=p.detail)
+        except Exception:
+            if stage == "read":
+                return self._finish(ctx, "no_answer", "parse_failure", detail="the reply could not be read")
+            return self._finish(ctx, "no_answer", "unavailable", detail="the call failed inside the gateway")
 
     def _finish(self, ctx, status, reason, *, detail="", mode=None, result=None):
         req, entry, adapter = ctx["req"], ctx["entry"], ctx["adapter"]
@@ -197,5 +227,5 @@ class Gateway:
             provider_model_id=entry.provider_model_id if entry else "", settings=dict(entry.settings) if entry else {},
             prompt_template_version=ctx["prompt"], parser_version=adapter.parser_version if adapter else "",
             request=contract.request_body(req) if req else {}, response_raw=raw, answer=answer,
-            response_truncated=truncated)
+            response_truncated=truncated, cost_usd=ctx["meta"].get("cost_usd"), served_model=ctx["meta"].get("served_model"))
         return doc, record

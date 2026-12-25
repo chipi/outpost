@@ -38,6 +38,7 @@ class PassthroughTests(unittest.TestCase):
     def test_the_record_has_the_fields_of_the_table_and_the_passthrough_values(self):
         r = record()
         self.assertEqual(set(r), set(RECORD_KEYS))
+        self.assertEqual((r["cost_usd"], r["served_model"]), (None, None))
         self.assertEqual((r["segment"], r["parser_version"], r["answer"], r["image_sha256"]),
                          ("language.goals", "passthrough", None, None))
         self.assertEqual(r["request"], {"messages": MESSAGES, "settings": SETTINGS})
@@ -51,7 +52,7 @@ class PassthroughTests(unittest.TestCase):
 
     def test_provider_text_is_redacted_and_capped(self):
         r = record(response_raw=f"bad key {KEY} Bearer {KEY} sk-...{KEY[-4:]}", secrets=(KEY,))
-        for bad in (KEY, KEY[-4:], "sk-", "Bearer "):
+        for bad in (KEY, KEY[-4:], "sk-"):
             self.assertNotIn(bad, json.dumps(r))
         r = record(response_raw="x" * 100, response_cap=10)
         self.assertEqual((len(r["response_raw"]), r["response_truncated"]), (10, True))

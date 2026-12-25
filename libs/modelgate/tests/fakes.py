@@ -12,6 +12,13 @@ KEY = "sk-fake-canary-for-tests-1234"
 JPEG = b"\xff\xd8\xff\xe0fake-jpeg-bytes\xff\xd9"
 
 
+class Drip:
+    """A reply that promises `promised` bytes and sends one every `gap` seconds, `sent` of them."""
+
+    def __init__(self, promised=1000, sent=20, gap=0.3):
+        self.promised, self.sent, self.gap = promised, sent, gap
+
+
 class FakeProvider:
     """`respond` is called with (path, headers, body dict) and returns (status, body bytes or dict, extra headers, delay s)."""
 
@@ -26,6 +33,18 @@ class FakeProvider:
                 outer.requests.append((self.path, dict(self.headers), json.loads(body)))
                 status, payload, headers, delay = outer.respond(self.path, dict(self.headers), json.loads(body))
                 time.sleep(delay)
+                if isinstance(payload, Drip):
+                    try:
+                        self.send_response(status)
+                        self.send_header("Content-Length", str(payload.promised))
+                        self.end_headers()
+                        for _ in range(payload.sent):
+                            self.wfile.write(b" ")
+                            self.wfile.flush()
+                            time.sleep(payload.gap)
+                    except OSError:
+                        pass
+                    return
                 data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
                 try:
                     self.send_response(status)
@@ -105,3 +124,7 @@ LITELLM_401 = {"error": {"message": "Authentication Error, Invalid proxy server 
 LITELLM_403 = {"error": {"message": "key not allowed to access model. This key can only access models=['robot-vlm', "
                          "'robot-planner', 'robot-vlm-gemma']. Tried to access eval-gpt-mini",
                          "type": "key_model_access_denied", "param": "model", "code": "403"}}
+
+
+BUDGET_429 = {"error": {"message": "Budget has been exceeded! Key=robotics-budget-probe (sk-...ab12) Current cost: "
+                        "3.3e-06, Max budget: 1e-06", "type": "budget_exceeded", "param": None, "code": "429"}}
