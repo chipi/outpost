@@ -439,6 +439,11 @@ inside. Some are vision and some are planning and some are others." Track B is t
 Gemini integration. It is one model gateway for the lab, with Gemini Robotics-ER 2 as the first
 model registered in it. Pages and navigators never call a provider.
 
+**Overlap.** [The navigator v2 plan](NAVIGATOR-V2-PLAN.md), Track C (C1 to C3), proposes Gemini
+Robotics-ER for the LEGO robots' perception and missions, with the same ADR-0028 amendment. The two
+tracks share this gateway and that amendment, and neither builds a client of its own; the
+reviewer is asked to reconcile the two plans before B1 starts.
+
 ### 3.1 What the first model is (re-read 2026-12-25)
 
 Read on 2026-12-25 from [Google's robotics
