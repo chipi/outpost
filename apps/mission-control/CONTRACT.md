@@ -264,27 +264,58 @@ the robot ids.
 ### Goals in words
 
 `POST /plan` returns `{plan: {goals: [{goal, read_back}], dropped, source, llm_configured,
-confirm_required, message, site}}`. The goals are proposals: each is a valid goal, read back in
-words, and nothing runs until the operator starts it (`POST /goal-runs` with the goal). The
-**phrase matcher** (no model, always there) understands "go to the kitchen" (an area), "go to my
-desk" (a label), "go to the fridge" (a kind), "go to 1.5, 0.5", "explore" and "explore the
+confirm_required, message, site, provenance?}}`. The goals are proposals: each is a valid goal,
+read back in words, and nothing runs until the operator starts it (`POST /goal-runs` with the
+goal). The **phrase matcher** (no model, always there) understands "go to the kitchen" (an area),
+"go to my desk" (a label), "go to the fridge" (a kind), "go to 1.5, 0.5", "explore" and "explore the
 kitchen", "take an inventory" and "inventory of the study", with "without touching anything" adding
 the guardrail `contact`. It matches against the site's own areas, labels and kinds and the kinds
 the robots' recognisers know. Only when it finds nothing, and an **LLM planner is configured**, is
-the model asked. The LLM is off unless `planner.json` sits beside the robot files:
-`{"base_url", "model", "api_key_env" | "api_key_file", "timeout_s"}`, an OpenAI-compatible chat
-completions endpoint. What the model says is validated like any goal: an unknown kind, field or
-guardrail is dropped (listed in `dropped`), and a plan's guardrails only add to the site's and the
-robot's. The planner module imports no robot code: it cannot drive, stop or fire.
+the model asked. The LLM is off unless `planner.json` sits beside the robot files (or `--planner`
+names one):
+
+```json
+{"base_url": "http://modelgate:4010/v1", "model": "goals", "timeout_s": 30, "token_file": "/run/secrets/modelgate-token"}
+```
+
+The planner calls **the model gateway's proxy** (RFC-0053 part 5, RFC-0052 section 2.2,
+[`libs/modelgate-serve/CONTRACT.md`](https://github.com/chipi/outpost/blob/main/libs/modelgate-serve/CONTRACT.md)),
+never a provider. `base_url` ends in `/v1` (the planner posts to `base_url` + `/chat/completions`);
+`model` is the proxy's alias (any other is refused by the proxy); `timeout_s` (default 30) is
+Mission Control's and **must equal the proxy's `client_timeout_s`**; `token_file` is a file holding
+the proxy's shared token (sent as `Authorization: Bearer`, read once when Mission Control starts; it
+is not the provider's key). **A `planner.json` that holds a key is refused at the start**
+(`mission-control` exits 2 and names the field): `api_key`, `api_key_env`, `api_key_file`, and any
+other field, including a header. A `base_url` that does not end in `/v1`, a missing `token_file`
+and an empty one are refused the same way.
+
+What the model says is validated like any goal: an unknown kind, field or guardrail is dropped
+(listed in `dropped`), and a plan's guardrails only add to the site's and the robot's. The planner
+module imports no robot code: it cannot drive, stop or fire.
+
+`provenance` is `{source, model, request_sha256, prompt_sha256}`: for a plan the model made, the
+alias and the two hashes the proxy answers a 200 with (`X-Outpost-Request-Sha256`: the key of the
+proxy's ledger line for the call; `X-Outpost-Prompt-Sha256`: `sha256:` and the SHA-256 of the
+planner's system prompt, the ledger line's `prompt_template_version`). It is **absent** from a
+matcher plan and from an answer of an endpoint that sends neither header, so those read as they
+always did. A goal run made from a goal as the plan proposed it (the whole goal, name included)
+stores both hashes in its row (`goal_runs.request_sha256`, `prompt_sha256`; schema 10) and shows
+them as `planned_by: {request_sha256, prompt_sha256}` (the key is absent from any other run). A
+goal the operator edited
+before Run, or a plan from before a restart of Mission Control (the proposals are remembered in
+memory, the last 256), is the operator's: no hashes. **A no-answer** (a refused call, the budget
+reached, the model unavailable or too slow, a wrong token) is `502 planner_failed`, as before; its
+message carries the proxy's `error.type` (`over_budget`, `unavailable`, `timeout`, `refused`,
+`unauthorized`) and nothing else of the proxy's body.
 
 ### A goal run
 
 `{id, goal_id, goal (a copy), robot, site, target, state, reason, progress, result, broken,
 guardrails, conditions, run_key, watch, expect, as_expected, created_at, started_at, ended_at,
-parent_id, share, client, facts, no_verdict, placement}`. `client` is the name of the API client
-that started the run (the client name as for STOP: a token's, else `client` in the body, else
-`X-Client`, else `api`); `parent_id` is the group run a child belongs to (null for any other), and
-`share` is set on the group run itself and null otherwise (above); `no_verdict` is described below
+parent_id, share, client, facts, no_verdict, placement, planned_by?}`. `client` is the name of the
+API client that started the run (the client name as for STOP: a token's, else `client` in the body,
+else `X-Client`, else `api`); `parent_id` is the group run a child belongs to (null for any other),
+and `share` is set on the group run itself and null otherwise (above); `no_verdict` is described below
 with the states. `placement` is described with the start pose, above. A group run also has `robots`
 and `children`. A run whose cancel the navigator has taken and that has
 not ended yet has `cancel_requested_at` (wall time, "cancelling") in every read; kept in memory

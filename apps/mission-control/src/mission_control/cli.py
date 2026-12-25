@@ -154,7 +154,11 @@ def main(argv=None) -> int:
     if args.state is None:
         return 2
     lag.watch("mission-control")       # a stall of this process is said, with its time (the load stalls: the logs of one run are compared by it)
-    llm = load_planner(args.planner or args.robots / "planner.json")     # none: the LLM is off; the phrase matcher is always there
+    try:
+        llm = load_planner(args.planner or args.robots / "planner.json")     # none: the LLM is off; the phrase matcher is always there
+    except (ValueError, OSError) as exc:      # a planner.json that holds a key, or names no readable token: refused at the start, not at the first plan
+        print(f"mission-control: {exc}", file=sys.stderr)
+        return 2
     sink = sink_from_installation()      # off with no installation file or no telemetry block; read once, so a change needs a restart
     logging.getLogger("mission_control").addHandler(sink.logging_handler())
     mc = MissionControl(configs, state_dir=args.state, planner=llm, telemetry=sink, environments=environments)

@@ -5,14 +5,15 @@ else in Mission Control imports a model client.
   kitchen", "explore the kitchen", "take an inventory", "go to 1.5, 0.5") against what the site's map knows: the operator's areas
   and objects and the kinds the robots' recognisers know. It returns a goal or nothing.
 - **An LLM is one more way to plan, never required, and off unless `planner.json` is configured** (beside the robot files, not in the
-  database): an OpenAI-compatible chat completions endpoint at a base URL, a model name and a key read from a file or the environment.
-  Nothing here calls any address by default, and the tests only call a stand-in on loopback.
+  database): the model gateway's proxy (RFC-0053 part 5, RFC-0052 section 2.2), an OpenAI-compatible chat completions endpoint at a base URL
+  that ends in /v1, a model name (the proxy's alias) and the proxy's shared token read from a file. The planner holds no provider key and
+  settings that carry one are refused. Nothing here calls any address by default, and the tests only call a stand-in on loopback.
 - **The output is data, not action.** Each goal is validated like any goal (an unknown kind or field is dropped), the plan is
   read back in words, and nothing runs until the operator starts it. A plan's guardrails join the goal's; a goal never loosens the
   site's or the robot's (guardrails.merge), so a plan cannot either. The planner has no path to drive, stop or fire."""
 
+import hashlib
 import json
-import os
 import re
 import urllib.error
 import urllib.request
@@ -23,6 +24,7 @@ from .errors import PlanError, invalid
 
 NUM = r"-?\d+(?:\.\d+)?"
 LLM_TIMEOUT_S = 30.0
+SETTINGS = ("base_url", "model", "timeout_s", "token_file")
 CONTACT_WORDS = r"(?:without|and don'?t|but don'?t|avoid)\s+(?:touching|bumping|hitting|bumping into|hit|touch)\s+(?:anything|things|stuff|the furniture)"
 
 
@@ -98,10 +100,10 @@ def match(text: str, ctx: Context) -> list:
 
 
 class LlmPlanner:
-    """An OpenAI-compatible chat completions client. Built only from a planner.json; nothing is called until `plan` is."""
+    """An OpenAI-compatible chat completions client of the model proxy. Built only from a planner.json; nothing is called until `plan` is."""
 
-    def __init__(self, base_url: str, model: str, api_key: str | None, timeout_s: float = LLM_TIMEOUT_S):
-        self.base_url, self.model, self.api_key, self.timeout_s = base_url.rstrip("/"), model, api_key, timeout_s
+    def __init__(self, base_url: str, model: str, token: str | None, timeout_s: float = LLM_TIMEOUT_S):
+        self.base_url, self.model, self.token, self.timeout_s = base_url.rstrip("/"), model, token, timeout_s
 
     SYSTEM = ("You turn a request for a robot into goals, as JSON only: {\"goals\": [{\"name\": str, \"kind\": one of point, go_to_object, "
               "go_to_area, explore, inventory, \"params\": object, \"must_not\": [contact | fall | stuck | {\"name\": \"max_speed\", \"mps\": n} | "
@@ -109,16 +111,27 @@ class LlmPlanner:
               "go_to_area {area}; explore {area} or {site: true}; inventory {areas: [...]}. Use only the areas, labels and kinds in the context. "
               "If the request is not a goal for the robot, answer {\"goals\": []}.")
 
-    def plan(self, text: str, ctx: Context) -> list:
+    @classmethod
+    def prompt_sha256(cls) -> str:
+        """The value the proxy gives as the call's `prompt_template_version` and `X-Outpost-Prompt-Sha256`: `sha256:` and the SHA-256 of the system message."""
+        return "sha256:" + hashlib.sha256(cls.SYSTEM.encode()).hexdigest()
+
+    def plan(self, text: str, ctx: Context) -> tuple:
+        """(the goal specs, the call's provenance {model, request_sha256, prompt_sha256}). The two hashes are the proxy's headers on its 200, None
+        from an endpoint that sends none."""
         body = {"model": self.model, "temperature": 0,
                 "messages": [{"role": "system", "content": self.SYSTEM},
                              {"role": "user", "content": json.dumps({"request": text, "context": ctx.to_json()})}]}
-        headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {self.api_key}"} if self.api_key else {})}
+        headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {self.token}"} if self.token else {})}
         req = urllib.request.Request(self.base_url + "/chat/completions", data=json.dumps(body).encode(), headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                sha = {k: resp.headers.get(h) for k, h in (("request_sha256", "X-Outpost-Request-Sha256"), ("prompt_sha256", "X-Outpost-Prompt-Sha256"))}
                 answer = json.loads(resp.read())
             content = answer["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as exc:
+            kind = _error_type(exc)
+            raise PlanError("planner_failed", f"the planner did not answer: {type(exc).__name__}: {exc}" + (f" (error.type {kind})" if kind else "")) from None
         except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError) as exc:
             raise PlanError("planner_failed", f"the planner did not answer: {type(exc).__name__}: {exc}") from None
         found = re.search(r"\{.*\}", content, re.S)
@@ -126,20 +139,43 @@ class LlmPlanner:
             specs = json.loads(found.group(0))["goals"] if found else []
         except (ValueError, KeyError, TypeError):
             raise PlanError("planner_failed", "the planner's answer is not the goals JSON") from None
-        return specs if isinstance(specs, list) else []
+        return (specs if isinstance(specs, list) else []), {"model": self.model, **sha}
+
+
+def _error_type(exc: urllib.error.HTTPError) -> str | None:
+    """`error.type` of a no-answer's body ({"error": {"type", "message"}}); the message is not read. Only a short lower-case word is kept."""
+    try:
+        kind = json.loads(exc.read(65536))["error"]["type"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return kind if isinstance(kind, str) and re.fullmatch(r"[a-z_]{1,40}", kind) else None
 
 
 def load_planner(path) -> LlmPlanner | None:
-    """planner.json: {"base_url", "model", "api_key_env"? | "api_key_file"?, "timeout_s"?}. None when there is no file: the LLM is off."""
+    """planner.json: {"base_url" (ends in /v1), "model", "token_file", "timeout_s"?}. None when there is no file: the LLM is off. A file that
+    holds a key (api_key, api_key_env, api_key_file or any other field) is refused: the proxy holds the provider's key, and the token is a file."""
     if path is None or not Path(path).is_file():
         return None
     cfg = json.loads(Path(path).read_text())
-    key = None
-    if cfg.get("api_key_file"):
-        key = Path(os.path.expanduser(cfg["api_key_file"])).read_text().strip()
-    elif cfg.get("api_key_env"):
-        key = os.environ.get(cfg["api_key_env"])
-    return LlmPlanner(cfg["base_url"], cfg["model"], key, float(cfg.get("timeout_s", LLM_TIMEOUT_S)))
+    if not isinstance(cfg, dict):
+        raise ValueError(f"{path}: planner.json is an object")
+    extra = sorted(set(cfg) - set(SETTINGS))
+    if extra:
+        raise ValueError(f"{path}: planner.json is {{{', '.join(SETTINGS)}}}; refused: {', '.join(extra)} (a key never goes in this file: the proxy holds the "
+                         f"provider's key, and token_file names the proxy's shared token)")
+    missing = [k for k in ("base_url", "model", "token_file") if not isinstance(cfg.get(k), str) or not cfg[k].strip()]
+    if missing:
+        raise ValueError(f"{path}: planner.json needs {', '.join(missing)}")
+    if not cfg["base_url"].rstrip("/").endswith("/v1"):
+        raise ValueError(f"{path}: base_url ends in /v1 (the planner posts to base_url + /chat/completions): {cfg['base_url']!r}")
+    token_file = Path(cfg["token_file"]).expanduser()
+    try:
+        token = token_file.read_text().strip()
+    except OSError as exc:
+        raise ValueError(f"{path}: token_file {str(token_file)!r} is unreadable: {type(exc).__name__}") from None
+    if not token:
+        raise ValueError(f"{path}: token_file {str(token_file)!r} is empty")
+    return LlmPlanner(cfg["base_url"], cfg["model"], token, float(cfg.get("timeout_s", LLM_TIMEOUT_S)))
 
 
 def read_back(goal: dict) -> str:
@@ -160,9 +196,10 @@ def plan(text, ctx: Context, llm: LlmPlanner | None = None) -> dict:
     with their read-back; runs nothing."""
     if not isinstance(text, str) or not text.strip():
         raise invalid("text is the request in words")
-    source, specs = "matcher", match(text, ctx)
+    source, specs, call = "matcher", match(text, ctx), {}
     if not specs and llm is not None:
-        source, specs = "llm", llm.plan(text, ctx)
+        source = "llm"
+        specs, call = llm.plan(text, ctx)
     proposed, dropped = [], []
     for spec in specs:
         try:
@@ -170,6 +207,10 @@ def plan(text, ctx: Context, llm: LlmPlanner | None = None) -> dict:
             proposed.append({"goal": g, "read_back": read_back(g)})
         except PlanError as exc:
             dropped.append({"goal": spec, "why": str(exc)})
-    return {"source": source if proposed or dropped else ("llm" if llm is not None else "matcher"), "llm_configured": llm is not None,
-            "goals": proposed, "dropped": dropped, "confirm_required": True,
-            "message": None if proposed else ("no goal matched" + ("" if llm is not None else ", and no LLM planner is configured"))}
+    source = source if proposed or dropped else ("llm" if llm is not None else "matcher")
+    out = {"source": source, "llm_configured": llm is not None,
+           "goals": proposed, "dropped": dropped, "confirm_required": True,
+           "message": None if proposed else ("no goal matched" + ("" if llm is not None else ", and no LLM planner is configured"))}
+    if call.get("request_sha256") or call.get("prompt_sha256"):      # only a call the proxy answered with its hashes: a plan with none reads as it always did
+        out["provenance"] = {"source": source, **{k: call.get(k) for k in ("request_sha256", "prompt_sha256", "model")}}
+    return out

@@ -31,6 +31,7 @@ SLOW_CANCEL_S = 5.0
 PLACE_POLL_S = 0.5          # how often a queued run asks its navigator server for the placement (a call each, none longer than CALL_TIMEOUT_S)
 PLACE_FAILS = 10            # polls in a row with no answer before a placement is called lost
 PLACE_STALL_S = 540.0       # a placement that has not moved (its shown state, its host's progress step) for this long fails the run; never a bound on the total: the duck's up or place may take 12 restarts of 420 s. The referee gives up on the host service after 480 s with no step (navapi.PLACE_STALL_S), so its own answer is read first
+PLANNED_KEEP = 256          # how many planned goals are remembered, for the run that is made from one (RFC-0053 part 5)
 LEFTOVER_CANCEL_S = 3.0     # at most this long at start for the navigators to take the cancel of a run the last process left
 
 
@@ -87,6 +88,7 @@ class MissionControl:
         self.sites = Sites(self.store, wall, maps_dir=self.state_dir / "site-maps" if self.state_dir else None,
                            budget_of=lambda rid: self.robots[rid].cfg.error_budget if rid in self.robots else None)
         self.tokens = Tokens(self.store, wall)
+        self._planned: dict = {}               # a goal the model planned (its JSON) -> (request_sha256, prompt_sha256), the last PLANNED_KEEP (memory only: a restart forgets them)
         self._cancel_requested: dict = {}      # run id -> wall time the navigator took its cancel, until the run ends (memory only: a restart ends the run)
         self.robots: dict = {}
         self._restore_environments(robot_configs)
@@ -694,6 +696,7 @@ class MissionControl:
             " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (goal_id, dumps(goal), ",".join(ids), sites.pop() if len(sites) == 1 else None, target, "running", "[]",
              dumps({"done_when": goal["done_when"], "not_checkable": []}), now, now, share, client))
+        self._stamp_plan(parent_id, goal)
         self.bus.emit("goal-run", goal_run=parent_id, state="running", share=share, robots=ids, client=client)
         held = None
         self._forming.add(parent_id)
@@ -722,6 +725,14 @@ class MissionControl:
             self._refresh_group(parent_id)
         return self.get_run(parent_id)
 
+    def _stamp_plan(self, run_id: int, goal: dict) -> None:
+        """A run of a goal the model planned says which call made it: the proxy's request hash and the prompt's. The goal is matched as it was proposed
+        (the whole validated goal), so a goal the operator edited before Run is the operator's and has none."""
+        with self.store.lock:
+            got = self._planned.get(dumps(goal))
+        if got:
+            self.store.execute("UPDATE goal_runs SET request_sha256 = ?, prompt_sha256 = ? WHERE id = ?", (*got, run_id))
+
     def _refuse_child(self, rt: RobotRuntime, goal: dict, goal_id, parent_id: int, site_id, target, reason: str, client=None) -> int:
         now = self.wall()
         run_id = self.store.execute(
@@ -729,6 +740,7 @@ class MissionControl:
             " ended_at, parent_id, client) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (goal_id, dumps(goal), rt.cfg.id, site_id, target, "refused", reason, "[]", dumps({"done_when": goal["done_when"], "not_checkable": []}),
              int(goal["expect"] == "refuse"), now, now, parent_id, client))
+        self._stamp_plan(run_id, goal)
         self.bus.emit("goal-run", robot=rt.cfg.id, goal_run=run_id, state="refused", reason=reason, client=client)
         return run_id
 
@@ -812,6 +824,7 @@ class MissionControl:
             "INSERT INTO goal_runs (goal_id, goal, robot, site_id, target, state, guardrails, conditions, created_at, parent_id, client, facts)"
             " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (goal_id, dumps(goal), rt.cfg.id, site_id, target, "queued", dumps(merged), dumps(conditions), now, parent_id, client, dumps(facts) if facts else None))
+        self._stamp_plan(run_id, goal)
         self.bus.emit("goal-run", robot=rt.cfg.id, goal_run=run_id, state="queued", client=client)
         reason = reason or goals.capability_refusal(caps, goal, merged, has_site=site_id is not None,
                                                     map_mode=chosen and chosen["mode"], placed=start_pose is not None)
@@ -1084,6 +1097,8 @@ class MissionControl:
             "no_verdict": self._no_verdict(row["id"]) if row["ended_at"] is not None and row["as_expected"] is None else None,
             "placement": loads(row["placement"]),
         }
+        if row["request_sha256"] or row["prompt_sha256"]:      # only a run of a planned goal has the key: a run of any other reads as it always did
+            view["planned_by"] = {"request_sha256": row["request_sha256"], "prompt_sha256": row["prompt_sha256"]}
         if row["ended_at"] is None and row["id"] in self._cancel_requested:
             view["cancel_requested_at"] = self._cancel_requested[row["id"]]     # "cancelling": every read says so, not only the cancel's answer
         if row["share"]:
@@ -1166,6 +1181,14 @@ class MissionControl:
         kinds = {k for r in ([rt] if rt else self.robots.values()) for rec in r.cfg.capabilities.get("recognisers", []) for k in rec.get("kinds", [])}
         out = planning.plan(text, planning.Context(areas, objects, kinds, site), self.planner)
         out["site"] = site
+        prov = out.get("provenance")
+        if prov:
+            with self.store.lock:
+                for g in out["goals"]:
+                    self._planned.pop(dumps(g["goal"]), None)
+                    self._planned[dumps(g["goal"])] = (prov["request_sha256"], prov["prompt_sha256"])
+                while len(self._planned) > PLANNED_KEEP:
+                    del self._planned[next(iter(self._planned))]
         return out
 
     def save_run(self, run_id: int, body) -> dict:

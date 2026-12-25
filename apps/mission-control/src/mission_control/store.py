@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 # version -> what takes a store of that version to the next.
 MIGRATIONS = {
@@ -38,6 +38,9 @@ MIGRATIONS = {
     7: "CREATE TABLE robot_environments (robot_id TEXT PRIMARY KEY, environment TEXT NOT NULL);",
     # to 9: a token's scope (RFC-0053 part 5, step 0). Null is no limit: every token made before this keeps the rights it had
     8: "ALTER TABLE tokens ADD COLUMN scope TEXT;",
+    # to 10: the planner call a goal came from (RFC-0053 part 5, steps 1 and 2): the proxy's request hash and the hash of the system prompt it
+    # was made under. Null for a goal that was not planned by the model, and for every run made before
+    9: "ALTER TABLE goal_runs ADD COLUMN request_sha256 TEXT; ALTER TABLE goal_runs ADD COLUMN prompt_sha256 TEXT;",
 }
 
 SCHEMA = """
@@ -72,7 +75,7 @@ CREATE TABLE goal_runs (
   robot TEXT NOT NULL, site_id TEXT, target TEXT NOT NULL, state TEXT NOT NULL, reason TEXT,
   progress TEXT, result TEXT, broken TEXT, guardrails TEXT NOT NULL, conditions TEXT NOT NULL,
   run_key TEXT, as_expected INTEGER, created_at REAL NOT NULL, started_at REAL, ended_at REAL,
-  parent_id INTEGER, share TEXT, client TEXT, facts TEXT, placement TEXT);
+  parent_id INTEGER, share TEXT, client TEXT, facts TEXT, placement TEXT, request_sha256 TEXT, prompt_sha256 TEXT);
 CREATE TABLE tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT, client TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
   created_at REAL NOT NULL, revoked_at REAL, scope TEXT);

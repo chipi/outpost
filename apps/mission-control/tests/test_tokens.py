@@ -317,7 +317,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a store of version 2 is brought to this one: goal runs gain client, the tokens and anomalies tables exist, the old run is kept",
           "client" in {r["name"] for r in s.all("PRAGMA table_info(goal_runs)")} and s.one("SELECT COUNT(*) AS n FROM tokens")["n"] == 0
           and s.one("SELECT COUNT(*) AS n FROM anomalies")["n"] == 0
-          and s.one("SELECT COUNT(*) AS n FROM goal_runs")["n"] == 1 and s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 9)
+          and s.one("SELECT COUNT(*) AS n FROM goal_runs")["n"] == 1 and s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 10)
     s.close()
 
 # a store made by the code before scopes (tests/fixtures/store-v8.sql, written by that code): opened by this build, every token keeps its rights
@@ -333,8 +333,8 @@ with tempfile.TemporaryDirectory() as tmp:
     runs_before = db.execute("SELECT * FROM goal_runs").fetchall()
     db.close()
     s = Store(path)
-    check("opened by this build it is at version 9 and the tokens table has a scope column",
-          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 9 and "scope" in {r["name"] for r in s.all("PRAGMA table_info(tokens)")})
+    check("opened by this build it is at version 10 and the tokens table has a scope column",
+          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 10 and "scope" in {r["name"] for r in s.all("PRAGMA table_info(tokens)")})
     check("every token row is as it was, with no scope", [tuple(r.values())[:3] + tuple(r.values())[4:] for r in s.all("SELECT id, client, hash, scope, created_at, revoked_at FROM tokens ORDER BY id")] ==
           [(b[0], b[1], b[2], b[3], b[4]) for b in before] and all(r["scope"] is None for r in s.all("SELECT scope FROM tokens")))
     check("... and the run is kept", [tuple(r) for r in sqlite3.connect(path).execute("SELECT * FROM goal_runs")][0][:len(runs_before[0])] == runs_before[0])
@@ -346,7 +346,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a token made after the migration can carry a scope", old.lookup(scoped) == ("planner", "no-real"))
     s.close()
     again = Store(path)
-    check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 9 and again.one("SELECT COUNT(*) AS n FROM tokens")["n"] == 3)
+    check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 10 and again.one("SELECT COUNT(*) AS n FROM tokens")["n"] == 3)
     again.close()
 
 finish("test_tokens")

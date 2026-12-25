@@ -815,13 +815,15 @@ with tempfile.TemporaryDirectory() as tmp:
     db.execute("DROP TABLE site_maps")                  # version 6's table: a version 4 store has neither
     db.execute("DROP TABLE robot_environments")         # version 8's
     db.execute("ALTER TABLE tokens DROP COLUMN scope")          # version 9's
+    db.execute("ALTER TABLE goal_runs DROP COLUMN request_sha256")      # version 10's
+    db.execute("ALTER TABLE goal_runs DROP COLUMN prompt_sha256")
     db.execute("PRAGMA user_version = 4")
     db.commit()
     db.close()
     s = Store(path)
     columns = [c["name"] for c in s.all("PRAGMA table_info(goal_runs)")]
-    check("a store of version 4 is brought up through 5 to 9: the facts, placement and token scope columns, the site_maps and robot_environments tables are there and the version is current",
-          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 9 and "facts" in columns and "placement" in columns and "scope" in [c["name"] for c in s.all("PRAGMA table_info(tokens)")]
+    check("a store of version 4 is brought up through 5 to 10: the facts, placement, planner hash and token scope columns, the site_maps and robot_environments tables are there and the version is current",
+          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 10 and "facts" in columns and "placement" in columns and {"request_sha256", "prompt_sha256"} <= set(columns) and "scope" in [c["name"] for c in s.all("PRAGMA table_info(tokens)")]
           and s.all("SELECT * FROM site_maps") == [] and s.all("SELECT * FROM robot_environments") == [])
     s.close()
 
