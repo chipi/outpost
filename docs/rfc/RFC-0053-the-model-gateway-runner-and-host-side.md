@@ -1044,17 +1044,17 @@ not exist.
 
 The other session (the computer vision session) owns the amendment's document, joint with the
 navigator v2 plan's Track C (RFC-0052 section 9, item 1). This section is the robotics lab
-session's part: what it asks of the amendment. **The runner-side text, written for them to fold
-in, is a separate file:
-`docs/wip/ADR-0028-AMENDMENT-RUNNER-SIDE.md`** (replay evaluation in the runner, where `remote@`
-appears in a run's identity, and what a simulator run with a remote model means for the rehearsal
-a real run needs). The bullets here are its summary.
+session's part: what it asks of the amendment. **The runner-side text is folded into
+[the amendment's page](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md)** (replay evaluation in the
+runner, where `remote@` appears in a run's identity, and what a simulator run with a remote model
+means for the rehearsal a real run needs). The bullets here are its summary.
 
 - **Replay-only evaluation for frozen-frame sets.** A remote model has no checksum of its own. Only
   a run replayed from a recorded-answer cache is evaluated or promoted. A cache keyed on an image
   hash misses in a real-time simulator (the next frame never repeats), so replay meets decision 2
   only for **frozen-frame sets**.
-- **Closed-loop runs are recorded live and never promoted**, until a lockstep simulator exists
+- **Closed-loop runs are recorded live and never promoted**, labelled `build.remote: live` (a run
+  label, not a model name: there is no `remote@live`), until a lockstep simulator exists
   (the navigator v2 plan's B3).
 - **The model's identity is the hash of its whole sealed cache**, including the parser and prompt
   versions, imported like an `.onnx` (`outpost-runner model import`). The cache's recording format

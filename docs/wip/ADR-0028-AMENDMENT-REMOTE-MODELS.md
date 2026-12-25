@@ -1,7 +1,8 @@
 # Draft: an amendment of ADR-0028 for remote models
 
-This page supersedes [ADR-0028-AMENDMENT-RUNNER-SIDE.md](ADR-0028-AMENDMENT-RUNNER-SIDE.md), whose
-text is folded in below as the runner section; that file is the robotics lab session's to delete.
+The runner section below was written by the robotics lab session for
+[RFC-0053](../rfc/RFC-0053-the-model-gateway-runner-and-host-side.md) part 6 and is folded in here;
+its separate page is deleted.
 
 **Status:** Draft: both sides written; for the operator's acceptance. 2026-12-25. Not accepted, and
 not yet in

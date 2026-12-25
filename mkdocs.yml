@@ -245,7 +245,6 @@ nav:
     - "The learning arc: the plan and its gates": wip/LEARNING-ARC-PLAN.md
     - "The learning arc: findings": wip/LEARNING-ARC-FINDINGS.md
     - "Navigator v2 and firmware in the loop: the plan": wip/NAVIGATOR-V2-PLAN.md
-    - "ADR-0028 amendment for remote models: the runner's side": wip/ADR-0028-AMENDMENT-RUNNER-SIDE.md
     - "The Observatory: roadmap to the real robots": wip/OBSERVATORY-ROADMAP.md
     - "The platform: the parts by milestone, and the ledger": wip/PLATFORM-ROADMAP.md
     - "Inputs for the architecture document": wip/ARCHITECTURE-INPUTS.md
