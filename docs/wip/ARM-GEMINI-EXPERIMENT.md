@@ -57,6 +57,31 @@ if at all (the plan's Q11). The keys are the operator's to create and are handle
 rules: a mode-600 file, an environment variable to the one process, never a browser, a run, a log or
 a commit.
 
+## 3a. What a live probe showed (2026-12-25)
+
+Four calls to the homelab's LiteLLM (version 1.96.2) with the existing `robotics-brain` key, from
+throwaway scripts that were not committed; total cost about $0.00007:
+
+- **The key's models:** `/models` lists `robot-vlm`, `robot-planner` and `robot-vlm-gemma` only.
+- **A bad key:** 401, type `token_not_found_in_db`. The body echoes the key's last four characters
+  (`sk-...1234`) and its hash, so the gateway's redaction must remove both.
+- **A model the key may not use:** 403, type `key_model_access_denied`.
+- **An image call** to `robot-vlm` (`openrouter/qwen/qwen3-vl-30b-a3b-instruct`), a 640x480 PNG as
+  a data URL in `image_url`: 200 in 1.29 s; 356 prompt and 24 completion tokens; `usage.cost`
+  6.78e-05, also in the `x-litellm-response-cost` header, with the key's spend and cap in
+  `x-litellm-key-spend` and `x-litellm-key-max-budget`.
+- **Coordinates are per model.** Asked for a pixel box of a red square at [213, 160, 320, 240],
+  Qwen3-VL answered [308, 320, 488, 480]: the box in 0 to 1000 normalised [x0, y0, x1, y1]
+  coordinates (333, 333, 500, 500), not pixels. ER 2 is documented as 0 to 1000 in [y, x] order.
+  The coordinate convention therefore belongs to each model's adapter entry, with the prompt and
+  the parser.
+- **Not yet seen:** LiteLLM's reply when a key is over its budget (a throwaway near-zero key is
+  being minted by the homelab session), and any ER 2 call (no Google key exists in the homelab's
+  LiteLLM; LiteLLM's model map lists `gemini/gemini-robotics-er-2-preview`, which is not proof
+  that the model answers there).
+- **So the native ER 2 adapter waits** for that call: if LiteLLM's Gemini provider serves ER 2,
+  no native adapter is built, and the budget stays LiteLLM's.
+
 ## 4. The experiment
 
 **Question.** Does ER 2's pointing find the objects that the OAK's detections and the iPhone's

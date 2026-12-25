@@ -72,13 +72,14 @@ are the rest.
 
 ## 1. Request and answer, per segment call
 
-Every call is one JSON object in and one out. Both carry `contract_version`, one integer, 1
-here. **Nothing has been built or shipped against `contract_version` 1, so `goal_ended` and
-`language.goals`, added after RFC-0053 cited these interfaces, stay in 1. The first build freezes 1,
-and any later addition moves it to 2.** A reader refuses any value but the one it was built for.
-Any change to a frozen field, a reason or a closed list takes a new value, additive or not, so
-adding a reason is a new `contract_version`; the contract has no minor number. Segments and what
-this RFC freezes:
+Every call is one JSON object in and one out. Both carry `contract_version`, one integer, 1 here.
+**Nothing has been built or shipped against `contract_version` 1, so `goal_ended` and
+`language.goals`, added after RFC-0053 cited these interfaces, stay in 1. Contract 1 is frozen when
+the first experiment's table (B2) and the Workshop's first use (W1) have both run against it; any
+addition after that moves it to 2** (the advisor's review of the build plan, 2026-12-25: no consumer
+has run against it yet). A reader refuses any value but the one it was built for. Any change to a
+frozen field, a reason or a closed list takes a new value, additive or not, so adding a reason is a
+new `contract_version`; the contract has no minor number. Segments and what this RFC freezes:
 
 | Segment | Frozen here | Provisional, fields not defined here |
 | --- | --- | --- |
@@ -402,8 +403,12 @@ The reasons from the code:
   the ledger is read by the same table.
 
 Append-only is by file: one MCAP file per start of the proxy, in a folder, each with its own
-metadata, never a file reopened for writing. JSON lines would be simpler to write and need a
-second reader; there is no reason in the code to choose them. The Observatory opens runs and
+metadata, never a file reopened for writing. **Decided by the operator, 2026-12-25: MCAP, and the
+proxy is its own unit.** MCAP and the `outpost.ModelCall` schema come from `runfile` (`mcap` is a
+`runfile` dependency, not the standard library), while the gateway library imports nothing of the
+lab. So the proxy is a separate unit, `outpost_modelgate_serve`, with its own `MODULES` row,
+`ALLOWED` `{runfile, outpost_modelgate}` and the truth modules forbidden, as `outpost_sensor`'s
+row does; the robotics lab session reviews the row. The Observatory opens runs and
 merged parts today, not a standalone recording, so opening a ledger there is not built.
 
 **The proxy's exposure.** It is a compose service beside Mission Control (RFC-0053's Q25), and
@@ -476,9 +481,10 @@ value of an environment variable. The environment holds a path:
   as and by no one else (mode 0600); the reader refuses a file that is group- or world-readable.
 - **Who reads it (decided 2026-12-25).** Each caller reads only its own segment's key file, when
   it calls: the perception process, the Workshop's server, the experiment's command (B2), and
-  the proxy of section 12. No caller is a navigator. The gateway library takes the key as an
-  argument and never reads the
-  environment or a file itself.
+  the proxy of section 12. No caller is a navigator. The gateway's call path takes the key as an
+  argument and never reads the environment or a file itself. The library also ships a small
+  helper module (`keyfile`) that a caller uses to read its key file with the mode check above; the
+  call path does not import it, and a test holds that.
 - **A navigator's environment.** No gateway name reaches a navigator. The names do not end in
   `_KEY` or `_TOKEN` (`OUTPOST_MODELGATE_KEY_FILE_VISION` ends in `_VISION`), so the pattern
   guard does not catch them. The guard is
