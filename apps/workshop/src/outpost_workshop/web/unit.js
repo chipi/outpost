@@ -315,7 +315,7 @@ async function load() {
       loadRuns(u.label, strip);
       return;
     }
-    const parts = { streamsBox, streamCount, checks, calibration, notice, setPills, strip, how };
+    const parts = { streamsBox, streamCount, checks, calibration, notice, setPills, strip, how, modelTools: r.model_tools || null };
     if (onLoopback() && page && page.sensor && page.sensor.driver === 'lego' && lv.reader.stream) await legoLive(view, right, parts, lv, u, rec);
     else await (onLoopback() ? liveView(view, right, parts, lv, u) : remoteView(view, right, parts, lv, u));
   } catch (e) { main.classList.remove('unit', 'wide'); fail(main, e); }
@@ -557,6 +557,8 @@ async function liveView(view, right, parts, lv, unit) {
   const viewModes = h('span', { 'data-slot': 'view-modes' });
   put(capHead, caption('', ''));
   put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, fitButton(view), snapBtn), tabs.row, tabs.panels);
+  // "Ask a model" (RFC-0055): only when the unit's answer says this machine offers it; the drawer and its stylesheet are loaded then and not otherwise
+  if (parts.modelTools) import('./askmodel.js').then(({ askModel }) => askModel({ unit, tools: parts.modelTools, main, toolbar: view.querySelector('.viewtools') })).catch((e) => console.error('askmodel', e));
   if (parts.how && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
   put(right, nowBox, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox), scanSide, spinBox,
     h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,

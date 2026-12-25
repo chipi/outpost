@@ -9,7 +9,7 @@ from pathlib import Path
 
 from runfile import installation, layout
 
-from . import api, catalogs, seam
+from . import api, catalogs, modelask, seam
 from . import server as server_mod
 from .server import WorkshopServer
 
@@ -30,7 +30,7 @@ def main(argv=None) -> int:
     serve.add_argument("--lessons", type=Path, default=DEFAULT_LESSONS, help="the lessons folder (RFC-0049; default: the repository's lessons/): a folder per lesson and constants.json. Held for the lesson routes of step L-2; nothing serves it yet")
     serve.add_argument("--catalog", type=Path, help="the private catalog's folder for this run, over the installation's `catalog`; with neither, the default folder in your documents (created when the Workshop starts); a folder that is set and missing is reported, never created")
     serve.add_argument("--state", type=Path, help="the Workshop's state folder, where presets are kept as presets/<sha256>.json; default <data>/state/workshop")
-    serve.add_argument("--installation", type=Path, help=f"the lab's installation file (runfile.installation; default ${installation.ENV}, else {installation.DEFAULT}): its `observatory` (the URL the unit page reads a unit's runs from), its `readers` "
+    serve.add_argument("--installation", type=Path, help=f"the lab's installation file (runfile.installation; default ${installation.ENV}, else {installation.DEFAULT}): its `observatory` (the URL the unit page reads a unit's runs from), its `gateway` (the model tools' LiteLLM base, key file and models; RFC-0055), its `readers` "
                        '({NAME: {"host"?, "control", "ws"?, "recordings"?}}, loopback only), `units`, `catalog` and `catalogs`. '
                        "Without a file no reader is configured")
     serve.add_argument("--reader", help=argparse.SUPPRESS)  # removed: readers come from the installation (ADR-0042 decision 3); refused with a message below
@@ -61,8 +61,11 @@ def main(argv=None) -> int:
             raise ValueError(f"{'--units ' if args.units else 'the units file '}{units} is not a file")
         if state.exists() and not state.is_dir():
             raise ValueError(f"--state {state} is not a folder")
+        desk, why_not = modelask.ModelDesk.from_installation(inst.gateway if inst is not None else None, state)
+        if why_not:
+            print(f"modelgate: not offered: {why_not}", flush=True)   # a typo in the settings is not silent; the Workshop still starts, without the model tools
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
-        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S, ws_public=ws_public, recordings_public=recordings_public)
+        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S, ws_public=ws_public, recordings_public=recordings_public, models=desk)
         server = WorkshopServer(args.port, workshop, args.host, server_mod.read_token())
         # last, so a refused start leaves nothing behind: the default private folder and the default units file are made once the Workshop is going to run
         if cats.ensure_default():

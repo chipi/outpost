@@ -901,7 +901,7 @@ class Rules(Base):
 
 class Imports(unittest.TestCase):
     def test_the_app_imports_only_the_standard_library_runfile_and_itself(self):
-        std = set(sys.stdlib_module_names) | {"runfile"}  # runfile: the lab's installation file (integration step a; scripts/check_boundaries.py keeps its truth modules out)
+        std = set(sys.stdlib_module_names) | {"runfile", "outpost_modelgate"}  # runfile: the lab's installation file (integration step a; scripts/check_boundaries.py keeps its truth modules out); outpost_modelgate: the model tools' gateway (RFC-0055), which imports nothing of the lab
         for f in sorted((HERE.parent / "src" / "outpost_workshop").glob("*.py")):
             for node in ast.walk(ast.parse(f.read_text())):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []

@@ -1,7 +1,7 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages; the standard library, and runfile for the installation (cli.py).
 
-    GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /units/{label}/depth-error  /units/{label}/scan-view  /units/{label}/tof-view  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/camera-view  /units/{label}/lego-view  /units/{label}/measure  /units/{label}/camera-ruler  /sensors/{id}/measured  /kinds  /drivers  /discover  /presets
-    POST /api/v1/units  /units/{label}/record  /units/{label}/measured  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/lego-view  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
+    GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /units/{label}/depth-error  /units/{label}/scan-view  /units/{label}/tof-view  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/camera-view  /units/{label}/model/calls  /units/{label}/model/calls/{id}  /units/{label}/lego-view  /units/{label}/measure  /units/{label}/camera-ruler  /sensors/{id}/measured  /kinds  /drivers  /discover  /presets
+    POST /api/v1/units  /units/{label}/record  /units/{label}/model/frames  /units/{label}/model/ask  /units/{label}/measured  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/lego-view  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
          (a POST forwarded by the Observatory from a Host that is not loopback needs X-Workshop-Token: the reader's OUTPOST_SENSOR_TOKEN)
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers  /learn                           the pages (web/)
     GET /web/{file}                                                                    the pages' own files
@@ -29,7 +29,7 @@ LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "proven
 # what a page loads from /lib/: code, styles, data and fonts and images; the READMEs and licence texts that sit beside them are not served
 LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
 PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html", "learn": "learn.html"}
-MAX_BODY = 1 << 20
+MAX_BODY = 1 << 20   # the model tools take no upload: the server holds the frame itself (modelask)
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
          ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".md": "text/markdown; charset=utf-8",
          ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
@@ -185,6 +185,10 @@ class Handler(BaseHTTPRequestHandler):
             return 200, w.promote_compare(rest[1], body)
         if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "promote":
             return 200, w.promote(rest[1], body)
+        if len(rest) == 4 and rest[0] == "units" and rest[2] == "model" and rest[3] == "frames":
+            return 201, w.model_hold(rest[1])
+        if len(rest) == 4 and rest[0] == "units" and rest[2] == "model" and rest[3] == "ask":
+            return 200, w.model_ask(rest[1], body)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "record":
             return 200, w.record_from_device(rest[1], body)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "measured":
@@ -219,6 +223,10 @@ class Handler(BaseHTTPRequestHandler):
             return w.unit(rest[1])
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "live":
             return w.live(rest[1])
+        if len(rest) == 4 and rest[0] == "units" and rest[2] == "model" and rest[3] == "calls":
+            return w.model_calls(rest[1], query)
+        if len(rest) == 5 and rest[0] == "units" and rest[2] == "model" and rest[3] == "calls":
+            return w.model_call(rest[1], rest[4])
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "lego-view":
             return w.lego_view(rest[1])
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "runs":

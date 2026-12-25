@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -297,6 +298,7 @@ def main():
                 iphone_checks(browser, scratch)
                 tof_checks(browser, scratch)
                 detections_camera_checks(browser, scratch)
+                ask_model_checks(browser, scratch)
             finally:
                 browser.close()
     finally:
@@ -5284,6 +5286,250 @@ def desk_checks(browser, base, scratch, recordings_url):
                   len(cards) == 6 and all(c["grid"] == "grid" and c["cols"] == 2 and c["rows"] == 3 and c["live_held"] and c["diff_verdict"] and c["name_above"] for c in cards), cards[:2])
         check(f"phone width: {path} has no console error", not problems, problems)
         ctx.close()
+
+
+class FakeLiteLLM:
+    """A LiteLLM on 127.0.0.1 for the ask-a-model checks: the only address a model call can reach. `mode` is what the next call returns."""
+
+    def __init__(self, key):
+        self.key, self.mode, self.requests = key, "answer", []
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                outer.requests.append((self.headers.get("Authorization"), body))
+                if outer.mode == "budget":
+                    status, payload, headers = 429, {"error": {"message": "Budget has been exceeded! Key=robotics-vision", "type": "budget_exceeded"}}, {}
+                else:
+                    asked = body["messages"][0]["content"][0]["text"]
+                    text = json.dumps([{"box": [333, 332, 500, 500], "label": "red cube"}] if '"box"' in asked else [{"point": [416, 416], "label": "red cube"}])
+                    status = 200
+                    payload = {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1115, "completion_tokens": 152, "cost": 0.0004}}
+                    headers = {"x-litellm-key-spend": "0.41", "x-litellm-key-max-budget": "5.0"}
+                data = json.dumps(payload).encode()
+                self.send_response(status)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.server.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+        threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.01), daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def ask_model_checks(browser, scratch):
+    """"Ask a model" (RFC-0055, W1a: Compare), against a fake LiteLLM, a fake OAK (detections on) and a fake D435f (no detector): a Workshop with no gateway settings has no button, no
+    script, no style and 404 on every model route; a configured one has one button, a drawer that opens and closes (the button, Escape, remembered per viewer), the held frame with the camera's
+    boxes, an answer drawn dashed beside them with the server's agreement, a replay and a live ask again, the calls and a call record, a no-answer sentence, and at 1440, 1200, 1099 and 390 px
+    the drawer docked, standing over the right pane, the whole screen, and a phone's, with no sideways scroll. Opening the drawer does not touch the live view's own elements."""
+    folder = scratch / "askmodel"
+    sensors, recordings = folder / "sensors", folder / "recordings"
+    for sid in ("oak", "d435"):
+        shutil.copytree(REPO / "sensors" / sid, sensors / sid)
+    (recordings / "a").mkdir(parents=True)
+    (recordings / "b").mkdir()
+    (folder / "private" / "sensors").mkdir(parents=True)
+    base_unit = {"hardware_revision": None, "firmware": "1.0.0", "where": {"desk": "the test desk"}, "since": "2026-12-25", "acquired": None, "status": "ok",
+                 "history": [{"at": "2026-12-25", "where": {"desk": "the test desk"}, "by": "operator"}], "calibration": {}, "notes": ""}
+    units_path = folder / "units.json"
+    units_path.write_text(json.dumps({"OAK-D": {**base_unit, "sensor": "oak", "serial": "FAKE0001", "hardware_revision": "A"}, "D435-D": {**base_unit, "sensor": "d435", "serial": "FAKE0002", "hardware_revision": "A"}}))
+    key = "sk-fake-canary-for-page-tests-wxyz"
+    key_file = folder / "vision.env"
+    key_file.write_text(f"LITELLM_API_KEY={key}\n")
+    key_file.chmod(0o600)
+    litellm = FakeLiteLLM(key)
+    py = str(SENSOR / ".venv" / "bin" / "python")
+    procs = []
+    opened = "try { localStorage.setItem('rl.workshop.askModel', 'open'); } catch (e) {}"
+    try:
+        a, sa = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "a"), "detections", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(a)
+        b, sb = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "b"), "serial=FAKE0002", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(b)
+        port = lambda line: int(line.rstrip("/").rsplit(":", 1)[1])  # noqa: E731
+        readers = {"cam": {"control": port(sa["control seam: "]), "ws": port(sa["browser face: "]), "recordings": port(sa["recordings: "])},
+                   "cam2": {"control": port(sb["control seam: "]), "ws": port(sb["browser face: "]), "recordings": port(sb["recordings: "])}}
+        gateway = {"base_url": litellm.url, "key_file": str(key_file), "models": {"robot-er2": "yx1000", "robot-vlm": "xy1000"}}
+        bases = {}
+        for name, extra in (("plain", {}), ("models", {"gateway": gateway})):
+            inst = folder / f"installation-{name}.json"
+            inst.write_text(json.dumps({"installation": 1, "observatory": LAB["observatory"], "readers": readers, **extra}))
+            ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
+                               "--state", str(folder / f"state-{name}"), "--installation", str(inst)], ["workshop: "])
+            procs.append(ws)
+            bases[name] = wport["workshop: "].rstrip("/")
+
+        # ---- not configured: today's page, and nothing of the tool anywhere
+        seen = []
+        ctx, page, problems = open_page(browser, bases["plain"] + "/units/OAK-D", "dark", width=1440, init_script=opened)
+        page.on("request", lambda r: seen.append(r.url))
+        page.wait_for_selector("#viewer .vw", timeout=30000)
+        settle(page)
+        check("ask a model, not configured: no button, no drawer, and the page never asks for the tool's script or style", page.locator("#ask-open").count() == 0 and page.locator("#ask-drawer").count() == 0
+              and not [u for u in seen if "askmodel" in u], seen)
+        check("ask a model, not configured: the unit's answer has no model_tools", "model_tools" not in get_json(bases["plain"], "/units/OAK-D"))
+        for path, method in (("/units/OAK-D/model/frames", "POST"), ("/units/OAK-D/model/ask", "POST"), ("/units/OAK-D/model/calls?frame=x", "GET"), ("/units/OAK-D/model/calls/x", "GET")):
+            req = urllib.request.Request(bases["plain"] + "/api/v1" + path, data=b"{}" if method == "POST" else None, headers={"Content-Type": "application/json"}, method=method)
+            try:
+                urllib.request.urlopen(req)
+                code = 200
+            except urllib.error.HTTPError as e:
+                code = e.code
+            check(f"ask a model, not configured: {method} {path} is a 404", code == 404, code)
+        check("ask a model, not configured: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        base = bases["models"]
+        check("ask a model, configured: the unit's answer offers Compare, both models and the camera's detector",
+              (lambda t: t["tools"] == ["compare"] and [m["alias"] for m in t["models"]] == ["robot-er2", "robot-vlm"] and t["camera_detector"] is True)(get_json(base, "/units/OAK-D")["model_tools"]))
+        check("ask a model, configured: the D435f has no detector of its own", get_json(base, "/units/D435-D")["model_tools"]["camera_detector"] is False)
+
+        for scheme in ("dark", "light"):
+            tag = f"ask a model {scheme}"
+            litellm.mode, before = "answer", len(litellm.requests)
+            ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script="try { if (!sessionStorage.getItem('seen')) { localStorage.removeItem('rl.workshop.askModel'); sessionStorage.setItem('seen', '1'); } } catch (e) {}")
+            page.wait_for_selector("#ask-open", timeout=30000)
+            page.wait_for_selector("#viewer .vw", timeout=30000)
+            settle(page)
+            check(f"{tag}: one button in the live view's toolbar, drawer closed by default", page.locator("#ask-open").count() == 1 and page.locator(".viewtools #ask-open").count() == 1
+                  and not page.is_visible("#ask-drawer") and page.get_attribute("#ask-open", "aria-expanded") == "false")
+            page.evaluate("window.__vw = document.querySelector('#viewer .vw'); window.__swaps = 0; new MutationObserver(() => { window.__swaps++; }).observe(document.querySelector('#viewer'), { childList: true })")
+            page.click("#ask-open")
+            page.wait_for_selector("#ask-stage img", timeout=30000)
+            check(f"{tag}: opening shows the drawer, remembered per viewer, with Compare and the other three tabs 'coming'",
+                  page.is_visible("#ask-drawer") and page.get_attribute("#ask-open", "aria-expanded") == "true" and page.evaluate("localStorage.getItem('rl.workshop.askModel')") == "open"
+                  and page.get_attribute("#ask-tab-compare", "aria-selected") == "true" and page.locator("[role=tab].ask-soon").count() == 3 and "coming" in page.inner_text(".ask-tabs"))
+            check(f"{tag}: opening the drawer left the live view alone (the same viewer element, nothing put in or taken out of its box)",
+                  page.evaluate("document.querySelector('#viewer .vw') === window.__vw && window.__swaps === 0"), page.evaluate("window.__swaps"))
+            boxes = page.locator("#ask-layer-dev .ask-det").count()
+            check(f"{tag}: the held frame is the reader's own colour frame with the camera's boxes drawn solid ({boxes}) and a legend naming its detector",
+                  boxes >= 1 and "Camera:" in page.inner_text(".ask-legend") and page.locator("#ask-stage img").evaluate("i => i.naturalWidth") > 0, boxes)
+            check(f"{tag}: with nothing asked Ask is disabled and says what is missing", page.is_disabled("#ask-go") and "Write what" in page.inner_text("#ask-why"))
+            page.fill("#ask-q", "the red cube")
+            check(f"{tag}: with a question and no tick Ask is still disabled, and the reason is the tick", page.is_disabled("#ask-go") and "Tick" in page.inner_text("#ask-why"))
+            page.check("#ask-people")
+            check(f"{tag}: with the tick Ask is enabled", page.is_enabled("#ask-go"))
+            page.click("#ask-form summary")
+            sends = page.inner_text("#ask-sends")
+            check(f"{tag}: What is sent: segment, labels, model, frame, origin and people_checked", all(w in sends for w in ("vision.point", '["the red cube"]', "robot-er2", "origin real", "people_checked true")), sends)
+            page.click("#ask-go")
+            page.wait_for_selector("#ask-answer", timeout=30000)
+            check(f"{tag}: exactly one call reached the fake LiteLLM, with the key in its header", len(litellm.requests) == before + 1 and litellm.requests[-1][0] == f"Bearer {key}")
+            check(f"{tag}: the answer is drawn as a dashed model layer beside the camera's, labelled by a pill", page.locator("#ask-layer-mdl .ask-mdl-pt").count() == 1 and page.is_visible("#ask-layer-mdl")
+                  and page.inner_text("#ask-pill") == "model: robot-er2 · vision.point · live" and page.locator("#ask-layer-dev .ask-det").count() == boxes)
+            agree = page.inner_text("#ask-agree")
+            nums = [int(n) for n in re.findall(r"(\d+) (?:matched|only the camera|only the model)", agree)]
+            check(f"{tag}: the agreement line is the server's: {agree!r}", len(nums) == 3 and nums[0] + nums[2] == 1 and nums[0] + nums[1] == boxes, agree)
+            check(f"{tag}: the answer shows latency, cost and tokens, and a call record link", "$0.0004" in page.inner_text("#ask-answer") and "1,115" in page.inner_text("#ask-answer") and page.locator("#ask-answer [data-rec]").count() == 1)
+            check(f"{tag}: the key's spend line is what LiteLLM reported", "$0.4100 of $5.0000" in page.inner_text("#ask-spend"), page.inner_text("#ask-spend"))
+            check(f"{tag}: the calls on this frame list the call", page.locator("#ask-calls tbody tr").count() == 1)
+            page.click("#ask-again")
+            page.wait_for_selector("#ask-answer .ui-badge:has-text('replayed')", timeout=30000)
+            check(f"{tag}: Ask again is a replay: no new call, the original's numbers, the button now reads Ask live again", len(litellm.requests) == before + 1 and "original" in page.inner_text("#ask-answer")
+                  and page.inner_text("#ask-again") == "Ask live again" and page.inner_text("#ask-pill").endswith("replayed"))
+            page.click("#ask-again")
+            page.wait_for_function("document.querySelectorAll('#ask-calls tbody tr').length === 3", timeout=30000)
+            check(f"{tag}: Ask live again is a second call, and every call is listed", len(litellm.requests) == before + 2 and page.locator("#ask-calls tbody tr").count() == 3)
+            page.click("#ask-calls tbody tr >> nth=0 >> [data-rec]")
+            page.wait_for_selector("#ask-rec[open] dl", timeout=10000)
+            rec = page.inner_text("#ask-rec")
+            check(f"{tag}: a call's record opens in a drawer with its hashes, model, request and the model's own words, and never the key",
+                  all(w in rec for w in ("request_sha256", "robot-er2", "image_sha256", "response_raw")) and key not in rec and "sk-" not in rec, rec[:200])
+            page.keyboard.press("Escape")
+            page.wait_for_function("!document.getElementById('ask-rec').open")
+            check(f"{tag}: Escape closed the record and left the drawer open", page.is_visible("#ask-drawer"))
+            shot(page, "ask-model-answer", scheme, 1440)
+            page.set_viewport_size({"width": 1440, "height": 900})
+            check(f"{tag}: the live view is still the same elements after an ask", page.evaluate("document.querySelector('#viewer .vw') === window.__vw"))
+            page.keyboard.press("Escape")
+            check(f"{tag}: Escape closes the drawer, the choice is remembered, and focus returns to the button",
+                  not page.is_visible("#ask-drawer") and page.evaluate("localStorage.getItem('rl.workshop.askModel')") == "closed" and page.evaluate("document.activeElement.id") == "ask-open")
+            page.click("#ask-open")
+            page.reload()
+            page.wait_for_selector("#ask-stage img", timeout=30000)
+            check(f"{tag}: open stays open across a reload for this viewer", page.is_visible("#ask-drawer") and page.get_attribute("#ask-open", "aria-expanded") == "true")
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            ctx.close()
+
+        # a no-answer: the sentence for its reason, no overlay, a record
+        litellm.mode = "budget"
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", "dark", width=1440, init_script=opened)
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        page.fill("#ask-q", "all objects")
+        page.check("#ask-people")
+        page.click("#ask-go")
+        page.wait_for_selector("#ask-noanswer", timeout=30000)
+        na = page.inner_text("#ask-noanswer")
+        check("ask a model, no answer: over_budget is one plain sentence with its reason, no overlay, and a record link", "used up its budget" in na and "over_budget" in na and "No overlay is drawn" in na
+              and page.locator("#ask-layer-mdl > *").count() == 0 and page.locator("#ask-noanswer [data-rec]").count() == 1, na)
+        check("ask a model, no answer: it is a warning, not an error", page.locator("#ask-noanswer .ui-badge[data-status=warn]").count() == 1)
+        check("ask a model, no answer: 'all objects' was sent as the one label *", litellm.requests[-1][1]["messages"][0]["content"][0]["text"].count("Find every distinct object") == 1)
+        check("ask a model, no answer: no console error or failed request", not problems, problems)
+        ctx.close()
+        litellm.mode = "answer"
+
+        # the D435f: no detector, so no camera layer and a sentence for it
+        ctx, page, problems = open_page(browser, base + "/units/D435-D", "dark", width=1440, init_script=opened)
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        page.fill("#ask-q", "the red cube")
+        page.check("#ask-people")
+        page.click("#ask-go")
+        page.wait_for_selector("#ask-answer", timeout=30000)
+        check("ask a model, a camera with no detector: only the model's layer, and the sentence says why nothing is compared",
+              "no detector of its own" in page.inner_text("#ask-nodet") and page.locator("#ask-layer-dev .ask-det").count() == 0 and "Camera:" not in page.inner_text(".ask-legend") and page.locator("#ask-agree").count() == 0)
+        check("ask a model, the D435f: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        # widths: docked right of the view, standing over the right pane, the whole screen, and a phone
+        for w, where in ((1440, "docked"), (1200, "over"), (1099, "whole"), (390, "phone")):
+            for scheme in ("dark", "light"):
+                tag = f"ask a model {where} {scheme} {w}"
+                ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=w, init_script=opened)
+                page.wait_for_selector("#ask-stage img", timeout=30000)
+                page.fill("#ask-q", "the red cube")
+                page.check("#ask-people")
+                page.click("#ask-go")
+                page.wait_for_selector("#ask-answer", timeout=30000)
+                settle(page)
+                g = page.evaluate("""(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width }; };
+                    return { drawer: r('#ask-drawer'), centre: r('.u-centre'), right: r('.u-right'), pos: getComputedStyle(document.querySelector('#ask-drawer')).position, vw: innerWidth, vh: innerHeight,
+                             scroll: [document.scrollingElement.scrollWidth, innerWidth], stage: r('#ask-stage'), over: [...document.querySelectorAll('#ask-drawer *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length }; })()""")
+                if where == "docked":
+                    ok = g["pos"] != "fixed" and g["drawer"]["l"] >= g["centre"]["r"] - 1 and g["drawer"]["r"] <= g["right"]["l"] + 1 and g["drawer"]["w"] >= 420
+                elif where == "over":
+                    ok = g["pos"] == "fixed" and g["drawer"]["r"] >= g["vw"] - 1 and g["drawer"]["l"] >= g["centre"]["l"]
+                else:
+                    ok = g["pos"] == "fixed" and g["drawer"]["l"] <= 1 and g["drawer"]["r"] >= g["vw"] - 1 and g["drawer"]["t"] <= 1 and g["drawer"]["b"] >= g["vh"] - 1
+                check(f"{tag}: the drawer is {where}", ok, g)
+                check(f"{tag}: no sideways scroll and nothing of the drawer beyond the window", g["scroll"][0] <= g["scroll"][1] and g["over"] == 0, g)
+                check(f"{tag}: the held frame is wide enough to read and the model's mark is inside it", g["stage"]["w"] >= 250 and page.evaluate("""(() => { const s = document.querySelector('#ask-stage').getBoundingClientRect(), m = document.querySelector('.ask-mdl-pt i').getBoundingClientRect();
+                    return m.left >= s.left - 12 && m.right <= s.right + 12 && m.top >= s.top - 12 && m.bottom <= s.bottom + 12; })()"""), g["stage"])
+                if w == 390:
+                    check(f"{tag}: the answer's table is a labelled card, not a row", page.evaluate("getComputedStyle(document.querySelector('#ask-answer table tbody tr')).display") == "block")
+                    phone_audit(page, tag)
+                shot(page, f"ask-model-{where}", scheme, w)
+                check(f"{tag}: no console error or failed request", not problems, problems)
+                ctx.close()
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        litellm.close()
 
 
 if __name__ == "__main__":

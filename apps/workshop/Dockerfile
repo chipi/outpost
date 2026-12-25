@@ -1,6 +1,6 @@
 # The Workshop's service (RFC-0042, ADR-0038 as amended 2026-12-21): the API and the pages of the sensor catalog, the units and the readers.
 #
-#   docker build -f apps/workshop/Dockerfile -t workshop:local .      # from the repository root: it installs libs/runfile too
+#   docker build -f apps/workshop/Dockerfile -t workshop:local .      # from the repository root: it installs libs/runfile and libs/modelgate too
 #
 # The run format is a path source in apps/workshop/pyproject.toml, so the folders sit side by side as they do in the repository: the Workshop finds libs/web
 # (server.py LIB) the shared catalog's sensors/ (cli.py DEFAULT_SENSORS) and lessons/ (DEFAULT_LESSONS) four folders above its own place, here /app. The units file, the Workshop's state
@@ -14,6 +14,8 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv PAT
 WORKDIR /app
 COPY libs/runfile/pyproject.toml ./libs/runfile/pyproject.toml
 COPY libs/runfile/src ./libs/runfile/src
+COPY libs/modelgate/pyproject.toml ./libs/modelgate/pyproject.toml
+COPY libs/modelgate/src ./libs/modelgate/src
 COPY libs/web ./libs/web
 COPY sensors ./sensors
 COPY lessons ./lessons

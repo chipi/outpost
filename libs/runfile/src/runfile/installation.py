@@ -49,6 +49,10 @@ another machine reaches through a TLS terminator also names `ws_public` (a `wss:
 reader itself stays on loopback (ADR-0042's amendment of 2026-12-23). Neither carries a token: the token is the reader's environment's (`OUTPOST_SENSOR_TOKEN`) and the person's.
 `catalog` is the private sensor catalog's folder and `catalogs` a list of other people's (RFC-0046 A3); a relative one is relative to this file's folder.
 
+`gateway` (absent: no model is offered; RFC-0052, RFC-0055) is the Workshop's settings for asking a model about a unit's frame: `base_url` (the LiteLLM proxy's OpenAI-compatible
+base), `key_file` (the absolute path of the mode-0600 env-format file holding `LITELLM_API_KEY`; the key itself is never in this file) and `models`, {alias: the coordinate convention
+the model answers in (`pixels`, `xy1000` or `yx1000`)}, for example {"robot-er2": "yx1000", "robot-vlm": "xy1000"}. This reader checks the shape only; the Workshop checks the base and the file.
+
 `telemetry` (absent: off) names the `environment` and the OTLP/HTTP URL of each signal; `runs.archive_after_days` (default 30) is
 `observatory archive`'s age (docs/wip/TELEMETRY-RETENTION-DESIGN.md).
 
@@ -74,7 +78,9 @@ VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
-        "units", "readers", "catalog", "catalogs"}
+        "units", "readers", "catalog", "catalogs", "gateway"}
+GATEWAY_KEYS = {"base_url", "key_file", "models"}
+GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate convention (RFC-0052 section 6; outpost_modelgate's COORDS)
 ENVIRONMENT_KEYS = {"robot", "environment", "host", "takeover", "referee", "allow_real_runs"}
 WORLD_KEYS = ("scene", "spawn")        # an entry's world and start before RFC-0048: refused, with where they went
 REFEREE_KEYS = {"rtf_low", "truth"}
@@ -145,6 +151,13 @@ class Reader:
 
 
 @dataclass(frozen=True)
+class ModelGateway:
+    base_url: str                         # the LiteLLM proxy's OpenAI-compatible base, https (or http on a lab network; the gateway checks which)
+    key_file: Path                        # the file holding LITELLM_API_KEY, mode 0600 (outpost_modelgate.keyfile); never the key
+    models: dict                          # alias -> the coordinate convention that model answers in
+
+
+@dataclass(frozen=True)
 class Telemetry:
     environment: str                      # deployment.environment.name: dev, prod, check
     traces: str | None = None             # each signal's OTLP/HTTP (protobuf) URL, used as given; None: that signal is off
@@ -170,6 +183,7 @@ class Installation:
     readers: dict = field(default_factory=dict)         # name -> Reader
     catalog: Path | None = None                         # the private sensor catalog's folder; None: the Workshop's default
     catalogs: tuple = ()                                # other people's catalogs' folders
+    gateway: ModelGateway | None = None                 # the Workshop's model settings (RFC-0055); None: the Workshop offers no model
 
     def robot(self, name: str) -> Robot | None:
         return self.robots.get(name)
@@ -284,11 +298,31 @@ def parse(d, source: Path) -> Installation:
     others = d.get("catalogs", [])
     if not isinstance(others, list):
         raise bad(f"'catalogs' must be a list of folders' paths, not {others!r}")
+    gateway = _gateway(d["gateway"], bad) if "gateway" in d else None
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
                         d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, simulators, telemetry, after,
                         _path(models) if models else None, _path(d["units"]) if "units" in d else None,
                         readers, catalog,
-                        tuple(folder(v, f"catalogs[{i}]") for i, v in enumerate(others)))
+                        tuple(folder(v, f"catalogs[{i}]") for i, v in enumerate(others)), gateway)
+
+
+def _gateway(raw, bad) -> ModelGateway:
+    if not isinstance(raw, dict):
+        raise bad("'gateway' must be an object with base_url, key_file and models")
+    extra = set(raw) - GATEWAY_KEYS
+    if extra:
+        raise bad(f"gateway: unknown keys {sorted(extra)} (known: {sorted(GATEWAY_KEYS)})")
+    missing = sorted(GATEWAY_KEYS - set(raw))
+    if missing:
+        raise bad(f"gateway lacks {', '.join(missing)}")
+    if not (isinstance(raw["base_url"], str) and raw["base_url"].startswith(("http://", "https://"))):
+        raise bad(f"gateway.base_url must be an http(s) URL, not {raw['base_url']!r}")
+    if not (isinstance(raw["key_file"], str) and raw["key_file"] and _path(raw["key_file"]).is_absolute()):
+        raise bad("gateway.key_file must be the absolute path of the file holding the key (~ is allowed); the key itself never goes in this file")
+    models = raw["models"]
+    if not (isinstance(models, dict) and models and all(isinstance(a, str) and a and c in GATEWAY_COORDS for a, c in models.items())):
+        raise bad(f"gateway.models must be {{alias: coordinate convention}} with a convention from {list(GATEWAY_COORDS)}")
+    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(models))
 
 
 def _port(v) -> bool:

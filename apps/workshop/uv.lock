@@ -409,17 +409,24 @@ wheels = [
 ]
 
 [[package]]
+name = "outpost-modelgate"
+version = "0.1.0"
+source = { editable = "../../libs/modelgate" }
+
+[[package]]
 name = "outpost-workshop"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },
+    { name = "outpost-modelgate" },
     { name = "runfile" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
+    { name = "outpost-modelgate", editable = "../../libs/modelgate" },
     { name = "runfile", editable = "../../libs/runfile" },
 ]
 

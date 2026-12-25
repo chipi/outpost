@@ -17,7 +17,7 @@ from pathlib import Path
 from runfile import keys, provenance
 
 from . import cameraview, catalogs as catalogs_mod, depthview, desk, detectionsview, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
-from . import legoview
+from . import legoview, modelask
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -158,7 +158,8 @@ def found_by_kind(text: str) -> str:
 class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
                  recordings_ports: dict | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
-                 observatory: str | None = None, lessons: Path | None = None, live_every: float | None = None, ws_public: dict | None = None, recordings_public: dict | None = None):
+                 observatory: str | None = None, lessons: Path | None = None, live_every: float | None = None, ws_public: dict | None = None, recordings_public: dict | None = None,
+                 models: "modelask.ModelDesk | None" = None):
         # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
         self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
@@ -170,6 +171,7 @@ class Workshop:
         self.recordings_public = dict(recordings_public or {})  # and the public `https://` bases of their recordings servers
         self.observatory = observatory.rstrip("/") if observatory else None  # the installation's `observatory` URL: the unit's runs are read through its API (RFC-0042 A4)
         self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
+        self.models = models  # RFC-0055: the model tools (modelask.ModelDesk); None when the machine is not configured for them, and then no route of them exists
         self._write_lock = threading.Lock()
         # the Live column: the readers' last answer, kept by one background thread (start_live) so that a request never waits for a reader
         self.live_every = live_every  # seconds between two checks; None: none is made (a Workshop built by a test that counts the reader's calls)
@@ -591,8 +593,49 @@ class Workshop:
                 history = [{"at": h.get("at"), "where": where_of(h.get("where"))[1], "by": h.get("by")} for h in _list(rec.get("history")) if isinstance(h, dict)]
                 calibration = [{"name": n, "value": c.get("value"), "evidence": len(_list(c.get("evidence")))}
                                for n, c in _dict(rec.get("calibration")).items() if isinstance(c, dict)]
-                return {"unit": r, "record": record, "history": history, "calibration": calibration}
+                out = {"unit": r, "record": record, "history": history, "calibration": calibration}
+                tools = self.models.tools(r["kinds"]) if self.models is not None else None
+                if tools is not None:
+                    out["model_tools"] = tools   # present only when the machine is configured and the unit has a colour stream (RFC-0055 section 1)
+                return out
         raise ApiError(404, "not_found", f"no unit {label!r} in {self.units_file}")
+
+    # ---- the model tools (RFC-0055, W1a): none of these routes exists on a machine that is not configured ----
+    def _desk(self, rest: str, label: str) -> "modelask.ModelDesk":
+        if self.models is None:
+            raise ApiError(404, "not_found", f"no such API route /api/v1/units/{label}/model/{rest}")
+        tools = self.models.tools(self.unit(label)["unit"]["kinds"])
+        if tools is None:
+            raise ApiError(404, "not_found", f"{label} has no colour stream, so it has no model tools")
+        return self.models
+
+    def _desked(self, fn):
+        try:
+            return fn()
+        except modelask.DeskError as e:
+            raise ApiError(e.status, e.code, e.message) from None
+
+    def model_hold(self, label: str) -> dict:
+        """POST /api/v1/units/{label}/model/frames: hold the unit's latest colour frame, and, for a camera with a detector, its own boxes, from the reader's browser face (`framegrab`)."""
+        desk = self._desk("frames", label)
+        live = self.live(label)
+        ws = (live.get("reader") or {}).get("ws")
+        if not live.get("reader"):
+            raise ApiError(409, "no_live_view", live.get("why") or "no reader has this unit")
+        return self._desked(lambda: desk.hold(label, ws, "detections" in self.unit(label)["unit"]["kinds"]))
+
+    def model_ask(self, label: str, body) -> dict:
+        """POST /api/v1/units/{label}/model/ask: one call to the gateway on a held frame (`modelask.ModelDesk.ask`)."""
+        desk = self._desk("ask", label)
+        return self._desked(lambda: desk.ask(label, body))
+
+    def model_calls(self, label: str, query: dict) -> dict:
+        desk = self._desk("calls", label)
+        return desk.calls_on(label, query.get("frame"))
+
+    def model_call(self, label: str, call_id: str) -> dict:
+        desk = self._desk("calls", label)
+        return self._desked(lambda: desk.call(label, call_id))
 
     def depth_error(self, label: str, query: dict) -> dict:
         """GET /api/v1/units/{label}/depth-error?width=PX&dd=PX: the depth view's numbers of a stereo unit (`depthview.build`): the error model of the stereo lesson, nominal and, when the

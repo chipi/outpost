@@ -3,11 +3,13 @@ name = "outpost-workshop"
 version = "0.1.0"
 description = "The Workshop (RFC-0042): its sensor page and units schemas (RFC-0043), its API and its pages; the lab's installation through runfile"
 requires-python = ">=3.12"
-dependencies = ["runfile", "mcp>=2.3.0"]
+dependencies = ["runfile", "outpost-modelgate", "mcp>=2.3.0"]
 
 # the lab's one installation file is runfile's (integration step a): a path source, so there is one copy
 [tool.uv.sources]
 runfile = { path = "../../libs/runfile", editable = true }
+# the model gateway (RFC-0052, RFC-0055): the unit page's "Ask a model" calls it in this process; standard library only
+outpost-modelgate = { path = "../../libs/modelgate", editable = true }
 
 [build-system]
 requires = ["hatchling"]

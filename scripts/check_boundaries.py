@@ -107,7 +107,8 @@ ALLOWED = {
     # amendment of 2026-12-22, a default chosen by the agent): the protocol number of the gate's reply, for `serve --gate`
     "outpost_sensor": {"runfile", "robotgate"},
     # the Workshop reads the lab's one installation file through runfile (integration step a, the operator, 2026-12-21); the truth's modules stay out
-    "outpost_workshop": {"runfile"},
+    # and the model gateway (RFC-0052 section 7, RFC-0055): the unit page's "Ask a model" calls it in the Workshop's own process, as the perception process will; the library imports nothing of the lab
+    "outpost_workshop": {"runfile", "outpost_modelgate"},
     # the model gateway (RFC-0052 section 7, ADR-0044): the calling process writes the record, so the library imports nothing of the lab. Once mapped a unit is
     # default-deny, so no navigator, no runner and no Mission Control may import it without a row of its own
     "outpost_modelgate": set(),
