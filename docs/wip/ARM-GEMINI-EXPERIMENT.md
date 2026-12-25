@@ -81,7 +81,16 @@ throwaway scripts that were not committed; total cost about $0.00007:
   call): HTTP **429**, type `budget_exceeded`, message `Budget has been exceeded! Key=<alias>
   (sk-...<last4>) Current cost: …, Max budget: …`. So `over_budget` is read from the type, before
   the status: a 429 is otherwise `unavailable`. The message echoes the key's alias and last four.
-- **Not yet seen:** any ER 2 call (no Google key exists in the homelab's
+- **ER 2 through LiteLLM** (the homelab session, 2026-12-25): the alias `robot-er2` is
+  `gemini/gemini-robotics-er-2-preview` on the operator's paid-tier key, through LiteLLM's Gemini
+  provider (generateContent). Google answers 200 for the model with that key, and an image call
+  went through LiteLLM to Google, which answered 402 RESOURCE_EXHAUSTED ("prepayment credits are
+  depleted"); LiteLLM returns that to the caller as **HTTP 500** (`APIConnectionError`), which the
+  gateway reads as `unavailable`. So the route works and **no native adapter is needed**; the
+  budget stays LiteLLM's. A successful answer, and so ER 2's point format through this route, is
+  not yet seen: the Google project needs credits. The lab's key is `robotics-vision` (`robot-vlm`
+  and `robot-er2`, $5 per 30 days).
+- **Not yet seen:** any successful ER 2 answer (no Google key exists in the homelab's
   LiteLLM; LiteLLM's model map lists `gemini/gemini-robotics-er-2-preview`, which is not proof
   that the model answers there).
 - **So the native ER 2 adapter waits** for that call: if LiteLLM's Gemini provider serves ER 2,
