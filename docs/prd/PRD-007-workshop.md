@@ -8,6 +8,9 @@ findings. Revised 2026-12-15 with the cameras' first day on the makers' viewers 
 operator's four answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md):
 a viewer per unit, detection, one viewer shared with Mission Control and the Observatory, the link,
 drops and the device's own calibration). Built in part, 2026-12-16: see "Built" at the end.
+**Amended 2026-12-25 (Proposed):** FR12, a model run on a unit's frames, server-side
+([RFC-0052](../rfc/RFC-0052-the-model-gateway.md), [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md));
+nothing of it is built.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -281,6 +284,88 @@ marker), its numbers how often a box is right and wrong per class and distance, 
 ranking a model or a threshold. A detection setting (the model's checksum, the threshold) is a
 `driver` setting, proposed with its sessions like any other.
 
+### FR12: A model run on a unit's frames (amendment of 2026-12-25, Proposed)
+
+**What it is for, and for whom.** The operator wants to see what a vision model finds in the lab's
+own frames, from a unit he owns, with the model's answer drawn over the frame, labelled with its
+source and model, and every call recorded. It serves the arm plan's first experiment (a point or a
+box for a named object) and, through the same route, any later vision model. The surface is the
+Workshop's detections view; the gateway behind it is not a surface
+([RFC-0052](../rfc/RFC-0052-the-model-gateway.md)).
+
+**Candidate journeys: proposed; the operator picks.** The operator asked whether AI inside the
+Workshop can be among its first use cases. W1 is recommended first. Each is checked below against
+`apps/workshop` and its `CONTRACT.md`, read 2026-12-25; none is built.
+
+- **W1. Ask a model about a unit's frame** (vision: detect and point). On a camera unit's page
+  (labels as in the tests' fixtures: `OAK-1`, `D435F-1`, `PHONE-1`), the operator asks for "the red
+  cube" or "all objects" and gets the model's boxes or points over the frame.
+  - Where the unit has an on-device detector (the OAK; the detections view serves an OAK unit
+    only, `/units/{label}/detections-view`), the model's boxes sit beside the device's. That side
+    by side is new: the view today takes the device's own boxes (its POST takes up to 200,
+    `{label, confidence, distance_m, x0..y1}`, and "computes only and keeps nothing"), so the
+    model's overlay is a second layer the view does not have, and its boxes carry no `confidence`
+    (ER 2 gives none), which the view must accept.
+  - Asking again for the same frame is answered from the cache, labelled "replayed", with no call.
+  - A call that fails shows which of the five reasons in a sentence and no overlay, never an old
+    answer as the new one.
+  - Success: the use 4 threshold below. Q11 allows real frames on the paid tier only; no frames
+    with people in them (a proposed rule).
+- **W2. Identify a part from a photo** (vision: describe). The operator gives a photo of a sensor or
+  a LEGO part; the model proposes what it is and the matching sensor page or profile entry. It is a
+  suggestion the operator confirms; nothing is written without that. It bears on an open item: the
+  handover of 2026-12-24 lists LEGO parts that the profiles do not name (the infrared sensor of
+  `ev3-track3r`; `nxt-touch`, `ev3-col` and `ev3-touch`, which have pages and no profile). I have
+  not checked that item's state since. The Workshop has no photo-upload route today (none is in
+  `CONTRACT.md` or `server.py`), so W2 needs a new route and a place the photo is kept.
+- **W3. Explain this pixel or this reading** (language). Beside a depth, scan or ToF view, a
+  plain-words explanation of a value, tied to its lesson. It waits for the language segment's own
+  RFC (RFC-0052 section 8) and is listed only as later.
+
+**Rules for all three.**
+
+- The Workshop's server calls the gateway; the page computes nothing (ADR-0005; `CONTRACT.md`
+  says "A page draws it and computes nothing").
+- A model answer carries a new provenance label, **model**, beside the contract's `nominal`,
+  `constant`, `assumed` and `derived` and the pages' `source`, `calibrated`, `measured` and
+  `not measured`. The label is new: it changes `CONTRACT.md`'s label list and
+  `libs/web/provenance.js`. A model answer is never drawn as measured.
+- A model answer never feeds a measured fact or a profile value without the operator's
+  confirmation (AGENTS.md rule 1: a profile value comes through a proposal he accepts, PRD-007
+  open question 3).
+- STOP and robots are not involved: the Workshop's call is on one frame, and no robot acts on it.
+
+**Requirements.**
+
+- **FR12.1** [Proposed] The browser never calls a provider, holds no key and computes nothing: the
+  Workshop's server calls `libs/modelgate`; the key's file path is in its environment and the key
+  is read only when it calls (RFC-0052 section 3).
+- **FR12.2** [Proposed] An overlay names its source, the model's alias, the segment and whether it
+  is live or replayed. A box with no `confidence` is drawn (the model gives none); the detections
+  view's contract takes a box with none, or the comparison lives beside it.
+- **FR12.3** [Proposed] Every call is recorded in the Workshop's part file (a call record, RFC-0052
+  section 2), including the failed ones.
+- **FR12.4** [Proposed] Cloud egress follows the operator's answer to Q11 of the arm plan
+  (2026-12-25, recorded in its "Decided" section): simulator frames on either tier; recorded real
+  frames and run text on Google's paid tier only. A frame with a person in it is not sent: a
+  proposed rule from Google's terms, for the operator to confirm (RFC-0052 section 10).
+
+**How we know it works.** The arm plan's use 4 and its threshold: on T1 (MuJoCo renders with cubes
+at known poses, projected to pixels), over 200 frames, ER 2's point-in-box rate is at least
+Qwen3-VL's, the cost per frame is stated and is at most $0.01, and a replay of the recorded calls
+makes no call (a test with the network blocked). These thresholds are the plan's recommendations;
+the operator owns them.
+
+**Non-goals.**
+
+- No model in a unit's live stream: frames are recorded or rendered, and the call is on one frame.
+- No key, and no provider call, in the browser.
+- No navigator or robot acts on the Workshop's answer. A model's answer is shown, and a model is
+  the simulator's (ADR-0028 decision 6).
+- No language (text) model here: RFC-0052 defers that segment.
+- No benching of the model's answers as a sensor kind. A `detections` bench with a `labels` truth
+  source would be an amendment of RFC-0042; it is not part of this one.
+
 ## Success Criteria
 
 - Every sensor the operator owns or has ordered has a sensor page with at least its range (or its
@@ -337,9 +422,13 @@ ranking a model or a threshold. A detection setting (the model's checksum, the t
   dependency), the Gazebo column's details.
 - How the navigator's bench shares code with this one.
 - Costs: no paid API or GPU is needed; live mode needs the robot leased, which blocks missions on it.
+  FR12 (2026-12-25) needs a paid API call per frame, under a $5 cap per key that the operator mints
+  (RFC-0052 section 5).
 
 ## Related Documents
 
+- [RFC-0052](../rfc/RFC-0052-the-model-gateway.md) and
+  [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md): the gateway behind FR12
 - [The Workshop plan](../wip/WORKSHOP-PLAN.md)
 - [Requirements from the cameras' first day](../wip/WORKSHOP-FROM-THE-VIEWERS.md), with
   [the cameras' notes](../wip/lego-v1/CAMERAS.md)
@@ -367,3 +456,4 @@ against the reader or a recording.
   `catalog` and `catalogs`, since 2026-12-21; its `recordings` key is gone, RFC-0042's
   amendment of 2026-12-22), the SQLite
   index and the Workshop's MCP server; the viewer in Mission Control and in the Observatory.
+- **FR12 (2026-12-25):** not built; `libs/modelgate` does not exist.

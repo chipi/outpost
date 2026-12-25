@@ -2,6 +2,8 @@
 
 **Status:** Accepted by the operator on 2026-12-08 ("Accept PRDs");
 drafted 2026-11-30; its open questions decided by the operator the same day.
+**Amended 2026-12-25 (Proposed):** FR5.8, a remote model's identity and evaluation
+([RFC-0052](../rfc/RFC-0052-the-model-gateway.md) section 4).
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the command line, Mission Control (requests, promotion), the Observatory (the
@@ -262,6 +264,14 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
   and two systems differ in a named layer. RFC-0025 section 3.12 ("it gains the remaining layers'
   plugins and versions"); no step is named for this part. Today it names `ctrl@` and `walker@` only
   (`libs/runfile/src/runfile/build.py`).
+- **FR5.8** [Proposed] CLI. A remote model (one reached over a network through the model gateway,
+  [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md)) has no files of its
+  own, so its identity is its sealed cache: the recordings, the prompt template and the parser
+  version as one bundle named by its SHA-256, `remote@<sha8>` in the build identity. It is evaluated
+  only by replaying that cache on frozen-frame sets, which makes no call; a closed-loop or live run
+  is recorded and shown and is **never promoted**, and a remote model is the simulator's (ADR-0028
+  decision 6). The amendment of ADR-0028 is
+  [drafted](../wip/ADR-0028-AMENDMENT-REMOTE-MODELS.md); nothing here is built.
 
 ### FR6: Promotion, the operator's
 
