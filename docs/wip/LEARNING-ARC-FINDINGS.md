@@ -1191,8 +1191,11 @@ the sensor's wedge, and no zone hit it in the last second. Scripts: `/home/marko
 **The 147 false standing points of candidate A.** All were taken in look holds. The paired state
 was 27 to 61 ms older than the frame (median 54) while the head turned at 1.8 to 6.7 rad/s for
 141 of them. The predicted lift matched in sign for all 81 high obstacle points and 21 of 21 mid
-ones. 45 low points are only partly explained. A suspected pose-pairing bug (`_pair`, libs/navcore
-navigator.py ~987) is being reproduced by a failing test. stand-memory stays out of every arm
+ones. 45 low points are only partly explained. A pose-pairing bug (`_pair`, libs/navcore
+navigator.py:987-996) is confirmed by a failing test (branch `a-pairing-repro`, 622e03c4): the
+points are classed with the head pitch of a state 54 ms older than the frame, and only x, y and
+yaw are corrected at the capture stamp; on a flat floor at 4 rad/s, 32 of 48 returns become
+obstacles or overhead and the reflex sees a block at 0.63 m. stand-memory stays out of every arm
 until then. Scripts: c3*.py, c3_147.csv.
 
 **The 7 stalls of candidate A:**
