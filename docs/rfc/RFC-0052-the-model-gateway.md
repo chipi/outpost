@@ -423,6 +423,26 @@ Mission Control's container is on a bridge network, so the proxy cannot be on lo
   the proxy's own container and its uid are not built;
 - the ledger is on a mounted volume.
 
+**The proxy's wire interface** (proposed 2026-12-25, for the robotics lab session's review;
+Mission Control's side is built against it, RFC-0053 part 5). It is OpenAI's chat/completions, so
+`LlmPlanner` (`libs/missions/src/missions/planner.py`) changes only its `base_url`, its model name
+and where its bearer value comes from:
+
+| | |
+| --- | --- |
+| Routes | `POST /v1/chat/completions` and `GET /healthz`; every other path is 404 |
+| Port | 4010 on the compose network (proposed); no published port |
+| Authorization | `Authorization: Bearer <shared token>`, the token read from `planner.json`'s `token_file`. A missing or wrong token is 401 with no call and no ledger record. The token is not a model key and never reaches a provider |
+| Request | the body `LlmPlanner` sends today; `model` names the registry alias of the `language.goals` entry. A body over 1 MiB is 413 |
+| Answer | 200 with the provider's body unchanged |
+| Headers on every reply but 401 | `X-Outpost-Request-Sha256` (section 2.3's audit hash), `X-Outpost-Prompt-Sha256` (the system message's hash, the same value as RFC-0053's `prompt_sha256`), `X-Outpost-Call-Status` (`answer` or `no_answer`) |
+| A no-answer | an OpenAI-style error body, `{"error": {"type": <reason>, "message": <detail, redacted>}}`, with the status by reason: `refused` 400, `over_budget` 429, `timeout` 504, `unavailable` 502. `parse_failure`, `cache_miss` and `goal_ended` do not occur: the proxy parses nothing, never replays, and has no goal |
+| `GET /healthz` | 200 `{"status": "ok", "version": <the proxy's version>}`, no authorization, no ledger record |
+| Ledger | one record per call that passed authorization, answer or not (section 2.2) |
+
+`LlmPlanner` already turns any HTTP error into `PlanError("planner_failed", …)`, so a no-answer
+needs no change on its side beyond reading the headers on a 200.
+
 ### 2.3 The planner's passthrough call (proposed, for the robotics lab session's review)
 
 Stage 1 of `LlmPlanner`'s move (RFC-0053 part 5) is a raw OpenAI chat passthrough through the
