@@ -102,8 +102,14 @@ Terms used below:
     exist now, simulator first. This goes through Mission Control's LLM planner on the gateway and
     the navigator v2 plan's Track C3; the robotics lab session owns that code.
   - Arm pick-and-place planning third, after A9.
-- **Who builds the arms:** not yet assigned. A split was proposed to the robotics lab session on
-  2026-12-25, awaiting its answer.
+- **Who builds the arms:** agreed with the robotics lab session, 2026-12-25.
+  - **The robotics lab session:** S0, A2 (reviewed by the computer vision session), A3, A5, A6
+    (with the reach sweep), A7, A8 and A9. S0 waits for the simulator lock, which its milestone A
+    holds, unless the operator orders it sooner.
+  - **The computer vision session:** A1, A4, the reach-map display (drawn from A6's file), the
+    arm and its parts in the Workshop inventory, and the drafts of the PRD-004 amendment and the
+    arm RFC, written with the robotics lab session.
+  - **Before any arm code:** the operator's Q1 to Q10, then the PRD-004 amendment and the arm RFC.
 
 The other answers are still open.
 
