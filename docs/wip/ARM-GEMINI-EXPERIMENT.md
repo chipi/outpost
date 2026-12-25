@@ -71,8 +71,10 @@ throwaway scripts that were not committed; total cost about $0.00007:
   6.78e-05, also in the `x-litellm-response-cost` header, with the key's spend and cap in
   `x-litellm-key-spend` and `x-litellm-key-max-budget`.
 - **Coordinates are per model.** Asked for a pixel box of a red square at [213, 160, 320, 240],
-  Qwen3-VL answered [308, 320, 488, 480]: the box in 0 to 1000 normalised [x0, y0, x1, y1]
-  coordinates (333, 333, 500, 500), not pixels. ER 2 is documented as 0 to 1000 in [y, x] order.
+  Qwen3-VL answered [308, 320, 488, 480]. That is not pixels, and it fits 0 to 1000 normalised
+  [x0, y0, x1, y1] coordinates: the true box there is [333, 333, 500, 500], and the answer converts
+  to about [197, 154, 312, 230] pixels, within 16 px of the truth. One call; not a measure of
+  accuracy. ER 2 is documented as 0 to 1000 in [y, x] order.
   The coordinate convention therefore belongs to each model's adapter entry, with the prompt and
   the parser.
 - **Not yet seen:** LiteLLM's reply when a key is over its budget (a throwaway near-zero key is
