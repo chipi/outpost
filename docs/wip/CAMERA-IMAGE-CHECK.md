@@ -84,14 +84,15 @@ degrees at 640x480 gives 54.54 degrees, near the OAK-D Lite colour camera's stat
    that `data` is the base64 of the file's bytes.
 5. **Depth:** keep `uint16-mm` and 0 for no return. Add: a value nearer than the profile's
    `range_min_m` is also 0, and the face (not the renderer) does that.
-6. **`impairment` is `{applied: boolean, preset: string or null}`.** `applied` is `false` until the
-   impairment exists; Q23's "applied: true" cannot hold at the first build.
+6. **`impairment` is `{applied: boolean, preset: string or null}`.** The renderer's depth is clean.
+   Q23 was answered "impaired, and the frame says so", so a clean first build needs the operator to
+   amend Q23; until then every answer says `applied: false`.
 7. **Correct the intrinsics row.** `width_px`, `height_px` and `hfov_deg` exist on the profile's
    `depth_image` kind; the focal lengths are derived from them in one place, not stored. The new
    profile fields are `impairment` (and its provenance), nothing for `kit` (the `sensor` key does
    it).
    Drop "or the vertical field of view" in favour of "the horizontal field of view the profile
-   already holds".
+   already holds". Add no `rate_hz`: the render happens at the call and nothing reads a rate.
 8. **Name the size rule with its cause.** The longest side must be at most the gateway's limit
    (1,024 px unless the registry says another), and the host sets the model's offscreen buffer to
    the

@@ -250,293 +250,401 @@ recordings the operator mentioned (a separate idea).
 
 ## Revisions after acceptance
 
-### Revision 2026-12-25: the augmented LEGO's simulated camera
+### Revision 2026-12-25: the augmented LEGO, in the simulator
 
 **Status of this revision:** Proposed. Written by the computer vision session, for review by the
-robotics lab session. The RFC above stays Accepted; nothing in this revision is the operator's
-decision until the operator says so, and every value marked assumed is a starting point, not a
-measurement.
+robotics lab session. The RFC above stays Accepted. The operator accepts this revision; until then
+nothing here is decided. Points marked **agreed** were agreed with the robotics lab session on
+2026-12-25 (its review of the first draft, `83305bfd`). Every mass, size and pose below is a guess
+until measured: each says where it comes from, or is marked **assumed**.
 
-**What it revises:** section 2.1's mount kit and section 2.2's row for the OAK-D Lite and the
-D435f, for the simulator only. Every other section stands.
+**What it revises:** section 2.1 (a body with a kit), section 2.2's row for the OAK-D Lite and the
+D435f, and section 2.8 (the kits), for the simulator only. Every other section stands.
 
-**Why:** [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md) part 4 puts a model beside a
-navigator and needs an image and its depth from a simulated camera. The operator's answer to its
-Q28 (2026-12-25): "LEGO will get my depth cameras mounted later. For now they are as they are, so we
-will have vanilla LEGO and augmented LEGO; approach it like that." RFC-0053 4.4 left the design of
-the augmented LEGO's camera to a named revision of this RFC, and this is it. Its image method
-(`camera.image`, 4.3) is checked against the renderer in
-[CAMERA-IMAGE-CHECK.md](../wip/CAMERA-IMAGE-CHECK.md); the renderer is
-`libs/mujoco/src/outpost_mujoco/render.py`, which is on the `b2-vision` branch and **not yet on
-`main`**.
+**Why:** [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md) part 4 needs an image and
+its
+depth from a simulated camera. The operator's answer to its Q28: "LEGO will get my depth cameras
+mounted later. For now they are as they are, so we will have vanilla LEGO and augmented LEGO;
+approach it like that." The operator then decided (relayed by the robotics lab session,
+2026-12-25):
 
-#### R1. The two kinds of LEGO robot
+1. An augmented robot is a **new version of an existing body**, with the kit mounted on top. For the
+   simulator's model "anything will do": boxes of roughly the right size, with the mass at the mount
+   pose (sections 2.1 and 2.7).
+2. **Three kit variants per body**, each a separately registered robot: Pi 5 with the OAK-D Lite, a
+   Jetson with the D435f, and the iPhone 15 Pro (section 2.8's kits A, B and C).
+3. **Every kit also carries the RPLIDAR C1 and the BNO085**, mounted and modelled.
+4. **A MuJoCo tipping and acceleration check** decides which body can carry which kit; the variant
+   stays registered whatever the result.
+5. **`ev3-base-oak` is the first built**; the others are specified here and built later.
 
-- **Vanilla LEGO** is today's body with no camera: `nxt-shooterbot`, `ev3-base`, `ev3-track3r` as
-  registered. Its profile has no depth camera, its host has no image socket, and nothing in this
-  revision changes a run of it (R6).
-- **Augmented LEGO** is a vanilla body plus one depth-camera kit, in the simulator only. It is the
-  only
-  LEGO robot that has `camera.image`, and so the only one a perception process may serve.
+The camera's image method (`camera.image`, RFC-0053 4.3) is checked against the renderer in
+[CAMERA-IMAGE-CHECK.md](../wip/CAMERA-IMAGE-CHECK.md). The renderer is
+`libs/mujoco/src/outpost_mujoco/render.py`; it is on the `b2-vision` branch and **not on `main`**.
 
-#### R2. The kit's camera
+#### R1. The variants
 
-Which real camera the simulated one stands for is **Q-A below**. The two candidates, from the
-sensor pages (`sensors/oak/sensor.json`, `sensors/d435/sensor.json`; each fact has its source and
-read date there):
+**Naming:** `<body>-oak`, `<body>-d435`, `<body>-iphone`. The suffix is the camera's sensor-page id
+for `oak` and `d435`; the phone's page id is `iphone15pro`, and the suffix is the operator's word.
+The body is the registered robot's name. The table is the whole list: three bodies, three kits.
 
-| Fact | OAK-D Lite (`oak`) | D435f (`d435`) |
-| --- | --- | --- |
-| Colour field of view, horizontal / vertical | 69 / 54 degrees (4:3 sensor) | 69 / 42 degrees (16:9) |
-| Depth field of view, horizontal | 73 degrees (the mono pair) | 75 degrees at 640x480, vertical 62 |
-| Stereo baseline | 0.075 m | 0.05 m |
-| Minimum depth | 0.2, 0.4 or 0.8 m by mode | 0.175 m at 640x480 |
-| Stated depth accuracy | below 2 percent below 4 m | none read |
-| Far limit | ideal range 0.8 to 12 m | none stated |
+| Body (registered) | Kit A: Pi 5 and OAK-D Lite | Kit B: Jetson and D435f | Kit C: iPhone 15 Pro |
+| --- | --- | --- | --- |
+| `ev3-base` | `ev3-base-oak` (**first**) | `ev3-base-d435` | `ev3-base-iphone` |
+| `nxt-shooterbot` | `nxt-shooterbot-oak` | `nxt-shooterbot-d435` | `nxt-shooterbot-iphone` |
+| `ev3-track3r` | `ev3-track3r-oak` | `ev3-track3r-d435` | `ev3-track3r-iphone` |
 
-**The geometry is the same for the two on the colour side (69 degrees horizontal)**, so the choice
-changes the minimum range, the far range, the noise and the image's aspect (4:3 against 16:9), not
-the pinhole's focal length at a given width. **The simulated kit has one pinhole**: the renderer
-makes
-the colour image and the depth from one `Camera`, so the depth is pixel-aligned with the colour and
-has
-the colour camera's field of view. A real stereo depth has its own (73 or 75 degrees) unless the
-device
-aligns it; the revision takes the colour camera's and says so (Q-E).
+**Not in the table, and why.** `ev3-spike3r` has a profile but no registration and no `robot.xml`
+(only its `.mpd` and URDF): it gets variants when it is registered with a MuJoCo model. `bench-rig`
+is a rig with `drive: none`, not a moving LEGO body. `ldraw` and `lego` are shared parts. The duck
+is not LEGO (section 2.8 asks whether kits go on it).
 
-**Resolution and rate.** 640x480, assumed. Reasons that are in the repository: it is MuJoCo's
-default
-offscreen buffer (a larger render needs the model to say so, CAMERA-IMAGE-CHECK section 2), it is
-4:3
-as the OAK's colour sensor is, the D435f's minimum-depth fact is given at 640x480, and it is under
-RFC-0052's 1,024 px. Neither device's own depth mode was checked against it. **Rate:** `rate_hz` 10,
-assumed: the render took 9.5 to 14.2 ms at 640x480 on the machine it was tried on, and the slow
-loop's
-period is set by the model call (RFC-0052's example call took 1,840 ms), not by the camera.
+**Vanilla LEGO** is the three bodies as registered: no camera, no lidar, no payload, no image
+socket. Nothing in this revision changes a run of it (R9). **The result of the tipping check
+(R7) is recorded per variant and never removes one**: section 2.7 says the tracked NXT should not
+carry the phone, and `nxt-shooterbot-iphone` stays in the table so that the check can say so.
 
-#### R3. The mount on each robot
+#### R2. The kit items: mass and size
+
+A kit's simulated model is boxes. Every number is **assumed**. Masses come from section 2.7's own
+figures ("from memory and not checked") where it has one; sizes are from memory of the products and
+were not read from a datasheet in this repository. Both are to be replaced by a kitchen-scale
+weighing
+and a ruler when the kit is built.
+
+| Item | Mass (kg) | Box x, y, z (m) | Source |
+| --- | --- | --- | --- |
+| Deck plate (Technic, section 2.7) | 0.10 | square, side `radius_m * 1.414` of the body's footprint, 0.01 thick | assumed; the side is the footprint circle's inscribed square (EV3 0.156, NXT 0.141, Track3r 0.243) |
+| Power bank, 20 000 mAh | 0.40 | 0.15, 0.07, 0.03 | mass: 2.7 (350 to 450 g); size assumed |
+| Pi 5 with cooler and case | 0.05 | 0.09, 0.065, 0.03 | mass: 2.7; size assumed |
+| Jetson developer kit | 0.25 | 0.10, 0.08, 0.03 | assumed; 2.7 and section 5 say "several times a Pi 5's weight, not measured" |
+| OAK-D Lite | 0.065 | 0.09, 0.03, 0.02 | mass: 2.7 (60 to 75 g); size assumed |
+| D435f | 0.07 | 0.09, 0.03, 0.025 | mass: 2.7; size assumed |
+| iPhone 15 Pro, upright, with clamp | 0.187 plus 0.05 | 0.147, 0.071, 0.008 (phone) | phone mass: 2.5 ("about 187 g, not checked"); clamp, sizes assumed |
+| RPLIDAR C1 and its post | 0.11 plus 0.03 | 0.056, 0.056, 0.041 (head) | head mass: 2.7 (about 110 g); post and size assumed |
+| BNO085 breakout | 0.005 | 0.026, 0.018, 0.004 | assumed |
+
+A kit's parts: **A** deck, bank, Pi 5, OAK-D Lite, C1 and post, BNO085 (0.76 kg). **B** deck, bank,
+Jetson, D435f, C1 and post, BNO085 (0.965 kg). **C** deck, bank, phone and clamp, C1 and post,
+BNO085, and a Pi 5 (0.932 kg): the phone does not read a C1 or a BNO085, so something must (Q-L);
+the Pi is a stand-in in the model. The bodies' own masses are `mass_kg` in their `robot.xml`, all
+marked assumed there: EV3 base 0.85, NXT 0.7, Track3r 1.0. **So a kit is 0.76 to 0.97 kg on a body
+of
+0.7 to 1.0 kg**, which section 2.7 predicted ("a full deck can match the EV3 base's own 0.85 kg").
+The brick, battery and wires of the real kit (cables, the second battery) are not modelled.
+
+#### R3. The mounts
 
 **The frame.** The profile's `mount` is the sensor's frame in the body's base frame (REP-103: x
-forward, y left, z up; roll, pitch and yaw about fixed axes; `profile.py` comment above
-`SENSOR_KINDS`). The base frame is the chassis body's, whose pose `MjWorld.pose()` returns (x, y,
-yaw;
-yaw 0 faces +x). `pitch_deg` is positive nose down. **`z_m` is measured from the floor**, as the
-NXT's
-ultrasonic is (`mount.z_m` 0.08 is `us_height_m` above the floor) and as the face's own camera
-config
-is (`libs/sensor/src/outpost_sensor/face.py`: "z up from the floor"); the host adds the chassis's
-resting height (`stand_z_m`, `MjWorld._stand_z`) to place it (Q-G).
+forward, y left, z up; roll, pitch, yaw about fixed axes). The base frame is the chassis body's,
+whose
+pose `MjWorld.pose()` returns (x, y, yaw; yaw 0 faces +x). `pitch_deg` is positive nose down.
 
-**The camera's orientation for the renderer.** The renderer's camera is x right, y down, z forward
-in
-the world frame (`render.py`). For a mount yaw `a` and pitch `b`, the camera's axes in the robot
-frame
-are right `(0, -1, 0)`, down `(0, 0, -1)` and forward `(1, 0, 0)`, turned by `Ry(b)` and then
-`Rz(a)`
-(and the robot's own yaw). This was run on 2026-12-25 for the EV3 base at the pose below with yaw 0
-and 30 degrees: the point where the centre ray meets the floor, `z / tan(pitch)` ahead of the mount,
-projected to pixel (320.0, 240.0) both times.
+**`z_m` is measured from the floor, and the host subtracts `stand_z_m` to place it** (agreed). That
+is what `MjWorld._add_ultrasonic` does (`mj_world.py:106`: `us_height_m - stand_z`), and what every
+consumer reads (`world.py:72`, `face.py`'s config, `range1d.py:54`, `:99`). The first draft had the
+sign backwards. For the EV3 base (`stand_z_m` 0.0618), a camera at `z_m` 0.145 is at 0.0832 in the
+chassis frame, as a site on the chassis body, so it follows the chassis's tilt. **The EV3 profile
+has no `mount.z_m` for its ultrasonic** (the site's z is read from the model, in the chassis frame):
+the two LEGO conventions differ today, and the floor is the one for the new blocks.
 
-**Values, all assumed (none measured; the real kit is not mounted).** The rule: at the front, tilted
-down a little (section 2.7's own words), 0.025 m above the body's top so that the body is not in
-view, 15 degrees down.
+**The renderer's camera.** The renderer places a camera by a world position and a rotation whose
+columns are x right, y down, z forward. From a mount with yaw `a` and pitch `b`, and the chassis's
+own pose, the camera's axes are right `(0, -1, 0)`, down `(0, 0, -1)`, forward `(1, 0, 0)` in the
+chassis frame, turned by `Ry(b)`, then `Rz(a)`, then the chassis's rotation. With a level chassis
+this was run (2026-12-25, scratch, EV3 base world): the centre ray's floor point projected to pixel
+(320.0, 240.0) at yaw 0 and at yaw 30 degrees. **With a tilted chassis it was not run**; the gate's
+render must use the chassis's full orientation, not its yaw alone.
 
-| Robot | Body's height (`footprint.height_m`) | `x_m` | `y_m` | `z_m` | `pitch_deg` | `yaw_deg` |
-| --- | --- | --- | --- | --- | --- | --- |
-| `ev3-base` | 0.115 m | 0.08 (the model's ultrasonic is at 0.086) | 0 | 0.14 | 15 | 0 |
-| `nxt-shooterbot` | 0.12 m | 0.08 | 0 | 0.145 | 15 | 0 |
-| `ev3-track3r` | 0.107 m | open: its front is not read | 0 | 0.13 | 15 | 0 |
+**Values, all assumed.** The rule, from section 2.7's words and the geometry in R2: parts sit on the
+deck at `deck_top = footprint.height_m + 0.01`.
 
-For the EV3 base the camera's own body is not in the centre column of the image: the floor depth
-matched the analytic value to 1e-6 m for 0 to 2 m. The edge columns were not checked. Section 2.7's
-note that the bare EV3 base pitches 20 degrees onto its nose when braked hard means the real
-camera's
-pitch moves with the chassis; the revision's render reads the chassis's own state, so it moves too
-(Q-D).
+| Sensor | Rule | EV3 base | NXT | Track3r |
+| --- | --- | --- | --- | --- |
+| Depth camera (kits A, B) | front of the deck, 0.03 above its top face; `x_m` 0.08 (the EV3's ultrasonic is at 0.086); pitch 15 degrees down | z 0.145 | z 0.15 | z 0.137, `x_m` open (its front is not read) |
+| RPLIDAR C1 | on its post, **the highest point, with nothing at or above its scan plane**: plane at the tallest other part's top plus 0.02; `x_m` 0, `y_m` 0 | plane 0.175 (A, B), 0.295 (C) | 0.18, 0.30 | 0.167, 0.287 |
+| BNO085 | near the centre between the wheels, screwed down: `x_m` 0, `y_m` 0, `z_m` = `stand_z_m` + 0.01 | 0.072 | 0.062 | 0.056 |
+
+Kits A and B's tallest part (bank, Pi or Jetson) tops at `deck_top + 0.03`, and plane height is that
+plus 0.02 clearance, so `height_m + 0.06`. Kit C's tallest part is the upright phone, 0.147 above
+the
+deck, so `height_m + 0.18`. The C1's own plane height inside the unit is not known (assumed at the
+head's mid-height, the head being 0.041 tall).
+
+**The body's size changes.** The camera and the C1 are above the body's `footprint.height_m` and
+`overhead_clear_m` (EV3 0.115). Those two numbers mean a robot may pass under an obstacle whose
+underside is above them (`overhead_clear_m`), so **an augmented profile's `footprint.height_m` and
+`overhead_clear_m` are the highest point's: the plane height plus 0.02** (assumed, half the head).
+EV3 base: 0.195 (A, B), 0.315 (C); NXT 0.20, 0.32; Track3r 0.187, 0.307. Left at the body's value, a
+planner would drive the robot under a table it would hit.
 
 #### R4. The profile keys
 
-The augmented robot's profile gets **one sensor block, `sensors.depth_camera`**, of the existing
-kind
-`depth_image`. I checked that `runfile.profile.load_profile(path, "sim")` accepts the block below on
-a
-copy of the EV3 base's profile (2026-12-25, scratch file): every number needs a provenance entry,
-and
-the block needs `measured` and `why`. Rule 1 applies: the renderer's size, field of view and pose
-come
-from here and from nowhere else.
+**One place for every value** (rule 1; RFC-0044's one value for sim and real). A kit variant is its
+own registered robot (**agreed**, Q-C): its `profile.json` is the body's with its `id` and `label`,
+the kit's sensor blocks, the `payload` block and the two footprint heights changed, and the values
+sit
+in the **base profile**, not in `variants.sim`. Its registration lists `mujoco` only, with no `real`
+entry until the kit is mounted and measured (**agreed**). The "mount file" of section 2.1 is that
+block of the profile: a second file with values would break rule 1.
 
-| Key | Value | Provenance | Source and `measured` note |
+I checked on a copy of the EV3 base's profile that `runfile.profile.load_profile(path, "sim")`
+accepts a `depth_image` block with the numbers below (2026-12-25, scratch): each number needs a
+provenance entry, and the block needs `measured` and `why`. Fields it **refused**: `impairment`
+(`unknown fields ['impairment']`) and `kit`. A `payload` block is not in the schema either (not
+tried, none exists: `profile.py:301` has `body` with three keys and nothing for parts).
+
+| Block and key | Value | Provenance | Source and `measured` note |
 | --- | --- | --- | --- |
-| `kind` | `depth_image` | chosen | the existing kind (`profile.py`, `SENSOR_KINDS`) |
-| `sensor` | `oak` (or `d435`, Q-A) | chosen | the sensor page's id, which names the kit variant; no new key (a `kit` key was refused by the loader: `unknown fields ['kit']`) |
-| `source` | the face's name for the render | chosen | open: the kind's other robots name a connection or a topic (Q-C) |
-| `frame` | `depth_camera` | chosen | the message's frame id |
-| `width_px`, `height_px` | 640, 480 | assumed | R2: MuJoCo's default buffer, 4:3, under the gateway's 1,024 px. Not a depth mode of either device, checked on neither |
-| `hfov_deg` | 69.0 | datasheet | `colour_hfov_deg` of both pages (Luxonis and RealSense). `measured`: the datasheet's field of view is for the full sensor; at 640x480 an ISP crop or resize may change it, not checked |
-| `encoding` | `uint16-mm` | chosen | RFC-0053 4.3's proposal |
-| `range_min_m` | 0.4 (`oak`), 0.175 (`d435`) | assumed (`oak`), datasheet (`d435`) | `min_z_m` and `min_z_640x480_m` of the pages; the OAK's mode is not chosen, so the middle of its three values |
-| `range_m` | 4.0 | chosen | the OAK's stated accuracy ends at 4 m, and the duck's `tof8x8.range_m` is 4.0 |
-| `rate_hz` | 10 | assumed | R2 |
-| `mount.x_m`, `y_m`, `z_m`, `pitch_deg`, `yaw_deg` | R3's table | assumed | R3; none measured, to be replaced when the kit is mounted and measured on the robot |
-| `mount.roll_deg` | 0 | assumed | a level mount |
-| `noise`, `impairment` | absent | none | see below |
+| `sensors.depth_camera.kind` | `depth_image` | chosen | the existing kind |
+| `.sensor` | `oak` (kit A), `d435` (kit B) | chosen | the sensor page's id: facts only. **In a simulated entry it never selects a device** (`reader.py` module text: a simulated entry never gets a real reader) |
+| `.source` | `image` | chosen | the host's socket name (agreed) |
+| `.frame` | `depth_camera` | chosen | the message's frame id |
+| `.width_px`, `.height_px` | 640, 480 (kit A); 640, 360 (kit B) | assumed | MuJoCo's default buffer is 640x480; the OAK's colour is 4:3, the D435f's 16:9; the D435f's minimum-depth fact is at 640x480; under the gateway's 1,024 px. Neither device's depth mode checked |
+| `.hfov_deg` | 69.0 | datasheet | `colour_hfov_deg` of both sensor pages. The datasheet's field is for the full sensor; an ISP crop at this size may change it, not checked |
+| `.encoding` | `uint16-mm` | chosen | RFC-0053 4.3's proposal |
+| `.range_min_m` | 0.8 (kit A), 0.175 (kit B) | datasheet | kit A: the OAK's `stereo_ideal_range_m` [0.8, 12] and its 800P `min_z_m`; **the ideal range wins over the 0.2 and 0.4 m modes, which need extended disparity**. Kit B: `min_z_640x480_m`. The face zeroes depth below it |
+| `.range_m` | 4.0 | chosen | the OAK's stated accuracy ends at 4 m; the duck's `tof8x8.range_m` is 4.0 |
+| `.mount.x_m`, `y_m`, `z_m`, `pitch_deg`, `yaw_deg`, `roll_deg` | R3's table; `y_m` 0, yaw 0, roll 0 | assumed | R3. None measured |
+| `sensors.lidar` (kind `scan2d`, `sensor` `lidar`) | `range_m` 12, `range_min_m` 0.05, `samples` 500, `angle_min_deg` -180, `angle_max_deg` 180, `angle_increment_deg` 0.72 | datasheet | `range_max_m` 12 m, `blind_range_m` 0.05 m, `angular_resolution_deg` 0.72 of the lidar page. 500 is 360 / 0.72. The page's accuracy (30 mm) is a noise and is **not** in this block: no noise yet |
+| `sensors.lidar.mount` | R3's table | assumed | R3 |
+| `sensors.imu` (kind `imu`, `sensor` `imu`) | `orientation` true | chosen | the BNO085's rotation vector (the page's `rotation_vector_max_rate_hz` 400) |
+| `sensors.imu.mount` | R3's table | assumed | R3 |
+| `payload.<item>` (new block) | `size_m` [x, y, z], `mass_kg`, `pos_m` [x, y, z] (z from the floor) | assumed | R2. Each item has its own `provenance` and `measured` |
+| `footprint.height_m`, `overhead_clear_m` | R3 | assumed | R3 |
 
-**What is derived and not stored:** the vertical field of view the renderer takes,
-`fovy = 2 * atan(tan(hfov / 2) * height / width)` (69 degrees at 640x480 gives 54.54), and the focal
-lengths `fx = fy = (height / 2) / tan(fovy / 2)`, `cx = width / 2`, `cy = height / 2`. One function
-computes them, so the profile's `hfov_deg` is the only number.
-
-**Depth range and noise, if the render adds impairment (RFC-0053 Q23).** The renderer's depth is
-clean geometry and returns 0 only beyond its far plane (30 m in the run). So the first build adds
-none: `camera.image` answers `impairment: {applied: false, preset: null}`. The profile's
-`depth_image`
-kind has **no `impairment` field today** (the loader refused it: `unknown fields ['impairment']`),
+**What is not a value here.** There is **no `rate_hz`** on any of the three sensors: the camera's
+render happens at the call, and nothing reads a rate (the lidar's 10 Hz and the IMU's 400 Hz are
+datasheet facts for whoever reads them). RFC-0053 3.2's perception keys (the labels, the model
+alias,
+`period_s`, the perception range) are **RFC-0053's**; `profile.py` has no `perception` interface,
 and
-the sensor pages hold `sim.mujoco.depth_noise_px` as `null`, "not fitted". When a noise is added,
-its
-number is the sensor page's fitted value (RFC-0042 section 3.6, RFC-0043 section 3: this RFC's trim
-of 2026-12-19 gave the noise to the Workshop), and the profile adds an `impairment` field, which is
-a
-change to `runfile.profile` (Q-F). The face zeroes a depth below `range_min_m` or above `range_m`;
-the
-renderer does not.
+this revision adds none.
+
+**What is derived, and by one function.** The vertical field of view and the intrinsics are
+derived from `hfov_deg`, `width_px` and `height_px`: `fovy = 2 * atan(tan(hfov / 2) * height /
+width)`
+(69 degrees at 640x480 gives 54.54), `fx = fy = (height / 2) / tan(fovy / 2)`, `cx = width / 2`,
+`cy = height / 2`. **One function in `runfile` computes them** (proposed name
+`runfile.depthcamera.intrinsics(block)`; standard library only), and the gate's render, the
+perception process and the render test all call it. No other place does the arithmetic.
+
+**Impairment.** The renderer's depth is clean. RFC-0053 Q23 was answered "yes, impaired, and the
+frame
+says so". **The first build is clean anyway: that overrides Q23's answer, which only the operator
+can
+change** (the robotics lab session is asking). Until the operator amends Q23, every `camera.image`
+answer and every call record carries `impairment: {applied: false, preset: null}`. When a noise is
+added
+its number is the sensor page's `sim.mujoco.depth_noise_px` (null, "not fitted" today), and the
+profile adds an `impairment` field to the `depth_image` kind, a change to `runfile.profile` (Q-F).
 
 #### R5. The host-side wiring
 
-RFC-0053 4.4 lists the files; this revision adds what it fixes.
-
-- **A `camera` socket for an augmented robot, and an image socket.** The `mujoco` kind's `socket_of`
-  gives `robot` and `depth` only (`libs/simhost/src/outpost_host/mujoco.py:147-150`; `kinds.py`
-  `socket`). It gains `camera` (`host.py`'s `SOCKETS` already has it) and the perception-only image
-  socket 4.4 names, **only when the robot's profile declares a `depth_image` sensor**. A vanilla
-  robot's
-  host still answers `None` for both.
-- **The render is served from the truth side.** The renderer needs the MuJoCo model and data, and
-  `MjWorld` lives in the gate program (`nxt-web --sim`, `ev3-gate`). The gate program gains a render
-  call on its **truth protocol**, which the face asks, as 4.4 says ("a render through the truth
-  protocol"). The face stamps `frame.id`, `captured_at_ns` and `origin: "sim"`, encodes PNG,
-  converts
-  depth to `uint16-mm` and answers `camera.image`. **RFC-0053 4.2 says "in the face's process"; 4.4
-  says the gate program. The two disagree, and this revision follows 4.4 (Q-D).**
-- **The offscreen buffer** is set in the model from the profile's `width_px` and `height_px`
+- **An `image` socket only, for a robot whose profile declares a `depth_image` sensor.** Not a
+  `camera` socket. A `camera` socket makes every goal fail: `navapi.py:370-375` sets the navigator's
+  `--camera` from the host's camera socket and `:402` passes it, and the generic navigator refuses
+  it (`generic_payload.py:96`, `:99-100`: "this robot has no camera: --camera is the duck's"). So
+  `--camera` is passed only when the profile declares `sensors.camera`, never from a socket alone
+  (**agreed**; the robotics lab session amends RFC-0053 3.1 and 4.4 to match). From RFC-0053 part 3
+  on, the navigator is also handed `--perception`; that is not built.
+- **`camera.detect` and seam 7 are not served for the augmented LEGO** (**agreed**, Q-I). This also
+  avoids `SimCamera`, which cannot be built for a LEGO robot: it calls `robots.sim_dir()`
+  (`sim_camera.py:49`), which exits for a robot registered with no simulator files
+  (`robots.py:80-83`), and its `DEFAULTS` (`hfov_deg` 60) are constants in code. The image face
+  never
+  constructs a `SimCamera`.
+- **How the face starts.** Today `outpost_host.face` starts `outpost-runner face` when the entry is
+  not `real` and `names_a_driver(job)` is true (`face.py:62`), and reads the host's `camera` socket
+  (`_socket_of`, `face.py:45`). That condition is wrong for the image face: `oak` and `rplidar` are
+  both drivers, so it would be true for a robot whose sensors are all simulated by ray and render.
+  The start condition is: **the entry's environment is not `real`, the profile declares a sensor of
+  kind `depth_image` with `source: "image"`, and the host has an image socket and a truth.** The
+  readiness check is a `hello` on the image socket that answers `contract: 2`. `sensor: "oak"` is a
+  page id for facts; it never selects a device in a simulated entry. (The first draft said a
+  temporary `reader` switch started the face; that switch is gone at this head, `reader.py`'s
+  module text says so.)
+- **The `mujoco` kind** gains `image` in `socket_of` (`mujoco.py:147-150`), `kinds.py`'s `socket`,
+  and
+  `host.py`'s `SOCKETS`, and the `/environments` row and `up.json`. A vanilla robot's host answers
+  `None`.
+- **The render is in the gate program, on its truth protocol** (**agreed**, Q-D; RFC-0053 4.2 says
+  "in
+  the face's process", 4.4 says the gate program, and this follows 4.4). It returns **RGB and depth
+  only**: the segmentation image is for tests, and no overlay is drawn. Two conditions:
+  - **One thread owns the GL context, or the context is made current per call.** The truth server is
+    a `ThreadingHTTPServer` (`ev3_sim.py:71`; the NXT's `web.py:601`), so a request runs in a thread
+    of
+    its own, and a MuJoCo renderer's context belongs to the thread that made it. **Not run.**
+  - **The render takes the gate's lock and advances the world first**, as `sim_truth` does
+    (`ev3_sim_mujoco.py:65` the `RLock`, `:138-139`): so the pose and the image are one instant, and
+    `captured_at_ns` is stamped inside it. The NXT's gate was not read for its lock.
+- **The offscreen buffer** is set in the model from `width_px` and `height_px`
   (`spec.visual.global_.offwidth`, `offheight`); `MjWorld` sets neither, and a render over 640x480
   raises today.
-- **`camera.detect` stays on seam 7, unchanged.** The face's `hello`, `camera.info` and
-  `camera.detect` are as RFC-0053 4.2 leaves them. What `camera.detect` answers for an augmented
-  LEGO
-  is Q-I.
-- **`camera.image` on a robot with no kit** is `unavailable` with reason `no_camera`. For a vanilla
-  robot there is no image socket at all, so the question does not arise on the wire; the answer is
-  for a
-  face that is started without a render.
+- **The payload** is read from the profile into `WorldParams` like the `us_*` values, and `MjWorld`
+  adds each item as a box with its mass on the chassis body through `MjSpec`, as `_add_ultrasonic`
+  adds the rays; the IMU is a sensor site on the chassis (section 2.4) and the C1 a fan of 500
+  rangefinder rays in a horizontal plane at its mount (section 2.2). **Not built; not verified that
+  `MjWorld`'s speed, tacho and stand-height calibration survive added mass.**
+- **Where the body's model comes from.** The EV3 gate's `host.py:289` defaults the model to
+  `robots/ev3-base/robot.xml`, so `ev3-base-oak` shares the body through it with no robot file of
+  its
+  own; the Track3r variants name `robots/ev3-track3r/robot.xml` in their host file's `model`; the
+  NXT's
+  program is `nxt-web`, which the host gives no model (`host.py:289`), so its variants use the
+  program's own body (`MjWorld`'s `DEFAULT_ROBOT`, **not verified** for the program).
+- **`camera.image` on a robot with no kit.** There is no image socket, so nothing is asked. A face
+  started without a render answers `{status: "unavailable", reason: "no_camera"}`.
 
-#### R6. What a vanilla LEGO robot keeps
+**Kit C (the phone) has no simulated camera in this revision** (**agreed**, Q-J deferred): its
+variants carry the phone as mass and a mount, the C1 and the IMU, and no `depth_camera` block. They
+have no image socket, so no perception.
 
-No `depth_camera` block, no image socket, no face started for it (`outpost-runner face` exits today
-for a host with no camera socket: `libs/runner/src/outpost_runner/face.py:32-35`), no perception
-process started for it, and its profile bytes are unchanged. AGENTS.md rule 5 applies in the cheap
-form: the before and after of the vanilla robots are
-`make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` and `ROBOT=ev3-base`, which must be identical
-in
-what they report.
+**Making the core path generic over a new EV3 robot** (**agreed**, the Track3r's precedent). Today
+`make test-core-path` picks `sim_ev3.py` only for `ev3-base` and `ev3-track3r` (`Makefile:518`) and
+passes `--robot` only for the Track3r (`:521`); `scripts/test_nightly.py` and `test_deploy.py` list
+robots by name; and the registration needs a `robot.json` whose `backend` is `ev3-gate`
+(`drivers.py:147-153`). Each of those takes the new variant, by a rule (a robot whose `robot.json`
+backend is `ev3-gate`), not by one more name.
 
-#### R7. Tests
+#### R6. What the navigator does with the lidar and the IMU
 
-1. **The render-to-projection check** (a test in `libs/mujoco/tests`, beside the renderer's own
-   `test_render.py` on `b2-vision`): an augmented world, the robot at a known pose with a non-zero
-   yaw,
-   a box at a known world point; build the camera from the profile's block (size, `hfov_deg`,
-   mount);
-   assert that `project` of the box's centre lands within 1 pixel of the centroid of the box in the
-   segmentation image, and that the depth at that pixel, after the `uint16-mm` conversion, is within
-   2 mm of the z `project` gives. Run it at pitch 0 and 15 degrees and at two yaws, so a swapped
-   sign
-   fails it. The floor version of this was run by hand on 2026-12-25 (R3); the box version was not.
-2. **The profile chain:** the profile's `hfov_deg` and size give the `fovy` and the intrinsics
-   above,
-   and the answer's `intrinsics` equal the renderer's `Camera` properties.
-3. **A robot with no kit:** the vanilla profiles load with no `depth_camera`;
-   `outpost_host.socket(host,
-   "image")` is `None` for each vanilla host; a face with no render answers `camera.image` with
-   `{status: "unavailable", reason: "no_camera"}`; and the perception process refuses it. The face's
-   `check_face` covers both answers (RFC-0053 4.6, step 1).
-4. **Rule 5:** the vanilla core-path runs before and after (R6).
+**Not decided.** The kits carry them and the simulator models them. Whether the navigator reads the
+C1 (section 3's lidar-first order) or the IMU is a separate decision, and no navigator in this
+revision does. The perception use that follows (RFC-0053 part 7) also needs the scene's objects to
+have a colour and an identity ("the red cube"), not grey boxes; that is the scene's work, not this
+revision's.
+
+#### R7. The tipping and acceleration check
+
+**Purpose:** say, in MuJoCo, which body can carry which kit. A failing variant stays registered; the
+result is recorded (Q-M asks what a FAIL changes).
+
+**The profile has no acceleration.** `locomotion` holds `cruise_mps` and `yaw_max_rad_s` for the
+three bodies (EV3 0.497 and 4.2, NXT 0.3 and 1.85, Track3r 0.39 and 1.7) and no acceleration or
+brake limit; `MjWorld` maps power to speed through `cruise_mps`, and the actuators decide the rest.
+So the check uses **the hardest command the gate accepts**, at the profile's speeds:
+
+| Case | Command (power, left and right) | Length |
+| --- | --- | --- |
+| start | 100, 100 from rest | 2 s |
+| stop | 100, 100 until the speed is steady, then 0, 0 (the gate's brake) | 1 s after the stop |
+| pivot | 100, -100 from rest | 2 s |
+| arc | 100, 50 from rest | 3 s |
+
+**What is read each step:** the chassis's pitch and roll from its orientation, the contact of each
+drive wheel or track element with the floor, and the combined centre of mass. **Static, before the
+cases:** the combined centre of mass and the tilt at which it passes over the front contact line
+and over a side line (`atan(distance / height)`).
+
+**Thresholds (all chosen, the operator's to change):**
+
+- **FAIL:** a peak pitch or roll of 30 degrees or more, or any drive element off the floor for 0.1 s
+  or more.
+- **MARGINAL:** no fail, and a peak tilt more than 5 degrees above the **vanilla body's peak in the
+  same case** (section 2.7: the bare EV3 base pitches 20 degrees onto its nose when braked hard;
+  that
+  figure is from LEGO-V1 and was not repeated here).
+- **PASS:** otherwise.
+
+**What is recorded**, in `robots/<variant>/payload-check.json` beside the registration: the variant,
+the body's and the kit's mass, the combined centre of mass, the static angles, each case's peak
+pitch
+and roll with the time of the peak, each case's longest lift-off, the vanilla body's peaks, the
+result and the margin to each threshold, the profile's sha256, MuJoCo's version and the commit. The
+check is a script and a test in `libs/mujoco/tests`; it runs for the nine variants and for the three
+vanilla bodies as its baseline. **Not run.** Whether `MjWorld`'s motor model gives a faithful start
+and stop at 1.7 kg is unknown.
 
 #### R8. Order of build
 
-1. `outpost_mujoco.render` lands on `main` (the computer vision session; it is built and tested on
-   `b2-vision`).
-2. The profile and the registration of the first augmented robot (R4, Q-B, Q-C); `runfile.profile`
-   gets nothing new unless Q-F is answered yes.
-3. The gate program's render on its truth protocol, with R7's first two tests.
-4. The host sockets and the face's image method, **in the same commit as RFC-0053 Q14's contract
-   bump**
-   (4.6: the bump lands with the first server of `camera.image`).
+1. `outpost_mujoco.render` lands on `main` (the computer vision session).
+2. `runfile`: the `payload` block, the one intrinsics function, and (if Q-F is yes) `impairment`.
+3. `MjWorld` adds the payload, the C1's rays and the IMU's site; the tipping check runs (R7) for
+   `ev3-base-oak` and the vanilla baselines.
+4. **`ev3-base-oak` registered**: its folder, `robot.json` with `backend: ev3-gate`, a profile
+   that passes the drift test (R9), `mujoco` only; the core path made generic (R5).
+5. The gate's render on its truth protocol; the host's `image` socket and the image face; the
+   face's image method **in the same commit as RFC-0053 Q14's contract bump** (4.6).
+6. The other eight variants, later, each with its own check.
 
-#### R9. Open questions
+#### R9. What a vanilla LEGO robot keeps, and the tests
 
-- **Q-A. Which camera and which kit.** The OAK-D Lite or the D435f (R2). The robotics lab session is
-  writing a section 2.8, "Augmentation kits", with the operator's plan of 2026-12-25 (a Pi 5 and an
-  OAK-D Lite; a Jetson and a D435f; the iPhone), and it was **not on `main` when this was written**.
-  Recommended: the OAK-D Lite on the Pi 5 kit, as the likely first kit; the render's geometry is the
-  same either way (69 degrees), so a change later moves `sensor`, `range_min_m` and the size. Not
-  decided.
-- **Q-B. Which robots first.** Recommended: the EV3 base only (its core path is verified, its model
-  carries the sensor sites, and section 2.7 puts the phone and camera on it); the NXT and the
-  Track3r
-  after. The Track3r's real variant has no values, so its augmentation is simulator-only.
-- **Q-C. How "a body with a kit" is registered.** If the kit is a block in `ev3-base`'s own sim
-  variant, the vanilla robot stops being vanilla. Recommended: a separate registered robot (for
-  example `ev3-base-oak`) that uses the same body and a profile of its own. Not verified: whether a
-  registration may point at another robot's `robot.xml`, and how the two profiles are kept from
-  drifting (the registry has no `extends`: I found none).
-- **Q-D. Where the render runs.** The gate program (R5, follows RFC-0053 4.4) or the face's process
-  (4.2). The face reads a pose from the truth, and a pose is x, y and yaw; only the gate's `MjData`
-  has the chassis's tilt and the track joints. Recommended: the gate program. RFC-0053's owner to
-  reconcile 4.2 and 4.4.
-- **Q-E. One pinhole for colour and depth.** Recommended for the first build, because it needs no
-  second render; the cost is that the depth's field of view is the colour's (69), not the stereo
-  pair's (73 or 75).
-- **Q-F. Where the depth noise lives.** The page's `sim.mujoco.depth_noise_px` (null, not fitted)
-  and
-  a new `impairment` field on the profile's `depth_image` kind. Recommended: none in the first
-  build;
-  decide when a real recording fits a noise (RFC-0042 stage 5).
-- **Q-G. The mount's `z_m` reference.** The floor (R3, as the NXT's ultrasonic), or the chassis
-  frame
-  (as the EV3's ultrasonic site is: its `mount` has `x_m` and `y_m` and the site's z is in the
-  chassis
-  frame). The two LEGO profiles differ today. Recommended: the floor, for one meaning across robots.
-- **Q-H. The kit's mass.** The camera has none in the simulator in this revision, so an augmented
-  robot's physics are the vanilla robot's. Section 2.7's deck and tipping check (step 7) is where it
-  is
-  modelled. Recommended: leave it, and say so in the augmented profile's `measured`.
-- **Q-I. What `camera.detect` answers for an augmented LEGO.** `CameraServer` builds its detector
-  from
-  `robots.profile(variant).get("sensors.camera", {})` and `SimCamera` keeps defaults in code for any
-  key it is not given (`DEFAULTS`, `sim_camera.py:52`), which would be constants in code (rule 1).
-  The
-  LEGO profiles have no `sensors.camera`. Options: the face answers `detections: []` always; or the
-  augmented profile gets a `sensors.camera` block (the duck's stand-in detector, from the truth).
-  The
-  first needs no profile value. Not decided.
-- **Q-J. The iPhone kit's camera** has colour and a LiDAR depth (the `tof-zones` lesson). Not
-  in this revision: it would be a second simulated camera with its own profile.
+No `depth_camera`, `lidar`, `imu` or `payload` block, no image socket, no face started for it
+(`outpost-runner face` exits for a host with no camera socket, `face.py:32-35`), no perception
+process
+started for it, and its profile bytes are unchanged. Rule 5 in the cheap form: the vanilla core-path
+runs (`make test-core-path ROBOT=nxt-shooterbot ENV=mujoco` and `ROBOT=ev3-base`) report the same
+before and after.
 
-#### R10. Not verified
+1. **The render-to-projection check** (`libs/mujoco/tests`, beside the renderer's own test on
+   `b2-vision`): an augmented world, the robot at a known pose with a non-zero yaw **and a tilted
+   chassis**, a **small sphere** at a known world point (a box's centroid is not its centre's
+   projection off-axis, so a sphere or one front-face point, not a box's centre); build the camera
+   from the profile's block through the one intrinsics function; assert the sphere's projected
+   centre lands within 1 pixel of its segmentation centroid and the depth there, after the
+   `uint16-mm` conversion, is within 2 mm of the projected z. Run at pitch 0 and 15 degrees and two
+   yaws, so a swapped sign fails. The floor version was run by hand (R3); this one was not.
+2. **The profile chain:** the answer's `intrinsics` equal the renderer's `Camera` properties from
+   the profile's `hfov_deg` and size.
+3. **A robot with no kit:** the vanilla profiles load with none of the blocks;
+   `outpost_host.socket(host,
+   "image")` is `None` for each vanilla host; a face with no render answers `camera.image` with
+   `{status: "unavailable", reason: "no_camera"}`; the perception process refuses it.
+4. **The drift test, for all nine variants:** the variant's profile equals its body's except the
+   `id`, the `label`, the kit's sensor blocks, the `payload` block, `footprint.height_m`,
+   `overhead_clear_m` and their provenance entries. A body's later change then fails the variant's
+   test instead of leaving it behind.
+5. **The tipping check (R7)** and **rule 5**: the vanilla core-path runs before and after.
 
-- Every mount value (R3) and `rate_hz`; the size 640x480 against either device's depth modes; the
-  field of view at 640x480 against the full-sensor datasheet figure.
-- The renderer on a gate program's world, on a world with boxes, and on any LEGO robot other than
-  the
-  EV3 base (an empty 6 m square world with the EV3 base's `robot.xml`, MuJoCo 3.10.0, EGL,
-  2026-12-25).
-- That a registration can share another robot's body (Q-C); the face and the gate's truth protocol
-  carrying the render (no code written); a 1 to 2 MB answer on the face's socket.
-- That the pose and the capture time of a frame are one instant (`MjWorld` has no lock that I
-  found).
-- The camera's mass and its effect on the robot (Q-H); the EV3's own body in the edge columns of the
-  image.
-- RFC-0053 4.3's keys are proposals; this revision follows the changes in CAMERA-IMAGE-CHECK and
-  stands or changes with them.
+#### R10. Open questions
+
+Agreed with the robotics lab session on 2026-12-25, subject to the operator's acceptance:
+
+- **Q-A. Which camera and kit. Answered by the operator** (the three kits): the OAK-D Lite is kit
+  A's
+  and the D435f kit B's; the geometry is the same (69 degrees), so a kit changes `sensor`,
+  `range_min_m` and the image's aspect.
+- **Q-B. Which robot first. Answered:** `ev3-base-oak`; the others are specified and built later.
+- **Q-C. How a body with a kit is registered. Answered by the operator:** a separately registered
+  robot, `<body>-<kit>`, with the values in the base profile, `mujoco` only, a `robot.json`, and the
+  body shared through
+  `host.py:289`'s default (R4, R5).
+- **Q-D. Where the render runs: the gate program**, on the conditions of R5.
+- **Q-E. One pinhole for colour and depth:** yes for the first build; the depth's field of view is
+  the colour's (69), not the stereo pair's (73 or 75).
+- **Q-G. The mount's `z_m`: the floor, with `stand_z_m` subtracted** (R3).
+- **Q-H. The kit's mass:** modelled now (R2), assumed.
+- **Q-I. `camera.detect` for an augmented LEGO:** not served, and no `--camera` (R5).
+- **Q-J. The phone's camera: deferred** (R5).
+
+Still open:
+
+- **Q-F. Where the depth noise lives, and Q23.** Clean in the first build, which needs the operator
+  to
+  amend RFC-0053 Q23 (R4).
+- **Q-K. The `payload` block's schema.** Its keys and where it sits in `runfile.profile` are a
+  change
+  to the profile's schema (additive; not tried). Recommended: as R4 says.
+- **Q-L. What reads the C1 and the BNO085 on kit C.** The phone does not; the model carries a Pi 5
+  as
+  a stand-in (R2). Which computer it is, is the operator's.
+- **Q-M. What a FAIL does.** Recommended: nothing but the record; the operator reads it.
+  Alternatives:
+  Mission Control refuses goals for a failing variant; or the variant is left `draft`.
+- **Q-N. Whether the navigator uses the lidar and the IMU** (R6): not decided.
+
+#### R11. Not verified
+
+- Every mass, size, mount and `range_m`; the size 640x480 and 640x360 against either device's depth
+  modes; the field of view at those sizes against the full-sensor datasheet figure.
+- The renderer on a gate program's world, on a tilted chassis, with boxes, and on any LEGO body but
+  the EV3 base (an empty 6 m square world, MuJoCo 3.10.0, EGL, 2026-12-25).
+- That a mounted payload leaves `MjWorld`'s speed, tacho and stand-height calibration intact; the
+  tipping check itself; the vanilla body's 20 degree peak (from LEGO-V1, not repeated).
+- That one GL context can serve a `ThreadingHTTPServer`'s threads; the NXT gate's lock.
+- That a registration may share another robot's body folder beyond the EV3 default (`host.py:289`).
+- A 1 to 2 MB answer on the image socket.
+- RFC-0053 4.3's keys are proposals; this revision stands or changes with
+  [the check](../wip/CAMERA-IMAGE-CHECK.md).
