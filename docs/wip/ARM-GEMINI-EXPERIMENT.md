@@ -77,8 +77,11 @@ throwaway scripts that were not committed; total cost about $0.00007:
   accuracy. ER 2 is documented as 0 to 1000 in [y, x] order.
   The coordinate convention therefore belongs to each model's adapter entry, with the prompt and
   the parser.
-- **Not yet seen:** LiteLLM's reply when a key is over its budget (a throwaway near-zero key is
-  being minted by the homelab session), and any ER 2 call (no Google key exists in the homelab's
+- **A key over its budget** (a throwaway key the homelab session minted with a $0.000001 cap, one
+  call): HTTP **429**, type `budget_exceeded`, message `Budget has been exceeded! Key=<alias>
+  (sk-...<last4>) Current cost: …, Max budget: …`. So `over_budget` is read from the type, before
+  the status: a 429 is otherwise `unavailable`. The message echoes the key's alias and last four.
+- **Not yet seen:** any ER 2 call (no Google key exists in the homelab's
   LiteLLM; LiteLLM's model map lists `gemini/gemini-robotics-er-2-preview`, which is not proof
   that the model answers there).
 - **So the native ER 2 adapter waits** for that call: if LiteLLM's Gemini provider serves ER 2,
