@@ -95,6 +95,12 @@ check("the MuJoCo world may read the run format, and nxt-web may import the worl
 got = run(lambda r: (project(r, "libs/runfile", "runfile", {}), project(r, "libs/mujoco", "outpost_mujoco", {"w.py": "import outpost_brick.web\nimport observatory\n"}),
                      project(r, "robots/nxt-shooterbot", "outpost_brick", {}), project(r, "apps/observatory", "observatory", {})))
 check("the MuJoCo world importing an app fails, twice", len(got) == 2 and all("libs/mujoco/src/outpost_mujoco/w.py" in g for g in got), got)
+# the offscreen renderer reads the simulator's truth (outpost_mujoco.render): no navigator, runner or app may import it
+got = run(lambda r: (project(r, "libs/mujoco", "outpost_mujoco", {}), project(r, "libs/navcore", "navcore", {"a.py": "from outpost_mujoco.render import render\n"}),
+                     project(r, "libs/runner", "outpost_runner", {"b.py": "import outpost_mujoco.render\n"}),
+                     project(r, "robots/duck", "duck", {"nav/c.py": "from outpost_mujoco import render\n"}),
+                     project(r, "apps/mission-control", "mission_control", {"d.py": "from outpost_mujoco.render import Camera\n"})))
+check("a navigator, the runner, the duck and Mission Control importing the renderer fail", len(got) == 4, got)
 got = run(lambda r: (project(r, "robots/nxt-shooterbot", "outpost_brick", {"nxt.py": "from observatory.shots import launch\n"}),
                      project(r, "apps/observatory", "observatory", {})))
 check("... its source may not", len(got) == 1, got)

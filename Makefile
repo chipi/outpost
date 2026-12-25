@@ -83,7 +83,7 @@ sync-mujoco: ## Create/refresh the MuJoCo world library's venv from its lock (uv
 
 .PHONY: test-mujoco
 test-mujoco: sync-mujoco ## The LEGO robots' MuJoCo world (libs/mujoco, outpost_mujoco): the scene as MJCF, the world's interface, the EV3 base and the odometry, in the library's own environment; a SKIP where the meshes are not built
-	@for t in test_mj_scene test_mj_world test_mj_ev3_base test_mj_ev3_track3r test_mj_odometry test_mj_no_drive test_mj_bench_rig; do log=$$(mktemp); \
+	@for t in test_mj_scene test_mj_world test_mj_ev3_base test_mj_ev3_track3r test_mj_odometry test_mj_no_drive test_mj_bench_rig test_render; do log=$$(mktemp); \
 	  if (cd libs/mujoco && uv run --frozen --extra mujoco python tests/$$t.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/mujoco/tests/$$t.py"; \
 	  else echo "FAIL libs/mujoco/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-mujoco FAIL"; exit 1; fi; rm -f $$log; done
 	@echo "test-mujoco PASS"
