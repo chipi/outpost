@@ -39,6 +39,37 @@ budget cap of its own.
 - **Draft, revision:** a dataset's working copy, and a frozen state of it with its own sha256.
 - **B2:** the arm plan's first experiment, a command that asks ER 2 about rendered frames.
 
+## What this RFC takes from RFC-0054
+
+RFC-0054 (proposed) is on the branch `arm-plan` only. It is not on `main`, so nothing here links to
+it and a reader of this RFC cannot open it. Everything this RFC relies on is stated here in full. If
+RFC-0054 changes, the statements below are what this RFC means, and they would need updating.
+
+- **A box's provenance fields** (RFC-0054 section 3.1, its own guesses): `class`, `proposer`
+  (`model:<alias>` with the call record's id, or `person`), `confirmed_by`, `confirmed_at` and
+  `edited` (true when a person changed a proposed box). A box points at the gateway's call record
+  and does not copy it. A model's box has no confidence.
+- **A dataset's identity** (RFC-0054 section 3.2, after RFC-0045): a name, a revision and a sha256.
+  A held-out set is its own frozen artefact, never edited, and a training set names the held-out hash
+  it excludes. One unit per dataset. The manifest records which stream each frame came from, because
+  the labels' pixels are that stream's.
+- **The 20 % rule** (section 3.2): a held-out set has at least 20 % negative frames, meaning frames
+  with no object of any class, so that a false-positive rate can be measured. The same section
+  requires at least 60 instances per class, at least 5 recordings with varied light and placement,
+  and a split by recording, not by frame.
+- **Blind labelling** (section 3.2): the person labelling a held-out frame never sees a proposal on
+  it. The held-out set is made by a draw-only tool.
+- **The people rule for a training set** (section 3.3 and its question 2): whether a frame with
+  people may be in a local training set, and whether real frames may go to the DGX (the lab's GPU
+  machine) at all, is the operator's to answer. The proposed default is that such a frame is excluded
+  until they say otherwise.
+- **The detections bench** (section 3.6, an amendment of RFC-0042 section 3.5): a new file shape, a
+  `recorded` mode that scores frames already recorded, and a different score (recall, precision and
+  the false-positive rate per class at a stated IoU, with the counts). It scores the candidate, the
+  pinned COCO model as a baseline that is zero by construction, and the vision models from recorded
+  calls. The IoU, the thresholds and the pass rule are fixed before the results are read
+  (ADR-0028 decision 5).
+
 ## What the operator decides
 
 **Already theirs (2026-12-25).**
@@ -198,11 +229,11 @@ key named by `gateway.key_file` (RFC-0055 section 1).
 
 ## 5. Egress and the people rule
 
-Score and Label add no outbound call that RFC-0055 section 5 does not already describe, except that
-a score run sends one image per frame per cloud model, in a batch. The people tick covers a frame
-saved by Label (PRD-007 FR12): one confirmation per held frame. RFC-0054 section 3.3 asks whether a
-frame with people may be in a training set at all. Until the operator answers it, no frame is saved
-without the tick.
+Score and Label add no outbound call that RFC-0055 section 6 (egress) does not already describe,
+except that a score run sends one image per frame per cloud model, in a batch. The people tick
+covers a frame saved by Label (PRD-007 FR12): one confirmation per held frame. RFC-0054 section
+3.3 asks whether a frame with people may be in a training set at all. Until the operator answers
+it, no frame is saved without the tick.
 
 ## 6. What is built in which order
 

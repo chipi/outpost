@@ -1,11 +1,10 @@
 # PRD-007: the Workshop, every sensor we own, on a bench, in each simulator and live
 
-**Status:** Proposed. FR12 (a model run on a unit's frames) was added 2026-12-25 and is
-Proposed; W1a is built on the unmerged branch `w1-build`, and W1b to W1d are not built. Server side:
-[RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) (W1a, W1b) and
-[RFC-0056](../rfc/RFC-0056-the-workshops-dataset-and-score.md) (W1c, W1d). The rest of this PRD was
-accepted by the operator in 2026-12-09 and built in part (see "Built"). The revision history is in
-"Changes" at the end.
+**Status:** Accepted, 2026-12-09, and built in part (see "Built"). FR12 (added 2026-12-25) is
+Proposed: W1a is built on the unmerged branch `w1-build`, and W1b to W1d are not built. FR12's
+server side is in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) and
+[RFC-0056](../rfc/RFC-0056-the-workshops-dataset-and-score.md). The revision history is in "Changes"
+at the end.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -292,14 +291,13 @@ unit page's live view toolbar; the gateway behind it is not a surface
 
 **Journeys: decided by the operator, 2026-12-25.** AI inside the Workshop: W1 is the first use
 case, W2 comes next and W3 later. Each is checked below against `apps/workshop` and its
-`CONTRACT.md`, read 2026-12-25. W1a is built on the branch `w1-build` (not merged); the rest is
-not built.
+`CONTRACT.md`, read 2026-12-25. W1a is built and not merged; the rest is not built.
 
 - **W1 (first), in four tools: W1a to W1d. Ask a model about a unit's frame** (vision: detect and
   point). Decided by the operator on 2026-12-25 after two rounds of
   [a mockup](https://claude.ai/artifact/XyPeksa4Aga5J26b7NCsnZ) (version 2): "approved, with every
-  recommendation". It replaces the single tool this section first described. W1a is built on the branch
-  `w1-build`, not on `main`. W1b to W1d are designed and not built.
+  recommendation". It replaces the single tool this section first described. W1a is built and not
+  merged. W1b to W1d are designed and not built.
   - **Fully optional.** A Workshop machine with no `gateway` block in its installation file, or a
     key file that fails its mode check, has no model feature: no button, not even a disabled one,
     and no route answers (RFC-0055 section 1). A configured one has a single "Ask a model" button
@@ -354,13 +352,14 @@ not built.
     rule (the operator's, 2026-12-25): before a recorded or real frame is sent, the page asks the
     operator to confirm "no people in this frame"; without it the frame is not sent. The same
     confirmation covers a frame saved by Label.
-  - **Chosen in the W1a build, and not yet confirmed by the operator:** nine choices, each with
-    its effect, in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) section 7. In short: the
+  - **Chosen in the W1a code, and not yet confirmed by the operator:** nine choices, each with its
+    effect, in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) section 7. In short: the
     settings are a `gateway` block in the installation file; the page uploads the frame and the
-    camera's boxes; the model routes answer a loopback caller only; a fake reader's frame is refused
-    unless the installation allows test frames; calls are JSON lines; a picture may be 2048 px on its
-    longest side; agreement is a greedy IoU 0.5 match; a replay comes from the earliest live answer;
-    the spend is the last reply's.
+    camera's boxes; the model routes answer a direct request only, never one through the
+    Observatory's mount; a fake reader's frame is refused unless the installation allows test
+    frames; calls are JSON lines; a picture may be 2048 px on its longest side; agreement is a
+    greedy IoU 0.5 match; a replay comes from the earliest live answer; the spend is the last
+    reply's.
   - **Where labelled frames are kept (a recommendation, not decided).** In the Workshop machine's
     data folder, in `datasets/` and a separate `heldout/`, as RFC-0054 (proposed) names them: a
     dataset is a name, a revision and a sha256, and the held-out set is its own frozen artefact. The
@@ -537,9 +536,8 @@ against the reader or a recording.
   `catalog` and `catalogs`, since 2026-12-21; its `recordings` key is gone, RFC-0042's
   amendment of 2026-12-22), the SQLite
   index and the Workshop's MCP server; the viewer in Mission Control and in the Observatory.
-- **FR12 (2026-12-25):** `libs/modelgate` is on `main` (steps G2a on). The Workshop's server on
-  `main` does not import it. W1a is built on the unmerged branch `w1-build`; W1b to W1d are not
-  built.
+- **FR12 (2026-12-25):** `libs/modelgate` is on `main`; the Workshop on `main` does not use it. W1a
+  is built and not merged (see Status); W1b to W1d are not built.
 
 ## Changes
 

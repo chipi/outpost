@@ -1,7 +1,7 @@
 # RFC-0055: The Workshop's model tools
 
-**Status:** Proposed, 2026-12-25. **W1a (Compare) is built on the unmerged branch `w1-build`**
-(commits `7b45a6e1` and `5e636596`), reviewed, and not on `main`. W1b (Find in 3D) is designed
+**Status:** Proposed, 2026-12-25. **W1a (Compare) is built on the unmerged branch `w1-build`,
+reviewed at commit `450aa460`**, and is not on `main`. W1b (Find in 3D) is designed
 here and not built. W1c (Label) and W1d (Score) moved to
 [RFC-0056](RFC-0056-the-workshops-dataset-and-score.md) and are not built.
 **Date:** 2026-12-25
@@ -60,7 +60,7 @@ the earlier design differ, it describes the code and says what differed.
   aliases `robot-er2` and `robot-vlm`; the key's spend shown; several labels separated by commas;
   a calls drawer; the model's layer dashed, in the `--data-seen` colour.
 
-**Chosen in the W1a build, by the build and its code review.** Nine choices, in section 7, each with
+**Chosen in the W1a code.** Nine choices, in section 7, each with
 its plain effect. For each, say yes or say what to change. They stay in force on the branch until you
 do.
 
@@ -95,7 +95,7 @@ the operator has not been asked about any of these names):
 - A Score cap and a Score key: RFC-0056.
 
 An alias's value is a string today, so a per-model setting needs an object form (open question 2).
-The block's key names were chosen in the build, and the operator has not confirmed them (open
+The block's key names are in the W1a code, and the operator has not confirmed them (open
 question 1).
 
 - **Rolling it out.** `runfile.installation` refuses an unknown key. Every program that reads the
@@ -136,8 +136,8 @@ every error code the W1a code can return for that route. Every JSON error has th
 | Route | Tool | Status |
 | --- | --- | --- |
 | `POST frames` | W1a | 201. 400 `bad_request`; 403 `remote_model_calls_off`, `bad_origin`; 404 `not_found`; 409 `no_live_view`; 413 `too_large`; 415 `unsupported_media_type`; 422 `not_a_real_frame` |
-| `POST ask` | W1a | 200, **also when the gateway gives a no-answer**. 400 `bad_request`; 403 `remote_model_calls_off`, `bad_origin`; 404 `not_found`, `no_such_frame`; 409 `people_not_confirmed`; 413; 415; 422 `unknown_model`; 503 `key_unreadable` |
-| `GET calls?frame=ID` | W1a | 200, with an empty list for an unknown or missing frame. 403 `remote_model_calls_off`; 404 `not_found` |
+| `POST ask` | W1a | 200, **also when the gateway gives a no-answer**. 400 `bad_request`; 403 `remote_model_calls_off`, `bad_origin`; 404 `not_found`, `no_such_frame`; 409 `people_not_confirmed`; 413 `too_large`; 415 `unsupported_media_type`; 422 `unknown_model`; 503 `key_unreadable` |
+| `GET calls?frame=ID` | W1a | 200, with an empty list for an unknown or missing frame; the code returns no 400. 403 `remote_model_calls_off`; 404 `not_found` |
 | `GET calls/{id}` | W1a | 200. 403 `remote_model_calls_off`; 404 `not_found`, `no_such_call` |
 | `POST find3d` | W1b | designed only (section 4) |
 
@@ -213,7 +213,7 @@ unit has a detector. `camera.boxes` is `null` or a list of `{label, confidence, 
 | `people_checked` | boolean | none | yes | the operator's tick; required even for a `"sim"` frame |
 | `model` | string | none | no | an alias of the `gateway` block; the first alias if absent |
 
-The limits of 50 labels and 200 characters were chosen in the build (`MAX_LABELS`,
+The limits of 50 labels and 200 characters are in the W1a code (`MAX_LABELS`,
 `MAX_LABEL_CHARS`). They are proposed and have no other source. The page splits the question box
 on commas. `max_items` is not sent, so the gateway's default applies.
 
@@ -361,37 +361,51 @@ not accept it.
 - **No navigator or robot is involved.** No result of these tools reaches a navigator, a profile or
   a run (FR12). ADR-0022 is not touched: the Workshop is not a navigator.
 
-**Loopback only (decision 3).** Every model route, `GET` included, answers a request from this
-machine only. Otherwise it answers `403 remote_model_calls_off`, token or not.
+**Not through the Observatory's mount (decision 3).** Every model route, `GET` included, answers a
+request that reached the Workshop directly, and refuses one that came through the Observatory's
+`/workshop/` mount with `403 remote_model_calls_off`, token or not.
 
-- **How the server tells.** In `server.py`, `Handler._remote()` is true when any `X-Forwarded-Host`
-  header on the request is not a loopback name (`127.0.0.1`, `localhost` or `[::1]`, with or without
-  a port). The check covers any path under `/api/v1/units/<label>/model/`, whatever the method. It
-  runs before the Workshop's token rule for a remote POST. A request with no `X-Forwarded-Host` is
-  treated as local.
-- **Why that works.** The Workshop binds a loopback address and answers a loopback `Host` only. The
-  Observatory's `/workshop/` mount forwards a request from itself, from loopback, and sets
-  `X-Forwarded-Host` to the `Host` the browser used.
-- **A limit.** A browser that reaches the Observatory by a loopback name from another machine, for
-  example through an SSH tunnel to `127.0.0.1:8070`, looks local.
-- **The spend line** is dropped from a unit's answer that was forwarded from a remote `Host`
-  (`model_tools.spend`), because what the key has spent is the machine's own.
-- **Tests.** `apps/workshop/tests/test_model_ask.py` sends the header to the Workshop directly. It
-  checks 403 on all four routes, 200 for a loopback forward, and no `spend` in a remote unit answer.
-  **No test goes through the Observatory's real mount. One is missing.**
+- **How the server tells.** In `server.py`, `Handler._remote()` is true when the request carries an
+  `X-Forwarded-Host` header, whatever its value, or an `X-Workshop-Token` header. A request with
+  neither is local. The check covers any path under `/api/v1/units/<label>/model/`, whatever the
+  method.
+- **Why the value is not read.** The Observatory's mount sets `X-Forwarded-Host` to the browser's
+  `Host` on everything it forwards (`apps/observatory/src/observatory/server.py`, `_forward`). A
+  browser at `127.0.0.1:8070`, local or at the end of a tunnel, would send a loopback value and look
+  local if the value were read. So a browser that comes through the mount is refused, on this
+  machine too. The Workshop's token header marks a request as coming from outside as well.
+- **What a direct request is.** The Workshop binds a loopback address only, so a request with neither
+  header came from this machine: a script, or a page served from the Workshop's own port. The
+  Observatory's `/workshop/` pages therefore do not offer the tool; the Workshop's own port does.
+- **The spend line** is dropped from a unit's answer for any request that `_remote()` marks, because
+  what the key has spent is the machine's own.
+- **Tests, at `450aa460`.**
+  - `apps/workshop/tests/test_model_ask.py` sends the exact headers the mount sends. It expects 403
+    for `X-Forwarded-Host: 127.0.0.1:8070`, for `X-Forwarded-Host: localhost` and for an
+    `X-Workshop-Token` alone, on all four routes. It expects 200 with neither header. It also expects
+    no `spend` in the unit's answer for a remote host and for `127.0.0.1:8070`.
+  - `apps/workshop/tests/test_workshop_pages.py` (`ask_model_checks`) starts a real `observatory
+    serve` with `OBSERVATORY_WORKSHOP` set to the Workshop and sends plain HTTP requests to it from
+    `127.0.0.1` (`urllib`, not a browser). `GET calls?frame=x`, `GET calls/x` and `POST ask` with
+    `{}` through the mount are each `403 remote_model_calls_off`, and the unit's answer through the
+    mount has no `spend`. The same `GET calls` on the Workshop's own port answers.
+  - **Not covered by either:** `POST frames` is not sent through the mount, and no browser is driven
+    through it.
 
 ## 7. What was chosen in the W1a build
 
-These nine were chosen while W1a was built, and its code review confirmed them against the code.
-The operator has not been asked. For each, say yes or say what to change.
+These nine are what the W1a code does. The operator has not been asked. For each, say yes or
+say what to change.
 
 1. **The gateway settings are a `gateway` block in the installation file.** You configure the
    Workshop in the lab's one file. An image built before this change refuses a file that has the
    block until it is rebuilt.
 2. **The page uploads the frame and the camera's boxes.** The answer is compared with the very boxes
    you saw. No boxes means "not seen", never "none found".
-3. **The model routes answer this machine only.** Someone viewing the Workshop from another machine
-   sees the page and cannot spend money or read what was asked.
+3. **The model routes answer a direct request only, never one through the Observatory's mount.**
+   The tool works on the Workshop's own port. Someone viewing the Workshop through the Observatory,
+   on this machine or another, sees the page without the tool and cannot spend money or read what
+   was asked.
 4. **A frame from a fake reader is refused unless the installation allows test frames.** A demo
    frame never passes as a real one. With the switch on, it is marked simulated.
 5. **Calls are kept as JSON lines in `<state>/calls/calls.jsonl`.** The calls drawer can read them
@@ -406,7 +420,7 @@ The operator has not been asked. For each, say yes or say what to change.
 9. **The key's spend is the last reply's,** held in memory, the same for every unit, null before
    the first call. A restart forgets it.
 
-Also chosen in the build, and not in the nine: the 60 s timeout, the 50-label and 200-character
+Also in the code, and not in the nine: the 60 s timeout, the 50-label and 200-character
 limits, at most 8 held frames for 15 minutes, and at most 200 camera boxes. All are constants in
 `modelask.py`, proposed and unmeasured.
 
@@ -429,6 +443,10 @@ not built.
 - **`libs/web/provenance.js`** gains the **model** label. Not built.
 - **`scripts/check_boundaries.py`:** `ALLOWED["outpost_workshop"]` gains `outpost_modelgate`.
   Built on the branch.
+- **Deploy order (the operator's step).** Every image that reads the installation file (Mission
+  Control, the Observatory, the Workshop) is rebuilt and deployed, and the host services are
+  restarted on the new `runfile`, before any installation file gains `gateway`. An older program
+  refuses the unknown key and will not start.
 - **The deploy:** the container needs a read-only mount of the key file and a read-write state
   folder for `calls/`. The Workshop's compose file is the operator's to change.
 
@@ -442,10 +460,10 @@ operator's go.
      no field).
    - `frames`, `ask` and `calls`; the calls file; the people checks; Compare; `model_tools`.
    - The drawer, the held frame, the two layers, the calls drawer and the spend line.
-   - Tests in `apps/workshop/tests/test_model_ask.py` and `test_workshop_pages.py`, not run by this
-     RFC's author.
-   - Open before it merges: the Observatory-mount test (section 6). RFC-0052's contract 1 also
-     freezes only when B2 and this first use have both run against it.
+   - Tests in `apps/workshop/tests/test_model_ask.py` and `test_workshop_pages.py`. They were not
+     run for this RFC.
+   - Open before it merges: no test sends `POST frames` through the mount (section 6). RFC-0052's
+     contract 1 also freezes only when B2 and this first use have both run against it.
 2. **W1b, Find in 3D.** The depth in `frames`, `find3d`, and the refusal when the sizes differ. It
    waits for open questions 3 and 7, or ships first on the D435f, whose alignment is also unread.
 3. **W1c and W1d** are RFC-0056's.
@@ -453,7 +471,7 @@ operator's go.
 ## 10. Open questions
 
 1. **The gateway block's names.** `gateway`, `base_url`, `key_file`, `aliases` and
-   `allow_test_frames` were chosen in the build. The operator has not confirmed them.
+   `allow_test_frames` are in the W1a code. The operator has not confirmed them.
 2. **How a model gets its own settings.** An alias's value is a string, so a per-model longest side,
    timeout or segment list needs an object form. Not built, and the operator has not been asked.
 3. **Which reader method gives the intrinsics,** and are they the stream's size or the sensor's?
@@ -474,18 +492,17 @@ operator's go.
 
 Read on 2026-12-25. Nothing here was run.
 
-- **W1a was read from `w1-build` at `5e636596`:** `modelask.py`, `api.py`, `server.py`, `cli.py`,
-  `askmodel.js`, `runfile`'s `installation.py`, and the test names in `test_model_ask.py`. No test was
-  run, and the page was not opened.
-- **Contradictions found in the code:** `runfile`'s error text for a malformed block says
-  "base_url, key_file and models", but the key is `aliases`. The docstring of `modelask.py` says
-  RFC-0055's question 6 is "answered in part", and the code recognises the fake driver only.
+- **W1a was read from `w1-build` at `450aa460`:** `modelask.py`, `api.py`, `server.py`, `cli.py`,
+  `askmodel.js`, `runfile`'s `installation.py`, `CONTRACT.md`'s model row, and the tests named in
+  section 6 and by name in `test_model_ask.py`. No test was run, and the page was not opened.
+- **The docstring of `modelask.py`** says open question 4 is "answered in part", and the code
+  recognises the fake driver only. Section 2.1 says the same.
 - **The OAK's detection message** is from `oak_device.py` and `device.py`: a distance only. The driver
   marks the units and the depth alignment `CHECK` and has not run on a device.
 - **The D435f's driver** was not read for alignment, size or intrinsics.
 - **LiteLLM's spend headers** and `SealedCache` are from the library's code, not seen on a live key.
-- **The Observatory's forwarding** was read at `server.py` line 1018. No test that goes through it
-  was found.
+- **The Observatory's forwarding** was read in `apps/observatory/src/observatory/server.py`
+  (`_forward` and its caller), and the page test that goes through it, at `450aa460`. Neither was run.
 - **The mockup** was read as source and notes. The 1,099 px breakpoint is the mockup's, and the
   drawer's stylesheet uses `max-width: 1099.98px`.
 - **Not covered:** W1c and W1d (RFC-0056), the page's design (the mockup's), the planning and

@@ -492,6 +492,9 @@ and the hash are defined here and are not the typed forms of sections 1 and 4.
 
 ## 3. The key-file convention
 
+*For the Workshop, [RFC-0055](RFC-0055-the-workshops-model-tools.md) section 8 amends this: the key
+file's path is `gateway.key_file` in the installation file, and no environment variable carries it.*
+
 A key never appears in a repository, in a call record, in a navigator's environment or in the
 value of an environment variable. The environment holds a path:
 
