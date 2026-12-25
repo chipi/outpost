@@ -135,7 +135,7 @@ cameras on their 1/4-inch tripod thread, the lidar on its own holes.
 | RPLIDAR C1 | the highest point, nothing around it | it scans a flat 360-degree plane; anything at its height is a blind sector |
 | OAK-D Lite or D435f | the front, tilted down a little | it must see the floor ahead for drops as well as obstacles |
 | VL53L8CX | the front, low, as on the duck | its 45-degree cone covers the floor just ahead |
-| BNO085 | near the centre between the wheels, screwed down | an IMU reads the frame it sits on: wobble is noise |
+| BNO085 (kits A, B) | near the centre between the wheels, screwed down | an IMU reads the frame it sits on: wobble is noise |
 | Power bank | low and centred | it is the heaviest part |
 | Pi 5 | where the cooler has air and the cables are short | the cooler blows up and out |
 
@@ -252,9 +252,12 @@ recordings the operator mentioned (a separate idea).
 
 ### Revision 2026-12-25: the augmented LEGO, in the simulator
 
-**Status of this revision:** Proposed. Written by the computer vision session, for review by the
-robotics lab session. The RFC above stays Accepted. The operator accepts this revision; until then
-nothing here is decided. Points marked **agreed** were agreed with the robotics lab session on
+**Status of this revision:** Accepted by the operator, 2026-12-25. Written by the computer vision
+session, reviewed twice by the robotics lab session. The RFC above stays Accepted. The operator's
+two
+answers on acceptance: Q-L (the iPhone kit carries only the phone) and Q-M (a FAIL is recorded
+only).
+Points marked **agreed** were agreed with the robotics lab session on
 2026-12-25 (its review of the first draft, `83305bfd`). Every mass, size and pose below is a guess
 until measured: each says where it comes from, or is marked **assumed**.
 
@@ -273,7 +276,8 @@ approach it like that." The operator then decided (relayed by the robotics lab s
    pose (sections 2.1 and 2.7).
 2. **Three kit variants per body**, each a separately registered robot: Pi 5 with the OAK-D Lite, a
    Jetson with the D435f, and the iPhone 15 Pro (section 2.8's kits A, B and C).
-3. **Every kit also carries the RPLIDAR C1 and the BNO085**, mounted and modelled.
+3. **Kits A and B also carry the RPLIDAR C1 and the BNO085**, mounted and modelled. **Kit C carries
+   only the phone**, whose own IMU and LiDAR are its sensors (the operator's answer to Q-L).
 4. **A MuJoCo tipping and acceleration check** decides which body can carry which kit; the variant
    stays registered whatever the result.
 5. **`ev3-base-oak` is the first built**; the others are specified here and built later.
@@ -321,17 +325,17 @@ and a ruler when the kit is built.
 | OAK-D Lite | 0.065 | 0.09, 0.03, 0.02 | mass: 2.7 (60 to 75 g); size assumed |
 | D435f | 0.07 | 0.09, 0.03, 0.025 | mass: 2.7; size assumed |
 | iPhone 15 Pro, upright, with clamp | 0.187 plus 0.05 | 0.147, 0.071, 0.008 (phone) | phone mass: 2.5 ("about 187 g, not checked"); clamp, sizes assumed |
-| RPLIDAR C1 and its post | 0.11 plus 0.03 | 0.056, 0.056, 0.041 (head) | head mass: 2.7 (about 110 g); post and size assumed |
+| RPLIDAR C1 and its post (kits A, B) | 0.11 plus 0.03 | 0.056, 0.056, 0.041 (head) | head mass: 2.7 (about 110 g); post and size assumed |
 | BNO085 breakout | 0.005 | 0.026, 0.018, 0.004 | assumed |
 
 A kit's parts: **A** deck, bank, Pi 5, OAK-D Lite, C1 and post, BNO085 (0.76 kg). **B** deck, bank,
-Jetson, D435f, C1 and post, BNO085 (0.965 kg). **C** deck, bank, phone and clamp, C1 and post,
-BNO085, and a Pi 5 (0.932 kg): the phone does not read a C1 or a BNO085, so something must (Q-L);
-the Pi is a stand-in in the model. The bodies' own masses are `mass_kg` in their `robot.xml`, all
-marked assumed there: EV3 base 0.85, NXT 0.7, Track3r 1.0. **So a kit is 0.76 to 0.97 kg on a body
-of
-0.7 to 1.0 kg**, which section 2.7 predicted ("a full deck can match the EV3 base's own 0.85 kg").
-The brick, battery and wires of the real kit (cables, the second battery) are not modelled.
+Jetson, D435f, C1 and post, BNO085 (0.965 kg). **C** deck, phone and clamp only (0.337 kg): no C1,
+no BNO085, no bank and no computer; the phone's own battery, IMU and LiDAR are its (the bank's
+absence is my reading of "carries only the phone", **assumed**). The bodies' own masses are
+`mass_kg`
+in their `robot.xml`, all marked assumed there: EV3 base 0.85, NXT 0.7, Track3r 1.0. **So kit A or B
+is 0.76 to 0.97 kg on a body of 0.7 to 1.0 kg**, which section 2.7 predicted ("a full deck can match
+the EV3 base's own 0.85 kg"). The brick, battery and wires of the real kit are not modelled.
 
 #### R3. The mounts
 
@@ -362,21 +366,24 @@ deck at `deck_top = footprint.height_m + 0.01`.
 | Sensor | Rule | EV3 base | NXT | Track3r |
 | --- | --- | --- | --- | --- |
 | Depth camera (kits A, B) | front of the deck, 0.03 above its top face; `x_m` 0.08 (the EV3's ultrasonic is at 0.086); pitch 15 degrees down | z 0.145 | z 0.15 | z 0.137, `x_m` open (its front is not read) |
-| RPLIDAR C1 | on its post, **the highest point, with nothing at or above its scan plane**: plane at the tallest other part's top plus 0.02; `x_m` 0, `y_m` 0 | plane 0.175 (A, B), 0.295 (C) | 0.18, 0.30 | 0.167, 0.287 |
+| RPLIDAR C1 (kits A, B) | on its post, **the highest point, with nothing at or above its scan plane**: plane at the tallest other part's top plus 0.02; `x_m` 0, `y_m` 0 | plane 0.175 | 0.18 | 0.167 |
 | BNO085 | near the centre between the wheels, screwed down: `x_m` 0, `y_m` 0, `z_m` = `stand_z_m` + 0.01 | 0.072 | 0.062 | 0.056 |
 
 Kits A and B's tallest part (bank, Pi or Jetson) tops at `deck_top + 0.03`, and plane height is that
-plus 0.02 clearance, so `height_m + 0.06`. Kit C's tallest part is the upright phone, 0.147 above
-the
-deck, so `height_m + 0.18`. The C1's own plane height inside the unit is not known (assumed at the
-head's mid-height, the head being 0.041 tall).
+plus 0.02 clearance, so `height_m + 0.06`. The C1's own plane height inside the unit is not known
+(assumed at the head's mid-height, the head being 0.041 tall). **Kit C** has no C1 or IMU: its only
+payload is the phone, upright at the front of the deck (`x_m` 0.08, assumed), 0.147 tall, so its
+highest point is `deck_top + 0.147 = height_m + 0.157`.
 
-**The body's size changes.** The camera and the C1 are above the body's `footprint.height_m` and
-`overhead_clear_m` (EV3 0.115). Those two numbers mean a robot may pass under an obstacle whose
-underside is above them (`overhead_clear_m`), so **an augmented profile's `footprint.height_m` and
-`overhead_clear_m` are the highest point's: the plane height plus 0.02** (assumed, half the head).
-EV3 base: 0.195 (A, B), 0.315 (C); NXT 0.20, 0.32; Track3r 0.187, 0.307. Left at the body's value, a
-planner would drive the robot under a table it would hit.
+**The body's size changes.** The camera, the C1 and the phone are above the body's
+`footprint.height_m` and `overhead_clear_m` (EV3 0.115). Those two numbers mean a robot may pass
+under
+an obstacle whose underside is above them (`overhead_clear_m`), so **an augmented profile's
+`footprint.height_m` and `overhead_clear_m` are the highest point's**: for kits A and B the plane
+height plus 0.02 (assumed, half the head), for kit C the phone's top. EV3 base: 0.195 (A, B), 0.272
+(C); NXT 0.20, 0.277; Track3r 0.187, 0.264. Left at the body's value, a planner would drive the
+robot
+under a table it would hit.
 
 #### R4. The profile keys
 
@@ -510,13 +517,19 @@ profile adds an `impairment` field to the `depth_image` kind, a change to `runfi
   symlink
   to the body's** (and `ev3-base-oak` has one too, so the default is never the answer). The NXT's
   program is `nxt-web`, which the host gives no model (`host.py:289`), so its variants use the
-  program's own body (`MjWorld`'s `DEFAULT_ROBOT`, **not verified** for the program). A test (R9)
-  checks that the model the host resolves is the body the profile names.
+  program's own body (`MjWorld`'s `DEFAULT_ROBOT`, **not verified** for the program). **The host
+  resolves the path before it hands it to MuJoCo** (`Path.resolve()`
+  where `drivers.py:183` writes `d["model"]`): `is_file()` at `:182` follows a symlink, but MuJoCo
+  reads `meshes/...` relative to the directory of the path it is given, and the meshes are built
+  only
+  in the body's folder. A test (R9) checks that the model the host resolves is the body the profile
+  names, and loads it.
 - **`camera.image` on a robot with no kit.** There is no image socket, so nothing is asked. A face
   started without a render answers `{status: "unavailable", reason: "no_camera"}`.
 
 **Kit C (the phone) has no simulated camera in this revision** (**agreed**, Q-J deferred): its
-variants carry the phone as mass and a mount, the C1 and the IMU, and no `depth_camera` block. They
+variants carry the phone as mass and a mount, and no `depth_camera`, `lidar` or `imu` block (the
+phone's own sensors are not simulated). They
 have no image socket, so no perception.
 
 **Making the core path generic over a new EV3 robot** (**agreed**, the Track3r's precedent). Today
@@ -537,7 +550,7 @@ revision's.
 #### R7. The tipping and acceleration check
 
 **Purpose:** say, in MuJoCo, which body can carry which kit. A failing variant stays registered; the
-result is recorded (Q-M asks what a FAIL changes).
+result is recorded and nothing else follows from a FAIL (Q-M, answered).
 
 **It is a scenario on the core path, not a script of its own.** A test that builds its own `MjWorld`
 assembles its own stack, which AGENTS.md calls a gap in the core path. The gate already takes the
@@ -618,7 +631,8 @@ Whether `MjWorld`'s motor model gives a faithful start and stop at 1.7 kg is unk
 
 1. `outpost_mujoco.render` lands on `main` (the computer vision session).
 2. `runfile`: the `payload` block, the one intrinsics function, and (if Q-F is yes) `impairment`.
-3. `MjWorld` adds the payload, the C1's rays and the IMU's site; the gate's new posture read; the
+3. `MjWorld` adds the payload, and for kits A and B the C1's rays and the IMU's site; the gate's new
+   posture read; the
    `payload` scenario runs (R7) for `ev3-base-oak` and the vanilla baselines.
 4. **`ev3-base-oak` registered**: its folder, `robot.json` with `backend: ev3-gate`, its own
    `robot.xml` (a symlink), a profile that passes the drift test (R9), `mujoco` only; the core path
@@ -660,7 +674,9 @@ before and after.
    behind.
 5. **The model test:** for each variant, the model path the host resolves (`up.json`'s `model`, or
    the program's own for the NXT) is the body the profile's `body.urdf` and `id` name, not
-   `host.py:289`'s default.
+   `host.py:289`'s default, **and the model loads through the host** (the path handed on,
+   `MjSpec.from_file` then compile, meshes found). It needs the built meshes, so it names `make
+   ldraw-fetch build-robot ROBOT=lego` when they are absent.
 6. **The `payload` scenario (R7)** and **rule 5**: the vanilla core-path runs before and after.
 
 #### R10. Open questions
@@ -692,12 +708,10 @@ Still open:
 - **Q-K. The `payload` block's schema.** Its keys and where it sits in `runfile.profile` are a
   change
   to the profile's schema (additive; not tried). Recommended: as R4 says.
-- **Q-L. What reads the C1 and the BNO085 on kit C.** The phone does not; the model carries a Pi 5
-  as
-  a stand-in (R2). Which computer it is, is the operator's.
-- **Q-M. What a FAIL does.** Recommended: nothing but the record; the operator reads it.
-  Alternatives:
-  Mission Control refuses goals for a failing variant; or the variant is left `draft`.
+- **Q-L. The iPhone kit. Answered by the operator, 2026-12-25:** it carries only the phone, whose
+  own IMU and LiDAR are its sensors; no C1, no BNO085 (R2).
+- **Q-M. What a FAIL does. Answered by the operator, 2026-12-25:** it is recorded only
+  (`payload-check.json`); the variant stays registered.
 - **Q-N. Whether the navigator uses the lidar and the IMU** (R6): not decided.
 
 #### R11. Not verified
@@ -709,7 +723,7 @@ Still open:
 - That a mounted payload leaves `MjWorld`'s speed, tacho and stand-height calibration intact; the
   tipping check itself; the vanilla body's 20 degree peak (from LEGO-V1, not repeated).
 - That one GL context can serve a `ThreadingHTTPServer`'s threads; the NXT gate's lock.
-- That a symlinked `robot.xml` is read as the body's by `drivers.py:182` (not run).
+- That the resolved path of a symlinked `robot.xml` finds the meshes (the decision above; not run).
 - A 1 to 2 MB answer on the image socket.
 - RFC-0053 4.3's keys are proposals; this revision stands or changes with
   [the check](../wip/CAMERA-IMAGE-CHECK.md).
