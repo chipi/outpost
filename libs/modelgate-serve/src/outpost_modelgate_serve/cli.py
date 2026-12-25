@@ -34,6 +34,7 @@ def serve(config) -> int:
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     stop.wait()
+    proxy.begin_shutdown()     # a request still being read is answered 503 and never forwarded
     srv.shutdown()     # no new connection; a call in flight still finishes, and its record is written before the file is closed
     if not proxy.drain(config.provider_timeout_s + 2):
         print("modelgate: stopped with a call still in flight; its record is lost", file=sys.stderr, flush=True)

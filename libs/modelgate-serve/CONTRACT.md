@@ -143,13 +143,15 @@ client's timeout; the ledger's metadata and records; `PartFollower` over a ledge
 - **Unhashable bodies:** the record and its hashes are built before anything is sent. A body that
   has no canonical JSON form (a lone surrogate, NaN, Infinity) is 400 `refused`: nothing is
   forwarded or billed, and no record is written.
-- **Slow clients:** every read of the request has a 15 s timeout, before and after authorization; a
-  client that stalls is closed with no reply. A request without the token has at most 64 KiB of its
-  body read before the 401.
-- **Concurrency:** at most 32 connections are served at once; the next gets 503 `unavailable` and is
-  closed.
+- **Slow clients:** every read of the request has a 15 s timeout, and the whole request (line,
+  headers, body) must arrive within 15 s, after which the connection is cut; a client that sends a
+  byte every few seconds holds no slot past that. A request without the token has at most 64 KiB of
+  its body read before the 401.
+- **Concurrency:** at most 32 connections are served at once; the next gets 503 `unavailable`,
+  written without reading its request, and is closed.
 - **Shutdown (SIGINT, SIGTERM):** the proxy stops accepting, waits up to `provider_timeout_s` + 2 s
-  for calls in flight to finish and be recorded, then finishes the ledger file.
+  for calls in flight to finish and be recorded, then finishes the ledger file. From the moment
+  shutdown begins, a request that has not yet started its call is answered 503 and never forwarded.
 - **Counts in the record are 64-bit integers** (`runfile.modelcallmsg.encode` refuses any other);
   the JSON-text fields carry ASCII escapes, so any string the gateway accepts round-trips.
 - **The token** must be at least 32 characters; the proxy does not start with a shorter one.

@@ -185,12 +185,27 @@ class TestUnrecordable(Base):
         self.assertEqual(self.rig.fake.requests[0][2], {**chat(**extra), "model": "provider-goals"})
         self.assertEqual(self.last()["settings"], extra)
 
+    def test_a_served_model_with_a_lone_surrogate_is_recorded_escaped(self):
+        rig = Rig(respond=lambda *a: (200, {"model": "gpt\ud800x", "choices": []}, {}, 0))
+        self.addCleanup(rig.stop)
+        s, _, _ = rig.chat()
+        self.assertEqual(s, 200)
+        self.assertEqual(rig.proxy.ledger.count, 1)
+        self.assertEqual(records(rig.ledger_files()[0])[1][0][2]["served_model"], "gpt\\ud800x")
+
     def test_a_transport_that_raises_is_a_recorded_no_answer(self):
         with mock.patch.object(server, "post_json", side_effect=RuntimeError("boom " + KEY)):
             s, h, b = self.rig.chat()
         self.assertEqual((s, json.loads(b)["error"]["type"]), (502, "unavailable"))
         self.assertNotIn(KEY.encode(), b)
         self.assertEqual((self.count(), self.last()["reason"]), (1, "unavailable"))
+
+
+def http_client_get(port):
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", "/healthz")
+    c.getresponse().read()
 
 
 class TestLoad(unittest.TestCase):
@@ -234,10 +249,74 @@ class TestLoad(unittest.TestCase):
         t = threading.Thread(target=lambda: first.append(rig.chat()[0]))
         t.start()
         time.sleep(0.4)
-        s, _, b = rig.chat()
+        with socket.create_connection(("127.0.0.1", rig.port), timeout=10) as c:      # sends nothing: the 503 is written without reading
+            got = b""
+            while chunk := c.recv(4096):
+                got += chunk
         t.join()
-        self.assertEqual((s, json.loads(b)["error"]["type"], first), (503, "unavailable", [200]))
+        head, _, body = got.partition(b"\r\n\r\n")
+        self.assertTrue(head.startswith(b"HTTP/1.0 503"), got)
+        self.assertEqual((json.loads(body)["error"]["type"], first), ("unavailable", [200]))
         self.assertEqual(rig.proxy.ledger.count, 1)
+
+    def test_a_byte_drip_client_is_cut_at_the_overall_deadline_and_the_proxy_keeps_serving(self):
+        for name, value in (("REQUEST_TIMEOUT_S", 5), ("REQUEST_DEADLINE_S", 1.5)):
+            patch = mock.patch.object(server, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        rig = Rig(max_concurrent=2)
+        self.addCleanup(rig.stop)
+        head = b"POST /v1/chat/completions HTTP/1.0\r\nAuthorization: Bearer " + TOKEN.encode() + b"\r\nContent-Length: 400\r\n\r\n"
+        conns, t0 = [], time.monotonic()
+        for _ in range(2):      # as many drips as the cap has slots
+            c = socket.create_connection(("127.0.0.1", rig.port), timeout=10)
+            c.sendall(head)
+            conns.append(c)
+        closed_at = [None, None]
+        while time.monotonic() - t0 < 6 and None in closed_at:
+            for i, c in enumerate(conns):
+                if closed_at[i] is None:
+                    try:
+                        c.sendall(b"{")
+                        if c.recv(1, socket.MSG_DONTWAIT) == b"":
+                            closed_at[i] = time.monotonic() - t0
+                    except BlockingIOError:
+                        pass
+                    except OSError:
+                        closed_at[i] = time.monotonic() - t0
+            time.sleep(0.3)      # a byte each 0.3 s: never 5 s of silence
+        for c in conns:
+            c.close()
+        self.assertNotIn(None, closed_at, "the drip was never cut")
+        self.assertLess(max(closed_at), 4)
+        self.assertEqual(rig.chat()[0], 200)       # the slots are free again
+        self.assertEqual(rig.proxy.ledger.count, 1)
+
+    def test_a_request_still_being_read_at_shutdown_is_not_forwarded(self):
+        rig = Rig()
+        self.addCleanup(rig.stop)
+        body = json.dumps(chat()).encode()
+        with socket.create_connection(("127.0.0.1", rig.port), timeout=10) as c:
+            c.sendall(b"POST /v1/chat/completions HTTP/1.0\r\nAuthorization: Bearer " + TOKEN.encode() + b"\r\nContent-Length: "
+                      + str(len(body)).encode() + b"\r\n\r\n" + body[:20])
+            time.sleep(0.3)
+            rig.proxy.begin_shutdown()
+            self.assertTrue(rig.proxy.drain(1))
+            rig.proxy.ledger.close()
+            c.sendall(body[20:])
+            got = b""
+            while chunk := c.recv(4096):
+                got += chunk
+        self.assertTrue(got.startswith(b"HTTP/1.0 503"), got)
+        self.assertEqual(len(rig.fake.requests), 0)
+
+    def test_a_slot_is_not_leaked_when_the_thread_does_not_start(self):
+        rig = Rig(max_concurrent=1)
+        self.addCleanup(rig.stop)
+        with mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("no thread")):
+            with self.assertRaises(OSError):
+                http_client_get(rig.port)
+        self.assertEqual(rig.chat()[0], 200)       # a leaked slot would answer 503
 
     def test_short_token_files_are_refused(self):
         rig = Rig()

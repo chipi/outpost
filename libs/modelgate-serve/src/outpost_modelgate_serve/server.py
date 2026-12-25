@@ -27,7 +27,8 @@ HEALTH_PATH = "/healthz"
 STATUS = {"refused": 400, "over_budget": 429, "timeout": 504, "unavailable": 502}
 _DRAIN_MAX = 8 * 1024 * 1024
 _DRAIN_UNAUTHORISED = 64 * 1024     # a caller without the token is not read for long: past this the connection is closed
-REQUEST_TIMEOUT_S = 15              # how long a client may take to send its request (headers and body), before and after authorization
+REQUEST_TIMEOUT_S = 15              # the longest silence between two reads of the request, before and after authorization
+REQUEST_DEADLINE_S = 15             # the longest the whole request (line, headers, body) may take to arrive: a byte every few seconds holds no slot past it
 MAX_CONCURRENT = 32
 # the body fields the proxy forwards besides `model` and `messages`; anything else (fallbacks, api_base, api_key, metadata, models) would steer LiteLLM past the
 # alias or put a credential in the ledger, so it is refused
@@ -67,6 +68,8 @@ def _usage(raw: bytes, headers: dict):
     if cost is None:
         cost = _number(headers.get("x-litellm-response-cost"))
     served = headers.get("x-litellm-model-name") or (doc.get("model") if isinstance(doc.get("model"), str) else None)
+    if served is not None:      # provider text: a lone surrogate would make the ledger's write fail after the call was billed
+        served = served.encode("utf-8", "backslashreplace").decode("utf-8")
     return _count(usage, "prompt_tokens"), _count(usage, "completion_tokens"), cost, served
 
 
@@ -76,11 +79,17 @@ class Proxy:
         self.url = config.base_url.rstrip("/") + "/chat/completions"      # base_url ends where the route begins, as outpost_modelgate's registry has it
         self._busy = 0
         self._idle = threading.Condition()
+        self.closing = False
 
     def authorised(self, header) -> bool:
         if not isinstance(header, str) or not header.startswith("Bearer "):
             return False
         return hmac.compare_digest(header[len("Bearer "):].encode("utf-8", "replace"), self.token.encode())
+
+    def begin_shutdown(self) -> None:
+        """From now on a call that has not started is answered 503 and never forwarded; the ledger may close once `drain` returns."""
+        with self._idle:
+            self.closing = True
 
     def drain(self, timeout: float) -> bool:
         """Wait for the calls in flight to finish (their records written), at most `timeout` s; whether none is left."""
@@ -96,6 +105,8 @@ class Proxy:
     def handle_call(self, body: dict):
         """(status, body bytes, headers) for an authorised call whose body is a JSON object."""
         with self._idle:
+            if self.closing:
+                return 503, error_doc("unavailable", "the proxy is shutting down"), {}
             self._busy += 1
         try:
             return self._handle_call(body)
@@ -174,7 +185,28 @@ def make_handler(proxy: Proxy):
         def log_message(self, *a):
             pass
 
+        def handle(self):
+            # the per-read timeout cannot stop a client that sends a byte every few seconds; this cuts the connection at a total deadline, until the
+            # request has been read (`_request_read`)
+            self._deadline = threading.Timer(REQUEST_DEADLINE_S, self._cut)
+            self._deadline.daemon = True
+            self._deadline.start()
+            try:
+                super().handle()
+            finally:
+                self._deadline.cancel()
+
+        def _cut(self):
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        def _request_read(self):
+            self._deadline.cancel()
+
         def _reply(self, status, body: bytes, headers=None):
+            self._request_read()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -205,6 +237,7 @@ def make_handler(proxy: Proxy):
         do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = _not_found
 
         def do_GET(self):
+            self._request_read()
             if self.path.split("?", 1)[0] == HEALTH_PATH:
                 self._reply(200, json.dumps({"status": "ok", "version": __version__}).encode())
             else:
@@ -231,6 +264,7 @@ def make_handler(proxy: Proxy):
                 return
             if len(data) < length:
                 return
+            self._request_read()
             try:
                 body = json.loads(data)
             except (ValueError, RecursionError):
@@ -253,19 +287,21 @@ class CappedServer(ThreadingHTTPServer):
         self._slots = threading.BoundedSemaphore(max_concurrent)
 
     def process_request(self, request, client_address):
-        if not self._slots.acquire(blocking=False):
+        if not self._slots.acquire(blocking=False):      # answered without reading: nothing a client sends can hold the accept thread
             body = error_doc("unavailable", "the proxy is at its concurrent-call limit")
             try:
-                request.settimeout(0.2)
+                request.settimeout(0.1)
                 request.sendall(b"HTTP/1.0 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
                                 + str(len(body)).encode() + b"\r\n\r\n" + body)
-                request.shutdown(socket.SHUT_WR)
-                request.recv(65536)      # take what the client already sent, so it sees the 503 and not a reset
             except OSError:
                 pass
             self.shutdown_request(request)
             return
-        super().process_request(request, client_address)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:      # the thread did not start, so nothing will release the slot
+            self._slots.release()
+            raise
 
     def process_request_thread(self, request, client_address):
         try:
