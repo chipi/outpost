@@ -28,6 +28,7 @@ STREAMS = {                                       # stream -> the schema its mes
     "pose": "foxglove.PoseInFrame",               # the camera's pose, tracking `normal` only
     "depth_confidence": "foxglove.RawImage",      # mono8, the device's per-pixel confidence of its depth
     "phone_status": "outpost.PhoneStatus",        # ours: runfile.phonestatus
+    "calls": "outpost.ModelCall",                 # ours: runfile.modelcallmsg (RFC-0052): a call to a model, written by the perception process and the model proxy
 }
 
 
@@ -97,7 +98,7 @@ def part_entry(path, meta: dict, names: set) -> dict:
     names.add(m["sensor"])
     device = {k: m[f"unit.{k}"] for k in ("maker", "model", "serial", "firmware", "hardware_revision", "sdk") if m.get(f"unit.{k}")}
     rate = m.get("decimate_hz")
-    entry = {"program": "outpost-sensor", "version": m["reader.version"], "host": m.get("host.os"), "sensor": m["sensor"],
+    entry = {"program": m.get("reader.program") or "outpost-sensor", "version": m["reader.version"], "host": m.get("host.os"), "sensor": m["sensor"],
              "recording": path.name, "device": device or None, "link": m.get("link.usb_speed"),
              "calibration_sha256": m.get("calibration.sha256"), "settings_sha256": m.get("settings_dump.sha256"),
              "rate_hz": None if rate in (None, "", "full") else float(rate),

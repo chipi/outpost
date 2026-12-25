@@ -181,6 +181,7 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   | `pose` | `foxglove.PoseInFrame` | built: the camera's pose in `<sensor>_world`; the channel's metadata names the tracking state, and only `normal` poses are written |
   | `depth_confidence` | `foxglove.RawImage` | built: `mono8`, the device's per-pixel confidence of its depth |
   | `phone_status` | `outpost.PhoneStatus` | built (`runfile.phonestatus`, held equal the same way): protobuf, the phone's thermal state, battery, CPU and each stream's rate and drops |
+  | `calls` | `outpost.ModelCall` | built (`runfile.modelcallmsg`, RFC-0052 section 2): protobuf, one call to a model; the perception process's part (`/perception/calls`) and the model proxy's ledger (`/modelgate/calls`, a plain recording, not a run part); the part's `program` is `reader.program` of its metadata, `outpost-sensor` when it names none |
 
   **The `sensor` record** is one message of a sensor channel, passed through and never assembled
   into a tick: `(t, "sensor", p)`. To write one, `add(t, "sensor", {topic, schema, data,

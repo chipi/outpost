@@ -7,7 +7,7 @@ without them is written byte for byte as before (tests/test_old_runs_identical.p
 import json
 from pathlib import Path
 
-from runfile import imumsg, phonestatus, sensorstats
+from runfile import imumsg, modelcallmsg, phonestatus, sensorstats
 
 HERE = Path(__file__).resolve().parent / "schemas"
 FOXGLOVE = ("PoseInFrame", "FrameTransform", "Grid", "PointCloud", "RawImage",
@@ -110,6 +110,8 @@ def schema_for(name: str) -> tuple:
         return "protobuf", sensorstats.descriptor_set()
     if name == "outpost.Imu":
         return "protobuf", imumsg.descriptor_set()
+    if name == "outpost.ModelCall":
+        return "protobuf", modelcallmsg.descriptor_set()
     if name == "outpost.PhoneStatus":
         return "protobuf", phonestatus.descriptor_set()
     return "jsonschema", json.dumps(dict(MINIVIEW[short], title=name), separators=(",", ":")).encode()

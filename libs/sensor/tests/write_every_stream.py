@@ -82,6 +82,10 @@ def main(out, streams):
                                 lambda s, ns, i: {"t_ns": ns, "thermal": "nominal", "battery": 0.8, "charging": False, "cpu_pct": 20.0,
                                                   "streams": {"depth": {"rate_hz": 30.0, "drops": 0}}, "tracking": "normal"}),
     }
+    # a call to a model (runfile.modelcallmsg, RFC-0052): the viewer lists it as not drawn and never fetches or decodes it, and the reader may not import
+    # runfile, so the channel carries the schema's name, an empty descriptor and an empty payload: this fixture proves the stream is accounted for, not the message
+    makers["outpost.ModelCall"] = (lambda t: foxglove.Channel(t, schema=foxglove.Schema(name="outpost.ModelCall", encoding="protobuf", data=b""),
+                                                              message_encoding="protobuf", context=ctx), lambda s, ns, i: b"")
     opened = {}
     for stream, schema in streams.items():
         if stream == "calibration":

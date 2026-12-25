@@ -1093,7 +1093,9 @@ def run_every_checks(browser, stub, key, table):
         "infra1": (None, "mono8"), "infra2": (None, "mono8"), "video": (None, "foxglove.CompressedVideo"), "points": (None, "foxglove.PointCloud"), "scan": ('[data-topic="/cam/scan"] canvas.vw-scan', None),
         # the phone's (runfile 2026-12-22): its imu, pose and status have panels; its depth confidence is a mono8 RawImage, refused by its encoding like infra1
         "imu": ('[data-topic="/cam/imu"] .vw-imu-rows', None), "pose": ('[data-topic="/cam/pose"] canvas.vw-pose', None),
-        "phone_status": ('[data-topic="/cam/phone_status"] .vw-phone-rows', None), "depth_confidence": (None, "mono8")}
+        "phone_status": ('[data-topic="/cam/phone_status"] .vw-phone-rows', None), "depth_confidence": (None, "mono8"),
+        # a call to a model (RFC-0052): written by the perception process and the model proxy, never by a reader; no panel
+        "calls": (None, "outpost.ModelCall")}
     check("every stream of runfile.sensors.STREAMS is accounted for, drawn or not drawn (a new stream fails here until it is decided)", set(expect) == set(table), sorted(set(expect) ^ set(table)))
     mark = len(stub.log)
     o = RunPage(browser, f"{stub.base}/?run={key}")

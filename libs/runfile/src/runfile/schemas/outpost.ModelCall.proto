@@ -1,0 +1,39 @@
+// Generated from runfile/modelcallmsg.py (`proto_text()`); a test holds the two equal.
+syntax = "proto3";
+package outpost;
+
+message ModelCall {
+  Header header = 1;
+  int64 contract_version = 2;
+  string mode = 3;
+  string status = 4;
+  optional string reason = 5;
+  string request_sha256 = 6;
+  optional string image_sha256 = 7;
+  int64 latency_ms = 8;
+  optional int64 tokens_in = 9;
+  optional int64 tokens_out = 10;
+  int64 started_at_ns = 11;
+  string segment = 12;
+  string model = 13;
+  string provider_model_id = 14;
+  string settings = 15;
+  string prompt_template_version = 16;
+  string parser_version = 17;
+  string request = 18;
+  string response_raw = 19;
+  optional double cost_usd = 20;
+  optional string served_model = 21;
+  optional string answer = 22;
+  bool response_truncated = 23;
+}
+
+message Header {
+  Timestamp stamp = 1;
+  string frame_id = 2;
+}
+
+message Timestamp {
+  int64 sec = 1;
+  int64 nsec = 2;
+}
