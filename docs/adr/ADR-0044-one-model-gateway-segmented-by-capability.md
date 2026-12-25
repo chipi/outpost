@@ -35,9 +35,9 @@ Three things in the repository make a model call different from any other call:
 1. **One library is the lab's route to a model.** Every model call goes through `libs/modelgate`
    (package `outpost_modelgate`, standard library only). **Mission Control's `LlmPlanner` moves
    onto it; no exemption** (the operator's answer to Q12b, 2026-12-25). `planner.json` loses its
-   key. How Mission Control reaches the gateway is [RFC-0052](../rfc/RFC-0052-the-model-gateway.md)
-   open question 1, because Mission Control may not import a library outside `robotgate`,
-   `runfile` and `missions`.
+   key. Mission Control may not import a library outside `robotgate`, `runfile` and `missions`, so
+   it reaches the gateway over HTTP, through a loopback `modelgate serve` proxy that holds the key
+   ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md) open question 1, resolved).
 2. **Segmented by capability.** A segment is a capability with a model-neutral typed request and
    answer, each with a `contract_version`: `vision` and `planning` now, `language` deferred to its
    own RFC. A model registers to segments through a thin adapter (prompt template, output parser,
@@ -45,15 +45,15 @@ Three things in the repository make a model call different from any other call:
 3. **The routes** (Q12a): the homelab's LiteLLM by default, plus a native adapter for Gemini
    Robotics-ER 2, which no OpenAI-compatible route was found to serve. The adapter is untested.
 4. **Every failure is a state.** A call that gives no answer returns `no_answer` with one reason
-   from a closed list of five (`timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`),
-   never an exception in a control loop.
+   from a closed list of six (`timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`,
+   `unavailable`), never an exception in a control loop.
 5. **Every call is recorded**, by the calling process (Q13b), with a record that holds no key and
    no header. A record reaches an official run as a part, merged by `TruthCopy.add_part`
    ([ADR-0022](ADR-0022-the-truth-rule.md)'s amendment of 2026-12-17).
 6. **Keys and budgets.** One LiteLLM virtual key per segment, minted by the operator, capped at $5
-   to start. The key sits in a file; the environment holds only its path; only the perception
-   process reads it. A canary test checks that no navigator's environment holds a gateway name or
-   any name ending in `_KEY` or `_TOKEN`. No key in a repository.
+   to start. The key sits in a file; the environment holds only its path; each caller reads its own
+   segment's file, and no caller is a navigator. A canary test checks that no navigator's
+   environment holds a gateway name or a name matching a key pattern. No key in a repository.
 7. **A navigator reaches a model only through a perception process.** From the navigator the
    process is a sensor on a socket, like the OAK. Its network egress is a trust boundary this ADR
    accepts, and the import table (`scripts/check_boundaries.py`) says who may import the library:
