@@ -641,7 +641,8 @@ was recommended and not chosen.)
 `GoalWatch.finish` and hold the controller). `goal_ended` is the seventh `no_answer` reason of
 RFC-0052 section 1.1.
 
-**Q29. Where does a `goal_ended` record fall in the run?** The record's log time is its
+**Q29. Where does a `goal_ended` record fall in the run? Answered: extend the window** (option
+(b), as recommended). The record's log time is its
 completion time (RFC-0052 section 2.1), which is the stop. The merge cuts a part record after a
 closed window as `outside` (`libs/runfile/src/runfile/truthcopy.py:336-346`, `_part_head`), and
 the window closes at the navigator's last record, which comes before the referee stops the
@@ -649,8 +650,8 @@ recording. So the record may be cut, and an abandoned request may still be bille
 in the run. Options: **(a)** accept the cut and say it (the call is in the proxy's ledger when
 it goes through the proxy; a perception call that goes direct has no other line); **(b)** extend
 the window of a part to the copy's finish, a `libs/runfile` change; **(c)** write goal_ended
-records to `runner.json` as well. Recommended: **(b)**, decided by the test of 3.5 step 6: build
-it first, and if `outside` is above 0 for an in-flight call, do (b).
+records to `runner.json` as well. **Chosen: (b):** the window of a part is extended to the copy's
+finish (a `libs/runfile` change, in H1's change set), and the test of 3.5 step 6 holds it.
 
 ### 3.5 Build steps
 
@@ -768,32 +769,41 @@ this RFC**, to settle with the sensor owner; the frame's keys are RFC-0052 secti
 | Depth's consumer | C2's range: the perception process turns a pixel into a robot-relative disc with it (3.2). Without depth, a detection has a bearing and no range, and C2 would have to drop `range_m` |
 | `origin` other than `sim` | refused by the perception process (4.2) |
 
-### 4.4 The LEGO robots have no simulated camera or truth-side render
+### 4.4 Two kinds of LEGO robot: vanilla and augmented
 
-This RFC assumed a render that does not exist for the LEGO robots, which C1 and C2 are for.
+This RFC assumed a render that does not exist for the LEGO robots. The operator's answer to Q28
+(2026-12-25) splits them: "LEGO will get my depth cameras mounted later. For now they are as they
+are, so we will have vanilla LEGO and augmented LEGO; approach it like that."
 
-- `libs/simhost/src/outpost_host/face.py` says so in its docstring: a host kind with no camera
-  socket (the LEGO kinds) has no face yet. The `mujoco` kind's `socket_of` gives `robot` and
-  `depth` only (`libs/simhost/src/outpost_host/mujoco.py:147-150`), and the kind's table
-  (`kinds.socket`, `kinds.py:109-112`) says the LEGO kinds have `robot` and `depth` sockets only.
-- `outpost-runner face` exits when the host has no camera socket or no truth
-  (`libs/runner/src/outpost_runner/face.py:32-35`), and the face's truth gives a pose only
-  (`CameraServer._truth`), not an image.
-- So **the LEGO camera needs**: a `camera` socket name for the `mujoco` kind (`kinds.py`,
-  `mujoco.py`, `host.py:65`, whose `SOCKETS` has `camera` but the kind does not map it); a
-  `Face.start` that serves two sockets, the navigator's and the perception-only image socket; both
-  in the `/environments` row and `up.json` (`service.py:315`, `:474`, `:642`), with the new
-  socket names in `host.py` (for example `image` and `perception`, beside `camera`); and, in the
-  gate program, a render through the **truth protocol**, since the render needs the simulator's
-  world and only the truth side has it. That is a feature of its own.
+- **Vanilla LEGO** is today's bodies with no camera. **No perception, no image method, and nothing
+  in this part applies to it.** Its runs and its goals are as they are.
+- **Augmented LEGO** is a body with a depth camera mounted: the OAK-D Lite or the D435f kit of
+  [RFC-0039](RFC-0039-lego-sensor-kits.md) section 2.1, which makes "a body with a kit" a robot
+  file and a profile variant in Mission Control (for example "EV3 + OAK-D"). It is the only LEGO
+  robot that has perception.
+- **What the augmented LEGO's simulated camera needs** (not built; the facts are read in code):
+  - `libs/simhost/src/outpost_host/face.py` says a host kind with no camera socket (the LEGO
+    kinds) has no face yet. The `mujoco` kind's `socket_of` gives `robot` and `depth` only
+    (`libs/simhost/src/outpost_host/mujoco.py:147-150`), and `kinds.socket` (`kinds.py:109-112`)
+    says the LEGO kinds have `robot` and `depth` sockets only.
+  - `outpost-runner face` exits when the host has no camera socket or no truth
+    (`libs/runner/src/outpost_runner/face.py:32-35`), and the face's truth gives a pose only
+    (`CameraServer._truth`), not an image.
+  - So it needs a `camera` socket name for the `mujoco` kind (`kinds.py`, `mujoco.py`,
+    `host.py:65`, whose `SOCKETS` has `camera` but the kind does not map it); a `Face.start` that
+    serves two sockets, the navigator's and the perception-only image socket; both in the
+    `/environments` row and `up.json` (`service.py:315`, `:474`, `:642`), with the new socket
+    names in `host.py` (for example `image` and `perception`, beside `camera`); and, in the gate
+    program, a render through the **truth protocol**, since the render needs the simulator's
+    world and only the truth side has it. That is a feature of its own.
+- **Where it is designed.** With RFC-0039's sensor kits: a **named revision of RFC-0039, or its
+  own RFC**, decided when that work starts. **RFC-0053's part 4 covers the contract (the image
+  method of 4.3) and the duck's and the face's side**; the augmented LEGO's render must meet 4.3.
 
-**Q28. The LEGO camera: its own RFC, or these steps here?** Recommended: **its own RFC**, with
-this RFC's image method (4.3) as the contract it must meet, because it touches the LEGO
-kinds, the MuJoCo world, the gate program's truth protocol and the host service's rows, none of
-which this RFC otherwise changes. The alternative is to build the list above inside part 4.
-**C1 (the accuracy experiment on LEGO renders) and C2 (the LEGO robots' perception plugin)
-depend on it**: until a render exists they have nothing to look at, and the order of section 8
-puts them after it.
+**Q28. The LEGO camera. Answered: two kinds of LEGO robot** (the operator's word above): vanilla
+LEGO gets nothing from this RFC; the augmented LEGO's simulated camera is designed with
+RFC-0039's sensor kits (a named revision of it, or its own RFC) when that work starts. **C1 and
+C2 on LEGO run only on augmented LEGO and depend on that work** (part 7, section 8).
 
 ### 4.5 Options and the operator's questions
 
@@ -846,7 +856,8 @@ duck's tests; and the documents of the table's last row.
 1. The image method's check in `check_face` (and the byte-equal copy), the `unavailable` answer,
    and the tests for 4.3's table.
 2. The simulated face's image method **for a host that has a camera and a truth-side render**;
-   today that is no robot (4.4, Q28). The renderer needs the depth impairment preset (Q23).
+   today that is no robot (4.4, Q28: the duck's face is the only simulated camera). The renderer
+   needs the depth impairment preset (Q23).
 3. **The real reader's image method is built by the other session after the commit**, against
    this part's socket spec; until it exists the real face answers `camera.image` with
    `unavailable`, never an empty frame. It serves the Workshop's use (`origin: real`), not the
@@ -1064,6 +1075,9 @@ Not covered: the amendment's text, its numbering and the profile's schema change
 `docs/wip/NAVIGATOR-V2-PLAN.md` Track C proposes Gemini Robotics-ER for the LEGO robots. This
 RFC makes it a consumer of the gateway.
 
+- **C1, C2 and C3 on LEGO**: C1 and C2 run **only on augmented LEGO** (4.4) and depend on its
+  simulated camera, which is not built; vanilla LEGO has no camera, so neither applies to it. C3
+  (the planner) does not need a camera and runs for every robot.
 - **C1 becomes the gateway's accuracy experiment on LEGO renders.** Its script
   (`scripts/`, standard library HTTP, "outside every run") is replaced by the gateway's experiment
   command on rendered frames and the runner's scoring command (RFC-0052 section 7: the library's
@@ -1144,9 +1158,9 @@ the operator's and is recorded here.
 | 3 | 5 stage 1 (the passthrough proxy) with C3 (the operator's second use case, 7.2) | step 0; the proxy (`modelgate serve`, the gateway owner's) |
 | 4 | 1, H1 (the referee, the batch courses, `bench run`) | the plan's acceptance and the robotics session's milestone A |
 | 5 | 4, the camera contract 2 | the other session's review of the `libs/sensor` rows (Q14's table) |
-| 5a | the LEGO camera (Q28) | its own RFC, recommended |
+| 5a | the augmented LEGO's simulated camera (Q28) | RFC-0039's sensor kits (a named revision or its own RFC), when that work starts |
 | 6 | 3, the perception process, with navigator contract 1.13 | parts 1 and 4 |
-| 7 | 7, C1 and C2 | parts 3 and 6, **and the LEGO camera (Q28)**; C2 also waits for the navigator's perception client (3.2) |
+| 7 | 7, C1 and C2 | parts 3 and 6, **and the augmented LEGO's simulated camera (Q28)**: C1 and C2 run only on augmented LEGO; C2 also waits for the navigator's perception client (3.2) |
 | - | 5 stage 2, the typed `language.goals` | the language segment's own RFC (RFC-0052 section 8) |
 | - | 6, the ADR-0028 amendment | the other session's draft |
 
@@ -1157,7 +1171,7 @@ referee, the batch courses, `bench run`); this RFC knows of no second way left.
 
 The operator answered Q1 to Q27 on 2026-12-25, in the session that drafted this RFC. "Differs"
 marks an answer that is not the recommendation; the text above agrees with the answer. **Q28 and
-Q29 came from the computer vision session's review of 2026-12-25 and are not yet answered.**
+Q29 came from the computer vision session's review and were answered the same day.**
 
 | Q | Part | Question | Recommended | Answered (the operator, 2026-12-25) |
 | --- | --- | --- | --- | --- |
@@ -1189,8 +1203,8 @@ Q29 came from the computer vision session's review of 2026-12-25 and are not yet
 | Q25 | 5 | Where `modelgate serve` runs | a compose service beside Mission Control | a compose service beside Mission Control |
 | Q26 | 5 | The typed segment's name and budget | `language.goals` | `language.goals`, its own key and budget |
 | Q27 | 3 | A call in flight at `record.stop` | a `no_answer` record with a reason, and stop at once | a `no_answer` with reason `goal_ended`, stop at once; `goal_ended` is the seventh reason, in RFC-0052 section 1.1 |
-| Q28 | 4 | The LEGO camera and truth-side render: its own RFC, or build steps here | its own RFC | (not yet answered) |
-| Q29 | 3 | Where a `goal_ended` record falls in the run (3.4) | build the test first; extend the part's window if `outside` is above 0 | (not yet answered) |
+| Q28 | 4 | The LEGO camera and truth-side render: its own RFC, or build steps here | its own RFC | **differs:** two kinds of LEGO robot: vanilla (no camera, nothing here applies) and augmented (a depth camera mounted); the augmented camera is designed with RFC-0039's sensor kits when that work starts; C1 and C2 run only on augmented LEGO (4.4) |
+| Q29 | 3 | Where a `goal_ended` record falls in the run (3.4) | extend the part's window | extend the window |
 
 ## 10. Alternatives considered
 
