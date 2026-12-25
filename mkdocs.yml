@@ -152,6 +152,7 @@ nav:
     - "RFC-0052 — The model gateway": rfc/RFC-0052-the-model-gateway.md
     - "RFC-0053 — The model gateway: runner and host side": rfc/RFC-0053-the-model-gateway-runner-and-host-side.md
     - "RFC-0055 — The Workshop's model tools": rfc/RFC-0055-the-workshops-model-tools.md
+    - "RFC-0056 — The Workshop's dataset and Score": rfc/RFC-0056-the-workshops-dataset-and-score.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md

@@ -157,11 +157,15 @@ the work was in use.
 - [RFC-0051 — Before and after: two evaluations compared claim by claim, in the
   Observatory](RFC-0051-before-and-after.md) (Accepted, 2026-12-23; not built)
 - [RFC-0052 — The model gateway: segments, typed calls, a call record, sealed caches, budgets and
-  keys](RFC-0052-the-model-gateway.md) (Accepted, 2026-12-25; not built)
+  keys](RFC-0052-the-model-gateway.md) (Accepted, 2026-12-25; the library is built, the rest not
+  checked at this entry)
 - [RFC-0053 — The runner and host side of the model gateway](RFC-0053-the-model-gateway-runner-and-host-side.md)
   (Accepted, 2026-12-25; parts 2, 1 and 5 to stage 1 built; Revision 1, the slow loop in the
   order (c) then (a), accepted 2026-12-25; the gateway's own RFC is RFC-0052)
-- [RFC-0055 — The Workshop's model tools: the server side of Compare, Find in 3D, Label and
-  Score](RFC-0055-the-workshops-model-tools.md) (Proposed, 2026-12-25; not built)
+- [RFC-0055 — The Workshop's model tools: the server side of Compare and Find in
+  3D](RFC-0055-the-workshops-model-tools.md) (Proposed, 2026-12-25; W1a built on the unmerged branch
+  `w1-build`, W1b not built)
+- [RFC-0056 — The Workshop's dataset and Score: the server side of Label and
+  Score](RFC-0056-the-workshops-dataset-and-score.md) (Proposed, 2026-12-25; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

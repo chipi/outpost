@@ -1,19 +1,11 @@
 # PRD-007: the Workshop, every sensor we own, on a bench, in each simulator and live
 
-**Status:** Proposed, 2026-12-09. Drafted from the operator's brief and three rounds of feedback on
-the mockup the same day; the plan, its timing and its phases accepted by the operator 2026-12-09
-([the plan](../wip/WORKSHOP-PLAN.md)). Revised 2026-12-09 after the advisor's review
-([the record](../wip/ADVISOR-REVIEW-2026-12-09-WORKSHOP.md)); the operator accepted all its
-findings. Revised 2026-12-15 with the cameras' first day on the makers' viewers and the
-operator's four answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md):
-a viewer per unit, detection, one viewer shared with Mission Control and the Observatory, the link,
-drops and the device's own calibration). Built in part, 2026-12-16: see "Built" at the end.
-**Amended 2026-12-25 (Proposed; the order of its journeys decided by the operator; W1 decided as
-four optional tools, with its mockup, the same day):** FR12, a
-model run on a unit's frames, server-side
-([RFC-0052](../rfc/RFC-0052-the-model-gateway.md),
-[ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md); the server side of W1a
-to W1d: [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md)); nothing of it is built.
+**Status:** Proposed. FR12 (a model run on a unit's frames) was added 2026-12-25 and is
+Proposed; W1a is built on the unmerged branch `w1-build`, and W1b to W1d are not built. Server side:
+[RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) (W1a, W1b) and
+[RFC-0056](../rfc/RFC-0056-the-workshops-dataset-and-score.md) (W1c, W1d). The rest of this PRD was
+accepted by the operator in 2026-12-09 and built in part (see "Built"). The revision history is in
+"Changes" at the end.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -295,27 +287,32 @@ ranking a model or a threshold. A detection setting (the model's checksum, the t
 own frames, from a unit he owns, with the model's answer drawn over the frame, labelled with its
 source and model, and every call recorded. It serves the arm plan's first experiment (a point or a
 box for a named object) and, through the same route, any later vision model. The surface is the
-Workshop's detections view; the gateway behind it is not a surface
+unit page's live view toolbar; the gateway behind it is not a surface
 ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md)).
 
 **Journeys: decided by the operator, 2026-12-25.** AI inside the Workshop: W1 is the first use
 case, W2 comes next and W3 later. Each is checked below against `apps/workshop` and its
-`CONTRACT.md`, read 2026-12-25; none is built.
+`CONTRACT.md`, read 2026-12-25. W1a is built on the branch `w1-build` (not merged); the rest is
+not built.
 
 - **W1 (first), in four tools: W1a to W1d. Ask a model about a unit's frame** (vision: detect and
   point). Decided by the operator on 2026-12-25 after two rounds of
   [a mockup](https://claude.ai/artifact/XyPeksa4Aga5J26b7NCsnZ) (version 2): "approved, with every
-  recommendation". It replaces the single tool this section first described. Nothing is built.
-  - **Fully optional.** A Workshop machine with no gateway settings and no key file has no model
-    feature: no button, not even a disabled one, and no route answers (RFC-0055 section 1). A
-    configured one has a single "Ask a model" button in the live view's toolbar. It opens a drawer,
-    closed by default, and the choice is remembered per viewer. On a desktop the drawer is docked to
-    the right of the live view; at 1,099 px and below it is a full-screen panel. The live view and
-    the camera's own boxes are never changed.
+  recommendation". It replaces the single tool this section first described. W1a is built on the branch
+  `w1-build`, not on `main`. W1b to W1d are designed and not built.
+  - **Fully optional.** A Workshop machine with no `gateway` block in its installation file, or a
+    key file that fails its mode check, has no model feature: no button, not even a disabled one,
+    and no route answers (RFC-0055 section 1). A configured one has a single "Ask a model" button
+    in the live view's toolbar. It opens a drawer, closed by default, and the choice is remembered
+    per viewer. On a desktop the drawer is docked to the right of the live view; at 1,099 px and
+    below it is a full-screen panel. The live view and the camera's boxes are never changed.
   - **The tools work on a held copy of one real frame,** not on the moving live view. Real frames
     only for now: a recorded or simulated frame on a unit page waits for a source the page does not
     have. The drawer's four tabs share the held frame, the question box, the model choice, the key's
-    spend against its cap ("$0.41 of $5.00 used in the last 30 days") and the people tick.
+    spend and the people tick. The spend line reads as the last reply reported it, with its time:
+    "Key spend: $0.41 of $5.00 used, as LiteLLM last reported it", and "not known yet" before the first
+    call. The mockup's "last 30 days" is dropped, because the reply headers give no window. As built,
+    W1a shows no time.
   - **W1a, Compare.** The model's boxes or points beside the camera's own: matched (IoU 0.5 or more
     for boxes; a point inside a camera box for points), only the camera, only the model. A box with
     no `confidence` is drawn and labelled "none given", never as 0. On a unit with no detector of
@@ -325,14 +322,15 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     the 5 x 5 patch around it), the position in metres in the camera's frame (x right, y down, z
     forward) and the distance, each row marked model, device or derived, beside the OAK's own
     spatial position for the matching box. A hole in the depth is a state with a sentence, not an
-    invented number. The server does the depth read and the projection from the profile's
-    intrinsics (ADR-0005; FR12.1).
+    invented number. The server does the depth read and the projection from the camera's own
+    calibration (its intrinsics, which its reader publishes), not from a robot profile (ADR-0005;
+    FR12.1). RFC-0055 section 4.
   - **W1c, Label.** The model's boxes arrive as proposals. A person accepts, edits, drags an edge,
     rejects, or draws a box by hand. Only accepted boxes are saved as a labelled frame, each with
     its provenance (the proposing model and the call, edited or not, or "drawn by hand", and who
     confirmed, when). **A rejected box is kept as a recorded negative**: the model proposed it and a
     person said no, which scores a detector later. The tab shows the dataset's counts (frames, boxes,
-    labels) and an Export.
+    labels) and an Export. RFC-0056.
   - **W1d, Score.** One table, a row per detector (the OAK's chip, each cloud model, a local
     detector for the D435f): recall and precision at IoU 0.5, centre error, median latency, cost
     per frame, where it runs and which loop it could serve. The D435f's "local detector" row reads
@@ -347,7 +345,7 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     ones too, each opening its call record.
   - Where the unit has an on-device detector (the OAK; the detections view serves an OAK unit
     only, `/units/{label}/detections-view`), the model's boxes sit beside the device's. That is new:
-    the view today takes the device's own boxes (its POST takes up to 200, `{label, confidence,
+    the view today takes the camera's boxes (its POST takes up to 200, `{label, confidence,
     distance_m, x0..y1}`, and "computes only and keeps nothing").
   - Asking again for the same frame is answered from the cache, labelled "replayed", with no call.
   - A call that fails shows which of the seven reasons in a sentence and no overlay, never an old
@@ -356,16 +354,17 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     rule (the operator's, 2026-12-25): before a recorded or real frame is sent, the page asks the
     operator to confirm "no people in this frame"; without it the frame is not sent. The same
     confirmation covers a frame saved by Label.
-  - **Decided with W1a's build (2026-12-25, the computer vision session and its review; the
-    operator has not confirmed):** the model routes answer a loopback caller only; a fake or
-    simulated reader's frame is refused unless the installation allows test frames, and then it is
-    marked simulated; calls are kept as JSON lines in the Workshop's state folder; the Workshop's
-    models take a longest side of 2048 px. [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md)
-    has each.
+  - **Chosen in the W1a build, and not yet confirmed by the operator:** nine choices, each with
+    its effect, in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) section 7. In short: the
+    settings are a `gateway` block in the installation file; the page uploads the frame and the
+    camera's boxes; the model routes answer a loopback caller only; a fake reader's frame is refused
+    unless the installation allows test frames; calls are JSON lines; a picture may be 2048 px on its
+    longest side; agreement is a greedy IoU 0.5 match; a replay comes from the earliest live answer;
+    the spend is the last reply's.
   - **Where labelled frames are kept (a recommendation, not decided).** In the Workshop machine's
     data folder, in `datasets/` and a separate `heldout/`, as RFC-0054 (proposed) names them: a
     dataset is a name, a revision and a sha256, and the held-out set is its own frozen artefact. The
-    frames are pictures of a real room and stay on that machine. RFC-0055 section 6 gives the
+    frames are pictures of a real room and stay on that machine. RFC-0056 section 1 gives the
     format.
   - **Open, checked in the code on 2026-12-25 (the answers are not decisions).**
     - Does the OAK's detection message carry x, y, z? No: the camera has them and the driver drops
@@ -406,20 +405,24 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
 **Requirements.**
 
 - **FR12.1** [Proposed] The browser never calls a provider, holds no key and computes nothing: the
-  Workshop's server calls `libs/modelgate`; the key's file path is in the installation file's
-  `gateway` block (decided 2026-12-25 by the computer vision session; no environment variable) and
-  the key is read only when it calls (RFC-0052 section 3).
+  Workshop's server calls `libs/modelgate`; the key's file path is `gateway.key_file` in the installation
+  file, not an environment variable, and the key is read only when it calls. This amends RFC-0052
+  section 3 for the Workshop (RFC-0055 section 8). A key for Score runs would be a second key for the
+  one vision segment, an exception to "one key per segment" that RFC-0056 section 4 proposes.
 - **FR12.2** [Proposed] An overlay names its source, the model's alias, the segment and whether it
   is live or replayed. A box with no `confidence` is drawn (the model gives none); the detections
   view's contract takes a box with none, or the comparison lives beside it.
-- **FR12.3** [Proposed] Every call is recorded in the Workshop's part file (a call record, RFC-0052
-  section 2), including the failed ones.
+- **FR12.3** [Proposed] Every call is recorded, the failed ones too, as a call record (RFC-0052
+  section 2) in a line of `<state>/calls/calls.jsonl` (RFC-0055 section 5).
 - **FR12.4** [Proposed] Cloud egress follows the operator's answer to Q11 of the arm plan
   (2026-12-25, recorded in its "Decided" section): simulator frames on either tier; recorded real
-  frames and run text on Google's paid tier only. A frame with a person in it is not sent: a
-  proposed rule from Google's terms, for the operator to confirm (RFC-0052 section 10).
+  frames and run text on Google's paid tier only. A frame with a person in it is not sent: the
+  operator's rule of 2026-12-25 (RFC-0052 section 10).
 
-**How we know it works.** The arm plan's use 4 and its threshold: on T1 (MuJoCo renders with cubes
+**How we know it works.** This runs through B2's command (the arm plan's first experiment), not
+through the drawer. The drawer works on a real unit's frames and refuses a fake reader's unless the
+installation sets `gateway.allow_test_frames` (then it marks them simulated), and no MuJoCo-render
+unit exists on a unit page. The arm plan's use 4 and its threshold: on T1 (MuJoCo renders with cubes
 at known poses, projected to pixels), over 200 frames, ER 2's point-in-box rate is at least
 Qwen3-VL's, the cost per frame is stated and is at most $0.01, and a replay of the recorded calls
 makes no call (a test with the network blocked). These thresholds are the plan's recommendations;
@@ -434,7 +437,7 @@ the operator owns them.
 - No language (text) model here: RFC-0052 defers that segment.
 - No benching of the model's answers as a sensor kind in the run store. W1d's Score is the
   Workshop's own table; a `detections` bench with a `labels` truth source would be an amendment of
-  RFC-0042 (RFC-0054 (proposed) proposes it), and RFC-0055 section 8 says how the two relate.
+  RFC-0042 (RFC-0054 (proposed) proposes it), and RFC-0056 section 3 says how the two relate.
 
 ## Success Criteria
 
@@ -501,7 +504,9 @@ it.
 ## Related Documents
 
 - [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md): the Workshop's model tools, the server
-  side of W1a to W1d
+  side of W1a and W1b
+- [RFC-0056](../rfc/RFC-0056-the-workshops-dataset-and-score.md): the dataset and Score, the server
+  side of W1c and W1d
 - [RFC-0052](../rfc/RFC-0052-the-model-gateway.md) and
   [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md): the gateway behind FR12
 - [The Workshop plan](../wip/WORKSHOP-PLAN.md)
@@ -532,5 +537,25 @@ against the reader or a recording.
   `catalog` and `catalogs`, since 2026-12-21; its `recordings` key is gone, RFC-0042's
   amendment of 2026-12-22), the SQLite
   index and the Workshop's MCP server; the viewer in Mission Control and in the Observatory.
-- **FR12 (2026-12-25):** not built in the Workshop. `libs/modelgate` exists (steps G2a on), the
-  Workshop's server does not import it, and none of W1a to W1d is built.
+- **FR12 (2026-12-25):** `libs/modelgate` is on `main` (steps G2a on). The Workshop's server on
+  `main` does not import it. W1a is built on the unmerged branch `w1-build`; W1b to W1d are not
+  built.
+
+## Changes
+
+- **2026-12-25:** FR12 added, a model run on a unit's frames, server side
+  ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md),
+  [ADR-0044](../adr/ADR-0044-one-model-gateway-segmented-by-capability.md)). The operator decided
+  the order of its journeys, then W1 as four optional tools, W1a to W1d, from a mockup (round 2,
+  version 2), with every recommendation. Server side: RFC-0055 and RFC-0056.
+- **2026-12-16:** built in part: see "Built".
+- **2026-12-15:** revised with the cameras' first day on the makers' viewers and the operator's four
+  answers ([the requirements and their evidence](../wip/WORKSHOP-FROM-THE-VIEWERS.md): a viewer per
+  unit, detection, one viewer shared with Mission Control and the Observatory, the link, drops and
+  the device's own calibration).
+- **2026-12-09:** revised after the advisor's review
+  ([the record](../wip/ADVISOR-REVIEW-2026-12-09-WORKSHOP.md)); the operator accepted all its
+  findings.
+- **2026-12-09:** drafted from the operator's brief and three rounds of feedback on the mockup the
+  same day; the plan, its timing and its phases accepted by the operator
+  ([the plan](../wip/WORKSHOP-PLAN.md)).

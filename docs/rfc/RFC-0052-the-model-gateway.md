@@ -1,8 +1,10 @@
 # RFC-0052: The model gateway
 
 **Status:** Accepted by the operator, 2026-12-25 (in the computer vision session's chat), with
-ADR-0044, RFC-0053 and the ADR-0028 amendment. Nothing in this RFC is built: `libs/modelgate`
-does not exist.
+ADR-0044, RFC-0053 and the ADR-0028 amendment. Built in part: `libs/modelgate` (the library),
+`libs/modelgate-serve` and the `outpost.ModelCall` schema are on `main`. Which of the RFC's other parts
+are built was not checked at this revision. The Workshop's first use is RFC-0055 (W1a, on the
+unmerged branch `w1-build`).
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: "a generic gateway and then segments per capability inside",
 with Gemini Robotics-ER 2 the first model in it. Their answers in [the arm
