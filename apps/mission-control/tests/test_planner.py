@@ -60,4 +60,33 @@ check("POST /plan without text is a 422, with a robot that does not exist a 404"
 srv.shutdown()
 srv.server_close()
 
+# --- a planner.json that is refused: the planner is off and Mission Control is up ---------------------------------------------------
+import contextlib
+import io
+
+from mission_control.cli import planner_from
+
+with tempfile.TemporaryDirectory() as tmp:
+    Path(tmp, "token").write_text("t" * 40 + "\n")
+    pj = Path(tmp, "planner.json")
+    pj.write_text(json.dumps({"base_url": "http://x/v1", "model": "m", "api_key_env": "SOME_KEY", "token_file": str(Path(tmp, "token"))}))
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        llm, why = planner_from(pj)
+    check("a planner.json that holds a key is refused: no planner, the field named, said once on stderr, nothing raised",
+          llm is None and "api_key_env" in why and err.getvalue().count("api_key_env") == 1, (why, err.getvalue()))
+    clock2 = Clock()
+    mc2 = make_mc(clock2)
+    mc2.planner, mc2.planner_refused = llm, why
+    run_for(mc2, clock2, 0.3)
+    out = mc2.plan("go to 1.5, 0.5")
+    check("Mission Control is up and the matcher keeps working", out["source"] == "matcher" and out["goals"][0]["goal"]["params"]["x"] == 1.5 and out["llm_configured"] is False)
+    out = mc2.plan("do a dance")
+    check("a plan the matcher cannot make answers as with no planner, plus planner_refused naming the field",
+          out["goals"] == [] and out["llm_configured"] is False and "api_key_env" in out["planner_refused"] and "api_key_env" in out["message"], out)
+    mc3 = make_mc(Clock())
+    check("with no planner.json there is no planner_refused", "planner_refused" not in mc3.plan("do a dance"))
+    mc3.close()
+    mc2.close()
+
 finish("test_planner")

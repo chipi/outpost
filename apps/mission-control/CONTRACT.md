@@ -264,9 +264,10 @@ the robot ids.
 ### Goals in words
 
 `POST /plan` returns `{plan: {goals: [{goal, read_back}], dropped, source, llm_configured,
-confirm_required, message, site, provenance?}}`. The goals are proposals: each is a valid goal,
-read back in words, and nothing runs until the operator starts it (`POST /goal-runs` with the
-goal). The **phrase matcher** (no model, always there) understands "go to the kitchen" (an area),
+confirm_required, message, site, provenance?, planner_refused?}}`. The goals are proposals:
+each is a valid goal, read back in words, and nothing runs until the operator starts it
+(`POST /goal-runs` with the goal). The **phrase matcher** (no model, always there) understands
+"go to the kitchen" (an area),
 "go to my desk" (a label), "go to the fridge" (a kind), "go to 1.5, 0.5", "explore" and "explore the
 kitchen", "take an inventory" and "inventory of the study", with "without touching anything" adding
 the guardrail `contact`. It matches against the site's own areas, labels and kinds and the kinds
@@ -284,10 +285,13 @@ never a provider. `base_url` ends in `/v1` (the planner posts to `base_url` + `/
 `model` is the proxy's alias (any other is refused by the proxy); `timeout_s` (default 30) is
 Mission Control's and **must equal the proxy's `client_timeout_s`**; `token_file` is a file holding
 the proxy's shared token (sent as `Authorization: Bearer`, read once when Mission Control starts; it
-is not the provider's key). **A `planner.json` that holds a key is refused at the start**
-(`mission-control` exits 2 and names the field): `api_key`, `api_key_env`, `api_key_file`, and any
-other field, including a header. A `base_url` that does not end in `/v1`, a missing `token_file`
-and an empty one are refused the same way.
+is not the provider's key). **A `planner.json` that holds a key is refused**: `api_key`, `api_key_env`,
+`api_key_file`, and any other field, including a header; so are a `base_url` that does not end in
+`/v1`, a missing `token_file` and an empty one. **A refusal never stops Mission Control** (STOP
+included): it starts with the LLM planner off, logs the refusal once at start to stderr (the field
+named, never a value), and `POST /plan` answers as it does with no planner (the matcher works,
+`llm_configured` is false) plus `planner_refused`, the reason, whose text is also in `message` when
+no goal was made. The key is absent when `planner.json` is absent or good.
 
 What the model says is validated like any goal: an unknown kind, field or guardrail is dropped
 (listed in `dropped`), and a plan's guardrails only add to the site's and the robot's. The planner

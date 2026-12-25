@@ -73,11 +73,12 @@ def _map_ids(value, ids: dict):
 
 
 class MissionControl:
-    def __init__(self, robot_configs: list, *, state_dir=None, clock=time.monotonic, wall=time.time, planner=None, telemetry=None, environments=None):
+    def __init__(self, robot_configs: list, *, state_dir=None, clock=time.monotonic, wall=time.time, planner=None, planner_refused=None, telemetry=None, environments=None):
         self.clock, self.wall = clock, wall
         self.environments = environments      # environments.Environments: the installation's entries per robot and environment, or None
         self.telemetry = telemetry     # a runfile.telemetry Sink or None; the caller (cli) closes it, after close()
         self.planner = planner         # an LLM planner (planner.LlmPlanner) or None: off
+        self.planner_refused = planner_refused     # why planner.json was refused (the LLM is then off), or None
         self.state_dir = Path(state_dir) if state_dir else None
         self.store = Store(self.state_dir / "mission-control.sqlite" if self.state_dir else None)
         self.bus = EventBus(wall)
@@ -1181,6 +1182,10 @@ class MissionControl:
         kinds = {k for r in ([rt] if rt else self.robots.values()) for rec in r.cfg.capabilities.get("recognisers", []) for k in rec.get("kinds", [])}
         out = planning.plan(text, planning.Context(areas, objects, kinds, site), self.planner)
         out["site"] = site
+        if self.planner is None and self.planner_refused:
+            out["planner_refused"] = self.planner_refused
+            if not out["goals"]:
+                out["message"] = f"{out['message']}: planner.json was refused ({self.planner_refused})"
         prov = out.get("provenance")
         if prov:
             with self.store.lock:
