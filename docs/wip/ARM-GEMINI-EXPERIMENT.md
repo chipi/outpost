@@ -90,7 +90,18 @@ throwaway scripts that were not committed; total cost about $0.00007:
   budget stays LiteLLM's. A successful answer, and so ER 2's point format through this route, is
   not yet seen: the Google project needs credits. The lab's key is `robotics-vision` (`robot-vlm`
   and `robot-er2`, $5 per 30 days).
-- **Not yet seen:** any successful ER 2 answer (no Google key exists in the homelab's
+- **ER 2's first answers** (2026-12-25, after the operator added credits; two calls with the
+  `robotics-vision` key, the same 640x480 red square at [213, 160, 320, 240] px):
+  - a point request in Google's documented form: `[{"point": [416, 416], "label": "red square"}]`
+    in 2.95 s (1,115 tokens in, 152 out). The square's centre is [417, 416] in normalised [y, x],
+    so the point is off by one unit;
+  - a box request: `[{"box_2d": [333, 332, 500, 500], "label": "red square"}]` in 1.65 s (1,107 in,
+    233 out): [ymin, xmin, ymax, xmax] normalised 0 to 1000, against the true [333, 333, 500,
+    500];
+  - both answers came inside a Markdown `json` code fence, which the library's parser strips;
+  - the response-cost header was not among the headers read on these replies (not checked further).
+  Two calls on one synthetic image: the format is confirmed, not ER 2's accuracy. (no Google key
+  exists in the homelab's
   LiteLLM; LiteLLM's model map lists `gemini/gemini-robotics-er-2-preview`, which is not proof
   that the model answers there).
 - **So the native ER 2 adapter waits** for that call: if LiteLLM's Gemini provider serves ER 2,
