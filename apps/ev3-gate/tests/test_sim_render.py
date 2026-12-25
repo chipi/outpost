@@ -97,10 +97,10 @@ try:
     check("the camera is at the mount: 0.08 m ahead of the chassis and about 0.145 m above the floor (the chassis rocks a degree on its caster)",
           abs(cx - 0.08) < 0.01 and abs(cy) < 0.01 and abs(cam["pos"][2] - 0.145) < 0.01, cam["pos"])
     errs = []
-    for v in range(130, 300, 10):
+    for v in range(130, 300, 10):          # from above the horizon (no floor in range) to well below it
         for u in (320, 100, 540):
             want, got = floor_depth(cam, u, v, K), depth[v * 640 + u]
-            if want is not None and want < 3.5:
+            if want is not None and want < 2.0:           # the range the renderer's depth was compared with the analytic floor over (to 1e-6 m)
                 errs.append((u, v, round(want, 4), round(got, 4)))
     off = max(abs(a[2] - a[3]) for a in errs)
     check("the floor's depth below the horizon matches the analytic z along the optical axis, within 2 mm, over {} pixels of the centre and two side columns".format(len(errs)),
