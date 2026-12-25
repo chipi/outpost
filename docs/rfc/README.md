@@ -158,6 +158,7 @@ the work was in use.
 - [RFC-0052 — The model gateway: segments, typed calls, a call record, sealed caches, budgets and
   keys](RFC-0052-the-model-gateway.md) (Accepted, 2026-12-25; not built)
 - [RFC-0053 — The runner and host side of the model gateway](RFC-0053-the-model-gateway-runner-and-host-side.md)
-  (Accepted, 2026-12-25; not built; the gateway's own RFC is RFC-0052)
+  (Accepted, 2026-12-25; part 2 built; Revision 1 of 2026-12-25 is proposed, not accepted: the
+  slow loop in the order (c) then (a); the gateway's own RFC is RFC-0052)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).
