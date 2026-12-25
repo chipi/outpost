@@ -109,11 +109,12 @@ cal_n = shown(cal)
 profile_digest = hashlib.sha256(json.dumps(cal_n["profile"]["data"], sort_keys=True).encode()).hexdigest()[:16]
 check("the first row is the `calibration` event, then `body_watch`; nothing else yet",
       [r.get("event") for r in first] == ["calibration", "body_watch"], [r.get("event") for r in first])
-check("the calibration row: ticks version, the sensor's mount, the odometry scale (1.0 in the simulator), pivot vx, the impairment, the "
+check("the calibration row: ticks version, the sensor's mount, the odometry scale (1.0 in the simulator), pivot vx, the impairment, the fixes (none) and the numbers they read, the "
       "profile's id, variant and plugins, and no local controller entry for rules@1",
       {k: v for k, v in cal_n.items() if k != "profile"} == {
           "event": "calibration", "ticks_version": cal_n["ticks_version"], "tof": {"pitch_offset_deg": 2.5, "range_kind": "radial"},
-          "odom_scale": 1.0, "odom_by_speed": cal_n["odom_by_speed"], "pivot_vx_mps": -0.06, "depth_impairment": cal_n["depth_impairment"]}
+          "odom_scale": 1.0, "odom_by_speed": cal_n["odom_by_speed"], "pivot_vx_mps": -0.06, "depth_impairment": cal_n["depth_impairment"],
+          "nav_fixes": [], "resolved": {"layer_m": 0.6, "low_reach_layer_m": 1.0, "lethal_m": 0.12, "radius_m": 0.083}}
       and cal_n["profile"]["id"] == "duck" and cal_n["profile"]["variant"] == "sim"
       and cal_n["profile"]["plugins"] == {"locomotion": "duck-walk@1", "range_sensing": "tof8x8@1", "localisation": "mapd@1",
                                            "looking": "duck-head@1", "local_controller": "rules@1"}, cal_n)

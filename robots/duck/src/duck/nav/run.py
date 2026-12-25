@@ -44,8 +44,8 @@ class Navigator(CoreNavigator):
 
     def __init__(self, sockets: dict, log: Path | None = None,
                  calibration: str | None = "sim", runlog: RunLog | None = None, client: str | None = None, profile=None,
-                 profile_path=None, depth_impairment: dict | None = None, local_controller: dict | None = None):
+                 profile_path=None, depth_impairment: dict | None = None, local_controller: dict | None = None, nav_fixes=frozenset()):
         # `calibration` names the environment ("sim", or None for the real duck); the profile is the duck's, in that environment
         # (robots/duck/profile.json), unless one is given; `profile_path`: the profile version its runner hands it (phase 5 step 1)
         super().__init__(sockets, lambda: profile if profile is not None else load_profile(calibration, profile_path), log=log,
-                         runlog=runlog, client=client, depth_impairment=depth_impairment, local_controller=local_controller)
+                         runlog=runlog, client=client, depth_impairment=depth_impairment, local_controller=local_controller, nav_fixes=nav_fixes)

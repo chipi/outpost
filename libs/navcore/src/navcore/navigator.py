@@ -49,6 +49,8 @@ REPLAN_S = 3.0
 # ch24-s3 2.1 s and ch24-s4 2.5 s before their touches, 15 of 171 passing runs at the 0.1175 m disc); at the walk's 0.2-0.3 m/s it is 0.10-0.15 m of
 # travel, about one body reach, and it is not tuned to anything else
 SWEEP_HORIZON_S = 0.5
+FIX_EVENT_GAP_S = 1.0     # a fix that can fire every tick (low-reach, arc-room, stand-memory) records at most one event a second per kind
+FIX_EVENT_POINTS = 8     # ... naming at most this many points
 STUCK_MAX_GAP_S = 0.5    # robotd's deadman wants a move inside 0.5 s: a longer gap is a stop, not walking
 # A leg ends when the duck has stopped, not when it is told to (operator, 2026-12-03): after the last zero command the walk took
 # 0.4 to 0.7 s and 7 to 30 mm to stop by the simulator's truth, and the duck's own odometry stopped within 0.1 s of it (57 stops in
@@ -173,6 +175,7 @@ class Navigator:
     controller = None        # the local controller, the profile's (configure)
     _ranges = None           # (arrival time, depth frame), newest last: the controller's range history (a navigator built without __init__ has none)
     _applied = Twist()       # the command sent last tick, after the guards and the cap
+    _fix_last = None          # fix event kind -> [last time, firings suppressed since]; made on first use (_fix_event)
     nav_fixes = frozenset()   # the fixes under test (NAV_FIXES), none by default
     goal_clearance_m = None   # the goal's own lethal ring (go_to's clearance_m), None: the profile's
     recover_refusals = False  # a goal leg refused at its pose (no room to turn, start boxed in) recovers and tries again (go_to)
@@ -182,7 +185,8 @@ class Navigator:
     mapd = None               # the map service's connection, when the localisation names one (__init__); none for a source that knows its pose and no map
 
     def __init__(self, sockets: dict, profile_source, log: Path | None = None, runlog: RunWriter | None = None, client: str | None = None,
-                 depth_impairment: dict | None = None, local_controller: dict | None = None):
+                 depth_impairment: dict | None = None, local_controller: dict | None = None, nav_fixes=frozenset()):
+        # `nav_fixes`: the fixes under test (NAV_FIXES), given here and not set after, so the calibration event says them
         # `profile_source`: a call that gives the robot's profile, made once the lease is taken and not before (a profile that cannot be
         # read then closes the robot's connection, as it always did); the duck's reads its file in an environment (Navigator below)
         # `depth_impairment`: this run's own setting of the simulated depth sensor's impairments, over the profile's (depth_impair:
@@ -196,6 +200,7 @@ class Navigator:
         # this navigator speaks to a gate: hello {client}, then it takes the lease before anything else, and a gate that
         # holds the robot for another client refuses it here (LeaseLost), before a run, a thread or a map exists.
         self.client = client
+        self.nav_fixes = frozenset(nav_fixes)
         self.robot_sock = Path(sockets["robot"])
         self.robot = Rpc(self.robot_sock, client=client)
         if client:
@@ -283,15 +288,23 @@ class Navigator:
         # the sensor's mounting as this run used it, so a replay applies the same (duck-replay reads it); and the whole profile it
         # ran on (phase 5 step 1): the merged numbers, the file's checksum (its identity) and where it came from, so a run explains
         # itself with no store and a replay uses what the run used, not today's file
-        self.record(event="calibration", ticks_version=TICKS_VERSION, **self.cal_fields, odom_scale=self.scale, odom_by_speed=self.localisation.by_speed,
-                    pivot_vx_mps=self.locomotion.pivot_vx, depth_impairment=self.range.impairment.record(),
-                    **({"local_controller": self.controller.describe()} if self.controller.ident != RULES else {}),
-                    profile={"id": self.profile.id, "variant": self.profile.variant, "plugins": dict(self.profile.plugins.data),
-                             **{k: v for k, v in (getattr(self.profile, "meta", None) or {}).items() if k in ("checksum", "version", "source")},
-                             "data": self.profile.data})
+        self._record_calibration()
         if self._body:
             self.record(event="body_watch", **self._body.checked())     # the body's limits in force, and what is not checked
         self._start_health()           # after the calibration event: a run's first event says what it ran on
+
+    def _record_calibration(self) -> None:
+        """The run's first event: what it ran on. `nav_fixes` is the list as parsed; `resolved` the numbers the fixes read, as the navigator
+        has them from the profile (layer_m, the low band's own reach when the profile has one, the footprint's lethal and radius)."""
+        self.record(event="calibration", ticks_version=TICKS_VERSION, **self.cal_fields, odom_scale=self.scale, odom_by_speed=self.localisation.by_speed,
+                    pivot_vx_mps=self.locomotion.pivot_vx, depth_impairment=self.range.impairment.record(),
+                    **({"local_controller": self.controller.describe()} if self.controller.ident != RULES else {}),
+                    nav_fixes=sorted(self.nav_fixes),
+                    resolved={"layer_m": self.layer_m, "low_reach_layer_m": getattr(self.range, "low_layer_m", None),
+                              "lethal_m": self.fp.lethal_m, "radius_m": self.fp.radius_m},
+                    profile={"id": self.profile.id, "variant": self.profile.variant, "plugins": dict(self.profile.plugins.data),
+                             **{k: v for k, v in (getattr(self.profile, "meta", None) or {}).items() if k in ("checksum", "version", "source")},
+                             "data": self.profile.data})
 
     def configure(self, profile, local_controller: dict | None = None, streams: tuple = STREAMS) -> None:
         """The robot's numbers, from its profile (RFC-0020): everything the navigator decides with that is the robot's and not its
@@ -854,6 +867,19 @@ class Navigator:
             return None
         return sweep_hit(pose, vx, tw.vyaw, self.blocked + list(extra), self.fp.reach_m, SWEEP_HORIZON_S)
 
+    def _fix_event(self, kind: str, rule: str, reason: str, values: dict, **fields) -> None:
+        """One event for a firing of a fix that can fire on every tick (low-reach, arc-room, stand-memory): at most one per kind each
+        FIX_EVENT_GAP_S of the run's clock, the firings between counted in `suppressed` on the next. sweep-guard needs none: it replans."""
+        if self._fix_last is None:
+            self._fix_last = {}
+        now = time.monotonic()
+        last = self._fix_last.get(kind)
+        if last is not None and now - last[0] < FIX_EVENT_GAP_S:
+            last[1] += 1
+            return
+        self.record(event=kind, **fields, suppressed=last[1] if last else 0, decision=decision(rule, reason, **values))
+        self._fix_last[kind] = [now, 0]
+
     def _hold(self) -> None:
         """One tick of a look: the duck is held with a zero command. With --nav-fix stand-memory the newest frame is also remembered,
         through _remember_frame as go_to's loop does (its filters, the frame's own pose): the loop is blocked while the duck looks, and
@@ -864,7 +890,12 @@ class Navigator:
             return
         pose = self.localisation.pose()
         if pose is not None and not (self.frames_on and self.loc.memory_pending()):
-            self._take_placed(pose)
+            new = self._take_placed(pose)
+            if new:
+                self._fix_event("stand_memory", "stand_memory", "the stand's depth frames joined the obstacle memory",
+                                {"new": len(new), "blocked": len(self.blocked)},
+                                pose=pose, new=len(new), points=[[round(v, 3) for v in q] for q in new[:FIX_EVENT_POINTS]],
+                                blocked=len(self.blocked))
 
     def look_along(self, edge: list, heading: float, pose: tuple) -> list:
         """After a cliff stop: look along the edge it saw, looking.along_m past each end (side_drops.look_targets). Where the
@@ -932,10 +963,30 @@ class Navigator:
         explains = getattr(self.range, "map_explains", None)       # only a sensor whose echo can come from off its axis (range1d@1's cone) has it
         if pts and explains is not None and explains(fv.frame, pose, self._map_raw or self.mapd_grid(), self.ring_m):
             pts = []       # the map's own surface, which the planner grows already: a point on the beam's axis would be a wall where there is none
-        return self._remember(pts, pose) + (
-            self._remember_low(self.range.low_points(fv.frame, fv.state, within_m=memory.low_reach_m(
-                self.layer_m, getattr(self.range, "low_layer_m", None), "low-reach" in self.nav_fixes)),
-                pose, (fv.frame.get("seq"), fv.frame.get("t_ns"))) if self._low_counts else [])
+        new = self._remember(pts, pose)
+        if not self._low_counts:
+            return new
+        on = "low-reach" in self.nav_fixes
+        reach = memory.low_reach_m(self.layer_m, getattr(self.range, "low_layer_m", None), on)
+        key = (fv.frame.get("seq"), fv.frame.get("t_ns"))
+        low = self.range.low_points(fv.frame, fv.state, within_m=reach)
+        if not (on and reach > self.layer_m):
+            return new + self._remember_low(low, pose, key)
+        kept = memory.persistent_low(self._low, low, pose, key)
+        fresh = self._remember(kept, pose)
+        # the points layer_m would have dropped, placed the way _remember places them, to name which of the new ones the fix is for
+        base = set(self.range.low_points(fv.frame, fv.state, within_m=self.layer_m))
+        beyond = [p for p in kept if p not in base]
+        c, s_ = math.cos(pose[2]), math.sin(pose[2])
+        only = {(pose[0] + c * ax - s_ * ay, pose[1] + s_ * ax + c * ay) for ax, ay in beyond}
+        extra = [q for q in fresh if q in only]
+        if extra:
+            self._fix_event("low_reach", "low_reach", "the low band kept a point beyond layer_m",
+                            {"layer_m": self.layer_m, "low_reach_m": reach, "new": len(extra)},
+                            pose=pose, frame=key[0], layer_m=self.layer_m, low_reach_m=reach, new=len(extra),
+                            points=[[round(v, 3) for v in q] for q in extra[:FIX_EVENT_POINTS]],
+                            ranges_m=[round(math.hypot(*p), 3) for p in beyond[:FIX_EVENT_POINTS]])
+        return new + fresh
 
     def _remember_low(self, pts: list, pose: tuple, frame_key) -> list:
         """Low-band points (cliff.low_points) join the memory once LOW_FRAMES different frames saw their LOW_CELL_M
@@ -1239,9 +1290,17 @@ class Navigator:
     def _arc_clear(self, costs: CostGrid, pose: tuple, turn: float, room: float | None = None) -> bool:
         """Clear floor for a slow turn while walking (the locomotion plugin evaluates it against the sensor and the hazard memory).
         With --nav-fix arc-room also the room beside the trunk (`room`, the tick's clearance): under the footprint radius, no arc."""
+        def clear():
+            return self.locomotion.arc_clear(costs, pose, turn, self.range.nearest_mm(), self.drops, self.edges, self.suspects.points())
+
         if "arc-room" in self.nav_fixes and room is not None and not pivot.arc_room_ok(room, self.fp.radius_m):
+            if clear():         # an event only where the fix changed the answer: the arc the rest would have allowed
+                self._fix_event("arc_room", "arc_room", "no arc: the room beside the trunk is under the footprint radius",
+                                {"room_m": round(room, 3), "min_room_m": self.fp.radius_m, "turn": round(turn, 3)},
+                                pose=pose, turn=round(turn, 3), room_m=round(room, 3), min_room_m=self.fp.radius_m,
+                                nearest_mm=self.range.nearest_mm())
             return False
-        return self.locomotion.arc_clear(costs, pose, turn, self.range.nearest_mm(), self.drops, self.edges, self.suspects.points())
+        return clear()
 
     def _record_world(self) -> None:
         """The world model as the planner saw it, for the viewer (duck-world): mapd's grid and the

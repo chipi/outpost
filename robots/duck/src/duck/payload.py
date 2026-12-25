@@ -25,13 +25,14 @@ class Payload(core.Payload):
 
     def __init__(self, sockets: dict, out: Path, data: Path, scene: str, name: str, variant: str | None,
                  camera: Path | None = None, sites: Path = SITES, faults: dict | None = None, client: str | None = None,
-                 profile: Path | None = None, depth_impairment: int | None = None, local_controller: dict | None = None):
+                 profile: Path | None = None, depth_impairment: int | None = None, local_controller: dict | None = None, nav_fixes=frozenset()):
         """`faults`: the navigator's test switches, set before it localises (duck-explore's --no-fix-gate, --no-frames,
         --fix-fault, --frame-fault). `depth_impairment`: a seed that turns the simulated depth sensor's impairments on for this run.
         `local_controller`: {"models": DIR}, where the navigator finds the model its profile names (RFC-0044 section 4.3)."""
         self.variant, self.client, self.profile = variant, client, profile
         self.depth_impairment = {"enabled": True, "seed": depth_impairment} if depth_impairment is not None else None
         self.local_controller = local_controller
+        self.nav_fixes = nav_fixes
         super().__init__(sockets, out, data, scene, name, camera=camera, sites=sites, faults=faults)
 
     def new_runlog(self, data: Path, scene: str, name: str):
@@ -39,7 +40,7 @@ class Payload(core.Payload):
 
     def new_navigator(self, sockets: dict):
         return Navigator(sockets, log=self.out / "ticks.jsonl", runlog=self.runlog, calibration=self.variant, client=self.client,
-                         profile_path=self.profile, depth_impairment=self.depth_impairment, local_controller=self.local_controller)
+                         profile_path=self.profile, depth_impairment=self.depth_impairment, local_controller=self.local_controller, nav_fixes=self.nav_fixes)
 
 
 def main() -> None:
@@ -77,9 +78,8 @@ def main() -> None:
               "fault": [float(v) for v in fault.split(",")] if fault else None}
     payload = Payload({"robot": a.robot, "depth": a.depth, "map": a.map}, a.out, a.data, a.scene, a.name,
                       None if a.variant == "real" else a.variant, camera=a.camera, sites=a.sites, faults=faults, client=a.client,
-                      profile=a.profile, depth_impairment=a.depth_impairment, local_controller=controller_args.setting(a, ap))
+                      profile=a.profile, depth_impairment=a.depth_impairment, local_controller=controller_args.setting(a, ap), nav_fixes=a.nav_fix)
     payload.nav.recover_refusals = a.recover_refusals
-    payload.nav.nav_fixes = a.nav_fix
     core.serve(payload, a.bind, "duck-payload")
 
 
