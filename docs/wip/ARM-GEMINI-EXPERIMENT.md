@@ -100,12 +100,9 @@ throwaway scripts that were not committed; total cost about $0.00007:
     500];
   - both answers came inside a Markdown `json` code fence, which the library's parser strips;
   - the response-cost header was not among the headers read on these replies (not checked further).
-  Two calls on one synthetic image: the format is confirmed, not ER 2's accuracy. (no Google key
-  exists in the homelab's
-  LiteLLM; LiteLLM's model map lists `gemini/gemini-robotics-er-2-preview`, which is not proof
-  that the model answers there).
-- **So the native ER 2 adapter waits** for that call: if LiteLLM's Gemini provider serves ER 2,
-  no native adapter is built, and the budget stays LiteLLM's.
+  Two calls on one synthetic image: the format is confirmed, not ER 2's accuracy.
+- **So no native ER 2 adapter is built:** LiteLLM's Gemini provider serves ER 2, and the budget
+  stays LiteLLM's.
 
 ## 4. The experiment
 
