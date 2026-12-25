@@ -28,13 +28,16 @@ order to build in.
 
 - **Decided 2026-12-25 (PRD-007 FR12):** the four tools, optional as above, rejected boxes kept as
   negatives, a separate budget cap for Score runs, real frames only for now.
+- **Decided 2026-12-25 by the computer vision session, with the independent review of W1a's
+  build** (the operator has not been asked, and can overrule): the nine choices of the section
+  "Decided in the build of W1a" below. They replace the proposals this RFC first made on the
+  configuration, the origin of a frame, the records and the size limit.
 - **Recommended here, for the operator to accept:**
-  - the configuration's names (section 1);
   - a second LiteLLM key for Score runs (section 7);
-  - model routes answer a loopback caller only (section 5);
   - the dataset's place and format (section 6);
   - the build order (section 9).
-- Everything in section 10 is open.
+- **Still for the operator:** the confirmation of every decided choice above, and everything in
+  section 10 that is not marked decided.
 
 ## Terms used in this RFC
 
@@ -51,24 +54,32 @@ order to build in.
 
 ## 1. The visibility signal
 
-**Configured means two things are set and valid, and both are on this machine.**
+**Configured means the lab's installation file has a `gateway` block (decided by the computer
+vision session).** No environment variable carries any of it.
 
-| What | Name (proposed) | Value |
-| --- | --- | --- |
-| The gateway's settings | `OUTPOST_MODELGATE_REGISTRY` | the absolute path of the registry file (models, default alias per segment, the Score cap, section 7) |
-| The key | `OUTPOST_MODELGATE_KEY_FILE_VISION` | the absolute path of the key file (RFC-0052 section 3's name, as written there) |
+```json
+{"gateway": {"base_url": "https://litellm.lab.example", "key_file": "/abs/path/to/key",
+             "aliases": {"robot-er2": "yx1000", "robot-vlm": "pixels"},
+             "allow_test_frames": false}}
+```
 
-- **Why the environment, not the installation file.** `runfile.installation` refuses an unknown
-  key, so a `modelgate` key there means a change to `runfile` and every app that reads the file.
-  The key file's variable is RFC-0052's already. Open question 1 asks whether the installation file
-  is wanted instead.
+- **`base_url`** is the LiteLLM route (the library accepts only https, or http to a loopback,
+  private or lab-network host). **`key_file`** is the absolute path of the key file. **`aliases`**
+  maps each model alias the Workshop may ask to its coordinate convention (`coords` in the
+  library's `ModelEntry`: `pixels`, `xy1000` or `yx1000`). **`allow_test_frames`** is section 2.1's
+  switch for a fake or simulated reader. `runfile.installation` checks the block's shape like the
+  rest of the file.
+- **Rolling it out.** `runfile.installation` refuses an unknown key, so a file with a `gateway`
+  block breaks every image that has not been rebuilt with the new `runfile`. Every image that reads
+  the installation file is rebuilt before any file gains the block.
 - **Checked once, when the Workshop starts, and the key is not read.** The server checks that the
-  registry file parses into a `Registry` and that the key path is absolute and names a regular
-  file, mode 0600, owned by the server's user: the rules of `keyfile.read_key_file`, applied with
-  `os.stat`. FR12.1 says the key is read only when a call is made, so the check does not open it.
+  block is valid and that `key_file` is absolute and names a regular file, mode 0600, owned by the
+  server's user: the rules of `keyfile.read_key_file`, applied with `os.stat`. FR12.1 says the key
+  is read only when a call is made, so the check does not open it.
 - **Not configured: nothing exists.**
-  - Neither variable set: the feature is absent.
-  - One set, or one invalid: the feature is absent too, and the server prints one line at start,
+  - No `gateway` block: the feature is absent.
+  - A block that is invalid, or a key file that fails the check: the feature is absent too, and
+    the server prints one line at start,
     `modelgate: not offered: <why>`, so that a typo is not silent. The server still starts.
   - Absent means no route of section 2 is registered: each answers the `404 not_found` any unknown
     path gets, which is a test.
@@ -87,7 +98,8 @@ order to build in.
 ```
 
   `camera_detector` is false for the D435f. `score` is true only when a Score cap is set (section
-  7). The page keeps no other signal: the drawer's open state is its own, per viewer
+  7; where that cap is written is open question 2). The page keeps no other signal: the drawer's
+  open state is its own, per viewer
   (`localStorage`, as the mockup does). The change is additive and the Workshop's contract number
   stays 1.
 
@@ -115,14 +127,21 @@ model tools need the frame on the server, so the page uploads it.
 - **Body:** `{stream: "color", encoding: "jpeg" | "png", width, height, data (base64),
   captured_at_ns, depth?: {encoding: "16UC1", width, height, data, scale_m_per_unit?},
   camera_boxes?: [{label, confidence, x, y, w, h, distance_m}]}`.
+  **Decided (the computer vision session):** the page uploads the frame and the camera's boxes it
+  is showing, in one POST with a body, limit 4 MiB. When the page has no boxes for that frame,
+  `camera.boxes` is `null`, which means "not seen", and `compare` is `null`: an empty list would
+  say the camera saw nothing.
 - **`201`:** `{frame: {id, sha256, width, height, captured_at_ns, origin}, expires_at_ns}`.
-- **The server sets `origin`**, never the body, and refuses with `422 not_a_real_frame` for a frame
-  it cannot tie to a real device. How it tells a real reader from the fake or a simulator is open
-  question 6.
+- **The server sets `origin`**, never the body. **Decided (the review):** a frame from a fake or
+  simulated reader is refused `422 not_a_real_frame`, unless the installation's
+  `gateway.allow_test_frames` is true, and then its origin is stamped `"sim"`, never `"real"`, so a
+  test frame never passes for a real one and needs no people tick (RFC-0052). **Still open
+  (question 6):** how the server tells a real device from a fake or simulated one; the reader's
+  identity names its driver, and no check of that was read.
 - **Held in memory**, at most 8 per Workshop and 15 minutes each (both proposed, unmeasured); an
   expired or unknown id is `404 no_such_frame`. Nothing is written until Label saves.
 - **Size.** A 640 x 480 JPEG and a 640 x 400 16-bit depth image are about 60 KB and 512 KB, 760 KB
-  in base64: over 1 MiB with the colour. The route takes 4 MiB (proposed), a per-route limit and no
+  in base64: over 1 MiB with the colour. The route takes 4 MiB (decided), a per-route limit and no
   change for the others.
 - **The page encodes the picture it already shows** (a canvas to JPEG). That is a copy, not a
   computation of a measured value; open question 7 asks whether the reader should serve the frame
@@ -153,12 +172,15 @@ model tools need the frame on the server, so the page uploads it.
   - `what_was_sent`: segment, labels, model, frame id, origin, `people_checked`, the image's size in
     bytes (the line the mockup shows before the Ask);
   - `compare` (a `vision.detect` or `vision.point` answer on a frame held with camera boxes):
-    `{matched, only_camera, only_model}`, each a list of the items, computed here: a box matches a
-    camera box at IoU 0.5 or more; a point matches when it lies inside one. A camera box that is
-    matched twice stays with the best IoU. The camera's boxes are fractions of the frame; the
-    server converts them to the frame's pixels once;
-  - `spend`: `{key_spend_usd, key_max_budget_usd}` as the last reply's headers gave them, or `null`
-    before any call (section 7);
+    `{matched, only_camera, only_model}`, each a list of the items, computed here. **Decided (the
+    review):** a greedy match in the model's own order. A model box matches the camera box with the
+    best IoU at 0.5 or more; a model point matches the smallest camera box that contains it. Each
+    camera box is matched at most once. Each match carries `same_label` (whether the two labels are
+    equal), reported, not required: a match across labels is still a match. The camera's boxes are
+    fractions of the frame; the server converts them to the frame's pixels once. With
+    `camera.boxes` `null` (section 2.1), `compare` is `null`;
+  - `spend`: `{key_spend_usd, key_max_budget_usd}` (section 7); it is left out of a response that
+    came through the Observatory's forwarding (section 5);
   - `original`, on a replay: the numbers of the live call this answer was recorded from (latency,
     tokens, `cost_usd`, `started_at_ns`), read from the Workshop's calls file by `request_sha256`,
     so that the page can label them "the original call's". The replay's own record keeps its own
@@ -168,10 +190,12 @@ model tools need the frame on the server, so the page uploads it.
   again" on a replayed answer sends `mode: "live"`: a new call, a new record, and the cache keeps
   the earlier answer of the same key (RFC-0052: the earliest). A replay with no cached answer is
   the gateway's `cache_miss`, and the page says there is nothing to replay.
-- **The cache.** The library's `SealedCache` is built from live records handed to it and does not
-  grow. The server keeps the live answer records of the calls file and rebuilds the cache on the
-  next replay after a new live answer. Its identity is not shown as a model (RFC-0052 section 4: a
-  live call is never named as a model).
+- **Replay (decided).** A replay is answered from the **earliest live answer with the same request
+  key** (`request_sha256`) in the calls file, and needs a held frame to ask with: a frame is held
+  15 minutes, at most 8 in memory, so a replay after that finds no frame (`404 no_such_frame`)
+  and the page offers a live ask. The server hands the gateway a `SealedCache` built from those
+  records; the library's cache does not grow, so it is rebuilt after a new live answer. Its
+  identity is not shown as a model (RFC-0052 section 4).
 - **The no-answer ladder** is the gateway's seven reasons, returned unchanged with `detail`; the
   page decides the tone. No overlay is drawn from a no-answer, and the server never returns an
   earlier answer in its place.
@@ -236,18 +260,25 @@ See section 7.
   `cache_miss`. Each record is the RFC-0052 call record as `Gateway.call` returns it. No key, no
   header and no frame bytes are in it (`request.frame` has the size only); the record's `image_sha256`
   ties it to a held or saved frame.
-- **Where.** The Workshop's state folder, `<data>/state/workshop/calls/` (`runfile.layout.workshop`),
-  mode 0700 for the folder and 0600 for a file. The Workshop's part file of PRD-007 FR12.3 is this.
-- **Format, recommended: the proxy's.** MCAP, one file per Workshop process, one `calls` channel of
-  `outpost.ModelCall`, written with `runfile.modelcallmsg.encode`, logged at the call's completion
-  time (RFC-0052 section 2.1; the shape `modelgate serve`'s ledger writes in `libs/modelgate-serve`),
-  with `outpost.recording` metadata naming the program `workshop`. One reader then serves both.
-  - The Workshop may not import `runfile.mcapio`, and imports nothing of `outpost_modelgate_serve`
-    (`scripts/check_boundaries.py`: `outpost_workshop` is `{runfile}` with `mcapio` forbidden). It
-    would write with the `mcap` package directly and `runfile.modelcallmsg`, which are not
-    forbidden. Whether that writer is copied, or moved to a shared place, is open question 8.
-  - The calls drawer and the cache are built by reading these files at the request, as the Workshop
-    reads everything at the request (CONTRACT: "Nothing is cached").
+- **Where (decided).** `<state>/calls/calls.jsonl`, with `<state>` the Workshop's state folder
+  (`runfile.layout.workshop`): the file mode 0600, the folder 0700. The part file of PRD-007
+  FR12.3 is this.
+- **Format (decided): JSON lines, one line per call,** holding the unit, the frame (id and
+  sha256), what was asked (segment, labels, alias, mode) and the gateway's call record as
+  `Gateway.call` returned it. **Why not MCAP now:** the calls drawer reads a record at the request,
+  and an MCAP file that is still open cannot be read until it is finished. A conversion to the
+  `outpost.ModelCall` stream (RFC-0052 section 2.1, as `modelgate serve`'s ledger writes it)
+  comes later, so that one reader serves both; it is not part of W1a.
+  - **A partial last line is repaired when the file is opened:** a line cut short by a crash is
+    dropped, and the complete lines before it are kept.
+  - **A failed append after a paid call does not hide the answer.** The route returns the
+    gateway's answer with `recorded: false`, and the page says the call was not recorded. The call
+    was paid for either way, and the key's own cap still counts it.
+  - The Workshop imports nothing of `outpost_modelgate_serve`, so there is no writer to copy or
+    move for this format; the question of a shared MCAP writer (open question 8) waits for the
+    conversion.
+  - The calls drawer and the cache read the file at the request, as the Workshop reads everything
+    at the request (CONTRACT: "Nothing is cached").
 - **A record is not a run.** RFC-0052 section 2.1 merges a call record into an official run only for
   a recorded goal; a Workshop call belongs to no goal and goes into no run.
 - **The page reads, never writes.** The drawer opens a record through `GET calls/{request_sha256}`.
@@ -260,10 +291,12 @@ the gateway's base URL, and it holds a key. ADR-0044 names this as "a second [tr
 Workshop's server", and RFC-0052's "Review needed" asks the computer vision session to accept it
 before B3. This RFC does not accept it for them; it states what changes.
 
-- **What leaves the machine:** one image per call (the held colour frame, within the model's limit,
-  1,024 px and 4 MB by default and `refused` over it), the labels, the segment and the alias. Not
+- **What leaves the machine:** one image per call (the held colour frame, within the model's limit:
+  **decided**, a longest side of 2048 px for the Workshop's models, set per model in the registry
+  (`max_side_px`), where the library's default is 1,024 px; 4 MB by default; `refused` over it,
+  never resized), the labels, the segment and the alias. Not
   the depth image, the unit's label, the serial, the installation or the camera's boxes.
-- **To where:** the registry entry's `base_url`, which the library accepts only if https, or http to
+- **To where:** the gateway block's `base_url`, which the library accepts only if https, or http to
   a loopback, private or lab-network host (`registry.check_base_url`). The homelab's LiteLLM is the
   route (RFC-0052 Q12a); LiteLLM's route to Google is behind it.
 - **The people rule applies, as RFC-0052 section 10 states it:** a frame showing people is never sent
@@ -284,10 +317,11 @@ before B3. This RFC does not accept it for them; it states what changes.
 ## 5. Who may call
 
 The routes spend money and send images, and the Workshop is reachable through the Observatory's
-`/workshop/` mount from other machines, where today a POST needs `X-Workshop-Token`. **Recommended:**
-every route of section 2 refuses a request that did not come from this machine, token or not,
-`403 remote_model_calls_off`. A person at another machine uses the Workshop to look, not to spend.
-That is open question 9.
+`/workshop/` mount from other machines, where today a POST needs `X-Workshop-Token`. **Decided (the
+computer vision session):** every route of section 2, `GET model/calls` and `GET model/calls/{id}`
+included, answers a loopback caller only and otherwise `403 remote_model_calls_off`, token or not.
+A person at another machine uses the Workshop to look, not to spend or to read what was asked. The
+spend line is not shown in a response that was forwarded from a remote caller either.
 
 ## 6. The dataset
 
@@ -367,16 +401,19 @@ that RFC's guesses, kept so the two do not drift.
     any call (section 3), with the mode and a note that they belong to a score run.
 - **A separate budget cap.** The score cap is in the registry file (`score_cap_usd`, no default: no
   cap, no Score) and counts only score runs' calls, summed from the calls file.
-  - **Recommended: a second LiteLLM virtual key for score runs,** `OUTPOST_MODELGATE_KEY_FILE_VISION_SCORE`,
+  - **Recommended: a second LiteLLM virtual key for score runs,** a `score_key_file` in the
+    gateway block (a name not decided),
     so that LiteLLM enforces the cap and the Workshop's sum is a check. RFC-0052 section 5 has one
     key per segment; this is an amendment of it and the operator's (open question 12).
   - Without a second key the cap is the Workshop's bookkeeping alone, and the key's own cap still
     stops everything at $5.
-- **The spend line.** The gateway's `meta` carries `key_spend_usd` and `key_max_budget_usd` from the
-  last reply's LiteLLM headers (`x-litellm-key-spend`, `x-litellm-key-max-budget`). They are known
-  after a call. The mockup's "$0.41 of $5.00 used in the last 30 days" has a window the headers do
-  not give. The page shows what the last reply said, with its time; before any call, "not known
-  yet". A LiteLLM route that answers the key's spend on request is open question 13.
+- **The spend line (decided).** The gateway's `meta` carries `key_spend_usd` and
+  `key_max_budget_usd` from the last reply's LiteLLM headers (`x-litellm-key-spend`,
+  `x-litellm-key-max-budget`). The server holds them **in process memory**, `null` before the first
+  call, and they are **global across units**: one key, one spend. A restart forgets them. The
+  mockup's "$0.41 of $5.00 used in the last 30 days" has a window the headers do not give, so the
+  page shows what the last reply said, with its time, and "not known yet" before any call. A
+  LiteLLM route that answers the key's spend on request is open question 13.
 - **Relation to the benches.**
   - RFC-0042 section 3.5 names a `detections` kind and RFC-0054 section 3.6 proposes the amendment
     that builds it: a new file shape, a `recorded` mode, a frozen held-out set, a pre-registered rule
@@ -403,9 +440,27 @@ that RFC's guesses, kept so the two do not drift.
   section 7, not yet in the code), and the package's `pyproject.toml` a path entry for the library.
 - **The reader's driver, only if open question 4 is answered "yes":** to keep the detector's x and y.
   That is `libs/sensor`, not this RFC.
-- **The deploy:** a read-only mount of the key file and the registry file, and a read-write mount of
+- **The deploy:** a read-only mount of the key file (the installation file is mounted already),
+  and a read-write mount of
   `datasets/` and `heldout/` and the state folder's `calls/`, if the Workshop container runs the
   tools; the Workshop's compose file is the operator's to change.
+
+## Decided in the build of W1a
+
+W1a was built on the branch `w1-build` and reviewed; these choices came out of it. They are
+decided by the computer vision session, with the review's findings, not by the operator.
+
+1. **Configuration:** a `gateway` block in the installation file (section 1); no environment
+   variables.
+2. **The frame route:** the page uploads the frame and the camera's boxes (section 2.1); no boxes
+   means `camera.boxes` and `compare` are `null`.
+3. **Loopback only,** every model route, `GET` included (section 5).
+4. **Origin:** `not_a_real_frame` unless `allow_test_frames`, then `"sim"` (section 2.1).
+5. **Records:** JSON lines in `<state>/calls/calls.jsonl` (section 3).
+6. **Size limit:** 2048 px longest side, per model, refused (section 4).
+7. **Agreement:** the greedy matching with `same_label` (section 2.2).
+8. **Replay:** from the earliest live answer of the same key, with a held frame (section 2.2).
+9. **Spend:** the last reply's headers, in memory, global (section 7).
 
 ## 9. What is built in which order
 
@@ -432,11 +487,11 @@ use (W1) have both run against it; **W1a is that first use.**
 
 ## 10. Open questions
 
-1. **Where are the gateway's settings?** Recommended: environment variables as in section 1. The
-   alternative is a `modelgate` key in the installation file, which changes `runfile.installation`
-   and every app that reads it.
-2. **What is in the registry file?** The library has a `Registry` and no file format. This RFC adds
-   `score_cap_usd` to whatever format it gets; the format is the library's to decide.
+1. **Decided: where the gateway's settings are** (the computer vision session): the installation
+   file's `gateway` block, section 1. Nothing open except that the operator has not confirmed it.
+2. **Where does `score_cap_usd` go?** The `gateway` block has no registry file; the library's
+   `Registry` is built from the block's aliases. Per-model `max_side_px` and the Score cap are not
+   in the block's four keys as decided. Both need a place (the block, or a registry file).
 3. **Which reader method gives the intrinsics,** and are they the stream's size or the sensor's?
    Not read.
 4. **Is the OAK's depth aligned to colour, and what does it cover?** The driver asks for the
@@ -444,13 +499,15 @@ use (W1) have both run against it; **W1a is that first use.**
    unit answers, Find in 3D refuses the OAK (section 2.3). The D435f's was not read.
 5. **Is the model's point the right place to read depth,** or a box's centre, or the median inside a
    model box (the mockup's own question 2)? A point is what ER 2 gives for "the red cube".
-6. **How does the server know a frame is real?** The reader's identity says which driver runs; the
-   fake and the phone simulator are drivers too. Not checked.
+6. **Partly answered. How does the server know a frame is real?** Decided: a fake or simulated
+   frame is refused `not_a_real_frame` unless `allow_test_frames` (section 2.1). Open: what the
+   server reads to tell them apart. The reader's identity says which driver runs, and the fake and
+   the phone simulator are drivers too. Not checked.
 7. **Should the page upload the frame, or the reader serve it?** An upload makes the page encode a
    picture; a reader method keeps the page from handling pixels but changes `libs/sensor`.
-8. **The calls writer:** copy `Ledger`'s few lines into the Workshop, or move it to a place both may
-   import? Moving it changes the boundary table.
-9. **Loopback only for the model routes** (section 5), or the existing token rule?
+8. **The MCAP conversion's writer** (later; W1a writes JSON lines): copy `Ledger`'s few lines into
+   the Workshop, or move it to a place both may import? Moving it changes the boundary table.
+9. **Decided (section 5): loopback only.** Open: the operator's confirmation.
 10. **Which recording does a held frame belong to?** RFC-0054 splits by recording. A held frame has
     none; a Snapshot (CONTRACT: a run of role `snapshot`) might give one.
 11. **"No objects in this frame" as a saved negative frame:** wanted for RFC-0054's 20 %?
@@ -466,7 +523,9 @@ use (W1) have both run against it; **W1a is that first use.**
 
 Read on 2026-12-25 and written without running anything of the Workshop or a gateway:
 
-- **No route here is built and no test was written.** The sizes (8 held frames, 15 minutes, 4 MiB,
+- **W1a's code on `w1-build` was not read for this revision;** the decided choices are the
+  coordinator's message of 2026-12-25, not checked against that code. No other route here is built.
+- **No test was written for any route here.** The sizes (8 held frames, 15 minutes, 4 MiB,
   13 of 25 valid pixels) are proposals, unmeasured.
 - **The OAK's detection message.** From `oak_device.py` and `device.py`: `Box.distance_m` only;
   x and y are dropped in the driver. Not run on a device; the driver's own comments mark the units

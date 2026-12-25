@@ -356,6 +356,12 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     rule (the operator's, 2026-12-25): before a recorded or real frame is sent, the page asks the
     operator to confirm "no people in this frame"; without it the frame is not sent. The same
     confirmation covers a frame saved by Label.
+  - **Decided with W1a's build (2026-12-25, the computer vision session and its review; the
+    operator has not confirmed):** the model routes answer a loopback caller only; a fake or
+    simulated reader's frame is refused unless the installation allows test frames, and then it is
+    marked simulated; calls are kept as JSON lines in the Workshop's state folder; the Workshop's
+    models take a longest side of 2048 px. [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md)
+    has each.
   - **Where labelled frames are kept (a recommendation, not decided).** In the Workshop machine's
     data folder, in `datasets/` and a separate `heldout/`, as RFC-0054 (proposed) names them: a
     dataset is a name, a revision and a sha256, and the held-out set is its own frozen artefact. The
@@ -400,8 +406,9 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
 **Requirements.**
 
 - **FR12.1** [Proposed] The browser never calls a provider, holds no key and computes nothing: the
-  Workshop's server calls `libs/modelgate`; the key's file path is in its environment and the key
-  is read only when it calls (RFC-0052 section 3).
+  Workshop's server calls `libs/modelgate`; the key's file path is in the installation file's
+  `gateway` block (decided 2026-12-25 by the computer vision session; no environment variable) and
+  the key is read only when it calls (RFC-0052 section 3).
 - **FR12.2** [Proposed] An overlay names its source, the model's alias, the segment and whether it
   is live or replayed. A box with no `confidence` is drawn (the model gives none); the detections
   view's contract takes a box with none, or the comparison lives beside it.
