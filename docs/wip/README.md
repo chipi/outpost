@@ -27,6 +27,10 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
   the robotics lab session reviews.
 - [Arms: the first vision experiment](ARM-GEMINI-EXPERIMENT.md) — Gemini-ER pointing through the
   model gateway's vision segment: three tiers of frames, the ground truth each has, where it runs.
+- [camera.image against the renderer](CAMERA-IMAGE-CHECK.md) — a key-by-key check of RFC-0053
+  section 4.3 against `outpost_mujoco.render` (2026-12-25), with the changes to ask for, for the
+  robotics lab session. The augmented LEGO's camera is a proposed revision of
+  [RFC-0039](../rfc/RFC-0039-lego-sensor-kits.md).
 - [Arms: the research note](ARM-RESEARCH.md) — the five posts, Menagerie, IK, Gemini-ER and cheap
   arms, as written 2026-12-25, with the plan's corrections in a table at its top.
 - [The lidar track](LIDAR-TRACK.md) — the RPLIDAR C1 in the sensor reader: the driver, the `scan`

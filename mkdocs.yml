@@ -220,6 +220,7 @@ nav:
     - "Arms: the model gateway": wip/ARM-MODELGATE.md
     - "Arms: improvements to the lab": wip/ARM-IMPROVEMENTS.md
     - "Arms: the first vision experiment": wip/ARM-GEMINI-EXPERIMENT.md
+    - "camera.image against the renderer: the check of RFC-0053 4.3": wip/CAMERA-IMAGE-CHECK.md
     - "Arms: the research note": wip/ARM-RESEARCH.md
     - "Handover: computer vision and the Workshop, 2026-12-24": wip/HANDOVER-2026-12-24-computer-vision.md
     - "Handover: the pick-up point, 2026-12-24": wip/HANDOVER-2026-12-24.md
