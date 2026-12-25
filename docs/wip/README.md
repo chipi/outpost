@@ -83,6 +83,10 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 - [Navigator v2 and firmware in the loop: the plan](NAVIGATOR-V2-PLAN.md) — proposed 2026-12-25,
   nothing built or decided, after milestone A: the obstacle memory with evidence, the odometry
   estimate, the link proxy and the simulator's clock, and what not to take.
+- [ADR-0028 amendment for remote models: the runner's side](ADR-0028-AMENDMENT-RUNNER-SIDE.md) —
+  draft 2026-12-25, not decided: replay evaluation in the runner, `remote@` in a run's identity,
+  what a simulator run with a remote model means for the rehearsal; handed to the amendment's
+  owner ([RFC-0053](../rfc/RFC-0053-the-model-gateway-runner-and-host-side.md) part 6).
 - [Inputs for the architecture document](ARCHITECTURE-INPUTS.md) — what we settle while labs run,
   kept for the architecture document of packages 1 and 2: rates and latency, observability.
 - [The learning arc: findings](LEARNING-ARC-FINDINGS.md) — the dated readings behind the plan: the

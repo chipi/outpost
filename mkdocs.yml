@@ -150,6 +150,7 @@ nav:
     - "RFC-0050 — The run debrief": rfc/RFC-0050-the-run-debrief.md
     - "RFC-0051 — Before and after": rfc/RFC-0051-before-and-after.md
     - "RFC-0052 — The model gateway": rfc/RFC-0052-the-model-gateway.md
+    - "RFC-0053 — The model gateway: runner and host side": rfc/RFC-0053-the-model-gateway-runner-and-host-side.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md
@@ -244,6 +245,7 @@ nav:
     - "The learning arc: the plan and its gates": wip/LEARNING-ARC-PLAN.md
     - "The learning arc: findings": wip/LEARNING-ARC-FINDINGS.md
     - "Navigator v2 and firmware in the loop: the plan": wip/NAVIGATOR-V2-PLAN.md
+    - "ADR-0028 amendment for remote models: the runner's side": wip/ADR-0028-AMENDMENT-RUNNER-SIDE.md
     - "The Observatory: roadmap to the real robots": wip/OBSERVATORY-ROADMAP.md
     - "The platform: the parts by milestone, and the ledger": wip/PLATFORM-ROADMAP.md
     - "Inputs for the architecture document": wip/ARCHITECTURE-INPUTS.md
