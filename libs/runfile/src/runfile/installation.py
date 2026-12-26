@@ -80,7 +80,7 @@ VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
-        "units", "readers", "catalog", "catalogs", "gateway", "import_key_file", "trainers", "train_service"}
+        "units", "readers", "catalog", "catalogs", "gateway", "import_key_file", "trainers", "train_service", "approval_key_file"}
 GATEWAY_KEYS = {"base_url", "key_file", "aliases"}
 GATEWAY_OPTIONAL = {"allow_test_frames", "stand_in"}
 GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate convention (RFC-0052 section 6; outpost_modelgate's COORDS)
@@ -224,7 +224,8 @@ class Installation:
     gateway: ModelGateway | None = None                 # the Workshop's model settings (RFC-0055); None: the Workshop offers no model
     import_key_file: Path | None = None                 # the file holding the key that lets a result be imported (RFC-0057); None: no result can be imported
     trainers: tuple = ()                                # Trainer, one per place that can train (RFC-0057 section 3)
-    train_service: str | None = None                    # the trainer service's URL, http://127.0.0.1:<port> (parsed here, unused until RFC-0057 step 5)
+    train_service: str | None = None                    # the trainer service's URL, http://127.0.0.1:<port> (RFC-0057 step 5)
+    approval_key_file: Path | None = None               # the file holding the key that signs a training approval (RFC-0057 step 5): Mission Control mints with it, the trainer service verifies; None: no approval can be minted or accepted
 
     def robot(self, name: str) -> Robot | None:
         return self.robots.get(name)
@@ -345,6 +346,8 @@ def parse(d, source: Path) -> Installation:
     gateway = _gateway(d["gateway"], bad) if "gateway" in d else None
     if "import_key_file" in d and not (isinstance(d["import_key_file"], str) and d["import_key_file"] and _path(d["import_key_file"]).is_absolute()):
         raise bad("import_key_file must be an absolute path of the file holding the import key (~ is allowed); the key itself never goes in this file")
+    if "approval_key_file" in d and not (isinstance(d["approval_key_file"], str) and d["approval_key_file"] and _path(d["approval_key_file"]).is_absolute()):
+        raise bad("approval_key_file must be an absolute path of the file holding the approval key (~ is allowed); the key itself never goes in this file")
     trainers = _trainers(d["trainers"], bad) if "trainers" in d else ()
     service = _train_service(d["train_service"], bad) if "train_service" in d else None
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
@@ -353,7 +356,7 @@ def parse(d, source: Path) -> Installation:
                         readers, catalog,
                         tuple(folder(v, f"catalogs[{i}]") for i, v in enumerate(others)), gateway,
                         _path(d["import_key_file"]) if "import_key_file" in d else None,
-                        trainers, service)
+                        trainers, service, _path(d["approval_key_file"]) if "approval_key_file" in d else None)
 
 
 def _number(v, positive: bool) -> bool:

@@ -1,0 +1,216 @@
+"""What the trainer service's tests share: a check that prints PASS or FAIL, a scratch folder under TMPDIR, and a `Lab`: an installation file with an approval key and
+trainers, a git repository holding a fake recipe (a few lines of Python that write what a trainer writes), a trainer service on a free loopback port, and the calls
+a client makes. Nothing here reaches a real trainer, a network or a model."""
+
+import atexit
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from learning import approval, job as J
+from outpost_train.service import Service
+from runfile import installation
+
+KEY = "approval-test-key-not-a-secret"
+SECRET_NAME, SECRET_VALUE = "TRAIN_TEST_API_TOKEN", "s3cr3t-value-that-must-not-reach-a-recipe"
+CLOCK = 1_800_000_000          # the service's clock for tokens and windows (2027-01-15): a fixed instant, so a test says where the window is
+
+
+class Checks:
+    def __init__(self, label):
+        self.label, self.failures = label, []
+
+    def __call__(self, name, cond, detail=""):
+        print(("PASS " if cond else "FAIL ") + name + (f"  [{str(detail)[:300]}]" if detail else ""))
+        if not cond:
+            self.failures.append(name)
+
+    def done(self):
+        print(self.label, "FAIL " + ", ".join(self.failures) if self.failures else "PASS")
+        sys.exit(1 if self.failures else 0)
+
+
+def scratch(prefix):
+    tmp = Path(tempfile.mkdtemp(prefix=prefix))
+    atexit.register(shutil.rmtree, tmp, True)
+    return tmp
+
+
+TRAIN = '''
+import argparse, json, os, pathlib, sys, time
+ap = argparse.ArgumentParser()
+ap.add_argument("--seed"); ap.add_argument("--ckpt-every"); ap.add_argument("--out"); ap.add_argument("--mode", default="ok")
+a, _ = ap.parse_known_args()
+out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
+(out / "trained.marker").write_text(a.mode)
+(out / "env.json").write_text(json.dumps(sorted(os.environ)))
+(out / "cwd.txt").write_text(os.getcwd())
+(out / "curves.json").write_text(json.dumps({"reward": [1.0, 2.0, 3.0]}))
+side = {"task": "Fake-Nav", "obs_layout": "nav-1343-v1", "policy_step_s": 0.02, "lateral_limit": 0.12, "robot": "duck", "layer": "local_controller"}
+if a.mode == "fail":
+    print("boom", flush=True)
+    sys.exit(3)
+(out / "model_0.onnx").write_bytes(b"model zero, seed " + a.seed.encode())
+(out / "model_0.onnx.json").write_text(json.dumps(side))
+if a.mode == "short":
+    time.sleep(2)
+if a.mode in ("slow", "ckpt-slow"):
+    if a.mode == "ckpt-slow":
+        (out / "ckpt_0.pt").write_bytes(b"a checkpoint, never opened")
+    print("training", flush=True)
+    time.sleep(60)
+(out / "model_1.onnx").write_bytes(b"model one, seed " + a.seed.encode())
+(out / "model_1.onnx.json").write_text(json.dumps(side))
+print("done", flush=True)
+'''
+
+SMOKE = '''
+import argparse, json, pathlib, sys
+ap = argparse.ArgumentParser()
+ap.add_argument("--out"); ap.add_argument("--smoke", default="pass")
+a, _ = ap.parse_known_args()
+out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
+if a.smoke == "nojson":
+    print("SMOKE PASS")
+    sys.exit(0)
+(out / "smoke.json").write_text(json.dumps({"checks": {"obs": a.smoke == "pass"}, "pins": {}, "durations": {"total_s": 0.1}}))
+if a.smoke == "fail":
+    print("SMOKE FAIL the observation layout is wrong")
+    sys.exit(1)
+if a.smoke == "badjson":
+    (out / "smoke.json").write_text("not json")
+if a.smoke == "hang":
+    import time
+    time.sleep(60)
+print("SMOKE PASS")
+'''
+
+
+def git(repo, *args):
+    env = {"PATH": os.environ["PATH"], "HOME": str(repo), "GIT_CONFIG_NOSYSTEM": "1"}
+    return subprocess.run(["git", "-c", "user.name=trainer-test", "-c", "user.email=trainer-test@example.test", "-c", "commit.gpgsign=false", *args], cwd=repo, env=env,
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def make_repo(tmp: Path) -> tuple:
+    repo = tmp / "recipe-repo"
+    repo.mkdir()
+    (repo / "train.py").write_text(TRAIN)
+    (repo / "smoke.py").write_text(SMOKE)
+    (repo / "uv.lock").write_text("# the recipe's lock, for a test\n")
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "the fake recipe")
+    import hashlib
+    return repo, git(repo, "rev-parse", "HEAD"), hashlib.sha256((repo / "uv.lock").read_bytes()).hexdigest()
+
+
+LAPTOP = {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "owner": "the operator"}
+FRIEND = {"name": "friend-colab", "kind": "manual", "owner": "a-friend", "accelerator": "cuda", "memory_gb": 16}
+RENTED = {"name": "rented-a100", "kind": "ssh", "accelerator": "cuda", "memory_gb": 80, "host": "gpu.example.net", "user": "ubuntu",
+          "key_file": "/nonexistent/rented.key", "known_hosts": "/nonexistent/rented.hosts"}
+
+
+class Lab:
+    def __init__(self, prefix="trainhost-", trainers=None, python=None, clock=CLOCK, with_key=True, bind="127.0.0.1:0", token=None, **svc):
+        self.tmp = scratch(prefix)
+        self.repo, self.commit, self.lock = make_repo(self.tmp)
+        doc = {"installation": 1, "data": str(self.tmp / "data"), "trainers": trainers or [LAPTOP, FRIEND, RENTED]}
+        self.key_file = self.tmp / "approval.key"
+        if with_key:
+            self.key_file.write_text(KEY + "\n")
+            os.chmod(self.key_file, 0o600)
+            doc["approval_key_file"] = str(self.key_file)
+        self.ipath = self.tmp / "installation.json"
+        self.ipath.write_text(json.dumps(doc))
+        self.inst = installation.load(self.ipath)
+        self.python = python
+        self.svc_args = dict(bind=bind, token=token, clock=lambda: clock, poll_s=0.05, grace_s=1.0, say=lambda m: None, **svc)
+        self.services = []
+        self.jobs = 0
+        self.start()
+
+    def start(self, **over):
+        kw = dict(self.svc_args, **over)
+        if self.python:
+            kw["python"] = self.python
+        self.svc = Service(self.inst, **kw)
+        self.svc.recover()
+        threading.Thread(target=self.svc.serve, daemon=True).start()
+        for _ in range(100):
+            if self.svc.server is not None:
+                break
+            time.sleep(0.02)
+        self.base = f"http://127.0.0.1:{self.svc.server.server_address[1]}"
+        self.services.append(self.svc)
+        return self.svc
+
+    def stop(self):
+        for s in self.services:
+            s.shutdown()
+
+    # a job ------------------------------------------------------------------------------------------------------------------------------------
+
+    def spec(self, trainer="this-laptop", **over):
+        self.jobs += 1
+        doc = {"job": 1, "trainer": trainer,
+               "recipe": {"repo": str(self.repo), "commit": self.commit, "entry": "train.py", "environment": {"lock_sha256": self.lock},
+                          "args": {"template": {"seed": "--seed", "checkpoint_interval": "--ckpt-every", "out_dir": "--out"}, "extra": ["--mode", "ok"]}},
+               "checkpoint_interval": 5, "seed": 7, "max_runtime": "30s", "out_dir": "out", "attempt": self.jobs,
+               "requirements": {"accelerator": "none", "memory_gb": 4}}
+        for k, v in over.items():
+            if k == "extra":
+                doc["recipe"]["args"]["extra"] = v
+            elif k == "requirements":
+                doc["requirements"].update(v)
+            else:
+                doc[k] = v
+        return doc
+
+    def bundle(self, spec=None, inputs=None, **over) -> tuple:
+        """(Job, folder): the job bundle `outpost-learn job make` would write."""
+        job = J.Job.from_doc(spec or self.spec(**over))
+        dest = self.tmp / f"job-{job.id[:12]}"
+        J.write_bundle(job, inputs or {}, dest)
+        return job, dest
+
+    def approve(self, job, now=CLOCK, **over):
+        kw = dict(job_id=job.id, trainer=job.trainer, commit=job.recipe["commit"], usd_cap=job.requirements.get("usd_cap"),
+                  gpu_hours_cap=job.requirements.get("gpu_hours_cap"), ends_before=job.requirements.get("ends_before"))
+        kw.update(over)
+        return approval.mint(KEY, now=now, **kw)[0]
+
+    # calls ------------------------------------------------------------------------------------------------------------------------------------
+
+    def call(self, method, path, body=None, token=None, base=None):
+        req = urllib.request.Request((base or self.base) + path, data=None if body is None else json.dumps(body).encode(), method=method,
+                                     headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def submit(self, job, folder, token="mint", **kw):
+        return self.call("POST", "/submit", {"job_dir": str(folder), **({"approval": self.approve(job) if token == "mint" else token} if token is not None else {})}, **kw)
+
+    def wait(self, jid, states=None, timeout=40.0):
+        end = time.time() + timeout
+        while time.time() < end:
+            st, b = self.call("GET", f"/jobs/{jid}")
+            if st == 200 and (b["state"] in states if states else b["state"] in ("done", "stopped_with_checkpoint", "interrupted", "failed", "cancelled", "expired")):
+                return b
+            time.sleep(0.05)
+        return self.call("GET", f"/jobs/{jid}")[1]
+
+
+def code(b):
+    return (b.get("error") or {}).get("code")

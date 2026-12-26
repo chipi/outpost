@@ -1,0 +1,26 @@
+[project]
+name = "outpost-train"
+version = "0.1.0"
+description = "The trainer service (RFC-0057 step 5): `outpost-train serve`, the control surface in front of the trainers' adapters, with the approval token and the `local` adapter; standard library only (and runfile, outpost-modelgate and outpost-learning)"
+requires-python = ">=3.10"
+dependencies = [
+    "runfile",
+    "outpost-modelgate",
+    "outpost-learning",
+]
+
+# runfile: the installation and its folders; outpost-modelgate: the canonical JSON and the key-file reader; outpost-learning: the job, its window, the bundle, the approval token
+[tool.uv.sources]
+runfile = { path = "../runfile", editable = true }
+outpost-modelgate = { path = "../modelgate", editable = true }
+outpost-learning = { path = "../learning", editable = true }
+
+[project.scripts]
+outpost-train = "outpost_train.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/outpost_train"]

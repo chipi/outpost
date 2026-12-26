@@ -111,8 +111,13 @@ for label, d, said in [
         ("train_service not a URL", {"train_service": "localhost:8090"}, "train_service"),
         ("train_service with a password", {"train_service": "http://u:p@127.0.0.1:8090"}, "train_service"),
         ("train_service with a query", {"train_service": "http://127.0.0.1:8090/?token=x"}, "train_service"),
-        ("train_service with no port", {"train_service": "http://127.0.0.1"}, "train_service")]:
+        ("train_service with no port", {"train_service": "http://127.0.0.1"}, "train_service"),
+        ("a relative approval_key_file", {"approval_key_file": "approval.key"}, "approval_key_file must be an absolute path"),
+        ("an empty approval_key_file", {"approval_key_file": ""}, "approval_key_file")]:
     got = refused(d, said)
     check(f"refused, saying why: {label}", *got)
+
+ak = load({"approval_key_file": "~/.config/outpost/approval.key"}, "ak.json")
+check("approval_key_file: a path, ~ expanded; absent: None", ak.approval_key_file == home / ".config/outpost/approval.key" and bare.approval_key_file is None, ak.approval_key_file)
 
 check.done()

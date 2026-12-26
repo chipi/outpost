@@ -21,3 +21,7 @@ class ImportRefused(Refused):
 
 class JobRefused(Refused):
     """A job the lab will not make or send."""
+
+
+class ApprovalRefused(Refused):
+    """An approval token the lab will not make or accept (RFC-0057 step 5): malformed, signed with another key, expired, bound to another job, or a key file that fails its checks."""
