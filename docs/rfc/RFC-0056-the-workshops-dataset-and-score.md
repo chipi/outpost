@@ -2,7 +2,7 @@
 
 **Status:** Accepted by the operator, 2026-12-26, with two answers: the datasets live in the
 Workshop machine's data folder (section 1), and the build order is Label (W1c) before Score (W1d)
-(section 6). W1c (Label) is built (2026-12-26, branch `w1c-label`, not yet on `main`); W1d
+(section 6). W1c (Label) is built and on `main` (2026-12-26, `3a817b96`); W1d
 (Score) is not. It is the server side of the Workshop's tools W1c (Label) and W1d
 (Score); W1a and W1b are
 [RFC-0055](RFC-0055-the-workshops-model-tools.md).

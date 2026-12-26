@@ -3,7 +3,8 @@
 **Status: provisional.** Written on 2026-12-26 for [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md)
 steps 1 and 2, from the code and its tests (`libs/learning`). The commands run against a synthetic
 result in the tests; nothing here has run against a real trainer, a real recipe or a real robot.
-The trainer service, Mission Control's request form and the Observatory's pages are not built.
+The trainer service is not built. Mission Control's request ledger and the Observatory's training
+pages are (RFC-0057 steps 3 and 4), but nothing here has been run against them with a real trainer.
 
 This is the manual path: the lab writes a job, you carry it to any machine you can train on (a
 Colab, a friend's GPU, a rented box, the DGX by hand), and you carry the result back. The lab
@@ -71,8 +72,11 @@ outpost-runner model import --bundle results/first --job <the job id> --confirm
 
 The first prints the receipt with `"written": false`. The second needs your key file. It writes
 `training/<job id>/` first, then the model, its record and `<sha256>.onnx.train.json` into
-`models/`, and prints the receipt. Run again, it prints the same receipt. A result that arrived
-after its window is imported and labelled `late`.
+`models/`, and prints the receipt. The receipt first says `"models_written": false` and says `true`
+once the model is in `models/`: if the import stops before that (a full disk, a folder you cannot
+write), the Observatory shows the run as "model not stored" and Mission Control refuses to confirm
+it; run the same command again to finish it. Run again after it finished, it prints the same
+receipt. A result that arrived after its window is imported and labelled `late`.
 
 Importing does not promote anything. The model's `trained_on` is empty, so the profile's drift
 report cannot flag it yet; evaluate it with the lab's own checks before any promotion.
@@ -80,7 +84,7 @@ report cannot flag it yet; evaluate it with the lab's own checks before any prom
 ## What this does not cover
 
 - Sending a job to a trainer, reading its state, or fetching: the trainer service (step 5).
-- Mission Control's request form and the Observatory's training-run and model pages.
+- The Observatory's model page (its training-run pages are built).
 - A detector job or result: refused as not built.
 - Refusing an ONNX's external data or custom operators by reading the model: only a file named like
   external data is refused.

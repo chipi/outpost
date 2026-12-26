@@ -1,7 +1,8 @@
 # PRD-007: the Workshop, every sensor we own, on a bench, in each simulator and live
 
 **Status:** Accepted, 2026-12-09, and built in part (see "Built"). FR12 (added 2026-12-25) is
-Proposed: W1a is built on the unmerged branch `w1-build`, and W1b to W1d are not built. FR12's
+Proposed: W1a (`2f7a1b5a`), W1b (`62954282`) and W1c (`3a817b96`) are built and on
+`main`; W1d is not built. FR12's
 server side is in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) (W1a and W1b; accepted by
 the operator 2026-12-26) and [RFC-0056](../rfc/RFC-0056-the-workshops-dataset-and-score.md) (W1c and
 W1d; accepted by the operator 2026-12-26). The revision history is in "Changes" at the end.
@@ -291,13 +292,14 @@ unit page's live view toolbar; the gateway behind it is not a surface
 
 **Journeys: decided by the operator, 2026-12-25.** AI inside the Workshop: W1 is the first use
 case, W2 comes next and W3 later. Each is checked below against `apps/workshop` and its
-`CONTRACT.md`, read 2026-12-25. W1a is built and not merged; the rest is not built.
+`CONTRACT.md`, read 2026-12-25. Since then W1a, W1b and W1c are built and on `main`; W1d and
+the rest are not built.
 
 - **W1 (first), in four tools: W1a to W1d. Ask a model about a unit's frame** (vision: detect and
   point). Decided by the operator on 2026-12-25 after two rounds of
   [a mockup](https://claude.ai/artifact/XyPeksa4Aga5J26b7NCsnZ) (version 2): "approved, with every
-  recommendation". It replaces the single tool this section first described. W1a is built and not
-  merged. W1b to W1d are designed and not built.
+  recommendation". It replaces the single tool this section first described. W1a, W1b and W1c
+  are built and on `main` (`2f7a1b5a`, `62954282`, `3a817b96`). W1d is designed and not built.
   - **Fully optional.** A Workshop machine with no `gateway` block in its installation file, or a
     key file that fails its mode check, has no model feature: no button, not even a disabled one,
     and no route answers (RFC-0055 section 1). A configured one has a single "Ask a model" button

@@ -1,11 +1,11 @@
 # RFC-0055: The Workshop's model tools
 
 **Status:** Accepted by the operator, 2026-12-26, with all nine choices of section 7 as written.
-**W1a (Compare) is built on the unmerged branch `w1-build`, reviewed at commit `450aa460`**, and is
-not on `main`. Merging it waits for one test: `POST frames` through the Observatory's mount, refused
-403. W1b (Find in 3D) is built on the unmerged branch `w1b-build` (2026-12-26; section 4), on fakes
-only. W1c (Label) and W1d (Score) moved to
-[RFC-0056](RFC-0056-the-workshops-dataset-and-score.md) and are not built.
+**W1a (Compare) is built and on `main` (`2f7a1b5a`; reviewed at `450aa460`), with its test of
+`POST frames` through the Observatory's mount, refused 403.** W1b (Find in 3D) is built and on `main`
+(`62954282`; section 4), on fakes only. W1c (Label) and W1d (Score) moved to
+[RFC-0056](RFC-0056-the-workshops-dataset-and-score.md): W1c is built and on `main` (`3a817b96`),
+W1d is not built.
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: approved the W1 mockup, round 2
 ([version 2](https://claude.ai/artifact/XyPeksa4Aga5J26b7NCsnZ)) and every recommendation in its

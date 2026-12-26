@@ -151,6 +151,25 @@ wired by the deploy only. The Workshop also ends cleanly on SIGTERM (a handler i
 `apps/workshop/tests/test_sigterm.py`): as a container's first process it would otherwise ignore
 `docker stop` and be killed after the grace period.
 
+### Rotating or revoking the Workshop's vision key
+
+The deploy mounts the installation's `gateway.key_file` into the Workshop's container as a single
+file (`scripts/deploy.py`, `workshop_mounts`), and the Workshop reads it on each call. What that
+means on the host (Docker's rule for a bind mount of one file; not run on this machine):
+
+- **Renaming a new file over the old one** (`mv new.key vision.key`) puts a new inode at the path.
+  The container keeps the mount of the old inode, so it goes on using the old key until the container
+  is recreated (a deploy `up` that recreates the Workshop service, or `--force-recreate` for it).
+  Writing the new content into the same file in place keeps the inode and the container sees it at
+  once.
+- **Deleting the file** does not stop a running container: it still holds the file it was given. The
+  next `up` refuses (the deploy checks that the key file is there, mode 0600 and the deploying
+  user's), which is the only thing the deletion does.
+- **Revoking is done in LiteLLM**, not on this machine: delete or block the key there. That stops
+  every holder of it, a running container included, on its next call. To rotate: make the new key in
+  LiteLLM, put it in the file, recreate the Workshop container, check a call, then revoke the old
+  key in LiteLLM.
+
 A rollback to a commit that has no `apps/workshop/compose.yml` deploys the two apps it has: the
 overlay and the smoke leave the Workshop out (the service would have no image to build), and the
 recorded hosts are dropped.

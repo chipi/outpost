@@ -605,7 +605,10 @@ The image face is a hard dependency of a robot's `up` (decided, RFC-0053 4.4).
    bundle import (with a receipt in `training/`) and `outpost-runner model import <SHA256>.onnx`
    (`libs/runner/src/outpost_runner/model.py`, with a receipt `<sha>.onnx.receipt.json` in
    `models/`; no `training/` folder). Mission Control cannot import the runner or read the models
-   folder.
+   folder. The key guards against an accident and against other users of the machine, not against
+   a process running as the operator: the CLI's `--key-file` defaults to the installation's own key
+   file, which that process can read. A bundle import's receipt says `models_written: false` until
+   the model is in `models/`.
 
 **Who writes and reads each store.**
 

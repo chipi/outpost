@@ -1,7 +1,13 @@
 """Where the lab keeps its files (ADR-0043): one function per folder, each asked of the installation. One root, the installation's `data`; every
 other folder has a fixed name under it unless the installation names that folder itself. A key the installation names always wins over the default.
 
-    <data>/runs/  scenes/  evaluations/  models/       the records and artifacts (the unit to back up)
+    <data>/runs/  scenes/  evaluations/  models/       the records and artifacts (the unit to back up) ...
+    <data>/datasets/  training/                        ... and so are these two, which nothing else holds: the Label datasets (frames and a person's
+                                                        decisions) and each import's bundle and receipt. A `models` the installation names
+                                                        elsewhere is backed up where it is
+    <data>/state/workshop/calls/                       ... and this, the Workshop's calls file: the only list of the real frames sent to a cloud
+                                                        model. The rest of state/ is the programs' own state; the Mission Control store holds
+                                                        the training ledger (back it up before a migration)
     <data>/index/index.sqlite                          the Observatory's index (a local disk: sqlite with WAL)
     <data>/state/observatory/  control/  deploy/       the state of this checkout's programs: videos and backups, Mission Control's store,
     <data>/state/workshop/                             the deployed stack's trees and copies, the Workshop's units file and presets (the installation's

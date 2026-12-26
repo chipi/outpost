@@ -378,6 +378,14 @@ named the trainer.
   <SHA256>.onnx`, is key-gated by the same `import_key_file` and writes a receipt
   (`<sha>.onnx.receipt.json` beside the record in `models/`), so there is no unkeyed way into
   `models/`. **Built** with the CLI. It never replaces a record that differs.
+- **What the key is for.** The CLI's `--key-file` defaults to the installation's own
+  `import_key_file`, so any process running as the operator's user can read it and import. The key
+  guards against an accident (a script that imports without being told to) and against other users
+  of the machine, not against a process running as the operator. That is the "your word in the
+  acting session" above, and no stronger.
+- **The receipt says what is stored** (built 2026-12-26): `receipt.json` carries `models_written`,
+  false until the model, its record and its provenance are in `models/`, then rewritten true; the
+  Observatory shows false as "model not stored" and Mission Control's confirm refuses it.
 - The manifest's hashes must match the files; the record must name the job asked for; the model
   must declare the robot and layer the job named (ADR-0028 decision 3).
 - The allow-list is `.onnx` and its sidecar, an RVC2 archive, JSON and text. A `.tar` is

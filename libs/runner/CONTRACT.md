@@ -280,12 +280,19 @@ Not built yet: `--profile-version`, MCP in the runner itself (the Observatory's 
 
 Both forms are key-gated by the installation's `import_key_file`; `--key-file F` names the file
 holding the key presented (default: that same file), and an installation with none is refused,
-non-zero, for the single-file form and for `--bundle --confirm` alike. `import <SHA256>.onnx`
+non-zero, for the single-file form and for `--bundle --confirm` alike. The default is the
+installation's own key file, so any process running as the operator's user can import: the key
+guards against an accident and against other users of the machine, not against a process running
+as the operator (RFC-0057 section 5). `import <SHA256>.onnx`
 writes `<sha>.onnx`, `<sha>.onnx.json` and `<sha>.onnx.receipt.json` (`receipt`, `kind:
 "single_file"`, `model_sha256`, `imported_at`, `caller`) in the installation's models folder, and
 never replaces a record that exists and differs. `--bundle` writes `training/<job id>/` and
 `<sha>.onnx.train.json` as well. `model.import_model(model, folder)` is the writer both call; it
-checks no key, so a caller outside the CLI must not call it on its own.
+checks no key, so a caller outside the CLI must not call it on its own. It writes the model and
+its record each to a hidden `.<name>.<pid>.<id>.partial` in the same folder, syncs it, then renames
+it, so nothing that lists `models/` for `<sha>.onnx` sees a half file; a failure removes the partial.
+`--bundle` stages under `<data>/training` and rewrites the receipt with `models_written: true` once
+the model is in place (`libs/learning/CONTRACT.md`).
 
 ## A goal
 
