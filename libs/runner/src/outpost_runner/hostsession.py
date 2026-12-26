@@ -22,6 +22,7 @@ from outpost_runner.placement import HostService, Refused
 DEFAULT_URL = "http://127.0.0.1:8050"
 UP_S = 420.0            # a bring-up: the simulator restart (about 45 s), the gate, the connector
 PLACE_S = 300.0
+DOWN_S = 300.0          # a take-down: the service waits up to its LOCK_WAIT_S (120 s) for the machine lock, with no progress to report, then stops the processes; the bound must outlast that
 
 
 def pick(robot: str, environment: str | None, rows: list) -> dict:
@@ -207,7 +208,7 @@ class Session:
     def down(self) -> None:
         try:
             self.svc.down(self.robot)
-            self.svc.wait(self.robot, 120.0)
+            self.svc.wait(self.robot, DOWN_S)
             self.truth_token, self._asked = None, False
         except Refused as exc:
             print(f"hostsession: taking {self.robot} down: {exc}", flush=True)
