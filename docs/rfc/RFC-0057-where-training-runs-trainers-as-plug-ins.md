@@ -1,7 +1,10 @@
 # RFC-0057: Where training runs: trainers as plug-ins
 
 **Status:** Accepted by the operator, 2026-12-26 (revision 4; all six questions answered, none open).
-Nothing in it is built.
+Built so far (2026-12-26): steps 1 and 2 of section 6 (`libs/learning`, the import, the job
+and `outpost-learn`) and step 3 (the Observatory's training pages, `GET /api/v1/training` and
+`/training`, read only, `apps/observatory/CONTRACT.md`); nothing else in it is built. The model
+page of PRD-005 FR7.3 is not built.
 **Date:** 2026-12-26, revision 4
 **From:** the operator, 2026-12-26, in the computer vision session's chat: do not hard-code the
 NVIDIA DGX; modularise, so that people plug in the hardware they have, local or on the network,
@@ -398,7 +401,8 @@ The order is RFC-0031 section 10.2's (Accepted) with one addition:
 
 1. The manual record of the runs, by hand.
 2. `libs/learning` and the import command; the `manual` entry's `fetch` is FR2.2's import.
-3. The Observatory's training-run and model pages.
+3. The Observatory's training-run and model pages. *Built 2026-12-26: the training-run pages (a
+   list and a run page, curves from `curves.json`); the model page is not.*
 4. Mission Control's request form and `training_requests` ledger (steps 3 to 5 of 10.2).
 5. **The trainer service**, `libs/trainhost`, with `check` and the approval token.
 6. `local`, the first adapter, then `ssh`.

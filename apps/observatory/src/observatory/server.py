@@ -34,6 +34,11 @@
     GET /api/v1/evaluations/{id}                      one evaluation's record, as the runner wrote it
     GET /api/v1/compare/{a}/{b}                       two evaluations compared claim by claim, pair by pair (RFC-0051 section 3.5): {a, b, headline, arm_diff,
                                                       verdicts, rules, facts, excluded, only_a, only_b, how}; reads every pair's two runs, kept after the first ask
+    GET /api/v1/training                              the imported training runs under <data>/training, newest import first (RFC-0057 step 3): {training: [{job_id,
+                                                      damaged, state, late, trainer: {name, kind}, owner, imported_at, model_sha256, robot, layer} | {job_id, damaged: true,
+                                                      code, why}]}; read only: receipt.json, result.json and curves.json, never a .pt or a tfevents file
+    GET /api/v1/training/{job id}                     one run: {job_id, receipt, result, recipe, lock_sha256, curves, trainer_metrics, reported_hardware}, the last two
+                                                      as {label, by, value} (the trainer's own words); 400 for an id that is not 64 hex, 404 for none, 409 {error, code} for a damaged folder
     GET /api/v1/robots                                the robots with a description, and what each has (RFC-0011 §3.4)
     GET /api/v1/robots/{robot}                        its description: links, visuals (mesh URLs), joints from the root out
         .../meshes/{file}.stl                         a mesh of the description
@@ -43,6 +48,7 @@
     GET /debrief/{robot}/{scene}/{run}                 the debrief page (RFC-0050): one finished run in sentences, each with its evidence
     GET /evaluations                                   the evaluations page (RFC-0051): the list, newest first, and two of one dataset picked to compare
     GET /compare/{a}/{b}                               the comparison page (RFC-0051): two evaluations claim by claim
+    GET /training and /training/{job id}               the training runs page (RFC-0057 step 3): the list, and one run with its curves
     GET /api/v1/render                                the render service's engines (OBSERVATORY_RENDER), or {"available": false, "why"}
     POST /api/v1/runs/{robot}/{scene}/{run}/video     a video of the run: {"engine", "from"?, "to"?, "size"?} -> 202 {"id"}
     GET /api/v1/videos/{id}  and  .../file            the job's progress; the finished video (the render service's, passed through)
@@ -81,7 +87,7 @@ from pathlib import Path
 
 from runfile import env, keys, scenefile, sensors, wire
 from runfile.profile import checksum as profile_checksum, merge_variant
-from observatory import compare, query, robots, seek
+from observatory import compare, query, robots, seek, training
 from runfile.catalog import Catalog, evaluations_folder
 
 log = logging.getLogger("observatory")
@@ -778,6 +784,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._evaluations_page()
         elif parts[0] == "compare":
             self._compare_page(parts[1:])
+        elif parts[0] == "training":
+            self._training_page(parts[1:])
         elif parts[:2] == ["api", "v1"]:
             self._api(parts[2:], q)
         else:
@@ -852,6 +860,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not (evaluations_folder(self.catalog.data) / eid).is_dir():
                 raise HttpError(404, f"no evaluation {eid!r}")
         self._file(WEB / "compare" / "index.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
+
+    def _training_page(self, rest: list) -> None:
+        """/training (the list) and /training/<job id> (one run), RFC-0057 step 3: the pages read GET /api/v1/training[/<id>] and say themselves when a folder is damaged. A
+        trailing slash goes to the address each page's <base> expects."""
+        if len(rest) > 1:
+            raise HttpError(404, "not found")
+        slash = self.path.split("?")[0].endswith("/")
+        if not rest:
+            if slash:
+                return self._send(301, b"", "text/plain", {"Location": "../training"})
+            return self._file(WEB / "training" / "index.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
+        if slash:
+            return self._send(301, b"", "text/plain", {"Location": "../" + urllib.parse.quote(rest[0])})
+        if not training.valid_id(rest[0]):
+            raise HttpError(400, f"{rest[0]!r} is not a job id (64 hex digits)")
+        if not (training.training_folder(self.catalog.data) / rest[0]).is_dir():
+            raise HttpError(404, f"no training run {rest[0]!r}")
+        self._file(WEB / "training" / "run.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
 
     def _static(self, rest: list, root: Path = WEB) -> None:
         p = (root / "/".join(rest)).resolve()
@@ -932,6 +958,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise HttpError(409, str(e)) from None
         if len(parts) == 3 and parts[0] == "compare":
             return self._json(evaluation_comparison(cat, parts[1], parts[2]))
+        if parts == ["training"]:
+            return self._json(training.listing(cat.data))
+        if len(parts) == 2 and parts[0] == "training":
+            if not training.valid_id(parts[1]):
+                raise HttpError(400, f"{parts[1]!r} is not a job id (64 hex digits)")
+            try:
+                return self._json(training.detail(cat.data, parts[1]))
+            except training.NotFound as e:
+                raise HttpError(404, str(e)) from None
+            except training.Damaged as e:
+                return self._json({"error": f"the training folder {parts[1]} is damaged: {e}", "code": e.code}, 409)
         if parts == ["robots"]:
             return self._json(robots.listing())
         if len(parts) == 2 and parts[0] == "robots":

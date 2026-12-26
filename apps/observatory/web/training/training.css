@@ -1,0 +1,18 @@
+/* The training pages (RFC-0057 step 3): compare.css's page, plus a curve card and the trainer's-words label. Tokens only. */
+
+.tr-curves { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--sp-4); }
+.tr-curve { margin: 0; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-2, 6px); background: var(--surface-1, var(--surface-0)); min-width: 0; }
+.tr-curve figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-3); margin-bottom: var(--sp-2); font-size: var(--fs-2); color: var(--text-2); }
+.tr-curve figcaption .cp-m { color: var(--text-1); overflow-wrap: anywhere; }
+.tr-curve svg { display: block; width: 100%; height: 120px; }
+.tr-curve .tr-axis { stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.tr-curve .tr-line { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.tr-range { margin: var(--sp-1) 0 0; color: var(--text-3); font: var(--fs-1) / 1.5 var(--font-mono); }
+.tr-label { color: var(--text-1); }
+.tr-pre { margin: 0; padding: var(--sp-3); overflow: auto; max-height: 360px; border: 1px solid var(--line); border-radius: var(--radius-2, 6px); background: var(--surface-1, var(--surface-0));
+  color: var(--text-1); font: var(--fs-1) / 1.5 var(--font-mono); }
+.tr-flag { margin-left: var(--sp-2); }
+.tr-damaged td { color: var(--status-warn-on); }
+.tr-link { color: var(--accent-text); text-decoration: none; }
+.tr-link:hover { text-decoration: underline; }
+.tr-link:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; }

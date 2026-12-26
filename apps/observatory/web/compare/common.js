@@ -19,11 +19,11 @@ function applyTheme(name, remember) {
   b.title = t === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme';
   b.setAttribute('aria-label', b.title);
 }
-export function mountPage(crumbs) {
+export function mountPage(crumbs, nav = []) {
   applyTheme(stored() || (mq.matches ? 'light' : 'dark'));
   mq.addEventListener?.('change', () => { if (!stored()) applyTheme(mq.matches ? 'light' : 'dark'); });
   $('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
-  return mountTopBar($('topbar'), { app: 'observatory', themeControl: $('themeBtn'), crumbs });
+  return mountTopBar($('topbar'), { app: 'observatory', themeControl: $('themeBtn'), crumbs, nav });
 }
 
 // a number as the page shows it: whole numbers whole, others to at most three decimals
