@@ -481,8 +481,8 @@ Terms, used the same way throughout:
 - **The computer vision session** owns the gateway library, the proxy, the Workshop's model tools
   and the call-record schema ([RFC-0052](rfc/RFC-0052-the-model-gateway.md) section 11).
 - **The robotics lab session** (this repository) owns the perception process, the image face, the
-  referee's check, the host service's part in them, the key environment and Mission Control's use
-  of the proxy (RFC-0052 section 11).
+  host service's part in them, the key environment and Mission Control's use of the proxy
+  (RFC-0052 section 11), and the referee's check (RFC-0053 3.8.6).
 - **The homelab** (the operator's infrastructure repository, a session of its own) owns LiteLLM,
   the DGX, the DGX's login and the GPU swaps.
 
@@ -500,7 +500,6 @@ data moves. A thick arrow is a call over a network with a key.
 flowchart TB
   subgraph HOME["Homelab (its own session)"]
     LL["LiteLLM and the cloud model<br/>segment keys and budgets"]
-    DGX["DGX, an ssh trainer<br/>no login yet"]:::planned
   end
   subgraph SIDE["Simulator side (robotics lab)"]
     HS["Host service<br/>outpost-host serve"]
@@ -521,7 +520,7 @@ flowchart TB
   LEARN["libs/learning<br/>outpost-learn, model import"]
   MAN["A trainer you carry<br/>the bundle to"]
   TS["Trainer service<br/>outpost-train serve"]:::planned
-  TRN["local and ssh trainers"]:::planned
+  TRN["Trainers: local, ssh, DGX<br/>the DGX has no login yet"]:::planned
   subgraph STORES["Stores"]
     RUNS[("data/runs<br/>official runs, with parts")]
     MODELS[("data/models")]
@@ -539,14 +538,13 @@ flowchart TB
   REF -->|record.start, record.stop| PERC
   REF -->|official run and its part| RUNS
   PERC ==>|vision calls, key file, simulator frames only| LL
-  NAV -.->|"--perception, stage a"| PERC
   WS ==>|vision calls, key file, people tick| LL
   WS --> CALLS
   WS --> DATASETS
   MC -->|planner chat, shared token| PROXY
   PROXY ==>|segment key| LL
   PROXY --> LEDGER
-  MC -->|reads through the API| OBS
+  MC -->|worlds, a robot's newest runs, through the API| OBS
   RUNS --> OBS
   TRAINING --> OBS
   LEARN --> TRAINING
@@ -555,17 +553,21 @@ flowchart TB
   LEARN <-->|job and result bundles| MAN
   MC -.->|request, go, token| TS
   WS -.->|trainer check| TS
-  TS -.->|submit, fetch| TRN
-  TS -.->|ssh, the homelab's login| DGX
+  TS -.->|submit, fetch, ssh| TRN
   TS -.->|result bundle, token-gated import| LEARN
   DATASETS -.->|frozen revision, detector job| LEARN
   classDef planned stroke-dasharray:6 4,stroke-width:2px
 ```
 
 Legend: a solid box or line is built (on `main` at `71ff214d`, with a test); a dashed one is
-planned, or on a branch. A cylinder is a store. The stage (a) arrow, the trainer service, the
-trainers and the DGX are planned. Mission Control's training ledger is being built on a branch
-(RFC-0057 step 4) and reaches no trainer.
+planned, or on a branch. A cylinder is a store. The trainer service and the trainers are planned,
+and so is the navigator's side of the slow loop (stage (a): no arrow is drawn for it). The line
+from Mission Control to the proxy carries a shared token. Mission Control's training ledger is
+being built on a branch (RFC-0057 step 4) and reaches no trainer.
+
+**Single points of failure.** One `gateway` block and one vision key serve both the desk (the
+Workshop) and the simulator (the perception process). LiteLLM is the only route for three callers.
+The image face is a hard dependency of a robot's `up` (decided, RFC-0053 4.4).
 
 **The boundaries the figure shows.**
 
@@ -582,19 +584,26 @@ trainers and the DGX are planned. Mission Control's training ledger is being bui
    token and may not import the scene or truth modules (`FORBIDDEN_MODULES`).
 3. **Mission Control reaches a model only through the proxy,** over HTTP with a shared token. It
    imports no gateway code and never opens the data folder: it reads training receipts through the
-   Observatory's API (the Mission Control ledger, on its branch, does this).
+   Observatory's API: on `main` it reads worlds and a robot's newest runs that way; the ledger, on
+   its branch, will read import receipts the same way.
 4. **A remote model is the simulator's** ([ADR-0028](adr/ADR-0028-the-learning-lifecycle.md),
    amendment of 2026-12-25). Three things keep it there today: a `real` profile variant that names
    a perception sensor is refused (`runfile.profile`); the host service starts a perception
-   process only for a simulated entry; and the gateway refuses a frame whose origin is not `sim`
-   unless the caller says `people_checked`. **Not built:** Mission Control's refusal of a real
+   process only for a simulated entry; and the perception process refuses a frame whose origin is
+   not `sim` (`apps/perception/src/outpost_perception/ask.py:91`). The gateway's own refusal of a
+   non-`sim` frame without `people_checked` (`gateway.py:161`) is the people rule (ADR-0044
+   decision 10), not this guard: with the tick, a real frame passes the gateway. The Workshop's
+   `allow_test_frames` setting is the one switch that sends a frame with no tick, as `sim`
+   (`modelask.py`). **Not built:** Mission Control's refusal of a real
    goal for a robot that declares a perception interface, and its rehearsal rule
    ([RFC-0053](rfc/RFC-0053-the-model-gateway-runner-and-host-side.md) 3.1).
 5. **The Workshop does send real frames,** with the people tick, and drives nothing: its answer is
    shown beside the camera's own boxes. Its model routes answer only on the machine they run on,
    and a request through the Observatory's mount is refused `403 remote_model_calls_off`.
 6. **A trainer's word is never trusted.** The import checks every hash, opens no `.pt` (a
-   pickle), and writes only with the installation's `import_key_file`. Mission Control cannot
+   pickle), and the bundle import writes only with the installation's `import_key_file`. **As
+   found:** `outpost-runner model import <SHA256>.onnx` (`libs/runner/src/outpost_runner/model.py`)
+   also writes `models/`, with no key, no receipt and no `training/` folder. Mission Control cannot
    import the runner or read the models folder.
 
 **Who writes and reads each store.**
@@ -602,8 +611,8 @@ trainers and the DGX are planned. Mission Control's training ledger is being bui
 | Store | Where | Writer | Readers | State |
 | --- | --- | --- | --- | --- |
 | Official runs | `<data>/runs` | the referee, with the perception part merged in | the Observatory | Built |
-| Models | `<data>/models` | the import (`outpost-runner model import`) | the runner hands the folder to a navigator (`--models`) | Built |
-| Training receipts | `<data>/training/<job id>` | the import, and nothing else | the Observatory, read only | Built |
+| Models | `<data>/models` | two writers: the bundle import (key-gated, with a receipt) and `model import <SHA256>.onnx` (no key, no receipt) | the runner hands the folder to a navigator (`--models`) | Built |
+| Training receipts | `<data>/training/<job id>` | the bundle import, and nothing else | the Observatory, read only | Built |
 | Datasets | `<data>/datasets/<name>` of the Workshop machine | the Workshop (Label) | the Workshop (export) | Built; the deployed container mounts no data folder, so it offers no Label |
 | Workshop calls file | `<workshop state>/calls/calls.jsonl` | the Workshop | the Workshop (listing, replay) | Built |
 | Proxy ledger | `ledger_dir`, one MCAP file for each start | `modelgate serve` | nothing reads it yet | Code built; no compose service |
@@ -723,6 +732,7 @@ sequenceDiagram
     P->>P: pixel, depth and mount become a robot-frame detection
     P->>P: write the call and the answer to its part file
   end
+  Note over R,S: the truth log starts at goal.start, after record.start, so a first frame can come before it
   R->>P: record.stop (a call in flight is written goal_ended)
   R->>O: merge the part, write build.remote live
   R->>R: perception_check: place each detection with the truth pose at the capture, match it to the scene's objects
@@ -740,7 +750,11 @@ the recording of the process as a second controller; `perception_connections`; a
 `perception_check`, which sets no threshold and changes no verdict. Two goals ran live on
 2026-12-26 with 5 paid calls in all, in `scenes/apartment-objects`
 ([SLOW-LOOP-C9](wip/SLOW-LOOP-C9.md)); nothing else has run against a real model. A failed face
-fails the robot's `up`; a failed perception process leaves the robot up and the goal refused.
+fails the robot's `up`; a failed perception process leaves the robot up and the goal refused. The
+process asks the first alias of the Workshop's `gateway` block. A detection is ranged by depth
+when the frame has one, else by the ground plane (`convert.py:92-101`); the live goals' detections
+were all ground-plane. The truth log starts at `goal.start`, after `record.start`
+(`navapi.py:587` and `:594`), so a first frame can be captured before it, as it was by 107 ms.
 **Decided, not built:** stage (a), where the navigator takes `--perception`, keeps the detections
 in a semantic map and accepts `go_to_object`. The detections live in the run's part and in
 `runner.json` only; no navigator reads them. **Owner:** the robotics lab session for the face, the
@@ -776,7 +790,9 @@ sequenceDiagram
 **Figure 5: the planner through the proxy.** **Built:** the planner's call, `planner.json` (a base
 URL ending in `/v1`, an alias, a timeout and a `token_file`; a key in it is refused), the proxy's
 wire table, its redaction and its ledger, and the two hashes stored in `goal_runs`. A no-answer is
-`502 planner_failed` with the proxy's reason. A model never moves a robot: its goals are validated
+`502 planner_failed` with the proxy's reason. The planner reads the token once, at start, and the
+plan's hashes are kept in memory until `/goal-runs` (`core.py:92`), so a restart between loses
+them. A model never moves a robot: its goals are validated
 like any goal and the operator starts them (ADR-0026). **Planned:** the proxy's compose service,
 container and deploy; today it runs by hand or as `make modelgate-standin` against a fake LiteLLM,
 and no reader consumes the ledger. **Owner:** the computer vision session for the proxy and the ledger;
@@ -836,7 +852,6 @@ sequenceDiagram
   participant S as Trainer service (outpost-train serve)
   participant A as Adapter: local or ssh
   participant T as Trainer (this machine, a rented box, the DGX)
-  participant H as Homelab (owns the DGX)
   participant I as Import route (HTTP, token-gated)
   participant B as Observatory
   O->>M: request a job (job.json, the trainer entry)
@@ -846,10 +861,7 @@ sequenceDiagram
   M->>S: submit with the token
   S->>S: refuse without a valid token, a passed window and the smoke gate
   S->>A: submit
-  opt the trainer is the DGX
-    O->>H: the per-run go, in the homelab's own session
-    H->>T: prepare the machine, swap the GPU
-  end
+  Note over O,T: for the DGX the homelab prepares the machine and swaps the GPU, on the operator's per-run go in its own session
   A->>T: copy the bundle, run the smoke entry, then the training entry
   T-->>A: SMOKE PASS, then the output
   S-->>M: status and logs (running, then a terminal state)
