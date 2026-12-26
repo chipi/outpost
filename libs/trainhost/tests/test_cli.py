@@ -15,6 +15,14 @@ from outpost_modelgate.keyfile import read_key_file
 from outpost_train import cli
 from outpost_train.launcher import DirectLauncher
 
+def _raises(fn):
+    try:
+        fn()
+        return False
+    except ValueError:
+        return True
+
+
 check = Checks("CLI")
 lab = Lab("trainhost-cli-")
 common = ["--installation", str(lab.ipath), "--service", lab.base]
@@ -110,5 +118,25 @@ lab.call("POST", f"/jobs/{live.id}/cancel", {"approval": lab.approve(live, "canc
 lab.wait(live.id)
 rc, msg = cli.clean_job(inst, "0" * 64, False, lambda e: DirectLauncher(e))
 check("clean: a job the service does not know is refused", rc == 2, (rc, msg))
+# the job id is checked before any path is built (clean joins it to a folder it then deletes)
+for bad in ("../../etc", "..", "", "A" * 64, "g" * 64, "a" * 63, "a" * 64 + "\n", "a" * 64 + "/..", "/etc"):
+    rc, msg = cli.clean_job(inst, bad, True, lambda e: DirectLauncher(e))
+    check(f"clean: a job id of {bad[:20]!r} is refused before any path is built, saying it is not a job id", rc == 2 and "not a job id" in msg, (rc, msg))
+check("... and the work folder's parent was not touched", lab.work.is_dir() and (lab.work / ".outpost-train.lock").exists())
+
+# --service: http or https, and loopback unless asked, because it carries the approval
+for url, ok in (("http://127.0.0.1:8090", True), ("https://localhost:8090", True), ("http://[::1]:8090", True), ("ftp://127.0.0.1:8090", False), ("file:///tmp/x", False), ("127.0.0.1:8090", False),
+                ("http://evil.example:8090", False), ("http://10.0.0.5:8090", False), ("http://user:pw@127.0.0.1:8090", False), ("", False)):
+    try:
+        cli.check_service_url(url, allow_remote=False)
+        got = True
+    except ValueError:
+        got = False
+    check(f"service URL {url!r}: {'accepted' if ok else 'refused'}", got == ok)
+check("--allow-remote-service lets a non-loopback http(s) URL through, and still not another scheme", cli.check_service_url("http://trainer.lan:8090", allow_remote=True) == "http://trainer.lan:8090"
+      and not any(_raises(lambda: cli.check_service_url("ftp://trainer.lan", allow_remote=True)) is False for _ in [0]))
+rc, out, err = run("check", "this-laptop", "--installation", str(lab.ipath), "--service", "http://evil.example:8090")
+check("a command given a remote --service is refused before anything is sent", rc == 2 and "loopback" in err, (rc, err))
+
 lab.stop()
 check.done()

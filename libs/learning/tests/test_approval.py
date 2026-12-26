@@ -87,4 +87,19 @@ try:
 except ApprovalRefused as e:
     check("... the message names the problem and not the key", KEY not in str(e) and "0600" in str(e), str(e))
 check("load_key: no path is no_key, a relative path key_file", refused(approval.load_key, None) == "no_key" and refused(approval.load_key, "approval.key") == "key_file")
+# no refusal carries the token, its claims or its mac in its text: a message is logged, shown in a page and sent back over HTTP
+body_part, mac_part = token.split(".")[1], token.split(".")[2]
+texts = []
+for label, kw, tok in (("wrong key", dict(key="another-test-key-not-a-secret"), token), ("expired", dict(now=NOW + 10 ** 6), token), ("wrong trainer", dict(trainer="laptop"), token),
+                       ("wrong commit", dict(commit="e" * 40), token), ("wrong job", dict(job_id="e" * 64), token), ("wrong caps", dict(usd_cap=1), token), ("wrong window", dict(ends_before=None), token),
+                       ("wrong action", dict(action="fetch"), token), ("tampered", {}, resign_none(token, trainer="x")), ("malformed", {}, token + ".x"), ("bad mac", {}, token[:-4] + "0000")):
+    args = {"key": KEY, **JOB, "now": NOW, **kw}
+    key = args.pop("key")
+    try:
+        approval.verify(key, tok, **args)
+        texts.append((label, "accepted"))
+    except ApprovalRefused as e:
+        texts.append((label, str(e)))
+check("no refusal's text holds the token, its claims or its mac (so none is logged, shown or returned)", all(tok_text != "accepted" and token not in tok_text and body_part not in tok_text and mac_part not in tok_text
+      and JOB["job_id"] not in tok_text for _, tok_text in texts), texts)
 check.done()

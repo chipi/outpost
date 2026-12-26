@@ -30,6 +30,7 @@ from learning import states
 from runfile import installation, layout
 
 from . import launcher as launching, service
+from .store import JOB_ID
 from .client import Client, ServiceError
 
 TERMINAL_OK = (states.DONE, states.STOPPED_WITH_CHECKPOINT)
@@ -41,7 +42,8 @@ def parser() -> argparse.ArgumentParser:
 
     def common(p):
         p.add_argument("--installation", help="the installation file (default: $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json)")
-        p.add_argument("--service", help="the trainer service's URL (default: the installation's `train_service`)")
+        p.add_argument("--service", help="the trainer service's URL (default: the installation's `train_service`); http or https, and on this machine unless --allow-remote-service")
+        p.add_argument("--allow-remote-service", action="store_true", help="let --service name another machine: the approval is sent there, so only for a service you trust over a network you trust")
 
     sv = sub.add_parser("serve", help="the trainer service: submit, status, logs, cancel and fetch for the installation's trainers")
     sv.add_argument("--bind", default=service.DEFAULT_BIND, help="HOST:PORT to listen on (default %(default)s; beyond loopback needs $" + service.TOKEN_ENV + ")")
@@ -100,11 +102,27 @@ def make_key(path: str) -> int:
     return 0
 
 
+def check_service_url(url: str, allow_remote: bool = False) -> str:
+    """The URL when the commands may send the approval to it: http or https, no user information, and (unless allowed) a loopback host. ValueError otherwise."""
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit(url) if isinstance(url, str) else None
+        host = u.hostname if u else None
+        u and u.port
+    except ValueError:
+        u = host = None
+    if not (u and u.scheme in ("http", "https") and host and u.username is None and u.password is None):
+        raise ValueError(f"the trainer service's URL must be http:// or https:// with a host and no user information, not {url!r}")
+    if not allow_remote and not service.is_loopback(host):
+        raise ValueError(f"{host} is not on this machine, and the approval would be sent there: use a loopback address, or --allow-remote-service if you trust that service and the network")
+    return url.rstrip("/")
+
+
 def _client(inst, a) -> Client:
     url = a.service or (inst.train_service if inst else None)
     if not url:
         raise ValueError("no trainer service: the installation names no `train_service`, and --service was not given")
-    return Client(url)
+    return Client(check_service_url(url, a.allow_remote_service))
 
 
 def import_command(inst, bundle: str, job_id: str) -> str:
@@ -130,6 +148,8 @@ def watch(client: Client, jid: str, interval: float, out=None) -> int:
 
 def clean_job(inst, jid: str, force: bool, launcher_for) -> tuple:
     """(exit code, message). The work folder of a finished, fetched job is removed: what the run-as user made is deleted as that user, the rest (and the folder) by you."""
+    if not (isinstance(jid, str) and JOB_ID.fullmatch(jid)):      # before any path is built: the id is joined to a folder this command then deletes
+        return 2, f"{jid!r} is not a job id (64 lower-case hex digits)"
     root = layout.state(inst) / "train" / jid
     try:
         status = json_load(root / "status.json")

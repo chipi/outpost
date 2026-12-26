@@ -369,6 +369,8 @@ with sync_playwright() as p:
     check("T5: ... and the run's own limits and settings: max_runtime, smoke_runtime, gates, seed, resume_from, checkpoint_interval, profile and the requirements",
           more["max_runtime"] == "210m" and more["smoke_runtime"] == "none" and more["gates"] == "none" and more["seed"] == "7" and more["resume_from"] == "none"
           and more["checkpoint_interval"] == "50" and more["profile"] == "none" and '"gpu_hours_cap":3' in more["requirements"].replace(" ", "") and '"accelerator":"cuda"' in more["requirements"].replace(" ", ""), more)
+    ident = {k: laptop.locator(f"[data-job-field={k}]").inner_text() for k in ("kind", "attempt", "environment")}
+    check("T5: ... and the job's kind and attempt, and its environment pin on its own line", ident == {"kind": "policy", "attempt": "2", "environment": "lock_sha256 " + "b" * 64}, ident)
     check("T5: ... as text and never as HTML: the markup in an argument is on the page as characters, makes no element and runs nothing",
           laptop.locator("[data-approve-job] img").count() == 0 and laptop.locator("[data-approve-job] b").count() == 0 and "<b>bold</b>" in shown["args"] and not pg.evaluate("() => !!window.__pwned"))
     pg.set_viewport_size({"width": 375, "height": 800})

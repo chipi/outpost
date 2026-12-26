@@ -277,10 +277,11 @@ class Service:
             raise Refused(409, "not_terminal", f"the job is {st['state']}: a result is fetched once it has ended", state=st["state"])
         if st["state"] in (states.CANCELLED, states.EXPIRED):
             raise Refused(409, "no_result", f"the job is {st['state']}: it ended before it saved anything, so there is nothing to fetch", state=st["state"])
-        self._spend(claims)
-        others = [j for j in self.store.live() if j != jid and json.loads((self.store.dir(j) / "handle.json").read_text())["trainer"] == entry.name]
-        if not others and not self.runner.launcher(entry).kill_all():       # nothing of the run-as user is left running while its files are read (never while another job runs there)
-            raise Refused(409, "stop_failed", f"the processes of {entry.run_as} could not be stopped, so nothing is read: a recipe may still be writing", state=st["state"])
+        with self._submit_lock:         # the check for other live jobs, the kill and the spend are one step: a submit cannot start a job between them, and a kill that fails spends nothing
+            others = [j for j in self.store.live() if j != jid and json.loads((self.store.dir(j) / "handle.json").read_text())["trainer"] == entry.name]
+            if not others and not self.runner.launcher(entry).kill_all():       # nothing of the run-as user is left running while its files are read (never while another job runs there)
+                raise Refused(409, "stop_failed", f"the processes of {entry.run_as} could not be stopped, so nothing is read: a recipe may still be writing", state=st["state"])
+            self._spend(claims)
         try:
             return 200, fetch.assemble(self.store.dir(jid), jid, job, entry, st)
         except fetch.NoResult as e:
@@ -310,7 +311,11 @@ class Service:
             key = os.path.realpath(str(e.work))
             if key in self._locks or not os.path.isdir(key):
                 continue
-            fd = os.open(os.path.join(key, ".outpost-train.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+            lock = os.path.join(key, ".outpost-train.lock")
+            try:
+                fd = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)      # never through a link: the folder is group-writable by the run-as user
+            except OSError as exc:
+                raise ValueError(f"cannot take the lock {lock} on the work folder {key}: {exc.strerror} (a lock file that is a link, or a folder the service cannot write)") from None
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:

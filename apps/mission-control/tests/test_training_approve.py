@@ -247,6 +247,25 @@ check("... and the store knows it as scope approver", s2.one("SELECT scope FROM 
 s2.close()
 rc, o, e = run_cli("token", "create", "--client", "operator", "--approver", "--out", str(out_file), "--state", str(state_dir))
 check("... a second create to the same file does not overwrite it", rc != 0 and out_file.read_text().strip() == written, (rc, o, e))
+from mission_control import auth as _auth
+from mission_control.errors import ApiError as _ApiError
+
+
+def _store_fails(self, client):
+    raise _ApiError(500, "disk", "the store could not be written")
+
+
+_real = _auth.Tokens.create_approver
+_auth.Tokens.create_approver = _store_fails
+broken_file = tmp / "broken.token"
+try:
+    rc, o, e = run_cli("token", "create", "--client", "x", "--approver", "--out", str(broken_file), "--state", str(state_dir))
+except Exception as exc:       # noqa: BLE001  (the file is what is asked)
+    rc = f"raised {type(exc).__name__}"
+_auth.Tokens.create_approver = _real
+check("--out: a store write that fails leaves no empty file behind (and the next try can use the name)", rc != 0 and not broken_file.exists(), (rc, broken_file.exists()))
+rc, o, e = run_cli("token", "create", "--client", "x", "--approver", "--out", str(broken_file), "--state", str(state_dir))
+check("... the same name works once the store does", rc == 0 and broken_file.read_text().startswith("mc_"), (rc, e))
 rc, o, e = run_cli("token", "create", "--client", "again", "--approver", "--state", str(state_dir))
 check("with no --out the token is printed once", rc == 0 and "mc_" in o, (rc, o))
 rc, o, e = run_cli("token", "create", "--client", "x", "--approver", "--scope", "no-real", "--state", str(state_dir))

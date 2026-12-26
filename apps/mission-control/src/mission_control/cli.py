@@ -85,7 +85,13 @@ def token_command(args) -> int:
                 except OSError as exc:
                     print(f"mission-control: {args.out}: {exc.strerror} (a token is written to a new file, never over one)", file=sys.stderr)
                     return 2
-            tid, token = tokens.create_approver(args.client) if args.approver else tokens.create(args.client, args.scope)
+            try:
+                tid, token = tokens.create_approver(args.client) if args.approver else tokens.create(args.client, args.scope)
+            except BaseException:
+                if args.out is not None:        # a token that could not be made leaves no empty file behind
+                    os.close(fd)
+                    args.out.unlink(missing_ok=True)
+                raise
             label = " (scope approver)" if args.approver else f" (scope {args.scope})" if args.scope else ""
             if args.out is not None:
                 with os.fdopen(fd, "w") as f:

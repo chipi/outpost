@@ -3,6 +3,7 @@ again before the checkout and before each spawn (M-A); two services cannot hold 
 so, never a clean end (M-D); a request body that stalls is cut off by a socket timeout.
 Run: cd libs/trainhost && uv run python tests/test_stop_safety.py"""
 
+import os
 import socket
 import time
 
@@ -58,6 +59,43 @@ check("M-D: a job whose processes could not be stopped is never recorded as done
       and "could not be stopped" in end["reason"], end)
 Rec.stuck = False
 
+# the race: a fetch's user-wide kill and a submit are one step under one lock, and a failed kill spends nothing
+import threading
+Rec.stuck = True
+tok = lab.approve(a, "fetch")
+st, r = lab.call("POST", f"/jobs/{a.id}/fetch", {"approval": tok})
+Rec.stuck = False
+st2, r2 = lab.call("POST", f"/jobs/{a.id}/fetch", {"approval": tok})
+check("a fetch whose kill did not take spends nothing: the same approval works once the kill does", st == 409 and code(r) == "stop_failed" and st2 == 200, (st, st2))
+gate, entered, answers = threading.Event(), threading.Event(), {}
+real_kill = Rec.kill_all
+
+
+def slow_kill(self):
+    calls.append(time.time())
+    entered.set()
+    gate.wait(10)
+    return True
+
+
+Rec.kill_all = slow_kill
+calls.clear()
+nb, fnb = lab.bundle(extra=["--mode", "setsid"], max_runtime="60s")
+fetch_t = threading.Thread(target=lambda: answers.update(fetch=lab.call("POST", f"/jobs/{a.id}/fetch", {"approval": lab.approve(a, "fetch")})))
+fetch_t.start()
+entered.wait(10)
+sub_t = threading.Thread(target=lambda: answers.update(submit=lab.submit(nb, fnb)))
+sub_t.start()
+time.sleep(1.0)
+check("a submit that arrives while a fetch's user-wide kill is running waits for it (it is not answered, and nothing of it is live yet)", "submit" not in answers and lab.call("GET", f"/jobs/{nb.id}")[0] == 404, answers)
+gate.set()
+fetch_t.join(15)
+sub_t.join(15)
+Rec.kill_all = real_kill
+check("... then both are answered: the fetch 200 and the submit 202, and the user-wide kill was made once, before the new job existed", answers["fetch"][0] == 200 and answers["submit"][0] == 202 and len(calls) == 1, (answers, calls))
+lab.call("POST", f"/jobs/{nb.id}/cancel", {"approval": lab.approve(nb, "cancel")})
+lab.wait(nb.id)
+
 # M-A: the uid is asked again before the checkout and before each spawn
 Rec.seen = 0
 spec = lab.spec(gates=["smoke"], smoke_runtime="10s")
@@ -84,6 +122,15 @@ except ValueError as exc:
     got = str(exc)
 check("M-C: a second service on the same work folder refuses to start, saying one user must not be shared", "work folder" in got and "another" in got, got)
 lab.svc.shutdown()
+(lab.work / ".outpost-train.lock").unlink()
+os.symlink("/etc/hostname", lab.work / ".outpost-train.lock")
+try:
+    type(lab.svc)(lab.inst, launcher=Rec, say=lambda m: None).recover()
+    got = "started"
+except ValueError as exc:
+    got = str(exc)
+check("the lock file is opened without following a link, and a failure to take the lock is a clear message, not a traceback", "lock" in got and "work folder" in got and "Traceback" not in got, got)
+(lab.work / ".outpost-train.lock").unlink()
 again = type(lab.svc)(lab.inst, launcher=Rec, say=lambda m: None)
 again.recover()
 check("... and it can start once the first has let go", True)

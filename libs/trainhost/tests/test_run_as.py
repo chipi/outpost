@@ -6,6 +6,7 @@ Run: cd libs/trainhost && uv run python tests/test_run_as.py"""
 
 import inspect
 import os
+import time
 import re
 import stat
 import sys
@@ -30,11 +31,15 @@ echo "$*" >> {LOGF}
 user=$3
 [ "$4" = "--" ] || exit 2
 shift 4
+busy() {{ mkdir {tmp}/running 2>/dev/null || echo overlap >> {tmp}/overlap.log; sleep 0.15; }}
+idle() {{ rmdir {tmp}/running 2>/dev/null; }}
 case "$1" in
-  /usr/bin/id) cat {UIDF}; exit 0;;
+  /usr/bin/id) busy; touch {tmp}/probing; cat {UIDF}; rm -f {tmp}/probing; idle; exit 0;;
   /bin/kill)
+    busy
+    trap idle EXIT
     case "$*" in
-      "/bin/kill -0 -- -1") [ -f {tmp}/alive ] && exit 0; exit 1;;
+      "/bin/kill -0 -- -1") [ -f {tmp}/alive ] && exit 0; [ -f {tmp}/probing ] && exit 0; exit 1;;
       "/bin/kill -0 -- 0") [ -f {tmp}/no-kill ] && exit 1; exit 0;;
     esac
     exit 0;;
@@ -138,6 +143,23 @@ fast.settle_s = 0.01
 check("kill_all: processes still there after the KILL: it is sent again, then False (never a clean answer)", fast.kill_all() is False and logged().count("-KILL -- -1") >= 3, logged().count("-KILL -- -1"))
 (tmp / "alive").unlink()
 check("kill_all: nothing left afterwards: True", fast.kill_all() is True)
+
+# a probe the service itself is running as that user is not "something left" (the kill check and the probes take turns)
+import threading
+set_uid(ok_uid)
+racer = L.SudoLauncher(entry, sudo=str(FAKE), passwd=passwd)
+racer.settle_s = 0.0
+answer = []
+(tmp / "overlap.log").unlink(missing_ok=True)
+LOGF.write_text("")
+prober = threading.Thread(target=lambda: [racer.probe() for _ in range(4)])
+prober.start()
+time.sleep(0.1)
+answer.append(racer.kill_all())
+prober.join()
+overlap = (tmp / "overlap.log").exists()
+check("kill_all and the service's own probes as that user take turns (the kill check never sees a probe of ours, and the kill never lands on one): no overlap, True, one KILL",
+      not overlap and answer == [True] and logged().count("-KILL -- -1") == 1, (overlap, answer, logged().count("-KILL -- -1")))
 
 # the kills ------------------------------------------------------------------------------------------------------------------------------------------
 LOGF.write_text("")

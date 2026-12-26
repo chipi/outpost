@@ -16,6 +16,7 @@ tests alone: only a Service's constructor takes one (`launcher=`), and no instal
 import os
 import pwd
 import subprocess
+import threading
 import time
 
 SUDO = "/usr/bin/sudo"
@@ -73,6 +74,7 @@ class SudoLauncher:
         """`sudo` and `passwd` (the user lookup) are for the tests: arguments of this constructor, which the service's own constructor takes only as a launcher factory."""
         self.entry, self.sudo, self.passwd = entry, sudo, passwd
         self.uid: int | None = None
+        self._turn = threading.RLock()      # a call as the user at a time: the kill check must not see (nor the kill land on) a probe the service itself is running
 
     def prefix(self) -> list:
         return [self.sudo, "-n", "-u", self.entry.run_as, "--"]
@@ -81,7 +83,8 @@ class SudoLauncher:
         return self.prefix() + cmd
 
     def _as_user(self, *cmd, timeout=PROBE_TIMEOUT_S) -> tuple:
-        return _run(self.prefix() + list(cmd), timeout)
+        with self._turn:
+            return _run(self.prefix() + list(cmd), timeout)
 
     def probe_uid(self):
         rc, out, err = self._as_user(ID, "-u")
@@ -148,13 +151,14 @@ class SudoLauncher:
     def kill_all(self) -> bool:
         """The user-wide KILL, after a fresh probe of the uid, sent again until the user has no process (four tries). True only when it has none; False when the guard refused it or
         something is still there: a caller never records a clean end on False."""
-        for _ in range(4):
-            if not self._signal_all("KILL"):
-                return False
-            time.sleep(self.settle_s)
-            if not self.anything_left():
-                return True
-        return False
+        with self._turn:
+            for _ in range(4):
+                if not self._signal_all("KILL"):
+                    return False
+                time.sleep(self.settle_s)
+                if not self.anything_left():
+                    return True
+            return False
 
     def _signal_all(self, sig: str) -> bool:
         self.probe_uid()
@@ -162,7 +166,8 @@ class SudoLauncher:
             argv = kill_all_argv(self.sudo, self.entry.run_as, self.uid, sig)
         except KillGuard:
             return False
-        return _run(argv)[0] in (0, 1)       # 1: there was no process left to kill
+        with self._turn:
+            return _run(argv)[0] in (0, 1)       # 1: there was no process left to kill
 
     def user_command(self, src, home, python, entry, args) -> list:
         return [SH, "-c", RUN, str(src), os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), str(home), python, entry, *args]
