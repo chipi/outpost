@@ -171,7 +171,9 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
 - **FR2.1** [Approved] all. The platform reaches a machine only through a trainer entry its owner
   granted, which may be the DGX. Nothing else logs in, runs docker, runs a swap script, edits a
   stack's `.env` or touches the production socket. The owner prepares the machine and decides what
-  the login may do; the owner's rules override the lab's checks. ADR-0028 decision 8; RFC-0057.
+  the login may do; the owner's rules override the lab's checks. On the DGX, the granted login
+  never runs the swap script; the homelab swaps on the operator's per-run go. ADR-0028 decision 8;
+  RFC-0057.
 - **FR2.2** [Approved] CLI, MC, OBS. A result comes back by `fetch` or by hand and is imported as
   files into a `training/` folder beside the runs, through one token-gated import route that the
   CLI, a Mission Control action and an agent all call. Each is gated like a submit: the operator's
