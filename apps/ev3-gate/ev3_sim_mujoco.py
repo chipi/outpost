@@ -219,6 +219,16 @@ class MujocoHardware(object):
                     "rgb": base64.b64encode(rgb.tobytes()).decode("ascii"), "depth": base64.b64encode(depth.astype("<f4").tobytes()).decode("ascii"),
                     "camera": {"pos": list(camera.pos), "rot": [list(row) for row in camera.rot]}}
 
+    def sim_posture(self):
+        """The chassis's posture, for RFC-0039's payload check (R7): `{wall_ns, sim_time, z, pitch_deg, roll_deg, peak {...}, touching {drive element: bool}, off_floor_longest_s {...},
+        static {mass_kg, com_m, support_points, margins}}`, from the world itself, read-only, no command, no lease, under the same lock after `_advance()` as sim_truth. The watch of the
+        peaks and of the lift-offs begins at the first read and again at every reset; the static margins are the centre of mass and the tipping lines at the contacts of this instant
+        (read them at rest). On the truth port, never the gate's: a posture is the simulator's truth."""
+        with self.lock:
+            self._advance()
+            import mujoco
+            return {"wall_ns": time.time_ns(), "z": round(self.world.height(), 5), "mujoco_version": mujoco.__version__, **self.world.posture(), "static": self.world.static_posture()}
+
     def sim_geometry(self):
         """(sprocket diameter, effective track width) in metres that read this model's tachos back as its motion: what a recording's
         odometry needs. Measured by MjWorld on first use (a few seconds), so it is asked of a gate that is not driving."""

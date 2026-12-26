@@ -484,6 +484,8 @@ class NavRunner:
                                                                "until its placement is `placed`"}}
         if method == "runner.truth":
             return self.truth_now()
+        if method == "runner.posture":
+            return self.posture_now()
         if method in READS:
             return self.read(method, p)
         if method == "scene.map":
@@ -573,6 +575,16 @@ class NavRunner:
                 reader.close()
         except (OSError, ValueError) as exc:
             return {"error": {"code": "truth_unreadable", "message": f"the truth cannot be read now: {exc}"}}
+
+    def posture_now(self) -> dict:
+        """`runner.posture`: the chassis's posture now, read by the referee like `runner.truth` (the token is its alone): the tilt, its peaks and each drive element's floor contact since the
+        first read, and the centre of mass and tipping lines, for RFC-0039's payload check (R7). Only a LEGO robot's gate serves one; the navigator is not behind this method."""
+        if not self.has_truth:
+            return {"error": {"code": "no_truth", "message": "this host has no truth to read: a real robot's, or a referee started with --no-truth"}}
+        try:
+            return outpost_host.posture(self.host)
+        except (OSError, ValueError) as exc:
+            return {"error": {"code": "posture_unreadable", "message": f"the posture cannot be read now: {exc}"}}
 
     def place(self, p: dict) -> dict:
         """`runner.place {start_pose?, scene?}` (ADR-0040 decision 3): the robot is put at `start_pose` (the site frame, which for a simulated robot is the

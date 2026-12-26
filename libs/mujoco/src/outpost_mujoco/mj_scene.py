@@ -12,9 +12,10 @@ import math
 import mujoco
 
 
-def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None) -> None:
+def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None, objects: list | tuple = ()) -> None:
     """The floor and every box as static geoms of the spec's world body. Default contact bits (1 and 1): the robot's geoms (contype 2)
-    collide with these and not with each other."""
+    collide with these and not with each other. `objects` are the scene file's (runfile.scenefile.objects_of): each a coloured box geom named `obj/<id>`, `size_m` its x, y and z,
+    standing on the floor at its pose (its yaw about z), in its own `colour`; nothing reads an object's identity from the name (the scene's own list is the truth)."""
     if bounds is not None:
         x0, x1, y0, y1 = bounds
         centre, half = [(x0 + x1) / 2, (y0 + y1) / 2, 0.0], [(x1 - x0) / 2, (y1 - y0) / 2, 0.1]
@@ -26,13 +27,17 @@ def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None) ->
         spec.worldbody.add_geom(name=b.name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=[b.cx, b.cy, (b.z0 + b.z1) / 2],
                                 size=[b.hx, b.hy, (b.z1 - b.z0) / 2], quat=[math.cos(b.yaw / 2), 0.0, 0.0, math.sin(b.yaw / 2)],
                                 rgba=[0.55, 0.55, 0.6, 1.0])
+    for o in objects:
+        p, size = o["pose"], o["size_m"]
+        spec.worldbody.add_geom(name=f"obj/{o['id']}", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[p["x"], p["y"], size[2] / 2], size=[v / 2 for v in size],
+                                quat=[math.cos(p["yaw"] / 2), 0.0, 0.0, math.sin(p["yaw"] / 2)], rgba=list(o["colour"]))
 
 
-def scene_spec(boxes: list, bounds: list | None = None) -> "mujoco.MjSpec":
+def scene_spec(boxes: list, bounds: list | None = None, objects: list | tuple = ()) -> "mujoco.MjSpec":
     spec = mujoco.MjSpec()
-    add_scene(spec, boxes, bounds)
+    add_scene(spec, boxes, bounds, objects)
     return spec
 
 
-def scene_mjcf(boxes: list, bounds: list | None = None) -> str:
-    return scene_spec(boxes, bounds).to_xml()
+def scene_mjcf(boxes: list, bounds: list | None = None, objects: list | tuple = ()) -> str:
+    return scene_spec(boxes, bounds, objects).to_xml()

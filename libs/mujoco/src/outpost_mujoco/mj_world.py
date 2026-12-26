@@ -15,7 +15,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from outpost_mujoco import mj_scene
+from outpost_mujoco import mj_scene, posture
 from outpost_mujoco.world import WorldParams, check_start, load_scene
 
 DEFAULT_ROBOT = Path(__file__).resolve().parents[4] / "robots" / "nxt-shooterbot" / "robot.xml"
@@ -43,7 +43,7 @@ class MjWorld:
 
     def __init__(self, boxes: list, bounds: list | None, params: WorldParams | None = None, start: tuple = (0.0, 0.0, 0.0),
                  scene_id: str = "", scene_sha256: str = "", scene_path: str = "", scene_checksum: str = "",
-                 robot: Path | str | None = None):
+                 robot: Path | str | None = None, objects: list | tuple = ()):
         self.params = params or WorldParams()
         self.params.validate()
         self.scene_id, self.scene_sha256 = scene_id, scene_sha256
@@ -56,7 +56,7 @@ class MjWorld:
         self._boxes = boxes
         check_start(boxes, bounds, self.params, start)
         spec = mujoco.MjSpec.from_file(str(robot))
-        mj_scene.add_scene(spec, boxes, bounds)
+        mj_scene.add_scene(spec, boxes, bounds, objects)
         self._add_ultrasonic(spec)
         self._kit_sites = self._add_kit(spec)
         self.model = spec.compile()
@@ -91,6 +91,7 @@ class MjWorld:
                 # WorldParams.tacho_deg_s_per_power, the rate FakeRobot's tachos run at too.
                 self._tacho_ratio = self.params.tacho_deg_s_per_power * 100.0 / math.degrees(self._rad_s_at_100)
         self._radius, self._robot, self._geometry = radius, robot, None
+        self._track = None                # the posture watch (track_posture): off until asked for, so a world nobody watches steps as it always did
         self._rest_z = None
         self.start = start
         self._place(start, self._stand_z + 0.004)
@@ -192,6 +193,87 @@ class MjWorld:
         out = np.where((dist >= float(cfg.get("range_min_m", 0.0))) & (geomid >= 0), dist, np.inf)
         return out
 
+    # ---- the posture (RFC-0039's payload check, R7) -------------------------------------------------------------------------------------------------------------------------
+    def drive_elements(self) -> dict:
+        """{name: the ids of its collision geoms} of the drive elements, named by the rule of a side's row (`_rows`): an actuator called `left` or `right`, or beginning `left_` or
+        `right_`, the joint it drives and that joint's body (the EV3's two wheels; the Track3r's sprockets, idlers and road wheels). `rotor` is not one. Empty for a robot with no drive."""
+        out = {}
+        for ids in self._rows.values():
+            for a in ids:
+                body = int(self.model.jnt_bodyid[int(self.model.actuator_trnid[a, 0])])
+                geoms = [g for g in range(self.model.ngeom) if self.model.geom_bodyid[g] == body and (self.model.geom_contype[g] or self.model.geom_conaffinity[g])]
+                out[mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, a)] = geoms
+        return out
+
+    def _tilt(self) -> tuple:
+        """(pitch, roll) of the chassis in degrees from its own axes: pitch positive nose down (the forward axis's height, negated), roll positive left side up (REP-103: rotation about x)."""
+        r = self.data.xmat[1].reshape(3, 3)
+        return math.degrees(math.asin(max(-1.0, min(1.0, -r[2, 0])))), math.degrees(math.asin(max(-1.0, min(1.0, r[2, 1]))))
+
+    def track_posture(self) -> None:
+        """Start (or restart, from now) watching the posture at every physics step: the peak pitch and roll with the time of each, and for each drive element how long it was off the floor
+        at the longest. A world nobody watches pays nothing. `reset` restarts the watch when there is one."""
+        elements = self.drive_elements()
+        owner = np.full(self.model.ngeom, -1, dtype=int)
+        for i, geoms in enumerate(elements.values()):
+            owner[geoms] = i
+        self._track = {"t0": float(self.data.time), "t": float(self.data.time), "names": list(elements), "owner": owner,
+                       "floor": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor"),
+                       "peak": {"pitch": (0.0, float(self.data.time)), "roll": (0.0, float(self.data.time))},
+                       "off_since": [None] * len(elements), "longest": [0.0] * len(elements)}
+
+    def _sample_posture(self, contacts) -> None:
+        tr, t = self._track, float(self.data.time)
+        pitch, roll = self._tilt()
+        for key, v in (("pitch", pitch), ("roll", roll)):
+            if abs(v) > abs(tr["peak"][key][0]):
+                tr["peak"][key] = (v, t)
+        floor = tr["floor"]
+        on_floor = (contacts.geom1 == floor) | (contacts.geom2 == floor)
+        other = np.where(contacts.geom1 == floor, contacts.geom2, contacts.geom1)[on_floor]
+        touching = set(int(i) for i in tr["owner"][other] if i >= 0)
+        for i in range(len(tr["names"])):
+            if i in touching:
+                tr["off_since"][i] = None
+            else:
+                if tr["off_since"][i] is None:
+                    tr["off_since"][i] = tr["t"]
+                tr["longest"][i] = max(tr["longest"][i], t - tr["off_since"][i])
+        tr["t"] = t
+
+    def posture(self) -> dict:
+        """The posture now and since the watch began (it begins at the first call): `{sim_time, since, pitch_deg, roll_deg, peak {pitch_deg, roll_deg, pitch_t, roll_t}, touching
+        {element: bool}, off_floor_longest_s {element: s}}`. Angles in degrees (pitch positive nose down, roll positive left side up), times in simulated seconds, the longest lift-off counting
+        one still going."""
+        if self._track is None:
+            self.track_posture()
+        tr, t = self._track, float(self.data.time)
+        pitch, roll = self._tilt()
+        c = self.data.contact[:self.data.ncon]
+        on_floor = (c.geom1 == tr["floor"]) | (c.geom2 == tr["floor"])
+        other = np.where(c.geom1 == tr["floor"], c.geom2, c.geom1)[on_floor]
+        touching = set(int(i) for i in tr["owner"][other] if i >= 0)
+        longest = {n: round(max(tr["longest"][i], (t - tr["off_since"][i]) if tr["off_since"][i] is not None else 0.0), 4) for i, n in enumerate(tr["names"])}
+        return {"sim_time": round(t, 4), "since": round(tr["t0"], 4), "pitch_deg": round(pitch, 3), "roll_deg": round(roll, 3),
+                "peak": {"pitch_deg": round(tr["peak"]["pitch"][0], 3), "roll_deg": round(tr["peak"]["roll"][0], 3), "pitch_t": round(tr["peak"]["pitch"][1], 4),
+                         "roll_t": round(tr["peak"]["roll"][1], 4)},
+                "touching": {n: i in touching for i, n in enumerate(tr["names"])}, "off_floor_longest_s": longest}
+
+    def static_posture(self) -> dict:
+        """The combined centre of mass and the tipping lines, from the floor contacts as they are now (read it at rest, level): `{mass_kg, com_m [x, y, z] in the chassis's horizontal
+        frame (x forward, y left, z over the floor), support_points, margins}`, the margins as outpost_mujoco.posture.tipping_margins gives them (front and side lines: the distance to
+        the line and the tilt, atan(distance / height), at which the centre of mass passes over it). `margins` is None when the contacts enclose no area."""
+        mujoco.mj_forward(self.model, self.data)
+        com = self.data.subtree_com[1]
+        x, y, yaw = self.pose()
+        c, s = math.cos(yaw), math.sin(yaw)
+        local = lambda px, py: ((px - x) * c + (py - y) * s, -(px - x) * s + (py - y) * c)      # noqa: E731
+        floor = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+        pts = [local(*self.data.contact[i].pos[:2]) for i in range(self.data.ncon) if floor in (self.data.contact[i].geom1, self.data.contact[i].geom2)]
+        cx, cy = local(float(com[0]), float(com[1]))
+        return {"mass_kg": round(float(self.model.body_subtreemass[1]), 4), "com_m": [round(cx, 5), round(cy, 5), round(float(com[2]), 5)], "support_points": len(pts),
+                "margins": posture.tipping_margins(pts, (cx, cy), float(com[2]))}
+
     def _place(self, start: tuple, z: float) -> None:
         x, y, yaw = start
         mujoco.mj_resetData(self.model, self.data)
@@ -208,6 +290,8 @@ class MjWorld:
         self._place(self.start, self._rest_z)
         self._carry = 0.0
         self.contact = False
+        if self._track is not None:
+            self.track_posture()
 
     def pose(self) -> tuple:
         q = self._free_qpos
@@ -268,6 +352,8 @@ class MjWorld:
             mujoco.mj_step(self.model, self.data)
             c = self.data.contact[:self.data.ncon]
             self.contact = self.contact or bool(np.isin(c.geom1, self._box_geoms).any() or np.isin(c.geom2, self._box_geoms).any())
+            if self._track is not None:
+                self._sample_posture(c)
 
     def range_cm(self) -> int:
         """What the ultrasonic reads from the current pose: the nearest echo across the cone, in whole resolution steps."""

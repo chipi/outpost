@@ -117,13 +117,16 @@ class Box:
 
 
 def load_scene(path) -> tuple:
-    """(boxes, bounds, the scene identity the world's constructor takes) of a scene.json."""
+    """(boxes, bounds, the scene identity the world's constructor takes, and its `objects` when it has any) of a scene.json."""
     raw = Path(path).read_bytes()
     scene = json.loads(raw)
     scenefile.check_version(scene, str(path))
     boxes = [Box(**{k: b[k] for k in ("name", "cx", "cy", "z0", "z1", "hx", "hy")}, yaw=b.get("yaw", 0.0)) for b in scene["boxes"]]
-    return boxes, scene.get("bounds"), {"scene_id": scene.get("id", ""), "scene_sha256": hashlib.sha256(raw).hexdigest(),
-                                        "scene_path": str(Path(path).resolve()), "scene_checksum": scenefile.checksum(scene)}
+    meta = {"scene_id": scene.get("id", ""), "scene_sha256": hashlib.sha256(raw).hexdigest(), "scene_path": str(Path(path).resolve()), "scene_checksum": scenefile.checksum(scene)}
+    objects = scenefile.objects_of(scene, str(path))
+    if objects:
+        meta["objects"] = objects          # only a scene that has some gives the key: a scene without is built as it was
+    return boxes, scene.get("bounds"), meta
 
 
 def check_start(boxes: list, bounds: list | None, params: WorldParams, pose: tuple) -> None:

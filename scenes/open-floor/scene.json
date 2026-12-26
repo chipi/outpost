@@ -1,0 +1,30 @@
+{
+  "id": "open-floor",
+  "name": "An empty floor, 12 m by 12 m: no wall, no box (RFC-0039's payload check drives in it)",
+  "kind": "apartment",
+  "frame": "world",
+  "bounds": [
+    -6.0,
+    6.0,
+    -6.0,
+    6.0
+  ],
+  "starts": {
+    "default": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "rooms": [
+    {
+      "name": "floor",
+      "x0": -6.0,
+      "x1": 6.0,
+      "y0": -6.0,
+      "y1": 6.0
+    }
+  ],
+  "hazards": [],
+  "boxes": []
+}

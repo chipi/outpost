@@ -9,6 +9,7 @@ connections to it (ADR-0022):
 | --- | --- |
 | `GET /api/sim/truth` | `{wall_ns, pose: [x, y, yaw], z}`, the chassis pose and height from the world; the shape of nxt-web's |
 | `GET /api/sim/geometry` | `{sprocket_diameter_m, track_width_m}`, what the model's tachos imply (measured on first use, a few seconds) |
+| `GET /api/sim/posture` | `{wall_ns, sim_time, z, pitch_deg, roll_deg, peak, touching, off_floor_longest_s, static}`: the chassis's tilt, its peaks and each drive element's floor contact since the first read, and the centre of mass and tipping lines (RFC-0039 R7, the payload check) |
 | `GET /api/sim/render` | `{wall_ns, pose, z, width, height, rgb, depth, camera}`, the depth camera's RGB and depth with the pose of the same instant (RFC-0039's revision of 2026-12-25); 404 `no_camera` for a robot whose profile declares none, 500 `render_failed` |
 
 Both are read-only and need no lease. Run it under nxt-web's interpreter (MuJoCo and outpost_mujoco are in its venv): it prints
@@ -60,6 +61,8 @@ def truth_server(hardware, host, port):
             reads = {"/api/sim/truth": hardware.sim_truth, "/api/sim/geometry": hardware.sim_geometry}
             if hasattr(hardware, "sim_render"):
                 reads["/api/sim/render"] = hardware.sim_render
+            if hasattr(hardware, "sim_posture"):
+                reads["/api/sim/posture"] = hardware.sim_posture
             read = reads.get(self.path.split("?", 1)[0])
             status = 200 if read else 404
             try:

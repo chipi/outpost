@@ -99,6 +99,12 @@ def read_render(host: MujocoHost, timeout: float = 30.0) -> dict:
         raise RuntimeError(f"render_failed: {body.get('detail') or body.get('error') or exc}") from None
 
 
+def read_posture(host: MujocoHost, timeout: float = 10.0) -> dict:
+    """The gate's posture now (`GET /api/sim/posture` on the truth port, the same token as the truth): the chassis's tilt and its peaks since the watch began, each drive element's floor
+    contact, and the centre of mass and tipping lines (RFC-0039 R7). OSError when the truth port does not answer; ValueError for an answer that is not that."""
+    return _get(_truth_url(host, "/api/sim/posture"), timeout=timeout, token=_token(host))
+
+
 class Truth:
     """The reader a Sampler uses (the duck's is truth.Body): the same `read()` and `close()`. The truth is a pose on the floor and the chassis's height (`z`: a
     fall is a height under the profile's `evaluator.fall_z_m`), and the orientation is the yaw alone; it is read on the wall clock, so there is no sim_time."""

@@ -140,3 +140,11 @@ def render(host) -> dict:
     if host.kind != "mujoco":
         raise ValueError(f"{host.source}: a {host.kind} host has no render: only the LEGO robots' gate renders a camera")
     return mujoco.read_render(host)
+
+
+def posture(host) -> dict:
+    """The gate's posture of the chassis now, from the truth port with the truth's token: `{wall_ns, sim_time, z, pitch_deg, roll_deg, peak, touching, off_floor_longest_s, static}`
+    (RFC-0039 R7, the payload check). Only the LEGO robots' gate reads one; ValueError for another kind."""
+    if host.kind != "mujoco":
+        raise ValueError(f"{host.source}: a {host.kind} host has no posture to read: only the LEGO robots' gate serves one")
+    return mujoco.read_posture(host)

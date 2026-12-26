@@ -7,6 +7,9 @@ traceable as its limits, and `changed_since` says when the file has changed afte
     sc = scenefile.load("apartment")       # SceneError when there is none, or it is not a scene
     sc.room_of((x, y)), sc.room_area("corridor"), sc.drop_geoms(), sc.bounds
 
+A scene may have `objects`, optional: the things in the world a perception process is asked to find, each `{id, kind, label, colour [r, g, b, a] in 0 to 1,
+pose {x, y, yaw}, size_m [x, y, z]}` in the world frame (agreed with the computer vision session, 2026-12-26). The world builder (libs/mujoco) adds each as a coloured box geom
+named `obj/<id>` standing on the floor; the runner's perception check reads the same list as its only truth source (`objects_of` here is the one reader that checks the shape).
 A drop is the scene's own (`hazards` of kind `drop`): a scene with none has none, nothing is added.
 
 Where a robot starts in the world is the world's (RFC-0048 point 2): `starts`, optional, maps a robot's id, or `default`, to
@@ -26,6 +29,7 @@ REPOSITORY = Path(__file__).resolve().parents[4] / "scenes"     # libs/runfile/s
 HAZARD_KINDS = ("drop",)
 FIELDS = ("id", "name", "kind", "frame", "bounds", "boxes", "hazards", "rooms")
 DEFAULT_START = "default"
+OBJECT_FIELDS = ("id", "kind", "label", "colour", "pose", "size_m")
 
 
 class SceneError(ValueError):
@@ -130,6 +134,41 @@ def start_of(raw: dict, robot: str, where: str = "the scene") -> tuple | None:
     return None
 
 
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def objects_of(raw: dict, where: str = "the scene") -> list:
+    """The scene's `objects` as given (a list of dicts), checked: each with exactly OBJECT_FIELDS, a text `id` (unique), `kind` and `label`, a `colour` of four numbers in 0 to 1, a `pose` with
+    numeric `x`, `y` and `yaw`, and a `size_m` of three numbers above 0. [] for a scene with none; SceneError naming the object for a shape that is not that."""
+    objs = raw.get("objects")
+    if objs is None:
+        return []
+    if not isinstance(objs, list):
+        raise SceneError(f"{where}: objects is a list of {{{', '.join(OBJECT_FIELDS)}}}, not {objs!r}")
+    seen = set()
+    for o in objs:
+        who = f"{where}: object {o.get('id') if isinstance(o, dict) else o!r}"
+        if not isinstance(o, dict) or set(o) != set(OBJECT_FIELDS):
+            raise SceneError(f"{who}: an object has exactly {list(OBJECT_FIELDS)}, not {sorted(o) if isinstance(o, dict) else o!r}")
+        for k in ("id", "kind", "label"):
+            if not (isinstance(o[k], str) and o[k]):
+                raise SceneError(f"{who}: {k} must be a non-empty text")
+        if o["id"] in seen or "/" in o["id"]:
+            raise SceneError(f"{who}: an id is used once, and has no slash (the geom is `obj/<id>`)")
+        seen.add(o["id"])
+        c = o["colour"]
+        if not (isinstance(c, list) and len(c) == 4 and all(_number(v) and 0 <= v <= 1 for v in c)):
+            raise SceneError(f"{who}: colour is [r, g, b, a], each 0 to 1, not {c!r}")
+        pose = o["pose"]
+        if not (isinstance(pose, dict) and set(pose) == {"x", "y", "yaw"} and all(_number(v) for v in pose.values())):
+            raise SceneError(f"{who}: pose is {{x, y, yaw}} in metres and radians, not {pose!r}")
+        size = o["size_m"]
+        if not (isinstance(size, list) and len(size) == 3 and all(_number(v) and v > 0 for v in size)):
+            raise SceneError(f"{who}: size_m is [x, y, z] in metres, each above 0, not {size!r}")
+    return objs
+
+
 def _rect(where: str, d: dict) -> tuple:
     try:
         x0, x1, y0, y1 = (float(d[k]) for k in ("x0", "x1", "y0", "y1"))
@@ -151,6 +190,9 @@ def from_dict(raw: dict, path: Path | None = None) -> Scene:
     b = raw["bounds"]
     if not (isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b) and b[0] < b[1] and b[2] < b[3]):
         raise SceneError(f"{where}: bounds are [x0, x1, y0, y1] with x0 < x1 and y0 < y1, not {b}")
+    for o in objects_of(raw, where):
+        if not (b[0] <= o["pose"]["x"] <= b[1] and b[2] <= o["pose"]["y"] <= b[3]):
+            raise SceneError(f"{where}: object {o['id']!r} ({o['pose']['x']}, {o['pose']['y']}) is outside the bounds {b}")
     if raw.get("starts") is not None:
         start_of(raw, DEFAULT_START, where)
         for key, v in raw["starts"].items():

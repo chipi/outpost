@@ -114,10 +114,10 @@ def _with_environment(text: str, environment: str, entry: dict) -> str:
 
 
 def head_commit(repo) -> str:
-    """The checkout's HEAD commit, refused when a tracked file other than a verify run's own outputs has changed: a verified commit is the one that ran."""
+    """The checkout's HEAD commit, refused when a tracked file other than a verify run's own outputs (or a payload check's) has changed: a verified commit is the one that ran."""
     repo = str(repo)
     dirty = subprocess.run(["git", "-C", repo, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=True).stdout.splitlines()
-    own = [line for line in dirty if not re.search(r"robots/[^/]+/(registration\.json|verified-[a-z0-9_-]+\.json)$", line)]
+    own = [line for line in dirty if not re.search(r"robots/[^/]+/(registration\.json|verified-[a-z0-9_-]+\.json|payload-check\.json)$", line)]
     if own:
         raise ValueError("the checkout has uncommitted changes, so the commit would not be what ran: " + "; ".join(line.strip() for line in own[:5]))
     return subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
