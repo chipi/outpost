@@ -16,8 +16,9 @@ import json
 from pathlib import Path
 
 from . import states
-from .errors import ResultRefused
-from .ids import canonical_json, doc_sha256, file_sha256, is_sha256
+from .errors import JobRefused, ResultRefused
+from .ids import canonical_json, file_sha256, is_sha256
+from .job import Job
 
 SIDECAR_KEYS = ("task", "obs_layout", "policy_step_s", "lateral_limit", "robot", "layer")
 RESULT_KEYS = ("result", "job_id", "state", "late", "trainer", "recipe", "lock_sha256")
@@ -77,8 +78,12 @@ def check_result(folder, files: dict, *, job_id: str | None = None, robot: str |
         raise ResultRefused("wrong_job", f"the result is for job {result['job_id'][:12]}..., the job asked for is {job_id[:12]}...")
     if "job.json" in files:
         sent = _json(folder, "job.json", "the job as sent")
-        if doc_sha256(sent) != result["job_id"]:
-            raise ResultRefused("wrong_job", f"job.json in the bundle hashes to {doc_sha256(sent)[:12]}..., not to the result's job_id {result['job_id'][:12]}...")
+        try:
+            sent_id = Job.from_doc(sent).id      # the one definition of a job's id: the job as the lab reads it, defaults filled in, its rules applied
+        except JobRefused as e:
+            raise ResultRefused("bad_job", f"job.json in the bundle is not a job the lab accepts: {e}") from None
+        if sent_id != result["job_id"]:
+            raise ResultRefused("wrong_job", f"job.json in the bundle has the id {sent_id[:12]}..., not the result's job_id {result['job_id'][:12]}...")
 
     models = sorted(r for r in files if r.endswith(".onnx") and "/" not in r)
     if len(models) != 1:

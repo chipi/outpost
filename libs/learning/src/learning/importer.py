@@ -12,11 +12,15 @@ earlier import stopped there); another bundle for the same job, or other bytes u
 `write_model(model, folder)` is `outpost_runner.model.import_model`: the record is written by the runner's code, not copied here (this library may not import the
 runner). `trained_on` stays empty (RFC-0057 section 2's rule-1 gap) and modelrecord.py is unchanged."""
 
+import errno
+import hashlib
 import hmac
 import json
 import os
 import shutil
+import stat
 import tempfile
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,11 +28,13 @@ from outpost_modelgate.keyfile import KeyFileError, read_key_file
 from runfile import installation, layout
 
 from . import bundle
-from .errors import ImportRefused
+from .errors import BundleError, ImportRefused
 from .ids import file_sha256
 from .result import check_result
 
 RECEIPT_VERSION = 1
+_after_verify = None        # a test seam: called with the bundle folder between the verify and the copy, where a hostile writer would swap a file
+_write_lock = threading.Lock()      # one import writes at a time in this process; across processes the rename of training/<job id>/ decides
 
 
 class Receipt(dict):
@@ -61,9 +67,61 @@ def read_key(path) -> str:
 
 
 def _write_json(path: Path, doc: dict):
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(doc, indent=2) + "\n")
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(doc, indent=2) + "\n")
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _open_nofollow(root: Path, rel: str) -> int:
+    """A read-only descriptor for root/rel, no component of which may be a symlink (each opened relative to its parent with O_NOFOLLOW)."""
+    parts = Path(rel).parts
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in parts[:-1]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        last = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd)
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise BundleError("symlink", f"{rel} is a symbolic link (or sits under one) by the time it is copied") from None
+        if e.errno == errno.ENOENT:
+            raise BundleError("missing_file", f"{rel} is gone by the time it is copied") from None
+        raise BundleError("bad_member", f"{rel} cannot be opened: {e.strerror}") from None
+    finally:
+        os.close(fd)
+    return last
+
+
+def _stage(bundle_dir: Path, files: dict, dest: Path, max_bytes: int, max_total: int):
+    """Copy manifest.json and every listed file into `dest`, each opened without following a link and hashed as it is copied: what lands is what was hashed.
+    Everything after this reads the copy, never the folder a writer may still be changing."""
+    total = 0
+    for rel in [bundle.MANIFEST] + sorted(files):
+        fd = _open_nofollow(bundle_dir, rel)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise BundleError("bad_member", f"{rel} is not a regular file")
+            out = dest / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            h, size = hashlib.sha256(), 0
+            with os.fdopen(fd, "rb", closefd=False) as src, open(out, "wb") as dst:
+                for chunk in iter(lambda: src.read(1 << 20), b""):
+                    size += len(chunk)
+                    if size > max_bytes or total + size > max_total:
+                        raise BundleError("too_large", f"{rel} grew past the caps while it was copied")
+                    h.update(chunk)
+                    dst.write(chunk)
+        finally:
+            os.close(fd)
+        total += size
+        if rel != bundle.MANIFEST and h.hexdigest() != files[rel]:
+            raise BundleError("hash_mismatch", f"{rel} changed between the check and the copy (its sha256 is not the manifest's)")
 
 
 def _check_tars(folder: Path, files: dict, max_bytes: int, max_total: int):
@@ -71,6 +129,21 @@ def _check_tars(folder: Path, files: dict, max_bytes: int, max_total: int):
         if rel.endswith(".tar"):
             with tempfile.TemporaryDirectory() as scratch:
                 bundle.safe_extract(folder / rel, scratch, max_bytes=max_bytes, max_total=max_total)
+
+
+def _would_write(staged: Path, info: dict, write_model) -> bytes:
+    """The record the model writer would write for this result, made in a scratch folder (the real models/ is not touched)."""
+    with tempfile.TemporaryDirectory() as scratch:
+        model = Path(scratch) / info["onnx"]
+        shutil.copyfile(staged / info["onnx"], model)
+        Path(str(model) + ".json").write_text(json.dumps({**info["sidecar"], "sha256": info["model_sha256"]}))
+        try:
+            write_model(model, Path(scratch) / "would-be")
+            return (Path(scratch) / "would-be" / f"{info['onnx']}.json").read_bytes()
+        except SystemExit as e:
+            raise ImportRefused("model_refused", str(e.code)) from None
+        except OSError as e:
+            raise ImportRefused("model_refused", f"the model writer failed on a scratch folder: {e.strerror or e}") from None
 
 
 def import_result(bundle_dir, inst, *, confirm: bool = False, key: str | None = None, caller: str = "cli", job_id: str | None = None,
@@ -81,79 +154,117 @@ def import_result(bundle_dir, inst, *, confirm: bool = False, key: str | None = 
     if confirm:
         authorize(inst, key)
     bundle_dir = Path(bundle_dir)
-    verified = bundle.verify(bundle_dir, "result", max_bytes=max_bytes, max_total=max_total)
-    files = verified.manifest["files"]
-    info = check_result(bundle_dir, files, job_id=job_id, robot=robot, layer=layer)
-    _check_tars(bundle_dir, files, max_bytes, max_total)
-    try:
-        models = layout.models(inst)
-        training = layout.training(inst)
-    except installation.NotNamed as e:
-        raise ImportRefused("not_named", str(e)) from None
-    sha, onnx = info["model_sha256"], info["onnx"]
-    names = [onnx, f"{onnx}.json", f"{onnx}.train.json"]
-    final = training / info["job_id"]
-    receipt = Receipt(receipt=RECEIPT_VERSION, bundle_sha256=verified.sha256, job_id=info["job_id"], model_sha256=sha, robot=info["robot"], layer=info["layer"],
-                      late=info["late"], written=False, imported_at=None, caller=caller, training_dir=str(final), models=names)
-    if not confirm:
-        return receipt
+    first = bundle.verify(bundle_dir, "result", max_bytes=max_bytes, max_total=max_total)
+    if _after_verify is not None:
+        _after_verify(bundle_dir)
+    with tempfile.TemporaryDirectory(prefix="import-") as scratch:
+        staged = Path(scratch) / "bundle"
+        _stage(bundle_dir, first.manifest["files"], staged, max_bytes, max_total)
+        verified = bundle.verify(staged, "result", max_bytes=max_bytes, max_total=max_total)
+        files = verified.manifest["files"]
+        info = check_result(staged, files, job_id=job_id, robot=robot, layer=layer)
+        _check_tars(staged, files, max_bytes, max_total)
+        try:
+            models = layout.models(inst)
+            training = layout.training(inst)
+        except installation.NotNamed as e:
+            raise ImportRefused("not_named", str(e)) from None
+        names = [info["onnx"], f"{info['onnx']}.json", f"{info['onnx']}.train.json"]
+        final = training / info["job_id"]
+        receipt = Receipt(receipt=RECEIPT_VERSION, bundle_sha256=verified.sha256, job_id=info["job_id"], model_sha256=info["model_sha256"], robot=info["robot"],
+                          layer=info["layer"], late=info["late"], written=False, imported_at=None, caller=caller, training_dir=str(final), models=names)
+        if not confirm:
+            return receipt
+        with _write_lock:
+            return _confirm(staged, files, info, receipt, models, training, final, names, write_model, now)
 
-    existing = models / onnx
+
+def _stored(final: Path):
+    try:
+        doc = json.loads((final / "receipt.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _confirm(staged: Path, files: dict, info: dict, receipt: Receipt, models: Path, training: Path, final: Path, names: list, write_model, now) -> Receipt:
+    sha = info["model_sha256"]
+    existing = models / names[0]
     if existing.exists() and file_sha256(existing) != sha:
         raise ImportRefused("model_exists", f"{existing} exists with other bytes than the result's model: nothing was written")
-    stored = None
-    if final.exists():
+    stored = _stored(final) if final.exists() else None
+    if final.exists() and not (stored and stored.get("bundle_sha256") == receipt["bundle_sha256"]):
+        raise ImportRefused("job_exists", f"{final} already holds a result for job {info['job_id'][:12]}... that is not this bundle: nothing was written")
+    would = _would_write(staged, info, write_model)
+    record = models / names[1]
+    if record.exists() and record.read_bytes() != would:
+        raise ImportRefused("record_exists", f"{record} exists and differs from the record this result would write: a model's record is never replaced by an import; nothing was written")
+    train = models / names[2]
+    if train.exists():
+        prior = None
         try:
-            stored = json.loads((final / "receipt.json").read_text())
+            prior = json.loads(train.read_text())
         except (OSError, ValueError):
-            stored = None
-        if not (isinstance(stored, dict) and stored.get("bundle_sha256") == verified.sha256):
-            raise ImportRefused("job_exists", f"{final} already holds a result for job {info['job_id'][:12]}... that is not this bundle: nothing was written")
-    else:
+            pass
+        if not (isinstance(prior, dict) and prior.get("bundle_sha256") == receipt["bundle_sha256"] and prior.get("job_id") == info["job_id"]):
+            raise ImportRefused("record_exists", f"{train} exists and is another result's provenance: nothing was written")
+    if stored is None:
         receipt.update(written=True, imported_at=(now or _now)())
-        stage = training / f".{info['job_id']}.tmp"
         try:
-            if stage.exists():
-                shutil.rmtree(stage)
-            stage.mkdir(parents=True)
+            training.mkdir(parents=True, exist_ok=True)
+            stage = Path(tempfile.mkdtemp(prefix=f".{info['job_id']}.", dir=training))
+        except OSError as e:
+            raise ImportRefused("training_write_failed", f"cannot write {final}: {e.strerror or e}") from None
+        try:
             for rel in list(files) + [bundle.MANIFEST]:
                 (stage / rel).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(bundle_dir / rel, stage / rel)
+                shutil.copyfile(staged / rel, stage / rel)
             _write_json(stage / "receipt.json", receipt)
-            os.rename(stage, final)
+            try:
+                os.rename(stage, final)
+            except OSError:
+                other = _stored(final)
+                if not (other and other.get("bundle_sha256") == receipt["bundle_sha256"]):
+                    raise
+                receipt = Receipt(other)
         except OSError as e:
-            shutil.rmtree(stage, ignore_errors=True)
             raise ImportRefused("training_write_failed", f"cannot write {final}: {e.strerror or e}") from None
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
         stored = receipt
     stored = Receipt(stored)
-    _write_models(bundle_dir, info, stored, models, names, write_model)
+    _write_models(staged, info, stored, models, names, write_model)
     return stored
 
 
-def _write_models(bundle_dir: Path, info: dict, receipt: dict, models: Path, names: list, write_model):
-    if all((models / n).is_file() for n in names) and file_sha256(models / names[0]) == info["model_sha256"]:
-        return
+def _write_models(staged: Path, info: dict, receipt: dict, models: Path, names: list, write_model):
+    if all((models / n).is_file() for n in names) and file_sha256(models / names[0]) == info["model_sha256"] and (models / names[1]).read_bytes() == _would_write(staged, info, write_model):
+        return      # all three present and identical: the only no-op
     result = info["result"]
-    had = {n for n in names if (models / n).exists()}
-    try:
-        with tempfile.TemporaryDirectory() as scratch:
-            model = Path(scratch) / info["onnx"]
-            shutil.copyfile(bundle_dir / info["onnx"], model)
-            Path(str(model) + ".json").write_text(json.dumps({**info["sidecar"], "sha256": info["model_sha256"]}))
-            models.mkdir(parents=True, exist_ok=True)
-            write_model(model, models)
-        words = {k: result[k] for k in ("trainer_metrics", "reported_hardware") if k in result}
-        _write_json(models / names[2], {"train": 1, "job_id": info["job_id"], "bundle_sha256": receipt["bundle_sha256"], "model_sha256": info["model_sha256"],
-                                         "trainer": result["trainer"], "recipe": result["recipe"], "lock_sha256": result["lock_sha256"], "state": result["state"],
-                                         "late": result["late"], "imported_at": receipt["imported_at"], "caller": receipt["caller"], "trainer_words": words})
-    except (OSError, SystemExit) as e:
-        for n in names:
-            if n not in had:
-                for p in (models / n, models / (n + ".tmp")):
-                    try:
-                        p.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-        if isinstance(e, SystemExit):
-            raise ImportRefused("model_refused", str(e.code)) from None
-        raise ImportRefused("models_write_failed", f"cannot write {models}: {e.strerror or e}; training/ holds the result, models/ does not: run the import again once it can be written") from None
+    with tempfile.TemporaryDirectory(prefix="backup-") as keep:
+        had = {n for n in names if (models / n).exists()}
+        try:
+            for n in had:
+                shutil.copy2(models / n, Path(keep) / n)
+            with tempfile.TemporaryDirectory() as scratch:
+                model = Path(scratch) / info["onnx"]
+                shutil.copyfile(staged / info["onnx"], model)
+                Path(str(model) + ".json").write_text(json.dumps({**info["sidecar"], "sha256": info["model_sha256"]}))
+                models.mkdir(parents=True, exist_ok=True)
+                write_model(model, models)
+            words = {k: result[k] for k in ("trainer_metrics", "reported_hardware") if k in result}
+            _write_json(models / names[2], {"train": 1, "job_id": info["job_id"], "bundle_sha256": receipt["bundle_sha256"], "model_sha256": info["model_sha256"],
+                                             "trainer": result["trainer"], "recipe": result["recipe"], "lock_sha256": result["lock_sha256"], "state": result["state"],
+                                             "late": result["late"], "imported_at": receipt["imported_at"], "caller": receipt["caller"], "trainer_words": words})
+        except (OSError, SystemExit) as e:
+            for n in names:
+                try:
+                    if n in had:
+                        shutil.copyfile(Path(keep) / n, models / n)     # what was there before the import touched it
+                    else:
+                        (models / n).unlink(missing_ok=True)
+                except OSError:
+                    pass
+            if isinstance(e, SystemExit):
+                raise ImportRefused("model_refused", str(e.code)) from None
+            raise ImportRefused("models_write_failed", f"cannot write {models}: {e.strerror or e}; training/ holds the result, models/ does not: run the import again once it can be written") from None

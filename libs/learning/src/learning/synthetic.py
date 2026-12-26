@@ -9,23 +9,25 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import bundle
-from .ids import doc_sha256, file_sha256
+from .ids import file_sha256
+from .job import Job
 
 BASE_JOB = {"job": 1, "kind": "policy", "trainer": "this-laptop", "seed": 1, "attempt": 1, "max_runtime": "10m", "checkpoint_interval": 50, "out_dir": "out",
+            "requirements": {"accelerator": "none", "memory_gb": 4}, "inputs": {}, "gates": [],
             "recipe": {"repo": "https://example.test/microduck-nav", "commit": "0" * 40, "entry": "train",
                        "environment": {"lock_sha256": "1" * 64}, "args": {"template": {}, "extra": []}}}
 
 
 def make_result(dest, *, job_id=None, robot="duck", layer="local_controller", state="done", late=False, onnx=b"not a model, a few bytes for a test",
                 extra_files=None, with_job=True, checkpoint=None, list_checkpoint=True, drop=(), drop_onnx=False, drop_sidecar=(), drop_result=(),
-                sidecar_over=None, result_over=None, job_over=None, curves=None, name_onnx_by_hash=True, write_manifest=True):
+                sidecar_over=None, result_over=None, job_over=None, curves=None, name_onnx_by_hash=True, write_manifest=True, job_file_doc=None):
     import hashlib
     dest = Path(dest)
     dest.mkdir(parents=True)
     sha = hashlib.sha256(onnx).hexdigest()
     stem = f"{sha}.onnx" if name_onnx_by_hash else "model.onnx"
     job = {**BASE_JOB, **(job_over or {})}
-    jid = job_id or doc_sha256(job)
+    jid = job_id or Job.from_doc(job).id
     sidecar = {"task": "Mjlab-Nav-OneWall-MicroDuck", "obs_layout": "nav-1343-v1", "policy_step_s": 0.02, "lateral_limit": 0.12, "robot": robot, "layer": layer}
     sidecar.update(sidecar_over or {})
     for k in drop_sidecar:
@@ -50,7 +52,7 @@ def make_result(dest, *, job_id=None, robot="duck", layer="local_controller", st
     (dest / "curves.json").write_text(json.dumps(curves or {"Train/mean_reward": [[0, -37.3], [100, -5.2], [199, 12.5]]}))
     (dest / "train.log").write_text("iteration 199\n")
     if with_job:
-        (dest / "job.json").write_text(json.dumps(job))
+        (dest / "job.json").write_text(json.dumps(job_file_doc if job_file_doc is not None else Job.from_doc(job).to_doc()))
     for name, data in (extra_files or {}).items():
         (dest / name).write_bytes(data)
     for name in drop:

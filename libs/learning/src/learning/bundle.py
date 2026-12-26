@@ -176,16 +176,24 @@ def safe_extract(tar_path, dest, *, max_bytes: int = MAX_BYTES, max_total: int =
                 sizes[m.name] = m.size
             members.append(m)
         _check_sizes(sizes, max_bytes, max_total)
-        written = []
+        file_names = {m.name for m in members if m.isfile()}
         for m in members:
-            target = dest / m.name
-            if m.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            src = tf.extractfile(m)
-            with open(target, "wb") as out:
-                for chunk in iter(lambda: src.read(1 << 20), b""):
-                    out.write(chunk)
-            written.append(m.name)
+            clash = [str(p) for p in PurePosixPath(m.name).parents if str(p) in file_names]
+            if clash:
+                raise BundleError("bad_member", f"tar member {m.name} sits under {clash[0]}, which is a file")
+        written = []
+        try:
+            for m in members:
+                target = dest / m.name
+                if m.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                src = tf.extractfile(m)
+                with open(target, "wb") as out:
+                    for chunk in iter(lambda: src.read(1 << 20), b""):
+                        out.write(chunk)
+                written.append(m.name)
+        except OSError as e:
+            raise BundleError("bad_member", f"the tar cannot be written under {dest}: {e.strerror or e}") from None
     return written

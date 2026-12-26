@@ -10,7 +10,7 @@ content on two trainers is two jobs (the trainer's name is in it) and a retry is
 
 A key the shape marks optional may be left out; `kind` (policy), `inputs` ({}), `gates` ([]) and `recipe.args` ({"template": {}, "extra": []}) are filled in, so the
 id is of the job as `to_doc()` writes it. Durations are one number and one unit (`^[1-9][0-9]*[smhd]$`: GNU `timeout` refuses 3h30m); a commit is 40 lower-case hex
-digits, never a branch. A string that looks like a credential anywhere in it is refused: a key is a file named by its path. A detector job is `not_built`.
+digits, never a branch. A string that looks like a credential anywhere in it is refused, and so is an argument that is a credential flag (`--password`, `--token`, `--api-key`, `--secret`, namespaced or not) or a bare token of 32 or more characters: a heuristic, not a proof. A key is a file named by its path. A detector job is `not_built`.
 
 `validate` holds a job to a trainer's entry; `window_ok` (window.py) to the entry's hours; `write_bundle` writes the job bundle (kind `job`): `job.json` and the
 input files that travel with it. Standard library only."""
@@ -83,6 +83,21 @@ def parse_time(text: str) -> datetime:
         raise JobRefused("bad_value", f"{text!r} is not a UTC time like 2026-12-27T23:20:00Z") from None
 
 
+# a heuristic, not a proof: flags that name a credential (`--password`, `--wandb.api_key=x`, `-secret`), and a long bare token in the arguments
+_CRED_FLAG = re.compile(r"^-{1,2}(?:[\w.-]*[.-])?(?:password|passwd|token|api[-_]?key|secret)(?:=.*)?$", re.IGNORECASE)
+_BARE_TOKEN = re.compile(r"^[A-Za-z0-9+/_-]{32,}={0,2}$")
+
+
+def _scan_args(args: dict):
+    items = list(args.get("extra", [])) + list(args.get("template", {}).values())
+    for a in items:
+        if _CRED_FLAG.match(a):
+            raise JobRefused("secret_in_job", f"the argument {a.split('=')[0]!r} names a credential: a key is a file named by its path, never an argument (a heuristic check)")
+        for part in (a, a.split("=", 1)[-1]):
+            if re.fullmatch(r"[0-9a-fA-F]{32,}", part) or (_BARE_TOKEN.match(part) and re.search(r"[0-9]", part) and re.search(r"[A-Za-z]", part)):
+                raise JobRefused("secret_in_job", "an argument looks like a bare token (32 or more base64 or hex characters): a credential is a key file named by its path (a heuristic check)")
+
+
 def _scan_secrets(v, where="job"):
     if isinstance(v, str):
         if SECRET_RX.search(v):
@@ -125,6 +140,8 @@ class Job:
         _only(doc, TOP_REQUIRED + TOP_OPTIONAL, "job.json")
         _need(doc, TOP_REQUIRED, "job.json")
         _scan_secrets(doc)
+        if isinstance(doc.get("recipe"), dict) and isinstance(doc["recipe"].get("args"), dict):
+            _scan_args(doc["recipe"]["args"])
         if doc.get("kind", "policy") not in KINDS:
             raise JobRefused("bad_value", f"kind {doc.get('kind')!r} is not one of {', '.join(KINDS)}")
         if not (isinstance(doc["trainer"], str) and doc["trainer"]):

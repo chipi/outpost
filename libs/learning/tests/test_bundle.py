@@ -135,4 +135,9 @@ check("a .pt in a bundle is hashed in the manifest", man.manifest["files"][p.che
 bundle.manifest(p.folder)
 check("the .pt was never opened as a pickle: the marker file is absent after verify and manifest", not marker.exists())
 
+# L1: a tar whose members collide, or a destination that is no folder, is a refusal, not an OSError
+check("must fail: a file member and then a path under it", *refused(lambda: bundle.safe_extract(tar_of(tmp / "clash.tar", [("a", "file", b"x"), ("a/b.txt", "file", b"y")]), tmp / "out-clash"), "bad_member"))
+(tmp / "afile").write_text("not a folder")
+check("must fail: a destination that is a file (an OSError while writing)", *refused(lambda: bundle.safe_extract(tar_of(tmp / "ok2.tar", [("c.txt", "file", b"x")]), tmp / "afile"), "bad_member"))
+
 check.done()

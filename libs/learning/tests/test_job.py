@@ -160,4 +160,30 @@ check("an input named in the job and not given is by reference (the carrier brin
     (J.write_bundle(wj, {}, tmp / "out4"), tmp / "out4")[1], "job").manifest["files"]) == {"job.json"})
 check("must fail: the destination already holds files", *refused(lambda: J.write_bundle(wj, {}, tmp / "out4"), "bad_value", "out4"))
 
+# L3: the heuristic for a credential in the arguments (documented as a heuristic in job.py)
+def args(*extra, template=None):
+    return doc(recipe={**DOC["recipe"], "args": {"template": template or {}, "extra": list(extra)}})
+
+
+for label, a in [("--password with a next argument", args("--password", "hunter2")), ("--password=value", args("--password=hunter2")),
+                 ("--token", args("--token", "abc")), ("--api-key=value", args("--api-key=abc")), ("a namespaced --wandb.api_key", args("--wandb.api_key", "x")),
+                 ("--hf-token", args("--hf-token", "x")), ("-secret", args("-secret", "x")), ("a flag in the template", args(template={"k": "--secret=abc"})),
+                 ("a bare 40-hex token", args("--x", "0123456789abcdef0123456789abcdef01234567")), ("a bare 32+ base64 token", args("QWxhZGRpbjpvcGVuIHNlc2FtZTEyMzQ1Njc4OTA=")),
+                 ("a bare 64-hex in the args (not a hash field)", args("--k", "b" * 64))]:
+    check(f"must fail: {label}", *refused(lambda a=a: J.Job.from_doc(a), "secret_in_job"))
+for label, a in [("--max-tokens (not a credential flag)", args("--max-tokens", "512")), ("a long name with no digit", args("--task", "Mjlab-Nav-OneWall-MicroDuck-Extra-Long-Name")),
+                 ("the logger flags", args("--agent.logger", "tensorboard"))]:
+    check(f"allowed: {label}", J.Job.from_doc(a).id)
+check("a sha256 in a hash field is not a token: inputs and the lock are untouched", J.Job.from_doc(doc(inputs={"w.onnx": "c" * 64})).id and J.Job.from_doc(DOC).id)
+
+# L4: the window at the edges of a span that crosses midnight, and at the end
+span = trainers({**{k: v for k, v in DGX.items() if k != "ends_before"}, "name": "span", "setup_min": 0, "teardown_min": 0})[0]
+tiny = J.Job.from_doc({**doc(trainer="span", max_runtime="1m"), "gates": []})
+for hh, mm, want in ((23, 44, True), (23, 45, False), (0, 0, False), (2, 59, False), (3, 0, True)):
+    check(f"keep_clear 23:45-03:00: a start at {hh:02d}:{mm:02d} is {'allowed' if want else 'refused'}", window_ok(tiny, span, at(hh, mm))[0] is want)
+end_entry = trainers({"name": "end", "kind": "ssh", "accelerator": "cuda", "memory_gb": 64, "host": "h.example.test", "user": "u", "key_file": "/k/a", "known_hosts": "/k/b", "ends_before": "23:20"})[0]
+one, two = (J.Job.from_doc({**doc(trainer="end", max_runtime=m), "gates": []}) for m in ("1m", "2m"))
+check("ends_before 23:20: a one-minute job at 23:19 ends on the minute and fits", window_ok(one, end_entry, at(23, 19))[0])
+check("   a two-minute job at 23:19 does not", not window_ok(two, end_entry, at(23, 19))[0])
+
 check.done()

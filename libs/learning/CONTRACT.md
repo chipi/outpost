@@ -3,8 +3,8 @@
 [RFC-0057](../../docs/rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md), steps 1 and 2. A
 uv project (`outpost-learning`, module `learning`) with runfile and `outpost-modelgate` as path
 sources and no third-party package. `scripts/check_boundaries.py` lets it import `runfile` and
-`outpost_modelgate` only (the operator's go, 2026-12-26); the runner (and, from step 4, Mission
-Control) may import it.
+`outpost_modelgate` only (the operator's go, 2026-12-26); the runner may import it (Mission Control
+joins in step 4).
 
 **Built:** the result bundle, its checks, and the import (step 1); the job, its window and the
 manual path (`outpost-learn`, the `trainers` keys; step 2). **Not built:** the trainer service,
@@ -70,6 +70,13 @@ import_result(bundle_dir, inst, *, confirm=False, key=None, caller="cli", job_id
   `receipt.json` (staged, then renamed); (3) `models/` gets `<sha>.onnx`, `<sha>.onnx.json` and
   `<sha>.onnx.train.json`. A failure at step 3 leaves training written and no model file in
   `models/`; running the same import again finishes it.
+- **What is read is a copy.** After the first check each listed file is copied (opened without
+  following a link, hashed as it is copied) into a private scratch folder, the copy is verified
+  again, and every later check, the receipt and the writes use the copy: a file swapped after the
+  check is refused, never stored.
+- **A model's record is never replaced.** `models/<sha>.onnx.json` that exists and differs from
+  what the writer would write is refused `record_exists`; only all three files present and
+  identical is a no-op, and a failure restores every file the import touched.
 - **Idempotent:** the same bundle again returns the stored receipt and rewrites nothing. Another
   bundle for the same job id is refused `job_exists`; other bytes under the model's name,
   `model_exists`.
@@ -101,8 +108,9 @@ Installation keys (`runfile.installation`): `import_key_file` (absolute, `~` all
 `too_large`, `suffix_not_allowed`, `external_data`, `bad_json`, `missing_key`, `unknown_key`,
 `bad_state`, `bad_value`, `bad_version`, `bad_kind`, `not_built`, `wrong_job`, `wrong_robot`,
 `wrong_layer`, `wrong_model`, `onnx_not_named_by_hash`, `bad_model`, `unlisted_checkpoint`,
-`job_exists`, `model_exists`, `not_named`, `training_write_failed`, `models_write_failed`,
-`model_refused`. Each is a `learning.errors.Refused` with that `code`; the tests name them.
+`job_exists`, `model_exists`, `record_exists`, `bad_job`, `not_named`, `training_write_failed`,
+`models_write_failed`, `model_refused`. Each is a `learning.errors.Refused` with that `code`; the
+tests name them.
 
 ## A job (step 2)
 

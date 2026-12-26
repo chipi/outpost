@@ -197,4 +197,109 @@ b = synthetic.make_result(root / "g", extra_files={"logs.tar": synthetic.tar_byt
 check("a good .tar is stored as it came", run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id)["written"] is True
       and (layout.training(inst) / b.job_id / "logs.tar").read_bytes() == b.folder.joinpath("logs.tar").read_bytes())
 
+# M1: a vetted model's record is never replaced; "all three present and identical" is the only no-op
+root, inst = lab("handrecord")
+b = synthetic.make_result(root / "b", sidecar_over={"policy_step_s": 0.1})
+hand = root / "hand"
+hand.mkdir()
+(hand / f"{b.sha}.onnx").write_bytes(b.onnx)
+Path(str(hand / f"{b.sha}.onnx") + ".json").write_text(json.dumps({**{**b.sidecar, "policy_step_s": 0.02}, "sha256": b.sha}))
+write_model(hand / f"{b.sha}.onnx", layout.models(inst))
+rec_path = layout.models(inst) / f"{b.sha}.onnx.json"
+before = rec_path.read_bytes()
+check("must fail: the same ONNX bytes with another sidecar against a hand-imported model with no .train.json", *refused(
+    lambda: run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id), "record_exists"))
+check("   the record is unchanged, no train.json, and training/ was not written", rec_path.read_bytes() == before
+      and not (layout.models(inst) / f"{b.sha}.onnx.train.json").exists() and not layout.training(inst).exists())
+root, inst = lab("handsame")
+b = synthetic.make_result(root / "b")
+hand = root / "hand"
+hand.mkdir()
+(hand / f"{b.sha}.onnx").write_bytes(b.onnx)
+Path(str(hand / f"{b.sha}.onnx") + ".json").write_text(json.dumps({**b.sidecar, "sha256": b.sha}))
+write_model(hand / f"{b.sha}.onnx", layout.models(inst))
+before = (layout.models(inst) / f"{b.sha}.onnx.json").read_bytes()
+r = run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id)
+check("a hand-imported model with the identical record gets its train.json, and its record is untouched", r["written"] is True
+      and (layout.models(inst) / f"{b.sha}.onnx.train.json").is_file() and (layout.models(inst) / f"{b.sha}.onnx.json").read_bytes() == before)
+root, inst = lab("restore")
+b = synthetic.make_result(root / "b")
+hand = root / "hand"
+hand.mkdir()
+(hand / f"{b.sha}.onnx").write_bytes(b.onnx)
+Path(str(hand / f"{b.sha}.onnx") + ".json").write_text(json.dumps({**b.sidecar, "sha256": b.sha}))
+write_model(hand / f"{b.sha}.onnx", layout.models(inst))
+orig = (layout.models(inst) / f"{b.sha}.onnx.json").read_bytes()
+
+
+def corrupting(model, folder):
+    if Path(folder) == layout.models(inst):
+        (Path(folder) / f"{b.sha}.onnx.json").write_text("garbage")
+        raise SystemExit("failed after touching an existing file")
+    return write_model(model, folder)
+
+
+check("must fail: the writer fails after overwriting an existing record", *refused(
+    lambda: run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id, write_model=corrupting), "model_refused"))
+check("   the pre-existing record is restored, and no train.json is left", (layout.models(inst) / f"{b.sha}.onnx.json").read_bytes() == orig
+      and not (layout.models(inst) / f"{b.sha}.onnx.train.json").exists())
+
+# M2: verify then copy is not a window: what is copied is what is hashed, and later checks read the copy
+import threading
+for n, (label, swap) in enumerate((("a file swapped after the verify", lambda d: (d / "curves.json").write_text('{"swapped": 1}')),
+                                   ("a file turned into a symlink after the walk", lambda d: ((d / "curves.json").unlink(), os.symlink("/etc/hostname", d / "curves.json"))))):
+    root, inst = lab(f"toctou-{n}")
+    b = synthetic.make_result(root / "b")
+    importer._after_verify = swap
+    try:
+        try:
+            run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id)
+            got = (False, "not refused")
+        except Refused as e:
+            got = (True, f"{e.code}: {e}")
+        gone = untouched(inst)
+    finally:
+        importer._after_verify = None
+    check(f"must fail: {label}, between verify and copy", got[0] and ("hash_mismatch" in got[1] or "symlink" in got[1]), got)
+    check("   and nothing landed in training/ or models/", gone, os.listdir(root))
+
+# L2: two imports of one job at once
+root, inst = lab("threads")
+b = synthetic.make_result(root / "b")
+outs, errs = [], []
+
+
+def go():
+    try:
+        outs.append(run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id))
+    except Exception as e:      # noqa: BLE001
+        errs.append(repr(e))
+
+
+ts = [threading.Thread(target=go) for _ in range(4)]
+[t.start() for t in ts]
+[t.join() for t in ts]
+mo = layout.models(inst)
+check("four imports of one job at once: all succeed with one receipt, nothing is corrupted", not errs and len(outs) == 4 and all(o == outs[0] for o in outs)
+      and (mo / f"{b.sha}.onnx").read_bytes() == b.onnx and sorted(p.name for p in mo.iterdir()) == sorted(outs[0]["models"])
+      and sorted(p.name for p in layout.training(inst).iterdir()) == [b.job_id], (errs, [p.name for p in layout.training(inst).iterdir()]))
+
+# M4: the job.json in a bundle is read as the lab reads a job
+root, inst = lab("rawjob")
+raw = {k: v for k, v in synthetic.BASE_JOB.items() if k not in ("kind", "inputs", "gates")}
+raw["recipe"] = {k: v for k, v in raw["recipe"].items() if k != "args"}
+b = synthetic.make_result(root / "b", job_file_doc=raw)
+check("a hand-written job.json missing the defaulted keys has the canonical id: the import accepts it", run(b.folder, inst, job_id=b.job_id)["job_id"] == b.job_id)
+case("a job.json that breaks the job rules (a short commit)", lambda r: synthetic.make_result(r / "b", job_file_doc={**synthetic.BASE_JOB, "recipe": {**synthetic.BASE_JOB["recipe"], "commit": "abc"}}),
+     "bad_job", "commit")
+case("a job.json that carries a secret", lambda r: synthetic.make_result(r / "b", job_file_doc={**synthetic.BASE_JOB, "recipe": {**synthetic.BASE_JOB["recipe"],
+     "args": {"template": {}, "extra": ["--token", "x"]}}}), "bad_job")
+
+# L5: a key of the right length that differs by one byte
+root, inst = lab("onebyte")
+b = synthetic.make_result(root / "b")
+off = KEY[:-1] + ("X" if KEY[-1] != "X" else "Y")
+check("must fail: a key of equal length differing by one byte", len(off) == len(KEY) and refused(lambda: run(b.folder, inst, confirm=True, key=off), "unauthorized")[0])
+check("   and nothing was written", untouched(inst))
+
 check.done()

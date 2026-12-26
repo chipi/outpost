@@ -94,12 +94,10 @@ ALLOWED = {
     "outpost_connect": {"runfile", "robotgate"},
     "worldmodel": set(),
     "outpost_host": {"runfile"},       # the host service reads the installation, the registry and the scene (ADR-0040 decision 11); never the runner or a robot
-    # `learning` (RFC-0057, the operator's go 2026-12-26): `outpost-runner model import --bundle` is the import's one route, bound to the CLI in steps 1 and 2
+    # `learning` (RFC-0057, the operator's go 2026-12-26): `outpost-runner model import --bundle` is the import's one route, bound to the CLI in steps 1 and 2; Mission Control gains it with its request form in step 4, not before
     "outpost_runner": {"runfile", "robotgate", "worldmodel", "outpost_host", "learning"},
     "observatory": {"runfile"},
-    # `learning`: the job's shape and the window check, which Mission Control's request form will use (RFC-0057 step 4); steps 1 and 2 bind nothing of it
-    # to Mission Control yet, and its token-gated import stays the runner's route (its own FORBIDDEN_MODULES keep the run stores out of the unit)
-    "mission_control": {"robotgate", "runfile", "missions", "learning"},
+    "mission_control": {"robotgate", "runfile", "missions"},
     "outpost_brick": {"runfile", "robotgate", "outpost_mujoco", "outpost_gate"},
     # the gate programs' one server (ADR-0041 decision 2): the lease, the JSON-RPC protocol, the socket server; standard library only, because the EV3's
     # gate carries a verbatim copy of its core on the brick (apps/ev3-gate/vendor_gate.py). Not robotgate's rules: those stay the clients' (phase F)
