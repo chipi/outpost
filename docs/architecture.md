@@ -1,6 +1,6 @@
 # How the platform fits together
 
-**Date: 2026-12-26. Checked against main at `71ff214d`.** Each claim was read in the code or in the
+**Date: 2026-12-26. Checked against main at `4fea131f`.** Each claim was read in the code or in the
 document named beside it. The earlier version (dated 2026-12-23, checked against `d829751c`) is
 replaced; what it got wrong, and what is new, is listed in
 [What changed since 2026-12-23](#what-changed-since-2026-12-23). The models, the slow loop and
@@ -326,8 +326,8 @@ On top of the table, `FORBIDDEN_MODULES` names what an allowed unit may still no
   same and the run stores (`catalog`, `index`, `mcapio`, `store`), because a result is not a run.
 - A mapped unit with no row for `outpost_modelgate` may not import it: not a navigator,
   `outpost_host`, Mission Control or the runner (the runner reaches it only through `learning`).
-  Mission Control gains `learning` with its training ledger (the operator's go, 2026-12-26; built
-  on a branch, not on `main`).
+  Mission Control gains `learning` with its training ledger (the operator's go, 2026-12-26; on
+  `main` since `4fea131f`).
 
 Also: a host kind's fields (`truth_port`, `scene_dir`, `sockets`, `microduck_rl`, `scenarios`) may be
 read only inside `outpost_host`; the paths RFC-0038 step 8 and ADR-0039 removed fail anywhere in
@@ -513,7 +513,7 @@ flowchart TB
   end
   subgraph APPS["The three apps"]
     WS["Workshop<br/>Compare, Find in 3D, Label"]
-    MC["Mission Control<br/>planner, ledger on a branch"]
+    MC["Mission Control<br/>planner, training ledger"]
     OBS["Observatory<br/>runs, Training pages"]
   end
   PROXY["modelgate serve<br/>not in compose yet"]
@@ -559,11 +559,11 @@ flowchart TB
   classDef planned stroke-dasharray:6 4,stroke-width:2px
 ```
 
-Legend: a solid box or line is built (on `main` at `71ff214d`, with a test); a dashed one is
-planned, or on a branch. A cylinder is a store. The trainer service and the trainers are planned,
+Legend: a solid box or line is built (on `main` at `4fea131f`, with a test); a dashed one is
+planned. A cylinder is a store. The trainer service and the trainers are planned,
 and so is the navigator's side of the slow loop (stage (a): no arrow is drawn for it). The line
-from Mission Control to the proxy carries a shared token. Mission Control's training ledger is
-being built on a branch (RFC-0057 step 4) and reaches no trainer.
+from Mission Control to the proxy carries a shared token. Mission Control's training ledger
+(RFC-0057 step 4) is built and reaches no trainer.
 
 **Single points of failure.** One `gateway` block and one vision key serve both the desk (the
 Workshop) and the simulator (the perception process). LiteLLM is the only route for three callers.
@@ -584,8 +584,8 @@ The image face is a hard dependency of a robot's `up` (decided, RFC-0053 4.4).
    token and may not import the scene or truth modules (`FORBIDDEN_MODULES`).
 3. **Mission Control reaches a model only through the proxy,** over HTTP with a shared token. It
    imports no gateway code and never opens the data folder: it reads training receipts through the
-   Observatory's API: on `main` it reads worlds and a robot's newest runs that way; the ledger, on
-   its branch, will read import receipts the same way.
+   Observatory's API: worlds, a robot's newest runs, and the import receipts its training ledger
+   checks a confirm against.
 4. **A remote model is the simulator's** ([ADR-0028](adr/ADR-0028-the-learning-lifecycle.md),
    amendment of 2026-12-25). Three things keep it there today: a `real` profile variant that names
    a perception sensor is refused (`runfile.profile`); the host service starts a perception
@@ -619,7 +619,7 @@ The image face is a hard dependency of a robot's `up` (decided, RFC-0053 4.4).
 | Sealed cache | a library class; where it is kept is open (RFC-0052 section 4) | the caller | the gateway's replay | Library only |
 | Key files | the installation's `gateway.key_file`, the proxy's `key_file` and `token_file`, `import_key_file`, each trainer's key | the operator | the one program that needs it, mode 0600 | Built, except the trainer keys |
 | Profile store | `<state>/profiles` | Mission Control (a version), `outpost-runner profile candidate` (a candidate) | the runner, Mission Control | Built |
-| Mission Control's ledger | its own store, schema 11 | Mission Control | Mission Control | On a branch |
+| Mission Control's ledger | its own store, schema 11 | Mission Control | Mission Control | Built (`4fea131f`); not deployed |
 | Trainer service state | `<state>/train/<job id>` | the trainer service | the trainer service | Planned |
 
 ### Use case 1: Compare and Find in 3D in the Workshop
@@ -878,8 +878,8 @@ sequenceDiagram
 [RFC-0057](rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md) (Accepted 2026-12-26):
 the trainer service `outpost-train serve` (`libs/trainhost`), the `local` and `ssh` adapters, the
 approval token, the smoke gate that a long or paid job needs, the Workshop's trainer check and the
-Observatory's Learning view. **Being built, on a branch:** Mission Control's ledger (step 4):
-requests, states and the confirm of an import, in the store's schema 11. It reaches no trainer;
+Observatory's Learning view. **Built (`4fea131f`), not yet deployed:** Mission Control's ledger
+(step 4): requests, states and the confirm of an import, in the store's schema 11. It reaches no trainer;
 you enter each state, which is also how a `manual` entry works. The service never promotes, never
 installs on a machine and never triggers a GPU swap. STOP and STOP ALL reach no trainer.
 **The DGX** is an ordinary `ssh` entry that cannot be reached: it has no key and no login. The
@@ -1110,6 +1110,6 @@ behaviour on real devices (nothing has run on one).
 For [Models and training](#models-and-training-since-2026-12-24): no model, proxy, LiteLLM route,
 trainer or DGX was run for this page. The only live model calls are the two goals of 2026-12-26 (5
 paid calls, read from [SLOW-LOOP-C9](wip/SLOW-LOOP-C9.md), not repeated). Mission Control's training
-ledger was read from its branch's commit message, not from `main`. Not rechecked: the figures'
+ledger was read from its code at `4fea131f` and its review. Not rechecked: the figures'
 rendering in a browser, ADR-0028's and ADR-0044's own "Built" lines (they disagree with the code,
 which this page follows), and what the homelab's LiteLLM and DGX are today.
