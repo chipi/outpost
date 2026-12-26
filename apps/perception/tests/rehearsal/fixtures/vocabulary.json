@@ -1,0 +1,37 @@
+{
+ "_note": "D3 of RFC-0058: one kind per colour, no plain `cube`; a copy for the rehearsal, the lab's profile is not edited. Same numbers as the profile's `cube` kind (radius 0.05, z0 0, z1 0.1).",
+ "vocabulary": {
+  "red_cube": {
+   "radius_m": 0.05,
+   "z0": 0.0,
+   "z1": 0.1,
+   "aliases": [
+    "red cube"
+   ]
+  },
+  "green_cube": {
+   "radius_m": 0.05,
+   "z0": 0.0,
+   "z1": 0.1,
+   "aliases": [
+    "green cube"
+   ]
+  },
+  "blue_cube": {
+   "radius_m": 0.05,
+   "z0": 0.0,
+   "z1": 0.1,
+   "aliases": [
+    "blue cube"
+   ]
+  },
+  "yellow_cube": {
+   "radius_m": 0.05,
+   "z0": 0.0,
+   "z1": 0.1,
+   "aliases": [
+    "yellow cube"
+   ]
+  }
+ }
+}
