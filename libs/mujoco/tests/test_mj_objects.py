@@ -81,5 +81,27 @@ ys, xs = np.nonzero(red)
 check("the red pixels are one blob around the red cube's projected centre, within 10 px", len(xs) > 200 and abs(xs.mean() - project(cam, [[0, 0, 0.05]])[0][0][0]) < 10
       and abs(ys.mean() - project(cam, [[0, 0, 0.05]])[0][0][1]) < 10, (len(xs), xs.mean() if len(xs) else None, ys.mean() if len(ys) else None))
 
+# ---- the world as it is built, lit by the scene and with a rangefinder on board: a frame shows the room, not the sensor's rays ------------------
+# (the c9 frames, 2026-12-26: the ultrasonic's 9 rays drawn yellow into every frame, and the cubes' sides near black under the default headlight)
+spec = mj_scene.scene_spec([], [-2, 2, -2, 2], objects)                 # no headlight set here: the scene's own light is what is tested
+spec.visual.global_.offwidth, spec.visual.global_.offheight = W, H
+mount = spec.worldbody.add_body(name="mount", pos=[0.5, 0.0, 0.05])        # its ray runs along -x into the red cube, in the frame
+mount.add_site(name="us", pos=[0, 0, 0], quat=[0.7071, 0, -0.7071, 0])
+sensor = spec.add_sensor(name="us0", type=mujoco.mjtSensor.mjSENS_RANGEFINDER, objtype=mujoco.mjtObj.mjOBJ_SITE, objname="us")
+sensor.intprm[0] = 1                                                     # one value, the distance, as mj_world does
+model2 = spec.compile()
+data2 = mujoco.MjData(model2)
+mujoco.mj_forward(model2, data2)
+with OffscreenRenderer(model2, W, H, data2) as r2:
+    rgb2, _ = r2.render(cam)
+yellow = (rgb2[:, :, 0] > 200) & (rgb2[:, :, 1] > 200) & (rgb2[:, :, 2] < 80)
+check("a frame of a world with a rangefinder shows no ray lines (no pure-yellow pixels)", int(yellow.sum()) == 0, int(yellow.sum()))
+uv, _ = project(cam, [[0.0, 0.0, 0.05]])
+u, v = int(uv[0][0]), int(uv[0][1])
+cube = rgb2[v - 1:v + 2, u - 1:u + 2].reshape(-1, 3).mean(axis=0)
+floor_px = rgb2[H - 12:H - 2, 4:14].reshape(-1, 3).mean(axis=0)
+check(f"under the scene's own light the red cube reads red, not near black (mean RGB {cube.round(0)})", cube[0] > 110 and cube[1] < 60 and cube[2] < 60, cube)
+check(f"... and its red is at least half the floor's brightness (floor {floor_px.round(0)})", cube[0] >= 0.5 * float(floor_px.mean()), (cube, floor_px))
+
 print("MJ OBJECTS", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

@@ -21,6 +21,13 @@ def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None, ob
         centre, half = [(x0 + x1) / 2, (y0 + y1) / 2, 0.0], [(x1 - x0) / 2, (y1 - y0) / 2, 0.1]
     else:
         centre, half = [0.0, 0.0, 0.0], [5.0, 5.0, 0.1]
+    # a room's light: an overhead directional light and an even ambient fill. MuJoCo's headlight sits at its default free camera, not at the
+    # camera a frame is rendered from, so its diffuse part is off; without this a cube's sides rendered near black (the c9 frames, 2026-12-26)
+    spec.visual.headlight.ambient = [0.55, 0.55, 0.55]
+    spec.visual.headlight.diffuse = [0.0, 0.0, 0.0]
+    spec.visual.headlight.specular = [0.0, 0.0, 0.0]
+    spec.worldbody.add_light(name="room", type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL, pos=[centre[0], centre[1], 3.0], dir=[0.3, 0.2, -1.0],
+                             diffuse=[0.45, 0.45, 0.45], specular=[0.0, 0.0, 0.0], castshadow=False)
     # a plane collides everywhere; its size is only what a renderer draws
     spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, pos=centre, size=half, rgba=[0.85, 0.85, 0.82, 1.0])
     for b in boxes:

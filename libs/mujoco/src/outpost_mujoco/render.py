@@ -89,6 +89,9 @@ class OffscreenRenderer:
             self.model, self.data = world_or_model, data
         self.width, self.height = width, height
         self._r = mujoco.Renderer(self.model, height, width)
+        # a camera frame shows what a real camera would: no rangefinder rays (the ultrasonic's fan drew 9 yellow lines, c9 2026-12-26)
+        self._opt = mujoco.MjvOption()
+        self._opt.flags[mujoco.mjtVisFlag.mjVIS_RANGEFINDER] = False
 
     def __enter__(self):
         return self
@@ -106,7 +109,7 @@ class OffscreenRenderer:
             raise ValueError(f"the camera is {camera.width}x{camera.height} and the renderer {self.width}x{self.height}")
         free = mujoco.MjvCamera()
         free.type = mujoco.mjtCamera.mjCAMERA_FREE
-        self._r.update_scene(self.data, camera=free)
+        self._r.update_scene(self.data, camera=free, scene_option=self._opt)
         rot = np.asarray(camera.rot, dtype=float)
         # a mjvGLCamera looks along `forward` with `up` up; its frustum is a window on the near plane, whose half-height is near * tan(fovy / 2)
         for gl in self._r.scene.camera:
