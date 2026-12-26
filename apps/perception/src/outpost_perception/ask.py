@@ -191,11 +191,19 @@ class Loop:
                 res = self.asker.ask_once()
             except Exception as exc:        # noqa: BLE001 - an ask that raises is the process's own bug: said, and the loop ends rather than spend on a loop that cannot work
                 self.asker._say(f"ask failed: {type(exc).__name__}: {exc}")
+                self._gave_up()
                 return
             if res is None or res["final"]:
                 return
             if self._done.wait(max(self.asker.delay_s() - (self._mono() - began), 0.0)):
                 return
+
+    def _gave_up(self) -> None:
+        """The loop's end after a bug of its own, as a final no-answer: without it the last result would stand, and the goal would read as one whose model went quiet."""
+        try:
+            self.asker._finish("unavailable", "unavailable", final=True)
+        except Exception as exc:        # noqa: BLE001 - the recording itself may be what broke
+            self.asker._say(f"the end of the asks could not be recorded: {type(exc).__name__}: {exc}")
 
     def stop(self) -> dict:
         self._done.set()

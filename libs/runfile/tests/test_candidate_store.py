@@ -5,6 +5,7 @@ Run: make test-libs, or cd libs/runfile && uv run python tests/test_candidate_st
 import atexit
 import copy
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -38,4 +39,34 @@ for what, raw in (("the same content as a version", changed), ("a profile that i
     except StoreError as e:
         said = str(e)
     c(f"must fail: {what} is refused, nothing written", said != "not refused" and store.versions("rover") == [1, 2], said)
+
+# a crash between the two files of a candidate: whatever is on the disk, no version of it reads as one a person saved
+crashed = Store(tmp / "crash" / "profiles")
+crashed.seed("rover", src)
+real, seen = {"link": os.link, "replace": os.replace}, []
+
+
+def dies_at_the_second(name):
+    def step(*a, **k):
+        seen.append(name)
+        if len(seen) == 2:
+            raise KeyboardInterrupt("the process dies here")
+        return real[name](*a, **k)
+    return step
+
+
+os.link, os.replace = dies_at_the_second("link"), dies_at_the_second("replace")
+try:
+    crashed.save_candidate("rover", changed, side)
+    died = False
+except KeyboardInterrupt:
+    died = True
+finally:
+    os.link, os.replace = real["link"], real["replace"]
+c("a crash between a candidate's two files leaves no version without its sidecar", died and all(crashed.candidate("rover", v) for v in crashed.versions("rover") if v != 1),
+  (died, crashed.versions("rover")))
+saved = copy.deepcopy(small_profile())
+saved["locomotion"]["cruise_mps"] = 0.26
+v = crashed.save("rover", saved)
+c("... and the next version a person saves is not taken for that candidate", crashed.candidate("rover", v) is None and crashed.current("rover") == v, (v, crashed.versions("rover")))
 c.done()

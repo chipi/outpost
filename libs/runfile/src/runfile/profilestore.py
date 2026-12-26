@@ -72,23 +72,40 @@ class Store:
         tmp.write_text(text)
         os.replace(tmp, path)                 # whole or not at all: a reader never sees half a version
 
-    def _claim(self, robot: str, text: str) -> int:
+    def _claim(self, robot: str, text: str, sidecar: str | None = None) -> int:
         """`text` as the next version's file, under a number no one else has: the file is made whole in a temporary one and linked in, which fails if the name exists (as O_EXCL does),
-        and the number after the highest is tried again. Two writers that both read the folder get two numbers, never one file replaced by the other."""
+        and the number after the highest is tried again. Two writers that both read the folder get two numbers, never one file replaced by the other. A candidate's `sidecar` is linked
+        in first, so a crash between the two leaves a sidecar with no version (its number is not used again), never a candidate that reads as a version a person saved."""
         folder = self.folder(robot)
-        n = max(self.versions(robot), default=0) + 1
         folder.mkdir(parents=True, exist_ok=True)
-        tmp = folder / f".claim.{os.getpid()}.{threading.get_ident()}.tmp"
-        tmp.write_text(text)
+        mine = f"{os.getpid()}.{threading.get_ident()}.tmp"
+        tmp, side = folder / f".claim.{mine}", folder / f".claim-side.{mine}"
+        n = 0
         try:
+            tmp.write_text(text)
+            if sidecar is not None:
+                side.write_text(sidecar)
             while True:
+                n = max(self._highest(robot), n) + 1
+                if sidecar is not None:
+                    try:
+                        os.link(side, self.candidate_path(robot, n))
+                    except FileExistsError:
+                        continue
                 try:
                     os.link(tmp, self.path(robot, n))
                     return n
                 except FileExistsError:
-                    n = max(max(self.versions(robot), default=0), n) + 1
+                    if sidecar is not None:
+                        self.candidate_path(robot, n).unlink(missing_ok=True)
         finally:
             tmp.unlink(missing_ok=True)
+            side.unlink(missing_ok=True)
+
+    def _highest(self, robot: str) -> int:
+        """The highest number a version or a candidate's sidecar has."""
+        sides = (p.name.split(".", 1)[0] for p in self.folder(robot).glob("*.candidate.json"))
+        return max([*self.versions(robot), *(int(x) for x in sides if x.isdigit())], default=0)
 
     def seed(self, robot: str, profile_path: Path) -> int:
         """Version 1 from the robot's own profile file, when the store has none for it yet; the current version otherwise."""
@@ -136,9 +153,7 @@ class Store:
         for n in self.versions(robot):
             if checksum(self.read(robot, n)) == new_sum:
                 raise StoreError(f"nothing changed: the same as version {n} (checksum {new_sum})")
-        n = self._claim(robot, json.dumps(raw, indent=1, ensure_ascii=False))
-        self._write(self.candidate_path(robot, n), json.dumps({**sidecar, "checksum": new_sum}, indent=1, ensure_ascii=False))
-        return n
+        return self._claim(robot, json.dumps(raw, indent=1, ensure_ascii=False), json.dumps({**sidecar, "checksum": new_sum}, indent=1, ensure_ascii=False))
 
     def use(self, robot: str, n: int) -> None:
         """Make an existing version current again (going back)."""

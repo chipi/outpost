@@ -218,6 +218,25 @@ check("a final result ends the loop's asking", not loop._thread.is_alive() and r
 loop.stop()
 r.face.close(); r.provider.close()
 
+# an ask that raises (the process's own bug) ends the loop, and the recording says so: a goal must not read as one whose model went quiet
+r = Rig("loopraises", good(("red cube", 320, 240)), config=quick)
+
+
+def broken(*a, **k):
+    raise RuntimeError("a bug of ours")
+
+
+r.asker.gateway.call = broken
+loop = ask.Loop(r.asker)
+loop.start()
+loop._thread.join(5)
+latest = dict(r.asker.latest)
+out = loop.stop()
+_, answers = read(out["path"])
+check("an ask that raises ends the loop with a final no-answer, in the recording and in what the goal did", not loop._thread.is_alive() and latest["status"] == "unavailable" and latest["final"] is True
+      and [(a["status"], a["reason"], a["final"]) for a in answers] == [("unavailable", "unavailable", True)] and out["perception"]["final"] == "unavailable", (latest, answers, out["perception"]))
+r.face.close(); r.provider.close()
+
 # ---- Q27: a call in flight at record.stop ------------------------------------------------------------------------------------------------------
 sent = threading.Event()
 
