@@ -281,7 +281,8 @@ the model asked. The LLM is off unless `planner.json` sits beside the robot file
 names one):
 
 ```json
-{"base_url": "http://modelgate:4010/v1", "model": "goals", "timeout_s": 30, "token_file": "/run/secrets/modelgate-token"}
+{"base_url": "http://modelgate:4010/v1", "model": "goals", "timeout_s": 30, "token_file":
+"/run/secrets/modelgate-token"}
 ```
 
 The planner calls **the model gateway's proxy** (RFC-0053 part 5, RFC-0052 section 2.2,
@@ -751,17 +752,19 @@ accepted). The same confirm again is the row that is there; other hashes for a r
 one: `409 import_already_confirmed`. Mission Control imports `learning` for the job's rules only;
 it never runs an import and holds no import key.
 
-**The store** is at schema version 11. Migration 10 to 11 adds three tables and changes nothing that
-was there:
+**The store** is at schema version 12. Migration 10 to 11 adds three tables and changes nothing that
+was there; migration 11 to 12 adds one nullable column, `job_json`, to `training_requests` (a store
+at 10 goes straight to 12, and every request it had keeps its rows, with `job_json` null):
 
 | Table | Columns |
 | --- | --- |
-| `training_requests` | `id`, `job_id` (unique), `trainer`, `kind`, `state`, `"commit"` (quoted: a SQL keyword), `cap_usd`, `cap_gpu_h`, `window_end`, `created_at`, `updated_at`, `client`, `note` |
+| `training_requests` | `id`, `job_id` (unique), `trainer`, `kind`, `state`, `"commit"` (quoted: a SQL keyword), `cap_usd`, `cap_gpu_h`, `window_end`, `created_at`, `updated_at`, `client`, `note`, `job_json` (the validated canonical job, null for a request made before schema 12) |
 | `training_events` | `request_id`, `n`, `at`, `from_state`, `to_state`, `client`, `note`; append-only (two triggers refuse an update and a delete) |
 | `training_imports` | `request_id` (one row per request), `bundle_sha256`, `model_sha256`, `at`, `client` |
 
-**Deploying this build runs a production migration (10 to 11) on the operator's store, and an older
-build refuses a version 11 store** (`schema version 11, this build knows 10`). Back the store up
+**Deploying this build runs a production migration (to 12; from 10 it runs 10 to 11 and 11 to 12)
+on the operator's store, and an older build refuses a version 12 store** (`schema version 12, this
+build knows 11`, or 10). Back the store up
 first, with Mission Control stopped: `cp -a <state folder>/mission-control.sqlite* <a folder of your
 own>/`. To go back, stop it, restore that copy and start the previous image. The image now carries
 `libs/learning` and `libs/modelgate` (the Dockerfile copies them).

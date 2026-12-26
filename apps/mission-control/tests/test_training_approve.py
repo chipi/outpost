@@ -140,6 +140,26 @@ st, b = call("POST", f"/training-requests/{fresh['id']}/approve", {"action": "su
 check("a key file others can read: 409 approval_key_unreadable, and the message holds no key", st == 409 and code(b) == "approval_key_unreadable" and KEY not in json.dumps(b), (st, b))
 os.chmod(kf, 0o600)
 
+# M4: what is approved is stored, shown, and checked again at the press
+stored = next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == rid)
+check("the validated job is stored with the request and served as `job` (the raw column is not): repo, entry, args, inputs, out_dir", stored["job"] == J.Job.from_doc(job_doc()).to_doc()
+      and "job_json" not in stored and stored["job"]["recipe"]["repo"] == "https://example.test/microduck-nav" and stored["job"]["out_dir"] == "logs/out", stored.get("job"))
+old = make(attempt=60)
+mc.store.execute("UPDATE training_requests SET job_json = NULL WHERE id = ?", (old["id"],))
+view_old = next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == old["id"])
+check("a request with no stored job (made before this build) offers no go and says why", view_old["job"] is None and view_old["approve"] == [] and view_old["needs_job"] is True, view_old)
+st, b = call("POST", f"/training-requests/{old['id']}/approve", {"action": "submit"})
+check("... and cannot be approved: 409 no_stored_job, saying to record the job again", st == 409 and code(b) == "no_stored_job" and "again" in b["error"]["message"] and "token" not in b, (st, b))
+st, b = call("POST", "/training-requests", {"job": job_doc(attempt=60)})
+check("recording the same job again fills the stored job in (the same request, not a second one), and it can be approved", st == 200 and b["created"] is False and b["request"]["id"] == old["id"]
+      and b["request"]["job"] is not None and b["request"]["approve"] == ["submit"] and call("POST", f"/training-requests/{old['id']}/approve", {"action": "submit"})[0] == 200, (st, b))
+bad = make(attempt=61)
+other = json.dumps(J.Job.from_doc(job_doc(attempt=99)).to_doc(), sort_keys=True, separators=(",", ":"))
+mc.store.execute("UPDATE training_requests SET job_json = ? WHERE id = ?", (other, bad["id"]))
+st, b = call("POST", f"/training-requests/{bad['id']}/approve", {"action": "submit"})
+check("a stored job whose id is not the request's job id: 409 stored_job_differs, nothing minted, the state unchanged", st == 409 and code(b) == "stored_job_differs" and "token" not in b
+      and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == bad["id"])["state"] == "requested", (st, b))
+
 # H1: with tokens not required, the go still needs a Mission Control token (not no-real), JSON, and the page's own origin
 srv2 = serve(mc, "127.0.0.1", 0)
 threading.Thread(target=srv2.serve_forever, daemon=True).start()

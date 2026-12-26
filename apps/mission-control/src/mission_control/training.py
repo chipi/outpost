@@ -38,7 +38,13 @@ RESULT_STATES = (DONE, STOPPED_WITH_CHECKPOINT, INTERRUPTED, FAILED)       # the
 CANCEL_KINDS = ("local", "ssh")        # a `manual` entry has no cancel (RFC-0057 section 4): the run is the carrier's, a recipe's own timeout bounds it
 NOTE_MAX = 2000
 ADAPTER_KINDS = ("local", "ssh")       # a `manual` entry has no adapter: no approval, no token
-COLUMNS = ("id", "job_id", "trainer", "kind", "state", '"commit"', "cap_usd", "cap_gpu_h", "window_end", "created_at", "updated_at", "client", "note")
+COLUMNS = ("id", "job_id", "trainer", "kind", "state", '"commit"', "cap_usd", "cap_gpu_h", "window_end", "created_at", "updated_at", "client", "note", "job_json")
+
+
+def job_text(job) -> str:
+    """The job as stored: canonical JSON of what `Job.to_doc` writes, so its sha256 is the job id and the press can show exactly what the id names."""
+    from learning.ids import canonical_json
+    return canonical_json(job.to_doc()).decode()
 
 
 def _note(body) -> str | None:
@@ -89,7 +95,10 @@ class Training:
         row["import"] = self._import(rid)
         row["can_cancel"] = row["kind"] in CANCEL_KINDS and row["state"] in NEXT
         row["next"] = [*NEXT.get(row["state"], ()), *([CANCELLED] if row["can_cancel"] else [])]
-        row["approve"] = self._approvable(row) if row["kind"] in ADAPTER_KINDS else []
+        raw = row.pop("job_json")
+        row["job"] = json.loads(raw) if raw else None
+        row["needs_job"] = bool(row["kind"] in ADAPTER_KINDS and self._approvable(row) and raw is None)
+        row["approve"] = self._approvable(row) if row["kind"] in ADAPTER_KINDS and raw is not None else []
         return row
 
     @staticmethod
@@ -116,8 +125,10 @@ class Training:
             raise invalid("job is the job.json document: an object (outpost-learn job make writes one)", "bad_job")
         try:
             job = J.Job.from_doc(doc)
-            have = self.store.one("SELECT id FROM training_requests WHERE job_id = ?", (job.id,))
-            if have:      # asked for already: the request it is, whatever the installation says of the trainer now
+            have = self.store.one("SELECT id, job_json FROM training_requests WHERE job_id = ?", (job.id,))
+            if have:      # asked for already: the request it is, whatever the installation says of the trainer now (one from before the stored job gets it now: the id says it is this job)
+                if have["job_json"] is None:
+                    self.store.execute("UPDATE training_requests SET job_json = ? WHERE id = ? AND job_json IS NULL", (job_text(job), have["id"]))
                 return self.view(have["id"]), False, []
             report = J.validate(job, self._trainers())
         except Refused as exc:
@@ -129,14 +140,16 @@ class Training:
         entry = next(t for t in self._trainers() if t.name == job.trainer)
         note = _note(body)
         with self.store.transaction():
-            have = self.store.one("SELECT id FROM training_requests WHERE job_id = ?", (job.id,))
+            have = self.store.one("SELECT id, job_json FROM training_requests WHERE job_id = ?", (job.id,))
             if have:
+                if have["job_json"] is None:
+                    self.store.execute("UPDATE training_requests SET job_json = ? WHERE id = ? AND job_json IS NULL", (job_text(job), have["id"]))
                 return self.view(have["id"]), False, report.unchecked
             now, q = self._wall(), job.requirements
             rid = self.store.execute(
-                'INSERT INTO training_requests (job_id, trainer, kind, state, "commit", cap_usd, cap_gpu_h, window_end, created_at, updated_at, client, note) '
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (job.id, job.trainer, entry.kind, REQUESTED, job.recipe["commit"], q.get("usd_cap"), q.get("gpu_hours_cap"), q.get("ends_before"), now, now, client, note))
+                'INSERT INTO training_requests (job_id, trainer, kind, state, "commit", cap_usd, cap_gpu_h, window_end, created_at, updated_at, client, note, job_json) '
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (job.id, job.trainer, entry.kind, REQUESTED, job.recipe["commit"], q.get("usd_cap"), q.get("gpu_hours_cap"), q.get("ends_before"), now, now, client, note, job_text(job)))
             self.store.execute("INSERT INTO training_events (request_id, n, at, from_state, to_state, client, note) VALUES (?,?,?,?,?,?,?)",
                                (rid, 1, now, None, REQUESTED, client, note))
         return self.view(rid), True, report.unchecked
@@ -242,7 +255,18 @@ class Training:
             raise conflict("approval_key_unreadable", exc.message) from None
         with self.store.transaction():
             row = self._get(rid)
-            if action not in self._approvable(row):
+            raw = row.get("job_json") if isinstance(row, dict) else None
+            if raw is None:
+                raise conflict("no_stored_job", "this request has no stored job (it was made before the job was kept), so what it would approve cannot be shown or checked: record the job again "
+                               "(POST /training-requests with the same job.json) and it is filled in")
+            from learning import job as J
+            try:
+                again = J.Job.from_doc(json.loads(raw)).id
+            except (ValueError, J.JobRefused):
+                again = None
+            if again != row["job_id"]:
+                raise conflict("stored_job_differs", "the job stored with this request is not the job its id names: nothing is approved", job_id=row["job_id"], stored_id=again)
+            if action not in self._approvable({**row, "job_json": raw}):
                 raise conflict("illegal_action", f"the request is {row['state']}: that is not the moment for the go to {action} (it can be given: {', '.join(self._approvable(row)) or 'nothing'})",
                                state=row["state"], can_approve=self._approvable(row))
             token, claims = approval.mint(key, job_id=row["job_id"], trainer=row["trainer"], commit=row["commit"], action=action, usd_cap=row["cap_usd"], gpu_hours_cap=row["cap_gpu_h"],

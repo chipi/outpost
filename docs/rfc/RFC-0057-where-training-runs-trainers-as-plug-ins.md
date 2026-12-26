@@ -429,7 +429,9 @@ The order is RFC-0031 section 10.2's (Accepted) with one addition:
    `learning` for the job's rules, and no route is in the MCP allow-list. The confirm records an
    import the operator ran with the CLI, checked against the Observatory's API. The approval token
    and everything that reaches a trainer are step 5. Deploying it runs a production migration
-   (10 to 11): back the store up first.*
+   (10 to 11): back the store up first. Step 5's review added migration 11 to 12, a nullable
+   `job_json` on `training_requests` (the validated job, which the press shows and `approve` checks
+   again): the same backup applies.*
 5. **The trainer service**, `libs/trainhost`, with `check` and the approval token. *Built 2026-12-26:
    `outpost-train serve`, the token (`learning.approval`; the build settled it: HMAC-SHA256 over the
    job id,

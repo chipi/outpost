@@ -31,13 +31,31 @@ function trCaps(r) {
   return caps.length ? caps.join(" and ") : "no cap";
 }
 
-// the go (RFC-0057 section 4): the operator's own press, with what it covers in front of them: trainer, full commit, the USD cap and the GPU-hours ceiling side by side, the window
+// the go (RFC-0057 section 4): the operator's own press, with what it covers in front of them: trainer, full commit, the USD cap and the GPU-hours ceiling side by side, the window,
+// and the stored job's repository, entry, arguments, inputs and out_dir. Everything here is text (h() makes text nodes), never HTML: a job.json is not trusted markup.
+function trJobLines(job) {
+  const r = job.recipe, a = r.args || { template: {}, extra: [] };
+  const template = Object.entries(a.template || {}).map(([field, flag]) => `${flag} <${field}>`);
+  return [
+    ["repo", r.repo], ["entry", r.entry + (r.smoke_entry ? `  (smoke: ${r.smoke_entry})` : "")],
+    ["args", [...template, ...(a.extra || [])].join(" ") || "none"],
+    ["inputs", Object.entries(job.inputs || {}).map(([name, sha]) => `${name} ${sha}`).join("\n") || "none"],
+    ["out_dir", job.out_dir], ["environment", Object.entries(r.environment).map(([k, v]) => `${k} ${v}`).join("")],
+  ];
+}
+
 function trApprove(r) {
+  if (r.needs_job) {
+    return h("div", { class: "dim", style: "font-size:12px", "data-training-needs-job": r.id },
+      "This request has no stored job (it was made before the job was kept), so what a go would approve cannot be shown: record the same job.json again, below, and it is filled in.");
+  }
   if (!(r.approve && r.approve.length)) return null;
   const made = TR.tokens[r.id];
   const covers = `${r.trainer} · commit ${r.commit} · USD cap ${r.cap_usd != null ? r.cap_usd : "none"} · GPU-hours cap ${r.cap_gpu_h != null ? r.cap_gpu_h : "none"} · window ${r.window_end || "none"}`;
   return h("div", { class: "foldbody", "data-training-approve": r.id },
-    h("div", { class: "dim mono", "data-approve-details": r.id }, covers),
+    h("div", { class: "dim mono", style: "white-space:pre-wrap;overflow-wrap:anywhere", "data-approve-details": r.id }, covers),
+    h("dl", { class: "dim mono", style: "margin:4px 0;font-size:12px", "data-approve-job": r.id },
+      trJobLines(r.job).map(([k, v]) => [h("dt", { style: "font-weight:600" }, k), h("dd", { style: "margin:0 0 4px 0;white-space:pre-wrap;overflow-wrap:anywhere", "data-job-field": k }, v)])),
     h("div", { class: "row" }, r.approve.map((action) => h("button", { class: "btn sm primary", type: "button", "data-action": "approve", "data-approve": action,
       onclick: guard(async () => {
         if (!S.token) {      // the go makes a credential, so it is never open (even when this server asks for no tokens): say what to do, in the page

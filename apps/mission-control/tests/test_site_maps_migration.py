@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     before = dump(path)
 
     store = Store(path)
-    check("opened by this build the store is at the current version, 11", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 11)
+    check("opened by this build the store is at the current version, 12", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 12)
     check("the site_maps table is there and empty", store.all("SELECT * FROM site_maps") == [])
     check("every row of every older table is as it was: no site, area, object, run or token dropped or changed", dump(path) == before,
           [t for t in V5_TABLES if dump(path)[t] != before[t]])
@@ -143,12 +143,12 @@ with tempfile.TemporaryDirectory() as tmp:
     db.close()
     before = dump10(path)
     store = Store(path)
-    check("opened by this build it is at version 11", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 11)
+    check("a version 10 store opened by this build goes straight to version 12", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 12)
     check("every row of every older table is as it was: the site, the run, the tokens and their scopes, the robot's environment", dump10(path) == before and before["tokens"][1][3:] == (5.0, None, "no-real"), [t for t in V10_TABLES if dump10(path)[t] != before[t]])
     check("the three training tables are there and empty", all(store.all(f"SELECT * FROM {t}") == [] for t in NEW))
     fresh = {n: sql_of(Store(None).all, n) for n in (*NEW, "training_events_no_update", "training_events_no_delete")}
     migrated = {n: sql_of(store.all, n) for n in fresh}
-    check("what the migration makes is exactly what a store made at version 11 has: the tables and the two append-only triggers (the schema and the migration say the same)", fresh == migrated and len(migrated) == 5, (fresh, migrated))
+    check("what the migrations make are exactly what a store made at version 12 has: the tables and the two append-only triggers, with the stored job (the schema and the migrations say the same)", fresh == migrated and len(migrated) == 5, (fresh, migrated))
     store.execute('INSERT INTO training_requests (job_id, trainer, kind, state, "commit", created_at, updated_at, client) VALUES (?,?,?,?,?,?,?,?)', ("f" * 64, "colab", "manual", "requested", "a" * 40, 1.0, 1.0, "marko"))
     store.execute("INSERT INTO training_events (request_id, n, at, from_state, to_state, client) VALUES (1, 1, 1.0, NULL, 'requested', 'marko')")
     try:
@@ -165,8 +165,47 @@ with tempfile.TemporaryDirectory() as tmp:
     check("an event of a request that does not exist is refused (the foreign key)", not orphan)
     store.close()
     again = Store(path)
-    check("a second open converts nothing: the same version, the older rows, and the request that was added", again.one("PRAGMA user_version")["user_version"] == 11 and dump10(path) == before
+    check("a second open converts nothing: the same version, the older rows, and the request that was added", again.one("PRAGMA user_version")["user_version"] == 12 and dump10(path) == before
           and again.one("SELECT COUNT(*) AS n FROM training_requests")["n"] == 1)
+    again.close()
+
+# --- version 11 to 12 (RFC-0057 step 5's review, M4): a store as version 11 left it keeps every request and gains a nullable job_json -------------------
+FIXTURE11 = Path(__file__).resolve().parent / "fixtures" / "store-v11.sql"
+TRAINING = ("training_requests", "training_events", "training_imports")
+
+
+def dump_training(path) -> dict:
+    db = sqlite3.connect(path)
+    try:
+        return {t: db.execute(f"SELECT * FROM {t} ORDER BY 1, 2").fetchall() for t in TRAINING}
+    finally:
+        db.close()
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "mission-control.sqlite"
+    db = sqlite3.connect(path)
+    db.executescript(FIXTURE11.read_text())
+    db.commit()
+    cols = [r[1] for r in db.execute("PRAGMA table_info(training_requests)")]
+    check("the version 11 fixture (made by the code before this change) has two requests, four events, an import, and no job_json",
+          db.execute("PRAGMA user_version").fetchone()[0] == 11 and "job_json" not in cols and db.execute("SELECT COUNT(*) FROM training_requests").fetchone()[0] == 2
+          and db.execute("SELECT COUNT(*) FROM training_events").fetchone()[0] == 4 and db.execute("SELECT COUNT(*) FROM training_imports").fetchone()[0] == 1)
+    db.close()
+    before = dump_training(path)
+    store = Store(path)
+    check("opened by this build it is at version 12", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 12)
+    after = dump_training(path)
+    check("every request, event and import is as it was, with job_json NULL on the requests (a request from before has no stored job)",
+          [r[:13] for r in after["training_requests"]] == [r[:13] for r in before["training_requests"]] and all(r[13] is None for r in after["training_requests"])
+          and after["training_events"] == before["training_events"] and after["training_imports"] == before["training_imports"], after["training_requests"])
+    check("the append-only triggers are still there", all(store.one("SELECT name FROM sqlite_master WHERE name = ?", (n,)) for n in ("training_events_no_update", "training_events_no_delete")))
+    fresh = sql_of(Store(None).all, "training_requests")
+    check("the migration and the schema say the same of training_requests (the column list)", [c["name"] for c in store.all("PRAGMA table_info(training_requests)")]
+          == [c["name"] for c in Store(None).all("PRAGMA table_info(training_requests)")] and "job_json" in fresh, fresh)
+    store.close()
+    again = Store(path)
+    check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 12 and dump_training(path) == after)
     again.close()
 
 finish("SITE MAPS MIGRATION")

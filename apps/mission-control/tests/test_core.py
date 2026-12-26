@@ -824,8 +824,8 @@ with tempfile.TemporaryDirectory() as tmp:
     db.close()
     s = Store(path)
     columns = [c["name"] for c in s.all("PRAGMA table_info(goal_runs)")]
-    check("a store of version 4 is brought up through 5 to 11: the facts, placement, planner hash and token scope columns, the site_maps, robot_environments and training tables are there and the version is current",
-          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 11 and "facts" in columns and "placement" in columns and {"request_sha256", "prompt_sha256"} <= set(columns) and "scope" in [c["name"] for c in s.all("PRAGMA table_info(tokens)")]
+    check("a store of version 4 is brought up through 5 to 12: the facts, placement, planner hash and token scope columns, the site_maps, robot_environments and training tables are there and the version is current",
+          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 12 and "facts" in columns and "placement" in columns and {"request_sha256", "prompt_sha256"} <= set(columns) and "scope" in [c["name"] for c in s.all("PRAGMA table_info(tokens)")]
           and s.all("SELECT * FROM site_maps") == [] and s.all("SELECT * FROM robot_environments") == [] and s.all("SELECT * FROM training_requests") == [])
     s.close()
 

@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 # version -> what takes a store of that version to the next.
 MIGRATIONS = {
@@ -55,6 +55,9 @@ MIGRATIONS = {
         'CREATE TABLE training_imports ( '
         'request_id INTEGER PRIMARY KEY REFERENCES training_requests(id), bundle_sha256 TEXT NOT NULL, model_sha256 TEXT NOT NULL, at REAL NOT NULL, client TEXT NOT NULL); '
     ),
+    # to 12 (RFC-0057 step 5's review, M4): the validated canonical job a request was made from, so the press can show what it approves (repo, entry, arguments, inputs, out_dir) and
+    # the go can check it again. Null for a request made before this, which cannot be approved until its job is recorded again
+    11: "ALTER TABLE training_requests ADD COLUMN job_json TEXT;",
 }
 
 SCHEMA = """
@@ -101,7 +104,7 @@ CREATE TABLE anomalies (
   data TEXT NOT NULL, PRIMARY KEY (run_id, n));
 CREATE TABLE training_requests (
   id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL UNIQUE, trainer TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
-  "commit" TEXT NOT NULL, cap_usd REAL, cap_gpu_h REAL, window_end TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, client TEXT NOT NULL, note TEXT);
+  "commit" TEXT NOT NULL, cap_usd REAL, cap_gpu_h REAL, window_end TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, client TEXT NOT NULL, note TEXT, job_json TEXT);
 CREATE TABLE training_events (
   request_id INTEGER NOT NULL REFERENCES training_requests(id), n INTEGER NOT NULL, at REAL NOT NULL, from_state TEXT, to_state TEXT NOT NULL,
   client TEXT NOT NULL, note TEXT, PRIMARY KEY (request_id, n));

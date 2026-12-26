@@ -346,7 +346,9 @@ with sync_playwright() as p:
     os.environ[installation.ENV] = str(installation_file(tmp / "approve-installation.json", {}, approval_key_file=str(key),
                                                          trainers=[{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16, "run_as": "outpost-train", "python": "/usr/bin/python3"},
                                                                    {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16}]))
-    local_job = {**TRAIN_JOB, "trainer": "laptop", "attempt": 2, "requirements": {"accelerator": "cuda", "memory_gb": 8, "gpu_hours_cap": 3, "usd_cap": 5, "ends_before": "2026-12-27T23:20:00Z"}}
+    LONG_ARG = "--note=<img src=x onerror=window.__pwned=1><b>bold</b>" + "-and-a-very-long-argument-with-no-break" * 8
+    local_job = {**TRAIN_JOB, "trainer": "laptop", "attempt": 2, "out_dir": "logs/out/with/a/long/path",
+                 "recipe": {**TRAIN_JOB["recipe"], "entry": "scripts/train_nav.py", "args": {"template": {"seed": "--seed"}, "extra": ["--task", "Nav", LONG_ARG]}}, "requirements": {"accelerator": "cuda", "memory_gb": 8, "gpu_hours_cap": 3, "usd_cap": 5, "ends_before": "2026-12-27T23:20:00Z"}}
     call("POST", "/training-requests", {"job": local_job})
     pg = newpage()
     go(pg, "")
@@ -359,6 +361,18 @@ with sync_playwright() as p:
     details = laptop.locator("[data-approve-details]").inner_text()
     check("T5: before the press the page shows the trainer, the full commit, the USD cap and the GPU-hours ceiling side by side, and the window",
           "laptop" in details and "a" * 40 in details and "USD cap 5" in details and "GPU-hours cap 3" in details and "2026-12-27T23:20:00Z" in details, details)
+    shown = {k: laptop.locator(f"[data-job-field={k}]").inner_text() for k in ("repo", "entry", "args", "inputs", "out_dir")}
+    check("T5: before the press the page shows the stored job as text: the repository, the entry, the arguments (long ones whole), the inputs and the out_dir",
+          shown["repo"] == "https://example.test/microduck-nav" and shown["entry"] == "scripts/train_nav.py" and "--seed <seed>" in shown["args"] and "--task Nav" in shown["args"]
+          and LONG_ARG in shown["args"].replace("\n", "") and shown["inputs"] == "none" and shown["out_dir"] == "logs/out/with/a/long/path", shown)
+    check("T5: ... as text and never as HTML: the markup in an argument is on the page as characters, makes no element and runs nothing",
+          laptop.locator("img").count() == 0 and laptop.locator("b").count() == 0 and "<b>bold</b>" in shown["args"] and not pg.evaluate("() => !!window.__pwned"))
+    pg.set_viewport_size({"width": 375, "height": 800})
+    pg.wait_for_timeout(200)
+    over = pg.evaluate("""() => { const el = document.querySelector('[data-approve-job]'); const d = document.documentElement;
+      return {doc: d.scrollWidth - d.clientWidth, box: el.scrollWidth - el.clientWidth, right: el.getBoundingClientRect().right, vw: window.innerWidth}; }""")
+    check("T5: at phone width (375) a long argument wraps: the page does not scroll sideways and the job's box ends inside the screen", over["doc"] <= 1 and over["box"] <= 1 and over["right"] <= over["vw"] + 1, over)
+    pg.set_viewport_size({"width": 1280, "height": 900})
     check("T5: a request that has not been approved offers the submit go and no other", laptop.locator("[data-action=approve]").evaluate_all("els => els.map(e => e.dataset.approve)") == ["submit"])
     n_before = len(call("GET", "/training-requests")["requests"][0]["events"])
     laptop.locator("[data-action=approve]").click()
