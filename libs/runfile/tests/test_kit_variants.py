@@ -75,6 +75,14 @@ for body, variants in VARIANTS.items():
         com = [sum(i["mass_kg"] * i["pos_m"][a] for i in parts.values()) / mass for a in range(3)]
         check(f"{name}: the kit's centre of mass is on the robot's axis (y 0: an off-axis kit made the simulated robot drift off its heading), at x {com[0]:+.4f} m, z {com[2]:.3f} m",
               abs(com[1]) < 1e-9 and all(abs(i["pos_m"][1]) < 1e-9 for i in parts.values()), com)
+        import re
+        axle = float(re.search(r'<body name="left" pos="([-0-9.]+)', (ROBOTS / body / "robot.xml").read_text()).group(1))           # the drive wheels' x in the chassis frame: the front tipping line
+        body_mass, body_com_x, body_com_z = 0.85, 0.00058, 0.0594                  # the base's, as the payload run read them from the gate (payload-check.json's vanilla_run, 2026-12-26)
+        tot = body_mass + mass
+        front = math.degrees(math.atan2(axle - (body_mass * body_com_x + mass * com[0]) / tot, (body_mass * body_com_z + mass * com[2]) / tot))
+        base_front = math.degrees(math.atan2(axle - body_com_x, body_com_z))
+        check(f"{name}: the whole robot's front tipping margin (about {front:.1f} degrees) is not under the base's ({base_front:.1f}): the kit's weight is behind the wheels as far as the deck allows (a margin of 7 "
+              f"made the simulated robot rock 21.6 degrees onto its nose on braking: the brake's own deceleration is about 0.13 g, tan 7.2 degrees)", front >= base_front - 0.5, (front, base_front))
         check(f"{name}: the scan has no sample count of its own: the angles say how many rays (-180 to 179.28 at 0.72 is 500)", "samples" not in p.get("sensors.lidar")
               and round((p.get("sensors.lidar.angle_max_deg") - p.get("sensors.lidar.angle_min_deg")) / p.get("sensors.lidar.angle_increment_deg") + 1e-6) + 1 == 500)
         check(f"{name}: the kit weighs 0.76 kg (RFC-0039 R2, kit A)", abs(sum(i["mass_kg"] for i in parts.values()) - 0.76) < 1e-9, sum(i["mass_kg"] for i in parts.values()))

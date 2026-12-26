@@ -69,8 +69,9 @@ class RenderFailed(Exception):
 
 RENDER_TIMEOUT_S = 10.0       # chosen: a 640 by 480 render takes about 15 ms; a render that has not answered in this long is stalled (a GL driver that hangs), and its caller is told so
 RENDER_GAP_S = 0.1            # chosen: at most 10 renders a second, whoever asks, so a client that asks in a loop cannot keep the process busy against the 0.6 s deadman's watchdog
-NEAR_M = 0.05                 # chosen: the camera's near plane. MuJoCo's own is 0.01 of the model's extent, which in the apartment is 8 cm and in a small world 1 cm; the nearest floor the camera sees is about 0.2 m
-                              # away, and a depth buffer's error at z is about z^2 / (near * 2^24), so 5 cm gives the floor to well under a millimetre out to 4 m
+# No near plane is tuned: MuJoCo renders into a reverse-Z float buffer and converts to metres with the model's own near and far in 64 bits, so the depth is exact to float precision at any range the
+# camera has; a camera `near` that differs from the model's makes that conversion wrong (the depth comes out 5 times too small at 5 cm against 1 cm), as the first review's fix found.
+
 
 
 class RenderThread(object):
@@ -283,7 +284,7 @@ class MujocoHardware(object):
                 pos, rot = self.world.site_pose("camera")
                 mujoco.mj_copyData(self._snap, self.world.model, self.world.data)
                 wall_ns, pose, z = time.time_ns(), [round(v, 5) for v in self.world.pose()], round(self.world.height(), 5)
-            camera = Camera(k["width"], k["height"], k["vfov_deg"], tuple(float(v) for v in pos), tuple(tuple(float(v) for v in row) for row in rot), near=NEAR_M)
+            camera = Camera(k["width"], k["height"], k["vfov_deg"], tuple(float(v) for v in pos), tuple(tuple(float(v) for v in row) for row in rot))
             self._last_render = self.clock()
             rgb, depth = self._render.call(lambda r: r.render(camera), RENDER_TIMEOUT_S)
         return {"wall_ns": wall_ns, "pose": pose, "z": z, "width": k["width"], "height": k["height"],

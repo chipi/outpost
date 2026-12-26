@@ -54,8 +54,8 @@ chassis = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "chassis")
 kit_mass = sum(mass for *_, mass in p.payload)
 check("the kit weighs 0.76 kg (RFC-0039 R2, kit A)", abs(kit_mass - 0.76) < 1e-9, kit_mass)
 check("the chassis subtree weighs the body's mass and the kit's (the welded boxes count in the dynamics)",
-      abs(d.subtree_mass[chassis] - (vanilla.data.subtree_mass[mujoco.mj_name2id(vanilla.model, mujoco.mjtObj.mjOBJ_BODY, "chassis")] + kit_mass)) < 1e-6,
-      (d.subtree_mass[chassis], vanilla.data.subtree_mass[1]))
+      abs(m.body_subtreemass[chassis] - (vanilla.model.body_subtreemass[mujoco.mj_name2id(vanilla.model, mujoco.mjtObj.mjOBJ_BODY, "chassis")] + kit_mass)) < 1e-6,
+      (m.body_subtreemass[chassis], vanilla.model.body_subtreemass[1]))
 check("the vanilla body's model is as it was: no payload body, no camera, lidar or IMU site, only the ultrasonic's rays as sensors",
       not any(mujoco.mj_id2name(vanilla.model, mujoco.mjtObj.mjOBJ_BODY, i).startswith("payload_") for i in range(vanilla.model.nbody))
       and all(not vanilla.has_site(n) for n in ("camera", "lidar", "imu")) and vanilla.model.nsensor == vanilla.params.us_rays and vanilla.model.nbody == 5, vanilla.model.nbody)

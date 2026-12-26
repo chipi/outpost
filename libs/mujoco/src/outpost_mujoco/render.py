@@ -34,8 +34,6 @@ class Camera:
     fovy_deg: float
     pos: tuple
     rot: tuple          # 3x3, columns x right, y down, z forward, in the world frame
-    near: float | None = None       # the near plane in metres; None: MuJoCo's own (0.01 of the model's extent). A depth buffer's error at z is about z^2 / (near * 2^24), so a camera that sees nothing nearer than
-                                    # a few decimetres asks for a nearer-to-the-scene plane than the default, which in a big model (the apartment's extent) is a decimetre away already
 
     @property
     def fy(self) -> float:
@@ -112,8 +110,6 @@ class OffscreenRenderer:
         rot = np.asarray(camera.rot, dtype=float)
         # a mjvGLCamera looks along `forward` with `up` up; its frustum is a window on the near plane, whose half-height is near * tan(fovy / 2)
         for gl in self._r.scene.camera:
-            if camera.near is not None:
-                gl.frustum_near = camera.near
             gl.pos[:] = camera.pos
             gl.forward[:] = rot[:, 2]
             gl.up[:] = -rot[:, 1]

@@ -135,7 +135,7 @@
       "angle_max_deg": 179.28,
       "angle_increment_deg": 0.72,
       "mount": {
-        "x_m": 0.03,
+        "x_m": 0.0,
         "y_m": 0.0,
         "z_m": 0.205,
         "roll_deg": 0.0,
@@ -155,7 +155,7 @@
         "mount.pitch_deg": "assumed",
         "mount.yaw_deg": "assumed"
       },
-      "measured": "range_m, range_min_m and angle_increment_deg: the RPLIDAR C1 page's range_max_m 12, blind_range_m 0.05 and angular_resolution_deg 0.72 (sensors/lidar/sensor.json). angle_min_deg -180 and angle_max_deg 179.28 are chosen: a full turn in 500 rays at that increment (the scan has no sample count of its own: the world counts them from the angles). The page's 30 mm accuracy is a noise and is not here: the simulated scan has none. mount: the scan plane is the highest point, the highest other part's top (the Pi, 0.185 m) plus 0.02 m, 0.205 m above the floor; its x is 0.03 m, ahead of the bank and behind the OAK, where the post stands clear of both (RFC-0039 R3 has 0 and 0.175: moved so no two parts overlap); none of it measured. Nothing reads the scan: R6 leaves what a navigator does with it undecided",
+      "measured": "range_m, range_min_m and angle_increment_deg: the RPLIDAR C1 page's range_max_m 12, blind_range_m 0.05 and angular_resolution_deg 0.72 (sensors/lidar/sensor.json). angle_min_deg -180 and angle_max_deg 179.28 are chosen: a full turn in 500 rays at that increment (the scan has no sample count of its own: the world counts them from the angles). The page's 30 mm accuracy is a noise and is not here: the simulated scan has none. mount: the scan plane is the highest point, the highest other part's top (the Pi, 0.185 m) plus 0.02 m, 0.205 m above the floor; its x and y are 0 (R3's: the deck's centre), where the post stands between the bank and the OAK, clear of both; none of it measured. Nothing reads the scan: R6 leaves what a navigator does with it undecided",
       "why": "the simulated planar scan (outpost_mujoco MjWorld.lidar_scan), a fan of rays in the horizontal plane of the mount; the plane's height is why footprint.height_m and overhead_clear_m are the highest point's"
     },
     "imu": {
@@ -211,7 +211,7 @@
         0.03
       ],
       "pos_m": [
-        -0.026,
+        -0.043,
         0.0,
         0.14
       ],
@@ -221,7 +221,7 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: a 20 000 mAh power bank laid across the deck (the table's 0.15 x 0.07 turned a quarter, so it spans the deck's width and leaves its length to the rest); mass from section 2.7 (350 to 450 g), size from memory of the product. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: a 20 000 mAh power bank laid across the deck (the table's 0.15 x 0.07 turned a quarter, so it spans the deck's width and leaves its length to the rest), its rear edge on the deck's rear edge, because the robot's weight must stay behind its wheels: with the stack 1.7 cm further forward the combined centre of mass was 1.3 cm behind the axle, the front tipping margin 7 degrees against the base's 9, and the simulated robot rocked 21.6 degrees onto its nose when it braked from cruise; mass from section 2.7 (350 to 450 g), size from memory of the product. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     },
     "pi5": {
@@ -231,7 +231,7 @@
         0.03
       ],
       "pos_m": [
-        -0.026,
+        -0.043,
         0.0,
         0.17
       ],
@@ -271,7 +271,7 @@
         0.06
       ],
       "pos_m": [
-        0.03,
+        0.0,
         0.0,
         0.155
       ],
@@ -281,7 +281,7 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the post that holds the C1 over the Pi, between the bank and the OAK; mass and size assumed. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the post that holds the C1 over the Pi, at the deck's centre between the bank and the OAK; mass and size assumed. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     },
     "lidar_head": {
@@ -291,7 +291,7 @@
         0.04
       ],
       "pos_m": [
-        0.03,
+        0.0,
         0.0,
         0.205
       ],
