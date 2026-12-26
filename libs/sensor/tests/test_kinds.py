@@ -13,6 +13,10 @@ COPY = REPO / "apps" / "workshop" / "src" / "outpost_workshop" / "kinds.json"
 VOCABULARY_COPY = COPY.with_name("vocabulary.json")
 
 
+# runfile kinds with no device, page or driver: `perception` is a model's answers on simulator frames (RFC-0053 c4; the operator's go, 2026-12-26)
+NOT_A_DEVICE = {"perception"}
+
+
 class TestTheTable(unittest.TestCase):
     def setUp(self):
         self.table = kinds.load()
@@ -41,7 +45,7 @@ class TestTheTable(unittest.TestCase):
     def test_the_kinds_runfile_has_are_those_marked_and_the_two_it_does_not_are_touch_and_detections(self):
         tree = ast.parse((REPO / "libs/runfile/src/runfile/profile.py").read_text())  # as text: outpost_sensor may not import runfile's profile for this
         found = next(n.value for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SENSOR_KINDS" for t in n.targets))
-        in_runfile = {k.value for k in found.keys}
+        in_runfile = {k.value for k in found.keys} - NOT_A_DEVICE
         self.assertEqual({k for k, v in self.table.items() if v["in_runfile"]}, in_runfile)
         self.assertEqual(set(self.table) - in_runfile, {"touch", "detections"})
 

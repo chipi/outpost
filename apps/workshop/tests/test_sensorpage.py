@@ -268,7 +268,7 @@ class Fields(unittest.TestCase):
         tree = ast.parse(source)
         found = next(n.value for n in tree.body if isinstance(n, ast.Assign)
                      and any(isinstance(t, ast.Name) and t.id == "SENSOR_KINDS" for t in n.targets))
-        runfile_kinds = frozenset(k.value for k in found.keys)
+        runfile_kinds = frozenset(k.value for k in found.keys) - {"perception"}   # a runfile kind with no device, page or driver (RFC-0053 c4; the operator's go, 2026-12-26)
         # the Workshop's table also holds touch and detections, which RFC-0046 section 3.2 lets it hold before runfile does
         self.assertEqual(sp.SENSOR_KINDS - {"touch", "detections"}, runfile_kinds)
         self.assertEqual(sp.SENSOR_KINDS & {"touch", "detections"}, {"touch", "detections"})
