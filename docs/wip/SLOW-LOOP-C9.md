@@ -294,77 +294,86 @@ The computer vision session's side takes any alias the block has.
   `libs/runfile/tests/test_kit_variants.py` may need to allow the one new key; the Workshop and the
   gateway library are not touched.
 
-## 9. From Mission Control: start the loop and read its score (built 2026-12-26, not run)
+## 9. From Mission Control: start the loop and read its score (built 2026-12-26)
 
-**Built, and what is checked.** Mission Control's card for an up robot with a perception sensor
-says "Camera AI": `on (robot-er2)`, `off: <reason>` or `failed: <reason>`; a failed one says, beside
-Run now, that its navigator will refuse the goal. The robot's runs pane shows the Observatory's
-one-line score of each run and links to it, and the Observatory's debrief page has a "Camera AI"
-pane with the numbers. The tests of the API routes ran (`apps/observatory/tests/test_camera_ai_route.py`,
-`apps/mission-control/tests/test_camera_ai.py`); the two page tests were written and not run, and
-nothing here was run against a simulator or with a real person at the page. The words are in
-`apps/observatory/src/observatory/camera_ai.py` (one place); the contracts are in
-`apps/mission-control/CONTRACT.md` ("The camera AI") and `apps/observatory/CONTRACT.md`
-(`.../perception`).
+**One command.** `scripts/slow_loop_mc.py` starts the whole stack in a scratch folder under
+`~/.cache/robotics-lab-rounds/sl-<time>` and leaves Mission Control open for a person; it does not
+touch `~/.config/outpost` or any service of the operator's.
 
-**What a person does, step by step.**
+```bash
+# no paid call: the image-reading stand-in answers
+scripts/slow_loop_mc.py stand-in
+# paid calls: the gateway's model (asks for a typed yes, says the cap first)
+scripts/slow_loop_mc.py live ~/robotics-lab/vision-litellm.env --gateway-base https://<the gateway>
+# no browser: the same stack, the goal sent through Mission Control's API, the score read and printed
+scripts/slow_loop_mc.py stand-in --prove
+# write the installation file and print what would start; start nothing
+scripts/slow_loop_mc.py stand-in --dry-run
+```
 
-1. The installation file (`$OUTPOST_INSTALLATION`, or `~/.config/outpost/installation.json`) names:
-   `data` (the folder the Observatory and the referee share), `state`, `observatory` (its URL, for
-   Mission Control's runs pane and worlds), `environments` with
-   `{"robot": "ev3-base-oak", "environment": "mujoco", "host": "http://127.0.0.1:<port>"}`,
-   `robots.ev3-base-oak.registration`, and a `gateway` block:
-   `{"base_url": ..., "key_file": "<path, mode 0600, holds LITELLM_API_KEY>", "aliases":
-   {"robot-er2": "yx1000"}}`. The alias must be the one the robot's profile names (`model`); with no
-   block, or another alias, the row is `off` and says so.
-2. A real model: the gateway block above with the operator's `base_url` (https) and key file.
-   A paid call is made by every ask (at most 50 per goal, the profile's number). The operator's
-   go is needed for it, as for section 4.
-3. A stand-in (no paid call): start the stand-in gateway
-   `apps/perception/.venv/bin/python scripts/slow_loop_c9.py fake-gateway DIR &` (it writes
-   `DIR/fake-gateway.url`; stop it with SIGTERM by its pid), write a key file with any text
-   `LITELLM_API_KEY=fake` and mode 0600, and put the URL in the gateway block's `base_url`. Mark it
-   `"stand_in": true` in the same block, so the run says `stand-in` and not `live`: that key is
-   on the branch `slowloop-placement` (0086dc75) and is not on main at the time of writing, and an
-   installation with it is refused by a build without it. `slow_loop_c9.py prepare DIR --port P
-   --key-file F --fake-key --gateway-base URL` writes such a file for a scratch folder (then add
-   `observatory` by hand: it does not).
-4. Start the host service under the simulator lock:
-   `libs/simhost/.venv/bin/outpost-host lock -- libs/simhost/.venv/bin/outpost-host serve --bind
-   127.0.0.1:<port> --installation <file>`; the Observatory (`observatory serve --data <data>`) and
-   Mission Control (`mission-control serve`), both on the same installation file.
-5. In Mission Control: choose `ev3-base-oak`, "Run it in" the simulator, the world
-   "apartment-objects", Bring up. The card then shows "Camera AI on (robot-er2)". If it says off or
-   failed, the reason is the host service's; fix it and bring the robot up again.
-6. Goal: a point (the goal panel's go to), a start pose, the scene as the map. The c9 case: start
-   `0, 2.3, -1.5708`, point `0.2, -0.4` (section 7a). Run now.
-7. Afterwards the robot's runs pane shows the run with "Camera AI" and a line: asks, answers, found,
-   matched, wrong, missed, the median and the largest error in metres, and who answered. "Score
-   in the Observatory" opens the debrief page, whose "Camera AI" pane has the same numbers.
+It needs the programs' venvs (`make sync-perception sync-libs sync-gate sync-observatory
+sync-mission-control`, and the meshes of `ev3-base`: `make ldraw-fetch build-robot ROBOT=ev3-base`);
+it says which is missing. In order it starts: the stand-in gateway (stand-in only:
+`slow_loop_c9.py fake-gateway`, the image-reading oracle of `apps/perception/tests/rehearsal`), the
+host service, the Observatory and Mission Control, each on a free loopback port and each waited for
+until it answers, then prints the address to open. It holds no simulator lock for the session: the
+host service takes it for each bring-up, placement and take-down. Ctrl-C (or SIGTERM) takes the robot
+down and stops exactly the processes it started, by their ids (SIGKILL only to one that is still
+there after 15 s).
 
-**What is missing for that to work for real today.**
+**The installation file it writes** (`<scratch>/installation.json`): `data`, `index`, `state` (short
+names, `d` and `s`: a unix socket's path has a length limit); `observatory` (its address, for
+Mission Control's worlds and runs pane); `environments` with the `ev3-base-oak` mujoco entry on the
+host service's port; `robots.ev3-base-oak.registration`; and `gateway` with `base_url`, `key_file`,
+`aliases {"robot-er2": "yx1000"}` and, for the stand-in only, `"stand_in": true`, which makes the
+run say `stand-in` and not `live`. The alias must be the one the robot's profile names (`model`):
+with no block or another alias the camera AI is `off` and says so.
 
-- **The score is not where the Observatory can read it.** The referee writes `perception_check` to
-  `runner.json` in the host service's state folder (`<state>/host/ev3-base-oak-mujoco/nav/<run>/`),
-  and the run's folder in the data folder holds only `run.mcap`. Until the referee also writes
-  `runner.json` into `<data>/runs/ev3-base-oak/<scene>/<run>/` (`NavRunner.finish`, in
-  `libs/runner/src/outpost_runner/navapi.py`, which this branch did not touch), a run shows "no
-  score: ... `runner.json` was not put beside the run". A person can copy it by hand:
-  `cp <state>/host/ev3-base-oak-mujoco/nav/<run>/runner.json <data>/runs/ev3-base-oak/<scene>/<run>/`
-  (the nav folder is named like the run; not checked against a live run).
-- **Records from before the stand-in label** (the rehearsal's `runner.json`) say `live` although a
-  stand-in answered; the Observatory says "a model call was made" for them. It says "real AI model"
-  only for a `live` record whose placed answers all carry `truth_pose_by` (the field added with the
-  label), which is the only proof of the newer record the record holds.
-- **No stand-in that follows the frame is in the repository.** `fake-gateway` answers the same four
-  pixels whatever the frame shows, so its numbers say nothing about a model. The pixel-oracle
-  stand-in of the rehearsal (`~/.cache/robotics-lab-rounds/rehearsal`) was not found in a script.
-- **Nothing starts the stand-in or the services from Mission Control.** Steps 3 and 4 are by hand,
-  as is the installation file (no command writes one with `observatory`, `gateway` and the entry).
+**What a person does after `stand-in` (or `live`).**
+
+1. Open the address it prints (Mission Control). Click `ev3-base-oak`.
+2. Run it in the simulator, world `apartment-objects`, Bring up. The card shows "Camera AI on
+   (robot-er2)", or "off: reason" or "failed: reason" (a failed one also says, beside Run now,
+   that the goal will be refused).
+3. Goal: a point, `0.2 -0.4`; start pose `0, 2.3, -1.5708`; the simulator's scene as the map; Run now.
+4. When it ends, the runs pane ("Runs in the Observatory") shows the run with a "Camera AI" line (for
+   a moment "Score not ready: the score is still being written"): asks, answers, found, matched,
+   wrong, missed, the median and largest error in metres, and who answered ("stand-in, no AI model
+   used", "real AI model", "a model call was made (a record from before the stand-in label...)" or
+   "not stated"). "Score in the Observatory" opens the debrief page's "Camera AI" pane with the same
+   numbers. The check sets no threshold: there is no pass or fail.
+
+`--prove` does steps 1 to 4 through Mission Control's API (`POST /robots/ev3-base-oak/environment`,
+`POST /goal-runs`, `GET /goal-runs/{id}`), then reads the score from the Observatory
+(`GET /api/v1/runs/<key>/perception`) and from Mission Control's runs list, prints both, and exits
+0 only for a scored run: 3 the camera AI was not on (no goal sent), 1 the robot or the goal did not
+come to an end, 4 no score, 5 a stand-in run not labelled `stand-in`.
+
+**What was built and what was run (2026-12-26).** The Observatory's route, the debrief pane, Mission
+Control's card row and runs line, and the "still being written" state are built (contracts:
+`apps/mission-control/CONTRACT.md` "The camera AI", `apps/observatory/CONTRACT.md` `.../perception`).
+The API tests ran: `apps/observatory/tests/test_camera_ai_route.py`,
+`apps/mission-control/tests/test_camera_ai.py`. The two page tests and `slow_loop_mc.py` itself
+(beyond `--help` and `--dry-run`, which wrote an installation file the loader accepts) were not run:
+no simulator, no browser, no start of any service.
+
+**What is missing, true today.**
+
+- **Nothing here has been run end to end.** The script's start-up, the bring-up through the page,
+  the goal and the score on the page are unproven until `--prove` and a person have run them.
+- **The score arrives a moment after the run.** The referee writes `runner.json` beside `run.mcap`
+  (6f6891c6) a moment after the file closes; older runs, runs the referee could not copy and batch
+  courses never get one and read "no score: ... no runner.json beside the run". A rehearsal's
+  `runner.json` from before the stand-in label says `live`: the Observatory says "a model call was
+  made" for it, and "real AI model" only for a `live` record whose placed answers all carry
+  `truth_pose_by`.
+- **`live` needs the gateway's address from the person**: the key file is never opened by the script,
+  so `--gateway-base` is given. The script cannot check the key's budget.
 - **An `off` camera AI is not warned of before sending**: the referee decides which goals need
-  perception (`hostsession.needs_perception`, none today), and Mission Control does not copy that
-  list. The refusal, when it comes, is the run's reason.
-- The Makefile lists, `scripts/check_boundaries.py` and CI do not yet name the four new test files
-  (a gate edit, left to the operator): `apps/mission-control/tests/test_camera_ai.py` (CONTROL_TESTS),
-  `test_camera_ai_page.py` (the page loop), `apps/observatory/tests/test_camera_ai_route.py` and
-  `test_camera_ai_pages.py`.
+  perception (`hostsession.needs_perception`, none today), and Mission Control copies no list of
+  them. Only `failed` is warned of, from the host row. The `off` refusal, when it comes, is the run's
+  reason.
+- **The camera AI's cap is the profile's** (`max_calls_per_goal`); Mission Control has no control over
+  it or over the model, by design.
+- **Free ports are chosen by binding and closing**: another program could take one between the
+  choice and the start (the script then exits saying which program died).
