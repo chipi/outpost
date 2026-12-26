@@ -91,6 +91,18 @@ def pin(label, edit=None, poses=POSES):
     return seen, hidden_ok
 
 
+def settled():
+    """The camera of the robot after 2 s at rest: the chassis settles under the kit's weight and tips the camera (F2); printed, not enforced, since the profile's mount is a stated value."""
+    w, data, _ = build()
+    w.reset((0.0, 2.3, -math.pi / 2))
+    for _ in range(40):
+        w.step(0, 0, 0.05)
+    pos, rot = w.site_pose("camera")
+    pitch = math.degrees(math.asin(-float(rot[2, 2])))
+    print(f"KNOWN F2: after 2 s at rest the camera's pitch is {pitch:.2f} degrees, the profile says {data['sensors']['depth_camera']['mount']['pitch_deg']}")
+    return pitch
+
+
 def turned(d):
     m = d["sensors"]["depth_camera"]["mount"]
     m["yaw_deg"], m["roll_deg"], m["pitch_deg"] = 12.0, 4.0, 10.0
@@ -99,4 +111,6 @@ def turned(d):
 if __name__ == "__main__":
     pin("the real mount (pitch 15)")
     pin("a yawed and rolled mount (yaw 12, roll 4, pitch 10)", edit=turned)
+    p = settled()
+    check("F2 is recorded: the settled camera is 1 to 1.5 degrees less down than the profile's mount", 1.0 < 15.0 - p < 1.5, round(p, 3))
     check.done()

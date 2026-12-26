@@ -85,13 +85,15 @@ def read(path):
     return ([modelcallmsg.decode_record(g[4]) for g in got if g[0].endswith("/calls")], [perceptionmsg.decode_record(g[4]) for g in got if g[0].endswith("/answers")])
 
 
-def run(track: Track, capture_ns: list, variant=None, profile_edit=None, truth_hz=None, latency_s: float = 1.6, mutations=(), segment=None, coords="yx1000", with_depth=True) -> dict:
+def run(track: Track, capture_ns: list, variant=None, profile_edit=None, truth_hz=None, latency_s: float = 1.6, mutations=(), segment=None, coords="yx1000", with_depth=True, world_pitch_deg=0.0) -> dict:
     """One goal's worth of asks over `track`, a frame at each of `capture_ns`; the score of the real check. `mutations` are context managers (see mutations.py) entered around the code under test."""
     data = world.profile_data(profile_edit)
     cfg = config.from_profile(data)
     if segment:
         cfg = dataclasses.replace(cfg, segment=segment)
     camera = oracle_mod.Camera.from_profile(data)
+    if world_pitch_deg:      # the camera the world really has differs from the profile's stated mount (a chassis that rests tilted): the oracle sees the world's, the code under test has the profile's
+        camera = dataclasses.replace(camera, mount={**camera.mount, "pitch_deg": camera.mount["pitch_deg"] + world_pitch_deg})
     objects = world.objects()
     furniture, cubes = oracle_mod.solids_of(world.boxes(), objects)
     frames = oracle_mod.Frames()

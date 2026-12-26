@@ -102,6 +102,12 @@ sc = P.score(cube)
 check("an extra box called a plain `cube`: outside the vocabulary, so dropped and counted, never a detection; the score is the perfect model's", sc["errors"] == s["errors"] and sc["false"] == 0 and judge.diffs(cube) == []
       and sum(n["n"] for a in cube["answers"] for n in a["dropped"]) >= 1, (sc["false"], [a["dropped"] for a in cube["answers"]][:2]))
 
+# ---- F2: the simulated robot rests tilted, so its camera is not at the profile's pitch ------------------------------------------------------------------------------------
+tilt = P.run(track, caps, world_pitch_deg=-1.24)
+st = P.score(tilt)
+print(f"KNOWN F2: the settled MuJoCo robot's camera looks 1.24 degrees less down than the profile's 15 (13.76 measured at rest); with that world and the profile's mount: median {st['median']} m, max {st['max']} m")
+check("a camera 1.24 degrees off the profile's mount is seen by the rehearsal: the score departs from the geometry's, and a far or near ground-plane detection is metres off", judge.diffs(tilt) != [] and st["max"] > 1.0, (st["median"], st["max"]))
+
 # ---- vision.detect: the box form --------------------------------------------------------------------------------------------------------------------------------------------
 box = P.run(track, caps, segment="vision.detect")
 sb = P.score(box)
