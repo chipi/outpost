@@ -136,6 +136,16 @@ check("the ultrasonic reads the same wall as the vanilla body's, within 1 cm",
 
 # ---- the kit is heavier and the body still stands and drives ----------------------------------------------------------
 check("at rest the chassis stands within 3 mm of the vanilla body's height (the kit does not sink it into its contacts)", abs(world.height() - vanilla.height()) < 0.003, (world.height(), vanilla.height()))
+# the camera at rest is the profile's mount plus its perception block's standing values: measured here, so a kit or a body that changes makes this fail
+rested = MjWorld([], None, p, (0.0, 0.0, 0.7), robot=XML)
+for _ in range(60):
+    rested.step(0, 0, 0.05)
+cam_pos, cam_rot = rested.site_pose("camera")
+ahead = cam_rot[:, 2]
+pitch_deg = math.degrees(math.atan2(-ahead[2], math.hypot(ahead[0], ahead[1])))
+MOUNT, SEES = PROFILE.data["sensors"]["depth_camera"]["mount"], PROFILE.data["sensors"]["perception"]
+check("at rest the camera's pitch is the mount's plus standing_pitch_deg within 0.05 degrees, and its height the mount's plus standing_z_m within 0.5 mm",
+      abs(pitch_deg - MOUNT["pitch_deg"] - SEES["standing_pitch_deg"]) < 0.05 and abs(cam_pos[2] - MOUNT["z_m"] - SEES["standing_z_m"]) < 0.0005, (pitch_deg, cam_pos[2]))
 x0 = w2.pose()[0]
 for _ in range(100):
     w2.step(50, 50, 0.02)

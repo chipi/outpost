@@ -82,6 +82,18 @@ class TruthLog:
             return None
         return self.samples[best]
 
+    def pose_at(self, wall_ns: int, max_gap_ns: int = MAX_GAP_NS) -> tuple | None:
+        """(the pose [x, y, yaw] at `wall_ns`, "interpolated") between the samples on both sides of it when each is within the gap, else (the nearest sample's pose, "nearest"), None with none
+        in the gap. The yaw goes the short way round. For a moment that is no tick of a run: a turning robot moves far between two samples."""
+        i = bisect.bisect_left(self.ns, wall_ns)
+        if 0 < i < len(self.ns) and self.ns[i] != wall_ns and wall_ns - self.ns[i - 1] <= max_gap_ns and self.ns[i] - wall_ns <= max_gap_ns:
+            a, b = self.samples[i - 1]["pose"], self.samples[i]["pose"]
+            f = (wall_ns - self.ns[i - 1]) / (self.ns[i] - self.ns[i - 1])
+            turn = math.remainder(b[2] - a[2], math.tau)
+            return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), math.remainder(a[2] + f * turn, math.tau)], "interpolated"
+        near = self.nearest(wall_ns, max_gap_ns)
+        return None if near is None else (near["pose"], "nearest")
+
     def close(self) -> None:
         if self._fh:
             self._fh.close()

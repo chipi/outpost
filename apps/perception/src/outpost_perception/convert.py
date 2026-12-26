@@ -51,6 +51,13 @@ def on_plane(mount: dict, intr: dict, u: float, v: float, plane_z: float) -> tup
     return (mount["x_m"] + t * d[0], mount["y_m"] + t * d[1], plane_z), t     # d is unit length in the sensor's x: t is the optical axis's distance
 
 
+def behind_face(mount: dict, point: tuple, by_m: float) -> tuple:
+    """The centre of an object whose near face is at `point`: `by_m` farther from the camera, level. A depth is the face's, and a detection's place is the disc's centre."""
+    dx, dy = point[0] - mount["x_m"], point[1] - mount["y_m"]
+    d = math.hypot(dx, dy)
+    return (point[0] + by_m * dx / d, point[1] + by_m * dy / d, point[2]) if d > 1e-9 else point
+
+
 def depth_at(depth: list, width: int, height: int, u: float, v: float, half: int = DEPTH_HALF_WINDOW) -> float | None:
     """The depth, metres, at pixel (u, v): the median of the valid values (0 is no return) in the window round it; None when the window holds none. `depth` is the row-major uint16 millimetres."""
     cx, cy = min(max(int(u), 0), width - 1), min(max(int(v), 0), height - 1)
@@ -91,7 +98,7 @@ def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: d
             u, v, box = (b["x0"] + b["x1"]) / 2.0, b["y1"], b       # a box is placed by its bottom centre
         z = depth_at(depth, intr["width"], intr["height"], u, v) if depth is not None else None
         if z is not None:
-            ranged, point = "depth", at_depth(mount, intr, u, v, z)
+            ranged, point = "depth", behind_face(mount, at_depth(mount, intr, u, v, z), row["radius_m"])
         else:
             plane = (row["z0"] + row["z1"]) / 2.0 if box is None else 0.0        # a point is the object's middle, a box's bottom edge is on the floor
             hit = on_plane(mount, intr, u, v, plane)

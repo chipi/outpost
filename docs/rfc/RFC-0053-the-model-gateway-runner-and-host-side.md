@@ -1006,7 +1006,7 @@ the RFC-0039 revision's R3 fixes and tests.
 | `Detection` field | Filled from | Notes |
 | --- | --- | --- |
 | `kind` | the item's `label`, matched to a vocabulary entry (3.8.2) | an item that matches no entry is dropped and counted in `dropped` |
-| `x`, `y` | the item's pixel (point: the point; detect: the box's bottom centre), the intrinsics and the mount, with the depth at that pixel (z along the optical axis, 4.3) when `camera.image` gave one, else the ground-plane intersection (Q37) | robot frame at the capture time, never the map frame |
+| `x`, `y` | the item's pixel (point: the point; detect: the box's bottom centre), the intrinsics and the mount, with the depth at that pixel (z along the optical axis, 4.3) when `camera.image` gave one, else the ground-plane intersection (Q37). Amended 2026-12-26: a depth is the object's near face, so the place is the entry's `radius_m` behind it, level, away from the camera | robot frame at the capture time, never the map frame |
 | `radius` | detect: half the box width converted to metres at the range, clamped to the vocabulary entry's `radius_m` range; point: the entry's nominal `radius_m` | a nominal size is a declared prior in the profile, never read from the scene |
 | `z0`, `z1` | the entry's nominal height band, for point and detect alike (v1) | |
 | `range_m` | `hypot(x, y)`, the planar distance to the disc's centre | |
@@ -1171,13 +1171,15 @@ then adds (ii).
 - **The judge.** After the goal ends, the referee reads the recording it holds (1.2: it recorded
   it) and its own truth log (`TruthLog`, samples stamped `wall_ns`,
   `libs/runfile/src/runfile/truthcopy.py:38`). For each answer it takes the truth pose at
-  `captured_at_ns` (the nearest sample within `MAX_GAP_NS`, `truthcopy.py:34`; otherwise the
-  answer is counted `unplaced`), places each detection in the world frame, matches it to the
-  nearest scene object of its kind and writes **`perception_check`** to `runner.json`: per answer
-  and in total, the answers and detections counted, the matches with their error in metres
-  (median and largest), the detections that match no object (false), the objects in the camera's
-  field and range at the capture that no detection matched (missed; occlusion is not modelled, so
-  a miss is an upper bound), and the counters of 3.2.
+  `captured_at_ns` (between the samples on both sides, or the nearest when only one is within
+  `MAX_GAP_NS`; amended 2026-12-26, before it was always the nearest, which a fast turn made up to
+  0.46 m wrong at 4.4 m; with none the answer is counted `unplaced`), places each detection in the
+  world frame, matches it to the nearest scene object of its kind and writes
+  **`perception_check`** to `runner.json`: per answer and in total, the answers and detections
+  counted, the matches with their error in metres (median and largest), the detections that match
+  no object (false), the objects in the camera's field and range at the capture that no detection
+  matched (missed; occlusion is not modelled, so a miss is an upper bound), and the counters of
+  3.2.
 - **Truth judges, and never feeds back.** In (i) **any world placement for judging uses the truth
   pose, on the evaluator side only**, in the referee's process after the goal. The process, the
   gateway and the navigator receive no truth. **Stage (a)'s navigator-side placement uses the

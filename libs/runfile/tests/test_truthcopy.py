@@ -259,6 +259,13 @@ except ValueError:
     went_back = True
 check("a truth sample before the last one is refused", went_back)
 check("nearest: within the gap, else None", log.nearest(150, 60)["wall_ns"] == 100 and log.nearest(300, 60) is None)
+mlog = TruthLog()
+mlog.add(100, [0, 0, 0])
+mlog.add(200, [1, 2, 0.4])
+check("pose_at: between two samples in proportion, at a sample that sample, past the last the nearest, and None out of the gap",
+      mlog.pose_at(125, 100) == ([0.25, 0.5, 0.1], "interpolated") and mlog.pose_at(200, 100)[0] == [1, 2, 0.4] and mlog.pose_at(230, 100) == ([1, 2, 0.4], "nearest")
+      and mlog.pose_at(400, 100) is None and TruthLog().pose_at(1) is None, mlog.pose_at(125, 100))
+check("pose_at: a bracket with one sample out of the gap is not interpolated across", mlog.pose_at(110, 50) == ([0, 0, 0], "nearest"))
 jlog = TruthLog(tmp / "joints.jsonl")
 jlog.add(1, [0, 0, 0], 0.1, [1, 0, 0, 0], joints=[0.123456] * 15)
 jlog.add(2, [0, 0, 0], 0.1, [1, 0, 0, 0])

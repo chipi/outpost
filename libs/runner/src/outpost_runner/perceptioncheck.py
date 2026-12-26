@@ -5,7 +5,8 @@ compared as arms.
 
 What it needs and how it gets it:
 - the answers: `/perception/answers` and `/perception/calls` of the part file (`runfile.perceptionmsg`, `runfile.modelcallmsg`);
-- the truth pose at `captured_at_ns`: the nearest sample of the run's truth log within `truthcopy.MAX_GAP_NS`, else the answer is `unplaced` and none of its detections is judged;
+- the truth pose at `captured_at_ns`: between the two samples of the run's truth log on both sides of it, or the nearest one when only one is within
+  `truthcopy.MAX_GAP_NS` (`truth_pose_by` says which), else the answer is `unplaced` and none of its detections is judged;
 - the scene's objects: the `objects` list of the scene JSON, the only truth source (agreed with the computer vision session, 2026-12-26), each
   `{id, kind, label, colour, pose {x, y, yaw}, size_m [x, y, z]}` in the world frame, `kind` as the profile's vocabulary names it. The referee reads them; the perception process never does.
   The world builder adds each as a coloured geom named `obj/<id>`, and nothing reads identity from MJCF names. A scene with no `objects` has nothing to judge against, and the check says so
@@ -111,13 +112,13 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
         per_answer.append(row)
         if not a["detections"] and a["status"] != "answer":
             continue
-        sample = truth.nearest(a["captured_at_ns"], MAX_GAP_NS) if truth is not None and a.get("captured_at_ns") is not None else None
+        sample = truth.pose_at(a["captured_at_ns"], MAX_GAP_NS) if truth is not None and a.get("captured_at_ns") is not None else None
         if sample is None:
             unplaced += 1
             row["placed"] = False
             continue
         placed += 1
-        pose = sample["pose"]
+        pose, row["truth_pose_by"] = sample
         row["placed"] = True
         taken = set()
         row["matches"] = []

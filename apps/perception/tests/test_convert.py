@@ -3,9 +3,11 @@
 `assoc_m`. Pure numbers: no socket, no model.
 Run: cd apps/perception && uv run python tests/test_convert.py"""
 
+import copy
 import math
 
 from outpost_perception import config, convert
+from runfile import profile
 from rig import INTRINSICS, PROFILE, WIDTH, HEIGHT, Checks
 
 check = Checks("PERCEPTION CONVERT")
@@ -40,6 +42,15 @@ xy, yy, _ = convert.at_depth(yawed, INTRINSICS, 320.0, 240.0, 1.0)
 check("a camera yawed 90 degrees left looks along the robot's y", close(xy, M["x_m"]) and close(yy, M["y_m"] + 1.0), (xy, yy))
 check("a positive pitch looks down: the optical axis's point is below the camera", convert.at_depth(M, INTRINSICS, 320.0, 240.0, 1.0)[2] < M["z_m"])
 
+# a robot whose body rests tipped: the profile's two standing values correct the mount the conversion uses, and nothing else reads them
+RAW_SIM = profile.load_profile(PROFILE, "sim").data
+tipped = copy.deepcopy(RAW_SIM)
+next(e for i, e in tipped["sensors"].items() if e.get("kind", i) == "perception").update(standing_pitch_deg=-1.24, standing_z_m=0.0013)
+stood = config.from_profile(tipped).mount
+check("a standing pitch and height are added to the camera's mount, every other key as the mount has it", close(stood["pitch_deg"], M["pitch_deg"] - 1.24) and close(stood["z_m"], M["z_m"] + 0.0013)
+      and all(stood[k] == M[k] for k in ("x_m", "y_m", "roll_deg", "yaw_deg")), (stood, M))
+check("a profile that names neither has the mount as it is", config.from_profile(RAW_SIM).mount == M)
+
 # the depth at a pixel: the median of the valid values in a window, 0 is no return
 flat = [500] * (WIDTH * HEIGHT)
 check("a flat 500 mm frame has 0.5 m at every pixel", convert.depth_at(flat, WIDTH, HEIGHT, 100, 100) == 0.5)
@@ -67,7 +78,8 @@ d = found[0]
 check("a point with a depth is a detection of seam 7's nine keys and an evidence", set(d) == {"kind", "x", "y", "radius", "z0", "z1", "range_m", "confidence", "source", "evidence"} and d["kind"] == "red_cube"
       and d["source"] == "perception:robot-er2", d)
 ex, ey, _ = convert.at_depth(M, INTRINSICS, 320.0, 240.0, 0.5)
-check("its place is the pixel at the depth, its range the planar distance", close(d["x"], ex, 1e-4) and close(d["y"], ey, 1e-4) and close(d["range_m"], math.hypot(ex, ey), 1e-4), d)
+ex += V["red_cube"]["radius_m"]       # straight ahead: the centre is the face's point and the nominal half width behind it
+check("its place is the pixel at the depth and the kind's radius_m behind it, since a depth is the near face's; its range is the planar distance to that centre", close(d["x"], ex, 1e-4) and close(d["y"], ey, 1e-4) and close(d["range_m"], math.hypot(ex, ey), 1e-4), d)
 check("the radius and the band are the vocabulary's nominal; the model gave no score, so the profile's confidence, and the evidence says so", d["radius"] == 0.025 and (d["z0"], d["z1"]) == (0.0, 0.05)
       and d["confidence"] == 0.5 and d["evidence"]["scored"] is False and d["evidence"]["ranged_by"] == "depth" and d["evidence"]["px"] == [320.0, 240.0]
       and d["evidence"]["request_sha256"] == "a" * 64 and d["evidence"]["answer_seq"] == 1, d["evidence"])
@@ -77,6 +89,12 @@ check("a model's own score is used, and is scored", scored["confidence"] == 0.9 
 bigger = run([{"label": "red cube", "x": 320.0, "y": 240.0, "confidence": None}], depth=[300] * (WIDTH * HEIGHT))[0][0]
 check("a cube that looks bigger or nearer does not change a point's radius: it is the profile's nominal, never read from the scene (3.8.5 rule 2)", bigger["radius"] == d["radius"] == V["red_cube"]["radius_m"])
 
+aside = run([{"label": "red cube", "x": 520.0, "y": 240.0, "confidence": None}])[0][0]
+fx, fy, _ = convert.at_depth(M, INTRINSICS, 520.0, 240.0, 0.5)
+step = (aside["x"] - fx, aside["y"] - fy)
+ray = (fx - M["x_m"], fy - M["y_m"])
+check("... to the side of the picture too: the step is radius_m long, level, and away from the camera, not from the robot's middle", close(math.hypot(*step), V["red_cube"]["radius_m"], 2e-4)
+      and close(step[0] * ray[1] - step[1] * ray[0], 0.0, 2e-4) and step[0] * ray[0] + step[1] * ray[1] > 0, (step, ray))
 nodepth, _, _ = run([{"label": "red cube", "x": 320.0, "y": 300.0, "confidence": None}], depth=None)
 n = nodepth[0]
 mid = (V["red_cube"]["z0"] + V["red_cube"]["z1"]) / 2
@@ -102,7 +120,7 @@ check("two kinds at one place are two", {d["kind"] for d in other} == {"red_cube
 box = {"label": "red cube", "box": {"x0": 300.0, "y0": 200.0, "x1": 340.0, "y1": 260.0}, "confidence": None}
 bd = run([box], segment="vision.detect")[0][0]
 bx, by, _ = convert.at_depth(M, INTRINSICS, 320.0, 260.0, 0.5)
-check("a box is placed by its bottom centre", close(bd["x"], bx, 1e-4) and bd["evidence"]["px"] == [300.0, 200.0, 340.0, 260.0], bd)
+check("a box is placed by its bottom centre, the kind's radius_m behind the face the depth is of", close(bd["x"], bx + V["red_cube"]["radius_m"], 1e-4) and bd["evidence"]["px"] == [300.0, 200.0, 340.0, 260.0], bd)
 check("its radius is half its width at the range, 20 px at 0.5 m of fx 465.6", close(bd["radius"], 20 * 0.5 / INTRINSICS["fx"], 1e-4), bd["radius"])
 vocab = {**V, "red_cube": {**V["red_cube"], "radius_min_m": 0.03, "radius_max_m": 0.04}}
 check("a measured radius is clamped to the vocabulary's range", run([box], segment="vision.detect", vocab=vocab)[0][0]["radius"] == 0.03)

@@ -26,7 +26,7 @@ class Config:
     assoc_m: float
     vocabulary: dict            # kind -> {radius_m, z0, z1, aliases?, radius_min_m?, radius_max_m?}
     camera: str                 # the depth camera's sensor id
-    mount: dict                 # x_m, y_m, z_m, roll_deg, pitch_deg, yaw_deg (a key the profile omits is 0)
+    mount: dict                 # x_m, y_m, z_m, roll_deg, pitch_deg, yaw_deg (a key the profile omits is 0), the pitch and height with the perception block's standing values added
     width_px: int
     height_px: int
     hfov_deg: float
@@ -58,6 +58,8 @@ def from_profile(data: dict) -> Config:
     if not 0 < per["unscored_confidence"] <= 1:
         raise ConfigError(f"sensors.{perceiving[0]}.unscored_confidence {per['unscored_confidence']!r} is outside 0 to 1")
     mount = {k: float((cam.get("mount") or {}).get(k, 0.0)) for k in MOUNT_KEYS}
+    mount["pitch_deg"] += float(per.get("standing_pitch_deg", 0.0))      # where the camera is when the body stands: the kit's weight tips it, and the mount says where it was built
+    mount["z_m"] += float(per.get("standing_z_m", 0.0))
     return Config(per["segment"], float(per["period_s"]), float(per["max_answer_age_s"]), float(per["lost_after_s"]), float(per["unscored_confidence"]),
                   int(per["max_calls_per_goal"]), float(per["assoc_m"]), {k: dict(v) for k, v in per["vocabulary"].items()}, cameras[0], mount,
                   int(cam["width_px"]), int(cam["height_px"]), float(cam["hfov_deg"]), float(cam["range_m"]), float(cam["range_min_m"]))

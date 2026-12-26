@@ -102,6 +102,18 @@ check("the part's calls say `live`, so the check says it was a live model", out[
 check("it sets no threshold and says so, and carries the depth impairment in force", "no threshold" in out["note"] and out["depth_impairment"] == {"enabled": True, "seed": 3}, out["note"])
 json.dumps(out)
 
+# a capture between two samples of a turning robot: the truth is where it was then, not at the nearer sample
+turning = TruthLog()
+turning.add(T0, [0.0, 0.0, math.pi - 0.1])
+turning.add(T0 + 50_000_000, [0.1, 0.0, -math.pi + 0.1])       # 0.2 rad in 50 ms (4 rad/s), through the wrap at pi
+mid = answer(1, T0 + 25_000_000, [det("red_cube", 2.05, 0.0)])          # half way: at (0.05, 0) facing -x, the cube at (-2, 0) is 2.05 m ahead
+turned = tmp / "turn.mcap"
+write_part(turned, [mid])
+got = perceptioncheck.check(turned, turning, OBJECTS, PROFILE)
+check("a capture between two truth samples is judged at the pose between them, the turn taken the short way through pi", got["match_error_m"]["max"] < 0.001
+      and got["per_answer"][0]["truth_pose_by"] == "interpolated", (got["match_error_m"], got["per_answer"]))
+check("... and one with no sample on one side is judged at the nearest, and says so", next(r for r in out["per_answer"] if r["seq"] == 1)["truth_pose_by"] == "nearest", out["per_answer"][0])
+
 # no objects in the scene: nothing to judge against, and no error is reported as zero
 bare = perceptioncheck.check(part, truth, None, PROFILE)
 check("a scene with no `objects` is said so, and reports no error (never a zero)", bare["state"] == "no_objects" and bare["match_error_m"] is None and "objects" in bare["why"], bare)

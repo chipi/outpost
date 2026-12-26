@@ -245,9 +245,10 @@ SENSOR_KINDS = {
     "image": {**SENSOR_COMMON, **SENSOR_IMAGE}, "depth_image": {**SENSOR_COMMON, **SENSOR_IMAGE, "range_min_m": "pos"},
     # the perception process's numbers (RFC-0053 3.9.1, Revision 1): a remote model is the simulator's (ADR-0028 decision 6), so a real variant that names one is refused. `segment` is the
     # gateway's (`vision.point` or `vision.detect`); `model` is the gateway block's alias the process asks (the host service refuses an alias the block lacks); the times are seconds; `assoc_m` is how close two detections of a kind in one answer are one (the process merges its own duplicates,
-    # 3.8.1); `vocabulary` is the kinds the model is asked for, each with its nominal size (a declared prior, never read from the scene) and, optionally, other names for it
+    # 3.8.1); `standing_pitch_deg` and `standing_z_m`, both optional, are what the body's rest adds to the camera's mount (the mount's signs: a nose-up body is a negative pitch), read by the
+    # conversion only, since a world builds the camera from the mount and tips the body itself; `vocabulary` is the kinds the model is asked for, each with its nominal size (a declared prior, never read from the scene) and, optionally, other names for it
     "perception": {**SENSOR_ID, "segment": "str", "model": "alias", "period_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos", "max_calls_per_goal": "int",
-                   "assoc_m": "pos", "vocabulary": "vocab"},
+                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "vocabulary": "vocab"},
 }
 
 
