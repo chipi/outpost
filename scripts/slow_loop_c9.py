@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """RFC-0053 step c9's helper: the scratch installation, the stand-in gateway and the one referee goal, for the zero-cost run and for the capped live one (docs/wip/SLOW-LOOP-C9.md).
 
-    slow_loop_c9.py prepare DIR --port P --key-file F [--gateway-base URL] [--cap N] [--fake-key]
+    slow_loop_c9.py prepare DIR --port P --key-file F [--gateway-base URL] [--cap-demo N] [--fake-key]
     slow_loop_c9.py fake-gateway DIR            # the gateway library's fake provider on loopback; writes DIR/fake-gateway.url and serves until SIGTERM
     slow_loop_c9.py goal DIR                    # one goal on the robot `up` brought up: place, goal.start, wait, then the evidence (no paid call is made by this command itself)
 
 Run it with apps/perception's interpreter (it has runfile and outpost_modelgate). Nothing here reads or writes ~/.config/outpost/installation.json. The key file is only ever read by
-`outpost_modelgate.keyfile` (mode checked), and its value is never printed. `prepare` copies the library's ev3-base-oak profile into a scratch profile store with a `perception` block of the
-simulator's variant: the library profile has none (RFC-0053 c4 is not on main), so the robot's own `outpost-host up` would start no perception process. The block is the fixture's
-(apps/perception/tests/fixtures/ev3-base-oak.profile.json) with the scene's four cubes as its vocabulary and `max_calls_per_goal` set to the cap named: the goal's cap, because the referee does not send
-`max_s` (libs/runner/src/outpost_runner/navapi.py: `PartRecording(self.perception["control"])`), so the profile's number is the only cap there is.
+`outpost_modelgate.keyfile` (mode checked), and its value is never printed. The robot runs on its registered profile (`robots/ev3-base-oak/profile.json`, `variants.sim.sensors.perception`): its
+`max_calls_per_goal` is the cap, because the referee does not send `max_s` (libs/runner/src/outpost_runner/navapi.py: `PartRecording(self.perception["control"])`). `--cap-demo` is for the zero-cost run.
 """
 
 import argparse
@@ -25,26 +23,17 @@ ROBOT, ENV, SCENE = "ev3-base-oak", "mujoco", "apartment-objects"
 START = [0.0, 2.3, 1.5708]
 GOAL = (1.0, 2.3)
 FAKE_KEY = "fake-c9-not-a-key"
-CUBES = ("red cube", "green cube", "blue cube", "yellow cube")
 
 
-def scratch_profile(cap: int) -> dict:
+def lowered_profile(cap: int) -> dict:
+    """The registered profile with one number changed, `max_calls_per_goal`: for the zero-cost run to reach its cap in a short goal. The live run never uses it."""
     raw = json.loads((REPO / "robots" / ROBOT / "profile.json").read_text())
-    # the scene's objects are all `kind: cube` and differ by label and colour (scenes/apartment-objects), and the check pairs a detection with an object of its own kind: one kind, `cube`
-    vocab = {"cube": {"radius_m": 0.05, "z0": 0.0, "z1": 0.1, "aliases": list(CUBES)}}
-    prov = {f"vocabulary.cube.{k}": "assumed" for k in ("radius_m", "z0", "z1")}
-    prov.update({k: "chosen" for k in ("period_s", "max_answer_age_s", "lost_after_s", "unscored_confidence", "max_calls_per_goal", "assoc_m")})
-    block = {"kind": "perception", "segment": "vision.point", "period_s": 3.0, "max_answer_age_s": 8.0, "lost_after_s": 30.0, "unscored_confidence": 0.5, "max_calls_per_goal": cap,
-             "assoc_m": 0.15, "vocabulary": vocab, "provenance": prov,
-             "measured": "not measured: B2 T1's latencies are one session's, on frames of the computer vision session's renders; the cubes' size is scenes/apartment-objects' 0.1 m, half of it as the radius",
-             "why": "how often and how long the perception process asks a model, how many asks one goal may make (the cap), and what a kind's nominal size is; a scratch block of the c9 run, not the library profile's"}
-    raw.setdefault("variants", {}).setdefault("sim", {}).setdefault("sensors", {})["perception"] = block
+    raw["variants"]["sim"]["sensors"]["perception"]["max_calls_per_goal"] = cap
     return raw
 
 
 def prepare(a) -> int:
     from outpost_modelgate.keyfile import read_key_file
-    from runfile.profilestore import Store
     d = Path(a.dir)
     for sub in ("data", "state"):
         (d / sub).mkdir(parents=True, exist_ok=True)
@@ -53,16 +42,21 @@ def prepare(a) -> int:
         key_file.write_text(f"LITELLM_API_KEY={FAKE_KEY}\n")
         key_file.chmod(0o600)
     base = a.gateway_base or read_key_file(key_file, var="LITELLM_API_BASE")
-    src = d / "profile-source.json"
-    src.write_text(json.dumps(scratch_profile(a.cap)))
-    store = d / "state" / "profiles"
-    Store(store).seed(ROBOT, src)
+    robot = {"registration": str(REPO / "robots" / ROBOT / "registration.json")}
+    if a.cap_demo is not None:
+        from runfile.profilestore import Store
+        src = d / "profile-source.json"
+        src.write_text(json.dumps(lowered_profile(a.cap_demo)))
+        store = d / "state" / "profiles"
+        Store(store).seed(ROBOT, src)
+        robot["profile"] = str(store / ROBOT)
     inst = {"installation": 1, "data": str(d / "data"), "index": str(d / "state" / "index.sqlite"), "state": str(d / "state"),
             "environments": [{"robot": ROBOT, "environment": ENV, "host": f"http://127.0.0.1:{a.port}"}],
-            "robots": {ROBOT: {"registration": str(REPO / "robots" / ROBOT / "registration.json"), "profile": str(store / ROBOT)}},
+            "robots": {ROBOT: robot},
             "gateway": {"base_url": base, "key_file": str(key_file.resolve()), "aliases": {"robot-er2": "yx1000"}}}
     (d / "installation.json").write_text(json.dumps(inst, indent=1))
-    print(f"prepared {d / 'installation.json'}: {ROBOT} in {ENV} on 127.0.0.1:{a.port}, cap {a.cap} calls, gateway key file {key_file} (mode {oct(key_file.stat().st_mode & 0o777)})")
+    print(f"prepared {d / 'installation.json'}: {ROBOT} in {ENV} on 127.0.0.1:{a.port}, profile {'the registered one with max_calls_per_goal ' + str(a.cap_demo) if a.cap_demo is not None else 'the registered one'}, "
+          f"gateway key file {key_file} (mode {oct(key_file.stat().st_mode & 0o777)})")
     return 0
 
 
@@ -174,7 +168,7 @@ def main() -> int:
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--key-file", required=True)
     p.add_argument("--gateway-base", help="default: LITELLM_API_BASE of the key file")
-    p.add_argument("--cap", type=int, default=50, help="max_calls_per_goal of the scratch profile")
+    p.add_argument("--cap-demo", type=int, help="the zero-cost run only: the registered profile with this max_calls_per_goal, to see `goal_cap` in a short goal")
     p.add_argument("--fake-key", action="store_true", help="write the key file with a fake key (the zero-cost run)")
     f = sub.add_parser("fake-gateway")
     f.add_argument("dir")

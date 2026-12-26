@@ -352,10 +352,11 @@ class TruthCopy:
             return (t, self._pbuf[0][1]) if t <= limit else None
         return None
 
-    def finish(self, verdict: str | None = None, part_until_ns: int | None = None) -> Path:
+    def finish(self, verdict: str | None = None, part_until_ns: int | None = None, amend_run: dict | None = None) -> Path:
         """What the payload wrote last, then the end (the runner's verdict, else the payload's), then the run compacted. `part_until_ns`: the wall
         time the reader's recording was stopped at (RFC-0053 Q29): the last window is extended to it, so a part's record after the payload's
-        last, up to then, is merged and not cut; one after it, or in a gap between two windows, is cut as before. None: no extension."""
+        last, up to then, is merged and not cut; one after it, or in a gap between two windows, is cut as before. None: no extension. `amend_run`: fields the run
+        record takes at the end (mcapio.compact), what the runner learns only from the parts it merged."""
         self._part_until_ns = part_until_ns
         self.pump(final=True)
         if self.rec is None:
@@ -372,7 +373,7 @@ class TruthCopy:
             end["verdict"] = verdict
         end["truth_copy"] = self.stats()          # its integrity, in the run file as well as the result (ADR-0033)
         self.rec.add(self.rec.last_t, "end", end)
-        return self.rec.close()
+        return self.rec.close(amend_run=amend_run)
 
     def stats(self) -> dict:
         out = {"ticks": self.ticks, "paired": self.paired, "unpaired": self.unpaired, "after_truth": self.after_truth,

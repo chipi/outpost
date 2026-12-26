@@ -263,12 +263,12 @@ class Recorder:
     def flush(self) -> None:
         self._fh.flush()
 
-    def close(self) -> Path:
-        """Compact into run.mcap and remove the live file and the lock. Writes `end` (ended) if the run has none."""
+    def close(self, amend_run: dict | None = None) -> Path:
+        """Compact into run.mcap and remove the live file and the lock. Writes `end` (ended) if the run has none. `amend_run`: see `compact`."""
         if not self.ended:
             self.add(self.last_t, "end", {"verdict": "ended"})
         self._fh.close()
-        return compact(self.dir)
+        return compact(self.dir, amend_run=amend_run)
 
 
 BLOCK = 1 << 20           # what the live reader takes of the file at a time
@@ -336,11 +336,12 @@ def _channel(w: Writer, by_topic: dict, schema_ids: dict, topic: str) -> int:
     return by_topic[topic]
 
 
-def compact(run_dir: Path, stopped: bool = False, require_end: bool = False) -> Path:
+def compact(run_dir: Path, stopped: bool = False, require_end: bool = False, amend_run: dict | None = None) -> Path:
     """run.live.mcap -> run.mcap (zstd chunks, message indexes, summary), streamed: the live file is read record by
     record, never held whole. With `stopped`, a run with no `end` gets one with the verdict `stopped` (a writer that
     died); with `require_end`, a run with no `end` is refused (ValueError) and nothing changes. Removes the live file and
-    the lock. Runs wherever the file is: the writer's computer need not do it (ADR-0007)."""
+    the lock. Runs wherever the file is: the writer's computer need not do it (ADR-0007). `amend_run`: fields that replace the run record's own as the file
+    is compacted, for what a writer knows only at the end (the referee's `build.remote`, ADR-0028's amendment); the live file's record is not touched."""
     run_dir = Path(run_dir)
     live, tmp, final = run_dir / LIVE, run_dir / (FINAL + ".tmp"), run_dir / FINAL
     schema_map, chan_map, ch_by_topic, topics = {}, {}, {}, {}
@@ -371,7 +372,8 @@ def compact(run_dir: Path, stopped: bool = False, require_end: bool = False) -> 
                     base = rec.log_time
                 has_end = has_end or topic == "/miniview/end"
                 last_ns = max(last_ns, rec.log_time)
-                w.add_message(chan_map[rec.channel_id], rec.log_time, rec.data, rec.publish_time, rec.sequence)
+                data = wire._js({**json.loads(rec.data), **amend_run}) if amend_run and topic == "/miniview/run" else rec.data
+                w.add_message(chan_map[rec.channel_id], rec.log_time, data, rec.publish_time, rec.sequence)
         if require_end and not has_end:
             raise ValueError(f"{run_dir.name}: the file has no end record; `observatory repair` closes it as stopped")
         if stopped and not has_end and base is not None:

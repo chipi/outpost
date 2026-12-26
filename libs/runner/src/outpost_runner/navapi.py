@@ -288,6 +288,9 @@ class GoalWatch:
                     # the navigator's own run ends `ended` whatever its goal came to; the runner saw the goal's state, so the official run's end says it
                     until = time.time_ns() if any(p is not None and p.path is not None for p in (self.part, self.pcp)) else None     # the recording's stop: the part's last window runs to here (Q29)
                     more = {"part_until_ns": until} if until is not None else {}        # a goal with no reader finishes its copy as it always did
+                    if self.pcp is not None and perceptioncheck.remote_of(self.pcp.path) == "live":
+                        self.build = {**self.build, "remote": "live"}     # written only when a call reached a model (ADR-0028's amendment, rule 2); the run record has it from here, and runner.json
+                        more["amend_run"] = {"build": self.build}
                     if self.state in ENDS:
                         self.copy.finish(self.state, **more)
                     else:

@@ -373,6 +373,44 @@
   ],
   "variants": {
     "sim": {
+      "sensors": {
+        "perception": {
+          "kind": "perception",
+          "segment": "vision.point",
+          "period_s": 3.0,
+          "max_answer_age_s": 8.0,
+          "lost_after_s": 30.0,
+          "unscored_confidence": 0.5,
+          "max_calls_per_goal": 50,
+          "assoc_m": 0.15,
+          "vocabulary": {
+            "cube": {
+              "radius_m": 0.05,
+              "z0": 0.0,
+              "z1": 0.1,
+              "aliases": [
+                "red cube",
+                "green cube",
+                "blue cube",
+                "yellow cube"
+              ]
+            }
+          },
+          "provenance": {
+            "period_s": "chosen",
+            "max_answer_age_s": "chosen",
+            "lost_after_s": "chosen",
+            "unscored_confidence": "chosen",
+            "max_calls_per_goal": "chosen",
+            "assoc_m": "chosen",
+            "vocabulary.cube.radius_m": "chosen",
+            "vocabulary.cube.z0": "chosen",
+            "vocabulary.cube.z1": "chosen"
+          },
+          "measured": "not measured: every number is chosen for the c9 run of RFC-0053 (one capped goal on a live model, the operator's order of 2026-12-26); the latencies B2 T1 measured are one session's, on frames of the computer vision session's renders. The vocabulary is one kind, `cube`: scenes/apartment-objects has four objects, all `kind: cube`, 0.1 m on a side (radius_m is half of that), and the referee's check pairs a detection with an object of its own kind",
+          "why": "how often and how many times the perception process asks a model (max_calls_per_goal 50 is the cap of the c9 run: a paid call each), how old an answer may be, when silence is `perception_lost`, and what a kind's nominal size is; the block is in the simulator's variant only, a remote model being the simulator's (ADR-0028 decision 6)"
+        }
+      },
       "subsystems": [
         {"name": "ev3-gate", "what": "the EV3 gate on a simulated brick (apps/ev3-gate/ev3_sim.py): the MuJoCo model's wheels, ultrasonic ray fan and gyro stand in for the brick; its deadman and 15 cm stop are the brick program's own", "check": {"kind": "none"}}
       ],

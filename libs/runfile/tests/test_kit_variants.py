@@ -49,6 +49,9 @@ def without_kit(raw):
     for k in KIT_SENSORS:
         p["sensors"].pop(k, None)
     p.pop("payload", None)
+    p["variants"]["sim"].get("sensors", {}).pop("perception", None)      # the one allowed difference in `variants`: the perception block of the c9 run (RFC-0053 c4; the operator's go of 2026-12-26)
+    if not p["variants"]["sim"].get("sensors", True):
+        del p["variants"]["sim"]["sensors"]
     for k in ("height_m", "overhead_clear_m"):
         p["footprint"].pop(k)
         p["footprint"]["provenance"].pop(k)
@@ -58,7 +61,7 @@ def without_kit(raw):
 for body, variants in VARIANTS.items():
     for name in variants:
         raw, base = read(name), read(body)
-        check(f"{name}: its profile is {body}'s but for the id, the label, the kit's sensors, the payload and the footprint's two heights", without_kit(raw) == without_kit(base),
+        check(f"{name}: its profile is {body}'s but for the id, the label, the kit's sensors, the payload, the footprint's two heights and the sim variant's perception block", without_kit(raw) == without_kit(base),
               [k for k in raw if without_kit(raw).get(k) != without_kit(base).get(k)])
         check(f"{name}: it names itself (id and label), not the body", raw["id"] == name and raw["label"] != base["label"], (raw["id"], raw["label"]))
         check(f"{name}: robot.xml is a symlink to the body's model (so a model change is the body's alone)",

@@ -81,6 +81,15 @@ def read_part(path: Path) -> tuple:
     return answers, calls
 
 
+def remote_of(part: Path | None) -> str | None:
+    """The label the run's build takes from the perception process's recording (ADR-0028's amendment, rule 2): `live` when a call of the part reached a model, else None. A part that cannot be
+    read, or has no call, labels nothing; the check says why it could not read (`unreadable`)."""
+    try:
+        return "live" if part is not None and _remote(read_part(part)[1]) == "live" else None
+    except (OSError, ValueError):
+        return None
+
+
 def check(part: Path | None, truth, objects: list | None, profile_data: dict | None, impairment=None) -> dict:
     """`perception_check` for `runner.json`. `truth`: the run's `TruthLog` (or None for a run with no truth: every answer is unplaced); `objects`: the scene's, or None."""
     if part is None:

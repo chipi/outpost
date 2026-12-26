@@ -65,7 +65,7 @@ profile_file = tmp / "profile.json"
 profile_file.write_text(json.dumps(raw))
 provider = fakes.FakeProvider(lambda *a: fakes.reply(payload=fakes.chat(points(("red cube", 320, 240))), delay=0.5))
 key_file = tmp / "vision.env"
-key_file.write_text(f"LITELLM_API_KEY={fakes.KEY}\nLITELLM_API_BASE={provider.url}\n")
+key_file.write_text(f"LITELLM_API_KEY={fakes.KEY}\n")
 key_file.chmod(0o600)
 face = Face(tmp / "i.sock", clock=lambda n: time.time_ns())
 
@@ -75,7 +75,7 @@ def start_process(name):
     state.mkdir()
     env = childenv.perception_env({**os.environ, childenv.VISION_KEY_FILE: str(key_file)})
     p = POPEN([str(PROGRAM), "serve", "--profile", str(profile_file), "--image-socket", str(tmp / "i.sock"), "--state", str(state / "state"),
-                          "--address-file", str(state / "address.json"), "--name", name], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                          "--address-file", str(state / "address.json"), "--name", name, "--gateway-base", provider.url, "--model", "robot-er2", "--coords", "yx1000"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     spawned.append(p)
     end = time.monotonic() + 15
     while time.monotonic() < end and p.poll() is None:
@@ -195,6 +195,8 @@ try:
     check("`runner.json` names the recording, and the copy's counts: some merged, and `late` and `outside` both 0 (Q29: the call in flight at the stop is inside the last window)",
           summary["perception_part"]["recording"] == g.pcp.path.name and summary["truth_copy"]["parts"]["merged"] > 0 and summary["truth_copy"]["parts"]["late"] == 0
           and summary["truth_copy"]["parts"]["outside"] == 0, (summary.get("perception_part"), summary["truth_copy"].get("parts")))
+    check("the process made model calls (the fake provider's), so the official run's build says `remote: live` (ADR-0028's amendment, rule 2), in the run record and in `runner.json`, and its id is unchanged",
+          run["build"].get("remote") == "live" and summary["build"].get("remote") == "live" and run["build"]["id"] == summary["build"]["id"] and "remote" not in run["build"]["id"], run.get("build"))
     sensor_recs = [p for _, k, p in recs if k == "sensor"]
     from outpost_runner import perceptioncheck
     answers_file, calls_file = perceptioncheck.read_part(g.pcp.path)
@@ -264,6 +266,7 @@ try:
     recs = mcapio.read(keys.run_dir(r.data, reply["run_key"]), keep_raw=True)
     run = next((p for _, k, p in recs if k == "run"), {})
     summary = g.summary()
+    check("... and a goal with no perception process has no `remote` key in its build", "remote" not in run.get("build", {}) and "remote" not in summary["build"], run.get("build"))
     check("a referee with no perception row connects to nothing and adds nothing: no perception key in runner.json, no `parts` in the run, no sensor record",
           g.pcp is None and not any(k.startswith("perception") for k in summary) and "part" not in summary and "parts" not in run and not any(k == "sensor" for _, k, _ in recs)
           and "perception_check" not in json.loads((g.dir / "runner.json").read_text()), sorted(summary))

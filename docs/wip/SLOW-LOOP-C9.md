@@ -15,6 +15,9 @@ labelled `build.remote: live`, the result a report and not a record.
 | --- | --- |
 | One gateway configuration. The host service reads the installation's `gateway` block (the Workshop's, [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) section 1) and gives the perception process `--gateway-base`, `--model` (the block's first alias) and `--coords` (that alias's convention) as arguments and `key_file` as `OUTPOST_MODELGATE_KEY_FILE_VISION`, a path. The service's own variable is no longer read. No `gateway` block is a failed `perception` row. The private model table is deleted. | `libs/simhost/src/outpost_host/perception.py`, `apps/perception/src/outpost_perception/gatewayconf.py`, `cli.py` |
 | A placement no longer removes the image face's socket. `mujoco.stop`, which every `runner.place` runs, unlinked it, and the face (a process of its own, kept running) was left with a socket nobody could reach: the perception process answered `no_frame` for the whole goal. Found by this run; the repro is in `libs/simhost/tests/test_image_face.py`. | `libs/simhost/src/outpost_host/mujoco.py` |
+| `ev3-base-oak`'s library profile has the perception block (`variants.sim.sensors.perception`: segment `vision.point`, period 3 s, `max_calls_per_goal` 50, a `cube` vocabulary; every number `chosen`, `measured` and `why` name the c9 run). It had none (RFC-0053 c4 was not on main), so the host service started no perception process. The operator's go of 2026-12-26; `test_kit_variants` allows that one difference in `variants`. The run uses the registered profile, through `registry.profile_file`. | `robots/ev3-base-oak/profile.json`, `libs/runfile/tests/test_kit_variants.py` |
+| The referee writes `build.remote: "live"` into the official run's build record (and `runner.json`'s) when a call of the perception process's recording reached a model; the build id is unchanged (ADR-0028's amendment: a label, never a name). The run record is written at the goal's start, so `mcapio.compact` takes `amend_run`, fields that replace the run record's own as the file is compacted. | `libs/runner/src/outpost_runner/navapi.py`, `perceptioncheck.remote_of`, `libs/runfile/src/runfile/mcapio.py`, `truthcopy.py` |
+| The live script refuses a tree with an uncommitted change to a tracked file (the build id would say `-dirty`) and a registered cap over 50. | `scripts/slow_loop_c9.sh` |
 | The two RFCs say it: RFC-0053 3.3 and RFC-0055 section 8 each had the perception process on the service's own environment variable. | `docs/rfc/` |
 
 RFC-0053 3.3 and RFC-0055 section 8 did not conflict with each other (both put the path in the
@@ -25,8 +28,8 @@ service's environment for the perception process); the change is the operator's 
 
 Run 2026-12-26 under `outpost-host lock` (it waited for the lab's lock, held by another job, and
 took it when it was free), on a scratch installation and a scratch `outpost-host serve`,
-`scripts/slow_loop_c9.sh fake <dir> <port> 3`. Three runs: the one that found the socket, then cap 3
-and cap 50 after the fix, then the committed script once more (cap 3, below).
+`scripts/slow_loop_c9.sh fake <dir> <port> 3` (the `3` is `--cap-demo`). Runs: the one that found
+the socket, then cap 3 and cap 50 after the fix, then the committed tree's (cap 3, in the table).
 
 | Item | Evidence |
 | --- | --- |
@@ -41,23 +44,17 @@ and cap 50 after the fix, then the committed script once more (cap 3, below).
 
 ## 3. What the run showed that the order did not say
 
-1. **`ev3-base-oak`'s library profile has no `perception` sensor** (RFC-0053 c4 says it names one;
-   `robots/ev3-base-oak/profile.json` on main has none, only the test fixture does). With the library
-   profile the host service starts no perception process and the run is a plain goal. The live run
-   below therefore runs on a **scratch profile store**: the library profile plus a `perception`
-   block in `variants.sim` (`scripts/slow_loop_c9.py prepare`), with `max_calls_per_goal` set to the
-   cap. Its numbers are the fixture's (`chosen`, `assumed`); the cubes' vocabulary is one kind,
-   `cube` (the scene's four objects are all `kind: cube`, and the check pairs a detection with an
-   object of its own kind). **Whether the block goes in the library profile is the operator's
-   decision.**
-2. **The cap is the profile's number only.** RFC-0053 3.9.3 recommends the goal's own time over
+1. **The cap is the profile's number only.** RFC-0053 3.9.3 recommends the goal's own time over
    `period_s`; the referee does not send `max_s` (`libs/runner/src/outpost_runner/navapi.py`,
-   `PartRecording(self.perception["control"])`), so `max_calls_per_goal` is the cap.
-3. **`build.remote: live` is not written.** The official run's `build` is
-   `brain@...+ctrl@rules@1+walker@unknown+sim@unknown+tof@off-s0`; only `perception_check.remote`
-   says `live`. The live report must say it in words.
-4. **The near goal is short.** The default goal, 1 m from the start, was reached in about 12 s: 3 to
+   `PartRecording(self.perception["control"])`), so `max_calls_per_goal` (50) is the cap.
+   `--cap-demo N` of the zero-cost run derives a scratch store from the registered profile with
+   that one number changed, to see `goal_cap` in a short goal. It is for the zero-cost run only:
+   `slow_loop_c9.sh live` takes no cap argument.
+2. **The near goal is short.** The default goal, 1 m from the start, was reached in about 12 s: 3 to
    4 calls, not 50. A farther goal (not tried) would take more.
+3. **The `cube` vocabulary.** The scene's four objects are all `kind: cube` and differ by label and
+   colour, and the check pairs a detection with an object of its own kind, so the profile has one
+   kind, `cube`, with the four colours as aliases.
 
 ## 4. The live run: NOT RUN
 
@@ -74,16 +71,18 @@ never replaces the operator's.
 cd /work/robotics-lab/main      # the checkout this branch is merged into; apps/perception, libs/simhost
                                 # and apps/observatory synced (make sync-perception sync-libs sync-gate),
                                 # robots/ev3-base/meshes built (make ldraw-fetch build-robot ROBOT=ev3-base)
-libs/simhost/.venv/bin/outpost-host lock -- scripts/slow_loop_c9.sh live ~/.cache/rls/c9/live 18954 50 ~/robotics-lab/vision-litellm.env
+libs/simhost/.venv/bin/outpost-host lock -- scripts/slow_loop_c9.sh live ~/.cache/rls/c9/live 18954 ~/robotics-lab/vision-litellm.env
 ```
 
-What it does, in order: `prepare` (scratch installation, scratch profile store with the cap 50, the
-gateway block); `outpost-host serve --bind 127.0.0.1:18954` (its pid kept); `outpost-host up
-ev3-base-oak mujoco --scene apartment-objects`; `runner.place` at `(0, 2.3, 1.5708)`; one
-`goal.start` to the referee (point `(1.0, 2.3)`, `map_mode: scene`); the evidence lines; `down`; the
-service stopped by its pid. The paid calls are the perception process's, at most 50 (the profile's
-cap, then `goal_cap`), 3 s apart, one in flight at a time; the key's own budget (RFC-0052 section 5)
-is the second limit.
+It refuses to start on a tree with an uncommitted change to a tracked file: run it from the
+checkout after this branch is merged and committed, so the build id has no `-dirty`. What it does,
+in order: `prepare` (scratch installation with the gateway block and the registered profile);
+`outpost-host serve --bind 127.0.0.1:18954` (its pid kept); `outpost-host up ev3-base-oak mujoco
+--scene apartment-objects`; `runner.place` at `(0, 2.3, 1.5708)`; one `goal.start` to the referee
+(point `(1.0, 2.3)`, `map_mode: scene`); the evidence lines; `down`; the service stopped by its
+pid. The paid calls are the perception process's, at most 50 (the profile's cap of 50, then
+`goal_cap`), 3 s apart, one in flight at a time; the key's own budget (RFC-0052 section 5) is the
+second limit.
 
 Read afterwards, in the scratch folder `~/.cache/rls/c9/live`:
 
@@ -93,9 +92,9 @@ Read afterwards, in the scratch folder `~/.cache/rls/c9/live`:
   (`cost_usd` of each call is in the `calls` records);
 - `state/host/ev3-base-oak-mujoco/outpost-perception-ev3-base-oak.log`: the process's own lines.
 
-The report says: this was one goal on a simulator, `build.remote: live` (written by hand, see 3.3),
-a scratch profile block (3.1), a clean depth (RFC-0053 Q44, so the numbers are optimistic), and the
-check's numbers are read, not compared as arms (3.8.6). It is not a record and is not kept as one.
+The report says: this was one goal on a simulator, `build.remote: live` (the referee wrote it), a
+clean depth (RFC-0053 Q44, so the numbers are optimistic), and the check's numbers are read, not
+compared as arms (3.8.6). It is not a record and is not kept as one.
 
 ## 5. Not covered
 
