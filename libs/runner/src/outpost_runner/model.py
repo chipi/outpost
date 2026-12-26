@@ -21,6 +21,8 @@
 import argparse
 import hashlib
 import json
+import os
+import secrets
 import shutil
 import sys
 import tempfile
@@ -40,6 +42,31 @@ def declare(model: Path, robot: str, layer: str) -> dict:
     side.update(robot=robot, layer=layer, sha256=hashlib.sha256(model.read_bytes()).hexdigest())
     sidecar.write_text(json.dumps(side, indent=2) + "\n")
     return side
+
+
+def _put(dst: Path, data) -> None:
+    """Write `dst` whole or not at all: to a hidden `.<name>.<id>.partial` in the same folder (a name nothing that lists models/ for `<sha>.onnx` matches), synced, then
+    renamed, so a full disk or a crash never leaves a half file under the model's name. `data` is a path to copy or the bytes to write."""
+    part = dst.with_name(f".{dst.name}.{os.getpid()}.{secrets.token_hex(4)}.partial")
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)      # the umask decides the mode, as the copy it replaces did
+    try:
+        with os.fdopen(fd, "wb") as out:
+            if isinstance(data, bytes):
+                out.write(data)
+            else:
+                with open(data, "rb") as src:
+                    shutil.copyfileobj(src, out, 1 << 20)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(part, dst)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    dfd = os.open(dst.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
 
 
 def import_model(model: Path, folder: Path) -> Path:
@@ -71,9 +98,9 @@ def import_model(model: Path, folder: Path) -> Path:
     except ValueError as exc:
         raise SystemExit(f"outpost-runner model import: {exc}") from None
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(model, modelrecord.model_path(folder, digest))
+    _put(modelrecord.model_path(folder, digest), model)
     out = modelrecord.record_path(folder, digest)
-    out.write_text(json.dumps(record, indent=2) + "\n")
+    _put(out, (json.dumps(record, indent=2) + "\n").encode())
     return out
 
 

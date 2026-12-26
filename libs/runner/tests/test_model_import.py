@@ -107,5 +107,48 @@ check("must fail: an installation with no `models` is refused, naming the key", 
 check("nothing was written for any refused import", sorted(p.name for p in folder.glob("*.onnx")) == sorted([f"{digest}.onnx", f"{ten.stem}.onnx"]), sorted(p.name for p in folder.glob("*")))
 check("the runner's command table has it: `outpost-runner model import`", "import" in (model.__doc__ or ""))
 
+# a torn copy: the model is copied under a hidden partial name in its own folder, synced, then renamed, so the final name is never a half file
+big = made("tornsrc", b"x" * (3 << 20) + b"a model that is copied in pieces")
+bdigest = big.stem
+tfolder = tmp / "torn-models"
+tinst = tmp / "torn-installation.json"
+tinst.write_text(json.dumps({"installation": 1, "models": str(tfolder), "import_key_file": str(tmp / "import.key")}))
+snaps, real_fsync = [], os.fsync
+
+
+def spy_fsync(fd):
+    if tfolder.exists():            # the dry run in a scratch folder syncs too
+        snaps.append(sorted(p.name for p in tfolder.iterdir()))
+    return real_fsync(fd)
+
+
+os.fsync = spy_fsync
+try:
+    model.main(["import", str(big), "--installation", str(tinst)])
+finally:
+    os.fsync = real_fsync
+check("the model is synced to disk before it has its final name; while it is, only a hidden partial is in the folder",
+      snaps and f"{bdigest}.onnx" not in snaps[0] and any(n.startswith(".") and n.endswith(".partial") for n in snaps[0]), snaps[:2])
+check("... and the finished import has the whole model and no partial left", (tfolder / f"{bdigest}.onnx").read_bytes() == big.read_bytes()
+      and not [p for p in tfolder.iterdir() if p.name.startswith(".")], sorted(p.name for p in tfolder.iterdir()))
+
+
+def failing_fsync(fd):
+    raise OSError(5, "Input/output error")
+
+
+os.fsync = failing_fsync
+other = made("tornfail", b"y" * (1 << 20) + b"another")
+try:
+    try:
+        model.import_model(other, tfolder)
+        got = "not failed"
+    except OSError as exc:
+        got = exc.errno
+finally:
+    os.fsync = real_fsync
+check("a copy that cannot be synced fails, leaves no file under the model's name and no partial", got == 5 and not (tfolder / f"{other.stem}.onnx").exists()
+      and not [p for p in tfolder.iterdir() if p.name.startswith(".")], (got, sorted(p.name for p in tfolder.iterdir())))
+
 print("\nMODEL IMPORT " + ("FAIL" if failures else "PASS"))
 raise SystemExit(1 if failures else 0)
