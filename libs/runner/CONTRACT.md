@@ -485,6 +485,9 @@ profile has a `perception` sensor; `ev3-base-oak` has one), the referee:
   (expected 0), and, as a second count, the process's own connections to the truth's address and to
   the referee's port (`runner.json` `perception_connections`, expected 0). The Unix sockets are not
   counted;
+- **`runner.json` is in two places** with the same text: the referee's state folder, and the run's own
+  folder in the data folder beside `run.mcap` (written when the goal is over; not for a run that
+  could not be copied). The second is the one the Observatory reads.
 - **checks after the goal** (`outpost_runner.perceptioncheck`, `runner.json` `perception_check`):
   each detection placed in the world with the TRUTH pose at the capture, matched to the nearest
   scene object of its kind; matches with their error and the object's `object_radius_m`, false

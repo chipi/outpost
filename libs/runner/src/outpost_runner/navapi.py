@@ -309,7 +309,21 @@ class GoalWatch:
             if self.pcp is not None:        # after the run is copied: the check reads the recording and the truth log, and changes nothing of the run (Q43)
                 summary["perception_check"] = self.perception_check()
             (self.dir / "runner.json").write_text(json.dumps(summary, indent=1))
+            self.beside_the_run(json.dumps(summary, indent=1))
             say(f"{self.key} {self.state}: {json.dumps(summary)}")
+
+    def beside_the_run(self, text: str) -> None:
+        """The summary in the run's own folder of the data folder too, whole or not at all: the Observatory reads only that folder, and an archive moves it whole. Written once the goal is over,
+        so nothing of it can reach the goal it is about; a run that was not copied has no folder to put it in."""
+        folder = keys.run_dir(self.runner.data, self.key)
+        if not (folder / "run.mcap").is_file():
+            return
+        try:
+            tmp = folder / "runner.json.tmp"
+            tmp.write_text(text)
+            os.replace(tmp, folder / "runner.json")
+        except OSError as e:
+            say(f"{self.key}: runner.json could not be written beside the run: {e}")
 
     def saw_end(self, state: str) -> None:
         """A reader (Mission Control, through the referee) was told the goal ended in `state`: the goal's watch finds the end by polling, so it is finished here, before

@@ -193,6 +193,9 @@ try:
     check("the run record's `parts` names the recording, the sensor `perception` and the program `outpost-perception`", len(run.get("parts") or []) == 1 and run["parts"][0]["sensor"] == "perception"
           and run["parts"][0]["program"] == "outpost-perception" and run["parts"][0]["recording"] == g.pcp.path.name, run.get("parts"))
     summary = json.loads((g.dir / "runner.json").read_text())
+    beside = keys.run_dir(r.data, key) / "runner.json"
+    check("the summary is also beside the run it is of, in the data folder, whole and the same: what the Observatory reads and what an archive carries", beside.is_file()
+          and json.loads(beside.read_text()) == summary and (beside.parent / "run.mcap").is_file() and not list(beside.parent.glob("*.tmp")), beside)
     check("`runner.json` names the recording, and the copy's counts: some merged, and `late` and `outside` both 0 (Q29: the call in flight at the stop is inside the last window)",
           summary["perception_part"]["recording"] == g.pcp.path.name and summary["truth_copy"]["parts"]["merged"] > 0 and summary["truth_copy"]["parts"]["late"] == 0
           and summary["truth_copy"]["parts"]["outside"] == 0, (summary.get("perception_part"), summary["truth_copy"].get("parts")))
