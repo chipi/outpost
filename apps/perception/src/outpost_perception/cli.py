@@ -2,7 +2,7 @@
 host service gives it a replaced environment, `runfile.childenv.perception_env`), it checks that the profile fits the model and that the image socket answers, binds its control seam on a loopback
 port, writes its address file (the host service waits for it, as for a reader), and waits. It asks a model only between a controller's `record.start` and `record.stop`.
 
-    outpost-perception serve --profile P --image-socket S --state DIR --address-file F --gateway-base URL --model ALIAS --coords CONVENTION [--name N] [--ready-s 30]
+    outpost-perception serve --profile P --image-socket S --state DIR --address-file F --gateway-base URL --model ALIAS --coords CONVENTION [--keep-frames DIR] [--name N] [--ready-s 30]
 
 The gateway is the installation's `gateway` block, which the host service reads and hands over: the base, the segment's alias and its coordinate convention as arguments, the key file's path in
 `OUTPOST_MODELGATE_KEY_FILE_VISION`.
@@ -62,7 +62,7 @@ def build(args, registry, key, gateway=None):
     check_size(cfg, registry)
     gw = gateway or gatewayconf.gateway_for(registry)
     rec = record.Recording(Path(args.state) / "recordings", cfg.segment)
-    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
+    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
 
     def make_loop(max_s):
         asker.begin(max_s)
@@ -110,6 +110,7 @@ def main(argv=None) -> None:
     s.add_argument("--gateway-base", help="the installation's gateway.base_url")
     s.add_argument("--model", help="the alias of the model this process asks (the installation's first gateway alias)")
     s.add_argument("--coords", help="that alias's coordinate convention: pixels, xy1000 or yx1000")
+    s.add_argument("--keep-frames", type=Path, help="a diagnostic: keep every frame sent to the model in this folder, named by its image_sha256 (the call record's)")
     s.add_argument("--name", default="perception")
     s.add_argument("--ready-s", type=float, default=READY_S, help="how long to wait for the image socket's hello")
     args = ap.parse_args(argv)

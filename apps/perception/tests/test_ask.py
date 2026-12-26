@@ -4,6 +4,7 @@ in flight at the goal's end is written `goal_ended` and abandoned. No real model
 Run: cd apps/perception && uv run python tests/test_ask.py"""
 
 import dataclasses
+import hashlib
 import json
 import shutil
 import threading
@@ -31,7 +32,7 @@ def read(path):
 class Rig:
     """A provider (what it replies is `respond`), a face, a recording and an asker; `with` closes them."""
 
-    def __init__(self, name, respond, face_kw=None, config=cfg, timeout_s=None, gateway=None):
+    def __init__(self, name, respond, face_kw=None, config=cfg, timeout_s=None, gateway=None, keep_frames=None):
         self.dir = tmp / name
         self.dir.mkdir()
         self.provider = fakes.FakeProvider(respond)
@@ -40,7 +41,7 @@ class Rig:
         self.recording = record.Recording(self.dir / "rec", config.segment)
         self.recording.start()
         self.gateway = (gateway or Gateway)(reg) if gateway is None else gateway(reg)
-        self.asker = ask.Asker(config, self.dir / "f.sock", self.gateway, KEY, self.recording)
+        self.asker = ask.Asker(config, self.dir / "f.sock", self.gateway, KEY, self.recording, keep_frames=keep_frames)
 
     def close(self):
         self.recording.stop()
@@ -100,6 +101,20 @@ for name, respond, face_kw, timeout_s, reason, final in ROWS:
     if reason == "over_budget":
         check("over_budget is final: the loop makes no further ask", r.asker.ask_once() is None)
     r.face.close(); r.provider.close()
+
+# a diagnostic: the frames sent are kept under their image_sha256, byte for byte; with no folder named, nothing is written
+r = Rig("keep", good(("red cube", 320, 240)), keep_frames=tmp / "frames")
+r.asker.ask_once()
+r.asker.ask_once()
+calls, _ = r.messages()
+kept = sorted(p.name for p in (tmp / "frames").iterdir())
+check("keep_frames: one file per distinct image, named by the call record's image_sha256, holding the bytes the face gave (hash equal)",
+      kept == sorted({f"{c['image_sha256']}.png" for c in calls}) and all(hashlib.sha256((tmp / "frames" / n).read_bytes()).hexdigest() == n.split(".")[0] for n in kept), (kept, [c["image_sha256"] for c in calls]))
+r.face.close(); r.provider.close()
+r = Rig("nokeep", good(("red cube", 320, 240)))
+r.asker.ask_once()
+check("with no keep_frames nothing is kept", r.asker.keep_frames is None and not (tmp / "nokeep" / "frames").exists())
+r.face.close(); r.provider.close()
 
 # a refusal is final only after three in a row
 r = Rig("refused3", good(), {"origin": "recorded"})

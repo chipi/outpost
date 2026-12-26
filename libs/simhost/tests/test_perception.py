@@ -338,6 +338,14 @@ check("an installation with no `gateway` block: the robot is up and the row says
 down(url2, "p1")
 svc2.shutdown()
 
+svc2, url2 = start(Perception(program=OK, keep_frames=True))
+st = up(url2, "p1")
+kept = json.loads((folder("p1") / "perception" / "argv.json").read_text())
+check("a service started with keep_frames gives the process `--keep-frames <entry>/perception/frames` (a diagnostic, not a robot value); the default gave none", st["state"] == "up"
+      and kept[kept.index("--keep-frames") + 1] == str(folder("p1") / "perception" / "frames"), kept)
+down(url2, "p1")
+svc2.shutdown()
+
 # ---- adoption --------------------------------------------------------------------------------------------------------------------------------------------------------------
 svc.shutdown()
 svc, url = start(Perception(program=OK))

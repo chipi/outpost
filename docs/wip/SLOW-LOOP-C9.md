@@ -107,3 +107,44 @@ compared as arms (3.8.6). It is not a record and is not kept as one.
 - The fake provider's answers are fixed pixels: the check's pairing and errors are not a measurement.
 - A goal long enough to reach 50 calls and `goal_cap` at 50 was not run; the cap was shown at 3.
 - The Docker deployment, a real robot and Mission Control were not involved.
+
+## 6. The second live goal: the cubes in view (prepared, NOT RUN)
+
+The first live goal (start `(0, 2.3, +pi/2)`, goal `(1.0, 2.3)`) made 3 calls and the model answered
+`[]` each time, rightly: from that start every cube was behind the robot or outside the 69 degree
+field. The zero-cost rehearsal's 12 of 12 matches hid it, because the fake provider points at fixed
+pixels.
+
+The new case: start `(0, 2.3, -pi/2)`, facing the red cube `(-0.3, 1.5)` (0.78 m, about 20 degrees
+to one side) and, far ahead, the green one `(0.1, 0.0)`; goal `(0.1, 0.9)`. The goal `(0.5, 1.0)`
+first proposed is inside the wall `wC_m2` of the scene, and the referee refused it
+(`no path on the map`). The track of the zero-cost run came no nearer than 0.32 m to the red cube
+and 1.08 m to the green one: no contact.
+
+The start and the goal are arguments (`--start X,Y,YAW`, `--goal X,Y`) of `slow_loop_c9.sh` and of
+`slow_loop_c9.py goal`; the defaults are unchanged. `--keep-frames` keeps every frame sent to the
+model in `<DIR>/state/host/ev3-base-oak-mujoco/perception/frames/<image_sha256>.png`, the hash the
+call record carries. It is a diagnostic of `outpost-host serve` (it gives the process
+`--keep-frames`), not a robot value. `scripts/slow_loop_c9_frames.py DIR` checks each kept frame:
+size and encoding against the profile's camera block, the colour order (the red cube must read
+red), and, from the truth track at the capture instant, which scene objects are in the field and
+whether their colour is at the projected pixel.
+
+What the two frames of the zero-cost run show (`337d4dcb...c7a5.png` at the start,
+`f7bcedd9...18ff.png` in the corridor): 640x480 PNG, as the profile says; not black and not stale
+(the second differs from the first, and the first has the same hash in two separate runs at the
+same pose); the red cube reads red (RGB 23, 1, 1) at pixel (514, 179), right of centre, 0.78 m
+away; the green cube at (299, 136) at the start (2.2 m) and at the centre, large, at 1.26 m in the
+second; the blue one is a few pixels. The scene is dim: a cube's pixels are below 50 of 255.
+**The image has nine yellow vertical lines (about 7,400 pure-yellow pixels), the gate's drawn
+rays or similar, which a model may take for the yellow cube.** That is the computer vision
+session's to look at.
+
+```bash
+cd /work/robotics-lab/main
+libs/simhost/.venv/bin/outpost-host lock -- scripts/slow_loop_c9.sh live ~/.cache/rls/c9/live2 18954 ~/robotics-lab/vision-litellm.env --keep-frames --start 0,2.3,-1.5708 --goal 0.1,0.9
+apps/perception/.venv/bin/python scripts/slow_loop_c9_frames.py ~/.cache/rls/c9/live2
+```
+
+The second command reads the kept frames and the truth at no cost. The cap is still the registered
+profile's 50; this goal is short (about 6 s, 2 calls in the rehearsal).

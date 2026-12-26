@@ -4,16 +4,28 @@
 #   libs/simhost/.venv/bin/outpost-host lock -- scripts/slow_loop_c9.sh fake DIR PORT [CAP]                 # no paid call: the gateway library's fake provider on loopback; CAP lowers max_calls_per_goal
 #   libs/simhost/.venv/bin/outpost-host lock -- scripts/slow_loop_c9.sh live DIR PORT KEY_FILE              # THE PAID RUN: the gateway's model, the key file's own base; the registered profile's cap (50)
 #
+# Optional, after those: --keep-frames (the frames the model is sent, in DIR/state/host/ev3-base-oak-mujoco/perception/frames), --start X,Y,YAW and --goal X,Y (defaults: 0,2.3,1.5708 and 1.0,2.3).
+#
 # live refuses a tree with an uncommitted change to a tracked file: the run's build id carries the commit, and a `-dirty` one is not the run the report names.
 #
 # DIR is a scratch folder (never ~/.config/outpost); PORT is this scratch host service's own. It starts the service (its pid is kept and signalled at the end), brings the robot up, runs the
 # goal (scripts/slow_loop_c9.py), takes the robot down and stops the service. It starts and stops nothing else of anyone's. docs/wip/SLOW-LOOP-C9.md has what it prints and what it does not prove.
-MODE=$1; D=$2; PORT=$3; CAP=; KEY=
-if [ "$MODE" = live ]; then KEY=${4:-}; else CAP=${4:-}; fi
+MODE=$1; D=$2; PORT=$3; CAP=; KEY=; shift 3
+FIRST=
+case "${1:-}" in ""|--*) ;; *) FIRST=$1; shift ;; esac
+if [ "$MODE" = live ]; then KEY=$FIRST; else CAP=$FIRST; fi
+KEEP=; GOALARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --keep-frames) KEEP=--keep-frames; shift ;;
+    --start|--goal) GOALARGS+=("$1" "$2"); shift 2 ;;
+    *) echo "unknown argument $1"; exit 2 ;;
+  esac
+done
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 PY=$REPO/apps/perception/.venv/bin/python
 HOST=$REPO/libs/simhost/.venv/bin/outpost-host
-[ "$MODE" = fake ] || [ "$MODE" = live ] || { echo "usage: slow_loop_c9.sh fake DIR PORT [CAP] | live DIR PORT KEY_FILE"; exit 2; }
+[ "$MODE" = fake ] || [ "$MODE" = live ] || { echo "usage: slow_loop_c9.sh fake DIR PORT [CAP] | live DIR PORT KEY_FILE, then [--keep-frames] [--start X,Y,YAW] [--goal X,Y]"; exit 2; }
 if [ "$MODE" = live ]; then
   [ -n "$KEY" ] || { echo "live needs a KEY_FILE"; exit 2; }
   [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] || { echo "live refused: $REPO has uncommitted changes; commit them first"; exit 2; }
@@ -40,12 +52,12 @@ if [ "$MODE" = fake ]; then
 else
   $PY $REPO/scripts/slow_loop_c9.py prepare "$D" --port "$PORT" --key-file "$KEY" || exit 1
 fi
-"$HOST" serve --bind 127.0.0.1:$PORT --installation "$D/installation.json" > "$D/service.log" 2>&1 &
+"$HOST" serve --bind 127.0.0.1:$PORT --installation "$D/installation.json" $KEEP > "$D/service.log" 2>&1 &
 SVC=$!
 echo "service pid $SVC${GW:+, fake gateway pid $GW}"
 for i in $(seq 50); do "$HOST" status --service http://127.0.0.1:$PORT >/dev/null 2>&1 && break; sleep 0.2; done
 echo "== up"
 "$HOST" up ev3-base-oak mujoco --service http://127.0.0.1:$PORT --scene apartment-objects --timeout 600 || { tail -n 30 "$D/service.log"; exit 1; }
 echo "== goal"
-$PY -u $REPO/scripts/slow_loop_c9.py goal "$D" --within-s 90
+$PY -u $REPO/scripts/slow_loop_c9.py goal "$D" --within-s 90 "${GOALARGS[@]}"
 echo "== goal exit $?"

@@ -87,10 +87,10 @@ def _is_ours(job, pid: int) -> bool:
 
 class Perception:
     """`start(job, running)`, `stop(job)`, `record(job, row)` and `adopt(job, record)` as the service calls them. `program`: the executable (default: apps/perception's own venv's); a test names a
-    stub. `environ`: the environment the program's allowlisted names (the interpreter's, the system's) are taken from (default this process's)."""
+    stub. `keep_frames`: a diagnostic of the service (`outpost-host serve --keep-frames`), not a robot value: the process keeps every frame it sends in `<entry>/perception/frames`. `environ`: the environment the program's allowlisted names (the interpreter's, the system's) are taken from (default this process's)."""
 
-    def __init__(self, program: str | Path | None = None, ready_s: float = READY_S, environ=None):
-        self.program, self.ready_s, self.environ = program, ready_s, environ
+    def __init__(self, program: str | Path | None = None, ready_s: float = READY_S, environ=None, keep_frames: bool = False):
+        self.program, self.ready_s, self.environ, self.keep_frames = program, ready_s, environ, keep_frames
 
     def start(self, job, running) -> dict | None:
         """The row of the perception process this `up` started; None when this entry has none (nothing is started or written); or the failed row (the robot is up all the same)."""
@@ -120,7 +120,8 @@ class Perception:
         state = job.state / STATE
         state.mkdir(parents=True, exist_ok=True)
         argv = [str(program), "serve", "--profile", str(_profile(job)), "--image-socket", str(image), "--state", str(state), "--address-file", str(address), "--name", job.robot,
-                "--gateway-base", gateway.base_url, "--model", alias, "--coords", coords]
+                "--gateway-base", gateway.base_url, "--model", alias, "--coords", coords,
+                *(["--keep-frames", str(state / "frames")] if self.keep_frames else [])]
         environ = {**(self.environ if self.environ is not None else os.environ), childenv.VISION_KEY_FILE: str(gateway.key_file)}
         job.report("starting the perception process")
         proc = start_daemon(argv, job.state, _name(job), env=childenv.perception_env(environ), program=str(address), replace_env=True)

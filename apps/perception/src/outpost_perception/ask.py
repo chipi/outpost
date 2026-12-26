@@ -7,8 +7,10 @@ information and never as nothing there. `Loop` makes asks at `period_s` start to
 Nothing here reads the scene or the truth: the prompt is the vocabulary, the frame is the camera's, the numbers are the profile's.
 """
 
+import base64
 import threading
 import time
+from pathlib import Path
 
 from outpost_modelgate import Gateway
 from runfile import perceptioncontract as pc
@@ -20,9 +22,10 @@ BACKOFF_CAP = 10        # RFC-0053 3.2: after `unavailable`, the period doubled 
 
 
 class Asker:
-    def __init__(self, config: Config, image_path, gateway: Gateway, key: str, recording, clock_ns=time.time_ns, image=imageclient.image, say=lambda m: None):
+    def __init__(self, config: Config, image_path, gateway: Gateway, key: str, recording, clock_ns=time.time_ns, image=imageclient.image, say=lambda m: None, keep_frames=None):
         self.cfg, self.image_path, self.gateway, self.key, self.recording = config, image_path, gateway, key, recording
         self._clock, self._image, self._say = clock_ns, image, say
+        self.keep_frames = Path(keep_frames) if keep_frames else None      # a diagnostic, not a robot value: every frame sent is kept under its image_sha256
         self._lock = threading.Lock()
         self.begin()
 
@@ -106,6 +109,7 @@ class Asker:
         if {"key_spend_usd", "key_max_budget_usd"} <= set(meta):
             self.budget = {"spent_usd": meta["key_spend_usd"], "max_usd": meta["key_max_budget_usd"]}
         self.recording.write_call(record)
+        self._keep(frame, record)
         sha = record["request_sha256"]
         if doc["status"] != "answer":
             reason = doc["reason"]
@@ -121,6 +125,18 @@ class Asker:
         if unranged:
             self._say(f"{unranged} item(s) of {frame['id']} had no depth and no ground range: not detections")
         return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha)
+
+    def _keep(self, frame: dict, record: dict) -> None:
+        """The frame the call carried, byte for byte, as `<image_sha256>.<png|jpg>` in the folder `keep_frames` names, so an answer can be checked against what the model saw. A failure to write is said, never raised."""
+        if self.keep_frames is None or not record.get("image_sha256"):
+            return
+        try:
+            self.keep_frames.mkdir(parents=True, exist_ok=True)
+            path = self.keep_frames / f"{record['image_sha256']}.{'jpg' if frame['encoding'] == 'jpeg' else 'png'}"
+            if not path.exists():
+                path.write_bytes(base64.b64decode(frame["data"]))
+        except (OSError, ValueError) as exc:
+            self._say(f"could not keep frame {record['image_sha256'][:12]}: {exc}")
 
     def delay_s(self) -> float:
         """The start-to-start spacing of the next ask: the period, doubled per `unavailable` in a row, at most 10 periods."""

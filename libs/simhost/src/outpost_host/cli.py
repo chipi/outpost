@@ -40,6 +40,7 @@ def parser() -> argparse.ArgumentParser:
 
     sv = sub.add_parser("serve", help="the host service: bring robots up in their environments, place, take down (docs: libs/simhost/README.md)")
     sv.add_argument("--bind", default="127.0.0.1:8050", help="HOST:PORT to listen on (default %(default)s; beyond loopback needs $OUTPOST_HOST_TOKEN)")
+    sv.add_argument("--keep-frames", action="store_true", help="a diagnostic: the perception process keeps every frame it sends to a model, in the entry's perception/frames, named by its image_sha256")
     sv.add_argument("--installation", help="the installation file (default: $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json)")
     e = sub.add_parser("environments", help="this machine's robots and environments, whether each is up and where")
     service(e)
@@ -155,7 +156,7 @@ def serve(a) -> int:
         inst = installation.load(a.installation)
         referee = drivers.Referee()
         svc = service.Service(inst, drivers.default_drivers(), referee, a.bind, os.environ.get(service.TOKEN_ENV), reader=reader.Reader(), face=face.Face(), image_face=imageface.ImageFace(),
-                              perception=perception.Perception())
+                              perception=perception.Perception(keep_frames=a.keep_frames))
     except (installation.InstallationError, ValueError) as e:
         print(f"outpost-host: {e}", file=sys.stderr)
         return 2

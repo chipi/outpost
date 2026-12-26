@@ -3,7 +3,7 @@
 
     slow_loop_c9.py prepare DIR --port P --key-file F [--gateway-base URL] [--cap-demo N] [--fake-key]
     slow_loop_c9.py fake-gateway DIR            # the gateway library's fake provider on loopback; writes DIR/fake-gateway.url and serves until SIGTERM
-    slow_loop_c9.py goal DIR                    # one goal on the robot `up` brought up: place, goal.start, wait, then the evidence (no paid call is made by this command itself)
+    slow_loop_c9.py goal DIR [--start X,Y,YAW] [--goal X,Y]                    # one goal on the robot `up` brought up: place, goal.start, wait, then the evidence (no paid call is made by this command itself)
 
 Run it with apps/perception's interpreter (it has runfile and outpost_modelgate). Nothing here reads or writes ~/.config/outpost/installation.json. The key file is only ever read by
 `outpost_modelgate.keyfile` (mode checked), and its value is never printed. The robot runs on its registered profile (`robots/ev3-base-oak/profile.json`, `variants.sim.sensors.perception`): its
@@ -108,7 +108,9 @@ def goal(a) -> int:
     address, row = find_referee(d / "installation.json")
     ref = Referee(address)
     print(f"referee {address}; perception row: { {k: v for k, v in (row.get('perception') or {}).items() if k != 'pid'} }; image: {row.get('image')}")
-    print("runner.place:", json.dumps(ref("runner.place", start_pose=dict(zip(("x", "y", "yaw"), START)))), flush=True)
+    start, goal_xy = a.start, a.goal
+    print("start", start, "goal", goal_xy, flush=True)
+    print("runner.place:", json.dumps(ref("runner.place", start_pose=dict(zip(("x", "y", "yaw"), start)))), flush=True)
     end = time.monotonic() + 300
     while time.monotonic() < end:
         placement = (ref("runner.status") or {}).get("placement") or {}
@@ -118,9 +120,9 @@ def goal(a) -> int:
     print("placement:", json.dumps(placement))
     if placement.get("state") != "placed":
         return 1
-    spec = {"kind": "point", "params": {"x": GOAL[0], "y": GOAL[1]}, "budget": None,
+    spec = {"kind": "point", "params": {"x": goal_xy[0], "y": goal_xy[1]}, "budget": None,
             "conditions": {"done_when": {"within_m": 0.25, "within_s": a.within_s}, "guardrails": []}, "seed": {"objects": [], "areas": []},
-            "goal_run": {"id": 1, "name": "c9", "kind": "point", "robot": ROBOT, "site": None}, "start_pose": {"x": START[0], "y": START[1], "yaw": START[2]}, "map_mode": "scene"}
+            "goal_run": {"id": 1, "name": "c9", "kind": "point", "robot": ROBOT, "site": None}, "start_pose": dict(zip(("x", "y", "yaw"), start)), "map_mode": "scene"}
     started = ref("goal.start", **spec)
     print("goal.start:", json.dumps({k: started.get(k) for k in ("run_key", "state", "error")}))
     end = time.monotonic() + a.within_s + 120
@@ -175,6 +177,8 @@ def main() -> int:
     g = sub.add_parser("goal")
     g.add_argument("dir")
     g.add_argument("--within-s", type=float, default=150.0)
+    g.add_argument("--start", type=lambda t: [float(v) for v in t.split(",")], default=START, help="x,y,yaw of the placement (default 0,2.3,1.5708: facing +y, the cubes behind it)")
+    g.add_argument("--goal", type=lambda t: [float(v) for v in t.split(",")], default=list(GOAL), help="x,y of the goal (default 1.0,2.3)")
     a = ap.parse_args()
     return {"prepare": prepare, "fake-gateway": fake_gateway, "goal": goal}[a.cmd](a)
 
