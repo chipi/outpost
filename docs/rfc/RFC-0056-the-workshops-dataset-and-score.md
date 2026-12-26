@@ -1,7 +1,9 @@
 # RFC-0056: The Workshop's dataset and Score
 
-**Status:** Proposed, 2026-12-25. Nothing in it is built, and none of it is on any branch. It is the
-server side of the Workshop's tools W1c (Label) and W1d (Score); W1a and W1b are
+**Status:** Accepted by the operator, 2026-12-26, with two answers: the datasets live in the
+Workshop machine's data folder (section 1), and the build order is Label (W1c) before Score (W1d)
+(section 6). Nothing in it is built, and none of it is on any branch. It is the server side of the
+Workshop's tools W1c (Label) and W1d (Score); W1a and W1b are
 [RFC-0055](RFC-0055-the-workshops-model-tools.md).
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: approved the W1 mockup, round 2
@@ -82,20 +84,20 @@ RFC-0054 changes, the statements below are what this RFC means, and they would n
   2026-12-25, and removes the exception to RFC-0052's "one key per segment".
 - The D435f's "local detector: not built" row is shown.
 
-**Asked of them now.**
+**Accepted, 2026-12-26.**
 
 1. **The dataset's place** (section 1): `datasets/` and `heldout/` in the Workshop machine's data
-   folder, as RFC-0054 (proposed) places them. Yes, or another folder.
+   folder, as RFC-0054 (proposed) places them.
 2. **The build order** (section 6): Label first, then Score.
 
-Everything in section 7 is open.
+**Asked of them now.** Nothing new. The open questions of section 7 are open.
 
 ## 1. The dataset
 
 **Aligned with RFC-0054 (proposed) sections 3.1 to 3.3, and an addition to them.** The field names
 below are that RFC's guesses, kept so the two do not drift.
 
-- **Where (a recommendation, not decided).** The Workshop machine's data folder
+- **Where (accepted by the operator, 2026-12-26).** The Workshop machine's data folder
   (`runfile.layout.data`), in `datasets/<name>/`, and, separately, `heldout/<name>/`. The frames are
   pictures of a real room and stay on that machine. The deployed Workshop container mounts no data
   folder today (CONTRACT, "How it is deployed"). The deploy would gain a read-write mount of these two
@@ -147,7 +149,8 @@ below are that RFC's guesses, kept so the two do not drift.
 ## 2. The routes (proposed)
 
 All under `/api/v1/units/{label}/model/`, and all absent when the machine is not configured
-(RFC-0055 section 1). All answer a loopback caller only (RFC-0055 section 6).
+(RFC-0055 section 1). All answer a direct request only, never one through the Observatory's
+mount (RFC-0055 section 6).
 
 | Route | Success | Errors |
 | --- | --- | --- |
@@ -236,7 +239,7 @@ it, no frame is saved without the tick.
 
 ## 6. What is built in which order
 
-Nothing is built. The order proposed:
+Nothing is built. The order, accepted by the operator on 2026-12-26:
 
 1. **W1c, Label:** `labels`, the draft, freeze and export, the rejected negatives. Tests: a
    relabel changes a revision's sha256; a rejected box is not exported and is not a label;

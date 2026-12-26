@@ -166,6 +166,7 @@ the work was in use.
   3D](RFC-0055-the-workshops-model-tools.md) (Accepted, 2026-12-26; W1a built on the unmerged branch
   `w1-build`, waiting for one test; W1b not built)
 - [RFC-0056 — The Workshop's dataset and Score: the server side of Label and
-  Score](RFC-0056-the-workshops-dataset-and-score.md) (Proposed, 2026-12-25; not built)
+  Score](RFC-0056-the-workshops-dataset-and-score.md) (Accepted, 2026-12-26: datasets in the Workshop
+  machine's data folder, Label before Score; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

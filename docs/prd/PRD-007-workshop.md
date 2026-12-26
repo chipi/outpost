@@ -4,7 +4,7 @@
 Proposed: W1a is built on the unmerged branch `w1-build`, and W1b to W1d are not built. FR12's
 server side is in [RFC-0055](../rfc/RFC-0055-the-workshops-model-tools.md) (W1a and W1b; accepted by
 the operator 2026-12-26) and [RFC-0056](../rfc/RFC-0056-the-workshops-dataset-and-score.md) (W1c and
-W1d; Proposed). The revision history is in "Changes" at the end.
+W1d; accepted by the operator 2026-12-26). The revision history is in "Changes" at the end.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the Workshop (new; [RFC-0042](../rfc/RFC-0042-the-workshop.md) section 3.1 places it
@@ -361,7 +361,7 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     frames; calls are JSON lines; a picture may be 2048 px on its longest side; agreement is a
     greedy IoU 0.5 match; a replay comes from the earliest live answer; the spend is the last
     reply's.
-  - **Where labelled frames are kept (a recommendation, not decided).** In the Workshop machine's
+  - **Where labelled frames are kept (accepted by the operator, 2026-12-26).** In the Workshop machine's
     data folder, in `datasets/` and a separate `heldout/`, as RFC-0054 (proposed) names them: a
     dataset is a name, a revision and a sha256, and the held-out set is its own frozen artefact. The
     frames are pictures of a real room and stay on that machine. RFC-0056 section 1 gives the
@@ -542,6 +542,8 @@ against the reader or a recording.
 
 ## Changes
 
+- **2026-12-26:** the operator accepted RFC-0056: labelled frames live in the Workshop machine's data
+  folder, and Label (W1c) is built before Score (W1d).
 - **2026-12-26:** the operator accepted RFC-0055, with all nine of its W1a choices as written, and
   decided that Score shares the vision key: no second key and no second cap (RFC-0056).
 - **2026-12-25:** FR12 added, a model run on a unit's frames, server side
