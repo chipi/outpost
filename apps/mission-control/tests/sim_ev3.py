@@ -48,7 +48,7 @@ PROFILE = load_profile(_FOLDER / "profile.json", "sim")
 WHEELED = PROFILE.get("body.drive") == "wheels"
 RANGE_ID, MOUNT_M, HAS_GYRO, TURN_DRIFT_M = ("range", 0.086, True, 0.03) if WHEELED else ("infrared", 0.0792, False, 0.05)
 # the sensors Mission Control lists for each robot, written here and not read back from the profile it reads them from (the check would then compare a file with itself); a new EV3 robot adds its row
-EXPECTED_SENSORS = {"ev3-base": ["gyro", "range"], "ev3-track3r": ["infrared"], "ev3-base-oak": ["depth_camera", "gyro", "imu", "lidar", "range"]}
+EXPECTED_SENSORS = {"ev3-base": ["gyro", "range"], "ev3-track3r": ["infrared"], "ev3-base-oak": ["depth_camera", "gyro", "imu", "lidar", "perception", "range"]}
 if ROBOT not in EXPECTED_SENSORS:
     raise SystemExit(f"--robot {ROBOT}: sim_ev3.py has no expected sensor list for it: add its row to EXPECTED_SENSORS")
 DECLARED = EXPECTED_SENSORS[ROBOT]
