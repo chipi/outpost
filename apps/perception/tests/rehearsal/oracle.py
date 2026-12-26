@@ -173,7 +173,8 @@ class Variant:
     empty_one_in: int = 0               # the n-th, 2n-th... request is answered with an empty list (c9's 20 % is 5)
     offset_px: tuple = (0.0, 0.0)       # a constant error of the named pixel, in pixels (u, v)
     relabel: dict = field(default_factory=dict)        # cube id -> the label it is called instead (a wrong colour)
-    extra_box: str | None = None        # a furniture box's name: the model also names it, as a cube of this label
+    extra_box: str | None = None        # a furniture box's name: the model also names it, as a cube of `extra_label`
+    extra_label: str = "red cube"
     delay_s: float = 0.0                # a late answer: real seconds the provider waits (the test's clock adds the lateness it models)
 
 
@@ -228,13 +229,13 @@ class Oracle:
                 items.append({"label": label, "box": [yx(box[1] + dv), xx(box[0] + du), yx(box[3] + dv), xx(box[2] + du)], "confidence": 0.9})
             named.append({"id": o["id"], "label": label, "px": self.pixels(items[-1])})
         extra = self.variant.extra_box
-        if extra and "red cube" in asked:
+        if extra:
             solid = next(s for s in self.furniture if s.name == extra)
             u, v, z = self.camera.project(pose, solid.centre)
             box = self.box_of(pose, solid)
             if z > 0 and 0 <= u < w and 0 <= v < h and box is not None:
-                items.append({"label": "red cube", "confidence": 0.6, **({"point": [yx(v), xx(u)]} if segment == "vision.point" else {"box": [yx(box[1]), xx(box[0]), yx(box[3]), xx(box[2])]})})
-                named.append({"id": extra, "label": "red cube", "px": self.pixels(items[-1])})
+                items.append({"label": self.variant.extra_label, "confidence": 0.6, **({"point": [yx(v), xx(u)]} if segment == "vision.point" else {"box": [yx(box[1]), xx(box[0]), yx(box[3]), xx(box[2])]})})
+                named.append({"id": extra, "label": self.variant.extra_label, "px": self.pixels(items[-1])})
         if log:
             self.log.append((pose, named))
         return items

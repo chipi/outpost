@@ -50,6 +50,8 @@ def predict(camera: O.Camera, log: list, solids: list, objects: list, segment: s
         dets = []
         for n in named:
             kind = "_".join(n["label"].lower().split())
+            if kind not in world.KINDS:
+                continue                                              # outside the vocabulary: the process drops it and counts it
             px = n["px"]
             if segment == "vision.point":
                 u, v, plane = px[0], px[1], 0.05                          # a point is the object's middle: the vocabulary's z0 0 and z1 0.1
