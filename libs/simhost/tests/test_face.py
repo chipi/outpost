@@ -288,7 +288,7 @@ st = up(url, "f1")
 check("a camera in the profile: up brings the robot up", st["state"] == "up", st)
 r = row(url, "f1")
 check("/environments gives the face: the camera socket the host names", r.get("face") == {"socket": str(camera_socket("f1"))}, r)
-check("... and the referee, started after it, reads it in its row and finds the socket answering seam 7's hello (contract 1)", ref.seen.get("f1") == ({"socket": str(camera_socket("f1"))}, 1), ref.seen)
+check("... and the referee, started after it, reads it in its row and finds the socket answering seam 7's hello (contract 2)", ref.seen.get("f1") == ({"socket": str(camera_socket("f1"))}, 2), ref.seen)
 check("... /status does not give it (the row is the address book)", "face" not in call(url + "/status")["robots"]["f1"], call(url + "/status")["robots"]["f1"])
 pid = pid_of("f1")
 cmd = command_of(pid) or ""
@@ -304,7 +304,7 @@ check("the record that lets a restarted service adopt names the face's socket", 
 st = call(url + "/place", {"robot": "f1", "start": [0, 2.3, 1.57]})
 wait(lambda: call(url + "/status")["robots"]["f1"]["state"] == "up")
 check("a place with the face running leaves it running: the same pid, the same socket, still answering", ("place", "f1") in drv.calls and alive(pid) and pid_of("f1") == pid
-      and hello(camera_socket("f1")) == 1 and row(url, "f1").get("face") == {"socket": str(camera_socket("f1"))}, (st, drv.calls))
+      and hello(camera_socket("f1")) == 2 and row(url, "f1").get("face") == {"socket": str(camera_socket("f1"))}, (st, drv.calls))
 
 check("down answers and takes the robot down", down(url, "f1"))
 check("... the face's process is gone", wait(lambda: not alive(pid), 15), command_of(pid))
@@ -332,7 +332,7 @@ st = up(url, "f1")
 pid = pid_of("f1")
 first = row(url, "f1")["face"]
 svc.shutdown(bring_down=False)          # the end that takes nothing down: what a SIGKILL leaves
-check("a service that left without taking its robot down leaves the face running", alive(pid) and hello(camera_socket("f1")) == 1)
+check("a service that left without taking its robot down leaves the face running", alive(pid) and hello(camera_socket("f1")) == 2)
 drv3, said3 = Driver(), []
 svc3 = service.Service(inst, {"mujoco": drv3}, None, "127.0.0.1:0", None, say=said3.append, face=Face(program=OK))
 svc3.adopt()
