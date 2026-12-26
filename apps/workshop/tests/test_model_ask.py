@@ -94,7 +94,7 @@ class Models(Base):
         self.key_file.chmod(0o600)
         self.data = self.root / "data"
         if self.with_data:
-            self.data.mkdir()
+            (self.data / "runs").mkdir(parents=True)      # what makes it a data folder (Datasets.usable)
         self.desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000", "robot-vlm": "xy1000"}, self.root / "state", allow_test_frames=self.allow_test_frames,
                                        datasets=self.data / "datasets" if self.with_data else None)
         self.workshop = api.Workshop(self.sensors, self.units_file, readers, self.root / "state", models=self.desk)

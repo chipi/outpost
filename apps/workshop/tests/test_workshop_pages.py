@@ -5370,7 +5370,7 @@ def ask_model_checks(browser, scratch):
         gateway = {"base_url": litellm.url, "key_file": str(key_file), "aliases": {"robot-er2": "yx1000", "robot-vlm": "xy1000"}}
         bases = {}
         # "models": the fake readers' frames are test frames (origin sim); "strict": the same without the flag, where a fake reader's frame is refused
-        (folder / "data").mkdir()   # W1c: the one installation with a data folder is the one that offers Label; the others show the tab is absent without one
+        (folder / "data" / "runs").mkdir(parents=True)   # W1c: the one installation with a data folder is the one that offers Label; the others show the tab is absent without one
         for name, extra in (("plain", {}), ("models", {"gateway": {**gateway, "allow_test_frames": True}}), ("strict", {"gateway": gateway}),
                             ("labels", {"gateway": {**gateway, "allow_test_frames": True}, "data": str(folder / "data")})):
             inst = folder / f"installation-{name}.json"

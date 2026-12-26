@@ -139,10 +139,11 @@ class Datasets:
 
     @staticmethod
     def usable(root) -> bool:
-        """Whether the datasets folder `root` (or, before the first dataset, the data folder it will be made in) is a folder this process can write in. A Workshop whose data folder is not there (the deployed container mounts none) offers no Label: its datasets would be lost with the container."""
-        p = Path(root)
-        p = p if p.is_dir() else p.parent
-        return p.is_dir() and os.access(p, os.W_OK | os.X_OK)
+        """Whether the datasets folder `root` sits in a real data folder this process can write in. A real data folder has `runs/` (a deploy makes it and every recording
+        lands there); a folder Docker made only as the parent of the Workshop's state mount (`<data>/state/workshop`) does not, though a container running as root can write in
+        it, and datasets kept there would be lost when the container is recreated. So the deployed container, which mounts no data folder, offers no Label whoever it runs as."""
+        data = Path(root).parent
+        return (data / "runs").is_dir() and os.access(data, os.W_OK | os.X_OK) and (not Path(root).exists() or os.access(root, os.W_OK | os.X_OK))
 
     def _dir(self, name: str) -> Path:
         return self.root / name

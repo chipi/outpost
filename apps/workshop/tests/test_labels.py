@@ -96,6 +96,18 @@ class NoDataFolder(Models):
         self.assertEqual(desk.tools(["image"])["tools"], ["compare"])
 
 
+    def test_a_mount_parent_is_not_a_data_folder(self):
+        """The container mounts `<data>/state/workshop` and nothing else of <data>, so Docker makes <data> and <data>/state as folders, which a deploy running as root can write in:
+        that is no data folder (it has no runs/, which a deploy and every recording make), and the datasets made there would go with the container."""
+        from outpost_workshop import modelask
+        (self.root / "mounted" / "state" / "workshop").mkdir(parents=True)
+        desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000"}, self.root / "state", datasets=self.root / "mounted" / "datasets")
+        self.assertIsNone(desk.datasets)
+        (self.root / "mounted" / "runs").mkdir()
+        desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000"}, self.root / "state", datasets=self.root / "mounted" / "datasets")
+        self.assertIsNotNone(desk.datasets)
+
+
 class Remote(Labels):
     def test_every_label_route_refuses_a_forwarded_request_token_or_not(self):
         f = self.hold()
