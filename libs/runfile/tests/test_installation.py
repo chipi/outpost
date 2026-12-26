@@ -330,12 +330,15 @@ for name, d, said in [
 gw = {"base_url": "https://litellm.example.test/v1", "key_file": "~/robotics-lab/vision-litellm.env", "aliases": {"robot-er2": "yx1000", "robot-vlm": "xy1000"}}
 got = I.load(write({"installation": 1, "gateway": gw}, "gw.json")).gateway
 check("gateway: its base, its key file (~ expanded) and each model's convention", got == I.ModelGateway(gw["base_url"], home / "robotics-lab/vision-litellm.env", gw["aliases"], False), got)
+check("gateway stand_in is false unless the file says true, and a value that is not a boolean is refused",
+      I.load(write({"installation": 1, "gateway": gw}, "gw-s0.json")).gateway.stand_in is False
+      and I.load(write({"installation": 1, "gateway": {**gw, "stand_in": True}}, "gw-s1.json")).gateway.stand_in is True)
 check("gateway allow_test_frames true is read", I.load(write({"installation": 1, "gateway": {**gw, "allow_test_frames": True}}, "gw2.json")).gateway.allow_test_frames is True)
 check("gateway absent: None, so the Workshop offers no model", I.load(write({"installation": 1}, "nogw.json")).gateway is None)
 for name, why, said in [("unknown key", {**gw, "key": "sk-x"}, "unknown keys"), ("no key file", {k: v for k, v in gw.items() if k != "key_file"}, "lacks key_file"),
                         ("relative key file", {**gw, "key_file": "key.env"}, "absolute path"), ("not a URL", {**gw, "base_url": "litellm"}, "http(s) URL"),
                         ("no aliases", {**gw, "aliases": {}}, "gateway.aliases"), ("a convention that is not one", {**gw, "aliases": {"m": "xyz"}}, "gateway.aliases"),
-                        ("the old name models", {k: v for k, v in gw.items() if k != "aliases"} | {"models": gw["aliases"]}, "unknown keys"), ("allow_test_frames not a bool", {**gw, "allow_test_frames": "yes"}, "true or false"),
+                        ("the old name models", {k: v for k, v in gw.items() if k != "aliases"} | {"models": gw["aliases"]}, "unknown keys"), ("stand_in not a bool", {**gw, "stand_in": "yes"}, "stand_in must be true or false"), ("allow_test_frames not a bool", {**gw, "allow_test_frames": "yes"}, "true or false"),
                         ("not an object", "x", "must be an object")]:
     try:
         I.load(write({"installation": 1, "gateway": why}, "bad-gw.json"))

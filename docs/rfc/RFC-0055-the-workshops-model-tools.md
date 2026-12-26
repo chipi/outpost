@@ -79,6 +79,7 @@ mode check.** No environment variable carries any of it. This is built (`runfile
 | `key_file` | string | yes | The absolute path (a leading `~` is allowed) of a mode-0600 file in env format that holds `LITELLM_API_KEY`. The key itself is never in the installation file. |
 | `aliases` | object, non-empty | yes | `{model alias: coordinate convention}`. The convention is `"pixels"`, `"xy1000"` or `"yx1000"`: how that model states a point or a box. Example: `{"robot-er2": "yx1000", "robot-vlm": "xy1000"}`. |
 | `allow_test_frames` | boolean | no, default `false` | A fake reader's frame may be held and sent as origin `sim` (section 2.1). |
+| `stand_in` | boolean | no, default `false` | What answers at `base_url` is a test's fake: a perception run made with it is labelled `stand-in`, never `live` (2026-12-26). |
 
 `runfile` refuses any other key in the block, and checks its shape only. The Workshop checks the
 base and the file. **What the Workshop needs and the block does not have** (proposed, not built;

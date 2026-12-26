@@ -90,6 +90,7 @@ d = {"installation": 1, "state": str(tmp / "state"), "robots": {n: {"registratio
      "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050"} for r in NAMES]}
 GATEWAY = {"base_url": "http://127.0.0.1:4000/v1", "key_file": VISION, "aliases": {"robot-vlm": "xy1000", "robot-er2": "yx1000"}}
 inst = installation.parse({**d, "gateway": GATEWAY}, tmp / "installation.json")
+faked = installation.parse({**d, "gateway": {**GATEWAY, "stand_in": True}}, tmp / "installation.json")      # its gateway is a test's fake, and says so
 bare = installation.parse(d, tmp / "installation.json")         # the same lab with no `gateway` block
 
 
@@ -179,7 +180,8 @@ import json, os, socketserver, sys, threading
 from pathlib import Path
 args = sys.argv[1:]
 assert args[0] == "serve", args
-opt = {args[i]: args[i + 1] for i in range(1, len(args), 2)}
+pairs = [a for a in args[1:] if a != "--stand-in"]
+opt = {pairs[i]: pairs[i + 1] for i in range(0, len(pairs), 2)}
 Path(opt["--state"]).mkdir(parents=True, exist_ok=True)
 Path(opt["--state"], "argv.json").write_text(json.dumps(args))
 class H(socketserver.StreamRequestHandler):
@@ -202,8 +204,8 @@ FAIL = stub("outpost-perception-fail", "import sys\nprint('outpost-perception: t
 HANG = stub("outpost-perception-hang", "import time\ntime.sleep(300)")
 
 
-def start(perception, driver=None, referee=None, say=None):
-    svc = service.Service(inst, {"mujoco": driver or Driver()}, referee, "127.0.0.1:0", None, say=say or (lambda m: None), perception=perception)
+def start(perception, driver=None, referee=None, say=None, lab=None):
+    svc = service.Service(lab or inst, {"mujoco": driver or Driver()}, referee, "127.0.0.1:0", None, say=say or (lambda m: None), perception=perception)
     threading.Thread(target=svc.serve, daemon=True).start()
     while svc.server is None:
         time.sleep(0.01)
@@ -365,6 +367,14 @@ st = up(url2, "p1")
 kept = json.loads((folder("p1") / "perception" / "argv.json").read_text())
 check("a service started with keep_frames gives the process `--keep-frames <entry>/perception/frames` (a diagnostic, not a robot value); the default gave none", st["state"] == "up"
       and kept[kept.index("--keep-frames") + 1] == str(folder("p1") / "perception" / "frames"), kept)
+down(url2, "p1")
+svc2.shutdown()
+
+svc2, url2 = start(Perception(program=OK), lab=faked)
+st = up(url2, "p1")
+said_so = json.loads((folder("p1") / "perception" / "argv.json").read_text())
+check("a gateway block that says `stand_in` gives the process `--stand-in`, so its recordings are never labelled live; the default gave none", st["state"] == "up" and "--stand-in" in said_so
+      and "--stand-in" not in args and "--stand-in" not in kept, said_so)
 down(url2, "p1")
 svc2.shutdown()
 

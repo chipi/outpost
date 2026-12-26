@@ -53,7 +53,7 @@ def prepare(a) -> int:
     inst = {"installation": 1, "data": str(d / "data"), "index": str(d / "state" / "index.sqlite"), "state": str(d / "state"),
             "environments": [{"robot": ROBOT, "environment": ENV, "host": f"http://127.0.0.1:{a.port}"}],
             "robots": {ROBOT: robot},
-            "gateway": {"base_url": base, "key_file": str(key_file.resolve()), "aliases": {"robot-er2": "yx1000"}}}
+            "gateway": {"base_url": base, "key_file": str(key_file.resolve()), "aliases": {"robot-er2": "yx1000"}, **({"stand_in": True} if a.fake_key else {})}}
     (d / "installation.json").write_text(json.dumps(inst, indent=1))
     print(f"prepared {d / 'installation.json'}: {ROBOT} in {ENV} on 127.0.0.1:{a.port}, profile {'the registered one with max_calls_per_goal ' + str(a.cap_demo) if a.cap_demo is not None else 'the registered one'}, "
           f"gateway key file {key_file} (mode {oct(key_file.stat().st_mode & 0o777)})")

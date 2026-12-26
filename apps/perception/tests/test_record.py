@@ -57,6 +57,13 @@ literals = set(re.findall(r'"([A-Za-z_.]+)"', recorder[recorder.index("def _head
 read_by_part_entry = {"kind", "sensor", "reader.version", "decimate_hz", "streams", "host.os"}
 check("the keys part_entry reads are the sensor recorder's header's keys", read_by_part_entry <= set(head) and read_by_part_entry <= literals, (read_by_part_entry - set(head), read_by_part_entry - literals))
 extra = set(head) - literals
+made = record.Recording(tmp / "stand-in", "vision.point", stand_in=True)
+first = made.start()
+made.stop()
+fake = mcapio.PartFollower(first)
+fake.poll()
+check("a recording made with a stand-in gateway says so in its header, and no other names the key", fake.meta["outpost.recording"].get("perception.stand_in") == "true" and "perception.stand_in" not in head,
+      fake.meta["outpost.recording"])
 check("the keys the recorder does not write are this program's own, and named", extra == {"reader.program", "started_at_ns", "perception.segment"}, extra)
 check("kind is record, the streams a list of text", head["kind"] == "record" and json.loads(head["streams"]) == ["answers", "calls"])
 

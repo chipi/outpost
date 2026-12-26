@@ -82,7 +82,7 @@ DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
         "units", "readers", "catalog", "catalogs", "gateway", "import_key_file", "trainers", "train_service"}
 GATEWAY_KEYS = {"base_url", "key_file", "aliases"}
-GATEWAY_OPTIONAL = {"allow_test_frames"}
+GATEWAY_OPTIONAL = {"allow_test_frames", "stand_in"}
 GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate convention (RFC-0052 section 6; outpost_modelgate's COORDS)
 TRAINER_KEYS = {"name", "kind", "accelerator", "memory_gb"}
 TRAINER_OPTIONAL = {"owner", "rate_usd_per_h", "max_runtime", "keep_clear", "ends_before", "setup_min", "teardown_min"}
@@ -192,6 +192,7 @@ class ModelGateway:
     key_file: Path                        # the file holding LITELLM_API_KEY, mode 0600 (outpost_modelgate.keyfile); never the key
     aliases: dict                         # model alias -> the coordinate convention that model answers in
     allow_test_frames: bool = False       # a fake or simulated reader's frame may be held and sent as origin `sim` (a demo or a test); never as `real`
+    stand_in: bool = False                # what answers at base_url is a test's fake, no model: the perception process's recording and the run's check say `stand-in`, never `live`
 
 
 @dataclass(frozen=True)
@@ -458,7 +459,9 @@ def _gateway(raw, bad) -> ModelGateway:
         raise bad(f"gateway.aliases must be {{model alias: coordinate convention}} with a convention from {list(GATEWAY_COORDS)}")
     if not isinstance(raw.get("allow_test_frames", False), bool):
         raise bad("gateway.allow_test_frames must be true or false")
-    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(aliases), raw.get("allow_test_frames", False))
+    if not isinstance(raw.get("stand_in", False), bool):
+        raise bad("gateway.stand_in must be true or false")
+    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(aliases), raw.get("allow_test_frames", False), raw.get("stand_in", False))
 
 
 def _port(v) -> bool:

@@ -69,6 +69,11 @@ def _in_field(camera: dict, pose, obj: dict) -> bool:
 
 def read_part(path: Path) -> tuple:
     """(answers, calls) of a perception part file, decoded; a file the follower cannot read raises ValueError with the path in it."""
+    return _read(path)[:2]
+
+
+def _read(path: Path) -> tuple:
+    """`read_part`, and whether the file says its gateway was a stand-in."""
     follower = PartFollower(Path(path))
     answers, calls = [], []
     for topic, _, _, _, data in follower.poll():
@@ -79,14 +84,14 @@ def read_part(path: Path) -> tuple:
     errors = follower.take_errors()
     if errors:
         raise ValueError(f"{path}: {errors[0]}")
-    return answers, calls
+    return answers, calls, follower.meta.get("outpost.recording", {}).get("perception.stand_in") == "true"
 
 
 def remote_of(part: Path | None) -> str | None:
     """The label the run's build takes from the perception process's recording (ADR-0028's amendment, rule 2): `live` when a call of the part reached a model, else None. A part that cannot be
     read, or has no call, labels nothing; the check says why it could not read (`unreadable`)."""
     try:
-        return "live" if part is not None and _remote(read_part(part)[1]) == "live" else None
+        return "live" if part is not None and _remote(*_read(part)[1:]) == "live" else None
     except (OSError, ValueError):
         return None
 
@@ -98,7 +103,7 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
     try:
         if not Path(part).is_file():
             raise FileNotFoundError(f"{part}: the recording is not there")
-        answers, calls = read_part(part)
+        answers, calls, stand_in = _read(part)
     except (OSError, ValueError) as exc:
         return {"state": "unreadable", "why": str(exc), "note": NO_THRESHOLD}
     camera = _camera(profile_data)
@@ -143,7 +148,7 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
     out = {"state": "checked" if objects else "no_objects", "by": "truth", "answers": len(answers), "answers_placed": placed, "answers_unplaced": unplaced, "detections": detections,
            "matched": len(errors), "false_detections": false, "missed": missed if camera is not None else None, "results": reasons,
            "match_error_m": {"median": round(statistics.median(errors), 4), "max": round(max(errors), 4)} if errors else None,
-           "scene_objects": len(objects), "depth_impairment": impairment, "remote": _remote(calls), "per_answer": per_answer, "note": NO_THRESHOLD}
+           "scene_objects": len(objects), "depth_impairment": impairment, "remote": _remote(calls, stand_in), "per_answer": per_answer, "note": NO_THRESHOLD}
     if not objects:
         out["why"] = "the scene names no `objects`: nothing to judge the detections against, so no error is reported (RFC-0053 3.8.6: how a MuJoCo world's objects are read is not designed)"
     if camera is None:
@@ -151,9 +156,11 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
     return out
 
 
-def _remote(calls: list) -> str | None:
+def _remote(calls: list, stand_in: bool = False) -> str | None:
     """`live` when any call of the part reached a model, `replay` or `stand-in` for the others (RFC-0053 3.9.4: a run with a live call is labelled so); None with no call."""
     modes = {c.get("mode") for c in calls}
     if not modes:
         return None
+    if stand_in:                # a call record's `live` says a call went out, not to what
+        return "stand-in"
     return "live" if "live" in modes else ",".join(sorted(m for m in modes if m)) or None

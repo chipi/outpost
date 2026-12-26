@@ -140,7 +140,7 @@ class Perception:
         state.mkdir(parents=True, exist_ok=True)
         argv = [str(program), "serve", "--profile", str(_profile(job)), "--image-socket", str(image), "--state", str(state), "--address-file", str(address), "--name", job.robot,
                 "--gateway-base", gateway.base_url, "--model", alias, "--coords", coords,
-                *(["--keep-frames", str(state / "frames")] if self.keep_frames else [])]
+                *(["--stand-in"] if gateway.stand_in else []), *(["--keep-frames", str(state / "frames")] if self.keep_frames else [])]
         environ = {**(self.environ if self.environ is not None else os.environ), childenv.VISION_KEY_FILE: str(gateway.key_file)}
         job.report("starting the perception process")
         proc = start_daemon(argv, job.state, _name(job), env=childenv.perception_env(environ), program=str(address), replace_env=True)

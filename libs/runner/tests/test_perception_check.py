@@ -40,12 +40,12 @@ def answer(seq, captured_ns, detections, status="answer", reason=None):
             "request_sha256": "a" * 64, "detections": detections, "dropped": []}
 
 
-def write_part(path, answers, calls=(CALL,)):
+def write_part(path, answers, calls=(CALL,), header=None):
     with open(path, "wb") as fh:
         w = Writer(fh, use_chunking=False)
         w.start()
         w.add_metadata("outpost.recording", {"kind": "record", "sensor": "perception", "created_utc": "2026-12-25T12:00:00.000+00:00", "streams": '["answers", "calls"]', "decimate_hz": "full",
-                                             "reader.contract": "1", "reader.version": "0", "reader.program": "outpost-perception", "host.os": "Linux"})
+                                             "reader.contract": "1", "reader.version": "0", "reader.program": "outpost-perception", "host.os": "Linux", **(header or {})})
         ch = {}
         for stream, schema in (("calls", "outpost.ModelCall"), ("answers", "outpost.PerceptionAnswer")):
             topic = sensors.topic("perception", stream)
@@ -130,6 +130,11 @@ check("a file that is not an MCAP, and one that is not there, are `unreadable` w
 replay = tmp / "replay.mcap"
 write_part(replay, [a1], calls=({**CALL, "mode": "replay"},))
 check("a part whose calls are all replays is not `live`", perceptioncheck.check(replay, truth, OBJECTS, PROFILE)["remote"] == "replay")
+
+fake = tmp / "fake.mcap"
+write_part(fake, [a1], header={"perception.stand_in": "true"})
+check("a part whose gateway was a stand-in says so, though its calls are `live`, and its run's build is not labelled live", perceptioncheck.check(fake, truth, OBJECTS, PROFILE)["remote"] == "stand-in"
+      and perceptioncheck.remote_of(fake) is None and perceptioncheck.remote_of(part) == "live")
 
 shutil.rmtree(tmp, True)
 print()

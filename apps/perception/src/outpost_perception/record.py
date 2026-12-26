@@ -36,7 +36,8 @@ class Refused(Exception):
 
 
 class Recording:
-    def __init__(self, folder, segment: str, clock_ns=time.time_ns):
+    def __init__(self, folder, segment: str, clock_ns=time.time_ns, stand_in: bool = False):
+        self.stand_in = stand_in          # the gateway answers from a test's fake: the file says so, since a call record's `live` only says a call went out
         self.folder, self.segment, self._clock = Path(folder), segment, clock_ns
         self.path: Path | None = None
         self._fh = self._writer = None
@@ -78,7 +79,8 @@ class Recording:
         """What `part_entry` reads (kind, sensor, reader.version, reader.program, host.os, decimate_hz, streams) and the keys the sensor recorder's own header names beside them."""
         return {"kind": "record", "sensor": SENSOR, "created_utc": stamp.isoformat(timespec="milliseconds"), "streams": json.dumps(list(STREAMS)), "decimate_hz": "full",
                 "max_s": "" if max_s is None else str(max_s), "note": "", "reader.contract": str(CONTROL_CONTRACT), "reader.version": program_version(), "reader.program": PROTOCOL,
-                "compression": "none", "host.os": platform.platform(), "started_at_ns": str(now_ns), "perception.segment": self.segment}
+                "compression": "none", "host.os": platform.platform(), "started_at_ns": str(now_ns), "perception.segment": self.segment,
+                **({"perception.stand_in": "true"} if self.stand_in else {})}
 
     def _write(self, stream: str, topic_data: bytes, log_time: int) -> bool:
         with self._lock:
