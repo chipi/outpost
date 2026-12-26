@@ -108,14 +108,15 @@ class GoalWatch:
 
     def __init__(self, runner: "NavRunner", key: str, guardrails: list, evaluator, navigator_profile: dict | None = None,
                  map_record: dict | None = None, part: PartRecording | None = None,
-                 perception_part: PartRecording | None = None, perception: dict | None = None):
+                 perception_part: PartRecording | None = None, perception: dict | None = None, stood: list | None = None):
         """`evaluator`: the profile this goal is evaluated by (outpost_runner.robots.read_profile, read at its goal.start), recorded in the
         official run and runner.json beside what the navigator said it runs (`navigator_profile`). `map_record`: the map mode the runner
         handed the navigator (`scenemode.hand_over`), recorded as the official run's `map` and in runner.json; none for a goal that plans on
         what its robot senses (nothing is added then: such a run is as it was). `part`: the reader's recording the referee began for this goal (`PartRecording`, started before
         the navigator was asked); its file is merged into the official run, and it is stopped when the goal ends.
         `perception_part` and `perception`: the perception process's recording for this goal (RFC-0053 1.4, 3.3: a second controller, its file a second part) and its row (its pid,
-        for the second count); neither for a robot with no perception process (nothing is added then: such a run is as it was)."""
+        for the second count); `stood`: the truth the referee read of the robot standing, before the recording began and after (`NavRunner._stood`), the log's first samples, so a frame the process captured
+        before the sampler's first sample is still placed; neither for a robot with no perception process (nothing is added then: such a run is as it was)."""
         self.runner, self.key, self.map_record = runner, key, map_record
         self.part, self.part_refused = part, None
         self.pcp, self.perception = perception_part, perception
@@ -134,6 +135,8 @@ class GoalWatch:
                                 ctrl=runbuild.controller(evaluator),
                                 sim_checkout=outpost_host.checkout(runner.host) if runner.variant == "sim" else None)
         self.truth_log = TruthLog(self.dir / "truth.jsonl") if runner.has_truth else None
+        for each in (stood or ()) if self.truth_log else ():
+            self.truth_log.add(*each)
         self.copy = TruthCopy(keys.run_dir(runner.payload_data, key), keys.run_dir(runner.data, key), key,
                               self.truth_log.nearest if self.truth_log else no_truth,
                               run={"evaluator_profile": self.evaluator, **({"evaluator_profile_copy": self.evaluator_copy} if self.evaluator_copy else {}),
@@ -574,6 +577,7 @@ class NavRunner:
                 return {"error": {"code": "bad_map_mode", "message": f"the scene cannot be made a map for this robot: {exc}"}}
         asked = unchecked(self.has_truth, (p.get("conditions") or {}).get("guardrails") or [])
         part = pcp = None
+        stood = []
         failed = hostsession.perception_failure(self.perception)
         if failed:                  # a goal on a robot whose perception process is not running is refused, never run without it (RFC-0053 3.3)
             return {"error": {"code": "reader_refused", "message": failed}}
@@ -582,6 +586,8 @@ class NavRunner:
                 part = PartRecording(self.reader, hz=rate_of(self.variant, evaluator)).start()
             except (PartRefused, ValueError) as exc:
                 return {"error": {"code": "reader_refused", "message": str(exc)}}
+        if self.perception and self.has_truth:      # the robot stands until the goal starts, and the process captures its first frame when its recording starts, before the sampler's first sample: a read of
+            stood.append(self._stood())             # the truth before and one after place that frame (the referee's read; the navigator and the process are given nothing, ADR-0022)
         if self.perception:         # the second controller (RFC-0053 1.4, 3.3): its own seam, its own `held` refusal; the first is given back when this one refuses
             try:
                 pcp = PartRecording(self.perception["control"], what="perception process").start()
@@ -589,6 +595,8 @@ class NavRunner:
                 if part is not None:
                     part.stop()
                 return {"error": {"code": "reader_refused", "message": str(exc)}}
+            if self.has_truth:
+                stood.append(self._stood())
         # told to the navigator (contract 1.2), which raises one anomaly each; a 1.1 navigator ignores the field and raises none
         try:
             reply = self.api("goal.start", {**p, "not_enforced": asked} if asked else p)
@@ -607,7 +615,7 @@ class NavRunner:
             theirs = reply.get("profile")
             try:
                 self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, **({"part": part} if part is not None else {}),
-                                      **({"perception_part": pcp, "perception": self.perception} if pcp is not None else {}),
+                                      **({"perception_part": pcp, "perception": self.perception, "stood": [s for s in stood if s]} if pcp is not None else {}),
                                       **({"map_record": map_record} if map_record else {})).start()
             except (Exception, SystemExit) as exc:      # SystemExit: robots.get() exits. A goal the navigator started must not run with no one watching it
                 for each in (part, pcp):
@@ -644,6 +652,18 @@ class NavRunner:
                 reader.close()
         except (OSError, ValueError) as exc:
             return {"error": {"code": "truth_unreadable", "message": f"the truth cannot be read now: {exc}"}}
+
+    def _stood(self) -> tuple | None:
+        """One read of the truth for the log, `(wall_ns, pose, z, quat, sim_time)`, or None when it cannot be read (the sampler's samples are then all the log has)."""
+        try:
+            reader = outpost_host.truth_reader(self.host)
+            try:
+                pose, z, quat, sim_time = reader.read()[:4]
+            finally:
+                reader.close()
+        except (OSError, ValueError):
+            return None
+        return time.time_ns(), pose, z, quat, sim_time
 
     def posture_now(self) -> dict:
         """`runner.posture`: the chassis's posture now, read by the referee like `runner.truth` (the token is its alone): the tilt, its peaks and each drive element's floor contact since the

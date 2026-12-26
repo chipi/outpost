@@ -8,6 +8,7 @@ to the truth's address; a failed row, or a seam another client holds, refuses th
 Run: cd libs/runner && uv run python tests/test_perception_hand_off.py   (apps/perception synced: make sync-perception)"""
 
 import atexit
+import dataclasses
 import json
 import os
 import shutil
@@ -333,6 +334,27 @@ try:
     judged = g.perception_check()
     check("given a truth log and a scene object, the goal's own check reads the recording it holds and places the process's detection: the answers are placed", judged.get("answers_placed", 0) >= 1
           and judged["by"] == "truth", {k: judged[k] for k in judged if k != "per_answer"})
+    r.close()
+
+    # ---- the first capture comes before the goal's first truth sample (the live run of 2026-12-26, docs/wip/SLOW-LOOP-C9.md section 7): the robot stood placed, so the referee reads the truth
+    # itself before the recording starts and once after it, and the answer is placed and judged against the scene's objects. The sampler is stubbed (as the navigator is): none of its samples exists
+    r, err = referee("stood", perception=row)
+    r.has_truth = True
+    r.scene = dataclasses.replace(r.scene, raw={**r.scene.raw, "objects": [{"id": "cube-a", "kind": "red_cube", "label": "red cube", "colour": [0.8, 0.1, 0.1, 1.0], "pose": {"x": 0.25, "y": 0.0, "yaw": 0.0}, "size_m": [0.06, 0.06, 0.06]}]})
+    r._stood = lambda: (time.time_ns(), [0.0, 0.0, 0.0], 0.0, [1.0, 0.0, 0.0, 0.0], None)
+    r._free_box_refusal = lambda p: None        # this test is about the truth log, not the free box (RFC-0038 D19)
+    real_sampler, navapi.Sampler = navapi.Sampler, lambda *a, **kw: None
+    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
+    g = r.goal
+    time.sleep(1.0)
+    g.state = "passed"
+    g.finish()
+    navapi.Sampler = real_sampler
+    judged = g.perception_check()
+    first = judged["per_answer"][0] if judged.get("per_answer") else {}
+    check("the first answer, captured before the sampler's first sample (there is none here), is placed by the pose the robot stood at and judged against the scene's object",
+          first.get("placed") is True and first.get("matches") and first["matches"][0].get("object") == "cube-a" and judged["scene_objects"] == 1, {k: judged[k] for k in judged if k != "per_answer"})
+    check("... the truth log holds the two reads of the standing robot, both before the goal's first sample", len(g.truth_log.samples) == 2 and g.truth_log.samples[0]["pose"] == [0.0, 0.0, 0.0], g.truth_log.samples)
     r.close()
 finally:
     robots.get, navapi.subprocess.Popen, navapi.NavRunner.api, navapi.NavRunner._connect = real_get, real_popen, real_api, real_connect
