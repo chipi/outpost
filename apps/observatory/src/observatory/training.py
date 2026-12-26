@@ -38,10 +38,17 @@ class Damaged(Exception):
         self.code = code
 
 
+def _no_constant(name: str):
+    raise ValueError(f"{name} is not a JSON number")
+
+
 def _read(folder: Path, name: str):
     p = folder / name
     if p.is_symlink():
         raise Damaged("unreadable", f"{name} is a link")
+    if not p.is_file():                         # a FIFO or a device would block the reader; a missing file is told below
+        if p.exists():
+            raise Damaged("unreadable", f"{name} is not a regular file")
     try:
         if p.stat().st_size > MAX_BYTES:
             raise Damaged("unreadable", f"{name} is over {MAX_BYTES} bytes")
@@ -51,9 +58,17 @@ def _read(folder: Path, name: str):
     except (OSError, UnicodeDecodeError) as e:
         raise Damaged("unreadable", f"{name} cannot be read: {e}") from None
     try:
-        return json.loads(text)
+        return json.loads(text, parse_constant=_no_constant)       # NaN and Infinity are not JSON: a reader that served them would break the page's own parser
+    except RecursionError:
+        raise Damaged("bad_json", f"{name} is nested too deeply") from None
     except ValueError as e:
         raise Damaged("bad_json", f"{name} is not JSON: {e}") from None
+
+
+def _text_or_absent(doc: dict, where: str, *keys) -> None:
+    for k in keys:
+        if k in doc and not isinstance(doc[k], str):
+            raise Damaged("bad_shape", f"{where} has a {k!r} that is not text")
 
 
 def _obj(doc, where: str, **need) -> dict:
@@ -76,6 +91,10 @@ def read(data: Path, jid: str) -> dict:
     receipt = _obj(_read(folder, "receipt.json"), "receipt.json", job_id=str, model_sha256=str, imported_at=str)
     result = _obj(_read(folder, "result.json"), "result.json", job_id=str, state=str, late=bool, trainer=dict, recipe=dict, lock_sha256=str)
     _obj(result["trainer"], "result.json trainer", name=str, kind=str)
+    _text_or_absent(result["trainer"], "result.json trainer", "owner")
+    _text_or_absent(receipt, "receipt.json", "robot", "layer", "caller", "bundle_sha256")
+    if result["state"] not in STATES:
+        raise Damaged("bad_shape", f"result.json's state {result['state']!r} is not one of {', '.join(STATES)}")
     if receipt["job_id"] != jid or result["job_id"] != jid:
         raise Damaged("wrong_job", f"the folder is {jid} but its receipt names {receipt['job_id']} and its result {result['job_id']}")
     curves = _read(folder, "curves.json")

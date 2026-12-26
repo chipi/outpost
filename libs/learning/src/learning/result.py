@@ -26,10 +26,15 @@ RESULT_OPTIONAL = ("kind", "reported_hardware", "checkpoint_sha256", "trainer_me
 TRAINER_KEYS = ("name", "kind", "owner")
 
 
+def _no_constant(name: str):
+    raise ValueError(f"{name} is not a JSON number")
+
+
 def _json(folder: Path, rel: str, what: str) -> dict:
+    """The file as a JSON object; NaN and Infinity (which Python reads and JSON does not have) are refused, so they never land where a reader would serve them."""
     try:
-        doc = json.loads((folder / rel).read_text())
-    except (ValueError, UnicodeDecodeError):
+        doc = json.loads((folder / rel).read_text(), parse_constant=_no_constant)
+    except (ValueError, UnicodeDecodeError, RecursionError):
         raise ResultRefused("bad_json", f"{rel} ({what}) is not JSON") from None
     if not isinstance(doc, dict):
         raise ResultRefused("bad_json", f"{rel} ({what}) is not a JSON object")

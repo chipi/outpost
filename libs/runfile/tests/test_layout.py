@@ -58,8 +58,12 @@ want = {"data": d, "runs": d / "runs", "scenes": d / "scenes", "evaluations": d 
 check("`data` alone: every folder at its fixed name under it", layout.resolve(root) == want, layout.resolve(root))
 check("   the index and the Observatory's videos are in separate folders", layout.index_dir(root) != layout.observatory(root)
       and not layout.index(root).is_relative_to(layout.observatory(root)))
-one = layout.resolve(load({"data": str(tmp / "lab"), "training": str(tmp / "t/jobs")}, "tr.json"))
-check("   `training` (RFC-0057) is <data>/training, and the installation's own `training` wins", layout.training(root) == d / "training" and one["training"] == tmp / "t/jobs", one["training"])
+try:
+    load({"data": str(tmp / "lab"), "training": str(tmp / "t/jobs")}, "tr.json")
+    why = "accepted"
+except I.InstallationError as e:
+    why = str(e)
+check("   `training` (RFC-0057) is always <data>/training: an installation key for it is refused", layout.training(root) == d / "training" and "training" in why and why != "accepted", why)
 check("   FOLDERS names every function that returns one", set(want) == set(layout.FOLDERS))
 
 # a named key wins over the default, one key at a time

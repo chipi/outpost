@@ -345,11 +345,11 @@ for name, why, said in [("unknown key", {**gw, "key": "sk-x"}, "unknown keys"), 
     check(f"gateway refused, saying why: {name}", said in got and "bad-gw.json" in got, got)
 
 # RFC-0057: where results are kept and the key that gates importing one
-ik = I.load(write({"installation": 1, "training": "~/lab/training", "import_key_file": "~/.config/outpost/import.key"}, "imp.json"))
-check("training and import_key_file: paths, ~ expanded", ik.training == home / "lab/training" and ik.import_key_file == home / ".config/outpost/import.key", (ik.training, ik.import_key_file))
+ik = I.load(write({"installation": 1, "import_key_file": "~/.config/outpost/import.key"}, "imp.json"))
+check("import_key_file: a path, ~ expanded", ik.import_key_file == home / ".config/outpost/import.key", ik.import_key_file)
 none = I.load(write({"installation": 1}, "noimp.json"))
-check("both absent: None (layout gives training its default; the import is refused with no key)", none.training is None and none.import_key_file is None)
-for name, d, said in [("an empty training", {"training": ""}, "'training'"), ("a relative import_key_file", {"import_key_file": "import.key"}, "import_key_file must be an absolute path"),
+check("absent: None (the import is refused with no key)", none.import_key_file is None and not hasattr(none, "training"))
+for name, d, said in [("a `training` key (the folder is always <data>/training, so the importer and the Observatory read one place)", {"training": "/x/t"}, "training"), ("a relative import_key_file", {"import_key_file": "import.key"}, "import_key_file must be an absolute path"),
                       ("an empty import_key_file", {"import_key_file": ""}, "import_key_file")]:
     try:
         I.load(write({"installation": 1, **d}, "bad-imp.json"))

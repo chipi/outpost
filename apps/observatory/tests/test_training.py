@@ -46,6 +46,28 @@ with tempfile.TemporaryDirectory() as tmp:
     (data / "training" / d_link / "curves.json").unlink()
     (data / "training" / d_link / "curves.json").symlink_to(tmp / "elsewhere.json")
     (tmp / "elsewhere.json").write_text("{}")
+    # review round: each of these is damaged, and none may break the list (or hang it)
+    extra = {}                                                                    # job id -> the code it must be read as
+    d_deep = F.make_run(data, 20)
+    (data / "training" / d_deep / "receipt.json").write_text("[" * 100000)       # RecursionError in json.loads
+    extra[d_deep] = "bad_json"
+    d_nan_c = F.make_run(data, 21, curves={"Train/mean_reward": [[0, float("nan")]]})
+    extra[d_nan_c] = "bad_json"
+    d_nan_m = F.make_run(data, 22, result_over={"trainer_metrics": {"mean_reward": float("nan")}})
+    extra[d_nan_m] = "bad_json"
+    d_inf = F.make_run(data, 23, curves={"x": [[0, float("inf")]]})
+    extra[d_inf] = "bad_json"
+    for n, name in enumerate(("receipt.json", "result.json", "curves.json")):    # a FIFO would block a reader that opened it
+        j = F.make_run(data, 30 + n)
+        (data / "training" / j / name).unlink()
+        os.mkfifo(data / "training" / j / name)
+        extra[j] = "unreadable"
+    extra[F.make_run(data, 40, result_over={"state": "running"})] = "bad_shape"          # not one of the four states
+    for n, (where, key, value) in enumerate((("result", "owner", 5), ("receipt", "robot", ["duck"]), ("receipt", "layer", 1), ("receipt", "caller", {"a": 1}),
+                                             ("receipt", "bundle_sha256", 7), ("result", "owner", None))):
+        kw = {"result_over": {"trainer": {"name": "t", "kind": "local", key: value}}} if where == "result" else {"receipt_over": {key: value}}
+        j = F.make_run(data, 50 + n, **kw)
+        extra[j] = "bad_shape"                                                      # an owner of null is no owner text either: absent, or a string
     before = tree(data)
 
     cat = catalog(data)
@@ -54,7 +76,7 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         st, lst, _ = get(base, "/api/v1/training")
         rows = {r["job_id"]: r for r in lst["training"]}
-        check("the list is 200 and holds one row per job-id folder: the three runs and the six damaged", st == 200 and len(rows) == 9, (st, sorted(r[:8] for r in rows)))
+        check("the list is 200 and holds one row per job-id folder: the three runs and the damaged", st == 200 and len(rows) == 9 + len(extra), (st, sorted(r[:8] for r in rows)))
         check("a staging folder and a folder that is not a job id are not listed", f".{a}.stage123" not in rows and "not-a-job-id" not in rows)
         good = [r for r in lst["training"] if not r["damaged"]]
         check("newest import first, then the damaged ones last", [r["job_id"] for r in good] == [b, c, a] and all(r["damaged"] for r in lst["training"][3:]),
@@ -89,6 +111,11 @@ with tempfile.TemporaryDirectory() as tmp:
         for j, code in codes.items():
             st, body, _ = get(base, f"/api/v1/training/{j}")
             check(f"a damaged folder ({code}) is 409 with its code and a message naming the folder", st == 409 and body["code"] == code and j in body["error"], (st, body))
+        check("each damaged folder of the review round is a damaged row with its code (a nested receipt, a NaN, a FIFO, an unknown state, a field of the wrong type)",
+              all(rows[j]["damaged"] and rows[j]["code"] == c for j, c in extra.items()), {j[:6]: (rows[j].get("code"), c) for j, c in extra.items() if rows[j].get("code") != c})
+        asked = {j: get(base, f"/api/v1/training/{j}") for j in extra}
+        check("... and each is a 409 with that code when asked for", all(st == 409 and body["code"] == c for (st, body, _), c in zip(asked.values(), extra.values())),
+              {j[:6]: (a[0], a[1].get("code")) for j, a in asked.items() if a[0] != 409})
         check("the list still answers after the damaged folders were asked for", get(base, "/api/v1/training")[0] == 200)
 
         check("a POST to the route is refused", get(base, "/api/v1/training", body={})[0] == 405)

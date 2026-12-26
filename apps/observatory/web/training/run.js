@@ -17,24 +17,36 @@ const row = (dl, k, ...v) => { dl.append(el('dt', null, k)); const dd = el('dd')
 // a curve is [[x, y], ...] of finite numbers; anything else is passed through by the API and not drawn here
 const points = (c) => (Array.isArray(c) && c.length > 0 && c.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && Number.isFinite(v))) ? c : null);
 
-function drawCurve(name, pts) {
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+const MAX_POINTS = 2000;            // a curve of 200k points is thinned to about this many for drawing; its numbers (count, range, last) are of all of them
+
+// every n-th point, and always the last
+function thinned(pts) {
+  if (pts.length <= MAX_POINTS) return pts;
+  const step = Math.ceil(pts.length / MAX_POINTS), out = [];
+  for (let i = 0; i < pts.length; i += step) out.push(pts[i]);
+  if (out[out.length - 1] !== pts[pts.length - 1]) out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function drawCurve(name, all) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;       // no Math.min(...all): spreading 200k arguments overflows the stack
+  for (const [x, y] of all) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const pts = thinned(all);
   const W = 300, H = 100, sx = x1 > x0 ? W / (x1 - x0) : 0, sy = y1 > y0 ? H / (y1 - y0) : 0;
   const fig = el('figure', 'tr-curve'); fig.dataset.curve = name;
-  const cap = el('figcaption'); cap.append(mono(name), mono(`last ${num(ys[ys.length - 1])}`)); fig.append(cap);
+  const cap = el('figcaption'); cap.append(mono(name), mono(`last ${num(all[all.length - 1][1])}`)); fig.append(cap);
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `${name}: ${pts.length} points, from ${num(ys[0])} to ${num(ys[ys.length - 1])}`);
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `${name}: ${all.length} points, from ${num(all[0][1])} to ${num(all[all.length - 1][1])}`);
   const axis = document.createElementNS(NS, 'line');
   axis.setAttribute('class', 'tr-axis'); axis.setAttribute('x1', 0); axis.setAttribute('x2', W); axis.setAttribute('y1', H); axis.setAttribute('y2', H);
   const line = document.createElementNS(NS, pts.length > 1 ? 'polyline' : 'circle');
   line.setAttribute('class', 'tr-line');
   const X = (x) => (sx ? (x - x0) * sx : W / 2), Y = (y) => (sy ? H - (y - y0) * sy : H / 2);
   if (pts.length > 1) line.setAttribute('points', pts.map(([x, y]) => `${X(x).toFixed(2)},${Y(y).toFixed(2)}`).join(' '));
-  else { line.setAttribute('cx', X(xs[0])); line.setAttribute('cy', Y(ys[0])); line.setAttribute('r', 2); }
+  else { line.setAttribute('cx', X(pts[0][0])); line.setAttribute('cy', Y(pts[0][1])); line.setAttribute('r', 2); }
   svg.append(axis, line); fig.append(svg);
-  fig.append(el('p', 'tr-range', `${pts.length} points · x ${num(x0)} to ${num(x1)} · y ${num(y0)} to ${num(y1)}`));
+  fig.append(el('p', 'tr-range', `${all.length} points · x ${num(x0)} to ${num(x1)} · y ${num(y0)} to ${num(y1)}`));
   return fig;
 }
 

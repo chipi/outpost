@@ -716,7 +716,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, obj, code: int = 200, extra=None) -> None:
-        self._send(code, json.dumps(obj, separators=(",", ":")).encode(), "application/json", extra, gz=True)
+        self._send(code, json.dumps(obj, separators=(",", ":"), allow_nan=False).encode(), "application/json", extra, gz=True)
 
     def _error(self, code: int, msg: str, **more) -> None:
         self._json(dict(more, error=msg), code)

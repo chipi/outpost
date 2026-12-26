@@ -44,6 +44,10 @@ A folder holding `manifest.json` and the files:
 | `job.json` | optional, the job as sent: its canonical sha256 must be `job_id` |
 | `<name>.pt` | optional, named by `checkpoint_sha256`; stored, never opened |
 
+`result.json`, `curves.json` and the sidecar are read as JSON, so a `NaN` or `Infinity` in
+one is refused `bad_json` at import (JSON has neither), as is a nesting too deep to parse;
+they never land where a reader would serve them.
+
 `state` is one of `done`, `stopped_with_checkpoint`, `interrupted`, `failed` (`learning.states`). A
 timed run that stopped with a checkpoint is not a failure. `trainer_metrics` and
 `reported_hardware` are the trainer's words, kept and shown as such. A `kind: "detector"` result is
@@ -98,8 +102,9 @@ Prints the receipt as JSON. Without `--confirm` it is a check. `--confirm` with 
 presented (default: the installation's own). The old form, `outpost-runner model import
 <SHA256>.onnx`, is unchanged.
 
-Installation keys (`runfile.installation`): `import_key_file` (absolute, `~` allowed) and
-`training` (the folder of imported results, default `<data>/training`, `runfile.layout.training`).
+Installation key (`runfile.installation`): `import_key_file` (absolute, `~` allowed). The
+folder of imported results is always `<data>/training` (`runfile.layout.training`); no
+installation key moves it, so the importer and the Observatory read one place.
 
 ### Refusals
 

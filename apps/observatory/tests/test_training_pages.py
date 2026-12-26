@@ -49,6 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     a = F.make_run(data, 1, imported_at="2026-12-26T12:00:00Z", curves=curves)
     b = F.make_run(data, 2, state="stopped_with_checkpoint", late=True, imported_at="2026-12-26T14:00:00Z", trainer={"name": "rented-box", "kind": "ssh"},
                    result_over={"trainer_metrics": None, "reported_hardware": None})
+    big = F.make_run(data, 4, imported_at="2026-12-26T11:00:00Z", curves={"Big/200k": [[i, (i % 1000) / 10] for i in range(200000)]})
     bad = F.make_run(data, 3)
     (data / "training" / bad / "result.json").write_text("{not json")
     cat = catalog(data)
@@ -76,14 +77,14 @@ with tempfile.TemporaryDirectory() as tmp:
                     page = visit("/training", LISTY, errs)
                     cm, rows = page.evaluate(COMMON), page.evaluate(LIST)
                     check(f"{tag} list: no console error, page error or failed request", errs == [], errs[:3])
-                    check(f"{tag} list: one row per job-id folder, newest import first, the damaged one last", [r["id"] for r in rows] == [b, a, bad], [r["id"][:6] for r in rows])
+                    check(f"{tag} list: one row per job-id folder, newest import first, the damaged one last", [r["id"] for r in rows] == [b, a, big, bad], [r["id"][:6] for r in rows])
                     check(f"{tag} list: the state is a badge with its word, the late flag is shown on the late run only",
-                          [r["badge"] for r in rows] == ["stopped_with_checkpoint", "done", "damaged"] and [r["late"] for r in rows] == [True, False, False], rows[0])
+                          [r["badge"] for r in rows] == ["stopped_with_checkpoint", "done", "done", "damaged"] and [r["late"] for r in rows] == [True, False, False, False], rows[0])
                     check(f"{tag} list: a damaged folder says its code and why, and still links to its page",
-                          rows[2]["damaged"] and "bad_json" in rows[2]["text"] and rows[2]["href"] == f"../../training/{bad}", rows[2]["text"])
+                          rows[3]["damaged"] and "bad_json" in rows[3]["text"] and rows[3]["href"] == f"../../training/{bad}", rows[3]["text"])
                     check(f"{tag} list: each row links to its run, with the trainer, robot and model", rows[1]["href"] == f"../../training/{a}" and "this-laptop" in rows[1]["text"]
                           and "the-operator" in rows[1]["text"] and "duck" in rows[1]["text"] and want["receipt"]["model_sha256"][:12] in rows[1]["text"], rows[1]["text"])
-                    check(f"{tag} list: the headline counts them, in the display face; the footer says Real and Not shown", cm["headline"].startswith("3 training runs")
+                    check(f"{tag} list: the headline counts them, in the display face; the footer says Real and Not shown", cm["headline"].startswith("4 training runs")
                           and "IBM Plex Serif" in cm["hfont"] and "Real" in cm["prov"] and "Not shown" in cm["prov"], (cm["headline"], cm["hfont"]))
                     check(f"{tag} list: the bar names both pages and marks Training", cm["nav"] == [["Evaluations", None], ["Training", "page"]], cm["nav"])
                     check(f"{tag} list: the body is the theme's own --surface-0", cm["bg"] == rgb(cm["surface0"]) and cm["theme"] == scheme, (cm["bg"], cm["surface0"], cm["theme"]))
@@ -135,6 +136,15 @@ with tempfile.TemporaryDirectory() as tmp:
                           and run["wordsHidden"] and "Owner (the trainer's entry says)" not in run["kv"], (run["kv"], cm["headline"]))
                     check(f"{tag} late run: no horizontal scroll", not cm["hscroll"])
 
+                    page.close()
+                    errs = []
+                    page = visit(f"/training/{big}", RUNY, errs)
+                    run = page.evaluate(RUN)
+                    n = len(run["curves"][0]["points"].split()) if run["curves"] else 0
+                    check(f"{tag} 200k points: the curve is drawn (no stack overflow), thinned to about 2000 points, its ends kept, and the caption still counts all of them",
+                          errs == [] and len(run["curves"]) == 1 and 1000 <= n <= 2100 and run["curves"][0]["points"].split()[0] == "0.00,100.00" and run["curves"][0]["points"].split()[-1].startswith("300.00,")
+                          and "last 99.9" in run["curves"][0]["caption"] and page.evaluate("document.querySelector('.tr-range').textContent").startswith("200000 points · x 0 to 199999 · y 0 to 99.9"),
+                          (errs[:2], n, run["hint"]))
                     page.close()
                     errs = []
                     page = visit(f"/training/{bad}", RUNY, errs)
