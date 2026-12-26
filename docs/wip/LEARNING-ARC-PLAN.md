@@ -24,7 +24,7 @@ navigator, toward milestone A.
 
 | Milestone | What it is | Proof | State |
 | --- | --- | --- | --- |
-| **A** | The navigator gets through the hard scenes without contact | "Milestone A: done when" (below) | **now**: baseline A read (171 of 210, 3 contacts); the evaluator's records and the alert distance fixed, then the fixes on the failed scenes |
+| **A** | The rules navigator at its physical limits: the scenes the floor admits without contact (redefined 2026-12-26) | "Milestone A: done when" (below), with the amendment of 2026-12-26 | **now**: the final round of 2026-12-26 failed (criteria 1, 4, 5); the amendment adopted; next, the plan loss re-measured, then the in-floor bugs |
 | B | Back on the learning arc | 2d on M2a; the smoke gate before any DGX training | after A |
 | C | Adoption | step 5: the learned controller beats the rules on A's navigator | after B |
 | D | R7 and the real duck | — | after C |
@@ -135,6 +135,53 @@ base arms): ch25-s2, ch26-s1, ch26-s3, ch26-s6, ch27-s4, ch29-s308, ch30-s301, c
 ch30-s305, ch30-s306, ch30-s308, six repeats each side. Criteria 1 to 3 keep three repeats on their
 whole sets as the no-regression guard; the sealed set stays whole and untouched until the round.
 The simulated power with the flaky set: about 0.97 for a strong fix, a false pass about 1.7 %.
+
+**The final round, 2026-12-26: milestone A NOT done.** 270 runs an arm, interleaved, paired by run:
+main (b371fb51) against candidate C (a8278ece: three navigator fixes, `layer_m` 1.0, `lethal_m`
+0.14, odometry patch v2). Main: criterion 1 45 of 51 (ch26-s3 failed all three), criterion 2 71 of
+72, criterion 3 89 of 90, 3 contacts (ch26-s3 twice with one fall, ch25-s2 once). Candidate C:
+criterion 1 43 of 51, criterion 2 65 of 72, criterion 3 85 of 90 (ch3-s4 failed all three), 1
+contact (ch31-s407). Criterion 5 by run: main alone passed 20, candidate C alone 9, p 0.061, the
+direction against the candidate. Criteria 1, 4 and 5 are not met; the result stands as judged and
+is not re-scored. Deviations: the load gate was off (`LOAD_MAX` 1000; other sessions' simulator jobs
+on the machine), and the 10 unsound runs were not rerun (criterion 6); neither changes a verdict.
+Causes and the advisor's two reviews: the round's analysis is in the session scratch
+(`finalround/analysis.txt`, `finalround/causes/criterion8.md`), summarised here.
+
+**Amendment, 2026-12-26 (the operator), decided AFTER seeing the final round, applied to the next
+round only.** The advisor's error-budget review found every main failure of criterion 1 and every
+contact on a scene at or under ADR-0030's floor: the floor is 0.23 m of clearance (ADR-0030, the
+"contact" line), but this plan admitted criterion 1's scenes at "0.22 m or more", so ch26-s3 (0.221)
+gated by mistake. And the floor has not moved with its terms: with criterion 7's alert of 0.14 m the
+ADR's own formula gives 2 x (0.14 + 0.113) = 0.506 m, a clearance of about 0.253 m. Therefore:
+
+1. **A scene gates only if its clearance** (`challenges.reachable` bisected on a 2 cm grid from its
+   start) **is at least the floor.** The floor is `footprint.alert_m` plus the plan loss, the plan
+   loss **re-measured on the current build's baseline runs before the next round** and written to
+   the profile (RFC-0034 3.5, ADR-0030 decision 7); about 0.253 m expected.
+2. **Challenges 29 to 31 are redrawn at that floor** for the new sealed set, seeds 501 to 508
+   (`datasets/milestone-a-sealed-2.json`); nothing runs on them before the next final round.
+3. **Criterion 1** is v2's scenes at or above the floor (ch26-s3 and ch25-s2 leave), **at least 95 %**,
+   no scene failing all three. **Criterion 2** stays at 85 %. **Criterion 3** gates v1's scenes at or
+   above the floor, no scene failing twice; v1's scenes under it (ch2-s2, ch2-s5, ch3-s1, ch3-s2,
+   ch3-s4, ch3-s5) are reported. **Criterion 4** is absolute on gating scenes; a contact on a reported
+   scene is listed per run. **Criterion 5** runs over the gating sets and the flaky scenes still
+   gating.
+4. **Reported scenes** each carry the capability they need: ch26-s3, thin-obstacle memory (3.6 cm
+   legs are under one sensor zone beyond 0.37 m); ch25-s2, the low band (an 8 cm box) and a frame held
+   to under a cell; v1's sub-floor six, a passage under the body's error budget.
+5. **The next round** runs under the load-under-8 start gate with the machine to the lab alone (the
+   operator, 2026-12-26), one change per arm, its keep rule written before it starts.
+6. **Milestone A is redefined:** the rules navigator at its physical limits on the scenes the floor
+   admits, every failure there a fixed bug, plus the documented capability list for the rest. Thin
+   and low obstacles are a sensing and mapping change, not a case for the learned controller, which
+   sees the same sensor.
+
+**Order of the work after the amendment:** re-measure the plan loss (no tuning); then the in-floor
+navigator bugs the round found (the start-pose phantom refusal, ch14-s1 and others; the route
+choice on ch26-s4; F3's hold on `robot_unhealthy`), each with its own before and after (rule 5);
+then one-change labs, `layer_m` 1.0 alone first. Not built: the redraw, the floor's re-measurement,
+the scene-gating check.
 
 Why 90 % and not 100 %: the simulator is not deterministic (K13), and runs near a threshold flip;
 0 contacts stays absolute.
