@@ -63,7 +63,7 @@ def prepare(a) -> int:
 def fake_gateway(a) -> int:
     sys.path.insert(0, str(REPO / "libs" / "modelgate" / "tests"))
     import fakes
-    items = [("cube", 350, 300), ("cube", 500, 500), ("cube", 650, 700), ("cube", 400, 900)]      # yx1000: [y, x]; the same each time, whatever the frame shows
+    items = [("red cube", 350, 300), ("green cube", 500, 500), ("blue cube", 650, 700), ("yellow cube", 400, 900)]      # yx1000: [y, x]; the same each time, whatever the frame shows
     text = json.dumps([{"label": label, "point": [y, x], "confidence": 0.9} for label, y, x in items])
     provider = fakes.FakeProvider(lambda *args: fakes.reply(payload=fakes.chat(text)))
     d = Path(a.dir)

@@ -6,10 +6,10 @@
   "bounds": [-4.0, 4.0, -3.0, 3.0],
   "starts": {"duck": [0.0, 0.0, 0.0], "default": [0.0, 2.3, 1.5708]},
   "objects": [
-    {"id": "red-cube", "kind": "cube", "label": "red cube", "colour": [0.9, 0.05, 0.05, 1.0], "pose": {"x": -0.3, "y": 1.5, "yaw": 0.4}, "size_m": [0.1, 0.1, 0.1]},
-    {"id": "green-cube", "kind": "cube", "label": "green cube", "colour": [0.05, 0.7, 0.1, 1.0], "pose": {"x": 0.1, "y": 0.0, "yaw": -0.3}, "size_m": [0.1, 0.1, 0.1]},
-    {"id": "blue-cube", "kind": "cube", "label": "blue cube", "colour": [0.1, 0.2, 0.9, 1.0], "pose": {"x": -0.1, "y": -2.0, "yaw": 0.8}, "size_m": [0.1, 0.1, 0.1]},
-    {"id": "yellow-cube", "kind": "cube", "label": "yellow cube", "colour": [0.95, 0.85, 0.05, 1.0], "pose": {"x": -1.9, "y": -0.5, "yaw": 0.0}, "size_m": [0.1, 0.1, 0.1]}
+    {"id": "red-cube", "kind": "red_cube", "label": "red cube", "colour": [0.9, 0.05, 0.05, 1.0], "pose": {"x": -0.3, "y": 1.5, "yaw": 0.4}, "size_m": [0.1, 0.1, 0.1]},
+    {"id": "green-cube", "kind": "green_cube", "label": "green cube", "colour": [0.05, 0.7, 0.1, 1.0], "pose": {"x": 0.1, "y": 0.0, "yaw": -0.3}, "size_m": [0.1, 0.1, 0.1]},
+    {"id": "blue-cube", "kind": "blue_cube", "label": "blue cube", "colour": [0.1, 0.2, 0.9, 1.0], "pose": {"x": -0.1, "y": -2.0, "yaw": 0.8}, "size_m": [0.1, 0.1, 0.1]},
+    {"id": "yellow-cube", "kind": "yellow_cube", "label": "yellow cube", "colour": [0.95, 0.85, 0.05, 1.0], "pose": {"x": -1.9, "y": -0.5, "yaw": 0.0}, "size_m": [0.1, 0.1, 0.1]}
   ],
   "rooms": [
     {"name": "kitchen", "x0": -4.0, "x1": -1.0, "y0": 0.5, "y1": 3.0},

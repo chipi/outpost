@@ -385,16 +385,25 @@
           "max_calls_per_goal": 50,
           "assoc_m": 0.15,
           "vocabulary": {
-            "cube": {
+            "red_cube": {
               "radius_m": 0.05,
               "z0": 0.0,
-              "z1": 0.1,
-              "aliases": [
-                "red cube",
-                "green cube",
-                "blue cube",
-                "yellow cube"
-              ]
+              "z1": 0.1
+            },
+            "green_cube": {
+              "radius_m": 0.05,
+              "z0": 0.0,
+              "z1": 0.1
+            },
+            "blue_cube": {
+              "radius_m": 0.05,
+              "z0": 0.0,
+              "z1": 0.1
+            },
+            "yellow_cube": {
+              "radius_m": 0.05,
+              "z0": 0.0,
+              "z1": 0.1
             }
           },
           "provenance": {
@@ -405,11 +414,20 @@
             "unscored_confidence": "chosen",
             "max_calls_per_goal": "chosen",
             "assoc_m": "chosen",
-            "vocabulary.cube.radius_m": "chosen",
-            "vocabulary.cube.z0": "chosen",
-            "vocabulary.cube.z1": "chosen"
+            "vocabulary.red_cube.radius_m": "chosen",
+            "vocabulary.red_cube.z0": "chosen",
+            "vocabulary.red_cube.z1": "chosen",
+            "vocabulary.green_cube.radius_m": "chosen",
+            "vocabulary.green_cube.z0": "chosen",
+            "vocabulary.green_cube.z1": "chosen",
+            "vocabulary.blue_cube.radius_m": "chosen",
+            "vocabulary.blue_cube.z0": "chosen",
+            "vocabulary.blue_cube.z1": "chosen",
+            "vocabulary.yellow_cube.radius_m": "chosen",
+            "vocabulary.yellow_cube.z0": "chosen",
+            "vocabulary.yellow_cube.z1": "chosen"
           },
-          "measured": "not measured: every number is chosen for the c9 run of RFC-0053 (one capped goal on a live model, the operator's order of 2026-12-26); the latencies B2 T1 measured are one session's, on frames of the computer vision session's renders. The vocabulary is one kind, `cube`: scenes/apartment-objects has four objects, all `kind: cube`, 0.1 m on a side (radius_m is half of that), and the referee's check pairs a detection with an object of its own kind",
+          "measured": "not measured: every number is chosen for the c9 run of RFC-0053 (one capped goal on a live model, the operator's order of 2026-12-26); the latencies B2 T1 measured are one session's, on frames of the computer vision session's renders. The vocabulary is one kind per colour (RFC-0058 D3): the kinds of the four objects of scenes/apartment-objects, 0.1 m on a side (radius_m is half of that); the referee's check pairs a detection with an object of its own kind, so a wrong colour is a wrong answer, and an answer of plain `cube` is outside the vocabulary: dropped and counted",
           "why": "how often and how many times the perception process asks a model (max_calls_per_goal 50 is the cap of the c9 run: a paid call each), how old an answer may be, when silence is `perception_lost`, and what a kind's nominal size is; the block is in the simulator's variant only, a remote model being the simulator's (ADR-0028 decision 6)"
         }
       },

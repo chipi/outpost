@@ -3,10 +3,12 @@ read and checked by runfile.scenefile.objects_of, the one reader of the shape. A
 Run: cd libs/runfile && uv run python tests/test_scene_objects.py"""
 
 import copy
+from pathlib import Path
 
 from helpers import Checks
-from runfile import scenefile
+from runfile import profile, scenefile
 
+REPO = Path(__file__).resolve().parents[3]
 check = Checks("SCENE OBJECTS")
 CUBE = {"id": "red-cube", "kind": "cube", "label": "red cube", "colour": [0.9, 0.05, 0.05, 1.0], "pose": {"x": 0.5, "y": 0.5, "yaw": 0.3}, "size_m": [0.1, 0.1, 0.1]}
 BASE = copy.deepcopy(scenefile.load("open-floor").raw)
@@ -40,7 +42,11 @@ check("an id used twice is refused", "once" in (refused([CUBE, CUBE]) or ""))
 apt = scenefile.load("apartment-objects")
 objs = scenefile.objects_of(apt.raw)
 check("scenes/apartment-objects is the apartment with four coloured cubes of four colours, 0.1 m each, on the floor inside the bounds",
-      len(objs) == 4 and len({tuple(o["colour"]) for o in objs}) == 4 and all(o["kind"] == "cube" and o["size_m"] == [0.1, 0.1, 0.1] for o in objs), [o["id"] for o in objs])
+      len(objs) == 4 and len({tuple(o["colour"]) for o in objs}) == 4 and all(o["kind"] == o["label"].replace(" ", "_") and o["size_m"] == [0.1, 0.1, 0.1] for o in objs), [o["id"] for o in objs])
+sensors = profile.load_profile(REPO / "robots" / "ev3-base-oak" / "profile.json", "sim").data["sensors"]
+vocabulary = next(e for i, e in sensors.items() if e.get("kind", i) == "perception")["vocabulary"]
+check("ev3-base-oak is asked for exactly the scene's kinds, one per colour, and no kind or alias is the plain `cube` (RFC-0058 D3)",
+      set(vocabulary) == {o["kind"] for o in objs} and not any("cube" in (k, *row.get("aliases", ())) for k, row in vocabulary.items()), vocabulary)
 plain = scenefile.load("apartment")
 check("... and its walls and furniture are the apartment's, box for box", apt.raw["boxes"] == plain.raw["boxes"] and apt.raw["rooms"] == plain.raw["rooms"] and apt.raw["starts"] == plain.raw["starts"]
       and apt.raw["hazards"] == plain.raw["hazards"] and apt.id == "apartment-objects")

@@ -55,6 +55,8 @@ the socket, then cap 3 and cap 50 after the fix, then the committed tree's (cap 
 3. **The `cube` vocabulary.** The scene's four objects are all `kind: cube` and differ by label and
    colour, and the check pairs a detection with an object of its own kind, so the profile has one
    kind, `cube`, with the four colours as aliases.
+   Changed after both goals (RFC-0058 D3): one kind per colour, `red_cube` and so on, in the scene
+   and the profile, and plain `cube` is dropped.
 
 ## 4. The live run's command (run 2026-12-26, section 7)
 
