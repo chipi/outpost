@@ -1,6 +1,6 @@
 """A machine's profile versions (phase 5 step 1, RFC-0023 D10): every version a robot's profile has had on this installation, and
-which one is current. Mission Control writes it (an operator's change is a new version, applied from the next run); the runner only
-reads it. Under the installation's state folder:
+which one is current. Mission Control writes it (an operator's change is a new version, applied from the next run); the runner reads it
+and writes only candidates (`runner.profile_cmd`, `save_candidate`). Under the installation's state folder:
 
     profiles/<robot>/1.json, 2.json, …        each a whole profile, as saved (its schema version inside it)
     profiles/<robot>/current                  the current version's number, as text
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 
 from runfile.profile import FormatError, META, checksum, validate_profile
@@ -67,9 +68,27 @@ class Store:
 
     def _write(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{path.name}.tmp")
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")       # its own temporary file: two writers of one name never share one
         tmp.write_text(text)
         os.replace(tmp, path)                 # whole or not at all: a reader never sees half a version
+
+    def _claim(self, robot: str, text: str) -> int:
+        """`text` as the next version's file, under a number no one else has: the file is made whole in a temporary one and linked in, which fails if the name exists (as O_EXCL does),
+        and the number after the highest is tried again. Two writers that both read the folder get two numbers, never one file replaced by the other."""
+        folder = self.folder(robot)
+        n = max(self.versions(robot), default=0) + 1
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp = folder / f".claim.{os.getpid()}.{threading.get_ident()}.tmp"
+        tmp.write_text(text)
+        try:
+            while True:
+                try:
+                    os.link(tmp, self.path(robot, n))
+                    return n
+                except FileExistsError:
+                    n = max(max(self.versions(robot), default=0), n) + 1
+        finally:
+            tmp.unlink(missing_ok=True)
 
     def seed(self, robot: str, profile_path: Path) -> int:
         """Version 1 from the robot's own profile file, when the store has none for it yet; the current version otherwise."""
@@ -95,8 +114,7 @@ class Store:
         cur = self.current(robot)
         if cur is not None and checksum(self.read(robot, cur)) == new_sum:
             raise StoreError(f"the same as version {cur} (checksum {new_sum}): nothing to save")
-        n = max(self.versions(robot), default=0) + 1
-        self._write(self.path(robot, n), json.dumps(raw, indent=1, ensure_ascii=False))
+        n = self._claim(robot, json.dumps(raw, indent=1, ensure_ascii=False))
         self._write(self.folder(robot) / "current", f"{n}\n")
         return n
 
@@ -118,8 +136,7 @@ class Store:
         for n in self.versions(robot):
             if checksum(self.read(robot, n)) == new_sum:
                 raise StoreError(f"nothing changed: the same as version {n} (checksum {new_sum})")
-        n = max(self.versions(robot), default=0) + 1
-        self._write(self.path(robot, n), json.dumps(raw, indent=1, ensure_ascii=False))
+        n = self._claim(robot, json.dumps(raw, indent=1, ensure_ascii=False))
         self._write(self.candidate_path(robot, n), json.dumps({**sidecar, "checksum": new_sum}, indent=1, ensure_ascii=False))
         return n
 

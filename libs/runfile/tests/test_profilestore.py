@@ -103,4 +103,61 @@ check("two robots of one kind keep two chains", store.versions("rover-b") == [1]
 ok, why = raises(lambda: store.folder("../escape"), "registered robot's name")
 check("a robot name cannot leave the store's folder", ok, why)
 
+# two writers that both read the versions before either writes (the race of 2026-12-26: save and save_candidate each took max + 1 and replaced the file): no version is lost or overwritten
+class Racing(Store):
+    """A store whose first `versions` call, once armed, is followed by a rival's save of the number it just gave out: the writer that read the folder before the rival wrote."""
+
+    rival = None
+
+    def versions(self, robot):
+        seen = super().versions(robot)
+        rival, self.rival = self.rival, None
+        if rival is not None:
+            n = max(seen, default=0) + 1
+            self.path(robot, n).write_text(json.dumps(rival))
+        return seen
+
+
+racing = Racing(tmp / "race" / "profiles")
+racing.seed("rover", repo)
+rival, mine = small_profile(), small_profile()
+rival["locomotion"]["cruise_mps"] = 0.21
+mine["locomotion"]["cruise_mps"] = 0.22
+racing.rival = rival
+n = racing.save("rover", mine)
+check("save: a rival that took the next number first keeps its version, and this one is saved under the number after", n == 3 and racing.read("rover", 2)["locomotion"]["cruise_mps"] == 0.21
+      and racing.read("rover", 3)["locomotion"]["cruise_mps"] == 0.22 and racing.current("rover") == 3, (n, racing.versions("rover")))
+cand = small_profile()
+cand["locomotion"]["cruise_mps"] = 0.23
+racing.rival = {**small_profile(), "locomotion": {**small_profile()["locomotion"], "cruise_mps": 0.24}}
+n = racing.save_candidate("rover", cand, {"candidate": 1})
+check("save_candidate: the same, and its sidecar names the number it took", n == 5 and racing.read("rover", 4)["locomotion"]["cruise_mps"] == 0.24
+      and racing.candidate("rover", 5)["checksum"] == checksum(cand) and racing.candidate("rover", 4) is None, (n, racing.versions("rover")))
+
+import threading
+
+threaded = Store(tmp / "threads" / "profiles")
+threaded.seed("rover", repo)
+numbers, failures_seen = [], []
+
+
+def writer(i):
+    for j in range(15):
+        p = small_profile()
+        p["locomotion"]["cruise_mps"] = round(0.05 + (i * 15 + j) * 0.0005, 4)
+        try:
+            numbers.append(threaded.save("rover", p))
+        except Exception as e:      # noqa: BLE001 - said by the check
+            failures_seen.append(repr(e))
+
+
+threads = [threading.Thread(target=writer, args=(i,)) for i in range(6)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+check("six writers saving 15 versions each: every save has its own number and its own content, none lost", not failures_seen and len(set(numbers)) == 90 and threaded.versions("rover") == list(range(1, 92))
+      and len({checksum(threaded.read("rover", k)) for k in threaded.versions("rover")}) == 91, (failures_seen[:2], len(set(numbers)), threaded.versions("rover")[-3:]))
+check("... and the store is left with no temporary file", not list((tmp / "threads" / "profiles" / "rover").glob(".*.tmp")))
+
 check.done()
