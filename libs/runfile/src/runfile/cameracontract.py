@@ -8,7 +8,7 @@ Standard library only and importing nothing of the repository's: the sensor read
 equal by `libs/sensor/tests/test_cameracontract_copy.py`), as the Workshop does `catalogstatus`.
 """
 
-CAMERA_CONTRACT = 1  # the camera socket's methods: hello, camera.info, camera.detect
+CAMERA_CONTRACT = 2  # 2 since the image socket (RFC-0053 4.3, 4.6): the camera socket answers hello, camera.info, camera.detect; the image socket hello and camera.image
 INFO_KEYS = ("hfov_deg", "range_m", "period_s")
 DETECTION_KEYS = ("kind", "x", "y", "radius", "z0", "z1", "range_m", "confidence", "source")
 

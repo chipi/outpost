@@ -106,4 +106,8 @@ check("a box is placed by its bottom centre", close(bd["x"], bx, 1e-4) and bd["e
 check("its radius is half its width at the range, 20 px at 0.5 m of fx 465.6", close(bd["radius"], 20 * 0.5 / INTRINSICS["fx"], 1e-4), bd["radius"])
 vocab = {**V, "red_cube": {**V["red_cube"], "radius_min_m": 0.03, "radius_max_m": 0.04}}
 check("a measured radius is clamped to the vocabulary's range", run([box], segment="vision.detect", vocab=vocab)[0][0]["radius"] == 0.03)
+from outpost_perception import imageclient
+from runfile.cameracontract import CAMERA_CONTRACT
+check("the image socket's contract this process reads is the camera contract's (RFC-0053 4.6: 2 since camera.image)", imageclient.IMAGE_CONTRACT == CAMERA_CONTRACT == 2, (imageclient.IMAGE_CONTRACT, CAMERA_CONTRACT))
+
 check.done()

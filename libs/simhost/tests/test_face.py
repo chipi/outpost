@@ -184,7 +184,7 @@ class H(socketserver.StreamRequestHandler):
     def handle(self):
         for line in self.rfile:
             req = json.loads(line)
-            self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"name": "sim-camera", "version": 1, "contract": 1}}) + "\\n").encode())
+            self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"name": "sim-camera", "version": 1, "contract": 2}}) + "\\n").encode())
 class S(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 S(str(path), H).serve_forever()

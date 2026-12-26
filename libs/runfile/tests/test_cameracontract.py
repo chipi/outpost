@@ -36,8 +36,8 @@ class TestCheckFace(unittest.TestCase):
 
     def test_each_violation_is_named(self):
         cases = {
-            "hello: contract": face(hello={"name": "x", "contract": 2}),
-            "hello: name": face(hello={"name": 3, "contract": 1}),
+            "hello: contract": face(hello={"name": "x", "contract": cc.CAMERA_CONTRACT + 1}),
+            "hello: name": face(hello={"name": 3, "contract": cc.CAMERA_CONTRACT}),
             "camera.info: keys": face(**{"camera.info": {"hfov_deg": 60, "range_m": 3}}),
             "camera.info: keys are ['hfov_deg', 'period_s', 'range_m', 'x']": face(**{"camera.info": {"hfov_deg": 60, "range_m": 3, "period_s": 1, "x": 1}}),
             "camera.info: hfov_deg is 0": face(**{"camera.info": {"hfov_deg": 0, "range_m": 3, "period_s": 1}}),

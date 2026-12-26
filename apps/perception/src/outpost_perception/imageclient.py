@@ -4,8 +4,8 @@
 The frame is `{id, width, height, encoding, data (base64), captured_at_ns, origin}`; the depth `{width, height, encoding: "uint16-mm", data (base64), impairment: {applied, preset}}`, row-major, the frame's
 size, 0 meaning no return; the intrinsics `{fx, fy, cx, cy, width, height}`. This module does not decode the picture: the gateway is handed the frame's own bytes.
 
-The camera contract is bumped to 2 by the commit that lands with the first server of `camera.image` (RFC-0053 4.6); until then `runfile.cameracontract.CAMERA_CONTRACT` stays 1, so the image
-socket's version is this module's own constant, the RFC's text.
+The camera contract is 2 since the first server of `camera.image` landed (RFC-0053 4.6, `runfile.cameracontract.CAMERA_CONTRACT`); this module keeps the RFC's number as its own constant,
+held equal to it by its tests.
 """
 
 import base64
