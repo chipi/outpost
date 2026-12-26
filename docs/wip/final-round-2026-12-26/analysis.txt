@@ -1,0 +1,43 @@
+Recovered from the session transcript on 2026-12-26: the first 40 lines of analysis.txt as printed at the round's end.
+The rest of the per-run list (criterion 8) and the 540 run folders were in the session scratchpad, which was emptied at a session restart.
+
+cells: {'main': 270, 'candC': 270} of 270 each
+criterion 6, main: unsound 4 of 270 (1.5 %, limit 5 %)
+criterion 6, candC: unsound 6 of 270 (2.2 %, limit 5 %)
+
+CRITERIA 1 TO 3 (sound runs passed / runs; a scene's failures)
+  c1 main   45/51 (target 46/51, no scene failing all three) failed scenes {'ch25-s2': 1, 'ch26-s3': 3, 'ch26-s4': 1} -> NOT MET
+  c1 candC  43/51 (target 46/51, no scene failing all three) failed scenes {'ch25-s2': 2, 'ch26-s2': 2, 'ch27-s1': 1, 'ch27-s6': 1, 'ch27-s8': 1} -> NOT MET
+  c2 main   71/72 (target 62/72) failed scenes {} -> MET
+  c2 candC  65/72 (target 62/72) failed scenes {'ch29-s404': 1, 'ch30-s401': 1, 'ch30-s404': 1, 'ch30-s407': 1, 'ch31-s405': 1, 'ch31-s407': 1} -> MET
+  c3 main   89/90 (target 88/90, no scene failing twice) failed scenes {'ch14-s1': 1} -> MET
+  c3 candC  85/90 (target 88/90, no scene failing twice) failed scenes {'ch3-s4': 3, 'ch14-s1': 1} -> NOT MET
+
+CRITERION 4 (contacts and falls, every run)
+  main   contacts 3 ['ch26-s3 rep2', 'ch26-s3 rep3', 'ch25-s2 rep4']  falls 1 ['ch26-s3 rep3']
+  candC  contacts 1 ['ch31-s407 rep2']  falls 0 []
+
+CRITERION 5 (McNemar exact two-sided, by run, over c1 to c3 plus the flaky set at six repeats; both sides sound)
+  pairs 260 of 270 (10 missing or unsound), main-only pass 20, candC-only pass 9, p = 0.0614 -> NOT MET
+
+FLAKY SET at six repeats (passes per scene, main / candC)
+  ch25-s2    2/6  3/6
+  ch26-s1    6/6  6/6
+  ch26-s3    1/6  5/6
+  ch26-s6    6/6  6/6
+  ch27-s4    6/6  6/6
+  ch29-s308  6/6  6/6
+  ch30-s301  6/6  6/6
+  ch30-s302  6/6  6/6
+  ch30-s303  6/6  4/6
+  ch30-s305  5/6  5/6
+  ch30-s306  6/6  5/6
+  ch30-s308  5/6  5/6
+
+CRITERION 7 (the proximity alert, reported per run): alert_m and proximity, per arm
+  main   alert_m {0.13: 270}; runs with a proximity record 20; min clearance lowest [0.056, 0.058, 0.091]
+  candC  alert_m {0.14: 270}; runs with a proximity record 12; min clearance lowest [0.069, 0.089, 0.11]
+
+CRITERION 8 (each failed run, for its cause): arm rep scene: status | why | failed | clearance | contact
+  candC  rep2 ch14-s1: refused | no room to turn (0.15 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.15 m to an obstacle, inf m to a drop)'] | clr 0.677 | ct 0 | rtf 1.0 | /home/marko/.cache/rls/finalround/out/candC/rep2/ch14-s1/run-20261226-134356
+  main   rep3 ch14-s1: refused | no room to turn (0.14 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.14 m to an obstacle, inf m to a drop)'] | clr 0.675 | ct 0 | rtf 1.0 | /home/marko/.cache/rls/finalround/out/main/rep3/ch14-s1/run-20261226-164250

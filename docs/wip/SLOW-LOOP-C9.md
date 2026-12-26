@@ -248,6 +248,10 @@ libs/simhost/.venv/bin/outpost-host lock -- scripts/slow_loop_c9.sh live ~/.cach
 
 That live command is the operator's to run; this stream ran its fake mode only.
 
+The scratch folders named in sections 7 and 7a (`c9/live`, `c9/live2`, `slowloop-next`) were in a
+session scratchpad that was empty after a session restart on 2026-12-26: the recordings and the kept
+frames are gone, and what this page says of them is the record.
+
 ## 8. Proposed: the profile names the model (not built, the operator decides)
 
 The operator's decision: the robot's profile names which model the slow loop asks (project rule 1),

@@ -145,8 +145,11 @@ contact (ch31-s407). Criterion 5 by run: main alone passed 20, candidate C alone
 direction against the candidate. Criteria 1, 4 and 5 are not met; the result stands as judged and
 is not re-scored. Deviations: the load gate was off (`LOAD_MAX` 1000; other sessions' simulator jobs
 on the machine), and the 10 unsound runs were not rerun (criterion 6); neither changes a verdict.
-Causes and the advisor's two reviews: the round's analysis is in the session scratch
-(`finalround/analysis.txt`, `finalround/causes/criterion8.md`), summarised here.
+What is kept of the round is in `docs/wip/final-round-2026-12-26/`: every criterion's table
+(`analysis.txt`), the causes of repeats 1 to 3 (`causes-repeats-1-3.txt`, one agent's reading),
+`round.sh` and `analyse.py`. **The 540 run folders are lost:** they were in the session scratchpad,
+which was empty after a session restart on 2026-12-26, so no number of the round can be recomputed
+and repeats 4 to 6 have no per-run causes. A round's runs go to a durable folder from now on.
 
 **Amendment, 2026-12-26 (the operator), decided AFTER seeing the final round, applied to the next
 round only.** The advisor's error-budget review found every main failure of criterion 1 and every
