@@ -293,3 +293,78 @@ The computer vision session's side takes any alias the block has.
   `profile.py` (the key), `robots/ev3-base-oak/profile.json`, `perception.py` and their tests, and
   `libs/runfile/tests/test_kit_variants.py` may need to allow the one new key; the Workshop and the
   gateway library are not touched.
+
+## 9. From Mission Control: start the loop and read its score (built 2026-12-26, not run)
+
+**Built, and what is checked.** Mission Control's card for an up robot with a perception sensor
+says "Camera AI": `on (robot-er2)`, `off: <reason>` or `failed: <reason>`; a failed one says, beside
+Run now, that its navigator will refuse the goal. The robot's runs pane shows the Observatory's
+one-line score of each run and links to it, and the Observatory's debrief page has a "Camera AI"
+pane with the numbers. The tests of the API routes ran (`apps/observatory/tests/test_camera_ai_route.py`,
+`apps/mission-control/tests/test_camera_ai.py`); the two page tests were written and not run, and
+nothing here was run against a simulator or with a real person at the page. The words are in
+`apps/observatory/src/observatory/camera_ai.py` (one place); the contracts are in
+`apps/mission-control/CONTRACT.md` ("The camera AI") and `apps/observatory/CONTRACT.md`
+(`.../perception`).
+
+**What a person does, step by step.**
+
+1. The installation file (`$OUTPOST_INSTALLATION`, or `~/.config/outpost/installation.json`) names:
+   `data` (the folder the Observatory and the referee share), `state`, `observatory` (its URL, for
+   Mission Control's runs pane and worlds), `environments` with
+   `{"robot": "ev3-base-oak", "environment": "mujoco", "host": "http://127.0.0.1:<port>"}`,
+   `robots.ev3-base-oak.registration`, and a `gateway` block:
+   `{"base_url": ..., "key_file": "<path, mode 0600, holds LITELLM_API_KEY>", "aliases":
+   {"robot-er2": "yx1000"}}`. The alias must be the one the robot's profile names (`model`); with no
+   block, or another alias, the row is `off` and says so.
+2. A real model: the gateway block above with the operator's `base_url` (https) and key file.
+   A paid call is made by every ask (at most 50 per goal, the profile's number). The operator's
+   go is needed for it, as for section 4.
+3. A stand-in (no paid call): start the stand-in gateway
+   `apps/perception/.venv/bin/python scripts/slow_loop_c9.py fake-gateway DIR &` (it writes
+   `DIR/fake-gateway.url`; stop it with SIGTERM by its pid), write a key file with any text
+   `LITELLM_API_KEY=fake` and mode 0600, and put the URL in the gateway block's `base_url`. Mark it
+   `"stand_in": true` in the same block, so the run says `stand-in` and not `live`: that key is
+   on the branch `slowloop-placement` (0086dc75) and is not on main at the time of writing, and an
+   installation with it is refused by a build without it. `slow_loop_c9.py prepare DIR --port P
+   --key-file F --fake-key --gateway-base URL` writes such a file for a scratch folder (then add
+   `observatory` by hand: it does not).
+4. Start the host service under the simulator lock:
+   `libs/simhost/.venv/bin/outpost-host lock -- libs/simhost/.venv/bin/outpost-host serve --bind
+   127.0.0.1:<port> --installation <file>`; the Observatory (`observatory serve --data <data>`) and
+   Mission Control (`mission-control serve`), both on the same installation file.
+5. In Mission Control: choose `ev3-base-oak`, "Run it in" the simulator, the world
+   "apartment-objects", Bring up. The card then shows "Camera AI on (robot-er2)". If it says off or
+   failed, the reason is the host service's; fix it and bring the robot up again.
+6. Goal: a point (the goal panel's go to), a start pose, the scene as the map. The c9 case: start
+   `0, 2.3, -1.5708`, point `0.2, -0.4` (section 7a). Run now.
+7. Afterwards the robot's runs pane shows the run with "Camera AI" and a line: asks, answers, found,
+   matched, wrong, missed, the median and the largest error in metres, and who answered. "Score
+   in the Observatory" opens the debrief page, whose "Camera AI" pane has the same numbers.
+
+**What is missing for that to work for real today.**
+
+- **The score is not where the Observatory can read it.** The referee writes `perception_check` to
+  `runner.json` in the host service's state folder (`<state>/host/ev3-base-oak-mujoco/nav/<run>/`),
+  and the run's folder in the data folder holds only `run.mcap`. Until the referee also writes
+  `runner.json` into `<data>/runs/ev3-base-oak/<scene>/<run>/` (`NavRunner.finish`, in
+  `libs/runner/src/outpost_runner/navapi.py`, which this branch did not touch), a run shows "no
+  score: ... `runner.json` was not put beside the run". A person can copy it by hand:
+  `cp <state>/host/ev3-base-oak-mujoco/nav/<run>/runner.json <data>/runs/ev3-base-oak/<scene>/<run>/`
+  (the nav folder is named like the run; not checked against a live run).
+- **Records from before the stand-in label** (the rehearsal's `runner.json`) say `live` although a
+  stand-in answered; the Observatory says "a model call was made" for them. It says "real AI model"
+  only for a `live` record whose placed answers all carry `truth_pose_by` (the field added with the
+  label), which is the only proof of the newer record the record holds.
+- **No stand-in that follows the frame is in the repository.** `fake-gateway` answers the same four
+  pixels whatever the frame shows, so its numbers say nothing about a model. The pixel-oracle
+  stand-in of the rehearsal (`~/.cache/robotics-lab-rounds/rehearsal`) was not found in a script.
+- **Nothing starts the stand-in or the services from Mission Control.** Steps 3 and 4 are by hand,
+  as is the installation file (no command writes one with `observatory`, `gateway` and the entry).
+- **An `off` camera AI is not warned of before sending**: the referee decides which goals need
+  perception (`hostsession.needs_perception`, none today), and Mission Control does not copy that
+  list. The refusal, when it comes, is the run's reason.
+- The Makefile lists, `scripts/check_boundaries.py` and CI do not yet name the four new test files
+  (a gate edit, left to the operator): `apps/mission-control/tests/test_camera_ai.py` (CONTROL_TESTS),
+  `test_camera_ai_page.py` (the page loop), `apps/observatory/tests/test_camera_ai_route.py` and
+  `test_camera_ai_pages.py`.
