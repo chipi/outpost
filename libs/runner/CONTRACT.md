@@ -498,12 +498,17 @@ under the gate's lock after the world is advanced, so the pose and the image are
 sends none of the pose. It is the runner's, not the navigator's (`scripts/check_boundaries.py`).
 Renders are spaced at least 0.2 s apart (the face) and 0.1 s (the gate), and the gate lets go of
 its lock before it draws and bounds the drawing with a timeout, so a GL driver that stalls fails a
-request (`render_failed`) and never holds the drive, the brake or the deadman. **A face that fails
-fails the `up`, and the robot is taken down with it:** the host service starts it only for a robot
-whose profile asked for a depth camera, and waits for `hello` and then for one `camera.image` that
-answers (a hello says the program is there, not that the gate can render); a blind robot would
-look like a working one to a perception process that depends on its camera. `CAMERA_CONTRACT` is
-not bumped by it (RFC-0053 Q14's bump is its own commit): `hello` answers the constant.
+request (`render_failed`) and never holds the drive, the brake or the deadman. A render that times
+out abandons its thread (a daemon stuck in the driver, its context leaked) and the next one has a
+fresh thread and renderer; after 3 abandonments every render is `render_failed` with the detail
+"restart the gate", and so is every `camera.image` (`unavailable`, `render_failed`) until the gate
+is restarted. Each render has its own copy of the world's state, so a hung thread shares nothing
+with a new call. **A face that fails fails the `up`, and the robot is taken down with it:** the
+host service starts it only for a robot whose profile asked for a depth camera, and waits for
+`hello` and then for one `camera.image` that answers (a hello says the program is there, not that
+the gate can render); a blind robot would look like a working one to a perception process that
+depends on its camera. `CAMERA_CONTRACT` is not bumped by it (RFC-0053 Q14's bump is its own
+commit): `hello` answers the constant.
 **Counting (ADR-0022):** with a reader, the referee counts the navigator's connections to the
 reader's three addresses (the row's `sensors`: stream, control seam, recordings) beside those to the
 truth and to its own port, in `truth_connections`; expected 0. With no reader the addresses counted

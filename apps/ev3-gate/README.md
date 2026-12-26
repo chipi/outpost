@@ -44,11 +44,15 @@ render is taken under the gate's lock after the world is advanced, on a copy of 
 the lock is let go before the drawing, which runs in one thread that owns the GL context
 (`MUJOCO_GL=egl`, which the host service sets) under a timeout of 10 s, at most 10 renders a
 second. A robot with no camera answers 404 `no_camera`, a render that fails or stalls 500
-`render_failed`. `GET /api/sim/posture` (RFC-0039 R7) answers the chassis's pitch and roll, their
-peaks since the first read, each drive element's floor contact and longest lift-off, and the
-centre of mass with the tipping lines. Both are served only with `$OUTPOST_TRUTH_TOKEN` set (403
-without). No overlay and no segmentation. Like the rest of the truth it is on the truth port only,
-with the token; `outpost-runner image-face` is its one client.
+`render_failed`. A render that times out abandons its thread (a daemon, stuck in the driver, its
+context leaked): the next render has a fresh thread and a new renderer, so a driver that hung once
+does not cost the camera for the rest of the run. After 3 such abandonments every render answers
+`render_failed` with the detail "restart the gate", at once. `GET /api/sim/posture` (RFC-0039 R7)
+answers the chassis's pitch and roll, their peaks since the first read, each drive element's floor
+contact and longest lift-off, and the centre of mass with the tipping lines. Both are served only
+with `$OUTPOST_TRUTH_TOKEN` set (403 without). No overlay and no segmentation. Like the rest of
+the truth it is on the truth port only, with the token; `outpost-runner image-face` is its one
+client.
 
 What the simulated sensors are, none of it measured on a brick:
 

@@ -1,4 +1,4 @@
-"""A render that stalls must not stall the gate (the robotics lab's review of 2026-12-26): the render thread answers a caller within a timeout and fails the calls that come while it is stuck,
+"""A render that stalls must not stall the gate (the robotics lab's review of 2026-12-26): the render thread answers a caller within a timeout, abandons a thread that hung for a fresh one (three times, then "restart the gate"),
 a thread that died is rebuilt, `close` fails the jobs still queued, and on a gate with a camera a render that never comes leaves the drive, the brake, the read and the truth as fast as
 ever (the lock is let go before the drawing). The renderer here is a stand-in that blocks: no OpenGL is needed. The hardware half builds the oak's world (MuJoCo, the meshes) and
 SKIPs without them.
@@ -50,19 +50,53 @@ except RenderFailed as exc:
     first = str(exc)
 check("a render that does not answer in its timeout is RenderFailed at the timeout (0.4 s), not a wait for ever", first is not None and "did not answer" in first and 0.35 < time.monotonic() - t0 < 1.5, (first, time.monotonic() - t0))
 t0 = time.monotonic()
-try:
-    t.call(lambda r: 2, 5.0)
-    second = None
-except RenderFailed as exc:
-    second = str(exc)
-check("while it is stuck the next call fails at once (not queued behind it, not another timeout): stalled", second is not None and "stalled" in second and time.monotonic() - t0 < 0.2, (second, time.monotonic() - t0))
+check("the thread that hung is abandoned: the next call is served by a fresh thread (a new renderer) at once, though the old one is still stuck", t.call(lambda r: threading.current_thread().name, 2.0) == "render"
+      and time.monotonic() - t0 < 1.0 and made.count("render") == 2, (made, time.monotonic() - t0))
 release.set()
 time.sleep(0.2)
-check("when the stuck job ends the thread serves again", t.call(lambda r: 3, 2.0) == 3)
+check("when the abandoned thread comes back from the driver it ends (its renderer closed), and the fresh one goes on", made.count("closed") == 1 and t.call(lambda r: 3, 2.0) == 3, made)
 
+# a renderer that hangs once and then works: render_failed once, then success
+tries = []
+
+
+class Once:
+    def __init__(self):
+        tries.append(1)
+        if len(tries) == 1:
+            threading.Event().wait(30)             # the first renderer's construction never returns
+
+
+t3 = RenderThread(Once)
+try:
+    t3.call(lambda r: 1, 0.3)
+    once = None
+except RenderFailed as exc:
+    once = str(exc)
+check("a renderer that hangs once and then works: RenderFailed once (at its timeout)...", once is not None and "did not answer" in once, once)
+check("... and then success, from a new thread and a new renderer", t3.call(lambda r: 5, 2.0) == 5 and len(tries) == 2, tries)
+
+# the cap: a driver that hangs every time
+t4 = RenderThread(lambda: threading.Event().wait(30))
+told = []
+for n in range(4):
+    try:
+        t4.call(lambda r: 1, 0.2)
+    except RenderFailed as exc:
+        told.append(str(exc))
+t0 = time.monotonic()
+try:
+    t4.call(lambda r: 1, 5.0)
+    capped = None
+except RenderFailed as exc:
+    capped = str(exc)
+check("a driver that hangs every time: each call fails at its timeout, the first three threads are replaced and, after the fourth hang, every call says `restart the gate` at once, without a thread",
+      all("did not answer" in x for x in told) and capped is not None and "restart the gate" in capped and time.monotonic() - t0 < 0.2, (told, capped))
+
+before = made.count("render")
 t._jobs.put(None)               # the thread ends, as one that died would
 time.sleep(0.2)
-check("a thread that died is rebuilt by the next call (a new renderer, in a new thread)", t.call(lambda r: threading.current_thread().is_alive(), 2.0) is True and made.count("render") == 2, made)
+check("a thread that died is rebuilt by the next call (a new renderer, in a new thread)", t.call(lambda r: threading.current_thread().is_alive(), 2.0) is True and made.count("render") == before + 1, made)
 
 def _try(thread, fn, timeout):
     try:
@@ -98,8 +132,30 @@ from runfile.profile import load_profile  # noqa: E402
 
 profile = load_profile(OAK / "profile.json", "sim")
 hw = ev3_sim_mujoco.MujocoHardware(XML, params=ev3_sim_mujoco.WorldParams.from_profile(profile), us_port="4")
-stuck = threading.Event()
-hw._render = RenderThread(lambda: (stuck.wait(30), None)[1])            # a renderer whose construction never returns: a GL driver that hangs
+stuck, hangs = threading.Event(), []
+
+
+class FakeRenderer:
+    """What a renderer gives after the driver recovers: a frame of the camera's size (no OpenGL needed)."""
+
+    data = None
+
+    def render(self, camera):
+        import numpy as np
+        return np.zeros((camera.height, camera.width, 3), dtype=np.uint8), np.ones((camera.height, camera.width), dtype=np.float32)
+
+    def close(self):
+        pass
+
+
+def make():
+    hangs.append(1)
+    if len(hangs) == 1:
+        stuck.wait(30)                                 # the first renderer's construction never returns: a GL driver that hangs
+    return FakeRenderer()
+
+
+hw._render = RenderThread(make)
 ev3_sim_mujoco.RENDER_TIMEOUT_S = 2.0
 out = {}
 
@@ -130,11 +186,8 @@ check("with a render stuck in the GL driver the drive, the read, the truth, the 
 asker.join(6.0)
 check("the render's own caller is told RenderFailed at the timeout (2 s)", "did not answer" in out.get("render", ("",))[0] and 1.8 < out["render"][1] < 3.5, out)
 t0 = time.monotonic()
-try:
-    hw.sim_render()
-    again = None
-except RenderFailed as exc:
-    again = str(exc)
-check("and the next render fails at once while the thread is stuck, and the world still answers", again is not None and time.monotonic() - t0 < 0.5 and hw.sim_truth()["z"] > 0, (again, time.monotonic() - t0))
+again = hw.sim_render()
+check("the next render is served by a fresh thread and gives a frame (the first hung once and the gate did not need a restart), and the world still answers",
+      again["width"] == 640 and again["height"] == 480 and len(again["rgb"]) > 0 and time.monotonic() - t0 < 1.5 and hw.sim_truth()["z"] > 0 and len(hangs) == 2, (time.monotonic() - t0, len(hangs)))
 stuck.set()
 finish("test_render_stall")
