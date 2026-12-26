@@ -718,11 +718,12 @@ sequenceDiagram
   participant O as Official run
   HS->>S: up ev3-base-oak (its profile asks for a depth camera)
   HS->>F: start image-face, wait for hello and one camera.image
-  HS->>P: start outpost-perception (profile, image socket, gateway block, key file path)
+  HS->>P: start outpost-perception (the profile's perception block: segment, period_s, max_calls_per_goal, vocabulary. Also the image socket, the gateway block, the key file path)
   HS->>R: start the referee
   R->>P: record.start
-  R->>N: goal.start (a point goal, no --camera, no --perception)
-  loop every period_s, one ask in flight, at most max_calls_per_goal
+  R->>N: goal.start (a point goal, no --perception)
+  Note over R,P: the asks began at record.start, before goal.start, and run until record.stop
+  loop every period_s, one ask in flight, at most min(max_calls_per_goal, goal time / period_s)
     P->>F: camera.image
     F->>S: GET sim/render (truth token, one instant)
     S-->>F: PNG and depth
@@ -734,8 +735,11 @@ sequenceDiagram
   end
   Note over R,S: the truth log starts at goal.start, after record.start, so a first frame can come before it
   R->>P: record.stop (a call in flight is written goal_ended)
-  R->>O: merge the part, write build.remote live
-  R->>R: perception_check: place each detection with the truth pose at the capture, match it to the scene's objects
+  R->>O: merge the part
+  opt a recorded call reached a model
+    R->>O: write build.remote live
+  end
+  R->>R: perception_check: place each detection with the truth pose at the capture, match it to the objects of the scene JSON (the process never reads them)
   rect rgba(128, 128, 128, 0.2)
     Note over P,N: Planned, stage (a), not built
     P-->>N: the perception seam, --perception, PERCEPTION_CONTRACT 1
@@ -747,19 +751,24 @@ sequenceDiagram
 `camera.image` socket (`CAMERA_CONTRACT` 2); the perception process (`apps/perception`: the image
 client, the ask loop, the conversion of a pixel to a detection); the host service starting both;
 the recording of the process as a second controller; `perception_connections`; and the referee's
-`perception_check`, which sets no threshold and changes no verdict. Two goals ran live on
-2026-12-26 with 5 paid calls in all, in `scenes/apartment-objects`
+`perception_check`, which sets no threshold and changes no verdict. The check's truth is the truth
+pose at the capture and the `objects` list of the scene JSON (`navapi.py:327`): the referee reads
+both, the process never does. `build.remote: live` is written only when a recorded call reached a
+model (`navapi.py:291`). A goal's call cap is the smaller of `max_calls_per_goal` and the goal's
+time over `period_s` (`ask.py:37-38`). The referee passes the navigator no `--perception`, and no
+`--camera` on a LEGO host (the duck's host has a camera socket and gets one). Two goals ran live
+on 2026-12-26 with 5 paid calls in all, in `scenes/apartment-objects`
 ([SLOW-LOOP-C9](wip/SLOW-LOOP-C9.md)); nothing else has run against a real model. A failed face
 fails the robot's `up`; a failed perception process leaves the robot up and the goal refused. The
 process asks the first alias of the Workshop's `gateway` block. A detection is ranged by depth
 when the frame has one, else by the ground plane (`convert.py:92-101`); the live goals' detections
-were all ground-plane. The truth log starts at `goal.start`, after `record.start`
-(`navapi.py:587` and `:594`), so a first frame can be captured before it, as it was by 107 ms.
-**Decided, not built:** stage (a), where the navigator takes `--perception`, keeps the detections
-in a semantic map and accepts `go_to_object`. The detections live in the run's part and in
-`runner.json` only; no navigator reads them. **Owner:** the robotics lab session for the face, the
-process, the host service and the referee; the computer vision session for the library and the
-call-record schema; the homelab for LiteLLM.
+were all ground-plane. The truth log starts at `goal.start`, after `record.start` (`navapi.py:587`
+and `:594`), so a first frame can be captured before it, as it was by 107 ms. **Decided, not
+built:** stage (a), where the navigator takes `--perception`, keeps the detections in a semantic
+map and accepts `go_to_object`. The detections live in the run's part and in `runner.json` only;
+no navigator reads them. **Owner:** the robotics lab session for the face, the process, the host
+service and the referee; the computer vision session for the library and the call-record schema;
+the homelab for LiteLLM.
 
 ### Use case 4: Mission Control's planner through the proxy
 
@@ -776,7 +785,7 @@ sequenceDiagram
   O->>M: POST /plan with a sentence the phrase matcher cannot read
   M->>M: the phrase matcher finds nothing, planner.json names the proxy
   M->>X: POST /v1/chat/completions, Bearer token, model alias
-  X->>X: check the alias, the first message and the fields, hash the request
+  X->>X: check the bearer token (401, no record), the size and fields (400), hash the request, check the alias
   X->>L: the same body, the provider's model id, the segment's key
   L-->>X: the provider's reply
   X->>G: one record: hashes, tokens, cost, no key
@@ -791,8 +800,9 @@ sequenceDiagram
 URL ending in `/v1`, an alias, a timeout and a `token_file`; a key in it is refused), the proxy's
 wire table, its redaction and its ledger, and the two hashes stored in `goal_runs`. A no-answer is
 `502 planner_failed` with the proxy's reason. The planner reads the token once, at start, and the
-plan's hashes are kept in memory until `/goal-runs` (`core.py:92`), so a restart between loses
-them. A model never moves a robot: its goals are validated
+plan's hashes are kept in memory until `/goal-runs` (`core.py:94`), so a restart between loses
+them. The deployed Mission Control has no `planner.json` and no token mount, so only the phrase
+matcher plans there. A model never moves a robot: its goals are validated
 like any goal and the operator starts them (ADR-0026). **Planned:** the proxy's compose service,
 container and deploy; today it runs by hand or as `make modelgate-standin` against a fake LiteLLM,
 and no reader consumes the ledger. **Owner:** the computer vision session for the proxy and the ledger;
