@@ -31,8 +31,9 @@ and reading are read only.
    (`outpost-runner model import <sha>.onnx`, key-gated: the installation's
    `import_key_file`, `--key-file F` to name another; then `outpost-runner profile candidate`;
    RFC-0044 step 6b
-   removed `--local-controller`). Commit first: a run from a
-   dirty tree records `-dirty` in its build, and eval-harness refuses it later.
+   removed `--local-controller`). A scratch installation needs its own `import_key_file`, pointing
+   at a mode-0600 key file made for it, never a copy of the operator's key. Commit first: a run from
+   a dirty tree records `-dirty` in its build, and eval-harness refuses it later.
 3. **Score each arm.**
    `scripts/batch_scores.py <arm folder> --dataset <dataset json> --arm <name> --out <arm>.scores.jsonl`.
 4. **Import** (writes into robotics-evals; only when the operator asked for this evaluation):
