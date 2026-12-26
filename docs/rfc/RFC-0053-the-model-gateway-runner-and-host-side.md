@@ -698,12 +698,25 @@ the face included. For the perception process:
   configuration):** the service reads the installation's `gateway` block (RFC-0055 section 1), the
   Workshop's, and not its own environment. The block's `key_file` is the value of
   `OUTPOST_MODELGATE_KEY_FILE_VISION` in the process's replaced environment (a path, as above);
-  its `base_url` and the first alias with its coordinate convention are the arguments
-  `--gateway-base`, `--model` and `--coords`. The service's own variable is not read. An
-  installation with no `gateway` block is a failed `perception` row, as a process that cannot
-  start is. Built in `libs/simhost/src/outpost_host/perception.py` and
+  its `base_url`, the alias the profile names and that alias's coordinate convention are the
+  arguments `--gateway-base`, `--model` and `--coords`. The service's own variable is not read.
+  Built in `libs/simhost/src/outpost_host/perception.py` and
   `apps/perception/src/outpost_perception/gatewayconf.py`; the private model table that stood
   there is deleted. RFC-0055 section 8's "unchanged" for the perception process is changed with it.
+  **Amended 2026-12-26 (the operator): the profile names the model, and a machine with no gateway
+  runs without perception.** The alias is `variants.sim.sensors.perception.model` of the robot's
+  profile (rule 1; provenance `chosen`), never the block's first alias. An installation with no
+  `gateway` block, a profile that names no `model`, or a `model` that is not one of the block's
+  aliases is an **off** `perception` row, `{state: "off", reason}`: no process starts, the
+  reason names the block or the alias and the known ones (never another model), and a goal that
+  does not need perception runs with no perception recording; its run record and `runner.json`
+  carry `perception: {state: "off", reason}`. A goal that needs perception is refused
+  `perception_off` with the reason (`hostsession.needs_perception` is the one place that says
+  which; no goal kind needs it yet). A gateway block that is present with a process that fails
+  to start (the key file, the program, the face) stays a **failed** row, and every goal on the
+  robot is refused, as before. This replaces the failed row for a missing block, which refused
+  every goal, `point` included, on any machine without a gateway (the nightly's
+  `ev3-base-oak` payload check).
 - **No `OUTPOST_INSTALLATION`:** the process is given its profile path and the face's image
   socket as arguments, as the navigator is given its profile (`remote.py:112-116`).
 - **The test** reads `/proc/<pid>/environ` of the running process and fails on the four names the

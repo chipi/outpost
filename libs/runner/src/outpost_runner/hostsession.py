@@ -82,9 +82,21 @@ def perception_of(row: dict) -> dict | None:
     return row if isinstance(row, dict) else None
 
 
+def perception_off(perception: dict | None) -> str | None:
+    """Why the robot's perception process is off (`{state: "off", reason}`: the installation has no `gateway` block, or the profile's `model` is not one of its aliases, so no process was started), or None.
+    An off row is not a failure: a goal that does not need perception runs, with no perception recording, and the run says it was off."""
+    return (perception.get("reason") or "no reason given") if isinstance(perception, dict) and perception.get("state") == "off" else None
+
+
+def needs_perception(goal: dict) -> bool:
+    """Whether a goal cannot run without the perception process: the one place that says so, and the one to extend when a goal kind needs a model (RFC-0053 stage (a), `go_to_object` with `via: "perception"`).
+    No goal kind needs it today."""
+    return False
+
+
 def perception_failure(perception: dict | None) -> str | None:
-    """Why a goal on a robot with a perception row cannot run: the row says it failed, or names no control seam. None when there is none or it runs."""
-    if perception is None:
+    """Why a goal on a robot with a perception row cannot run: the row says it failed, or names no control seam. None when there is none, it is off (`perception_off`) or it runs."""
+    if perception is None or perception_off(perception):
         return None
     if perception.get("state") == "failed":
         return f"the perception process failed to start: {perception.get('reason') or 'no reason given'}"

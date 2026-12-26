@@ -166,7 +166,7 @@ class Slot:
     truth_claimed: bool = False         # the truth token was given to its one reader (`truth_token`): for the life of this `up`; an adopted entry's is, so a restarted service never gives it out
     face: dict | None = None            # the simulated camera's face this `up` started (outpost_host.face, for a robot whose profile names a sensor page with a driver): {socket}; the row says it, a referee and a course serve no camera of their own then
     image: dict | None = None           # the simulated depth camera's image face this `up` started (outpost_host.imageface, for a robot whose profile declares a depth camera the gate renders): {socket}; the row says it under `image`, never `face`
-    perception: dict | None = None      # the perception process this `up` started (outpost_host.perception, for a robot whose simulator profile has a `perception` sensor): {name, socket, control, recordings_dir, pid, contract}, or {name, state: "failed", reason}; the row says it under its own key (RFC-0053 3.3)
+    perception: dict | None = None      # the perception process this `up` started (outpost_host.perception, for a robot whose simulator profile has a `perception` sensor): {name, socket, control, recordings_dir, pid, contract}, or {name, state: "failed", reason}, or {name, state: "off", reason} (no process was started: no gateway block, or a model the block lacks); the row says it under its own key (RFC-0053 3.3)
     sensors: dict | None = None         # the sensor reader this `up` started (outpost_host.reader, a `real` robot whose profile names a sensor page with a driver, or a simulated one whose page's driver reads the robot's gate, `lego`): {robot: {name: {name, ws, control, recordings, recordings_dir, device, contract}}}, or {robot: {name: {name, state: "failed", reason}}}
 
 
@@ -579,6 +579,8 @@ class Service:
                 why = self.perception.failure(perception) if self.perception is not None else None
                 if why:
                     self.say(f"outpost-host: {job.robot}: its perception process failed, and the robot is up without it (a goal that needs it is refused): {why}")
+                elif self.perception is not None and self.perception.off(perception):
+                    self.say(f"outpost-host: {job.robot}: its perception process is off, and the robot is up without it (goals that do not need it run; one that does is refused): {self.perception.off(perception)}")
                 with self._mutex:
                     slot.perception = perception
                     cancelled = slot.cancel

@@ -252,7 +252,15 @@ The scratch folders named in sections 7 and 7a (`c9/live`, `c9/live2`, `slowloop
 session scratchpad that was empty after a session restart on 2026-12-26: the recordings and the kept
 frames are gone, and what this page says of them is the record.
 
-## 8. Proposed: the profile names the model (not built, the operator decides)
+## 8. The profile names the model (built 2026-12-26, the operator's decision)
+
+**Built.** One difference from the proposal below: a missing or unknown `model`, and a missing
+`gateway` block, make the row `off`, not `failed`, so only goals that need perception are
+refused (`perception_off`); a present block with a process that fails to start is still
+`failed`. `model` has a provenance (`chosen`) as a new kind of profile leaf, `alias`
+(`libs/runfile/src/runfile/profile.py`). `ev3-base-oak` names `robot-er2`.
+`scripts/slow_loop_c9.py goal` stops (exit 3) unless the perception row is running. The
+proposal as written:
 
 The operator's decision: the robot's profile names which model the slow loop asks (project rule 1),
 instead of the first alias of the installation's `gateway` block

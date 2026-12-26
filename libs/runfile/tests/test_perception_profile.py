@@ -51,7 +51,7 @@ def mutate(fn):
 
 
 CASES = {
-    "an unknown field": (lambda b: b.update(model="x"), "unknown fields"),
+    "an unknown field": (lambda b: b.update(notes="x"), "unknown fields"),
     "a period of 0": (lambda b: b.update(period_s=0), "period_s"),
     "a segment that is not text": (lambda b: b.update(segment=3), "segment"),
     "max_calls_per_goal as a fraction": (lambda b: b.update(max_calls_per_goal=1.5), "max_calls_per_goal"),

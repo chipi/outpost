@@ -321,6 +321,7 @@
     "perception": {
      "kind": "perception",
      "segment": "vision.point",
+     "model": "robot-er2",
      "period_s": 3.0,
      "max_answer_age_s": 8.0,
      "lost_after_s": 30.0,
@@ -346,6 +347,7 @@
      "measured": "not measured: B2 T1's latencies are one session's, on frames of the computer vision session's renders",
      "why": "how often and how long the perception process asks a model, and what a kind's nominal size is",
      "provenance": {
+      "model": "chosen",
       "period_s": "chosen",
       "max_answer_age_s": "chosen",
       "lost_after_s": "chosen",

@@ -5,8 +5,10 @@ Who gets one: a simulated entry whose robot's merged profile in the simulator's 
 gets none, and a vanilla robot never has the block), on a host kind with an image socket (`outpost_host.socket(host, "image")`, RFC-0053 4.4) and a truth. Its environment is a replacement, not a
 merge (`start_daemon(replace_env=True)`): `runfile.childenv.perception_env` (the interpreter's and the system's names) and the one key-file variable of the vision segment. The gateway is the
 installation's `gateway` block, the Workshop's (RFC-0055 section 1; one config, amending RFC-0053 3.3's "from the service's own environment"): its `key_file` is that variable's value (a path, never
-the key), and its `base_url` and the first alias with its coordinate convention are arguments (`--gateway-base`, `--model`, `--coords`). A service's own `OUTPOST_MODELGATE_KEY_FILE_VISION` is not read.
-No `OUTPOST_INSTALLATION`: the program is given its profile path, the face's image socket and the gateway's three values as arguments. An installation with no `gateway` block is a failed row.
+the key), and its `base_url`, the alias the profile's `sensors.perception.model` names and that alias's coordinate convention are arguments (`--gateway-base`, `--model`, `--coords`; the operator, 2026-12-26: the
+profile names the model, never the block's first alias). A service's own `OUTPOST_MODELGATE_KEY_FILE_VISION` is not read.
+No `OUTPOST_INSTALLATION`: the program is given its profile path, the face's image socket and the gateway's three values as arguments. An installation with no `gateway` block, a profile that names no `model` and a `model` that is not one of the block's aliases are an **off** row, `{state: "off", reason}`
+(the operator, 2026-12-26): no process starts, the robot is up, and a goal that does not need perception runs, with no perception recording, and says it was off; one that needs it is refused (the referee).
 
 A perception process that cannot start does not fail the robot: it is up and the row's `perception` says `{state: "failed", reason}`, and a goal on a robot that declares a perception sensor is
 refused while it says so (the referee, never run without it). `up` waits for the address file and the control seam's hello within READY_S; a process that exits first is the reason, with its own
@@ -58,6 +60,17 @@ def names_perception(job) -> bool:
 
 def _failed(job, reason: str) -> dict:
     return {"name": job.robot, "state": "failed", "reason": " ".join(str(reason).split())[:500]}
+
+
+def _off(job, reason: str) -> dict:
+    return {"name": job.robot, "state": "off", "reason": " ".join(str(reason).split())[:500]}
+
+
+def model_of(job) -> str | None:
+    """The gateway alias the robot's profile names for the perception sensor (`sensors.<id>.model`, the simulator's variant, rule 1), or None when it names none."""
+    sensors = profile.load_profile(_profile(job), "sim").data.get("sensors") or {}
+    entry = next((e for i, e in sensors.items() if isinstance(e, dict) and e.get("kind", i) == "perception"), {})
+    return entry.get("model")
 
 
 def _read_address(job) -> dict | None:
@@ -113,8 +126,14 @@ class Perception:
         program = Path(self.program) if self.program else _repo_path("apps", "perception", ".venv", "bin", PROGRAM)
         gateway = getattr(job.installation, "gateway", None)
         if gateway is None:
-            raise RuntimeError("the installation has no `gateway` block (base_url, key_file, aliases): the perception process has no model to ask (RFC-0055 section 1)")
-        alias, coords = next(iter(gateway.aliases.items()))      # the segment's alias is the first of the block, as the Workshop's default is
+            return _off(job, "the installation has no `gateway` block (base_url, key_file, aliases): the perception process has no model to ask (RFC-0055 section 1)")
+        alias = model_of(job)
+        known = ", ".join(sorted(gateway.aliases))
+        if alias is None:
+            return _off(job, f"the profile's perception sensor names no `model` (variants.sim.sensors.<id>.model): the gateway block's aliases are {known}, and none is taken for it")
+        if alias not in gateway.aliases:
+            return _off(job, f"the profile's perception model {alias!r} is not one of the gateway block's aliases ({known}): no other model is asked in its place")
+        coords = gateway.aliases[alias]
         self.stop(job)
         address = address_file(job)
         state = job.state / STATE
@@ -147,13 +166,20 @@ class Perception:
         return (said[-1] if said else " | ".join(lines)[-400:]) or "no output"
 
     @staticmethod
+    def off(row) -> str | None:
+        """The reason of an off row (no process was meant to start), or None."""
+        return (row.get("reason") or "off") if isinstance(row, dict) and row.get("state") == "off" else None
+
+    @staticmethod
     def failure(row) -> str | None:
         """The reason of a failed row, or None when it runs (or there is none)."""
         return (row.get("reason") or "failed") if isinstance(row, dict) and row.get("state") == "failed" else None
 
     def record(self, job, row: dict | None = None) -> dict:
         """What up.json keeps so that a later service looks for this process: no address (the address file has it), no secret. A failure is kept as such, so the row survives a restart."""
-        reason = self.failure(row)
+        reason, off = self.failure(row), self.off(row)
+        if off:
+            return {"name": job.robot, "off": off}
         return {"name": job.robot, "failed": reason} if reason else {"name": job.robot, "address_file": str(address_file(job))}
 
     def stop(self, job) -> None:
@@ -175,6 +201,8 @@ class Perception:
         """The row of the process an earlier service left running, or None when it is not (still) that process. Nothing is signalled here. A record of a failure adopts the failed row."""
         if isinstance(record, dict) and record.get("failed"):
             return _failed(job, record["failed"])
+        if isinstance(record, dict) and record.get("off"):
+            return _off(job, record["off"])
         try:
             pid = int((job.state / f"{_name(job)}.pid").read_text().strip() or 0)
         except (OSError, ValueError):

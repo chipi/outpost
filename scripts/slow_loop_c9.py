@@ -108,6 +108,10 @@ def goal(a) -> int:
     address, row = find_referee(d / "installation.json")
     ref = Referee(address)
     print(f"referee {address}; perception row: { {k: v for k, v in (row.get('perception') or {}).items() if k != 'pid'} }; image: {row.get('image')}")
+    per = row.get("perception") or {}
+    if per.get("state") in ("off", "failed") or not per.get("control"):      # an off row must never pass for a perception run: the goal would run with no model and the report would say nothing of it
+        print(f"STOP: the perception row is not running ({per.get('state') or 'no row'}: {per.get('reason') or 'no perception process in the host service row'}); no goal was started", flush=True)
+        return 3
     start, goal_xy = a.start, a.goal
     print("start", start, "goal", goal_xy, flush=True)
     print("runner.place:", json.dumps(ref("runner.place", start_pose=dict(zip(("x", "y", "yaw"), start)))), flush=True)

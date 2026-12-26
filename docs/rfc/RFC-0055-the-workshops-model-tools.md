@@ -486,8 +486,8 @@ not built.
   format, and `var` names the line to read. The other callers (the experiment's command,
   the proxy) are unchanged. **The perception process** also takes its gateway from the
   installation's `gateway` block (2026-12-26, RFC-0053 3.3): the host service reads the block and
-  gives the process `base_url` and the first alias as arguments and `key_file` as
-  `OUTPOST_MODELGATE_KEY_FILE_VISION`, a path.
+  gives the process `base_url`, the alias the robot's profile names (`sensors.perception.model`,
+  2026-12-26: not the first alias) and `key_file` as `OUTPOST_MODELGATE_KEY_FILE_VISION`, a path.
 - **One key per segment holds.** The Workshop holds one key file, for the vision segment. Score
   runs use the same key (RFC-0056 section 4), so there is no exception to RFC-0052's rule.
 - **`CONTRACT.md`** (built on the branch): the routes, `model_tools`, the 403 for a remote caller.

@@ -760,11 +760,15 @@ time over `period_s` (`ask.py:37-38`). The referee passes the navigator no `--pe
 `--camera` on a LEGO host (the duck's host has a camera socket and gets one). Two goals ran live
 on 2026-12-26 with 5 paid calls in all, in `scenes/apartment-objects`
 ([SLOW-LOOP-C9](wip/SLOW-LOOP-C9.md)); nothing else has run against a real model. A failed face
-fails the robot's `up`; a failed perception process leaves the robot up and the goal refused. The
-process asks the first alias of the Workshop's `gateway` block. A detection is ranged by depth
-when the frame has one, else by the ground plane (`convert.py:92-101`); the live goals' detections
-were all ground-plane. The truth log starts at `goal.start`, after `record.start` (`navapi.py:587`
-and `:594`), so a first frame can be captured before it, as it was by 107 ms. **Decided, not
+fails the robot's `up`; a failed perception process leaves the robot up and every goal refused; a
+machine with no `gateway` block, or a profile whose `model` the block lacks, has an off row: no
+process, and goals that do not need perception run. The process asks the alias the robot's profile
+names. A detection is ranged by depth
+when the frame has one, else by the ground plane (`convert.py:92-101`); in the second
+live goal two of four detections were ranged by depth and two by the ground plane. The truth log
+starts at `goal.start`, after `record.start`, so a first frame was captured 107 ms before it; the
+referee now reads the standing robot's truth before the recording starts and after it, as the log's
+first samples. **Decided, not
 built:** stage (a), where the navigator takes `--perception`, keeps the detections in a semantic
 map and accepts `go_to_object`. The detections live in the run's part and in `runner.json` only;
 no navigator reads them. **Owner:** the robotics lab session for the face, the process, the host

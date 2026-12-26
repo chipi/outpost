@@ -284,6 +284,29 @@ try:
           and hostsession.perception_of({"robot": "r"}) is None and hostsession.perception_routes(None) == () and hostsession.perception_failure(None) is None
           and hostsession.perception_of({"perception": row}) == row and hostsession.reader_control({"perception": row}) is None)
 
+    # ---- a perception process that is OFF (no `gateway` block, a model the block lacks): goals that do not need perception run with no recording, and say so; one that needs it is refused ------------
+    off_row = {"name": "ev3-base-oak", "state": "off", "reason": "the installation has no `gateway` block (base_url, key_file, aliases): the perception process has no model to ask"}
+    r, err = referee("off", perception=off_row)
+    reply, g = run_goal(r, 1.0)
+    recs = mcapio.read(keys.run_dir(r.data, reply["run_key"]), keep_raw=True)
+    run = next((p for _, k, p in recs if k == "run"), {})
+    summary = json.loads((g.dir / "runner.json").read_text())
+    check("a goal on a robot whose perception row is off runs: no perception recording, no controller taken, no part in the run and no check", "run_key" in reply and g.pcp is None
+          and "perception_part" not in summary and "perception_check" not in summary and "parts" not in run and not any(k == "sensor" for _, k, _ in recs), (reply, sorted(summary)))
+    check("... the run's record and `runner.json` say perception was off, and why", run.get("perception") == {"state": "off", "reason": off_row["reason"]}
+          and summary.get("perception") == {"state": "off", "reason": off_row["reason"]}, (run.get("perception"), summary.get("perception")))
+    check("... an off row is not a failure and names no seam to count: `perception_failure` is None, no route", hostsession.perception_failure(off_row) is None and hostsession.perception_routes(off_row) == ()
+          and hostsession.perception_off(off_row) == off_row["reason"] and hostsession.perception_off(row) is None and hostsession.perception_off(None) is None)
+    r.close()
+    check("no goal kind needs perception yet: the one function that says so answers no for a point goal", hostsession.needs_perception({"kind": "point", "goal": [0, 0]}) is False)
+    real_needs, hostsession.needs_perception = hostsession.needs_perception, lambda p: True
+    r, err = referee("offneeds", perception=off_row)
+    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
+    hostsession.needs_perception = real_needs
+    check("a goal that needs perception is refused `perception_off` on an off row, with the reason, and the navigator is never asked", reply.get("error", {}).get("code") == "perception_off"
+          and off_row["reason"] in reply["error"]["message"] and "goal.start" not in api_calls and r.goal is None, (reply, api_calls))
+    r.close()
+
     # ---- a process whose controller another client holds: the goal is refused, nothing starts or stays held -------------------------------------------------------------------
     other = Seam(row["control"])
     other("controller.acquire")

@@ -244,9 +244,9 @@ SENSOR_KINDS = {
                "angle_increment_deg": "pos"},
     "image": {**SENSOR_COMMON, **SENSOR_IMAGE}, "depth_image": {**SENSOR_COMMON, **SENSOR_IMAGE, "range_min_m": "pos"},
     # the perception process's numbers (RFC-0053 3.9.1, Revision 1): a remote model is the simulator's (ADR-0028 decision 6), so a real variant that names one is refused. `segment` is the
-    # gateway's (`vision.point` or `vision.detect`); the times are seconds; `assoc_m` is how close two detections of a kind in one answer are one (the process merges its own duplicates,
+    # gateway's (`vision.point` or `vision.detect`); `model` is the gateway block's alias the process asks (the host service refuses an alias the block lacks); the times are seconds; `assoc_m` is how close two detections of a kind in one answer are one (the process merges its own duplicates,
     # 3.8.1); `vocabulary` is the kinds the model is asked for, each with its nominal size (a declared prior, never read from the scene) and, optionally, other names for it
-    "perception": {**SENSOR_ID, "segment": "str", "period_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos", "max_calls_per_goal": "int",
+    "perception": {**SENSOR_ID, "segment": "str", "model": "alias", "period_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos", "max_calls_per_goal": "int",
                    "assoc_m": "pos", "vocabulary": "vocab"},
 }
 
@@ -404,7 +404,7 @@ def _vocab_row(x) -> bool:
 
 
 def _leaf(v, kind: str, where: str) -> None:
-    if kind == "str":
+    if kind in ("str", "alias"):
         ok = isinstance(v, str) and bool(v)
     elif kind == "bool":
         ok = isinstance(v, bool)
@@ -444,7 +444,7 @@ def _leaf(v, kind: str, where: str) -> None:
     else:
         raise AssertionError(f"{where}: kind {kind!r}")
     if not ok:
-        want = {"str": "a non-empty string", "bool": "true or false", "int": "a whole number above 0", "pos": "a number above 0",
+        want = {"str": "a non-empty string", "alias": "a non-empty string (a name that is chosen, so it has a provenance)", "bool": "true or false", "int": "a whole number above 0", "pos": "a number above 0",
                 "opt_pos": "a number above 0 or null", "opt_int": "a whole number above 0 or null",
                 "opt_num": "a number or null",
                 "opt_str": "a non-empty string or null",
@@ -494,7 +494,7 @@ def counted(raw: dict, schema, prefix: str = "") -> list:
         if isinstance(v, dict) and isinstance(kind, dict):
             if "measured" not in v:
                 out += counted(v, kind, f"{prefix}{k}.")
-        elif kind in ("pos_map", "num_map"):
+        elif kind in ("pos_map", "num_map", "alias"):      # an alias is a text that is a choice, so it carries a provenance as a number does
             out.append(f"{prefix}{k}")
         elif kind == "vocab" and isinstance(v, dict):
             out += [f"{prefix}{k}.{name}.{f}" for name, row in v.items() if isinstance(row, dict) for f in VOCAB_NUMBERS if f in row]

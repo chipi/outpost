@@ -495,6 +495,10 @@ profile has a `perception` sensor; `ev3-base-oak` has one), the referee:
   process never does; the world builder adds each as a geom `obj/<id>` and nothing reads identity
   from MJCF names. With none the check says `no_objects`.
 
+A row that says `off` (the installation has no `gateway` block, or the profile's perception `model`
+is not one of its aliases: no process runs) is not a failure: goals that do not need perception run
+with no recording, and the run record and `runner.json` carry `perception: {state: "off", reason}`;
+a goal that needs it is refused `perception_off` (`hostsession.needs_perception`, none today).
 It passes the navigator no `--perception` and no `--camera`. **Not covered:** the batch courses
 (`partrecord.begin`) do not record the perception process; two readers' controllers are not both
 held for a course. Test: `libs/runner/tests/test_perception_hand_off.py` (the real

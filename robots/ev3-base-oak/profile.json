@@ -377,6 +377,7 @@
         "perception": {
           "kind": "perception",
           "segment": "vision.point",
+          "model": "robot-er2",
           "period_s": 3.0,
           "max_answer_age_s": 8.0,
           "lost_after_s": 30.0,
@@ -397,6 +398,7 @@
             }
           },
           "provenance": {
+            "model": "chosen",
             "period_s": "chosen",
             "max_answer_age_s": "chosen",
             "lost_after_s": "chosen",

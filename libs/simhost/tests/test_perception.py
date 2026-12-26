@@ -66,13 +66,21 @@ REPO = Path(__file__).resolve().parents[3]
 FIXTURE = REPO / "apps" / "perception" / "tests" / "fixtures" / "ev3-base-oak.profile.json"
 robots = tmp / "robots"
 REG = {"registration": 1, "profile": "profile.json", "status": "active", "environments": {"mujoco": {"status": "draft"}}}
-NAMES = ("p1", "p2", "p3", "p4", "p5", "p6", "p7")      # p1 perceives; p2 is vanilla (the EV3 base); p3's process fails to start; p4's never answers; p5 is adopted; p6 perceives on a duck host (no image socket); p7 on a host with no truth
+NAMES = ("p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9")      # p1 perceives; p2 is vanilla (the EV3 base); p3's process fails to start; p4's never answers; p5 is adopted; p6 perceives on a duck host (no image socket); p7 on a host with no truth; p8's profile names no `model`, p9's names one the gateway block lacks
 
 
 def register(name: str) -> str:
     folder = robots / name
     folder.mkdir(parents=True, exist_ok=True)
     text = (REPO / "robots" / "ev3-base" / "profile.json").read_text() if name == "p2" else FIXTURE.read_text()
+    if name in ("p8", "p9"):
+        doc = json.loads(text)
+        if name == "p8":
+            del doc["variants"]["sim"]["sensors"]["perception"]["model"]
+            del doc["variants"]["sim"]["sensors"]["perception"]["provenance"]["model"]
+        else:
+            doc["variants"]["sim"]["sensors"]["perception"]["model"] = "robot-nope"
+        text = json.dumps(doc)
     (folder / "profile.json").write_text(text)
     (folder / "registration.json").write_text(json.dumps({**REG, "name": name}))
     return str(folder / "registration.json")
@@ -291,8 +299,8 @@ args = json.loads((folder("p1") / "perception" / "argv.json").read_text())
 check("it is given its profile, the image socket and the gateway block's three values as arguments, no installation: `serve --profile P --image-socket S --state D --address-file F --name N --gateway-base U --model A --coords C`",
       args[0] == "serve" and set(args[1::2]) == {"--profile", "--image-socket", "--state", "--address-file", "--name", "--gateway-base", "--model", "--coords"} and args[args.index("--image-socket") + 1] == str(image_socket("p1"))
       and args[args.index("--profile") + 1].endswith("p1/profile.json") and not any("installation" in x for x in args), args)
-check("... the base is the block's, the model its first alias with that alias's convention", args[args.index("--gateway-base") + 1] == GATEWAY["base_url"] and args[args.index("--model") + 1] == "robot-vlm"
-      and args[args.index("--coords") + 1] == "xy1000", args)
+check("... the base is the block's, the model the alias the profile names (`robot-er2`, the block's second) with that alias's convention, never the first alias", args[args.index("--gateway-base") + 1] == GATEWAY["base_url"]
+      and args[args.index("--model") + 1] == "robot-er2" and args[args.index("--coords") + 1] == "yx1000", args)
 env = dict(line.split("=", 1) for line in Path(f"/proc/{pid}/environ").read_text().split("\0") if "=" in line)
 check("its environment is a replacement: none of the navigator's denylist (the installation, the truth's, the host service's, the sensor reader's token), no other segment's key file, no API key",
       not (set(env) & set(CANARIES)), sorted(set(env) & set(CANARIES)))
@@ -333,9 +341,23 @@ while svc2.server is None:
 url2 = f"http://127.0.0.1:{svc2.port}"
 st = up(url2, "p1")
 r = row(url2, "p1")["perception"]
-check("an installation with no `gateway` block: the robot is up and the row says failed, naming the block; no process is started", st["state"] == "up" and r["state"] == "failed" and "gateway" in r["reason"]
-      and not list(folder("p1").glob("outpost-perception*.pid")), (st, r))
+check("an installation with no `gateway` block: the robot is up and the row says off, with the reason naming the block; no process is started", st["state"] == "up" and r["state"] == "off" and "gateway" in r["reason"]
+      and "control" not in r and not list(folder("p1").glob("outpost-perception*.pid")), (st, r))
+check("... the off row is kept in the record, so it survives a restart of the service", json.loads((folder("p1") / "up.json").read_text())["perception"] == {"name": "p1", "off": r["reason"]},
+      (folder("p1") / "up.json").read_text())
+check("... and it is not a failure: `failure` is None, `off` is the reason", Perception().failure(r) is None and Perception().off(r) == r["reason"])
 down(url2, "p1")
+svc2.shutdown()
+
+svc2, url2 = start(Perception(program=OK), Driver(), None, said.append)
+st, st9 = up(url2, "p8"), up(url2, "p9")
+r8, r9 = row(url2, "p8")["perception"], row(url2, "p9")["perception"]
+check("a profile that names no `model`: the row is off, naming the missing key and the block's aliases; no process is started, and no other model is asked", st["state"] == "up" and r8["state"] == "off"
+      and "model" in r8["reason"] and "robot-vlm" in r8["reason"] and "robot-er2" in r8["reason"] and not list(folder("p8").glob("outpost-perception*.pid")), (st, r8))
+check("a profile whose `model` is not one of the block's aliases: the row is off, naming that alias and the known ones; no process is started", st9["state"] == "up" and r9["state"] == "off"
+      and "robot-nope" in r9["reason"] and "robot-vlm" in r9["reason"] and "robot-er2" in r9["reason"] and not list(folder("p9").glob("outpost-perception*.pid")), (st9, r9))
+down(url2, "p8")
+down(url2, "p9")
 svc2.shutdown()
 
 svc2, url2 = start(Perception(program=OK, keep_frames=True))
