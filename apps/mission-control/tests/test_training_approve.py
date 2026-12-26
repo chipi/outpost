@@ -93,7 +93,9 @@ check("... the go is a ledger event: requested -> window_given, by the operator,
       r["state"] == "window_given" and r["events"][-1]["from_state"] == "requested" and r["events"][-1]["to_state"] == "window_given" and b["nonce"] in r["events"][-1]["note"]
       and tok not in json.dumps(call("GET", "/training-requests")[1]) and tok not in json.dumps(mc.store.all("SELECT * FROM training_events")), r["events"][-1])
 st, b2 = call("POST", f"/training-requests/{rid}/approve", {"action": "submit"})
-check("a second submit go for a request that has its window: 409 (the state says it was given)", st == 409 and code(b2) == "illegal_action", (st, b2))
+check("a lost or expired token must not strand the request: another submit go in window_given is 200, a new token (a new nonce), the state kept",
+      st == 200 and b2["nonce"] != b["nonce"] and b2["request"]["state"] == "window_given" and b2["request"]["events"][-1]["from_state"] == "window_given"
+      and b2["request"]["approve"] == ["submit", "cancel"], (st, b2))
 st, b = call("POST", f"/training-requests/{rid}/approve", {"action": "cancel"})
 ctok = b.get("token", "")
 check("a cancel go for a live request: 200, a token for `cancel`, an event that keeps the state and names the action and nonce",
@@ -137,6 +139,40 @@ os.environ[installation.ENV] = str(ipath)
 st, b = call("POST", f"/training-requests/{fresh['id']}/approve", {"action": "submit"})
 check("a key file others can read: 409 approval_key_unreadable, and the message holds no key", st == 409 and code(b) == "approval_key_unreadable" and KEY not in json.dumps(b), (st, b))
 os.chmod(kf, 0o600)
+
+# H1: with tokens not required, the go still needs a Mission Control token (not no-real), JSON, and the page's own origin
+srv2 = serve(mc, "127.0.0.1", 0)
+threading.Thread(target=srv2.serve_forever, daemon=True).start()
+BASE2 = f"http://127.0.0.1:{srv2.server_address[1]}/api/v1"
+
+
+def call2(path, body, token=None, ctype="application/json", origin=None):
+    h = {"Content-Type": ctype, **({"Authorization": f"Bearer {token}"} if token else {}), **({"Origin": origin} if origin else {})}
+    req = urllib.request.Request(BASE2 + path, data=json.dumps(body).encode(), method="POST", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+loose = make(attempt=90)
+path = f"/training-requests/{loose['id']}/approve"
+state_of = lambda: next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == loose["id"])      # noqa: E731
+st, b = call2(path, {"action": "submit"})
+check("tokens not required: a call with no token still gets no go: 401, nothing minted, the request unchanged", st == 401 and "token" not in b and state_of()["state"] == "requested", (st, b))
+st, b = call2(path, {"action": "submit"}, token="mc_notatoken")
+check("... nor a token that is not Mission Control's", st == 401 and "token" not in b, (st, b))
+st, b = call2(path, {"action": "submit"}, token=T_PLANNER)
+check("... nor a no-real token", st == 403 and code(b) == "scope_forbids_approval", (st, b))
+st, b = call2(path, {"action": "submit"}, token=T_FULL, ctype="text/plain")
+check("a body that says text/plain (what a cross-site form sends) is 415, nothing minted", st == 415 and code(b) == "unsupported_media_type" and state_of()["state"] == "requested", (st, b))
+st, b = call2(path, {"action": "submit"}, token=T_FULL, origin="http://evil.example")
+check("a request from another site's page (Origin that is not this server's Host) is 403 cross_site, nothing minted", st == 403 and code(b) == "cross_site" and state_of()["state"] == "requested", (st, b))
+st, b = call2(path, {"action": "submit"}, token=T_FULL, origin=f"http://127.0.0.1:{srv2.server_address[1]}")
+check("the page's own origin with a token and JSON: 200, the go", st == 200 and b["token"].startswith("ap1.") and state_of()["state"] == "window_given", (st, b))
+srv2.shutdown()
+srv2.server_close()
 
 check("the route is the only new one, and no MCP tool may call it", sorted((rt.method, rt.pattern) for rt in _api.ROUTES if "approve" in rt.pattern) == [("POST", "/training-requests/{id}/approve")]
       and not any("approve" in rx.pattern or "training" in rx.pattern for m, rx in ALLOWED))

@@ -1,10 +1,12 @@
 # The contract: Mission Control's API (version 1, RFC-0014 §3.2)
 
-`mission-control serve` (or `make run-mission-control`; the image of `apps/mission-control/Dockerfile`)
+`mission-control serve` (or `make run-mission-control`; the image of
+`apps/mission-control/Dockerfile`)
 serves the API on
 `--host`/`MISSION_CONTROL_HOST` (default `127.0.0.1`) and `--port`/`MISSION_CONTROL_PORT` (default
 8060). The robot files are
-read from `--robots`/`MISSION_CONTROL_ROBOTS` (a folder that may be empty: a robot that has `environments`
+read from `--robots`/`MISSION_CONTROL_ROBOTS` (a folder that may be empty: a robot that has
+`environments`
 entries in the installation has no robot file, see Environments), the SQLite store and the gates'
 logs are kept in `--state`/`MISSION_CONTROL_STATE`. By default there is no login: the tailnet is the
 authentication (RFC-0014 §3.9);
@@ -91,7 +93,8 @@ is offline.
 
 **The client's name** for STOP is `client` in the body, else the `X-Client` header, else `api`; it
 is
-logged and on the event stream. A STOP's body is never a reason to refuse it: a body that is not JSON,
+logged and on the event stream. A STOP's body is never a reason to refuse it: a body that is not
+JSON,
 not an object, not UTF-8, too large or with a bad `Content-Length` is read as empty, so the client
 is the `X-Client` header or `api`.
 
@@ -184,7 +187,8 @@ the robot is put, not only what the navigator believes:
   for every placement failure, never an HTTP error: the duck's simulator cannot place, so a duck
   goal with a start pose other than its dock's turns `refused` with `cannot_place: ...`. A
   `runner.place` the server refuses or cannot be sent is `refused` too; a server that stops
-  answering for 10 polls in a row, or a placement that has not moved (its state, or the host service's
+  answering for 10 polls in a row, or a placement that has not moved (its state, or the host
+  service's
   `progress.step` it carries) for 540 s, is `failed`: a placement is given up when it stands still,
   not when it takes long (the duck's up or place may take 12 restarts). No goal was started in any
   of them.
@@ -223,7 +227,8 @@ a map and plan on none: the run is refused, the reason says so. Refused before a
 `404 not_found` (`what: "map"`) an unknown map, `409 map_retired` a retired one, `422 bad_map` a map
 of another site than the run's, `422 map_needs_site` a `prior` run with no site, `422
 no_default_map` no map named and the site has no default, `422 scene_needs_sim` the scene for a
-real target or robot. Refused as a run (a `refused` goal run with the reason, as `start_pose`'s are):
+real target or robot. Refused as a run (a `refused` goal run with the reason, as `start_pose`'s
+are):
 a `scene` or `prior` run with no `start_pose` ("the robot placed on it": a given map is in the site
 frame, navigator contract 1.10) and one whose goal is `explore`, `inventory` or `go_to_object` (they
 need a map that grows while the robot moves: RFC-0040 section 3.3). The navigator's and the
@@ -285,7 +290,8 @@ never a provider. `base_url` ends in `/v1` (the planner posts to `base_url` + `/
 `model` is the proxy's alias (any other is refused by the proxy); `timeout_s` (default 30) is
 Mission Control's and **must equal the proxy's `client_timeout_s`**; `token_file` is a file holding
 the proxy's shared token (sent as `Authorization: Bearer`, read once when Mission Control starts; it
-is not the provider's key). **A `planner.json` that holds a key is refused**: `api_key`, `api_key_env`,
+is not the provider's key). **A `planner.json` that holds a key is refused**: `api_key`,
+`api_key_env`,
 `api_key_file`, and any other field, including a header; so are a `base_url` that does not end in
 `/v1`, a missing `token_file` and an empty one. **A refusal never stops Mission Control** (STOP
 included): it starts with the LLM planner off, logs the refusal once at start to stderr (the field
@@ -319,7 +325,8 @@ guardrails, conditions, run_key, watch, expect, as_expected, created_at, started
 parent_id, share, client, facts, no_verdict, placement, planned_by?}`. `client` is the name of the
 API client that started the run (the client name as for STOP: a token's, else `client` in the body,
 else `X-Client`, else `api`); `parent_id` is the group run a child belongs to (null for any other),
-and `share` is set on the group run itself and null otherwise (above); `no_verdict` is described below
+and `share` is set on the group run itself and null otherwise (above); `no_verdict` is described
+below
 with the states. `placement` is described with the start pose, above. A group run also has `robots`
 and `children`. A run whose cancel the navigator has taken and that has
 not ended yet has `cancel_requested_at` (wall time, "cancelling") in every read; kept in memory
@@ -347,8 +354,10 @@ States: `queued` (while a start pose is being placed; otherwise the instant befo
 - `stopped_by_guardrail`: a guardrail broke; `broken` is `{name, detail}`. Not the same as `failed`.
 - `not_found`: an object goal whose exploring ended without finding it.
 - `cancelled`: `cancel`, or a STOP (the latch). `interrupted`: a takeover, the robot stopped
-  answering, or Mission Control restarted while the run was `queued` or `running` (at start every such
-  run, and its group, ends so, and each robot that had one is told to cancel on its navigator, for up
+  answering, or Mission Control restarted while the run was `queued` or `running` (at start every
+  such
+  run, and its group, ends so, and each robot that had one is told to cancel on its navigator, for
+  up
   to 3 s in all).
 - `as_expected` is null while running, then true when the end matches `expect` (`reach`: `reached`
   or
@@ -693,7 +702,7 @@ no request (FR1.5).
 | `POST /api/v1/training-requests` | `{job: <job.json>, note?}`: the job is read by `learning.job` and held to the installation's trainer entry (`validate`); kept under its job id (the sha256 of its canonical JSON). `201 {ok, request, created: true, unchecked}` for a new request; `200` and the same request, `created: false`, for a job already asked for. `unchecked` is what the lab cannot check offline (an image, a lock): said, not refused |
 | `POST /api/v1/training-requests/{id}/state` | `{state, from?, note?}`: the request in the state the operator gives it, if the machine allows it from where it is. `from`, when sent, is the state the caller saw |
 | `POST /api/v1/training-requests/{id}/confirm-import` | `{bundle_sha256, model_sha256}`: records that the operator ran `outpost-runner model import --bundle DIR --confirm` themselves (the CLI first, RFC-0057 section 5). It imports nothing |
-| `POST /api/v1/training-requests/{id}/approve` | `{action: submit\|cancel\|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (`local`, `ssh`; a `manual` entry is `409 no_adapter`). Answers `{token, nonce, expires_at, action, request}`: the token (`learning.approval`: HMAC-SHA256 over job id, trainer, commit, `usd_cap`, `gpu_hours_cap`, `ends_before`, the action, a nonce and an expiry, keyed by the installation's `approval_key_file`) is in this answer only, valid 15 minutes by default (`ttl_s` 1 to 3600), one use, for that action. A `submit` is allowed in `requested` and moves the request to `window_given`; a `cancel` in a live state after the submit; a `fetch` in a state that brought a result (otherwise `409 illegal_action`). The event it appends names the action and the nonce and never the token. A `no-real` scoped token is `403 scope_forbids_approval`. No `approval_key_file`: `409 no_approval_key`; a key file that fails its checks: `409 approval_key_unreadable`. Not in the MCP allow-list |
+| `POST /api/v1/training-requests/{id}/approve` | `{action: submit\|cancel\|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (`local`, `ssh`; a `manual` entry is `409 no_adapter`). Answers `{token, nonce, expires_at, action, request}`: the token (`learning.approval`: HMAC-SHA256 over job id, trainer, commit, `usd_cap`, `gpu_hours_cap`, `ends_before`, the action, a nonce and an expiry, keyed by the installation's `approval_key_file`) is in this answer only, valid 15 minutes by default (`ttl_s` 1 to 3600), one use, for that action. A `submit` is allowed in `requested` and moves the request to `window_given`; a `cancel` in a live state after the submit; a `fetch` in a state that brought a result (otherwise `409 illegal_action`). The event it appends names the action and the nonce and never the token. The call is never open: it needs a valid Mission Control token (not `no-real`) **even when `--require-tokens` is off** (`401 unauthorized` without one), a `Content-Type: application/json` (`415 unsupported_media_type`), and no cross-site `Origin` or `Sec-Fetch-Site` (`403 cross_site`). A `no-real` scoped token is `403 scope_forbids_approval`. A `submit` is allowed again in `window_given` (a lost or expired token is made again, the state kept). No `approval_key_file`: `409 no_approval_key`; a key file that fails its checks: `409 approval_key_unreadable`. Not in the MCP allow-list |
 
 A request: `{id, job_id, trainer, kind, state, commit, cap_usd, cap_gpu_h, window_end, created_at,
 updated_at, client, note, events, import, can_cancel, next, approve}`. `approve` is the actions the
@@ -819,7 +828,8 @@ may not do, and how:
   refused before
   the
   call leaves the process. Without the switch, `drive`, `run_goal`, `run_adhoc_goal`, a calibration
-  start or keep and `use_profile_version` are also refused for a robot whose `real` (in `GET /robots`
+  start or keep and `use_profile_version` are also refused for a robot whose `real` (in `GET
+  /robots`
   and `GET /robots/{id}`) is true, whatever `target` says: the server reads `real` from the API
   before the call, so `target: sim` does not make a real robot a simulator.
 - **Opt a goal out of its rehearsal**: `sim_first: false` in `create_goal` or `run_adhoc_goal` is
@@ -857,9 +867,11 @@ works and a client names itself in the body.
   caller's own included), is `403 forbidden_client`, and so is revoking another client's token; that
   is `mission-control token create --client NAME` / `token revoke ID` on the host, which can name
   anyone. The MCP server cannot reach these routes.
-- **A token's scope** (RFC-0053 part 5, step 0; schema 9, the `tokens.scope` column): a limit on what
+- **A token's scope** (RFC-0053 part 5, step 0; schema 9, the `tokens.scope` column): a limit on
+  what
   the token may do. **No scope is no limit**: every token made before scopes has the rights it
-  had, and a store of schema 8 opens unchanged (the column is added null). `POST /tokens {client, scope?}`
+  had, and a store of schema 8 opens unchanged (the column is added null). `POST /tokens {client,
+  scope?}`
   and `mission-control token create --client NAME [--scope no-real]` make one; `GET /tokens` and
   `token list` show each token's `scope` (`null`, or `-` in the list, for none); a scope that does
   not exist is `422 bad_scope`. The first scope, **`no-real`**, cannot move a real robot: the
@@ -872,7 +884,8 @@ works and a client names itself in the body.
   takeover would put the operator out of control of it); `POST /robots/{id}/environment`
   choosing `real`. A simulator goal is not refused.
   **STOP is open to every token**, scoped or not, and a scope never limits a read. A scoped token
-  makes tokens of its own scope only (`403 scope_widening` for one with no limit or another's), so it
+  makes tokens of its own scope only (`403 scope_widening` for one with no limit or another's), so
+  it
   cannot lift its own limit; a token with no scope may make any. The scope holds only where tokens
   are required (`--require-tokens`): a call with no token has none. Open to the scope: a profile
   save or use, a calibration's reference and keep, sites, goals, maps, and an environment's
@@ -980,7 +993,8 @@ The adapter type `duck-sim` (`duck.py`; a robot with environment entries gets it
 `robot.json`, with no robot file) puts two processes
 between Mission Control and the simulator, both the runner's (`libs/runner`, RFC-0022):
 
-- **`outpost-gate`** (RFC-0017; `duck-gate` for one release): the one door to robotd. Mission Control
+- **`outpost-gate`** (RFC-0017; `duck-gate` for one release): the one door to robotd. Mission
+  Control
   is a client of it as `mission-control`; the lock, STOP and takeover of the API are the gate's own
   (the robot file's `lease_s` and `takeover` do not apply: they are the gate's flags). A robot's
   `lock` is the gate's `who`; `unreachable` appears in it when the gate does not answer, and the
@@ -1007,12 +1021,14 @@ between Mission Control and the simulator, both the runner's (`libs/runner`, RFC
   apps/observatory/CONTRACT.md); the official run's record also says `official: true` (the
   marker retention keeps by). The navigator is always handed `--profile` (the installation's
   `robots.<name>.profile`, else the registration's) and `--variant` (the installation's
-  `robots.<name>.variant`, else `sim` with a truth and `real` without); the evaluator reads the same.
+  `robots.<name>.variant`, else `sim` with a truth and `real` without); the evaluator reads the
+  same.
 
 The registered duck in Pollen's simulator has no robot file when the installation has `environments`
 entries for it: the same adapter, its gate socket and navigator the host service's (see
 Environments). The host service refuses a placement (`cannot_place`) of any start other than the
-world's start for it (the duck's dock, within 3 mm and 1 mrad), and restarts the simulator at the dock
+world's start for it (the duck's dock, within 3 mm and 1 mrad), and restarts the simulator at the
+dock
 for that one.
 
 A `duck-sim` robot file is a pointer to the robot's profile (`robot`, `variant`; see Robot files).
@@ -1139,7 +1155,8 @@ that socket's `host:port`, with no default; a registered robot's address is the 
 `robots.<robot>.connections.nxt-gate` (the EV3's: `ev3-gate`). The `url` this block used to take is
 refused with a message naming `gate`, and an installation that names only `connections.nxt-web`
 is refused naming `connections.nxt-gate`: the gate port is not derived from the page's, which
-would be a guess. Mission Control sends `hello {client}` first and checks the answered `protocol` with
+would be a guess. Mission Control sends `hello {client}` first and checks the answered `protocol`
+with
 `robotgate.check_protocol`; a gate of another protocol is refused.
 
 Mission Control is a client of that socket. `POST /robots/{id}/lock` is `gate.acquire` (or
@@ -1207,7 +1224,8 @@ Mission Control has and where each runs. A robot that has entries is **environme
   ("not up in mujoco: it is not up; bring it up"), and `bring_up` true on its row.
 - While the chosen environment is up the robot's addresses are the host service's, read each time
   they are used: the **gate** (`gate`, host:port; a Unix socket path for the duck) and the
-  **navigator** (`referee`, host:port, `outpost-runner referee`). A restart of the service's simulator
+  **navigator** (`referee`, host:port, `outpost-runner referee`). A restart of the service's
+  simulator
   (`placing`) keeps both: the service's own row gives them with `restarting: true`, and what
   Mission Control saw while the robot was up is the fallback, so a Mission Control that restarted
   during a placement has them too. The service's `truth` address is not used: the truth is the
@@ -1289,7 +1307,8 @@ Mission Control has and where each runs. A robot that has entries is **environme
   not on loopback (`location.hostname` not `127.0.0.1`, `localhost` or `::1`) the card says "The
   camera's view is available on this machine only." (the remote entrance is the operator's, not
   built). No reader, no card. A recorded run is replayed through the Observatory's seek API, not
-  through the reader. A reader exists for a `real` robot whose profile names a sensor page with a driver
+  through the reader. A reader exists for a `real` robot whose profile names a sensor page with a
+  driver
   (RFC-0043, since 2026-12-22), so no robot of the repository shows the card yet. A reader that
   failed to start is a row with no address: the card is there, says `failed to start` with the
   host service's reason, mounts no viewer and opens no socket; the robot stays up.

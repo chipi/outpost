@@ -113,7 +113,9 @@ for label, d, said in [
         ("train_service with a query", {"train_service": "http://127.0.0.1:8090/?token=x"}, "train_service"),
         ("train_service with no port", {"train_service": "http://127.0.0.1"}, "train_service"),
         ("a relative approval_key_file", {"approval_key_file": "approval.key"}, "approval_key_file must be an absolute path"),
-        ("an empty approval_key_file", {"approval_key_file": ""}, "approval_key_file")]:
+        ("an empty approval_key_file", {"approval_key_file": ""}, "approval_key_file"),
+        ("an approval_key_file that is the import_key_file", {"import_key_file": "/k/one.key", "approval_key_file": "/k/one.key"}, "the same file"),
+        ("... spelled another way (~ and a dot segment)", {"import_key_file": "~/k/one.key", "approval_key_file": str(home / "k" / "x" / ".." / "one.key")}, "the same file")]:
     got = refused(d, said)
     check(f"refused, saying why: {label}", *got)
 

@@ -362,6 +362,14 @@ with sync_playwright() as p:
     check("T5: a request that has not been approved offers the submit go and no other", laptop.locator("[data-action=approve]").evaluate_all("els => els.map(e => e.dataset.approve)") == ["submit"])
     n_before = len(call("GET", "/training-requests")["requests"][0]["events"])
     laptop.locator("[data-action=approve]").click()
+    wait(pg, "!document.getElementById('toast').hidden && document.getElementById('toast').classList.contains('err')")
+    check("T5: with no Mission Control token in the page the press says what to do (paste a token, press Use), shows the token box, and makes nothing",
+          "Access token" in pg.inner_text("#toast") and pg.is_visible("#token") and pg.locator("[data-approve-text]").count() == 0
+          and len(next(q for q in call("GET", "/training-requests")["requests"] if q["trainer"] == "laptop")["events"]) == n_before, pg.inner_text("#toast"))
+    operator_token = mc.tokens.create("operator")[1]
+    pg.fill("#token", operator_token)
+    pg.click("#token-set")
+    laptop.locator("[data-action=approve]").click()
     wait(pg, "!!document.querySelector('[data-approve-text]')")
     shown = pg.input_value("[data-approve-text]")
     row = next(q for q in call("GET", "/training-requests")["requests"] if q["trainer"] == "laptop")
@@ -372,8 +380,8 @@ with sync_playwright() as p:
     check("T5: 'I have it' drops the approval from the page, and a reload does not bring it back", pg.locator("[data-approve-text]").count() == 0)
     pg.reload()
     wait(pg, "!!document.querySelector('#training-list [data-training]')")
-    check("T5: after the reload the page offers the cancel go (the window is given) and no token", pg.locator("[data-approve-text]").count() == 0
-          and pg.locator("#training-list [data-training]", has_text="laptop").locator("[data-action=approve]").evaluate_all("els => els.map(e => e.dataset.approve)") == ["cancel"])
+    check("T5: after the reload the page offers the submit go again (a lost token is made again) and the cancel go, and no token", pg.locator("[data-approve-text]").count() == 0
+          and pg.locator("#training-list [data-training]", has_text="laptop").locator("[data-action=approve]").evaluate_all("els => els.map(e => e.dataset.approve)") == ["submit", "cancel"])
     close(pg)
     os.environ[installation.ENV] = was
 

@@ -40,6 +40,10 @@ function trApprove(r) {
     h("div", { class: "dim mono", "data-approve-details": r.id }, covers),
     h("div", { class: "row" }, r.approve.map((action) => h("button", { class: "btn sm primary", type: "button", "data-action": "approve", "data-approve": action,
       onclick: guard(async () => {
+        if (!S.token) {      // the go makes a credential, so it is never open (even when this server asks for no tokens): say what to do, in the page
+          $("tokenbox").hidden = false;
+          throw new Error("The go needs a Mission Control token. Paste one in the Access token box at the top (made with: mission-control token create), press Use, then press again.");
+        }
         const j = await api("POST", `/training-requests/${r.id}/approve`, { action });
         TR.tokens[r.id] = { action, token: j.token, nonce: j.nonce, expires_at: j.expires_at };
         toast(`The go to ${action} is given. The approval is shown once.`); await loadTraining();

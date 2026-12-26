@@ -694,8 +694,17 @@ def training_confirm_import(c: Ctx):
 def training_approve(c: Ctx):
     """`{action: submit|cancel|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (RFC-0057 step 5). Answers once with the approval token, for the trainer
     service; the ledger keeps an event that names the nonce and never the token. A `no-real` token cannot give it, and no MCP tool may call it."""
+    if c.identity is None:      # whatever `--require-tokens` says: this call makes a credential, so it is never open
+        raise unauthorized("the go needs a Mission Control token: Authorization: Bearer mc_... (make one with `mission-control token create`)")
     if c.scope == NO_REAL:
         raise scope_forbids_approval()
+    if c.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+        raise ApiError(415, "unsupported_media_type", "the go is a JSON body: Content-Type: application/json")
+    origin = c.headers.get("Origin")
+    if origin and urlsplit(origin).netloc != c.headers.get("Host"):
+        raise ApiError(403, "cross_site", f"the go is given from this server's own page or by a client with no Origin, not from {origin}")
+    if c.headers.get("Sec-Fetch-Site") == "cross-site":
+        raise ApiError(403, "cross_site", "the go is not given from another site's page")
     out = c.mc.training.approve(_int(c.args["id"], "training request"), c.body, c.client())
     return {"ok": True, **out}
 

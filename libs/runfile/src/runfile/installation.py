@@ -348,6 +348,8 @@ def parse(d, source: Path) -> Installation:
         raise bad("import_key_file must be an absolute path of the file holding the import key (~ is allowed); the key itself never goes in this file")
     if "approval_key_file" in d and not (isinstance(d["approval_key_file"], str) and d["approval_key_file"] and _path(d["approval_key_file"]).is_absolute()):
         raise bad("approval_key_file must be an absolute path of the file holding the approval key (~ is allowed); the key itself never goes in this file")
+    if "approval_key_file" in d and "import_key_file" in d and os.path.normpath(_path(d["approval_key_file"])) == os.path.normpath(_path(d["import_key_file"])):
+        raise bad("approval_key_file and import_key_file name the same file: the key that lets a job be approved must not also let a result be imported (RFC-0057 step 5)")
     trainers = _trainers(d["trainers"], bad) if "trainers" in d else ()
     service = _train_service(d["train_service"], bad) if "train_service" in d else None
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,

@@ -97,6 +97,8 @@ class Training:
         """The go the operator can give now: the submit of a request nobody has approved, the cancel of a live one that was submitted, the fetch of one that ended with a result."""
         if row["state"] == REQUESTED:
             return ["submit"]
+        if row["state"] == WINDOW_GIVEN:       # a token that was lost or expired is made again: nothing has reached the service that it could not have been
+            return ["submit", "cancel"]
         if row["state"] in NEXT:
             return ["cancel"]
         return ["fetch"] if row["state"] in RESULT_STATES else []
@@ -216,7 +218,7 @@ class Training:
 
     def approve(self, rid, body, client: str) -> dict:
         """{token, nonce, expires_at, request}: the go for `action` (submit, cancel or fetch) on a request whose trainer has an adapter. A submit moves `requested` to
-        `window_given` (the go gives the window, FR1.6); a cancel or a fetch is an event that keeps the state. The token is in this answer only."""
+        `window_given` (and, in `window_given`, makes another token and keeps the state) (the go gives the window, FR1.6); a cancel or a fetch is an event that keeps the state. The token is in this answer only."""
         from learning import approval
         from learning.errors import ApprovalRefused
         action = body.get("action") if isinstance(body, dict) else None

@@ -35,6 +35,10 @@ PLANTED = {
     "outpost-connect": 'import os\nos.system("outpost-connect --gate 127.0.0.1:8001")\n',
     "ev3 gate program": 'import subprocess, sys\nsubprocess.Popen([sys.executable, "apps/ev3-gate/ev3_gate.py", "--port", "0"])\n',
     "the host service": 'import subprocess\nsubprocess.Popen(["uv", "run", "outpost-host", "serve"])\n',
+    "the trainer service (a program)": 'import subprocess\nsubprocess.Popen(["uv", "run", "outpost-train", "serve"])\n',
+    "the trainer service (a path to the program)": 'import subprocess\nsubprocess.Popen(["/x/.venv/bin/outpost-train", "serve", "--bind", "127.0.0.1:0"])\n',
+    "an import of the trainer service": "import outpost_train\n",
+    "an import of its service module": "from outpost_train.service import Service\n",
     "an import of a gate": "import ev3_gate\n",
     "an import of the runner": "from outpost_runner import navapi\n",
 }
