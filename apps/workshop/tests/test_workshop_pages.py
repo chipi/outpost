@@ -5400,6 +5400,9 @@ def ask_model_checks(browser, scratch):
             tag = f"ask a model {scheme}"
             litellm.mode, before = "answer", len(litellm.requests)
             ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script="try { if (!sessionStorage.getItem('seen')) { localStorage.removeItem('rl.workshop.askModel'); sessionStorage.setItem('seen', '1'); } } catch (e) {}")
+            reloading, after_reload, aborted = [False], set(), []   # the test's own reload aborts what the live view had in flight (its reader RPCs); see below
+            page.on("request", lambda r: after_reload.add(r) if reloading[0] else None)
+            page.on("requestfailed", lambda r: aborted.append(f"failed: {r.url}") if reloading[0] and r not in after_reload and "ERR_ABORTED" in (r.failure or "") else None)
             page.wait_for_selector("#ask-open", timeout=30000)
             page.wait_for_selector("#viewer .vw", timeout=30000)
             settle(page)
@@ -5458,10 +5461,18 @@ def ask_model_checks(browser, scratch):
             check(f"{tag}: Escape closes the drawer, the choice is remembered, and focus returns to the button",
                   not page.is_visible("#ask-drawer") and page.evaluate("localStorage.getItem('rl.workshop.askModel')") == "closed" and page.evaluate("document.activeElement.id") == "ask-open")
             page.click("#ask-open")
+            # the test's own reload aborts the requests the live view had in flight (its reader RPCs): those, and only those, ended ERR_ABORTED after the reload began and started before it, are not
+            # the page's failures; a request the page makes after the reload, or any other failure, still counts
+            reloading[0] = True
             page.reload()
             page.wait_for_selector("#ask-stage img", timeout=30000)
             check(f"{tag}: open stays open across a reload for this viewer", page.is_visible("#ask-drawer") and page.get_attribute("#ask-open", "aria-expanded") == "true")
-            check(f"{tag}: no console error or failed request", not problems, problems)
+            reloading[0] = False
+            own = list(problems)
+            for url in aborted:
+                if url in own:
+                    own.remove(url)
+            check(f"{tag}: no console error or failed request (but the reload's own aborts of requests in flight: {len(aborted)})", not own, own)
             ctx.close()
 
         # through the real Observatory mount (OBSERVATORY_WORKSHOP names this Workshop): a browser at 127.0.0.1 reaches it as local, and the model tools still refuse it; the unit answer has no spend
