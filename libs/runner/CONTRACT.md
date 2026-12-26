@@ -470,9 +470,10 @@ service changes nothing.
 
 ### The perception process: a second controller, a second count, a check (RFC-0053 3.3, 3.8.6)
 
-**Built, 2026-12-26 (stage (c), steps c6 and c7; not run live).** For a robot whose host-service
+**Built, 2026-12-26 (stage (c), steps c6 and c7; run live on 2026-12-26, two goals,
+`docs/wip/SLOW-LOOP-C9.md` section 7).** For a robot whose host-service
 row has a `perception` key (the host service starts `outpost-perception` for a robot whose sim
-profile has a `perception` sensor; none of the repository's robots has one yet), the referee:
+profile has a `perception` sensor; `ev3-base-oak` has one), the referee:
 
 - **records it as a second controller** over the control address of that row (`PartRecording(...,
   what="perception process")`, the same seam as the reader's): a goal's `record.start` begins its
