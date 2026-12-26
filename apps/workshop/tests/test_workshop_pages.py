@@ -5618,7 +5618,9 @@ def find3d_checks(browser, base, litellm, opened):
         check(f"{tag}: nothing asked yet, the button says what it will do and is disabled with a reason", page.is_disabled("#ask-go") and "Write what" in page.inner_text("#ask-why") and "Find in 3D with robot-er2" in page.inner_text("#ask-go"))
         page.fill("#ask-q", "the red cube, the blue block")
         check(f"{tag}: two objects are refused on the page before the server is asked", page.is_disabled("#ask-go") and "one object" in page.inner_text("#ask-why").lower())
-        page.fill("#ask-q", "the red cube")
+        # a label of its own: a replay reads back the EARLIEST live answer of the same frame, question and model, and the fake camera's colour picture repeats every 51 frames, so
+        # the Compare checks' "the red cube" may have been asked of the same picture before (RFC-0052 section 4)
+        page.fill("#ask-q", f"the {scheme} red cube")
         check(f"{tag}: the held frame carries the depth the page uploaded (64 x 48) and the send line says only the picture goes to the model",
               page.is_enabled("#ask-go") and "stays on this machine" in page.evaluate("document.getElementById('ask-sends').textContent"))
         with page.expect_response(lambda r: r.url.endswith("/model/find3d")) as got:
@@ -5660,9 +5662,13 @@ def find3d_checks(browser, base, litellm, opened):
         shot(page, "ask-model-find3d", scheme, 1440)
         # replay: no new call, the position is worked out again from the held frame
         before_replay = len(litellm.requests)
-        page.click("#ask-again")
+        with page.expect_response(lambda r: r.url.endswith("/model/find3d")) as again:
+            page.click("#ask-again")
+        replayed = again.value.json()
         page.wait_for_selector("#ask-answer .ui-badge:has-text('replayed')", timeout=30000)
-        check(f"{tag}: Ask again is a replay: no new call, the same position", len(litellm.requests) == before_replay and f"{abs(f['position']['x_m']):.3f}" in page.inner_text("#ask-find-rows"))
+        rows2 = page.inner_text("#ask-find-rows")
+        check(f"{tag}: Ask again is a replay: no new call, the same position", len(litellm.requests) == before_replay and replayed["call"]["mode"] == "replay" and replayed["find3d"]["state"] == "found"
+              and replayed["find3d"]["position"] == f["position"] and f"{replayed['find3d']['distance_m']:.3f} m" in rows2, [len(litellm.requests), before_replay, replayed.get("status"), replayed.get("reason"), (replayed.get("find3d") or {}).get("position"), f["position"], rows2])
         # the hole
         litellm.mode = "hole"
         page.click("#ask-hold")
