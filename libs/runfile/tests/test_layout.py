@@ -54,7 +54,7 @@ d = tmp / "lab"
 want = {"data": d, "runs": d / "runs", "scenes": d / "scenes", "evaluations": d / "evaluations", "models": d / "models", "index": d / "index/index.sqlite",
         "index_dir": d / "index", "lab_state": d / "state", "state": d / "state", "observatory": d / "state/observatory", "control": d / "state/control",
         "deploy": d / "state/deploy", "nightly": d / "nightly", "profiles": d / "state/profiles", "host": d / "state/host",
-        "workshop": d / "state/workshop", "units": d / "state/workshop/units.json", "training": d / "training"}
+        "workshop": d / "state/workshop", "units": d / "state/workshop/units.json", "training": d / "training", "datasets": d / "datasets"}
 check("`data` alone: every folder at its fixed name under it", layout.resolve(root) == want, layout.resolve(root))
 check("   the index and the Observatory's videos are in separate folders", layout.index_dir(root) != layout.observatory(root)
       and not layout.index(root).is_relative_to(layout.observatory(root)))
@@ -64,6 +64,7 @@ try:
 except I.InstallationError as e:
     why = str(e)
 check("   `training` (RFC-0057) is always <data>/training: an installation key for it is refused", layout.training(root) == d / "training" and "training" in why and why != "accepted", why)
+check("   `datasets` (ADR-0043: the Workshop's Label folders) is <data>/datasets, and refused with no data folder", layout.datasets(root) == d / "datasets" and "datasets" in layout.FOLDERS, "")
 check("   FOLDERS names every function that returns one", set(want) == set(layout.FOLDERS))
 
 # a named key wins over the default, one key at a time
@@ -81,7 +82,7 @@ check("   there is no recordings folder: sensor recordings are runs under `runs`
 named = load({"index": str(tmp / "i/x.sqlite"), "state": str(tmp / "s"), "models": str(tmp / "m")}, "noroot.json")
 check("the named folders resolve without a `data`", layout.index(named) == tmp / "i/x.sqlite" and layout.state(named) == tmp / "s"
       and layout.profiles(named) == tmp / "s/profiles" and layout.models(named) == tmp / "m")
-for fn in ("data", "runs", "scenes", "evaluations", "lab_state", "observatory", "control", "deploy", "nightly"):
+for fn in ("data", "runs", "scenes", "evaluations", "lab_state", "observatory", "control", "deploy", "nightly", "datasets"):
     try:
         getattr(layout, fn)(named)
         check(f"{fn} with no `data` is refused", False)

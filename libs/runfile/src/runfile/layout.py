@@ -9,6 +9,7 @@ other folder has a fixed name under it unless the installation names that folder
     <data>/nightly/                                    the nightly's output (its scratch is not here)
     <state>/profiles/  <state>/host/<robot>-<env>/     the profile store and the host service's files; <state> is the installation's `state`,
                                                         else <data>/state (the host service's Unix sockets live here: keep the path short)
+    <data>/datasets/<name>/                            the Workshop's Label datasets (RFC-0056)
     <data>/training/<job id>/                          what each imported training result brought (RFC-0057); always here, no installation key moves it
 
 The keys that stay separate are `data`, `state`, `models` and `index`. Scratch (OUTPOST_SCRATCH, TMPDIR, TEST_TMP), the simulator lock and the
@@ -71,6 +72,11 @@ def training(inst) -> Path:
     return _need_data(inst, "training folder") / "training"
 
 
+def datasets(inst) -> Path:
+    """<data>/datasets: the Workshop's Label datasets, one folder per name (RFC-0056)."""
+    return _need_data(inst, "datasets folder") / "datasets"
+
+
 def index(inst) -> Path:
     """The installation's `index` (the file), else <data>/index/index.sqlite."""
     if inst is not None and inst.index is not None:
@@ -129,7 +135,7 @@ def host(inst) -> Path:
 
 
 FOLDERS = ("data", "runs", "scenes", "evaluations", "models", "index", "index_dir", "lab_state", "state", "observatory", "control", "deploy",
-           "nightly", "profiles", "host", "workshop", "units", "training")
+           "nightly", "profiles", "host", "workshop", "units", "training", "datasets")
 
 
 def resolve(inst) -> dict:

@@ -132,15 +132,16 @@ def counts(frames: list) -> dict:
 
 
 class Datasets:
-    def __init__(self, data: Path, clock_ns):
-        self.root = Path(data) / "datasets"
+    def __init__(self, root: Path, clock_ns):
+        self.root = Path(root)      # runfile.layout.datasets
         self._clock_ns = clock_ns
         self._lock = threading.Lock()
 
     @staticmethod
-    def usable(data) -> bool:
-        """Whether `data` is a folder this process can write in. A Workshop whose data folder is not there (the deployed container mounts none) offers no Label: its datasets would be lost with the container."""
-        p = Path(data)
+    def usable(root) -> bool:
+        """Whether the datasets folder `root` (or, before the first dataset, the data folder it will be made in) is a folder this process can write in. A Workshop whose data folder is not there (the deployed container mounts none) offers no Label: its datasets would be lost with the container."""
+        p = Path(root)
+        p = p if p.is_dir() else p.parent
         return p.is_dir() and os.access(p, os.W_OK | os.X_OK)
 
     def _dir(self, name: str) -> Path:

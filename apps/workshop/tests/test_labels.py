@@ -91,7 +91,7 @@ class NoDataFolder(Models):
 
     def test_a_data_folder_that_is_not_a_folder_is_no_data_folder(self):
         from outpost_workshop import modelask
-        desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000"}, self.root / "state", data=self.root / "nowhere")
+        desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000"}, self.root / "state", datasets=self.root / "nowhere" / "datasets")
         self.assertIsNone(desk.datasets)
         self.assertEqual(desk.tools(["image"])["tools"], ["compare"])
 

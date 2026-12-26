@@ -257,7 +257,7 @@ class _Replays:
 
 
 class ModelDesk:
-    def __init__(self, base_url: str, key_file, models: dict, state: Path, *, allow_test_frames: bool = False, clock_ns=time.time_ns, data: Path | None = None):
+    def __init__(self, base_url: str, key_file, models: dict, state: Path, *, allow_test_frames: bool = False, clock_ns=time.time_ns, datasets: Path | None = None):
         entries = [ModelEntry(alias=alias, provider_model_id=alias, adapter="openai", base_url=base_url, segments=tuple(SEGMENTS.values()), coords=coords,
                               max_side_px=LONGEST_SIDE_PX, timeout_s={"vision": VISION_TIMEOUT_S}) for alias, coords in models.items()]
         first = next(iter(models))
@@ -272,11 +272,11 @@ class ModelDesk:
         self._lock = threading.Lock()
         self._spend = None
         self._n = 0
-        # W1c: the datasets live in the machine's data folder (RFC-0056 section 1); with no writable data folder there is no Label, and its routes are the 404 of an unknown path
-        self.datasets = datasets_mod.Datasets(data, clock_ns) if data is not None and datasets_mod.Datasets.usable(data) else None
+        # W1c: the datasets live in `runfile.layout.datasets`, under the machine's data folder (RFC-0056 section 1); with no writable data folder there is no Label, and its routes are the 404 of an unknown path
+        self.datasets = datasets_mod.Datasets(datasets, clock_ns) if datasets is not None and datasets_mod.Datasets.usable(datasets) else None
 
     @classmethod
-    def from_installation(cls, gw, state: Path, data: Path | None = None):
+    def from_installation(cls, gw, state: Path, datasets: Path | None = None):
         """(a desk, None) for the installation's `gateway` block, or (None, why the machine offers no model); the caller prints the why."""
         if gw is None:
             return None, None
@@ -284,7 +284,7 @@ class ModelDesk:
         if why:
             return None, why
         try:
-            return cls(gw.base_url, gw.key_file, gw.aliases, state, allow_test_frames=gw.allow_test_frames, data=data), None
+            return cls(gw.base_url, gw.key_file, gw.aliases, state, allow_test_frames=gw.allow_test_frames, datasets=datasets), None
         except ValueError as e:
             return None, str(e)
 

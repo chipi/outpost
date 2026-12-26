@@ -96,7 +96,7 @@ class Models(Base):
         if self.with_data:
             self.data.mkdir()
         self.desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000", "robot-vlm": "xy1000"}, self.root / "state", allow_test_frames=self.allow_test_frames,
-                                       data=self.data if self.with_data else None)
+                                       datasets=self.data / "datasets" if self.with_data else None)
         self.workshop = api.Workshop(self.sensors, self.units_file, readers, self.root / "state", models=self.desk)
         self.server = WorkshopServer(0, self.workshop)
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()

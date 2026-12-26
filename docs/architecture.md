@@ -907,12 +907,12 @@ fixed names, `runs`, `scenes`, `evaluations`, `models`, `index`, `nightly`, `tra
 for each imported result, named by its job id; no installation key moves it) and `state` (the host
 service's folder and the profile store: `<state>/host`, `<state>/profiles`; the Observatory's,
 Mission Control's, the Workshop's and the deploy's folders are under it too). A key the
-installation names wins. The Workshop's datasets are at `<data>/datasets`, a path the Workshop
-builds itself: `runfile.layout` has no function for them. The model proxy's ledger folder, each
-key file and the Workshop's calls file (`<workshop state>/calls/calls.jsonl`) are named by their
-own settings. Scratch, the simulator lock and Pollen's caches never default into `data`.
-`scripts/folders.py` gives the Makefile, the nightly and the viewers their paths. A default folder
-that is not there, beside the old one that is, is refused in one line (`layout.Unmigrated`).
+installation names wins. The Workshop's datasets are at `<data>/datasets`,
+`runfile.layout.datasets`. The model proxy's ledger folder, each key file and the Workshop's calls
+file (`<workshop state>/calls/calls.jsonl`) are named by their own settings. Scratch, the
+simulator lock and Pollen's caches never default into `data`. `scripts/folders.py` gives the
+Makefile, the nightly and the viewers their paths. A default folder that is not there, beside the
+old one that is, is refused in one line (`layout.Unmigrated`).
 
 ## How a goal flows
 
@@ -1089,7 +1089,7 @@ version got wrong, or no longer holds:
 | The package table ends at `outpost_workshop` and the navigator's units | `outpost_modelgate`, `outpost_modelgate_serve`, `outpost_perception` and `learning` are units; the Workshop may import `outpost_modelgate` and the runner `learning` (`scripts/check_boundaries.py`) |
 | Three checks and a token keep the truth rule | A fifth, `perception_connections`, counts the perception process's own connections to the truth and to the referee |
 | The profile store is written by Mission Control and read by the runner | `outpost-runner profile candidate` also writes a candidate version (`profilestore.save_candidate`) |
-| The fixed folders under `data` stop at `nightly` and `state` | `training` is a fixed name (`layout.training`); the Workshop's `datasets` is a folder no layout function names |
+| The fixed folders under `data` stop at `nightly` and `state` | `training` and `datasets` are fixed names (`layout.training`, `layout.datasets`) |
 | No word of the Workshop's model tools | W1a, W1b and W1c are on `main`; Score (W1d) is not built |
 | No image socket | An image socket (`camera.image`) exists for a robot whose profile declares a depth camera with `source: "image"`; `CAMERA_CONTRACT` is 2 |
 | No word of a remote model | A remote model is another thing, the simulator's; only a local ONNX has an import and a place in `models/` |
