@@ -8,8 +8,10 @@ Nothing here reads the scene or the truth: the prompt is the vocabulary, the fra
 """
 
 import base64
+import struct
 import threading
 import time
+import zlib
 from pathlib import Path
 
 from outpost_modelgate import Gateway
@@ -21,11 +23,22 @@ from outpost_perception.config import Config
 BACKOFF_CAP = 10        # RFC-0053 3.2: after `unavailable`, the period doubled per failure in a row, at most 10 periods
 
 
+def depth_png(width: int, height: int, values: list) -> bytes:
+    """A 16-bit greyscale PNG of row-major uint16 values (filter 0 on every scanline; PNG's samples are big-endian)."""
+    raw = b"".join(b"\x00" + struct.pack(f">{width}H", *values[y * width:(y + 1) * width]) for y in range(height))
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 16, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+
+
 class Asker:
-    def __init__(self, config: Config, image_path, gateway: Gateway, key: str, recording, clock_ns=time.time_ns, image=imageclient.image, say=lambda m: None, keep_frames=None):
+    def __init__(self, config: Config, image_path, gateway: Gateway, key: str, recording, clock_ns=time.time_ns, image=imageclient.image, say=lambda m: None, keep_frames=None, keep_depth=False):
         self.cfg, self.image_path, self.gateway, self.key, self.recording = config, image_path, gateway, key, recording
         self._clock, self._image, self._say = clock_ns, image, say
         self.keep_frames = Path(keep_frames) if keep_frames else None      # a diagnostic, not a robot value: every frame sent is kept under its image_sha256
+        self.keep_depth = keep_depth      # with it, the frame's depth too, beside the frame (`_keep`)
         self._lock = threading.Lock()
         self.begin()
 
@@ -109,7 +122,7 @@ class Asker:
         if {"key_spend_usd", "key_max_budget_usd"} <= set(meta):
             self.budget = {"spent_usd": meta["key_spend_usd"], "max_usd": meta["key_max_budget_usd"]}
         self.recording.write_call(record)
-        self._keep(frame, record)
+        self._keep(frame, record, got.get("depth"))
         sha = record["request_sha256"]
         if doc["status"] != "answer":
             reason = doc["reason"]
@@ -126,8 +139,8 @@ class Asker:
             self._say(f"{unranged} item(s) of {frame['id']} had no depth and no ground range: not detections")
         return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha)
 
-    def _keep(self, frame: dict, record: dict) -> None:
-        """The frame the call carried, byte for byte, as `<image_sha256>.<png|jpg>` in the folder `keep_frames` names, so an answer can be checked against what the model saw. A failure to write is said, never raised."""
+    def _keep(self, frame: dict, record: dict, depth: dict | None = None) -> None:
+        """The frame the call carried, byte for byte, as `<image_sha256>.<png|jpg>` in the folder `keep_frames` names, so an answer can be checked against what the model saw; with `keep_depth` and a depth, `<image_sha256>.depth.png` beside it (16-bit greyscale, the uint16 millimetres). A failure to write is said, never raised."""
         if self.keep_frames is None or not record.get("image_sha256"):
             return
         try:
@@ -135,6 +148,9 @@ class Asker:
             path = self.keep_frames / f"{record['image_sha256']}.{'jpg' if frame['encoding'] == 'jpeg' else 'png'}"
             if not path.exists():
                 path.write_bytes(base64.b64decode(frame["data"]))
+            deep = self.keep_frames / f"{record['image_sha256']}.depth.png"
+            if self.keep_depth and depth is not None and not deep.exists():
+                deep.write_bytes(depth_png(depth["width"], depth["height"], depth["values"]))
         except (OSError, ValueError) as exc:
             self._say(f"could not keep frame {record['image_sha256'][:12]}: {exc}")
 

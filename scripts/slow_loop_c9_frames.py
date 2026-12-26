@@ -7,7 +7,9 @@
   (b) its colour order: the pixels of the red cube must read red (R over G and B), not blue (BGR);
   (c) the scene's objects that the truth puts in the camera's field at the capture instant (the truth track's nearest sample, the profile's camera mount, hfov, and the vertical
       field from the sensor's aspect), with the pixel each projects to and whether the colour there is the object's (`seen`), and the counts of pure-yellow pixels (the gate's
-      drawn rays, if any, are yellow lines in the image).
+      drawn rays, if any, are yellow lines in the image);
+  (d) the depth kept beside each frame (`<image_sha256>.depth.png`, 16-bit, millimetres; 0 is no return, and the face writes 0 outside its 0.8 to 4.0 m band): for each projected object and for
+      each point the model answered, the value at that pixel and the counts in the 5x5 window round it (the window `convert.depth_at` takes the median of).
 
 The frame is found from the perception recording: an answer's `request_sha256` is a call's, whose `image_sha256` names the file. Diagnostic only: it reads the truth track and the scene, which
 a navigator never does, and it changes nothing. Standard library, runfile and the repository's files."""
@@ -49,6 +51,39 @@ def decode_png(data: bytes):
             raise ValueError(f"scanline {y} has filter {row[0]}")
         rows.append(row[1:])
     return w, h, rows
+
+
+def decode_depth(data: bytes):
+    """(width, height, rows of uint16 millimetres) of a 16-bit greyscale PNG with filter 0 on every scanline (what the perception process keeps beside a frame); ValueError otherwise."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    pos, idat, ihdr = 8, b"", None
+    while pos < len(data):
+        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        if kind == b"IHDR":
+            ihdr = struct.unpack(">IIBBBBB", data[pos + 8:pos + 8 + n])
+        elif kind == b"IDAT":
+            idat += data[pos + 8:pos + 8 + n]
+        pos += 12 + n
+    w, h, depth, ctype = ihdr[:4]
+    if (depth, ctype) != (16, 0):
+        raise ValueError(f"PNG depth {depth} colour type {ctype}: not 16-bit greyscale")
+    raw, stride, rows = zlib.decompress(idat), w * 2, []
+    for y in range(h):
+        row = raw[y * (stride + 1):(y + 1) * (stride + 1)]
+        if row[0] != 0:
+            raise ValueError(f"scanline {y} has filter {row[0]}")
+        rows.append(struct.unpack(f">{w}H", row[1:]))
+    return w, h, rows
+
+
+def depth_report(rows, u, v, half=2) -> str:
+    """The depth in millimetres at pixel (u, v), and in the (2 * half + 1) square round it: how many pixels hold a return, and their range."""
+    w, h = len(rows[0]), len(rows)
+    x, y = min(max(int(round(u)), 0), w - 1), min(max(int(round(v)), 0), h - 1)
+    win = [rows[j][i] for j in range(max(y - half, 0), min(y + half, h - 1) + 1) for i in range(max(x - half, 0), min(x + half, w - 1) + 1)]
+    valid = sorted(d for d in win if d > 0)
+    return f"depth at ({x}, {y}) {rows[y][x]} mm; window {len(valid)} of {len(win)} pixels non-zero" + (f", {valid[0]} to {valid[-1]} mm, median {valid[len(valid) // 2]}" if valid else "")
 
 
 def pixel(rows, x, y):
@@ -108,6 +143,10 @@ def main() -> int:
         sample = min(truth, key=lambda s: abs(s["wall_ns"] - a["captured_at_ns"]))
         x, y, yaw = sample["pose"][:3]
         w, h, rows = decode_png(data)
+        deep_path = frames / f"{name}.depth.png"
+        deep = decode_depth(deep_path.read_bytes())[2] if deep_path.exists() else None
+        if deep is None:
+            print(f"    no depth file {deep_path.name} (run with --keep-frames of this version)")
         problems = []
         if hashlib.sha256(data).hexdigest() != name:
             problems.append("file hash differs from its name")
@@ -135,8 +174,14 @@ def main() -> int:
             colour = patch(rows, w, h, u, v)
             seen = dominant(colour, o["label"].split()[0])
             print(f"    {o['id']} ({px:.2f}, {py:.2f}): range {math.hypot(fwd, left):.2f} m, in the field, pixel ({u:.0f}, {v:.0f}), patch rgb {colour}, own colour dominant: {seen}")
+            if deep is not None:
+                print(f"        {depth_report(deep, u, v)}; the cube's range is {math.hypot(fwd, left):.2f} m{'' if 0.8 <= math.hypot(fwd, left) <= 4.0 else ' (outside the 0.8 to 4.0 m band: a 0 is by design)'}")
             if o["id"] == "red-cube" and colour is not None and colour[2] > colour[0]:
                 problems.append("the red cube reads blue: BGR?")
+        if deep is not None:
+            for it in (call.get("answer") or {}).get("items") or []:
+                if "x" in it:
+                    print(f"    model's point {it['label']!r} ({it['x']:.0f}, {it['y']:.0f}): {depth_report(deep, it['x'], it['y'])}")
         if problems:
             bad += 1
             print(f"    PROBLEM {name} {path}: {'; '.join(problems)}")

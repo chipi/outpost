@@ -62,7 +62,7 @@ def build(args, registry, key, gateway=None):
     check_size(cfg, registry)
     gw = gateway or gatewayconf.gateway_for(registry)
     rec = record.Recording(Path(args.state) / "recordings", cfg.segment)
-    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
+    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), keep_depth=True, say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
 
     def make_loop(max_s):
         asker.begin(max_s)
@@ -110,7 +110,7 @@ def main(argv=None) -> None:
     s.add_argument("--gateway-base", help="the installation's gateway.base_url")
     s.add_argument("--model", help="the alias of the model this process asks (the installation's first gateway alias)")
     s.add_argument("--coords", help="that alias's coordinate convention: pixels, xy1000 or yx1000")
-    s.add_argument("--keep-frames", type=Path, help="a diagnostic: keep every frame sent to the model in this folder, named by its image_sha256 (the call record's)")
+    s.add_argument("--keep-frames", type=Path, help="a diagnostic: keep every frame sent to the model in this folder, named by its image_sha256 (the call record's), with each frame's depth beside it as <image_sha256>.depth.png")
     s.add_argument("--name", default="perception")
     s.add_argument("--ready-s", type=float, default=READY_S, help="how long to wait for the image socket's hello")
     args = ap.parse_args(argv)

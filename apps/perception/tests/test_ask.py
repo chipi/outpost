@@ -7,13 +7,15 @@ import dataclasses
 import hashlib
 import json
 import shutil
+import struct
 import threading
 import time
+import zlib
 from pathlib import Path
 
 from outpost_modelgate import Gateway
 from outpost_perception import ask, config, record
-from rig import PROFILE, T0, Checks, Face, fakes, points, scratch
+from rig import HEIGHT, PROFILE, T0, WIDTH, Checks, Face, fakes, points, scratch
 from runfile import mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg
 
 check = Checks("PERCEPTION ASK")
@@ -32,7 +34,7 @@ def read(path):
 class Rig:
     """A provider (what it replies is `respond`), a face, a recording and an asker; `with` closes them."""
 
-    def __init__(self, name, respond, face_kw=None, config=cfg, timeout_s=None, gateway=None, keep_frames=None):
+    def __init__(self, name, respond, face_kw=None, config=cfg, timeout_s=None, gateway=None, keep_frames=None, keep_depth=False):
         self.dir = tmp / name
         self.dir.mkdir()
         self.provider = fakes.FakeProvider(respond)
@@ -41,7 +43,7 @@ class Rig:
         self.recording = record.Recording(self.dir / "rec", config.segment)
         self.recording.start()
         self.gateway = (gateway or Gateway)(reg) if gateway is None else gateway(reg)
-        self.asker = ask.Asker(config, self.dir / "f.sock", self.gateway, KEY, self.recording, keep_frames=keep_frames)
+        self.asker = ask.Asker(config, self.dir / "f.sock", self.gateway, KEY, self.recording, keep_frames=keep_frames, keep_depth=keep_depth)
 
     def close(self):
         self.recording.stop()
@@ -110,6 +112,22 @@ calls, _ = r.messages()
 kept = sorted(p.name for p in (tmp / "frames").iterdir())
 check("keep_frames: one file per distinct image, named by the call record's image_sha256, holding the bytes the face gave (hash equal)",
       kept == sorted({f"{c['image_sha256']}.png" for c in calls}) and all(hashlib.sha256((tmp / "frames" / n).read_bytes()).hexdigest() == n.split(".")[0] for n in kept), (kept, [c["image_sha256"] for c in calls]))
+r.face.close(); r.provider.close()
+# ... and, when asked, each frame's depth beside it as `<image_sha256>.depth.png`, a 16-bit greyscale PNG of the millimetres (the Face's depth is 500 everywhere)
+r = Rig("keepdepth", good(("red cube", 320, 240)), keep_frames=tmp / "frames-d", keep_depth=True)
+r.asker.ask_once()
+calls, _ = r.messages()
+depth_png = (tmp / "frames-d" / f"{calls[0]['image_sha256']}.depth.png").read_bytes() if calls and (tmp / "frames-d" / f"{calls[0]['image_sha256']}.depth.png").exists() else b""
+ihdr = struct.unpack(">IIBBBBB", depth_png[16:29]) if depth_png else None
+parts, pos = [], 8
+while depth_png and pos < len(depth_png):
+    n, kind = struct.unpack(">I4s", depth_png[pos:pos + 8])
+    parts += [depth_png[pos + 8:pos + 8 + n]] if kind == b"IDAT" else []
+    pos += 12 + n
+idat = zlib.decompress(b"".join(parts)) if parts else b""
+check("keep_depth: `<image_sha256>.depth.png` is beside the frame, a 16-bit greyscale PNG at the frame's size whose samples are the face's millimetres",
+      ihdr is not None and ihdr[2:5] == (16, 0, 0) and ihdr[:2] == (WIDTH, HEIGHT) and len(idat) == (WIDTH * 2 + 1) * HEIGHT
+      and struct.unpack(">H", idat[1:3])[0] == 500 and struct.unpack(">H", idat[-2:])[0] == 500, (ihdr, len(idat)))
 r.face.close(); r.provider.close()
 r = Rig("nokeep", good(("red cube", 320, 240)))
 r.asker.ask_once()
