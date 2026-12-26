@@ -38,7 +38,7 @@ export function labelTab({ S, unit, enc, onTick, onHold }) {
   const revs = h('div', { id: 'lab-revs' });
   put(el, stageBox, rowsBox, classes, names,
     h('div', { class: 'ask-field' }, h('label', { for: 'lab-dataset' }, 'Dataset'), dataset,
-      h('span', { class: 'ask-line' }, 'A name for a set of labelled frames: letters, digits, dots, hyphens and underscores. Saved under datasets/ in this machine’s data folder; a new name makes a new dataset.')),
+      h('span', { class: 'ask-line' }, 'A name for a set of labelled frames: lower-case letters, digits, dots, hyphens and underscores. Saved under datasets/ in this machine’s data folder; a new name makes a new dataset.')),
     confirm, h('div', { class: 'ask-row' }, save, why), msg, h('h3', { class: 'ask-sub-h' }, 'The draft'), draft, h('div', { class: 'ask-row' }, freeze), revs);
 
   const W = () => S.held.frame.width, H = () => S.held.frame.height;

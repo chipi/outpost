@@ -14,6 +14,7 @@ import json
 import math
 import os
 import re
+import tempfile
 import threading
 import zipfile
 from io import BytesIO
@@ -24,7 +25,7 @@ from outpost_modelgate.canon import sha256_hex
 
 from .desk import atomic_write
 
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")   # lower case only: Foo and foo must not share a folder on a case-insensitive volume
 SHA = re.compile(r"[0-9a-f]{64}")
 REV_FILE = re.compile(r"rev-([1-9][0-9]*)\.json")
 MAX_BOXES = 200
@@ -41,14 +42,14 @@ class DatasetError(Exception):
 
 def blind(target) -> bool:
     """Whether `target` names a held-out set (`heldout/<name>`): labelled blind, so no proposal may be shown on it (RFC-0056 section 1)."""
-    return isinstance(target, str) and target.strip().split("/")[0] == "heldout"
+    return isinstance(target, str) and target.strip().lower().split("/")[0] == "heldout"
 
 
 def check_name(name) -> str:
     if blind(name):
         raise DatasetError(409, "blind_set", "a held-out set is labelled blind: a model's proposal is never shown on one, and this Workshop has no way to make one")
     if not (isinstance(name, str) and NAME.fullmatch(name)):
-        raise DatasetError(400, "bad_request", "a dataset's name is 1 to 64 letters, digits, dots, underscores or hyphens, and starts with a letter or a digit")
+        raise DatasetError(400, "bad_request", "a dataset's name is 1 to 64 lower-case letters, digits, dots, underscores or hyphens, and starts with a letter or a digit")
     return name
 
 
@@ -66,8 +67,8 @@ def parse_boxes(raw, width: int, height: int, aliases) -> list:
         if not isinstance(b, dict):
             raise bad("must be an object")
         cls = b.get("class")
-        if not (isinstance(cls, str) and cls.strip() and len(cls.strip()) <= MAX_CLASS_CHARS):
-            raise bad(f"class must be a non-empty string of at most {MAX_CLASS_CHARS} characters")
+        if not (isinstance(cls, str) and cls.strip() and len(cls.strip()) <= MAX_CLASS_CHARS and cls.isprintable()):
+            raise bad(f"class must be a non-empty string of printable characters (no newline or tab), at most {MAX_CLASS_CHARS}")
         if not all(_number(b.get(k)) for k in ("x0", "y0", "x1", "y1")):
             raise bad("x0, y0, x1 and y1 must be finite numbers")
         x0, y0, x1, y1 = (float(b[k]) for k in ("x0", "y0", "x1", "y1"))
@@ -147,15 +148,38 @@ class Datasets:
 
     def _exists(self, name: str) -> Path:
         d = self._dir(name)
+        self._check_dir(d)
         if not d.is_dir():
             raise DatasetError(404, "no_such_dataset", f"no dataset {name!r} on this machine")
         return d
 
+    @staticmethod
+    def _damaged(d: Path, what: str) -> DatasetError:
+        return DatasetError(500, "dataset_damaged", f"the dataset {d.name!r} is damaged: {what}; nothing was changed")
+
+    def _check_dir(self, d: Path) -> None:
+        if d.is_symlink():   # a linked folder could put a dataset anywhere: it is refused, not followed
+            raise self._damaged(d, "its folder is a symbolic link, which this Workshop does not follow")
+
     def _draft(self, d: Path) -> dict:
+        self._check_dir(d)
         try:
-            return json.loads((d / "draft.json").read_text(encoding="utf-8"))
+            doc = json.loads((d / "draft.json").read_text(encoding="utf-8"))
+            if not (isinstance(doc, dict) and isinstance(doc.get("frames"), list)):
+                raise ValueError("no frames list")
+            return doc
         except FileNotFoundError:
             return {"dataset": d.name, "frames": []}
+        except (ValueError, OSError):
+            raise self._damaged(d, "draft.json is not readable as a draft") from None
+
+    def _rev_doc(self, d: Path, n: int, raw: bytes) -> dict:
+        try:
+            doc = json.loads(raw)
+            counts(doc["frames"])
+            return doc
+        except (ValueError, KeyError, TypeError):
+            raise self._damaged(d, f"rev-{n}.json is not readable as a revision") from None
 
     def _revs(self, d: Path) -> list:
         """[(rev, bytes)] of the frozen revisions, oldest first."""
@@ -184,6 +208,7 @@ class Datasets:
         def go():
             with self._lock:
                 d = self._dir(name)
+                self._check_dir(d)
                 self.root.mkdir(mode=0o700, exist_ok=True)
                 d.mkdir(mode=0o700, exist_ok=True)   # a parent that `parents=True` makes takes the default mode, so each level is made here
                 (d / "frames").mkdir(mode=0o700, exist_ok=True)
@@ -209,17 +234,25 @@ class Datasets:
         with self._lock:
             names = sorted(p.name for p in self.root.iterdir() if p.is_dir() and NAME.fullmatch(p.name)) if self.root.is_dir() else []
             for n in names:
-                out.append(self._summary(n))
+                try:
+                    out.append(self._summary(n))
+                except DatasetError as e:   # one bad dataset does not hide the others
+                    out.append({"name": n, "damaged": True, "error": e.message})
         return {"datasets": out}
 
     def _summary(self, name: str) -> dict:
         d = self._dir(name)
         frames = self._draft(d)["frames"]
+        try:
+            units = sorted({f["unit"] for f in frames})
+            counts(frames)
+        except (KeyError, TypeError):
+            raise self._damaged(d, "draft.json has frames that are not entries") from None
         revs = []
         for n, raw in self._revs(d):
-            doc = json.loads(raw)
+            doc = self._rev_doc(d, n, raw)
             revs.append({"rev": n, "sha256": sha256_hex(raw), **{k: v for k, v in counts(doc["frames"]).items() if k != "classes"}})
-        return {"name": name, "units": sorted({f["unit"] for f in frames}), "draft": counts(frames), "revisions": revs}
+        return {"name": name, "units": units, "draft": counts(frames), "revisions": revs}
 
     def get(self, name: str) -> dict:
         check_name(name)
@@ -241,12 +274,25 @@ class Datasets:
                 revs = self._revs(d)
                 n = revs[-1][0] + 1 if revs else 1
                 raw = canonical_json({"dataset": name, "rev": n, "frames": frames})
-                target = d / f"rev-{n}.json"
-                if target.exists():
-                    raise DatasetError(409, "revision_exists", f"rev-{n} is already there: a revision is never edited")
-                atomic_write(target, raw)
+                self._create_exclusive(d / f"rev-{n}.json", raw, n)
                 return {"dataset": name, "rev": n, "sha256": sha256_hex(raw), **{k: v for k, v in counts(frames).items() if k != "classes"}}
         return self._write(go)
+
+    @staticmethod
+    def _create_exclusive(target: Path, raw: bytes, n: int) -> None:
+        """Write `raw` to `target` only if nothing is there: a temp file linked into place (link fails if the name exists), so a second process cannot overwrite a revision."""
+        fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.link(tmp, target)
+            except FileExistsError:
+                raise DatasetError(409, "revision_exists", f"rev-{n} is already there: a revision is never edited; nothing was written") from None
+        finally:
+            os.unlink(tmp)
 
     # ---- export ----
     def export(self, name: str, rev, fmt) -> tuple:
@@ -265,7 +311,7 @@ class Datasets:
             raw = dict(self._revs(d)).get(number)
             if raw is None:
                 raise DatasetError(404, "no_such_revision", f"{name} has no revision {number}: freeze the draft to make one")
-            doc = json.loads(raw)
+            doc = self._rev_doc(d, number, raw)
             images = {}
             for f in doc["frames"]:
                 try:

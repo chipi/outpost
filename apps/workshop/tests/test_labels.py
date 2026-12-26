@@ -182,7 +182,7 @@ class Save(Labels):
     def test_bad_bodies(self):
         f = self.hold()
         good = person()
-        cases = [("desk/../x", [good]), ("", [good]), (None, [good]), ("-x", [good]), ("desk", None), ("desk", "boxes"), ("desk", [1]),
+        cases = [("desk/../x", [good]), ("Desk", [good]), ("", [good]), (None, [good]), ("-x", [good]), ("desk", None), ("desk", "boxes"), ("desk", [1]),
                  ("desk", [{**good, "class": " "}]), ("desk", [{**good, "class": 3}]), ("desk", [{**good, "x1": 641}]), ("desk", [{**good, "x1": good["x0"]}]), ("desk", [{**good, "y0": -1}]),
                  ("desk", [{**good, "x0": "1"}]), ("desk", [{**good, "x0": True}]), ("desk", [{**good, "state": "maybe"}]), ("desk", [{**good, "edited": "yes"}]),
                  ("desk", [{**good, "edited": True}]), ("desk", [{**good, "call": {"request_sha256": SHA, "started_at_ns": 1}}]), ("desk", [{**good, "state": "rejected"}]),
@@ -355,6 +355,109 @@ class Export(Labels):
         (self.folder() / "frames" / f"{hashlib.sha256(JPEG).hexdigest()}.jpg").unlink()
         status, _, raw = self.export()
         self.assertEqual((status, json.loads(raw)["error"]["code"]), (500, "dataset_damaged"))
+
+
+class Hardening(Labels):
+    def test_a_revision_is_created_exclusively(self):
+        import pathlib
+        from unittest import mock
+        self.save(self.hold(), [person()])
+        (self.folder()).mkdir(parents=True, exist_ok=True)
+        planted = self.folder() / "rev-1.json"
+        planted.write_bytes(b"someone else's revision")
+        real = pathlib.Path.exists
+        # a second process made rev-1 after this one looked: the existence check cannot be what saves it
+        with mock.patch.object(pathlib.Path, "exists", lambda p: False if p.name == "rev-1.json" else real(p)), mock.patch("outpost_workshop.datasets.Datasets._revs", lambda self, d: []):
+            status, body = self.freeze()
+        self.assertEqual((status, body["error"]["code"]), (409, "revision_exists"))
+        self.assertEqual(planted.read_bytes(), b"someone else's revision")
+        self.assertEqual([p.name for p in self.folder().glob(".rev-*")], [], "no temp file is left")
+
+    def test_a_class_with_a_control_character_is_refused(self):
+        f = self.hold()
+        for cls in ("a\nb", "a\tb", "x\x00", "\u2028"):
+            status, body = self.save(f, [person(cls)])
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), repr(cls))
+        self.assertFalse(self.folder().exists())
+        self.assertEqual(self.save(f, [person("red cube")])[0], 201)
+
+    def test_a_corrupt_draft_or_revision_is_a_coded_500_and_hides_no_other_dataset(self):
+        self.save(self.hold(), [person()])
+        self.save(self.hold(jpeg=JPEG + b"\x00"), [person()], dataset="good")
+        self.freeze()
+        (self.folder() / "draft.json").write_text("{not json")
+        for call in (lambda: self.j("/api/v1/units/C-1/model/datasets/desk"), lambda: self.freeze(),
+                     lambda: self.save(self.hold(jpeg=JPEG + b"\x00\x00"), [person()])):
+            status, body = call()
+            self.assertEqual((status, body["error"]["code"]), (500, "dataset_damaged"))
+            self.assertIn("'desk'", body["error"]["message"])
+        self.assertEqual((self.folder() / "draft.json").read_text(), "{not json", "a damaged draft is not overwritten")
+        status, body = self.datasets()
+        self.assertEqual(status, 200)
+        bad, good = body["datasets"]
+        self.assertEqual((bad["name"], bad["damaged"]), ("desk", True))
+        self.assertEqual((good["name"], good.get("damaged"), good["draft"]["frames"]), ("good", None, 1))
+        (self.folder() / "draft.json").write_text(json.dumps({"dataset": "desk", "frames": []}))
+        (self.folder() / "rev-1.json").write_text("garbage")
+        self.assertEqual(self.j("/api/v1/units/C-1/model/datasets/desk")[1]["error"]["code"], "dataset_damaged")
+        status, _, raw = self.export()
+        self.assertEqual((status, json.loads(raw)["error"]["code"]), (500, "dataset_damaged"))
+        self.assertTrue(self.datasets()[1]["datasets"][0]["damaged"])
+
+    def test_blind_is_case_and_space_insensitive(self):
+        from outpost_workshop import datasets
+        for t in ("heldout/x", "HeldOut/x", "  heldout/x", "HELDOUT", "heldout "):
+            self.assertTrue(datasets.blind(t), t)
+        for t in ("held", "desk", None, 3):
+            self.assertFalse(datasets.blind(t), t)
+        f = self.hold()
+        self.assertEqual(self.ask(f, dataset=" HeldOut/sealed")[1]["error"]["code"], "blind_set")
+        self.assertEqual(self.save(f, [person()], dataset="HELDOUT/x")[1]["error"]["code"], "blind_set")
+
+    def test_names_are_lower_case_only(self):
+        f = self.hold()
+        for name in ("Desk", "DESK", "dEsk"):
+            status, body = self.save(f, [person()], dataset=name)
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), name)
+        self.assertEqual(self.j("/api/v1/units/C-1/model/datasets/Desk")[1]["error"]["code"], "bad_request")
+        self.assertFalse(self.folder("Desk").exists())
+        self.assertEqual(self.save(f, [person()], dataset="desk-1.a_b")[0], 201)
+
+    def test_two_saves_at_once_both_land(self):
+        import threading
+        frames = [self.hold(jpeg=JPEG + b"\x00" * i) for i in range(1, 7)]
+        barrier, out = threading.Barrier(len(frames)), []
+
+        def go(fr):
+            barrier.wait()
+            out.append(self.save(fr, [person()])[0])
+        threads = [threading.Thread(target=go, args=(fr,)) for fr in frames]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(out, [201] * len(frames))
+        self.assertEqual(len(json.loads((self.folder() / "draft.json").read_text())["frames"]), len(frames))
+
+    def test_a_linked_dataset_folder_is_refused_not_followed(self):
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        (self.data / "datasets").mkdir()
+        (self.data / "datasets" / "linked").symlink_to(elsewhere, target_is_directory=True)
+        status, body = self.save(self.hold(), [person()], dataset="linked")
+        self.assertEqual((status, body["error"]["code"]), (500, "dataset_damaged"))
+        self.assertEqual(list(elsewhere.iterdir()), [], "nothing was written through the link")
+        self.assertEqual(self.freeze("linked")[1]["error"]["code"], "dataset_damaged")
+        self.assertEqual(self.j("/api/v1/units/C-1/model/datasets/linked")[1]["error"]["code"], "dataset_damaged")
+        self.assertTrue(self.datasets()[1]["datasets"][0]["damaged"])
+
+    def test_an_encoded_slash_and_dots_in_a_name_are_refused(self):
+        for name in ("a%2Fb", "..%2Fx", "..", "%2E%2E", "a%2F..%2Fb", "%2Fetc"):
+            status, _, raw = self.get(f"/api/v1/units/C-1/model/datasets/{name}")
+            self.assertEqual((status, json.loads(raw)["error"]["code"]), (400, "bad_request"), name)
+            status, body = self.post(f"/units/C-1/model/datasets/{name}/freeze")
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), name)
+        status, body = self.save(self.hold(), [person()], dataset="../x")
+        self.assertEqual((status, body["error"]["code"]), (400, "bad_request"))
+        self.assertFalse((self.data / "x").exists())
 
 
 if __name__ == "__main__":
