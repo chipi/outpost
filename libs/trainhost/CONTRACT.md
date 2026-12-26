@@ -32,6 +32,16 @@ bundle as copied in), `work/` (`src` the checkout, `inputs`, `home`), `result/` 
 assembled); `nonces/<nonce>` (one file per spent approval) and `checks.json` beside them. A restart
 re-reads it.
 
+## Set-up and the example
+
+`libs/trainhost/setup/make-user.sh` makes the user, the work folder (3770) and the sudoers rule,
+safely and twice-runnable, with `--dry-run` and `--undo` (`sudo sh libs/trainhost/setup/make-user.sh`);
+it is tested with stub commands on `PATH` and never by a real run. `libs/trainhost/example/` is a
+recipe that works end to end from this repository: standard library only, a couple of seconds, a
+valid small ONNX model with its sidecar, curves and checkpoints, a smoke gate, and a save on
+SIGTERM; `make_spec.py` writes its spec from git. The guide is
+`docs/guides/train-as-another-user.md`.
+
 ## The commands
 
 `outpost-train` is also the client, for one real run from start to end (the guide is
@@ -141,9 +151,11 @@ stops a process that cannot (a local script, an agent), not one that can.
   `409 trainer_unreachable` with the reason.
 - **The checkout.** `git clone` of `recipe.repo`, `git checkout --detach <commit>`, HEAD read back
   to the full commit. `environment.lock_sha256` must equal the sha256 of the
-  checkout's `uv.lock`, else the job is `failed` before anything runs. An `image_digest` is refused
-  at submit. **The adapter installs nothing and makes no venv:** the recipe runs with
-  the entry's `python`, so a recipe's own dependencies must already be there.
+  nearest `uv.lock` at or above the entry's folder in the checkout (a recipe in a folder of a larger
+  repository names its own lock, not the repository's), else the job is `failed` before anything
+  runs. An `image_digest` is refused at submit. **The adapter installs nothing and makes no
+  venv:** the recipe runs with the entry's `python`, so a recipe's own dependencies must already
+  be there.
 - **The recipe.** `recipe.entry` (and `smoke_entry`) is **a Python script inside the checkout**
   (relative, no `..`), run as `python <entry> <arguments>` with the checkout as its working
   folder. The arguments: for each `args.template` field the job has (`checkpoint_interval`, `seed`,

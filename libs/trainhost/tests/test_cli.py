@@ -8,6 +8,7 @@ import io
 import json
 import os
 import stat
+from pathlib import Path
 
 from helpers import Checks, Lab
 from learning import approval
@@ -76,6 +77,8 @@ bundle_dir = lab.svc.root / job.id / "result"
 want = f"outpost-runner model import --bundle {bundle_dir} --job {job.id} --confirm --installation {lab.ipath} --key-file {lab.import_key}"
 check("fetch: prints the bundle and then the exact import command, with the installation and the import key file's path (the key is not read or shown)", rc == 0 and want in out
       and "import-test-key" not in out, (rc, out))
+runner_dir = Path(cli.__file__).resolve().parents[4] / "libs" / "runner"
+check("fetch: the command is runnable as printed: from the runner's folder through uv (outpost-runner is not on PATH)", f"cd {runner_dir} && uv run {want}" in out, out)
 rc, out, err = run("fetch", job.id, *common, stdin=lab.approve(job, "fetch") + "\n")
 check("fetch: the same job again with a fresh approval gives the same command", rc == 0 and want in out)
 rc, out, err = run("fetch", job.id, *common, stdin="not-an-approval\n")

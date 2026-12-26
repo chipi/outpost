@@ -162,7 +162,7 @@ def make_repo(tmp: Path, tree: dict | None = None, sub: str = "") -> tuple:
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "the fake recipe")
     import hashlib
-    lock = (here / "uv.lock") if (here / "uv.lock").exists() else repo / "uv.lock"
+    lock = next(repo.glob("**/uv.lock")) if tree else (here / "uv.lock")
     return repo, git(repo, "rev-parse", "HEAD"), hashlib.sha256(lock.read_bytes()).hexdigest()
 
 

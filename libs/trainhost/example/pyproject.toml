@@ -1,0 +1,6 @@
+[project]
+name = "outpost-train-example"
+version = "0.1.0"
+description = "A tiny recipe for the trainer service (RFC-0057 step 5): standard library only"
+requires-python = ">=3.10"
+dependencies = []

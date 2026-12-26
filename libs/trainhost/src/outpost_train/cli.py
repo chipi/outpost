@@ -127,7 +127,9 @@ def _client(inst, a) -> Client:
 
 def import_command(inst, bundle: str, job_id: str) -> str:
     cmd = f"outpost-runner model import --bundle {bundle} --job {job_id} --confirm --installation {inst.source}"
-    return cmd + (f" --key-file {inst.import_key_file}" if inst.import_key_file else "")
+    cmd += f" --key-file {inst.import_key_file}" if inst.import_key_file else ""
+    runner = Path(__file__).resolve().parents[4] / "libs" / "runner"        # the repository's runner project: outpost-runner is not on PATH, so it is run through uv from there
+    return f"cd {runner} && uv run {cmd}" if runner.is_dir() else cmd
 
 
 def watch(client: Client, jid: str, interval: float, out=None) -> int:
