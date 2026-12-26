@@ -95,7 +95,8 @@ def host_json(robot: str) -> dict:
     if robot == "p6":
         return {"host": 1, "kind": "pollen-duck-sim", "robot": "duck-a", "pollen": {"microduck": "/m", "microduck_rl": "/r"}, "state": str(tmp / "sim" / robot), "truth_port": 7000, "cargo_bin": "/c"}
     return {"host": 1, "kind": "mujoco", "robot": robot, "state": str(tmp / "sim" / robot), "gate_program": "ev3-gate", "gate": "127.0.0.1:8001", "truth_port": 8000,
-            "project": str(REPO / "robots" / "nxt-shooterbot"), "scene": str(tmp / "scene.json"), "start": [0, 0, 0], "model": str(tmp / "robot.xml")}
+            "project": str(REPO / "robots" / "nxt-shooterbot"), "scene": str(tmp / "scene.json"), "start": [0, 0, 0], "model": str(tmp / "robot.xml"),
+            **({} if robot == "p2" else {"image": True})}       # a host whose robot declares a depth camera the gate renders has the image socket (RFC-0039 R5); p2, the vanilla EV3, has none
 
 
 class Driver:
