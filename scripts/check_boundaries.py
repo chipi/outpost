@@ -135,6 +135,8 @@ TESTS_EXTRA = {
     "mission_control": {"runfile", "observatory"},
     "outpost_brick": {"observatory"},
     "duck": set(),
+    # the slow loop's free rehearsal scores the process's own answers with the referee's check, and pins its stand-in to a rendered frame (the operator's go, 2026-12-26)
+    "outpost_perception": {"outpost_runner", "outpost_mujoco"},
 }
 
 # modules of an allowed unit that a unit's source still may not import: the navigator gets everything as arguments from whoever
