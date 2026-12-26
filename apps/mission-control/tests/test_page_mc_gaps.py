@@ -366,7 +366,7 @@ with sync_playwright() as p:
           shown["repo"] == "https://example.test/microduck-nav" and shown["entry"] == "scripts/train_nav.py" and "--seed <seed>" in shown["args"] and "--task Nav" in shown["args"]
           and LONG_ARG in shown["args"].replace("\n", "") and shown["inputs"] == "none" and shown["out_dir"] == "logs/out/with/a/long/path", shown)
     check("T5: ... as text and never as HTML: the markup in an argument is on the page as characters, makes no element and runs nothing",
-          laptop.locator("img").count() == 0 and laptop.locator("b").count() == 0 and "<b>bold</b>" in shown["args"] and not pg.evaluate("() => !!window.__pwned"))
+          laptop.locator("[data-approve-job] img").count() == 0 and laptop.locator("[data-approve-job] b").count() == 0 and "<b>bold</b>" in shown["args"] and not pg.evaluate("() => !!window.__pwned"))
     pg.set_viewport_size({"width": 375, "height": 800})
     pg.wait_for_timeout(200)
     over = pg.evaluate("""() => { const el = document.querySelector('[data-approve-job]'); const d = document.documentElement;

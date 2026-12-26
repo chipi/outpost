@@ -55,7 +55,7 @@ function trApprove(r) {
   return h("div", { class: "foldbody", "data-training-approve": r.id },
     h("div", { class: "dim mono", style: "white-space:pre-wrap;overflow-wrap:anywhere", "data-approve-details": r.id }, covers),
     h("dl", { class: "dim mono", style: "margin:4px 0;font-size:12px", "data-approve-job": r.id },
-      trJobLines(r.job).map(([k, v]) => [h("dt", { style: "font-weight:600" }, k), h("dd", { style: "margin:0 0 4px 0;white-space:pre-wrap;overflow-wrap:anywhere", "data-job-field": k }, v)])),
+      trJobLines(r.job).flatMap(([k, v]) => [h("dt", { style: "font-weight:600" }, k), h("dd", { style: "margin:0 0 4px 0;white-space:pre-wrap;overflow-wrap:anywhere", "data-job-field": k }, v)])),
     h("div", { class: "row" }, r.approve.map((action) => h("button", { class: "btn sm primary", type: "button", "data-action": "approve", "data-approve": action,
       onclick: guard(async () => {
         if (!S.token) {      // the go makes a credential, so it is never open (even when this server asks for no tokens): say what to do, in the page
