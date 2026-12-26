@@ -138,8 +138,26 @@ recommendation. Nothing here was done without the operator's go.
   down: place_timeout: the host service reported no progress on duck for 120 s`. Both runs had
   passed, and their results stand. The duck's processes were left running, and the lab script
   stopped them, since they were its own. Two arms are affected, so this is not a candidate's
-  doing. I have not diagnosed it. Recommended: a local task, then diagnosis after the lab, in the host
-  service's Pollen driver.
+  doing. Diagnosed after the operator's go: the take-down waited 120 s for the machine lock, held
+  by another session's simulator jobs, and the runner's take-down limit was the same 120 s.
+  Fixed on branch `f1-teardown` (a 300 s limit, with a test that failed first), landing with
+  `slowloop-c`.
+
+- **F3. The nightly duck failure on svc-1 (2026-12-26 02:54 UTC) was not load. I said it was,
+  and I was wrong.** svc-1 was nearly idle: a load average of 2.7 on 20 CPUs, from `sar -q`, read
+  by the computer vision session. robotd counts its control loop's ticks over each 1 s window, and
+  reports `healthy: false` on any single window under 45.0 Hz (Pollen's `robotd/src/main.rs`,
+  `RATE_WINDOW`, `min_achieved_hz`). The navigator's `robot_unhealthy` guardrail then stops the
+  run on that one report (`libs/navcore/src/navcore/body.py:207-210`), with no hold. The
+  navigator's own `loop_slow` check has a 1.0 s hold. So one second at 44.9 Hz ended the no-go
+  run. The contact lab's 144 runs here had no such stop, but the runs do not record the loop's
+  rate, so the margin is unknown. Options:
+  - A: give the guardrail a hold, as `loop_slow` has. That changes the navigator, so it gets a
+    before and after (rule 5);
+  - B: record robotd's achieved rate in each run;
+  - C: lower robotd's floor in the simulator's settings.
+
+  Recommended: B first, then A with the data. Not C without it.
 
 ## Incidents to report
 
