@@ -136,7 +136,9 @@ TESTS_EXTRA = {
 # and so do two functions that fall back to it (named as `from m import f` gives m.f; a call through `m.f` after `import m` is not seen)
 FORBIDDEN_MODULES = {
     # runfile.provenance and runfile.sensorreaders (RFC-0043 step e): they read the installation's units file and the catalogs: the runner's and the host's, never the navigator's
-    "duck_nav": ("runfile.installation", "runfile.registry", "runfile.catalog.default_data", "runfile.index.default_index", "runfile.provenance", "runfile.sensorreaders"),
+    # the scene file names the scene's objects (RFC-0053 3.8.6): the duck's navigator may no more read it than navcore may (the operator's go, 2026-12-26)
+    "duck_nav": ("runfile.installation", "runfile.registry", "runfile.catalog.default_data", "runfile.index.default_index", "runfile.provenance", "runfile.sensorreaders",
+                 "runfile.scenefile", "runfile.scenemap", "runfile.truthcopy"),
     # runfile.scenefile (RFC-0038 step 6e, the advisor's M1, ADR-0022): the scene is the runner's and the evaluator's, never the navigator's or a
     # robot's plugins' (dead_reckoning once read its bounds for a grid); a scene a navigator may plan on is a map a runner hands it (RFC-0040 S2).
     # runfile.scenemap, the converter that makes that map (S2, RFC-0040 3.5 condition 3), is the runner's alone for the same reason
