@@ -1,0 +1,89 @@
+cells: {'odo14': 48, 'candC': 48, 'candCpair': 48}  no-verdict: {'odo14': 0, 'candC': 0, 'candCpair': 0}
+
+PER ARM (verdict runs only)
+arm       runs pass stall refus timeout other contact falls rtf med rtf min lag max s
+odo14       48   25    11    10       0     2       2     0    1.00    1.00      0.60
+candC       48   31    10     7       0     0       0     0    1.00    1.00      0.26
+candCpair   48   26     9    12       0     1       1     0    1.00    1.00      2.13
+
+PER SCENE: passes of reps (stalled/refused/other/contact runs) per arm
+scene                           odo14                      candC                  candCpair
+ch25-s2    12/24 (st 5 rf 6 ot 1 ct 1) 14/24 (st 6 rf 4 ot 0 ct 0) 12/24 (st 2 rf 9 ot 1 ct 1)
+ch26-s3    13/24 (st 6 rf 4 ot 1 ct 1) 17/24 (st 4 rf 3 ot 0 ct 0) 14/24 (st 7 rf 3 ot 0 ct 0)
+
+McNemar exact two-sided, paired by (scene, repeat), both with a verdict
+candC vs odo14: pairs 48, odo14-only pass 8, candC-only pass 14, p = 0.286
+candCpair vs odo14: pairs 48, odo14-only pass 12, candCpair-only pass 13, p = 1.000
+
+FAILURES (arm rep scene: status | why | failed | min clearance | contact | last events)
+candCpair rep1 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.13 | contact 0 | ['plan', 'plan', 'stalled', 'block_stale', 'rest']
+odo14 rep2 ch25-s2: refused | no room to turn (0.14 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.14 m to an obstacle, inf m to a drop)'] | clr 0.096 | contact 0 | ['replan_new_obstacle', 'plan', 'tight_pivot', 'refused', 'rest']
+candCpair rep2 ch25-s2: refused | no room to turn (0.17 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.17 m to an obstacle, inf m to a drop)'] | clr 0.156 | contact 0 | ['sweep_guard', 'plan', 'refused', 'anomaly', 'rest']
+candCpair rep3 ch25-s2: refused | no room to turn (0.15 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.15 m to an obstacle, inf m to a drop)'] | clr 0.123 | contact 0 | ['plan', 'refused', 'anomaly', 'block_stale', 'rest']
+candC rep4 ch25-s2: refused | no room to turn (0.15 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.15 m to an obstacle, inf m to a drop)'] | clr 0.164 | contact 0 | ['replan_new_obstacle', 'plan', 'reflex_stop', 'refused', 'rest']
+candCpair rep4 ch25-s2: reached | None | ['contact at 45.364 s: upper_leg_left into dense7, 0.4 mm deep; deepest upper_leg_left into dense7, 1.5 mm at 45.949 s (the simulator, in 5 samples of 50 ms)'] | clr 0.062 | contact 1 | ['block_stale', 'block_stale', 'plan', 'reached', 'rest']
+odo14 rep5 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.137 | contact 0 | ['plan', 'plan', 'replan_new_obstacle', 'stalled', 'rest']
+candC rep5 ch25-s2: refused | no room to turn (0.16 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.16 m to an obstacle, inf m to a drop)'] | clr 0.16 | contact 0 | ['tight_pivot', 'replan_new_obstacle', 'reflex_stop', 'refused', 'rest']
+odo14 rep6 ch25-s2: reached | None | ['contact at 51.134 s: upper_leg_right into dense7, 0.1 mm deep; deepest ankle_right into dense7, 1.4 mm at 51.369 s (the simulator, in 9 samples of 50 ms)'] | clr 0.062 | contact 1 | ['step_look', 'glance', 'plan', 'reached', 'rest']
+odo14 rep7 ch25-s2: refused | no room to turn (0.19 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.19 m to an obstacle, inf m to a drop)'] | clr 0.156 | contact 0 | ['plan', 'plan', 'plan', 'refused', 'rest']
+candC rep7 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.126 | contact 0 | ['plan', 'sweep_guard', 'plan', 'stalled', 'rest']
+odo14 rep9 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.145 | contact 0 | ['step_look', 'glance', 'replan_new_obstacle', 'stalled', 'rest']
+candC rep9 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.134 | contact 0 | ['step_look', 'glance', 'reflex_stop', 'stalled', 'rest']
+odo14 rep10 ch25-s2: refused | no room to turn (0.17 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.17 m to an obstacle, inf m to a drop)'] | clr 0.145 | contact 0 | ['plan', 'plan', 'tight_pivot', 'refused', 'rest']
+candCpair rep10 ch25-s2: refused | no room to turn (0.14 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.14 m to an obstacle, inf m to a drop)'] | clr 0.087 | contact 0 | ['replan_new_obstacle', 'block_stale', 'refused', 'anomaly', 'rest']
+candC rep11 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.139 | contact 0 | ['plan', 'sweep_guard', 'plan', 'stalled', 'rest']
+candCpair rep11 ch25-s2: refused | no room to turn (0.12 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.12 m to an obstacle, inf m to a drop)'] | clr 0.147 | contact 0 | ['plan', 'block_stale', 'refused', 'anomaly', 'rest']
+candCpair rep12 ch25-s2: refused | no room to turn (0.16 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.16 m to an obstacle, inf m to a drop)'] | clr 0.126 | contact 0 | ['step_look', 'glance', 'refused', 'rest', 'block_stale']
+odo14 rep13 ch25-s2: refused | no room to turn (0.14 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.14 m to an obstacle, inf m to a drop)'] | clr 0.142 | contact 0 | ['plan', 'tight_pivot', 'plan', 'refused', 'rest']
+candC rep13 ch25-s2: refused | no room to turn (0.15 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.15 m to an obstacle, inf m to a drop)'] | clr 0.13 | contact 0 | ['tight_pivot', 'sweep_guard', 'plan', 'refused', 'rest']
+candCpair rep13 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.147 | contact 0 | ['plan', 'sweep_guard', 'plan', 'stalled', 'rest']
+odo14 rep15 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.133 | contact 0 | ['glance', 'plan', 'replan_new_obstacle', 'stalled', 'rest']
+candC rep15 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.136 | contact 0 | ['plan', 'sweep_guard', 'plan', 'stalled', 'rest']
+candCpair rep15 ch25-s2: refused | no room to turn (0.15 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.15 m to an obstacle, inf m to a drop)'] | clr 0.127 | contact 0 | ['reflex_stop', 'block_stale', 'reflex_stop', 'refused', 'rest']
+candC rep16 ch25-s2: refused | no room to turn (0.19 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.19 m to an obstacle, inf m to a drop)'] | clr 0.173 | contact 0 | ['glance', 'plan', 'reflex_stop', 'refused', 'rest']
+odo14 rep17 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.188 | contact 0 | ['tight_pivot', 'plan', 'plan', 'stalled', 'rest']
+candC rep17 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.124 | contact 0 | ['reflex_stop', 'plan', 'reflex_stop', 'stalled', 'rest']
+candCpair rep17 ch25-s2: refused | no room to turn (0.16 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.16 m to an obstacle, inf m to a drop)'] | clr 0.125 | contact 0 | ['step_look', 'glance', 'refused', 'anomaly', 'rest']
+candCpair rep18 ch25-s2: refused | no room to turn (0.15 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.15 m to an obstacle, inf m to a drop)'] | clr 0.153 | contact 0 | ['replan_new_obstacle', 'plan', 'refused', 'block_stale', 'rest']
+odo14 rep19 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.072 | contact 0 | ['reflex_stop', 'plan', 'reflex_stop', 'stalled', 'rest']
+odo14 rep23 ch25-s2: refused | no room to turn (0.14 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.14 m to an obstacle, inf m to a drop)'] | clr 0.139 | contact 0 | ['step_look', 'glance', 'tight_pivot', 'refused', 'rest']
+candC rep23 ch25-s2: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.145 | contact 0 | ['plan', 'sweep_guard', 'plan', 'stalled', 'rest']
+odo14 rep24 ch25-s2: refused | no room to turn (0.10 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.10 m to an obstacle, inf m to a drop)'] | clr 0.116 | contact 0 | ['glance', 'replan_new_obstacle', 'plan', 'refused', 'rest']
+candCpair rep24 ch25-s2: refused | no room to turn (0.17 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.17 m to an obstacle, inf m to a drop)'] | clr 0.15 | contact 0 | ['plan', 'tight_pivot', 'block_stale', 'refused', 'rest']
+odo14 rep2 ch26-s3: refused | no room to turn (0.14 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.14 m to an obstacle, inf m to a drop)'] | clr 0.154 | contact 0 | ['replan_new_obstacle', 'replan_new_obstacle', 'plan', 'refused', 'rest']
+candC rep2 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.246 | contact 0 | ['plan', 'plan', 'plan', 'stalled', 'rest']
+odo14 rep3 ch26-s3: refused | no room to turn (0.09 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.09 m to an obstacle, inf m to a drop)'] | clr 0.098 | contact 0 | ['glance', 'replan_new_obstacle', 'plan', 'refused', 'rest']
+candC rep4 ch26-s3: refused | no room to turn (0.15 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.15 m to an obstacle, inf m to a drop)'] | clr 0.256 | contact 0 | ['tight_pivot', 'replan_new_obstacle', 'plan', 'refused', 'rest']
+candCpair rep5 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.196 | contact 0 | ['block_stale', 'replan_new_obstacle', 'plan', 'stalled', 'rest']
+odo14 rep8 ch26-s3: refused | no room to turn (0.13 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.13 m to an obstacle, inf m to a drop)'] | clr 0.087 | contact 0 | ['glance', 'reflex_stop', 'refused', 'anomaly', 'rest']
+candCpair rep9 ch26-s3: refused | no room to turn (0.17 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.17 m to an obstacle, inf m to a drop)'] | clr 0.193 | contact 0 | ['block_stale', 'tight_pivot', 'plan', 'refused', 'rest']
+odo14 rep10 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.214 | contact 0 | ['reflex_stop', 'reflex_stop', 'reflex_stop', 'stalled', 'rest']
+candCpair rep10 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.166 | contact 0 | ['sweep_guard', 'block_stale', 'plan', 'stalled', 'rest']
+candCpair rep11 ch26-s3: refused | no room to turn (0.14 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.14 m to an obstacle, inf m to a drop)'] | clr 0.156 | contact 0 | ['replan_new_obstacle', 'plan', 'block_stale', 'refused', 'rest']
+candC rep12 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.175 | contact 0 | ['plan', 'sweep_guard', 'plan', 'stalled', 'rest']
+candC rep13 ch26-s3: refused | no room to turn (0.14 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.14 m to an obstacle, inf m to a drop)'] | clr 0.139 | contact 0 | ['tight_pivot', 'replan_new_obstacle', 'reflex_stop', 'refused', 'rest']
+candC rep14 ch26-s3: refused | no room to turn (0.19 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.19 m to an obstacle, inf m to a drop)'] | clr 0.221 | contact 0 | ['step_look', 'glance', 'plan', 'refused', 'rest']
+candCpair rep14 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.183 | contact 0 | ['plan', 'block_stale', 'block_stale', 'stalled', 'rest']
+candCpair rep15 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.181 | contact 0 | ['sweep_guard', 'plan', 'stalled', 'rest', 'block_stale']
+odo14 rep17 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.225 | contact 0 | ['plan', 'replan_new_obstacle', 'plan', 'stalled', 'rest']
+odo14 rep18 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.144 | contact 0 | ['glance', 'plan', 'plan', 'stalled', 'rest']
+candC rep18 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.153 | contact 0 | ['plan', 'sweep_guard', 'plan', 'stalled', 'rest']
+candCpair rep18 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.255 | contact 0 | ['plan', 'replan_new_obstacle', 'stalled', 'block_stale', 'rest']
+odo14 rep19 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.249 | contact 0 | ['plan', 'step_look', 'glance', 'stalled', 'rest']
+odo14 rep20 ch26-s3: reached | None | ['contact at 44.735 s: jaw_soft into chair0_leg3, 0.0 mm deep; deepest jaw_soft into chair0_leg3, 0.0 mm at 44.735 s (the simulator, in 1 samples of 50 ms)'] | clr 0.077 | contact 1 | ['plan', 'plan', 'plan', 'reached', 'rest']
+candCpair rep20 ch26-s3: refused | no room to turn (0.15 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.15 m to an obstacle, inf m to a drop)'] | clr 0.236 | contact 0 | ['sweep_guard', 'plan', 'refused', 'anomaly', 'rest']
+odo14 rep21 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.235 | contact 0 | ['replan_new_obstacle', 'plan', 'replan_new_obstacle', 'stalled', 'rest']
+odo14 rep22 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.212 | contact 0 | ['plan', 'replan_new_obstacle', 'plan', 'stalled', 'rest']
+candCpair rep22 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.267 | contact 0 | ['replan_new_obstacle', 'step_look', 'glance', 'stalled', 'rest']
+odo14 rep23 ch26-s3: refused | no room to turn (0.12 m to an obstacle, inf m to a drop) | ['refused: no room to turn (0.12 m to an obstacle, inf m to a drop)'] | clr 0.114 | contact 0 | ['plan', 'tight_pivot', 'refused', 'anomaly', 'rest']
+candC rep24 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.222 | contact 0 | ['plan', 'plan', 'plan', 'stalled', 'rest']
+candCpair rep24 ch26-s3: stalled | 15 s without getting closer, by its own map | ['stalled: 15 s without getting closer, by its own map'] | clr 0.259 | contact 0 | ['plan', 'replan_new_obstacle', 'block_stale', 'stalled', 'rest']
+
+NO-VERDICT
+
+CONTACT (primary): runs with any contact sample / runs with a verdict
+  odo14     2/48
+  candC     0/48
+  candCpair 1/48
+  candC vs odo14: pairs 48, contact only in odo14 2, only in candC 0, p = 0.500
+  candCpair vs odo14: pairs 48, contact only in odo14 2, only in candCpair 1, p = 1.000

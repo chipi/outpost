@@ -12,6 +12,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 
 ## Open notes
 
+- [Questions for the operator, 2026-12-26](QUESTIONS-2026-12-26.md): what happened overnight, and the
+  questions and decisions waiting for the operator, each with options and a recommendation
 - [Arms in the lab: the plan](ARM-PLAN.md) — proposed, not decided, 2026-12-25: Menagerie arms in
   MuJoCo through the core path (SO-101 first), Gemini Robotics-ER 2 as a simulator-only perception
   aid, a cheap real SO-101 pair, and what the arm work teaches the other robots and views; sixteen
