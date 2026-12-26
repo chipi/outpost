@@ -311,6 +311,10 @@ session exactly as today. I found no machine interface to the homelab for swaps,
 Mission Control to the homelab is a thing to ask the homelab for, not to build around; the
 request form waits for that answer or is a ledger form with hand-set states.
 
+(Changed 2026-12-26 by [RFC-0057](RFC-0057-where-training-runs-trainers-as-plug-ins.md): the lab
+may reach a machine through a trainer entry its owner granted, the DGX included, once the homelab
+creates that login; the homelab still runs the swaps, on the operator's per-run go in its session.)
+
 Later adapters are the CPU (the C7 check runs 8 envs x 50 iterations on CPU) and a rented GPU. The
 policy about windows differs.
 
@@ -485,6 +489,9 @@ exists.
   (`/work/agentic-ai-homelab/docs/recipes/robotics-training.md`). We send the commit, task, args and
   a window and wait for the answer. No Mission Control code logs in to the DGX, runs docker there,
   edits the stack's `.env` or touches the production socket.
+  (Changed 2026-12-26 by [RFC-0057](RFC-0057-where-training-runs-trainers-as-plug-ins.md): the lab
+  may reach a machine through a trainer entry its owner granted, the DGX included, once the homelab
+  creates that login; the homelab still runs the swaps, on the operator's per-run go in its session.)
 - **The windows.** The nightly runs at 00:00Z and infra keeps 23:45Z to 03:00Z clear. Production
   must be back by 23:20Z, the operator's margin for the skill; the homelab's recipe says 23:30Z, and
   the earlier time holds. **The window's end includes the swap back**, which took 6 min 18 s when

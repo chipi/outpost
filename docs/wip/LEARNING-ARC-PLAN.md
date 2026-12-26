@@ -169,6 +169,10 @@ contacts. The operator's words (2026-11-27, confirmed 2026-11-29):
   who decides the next step. Nothing in the next step starts before that.
 - **Nothing here touches the DGX**: the homelab session runs the swaps; we send a commit, a task,
   the arguments and a window (`dgx-training-run` skill).
+  (Changed 2026-12-26 by [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md):
+  the lab may reach a machine through a trainer entry its owner granted, the DGX included, once the
+  homelab creates that login; the homelab still runs the swaps, on the operator's per-run go in its
+  session.)
 
 ## The steps
 
