@@ -31,8 +31,9 @@ calls = tmp / "calls"
 def make_stub(code: int) -> None:
     f = stub / "make"
     # like VERIFY_OUT=<dir>: a passing target leaves its record in that folder, and nowhere else
-    f.write_text(f'#!/bin/sh\necho "make $*" >> {calls}\nfor a in "$@"; do case $a in ROBOT=*) r=${{a#ROBOT=}};; VERIFY_OUT=*) o=${{a#VERIFY_OUT=}};; esac; done\n'
-                 f'[ {code} -eq 0 ] && [ -n "$o" ] && mkdir -p "$o/$r" && echo "{{}}" > "$o/$r/verified-x.json"\necho "PASS stub"\nexit {code}\n')
+    # ARGS="--only payload --payload-out <dir>" (the payload check): a passing target leaves payload-check.json in <dir>/<robot>, and nowhere else
+    f.write_text(f'#!/bin/sh\necho "make $*" >> {calls}\nfor a in "$@"; do case $a in ROBOT=*) r=${{a#ROBOT=}};; VERIFY_OUT=*) o=${{a#VERIFY_OUT=}};; ARGS=*payload-out*) q=${{a##*--payload-out }};; esac; done\n'
+                 f'[ {code} -eq 0 ] && [ -n "$o" ] && mkdir -p "$o/$r" && echo "{{}}" > "$o/$r/verified-x.json"\n[ {code} -eq 0 ] && [ -n "$q" ] && mkdir -p "$q/$r" && echo "{{}}" > "$q/$r/payload-check.json"\necho "PASS stub"\nexit {code}\n')
     f.chmod(f.stat().st_mode | stat.S_IXUSR)
 
 
@@ -61,8 +62,14 @@ tree_before = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture
 p, asked = run("7.99")
 OUTDIR = f"{tmp}/n/{datetime.date.today().isoformat()}/verified"
 VERIFY = [f"make test-core-path ROBOT={r} ENV={e} VERIFY=1 VERIFY_OUT={OUTDIR}" for r, e in (("nxt-shooterbot", "mujoco"), ("ev3-base", "mujoco"), ("duck", "pollen"))]
-check("load 7.99: each simulated robot's core path runs with VERIFY=1 (never real) and the night passes",
-      p.returncode == 0 and asked == VERIFY and "NIGHTLY SIM PASS" in p.stdout, (p.returncode, asked))
+PAYLOAD_DIR = f"{tmp}/n/{datetime.date.today().isoformat()}/payload"
+PAYLOAD = f"make test-core-path ROBOT=ev3-base-oak ENV=mujoco ARGS=--only payload --payload-out {PAYLOAD_DIR}"
+check("load 7.99: each simulated robot's core path runs with VERIFY=1 (never real), then the kit variant's payload check by name (the opt-in scenario, its record to the night's folder), and the night passes",
+      p.returncode == 0 and asked == VERIFY + [PAYLOAD] and "NIGHTLY SIM PASS" in p.stdout, (p.returncode, asked))
+check("the payload record is in the night's output folder, never in the checkout, and the night reports it as left there",
+      (Path(PAYLOAD_DIR) / "ev3-base-oak" / "payload-check.json").is_file() and "NIGHTLY CHANGED (not committed" in p.stdout and "payload/ev3-base-oak/payload-check.json" in p.stdout
+      and "verify" not in PAYLOAD and "VERIFY" not in PAYLOAD, p.stdout[-600:])
+check("... and its target has a log of its own", "payload-check-ev3-base-oak.log" in p.stdout and (Path(PAYLOAD_DIR).parent / "payload-check-ev3-base-oak.log").is_file(), p.stdout[-300:])
 tree_after = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
 check("the night leaves the checkout's `git status --porcelain` as it was: its records go to $NIGHTLY_DIR/<date>/verified", tree_before == tree_after
       and (tmp / "n" / datetime.date.today().isoformat() / "verified" / "duck" / "verified-x.json").is_file(), (tree_before, tree_after))
@@ -79,10 +86,11 @@ p, asked = run("8.00")
 check("load exactly at the limit is not below it: skipped", p.returncode == 75 and asked == [], (p.returncode, asked))
 make_stub(2)
 p, asked = run("1.00")
-check("a failing target fails the night, and every target still runs and is named", p.returncode == 1 and len(asked) == 3 and "NIGHTLY SIM FAIL" in p.stdout
-      and p.stdout.count("EXIT=2") == 3, (p.returncode, asked))
+check("a failing target fails the night, and every target still runs and is named (the payload check too)", p.returncode == 1 and len(asked) == 4 and "NIGHTLY SIM FAIL" in p.stdout
+      and p.stdout.count("EXIT=2") == 4, (p.returncode, asked))
 p, asked = run("12.50", args=("--dry-run",))
-check("--dry-run names the plan, says it would wait, and starts nothing", p.returncode == 0 and "would wait" in p.stdout and asked == [], p.stdout[-200:])
+check("--dry-run names the plan (the payload check among it), says it would wait, and starts nothing", p.returncode == 0 and "would wait" in p.stdout and asked == []
+      and "would run: make test-core-path ROBOT=ev3-base-oak ENV=mujoco ARGS=\"--only payload --payload-out" in p.stdout, p.stdout[-300:])
 
 # the nightly's output folder: NIGHTLY_DIR, else <data>/nightly from the installation; its scratch is never under `data`
 import json

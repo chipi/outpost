@@ -14,6 +14,12 @@
 # corepath.Stack: a temporary installation, free ports), never ~/.config/outpost or ~/.local/state/outpost, so the operator's simulator and
 # stack are untouched. Each target runs under the simulator lock (outpost-host lock, which the make targets take themselves).
 #
+# The payload check (RFC-0039 R7): after the core paths, `make test-core-path ROBOT=ev3-base-oak ENV=mujoco ARGS="--only payload --payload-out $OUT/payload"` runs the opt-in payload scenario of
+# the EV3 suite (its core path's five stages first): the kit variant against its vanilla body in the same scenario, the record at $OUT/payload/ev3-base-oak/payload-check.json and never
+# in the checkout, reported as `NIGHTLY CHANGED` like the verified records (to adopt it, copy it over robots/ev3-base-oak/ and commit it). A FAIL, MARGINAL or inconclusive verdict is
+# a record, not a failed night; a target that fails (the data did not come in, the simulator did not start) is. The oak's own core path (VERIFY=1) is not in the night: like the Track3r's, its
+# environment is `draft` and the operator verifies it by hand, and the payload target runs its five stages anyway.
+#
 # The load guard: the duck's checks are timing-bound (the hardening pass's limit is a 1-minute load under $LOAD_MAX, default 8). The run
 # waits for the load to fall below it for up to $LOAD_WAIT_S (default 1800), and when it does not, ends 75 (EX_TEMPFAIL) without running
 # anything: a night skipped for load is a failed unit in systemd, never a green night.
@@ -46,6 +52,10 @@ below() { awk -v l="$1" -v m="$LOAD_MAX" 'BEGIN { exit !(l < m) }'; }
 RECORDS=$OUT/verified
 TARGETS=("test-core-path ROBOT=nxt-shooterbot ENV=mujoco VERIFY=1 VERIFY_OUT=$RECORDS" "test-core-path ROBOT=ev3-base ENV=mujoco VERIFY=1 VERIFY_OUT=$RECORDS" "test-core-path ROBOT=duck ENV=pollen VERIFY=1 VERIFY_OUT=$RECORDS")
 
+PAYLOAD=$OUT/payload
+PAYLOAD_ROBOT=ev3-base-oak
+PAYLOAD_TARGET="test-core-path ROBOT=$PAYLOAD_ROBOT ENV=mujoco ARGS=\"--only payload --payload-out $PAYLOAD\""
+
 # the registry's reading of each robot: tonight's record where there is one, else the checkout's registration
 states() {
   if [ -n "${STATES_COMMAND:-}" ]; then "$STATES_COMMAND"; return; fi
@@ -60,6 +70,7 @@ states() {
 if [ "$DRY" = 1 ]; then
   echo "nightly simulator run: repo $REPO, output $OUT, scratch $NIGHTLY_TMP, load $(load) (limit $LOAD_MAX, wait up to ${LOAD_WAIT_S}s)"
   for t in "${TARGETS[@]}"; do echo "would run: make $t"; done
+  echo "would run: make $PAYLOAD_TARGET"
   if below "$(load)"; then echo "load guard: would start now"; else echo "load guard: would wait"; fi
   exit 0
 fi
@@ -94,6 +105,12 @@ for t in "${TARGETS[@]}"; do
   echo "=== make $t EXIT=$code ($(grep -c '^PASS' "$OUT/$name.log") PASS lines, $(grep -c '^FAIL' "$OUT/$name.log") FAIL lines); log $OUT/$name.log"
   [ "$code" -eq 0 ] || rc=1
 done
+name=payload-check-$PAYLOAD_ROBOT
+echo "=== make $PAYLOAD_TARGET $(date -Is) load $(load)"
+make test-core-path ROBOT=$PAYLOAD_ROBOT ENV=mujoco "ARGS=--only payload --payload-out $PAYLOAD" >"$OUT/$name.log" 2>&1
+code=$?
+echo "=== make $PAYLOAD_TARGET EXIT=$code ($(grep -c '^PASS' "$OUT/$name.log") PASS lines, $(grep -c '^FAIL' "$OUT/$name.log") FAIL lines); log $OUT/$name.log"
+[ "$code" -eq 0 ] || rc=1
 stale=0
 while read -r line; do
   [ -n "$line" ] || continue
@@ -103,7 +120,7 @@ while read -r line; do
     *" refused "*) echo "NIGHTLY REFUSED $line"; rc=1 ;;
   esac
 done < <(states 2>&1)
-changed=$(cd "$OUT" 2>/dev/null && find verified -type f 2>/dev/null | sort)
+changed=$(cd "$OUT" 2>/dev/null && find verified payload -type f 2>/dev/null | sort)
 [ -z "$changed" ] || echo "$changed" | sed "s|^|NIGHTLY CHANGED (not committed; in $OUT) |"
 echo "NIGHTLY SIM $([ $rc -eq 0 ] && echo PASS || echo FAIL)$([ "$stale" -eq 0 ] || echo " ($stale stale)")"
 exit $rc

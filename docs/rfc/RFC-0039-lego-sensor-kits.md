@@ -337,6 +337,16 @@ in their `robot.xml`, all marked assumed there: EV3 base 0.85, NXT 0.7, Track3r 
 is 0.76 to 0.97 kg on a body of 0.7 to 1.0 kg**, which section 2.7 predicted ("a full deck can match
 the EV3 base's own 0.85 kg"). The brick, battery and wires of the real kit are not modelled.
 
+**Built layout, `ev3-base-oak` (2026-12-26).** The parts above are laid out in `robots/ev3-base-
+oak/profile.json` (`payload`) as one stack on the robot's axis with no two parts overlapping: the
+bank across the deck at its rear edge, the Pi on the bank, the OAK at the front, the C1's post and
+head at the deck's centre with the scan plane at 0.205 m (the Pi's top plus 0.02), and the
+footprint heights 0.225 m. The table's sizes of the bank, the Pi and the OAK are turned a quarter
+and the head is 0.040 high. It is laid out so the brake case passes (2026-12-26), after the first
+layout rocked 21.6° onto its nose; the front-margin check in `test_kit_variants` was set after
+that result. The first layout's own record is `robots/ev3-base-oak/payload-check-first-
+layout.json`. The first layout's result is in R7.
+
 #### R3. The mounts
 
 **The frame.** The profile's `mount` is the sensor's frame in the body's base frame (REP-103: x
@@ -626,6 +636,18 @@ centre of mass, the static angles, each case's peak pitch and roll with the time
 case's longest lift-off, the vanilla body's peaks, the three survival checks, the result and the
 margin to each threshold, the profile's sha256, MuJoCo's version and the commit. **Not run.**
 Whether `MjWorld`'s motor model gives a faithful start and stop at 1.7 kg is unknown.
+
+**Built (2026-12-26).** The scenario is `sim_ev3.py --only payload` (opt-in, in no default list),
+run as `make test-core-path ROBOT=ev3-base-oak ENV=mujoco ARGS="--only payload"` and by the
+nightly, which writes its record to the night's folder and never into the checkout; the rules and
+the record are `runfile.payloadcheck`. A kit variant's record is `robots/<variant>/payload-
+check.json`. **The first layout of `ev3-base-oak`** (commit ff4a8d9b, run 2026-12-26 early
+morning) gave MARGINAL, not FAIL: peak pitch 21.6° on the start and stop cases against the vanilla
+body's -1.6°, longest lift-off 0.066 s (left), and the speed, the tacho and the rest height
+survived. Its record was not kept, and a rerun refused to write one because its pivot case moved
+0.01 m, which the scenario's data check refuses. The layout was changed after that result: the
+front tipping margin was 7° against the base's 9°, and the brake's own deceleration is about 0.13
+g.
 
 #### R8. Order of build
 

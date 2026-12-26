@@ -38,6 +38,13 @@ registration was refused.
   record and reads from the checkout against today's profile, so a changed profile shows as stale
   beside the target's `FAIL`; `real` can only be stale, and only the operator can verify it
   again. Stale alone does not fail the unit: the last line is `NIGHTLY SIM PASS (n stale)`.
+- **The payload check.** After the three targets the night runs `make test-core-path
+  ROBOT=ev3-base-oak ENV=mujoco ARGS="--only payload --payload-out $NIGHTLY_DIR/<date>/payload"`
+  (RFC-0039 R7): the kit variant's four cases against its vanilla body in one scenario, after the
+  core path's five stages. Its record, `payload/ev3-base-oak/payload-check.json`, goes to the
+  night's folder and is reported as `NIGHTLY CHANGED` like the verified records; a FAIL,
+  MARGINAL or inconclusive verdict is a record, not a failed night. The variant's own
+  `VERIFY=1` core path is not in the night (its environment is `draft`, as the Track3r's).
 - **How the result reaches the operator.** There is no notification beyond this machine: the
   line above in `$NIGHTLY_DIR/<date>/nightly.log`, the same lines in the unit's journal
   (`journalctl --user -u outpost-nightly.service -e`), and a failed unit (`systemctl --user

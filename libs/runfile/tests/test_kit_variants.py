@@ -97,6 +97,9 @@ for body, variants in VARIANTS.items():
         tot = mass_b + mass
         front = math.degrees(math.atan2(axle - (mass_b * com_b[0] + mass * com[0]) / tot, (mass_b * com_b[1] + mass * com[2]) / tot))
         base_front = math.degrees(math.atan2(axle - com_b[0], com_b[1]))
+        check(f"{name}: every part's `measured` says the layout was set after the first one rocked onto its nose, and gives its result (MARGINAL, 21.6 degrees, the record not kept)",
+              all("Laid out so the brake case passes (2026-12-26), after the first layout rocked 21.6° onto its nose; the front-margin check in test_kit_variants was set after that result" in i["measured"]
+                  and "MARGINAL, not FAIL" in i["measured"] and "Its record was not kept" in i["measured"] for i in parts.values()))
         check(f"{name}: the whole robot's front tipping margin (about {front:.1f} degrees) is not under the base's ({base_front:.1f}): the kit's weight is behind the wheels as far as the deck allows (a margin of 7 "
               f"made the simulated robot rock 21.6 degrees onto its nose on braking: the brake's own deceleration is about 0.13 g, tan 7.2 degrees)", front >= base_front - 0.5, (front, base_front))
         check(f"{name}: the scan has no sample count of its own: the angles say how many rays (-180 to 179.28 at 0.72 is 500)", "samples" not in p.get("sensors.lidar")
