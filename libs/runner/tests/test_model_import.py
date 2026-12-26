@@ -7,6 +7,7 @@ Run: cd libs/runner && uv run python tests/test_model_import.py"""
 import atexit
 import hashlib
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -27,9 +28,15 @@ tmp = Path(tempfile.mkdtemp(prefix="model-import-"))
 atexit.register(shutil.rmtree, tmp, True)
 folder = tmp / "models"
 inst = tmp / "installation.json"
-inst.write_text(json.dumps({"installation": 1, "models": str(folder)}))
+(tmp / "import.key").write_text("single-file-import-key-0123456789\n")
+os.chmod(tmp / "import.key", 0o600)
+(tmp / "wrong.key").write_text("not-the-installations-key-0123456789\n")
+os.chmod(tmp / "wrong.key", 0o600)
+inst.write_text(json.dumps({"installation": 1, "models": str(folder), "import_key_file": str(tmp / "import.key")}))
+keyless = tmp / "keyless-installation.json"
+keyless.write_text(json.dumps({"installation": 1, "models": str(folder)}))
 bare = tmp / "bare-installation.json"
-bare.write_text(json.dumps({"installation": 1}))
+bare.write_text(json.dumps({"installation": 1, "import_key_file": str(tmp / "import.key")}))
 SIDE = {"robot": "duck", "layer": "local_controller", "task": "Mjlab-Nav-MicroDuck", "policy_step_s": 0.02, "lateral_limit": 0.12}
 
 
@@ -56,8 +63,15 @@ def refused(argv, *words):
 
 src = made("good")
 digest = src.stem
+check("must fail: no import_key_file in the installation: refused, naming it, nothing written", *refused(["import", str(src), "--installation", str(keyless)], "import_key_file"))
+check("... nothing was written (not even the folder)", not folder.exists(), list(folder.glob("*")) if folder.exists() else "")
+check("must fail: a wrong key is refused, nothing written", *refused(["import", str(src), "--installation", str(inst), "--key-file", str(tmp / "wrong.key")], "import key"))
+check("... nothing was written", not folder.exists())
 check("import copies the model and writes its record, both under the checksum", model.main(["import", str(src), "--installation", str(inst)]) == 0
       and (folder / f"{digest}.onnx").read_bytes() == src.read_bytes() and (folder / f"{digest}.onnx.json").is_file(), sorted(p.name for p in folder.glob("*")))
+receipt = json.loads((folder / f"{digest}.onnx.receipt.json").read_text())
+check("a good key writes a receipt beside the record, naming the model", receipt["model_sha256"] == digest and receipt["kind"] == "single_file" and receipt["imported_at"], receipt)
+check("the explicit --key-file with the right key is the same as the default", model.main(["import", str(src), "--installation", str(inst), "--key-file", str(tmp / "import.key")]) == 0)
 rec = json.loads((folder / f"{digest}.onnx.json").read_text())
 check("the record is valid by the reader's own check (RFC 4.3's fields, all of them)", modelrecord.check(rec, "the record") == rec and rec["sha256"] == digest, rec)
 check("the record holds what the model was trained with: limits (0.35, 0.12, 0.75), slew (1, 1, 3), 0.25 s, 0.35, floor depth 0.556 m",
@@ -74,6 +88,12 @@ check("a 10 Hz model's record has its own step and a lateral limit of 0 in the r
 model.main(["import", str(src), "--installation", str(inst)])
 check("importing the same model again leaves one pair", sorted(p.name for p in folder.glob("*.onnx")) == sorted([f"{digest}.onnx", f"{ten.stem}.onnx"]))
 
+other = json.loads((folder / f"{digest}.onnx.json").read_text())
+other["lateral_limit"] = 0.1
+(folder / f"{digest}.onnx.json").write_text(json.dumps(other))
+check("must fail: a different record for the same sha is never replaced", *refused(["import", str(src), "--installation", str(inst)], "differs", "never replaced"))
+check("... and it is still the one that was there", json.loads((folder / f"{digest}.onnx.json").read_text())["lateral_limit"] == 0.1)
+(folder / f"{digest}.onnx.json").write_text(json.dumps(rec))
 check("must fail: a file whose checksum is not its name is refused, naming both", *refused(
     ["import", str(made("renamed", b"another model", named_as="model")), "--installation", str(inst)], "model.onnx", hashlib.sha256(b"another model").hexdigest()[:12]))
 lie = made("lie", b"a third model")

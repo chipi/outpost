@@ -100,8 +100,10 @@ outpost-runner model import --bundle DIR [--check-only | --confirm] [--job ID] [
 
 Prints the receipt as JSON. Without `--confirm` it is a check. `--confirm` with no
 `import_key_file` in the installation exits non-zero. `--key-file` names the file holding the key
-presented (default: the installation's own). The old form, `outpost-runner model import
-<SHA256>.onnx`, is unchanged.
+presented (default: the installation's own). The single-file form, `outpost-runner model import
+<SHA256>.onnx [--key-file F]`, is key-gated the same way (the same `read_key` and `authorize`) and
+writes `<sha>.onnx.receipt.json` beside the record in `models/` (no `training/` folder, so the
+Observatory's Training list is unaffected); it never replaces a record that differs.
 
 Installation key (`runfile.installation`): `import_key_file` (absolute, `~` allowed). The
 folder of imported results is always `<data>/training` (`runfile.layout.training`); no

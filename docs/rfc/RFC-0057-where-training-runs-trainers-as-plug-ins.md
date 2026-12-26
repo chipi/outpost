@@ -374,6 +374,10 @@ row (who, when, SHA-256) that Mission Control appends. Mission Control cannot im
 at `:137-149`), so it reaches the route only over HTTP and labels a result from its own row: the job
 named the trainer.
 
+- **One guarded way in (decided 2026-12-26):** the single-file form, `outpost-runner model import
+  <SHA256>.onnx`, is key-gated by the same `import_key_file` and writes a receipt
+  (`<sha>.onnx.receipt.json` beside the record in `models/`), so there is no unkeyed way into
+  `models/`. **Built** with the CLI. It never replaces a record that differs.
 - The manifest's hashes must match the files; the record must name the job asked for; the model
   must declare the robot and layer the job named (ADR-0028 decision 3).
 - The allow-list is `.onnx` and its sidecar, an RVC2 archive, JSON and text. A `.tar` is

@@ -276,6 +276,17 @@ Not built yet: `--profile-version`, MCP in the runner itself (the Observatory's 
 `list_evaluations` and `compare_evaluations` read the same pairing, RFC-0051), `--json`,
 `--resume`, a tag column in the Observatory.
 
+## `outpost-runner model import`: the one guarded way into `models/` (RFC-0057 section 5)
+
+Both forms are key-gated by the installation's `import_key_file`; `--key-file F` names the file
+holding the key presented (default: that same file), and an installation with none is refused,
+non-zero, for the single-file form and for `--bundle --confirm` alike. `import <SHA256>.onnx`
+writes `<sha>.onnx`, `<sha>.onnx.json` and `<sha>.onnx.receipt.json` (`receipt`, `kind:
+"single_file"`, `model_sha256`, `imported_at`, `caller`) in the installation's models folder, and
+never replaces a record that exists and differs. `--bundle` writes `training/<job id>/` and
+`<sha>.onnx.train.json` as well. `model.import_model(model, folder)` is the writer both call; it
+checks no key, so a caller outside the CLI must not call it on its own.
+
 ## A goal
 
 `{kind, params, budget {minutes}, conditions {done_when {within_s}, guardrails}}`:

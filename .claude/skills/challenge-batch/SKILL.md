@@ -28,7 +28,9 @@ and reading are read only.
    --data <scratch data> --out <arm folder>`
    (run i uses seed + i, and sensor seed 1 + i). The second arm changes one thing only:
    `--profile-version duck=M`, where M is a candidate version naming the model
-   (`outpost-runner model import`, then `outpost-runner profile candidate`; RFC-0044 step 6b
+   (`outpost-runner model import <sha>.onnx`, key-gated: the installation's
+   `import_key_file`, `--key-file F` to name another; then `outpost-runner profile candidate`;
+   RFC-0044 step 6b
    removed `--local-controller`). Commit first: a run from a
    dirty tree records `-dirty` in its build, and eval-harness refuses it later.
 3. **Score each arm.**

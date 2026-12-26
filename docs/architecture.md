@@ -601,17 +601,18 @@ The image face is a hard dependency of a robot's `up` (decided, RFC-0053 4.4).
    shown beside the camera's own boxes. Its model routes answer only on the machine they run on,
    and a request through the Observatory's mount is refused `403 remote_model_calls_off`.
 6. **A trainer's word is never trusted.** The import checks every hash, opens no `.pt` (a
-   pickle), and the bundle import writes only with the installation's `import_key_file`. **As
-   found:** `outpost-runner model import <SHA256>.onnx` (`libs/runner/src/outpost_runner/model.py`)
-   also writes `models/`, with no key, no receipt and no `training/` folder. Mission Control cannot
-   import the runner or read the models folder.
+   pickle), and both import forms write only with the installation's `import_key_file`: the
+   bundle import (with a receipt in `training/`) and `outpost-runner model import <SHA256>.onnx`
+   (`libs/runner/src/outpost_runner/model.py`, with a receipt `<sha>.onnx.receipt.json` in
+   `models/`; no `training/` folder). Mission Control cannot import the runner or read the models
+   folder.
 
 **Who writes and reads each store.**
 
 | Store | Where | Writer | Readers | State |
 | --- | --- | --- | --- | --- |
 | Official runs | `<data>/runs` | the referee, with the perception part merged in | the Observatory | Built |
-| Models | `<data>/models` | two writers: the bundle import (key-gated, with a receipt) and `model import <SHA256>.onnx` (no key, no receipt) | the runner hands the folder to a navigator (`--models`) | Built |
+| Models | `<data>/models` | two forms of one key-gated import, each with a receipt: the bundle (`training/<job id>` and `.onnx.train.json`) and `model import <SHA256>.onnx` (`.onnx.receipt.json`) | the runner hands the folder to a navigator (`--models`) | Built |
 | Training receipts | `<data>/training/<job id>` | the bundle import, and nothing else | the Observatory, read only | Built |
 | Datasets | `<data>/datasets/<name>` of the Workshop machine | the Workshop (Label) | the Workshop (export) | Built; the deployed container mounts no data folder, so it offers no Label |
 | Workshop calls file | `<workshop state>/calls/calls.jsonl` | the Workshop | the Workshop (listing, replay) | Built |

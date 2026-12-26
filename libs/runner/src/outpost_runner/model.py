@@ -5,11 +5,13 @@
         already holds stay. A model the trainer exported with its robot and layer in its metadata needs none.
     outpost-runner model name MODEL.onnx
         prints the profile's two entries that make a run load this file and no other: plugins.local_controller and models.
-    outpost-runner model import <SHA256>.onnx [--installation FILE]
-        copies the model, named by its checksum, into the installation's `models` folder with its record <SHA256>.onnx.json (RFC-0044 section 4.3). The record's
+    outpost-runner model import <SHA256>.onnx [--key-file F] [--installation FILE]
+        key-gated like the bundle form (RFC-0057 section 5: one guarded way into models/): the installation's import_key_file must be named and its key presented
+        (--key-file names the file holding it; by default that same file); with none the command exits non-zero. Copies the model, named by its checksum, into the installation's `models` folder with its record <SHA256>.onnx.json (RFC-0044 section 4.3). The record's
         task, policy_step_s and lateral_limit come from the sidecar `outpost-runner model declare` wrote (add the two rates to it); the numbers the models trained
         so far were trained with are filled in, `trained_on` is empty. A file whose checksum is not its name is refused. The runner hands the folder to the
-        navigator as `--models DIR`; the profile names the model by its sha256.
+        navigator as `--models DIR`; the profile names the model by its sha256. A record that exists and differs is never replaced. It writes
+        <SHA256>.onnx.receipt.json beside the record (what was imported, when, with which key file's authority) and prints the record's path.
     outpost-runner model import --bundle DIR [--check-only] [--job ID] [--robot R] [--layer L] [--confirm] [--key-file F] [--installation FILE]
         a trainer's result bundle (RFC-0057 section 5; DIR holds manifest.json, <sha256>.onnx, its sidecar, result.json, curves.json). Without --confirm it is a check:
         everything is verified and nothing is written. With it, the installation's import_key_file gates the write (--key-file names the file holding the key presented:
@@ -21,6 +23,8 @@ import hashlib
 import json
 import shutil
 import sys
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 from runfile import installation, layout, modelrecord
@@ -73,14 +77,47 @@ def import_model(model: Path, folder: Path) -> Path:
     return out
 
 
-def import_bundle(a, ap) -> int:
+def _learning(what: str):
     # learning is the runner's own dependency but not of every environment that imports this module (the duck's imports model for its checks):
-    # it is loaded where a bundle is imported, so the single-file import and `declare` need nothing more
+    # it is loaded where a key is checked or a bundle imported, so `declare`, `name` and `import_model` need nothing more
     try:
         from learning import importer
         from learning.errors import Refused
     except ImportError as exc:
-        raise SystemExit(f"outpost-runner model import --bundle: this environment has no `learning` library ({exc}); run it from libs/runner's environment") from None
+        raise SystemExit(f"outpost-runner model import{what}: this environment has no `learning` library ({exc}); run it from libs/runner's environment") from None
+    return importer, Refused
+
+
+def import_single(model: Path, inst, key_file: Path | None) -> Path:
+    """The key-gated single-file import: the key is checked first, the model's own checks and the record's `record_exists` rule before any write; the record's path."""
+    importer, Refused = _learning("")
+    if inst.import_key_file is None:
+        raise SystemExit(f"outpost-runner model import: {inst.source} names no import_key_file: a model is imported only with a key, and there is no mode without one "
+                         f"(write the path of a mode-0600 key file you own as \"import_key_file\")")
+    try:
+        importer.authorize(inst, importer.read_key(key_file or inst.import_key_file))
+    except Refused as exc:
+        raise SystemExit(f"outpost-runner model import: {exc}") from None
+    try:
+        folder = layout.models(inst)
+    except installation.NotNamed:
+        raise SystemExit(f"outpost-runner model import: {inst.source} names no models folder: add \"models\": \"<a folder>\" to it, or name `data`, whose models/ folder is the default") from None
+    with tempfile.TemporaryDirectory(prefix="import-") as scratch:
+        would = import_model(model, Path(scratch)).read_bytes()      # every check of the model, in a scratch folder
+    digest = model.name[:-len(".onnx")]
+    existing = modelrecord.record_path(folder, digest)
+    if existing.exists() and existing.read_bytes() != would:
+        raise SystemExit(f"outpost-runner model import: {existing} exists and differs from the record this model would write: a model's record is never replaced by an import; nothing was written")
+    out = import_model(model, folder)
+    receipt = modelrecord.record_path(folder, digest).with_name(f"{digest}.onnx.receipt.json")
+    if not receipt.exists():
+        receipt.write_text(json.dumps({"receipt": 1, "kind": "single_file", "model_sha256": digest, "imported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                       "caller": "cli"}, indent=2) + "\n")
+    return out
+
+
+def import_bundle(a, ap) -> int:
+    importer, Refused = _learning(" --bundle")
     try:
         inst = installation.load(a.installation)
     except installation.InstallationError as exc:
@@ -121,7 +158,7 @@ def main(argv=None) -> int:
     i.add_argument("--job", help="the job id asked for: the result must be for it")
     i.add_argument("--robot", help="the robot the job was for: the model must declare it")
     i.add_argument("--layer", help="the layer the job was for: the model must declare it")
-    i.add_argument("--key-file", type=Path, help="the file holding the key presented (default: the installation's import_key_file)")
+    i.add_argument("--key-file", type=Path, help="the file holding the key presented (default: the installation's import_key_file); the import needs the key")
     a = ap.parse_args(argv)
     if a.cmd == "import":
         if a.bundle is not None:
@@ -130,7 +167,7 @@ def main(argv=None) -> int:
             return import_bundle(a, ap)
         if a.model is None:
             ap.error("import takes a model file (<SHA256>.onnx) or --bundle DIR")
-        for flag in ("check_only", "confirm", "job", "robot", "layer", "key_file"):
+        for flag in ("check_only", "confirm", "job", "robot", "layer"):
             if getattr(a, flag):
                 ap.error(f"--{flag.replace('_', '-')} belongs to --bundle")
     if not a.model.is_file():
@@ -140,11 +177,7 @@ def main(argv=None) -> int:
             inst = installation.load(a.installation)
         except installation.InstallationError as exc:
             raise SystemExit(f"outpost-runner model import: {exc}") from None
-        try:
-            folder = layout.models(inst)
-        except installation.NotNamed:
-            raise SystemExit(f"outpost-runner model import: {inst.source} names no models folder: add \"models\": \"<a folder>\" to it, or name `data`, whose models/ folder is the default") from None
-        print(import_model(a.model, folder))
+        print(import_single(a.model, inst, a.key_file))
         return 0
     if a.cmd == "declare":
         print(json.dumps(declare(a.model, a.robot, a.layer), indent=2))

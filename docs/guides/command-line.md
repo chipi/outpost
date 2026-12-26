@@ -162,18 +162,20 @@ from on the command line.
 **The local controller.** The navigator's local controller (the part that steers around what the
 sensor sees) is the profile's: `rules@1`, or a trained network the profile names by its sha256
 (`plugins.local_controller` `learned@<sha8>`, `models.local_controller`), the simulator only. No
-command line chooses it (RFC-0044 step 6b). To try a model: `outpost-runner model import` it, make
-a candidate version with `outpost-runner profile candidate --robot duck --from N --model SHA256
-[--option lateral|floor|pivot]`, and run the same seeds and sensor with `--profile-version duck=M`
-against the base version.
+command line chooses it (RFC-0044 step 6b). To try a model: `outpost-runner model import` it (it
+needs the import key), make a candidate version with `outpost-runner profile candidate --robot
+duck --from N --model SHA256 [--option lateral|floor|pivot]`, and run the same seeds and sensor
+with `--profile-version duck=M` against the base version.
 
 **A models folder (built, RFC-0044 step 6a).** Add `"models": "<a folder>"` to the installation,
-for example `"models": "~/.local/state/outpost/models"`, then
-`outpost-runner model import <sha256>.onnx` copies a model into it with its record
-`<sha256>.onnx.json`. The file must be named by its checksum, and its sidecar (from
-`outpost-runner model declare`) must hold `policy_step_s` and `lateral_limit`. The runner hands the
-folder to the navigator as `--models DIR`. Nothing reads it yet unless a profile names a model by
-its sha256, and the flags above still work.
+for example `"models": "~/.local/state/outpost/models"`, then `outpost-runner model import
+<sha256>.onnx` copies a model into it with its record `<sha256>.onnx.json`, and a receipt
+`<sha256>.onnx.receipt.json` beside it. It is key-gated like the bundle form: the installation
+needs `"import_key_file": "<a mode-0600 file you own>"` (`--key-file F` names another file holding
+the key), and a record that exists and differs is never replaced. The file must be named by its
+checksum, and its sidecar (from `outpost-runner model declare`) must hold `policy_step_s` and
+`lateral_limit`. The runner hands the folder to the navigator as `--models DIR`. Nothing reads it
+yet unless a profile names a model by its sha256, and the flags above still work.
 
 **A training result (built, RFC-0057 step 1).** `outpost-runner model import --bundle DIR` takes a
 trainer's result folder (its `manifest.json`, `<sha256>.onnx`, the sidecar, `result.json`, `curves.json`;
