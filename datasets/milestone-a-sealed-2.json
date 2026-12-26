@@ -1,0 +1,6 @@
+{"dataset": "milestone-a-sealed-2", "rev": 1,
+ "about": "Milestone A's sealed set, rev 2 (the operator, 2026-12-26): challenges 29 to 31 on seeds 501 to 508, 24 scenes, three repeats an arm in the next final round. It replaces datasets/milestone-a-sealed.json (seeds 401 to 408), which the final round of 2026-12-26 ran once and which is reported-only from then on. Seeds no run had used when this file was written (no run folder named ch*-s501 to s508 under /work/robotics-lab/data, /work/microduck-nav-runs or the session scratch, 2026-12-26). NOTHING RUNS ON IT UNTIL THE NEXT FINAL ROUND: no fix is tuned, checked or smoke-tested on these seeds, and nobody reads a result from them before then. Bands are provisional, stated before any run: restate them at the final round, before the first run.",
+ "items": [
+   {"id": "duck-ch29", "robot": "duck", "env": "pollen", "challenge": 29, "seeds": [501, 502, 503, 504, 505, 506, 507, 508], "band": 2},
+   {"id": "duck-ch30", "robot": "duck", "env": "pollen", "challenge": 30, "seeds": [501, 502, 503, 504, 505, 506, 507, 508], "band": 2},
+   {"id": "duck-ch31", "robot": "duck", "env": "pollen", "challenge": 31, "seeds": [501, 502, 503, 504, 505, 506, 507, 508], "band": 2}]}

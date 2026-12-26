@@ -87,7 +87,10 @@ ADR left open; **the operator decided both on 2026-12-19**:
 - **The sealed set.** Challenges 29 to 31 at seeds 301 to 308 replace the old sealed set but have been
   run since 2026-12-03 (the floor's checks, the baseline, A1's runs, the stall fix's A/B), so they are
   a development set now. **The sealed set is challenges 29, 30 and 31 at seeds 401 to 408** (24
-  scenes), recorded in `datasets/milestone-a-sealed.json`.
+  scenes), recorded in `datasets/milestone-a-sealed.json`. **Replaced 2026-12-26 (the operator):**
+  the final round of 2026-12-26 ran seeds 401 to 408 once, so they are reported-only from then on;
+  the sealed set for the next final round is challenges 29 to 31 at **seeds 501 to 508**
+  (`datasets/milestone-a-sealed-2.json`), unrun when written, and nothing runs on it before then.
   No run on this machine had used them when it was written (the run folders under
   `/work/robotics-lab/data` and `/work/microduck-nav-runs` and the Observatory's index hold seeds 1
   to
