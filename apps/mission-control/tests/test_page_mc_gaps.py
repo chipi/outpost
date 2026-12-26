@@ -264,7 +264,7 @@ with sync_playwright() as p:
         def do_GET(self):
             jid = self.path.rsplit("/", 1)[-1]
             hit = imports.get(jid)
-            data = json.dumps({"job_id": jid, "receipt": hit} if hit else {"error": "none"}).encode()
+            data = json.dumps({"job_id": jid, "receipt": hit, "result": {"state": "stopped_with_checkpoint"}} if hit else {"error": "none"}).encode()
             self.send_response(200 if hit else 404)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()

@@ -731,7 +731,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E40
 from learning import job as _J  # noqa: E402
 from mission_control import api as _api  # noqa: E402
 
-IMPORTS: dict = {}       # job id -> the receipt the stand-in Observatory reports for it
+IMPORTS: dict = {}
+RESULT_STATE: dict = {}      # job id -> the result state the stand-in Observatory reports (default: a timed run that kept a checkpoint)       # job id -> the receipt the stand-in Observatory reports for it
 
 
 class _Obs(BaseHTTPRequestHandler):
@@ -739,7 +740,7 @@ class _Obs(BaseHTTPRequestHandler):
     def do_GET(self):
         jid = self.path.rsplit("/", 1)[-1]
         hit = self.path.startswith("/api/v1/training/") and IMPORTS.get(jid)
-        data = json.dumps({"job_id": jid, "receipt": hit} if hit else {"error": f"no training run {jid!r}"}).encode()
+        data = json.dumps({"job_id": jid, "receipt": hit, "result": {"state": RESULT_STATE.get(jid, "stopped_with_checkpoint")}} if hit else {"error": f"no training run {jid!r}"}).encode()
         self.send_response(200 if hit else 404)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
@@ -889,6 +890,12 @@ st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256
 check("confirm-import: the Observatory reports another model sha than the one given -> 409 import_mismatch, and says what it holds", st == 409 and tcode(b) == "import_mismatch"
       and b["error"]["observatory"]["model_sha256"] == "3" * 64, (st, b))
 IMPORTS[RID_JOB]["model_sha256"] = "2" * 64
+RESULT_STATE[RID_JOB] = "done"
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
+check("confirm-import: the request ended stopped_with_checkpoint and the Observatory's result says done -> 409 import_state_mismatch, nothing recorded", st == 409
+      and tcode(b) == "import_state_mismatch" and b["error"]["observatory_state"] == "done" and b["error"]["state"] == "stopped_with_checkpoint"
+      and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == RID)["import"] is None, (st, b))
+RESULT_STATE[RID_JOB] = "stopped_with_checkpoint"
 st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "9" * 64, "model_sha256": "2" * 64})
 check("... or another bundle sha", st == 409 and tcode(b) == "import_mismatch", (st, b))
 st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64, "client": "marko"})
@@ -911,6 +918,8 @@ for to in ("up", "running", "done"):
 st, b4 = call("POST", f"/training-requests/{b['request']['id']}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
 check("confirm-import with no Observatory named on this machine is 409 no_observatory", st == 409 and tcode(b4) == "no_observatory", (st, b4))
 os.environ[_installation.ENV] = str(installation_file(Path(_tmp.name) / "k.json", {}))
+st, b = call("POST", "/training-requests", {"job": job_doc()})
+check("a job already in the ledger is the request it is even when the installation no longer has its trainer: 200, not created", st == 200 and b["created"] is False and b["request"]["id"] == RID, (st, b))
 st, b = call("POST", "/training-requests", {"job": job_doc(attempt=10)})
 check("an installation with no trainers refuses the job: unknown_trainer", st == 422 and b["error"]["reason"] == "unknown_trainer", (st, b))
 os.environ[_installation.ENV] = str(Path(_tmp.name) / "broken.json")

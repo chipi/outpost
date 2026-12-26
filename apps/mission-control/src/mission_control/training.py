@@ -100,6 +100,9 @@ class Training:
             raise invalid("job is the job.json document: an object (outpost-learn job make writes one)", "bad_job")
         try:
             job = J.Job.from_doc(doc)
+            have = self.store.one("SELECT id FROM training_requests WHERE job_id = ?", (job.id,))
+            if have:      # asked for already: the request it is, whatever the installation says of the trainer now
+                return self.view(have["id"]), False, []
             report = J.validate(job, self._trainers())
         except Refused as exc:
             raise ApiError(422, "job_refused", str(exc), reason=exc.code) from None
@@ -150,7 +153,7 @@ class Training:
         return self.view(rid)
 
     def _observatory_import(self, job_id: str) -> dict:
-        """The import the Observatory reports for the job: `GET /api/v1/training/<job id>`'s receipt."""
+        """The import the Observatory reports for the job: `GET /api/v1/training/<job id>`'s receipt, and the state its result carries."""
         base = installation_observatory()
         if not base:
             raise conflict("no_observatory", "the import is checked against the Observatory, and none is named on this machine: say where it is in the installation file's `observatory`")
@@ -165,9 +168,10 @@ class Training:
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise ApiError(502, "observatory_unreachable", f"the Observatory at {base} did not answer /api/v1/training/{job_id}: {exc}") from None
         receipt = doc.get("receipt") if isinstance(doc, dict) else None
-        if not isinstance(receipt, dict):
-            raise ApiError(502, "observatory_unreachable", f"the Observatory at {base} answered /api/v1/training/{job_id} with no receipt")
-        return receipt
+        result = doc.get("result") if isinstance(doc, dict) else None
+        if not isinstance(receipt, dict) or not isinstance(result, dict):
+            raise ApiError(502, "observatory_unreachable", f"the Observatory at {base} answered /api/v1/training/{job_id} with no receipt or result")
+        return {**receipt, "state": result.get("state")}
 
     def confirm_import(self, rid, body, client: str) -> dict:
         """The confirm row of an import the operator ran by hand, when the Observatory reports the same bundle and model for the job. Twice with the same hashes is the
@@ -185,6 +189,9 @@ class Training:
         if seen.get("job_id") != row["job_id"] or seen.get("bundle_sha256") != bundle or seen.get("model_sha256") != model:
             raise conflict("import_mismatch", "the Observatory reports another bundle or model for this job than the one given: nothing recorded",
                            observatory={k: seen.get(k) for k in ("job_id", "bundle_sha256", "model_sha256")})
+        if seen.get("state") != row["state"]:
+            raise conflict("import_state_mismatch", f"the request is {row['state']} and the Observatory's result for this job says {seen.get('state')}: the ledger and the result "
+                           "disagree, so nothing is recorded; correct the request's state or the import", state=row["state"], observatory_state=seen.get("state"))
         with self.store.transaction():
             if self._import(rid) is None:
                 self.store.execute("INSERT INTO training_imports (request_id, bundle_sha256, model_sha256, at, client) VALUES (?,?,?,?,?)", (rid, bundle, model, self._wall(), client))

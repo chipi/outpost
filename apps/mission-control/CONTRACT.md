@@ -709,6 +709,16 @@ cancel (`local`, `ssh`); a `manual` entry has none, so it is refused `409 cancel
 state the machine does not allow from where the request is: `409 illegal_transition`; a stale
 `from`: `409 stale_state`; a state that does not exist: `422 bad_state`.
 
+**Who may call.** The routes accept any valid Mission Control token, scope included: they have
+no scope check of their own. That the ledger is the operator's rests on the page and on the MCP
+allow-list leaving these routes out, not on a check in the code. A scope gate comes with step 5,
+before any trainer can spend. With no tokens (home-lab mode) the client name is the caller's own
+word. A job already in the ledger is returned as the request it is, before the installation's
+trainer entry is read, so it survives a change to that entry.
+
+**`window_end` is recorded and not enforced:** states are entered by the operator, so nothing
+here expires a request when the window passes.
+
 **Refusals of a request:** `422 job_refused` (`reason`: the code `learning` gave, such as
 `missing_key`, `bad_commit`, `secret_in_job`, `unknown_trainer`, `memory_over`, `usd_cap_on_manual`,
 `runtime_over`; `refusals` lists each when there are several), `422 bad_job` (no job object), `409
@@ -719,10 +729,11 @@ installation_unreadable` (the installation file cannot be read, so the trainers 
 `done`, `stopped_with_checkpoint`, `interrupted` or `failed` (`409 no_result_yet`); the shas must be
 64 hex (`422 bad_sha256`); the Observatory must be named in the installation (`409 no_observatory`),
 hold an import of the job (`409 not_imported`; `502 observatory_unreachable` when it does not
-answer) and report the same bundle and model (`409 import_mismatch`, with what it reports). The same
-confirm again is the row that is there; other hashes for a request that has one: `409
-import_already_confirmed`. Mission Control imports `learning` for the job's rules only; it never
-runs an import and holds no import key.
+answer) and report the same bundle and model (`409 import_mismatch`, with what it reports), and its
+result's `state` must be the request's (`409 import_state_mismatch`: a request marked `failed`
+against a `done` import). The same confirm again is the row that is there; other hashes for a
+request that has one: `409 import_already_confirmed`. Mission Control imports `learning` for the
+job's rules only; it never runs an import and holds no import key.
 
 **The store** is at schema version 11. Migration 10 to 11 adds three tables and changes nothing that
 was there:
