@@ -142,17 +142,28 @@ def git(repo, *args):
                           check=True, capture_output=True, text=True).stdout.strip()
 
 
-def make_repo(tmp: Path) -> tuple:
+def make_repo(tmp: Path, tree: dict | None = None, sub: str = "") -> tuple:
+    """A git repository holding the fake recipe (at its root, or under `sub` with a root lock of its own that is NOT the recipe's), or the files of `tree` ({relative path: Path of a
+    folder to copy there})."""
     repo = Path(tempfile.mkdtemp(prefix="recipe-repo-", dir=tmp))
     os.chmod(repo, 0o755)
-    (repo / "train.py").write_text(TRAIN)
-    (repo / "smoke.py").write_text(SMOKE)
-    (repo / "uv.lock").write_text("# the recipe's lock, for a test\n")
+    here = repo / sub if sub else repo
+    here.mkdir(parents=True, exist_ok=True)
+    if tree:
+        for rel, folder in tree.items():
+            shutil.copytree(folder, repo / rel, ignore=shutil.ignore_patterns("__pycache__", "out", "*.pyc"))
+    else:
+        (here / "train.py").write_text(TRAIN)
+        (here / "smoke.py").write_text(SMOKE)
+        (here / "uv.lock").write_text("# the recipe's lock, for a test\n")
+        if sub:
+            (repo / "uv.lock").write_text("# a lock of the whole repository, which is not the recipe's\n")
     git(repo, "init", "-q", "-b", "main")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "the fake recipe")
     import hashlib
-    return repo, git(repo, "rev-parse", "HEAD"), hashlib.sha256((repo / "uv.lock").read_bytes()).hexdigest()
+    lock = (here / "uv.lock") if (here / "uv.lock").exists() else repo / "uv.lock"
+    return repo, git(repo, "rev-parse", "HEAD"), hashlib.sha256(lock.read_bytes()).hexdigest()
 
 
 LAPTOP = {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "owner": "the operator", "run_as": "outpost-train", "python": sys.executable}
@@ -162,10 +173,11 @@ RENTED = {"name": "rented-a100", "kind": "ssh", "accelerator": "cuda", "memory_g
 
 
 class Lab:
-    def __init__(self, prefix="trainhost-", trainers=None, python=None, clock=CLOCK, with_key=True, bind="127.0.0.1:0", token=None, work=None, run_as=None, shared=None, **svc):
+    def __init__(self, prefix="trainhost-", trainers=None, python=None, clock=CLOCK, with_key=True, bind="127.0.0.1:0", token=None, work=None, run_as=None, shared=None, tree=None, sub="", **svc):
         """`work` and `run_as` name a real work folder and user (the manual target); `shared` is a folder the run-as user can read, where the recipe's repository is made."""
         self.tmp = scratch(prefix)
-        self.repo, self.commit, self.lock = make_repo(Path(shared) if shared else self.tmp)
+        self.repo, self.commit, self.lock = make_repo(Path(shared) if shared else self.tmp, tree, sub)
+        self.sub = sub
         self.work = Path(work) if work else self.tmp / "work"
         self.work.mkdir(exist_ok=True)
         mine = lambda e: {**e, **({"work": str(self.work), **({"python": python} if python else {}), **({"run_as": run_as} if run_as else {})} if e["kind"] == "local" else {})}      # noqa: E731
@@ -211,7 +223,7 @@ class Lab:
     def spec(self, trainer="this-laptop", **over):
         self.jobs += 1
         doc = {"job": 1, "trainer": trainer,
-               "recipe": {"repo": str(self.repo), "commit": self.commit, "entry": "train.py", "environment": {"lock_sha256": self.lock},
+               "recipe": {"repo": str(self.repo), "commit": self.commit, "entry": f"{self.sub}/train.py" if self.sub else "train.py", "environment": {"lock_sha256": self.lock},
                           "args": {"template": {"seed": "--seed", "checkpoint_interval": "--ckpt-every", "out_dir": "--out"}, "extra": ["--mode", "ok"]}},
                "checkpoint_interval": 5, "seed": 7, "max_runtime": "30s", "out_dir": "out", "attempt": self.jobs,
                "requirements": {"accelerator": "none", "memory_gb": 4}}

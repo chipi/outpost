@@ -14,7 +14,7 @@ is its own; a service that restarts finds the process by its pid and start time,
 Stopping is a SIGTERM to the process group as the run-as user, then, after the grace period, `kill -KILL -- -1` as that user (every process it has, a setsid child too), and that
 user-wide kill is made at the end of every phase and before every spawn.
 
-The environment is a lock: the checkout's `uv.lock` must hash to the job's `lock_sha256`, else the job fails before anything runs. This adapter installs nothing and makes no venv: the
+The environment is a lock: the nearest `uv.lock` at or above the entry's folder in the checkout must hash to the job's `lock_sha256`, else the job fails before anything runs. This adapter installs nothing and makes no venv: the
 python is the entry's `python`, and an image digest is refused. What the recipe leaves is read with descriptors (safe.py), never through a link. Standard library only."""
 
 import hashlib
@@ -321,14 +321,10 @@ class LocalRunner:
         if head != r["commit"]:
             return f"the checkout is at {head[:12]}, not the job's commit {r['commit'][:12]}"
         try:
-            top = safe.open_dir(entry.work, jid, "src")
-            try:
-                have = hashlib.sha256(safe.read(top, "uv.lock", 256 << 20)).hexdigest() if "uv.lock" in safe.regular(top) else None
-            finally:
-                os.close(top)
             want = r["environment"].get("lock_sha256")
+            where, have = self._lock_of(entry, jid, r["entry"])
             if want and have != want:
-                return f"the checkout's uv.lock ({(have or 'none')[:12]}) is not the lock the job names ({want[:12]}): nothing was run"
+                return (f"the lock of the recipe ({where or 'no uv.lock at or above ' + str(Path(r['entry']).parent)}: {(have or 'none')[:12]}) is not the lock the job names ({want[:12]}): nothing was run")
             for key in ("entry",) + (("smoke_entry",) if "smoke" in job.gates else ()):
                 parent = Path(r[key]).parent.parts
                 fd = safe.open_dir(entry.work, jid, "src", *parent)
@@ -347,6 +343,19 @@ class LocalRunner:
             shutil.copyfile(self.store.dir(jid) / "bundle" / "inputs" / name, dst)
             os.chmod(dst, 0o644)
         return None
+
+    @staticmethod
+    def _lock_of(entry, jid: str, script: str) -> tuple:
+        """(path inside the checkout, sha256) of the nearest uv.lock at or above the entry's folder, read through descriptors; (None, None) when there is none."""
+        parts = Path(script).parent.parts
+        for n in range(len(parts), -1, -1):
+            fd = safe.open_dir(entry.work, jid, "src", *parts[:n])
+            try:
+                if "uv.lock" in safe.regular(fd):
+                    return "/".join((*parts[:n], "uv.lock")), hashlib.sha256(safe.read(fd, "uv.lock", 256 << 20)).hexdigest()
+            finally:
+                os.close(fd)
+        return None, None
 
     def _reap(self, entry) -> bool:
         """Every process the run-as user has, killed: a recipe's setsid child is not in its process group, and the user exists for nothing else. False when the user may still have
