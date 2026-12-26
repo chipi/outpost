@@ -78,6 +78,16 @@ if a.mode == "setsid":
     (out / "child.pid").write_text(str(child.pid))
     print("spawned a child in a session of its own", flush=True)
     time.sleep(120)
+if a.mode == "onterm":
+    import signal
+
+    def saved(*_):
+        (out / "term.txt").write_text("saved on SIGTERM")
+        (out / "ckpt_0.pt").write_bytes(b"a checkpoint, saved when told to stop")
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, saved)
+    (out / "ready").write_text("1")
+    time.sleep(120)
 if a.mode == "ignoreterm":
     import signal
     signal.signal(signal.SIGTERM, signal.SIG_IGN)

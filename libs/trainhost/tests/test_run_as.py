@@ -50,14 +50,16 @@ own = os.getuid()
 ok_uid = own + 1 if own + 1 != os.geteuid() else own + 2
 
 
-def guarded(uid, who="outpost-train"):
+def guarded(uid, who="outpost-train", sig="KILL"):
     try:
-        L.kill_all_argv("/usr/bin/sudo", who, uid)
+        L.kill_all_argv("/usr/bin/sudo", who, uid, sig)
         return False
     except L.KillGuard:
         return True
 
 
+check("kill_all_argv builds TERM as well, from the same guard: `... /bin/kill -TERM -- -1`", L.kill_all_argv("/usr/bin/sudo", "outpost-train", ok_uid, "TERM")[-3:] == ["-TERM", "--", "-1"]
+      and all(guarded(u, sig="TERM") for u in (None, "5", True, 0, -1, own, os.geteuid())) and guarded(ok_uid, sig="HUP") and guarded(ok_uid, sig="-1") and guarded(ok_uid, sig="KILL --"))
 check("kill_all_argv: a probed uid that is neither 0 nor ours builds `sudo -n -u <user> -- /bin/kill -KILL -- -1`",
       L.kill_all_argv("/usr/bin/sudo", "outpost-train", ok_uid) == ["/usr/bin/sudo", "-n", "-u", "outpost-train", "--", "/bin/kill", "-KILL", "--", "-1"])
 for label, uid in (("not probed (None)", None), ("a string", "1001"), ("a float", 1001.0), ("True", True), ("False", False), ("root", 0), ("negative", -1), ("-1 as the kill itself says it", -1),
@@ -111,7 +113,13 @@ check("kill_all: with an unparseable uid it builds nothing", sl.kill_all() is Fa
 set_uid(ok_uid)
 LOGF.write_text("")
 sl.term(4321)
-check("term: SIGTERM to the process group, as the user", "-n -u outpost-train -- /bin/kill -TERM -- -4321" in logged(), logged())
+check("term: SIGTERM to every process of the user (`kill -TERM -- -1`), not to a group sudo may have moved the recipe out of", "-n -u outpost-train -- /bin/kill -TERM -- -1" in logged()
+      and "-4321" not in logged(), logged())
+LOGF.write_text("")
+set_uid(own)
+sl.term(4321)
+check("term: with the service's own uid it builds nothing and never calls kill", "/bin/kill" not in logged(), logged())
+set_uid(ok_uid)
 
 # the wiring through the service, with the fake sudo ---------------------------------------------------------------------------------------
 wired = Lab("trainhost-wired-", launcher=lambda e: L.SudoLauncher(e, sudo=str(FAKE)))

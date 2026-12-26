@@ -8,8 +8,8 @@ tests alone: only a Service's constructor takes one (`launcher=`), and no instal
     probe()      the reasons the entry cannot run a job now, each from a call made as that user (sudo -n, 5 s): its uid is not 0 and not the service's own, its python runs, the work
                  folder is writable by both, /bin/kill is allowed
     wrap(cmd)    the argv that runs `cmd` as that user
-    term(pgid)   SIGTERM to the process group, as that user
-    kill_all()   `kill -KILL -- -1` as that user: every process of the user, a setsid child too. Built only from a probed uid that is neither the service's own nor 0 (`kill_all_argv`)
+    term(pgid)   SIGTERM to every process of that user (`kill -TERM -- -1`); DirectLauncher, the tests', signals the process group
+    kill_all()   `kill -KILL -- -1` as that user: every process of the user, a setsid child too. Both are built by one builder, only from a probed uid that is neither the service's own nor 0 (`kill_all_argv`)
 
 `kill -1` as the operator's own user would end the operator's session, so the guard is the one thing here that must never be wrong. Standard library only."""
 
@@ -39,8 +39,10 @@ def parse_uid(text) -> int | None:
     return int(word) if word.isascii() and word.isdigit() and len(word) <= 10 else None
 
 
-def kill_all_argv(sudo: str, run_as: str, uid) -> list:
-    """`sudo -n -u <run_as> -- /bin/kill -KILL -- -1`, only for a probed uid that is an integer, not 0 and not the service's own (real or effective)."""
+def kill_all_argv(sudo: str, run_as: str, uid, sig: str = "KILL") -> list:
+    """`sudo -n -u <run_as> -- /bin/kill -<sig> -- -1` (TERM or KILL), only for a probed uid that is an integer, not 0 and not the service's own (real or effective)."""
+    if sig not in ("TERM", "KILL"):
+        raise KillGuard(f"{sig!r} is not a signal this builder makes")
     if isinstance(uid, bool) or not isinstance(uid, int):
         raise KillGuard(f"the uid of {run_as!r} was not probed (got {uid!r}): no user-wide kill")
     if uid <= 0:
@@ -49,7 +51,7 @@ def kill_all_argv(sudo: str, run_as: str, uid) -> list:
         raise KillGuard(f"{run_as!r} has the service's own uid {uid}: `kill -1` would end the operator's own processes")
     if not isinstance(run_as, str) or not run_as or run_as.startswith("-"):
         raise KillGuard(f"{run_as!r} is not a user name")
-    return [sudo, "-n", "-u", run_as, "--", KILL, "-KILL", "--", "-1"]
+    return [sudo, "-n", "-u", run_as, "--", KILL, f"-{sig}", "--", "-1"]
 
 
 def _run(argv, timeout=PROBE_TIMEOUT_S) -> tuple:
@@ -106,14 +108,19 @@ class SudoLauncher:
             problems.append(f"{KILL} is not allowed for {e.run_as} ({(err or 'rc ' + str(rc)).strip()[:120]}): a job could not be stopped")
         return problems
 
-    def term(self, pgid: int) -> None:
-        self._as_user(KILL, "-TERM", "--", f"-{int(pgid)}")
+    def term(self, pgid: int) -> bool:
+        """SIGTERM to every process of the user, from the same guarded builder as the KILL: the user hosts one job at a time, so the recipe's process group does not matter, and a
+        recipe that saves a checkpoint on SIGTERM gets its chance in whatever group sudo put it. (`pgid` is the group of the operator's shell: DirectLauncher uses it, this does not.)"""
+        return self._signal_all("TERM")
 
     def kill_all(self) -> bool:
         """The user-wide KILL, after a fresh probe of the uid. False when the guard refused it or the call failed."""
+        return self._signal_all("KILL")
+
+    def _signal_all(self, sig: str) -> bool:
         self.probe_uid()
         try:
-            argv = kill_all_argv(self.sudo, self.entry.run_as, self.uid)
+            argv = kill_all_argv(self.sudo, self.entry.run_as, self.uid, sig)
         except KillGuard:
             return False
         return _run(argv)[0] in (0, 1)       # 1: there was no process left to kill

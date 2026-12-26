@@ -3,7 +3,7 @@ second user, real signals. It is in no CI list, and nothing in this repository r
 It uses the real launcher (no fake sudo, no test launcher) on a scratch installation whose one local entry names RUN_AS, PYTHON and WORK, and a fake recipe in a git repository made
 inside WORK (the user must be able to read it). What it shows:
   1. the entry's probes pass for the real user;  2. the recipe cannot open the approval key file, nor write the operator's status.json, job.json or nonces;
-  3. a recipe that called setsid leaves a child, and the user-wide kill at the deadline takes it;  4. a recipe that ignores SIGTERM is killed;
+  3b. a recipe that saves a file on SIGTERM has written it before it ends;  3. a recipe that called setsid leaves a child, and the user-wide kill at the deadline takes it;  4. a recipe that ignores SIGTERM is killed;
   5. a live job survives a restart of the service and is then cancelled;  6. what the recipe wrote as the other user is fetched by the operator.
 Run: cd libs/trainhost && RUN_AS=... WORK=... PYTHON=... uv run python tests/manual_run_as.py"""
 
@@ -67,6 +67,12 @@ t0 = time.time()
 end = lab.wait(ij.id)
 check("4. a recipe that ignores SIGTERM is killed at the deadline plus the grace period", end["state"] in ("failed", "stopped_with_checkpoint") and time.time() - t0 < 30, (end["state"], time.time() - t0))
 
+tj, tf = lab.bundle(lab.spec(extra=["--mode", "onterm"], max_runtime="4s"))
+lab.submit(tj, tf)
+end = lab.wait(tj.id)
+check("4b. a recipe that saves on SIGTERM has written its file before it ends (the TERM reaches it, whatever group sudo put it in)",
+      (OUT(tj.id) / "term.txt").exists() and end["state"] == "stopped_with_checkpoint", (end["state"], end.get("reason")))
+
 lj, lf = lab.bundle(lab.spec(extra=["--mode", "slow"], max_runtime="120s"))
 lab.submit(lj, lf)
 for _ in range(100):
@@ -83,6 +89,6 @@ check("... and the restarted service cancels it", end["state"] in ("cancelled", 
 
 lab.stop()
 shutil.rmtree(lab.repo, ignore_errors=True)
-for jid in (job.id, pj.id, sj.id, ij.id, lj.id):
+for jid in (job.id, pj.id, sj.id, ij.id, tj.id, lj.id):
     print(f"(left for you to remove: {lab.work / jid})")
 check.done()

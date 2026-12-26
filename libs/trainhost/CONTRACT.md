@@ -130,14 +130,17 @@ stops a process that cannot (a local script, an agent), not one that can.
   job's). Otherwise the job is `failed` and **the training is never started**. The
   job's `smoke.passed` is true only for a clean exit with a passing `smoke.json`. Both are the
   recipe's own word.
-- **Stopping.** SIGTERM to the process group as the run-as user; after the grace period `kill -KILL
-  -- -1` as that user, which also takes a `setsid` child; your own shell last. The
-  user-wide kill is made at the end of every phase, before every spawn and before a fetch reads
-  anything. It is built only from a uid the probe read that is neither the service's own nor 0
-  (`launcher.kill_all_argv`: a refused guard builds nothing), because `kill -1` as your own user
-  would end your session. A pid that is no longer the process that was started is never
-  signalled. A timed run with a `.pt` in `out_dir` is `stopped_with_checkpoint` (not a failure),
-  else `failed`; a cancel before the first save is `cancelled`.
+- **Stopping.** `kill -TERM -- -1` as the run-as user, then, after the grace period, `kill -KILL --
+  -1` as that user (which also takes a `setsid` child), then your own shell last.
+  That user hosts one job at a time, so the recipe's process group does not matter, and a recipe
+  that saves a checkpoint on SIGTERM gets its chance in whatever group sudo put it.
+  Both signals come from one builder (`launcher.kill_all_argv`) with one guard: it is built only
+  from a uid the probe read that is neither the service's own nor 0, because `kill -1` as
+  your own user would end your session. The KILL is also made at the end of every phase, before
+  every spawn and before a fetch reads anything. A pid that is no longer the process
+  that was started is never signalled. A timed run with a `.pt` in `out_dir` is
+  `stopped_with_checkpoint` (not a failure), else `failed`; a cancel before the first save is
+  `cancelled`.
 - **`logs.txt`** is capped (64 MiB): past it the file is cut back to half and a `log cut` line says
   so.
 - **Restart.** Each phase's process is found again by its pid and start time (`/proc`, else `ps`).
@@ -162,9 +165,7 @@ other jobs if their mode allows) and use the CPU and the disk. The sudoers rule 
 right over `run_as` and nothing else. macOS is not verified. The CI tests use a fake
 sudo and prove the wiring (the argv, the probes' parsing, the order of the kills, the guard) and the
 fetch hardening; a real second user and real signals are proved only by
-`make test-trainhost-user`, by hand. Not run, and so not verified: how a real sudo places the
-recipe's process group (the TERM goes to the group of your `sh`, and the user-wide KILL
-is the guarantee).
+`make test-trainhost-user`, by hand, which includes a recipe that saves a file on SIGTERM.
 
 ## Not covered
 
