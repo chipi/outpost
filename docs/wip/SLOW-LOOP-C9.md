@@ -205,3 +205,77 @@ within 0.1 m of their cube.
 Not covered: one answer is not a measurement of the model; no threshold is set (RFC-0053 Q43);
 depth is clean in the simulator (Q44); the cost in dollars is not in the call records read here,
 only tokens; the first goal's frames were not kept.
+
+## 7a. After the two goals: the three findings worked (2026-12-26, no paid call)
+
+All of this ran on the gateway library's fake provider, under `outpost-host lock`, in scratch
+folders under `~/.cache/rls/slowloop-next/`.
+
+1. **Finding 1 is fixed.** The referee reads the truth of the standing robot twice, once before the
+   perception recording starts and once after it (`NavRunner._stood`,
+   `libs/runner/src/outpost_runner/navapi.py`), and those two reads are the truth log's first
+   samples. The truth stays with the referee (ADR-0022): the navigator and the perception process
+   are given nothing, and the check judges as before. It is the first of the two options because
+   the second (the placement's pose for an early frame) would make the check trust a pose the log
+   never held. The test is in `libs/runner/tests/test_perception_hand_off.py` ("the first answer,
+   captured before the sampler's first sample ... is placed by the pose the robot stood at and
+   judged against the scene's object"): red before the change (`answers_placed 0, answers_unplaced
+   1`), green after. In the zero-cost run with the c9 start and goal, the first frame's nearest
+   truth sample is 2 ms from its capture and both answers are placed (`answers_placed 2`).
+2. **Finding 2 was wrong: the detections were not all ranged by the ground plane.** The live
+   recording (`~/.cache/rls/c9/live2/.../20261226T132153-953-perception.mcap`) says `ranged_by:
+   depth` for the green cube's point (299, 148, range 2.25 m) and for the grey box's (387, 151,
+   2.19 m), and `ground_plane` for the red cube's (515, 187) and the blue one's (331, 137).
+   `--keep-frames` now keeps each frame's depth beside it (`<image_sha256>.depth.png`, 16-bit
+   millimetres) and `scripts/slow_loop_c9_frames.py` reports the depth at each cube's projected
+   pixel and at each model point. The frame of the live goal has the same hash in the zero-cost run
+   (`193485b6...edb1e`), and its depth reads: green at (299, 148) 2130 mm, 25 of 25 pixels of the
+   5x5 window non-zero; at the projected centre (299, 136) 2118 mm, 15 of 25; the grey box 2054 mm;
+   red at (515, 187) 0 mm and blue at (331, 137) 0 mm, both outside the face's 0.8 to 4.0 m band by
+   design (0.78 m and 4.22 m). So the blue cube was placed 2 m short for the reason the band gives,
+   not for a missing depth, and `convert.depth_at` (the median of the non-zero pixels of a 5x5
+   window) already does what a one-pixel miss would need. No fault of the image face was found.
+3. **Finding 3: a longer goal.** Start `(0, 2.3, -pi/2)`, goal `(0.2, -0.4)`; `(0.3, -0.4)` was
+   refused (`no path on the map`: it is 0.14 m from the wall `wC_m1`). The robot passes the red
+   cube at 0.32 m and the green at 0.30 m, and sees the blue and the yellow. `goal.status:
+   reached`, 6 answers, all 6 placed, 24 detections, `truth_connections {"checks": 9, "max": 0}`
+   and `perception_connections {"checks": 9, "max": 0}`. The fake provider's fixed pixels make
+   `match_error_m` (median 1.42 m, max 3.21 m) say nothing about a model.
+
+```bash
+libs/simhost/.venv/bin/outpost-host lock -- scripts/slow_loop_c9.sh live ~/.cache/rls/c9/live3 18954 ~/robotics-lab/vision-litellm.env --keep-frames --start 0,2.3,-1.5708 --goal 0.2,-0.4
+```
+
+That live command is the operator's to run; this stream ran its fake mode only.
+
+## 8. Proposed: the profile names the model (not built, the operator decides)
+
+The operator's decision: the robot's profile names which model the slow loop asks (project rule 1),
+instead of the first alias of the installation's `gateway` block
+(`libs/simhost/src/outpost_host/perception.py`, `_start`: `next(iter(gateway.aliases.items()))`).
+The computer vision session's side takes any alias the block has.
+
+- **The field.** `variants.sim.sensors.perception.model: "<alias>"`, a string, beside `segment`. It
+  sits in the simulator's variant only, like the rest of the block (a remote model is the
+  simulator's, ADR-0028 decision 6; the real variant that names one is refused already). The
+  coordinate convention is not in the profile: it is the alias's in the gateway block
+  (`gateway.aliases[alias]`), as the Workshop reads it, so one place holds each fact.
+- **Validation.** In `libs/runfile/src/runfile/profile.py` the key is a non-empty string (the
+  perception table at line 249), with `provenance.model` required like every number of the block.
+  The alias being one of the gateway block's aliases cannot be checked there (the profile does not
+  know the installation); the host service checks it in `Perception._start`, before the process
+  starts: an alias not in `gateway.aliases` is a `failed` row that names the alias and the block's
+  aliases, which refuses the goal `reader_refused` as a failed row already does.
+- **Provenance.** `provenance.model: "chosen"`, the operator's choice, with `why` and `measured`
+  saying which model the B2 and c9 runs used (`robot-er2`). The profile's checksum then covers the
+  model, so a change of model is a new profile version and the run's evaluator profile copy shows
+  which one asked; the call records already carry the alias and the provider's model id.
+- **Absent.** Refuse. A fallback to the first alias is the hidden default this change removes: the
+  same profile would ask a different model on a machine whose block lists the aliases in another
+  order, and the run would still say `live`. With the field absent, the row fails with "the
+  profile's perception block names no `model`" and `ev3-base-oak`'s profile gets `"model":
+  "robot-er2"` in the same change.
+- **Recommended:** the field, required, refused when absent or unknown. The change touches
+  `profile.py` (the key), `robots/ev3-base-oak/profile.json`, `perception.py` and their tests, and
+  `libs/runfile/tests/test_kit_variants.py` may need to allow the one new key; the Workshop and the
+  gateway library are not touched.
