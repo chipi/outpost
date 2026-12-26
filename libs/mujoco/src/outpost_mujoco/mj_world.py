@@ -200,7 +200,7 @@ class MjWorld:
         n = len(angles)
         geomid, dist = np.zeros(n, dtype=np.int32), np.zeros(n)
         mujoco.mj_multiRay(self.model, self.data, pos, vec, np.array([1, 0, 0, 0, 0, 0], dtype=np.uint8), True, -1, geomid, dist, None, n, float(cfg["range_m"]))
-        out = np.where((dist >= float(cfg.get("range_min_m", 0.0))) & (geomid >= 0), dist, np.inf)
+        out = np.where((dist >= float(cfg.get("range_min_m", 0.0))) & (dist <= float(cfg["range_m"])) & (geomid >= 0), dist, np.inf)   # the cutoff mj_multiRay takes does not bound a hit (a wall at 15 m came back 15)
         return out
 
     # ---- the posture (RFC-0039's payload check, R7) -------------------------------------------------------------------------------------------------------------------------
