@@ -855,6 +855,17 @@ other Foxglove channels (`stream.image_annotations`):
   The confidence has two places; the distance, in metres to two places, is there only where depth is
   aligned to the image and has a reading in the box, else the text ends after the confidence
   (never zero, never guessed). The i-th point annotation and the i-th text are one box.
+- **A box's own position (2026-12-26, RFC-0055 W1b).** A device whose detector gives each box a
+  position (the OAK's `spatialCoordinates`) adds it to the text after the distance:
+  `person 0.87 · 1.42 m · x 0.311 y -0.120 z 1.420 m`, metres to three places in the camera's frame
+  (x right, y down, z forward). `Box` has optional `x_m`, `y_m`, `z_m` (all three or none; `z_m`
+  above 0; `check_detection_set` refuses anything else); a device that gives none leaves the text as
+  it was. The `oak` driver keeps `spatialCoordinates.x`, `.y` and `.z` (millimetres to metres) for a
+  box with a depth reading. **Not run on a camera (none attached): the unit of x and y and the sign
+  of y (the lab's frame has y down; depthai's may be up) are `CHECK`s in the driver.** The `fake`
+  gives a position with `FakeDevice(spatial=True)` and declares `align.depth_to_color: "device"`; no
+  other driver declares that term. The viewer reads the position back from the text (`detections()`
+  gives `x_m, y_m, z_m`, null without) and does not draw it on the picture's label.
 - `ImageAnnotations` has no field for a confidence, a distance or an image, so the text carries the
   first two (the viewer's floor reads the confidence back from it and nothing else), and the
   annotation names no image: it is for the sensor's colour image.

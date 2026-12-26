@@ -13,11 +13,15 @@ What this module decides (each is one place to change):
 import base64
 import hashlib
 import json
+import math
 import os
+import statistics
 import stat
 import struct
+import sys
 import threading
 import time
+from array import array
 from collections import OrderedDict
 from pathlib import Path
 
@@ -35,6 +39,10 @@ MAX_LABEL_CHARS = 200
 MAX_BOXES = 200
 IOU_MATCH = 0.5
 SEGMENTS = {"point": "vision.point", "box": "vision.detect"}
+PATCH = 5                  # Find in 3D reads the PATCH x PATCH pixels centred on the model's point (RFC-0055 section 4)
+PATCH_NEEDED = 13          # of the 25, at least this many must be valid: proposed, unmeasured (RFC-0055 section 4)
+DEPTH_SIDE_LIMIT = 4096
+DEPTH_UNIT_M = 0.001   # a reader's 16UC1 depth is millimetres (libs/sensor/CONTRACT.md), 0 is no reading
 COORD_WORDS = {"yx1000": "Answers in 0 to 1000, y then x; the page shows pixels.", "xy1000": "Answers in 0 to 1000, x then y; the page shows pixels.", "pixels": "Answers in pixels."}
 
 
@@ -62,6 +70,45 @@ def jpeg_size(data: bytes) -> tuple:
             return w, h
         i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
     raise ValueError("no frame header")
+
+
+def patch_depth(depth: dict, x: float, y: float) -> dict:
+    """The PATCH x PATCH pixels of a held depth image centred on the pixel that holds the point (x, y), in the picture's pixels. A pixel is valid when it is inside the image and above 0; the
+    patch is {col, row, valid (count), needed, patch (PATCH lists of PATCH booleans, row by row), depth_m (the median of the valid pixels, or None when fewer than PATCH_NEEDED are valid)}.
+    The depth is read at the colour pixel's own index: the caller has checked that the two images are the same size and that the reader says they are aligned. Never scaled, never interpolated."""
+    w, h, u16, scale = depth["width"], depth["height"], depth["u16"], depth["scale"]
+    col, row = min(w - 1, max(0, math.floor(x))), min(h - 1, max(0, math.floor(y)))
+    half, cells, values = PATCH // 2, [], []
+    for r in range(row - half, row + half + 1):
+        line = []
+        for c in range(col - half, col + half + 1):
+            v = u16[r * w + c] if 0 <= r < h and 0 <= c < w else 0
+            line.append(v > 0)
+            if v > 0:
+                values.append(v)
+        cells.append(line)
+    ok = len(values) >= PATCH_NEEDED
+    return {"col": col, "row": row, "valid": len(values), "needed": PATCH_NEEDED, "patch": cells, "depth_m": statistics.median(values) * scale if ok else None}
+
+
+def project(u: float, v: float, z: float, k: dict) -> dict:
+    """The pinhole's position of the pixel (u, v) at the depth z (metres), in the camera's frame: x right, y down, z forward, and the distance from the camera. k is {fx, fy, cx, cy} in pixels of the
+    same image. Distortion is ignored (RFC-0055 section 4)."""
+    x, y = (u - k["cx"]) * z / k["fx"], (v - k["cy"]) * z / k["fy"]
+    return {"x_m": x, "y_m": y, "z_m": z, "distance_m": math.sqrt(x * x + y * y + z * z)}
+
+
+def color_intrinsics(calibration) -> dict | None:
+    """The colour stream's {width, height, fx, fy, cx, cy} out of a reader's `calibration.read` answer, or None when it does not give them in that shape: the fake and the realsense driver publish
+    `calibration["color"]` as an Intrinsics (libs/sensor `Intrinsics.to_dict`); the OAK's `calibration` is depthai's own EEPROM JSON, which has none, so there is nothing to read there."""
+    cal = (calibration or {}).get("calibration") if isinstance(calibration, dict) else None
+    c = cal.get("color") if isinstance(cal, dict) else None
+    if not isinstance(c, dict):
+        return None
+    out = {k: c.get(k) for k in ("width", "height", "fx", "fy", "cx", "cy")}
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in out.values()) or out["fx"] <= 0 or out["fy"] <= 0:
+        return None
+    return out
 
 
 def is_fake_device(identity) -> bool:
@@ -223,7 +270,7 @@ class ModelDesk:
         if "image" not in kinds:
             return None
         first = next(iter(self.models))
-        return {"contract_version": 1, "tools": ["compare"], "timeout_s": VISION_TIMEOUT_S,
+        return {"contract_version": 1, "tools": ["compare"] + (["find3d"] if "depth_image" in kinds else []), "timeout_s": VISION_TIMEOUT_S,
                 "models": [{"alias": a, "segments": list(SEGMENTS.values()), "default": a == first, "note": COORD_WORDS[c]} for a, c in self.models.items()],
                 "camera_detector": "detections" in kinds, "score": False, "spend": self._spend, "frame_upload_limit_bytes": FRAME_BODY_MAX}
 
@@ -236,7 +283,8 @@ class ModelDesk:
 
     def hold(self, label: str, body, detector: bool, fake: bool) -> dict:
         """Hold the frame the page uploaded: `{encoding: "jpeg", width, height, data (base64), captured_at_ns, camera_boxes}`. `detector` is whether the unit's sensor page provides detections
-        (RFC-0055's `camera_detector`); `camera_boxes` is a list of {label, confidence, distance_m, x0, y0, x1, y1} in the picture's pixels, or null when the page has not seen the detector's boxes
+        (RFC-0055's `camera_detector`); `camera_boxes` is a list of {label, confidence, distance_m, x0, y0, x1, y1 (, x_m, y_m, z_m)} in the picture's pixels (the three metres, all or none, are the box's
+        own position in the camera's frame as the detector gave it), or null when the page has not seen the detector's boxes
         (held as "not seen": no agreement is computed, never an empty list). `fake` is whether the reader's device is a stand-in: refused 422 `not_a_real_frame`, unless the installation allows test frames,
         and then the frame's origin is `sim`, never `real`."""
         if fake and not self.allow_test_frames:
@@ -266,18 +314,50 @@ class ModelDesk:
                     and isinstance(b.get("label"), str) and (b.get("confidence") is None or isinstance(b["confidence"], (int, float))) and (b.get("distance_m") is None or isinstance(b["distance_m"], (int, float)))
                 if not ok:
                     raise DeskError(400, "bad_request", "a camera box is {label, confidence, distance_m, x0, y0, x1, y1}")
-                boxes.append({"label": b["label"], "confidence": b.get("confidence"), "distance_m": b.get("distance_m"), "box": {k: float(b[k]) for k in ("x0", "y0", "x1", "y1")}})
+                pos = [b.get(k) for k in ("x_m", "y_m", "z_m")]
+                if any(v is not None for v in pos) and not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in pos):
+                    raise DeskError(400, "bad_request", "a camera box's x_m, y_m and z_m are three numbers or all null")
+                boxes.append({"label": b["label"], "confidence": b.get("confidence"), "distance_m": b.get("distance_m"), "box": {k: float(b[k]) for k in ("x0", "y0", "x1", "y1")},
+                              "position": None if pos[0] is None else {"x_m": float(pos[0]), "y_m": float(pos[1]), "z_m": float(pos[2])}})
+        depth = self._depth_of(body.get("depth"))
         origin = "sim" if fake else "real"
         now = self._clock_ns()
         sha = hashlib.sha256(jpeg).hexdigest()
         with self._lock:
             self._n += 1
             fid = f"{label}-{now // 1_000_000}-{self._n}"
-            self._held[fid] = {"unit": label, "jpeg": jpeg, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "boxes": boxes, "detector": detector, "origin": origin,
+            self._held[fid] = {"unit": label, "jpeg": jpeg, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "boxes": boxes, "detector": detector, "origin": origin, "depth": depth,
                                "expires_at_ns": now + HELD_TTL_S * 1_000_000_000}
             self._sweep(now)
-        return {"frame": {"id": fid, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "held_at_ns": now, "origin": origin},
+        return {"frame": {"id": fid, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "held_at_ns": now, "origin": origin,
+                          "depth": None if depth is None else {"width": depth["width"], "height": depth["height"], "scale_m_per_unit": depth["scale"]}},
                 "expires_at_ns": now + HELD_TTL_S * 1_000_000_000, "camera": {"detector": detector, "boxes": boxes}}
+
+    @staticmethod
+    def _depth_of(raw):
+        """The depth image the page uploaded with the frame, `{encoding: "16UC1", width, height, data (base64, little-endian), scale_m_per_unit?}`, as {width, height, u16, scale}; None when the page sent none."""
+        if raw is None:
+            return None
+        bad = lambda why: DeskError(400, "bad_request", f"depth {why}")  # noqa: E731
+        if not isinstance(raw, dict) or raw.get("encoding") != "16UC1":
+            raise bad("must be {encoding: \"16UC1\", width, height, data, scale_m_per_unit?}")
+        w, h = raw.get("width"), raw.get("height")
+        if not all(isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= DEPTH_SIDE_LIMIT for n in (w, h)):
+            raise bad(f"width and height must be whole numbers from 1 to {DEPTH_SIDE_LIMIT}")
+        scale = raw.get("scale_m_per_unit", DEPTH_UNIT_M)
+        if not (isinstance(scale, (int, float)) and not isinstance(scale, bool) and 0 < scale <= 1):
+            raise bad("scale_m_per_unit must be a number above 0 and at most 1 (the default is 0.001: millimetres)")
+        try:
+            data = base64.b64decode(raw.get("data") if isinstance(raw.get("data"), str) else "", validate=True)
+        except ValueError:
+            raise bad("data must be base64") from None
+        if len(data) != w * h * 2:
+            raise bad(f"data is {len(data)} bytes and {w} x {h} 16UC1 is {w * h * 2}")
+        u16 = array("H")
+        u16.frombytes(data)
+        if sys.byteorder == "big":
+            u16.byteswap()
+        return {"width": w, "height": h, "u16": u16, "scale": float(scale)}
 
     def _frame(self, label: str, fid) -> dict:
         with self._lock:
@@ -341,6 +421,67 @@ class ModelDesk:
                 out["original"] = self.replays.original(record["request_sha256"])
             if held["detector"] and held["boxes"] is not None:
                 out["compare"] = compare(doc["items"], held["boxes"])
+        return out
+
+    # ---- find in 3D (W1b) ----
+    def find3d(self, label: str, body, facts) -> dict:
+        """The model's point for one label, the depth under it and its position in the camera's frame (RFC-0055 section 4). `body` is {frame, label, model?, mode?, people_checked}; `facts()` is what
+        the reader says, read only once the held frame has passed its own checks: {aligned: whether the reader says depth is aligned to colour, why: the words for it when not,
+        intrinsics: color_intrinsics()'s answer or None}.
+
+        Refused before any model is asked (nothing is spent): the frame has no depth (409 `no_depth`); its depth and colour sizes differ, or the reader does not say they are aligned
+        (422 `depth_not_aligned`: the server never scales an index); the reader gives no colour intrinsics at the colour's size (422 `intrinsics_unknown`). Then one call to the gateway, as `ask`
+        makes it (the people rule, the record, the replay), segment vision.point. Of the model's points only the first is located. `find3d` of the answer is null for a no-answer."""
+        if not isinstance(body, dict):
+            raise DeskError(400, "bad_request", "the body must be a JSON object")
+        text = body.get("label")
+        if not (isinstance(text, str) and text.strip() and len(text.strip()) <= MAX_LABEL_CHARS and text.strip() != "*" and "," not in text):
+            raise DeskError(400, "bad_request", f"label must be one object to find: a non-empty string of at most {MAX_LABEL_CHARS} characters, not \"*\", with no comma")
+        held = self._frame(label, body.get("frame"))
+        depth = held["depth"]
+        if depth is None:
+            raise DeskError(409, "no_depth", "this frame was held without a depth image: switch the Depth stream on in the live view, then hold a new frame")
+        if (depth["width"], depth["height"]) != (held["width"], held["height"]):
+            raise DeskError(422, "depth_not_aligned", f"the depth image is {depth['width']} x {depth['height']} and the colour picture {held['width']} x {held['height']}: a depth pixel is read at the colour pixel's own index, "
+                                                      "so two sizes cannot be read together, and the server does not scale an index")
+        known = facts()
+        if not known["aligned"]:
+            raise DeskError(422, "depth_not_aligned", known["why"])
+        k = known["intrinsics"]
+        if k is None:
+            raise DeskError(422, "intrinsics_unknown", "the reader does not publish this camera's colour intrinsics where the Workshop can read them (its `calibration.read` has no `color` entry), so a pixel cannot be turned into a position")
+        if (k["width"], k["height"]) != (held["width"], held["height"]):
+            raise DeskError(422, "intrinsics_unknown", f"the reader's colour intrinsics are for {k['width']} x {k['height']} and the held picture is {held['width']} x {held['height']}: the camera is in another mode than when the frame was held")
+        out = self.ask(label, {"frame": body.get("frame"), "segment": SEGMENTS["point"], "labels": [text.strip()], "model": body.get("model"), "mode": body.get("mode", "live"),
+                               "people_checked": body.get("people_checked")})
+        out["compare"], out["find3d"] = None, None
+        if out["status"] != "answer":
+            return out
+        if not out["items"]:
+            out["find3d"] = {"state": "nothing"}
+            return out
+        item = out["items"][0]
+        found = patch_depth(depth, item["x"], item["y"])
+        read = {"width": depth["width"], "height": depth["height"], "scale_m_per_unit": depth["scale"], "col": found["col"], "row": found["row"], "patch": found["patch"], "valid": found["valid"], "needed": found["needed"]}
+        res = {"item": item, "intrinsics": {**k, "source": "the reader's calibration.read, colour stream"}, "depth": {**read, "median_m": found["depth_m"]}, "position": None, "distance_m": None, "camera": None,
+               "provenance": {"point": ["model"], "depth": ["device", "derived"], "position": ["derived"], "distance": ["derived"], "camera": ["device"], "difference": ["derived"]}}
+        if found["depth_m"] is None:
+            res["state"] = "hole"
+            out["find3d"] = res
+            return out
+        p = project(item["x"], item["y"], found["depth_m"], k)
+        res["state"], res["position"], res["distance_m"] = "found", {k2: p[k2] for k2 in ("x_m", "y_m", "z_m")}, p["distance_m"]
+        if held["detector"] and held["boxes"] is not None:
+            cam = compare([item], held["boxes"])["rows"][0]["camera"]
+            if cam is not None:
+                own, d = cam["position"], cam["distance_m"]
+                along = own["z_m"] if own else d   # a detector that gives only a distance is read against Z, the axis it is along
+                cm = lambda a, b: None if b is None else (a - b) * 100   # noqa: E731
+                res["camera"] = {"label": cam["label"], "confidence": cam["confidence"], "box": cam["box"], "distance_m": d, "position": own,
+                                 "camera_distance_m": None if own is None else math.sqrt(sum(own[a] ** 2 for a in own)),
+                                 "difference_cm": {"x": cm(p["x_m"], own and own["x_m"]), "y": cm(p["y_m"], own and own["y_m"]), "z": cm(p["z_m"], along),
+                                                   "distance": None if own is None else cm(p["distance_m"], math.sqrt(sum(own[a] ** 2 for a in own)))}}
+        out["find3d"] = res
         return out
 
     # ---- the calls ----

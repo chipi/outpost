@@ -157,6 +157,11 @@ class Box:
     w: float
     h: float
     distance_m: float | None  # the box's depth along the camera's axis; None where depth is not aligned or has no reading there
+    # the box's own position in the camera's frame, in metres, as the device gives it (the OAK's spatialCoordinates): x right, y down, z forward, the three together or none.
+    # None where the device gives no position; `z_m` is `distance_m` where both are there
+    x_m: float | None = None
+    y_m: float | None = None
+    z_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -222,6 +227,9 @@ def check_detection_set(d: DetectionSet) -> None:
             raise ValueError(f"detections #{d.sequence}: the box {b.label!r} ({b.x}, {b.y}, {b.w}, {b.h}) is not inside the image, as fractions")
         if b.distance_m is not None and not (_is_number(b.distance_m) and b.distance_m > 0):
             raise ValueError(f"detections #{d.sequence}: the box {b.label!r} has the distance {b.distance_m!r}, which is neither a number above 0 nor None")
+        position = (b.x_m, b.y_m, b.z_m)
+        if any(v is not None for v in position) and not (all(_is_number(v) for v in position) and b.z_m > 0):
+            raise ValueError(f"detections #{d.sequence}: the box {b.label!r} has the position {position!r}, which is neither three numbers with z above 0 nor all None")
 
 
 DISTORTION_MODELS = ("plumb_bob", "rational_polynomial", "equidistant")  # ROS's names (sensor_msgs/CameraInfo), which foxglove.CameraCalibration follows

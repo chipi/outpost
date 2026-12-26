@@ -1,7 +1,7 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages; the standard library, and runfile for the installation (cli.py).
 
     GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /units/{label}/depth-error  /units/{label}/scan-view  /units/{label}/tof-view  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/camera-view  /units/{label}/model/calls  /units/{label}/model/calls/{id}  /units/{label}/lego-view  /units/{label}/measure  /units/{label}/camera-ruler  /sensors/{id}/measured  /kinds  /drivers  /discover  /presets
-    POST /api/v1/units  /units/{label}/record  /units/{label}/model/frames  /units/{label}/model/ask  /units/{label}/measured  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/lego-view  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
+    POST /api/v1/units  /units/{label}/record  /units/{label}/model/frames  /units/{label}/model/ask  /units/{label}/model/find3d  /units/{label}/measured  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/lego-view  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
          (a POST forwarded by the Observatory from a Host that is not loopback needs X-Workshop-Token: the reader's OUTPOST_SENSOR_TOKEN)
     GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers  /learn                           the pages (web/)
     GET /web/{file}                                                                    the pages' own files
@@ -201,6 +201,8 @@ class Handler(BaseHTTPRequestHandler):
             return 201, w.model_hold(rest[1], body)
         if len(rest) == 4 and rest[0] == "units" and rest[2] == "model" and rest[3] == "ask":
             return 200, w.model_ask(rest[1], body)
+        if len(rest) == 4 and rest[0] == "units" and rest[2] == "model" and rest[3] == "find3d":
+            return 200, w.model_find3d(rest[1], body)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "record":
             return 200, w.record_from_device(rest[1], body)
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "measured":

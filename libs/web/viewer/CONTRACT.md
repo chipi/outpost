@@ -559,6 +559,13 @@ page lists `detections` and, for the footprint, on a colour camera's.
   when no history is kept. It also has `seen`, true once a detections message has arrived
   (an empty `boxes` is then "none", not "not seen"). The Workshop's `detections-view` counts
   the flicker from it.
+- `detections()`' boxes also carry `x_m, y_m, z_m` (2026-12-26): the box's own position in metres,
+  read from the label text where the device gives one (`libs/sensor/CONTRACT.md`), else null. The
+  picture's label does not show it.
+- `depthImage()` (2026-12-26) returns a copy of the latest depth frame, `{topic, width, height, u16}`
+  (`u16` a contiguous `Uint16Array`, the reader's 16UC1: millimetres, 0 no reading), or `null` before
+  one has come. The Workshop's "Find in 3D" uploads it beside the colour picture. Checked by
+  `test_viewer_extras_page.py` (`depth_image_checks`, `spatial_checks`).
 - `colourCanvas()` returns the colour image's canvas (the picture the boxes are over; its size is
   the image's) or `null` before one is drawn. The Workshop's "Ask a model" uploads a JPEG of it.
 - `mount(..., { modelPicture: true })` draws the network's input picture, the reader's

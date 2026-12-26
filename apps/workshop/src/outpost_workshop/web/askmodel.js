@@ -1,17 +1,20 @@
-// "Ask a model" (RFC-0055, W1a: Compare): an optional drawer on a camera unit's live view. unit.js loads this file, and its stylesheet, only when the unit's answer carries `model_tools`
+// "Ask a model" (RFC-0055, W1a: Compare, W1b: Find in 3D): an optional drawer on a camera unit's live view. unit.js loads this file, and its stylesheet, only when the unit's answer carries `model_tools`
 // (a Workshop with no gateway settings has neither the field nor these files in any page). This page uploads the colour picture it shows and the camera's boxes over it (a copy, nothing computed);
 // the server holds the frame, calls the model, and computes the agreement with the camera's own boxes; this page draws what it is told (ADR-0005): the held picture, the camera's boxes solid, the model's answer dashed, the sentence for a no-answer from its reason, the calls and a
-// call's record. The only arithmetic here is placing a box as a share of the picture's own size.
+// call's record. The only arithmetic here is placing a box as a share of the picture's own size. Find in 3D uploads the live view's depth image beside the colour picture; the server reads the depth under
+// the model's point and projects it (the median, the hole, the position and the difference from the camera's own are all the server's); this page writes down what it is told.
 import { api, badge, h, post, put } from './common.js';
 
 const STORE = 'rl.workshop.askModel';
-const NOT_YET = ['Find in 3D', 'Label', 'Score'];
+const NOT_YET = ['Label', 'Score'];
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const usd = (v) => (v >= 0.0001 ? `$${v.toFixed(4)}` : `$${v.toPrecision(3)}`);
 const px = (n) => String(Math.round(n));
 const clock = (ns) => new Date(ns / 1e6).toTimeString().slice(0, 8);
 const plain = (e) => String(e && e.message ? e.message : e).replace(/^[a-z_]+: /, '');   // the API's `code: message`, as the message alone
 const pct = (v, whole) => `${(100 * v / whole).toFixed(3)}%`;
+const m3 = (n) => `${n < 0 ? '−' : ''}${Math.abs(n).toFixed(3)}`;   // a minus sign, not a hyphen, for a number the server gave
+const cm = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)} cm`;
 const unitWord = (kind, n) => (kind === 'vision.detect' ? (n === 1 ? 'box' : 'boxes') : (n === 1 ? 'point' : 'points'));
 
 // the words for each no-answer, one sentence each and a smaller one under it; the tone is the ladder (a warning when nothing is wrong with the model or the frame, an error when something broke)
@@ -37,7 +40,8 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     document.head.append(link);
   });
   const enc = encodeURIComponent(unit.label);
-  const S = { open: false, held: null, holding: false, holdError: null, res: null, err: null, busy: false, ticked: false, kind: 'point', model: (tools.models.find((m) => m.default) || tools.models[0]).alias,
+  const has3d = tools.tools.includes('find3d');
+  const S = { tab: 'compare', fres: null, open: false, held: null, holding: false, holdError: null, res: null, err: null, busy: false, ticked: false, kind: 'point', model: (tools.models.find((m) => m.default) || tools.models[0]).alias,
     layers: { dev: true, mdl: true }, spend: tools.spend, calls: [], query: '' };
 
   const button = h('button', { class: 'ui-btn ask-open', type: 'button', id: 'ask-open', 'aria-expanded': 'false', 'aria-controls': 'ask-drawer' }, '◇ Ask a model');
@@ -49,9 +53,12 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
 
   // ---- the form, made once: a field redrawn under a typing hand would lose its place ----
   const q = h('input', { class: 'ui-input', id: 'ask-q', type: 'text', placeholder: 'the red cube', autocomplete: 'off', 'aria-label': 'What to look for' });
-  const chips = h('div', { class: 'ask-chips' }, ['the red cube', 'all objects'].map((t) => h('button', { class: 'ui-btn', type: 'button', 'data-q': t }, t)));
+  const chipsOf = (list) => h('div', { class: 'ask-chips' }, list.map((t) => h('button', { class: 'ui-btn', type: 'button', 'data-q': t }, t)));
+  const chips = chipsOf(['the red cube', 'all objects']), chips3d = chipsOf(['the red cube', 'the blue block']);
+  const hint = h('span', { class: 'ask-line', id: 'ask-hint' });
   const kindBox = h('div', { class: 'ask-seg', role: 'radiogroup', 'aria-label': 'Answer as' }, [['point', 'Points'], ['box', 'Boxes']].map(([v, w]) =>
     h('label', null, h('input', { type: 'radio', name: 'ask-kind', value: v, ...(v === S.kind ? { checked: true } : {}) }), w)));
+  const kindField = h('div', { class: 'ask-field', id: 'ask-kind-field' }, h('span', { class: 'ask-lab' }, 'Answer as'), kindBox);
   const model = h('select', { class: 'ui-input', id: 'ask-model', 'aria-label': 'Model' }, tools.models.map((m) => h('option', { value: m.alias }, m.alias)));
   const modelNote = h('span', { class: 'ask-line', id: 'ask-model-note' });
   const spendLine = h('span', { class: 'ask-line', id: 'ask-spend' });
@@ -63,41 +70,50 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
   const askWhy = h('span', { class: 'ask-why', id: 'ask-why', role: 'status' });
   const sends = h('p', { class: 'ask-sends', id: 'ask-sends' });
   const form = h('form', { id: 'ask-form', 'aria-label': 'Ask a model' },
-    h('div', { class: 'ask-field' }, h('label', { for: 'ask-q' }, 'Ask for'), q, chips,
-      h('span', { class: 'ask-line' }, 'Separate several with commas. “all objects” asks for every object and cannot be mixed.')),
-    h('div', { class: 'ask-field' }, h('span', { class: 'ask-lab' }, 'Answer as'), kindBox),
+    h('div', { class: 'ask-field' }, h('label', { for: 'ask-q' }, 'Ask for'), q, chips, chips3d, hint),
+    kindField,
     h('div', { class: 'ask-field' }, h('label', { for: 'ask-model' }, 'Model'), model, modelNote, spendLine),
     confirm, h('div', { class: 'ask-row' }, askBtn, askWhy), h('details', null, h('summary', null, 'What is sent'), sends));
 
   const labels = () => { const t = q.value.trim().toLowerCase(); return t === 'all objects' ? ['*'] : t.split(',').map((s) => s.trim()).filter(Boolean); };
-  const segment = () => (S.kind === 'box' ? 'vision.detect' : 'vision.point');
+  const find = () => S.tab === 'find';
+  const cur = () => (find() ? S.fres : S.res);
+  const segment = () => (find() || S.kind !== 'box' ? 'vision.point' : 'vision.detect');
+  const noDepth = () => Boolean(S.held && !S.held.frame.depth);
   const sync = () => {
-    const ls = labels();
+    const ls = labels(), one = ls.length === 1 && ls[0] !== '*';
     S.query = q.value;
+    chips.hidden = find(); chips3d.hidden = !find(); kindField.hidden = find();
+    hint.textContent = find() ? 'One object. Separate nothing with commas: only one is located. The model answers as a point, and the depth under it gives the position.'
+      : 'Separate several with commas. “all objects” asks for every object and cannot be mixed.';
     const sim = Boolean(S.held && S.held.frame.origin === 'sim');   // a test frame from a fake reader: nothing to confirm
     const ok = S.ticked || sim;
-    const why = S.busy ? 'Waiting for the model.' : !S.held ? 'Hold a frame first.' : !ls.length ? 'Write what to look for.' : !ok ? 'Tick “No people in this frame” to send it.'
-      : `Sends this one frame to the model. It is given ${tools.timeout_s} s.`;
-    askBtn.disabled = !(S.held && ls.length && ok && !S.busy);
+    const want = find() ? one : ls.length > 0;
+    const why = S.busy ? 'Waiting for the model.' : !S.held ? 'Hold a frame first.' : find() && noDepth() ? 'This frame was held without a depth image: switch the Depth stream on in the live view, then hold a new frame.'
+      : !want ? (find() && ls.length ? 'Find one object: no comma, and not “all objects”.' : 'Write what to look for.') : !ok ? 'Tick “No people in this frame” to send it.'
+      : `Sends this one frame${find() ? ' and its depth' : ''} to the model. It is given ${tools.timeout_s} s.`;   // only the picture goes to the model; the depth stays on this machine
+    askBtn.disabled = !(S.held && want && ok && !S.busy && !(find() && noDepth()));
     tickLabel.hidden = sim;
     confirmText.textContent = sim ? 'Nothing to confirm: this is a test frame from a fake reader, sent as origin sim. It shows no one.'
       : 'This is a real frame. It goes to a cloud model, on a paid key, and a frame with a person in it must not. Nothing is sent until you confirm. There is no automatic check; you are the check.';
     confirm.toggleAttribute('data-sim', sim);
-    askBtn.textContent = `Ask ${S.model}`;
+    askBtn.textContent = find() ? `Find in 3D with ${S.model}` : `Ask ${S.model}`;
     askWhy.textContent = why;
     confirm.toggleAttribute('data-ok', S.ticked && !sim);
-    for (const el of [q, tick, model, ...chips.children, ...kindBox.querySelectorAll('input')]) el.disabled = S.busy;
+    for (const el of [q, tick, model, ...chips.children, ...chips3d.children, ...kindBox.querySelectorAll('input')]) el.disabled = S.busy;
     const spec = tools.models.find((m) => m.alias === S.model);
     modelNote.textContent = spec ? spec.note : '';
     spendLine.textContent = S.spend ? `Key spend: ${usd(S.spend.key_spend_usd)}${S.spend.key_max_budget_usd ? ` of ${usd(S.spend.key_max_budget_usd)}` : ''} used, as LiteLLM last reported it.` : 'Key spend is shown after the first call.';
-    sends.textContent = `${segment()} · labels ${ls.length ? JSON.stringify(ls) : '[…]'} · ${S.model} · frame ${S.held ? S.held.frame.id : 'none held'}, origin ${S.held ? S.held.frame.origin : 'real'}, people_checked ${sim ? 'not needed' : S.ticked}`;
+    sends.textContent = `${segment()} · labels ${ls.length ? JSON.stringify(ls) : '[…]'} · ${S.model} · frame ${S.held ? S.held.frame.id : 'none held'}, origin ${S.held ? S.held.frame.origin : 'real'}, people_checked ${sim ? 'not needed' : S.ticked}`
+      + (find() ? ' · the picture only: the depth image stays on this machine' : '');
   };
   q.addEventListener('input', sync);
   chips.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; q.value = b.dataset.q; if (q.value === 'all objects') { S.kind = 'box'; kindBox.querySelector('[value=box]').checked = true; } sync(); });
+  chips3d.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; q.value = b.dataset.q; sync(); });
   kindBox.addEventListener('change', (e) => { S.kind = e.target.value; sync(); });
   model.addEventListener('change', () => { S.model = model.value; sync(); });
   tick.addEventListener('change', () => { S.ticked = tick.checked; sync(); });
-  form.addEventListener('submit', (e) => { e.preventDefault(); if (!askBtn.disabled) ask('live'); });
+  form.addEventListener('submit', (e) => { e.preventDefault(); if (!askBtn.disabled) go('live'); });
 
   // ---- the held frame and its two layers ----
   function drawFrame() {
@@ -107,31 +123,33 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
         h('button', { class: 'ui-btn', type: 'button', id: 'ask-hold' }, 'Hold a frame'));
     }
     const { frame, camera } = S.held, W = frame.width, H = frame.height;
-    const answered = S.res && S.res.status === 'answer';
+    const res = cur(), answered = res && res.status === 'answer';
     const box = (b) => `left:${pct(b.x0, W)};top:${pct(b.y0, H)};width:${pct(b.x1 - b.x0, W)};height:${pct(b.y1 - b.y0, H)}`;
     const flip = (x1) => (x1 > 0.78 * W ? ' ask-r' : '');
     const seen = Array.isArray(camera.boxes);
     const dev = (camera.boxes || []).map((c) => h('div', { class: 'ask-det' + flip(c.box.x1), style: box(c.box), 'data-label': c.label },
       h('span', null, `${c.label} ${c.confidence === null ? '' : c.confidence.toFixed(2)}${c.distance_m === null ? '' : ` · ${c.distance_m.toFixed(2)} m`}`.trim())));
-    const mdl = answered ? S.res.items.map((it) => (it.box
+    const items = answered ? (find() ? res.items.slice(0, 1) : res.items) : [];   // Find in 3D locates the first point only
+    const tag = (it) => (find() && res.find3d && res.find3d.state === 'found' ? ` · ${res.find3d.depth.median_m.toFixed(2)} m` : find() && res.find3d && res.find3d.state === 'hole' ? ' · no depth' : '');
+    const mdl = answered ? items.map((it) => (it.box
       ? h('div', { class: 'ask-mdl-box' + flip(it.box.x1), style: box(it.box), 'data-label': it.label }, h('span', null, it.label))
-      : h('div', { class: 'ask-mdl-pt', style: `left:${pct(it.x, W)};top:${pct(it.y, H)}`, 'data-label': it.label }, h('i'), h('span', null, it.label)))) : [];
+      : h('div', { class: 'ask-mdl-pt' + (it.x > (find() ? 0.5 : 0.78) * W ? ' ask-r' : ''), style: `left:${pct(it.x, W)};top:${pct(it.y, H)}`, 'data-label': it.label }, h('i'), h('span', null, `${it.label}${tag(it)}`)))) : [];
     const devLayer = h('div', { class: 'ask-layer', id: 'ask-layer-dev', hidden: !S.layers.dev }, dev);
     const mdlLayer = h('div', { class: 'ask-layer', id: 'ask-layer-mdl', hidden: !S.layers.mdl || !answered }, mdl);
     const pill = h('div', { class: 'ask-pill', id: 'ask-pill', hidden: !answered || !S.layers.mdl },
-      answered ? `model: ${S.res.model} · ${S.res.segment} · ${S.res.call.mode === 'replay' ? 'replayed' : 'live'}` : '');
+      answered ? `model: ${res.model} · ${res.segment} · ${res.call.mode === 'replay' ? 'replayed' : 'live'}` : '');
     const devBox = h('input', { type: 'checkbox', id: 'ask-t-dev', ...(S.layers.dev ? { checked: true } : {}) });
     const mdlBox = h('input', { type: 'checkbox', id: 'ask-t-mdl', ...(S.layers.mdl ? { checked: true } : {}), ...(answered ? {} : { disabled: true }) });
     devBox.addEventListener('change', () => { S.layers.dev = devBox.checked; devLayer.hidden = !devBox.checked; });
     mdlBox.addEventListener('change', () => { S.layers.mdl = mdlBox.checked; mdlLayer.hidden = !mdlBox.checked; pill.hidden = !mdlBox.checked; });
-    const n = answered ? S.res.items.length : 0;
+    const n = items.length;
     const hold = h('button', { class: 'ui-btn', type: 'button', id: 'ask-hold' }, 'Hold a new frame');
     put(figure, h('figure', null,
       h('div', { class: 'ask-stage', id: 'ask-stage', role: 'group', 'aria-label': 'The held frame with its layers', style: `aspect-ratio:${W} / ${H}` },
         h('img', { src: S.image, alt: `The held colour frame of ${unit.label}`, width: W, height: H }), devLayer, mdlLayer, pill),
       h('div', { class: 'ask-legend' },
         camera.detector ? h('label', null, devBox, h('span', { class: 'ask-sw ask-sw-dev' }), seen ? `Camera: its own detector · ${camera.boxes.length} ${camera.boxes.length === 1 ? 'box' : 'boxes'}` : 'Camera: its boxes were not seen for this frame') : null,
-        h('label', null, mdlBox, h('span', { class: 'ask-sw ask-sw-mdl' }), answered ? `model: ${S.res.model} · ${n} ${unitWord(S.res.segment, n)}` : 'model: no answer yet')),
+        h('label', null, mdlBox, h('span', { class: 'ask-sw ask-sw-mdl' }), answered ? `model: ${res.model} · ${n} ${unitWord(res.segment, n)}` : 'model: no answer yet')),
       h('p', { class: 'ask-line', id: 'ask-frame-line' }, 'Held copy of the live view: frame ', h('span', { class: 'mono' }, frame.id), ` · ${W} x ${H} · origin `, h('span', { class: 'mono' }, frame.origin),
         ` · held at ${clock(frame.held_at_ns)}. The live view keeps moving; this copy does not. `, hold)));
   }
@@ -140,7 +158,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
   let timer = null;
   function drawOutcome() {
     clearInterval(timer);
-    const r = S.res;
+    const r = cur();
     if (S.busy) {
       const elapsed = h('span', { id: 'ask-elapsed' }, '0.0 s'), t0 = Date.now();
       timer = setInterval(() => { elapsed.textContent = `${((Date.now() - t0) / 1000).toFixed(1)} s`; }, 100);
@@ -150,23 +168,24 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
         h('p', { class: 'ask-sub' }, elapsed, ` of the ${tools.timeout_s} s it is given. After that the call ends as “timeout” and nothing is drawn.`)));
     }
     if (S.err) return put(outcome, h('div', { class: 'ask-outcome', role: 'alert', id: 'ask-error' }, h('div', { class: 'ask-head' }, badge('error', 'not asked')), h('p', { class: 'ask-sentence' }, S.err)));
-    if (!r) return put(outcome, h('div', { class: 'ask-outcome' }, h('p', { class: 'ask-sub' }, 'No answer yet. The answer will be drawn over the frame, labelled with the model that gave it.')));
+    if (!r) return put(outcome, h('div', { class: 'ask-outcome' }, h('p', { class: 'ask-sub' }, find() ? 'No answer yet. The model’s point, the depth under it and a position in metres will appear here.' : 'No answer yet. The answer will be drawn over the frame, labelled with the model that gave it.')));
     const recordLink = h('button', { class: 'ask-link', type: 'button', 'data-rec': r.call_id }, `Call record ${r.call.request_sha256.slice(0, 12)}…`);
     const again = (word) => h('button', { class: 'ui-btn', type: 'button', id: 'ask-again' }, word);
     if (r.status === 'no_answer') {
       const [tone, sentence, sub] = noAnswer(r, tools.timeout_s);
       const b = again('Ask again');
-      b.addEventListener('click', () => ask('live'));
+      b.addEventListener('click', () => go('live'));
       return put(outcome, h('div', { class: 'ask-outcome', role: 'alert', id: 'ask-noanswer' },
         h('div', { class: 'ask-head' }, badge(tone, 'no answer'), h('span', { class: 'ask-reason' }, r.reason), h('span', { class: 'ask-src' }, `model: ${r.model || S.model}`)),
         h('p', { class: 'ask-sentence' }, sentence), h('p', { class: 'ask-sub' }, sub), h('p', { class: 'ask-sub' }, 'No overlay is drawn. An earlier answer, if there was one, is for an earlier question and is not shown here.'),
         r.detail ? h('p', { class: 'ask-sends' }, r.detail) : null, h('div', { class: 'ask-row' }, recordLink, r.reason === 'refused' ? null : b)));
     }
+    if (find()) return drawFind(r, recordLink, again);
     const replay = r.call.mode === 'replay', o = replay && r.original ? r.original : null, n = r.items.length;
     const lat = o ? o.latency_ms : r.call.latency_ms, cost = o ? o.cost_usd : r.cost_usd, tin = o ? o.tokens_in : r.call.tokens_in, tout = o ? o.tokens_out : r.call.tokens_out;
     const asked = r.what_was_sent.labels[0] === '*' ? 'all objects' : r.what_was_sent.labels.join(', ');
     const b = again(replay ? 'Ask live again' : 'Ask again');
-    b.addEventListener('click', () => ask(replay ? 'live' : 'replay'));
+    b.addEventListener('click', () => go(replay ? 'live' : 'replay'));
     const cmp = r.compare;
     const rows = n ? h('table', { class: 'list items' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Label'), h('th', { scope: 'col' }, r.segment === 'vision.detect' ? 'Box, px' : 'Point, px'),
       cmp ? h('th', { scope: 'col' }, 'Camera') : null)), h('tbody', null, r.items.map((it, i) => h('tr', null,
@@ -190,6 +209,59 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
       h('div', { class: 'ask-row' }, recordLink, b)));
   }
 
+
+  // ---- Find in 3D: the server's find3d, written down (nothing is computed here) ----
+  const src = (kind, text) => h('span', { class: `ask-src ask-src-${kind}` }, text);
+  const tags = (list, model) => (list || []).map((w) => (w === 'model' ? src('m', `model: ${model}`) : src(w === 'device' ? 'd' : 'x', w)));
+  function drawFind(r, recordLink, again) {
+    const replay = r.call.mode === 'replay', f = r.find3d, b = again(replay ? 'Ask live again' : 'Ask again');
+    b.addEventListener('click', () => go(replay ? 'live' : 'replay'));
+    const asked = r.what_was_sent.labels[0];
+    const head = h('div', { class: 'ask-head' }, badge(replay ? 'info' : 'ok', replay ? 'replayed' : 'answer'), h('span', { class: 'ask-src' }, `model: ${r.model}`), replay ? null : h('span', { class: 'ask-reason' }, 'live'));
+    const tail = [r.warning ? h('p', { class: 'ask-sub error', id: 'ask-warning', role: 'alert' }, r.warning) : null, h('div', { class: 'ask-row' }, recordLink, b)];
+    if (f.state === 'nothing') {
+      return put(outcome, h('div', { class: 'ask-outcome', role: 'status', 'aria-live': 'polite', id: 'ask-answer' }, head,
+        h('p', { class: 'ask-sentence' }, `${r.model} looked and found no “${asked}”. That is an answer, not a failure.`),
+        h('p', { class: 'ask-sub', id: 'ask-find-nothing' }, 'The model found nothing, so there is no pixel to read a depth from.'), tail));
+    }
+    const hole = f.state === 'hole', d = f.depth, p = f.position, k = f.intrinsics, pv = f.provenance;
+    const cells = d.patch.flat().map((ok) => h('i', ok ? null : { class: 'hole' }));
+    const row = (name, value, tagList, note) => h('div', null, h('dt', null, name), h('dd', null, value, tagList, note ? h('small', null, note) : null));
+    const rows = h('dl', { class: 'ask-rows', id: 'ask-find-rows' },
+      row('Model’s point', `${px(f.item.x)}, ${px(f.item.y)} px`, tags(pv.point, r.model)),
+      row('Depth there', hole ? 'none: a hole' : `${d.median_m.toFixed(3)} m`, tags(hole ? pv.depth.filter((w) => w !== 'derived') : pv.depth, r.model),   // nothing is derived from no depth
+        hole ? `No valid depth in the ${d.patch.length} x ${d.patch.length} pixels around the point (${d.valid} of ${d.patch.flat().length}; at least ${d.needed} are needed). The stereo pair could not match this spot, which happens on shiny, plain or very near surfaces. No depth is guessed.`
+          : `From the held depth image: the median of the valid pixels in the ${d.patch.length} x ${d.patch.length} around the point (${d.valid} of ${d.patch.flat().length}).`),
+      row('Position, camera frame', hole ? 'not computed' : `x ${m3(p.x_m)} m · y ${m3(p.y_m)} m · z ${m3(p.z_m)} m`, hole ? null : tags(pv.position, r.model),
+        `x right, y down, z forward.${hole ? '' : ` Projected with the camera’s own intrinsics as its reader gives them: fx ${k.fx}, fy ${k.fy}, cx ${k.cx}, cy ${k.cy} (colour image, ${k.width} x ${k.height}). Lens distortion is not corrected.`}`),
+      row('Distance', hole ? 'not computed' : `${f.distance_m.toFixed(3)} m`, hole ? null : tags(pv.distance, r.model)));
+    const patch = h('div', { class: 'ask-patchrow' }, h('div', { class: 'ask-patch', id: 'ask-patch', role: 'img', 'aria-label': `Depth samples around the point: ${d.valid} of ${cells.length} valid` }, cells),
+      h('span', { class: 'ask-sub' }, `The ${d.patch.length} x ${d.patch.length} depth pixels read around the point.${d.valid < cells.length ? ' Hatched: no depth.' : ''}`));
+    let cmp;
+    const cam = f.camera;
+    if (!tools.camera_detector) cmp = h('p', { class: 'ask-nodet', id: 'ask-find-cam' }, 'This camera has no detector of its own, so it has no position of its own to compare with.');
+    else if (hole) cmp = null;
+    else if (!Array.isArray(S.held.camera.boxes)) cmp = h('p', { class: 'ask-sub', id: 'ask-find-cam' }, 'The camera’s own boxes were not seen for this frame, so there is nothing to compare with.');
+    else if (!cam) cmp = h('p', { class: 'ask-sub', id: 'ask-find-cam' }, 'The camera’s detector has no box at this point, so there is no position of its own to compare with.');
+    else {
+      const o = cam.position, dc = cam.difference_cm;
+      const line = (axis, mine, theirs, diff) => h('tr', null, h('td', { 'data-label': 'Axis' }, axis), h('td', { 'data-label': 'Model and depth', class: 'n' }, `${m3(mine)} m`),
+        h('td', { 'data-label': 'Camera’s own', class: 'n' }, theirs === null ? 'not given' : `${m3(theirs)} m`), h('td', { 'data-label': 'Difference', class: 'n' }, diff === null ? 'not compared' : cm(diff)));
+      cmp = h('div', { id: 'ask-find-cam', class: 'ask-cam' },
+        h('h4', { class: 'ask-sub-h' }, `Beside the camera’s own ${o ? 'position' : 'distance'} (box ${cam.label}${cam.confidence === null ? '' : ` ${cam.confidence.toFixed(2)}`})`),
+        h('table', { class: 'list ask-diff' }, h('thead', null, h('tr', null, ['Axis', 'Model and depth', 'Camera’s own', 'Difference'].map((t) => h('th', { scope: 'col' }, t)))),
+          h('tbody', null, line('x (right)', p.x_m, o && o.x_m, dc.x), line('y (down)', p.y_m, o && o.y_m, dc.y), line('z (forward)', p.z_m, o ? o.z_m : cam.distance_m, dc.z),
+            line('distance', f.distance_m, o ? cam.camera_distance_m : null, dc.distance))),
+        h('p', { class: 'ask-sub' }, o ? `The two disagree by ${Math.abs(dc.distance).toFixed(1)} cm in distance. Neither is the truth: one is a model’s point read through depth, the other the camera’s own box through its own depth.`
+          : `This camera gives a distance along its axis for the box and no position, so only z is compared. The two disagree by ${Math.abs(dc.z).toFixed(1)} cm. Neither is the truth.`),
+        h('p', { class: 'ask-sub' }, 'Camera’s own: ', tags(pv.camera, r.model)));
+    }
+    return put(outcome, h('div', { class: 'ask-outcome', role: 'status', 'aria-live': 'polite', id: 'ask-answer' }, head,
+      h('p', { class: 'ask-sentence' }, hole ? `${r.model} found the “${asked}” at ${px(f.item.x)}, ${px(f.item.y)} px, but there is no depth there.` : `${r.model} found the “${asked}”, ${f.distance_m.toFixed(2)} m from the camera.`),
+      replay ? h('p', { class: 'ask-sub' }, 'No call was made: the same frame, question and model were asked before, and this is that answer read back. The depth and the position are worked out again from the held frame.') : null,
+      h('section', { 'aria-label': 'Position' }, rows, patch), cmp, h('p', { class: 'ask-sub' }, 'The model’s point is not a measurement and it gives no confidence. The depth is the camera’s, read at the same pixel of its colour picture.'), tail));
+  }
+
   function drawCalls() {
     if (!S.held) return put(callsBox);
     if (!S.calls.length) return put(callsBox, h('h3', null, 'Calls on this frame'), h('p', { class: 'ask-line' }, 'None yet. Every call, failed ones too, is recorded.'));
@@ -205,6 +277,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
 
   // ---- the flow ----
   // the page uploads what it shows: a JPEG of the colour picture's canvas and, for a camera with a detector, the boxes the viewer last drew over it (null when it has seen none)
+  const base64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
   async function snapshot() {
     const v = viewer();
     const canvas = v && typeof v.colourCanvas === 'function' ? v.colourCanvas() : null;
@@ -213,8 +286,9 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     if (!blob) throw new Error('The colour picture could not be copied from the live view.');
     const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(r.error); r.readAsDataURL(blob); });
     const d = tools.camera_detector && typeof v.detections === 'function' ? v.detections() : null;
+    const z = has3d && typeof v.depthImage === 'function' ? v.depthImage() : null;   // the depth image as the live view has it (millimetres, 16UC1, little-endian as the browser holds it): a copy, sent as it is
     return { url, body: { encoding: 'jpeg', width: canvas.width, height: canvas.height, data: url.slice(url.indexOf(',') + 1), captured_at_ns: Date.now() * 1e6,
-      camera_boxes: d && d.seen ? d.boxes : null } };
+      camera_boxes: d && d.seen ? d.boxes : null, depth: z ? { encoding: '16UC1', width: z.width, height: z.height, data: base64(new Uint8Array(z.u16.buffer, z.u16.byteOffset, z.u16.byteLength)) } : null } };
   }
   async function hold(patience = 0) {   // `patience`: how many more seconds to wait for the live view's first colour picture (a drawer restored open comes before it)
     S.holding = true; S.holdError = null; draw();
@@ -222,7 +296,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
       const { url, body } = await snapshot();
       S.held = await post(`units/${enc}/model/frames`, body);
       S.image = url;
-      S.res = null; S.err = null; S.calls = [];
+      S.res = null; S.fres = null; S.err = null; S.calls = [];
     } catch (e) {
       if (e.noPicture && patience > 0 && S.open) { await new Promise((done) => setTimeout(done, 1000)); return hold(patience - 1); }
       S.held = null; S.holdError = plain(e);
@@ -238,6 +312,16 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     } catch (e) { S.res = null; S.err = plain(e); }
     S.busy = false; draw();
   }
+  async function findIn3d(mode) {
+    S.busy = true; S.err = null; draw();
+    try {
+      S.fres = await post(`units/${enc}/model/find3d`, { frame: S.held.frame.id, label: labels()[0], model: S.model, mode, people_checked: S.ticked });
+      if (S.fres.spend) S.spend = S.fres.spend;
+      S.calls = (await api(`units/${enc}/model/calls?frame=${encodeURIComponent(S.held.frame.id)}`)).calls;
+    } catch (e) { S.fres = null; S.err = plain(e); }
+    S.busy = false; draw();
+  }
+  const go = (mode) => (find() ? findIn3d(mode) : ask(mode));
   figure.addEventListener('click', (e) => { if (e.target.closest('#ask-hold')) hold(); });
   drawer.addEventListener('click', (e) => { const b = e.target.closest('[data-rec]'); if (b) showRecord(b.dataset.rec); });
 
@@ -269,13 +353,29 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
   button.addEventListener('click', () => setOpen(!S.open, true));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open && !rec.open) setOpen(false, true); });
 
-  const tabs = h('div', { class: 'ask-tabs', role: 'tablist', 'aria-label': 'Tools' },
-    h('button', { role: 'tab', type: 'button', id: 'ask-tab-compare', 'aria-selected': 'true', 'aria-controls': 'ask-panel' }, 'Compare'),
-    NOT_YET.map((n) => h('button', { role: 'tab', type: 'button', 'aria-selected': 'false', 'aria-disabled': 'true', tabindex: '-1', class: 'ask-soon', title: 'Not built yet' }, n, h('small', null, ' coming'))));
+  const tabBtn = (id, text, selected) => h('button', { role: 'tab', type: 'button', id: `ask-tab-${id}`, 'aria-selected': String(selected), 'aria-controls': 'ask-panel', tabindex: selected ? '0' : '-1' }, text);
+  const tabs = h('div', { class: 'ask-tabs', role: 'tablist', 'aria-label': 'Tools' }, tabBtn('compare', 'Compare', true), has3d ? tabBtn('find', 'Find in 3D', false) : null,
+    (has3d ? NOT_YET : ['Find in 3D', ...NOT_YET]).map((n) => h('button', { role: 'tab', type: 'button', 'aria-selected': 'false', 'aria-disabled': 'true', tabindex: '-1', class: 'ask-soon', title: 'Not built yet' }, n, h('small', null, ' coming'))));
+  const panel = h('div', { class: 'ask-tp', id: 'ask-panel', role: 'tabpanel', 'aria-labelledby': 'ask-tab-compare' }, figure, form, outcome, callsBox);
+  function pick(tab, user) {
+    if (S.busy) return;
+    S.tab = tab; S.err = null;
+    for (const id of ['compare', 'find']) { const t = tabs.querySelector(`#ask-tab-${id}`); if (t) { t.setAttribute('aria-selected', String(id === tab)); t.tabIndex = id === tab ? 0 : -1; } }
+    panel.setAttribute('aria-labelledby', `ask-tab-${tab}`);
+    drawer.dataset.tab = tab;
+    draw();
+    if (user) tabs.querySelector(`#ask-tab-${tab}`).focus();
+  }
+  tabs.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]:not([aria-disabled])'); if (t) pick(t.id.replace('ask-tab-', ''), false); });
+  tabs.addEventListener('keydown', (e) => {
+    const live = [...tabs.querySelectorAll('[role=tab]:not([aria-disabled])')], i = live.indexOf(document.activeElement);
+    if (i < 0 || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    pick(live[e.key === 'Home' ? 0 : e.key === 'End' ? live.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : live.length - 1)) % live.length].id.replace('ask-tab-', ''), true);
+  });
   const close = h('button', { class: 'ui-btn ask-close', type: 'button', id: 'ask-close' }, 'Close');
   close.addEventListener('click', () => setOpen(false, true));
-  put(drawer, h('div', { class: 'ask-dh' }, h('h2', { id: 'ask-h' }, 'Ask a model'), h('span', { class: 'mono ask-unit' }, unit.label), close), tabs,
-    h('div', { class: 'ask-tp', id: 'ask-panel', role: 'tabpanel', 'aria-labelledby': 'ask-tab-compare' }, figure, form, outcome, callsBox));
+  put(drawer, h('div', { class: 'ask-dh' }, h('h2', { id: 'ask-h' }, 'Ask a model'), h('span', { class: 'mono ask-unit' }, unit.label), close), tabs, panel);
   main.append(drawer);
   document.body.append(rec);
   toolbar.append(button);

@@ -7,6 +7,8 @@ Run with the Observatory's venv (it has Playwright) after `uv sync` in apps/work
   cd apps/observatory && uv run --frozen python ../../apps/workshop/tests/test_workshop_pages.py
 Not a unittest module: the Workshop's `unittest discover` finds nothing here. `make test-workshop-pages` runs it."""
 
+import array
+import base64
 import hashlib
 import http.client
 import http.server
@@ -5288,6 +5290,9 @@ def desk_checks(browser, base, scratch, recordings_url):
         ctx.close()
 
 
+FIND_POINTS = {"find": [250, 650], "hole": [350, 250]}   # ER 2's [y, x] in 0 to 1000: pixel (41.6, 12.0) and (16.0, 16.8) of the fake's 64 x 48
+
+
 class FakeLiteLLM:
     """A LiteLLM on 127.0.0.1 for the ask-a-model checks: the only address a model call can reach. `mode` is what the next call returns."""
 
@@ -5303,7 +5308,8 @@ class FakeLiteLLM:
                     status, payload, headers = 429, {"error": {"message": "Budget has been exceeded! Key=robotics-vision", "type": "budget_exceeded"}}, {}
                 else:
                     asked = body["messages"][0]["content"][0]["text"]
-                    text = json.dumps([{"box": [333, 332, 500, 500], "label": "red cube"}] if '"box"' in asked else [{"point": [416, 416], "label": "red cube"}])
+                    at = FIND_POINTS.get(outer.mode)   # Find in 3D's points: inside the fake detector's first block, and inside the fake depth's hole
+                    text = json.dumps([{"point": at, "label": "red cube"}] if at else [{"box": [333, 332, 500, 500], "label": "red cube"}] if '"box"' in asked else [{"point": [416, 416], "label": "red cube"}])
                     status = 200
                     payload = {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1115, "completion_tokens": 152, "cost": 0.0004}}
                     headers = {"x-litellm-key-spend": "0.41", "x-litellm-key-max-budget": "5.0"}
@@ -5353,7 +5359,7 @@ def ask_model_checks(browser, scratch):
     procs = []
     opened = "try { localStorage.setItem('rl.workshop.askModel', 'open'); } catch (e) {}"
     try:
-        a, sa = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "a"), "detections", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
+        a, sa = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "a"), "detections", "spatial", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(a)
         b, sb = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "b"), "serial=FAKE0002", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(b)
@@ -5392,8 +5398,8 @@ def ask_model_checks(browser, scratch):
         ctx.close()
 
         base = bases["models"]
-        check("ask a model, configured: the unit's answer offers Compare, both models and the camera's detector",
-              (lambda t: t["tools"] == ["compare"] and [m["alias"] for m in t["models"]] == ["robot-er2", "robot-vlm"] and t["camera_detector"] is True)(get_json(base, "/units/OAK-D")["model_tools"]))
+        check("ask a model, configured: the unit's answer offers Compare and Find in 3D (it has a depth stream), both models and the camera's detector",
+              (lambda t: t["tools"] == ["compare", "find3d"] and [m["alias"] for m in t["models"]] == ["robot-er2", "robot-vlm"] and t["camera_detector"] is True)(get_json(base, "/units/OAK-D")["model_tools"]))
         check("ask a model, configured: the D435f has no detector of its own", get_json(base, "/units/D435-D")["model_tools"]["camera_detector"] is False)
 
         for scheme in ("dark", "light"):
@@ -5411,9 +5417,9 @@ def ask_model_checks(browser, scratch):
             page.evaluate("window.__vw = document.querySelector('#viewer .vw'); window.__swaps = 0; new MutationObserver(() => { window.__swaps++; }).observe(document.querySelector('#viewer'), { childList: true })")
             page.click("#ask-open")
             page.wait_for_selector("#ask-stage img", timeout=30000)
-            check(f"{tag}: opening shows the drawer, remembered per viewer, with Compare and the other three tabs 'coming'",
+            check(f"{tag}: opening shows the drawer, remembered per viewer, with Compare, Find in 3D and the other two tabs 'coming'",
                   page.is_visible("#ask-drawer") and page.get_attribute("#ask-open", "aria-expanded") == "true" and page.evaluate("localStorage.getItem('rl.workshop.askModel')") == "open"
-                  and page.get_attribute("#ask-tab-compare", "aria-selected") == "true" and page.locator("[role=tab].ask-soon").count() == 3 and "coming" in page.inner_text(".ask-tabs"))
+                  and page.get_attribute("#ask-tab-compare", "aria-selected") == "true" and page.locator("[role=tab].ask-soon").count() == 2 and page.locator("#ask-tab-find").count() == 1 and "coming" in page.inner_text(".ask-tabs"))
             check(f"{tag}: opening the drawer left the live view alone (the same viewer element, nothing put in or taken out of its box)",
                   page.evaluate("document.querySelector('#viewer .vw') === window.__vw && window.__swaps === 0"), page.evaluate("window.__swaps"))
             boxes = page.locator("#ask-layer-dev .ask-det").count()
@@ -5578,6 +5584,7 @@ def ask_model_checks(browser, scratch):
                 shot(page, f"ask-model-{where}", scheme, w)
                 check(f"{tag}: no console error or failed request", not problems, problems)
                 ctx.close()
+        find3d_checks(browser, base, litellm, opened)
     finally:
         for proc in procs:
             proc.terminate()
@@ -5587,6 +5594,156 @@ def ask_model_checks(browser, scratch):
             except subprocess.TimeoutExpired:
                 proc.kill()
         litellm.close()
+
+
+def find3d_checks(browser, base, litellm, opened):
+    """"Find in 3D" (RFC-0055, W1b), over the same fake LiteLLM, a fake OAK whose detector gives each box its own position (`spatial`) and a fake D435f with no detector: the tab, the page's
+    upload of the depth beside the colour frame, the server's median, position, provenance and difference drawn as it says them (the page's numbers are the response's, formatted), the depth
+    hole, a depth the server refuses (the page says the server's sentence), the D435f's sentence, and at 1440 and 390 px in both themes no sideways scroll and no console error."""
+    for scheme in ("dark", "light"):
+        tag = f"find in 3D {scheme}"
+        litellm.mode = "find"
+        before = len(litellm.requests)
+        sent = []
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script=opened)
+        page.on("request", lambda r: sent.append(r) if r.url.endswith("/model/frames") or r.url.endswith("/model/find3d") else None)
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        settle(page)
+        page.click("#ask-tab-find")
+        state = [page.get_attribute("#ask-tab-find", "aria-selected"), page.get_attribute("#ask-tab-compare", "aria-selected"), page.get_attribute("#ask-tab-find", "aria-disabled"), page.is_visible("#ask-kind-field"),
+                 page.is_visible("#ask-hint"), page.inner_text("#ask-hint"), page.get_attribute("#ask-panel", "aria-labelledby")]
+        check(f"{tag}: the tab is built (not 'coming'), selected, and Compare's Answer-as choice and chips give way to Find in 3D's one-object hint",
+              state[:5] == ["true", "false", None, False, True] and "One object" in state[5] and state[6] == "ask-tab-find", state)
+        check(f"{tag}: nothing asked yet, the button says what it will do and is disabled with a reason", page.is_disabled("#ask-go") and "Write what" in page.inner_text("#ask-why") and "Find in 3D with robot-er2" in page.inner_text("#ask-go"))
+        page.fill("#ask-q", "the red cube, the blue block")
+        check(f"{tag}: two objects are refused on the page before the server is asked", page.is_disabled("#ask-go") and "one object" in page.inner_text("#ask-why").lower())
+        page.fill("#ask-q", "the red cube")
+        check(f"{tag}: the held frame carries the depth the page uploaded (64 x 48) and the send line says only the picture goes to the model",
+              page.is_enabled("#ask-go") and "stays on this machine" in page.evaluate("document.getElementById('ask-sends').textContent"))
+        with page.expect_response(lambda r: r.url.endswith("/model/find3d")) as got:
+            page.click("#ask-go")
+        reply = got.value.json()
+        page.wait_for_selector("#ask-find-rows", timeout=30000)
+        f = reply["find3d"]
+        held = [r for r in sent if r.url.endswith("/model/frames")][-1].post_data_json
+        check(f"{tag}: the page uploaded the live view's depth with the frame: 16UC1, 64 x 48, {64 * 48 * 2} bytes of samples", held["depth"]["encoding"] == "16UC1" and (held["depth"]["width"], held["depth"]["height"]) == (64, 48)
+              and len(base64.b64decode(held["depth"]["data"])) == 64 * 48 * 2 and "scale_m_per_unit" not in held["depth"], {k: v for k, v in held["depth"].items() if k != "data"})
+        check(f"{tag}: exactly one call reached the fake LiteLLM, for one label, as a point", len(litellm.requests) == before + 1 and f["state"] == "found" and reply["segment"] == "vision.point")
+        rows = page.inner_text("#ask-find-rows")
+        check(f"{tag}: the depth, the position and the distance are the server's numbers, written out (median {f['depth']['median_m']:.3f} m)",
+              f"{f['depth']['median_m']:.3f} m" in rows and f"{f['distance_m']:.3f} m" in rows and all(f"{abs(f['position'][k]):.3f}" in rows for k in ("x_m", "y_m", "z_m"))
+              and f"{round(f['item']['x'])}, {round(f['item']['y'])} px" in rows, [rows, f["position"]])
+        check(f"{tag}: the axes, the intrinsics the reader gave and the colour size are printed", "x right, y down, z forward" in rows and f"fx {f['intrinsics']['fx']:g}" in rows and f"{f['intrinsics']['width']} x {f['intrinsics']['height']}" in rows, rows)
+        pills = page.locator("#ask-find-rows .ask-src").all_inner_texts()
+        check(f"{tag}: each value says where it comes from: the point 'model: robot-er2', the depth 'device' and 'derived', the position and the distance 'derived'",
+              pills.count("model: robot-er2") == 1 and pills.count("device") == 1 and pills.count("derived") == 3, pills)
+        check(f"{tag}: the patch is 25 cells, none hatched, from the server's list of valid pixels", page.locator("#ask-patch i").count() == 25 and page.locator("#ask-patch i.hole").count() == 0 and f["depth"]["valid"] == 25)
+        check(f"{tag}: the model's point is on the held frame with its depth, and nothing is claimed as measured",
+              page.locator("#ask-layer-mdl .ask-mdl-pt").count() == 1 and f"{f['depth']['median_m']:.2f} m" in page.inner_text("#ask-layer-mdl") and "not a measurement" in page.inner_text("#ask-answer"))
+        cam = f["camera"]
+        check(f"{tag}: the point is inside the camera's first block box, so its own position is beside the model's (differences are the server's: {cam and cam['difference_cm']})",
+              cam is not None and cam["position"] is not None and page.locator("#ask-find-cam table tbody tr").count() == 4)
+        if cam:
+            cells = page.locator("#ask-find-cam table tbody tr td:nth-child(4)").all_inner_texts()
+            want = [f"{'+' if v >= 0 else '−'}{abs(v):.1f} cm" for v in (cam["difference_cm"][k] for k in ("x", "y", "z", "distance"))]
+            check(f"{tag}: the four differences are the server's, in centimetres with a sign", cells == want, [cells, want])
+            check(f"{tag}: the camera's own is marked 'device'", "device" in page.inner_text("#ask-find-cam"))
+        check(f"{tag}: the call is in the list of calls on this frame, with its record", page.locator("#ask-calls tbody tr").count() == 1 and page.locator("#ask-answer [data-rec]").count() == 1)
+        # Compare is its own: switching back shows no Find in 3D, and the table of Compare's answer is not there until it is asked
+        page.click("#ask-tab-compare")
+        check(f"{tag}: back on Compare nothing of Find in 3D is shown, and the Answer-as choice is back", page.locator("#ask-find-rows").count() == 0 and page.is_visible("#ask-kind-field") and page.locator("#ask-layer-mdl > *").count() == 0)
+        page.click("#ask-tab-find")
+        check(f"{tag}: Find in 3D again shows its own answer (nothing was lost)", page.locator("#ask-find-rows").count() == 1)
+        shot(page, "ask-model-find3d", scheme, 1440)
+        # replay: no new call, the position is worked out again from the held frame
+        before_replay = len(litellm.requests)
+        page.click("#ask-again")
+        page.wait_for_selector("#ask-answer .ui-badge:has-text('replayed')", timeout=30000)
+        check(f"{tag}: Ask again is a replay: no new call, the same position", len(litellm.requests) == before_replay and f"{abs(f['position']['x_m']):.3f}" in page.inner_text("#ask-find-rows"))
+        # the hole
+        litellm.mode = "hole"
+        page.click("#ask-hold")
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        page.fill("#ask-q", "the red cube")
+        with page.expect_response(lambda r: r.url.endswith("/model/find3d")) as got:
+            page.click("#ask-go")
+        hole = got.value.json()["find3d"]
+        page.wait_for_selector("#ask-find-rows", timeout=30000)
+        txt = page.inner_text("#ask-find-rows")
+        check(f"{tag}: the depth hole is a state: 'none: a hole', no position and no distance, the patch hatched (0 of 25), and the reason", hole["state"] == "hole" and "none: a hole" in txt and txt.count("not computed") == 2
+              and page.locator("#ask-patch i.hole").count() == 25 and "No depth is guessed" in txt and f"{hole['depth']['valid']} of 25" in txt, txt)
+        check(f"{tag}: in the hole no source pill claims a derived position, and the frame's point says 'no depth'", page.locator("#ask-find-rows .ask-src").all_inner_texts().count("derived") == 0 and "no depth" in page.inner_text("#ask-layer-mdl"))
+        check(f"{tag}: no comparison with the camera is drawn for a hole", page.locator("#ask-find-cam").count() == 0)
+        check(f"{tag}: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        # a depth the server refuses: the held frame's depth is made 32 x 24 on its way up (the colour is 64 x 48), and the page says the server's sentence
+        small = base64.b64encode(array.array("H", [1000] * (32 * 24)).tobytes()).decode()
+
+        def shrink(route):
+            body = route.request.post_data_json
+            route.continue_(post_data=json.dumps({**body, "depth": {"encoding": "16UC1", "width": 32, "height": 24, "data": small}}))
+        litellm.mode = "find"
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script=opened, route=("**/model/frames", shrink))
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        page.click("#ask-tab-find")
+        page.fill("#ask-q", "the red cube")
+        before = len(litellm.requests)
+        page.click("#ask-go")
+        page.wait_for_selector("#ask-error", timeout=30000)
+        err = page.inner_text("#ask-error")
+        check(f"{tag}: a depth of another size is refused by the server and the page says so, with both sizes, and no call was made", "32 x 24" in err and "64 x 48" in err and len(litellm.requests) == before and page.locator("#ask-find-rows").count() == 0, err)
+        check(f"{tag}: the refusal's 422 is the only failed request, and no script error", [p for p in problems if "422" not in p] == [], problems)
+        ctx.close()
+
+        # no depth at all in the upload: 409, and the page says why before anything is asked
+        def strip(route):
+            body = route.request.post_data_json
+            body.pop("depth", None)
+            route.continue_(post_data=json.dumps(body))
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script=opened, route=("**/model/frames", strip))
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        page.click("#ask-tab-find")
+        page.fill("#ask-q", "the red cube")
+        check(f"{tag}: a frame held without depth: Ask is disabled and says to switch the Depth stream on", page.is_disabled("#ask-go") and "Depth stream" in page.inner_text("#ask-why"), page.inner_text("#ask-why"))
+        check(f"{tag}: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        # the D435f has no detector: the sentence, and the model's position stands alone
+        ctx, page, problems = open_page(browser, base + "/units/D435-D", scheme, width=1440, init_script=opened)
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        page.click("#ask-tab-find")
+        page.fill("#ask-q", "the red cube")
+        page.click("#ask-go")
+        page.wait_for_selector("#ask-find-rows", timeout=30000)
+        check(f"{tag}: a camera with no detector says it has no position of its own to compare with, and draws no camera layer", "no detector of its own" in page.inner_text("#ask-find-cam") and page.locator("#ask-layer-dev .ask-det").count() == 0)
+        check(f"{tag}: the D435f's position is the same kind of answer", "derived" in page.inner_text("#ask-find-rows") and page.locator("#ask-patch i").count() == 25)
+        check(f"{tag}: the D435f: no console error or failed request", not problems, problems)
+        ctx.close()
+
+    # widths: the drawer docked at 1440 and a phone at 390, both themes: the tab fits, nothing past the window, a phone's table a labelled card
+    for w, where in ((1440, "docked"), (390, "phone")):
+        for scheme in ("dark", "light"):
+            tag = f"find in 3D {where} {scheme} {w}"
+            litellm.mode = "find"
+            ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=w, init_script=opened)
+            page.wait_for_selector("#ask-stage img", timeout=30000)
+            page.click("#ask-tab-find")
+            page.fill("#ask-q", "the red cube")
+            page.click("#ask-go")
+            page.wait_for_selector("#ask-find-rows", timeout=30000)
+            settle(page)
+            g = page.evaluate("""(() => ({ scroll: [document.scrollingElement.scrollWidth, innerWidth], over: [...document.querySelectorAll('#ask-drawer *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && e.getClientRects().length).length,
+                clipped: [...document.querySelectorAll('#ask-drawer .ask-rows dd, #ask-drawer .ask-sentence, #ask-drawer table td')].filter(e => e.scrollWidth > e.clientWidth + 1).length,
+                tabs: document.querySelector('.ask-tabs').scrollWidth <= document.querySelector('.ask-tabs').clientWidth + 1 }))()""")
+            check(f"{tag}: no sideways scroll, nothing of the drawer past the window, no text cut by its box, the tabs fit", g["scroll"][0] <= g["scroll"][1] and g["over"] == 0 and g["clipped"] == 0 and g["tabs"], g)
+            if w == 390:
+                check(f"{tag}: the camera's table is a labelled card, not a row", page.evaluate("getComputedStyle(document.querySelector('#ask-find-cam table tbody tr')).display") == "block")
+                phone_audit(page, tag)
+            shot(page, f"ask-model-find3d-{where}", scheme, w)
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            ctx.close()
+    litellm.mode = "answer"
 
 
 if __name__ == "__main__":

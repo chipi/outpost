@@ -45,6 +45,7 @@
 .ask-mdl-pt i::after { top: 50%; left: 2px; right: 2px; height: 2px; margin-top: -1px; }
 .ask-mdl-pt > span { left: 14px; top: -8px; }
 .ask-r > span { left: auto; right: -2px; }
+.ask-mdl-pt.ask-r > span { left: auto; right: 14px; }
 .ask-pill { position: absolute; right: var(--sp-2); top: var(--sp-2); font: 500 var(--fs-2) / 1.3 var(--font-mono); background: var(--surface-0); color: var(--text-1); border: 1px solid var(--data-seen); border-radius: var(--radius-pill); padding: 2px var(--sp-2); max-width: calc(100% - 16px); }
 .ask-pill[hidden] { display: none; }
 .ask-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-2); color: var(--text-2); }
@@ -121,3 +122,23 @@ dialog.ask-rec pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; 
 .ask-confirm[data-sim] p { color: var(--text-2); }
 .ask-confirm label[hidden] { display: none; }
 .ask-sub.error { color: var(--status-error-on, var(--text-1)); }
+
+/* Find in 3D (RFC-0055, W1b): the model's point, the depth under it, the position, each value's source; the 5 x 5 patch drawn from the server's own list of valid pixels */
+.ask-src-m { border-color: var(--data-seen); }
+.ask-src-d { border-color: var(--accent); }
+.ask-src-x { border-style: dashed; }
+.ask-rows .ask-src { margin-left: var(--sp-2); font-size: var(--fs-1); white-space: nowrap; }
+.ask-rows { display: grid; gap: var(--sp-2); margin: 0; }
+.ask-rows > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); }
+.ask-rows dt { color: var(--text-2); font-size: var(--fs-2); }
+.ask-rows dd { margin: 0; font-family: var(--font-mono); font-size: var(--fs-2); min-width: 0; }
+.ask-rows dd small { display: block; color: var(--text-2); font-family: var(--font-ui); font-size: var(--fs-2); }
+@media (max-width: 560px) { .ask-rows > div { grid-template-columns: minmax(0, 1fr); } }
+.ask-patchrow { display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; margin-top: var(--sp-3); }
+.ask-patch { display: grid; grid-template-columns: repeat(5, 14px); gap: 2px; }
+.ask-patch i { width: 14px; height: 14px; background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 1px; }
+.ask-patch i.hole { background: repeating-linear-gradient(45deg, var(--line-strong) 0 2px, transparent 2px 4px); border: 1px solid var(--line-strong); box-sizing: border-box; }
+.ask-cam { display: grid; gap: var(--sp-2); }
+.ask-sub-h { font-size: var(--fs-3); margin: 0; }
+.ask-diff td.n, .ask-diff th.n { font-family: var(--font-mono); }
+.ask-field[hidden], .ask-chips[hidden] { display: none; }

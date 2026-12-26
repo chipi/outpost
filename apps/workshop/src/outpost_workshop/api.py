@@ -630,6 +630,30 @@ class Workshop:
         desk = self._desk("ask", label)
         return self._desked(lambda: desk.ask(label, body))
 
+    def model_find3d(self, label: str, body) -> dict:
+        """POST /api/v1/units/{label}/model/find3d: the model's point for one label, the depth under it and its position (`modelask.ModelDesk.find3d`). The reader is asked for what it says about its
+        depth and its colour intrinsics only after the held frame has passed its own checks. A unit with no depth stream has no such route."""
+        desk = self._desk("find3d", label)
+        if "depth_image" not in self.unit(label)["unit"]["kinds"]:
+            raise ApiError(404, "not_found", f"{label} has no depth stream, so it cannot find a point in 3D")
+        return self._desked(lambda: desk.find3d(label, body, lambda: self._camera_facts(label)))
+
+    def _camera_facts(self, label: str) -> dict:
+        """What the unit's reader says about its depth and its colour lens, for Find in 3D: `device.capabilities`' `align.depth_to_color` (`device` or `host` says depth is aligned to the colour image; absent
+        says nothing) and `calibration.read`'s colour intrinsics. Raises DeskError 409 `no_live_view` or 502 `reader_unreachable`."""
+        live = self.live(label)
+        if not live.get("reader"):
+            raise modelask.DeskError(409, "no_live_view", live.get("why") or "no reader has this unit")
+        name = live["reader"]["name"]
+        try:
+            got = seam.ask(self.readers[name], ("device.capabilities", "calibration.read"))
+        except (seam.SeamError, KeyError) as e:
+            raise modelask.DeskError(502, "reader_unreachable", f"the reader {name} could not be asked for its depth alignment and calibration: {e}") from None
+        caps = got["device.capabilities"] if isinstance(got["device.capabilities"], dict) else {}
+        aligned = caps.get("align.depth_to_color") in ("device", "host")
+        return {"aligned": aligned, "intrinsics": modelask.color_intrinsics(got["calibration.read"]),
+                "why": None if aligned else f"the reader {name} does not say this camera's depth is aligned to its colour image (it declares no `align.depth_to_color`), so a colour pixel's depth cannot be read at the same index"}
+
     def model_calls(self, label: str, query: dict) -> dict:
         desk = self._desk("calls", label)
         return desk.calls_on(label, query.get("frame"))

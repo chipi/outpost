@@ -537,6 +537,39 @@ def detection_extras_checks(browser, url):
     ctx.close()
 
 
+def depth_image_checks(browser, url):
+    """`depthImage()` (CONTRACT.md "The depth image and a box's own position"): the latest depth frame as a copy, its size and its millimetres, null before one has come. The reader is the fake's, 64 x 48, a wall at 1000 mm and a hole of 0."""
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True})
+    page.wait_for_function("window.viewer.depthImage() !== null", timeout=30000)
+    d = page.evaluate("(() => { const d = window.viewer.depthImage(); return { topic: d.topic, width: d.width, height: d.height, n: d.u16.length, type: d.u16.constructor.name, hole: d.u16[16 * d.width + 16], wall: d.u16[40 * d.width + 40], zeros: d.u16.filter((v) => v === 0).length }; })()")
+    check("depthImage: the latest depth frame, contiguous, 64 x 48 uint16 samples of its own topic", (d["topic"], d["width"], d["height"], d["n"], d["type"]) == ("/cam/depth", 64, 48, 64 * 48, "Uint16Array"), d)
+    check("depthImage: millimetres with 0 for no reading: the hole is 0 and the wall is near 1000", d["hole"] == 0 and 900 < d["wall"] < 1100 and d["zeros"] > 0, d)
+    check("depthImage: a copy (changing it does not change the next one)", page.evaluate("(() => { const a = window.viewer.depthImage(); a.u16.fill(7); return window.viewer.depthImage().u16.some((v) => v !== 7); })()"))
+    check("depthImage: no console error or failed request", not problems, problems)
+    ctx.close()
+    ctx, page, problems, rpcs = mounted(browser, url, {"detectionHistory": {"seconds": 5}})
+    page.wait_for_function("window.viewer.detections().seen", timeout=30000)
+    boxes = page.evaluate("window.viewer.detections().boxes")
+    check("detections: a box with no position in its label has x_m, y_m and z_m null", boxes and all(b["x_m"] is None and b["y_m"] is None and b["z_m"] is None for b in boxes), boxes)
+    ctx.close()
+
+
+def spatial_checks(browser, url):
+    """A reader whose detector gives each box its position (the fake's `spatial` flag): the label text carries it, `detections()` reads it back, and the picture's label does not show it."""
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True, "overlays": True, "chrome": False, "detectionHistory": {"seconds": 5}})
+    page.wait_for_function("window.viewer.detections().seen && window.viewer.detections().boxes.length > 0", timeout=30000)
+    settle(page, 500)
+    boxes = page.evaluate("window.viewer.detections().boxes")
+    with_d = [b for b in boxes if b["distance_m"] is not None]
+    check("spatial: a box with a distance has its position, in metres, z the distance", with_d and all(isinstance(b["x_m"], (int, float)) and isinstance(b["y_m"], (int, float)) and b["z_m"] == b["distance_m"] for b in with_d), boxes)
+    check("spatial: the hole's box has a label with no distance and no position", all(b["x_m"] is None for b in boxes if b["distance_m"] is None), boxes)
+    labels = page.evaluate("window.viewer.debug.overlay.labels")
+    check("spatial: the reader's label text holds the position (the page reads it back from there)", any(re.search(r" x -?\d+\.\d{3} y -?\d+\.\d{3} z \d+\.\d{3} m$", t) for t in labels), labels)
+    check("spatial: the label's confidence still reads (the floor and the class are not disturbed by the position)", all(b["confidence"] is not None and b["label"] in ("block", "disc") for b in boxes), boxes)
+    check("spatial: no console error or failed request", not problems, problems)
+    ctx.close()
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
@@ -548,6 +581,11 @@ def main():
         view, v = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", seen["browser face: "], "--control", seen["control seam: "], "--recordings", seen["recordings: "]], ["viewer: "])
         procs.append(view)
         url = v["viewer: "]
+        (recordings / "spatial").mkdir()
+        spatial, ss = start([str(VENV_BIN / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "spatial"), "detections", "spatial"], ["browser face: ", "control seam: ", "recordings: "])
+        procs.append(spatial)
+        sview, sv = start([str(VENV_BIN / "outpost-sensor"), "view", "--port", "0", "--ws", ss["browser face: "], "--control", ss["control seam: "], "--recordings", ss["recordings: "]], ["viewer: "])
+        procs.append(sview)
         print("reader", seen["browser face: "], "page", url)
         with sync_playwright() as p:
             browser = launch(p)
@@ -561,6 +599,8 @@ def main():
                 scale_checks(browser, url)
                 ruler_checks(browser, url)
                 detection_extras_checks(browser, url)
+                depth_image_checks(browser, url)
+                spatial_checks(browser, sv["viewer: "])
             finally:
                 browser.close()
     finally:

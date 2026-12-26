@@ -3,8 +3,8 @@
 **Status:** Accepted by the operator, 2026-12-26, with all nine choices of section 7 as written.
 **W1a (Compare) is built on the unmerged branch `w1-build`, reviewed at commit `450aa460`**, and is
 not on `main`. Merging it waits for one test: `POST frames` through the Observatory's mount, refused
-403. W1b (Find in 3D) is designed
-here and not built. W1c (Label) and W1d (Score) moved to
+403. W1b (Find in 3D) is built on the unmerged branch `w1b-build` (2026-12-26; section 4), on fakes
+only. W1c (Label) and W1d (Score) moved to
 [RFC-0056](RFC-0056-the-workshops-dataset-and-score.md) and are not built.
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: approved the W1 mockup, round 2
@@ -138,7 +138,7 @@ every error code the W1a code can return for that route. Every JSON error has th
 | `POST ask` | W1a | 200, **also when the gateway gives a no-answer**. 400 `bad_request`; 403 `remote_model_calls_off`, `bad_origin`; 404 `not_found`, `no_such_frame`; 409 `people_not_confirmed`; 413 `too_large`; 415 `unsupported_media_type`; 422 `unknown_model`; 503 `key_unreadable` |
 | `GET calls?frame=ID` | W1a | 200, with an empty list for an unknown or missing frame; the code returns no 400. 403 `remote_model_calls_off`; 404 `not_found` |
 | `GET calls/{id}` | W1a | 200. 403 `remote_model_calls_off`; 404 `not_found`, `no_such_call` |
-| `POST find3d` | W1b | designed only (section 4) |
+| `POST find3d` | W1b | 200, also on a gateway no-answer. 400 `bad_request`; 403 `remote_model_calls_off`, `bad_origin`; 404 `not_found`, `no_such_frame`; 409 `people_not_confirmed`, `no_depth`, `no_live_view`; 413 `too_large`; 415 `unsupported_media_type`; 422 `unknown_model`, `depth_not_aligned`, `intrinsics_unknown`; 502 `reader_unreachable`; 503 `key_unreadable` |
 
 `not_found` is the answer for a Workshop that is not configured, for an unknown unit, and for a
 unit with no colour stream. `bad_origin` is the Workshop's existing check that a POST's `Origin` is
@@ -282,7 +282,41 @@ with `camera` null when unmatched. An `item` is the gateway's: a `label`, then `
 pixels. A `camera` is `{label, confidence, distance_m, box}` as in section 2.1. On the D435f, which
 has no detector, `compare` is `null` and the page says the camera has none of its own.
 
-## 4. Find in 3D (W1b), designed and not built
+## 4. Find in 3D (W1b)
+
+**Built (2026-12-26, branch `w1b-build`, not merged; tested on fakes, never on a real device).** Where
+the code differs from the design below:
+
+- **The body of `POST find3d` is `{frame, label, model?, mode?, people_checked}`, not an `item`.** The
+  route asks `vision.point` for the one label itself, so the people rule, the record and the replay
+  of section 5 apply to it, and uses the model's first point. `label` is one object (no comma, not
+  an asterisk).
+- **The reader's own statement of alignment is `device.capabilities`' `align.depth_to_color`** (`device`
+  or `host`; the vocabulary term already existed). Without it the route is `422 depth_not_aligned`
+  though the sizes agree. No driver declares it but the fake: the OAK's is a test-held absence (it
+  asks for alignment and has not run), the D435f's is unread. **So today Find in 3D works on the fake
+  only, and refuses the OAK (sizes 640 x 400 and 640 x 480, and alignment not declared) and the D435f
+  (alignment not declared).**
+- **The intrinsics are `calibration.read`'s `calibration.color`** (`width, height, fx, fy, cx, cy`),
+  which the fake and the realsense driver publish and the OAK does not (its `calibration` is depthai's
+  EEPROM JSON; its per-stream intrinsics are only on the browser face). Absent, or for another size
+  than the held picture: `422 intrinsics_unknown`. Open question 3 is answered by this, and the OAK
+  half of it is a gap.
+- **The OAK driver now keeps `spatialCoordinates.x, .y, .z`** in metres on each box (`Box.x_m, y_m,
+  z_m`), carried in the detections label text (`libs/sensor/CONTRACT.md`). Not run on a camera: the
+  sign of y is unverified. Open question 8 is answered.
+- **A patch of depth comes back as a list of 25 booleans** (which pixels were valid) so the page draws
+  the 5 x 5 without computing. The point is read at pixel `floor(x), floor(y)`; the projection uses
+  the point's own sub-pixel `u, v`. A pixel outside the image counts as not valid.
+- **The camera's row** is the smallest camera box that holds the point, with the difference in
+  centimetres on x, y, z and the distance computed by the server; a detector that gives only a
+  distance is compared on z.
+- Tests: `apps/workshop/tests/test_find3d.py`, `test_workshop_pages.py` (`find3d_checks`),
+  `libs/sensor/tests/test_detection_position.py`, `test_viewer_extras_page.py`.
+
+Not built: a measured value for the 13-of-25 rule, lens distortion, the OAK end to end.
+
+The design as first written:
 
 ADR-0005: the page computes nothing. The server does the whole of this.
 
@@ -462,7 +496,8 @@ operator's go.
      run for this RFC.
    - Open before it merges: no test sends `POST frames` through the mount (section 6). RFC-0052's
      contract 1 also freezes only when B2 and this first use have both run against it.
-2. **W1b, Find in 3D.** The depth in `frames`, `find3d`, and the refusal when the sizes differ. It
+2. **W1b, Find in 3D (built on `w1b-build`, section 4).** The depth in `frames`, `find3d`, and the
+   refusal when the sizes differ. It
    waits for open questions 3 and 7, or ships first on the D435f, whose alignment is also unread.
 3. **W1c and W1d** are RFC-0056's.
 
