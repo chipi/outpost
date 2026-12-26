@@ -28,7 +28,7 @@ def detect_with(**changes):
 class TestCheckFace(unittest.TestCase):
     def test_one_definition(self):
         self.assertIs(navcontract.CAMERA_CONTRACT, cc.CAMERA_CONTRACT)
-        self.assertEqual(cc.CAMERA_CONTRACT, 1)
+        self.assertEqual(cc.CAMERA_CONTRACT, 2)
 
     def test_conforming(self):
         self.assertEqual(cc.check_face(face()), [])
