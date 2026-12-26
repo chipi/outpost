@@ -370,6 +370,19 @@ svc4.adopt()
 check("with the image face gone, the entry is not adopted: its /status is down", svc4.status()["robots"]["k1"] == {"state": "down"}, svc4.status()["robots"]["k1"])
 check("... and no program of it is left", not (folder("k1") / "image-face.pid").exists() and not (folder("k1") / "gate.pid").exists(), sorted(p.name for p in folder("k1").iterdir()))
 
+# ---- a placement restarts the gate program, never the image face: its socket stays (RFC-0053 c9, found by the zero-cost run of 2026-12-26) -----------------------------------------------
+from outpost_host import host as H, mujoco as MJ
+mj = H.parse(host_json("k9"), tmp / "host.json")
+(tmp / "sim" / "k9").mkdir(parents=True, exist_ok=True)
+face_socket = socket.socket(socket.AF_UNIX)
+face_socket.bind(str(image_socket("k9")))
+face_socket.listen(1)
+MJ.stop(mj)         # what `reset` (a placement) does first
+check("the gate program's stop, which every placement runs, leaves the image face's socket in place: the face outlives a placement, and the perception process reaches it after one", image_socket("k9").exists())
+MJ.down(mj)
+check("a `down` of the host removes it (the face is stopped by the service first, and its socket is stale)", not image_socket("k9").exists())
+face_socket.close()
+
 print()
 if failures:
     print(f"{len(failures)} FAILED: {failures}")

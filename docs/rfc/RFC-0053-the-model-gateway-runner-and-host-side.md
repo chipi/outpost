@@ -694,6 +694,16 @@ the face included. For the perception process:
   starts the service sets `OUTPOST_MODELGATE_KEY_FILE_VISION` (RFC-0052 section 3). The service
   reads that one name and passes it, and no other `OUTPOST_MODELGATE_*` name; the other
   segments' key files (the language proxy's) never reach this process.
+  **Changed for stage (c)'s live run (c9, the operator's order of 2026-12-26: one gateway
+  configuration):** the service reads the installation's `gateway` block (RFC-0055 section 1), the
+  Workshop's, and not its own environment. The block's `key_file` is the value of
+  `OUTPOST_MODELGATE_KEY_FILE_VISION` in the process's replaced environment (a path, as above);
+  its `base_url` and the first alias with its coordinate convention are the arguments
+  `--gateway-base`, `--model` and `--coords`. The service's own variable is not read. An
+  installation with no `gateway` block is a failed `perception` row, as a process that cannot
+  start is. Built in `libs/simhost/src/outpost_host/perception.py` and
+  `apps/perception/src/outpost_perception/gatewayconf.py`; the private model table that stood
+  there is deleted. RFC-0055 section 8's "unchanged" for the perception process is changed with it.
 - **No `OUTPOST_INSTALLATION`:** the process is given its profile path and the face's image
   socket as arguments, as the navigator is given its profile (`remote.py:112-116`).
 - **The test** reads `/proc/<pid>/environ` of the running process and fails on the four names the

@@ -40,9 +40,9 @@ os.environ[lock.ENV] = str(tmp / "sim.lock")
 os.environ.pop(lock.HELD, None)
 CANARIES = {"OUTPOST_INSTALLATION": str(tmp / "installation.json"), "OUTPOST_TRUTH_TOKEN": "t-canary", "OUTPOST_HOST_TOKEN": "h-canary", "OUTPOST_SENSOR_TOKEN": "s-canary",
             "OUTPOST_MODELGATE_KEY_FILE_LANGUAGE": "/x/language", "OUTPOST_MODELGATE_KEY_FILE_PLANNING": "/x/planning", "OPENAI_API_KEY": "sk-canary"}
-VISION = "/x/vision-key"
+VISION = "/x/vision-key"                    # the installation's gateway.key_file
 os.environ.update(CANARIES)
-os.environ["OUTPOST_MODELGATE_KEY_FILE_VISION"] = VISION
+os.environ["OUTPOST_MODELGATE_KEY_FILE_VISION"] = "/x/service-env-key"      # the service's own: not read
 spawned = []
 
 
@@ -80,7 +80,9 @@ def register(name: str) -> str:
 
 d = {"installation": 1, "state": str(tmp / "state"), "robots": {n: {"registration": register(n)} for n in NAMES},
      "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050"} for r in NAMES]}
-inst = installation.parse(d, tmp / "installation.json")
+GATEWAY = {"base_url": "http://127.0.0.1:4000/v1", "key_file": VISION, "aliases": {"robot-vlm": "xy1000", "robot-er2": "yx1000"}}
+inst = installation.parse({**d, "gateway": GATEWAY}, tmp / "installation.json")
+bare = installation.parse(d, tmp / "installation.json")         # the same lab with no `gateway` block
 
 
 def folder(robot: str) -> Path:
@@ -286,13 +288,15 @@ check("... the referee, started after it, reads that row and finds its control s
 check("... the row has no `sensors` for it: the one reader's key is the reader's", "sensors" not in r and "perception" not in call(url + "/status")["robots"]["p1"], r)
 pid = pid_of("p1")
 args = json.loads((folder("p1") / "perception" / "argv.json").read_text())
-check("it is given its profile and the image socket as arguments, no installation: the command line is `serve --profile P --image-socket S --state D --address-file F --name N`",
-      args[0] == "serve" and set(args[1::2]) == {"--profile", "--image-socket", "--state", "--address-file", "--name"} and args[args.index("--image-socket") + 1] == str(image_socket("p1"))
+check("it is given its profile, the image socket and the gateway block's three values as arguments, no installation: `serve --profile P --image-socket S --state D --address-file F --name N --gateway-base U --model A --coords C`",
+      args[0] == "serve" and set(args[1::2]) == {"--profile", "--image-socket", "--state", "--address-file", "--name", "--gateway-base", "--model", "--coords"} and args[args.index("--image-socket") + 1] == str(image_socket("p1"))
       and args[args.index("--profile") + 1].endswith("p1/profile.json") and not any("installation" in x for x in args), args)
+check("... the base is the block's, the model its first alias with that alias's convention", args[args.index("--gateway-base") + 1] == GATEWAY["base_url"] and args[args.index("--model") + 1] == "robot-vlm"
+      and args[args.index("--coords") + 1] == "xy1000", args)
 env = dict(line.split("=", 1) for line in Path(f"/proc/{pid}/environ").read_text().split("\0") if "=" in line)
 check("its environment is a replacement: none of the navigator's denylist (the installation, the truth's, the host service's, the sensor reader's token), no other segment's key file, no API key",
       not (set(env) & set(CANARIES)), sorted(set(env) & set(CANARIES)))
-check("... the vision key file's path is there, and it is a path; the interpreter's names are too", env.get("OUTPOST_MODELGATE_KEY_FILE_VISION") == VISION and "PATH" in env and "HOME" in env)
+check("... the vision key file's path is the installation's gateway.key_file, not the service's own variable, and it is a path; the interpreter's names are too", env.get("OUTPOST_MODELGATE_KEY_FILE_VISION") == VISION and "PATH" in env and "HOME" in env)
 check("... and the machine lock's claim is not passed on (replace, not merge)", lock.HELD not in env and drv.held == [True])
 check("the record that lets a restarted service adopt names the address file, and no secret", json.loads((folder("p1") / "up.json").read_text()).get("perception") == {"name": "p1", "address_file": str(folder("p1") / "outpost-perception.address.json")},
       (folder("p1") / "up.json").read_text())
@@ -320,6 +324,18 @@ svc2, url2 = start(Perception(program=OK), Driver(), None, said.append)
 st = up(url2, "p6")
 check("a profile that names perception on a host with no image socket (the duck's) is a failed row that says why, never a goal with no model", st["state"] == "up"
       and row(url2, "p6")["perception"]["state"] == "failed" and "image socket" in row(url2, "p6")["perception"]["reason"], row(url2, "p6"))
+svc2.shutdown()
+
+svc2 = service.Service(bare, {"mujoco": Driver()}, None, "127.0.0.1:0", None, say=lambda m: None, perception=Perception(program=OK))
+threading.Thread(target=svc2.serve, daemon=True).start()
+while svc2.server is None:
+    time.sleep(0.01)
+url2 = f"http://127.0.0.1:{svc2.port}"
+st = up(url2, "p1")
+r = row(url2, "p1")["perception"]
+check("an installation with no `gateway` block: the robot is up and the row says failed, naming the block; no process is started", st["state"] == "up" and r["state"] == "failed" and "gateway" in r["reason"]
+      and not list(folder("p1").glob("outpost-perception*.pid")), (st, r))
+down(url2, "p1")
 svc2.shutdown()
 
 # ---- adoption --------------------------------------------------------------------------------------------------------------------------------------------------------------

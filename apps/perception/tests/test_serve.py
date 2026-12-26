@@ -30,18 +30,20 @@ profile.write_text(json.dumps(raw))
 
 provider = fakes.FakeProvider(lambda *a: fakes.reply(payload=fakes.chat(points(("red cube", 320, 240)))))
 key_file = tmp / "vision.env"
-key_file.write_text(f"LITELLM_API_KEY={fakes.KEY}\nLITELLM_API_BASE={provider.url}\n")
+key_file.write_text(f"LITELLM_API_KEY={fakes.KEY}\n")
 key_file.chmod(0o600)
 face = Face(tmp / "i.sock")
 
 
-def start(name, image=None, profile_path=None, key=None, ready_s=5.0):
+def start(name, image=None, profile_path=None, key=None, ready_s=5.0, gateway=None):
+    """`gateway`: the three values the host service takes from the installation's block (RFC-0055 section 1), default the fake provider's base and ER 2's alias; `{}` gives none."""
     state = tmp / name
     state.mkdir()
     environ = {**os.environ, **CANARIES, childenv.VISION_KEY_FILE: str(key or key_file)}
     env = childenv.perception_env(environ)
+    gw = {"--gateway-base": provider.url, "--model": "robot-er2", "--coords": "yx1000"} if gateway is None else gateway
     p = subprocess.Popen([str(PROGRAM), "serve", "--profile", str(profile_path or profile), "--image-socket", str(image or tmp / "i.sock"), "--state", str(state),
-                          "--address-file", str(state / "address.json"), "--ready-s", str(ready_s)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                          "--address-file", str(state / "address.json"), "--ready-s", str(ready_s), *[x for kv in gw.items() for x in kv]], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     procs.append(p)
     return p, state
 
@@ -160,6 +162,8 @@ try:
         "a key file that is group-readable": ({"key": bad}, "0600"),
         "an image socket that never answers": ({"image": tmp / "none.sock", "ready_s": 0.5}, "did not answer"),
         "a profile of a robot with no perception sensor": ({"profile_path": REPO / "robots" / "ev3-base" / "profile.json"}, "perception"),
+        "no gateway values (the installation's block was not handed over)": ({"gateway": {}}, "gateway block"),
+        "a coordinate convention the library does not know": ({"gateway": {"--gateway-base": provider.url, "--model": "robot-er2", "--coords": "polar"}}, "coords"),
     }
     for name, (kw, word) in refusals.items():
         q, st = start(f"r-{abs(hash(name))}", **kw)

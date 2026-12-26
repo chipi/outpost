@@ -162,9 +162,8 @@ def stop(host: MujocoHost) -> None:
     reconnects to a gate that is going away."""
     _stop_pid(host.state / "outpost-connect.pid", "outpost-connect")
     _stop_pid(host.state / f"{host.gate_program}.pid", host.program.name)
-    for path in (*host.connector_sockets.values(), host.image_socket):
-        if path is not None:                   # a host with no camera to render has no image socket
-            path.unlink(missing_ok=True)       # a connector (or a face) killed hard leaves them; the next one would unlink them itself, a caller must not see them
+    for path in host.connector_sockets.values():
+        path.unlink(missing_ok=True)           # a connector killed hard leaves them; the next one would unlink them itself, a caller must not see them
 
 
 def socket_of(host: MujocoHost, name: str) -> Path | None:
@@ -347,3 +346,5 @@ def reset(host: MujocoHost, scene=None) -> None:
 
 def down(host: MujocoHost, scene=None) -> None:
     stop(host)
+    if host.image_socket is not None:          # the image face's, which `stop` leaves: a placement restarts the gate, not the face, and the perception process reads it after one (the service stops the face before this)
+        host.image_socket.unlink(missing_ok=True)

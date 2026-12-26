@@ -3,8 +3,10 @@ before the referee, its pid file `outpost-perception-<robot>.pid` and log `outpo
 
 Who gets one: a simulated entry whose robot's merged profile in the simulator's variant has a `perception` sensor (a remote model is the simulator's, ADR-0028 decision 6, so a `real` entry
 gets none, and a vanilla robot never has the block), on a host kind with an image socket (`outpost_host.socket(host, "image")`, RFC-0053 4.4) and a truth. Its environment is a replacement, not a
-merge (`start_daemon(replace_env=True)`): `runfile.childenv.perception_env` (the interpreter's and the system's names) and the one key-file variable of the vision segment, read from the service's own
-environment, where the operator who starts the service sets it. No `OUTPOST_INSTALLATION`: the program is given its profile path and the face's image socket as arguments.
+merge (`start_daemon(replace_env=True)`): `runfile.childenv.perception_env` (the interpreter's and the system's names) and the one key-file variable of the vision segment. The gateway is the
+installation's `gateway` block, the Workshop's (RFC-0055 section 1; one config, amending RFC-0053 3.3's "from the service's own environment"): its `key_file` is that variable's value (a path, never
+the key), and its `base_url` and the first alias with its coordinate convention are arguments (`--gateway-base`, `--model`, `--coords`). A service's own `OUTPOST_MODELGATE_KEY_FILE_VISION` is not read.
+No `OUTPOST_INSTALLATION`: the program is given its profile path, the face's image socket and the gateway's three values as arguments. An installation with no `gateway` block is a failed row.
 
 A perception process that cannot start does not fail the robot: it is up and the row's `perception` says `{state: "failed", reason}`, and a goal on a robot that declares a perception sensor is
 refused while it says so (the referee, never run without it). `up` waits for the address file and the control seam's hello within READY_S; a process that exits first is the reason, with its own
@@ -85,7 +87,7 @@ def _is_ours(job, pid: int) -> bool:
 
 class Perception:
     """`start(job, running)`, `stop(job)`, `record(job, row)` and `adopt(job, record)` as the service calls them. `program`: the executable (default: apps/perception's own venv's); a test names a
-    stub. `environ`: the environment the key file's path is read from (default this process's)."""
+    stub. `environ`: the environment the program's allowlisted names (the interpreter's, the system's) are taken from (default this process's)."""
 
     def __init__(self, program: str | Path | None = None, ready_s: float = READY_S, environ=None):
         self.program, self.ready_s, self.environ = program, ready_s, environ
@@ -109,13 +111,19 @@ class Perception:
 
     def _start(self, job, image: Path) -> dict:
         program = Path(self.program) if self.program else _repo_path("apps", "perception", ".venv", "bin", PROGRAM)
+        gateway = getattr(job.installation, "gateway", None)
+        if gateway is None:
+            raise RuntimeError("the installation has no `gateway` block (base_url, key_file, aliases): the perception process has no model to ask (RFC-0055 section 1)")
+        alias, coords = next(iter(gateway.aliases.items()))      # the segment's alias is the first of the block, as the Workshop's default is
         self.stop(job)
         address = address_file(job)
         state = job.state / STATE
         state.mkdir(parents=True, exist_ok=True)
-        argv = [str(program), "serve", "--profile", str(_profile(job)), "--image-socket", str(image), "--state", str(state), "--address-file", str(address), "--name", job.robot]
+        argv = [str(program), "serve", "--profile", str(_profile(job)), "--image-socket", str(image), "--state", str(state), "--address-file", str(address), "--name", job.robot,
+                "--gateway-base", gateway.base_url, "--model", alias, "--coords", coords]
+        environ = {**(self.environ if self.environ is not None else os.environ), childenv.VISION_KEY_FILE: str(gateway.key_file)}
         job.report("starting the perception process")
-        proc = start_daemon(argv, job.state, _name(job), env=childenv.perception_env(self.environ if self.environ is not None else os.environ), program=str(address), replace_env=True)
+        proc = start_daemon(argv, job.state, _name(job), env=childenv.perception_env(environ), program=str(address), replace_env=True)
         end = time.monotonic() + self.ready_s
         while time.monotonic() < end:
             code = proc.poll()

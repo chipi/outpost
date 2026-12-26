@@ -2,7 +2,10 @@
 host service gives it a replaced environment, `runfile.childenv.perception_env`), it checks that the profile fits the model and that the image socket answers, binds its control seam on a loopback
 port, writes its address file (the host service waits for it, as for a reader), and waits. It asks a model only between a controller's `record.start` and `record.stop`.
 
-    outpost-perception serve --profile P --image-socket S --state DIR --address-file F [--name N] [--ready-s 30]
+    outpost-perception serve --profile P --image-socket S --state DIR --address-file F --gateway-base URL --model ALIAS --coords CONVENTION [--name N] [--ready-s 30]
+
+The gateway is the installation's `gateway` block, which the host service reads and hands over: the base, the segment's alias and its coordinate convention as arguments, the key file's path in
+`OUTPOST_MODELGATE_KEY_FILE_VISION`.
 
 Exit 2 and one `outpost-perception:` line on stderr for what stops it from starting: a profile it cannot read, a key file it cannot use, a camera that does not fit the model's size limit,
 an image socket that does not answer. A failure here fails the perception row, never the robot's `up` (RFC-0053 3.3).
@@ -71,7 +74,7 @@ def build(args, registry, key, gateway=None):
 def serve(args, registry=None, key=None, gateway=None) -> None:
     try:
         if registry is None:
-            registry, key = gatewayconf.from_environment()
+            registry, key = gatewayconf.from_arguments(args.gateway_base, args.model, args.coords)
         cfg, ctl, asker = build(args, registry, key, gateway)
     except (config.ConfigError, KeyFileError, ValueError) as exc:
         die(str(exc))
@@ -104,6 +107,9 @@ def main(argv=None) -> None:
     s.add_argument("--image-socket", required=True, type=Path, help="the face's image socket (RFC-0053 4.3), which this process alone holds")
     s.add_argument("--state", required=True, type=Path, help="the folder of this process's recordings (state/recordings)")
     s.add_argument("--address-file", required=True, type=Path, help="where the control address is written, whole, when the process is ready")
+    s.add_argument("--gateway-base", help="the installation's gateway.base_url")
+    s.add_argument("--model", help="the alias of the model this process asks (the installation's first gateway alias)")
+    s.add_argument("--coords", help="that alias's coordinate convention: pixels, xy1000 or yx1000")
     s.add_argument("--name", default="perception")
     s.add_argument("--ready-s", type=float, default=READY_S, help="how long to wait for the image socket's hello")
     args = ap.parse_args(argv)
