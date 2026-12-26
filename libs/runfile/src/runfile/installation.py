@@ -87,6 +87,9 @@ GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate 
 TRAINER_KEYS = {"name", "kind", "accelerator", "memory_gb"}
 TRAINER_OPTIONAL = {"owner", "rate_usd_per_h", "max_runtime", "keep_clear", "ends_before", "setup_min", "teardown_min"}
 TRAINER_SSH_KEYS = {"host", "user", "key_file", "known_hosts"}
+TRAINER_LOCAL_KEYS = {"run_as", "python", "work"}       # a local entry runs a recipe as another user (RFC-0057 step 5): there is no entry that runs one as the operator
+DEFAULT_WORK = "/var/lib/outpost-train"
+LOGIN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 TRAINER_KINDS = ("local", "ssh", "manual")
 TRAINER_ACCELERATORS = ("none", "cuda")
 TRAINER_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -172,6 +175,9 @@ class Trainer:
     ends_before: str | None = None        # UTC time of day ("23:20") by which a job started that day must have ended
     setup_min: int = 0                    # minutes before the run and after it that the window must also hold
     teardown_min: int = 0
+    run_as: str | None = None             # local only: the user the recipe and its checkout run as, through `sudo -n -u`; a user that exists for nothing else
+    python: Path | None = None            # local only: a python that user can run (an absolute path); the adapter makes no venv and installs nothing
+    work: Path | None = None              # local only: the folder holding each job's working folder (default /var/lib/outpost-train), writable by the operator and by `run_as`
 
 
 @dataclass(frozen=True)
@@ -372,14 +378,14 @@ def _minutes(v) -> bool:
 def _trainers(raw, bad) -> tuple:
     if not isinstance(raw, list):
         raise bad("'trainers' must be a list of {name, kind, accelerator, memory_gb, ...}")
-    out, seen = [], set()
+    out, seen, used_run_as = [], set(), set()
     for i, e in enumerate(raw):
         where = f"trainers[{i}]"
         if not isinstance(e, dict):
             raise bad(f"{where} must be an object")
-        extra = set(e) - TRAINER_KEYS - TRAINER_OPTIONAL - TRAINER_SSH_KEYS
+        extra = set(e) - TRAINER_KEYS - TRAINER_OPTIONAL - TRAINER_SSH_KEYS - TRAINER_LOCAL_KEYS
         if extra:
-            raise bad(f"{where}: unknown keys {sorted(extra)} (known: {sorted(TRAINER_KEYS | TRAINER_OPTIONAL | TRAINER_SSH_KEYS)})")
+            raise bad(f"{where}: unknown keys {sorted(extra)} (known: {sorted(TRAINER_KEYS | TRAINER_OPTIONAL | TRAINER_SSH_KEYS | TRAINER_LOCAL_KEYS)})")
         for k, v in e.items():
             for s in (v if isinstance(v, list) else [v]):
                 if isinstance(s, str) and SECRET_RX.search(s):
@@ -415,6 +421,25 @@ def _trainers(raw, bad) -> tuple:
         ssh = {k: e[k] for k in TRAINER_SSH_KEYS if k in e}
         if kind != "ssh" and ssh:
             raise bad(f"{where}: {', '.join(sorted(ssh))} belongs to an ssh entry, and this one is {kind}")
+        local = {k: e[k] for k in TRAINER_LOCAL_KEYS if k in e}
+        if kind != "local" and local:
+            raise bad(f"{where}: {', '.join(sorted(local))} belongs to a local entry, and this one is {kind}")
+        run_as = python = work = None
+        if kind == "local":
+            run_as = e.get("run_as")
+            if not (isinstance(run_as, str) and LOGIN.match(run_as) and run_as != "root"):
+                raise bad(f"{where}: a local entry needs run_as, the login name of the user its recipes run as (a user made for this, never root and never you), not {run_as!r}: "
+                          "there is no entry that runs a recipe as the operator")
+            if run_as in used_run_as:
+                raise bad(f"{where}: run_as {run_as!r} is another entry's: one user, one entry (two jobs of one user could kill each other's processes)")
+            used_run_as.add(run_as)
+            if not (isinstance(e.get("python"), str) and e["python"] and _path(e["python"]).is_absolute()):
+                raise bad(f"{where}.python must be an absolute path of a python that {run_as} can run, not {e.get('python')!r}")
+            python = _path(e["python"])
+            wk = e.get("work", DEFAULT_WORK)
+            if not (isinstance(wk, str) and wk and _path(wk).is_absolute()):
+                raise bad(f"{where}.work must be an absolute path of the folder that holds the jobs' working folders, not {wk!r}")
+            work = _path(wk)
         host = user = key_file = known_hosts = None
         if kind == "ssh":
             missing = sorted(TRAINER_SSH_KEYS - set(e))
@@ -430,7 +455,7 @@ def _trainers(raw, bad) -> tuple:
                     raise bad(f"{where}.{k} must be an absolute path (~ is allowed); the key itself never goes in this file")
             key_file, known_hosts = _path(e["key_file"]), _path(e["known_hosts"])
         out.append(Trainer(name, kind, e["accelerator"], e["memory_gb"], e.get("owner"), e.get("rate_usd_per_h"), e.get("max_runtime"), host, user, key_file, known_hosts,
-                           tuple(spans), e.get("ends_before"), e.get("setup_min", 0), e.get("teardown_min", 0)))
+                           tuple(spans), e.get("ends_before"), e.get("setup_min", 0), e.get("teardown_min", 0), run_as, python, work))
     return tuple(out)
 
 

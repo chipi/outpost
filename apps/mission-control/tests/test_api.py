@@ -754,7 +754,7 @@ class _Obs(BaseHTTPRequestHandler):
 _obs = ThreadingHTTPServer(("127.0.0.1", 0), _Obs)
 threading.Thread(target=_obs.serve_forever, daemon=True).start()
 OBS_URL = f"http://127.0.0.1:{_obs.server_address[1]}"
-TRAINERS = [{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16},
+TRAINERS = [{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16, "run_as": "outpost-train", "python": "/usr/bin/python3"},
             {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16, "max_runtime": "12h"},
             {"name": "dgx", "kind": "ssh", "accelerator": "cuda", "memory_gb": 64, "host": "dgx.example.test", "user": "robotics", "key_file": "/k/dgx.key", "known_hosts": "/k/dgx.hosts"}]
 JOB = {"job": 1, "kind": "policy", "trainer": "colab",

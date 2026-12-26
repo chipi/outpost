@@ -23,8 +23,7 @@ Loopback by default. Bound beyond it, the service refuses to start without `$OUT
 and every call but `GET /trainers` needs `Authorization: Bearer <token>` (a token that is
 set is also required on loopback). That token is the service's own and is not the approval. The
 installation names the `trainers`, the `approval_key_file` and where the jobs are kept:
-`<state>/train` (`layout.state`). `$OUTPOST_TRAIN_PYTHON` names the python a local recipe runs with
-(default: the service's own). On SIGTERM the service stops and **leaves running trainings
+`<state>/train` (`layout.state`). On SIGTERM the service stops and **leaves running trainings
 running**.
 
 State, one folder per job under `<state>/train/<job id>/`: `job.json`, `handle.json`, `status.json`
@@ -41,7 +40,7 @@ JSON in and out; every answer is `{"ok": true, ...}` or `{"ok": false, "error": 
 | Call | Answer |
 | --- | --- |
 | `GET /trainers` | `{trainers: [{name, kind, accelerator, memory_gb, owner, rate_usd_per_h, max_runtime, keep_clear, ends_before, last_check}]}`: capabilities are the owner's word; `last_check` is null before the first check |
-| `POST /check {trainer}` | `{trainer, status, detail, at}`: `reachable` or `unreachable` for `local` (its work folder is writable and its python exists), `not checked` for `manual` (hand-carried) and for `ssh` (not built) |
+| `POST /check {trainer}` | `{trainer, status, detail, at}`: `reachable` or `unreachable` for `local` (the sudo probes below: the run-as user's uid, its python, the work folder, `/bin/kill`), `not checked` for `manual` (hand-carried) and for `ssh` (not built) |
 | `POST /submit {job_dir, approval}` | `202 {job_id, trainer, kind, state, ..., existing: false}`; `200` and the first handle, `existing: true`, for a job id that was submitted before |
 | `GET /jobs/<id>` | `{job_id, trainer, kind, state, reason, history, phase, submitted_at, started_at, ended_at, late, smoke}` |
 | `GET /jobs/<id>/logs?since=N` | `{text, since, next, size, state}`: from byte N, at most 256 KiB; **unredacted**: a recipe must not print its environment |
@@ -56,6 +55,13 @@ local trainer), `not_terminal`, `no_result` (a `cancelled` or `expired` job), `n
 `no_sidecar`, `no_curves`, `result_refused`; `404 no_such_job`, `no_such_trainer`; `401
 unauthorized`.
 
+## The HTTP edge
+
+A `Host` header that is neither loopback nor the name the service is bound to (nor `train_service`'s
+host) is `403 bad_host`; a POST that does not say `Content-Type: application/json` is
+`415 unsupported_media_type`; a negative or non-numeric `Content-Length` is `400 bad_request` and an
+over-large one `413`.
+
 ## The approval
 
 `submit`, `cancel` and `fetch` need `approval`: a token `learning.approval` makes
@@ -69,63 +75,103 @@ by two requests at once). Every refusal is `403 approval_refused` with a `reason
 `malformed`, `bad_signature`, `expired`, `wrong_job`, `wrong_trainer`, `wrong_commit`,
 `wrong_caps`, `wrong_window`, `wrong_action`, `reused`, `no_key`, `key_file`. A token for a submit
 does not cancel or fetch. A submit of a job that exists spends no nonce (a retry whose answer
-was lost gets its first handle). A local process with no token cannot submit.
+was lost gets its first handle). A nonce is spent only after the job's state allows the action (a
+fetch of a job still running, or a cancel of one that ended, spends nothing). A local process with
+no token cannot submit.
 
 **The honest limit:** any process that can read `approval_key_file` can make a token, so the token
 stops a process that cannot (a local script, an agent), not one that can.
 
 ## The local adapter
 
+- **Who runs it.** The service stays yours and keeps the keys. The recipe and its git checkout run
+  as the entry's `run_as` user through `/usr/bin/sudo -n -u <run_as> --` (always `-n`).
+  `run_as` (required, unique across entries), `python` (required, absolute) and `work` (default
+  `/var/lib/outpost-train`) are keys of a `local` entry; **an entry with no `run_as` is
+  refused when the installation is read, so there is no configuration that runs a recipe as you.**
+  Set-up, check and undo: `docs/guides/train-as-another-user.md`. The only other launcher,
+  `DirectLauncher`, runs as the calling user for the tests and is an argument of `Service(...)`'s
+  constructor and of nothing else: no installation key, option, variable or HTTP call
+  reaches it (`tests/test_run_as.py` holds that).
+- **Files.** `<state>/train/<job>/` stays yours (job, status, logs, exit codes, nonces, bundle,
+  result). The recipe's work is `<work>/<job>/` (`src`, `home`, `inputs`), made by the
+  service and writable by the user's group, with the sticky bit; `inputs` and what is in it are
+  yours and read-only to the recipe. The exit code is written by your own `sh`, outside the
+  sudo, so the recipe cannot forge it. The checkout is made with `GIT_TERMINAL_PROMPT=0` and
+  `GIT_ALLOW_PROTOCOL=file:https` (that user has no ssh keys).
+- **Fail closed.** `POST /check` and every `submit` (before it spends the approval) probe with `sudo
+  -n` and a 5 s timeout: the uid is not 0 and not the service's own, the python runs,
+  the work folder is writable by both, `/bin/kill` is allowed. A failed probe is `unreachable` or
+  `409 trainer_unreachable` with the reason.
 - **The checkout.** `git clone` of `recipe.repo`, `git checkout --detach <commit>`, HEAD read back
-  to the full commit. `environment.lock_sha256` must equal the sha256 of the checkout's
-  `uv.lock`, else the job is `failed` before anything runs. An `image_digest` is refused at submit.
-  **The adapter installs nothing and makes no venv:** the recipe runs with the service's
-  python, so a recipe's own dependencies must already be there.
+  to the full commit. `environment.lock_sha256` must equal the sha256 of the
+  checkout's `uv.lock`, else the job is `failed` before anything runs. An `image_digest` is refused
+  at submit. **The adapter installs nothing and makes no venv:** the recipe runs with
+  the entry's `python`, so a recipe's own dependencies must already be there.
 - **The recipe.** `recipe.entry` (and `smoke_entry`) is **a Python script inside the checkout**
   (relative, no `..`), run as `python <entry> <arguments>` with the checkout as its working
   folder. The arguments: for each `args.template` field the job has (`checkpoint_interval`, `seed`,
-  `max_runtime`, `out_dir`, `attempt`, `resume_from`) the flag and then the value as two
-  words, then `args.extra`. A template naming another field is refused `bad_template`.
-  **`resume_from` is passed as a value only**; no checkpoint is fetched or placed for it. Inputs
-  (`inputs/<name>` of the job bundle, each held to its hash) land in `work/inputs/<name>`,
-  `../inputs/<name>` from the recipe's folder; an input the bundle does not carry is
-  `input_missing`.
-- **The environment is clean:** `PATH`, and a `HOME` that is the job's own empty folder
-  (`work/home`), through `env -i`. The service's own environment (its tokens, any secret in it)
-  never
-  reaches the recipe, and the operator's real home, which holds the import key, the approval key and
-  the ssh keys, is not its HOME. **This is not a sandbox:** the recipe still runs as the
-  operator's user and can read any absolute path that user can, including those key files. The
-  commit and the lock are what the operator trusts.
+  `max_runtime`, `out_dir`, `attempt`, `resume_from`) the flag and then the value as
+  two words, then `args.extra`. A template naming another field is refused `bad_template`.
+  **`resume_from` is passed as a value only**; no checkpoint is fetched or placed for it.
+  Inputs (`inputs/<name>` of the job bundle, each held to its hash) land in
+  `<work>/<job>/inputs/<name>`, `../inputs/<name>` from the recipe's folder; an input the bundle
+  does not carry
+  is `input_missing`.
+- **The environment is clean:** `PATH`, and a `HOME` that is the job's own folder
+  (`<work>/<job>/home`), through `env -i`. The service's own environment never reaches the recipe.
 - **The window** (`learning.window_ok`) is checked at submit with the service's clock: a start
-  inside the entry's `keep_clear`, or one that cannot end before `ends_before`, makes the job
-  `expired` and runs nothing. The smoke's time counts. `late` is true when the job ended, plus the
-  entry's teardown, after its own or its entry's `ends_before`.
+  inside the entry's `keep_clear`, or one that cannot end before `ends_before`, makes the
+  job `expired` and runs nothing. The smoke's time counts. `late` is true when the job ended, plus
+  the entry's teardown, after its own or its entry's `ends_before`.
 - **The smoke gate.** When the job's gates include `smoke`, `recipe.smoke_entry` runs first, bounded
-  by `smoke_runtime`. Only its exit code and `<out_dir>/smoke.json` are read, never a log:
-  it passes on exit 0 with a `smoke.json` that is a JSON object (and, if it has a `commit`, the
-  job's). Otherwise the job is `failed` and **the training is never started**.
-- **`max_runtime`.** SIGTERM to the process group at the deadline, SIGKILL after a grace period. A
-  `.pt` in `out_dir` makes it `stopped_with_checkpoint` (a timed run is not a failure), else
-  `failed`. A cancel before the first save is `cancelled`; with a checkpoint,
-  `stopped_with_checkpoint`. A recipe that exits non-zero is `failed`.
+  by `smoke_runtime`. Only its exit code and `<out_dir>/smoke.json` are read, never a
+  log: it passes on exit 0 with a `smoke.json` that is a JSON object (and, if it has a `commit`, the
+  job's). Otherwise the job is `failed` and **the training is never started**. The
+  job's `smoke.passed` is true only for a clean exit with a passing `smoke.json`. Both are the
+  recipe's own word.
+- **Stopping.** SIGTERM to the process group as the run-as user; after the grace period `kill -KILL
+  -- -1` as that user, which also takes a `setsid` child; your own shell last. The
+  user-wide kill is made at the end of every phase, before every spawn and before a fetch reads
+  anything. It is built only from a uid the probe read that is neither the service's own nor 0
+  (`launcher.kill_all_argv`: a refused guard builds nothing), because `kill -1` as your own user
+  would end your session. A pid that is no longer the process that was started is never
+  signalled. A timed run with a `.pt` in `out_dir` is `stopped_with_checkpoint` (not a failure),
+  else `failed`; a cancel before the first save is `cancelled`.
+- **`logs.txt`** is capped (64 MiB): past it the file is cut back to half and a `log cut` line says
+  so.
 - **Restart.** Each phase's process is found again by its pid and start time (`/proc`, else `ps`).
-  One that is alive is watched to its end; one that ended while the service was down is read from
-  its exit code (the process runs under `sh`, which writes it to `<phase>.exit`); one that cannot be
-  found is `interrupted`.
-- **`fetch`** reads only `out_dir` (no link followed): the highest `model_<N>.onnx` renamed to
-  `<sha256>.onnx` with its `model_<N>.onnx.json` and `curves.json`, the newest `*.pt` named by its
-  hash (never opened), `job.json` and a `result.json` (state, `late`, the trainer entry, the recipe
-  as submitted, the lock, `reported_hardware` from this host, `checkpoint_sha256`). It is held to
-  `learning.result.check_result` before it is put in `<job>/result/`. **The service never writes
-  `models/` and never imports:** the operator runs `outpost-runner model import --bundle DIR
-  --confirm` with their key.
+  One that is alive is watched to its end; one that ended while the service was down is
+  read from its exit code; one that cannot be found is `interrupted`.
+- **`fetch`** reads only `<work>/<job>/src/<out_dir>`, after the user-wide kill, through
+  descriptors: the walk from the work folder opens each folder with `O_DIRECTORY | O_NOFOLLOW`, and
+  a file needs `S_ISREG` on its descriptor (opened `O_NOFOLLOW | O_NONBLOCK`, so a FIFO cannot hang
+  the service) and the same descriptor, size and name after it was read. A link, a FIFO, a
+  file that is not readable or one that changed is a coded `409` (`unsafe_path`, `not_regular`,
+  `unreadable`, `changed`). It takes the highest `model_<N>.onnx`, renamed to
+  `<sha256>.onnx`, with its `model_<N>.onnx.json` and `curves.json`, the newest `*.pt` named by its
+  hash (never opened), `job.json` and a `result.json` (state, `late`, the trainer entry,
+  the recipe as submitted, the lock, `reported_hardware` from this host, `checkpoint_sha256`), held
+  to `learning.result.check_result` before it is put in `<job>/result/`. **The service
+  never writes `models/` and never imports:** you run `outpost-runner model import --bundle DIR
+  --confirm` with your key.
+
+**What stays open (2026-12-26).** The recipe is another user, not a sandbox: it can reach the
+network, loopback services included, read any world-readable file (`/tmp`, `<work>` of
+other jobs if their mode allows) and use the CPU and the disk. The sudoers rule is a root-equivalent
+right over `run_as` and nothing else. macOS is not verified. The CI tests use a fake
+sudo and prove the wiring (the argv, the probes' parsing, the order of the kills, the guard) and the
+fetch hardening; a real second user and real signals are proved only by
+`make test-trainhost-user`, by hand. Not run, and so not verified: how a real sudo places the
+recipe's process group (the TERM goes to the group of your `sh`, and the user-wide KILL
+is the guarantee).
 
 ## Not covered
 
 - Nothing runs on a GPU here and nothing reaches a network: the tests use a fake recipe in a scratch
   git repository on loopback.
 - A recipe's own dependencies, a venv, `uv sync` and an image are not handled (see above).
-- No sandbox; logs are unredacted; the token can be made by any reader of the key file.
+- Not a sandbox (see "What stays open"); logs are unredacted; the token can be made by any reader of
+  the key file.
 - One job at a time per local trainer; no queue.
 - Only Linux was run; process identity falls back to `ps` elsewhere, untested.

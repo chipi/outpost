@@ -66,13 +66,6 @@ check("cancel with a fresh approval: accepted", st in (200, 202), (st, b))
 check("... and the job ends cancelled or stopped", lab.wait(jid)["state"] in ("cancelled", "stopped_with_checkpoint"))
 st, b = lab.call("POST", f"/jobs/{jid}/cancel", {"approval": lab.approve(job, "cancel")})
 check("cancel of a job that ended: 200, nothing to stop", st == 200 and b["cancelled"] is False, (st, b))
-def same_nonce():
-    return approval.mint(KEY, job_id=jid, trainer=job.trainer, commit=job.recipe["commit"], action="cancel", now=CLOCK, nonce="1" * 32)[0]
-
-
-check("a nonce is spent by its first use: the same cancel token twice is refused the second time (reused)", lab.call("POST", f"/jobs/{jid}/cancel", {"approval": same_nonce()})[0] == 200
-      and refused(*lab.call("POST", f"/jobs/{jid}/cancel", {"approval": same_nonce()}), "reused"))
-
 mjob, mfolder = lab.bundle(lab.spec("friend-colab", requirements={"accelerator": "cuda", "memory_gb": 8}))
 st, b = lab.submit(mjob, mfolder)
 check("a manual trainer refuses submit: 409 no_adapter (its states are entered in Mission Control)", st == 409 and code(b) == "no_adapter", (st, b))

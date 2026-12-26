@@ -27,7 +27,8 @@ Add a `manual` entry to the installation file (`~/.config/outpost/installation.j
 
 `import_key_file` is a file only you can read (mode 0600, your own); put one line of text in it.
 The key itself never goes in the installation file. Unknown keys and a secret-looking string in an
-entry are refused. `ssh` and `local` entries parse too, but nothing sends a job to them yet.
+entry are refused. `ssh` entries parse, but nothing sends a job to them yet; a `local` entry runs
+through the trainer service as another user ([the guide](train-as-another-user.md)).
 
 ## 2. Make the job
 

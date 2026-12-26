@@ -128,7 +128,7 @@ test-learning: sync-learning ## Only the learning library's own tests (RFC-0057 
 	done; [ $$fail = 0 ] && echo "test-learning PASS" || { echo "test-learning FAIL"; exit 1; }
 
 .PHONY: sync-trainhost test-trainhost
-TRAINHOST_TESTS := tests/test_approval_gate.py tests/test_local_run.py tests/test_recovery.py
+TRAINHOST_TESTS := tests/test_approval_gate.py tests/test_local_run.py tests/test_recovery.py tests/test_http_guard.py tests/test_nonce.py tests/test_local_edges.py tests/test_run_as.py tests/test_fetch_hardening.py
 sync-trainhost: ## Create/refresh the trainer service's venv (libs/trainhost, RFC-0057 step 5) from its lock (uv): runfile, outpost-modelgate and outpost-learning as path sources
 	@cd libs/trainhost && uv sync --frozen --quiet && echo "sync-trainhost PASS"
 
@@ -137,6 +137,10 @@ test-trainhost: sync-trainhost ## The trainer service (libs/trainhost, RFC-0057 
 	  if (cd libs/trainhost && OUTPOST_INSTALLATION=/nonexistent/outpost-installation.json uv run --frozen python $$f) >$$log 2>&1; then echo "PASS libs/trainhost/$$f"; \
 	  else echo "FAIL libs/trainhost/$$f"; cat $$log; fail=1; fi; rm -f $$log; \
 	done; [ $$fail = 0 ] && echo "test-trainhost PASS" || { echo "test-trainhost FAIL"; exit 1; }
+
+.PHONY: test-trainhost-user
+test-trainhost-user: sync-trainhost ## BY HAND, in no CI list: a real sudo and a real second user (docs/guides/train-as-another-user.md has the setup): RUN_AS=outpost-train WORK=/var/lib/outpost-train PYTHON=/usr/bin/python3 make test-trainhost-user; the recipe cannot open the approval key, a setsid child and a TERM-ignoring recipe are killed, a live job survives a restart
+	@cd libs/trainhost && OUTPOST_INSTALLATION=/nonexistent/outpost-installation.json uv run --frozen python tests/manual_run_as.py
 
 .PHONY: navigator-schema
 navigator-schema: ## Write the navigator API's JSON Schema (libs/runfile/src/runfile/schemas/navigator-api-<contract>.json) from runfile.navschema; run it after changing navcontract.py or navschema.py (test-libs fails while the file differs)

@@ -185,6 +185,7 @@ parsed and unused until step 5.
 | `accelerator`, `memory_gb` | `none` or `cuda`; a positive number: the owner's word |
 | `owner`, `rate_usd_per_h`, `max_runtime` | optional text; a number of 0 or more; one number and one unit |
 | `host`, `user`, `key_file`, `known_hosts` | `ssh` entries only, all four required; the two files by absolute path |
+| `run_as`, `python`, `work` | `local` entries only. `run_as` (required, a login name, never `root`, unique across entries) is the user the recipe runs as; `python` (required, absolute); `work` (default `/var/lib/outpost-train`, absolute). A local entry with no `run_as` is refused: there is no entry that runs a recipe as the operator |
 | `keep_clear`, `ends_before`, `setup_min`, `teardown_min` | optional, any kind: spans, a time of day, whole minutes |
 
 Unknown keys are refused, and so is a string that looks like a secret (an `sk-` key, a private-key

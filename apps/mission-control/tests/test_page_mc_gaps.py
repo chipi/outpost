@@ -344,7 +344,7 @@ with sync_playwright() as p:
     key.write_text("approval-page-test-key-not-a-secret\n")
     os.chmod(key, 0o600)
     os.environ[installation.ENV] = str(installation_file(tmp / "approve-installation.json", {}, approval_key_file=str(key),
-                                                         trainers=[{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16},
+                                                         trainers=[{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16, "run_as": "outpost-train", "python": "/usr/bin/python3"},
                                                                    {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16}]))
     local_job = {**TRAIN_JOB, "trainer": "laptop", "attempt": 2, "requirements": {"accelerator": "cuda", "memory_gb": 8, "gpu_hours_cap": 3, "usd_cap": 5, "ends_before": "2026-12-27T23:20:00Z"}}
     call("POST", "/training-requests", {"job": local_job})

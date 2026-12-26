@@ -903,10 +903,12 @@ sequenceDiagram
 `/check`, `/submit`, jobs, logs, cancel and fetch), the approval token (`libs/learning`'s
 `approval`: HMAC-SHA256 over the job, trainer, commit, caps, window, action, a nonce and an expiry,
 made with `approval_key_file`, one use), the `local` adapter (a checkout at the commit, a clean
-environment with a HOME of its own, the smoke gate, `max_runtime`, restart recovery) and Mission
+environment, run as another user made for it through `sudo -n -u`, the smoke gate, `max_runtime`,
+restart recovery) and Mission
 Control's ledger with its go (`POST /training-requests/{id}/approve` and a button on the Training
-panel). Any process that can read `approval_key_file` can make a token, and a `local` recipe runs as
-your user with that user's access: neither is a sandbox. **Planned:** the `ssh` adapter, the
+panel). Any process that can read `approval_key_file` can make a token, and a `local` recipe is another
+user's process, not a sandbox: it still reaches the network, loopback services and world-readable
+files. **Planned:** the `ssh` adapter, the
 Workshop's trainer check and the Observatory's Learning view. A `manual` entry has no adapter: you
 enter each state in Mission Control. The service never promotes, never
 installs on a machine and never triggers a GPU swap. STOP and STOP ALL reach no trainer.

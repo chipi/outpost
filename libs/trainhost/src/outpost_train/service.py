@@ -3,7 +3,7 @@
 
     GET  /trainers                 {"trainers": [{name, kind, accelerator, memory_gb, owner, ..., last_check}]}: each entry of the installation, its capabilities (the owner's word),
                                    and the last `check` (null before the first)
-    POST /check                    {trainer}   {"status": "reachable" | "unreachable" | "not checked", detail, at}: `local` is reachable when its work folder and python exist;
+    POST /check                    {trainer}   {"status": "reachable" | "unreachable" | "not checked", detail, at}: `local` is reachable when the sudo probes pass (the run-as user is another user, its python runs, the work folder is writable by both, /bin/kill is allowed);
                                    `manual` is never checked (hand-carried); `ssh` is not built (step 6)
     POST /submit                   {job_dir, approval}   202 {job_id, state, existing: false}; 200 and the first handle when the id was submitted before (idempotent)
     GET  /jobs/<id>                {job_id, trainer, kind, state, reason, history, phase, submitted_at, started_at, ended_at, late, smoke}
@@ -44,12 +44,11 @@ from learning.errors import ApprovalRefused, Refused as LearningRefused
 from learning.window import window_ok
 from runfile import layout
 
-from . import fetch, local
+from . import fetch, launcher as launching, local
 from .store import JOB_ID, Store
 
 DEFAULT_BIND = "127.0.0.1:8090"
 TOKEN_ENV = "OUTPOST_TRAIN_TOKEN"
-PYTHON_ENV = "OUTPOST_TRAIN_PYTHON"
 MAX_BODY = 1 << 20
 LOG_CHUNK = 256 << 10
 
@@ -89,12 +88,15 @@ def _need(body: dict, key: str) -> str:
 
 
 class Service:
-    def __init__(self, installation, bind: str = DEFAULT_BIND, token: str | None = None, python: str | None = None, clock=time.time, poll_s: float = 0.25,
-                 grace_s: float = 10.0, say=lambda m: print(m, flush=True)):
-        """`clock` is the instant a token and a window are judged at (a test fixes it); a run's own deadlines use the wall clock."""
+    def __init__(self, installation, bind: str = DEFAULT_BIND, token: str | None = None, clock=time.time, poll_s: float = 0.25, grace_s: float = 10.0,
+                 say=lambda m: print(m, flush=True), log_cap: int = local.LOG_CAP, launcher=None, sudo: str = launching.SUDO):
+        """`clock` is the instant a token and a window are judged at (a test fixes it); a run's own deadlines use the wall clock. `launcher` (an entry -> launcher callable) and `sudo`
+        (the path of sudo) are for the tests only: they are arguments of this constructor and of nothing else (no installation key, option, variable or call reaches them), so a recipe
+        runs as the entry's `run_as` user through /usr/bin/sudo -n whatever a caller asks over HTTP."""
         self.inst, self.say, self.clock = installation, say, clock
         self.host, self.port = split_bind(bind)
         self.token = token or None
+        self.host_names = {"127.0.0.1", "localhost", "::1", self.host.lower()} | ({urlsplit(installation.train_service).hostname.lower()} if installation.train_service else set())
         if not is_loopback(self.host) and not self.token:
             raise ValueError(f"bound to {self.host}, beyond loopback: set ${TOKEN_ENV} (every call but GET /trainers needs it) or bind 127.0.0.1")
         try:
@@ -103,8 +105,8 @@ class Service:
             raise ValueError(f"{installation.source}: the installation names no `state` folder (nor a `data` whose state/ folder is the default), where the trainer service keeps its jobs") from None
         self.store = Store(root)
         self.root = root
-        self.python = python or os.environ.get(PYTHON_ENV) or sys.executable
-        self.runner = local.LocalRunner(self.store, self.python, say, poll_s, grace_s)
+        self._make_launcher = launcher or (lambda entry: launching.SudoLauncher(entry, sudo))
+        self.runner = local.LocalRunner(self.store, self._make_launcher, say, poll_s, grace_s, log_cap=log_cap)
         self.server: ThreadingHTTPServer | None = None
         self._submit_lock = threading.Lock()
 
@@ -161,7 +163,7 @@ class Service:
     def check(self, body: dict) -> tuple:
         entry = self._entry(_need(body, "trainer"))
         if entry.kind == "local":
-            status, detail = self.runner.check()
+            status, detail = self.runner.check(entry)
         elif entry.kind == "manual":
             status, detail = "not checked", "hand-carried: nothing here can reach it"
         else:
@@ -203,6 +205,9 @@ class Service:
             busy = [j for j in self.store.live() if json.loads((self.store.dir(j) / "handle.json").read_text())["trainer"] == entry.name]
             if busy:
                 raise Refused(409, "trainer_busy", f"{entry.name} is running job {busy[0][:12]}...: one job at a time on a local trainer", job_id=busy[0])
+            problems = self.runner.launcher(entry).probe()
+            if problems:
+                raise Refused(409, "trainer_unreachable", f"{entry.name} cannot run a job now: {'; '.join(problems)}", reason="; ".join(problems))
             self._spend(claims)
             scratch = self.root / f".incoming-{secrets.token_hex(6)}"
             try:
@@ -251,23 +256,27 @@ class Service:
         job = self._stored_job(jid)
         entry = self._entry(job.trainer)
         self._adapter(entry)
-        self._spend(self._verify(job, body.get("approval"), action))
-        return job, entry
+        return job, entry, self._verify(job, body.get("approval"), action)
 
     def cancel(self, jid: str, body: dict) -> tuple:
-        self._acted(jid, body, "cancel")
+        _, _, claims = self._acted(jid, body, "cancel")
         st = self.store.status(jid)
-        if st["state"] not in states.LIVE or not self.runner.cancel(jid):
+        if st["state"] not in states.LIVE:      # nothing to stop: the go is not spent
+            return 200, {"job_id": jid, "state": st["state"], "cancelled": False}
+        self._spend(claims)
+        if not self.runner.cancel(jid):
             return 200, {"job_id": jid, "state": st["state"], "cancelled": False}
         return 202, {"job_id": jid, "state": st["state"], "cancelled": True}
 
     def fetch(self, jid: str, body: dict) -> tuple:
-        job, entry = self._acted(jid, body, "fetch")
+        job, entry, claims = self._acted(jid, body, "fetch")
         st = self.store.status(jid)
         if st["state"] not in states.TERMINAL:
             raise Refused(409, "not_terminal", f"the job is {st['state']}: a result is fetched once it has ended", state=st["state"])
         if st["state"] in (states.CANCELLED, states.EXPIRED):
             raise Refused(409, "no_result", f"the job is {st['state']}: it ended before it saved anything, so there is nothing to fetch", state=st["state"])
+        self._spend(claims)
+        self.runner.launcher(entry).kill_all()       # nothing of the run-as user is left running while its files are read
         try:
             return 200, fetch.assemble(self.store.dir(jid), jid, job, entry, st)
         except fetch.NoResult as e:
@@ -333,7 +342,12 @@ class Service:
                 raise Refused(404, "not_found", f"no route {method} {path}")
 
             def _body(self) -> dict:
-                n = int(self.headers.get("Content-Length") or 0)
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = -1
+                if n < 0:
+                    raise Refused(400, "bad_request", "Content-Length is a count of bytes: 0 or more")
                 if n > MAX_BODY:
                     raise Refused(413, "too_large", f"the body is over {MAX_BODY} bytes")
                 try:
@@ -344,13 +358,26 @@ class Service:
                     raise Refused(400, "bad_request", "the body must be a JSON object")
                 return body
 
+            def _guard(self, method: str) -> None:
+                """Who may ask: a Host that is loopback or the name this service is bound to (a page that rebinds a name to 127.0.0.1 is no client), and a POST that says it is JSON
+                (a form on another site cannot say so)."""
+                host = (self.headers.get("Host") or "").strip()
+                name = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+                if host and name.lower() not in service.host_names:
+                    raise Refused(403, "bad_host", f"this service answers to {', '.join(sorted(service.host_names))}, not {name!r}")
+                if method == "POST" and self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                    raise Refused(415, "unsupported_media_type", "a POST says Content-Type: application/json")
+
             def _handle(self, method: str) -> None:
                 try:
+                    self._guard(method)
                     fn, args = self._route(method)
                     status, answer = fn(*args)
                     self._send(status, {"ok": True, **answer})
                 except Refused as e:
                     self._fail(e)
+                except (BrokenPipeError, ConnectionResetError):
+                    return
                 except LearningRefused as e:
                     self._fail(Refused(422, "job_refused", e.message, reason=e.code))
                 except Exception as e:      # a handler's own fault: said, not a dropped connection
@@ -365,6 +392,10 @@ class Service:
         class Server(ThreadingHTTPServer):
             daemon_threads = True
             allow_reuse_address = True
+
+            def handle_error(self, request, client_address):      # a client that went away mid-answer is not the service's news
+                if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+                    super().handle_error(request, client_address)
             address_family = socket.AF_INET6 if ":" in self.host else socket.AF_INET
 
         self.server = Server((self.host, self.port), Handler)

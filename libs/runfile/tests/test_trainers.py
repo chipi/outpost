@@ -25,7 +25,7 @@ def load(d, name="installation.json"):
     return I.load(p)
 
 
-LAPTOP = {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16}
+LAPTOP = {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "run_as": "outpost-train", "python": "/opt/outpost-train/venv/bin/python"}
 RENTED = {"name": "rented-a100", "kind": "ssh", "rate_usd_per_h": 1.8, "accelerator": "cuda", "memory_gb": 80, "host": "gpu.example.net", "user": "ubuntu",
           "key_file": "/home/you/.config/outpost/rented-a100.key", "known_hosts": "/home/you/.config/outpost/rented-a100.hosts"}
 FRIEND = {"name": "friend-colab", "kind": "manual", "owner": "a-friend", "accelerator": "cuda", "memory_gb": 16, "max_runtime": "12h"}
@@ -45,6 +45,11 @@ check("the window keys: keep_clear, ends_before, setup_min, teardown_min; ~ expa
       and (dgx.setup_min, dgx.teardown_min) == (2, 8) and dgx.key_file == home / "keys/dgx.key", dgx)
 check("inst.trainer(name) finds an entry, None for another", inst.trainer("dgx") is dgx and inst.trainer("nope") is None)
 check("train_service is the URL as written", inst.train_service == "http://127.0.0.1:8090")
+check("a local entry's run-as keys: the user, the python, and the work folder (default /var/lib/outpost-train)", (laptop.run_as, laptop.python, laptop.work)
+      == ("outpost-train", Path("/opt/outpost-train/venv/bin/python"), Path("/var/lib/outpost-train")), laptop)
+w = load({"trainers": [{**LAPTOP, "work": "~/outpost-work"}]}, "w.json").trainers[0]
+check("work: an absolute path, ~ expanded; ssh and manual entries have none of the three", w.work == home / "outpost-work" and (rented.run_as, rented.python, rented.work) == (None, None, None)
+      and (friend.run_as, friend.python, friend.work) == (None, None, None))
 bare = load({}, "bare.json")
 check("absent: no trainers, no service", bare.trainers == () and bare.train_service is None and bare.trainer("x") is None)
 try:
@@ -112,6 +117,18 @@ for label, d, said in [
         ("train_service with a password", {"train_service": "http://u:p@127.0.0.1:8090"}, "train_service"),
         ("train_service with a query", {"train_service": "http://127.0.0.1:8090/?token=x"}, "train_service"),
         ("train_service with no port", {"train_service": "http://127.0.0.1"}, "train_service"),
+        ("a local entry with no run_as (there is no way to run a recipe as the operator)", {"trainers": [{k: v for k, v in LAPTOP.items() if k != "run_as"}]}, "run_as"),
+        ("a local entry with no python", {"trainers": [{k: v for k, v in LAPTOP.items() if k != "python"}]}, "python"),
+        ("a relative python", t(python="venv/bin/python"), "python must be an absolute path"),
+        ("a run_as that is not a login name", t(run_as="-oProxy"), "needs run_as, the login name"),
+        ("a run_as with a space", t(run_as="out post"), "needs run_as, the login name"),
+        ("a run_as of root", t(run_as="root"), "run_as"),
+        ("two local entries with one run_as user", {"trainers": [LAPTOP, {**LAPTOP, "name": "second"}]}, "run_as 'outpost-train' is another entry's"),
+        ("a relative work folder", t(work="work"), "work must be an absolute path"),
+        ("run_as on an ssh entry", {"trainers": [{**RENTED, "run_as": "x"}]}, "belongs to a local entry"),
+        ("python on a manual entry", {"trainers": [{**FRIEND, "python": "/usr/bin/python3"}]}, "belongs to a local entry"),
+        ("a launcher key (the test launcher is not configurable)", t(launcher="direct"), "unknown keys"),
+        ("a sudo key", t(sudo="/usr/bin/sudo"), "unknown keys"),
         ("a relative approval_key_file", {"approval_key_file": "approval.key"}, "approval_key_file must be an absolute path"),
         ("an empty approval_key_file", {"approval_key_file": ""}, "approval_key_file"),
         ("an approval_key_file that is the import_key_file", {"import_key_file": "/k/one.key", "approval_key_file": "/k/one.key"}, "the same file"),

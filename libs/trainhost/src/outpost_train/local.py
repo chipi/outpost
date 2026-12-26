@@ -1,16 +1,21 @@
-"""The `local` adapter (RFC-0057 section 3 and step 5): a job run on this machine as a subprocess, in its own working folder under the service's state.
+"""The `local` adapter (RFC-0057 section 3 and step 5): a job run on this machine as another user, one made for nothing else.
 
-    <job>/work/src       a checkout of the recipe's repository at its full commit (`git clone`, `git checkout --detach`, HEAD read back)
-    <job>/work/inputs    the job bundle's input files, by name: a recipe finds them at ../inputs/<name> from its working folder (src)
-    <job>/logs.txt       what the checkout and the recipe printed
+    <state>/train/<job>/     the operator's: job.json, status.json, logs.txt, <phase>.exit, nonces, the bundle, the result (the recipe never touches it)
+    <work>/<job>/src         a checkout of the recipe's repository at its full commit, made by the run-as user (`git clone`, `git checkout --detach`, HEAD read back)
+    <work>/<job>/inputs      the job bundle's input files, owned by the operator, mode 0644, in a folder the run-as user cannot change: a recipe finds them at ../inputs/<name>
+    <work>/<job>/home        the recipe's HOME, group-writable
 
-The recipe's `entry` (and `smoke_entry`) is a Python script in the checkout, run as `python <entry> <arguments>` with the working folder `src`; the arguments are the job's
-template (each field the job has, as the flag the template names, then its value) and `extra`. The environment is clean: PATH and a HOME inside the job's own folder (work/home) and nothing else, so no secret the
-service holds reaches it, and the operator's real home (the import, approval and ssh keys) is not the recipe's HOME. The process is a member of a session of its own, started through `sh` so that its exit code is written to <job>/<phase>.exit: a service that
-restarts finds the process again by its pid and start time, and reads the code when it ended while the service was down. A process it cannot find is `interrupted`.
+`<work>` is the entry's `work` (default /var/lib/outpost-train). The recipe's `entry` (and `smoke_entry`) is a Python script in the checkout, run as `python <entry> <arguments>` in
+`src` as the entry's `run_as` user, through `/usr/bin/sudo -n -u <run_as> --` (launcher.py), with `env -i PATH HOME`: nothing the service holds reaches it. The arguments are the job's
+template (each field the job has, as the flag the template names, then its value) and `extra`.
 
-The environment is a lock: the checkout's `uv.lock` must hash to the job's `lock_sha256`, else the job fails before anything runs. This adapter installs nothing and makes no
-venv: the python is the one the service runs with (or `$OUTPOST_TRAIN_PYTHON`), and an image digest is refused. It is the operator's user's process: it can read any absolute path that user can, whatever its HOME, so a fresh HOME is not a sandbox. Standard library only."""
+The process is started by the operator's own `sh`, outside the sudo, which writes its exit code to <state>/train/<job>/<phase>.exit: the recipe cannot forge it. The session of that `sh`
+is its own; a service that restarts finds the process by its pid and start time, and reads the code when it ended while the service was down. A process it cannot find is `interrupted`.
+Stopping is a SIGTERM to the process group as the run-as user, then, after the grace period, `kill -KILL -- -1` as that user (every process it has, a setsid child too), and that
+user-wide kill is made at the end of every phase and before every spawn.
+
+The environment is a lock: the checkout's `uv.lock` must hash to the job's `lock_sha256`, else the job fails before anything runs. This adapter installs nothing and makes no venv: the
+python is the entry's `python`, and an image digest is refused. What the recipe leaves is read with descriptors (safe.py), never through a link. Standard library only."""
 
 import hashlib
 import json
@@ -26,8 +31,15 @@ from pathlib import Path
 from learning import states
 from learning.job import duration_s, parse_time
 
+from . import launcher, safe
+
 FIELDS = ("checkpoint_interval", "seed", "max_runtime", "out_dir", "attempt", "resume_from")
 CLONE_TIMEOUT_S = 600
+LOG_CAP = 64 << 20          # logs.txt is cut back to half of this when it passes it, and says so
+
+
+class _Cancelled(Exception):
+    pass
 
 
 def proc_identity(pid: int):
@@ -53,11 +65,6 @@ def is_alive(ph: dict, popen=None) -> bool:
         return popen.poll() is None
     ident = proc_identity(ph["pid"])
     return ident is not None and ident[0] != "Z" and ident[1] == ph["start"]
-
-
-def clean_env(home, **extra) -> dict:
-    """PATH, and a HOME that is the job's own folder: the operator's real home holds the import key, the approval key and the ssh keys, and none of that is the recipe's."""
-    return {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": str(home), **extra}
 
 
 def refuse_at_submit(job):
@@ -97,19 +104,25 @@ def deadline_of(job, entry, start: datetime) -> datetime | None:
 
 
 class LocalRunner:
-    def __init__(self, store, python: str, say, poll_s: float = 0.25, grace_s: float = 10.0, wall=time.time):
-        self.store, self.python, self.say, self.poll_s, self.grace_s, self._wall = store, python, say, poll_s, grace_s, wall
+    def __init__(self, store, launcher_for, say, poll_s: float = 0.25, grace_s: float = 10.0, wall=time.time, log_cap: int = LOG_CAP):
+        self.store, self.launcher_for, self.say, self.poll_s, self.grace_s, self._wall, self.log_cap = store, launcher_for, say, poll_s, grace_s, wall, log_cap
+        self._launchers: dict = {}
+        self.on_prepare_step = None         # a test's hook, called before each step of the checkout
         self.cancels: dict = {}
         self.stopping = threading.Event()
         self._lock = threading.Lock()
         self.threads: list = []
 
-    def check(self) -> tuple:
-        if not (self.store.root.is_dir() and os.access(self.store.root, os.W_OK)):
-            return "unreachable", f"the work folder {self.store.root} is missing or not writable"
-        if not (os.path.isfile(self.python) and os.access(self.python, os.X_OK)):
-            return "unreachable", f"the python {self.python} does not exist or cannot run"
-        return "reachable", f"work folder {self.store.root} and python {self.python} exist"
+    def launcher(self, entry):
+        if entry.name not in self._launchers:
+            self._launchers[entry.name] = self.launcher_for(entry)
+        return self._launchers[entry.name]
+
+    def check(self, entry) -> tuple:
+        problems = self.launcher(entry).probe()
+        if problems:
+            return "unreachable", "; ".join(problems)
+        return "reachable", f"{entry.run_as} runs {entry.python} in {entry.work}"
 
     def stop(self) -> None:
         """Stop watching; a process that is running keeps running (a restarted service finds it again)."""
@@ -169,7 +182,10 @@ class LocalRunner:
         st = self.store.status(jid)
         if not st["prepared"]:
             self.store.update(jid, state=states.WINDOW_GIVEN)
-            problem = self._prepare(jid, job)
+            try:
+                problem = self._prepare(jid, job, entry, cancel)
+            except _Cancelled:
+                return self._finish(jid, job, entry, states.CANCELLED, "cancelled while its checkout was made")
             if problem:
                 return self._finish(jid, job, entry, states.FAILED, problem)
             self.store.update(jid, state=states.UP, prepared=True)
@@ -181,16 +197,18 @@ class LocalRunner:
             if ph is None:
                 if cancel.is_set():
                     return self._finish(jid, job, entry, states.CANCELLED, "cancelled before it ran")
-                ph, popen = self._spawn(jid, job, phase)
+                ph, popen = self._spawn(jid, job, entry, phase)
                 if self.store.status(jid)["state"] != states.RUNNING:
                     self.store.update(jid, state=states.RUNNING, started_at=self._wall())
-            kind, code = self._wait(jid, ph, popen, cancel)
+            kind, code = self._wait(jid, ph, popen, cancel, entry)
             if kind == "stopped":
                 return
+            self._reap(entry)
+            self._cap_log(jid)
             self.store.set_phase(jid, phase, outcome=kind, exit=code)
             if phase == "smoke":
-                problem = self._smoke_problem(jid, job, kind, code)
-                self.store.update(jid, smoke={"passed": problem is None, "exit": code})
+                problem = self._smoke_problem(jid, job, entry, kind, code)
+                self.store.update(jid, smoke={"passed": kind == "exit" and code == 0 and problem is None, "exit": code})
                 if kind == "cancel":
                     return self._finish(jid, job, entry, states.CANCELLED, "cancelled during the smoke")
                 if kind == "lost":
@@ -201,7 +219,7 @@ class LocalRunner:
             return self._end_training(jid, job, entry, kind, code)
 
     def _end_training(self, jid, job, entry, kind: str, code) -> None:
-        kept = self._checkpoint_exists(jid, job)
+        kept = self._checkpoint_exists(jid, job, entry)
         if kind == "exit":
             return self._finish(jid, job, entry, states.DONE if code == 0 else states.FAILED, None if code == 0 else f"the recipe ended with exit {code}")
         if kind == "deadline":
@@ -212,25 +230,38 @@ class LocalRunner:
                     self._finish(jid, job, entry, states.CANCELLED, "cancelled before its first save"))
         self._finish(jid, job, entry, states.INTERRUPTED, "its process ended without an exit code: the machine or something else stopped it")
 
-    def _out(self, jid, job) -> Path:
-        return self.store.dir(jid) / "work" / "src" / job.out_dir
+    def _work(self, jid: str, entry) -> Path:
+        """<work>/<job id>: where the recipe runs, owned by the operator and writable by the run-as user (never inside <state>/train)."""
+        return Path(entry.work) / jid
 
-    def _checkpoint_exists(self, jid, job) -> bool:
-        out = self._out(jid, job)
-        return out.is_dir() and any(p.suffix == ".pt" and p.is_file() and not p.is_symlink() for p in out.iterdir())
+    def _out_fd(self, jid, job, entry) -> int:
+        return safe.open_dir(entry.work, jid, "src", job.out_dir)
 
-    def _smoke_problem(self, jid, job, kind, code) -> str | None:
-        """None when the smoke passed. Only its exit code and smoke.json are read: its log is never parsed."""
+    def _checkpoint_exists(self, jid, job, entry) -> bool:
+        try:
+            fd = self._out_fd(jid, job, entry)
+        except safe.Unsafe:
+            return False
+        try:
+            return any(name.endswith(".pt") for name in safe.regular(fd))
+        finally:
+            os.close(fd)
+
+    def _smoke_problem(self, jid, job, entry, kind, code) -> str | None:
+        """None when the smoke passed. Only its exit code and smoke.json are read, never its log; both are the recipe's own word (it wrote them as the run-as user)."""
         if kind == "deadline":
             return f"the smoke ran past smoke_runtime {job.smoke_runtime} and was stopped: no training was started"
         if kind != "exit":
             return None
         if code != 0:
             return f"the smoke gate failed (exit {code}): no training was started"
-        path = self._out(jid, job) / "smoke.json"
         try:
-            doc = json.loads(path.read_text()) if path.is_file() and not path.is_symlink() else None
-        except (OSError, ValueError):
+            fd = self._out_fd(jid, job, entry)
+            try:
+                doc = json.loads(safe.read(fd, "smoke.json", 1 << 20))
+            finally:
+                os.close(fd)
+        except (safe.Unsafe, ValueError):
             doc = None
         if not isinstance(doc, dict):
             return "the smoke exited 0 but wrote no smoke.json (or not JSON): that is not a pass, and no training was started"
@@ -238,54 +269,92 @@ class LocalRunner:
             return "the smoke's smoke.json names another commit than the job's: no training was started"
         return None
 
-    def _prepare(self, jid, job) -> str | None:
-        """The checkout, the lock, the entry and the inputs; None when ready, else why not."""
-        d = self.store.dir(jid)
-        work, src = d / "work", d / "work" / "src"
-        if work.exists():
-            shutil.rmtree(work)
-        work.mkdir()
-        (work / "home").mkdir()
-        env = clean_env(work / "home", GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="file:https:ssh")
+    def _step(self, name: str, cancel) -> None:
+        if self.on_prepare_step is not None:
+            self.on_prepare_step(name)
+        if cancel.is_set():
+            raise _Cancelled()
+
+    def _as_user(self, entry, home, *cmd, **kw):
+        """`cmd` as the entry's user with a clean environment (PATH, HOME, and what git needs to never ask a question); output to logs.txt unless captured."""
+        env = [launcher.ENV, "-i", f"PATH={os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin')}", f"HOME={home}", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=file:https"]
+        return self.launcher(entry).wrap([*env, *cmd])
+
+    def _prepare(self, jid, job, entry, cancel) -> str | None:
+        """The work folder, the checkout (made by the run-as user), the lock, the entry and the inputs; None when ready, else why not. A cancel is seen between the steps."""
+        jobdir = self._work(jid, entry)
+        src, home, inputs = jobdir / "src", jobdir / "home", jobdir / "inputs"
+        self._step("start", cancel)
+        try:
+            jobdir.mkdir(mode=0o700)
+            os.chmod(jobdir, 0o3770)      # group-writable for the run-as user, sticky so it cannot remove or replace what the operator put here, setgid so its files take the folder's group
+            home.mkdir()
+            os.chmod(home, 0o2770)
+        except OSError as e:
+            return f"could not make the work folder {jobdir}: {e.strerror}"
         r = job.recipe
-        for cmd, what in ((["git", "clone", "--no-checkout", "--", r["repo"], str(src)], "clone the repository"),
+        for cmd, what in (([ "git", "clone", "--no-checkout", "--", r["repo"], str(src)], "clone the repository"),
                           (["git", "-C", str(src), "-c", "advice.detachedHead=false", "checkout", "--detach", r["commit"]], f"check out commit {r['commit'][:12]}")):
             with open(self.store.log_path(jid), "ab") as log:
                 try:
-                    done = subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=CLONE_TIMEOUT_S)
+                    done = subprocess.run(self._as_user(entry, home, *cmd), cwd=jobdir, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=CLONE_TIMEOUT_S,
+                                          env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")})
                 except (OSError, subprocess.SubprocessError) as e:
                     return f"could not {what}: {type(e).__name__}: {e}"
+            self._step(what, cancel)
             if done.returncode != 0:
                 return f"could not {what} (git exit {done.returncode}; see the logs): the commit must exist in the repository"
-        head = subprocess.run(["git", "-C", str(src), "rev-parse", "HEAD"], env=env, capture_output=True, text=True).stdout.strip()
+        head = subprocess.run(self._as_user(entry, home, "git", "-C", str(src), "rev-parse", "HEAD"), cwd=jobdir, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                              env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")}).stdout.strip()
         if head != r["commit"]:
             return f"the checkout is at {head[:12]}, not the job's commit {r['commit'][:12]}"
-        want = r["environment"].get("lock_sha256")
-        lock = src / "uv.lock"
-        have = hashlib.sha256(lock.read_bytes()).hexdigest() if lock.is_file() and not lock.is_symlink() else None
-        if want and have != want:
-            return f"the checkout's uv.lock ({(have or 'none')[:12]}) is not the lock the job names ({want[:12]}): nothing was run"
-        for key in ("entry",) + (("smoke_entry",) if "smoke" in job.gates else ()):
-            p = (src / r[key]).resolve()
-            if not (p.is_file() and src.resolve() in p.parents):
-                return f"the recipe's {key} {r[key]!r} is not a file of the checkout"
-        inputs = work / "inputs"
-        inputs.mkdir()
+        try:
+            top = safe.open_dir(entry.work, jid, "src")
+            try:
+                have = hashlib.sha256(safe.read(top, "uv.lock", 256 << 20)).hexdigest() if "uv.lock" in safe.regular(top) else None
+            finally:
+                os.close(top)
+            want = r["environment"].get("lock_sha256")
+            if want and have != want:
+                return f"the checkout's uv.lock ({(have or 'none')[:12]}) is not the lock the job names ({want[:12]}): nothing was run"
+            for key in ("entry",) + (("smoke_entry",) if "smoke" in job.gates else ()):
+                parent = Path(r[key]).parent.parts
+                fd = safe.open_dir(entry.work, jid, "src", *parent)
+                try:
+                    if Path(r[key]).name not in safe.regular(fd):
+                        return f"the recipe's {key} {r[key]!r} is not a file of the checkout"
+                finally:
+                    os.close(fd)
+        except safe.Unsafe as e:
+            return f"the checkout is not safe to read: {e.message}"
+        self._step("inputs", cancel)
+        inputs.mkdir(mode=0o755)
+        os.chmod(inputs, 0o755)
         for name in job.inputs:
-            shutil.copyfile(d / "bundle" / "inputs" / name, inputs / name)
+            dst = inputs / name
+            shutil.copyfile(self.store.dir(jid) / "bundle" / "inputs" / name, dst)
+            os.chmod(dst, 0o644)
         return None
 
-    def _spawn(self, jid, job, phase: str) -> tuple:
+    def _reap(self, entry) -> None:
+        """Every process the run-as user has, killed: a recipe's setsid child is not in its process group, and the user exists for nothing else."""
+        if not self.launcher(entry).kill_all():
+            self.say(f"outpost-train: the user-wide kill of {entry.run_as} was refused or failed")
+
+    def _spawn(self, jid, job, entry, phase: str) -> tuple:
         d = self.store.dir(jid)
-        src = d / "work" / "src"
-        entry = job.recipe["smoke_entry" if phase == "smoke" else "entry"]
+        jobdir = self._work(jid, entry)
+        script = job.recipe["smoke_entry" if phase == "smoke" else "entry"]
         exit_file = f"{phase}.exit"
         (d / exit_file).unlink(missing_ok=True)
-        # `env -i` drops what the shell itself adds (PWD, SHLVL, _): the recipe sees PATH and HOME and nothing else
-        cmd = ["/bin/sh", "-c", '/usr/bin/env -i PATH="$PATH" HOME="$HOME" "$@"; rc=$?; echo "$rc" > "$0"; exit "$rc"', str(d / exit_file), self.python, entry, *arguments(job)]
-        self.store.note(jid, f"{phase} started: {entry}")
+        self._reap(entry)
+        user_cmd = self.launcher(entry).user_command(jobdir / "src", jobdir / "home", entry.python, script, arguments(job))
+        # the exit code is written by the operator's own sh, outside sudo: the recipe cannot forge it
+        cmd = ["/bin/sh", "-c", '"$@"; rc=$?; echo "$rc" > "$0"; exit "$rc"', str(d / exit_file), *self.launcher(entry).wrap(user_cmd)]
+        self.store.note(jid, f"{phase} started: {script}")
         with open(self.store.log_path(jid), "ab") as log:
-            popen = subprocess.Popen(cmd, cwd=src, env=clean_env(d / "work" / "home"), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            popen = subprocess.Popen(cmd, cwd=jobdir, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")}, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                     start_new_session=True)
         ident = proc_identity(popen.pid)
         runtime = job.smoke_runtime if phase == "smoke" else job.max_runtime
         now = self._wall()
@@ -294,11 +363,12 @@ class LocalRunner:
         self.store.update(jid, phase=phase)
         return ph, popen
 
-    def _wait(self, jid, ph: dict, popen, cancel: threading.Event) -> tuple:
+    def _wait(self, jid, ph: dict, popen, cancel: threading.Event, entry) -> tuple:
         """(kind, exit code): `exit`, `deadline` (killed at its end), `cancel` (killed on request), `lost` (gone with no exit code), or `stopped` (this service stopped watching)."""
         while True:
             if self.stopping.is_set():
                 return "stopped", None
+            self._cap_log(jid)
             if not is_alive(ph, popen):
                 path = self.store.dir(jid) / ph["exit_file"]
                 try:
@@ -306,22 +376,41 @@ class LocalRunner:
                 except (OSError, ValueError):
                     return "lost", None
             if cancel.is_set():
-                self._kill(ph, popen)
+                self._kill(ph, popen, entry)
                 return "cancel", None
             if self._wall() >= ph["deadline_at"]:
-                self._kill(ph, popen)
+                self._kill(ph, popen, entry)
                 return "deadline", None
             time.sleep(self.poll_s)
 
-    def _kill(self, ph: dict, popen) -> None:
-        """SIGTERM to the process's group, then SIGKILL after the grace period; never to a pid that is no longer the process that was started."""
-        for sig, wait in ((signal.SIGTERM, self.grace_s), (signal.SIGKILL, 5.0)):
-            if not is_alive(ph, popen):
-                return
+    def _cap_log(self, jid: str) -> None:
+        """logs.txt past its cap is cut back to half of it and a line says so; the process keeps appending (its file is opened for append)."""
+        path = self.store.log_path(jid)
+        try:
+            size = path.stat().st_size
+        except OSError:
+            return
+        if size > self.log_cap:
+            os.truncate(path, self.log_cap // 2)
+            self.store.note(jid, f"log cut: it passed {self.log_cap} bytes, so what came after the first {self.log_cap // 2} was dropped (the recipe's later output may have been cut again)")
+
+    def _kill(self, ph: dict, popen, entry) -> None:
+        """SIGTERM to the process group as the run-as user; after the grace period the user-wide KILL (which also takes a setsid child); the operator's own shell and sudo last. Never
+        to a pid that is no longer the process that was started."""
+        if not is_alive(ph, popen):
+            return
+        self.launcher(entry).term(ph["pid"])
+        end = time.time() + self.grace_s
+        while time.time() < end and is_alive(ph, popen):
+            time.sleep(0.05)
+        if not is_alive(ph, popen):
+            return
+        self.launcher(entry).kill_all()
+        end = time.time() + 5.0
+        while time.time() < end and is_alive(ph, popen):
+            time.sleep(0.05)
+        if is_alive(ph, popen):
             try:
-                os.killpg(ph["pid"], sig)
+                os.killpg(ph["pid"], signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
-                return
-            end = time.time() + wait
-            while time.time() < end and is_alive(ph, popen):
-                time.sleep(0.05)
+                pass

@@ -30,7 +30,7 @@ def trainers(*entries):
     return installation.load(p).trainers
 
 
-LAPTOP = {"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16}
+LAPTOP = {"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16, "run_as": "outpost-train", "python": "/usr/bin/python3"}
 DGX = {"name": "dgx", "kind": "ssh", "accelerator": "cuda", "memory_gb": 64, "host": "dgx.example.test", "user": "robotics", "key_file": "/k/dgx.key", "known_hosts": "/k/dgx.hosts",
        "keep_clear": ["23:45-03:00"], "ends_before": "23:20", "setup_min": 2, "teardown_min": 8}
 COLAB = {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16, "max_runtime": "12h"}
@@ -111,7 +111,7 @@ cases = [("memory over the entry's memory_gb", doc(requirements={"accelerator": 
          ("a trainer that is not an entry", doc(trainer="nope"), "unknown_trainer"),
          ("a usd_cap on a manual entry", doc(trainer="colab", requirements={"accelerator": "cuda", "memory_gb": 4, "usd_cap": 5}), "usd_cap"),
          ("a max_runtime over the entry's", doc(trainer="colab", max_runtime="13h", smoke_runtime="6m"), "max_runtime")]
-cpu = trainers(LAPTOP, DGX, COLAB, {"name": "cpu-only", "kind": "local", "accelerator": "none", "memory_gb": 64})
+cpu = trainers(LAPTOP, DGX, COLAB, {"name": "cpu-only", "kind": "local", "accelerator": "none", "memory_gb": 64, "run_as": "outpost-cpu", "python": "/usr/bin/python3"})
 for label, d, word in cases:
     rep = J.validate(J.Job.from_doc(d), cpu)
     check(f"refused: {label}", not rep.ok and any(word in r.code or word in r.message for r in rep.refusals), [str(r) for r in rep.refusals])

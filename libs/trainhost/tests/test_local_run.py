@@ -6,6 +6,7 @@ Run: cd libs/trainhost && uv run python tests/test_local_run.py"""
 import hashlib
 import json
 import os
+import sys
 import time
 
 from helpers import CLOCK, KEY, SECRET_NAME, SECRET_VALUE, Checks, Lab, code
@@ -14,7 +15,7 @@ from learning import approval, bundle, result as R
 check = Checks("LOCAL RUN")
 os.environ[SECRET_NAME] = SECRET_VALUE       # the parent holds a secret; the recipe must not see it
 lab = Lab("trainhost-local-")
-OUT = lambda jid: lab.svc.root / jid / "work" / "src" / "out"      # noqa: E731
+OUT = lambda jid: lab.work / jid / "src" / "out"      # noqa: E731
 
 
 def run(spec=None, **over):
@@ -53,8 +54,8 @@ check("the recipe's environment is clean: PATH and HOME and nothing else (the pa
       and {"PATH", "HOME"} <= set(env), env)
 home = (OUT(job.id) / "home.txt").read_text()
 check("the recipe's HOME is a fresh folder inside the job's, never the operator's real home (which holds the import, approval and ssh keys)",
-      home == str(lab.svc.root / job.id / "work" / "home") and home != os.path.expanduser("~") and os.path.isdir(home) and not os.listdir(home), home)
-check("the recipe ran in a working folder under the state folder, on a checkout of the commit", (OUT(job.id) / "cwd.txt").read_text().startswith(str(lab.svc.root / job.id / "work")), (OUT(job.id) / "cwd.txt").read_text())
+      home == str(lab.work / job.id / "home") and home != os.path.expanduser("~") and os.path.isdir(home) and not os.listdir(home), home)
+check("the recipe ran in a working folder under the entry's work folder (not under the state), on a checkout of the commit", (OUT(job.id) / "cwd.txt").read_text().startswith(str(lab.work / job.id)), (OUT(job.id) / "cwd.txt").read_text())
 st, b = lab.call("GET", f"/jobs/{job.id}/logs")
 check("logs: what the recipe printed, from the start, and where to ask next", st == 200 and "done" in b["text"] and b["next"] == b["size"] and b["since"] == 0, b)
 st, c = lab.call("GET", f"/jobs/{job.id}/logs?since={b['next']}")
@@ -116,11 +117,11 @@ check("... and the result says late: true", json.loads((early.svc.root / j.id / 
 early.stop()
 
 # the window, max_runtime, cancel ---------------------------------------------------------------------------------------------------------------
-over = Lab("trainhost-window-", trainers=[{"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "keep_clear": ["00:00-23:59"]}])
+over = Lab("trainhost-window-", trainers=[{"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "run_as": "outpost-train", "python": sys.executable, "keep_clear": ["00:00-23:59"]}])
 j, fo = over.bundle()
 st, b = over.submit(j, fo)
 check("a start inside the entry's keep_clear span: the job is expired and nothing ran", st == 202 and b["state"] == "expired" and "keep_clear" in b["reason"]
-      and not (over.svc.root / j.id / "work").exists(), (st, b))
+      and not (over.work / j.id).exists(), (st, b))
 st, b = over.call("POST", f"/jobs/{j.id}/fetch", {"approval": over.approve(j, "fetch")})
 check("fetch of an expired job: 409 no_result", st == 409 and code(b) == "no_result", (st, b))
 over.stop()
@@ -168,7 +169,7 @@ spec = lab.spec(inputs={"walker.onnx": hashlib.sha256(b"the walker").hexdigest()
 job, folder = lab.bundle(spec, inputs={"walker.onnx": lab.tmp / "walker.onnx"})
 st, b = lab.submit(job, folder)
 end = lab.wait(job.id)
-check("an input travels with the bundle and lands in <work>/inputs, as the recipe finds it", end["state"] == "done" and (lab.svc.root / job.id / "work" / "inputs" / "walker.onnx").read_bytes() == b"the walker", end)
+check("an input travels with the bundle and lands in <work>/inputs, as the recipe finds it", end["state"] == "done" and (lab.work / job.id / "inputs" / "walker.onnx").read_bytes() == b"the walker", end)
 job, folder = lab.bundle(lab.spec(inputs={"walker.onnx": hashlib.sha256(b"the walker").hexdigest()}))
 st, b = lab.submit(job, folder)
 check("an input the bundle does not carry: 422 input_missing (nothing runs a recipe without its input)", st == 422 and code(b) == "input_missing", (st, b))

@@ -20,7 +20,7 @@ def start(**over):
     st, b = lab.submit(job, folder)
     assert st == 202, (st, b)
     for _ in range(200):
-        if lab.call("GET", f"/jobs/{job.id}")[1]["state"] == "running" and (lab.svc.root / job.id / "work" / "src" / "out" / "trained.marker").exists():
+        if lab.call("GET", f"/jobs/{job.id}")[1]["state"] == "running" and (lab.work / job.id / "src" / "out" / "trained.marker").exists():
             break
         time.sleep(0.05)
     return job

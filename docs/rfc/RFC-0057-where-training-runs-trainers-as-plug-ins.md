@@ -35,7 +35,8 @@ sends a job to a trainer, judges what comes back, and never trusts the trainer's
 
 ```json
 "trainers": [
-  {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16},
+  {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16,
+   "run_as": "outpost-train", "python": "/opt/outpost-train/venv/bin/python"},
   {"name": "rented-a100", "kind": "ssh", "rate_usd_per_h": 1.8, "accelerator": "cuda",
    "memory_gb": 80, "host": "gpu.example.net", "user": "ubuntu",
    "key_file": "/home/you/.config/outpost/rented-a100.key",
@@ -45,7 +46,9 @@ sends a job to a trainer, judges what comes back, and never trusts the trainer's
 ]
 ```
 
-- **`local`** runs the job on this machine, in its own process and venv. It is the first adapter.
+- **`local`** runs the job on this machine, as **another user made for nothing else** (`run_as`,
+  through `sudo -n -u`), with that user's own python. There is no entry that runs a recipe as you
+  (the operator's order, 2026-12-26). It is the first adapter.
 - **`ssh`** reaches any machine you can log in to: owned, borrowed, rented or the DGX. A rented GPU
   is an ordinary entry with no provider SDK. Listing an entry is your choice to send jobs and
   data there.
@@ -223,7 +226,7 @@ by default.
 
 | Kind | Where it runs | State and reachability come from |
 | --- | --- | --- |
-| `local` | this machine | the process itself |
+| `local` | this machine, as the entry's `run_as` user | the sudo probes (`POST /check`): the uid is not root and not yours, the python runs, the work folder is writable by both, `/bin/kill` is allowed |
 | `ssh` | any machine you can log in to, the DGX included | an ssh connection with the entry's key |
 | `manual` | anywhere you carry a bundle | you: states are entered, not observed |
 
@@ -435,7 +438,8 @@ The order is RFC-0031 section 10.2's (Accepted) with one addition:
    and its
    button. Mission Control never calls the service: the operator carries the token to it.*
 6. `local`, the first adapter, then `ssh`. *`local` built 2026-12-26 (a checkout of the recipe at its
-   commit, a clean environment and a HOME of the job's own, the smoke gate, `max_runtime`, cancel,
+   commit, run as the entry's `run_as` user through `sudo -n -u` in a clean environment, the smoke
+   gate, `max_runtime`, cancel,
    restart recovery, `fetch` to a result bundle). Deviations the build settled: the recipe's `entry`
    is a
    Python script in the checkout and the argument template maps only the job's own fields; the adapter
@@ -469,6 +473,16 @@ Rewritten in place on 2026-12-26, each with a dated line in its own header:
   "on a trainer"; the `dgx-training-run` skill stays the by-hand guide until a DGX entry exists.
 
 ## 8. Not verified, and not covered
+
+**What the `local` adapter's separate user does not close (2026-12-26).** The recipe runs as `run_as`
+and cannot read your keys or write your folders. It can still use the network, loopback services
+included (the proxy, a database on 127.0.0.1); read any world-readable file, `/tmp` among them, and
+fill the disk and the CPU. `smoke.json` and the exit code are the recipe's own word. A local
+`sudoers` rule gives the service's user a root-equivalent right over `run_as`, not over anything
+else. macOS is not verified: `/proc` is read first and `ps` after, `sudo -n -u` and `kill -1`
+behave there as on Linux in theory only. The set-up is yours (the root commands are in
+[the guide](../guides/train-as-another-user.md)); the tests in CI use a fake sudo and prove the
+wiring only, and `make test-trainhost-user` proves the rest by hand on a machine that has the user.
 
 Written on 2026-12-26 from the documents and code named here, without running anything.
 

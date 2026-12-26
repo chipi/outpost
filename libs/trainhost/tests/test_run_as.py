@@ -1,0 +1,167 @@
+"""The run-as design (RFC-0057 step 5, the operator's order of 2026-12-26): a recipe runs as the entry's `run_as` user through `/usr/bin/sudo -n -u <user> --`. There is no second user
+in CI, so what is proved here is WIRING and PARSING, with a fake sudo (a script that logs what it was given and runs the rest as the caller, with `id -u` answering a uid the test
+chooses and `kill` logged and never run): the argv built, the probes' parsing, the user-wide kill's guard, the order of the kills, and that the test launcher is unreachable from
+anywhere but the constructor. That a real sudo, a real second user and real signals work is `make test-trainhost-user`, by hand, on a machine that has the user.
+Run: cd libs/trainhost && uv run python tests/test_run_as.py"""
+
+import inspect
+import os
+import re
+import stat
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import outpost_train
+from helpers import Checks, Lab, LAPTOP, code
+from outpost_train import cli, launcher as L, service as svc_module
+
+check = Checks("RUN AS")
+lab = Lab("trainhost-runas-")
+tmp = lab.tmp
+FAKE = tmp / "fake-sudo"
+LOGF = tmp / "fake-sudo.log"
+UIDF = tmp / "fake-uid"
+FAKE.write_text(f"""#!/bin/sh
+# a fake sudo: wiring only. It logs its arguments, answers `id -u` with the uid in {UIDF}, never runs kill, and runs the rest as the caller.
+echo "$*" >> {LOGF}
+[ -f {tmp}/no-sudo ] && {{ echo "sudo: a password is required" >&2; exit 1; }}
+[ "$1" = "-n" ] || {{ echo "fake sudo: no -n" >&2; exit 2; }}
+user=$3
+[ "$4" = "--" ] || exit 2
+shift 4
+case "$1" in
+  /usr/bin/id) cat {UIDF}; exit 0;;
+  /bin/kill) [ -f {tmp}/no-kill ] && exit 1; exit 0;;
+esac
+exec "$@"
+""")
+os.chmod(FAKE, 0o755)
+entry = SimpleNamespace(name="this-laptop", run_as="outpost-train", python=sys.executable, work=str(lab.work))
+logged = lambda: LOGF.read_text() if LOGF.exists() else ""      # noqa: E731
+
+
+def set_uid(v):
+    UIDF.write_text(f"{v}\n")
+
+
+# the kill guard -------------------------------------------------------------------------------------------------------------------------------------
+own = os.getuid()
+ok_uid = own + 1 if own + 1 != os.geteuid() else own + 2
+
+
+def guarded(uid, who="outpost-train"):
+    try:
+        L.kill_all_argv("/usr/bin/sudo", who, uid)
+        return False
+    except L.KillGuard:
+        return True
+
+
+check("kill_all_argv: a probed uid that is neither 0 nor ours builds `sudo -n -u <user> -- /bin/kill -KILL -- -1`",
+      L.kill_all_argv("/usr/bin/sudo", "outpost-train", ok_uid) == ["/usr/bin/sudo", "-n", "-u", "outpost-train", "--", "/bin/kill", "-KILL", "--", "-1"])
+for label, uid in (("not probed (None)", None), ("a string", "1001"), ("a float", 1001.0), ("True", True), ("False", False), ("root", 0), ("negative", -1), ("-1 as the kill itself says it", -1),
+                   ("the service's own uid", own), ("the service's effective uid", os.geteuid())):
+    check(f"kill_all_argv refuses a uid that is {label}", guarded(uid), uid)
+for who in ("", "-n", None):
+    check(f"kill_all_argv refuses the user name {who!r}", guarded(ok_uid, who))
+check("parse_uid: digits only", [L.parse_uid(x) for x in ("1001\n", "0", " 42 ", "")] == [1001, 0, 42, None]
+      and all(L.parse_uid(x) is None for x in ("root", "-1", "+5", "1 2", "1e3", "sudo: a password is required", "99999999999", None, 1001, "١٢٣")))
+
+# the argv built ------------------------------------------------------------------------------------------------------------------------------------
+sl = L.SudoLauncher(entry, sudo=str(FAKE))
+cmd = sl.user_command("/w/j/src", "/w/j/home", "/py/bin/python", "train.py", ["--seed", "7"])
+check("the user's command: cd into src, then env -i PATH HOME, then python, the entry and the arguments", cmd[:3] == ["/bin/sh", "-c", L.RUN] and cmd[3] == "/w/j/src" and cmd[5] == "/w/j/home"
+      and cmd[6:] == ["/py/bin/python", "train.py", "--seed", "7"] and "env -i" in L.RUN, cmd)
+check("wrap: sudo -n -u <run_as> -- first, always -n, then the command", sl.wrap(cmd)[:5] == [str(FAKE), "-n", "-u", "outpost-train", "--"] and sl.wrap(cmd)[5:] == cmd)
+check("the real launcher's sudo is /usr/bin/sudo", L.SudoLauncher(entry).prefix()[0] == "/usr/bin/sudo" and L.SUDO == "/usr/bin/sudo" and "-n" in L.SudoLauncher(entry).prefix())
+
+# the probes -----------------------------------------------------------------------------------------------------------------------------------------
+set_uid(ok_uid)
+check("probe: a user with another uid, a python that runs, a work folder both can write and a kill that is allowed: no problem", sl.probe() == [] and sl.uid == ok_uid, sl.probe())
+set_uid(own)
+check("probe: the service's own uid is refused, saying so", any("own user" in p for p in sl.probe()), sl.probe())
+set_uid(0)
+check("probe: uid 0 is refused", any("uid 0" in p for p in sl.probe()))
+set_uid("root")
+check("probe: an id that is not a number is refused", sl.probe() and "sudo" in sl.probe()[0], sl.probe())
+(tmp / "no-sudo").write_text("")
+check("probe: a sudo that wants a password is refused, naming the sudoers rule", any("sudoers" in p for p in sl.probe()), sl.probe())
+(tmp / "no-sudo").unlink()
+set_uid(ok_uid)
+bad = SimpleNamespace(**{**entry.__dict__, "python": "/nonexistent/python"})
+check("probe: a python that does not run", any("does not run" in p for p in L.SudoLauncher(bad, sudo=str(FAKE)).probe()))
+bad = SimpleNamespace(**{**entry.__dict__, "work": str(tmp / "no-such-work")})
+check("probe: a work folder that is not there", any("work folder" in p for p in L.SudoLauncher(bad, sudo=str(FAKE)).probe()))
+(tmp / "no-kill").write_text("")
+check("probe: /bin/kill not allowed", any("kill" in p for p in sl.probe()), sl.probe())
+(tmp / "no-kill").unlink()
+check("probe: a real sudo that is missing is a problem, not a crash", L.SudoLauncher(entry, sudo="/nonexistent/sudo").probe() != [])
+
+# the kills ------------------------------------------------------------------------------------------------------------------------------------------
+LOGF.write_text("")
+set_uid(ok_uid)
+check("kill_all: with a good uid it asks `kill -KILL -- -1` as the user", sl.kill_all() is True and "-n -u outpost-train -- /bin/kill -KILL -- -1" in logged(), logged())
+LOGF.write_text("")
+set_uid(own)
+check("kill_all: with the service's own uid it builds nothing and never calls kill", sl.kill_all() is False and "/bin/kill" not in logged(), logged())
+set_uid("junk")
+LOGF.write_text("")
+check("kill_all: with an unparseable uid it builds nothing", sl.kill_all() is False and "/bin/kill" not in logged())
+set_uid(ok_uid)
+LOGF.write_text("")
+sl.term(4321)
+check("term: SIGTERM to the process group, as the user", "-n -u outpost-train -- /bin/kill -TERM -- -4321" in logged(), logged())
+
+# the wiring through the service, with the fake sudo ---------------------------------------------------------------------------------------
+wired = Lab("trainhost-wired-", launcher=lambda e: L.SudoLauncher(e, sudo=str(FAKE)))
+LOGF.write_text("")
+set_uid(ok_uid)
+st, b = wired.call("POST", "/check", {"trainer": "this-laptop"})
+check("POST /check probes through sudo: reachable", b["status"] == "reachable" and "outpost-train" in b["detail"], b)
+job, folder = wired.bundle()
+n_nonces = len(list((wired.svc.root / "nonces").iterdir()))
+set_uid(own)
+st, b = wired.submit(job, folder)
+check("submit with the user's uid the service's own: 409 trainer_unreachable, saying why, no job, and the nonce is not spent",
+      st == 409 and code(b) == "trainer_unreachable" and "own user" in b["error"]["message"] and wired.call("GET", f"/jobs/{job.id}")[0] == 404
+      and len(list((wired.svc.root / "nonces").iterdir())) == n_nonces, (st, b))
+set_uid(ok_uid)
+LOGF.write_text("")
+st, b = wired.submit(job, folder)
+end = wired.wait(job.id)
+log = logged().splitlines()
+kills = [i for i, line in enumerate(log) if "/bin/kill -KILL -- -1" in line]
+runs = [i for i, line in enumerate(log) if "/bin/sh -c" in line and "train.py" in line]
+check("a run through the fake sudo: done", st == 202 and end["state"] == "done", (st, end))
+check("... every command of it went through `sudo -n -u outpost-train --` (the clone, the checkout, the head, the recipe)", log and all(line.startswith("-n -u outpost-train -- ") for line in log), log[:3])
+check("... the checkout was made with git's prompts and ssh off: GIT_TERMINAL_PROMPT=0 and GIT_ALLOW_PROTOCOL=file:https", any("git clone" in line and "GIT_TERMINAL_PROMPT=0" in line
+      and "GIT_ALLOW_PROTOCOL=file:https" in line and "ssh" not in line.split("GIT_ALLOW_PROTOCOL=")[1].split()[0] for line in log))
+check("... the user-wide kill ran before the spawn and again at the end of the phase", len(kills) >= 2 and kills[0] < runs[0] < kills[-1], (kills, runs))
+check("... the exit code is the operator's own file, written outside the sudo (the recipe cannot forge it): <state>/train/<job>/train.exit holds 0",
+      (wired.svc.root / job.id / "train.exit").read_text().strip() == "0")
+check("... and the recipe saw only PATH and HOME", sorted(__import__("json").loads((wired.work / job.id / "src" / "out" / "env.json").read_text())) in (["HOME", "PATH"], ["HOME", "LC_CTYPE", "PATH"]))
+LOGF.write_text("")
+set_uid(ok_uid)
+st, f = wired.call("POST", f"/jobs/{job.id}/fetch", {"approval": wired.approve(job, "fetch")})
+check("fetch makes the user-wide kill before it reads anything", st == 200 and "/bin/kill -KILL -- -1" in logged(), (st, f))
+wired.stop()
+
+# the test launcher is reachable from the constructor only ---------------------------------------------------------------------------------
+check("DirectLauncher is only a Service constructor argument: cli has no option for it", not [a for a in cli.parser()._subparsers._group_actions[0].choices["serve"]._actions
+      if re.search(r"launcher|sudo|direct|run.as", " ".join(a.option_strings) + a.dest, re.I)])
+src = {m: inspect.getsource(m) for m in (svc_module, cli, outpost_train.local, outpost_train.fetch)}
+import ast
+env_lines = []
+for m, s in src.items():
+    lines = s.splitlines()
+    env_lines += [lines[n.lineno - 1].strip() for n in ast.walk(ast.parse(s)) if isinstance(n, ast.Attribute) and n.attr == "environ"]
+check("the environment is read only for PATH (a child's, the service's own) and the service token", env_lines and all("TOKEN_ENV" in line or "PATH" in line for line in env_lines), env_lines)
+check("no request body key reaches the launcher or sudo", not re.search(r"body(\.get\(|\[)[\"'](launcher|sudo|run_as|python|work)", inspect.getsource(svc_module)))
+os.environ["OUTPOST_TRAIN_LAUNCHER"] = "direct"
+os.environ["OUTPOST_TRAIN_DIRECT"] = "1"
+plain = svc_module.Service(lab.inst, say=lambda m: None)
+check("a Service made without the argument runs recipes through sudo whatever the environment says", isinstance(plain.runner.launcher(lab.inst.trainer("this-laptop")), L.SudoLauncher)
+      and not isinstance(plain.runner.launcher(lab.inst.trainer("this-laptop")), L.DirectLauncher) and plain.runner.launcher(lab.inst.trainer("this-laptop")).sudo == "/usr/bin/sudo")
+lab.stop()
+check.done()

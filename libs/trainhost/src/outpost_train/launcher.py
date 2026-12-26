@@ -1,0 +1,150 @@
+"""Who a recipe runs as (RFC-0057 step 5, the run-as design, the operator's order of 2026-12-26: "training code runs as another user used only for this").
+
+The service stays the operator's and keeps the keys. A local entry names `run_as`, a user that exists only for this; the recipe and its git checkout run as that user through
+`/usr/bin/sudo -n -u <run_as> --` (always -n: a password prompt must fail, never wait). There is no launcher that runs a recipe as the operator in production: `SudoLauncher` is
+the only one the service builds, and an entry with no `run_as` is refused when the installation is read. `DirectLauncher` runs the recipe as the calling user and exists for the
+tests alone: only a Service's constructor takes one (`launcher=`), and no installation key, command-line option, environment variable or HTTP call reaches it (tests/test_run_as.py).
+
+    probe()      the reasons the entry cannot run a job now, each from a call made as that user (sudo -n, 5 s): its uid is not 0 and not the service's own, its python runs, the work
+                 folder is writable by both, /bin/kill is allowed
+    wrap(cmd)    the argv that runs `cmd` as that user
+    term(pgid)   SIGTERM to the process group, as that user
+    kill_all()   `kill -KILL -- -1` as that user: every process of the user, a setsid child too. Built only from a probed uid that is neither the service's own nor 0 (`kill_all_argv`)
+
+`kill -1` as the operator's own user would end the operator's session, so the guard is the one thing here that must never be wrong. Standard library only."""
+
+import os
+import subprocess
+
+SUDO = "/usr/bin/sudo"
+ENV = "/usr/bin/env"
+SH = "/bin/sh"
+ID = "/usr/bin/id"
+KILL = "/bin/kill"
+TEST = "/usr/bin/test"
+PROBE_TIMEOUT_S = 5.0
+# cd into the checkout, then drop everything but PATH and HOME (`env -i` after the shell, which adds PWD and SHLVL of its own)
+RUN = 'cd "$0" && p=$1 && h=$2 && shift 2 && exec /usr/bin/env -i PATH="$p" HOME="$h" "$@"'
+
+
+class KillGuard(Exception):
+    """A user-wide kill that must not be built."""
+
+
+def parse_uid(text) -> int | None:
+    """The uid `id -u` printed, or None for anything else (a sudo message, an empty answer, a number with a sign or a space inside)."""
+    if not isinstance(text, str):
+        return None
+    word = text.strip()
+    return int(word) if word.isascii() and word.isdigit() and len(word) <= 10 else None
+
+
+def kill_all_argv(sudo: str, run_as: str, uid) -> list:
+    """`sudo -n -u <run_as> -- /bin/kill -KILL -- -1`, only for a probed uid that is an integer, not 0 and not the service's own (real or effective)."""
+    if isinstance(uid, bool) or not isinstance(uid, int):
+        raise KillGuard(f"the uid of {run_as!r} was not probed (got {uid!r}): no user-wide kill")
+    if uid <= 0:
+        raise KillGuard(f"{run_as!r} has uid {uid}: a user-wide kill as root or a bad uid is never built")
+    if uid in (os.getuid(), os.geteuid()):
+        raise KillGuard(f"{run_as!r} has the service's own uid {uid}: `kill -1` would end the operator's own processes")
+    if not isinstance(run_as, str) or not run_as or run_as.startswith("-"):
+        raise KillGuard(f"{run_as!r} is not a user name")
+    return [sudo, "-n", "-u", run_as, "--", KILL, "-KILL", "--", "-1"]
+
+
+def _run(argv, timeout=PROBE_TIMEOUT_S) -> tuple:
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, env={"PATH": "/usr/bin:/bin"})
+    except subprocess.TimeoutExpired:
+        return 124, "", f"no answer in {timeout:g} s"
+    except OSError as e:
+        return 127, "", f"{type(e).__name__}: {e}"
+    return done.returncode, done.stdout, done.stderr
+
+
+class SudoLauncher:
+    def __init__(self, entry, sudo: str = SUDO):
+        self.entry, self.sudo = entry, sudo
+        self.uid: int | None = None
+
+    def prefix(self) -> list:
+        return [self.sudo, "-n", "-u", self.entry.run_as, "--"]
+
+    def wrap(self, cmd: list) -> list:
+        return self.prefix() + cmd
+
+    def _as_user(self, *cmd, timeout=PROBE_TIMEOUT_S) -> tuple:
+        return _run(self.prefix() + list(cmd), timeout)
+
+    def probe_uid(self):
+        rc, out, err = self._as_user(ID, "-u")
+        self.uid = parse_uid(out) if rc == 0 else None
+        return rc, err
+
+    def probe(self) -> list:
+        """The reasons this entry cannot run a job now; [] when it can."""
+        e = self.entry
+        rc, err = self.probe_uid()
+        if rc != 0 or self.uid is None:
+            return [f"`sudo -n -u {e.run_as}` does not work for the service's user ({(err or 'no uid printed').strip()[:200]}): the sudoers rule is missing or asks for a password"]
+        if self.uid == 0:
+            return [f"{e.run_as} has uid 0: a recipe never runs as root"]
+        if self.uid in (os.getuid(), os.geteuid()):
+            return [f"{e.run_as} is the service's own user (uid {self.uid}): a recipe runs as a user of its own, never as the operator"]
+        problems = []
+        rc, out, err = self._as_user(e.python, "-c", "print(6 * 7)")
+        if rc != 0 or out.strip() != "42":
+            problems.append(f"the python {e.python} does not run as {e.run_as} ({(err or out).strip()[:200] or 'rc ' + str(rc)})")
+        work = str(e.work)
+        if not (os.path.isdir(work) and os.access(work, os.W_OK)):
+            problems.append(f"the work folder {work} is not a folder the service can write")
+        rc, out, err = self._as_user(TEST, "-d", work, "-a", "-w", work)
+        if rc != 0:
+            problems.append(f"the work folder {work} is not writable by {e.run_as}")
+        rc, out, err = self._as_user(KILL, "-0", "--", "0")
+        if rc != 0:
+            problems.append(f"{KILL} is not allowed for {e.run_as} ({(err or 'rc ' + str(rc)).strip()[:120]}): a job could not be stopped")
+        return problems
+
+    def term(self, pgid: int) -> None:
+        self._as_user(KILL, "-TERM", "--", f"-{int(pgid)}")
+
+    def kill_all(self) -> bool:
+        """The user-wide KILL, after a fresh probe of the uid. False when the guard refused it or the call failed."""
+        self.probe_uid()
+        try:
+            argv = kill_all_argv(self.sudo, self.entry.run_as, self.uid)
+        except KillGuard:
+            return False
+        return _run(argv)[0] in (0, 1)       # 1: there was no process left to kill
+
+    def user_command(self, src, home, python, entry, args) -> list:
+        return [SH, "-c", RUN, str(src), os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), str(home), python, entry, *args]
+
+
+class DirectLauncher(SudoLauncher):
+    """The tests' launcher: the recipe runs as the calling user, there is no sudo, and no user-wide kill is ever made (it would end the test's own user)."""
+
+    def prefix(self) -> list:
+        return []
+
+    def wrap(self, cmd: list) -> list:
+        return list(cmd)
+
+    def probe(self) -> list:
+        e, problems = self.entry, []
+        if not (os.path.isfile(e.python) and os.access(e.python, os.X_OK)):
+            problems.append(f"the python {e.python} does not exist or cannot run")
+        if not (os.path.isdir(e.work) and os.access(e.work, os.W_OK)):
+            problems.append(f"the work folder {e.work} is not a folder the service can write")
+        return problems
+
+    def term(self, pgid: int) -> None:
+        import signal
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    def kill_all(self) -> bool:
+        return True

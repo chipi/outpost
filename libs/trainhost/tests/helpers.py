@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 
 from learning import approval, job as J
+from outpost_train.launcher import DirectLauncher
 from outpost_train.service import Service
 from runfile import installation
 
@@ -47,7 +48,7 @@ def scratch(prefix):
 TRAIN = '''
 import argparse, json, os, pathlib, sys, time
 ap = argparse.ArgumentParser()
-ap.add_argument("--seed"); ap.add_argument("--ckpt-every"); ap.add_argument("--out"); ap.add_argument("--mode", default="ok")
+ap.add_argument("--seed"); ap.add_argument("--ckpt-every"); ap.add_argument("--out"); ap.add_argument("--mode", default="ok"); ap.add_argument("--probe", action="append", default=[])
 a, _ = ap.parse_known_args()
 out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
 (out / "trained.marker").write_text(a.mode)
@@ -61,6 +62,36 @@ if a.mode == "fail":
     sys.exit(3)
 (out / "model_0.onnx").write_bytes(b"model zero, seed " + a.seed.encode())
 (out / "model_0.onnx.json").write_text(json.dumps(side))
+if a.mode == "probe":
+    got = {}
+    for path in a.probe:
+        try:
+            open(path, "ab").close()
+            got[path] = "opened"
+        except OSError as e:
+            got[path] = e.__class__.__name__
+    (out / "probe.json").write_text(json.dumps(got))
+    sys.exit(0)
+if a.mode == "setsid":
+    import subprocess
+    child = subprocess.Popen(["sleep", "120"], start_new_session=True)
+    (out / "child.pid").write_text(str(child.pid))
+    print("spawned a child in a session of its own", flush=True)
+    time.sleep(120)
+if a.mode == "ignoreterm":
+    import signal
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    (out / "ready").write_text("1")
+    time.sleep(120)
+if a.mode == "spawn":
+    import subprocess
+    child = subprocess.Popen(["sleep", "60"])
+    (out / "child.pid").write_text(str(child.pid))
+    print("spawned", flush=True)
+    time.sleep(60)
+if a.mode == "noisy":
+    for i in range(300):
+        print("line %d " % i + "x" * 990, flush=True)
 if a.mode == "short":
     time.sleep(2)
 if a.mode in ("slow", "ckpt-slow"):
@@ -102,8 +133,8 @@ def git(repo, *args):
 
 
 def make_repo(tmp: Path) -> tuple:
-    repo = tmp / "recipe-repo"
-    repo.mkdir()
+    repo = Path(tempfile.mkdtemp(prefix="recipe-repo-", dir=tmp))
+    os.chmod(repo, 0o755)
     (repo / "train.py").write_text(TRAIN)
     (repo / "smoke.py").write_text(SMOKE)
     (repo / "uv.lock").write_text("# the recipe's lock, for a test\n")
@@ -114,17 +145,21 @@ def make_repo(tmp: Path) -> tuple:
     return repo, git(repo, "rev-parse", "HEAD"), hashlib.sha256((repo / "uv.lock").read_bytes()).hexdigest()
 
 
-LAPTOP = {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "owner": "the operator"}
+LAPTOP = {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "owner": "the operator", "run_as": "outpost-train", "python": sys.executable}
 FRIEND = {"name": "friend-colab", "kind": "manual", "owner": "a-friend", "accelerator": "cuda", "memory_gb": 16}
 RENTED = {"name": "rented-a100", "kind": "ssh", "accelerator": "cuda", "memory_gb": 80, "host": "gpu.example.net", "user": "ubuntu",
           "key_file": "/nonexistent/rented.key", "known_hosts": "/nonexistent/rented.hosts"}
 
 
 class Lab:
-    def __init__(self, prefix="trainhost-", trainers=None, python=None, clock=CLOCK, with_key=True, bind="127.0.0.1:0", token=None, **svc):
+    def __init__(self, prefix="trainhost-", trainers=None, python=None, clock=CLOCK, with_key=True, bind="127.0.0.1:0", token=None, work=None, run_as=None, shared=None, **svc):
+        """`work` and `run_as` name a real work folder and user (the manual target); `shared` is a folder the run-as user can read, where the recipe's repository is made."""
         self.tmp = scratch(prefix)
-        self.repo, self.commit, self.lock = make_repo(self.tmp)
-        doc = {"installation": 1, "data": str(self.tmp / "data"), "trainers": trainers or [LAPTOP, FRIEND, RENTED]}
+        self.repo, self.commit, self.lock = make_repo(Path(shared) if shared else self.tmp)
+        self.work = Path(work) if work else self.tmp / "work"
+        self.work.mkdir(exist_ok=True)
+        mine = lambda e: {**e, **({"work": str(self.work), **({"python": python} if python else {}), **({"run_as": run_as} if run_as else {})} if e["kind"] == "local" else {})}      # noqa: E731
+        doc = {"installation": 1, "data": str(self.tmp / "data"), "trainers": [mine(e) for e in (trainers or [LAPTOP, FRIEND, RENTED])]}
         self.key_file = self.tmp / "approval.key"
         if with_key:
             self.key_file.write_text(KEY + "\n")
@@ -133,7 +168,6 @@ class Lab:
         self.ipath = self.tmp / "installation.json"
         self.ipath.write_text(json.dumps(doc))
         self.inst = installation.load(self.ipath)
-        self.python = python
         self.svc_args = dict(bind=bind, token=token, clock=lambda: clock, poll_s=0.05, grace_s=1.0, say=lambda m: None, **svc)
         self.services = []
         self.jobs = 0
@@ -141,9 +175,7 @@ class Lab:
 
     def start(self, **over):
         kw = dict(self.svc_args, **over)
-        if self.python:
-            kw["python"] = self.python
-        self.svc = Service(self.inst, **kw)
+        self.svc = Service(self.inst, launcher=kw.pop("launcher", DirectLauncher), **kw)
         self.svc.recover()
         threading.Thread(target=self.svc.serve, daemon=True).start()
         for _ in range(100):
@@ -202,6 +234,24 @@ class Lab:
 
     def submit(self, job, folder, token="mint", **kw):
         return self.call("POST", "/submit", {"job_dir": str(folder), **({"approval": self.approve(job) if token == "mint" else token} if token is not None else {})}, **kw)
+
+    def raw(self, data: bytes, host=None) -> bytes:
+        """What the service answers to bytes written to its socket as they are: a client that is not urllib."""
+        import socket
+        s = socket.create_connection(("127.0.0.1", self.svc.server.server_address[1]))
+        s.settimeout(3)
+        try:
+            s.sendall(data)
+            out = b""
+            while True:
+                chunk = s.recv(4096)
+                if not chunk:
+                    return out
+                out += chunk
+        except socket.timeout:
+            return out or b"NO REPLY"
+        finally:
+            s.close()
 
     def wait(self, jid, states=None, timeout=40.0):
         end = time.time() + timeout

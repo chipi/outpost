@@ -28,7 +28,7 @@ KEY = "approval-test-key-not-a-secret"
 kf = tmp / "approval.key"
 kf.write_text(KEY + "\n")
 os.chmod(kf, 0o600)
-TRAINERS = [{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16},
+TRAINERS = [{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16, "run_as": "outpost-train", "python": "/usr/bin/python3"},
             {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16},
             {"name": "dgx", "kind": "ssh", "accelerator": "cuda", "memory_gb": 64, "host": "dgx.example.test", "user": "robotics", "key_file": "/k/dgx.key", "known_hosts": "/k/dgx.hosts"}]
 JOB = {"job": 1, "kind": "policy", "trainer": "laptop",
