@@ -438,7 +438,10 @@ The order is RFC-0031 section 10.2's (Accepted) with one addition:
    trainer, commit, caps, window, **action**, a nonce and an expiry, keyed by the installation's new
    `approval_key_file`, one use, the service keeps the nonces), Mission Control's `approve` route
    and its
-   button. Mission Control never calls the service: the operator carries the token to it.*
+   button. Mission Control never calls the service: the operator carries the token to it
+   (`outpost-train submit`, which reads it from a hidden prompt). The go needs a token with the
+   **approver** scope, which only the host's `mission-control token create --approver` makes (second
+   review, B1).*
 6. `local`, the first adapter, then `ssh`. *`local` built 2026-12-26 (a checkout of the recipe at its
    commit, run as the entry's `run_as` user through `sudo -n -u` in a clean environment, the smoke
    gate, `max_runtime`, cancel,

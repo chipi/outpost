@@ -32,6 +32,22 @@ bundle as copied in), `work/` (`src` the checkout, `inputs`, `home`), `result/` 
 assembled); `nonces/<nonce>` (one file per spent approval) and `checks.json` beside them. A restart
 re-reads it.
 
+## The commands
+
+`outpost-train` is also the client, for one real run from start to end (the guide is
+`docs/guides/train-as-another-user.md`). Each reaches the service the installation's
+`train_service` names (`--service URL` overrides), with `$OUTPOST_TRAIN_TOKEN` when it is set.
+
+| Command | What it does |
+| --- | --- |
+| `make-key FILE` | a new random key (mode 0600, absolute path, never printed, never over an existing file), for `approval_key_file` |
+| `check ENTRY` | `POST /check`; exit 0 when reachable |
+| `submit JOB_DIR` | `POST /submit`; the approval is read from a hidden prompt, or one line of stdin when that is not a terminal, **never from an argument** |
+| `watch JOB` | follows the state and the log to the end; exit 0 for `done` or `stopped_with_checkpoint`, 1 otherwise |
+| `cancel JOB` | `POST /jobs/<id>/cancel`, the approval read as for `submit` |
+| `fetch JOB` | `POST /jobs/<id>/fetch`, the approval read as for `submit`, then prints the bundle and **the exact `outpost-runner model import` command** (with `--installation` and the import key file's path; the key is never read) |
+| `clean JOB [--force]` | removes a finished, fetched job's work folder: what the run-as user made is deleted as that user, the rest by you. A live job, or one whose result was never fetched, only with `--force`. It never touches `<state>/train/<job>` |
+
 ## API
 
 JSON in and out; every answer is `{"ok": true, ...}` or `{"ok": false, "error": {"code", "message",
@@ -99,9 +115,29 @@ stops a process that cannot (a local script, an agent), not one that can.
   yours and read-only to the recipe. The exit code is written by your own `sh`, outside the
   sudo, so the recipe cannot forge it. The checkout is made with `GIT_TERMINAL_PROMPT=0` and
   `GIT_ALLOW_PROTOCOL=file:https` (that user has no ssh keys).
+- **Before and while it runs.** The user's uid is read again through sudo before the checkout and
+  before
+  each spawn, and a uid that is 0 or the service's own fails the job before anything runs. The work
+  folder
+  must have mode **3770** (checked by the probe), the user's home must be the work folder (a user
+  such as
+  `nobody` or a person's login is refused), and the service holds an exclusive `flock` on the work
+  folder
+  while it runs, so a second service on the same folder refuses to start (two would kill each
+  other's
+  jobs). A request body that stalls is cut off after a socket timeout.
+- **A kill that does not take.** The user-wide KILL is sent again, up to four times, until `kill -0
+  -- -1`
+  as the user says it has no process. If it still has one, a spawn does not start, a phase's end is
+  recorded `failed` (never a clean end) and a fetch is `409 stop_failed`. A fetch makes the
+  user-wide kill
+  only when no other job of that trainer is live (the phases of a job that ended already ended with
+  one):
+  it would end the other job.
 - **Fail closed.** `POST /check` and every `submit` (before it spends the approval) probe with `sudo
   -n` and a 5 s timeout: the uid is not 0 and not the service's own, the python runs,
-  the work folder is writable by both, `/bin/kill` is allowed. A failed probe is `unreachable` or
+  the work folder is writable by both and mode 3770, the user's home is the work folder, `/bin/kill`
+  is allowed. A failed probe is `unreachable` or
   `409 trainer_unreachable` with the reason.
 - **The checkout.** `git clone` of `recipe.repo`, `git checkout --detach <commit>`, HEAD read back
   to the full commit. `environment.lock_sha256` must equal the sha256 of the

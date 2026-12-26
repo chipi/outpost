@@ -32,7 +32,12 @@ user=$3
 shift 4
 case "$1" in
   /usr/bin/id) cat {UIDF}; exit 0;;
-  /bin/kill) [ -f {tmp}/no-kill ] && exit 1; exit 0;;
+  /bin/kill)
+    case "$*" in
+      "/bin/kill -0 -- -1") [ -f {tmp}/alive ] && exit 0; exit 1;;
+      "/bin/kill -0 -- 0") [ -f {tmp}/no-kill ] && exit 1; exit 0;;
+    esac
+    exit 0;;
 esac
 exec "$@"
 """)
@@ -71,7 +76,9 @@ check("parse_uid: digits only", [L.parse_uid(x) for x in ("1001\n", "0", " 42 ",
       and all(L.parse_uid(x) is None for x in ("root", "-1", "+5", "1 2", "1e3", "sudo: a password is required", "99999999999", None, 1001, "١٢٣")))
 
 # the argv built ------------------------------------------------------------------------------------------------------------------------------------
-sl = L.SudoLauncher(entry, sudo=str(FAKE))
+os.chmod(lab.work, 0o3770)
+passwd = lambda name: SimpleNamespace(pw_dir=str(lab.work))      # noqa: E731  (the user's home is the work folder; there is no real user here)
+sl = L.SudoLauncher(entry, sudo=str(FAKE), passwd=passwd)
 cmd = sl.user_command("/w/j/src", "/w/j/home", "/py/bin/python", "train.py", ["--seed", "7"])
 check("the user's command: cd into src, then env -i PATH HOME, then python, the entry and the arguments", cmd[:3] == ["/bin/sh", "-c", L.RUN] and cmd[3] == "/w/j/src" and cmd[5] == "/w/j/home"
       and cmd[6:] == ["/py/bin/python", "train.py", "--seed", "7"] and "env -i" in L.RUN, cmd)
@@ -92,13 +99,45 @@ check("probe: a sudo that wants a password is refused, naming the sudoers rule",
 (tmp / "no-sudo").unlink()
 set_uid(ok_uid)
 bad = SimpleNamespace(**{**entry.__dict__, "python": "/nonexistent/python"})
-check("probe: a python that does not run", any("does not run" in p for p in L.SudoLauncher(bad, sudo=str(FAKE)).probe()))
+check("probe: a python that does not run", any("does not run" in p for p in L.SudoLauncher(bad, sudo=str(FAKE), passwd=passwd).probe()))
 bad = SimpleNamespace(**{**entry.__dict__, "work": str(tmp / "no-such-work")})
-check("probe: a work folder that is not there", any("work folder" in p for p in L.SudoLauncher(bad, sudo=str(FAKE)).probe()))
+check("probe: a work folder that is not there", any("work folder" in p for p in L.SudoLauncher(bad, sudo=str(FAKE), passwd=passwd).probe()))
 (tmp / "no-kill").write_text("")
 check("probe: /bin/kill not allowed", any("kill" in p for p in sl.probe()), sl.probe())
 (tmp / "no-kill").unlink()
 check("probe: a real sudo that is missing is a problem, not a crash", L.SudoLauncher(entry, sudo="/nonexistent/sudo").probe() != [])
+
+# the work root: sticky 3770; the user's home is the work folder (M-B, M-C)
+for mode, ok in ((0o3770, True), (0o2770, False), (0o770, False), (0o3777, False), (0o3775, False), (0o1770, False)):
+    os.chmod(lab.work, mode)
+    problems = sl.probe()
+    check(f"probe: a work folder of mode {mode:04o} is {'accepted' if ok else 'refused, saying it must be 3770'}", (problems == []) if ok else any("3770" in p for p in problems), problems)
+os.chmod(lab.work, 0o3770)
+other_home = L.SudoLauncher(entry, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir="/home/somebody"))
+check("probe: a user whose home is not the work folder (nobody, a person's login) is refused, saying so", any("home" in p and "/home/somebody" in p for p in other_home.probe()), other_home.probe())
+def _nobody(n):
+    raise KeyError(n)
+check("probe: a user that does not exist is refused", any("no user" in p for p in L.SudoLauncher(entry, sudo=str(FAKE), passwd=_nobody).probe()))
+via_link = tmp / "work-link"
+os.symlink(lab.work, via_link)
+check("probe: a home that is the work folder by another path (a link) is the same folder", L.SudoLauncher(entry, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(via_link))).probe() == [])
+
+# the uid is asked again where it matters (M-A)
+set_uid(ok_uid)
+check("check_uid: a good uid is no reason", sl.check_uid() is None)
+for label, v in (("the service's own", own), ("root", 0), ("junk", "junk")):
+    set_uid(v)
+    check(f"check_uid: {label} is a reason", isinstance(sl.check_uid(), str), sl.check_uid())
+set_uid(ok_uid)
+
+# a kill that did not take is retried and then said (M-D)
+(tmp / "alive").write_text("")
+LOGF.write_text("")
+fast = L.SudoLauncher(entry, sudo=str(FAKE), passwd=passwd)
+fast.settle_s = 0.01
+check("kill_all: processes still there after the KILL: it is sent again, then False (never a clean answer)", fast.kill_all() is False and logged().count("-KILL -- -1") >= 3, logged().count("-KILL -- -1"))
+(tmp / "alive").unlink()
+check("kill_all: nothing left afterwards: True", fast.kill_all() is True)
 
 # the kills ------------------------------------------------------------------------------------------------------------------------------------------
 LOGF.write_text("")
@@ -122,7 +161,8 @@ check("term: with the service's own uid it builds nothing and never calls kill",
 set_uid(ok_uid)
 
 # the wiring through the service, with the fake sudo ---------------------------------------------------------------------------------------
-wired = Lab("trainhost-wired-", launcher=lambda e: L.SudoLauncher(e, sudo=str(FAKE)))
+wired = Lab("trainhost-wired-", launcher=lambda e: L.SudoLauncher(e, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(wired.work))))
+os.chmod(wired.work, 0o3770)
 LOGF.write_text("")
 set_uid(ok_uid)
 st, b = wired.call("POST", "/check", {"trainer": "this-laptop"})

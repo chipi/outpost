@@ -14,7 +14,9 @@ tests alone: only a Service's constructor takes one (`launcher=`), and no instal
 `kill -1` as the operator's own user would end the operator's session, so the guard is the one thing here that must never be wrong. Standard library only."""
 
 import os
+import pwd
 import subprocess
+import time
 
 SUDO = "/usr/bin/sudo"
 ENV = "/usr/bin/env"
@@ -65,8 +67,11 @@ def _run(argv, timeout=PROBE_TIMEOUT_S) -> tuple:
 
 
 class SudoLauncher:
-    def __init__(self, entry, sudo: str = SUDO):
-        self.entry, self.sudo = entry, sudo
+    settle_s = 0.3          # how long a user-wide kill is given before the user is asked whether anything is left
+
+    def __init__(self, entry, sudo: str = SUDO, passwd=pwd.getpwnam):
+        """`sudo` and `passwd` (the user lookup) are for the tests: arguments of this constructor, which the service's own constructor takes only as a launcher factory."""
+        self.entry, self.sudo, self.passwd = entry, sudo, passwd
         self.uid: int | None = None
 
     def prefix(self) -> list:
@@ -83,23 +88,50 @@ class SudoLauncher:
         self.uid = parse_uid(out) if rc == 0 else None
         return rc, err
 
-    def probe(self) -> list:
-        """The reasons this entry cannot run a job now; [] when it can."""
+    def check_uid(self) -> str | None:
+        """Why the run-as user must not be used right now (a fresh read of its uid through sudo), or None. Asked before the checkout and before each spawn."""
         e = self.entry
         rc, err = self.probe_uid()
         if rc != 0 or self.uid is None:
-            return [f"`sudo -n -u {e.run_as}` does not work for the service's user ({(err or 'no uid printed').strip()[:200]}): the sudoers rule is missing or asks for a password"]
+            return f"`sudo -n -u {e.run_as}` does not work for the service's user ({(err or 'no uid printed').strip()[:200]}): the sudoers rule is missing or asks for a password"
         if self.uid == 0:
-            return [f"{e.run_as} has uid 0: a recipe never runs as root"]
+            return f"{e.run_as} has uid 0: a recipe never runs as root"
         if self.uid in (os.getuid(), os.geteuid()):
-            return [f"{e.run_as} is the service's own user (uid {self.uid}): a recipe runs as a user of its own, never as the operator"]
+            return f"{e.run_as} is the service's own user (uid {self.uid}): a recipe runs as a user of its own, never as the operator"
+        return None
+
+    def cleaning_uid(self):
+        """The uid whose files `clean` deletes as that user (find -uid): an int, or the reason it must not be done (the same guard as the kill)."""
+        why = self.check_uid()
+        return why if why else self.uid
+
+    def anything_left(self) -> bool:
+        """Whether the user has any process: `kill -0 -- -1` as that user answers 0 when there is one it could signal (its own caller and root's sudo are not counted)."""
+        return self._as_user(KILL, "-0", "--", "-1")[0] == 0
+
+    def probe(self) -> list:
+        """The reasons this entry cannot run a job now; [] when it can."""
+        e = self.entry
+        why = self.check_uid()
+        if why:
+            return [why]
         problems = []
+        try:
+            home = self.passwd(e.run_as).pw_dir
+        except KeyError:
+            return [f"there is no user {e.run_as!r} on this machine"]
+        if os.path.realpath(home) != os.path.realpath(str(e.work)):
+            problems.append(f"{e.run_as}'s home is {home}, not the work folder {e.work}: a user that has a home of its own (nobody, a person's login) is not one made for this")
         rc, out, err = self._as_user(e.python, "-c", "print(6 * 7)")
         if rc != 0 or out.strip() != "42":
             problems.append(f"the python {e.python} does not run as {e.run_as} ({(err or out).strip()[:200] or 'rc ' + str(rc)})")
         work = str(e.work)
         if not (os.path.isdir(work) and os.access(work, os.W_OK)):
             problems.append(f"the work folder {work} is not a folder the service can write")
+        else:
+            mode = os.stat(work).st_mode & 0o7777
+            if mode != 0o3770:
+                problems.append(f"the work folder {work} has mode {mode:04o}: it must be 3770 (sticky, so {e.run_as} cannot remove or swap what the service makes there; setgid; group-writable; nothing for others)")
         rc, out, err = self._as_user(TEST, "-d", work, "-a", "-w", work)
         if rc != 0:
             problems.append(f"the work folder {work} is not writable by {e.run_as}")
@@ -114,8 +146,15 @@ class SudoLauncher:
         return self._signal_all("TERM")
 
     def kill_all(self) -> bool:
-        """The user-wide KILL, after a fresh probe of the uid. False when the guard refused it or the call failed."""
-        return self._signal_all("KILL")
+        """The user-wide KILL, after a fresh probe of the uid, sent again until the user has no process (four tries). True only when it has none; False when the guard refused it or
+        something is still there: a caller never records a clean end on False."""
+        for _ in range(4):
+            if not self._signal_all("KILL"):
+                return False
+            time.sleep(self.settle_s)
+            if not self.anything_left():
+                return True
+        return False
 
     def _signal_all(self, sig: str) -> bool:
         self.probe_uid()
@@ -155,3 +194,9 @@ class DirectLauncher(SudoLauncher):
 
     def kill_all(self) -> bool:
         return True
+
+    def check_uid(self):
+        return None
+
+    def cleaning_uid(self):
+        return os.getuid()

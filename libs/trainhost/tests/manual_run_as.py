@@ -4,7 +4,7 @@ It uses the real launcher (no fake sudo, no test launcher) on a scratch installa
 inside WORK (the user must be able to read it). What it shows:
   1. the entry's probes pass for the real user;  2. the recipe cannot open the approval key file, nor write the operator's status.json, job.json or nonces;
   3b. a recipe that saves a file on SIGTERM has written it before it ends;  3. a recipe that called setsid leaves a child, and the user-wide kill at the deadline takes it;  4. a recipe that ignores SIGTERM is killed;
-  5. a live job survives a restart of the service and is then cancelled;  6. what the recipe wrote as the other user is fetched by the operator.
+  5. a live job survives a restart of the service and is then cancelled;  7. the user-wide TERM and KILL reach only that user;  6. what the recipe wrote as the other user is fetched by the operator.
 Run: cd libs/trainhost && RUN_AS=... WORK=... PYTHON=... uv run python tests/manual_run_as.py"""
 
 import json
@@ -32,10 +32,12 @@ if b["status"] != "reachable":
     print("stopping: the entry is not reachable, so nothing below can run:", b["detail"])
     check.done()
 
+import subprocess
+bystander = subprocess.Popen(["sleep", "600"])      # the operator's own process: `kill -TERM -- -1` and `kill -KILL -- -1` as the other user must never reach it
 job, folder = lab.bundle()
 assert lab.submit(job, folder)[0] == 202
 end = lab.wait(job.id)
-check("a plain job runs as the user and is done", end["state"] == "done", end)
+check("a plain job runs as the user and is done: the checkout of a repository the operator owns works as the other user (git's ownership check, untested before)", end["state"] == "done", end)
 owner = os.stat(OUT(job.id) / "model_1.onnx").st_uid
 check("the files of the run belong to the run-as user, not to the operator", owner != os.getuid(), owner)
 st, f = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job, "fetch")})
@@ -87,6 +89,9 @@ lab.call("POST", f"/jobs/{lj.id}/cancel", {"approval": lab.approve(lj, "cancel")
 end = lab.wait(lj.id)
 check("... and the restarted service cancels it", end["state"] in ("cancelled", "stopped_with_checkpoint"), end)
 
+check("7. `kill -TERM -- -1` and `kill -KILL -- -1` as the user stopped only that user: the operator's own process (a sleep started here) is still running", bystander.poll() is None)
+bystander.kill()
+bystander.wait()
 lab.stop()
 shutil.rmtree(lab.repo, ignore_errors=True)
 for jid in (job.id, pj.id, sj.id, ij.id, tj.id, lj.id):

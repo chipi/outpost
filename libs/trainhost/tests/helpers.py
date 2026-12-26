@@ -175,6 +175,10 @@ class Lab:
             self.key_file.write_text(KEY + "\n")
             os.chmod(self.key_file, 0o600)
             doc["approval_key_file"] = str(self.key_file)
+        self.import_key = self.tmp / "import.key"
+        self.import_key.write_text("import-test-key-not-a-secret\n")
+        os.chmod(self.import_key, 0o600)
+        doc["import_key_file"] = str(self.import_key)
         self.ipath = self.tmp / "installation.json"
         self.ipath.write_text(json.dumps(doc))
         self.inst = installation.load(self.ipath)
@@ -184,6 +188,8 @@ class Lab:
         self.start()
 
     def start(self, **over):
+        if getattr(self, "svc", None) is not None:      # a restart is a new service: the old one lets go of the work folder's lock first
+            self.svc.shutdown()
         kw = dict(self.svc_args, **over)
         self.svc = Service(self.inst, launcher=kw.pop("launcher", DirectLauncher), **kw)
         self.svc.recover()

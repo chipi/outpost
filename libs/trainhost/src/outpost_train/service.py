@@ -89,7 +89,7 @@ def _need(body: dict, key: str) -> str:
 
 class Service:
     def __init__(self, installation, bind: str = DEFAULT_BIND, token: str | None = None, clock=time.time, poll_s: float = 0.25, grace_s: float = 10.0,
-                 say=lambda m: print(m, flush=True), log_cap: int = local.LOG_CAP, launcher=None, sudo: str = launching.SUDO):
+                 say=lambda m: print(m, flush=True), log_cap: int = local.LOG_CAP, launcher=None, sudo: str = launching.SUDO, request_timeout: float = 15.0):
         """`clock` is the instant a token and a window are judged at (a test fixes it); a run's own deadlines use the wall clock. `launcher` (an entry -> launcher callable) and `sudo`
         (the path of sudo) are for the tests only: they are arguments of this constructor and of nothing else (no installation key, option, variable or call reaches them), so a recipe
         runs as the entry's `run_as` user through /usr/bin/sudo -n whatever a caller asks over HTTP."""
@@ -108,6 +108,8 @@ class Service:
         self._make_launcher = launcher or (lambda entry: launching.SudoLauncher(entry, sudo))
         self.runner = local.LocalRunner(self.store, self._make_launcher, say, poll_s, grace_s, log_cap=log_cap)
         self.server: ThreadingHTTPServer | None = None
+        self.request_timeout = request_timeout
+        self._locks: dict = {}
         self._submit_lock = threading.Lock()
 
     # -- helpers ------------------------------------------------------------------------------------------------------------------------------
@@ -276,7 +278,9 @@ class Service:
         if st["state"] in (states.CANCELLED, states.EXPIRED):
             raise Refused(409, "no_result", f"the job is {st['state']}: it ended before it saved anything, so there is nothing to fetch", state=st["state"])
         self._spend(claims)
-        self.runner.launcher(entry).kill_all()       # nothing of the run-as user is left running while its files are read
+        others = [j for j in self.store.live() if j != jid and json.loads((self.store.dir(j) / "handle.json").read_text())["trainer"] == entry.name]
+        if not others and not self.runner.launcher(entry).kill_all():       # nothing of the run-as user is left running while its files are read (never while another job runs there)
+            raise Refused(409, "stop_failed", f"the processes of {entry.run_as} could not be stopped, so nothing is read: a recipe may still be writing", state=st["state"])
         try:
             return 200, fetch.assemble(self.store.dir(jid), jid, job, entry, st)
         except fetch.NoResult as e:
@@ -286,6 +290,7 @@ class Service:
 
     def recover(self) -> None:
         """Call once before serving: each live job is watched again or interrupted (local.LocalRunner.recover); half-copied bundles go."""
+        self._lock_work_folders()
         for p in self.root.glob(".incoming-*"):
             shutil.rmtree(p, ignore_errors=True)
         for jid in self.store.live():
@@ -295,6 +300,23 @@ class Service:
                 self.store.update(jid, state=states.INTERRUPTED, reason=f"the installation has no trainer {job.trainer!r} now", ended_at=time.time())
                 continue
             self.runner.recover(jid, job, entry)
+
+    def _lock_work_folders(self) -> None:
+        """An exclusive lock on each local entry's work folder, held while this service runs: two services must not share a run-as user (each would kill the other's jobs)."""
+        import fcntl
+        for e in self.inst.trainers:
+            if e.kind != "local":
+                continue
+            key = os.path.realpath(str(e.work))
+            if key in self._locks or not os.path.isdir(key):
+                continue
+            fd = os.open(os.path.join(key, ".outpost-train.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                os.close(fd)
+                raise ValueError(f"another trainer service holds the work folder {key}: two services must not share a run-as user ({e.run_as}), because each would kill the other's jobs") from None
+            self._locks[key] = fd
 
     def _authorise(self, header: str | None) -> None:
         if not self.token:
@@ -309,6 +331,7 @@ class Service:
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
             server_version = "outpost-train"
+            timeout = service.request_timeout       # a body that stalls is cut off, not waited for
 
             def log_message(self, *args) -> None:
                 pass
@@ -378,6 +401,13 @@ class Service:
                     self._fail(e)
                 except (BrokenPipeError, ConnectionResetError):
                     return
+                except TimeoutError:        # a body that stalled: said once, and the connection is dropped
+                    self.close_connection = True
+                    try:
+                        self._fail(Refused(408, "request_timeout", f"the request did not arrive within {service.request_timeout:g} s"))
+                    except OSError:
+                        pass
+                    return
                 except LearningRefused as e:
                     self._fail(Refused(422, "job_refused", e.message, reason=e.code))
                 except Exception as e:      # a handler's own fault: said, not a dropped connection
@@ -409,3 +439,6 @@ class Service:
             self.server.server_close()
             self.server = None
         self.runner.stop()
+        for fd in self._locks.values():
+            os.close(fd)        # the work folders' locks go with the descriptors
+        self._locks.clear()

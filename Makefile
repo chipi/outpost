@@ -128,7 +128,7 @@ test-learning: sync-learning ## Only the learning library's own tests (RFC-0057 
 	done; [ $$fail = 0 ] && echo "test-learning PASS" || { echo "test-learning FAIL"; exit 1; }
 
 .PHONY: sync-trainhost test-trainhost
-TRAINHOST_TESTS := tests/test_approval_gate.py tests/test_local_run.py tests/test_recovery.py tests/test_http_guard.py tests/test_nonce.py tests/test_local_edges.py tests/test_run_as.py tests/test_fetch_hardening.py
+TRAINHOST_TESTS := tests/test_approval_gate.py tests/test_local_run.py tests/test_recovery.py tests/test_http_guard.py tests/test_stop_safety.py tests/test_cli.py tests/test_nonce.py tests/test_local_edges.py tests/test_run_as.py tests/test_fetch_hardening.py
 sync-trainhost: ## Create/refresh the trainer service's venv (libs/trainhost, RFC-0057 step 5) from its lock (uv): runfile, outpost-modelgate and outpost-learning as path sources
 	@cd libs/trainhost && uv sync --frozen --quiet && echo "sync-trainhost PASS"
 

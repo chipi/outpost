@@ -42,6 +42,10 @@ class _Cancelled(Exception):
     pass
 
 
+class _NotStarted(Exception):
+    """A phase that was not started, and why: the job is failed with this reason."""
+
+
 def proc_identity(pid: int):
     """(state letter, start time) of a process, or None when there is none: /proc where it exists, `ps` where it does not."""
     try:
@@ -197,13 +201,18 @@ class LocalRunner:
             if ph is None:
                 if cancel.is_set():
                     return self._finish(jid, job, entry, states.CANCELLED, "cancelled before it ran")
-                ph, popen = self._spawn(jid, job, entry, phase)
+                try:
+                    ph, popen = self._spawn(jid, job, entry, phase)
+                except _NotStarted as e:
+                    return self._finish(jid, job, entry, states.FAILED, str(e))
                 if self.store.status(jid)["state"] != states.RUNNING:
                     self.store.update(jid, state=states.RUNNING, started_at=self._wall())
             kind, code = self._wait(jid, ph, popen, cancel, entry)
             if kind == "stopped":
                 return
-            self._reap(entry)
+            if not self._reap(entry):
+                self.store.set_phase(jid, phase, outcome=kind, exit=code)
+                return self._finish(jid, job, entry, states.FAILED, f"the {phase} ended, but the processes of {entry.run_as} could not be stopped and may still be running: this is not recorded as a clean end")
             self._cap_log(jid)
             self.store.set_phase(jid, phase, outcome=kind, exit=code)
             if phase == "smoke":
@@ -285,6 +294,9 @@ class LocalRunner:
         jobdir = self._work(jid, entry)
         src, home, inputs = jobdir / "src", jobdir / "home", jobdir / "inputs"
         self._step("start", cancel)
+        why = self.launcher(entry).check_uid()
+        if why:
+            return f"the run-as user cannot be used now: {why}"
         try:
             jobdir.mkdir(mode=0o700)
             os.chmod(jobdir, 0o3770)      # group-writable for the run-as user, sticky so it cannot remove or replace what the operator put here, setgid so its files take the folder's group
@@ -336,10 +348,13 @@ class LocalRunner:
             os.chmod(dst, 0o644)
         return None
 
-    def _reap(self, entry) -> None:
-        """Every process the run-as user has, killed: a recipe's setsid child is not in its process group, and the user exists for nothing else."""
-        if not self.launcher(entry).kill_all():
-            self.say(f"outpost-train: the user-wide kill of {entry.run_as} was refused or failed")
+    def _reap(self, entry) -> bool:
+        """Every process the run-as user has, killed: a recipe's setsid child is not in its process group, and the user exists for nothing else. False when the user may still have
+        a process (the kill was refused, failed or did not take): never record a clean end then."""
+        if self.launcher(entry).kill_all():
+            return True
+        self.say(f"outpost-train: the user-wide kill of {entry.run_as} was refused, failed or did not take: it may still have processes")
+        return False
 
     def _spawn(self, jid, job, entry, phase: str) -> tuple:
         d = self.store.dir(jid)
@@ -347,7 +362,11 @@ class LocalRunner:
         script = job.recipe["smoke_entry" if phase == "smoke" else "entry"]
         exit_file = f"{phase}.exit"
         (d / exit_file).unlink(missing_ok=True)
-        self._reap(entry)
+        why = self.launcher(entry).check_uid()
+        if why:
+            raise _NotStarted(f"the run-as user cannot be used now: {why}")
+        if not self._reap(entry):
+            raise _NotStarted(f"the processes of {entry.run_as} from before could not be stopped, so {phase} was not started")
         user_cmd = self.launcher(entry).user_command(jobdir / "src", jobdir / "home", entry.python, script, arguments(job))
         # the exit code is written by the operator's own sh, outside sudo: the recipe cannot forge it
         cmd = ["/bin/sh", "-c", '"$@"; rc=$?; echo "$rc" > "$0"; exit "$rc"', str(d / exit_file), *self.launcher(entry).wrap(user_cmd)]
