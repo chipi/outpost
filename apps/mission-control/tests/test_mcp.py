@@ -525,7 +525,7 @@ for method, path in (("POST", "/robots/fake-1/fire"), ("POST", "/robots/fake-1/l
         check(f"the guard refuses {method} {path}", "refused" in str(exc))
 # RFC-0057 step 4: the training ledger is the operator's (their own action in the page is the go): an agent has no route to it, read or write
 for method, path in (("GET", "/training-requests"), ("POST", "/training-requests"), ("POST", "/training-requests/1/state"), ("POST", "/training-requests/1/confirm-import"),
-                     ("POST", "/training-requests/1/cancel"), ("POST", "/training-requests/1/stop")):
+                     ("POST", "/training-requests/1/cancel"), ("POST", "/training-requests/1/stop"), ("POST", "/training-requests/1/approve")):
     try:
         api.call(method, path, {})
         check(f"the guard refuses {method} {path}", False)

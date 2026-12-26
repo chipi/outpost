@@ -5,6 +5,9 @@ A request is one job (libs/learning's `job.json`, its sha256 the job's id) and t
 There is no STOP: a request is not a goal run, STOP and STOP ALL do not reach it (FR1.5), and the one way out of a live state before it runs is `cancelled`, which a
 `manual` entry has none of (nothing can be told to stop).
 
+`approve` is the go for a trainer that has an adapter (RFC-0057 step 5): it makes the approval token (learning.approval) with the installation's `approval_key_file`, returns it to the
+operator once, and appends a ledger event that names the action and the token's nonce and never the token. The trainer service is never called from here.
+
 The import is not done here. The operator ran `outpost-runner model import --bundle DIR --confirm` (the CLI first, RFC-0057 section 5); `confirm_import` records that they
 did, after asking the Observatory's API (never its files, AGENTS.md rule 3) what it holds for the job.
 
@@ -34,6 +37,7 @@ STATES = (REQUESTED, WINDOW_GIVEN, UP, RUNNING, DONE, STOPPED_WITH_CHECKPOINT, I
 RESULT_STATES = (DONE, STOPPED_WITH_CHECKPOINT, INTERRUPTED, FAILED)       # the states a result can carry (learning.states.RESULT_STATES)
 CANCEL_KINDS = ("local", "ssh")        # a `manual` entry has no cancel (RFC-0057 section 4): the run is the carrier's, a recipe's own timeout bounds it
 NOTE_MAX = 2000
+ADAPTER_KINDS = ("local", "ssh")       # a `manual` entry has no adapter: no approval, no token
 COLUMNS = ("id", "job_id", "trainer", "kind", "state", '"commit"', "cap_usd", "cap_gpu_h", "window_end", "created_at", "updated_at", "client", "note")
 
 
@@ -85,7 +89,17 @@ class Training:
         row["import"] = self._import(rid)
         row["can_cancel"] = row["kind"] in CANCEL_KINDS and row["state"] in NEXT
         row["next"] = [*NEXT.get(row["state"], ()), *([CANCELLED] if row["can_cancel"] else [])]
+        row["approve"] = self._approvable(row) if row["kind"] in ADAPTER_KINDS else []
         return row
+
+    @staticmethod
+    def _approvable(row: dict) -> list:
+        """The go the operator can give now: the submit of a request nobody has approved, the cancel of a live one that was submitted, the fetch of one that ended with a result."""
+        if row["state"] == REQUESTED:
+            return ["submit"]
+        if row["state"] in NEXT:
+            return ["cancel"]
+        return ["fetch"] if row["state"] in RESULT_STATES else []
 
     def list(self) -> list:
         return [self.view(r["id"]) for r in self.store.all("SELECT id FROM training_requests ORDER BY id DESC")]
@@ -199,3 +213,48 @@ class Training:
             if self._import(rid) is None:
                 self.store.execute("INSERT INTO training_imports (request_id, bundle_sha256, model_sha256, at, client) VALUES (?,?,?,?,?)", (rid, bundle, model, self._wall(), client))
         return self.view(rid)
+
+    def approve(self, rid, body, client: str) -> dict:
+        """{token, nonce, expires_at, request}: the go for `action` (submit, cancel or fetch) on a request whose trainer has an adapter. A submit moves `requested` to
+        `window_given` (the go gives the window, FR1.6); a cancel or a fetch is an event that keeps the state. The token is in this answer only."""
+        from learning import approval
+        from learning.errors import ApprovalRefused
+        action = body.get("action") if isinstance(body, dict) else None
+        if action not in approval.ACTIONS:
+            raise invalid(f"action is one of {', '.join(approval.ACTIONS)}", "bad_action")
+        ttl = body.get("ttl_s", approval.DEFAULT_TTL_S)
+        if not (isinstance(ttl, int) and not isinstance(ttl, bool) and 1 <= ttl <= approval.MAX_TTL_S):
+            raise invalid(f"ttl_s is 1 to {approval.MAX_TTL_S} seconds", "bad_ttl")
+        row = self._get(rid)
+        if row["kind"] not in ADAPTER_KINDS:
+            raise conflict("no_adapter", f"{row['trainer']} is a {row['kind']} trainer: it has no adapter, so there is no approval to give; you enter its states", kind=row["kind"])
+        try:
+            inst = installation.load(required=False)
+        except installation.InstallationError as exc:
+            raise conflict("installation_unreadable", f"the installation file is not readable, so there is no approval key: {exc}") from None
+        if inst is None or inst.approval_key_file is None:
+            raise conflict("no_approval_key", "the installation names no approval_key_file: say where the key is, and the trainer service reads the same file")
+        try:
+            key = approval.load_key(inst.approval_key_file)
+        except ApprovalRefused as exc:
+            raise conflict("approval_key_unreadable", exc.message) from None
+        with self.store.transaction():
+            row = self._get(rid)
+            if action not in self._approvable(row):
+                raise conflict("illegal_action", f"the request is {row['state']}: that is not the moment for the go to {action} (it can be given: {', '.join(self._approvable(row)) or 'nothing'})",
+                               state=row["state"], can_approve=self._approvable(row))
+            token, claims = approval.mint(key, job_id=row["job_id"], trainer=row["trainer"], commit=row["commit"], action=action, usd_cap=row["cap_usd"], gpu_hours_cap=row["cap_gpu_h"],
+                                          ends_before=row["window_end"], ttl_s=ttl, now=self._wall())
+            to = WINDOW_GIVEN if action == "submit" else row["state"]
+            note = (f"approved {action}: {row['trainer']}, commit {row['commit'][:12]}, {self._caps_text(row)}, window {row['window_end'] or 'none'}; "
+                    f"nonce {claims['nonce']}, expires {int(claims['expires_at'])}")
+            now = self._wall()
+            n = self.store.one("SELECT COALESCE(MAX(n), 0) + 1 AS n FROM training_events WHERE request_id = ?", (rid,))["n"]
+            self.store.execute("INSERT INTO training_events (request_id, n, at, from_state, to_state, client, note) VALUES (?,?,?,?,?,?,?)", (rid, n, now, row["state"], to, client, note))
+            self.store.execute("UPDATE training_requests SET state = ?, updated_at = ? WHERE id = ?", (to, now, rid))
+        return {"token": token, "nonce": claims["nonce"], "expires_at": claims["expires_at"], "action": action, "request": self.view(rid)}
+
+    @staticmethod
+    def _caps_text(row: dict) -> str:
+        caps = [f"USD cap {row['cap_usd']}" if row["cap_usd"] is not None else None, f"GPU-hours cap {row['cap_gpu_h']}" if row["cap_gpu_h"] is not None else None]
+        return " and ".join(c for c in caps if c) or "no cap"

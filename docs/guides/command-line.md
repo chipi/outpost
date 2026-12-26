@@ -383,6 +383,18 @@ the result: a candidate profile version naming it (`profile candidate`), run wit
 `--profile-version` on a challenge. The `dgx-training-run`
 skill is the checklist for asking for a training run.
 
+**The trainer service (built, RFC-0057 step 5).** `outpost-train serve [--bind 127.0.0.1:8090]
+[--installation FILE]` is the service in front of the installation's `trainers`: submit a job
+bundle, read its state and logs, cancel it and fetch its result. Only the `local` adapter runs jobs;
+an `ssh` entry answers `501 adapter_not_built` and a `manual` one `409 no_adapter`. It listens on
+loopback; beyond it, it refuses to start without `$OUTPOST_TRAIN_TOKEN`. The jobs are kept in
+`<state>/train/<job id>`. Submit, cancel and fetch each need an approval token for that action, which
+Mission Control makes when you press its button on the Training panel
+(`POST /training-requests/{id}/approve`), signed with the file `approval_key_file` names. `fetch`
+leaves a result bundle in the job's folder; you import it yourself with `outpost-runner model import
+--bundle DIR --confirm`. The service never imports and never writes `models/`. The API and its
+limits are in `libs/trainhost/CONTRACT.md`.
+
 ## 6. Reading a run
 
 **For a person:** open the data folder in the Observatory and pick the run. It shows the duck's

@@ -487,8 +487,9 @@ Terms, used the same way throughout:
   the DGX, the DGX's login and the GPU swaps.
 
 [RFC-0057](rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md) assigns no owner to its build
-steps. The steps built so far (`libs/learning`, the import and the Observatory's Training pages)
-are in this repository's history; the trainer service, the Workshop's trainer view and the
+steps. The steps built so far (`libs/learning`, the import, the Observatory's Training pages,
+Mission Control's ledger and, in step 5, the trainer service with the approval token and the `local`
+adapter) are in this repository's history; the `ssh` adapter, the Workshop's trainer view and the
 Observatory's Learning view are planned, and who builds them is not decided.
 
 ### The overall map
@@ -519,8 +520,8 @@ flowchart TB
   PROXY["modelgate serve<br/>not in compose yet"]
   LEARN["libs/learning<br/>outpost-learn, model import"]
   MAN["A trainer you carry<br/>the bundle to"]
-  TS["Trainer service<br/>outpost-train serve"]:::planned
-  TRN["Trainers: local, ssh, DGX<br/>the DGX has no login yet"]:::planned
+  TS["Trainer service<br/>outpost-train serve"]
+  TRN["Trainers: local built;<br/>ssh and the DGX planned,<br/>the DGX has no login yet"]:::planned
   subgraph STORES["Stores"]
     RUNS[("data/runs<br/>official runs, with parts")]
     MODELS[("data/models")]
@@ -560,7 +561,8 @@ flowchart TB
 ```
 
 Legend: a solid box or line is built (on `main` at `4fea131f`, with a test); a dashed one is
-planned. A cylinder is a store. The trainer service and the trainers are planned,
+planned. A cylinder is a store. The trainer service and its `local` adapter are built (RFC-0057 step
+5); the `ssh` trainers and the DGX are planned,
 and so is the navigator's side of the slow loop (stage (a): no arrow is drawn for it). The line
 from Mission Control to the proxy carries a shared token. Mission Control's training ledger
 (RFC-0057 step 4) is built and reaches no trainer.
@@ -621,10 +623,10 @@ The image face is a hard dependency of a robot's `up` (decided, RFC-0053 4.4).
 | Workshop calls file | `<workshop state>/calls/calls.jsonl` | the Workshop | the Workshop (listing, replay) | Built |
 | Proxy ledger | `ledger_dir`, one MCAP file for each start | `modelgate serve` | nothing reads it yet | Code built; no compose service |
 | Sealed cache | a library class; where it is kept is open (RFC-0052 section 4) | the caller | the gateway's replay | Library only |
-| Key files | the installation's `gateway.key_file`, the proxy's `key_file` and `token_file`, `import_key_file`, each trainer's key | the operator | the one program that needs it, mode 0600 | Built, except the trainer keys |
+| Key files | the installation's `gateway.key_file`, the proxy's `key_file` and `token_file`, `import_key_file`, `approval_key_file`, each trainer's key | the operator | the one program that needs it, mode 0600 | Built, except the trainer keys |
 | Profile store | `<state>/profiles` | Mission Control (a version), `outpost-runner profile candidate` (a candidate) | the runner, Mission Control | Built |
 | Mission Control's ledger | its own store, schema 11 | Mission Control | Mission Control | Built (`4fea131f`); not deployed |
-| Trainer service state | `<state>/train/<job id>` | the trainer service | the trainer service | Planned |
+| Trainer service state | `<state>/train/<job id>` | the trainer service | the trainer service | Built (step 5), not deployed |
 
 ### Use case 1: Compare and Find in 3D in the Workshop
 
@@ -857,11 +859,13 @@ empty, so the profile's drift report cannot flag the model. The guide is [Train 
 bring the result home](guides/train-by-hand.md). **Owner:** RFC-0057 assigns none; it is built in
 this repository. The trainer is whoever owns the machine you carry the bundle to.
 
-### Use case 6: training through the trainer service, planned
+### Use case 6: training through the trainer service, `local` built
 
-Mission Control will request a job, you will approve it, and a service will run it on a trainer and
-bring the result home. Figure 7 shows the whole path; **none of it is built** except the job, the
-import route and the Observatory page it ends in.
+Mission Control records a job, you give the go in its page, and the trainer service runs it on a
+trainer and assembles the result for you to import. Figure 7 shows the whole path. **Built (step 5):**
+the job, the ledger, the go and its token, the service and its `local` adapter, the result bundle,
+the import route and the Observatory page it ends in. **Not built:** the `ssh` adapter and the
+DGX, and Mission Control calling the service (you carry the token to it).
 
 ```mermaid
 sequenceDiagram
@@ -874,31 +878,37 @@ sequenceDiagram
   participant B as Observatory
   O->>M: request a job (job.json, the trainer entry)
   M->>M: state requested
-  O->>M: the go (names trainer, commit, cap, window)
-  M->>M: state window_given, mint the approval token
-  M->>S: submit with the token
-  S->>S: refuse without a valid token, a passed window and the smoke gate
-  S->>A: submit
+  O->>M: the go (Approve the submit: trainer, commit, caps, window in front of you)
+  M->>M: state window_given, a ledger event with the nonce, mint the approval token (HMAC, one use)
+  M-->>O: the token, shown once, never stored
+  O->>S: submit with the token (Mission Control never reaches the service)
+  S->>S: refuse without a valid token for this job and action, a passed window and the smoke gate
+  S->>A: submit (local built; ssh planned)
   Note over O,T: for the DGX the homelab prepares the machine and swaps the GPU, on the operator's per-run go in its own session
   A->>T: copy the bundle, run the smoke entry, then the training entry
   T-->>A: SMOKE PASS, then the output
   S-->>M: status and logs (running, then a terminal state)
-  A->>T: fetch out_dir (model_N.onnx renamed to SHA256.onnx)
-  O->>M: import the fetched result (a Mission Control action)
-  M->>I: the result bundle, with the token
+  O->>S: fetch, with a token for fetch (the service assembles the bundle in its job folder)
+  S->>S: model_N.onnx renamed to SHA256.onnx, result.json, held to check_result
+  O->>I: outpost-runner model import --bundle DIR --confirm (your import key; the service never imports)
   I->>I: verify every hash, write training/ and models/
-  M->>B: check the receipt through the Observatory's API, append the ledger row
+  O->>M: confirm the import; M checks the receipt through the Observatory's API, appends the ledger row
   B-->>O: the run and its curves
   O->>O: evaluate, then promote (as in Figure 6)
 ```
 
-**Figure 7: training through the trainer service.** **Planned**, per
-[RFC-0057](rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md) (Accepted 2026-12-26):
-the trainer service `outpost-train serve` (`libs/trainhost`), the `local` and `ssh` adapters, the
-approval token, the smoke gate that a long or paid job needs, the Workshop's trainer check and the
-Observatory's Learning view. **Built (`4fea131f`), not yet deployed:** Mission Control's ledger
-(step 4): requests, states and the confirm of an import, in the store's schema 11. It reaches no trainer;
-you enter each state, which is also how a `manual` entry works. The service never promotes, never
+**Figure 7: training through the trainer service.** Per
+[RFC-0057](rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md) (Accepted 2026-12-26).
+**Built, not yet deployed:** the trainer service `outpost-train serve` (`libs/trainhost`: `/trainers`,
+`/check`, `/submit`, jobs, logs, cancel and fetch), the approval token (`libs/learning`'s
+`approval`: HMAC-SHA256 over the job, trainer, commit, caps, window, action, a nonce and an expiry,
+made with `approval_key_file`, one use), the `local` adapter (a checkout at the commit, a clean
+environment with a HOME of its own, the smoke gate, `max_runtime`, restart recovery) and Mission
+Control's ledger with its go (`POST /training-requests/{id}/approve` and a button on the Training
+panel). Any process that can read `approval_key_file` can make a token, and a `local` recipe runs as
+your user with that user's access: neither is a sandbox. **Planned:** the `ssh` adapter, the
+Workshop's trainer check and the Observatory's Learning view. A `manual` entry has no adapter: you
+enter each state in Mission Control. The service never promotes, never
 installs on a machine and never triggers a GPU swap. STOP and STOP ALL reach no trainer.
 **The DGX** is an ordinary `ssh` entry that cannot be reached: it has no key and no login. The
 homelab creates the login and decides what it may do, on the operator's go in its own session; until
@@ -1078,8 +1088,9 @@ speed in its real variant, so Mission Control refuses its real adapter until one
   `draft`) has a perception process, and two live goals have run. The route is OpenAI-compatible
   only. The navigator takes no detection (stage (a) is decided, not built), and Mission Control
   has no refusal of a real goal for a robot with a perception interface.
-- **Training is the manual path.** A policy result imports; a detector job and result are refused
-  `not_built`; the trainer service, its adapters and the DGX entry do not exist.
+- **Training is the manual path, or `local`.** A policy result imports; a detector job and result
+  are refused `not_built`; the trainer service and its `local` adapter exist (step 5), the `ssh`
+  adapter and the DGX entry do not.
 - **Open consolidations (phase F):** nxt-web's gate on `robotgate`, one scene model, one run writer;
   [BEFORE-MVP2](wip/BEFORE-MVP2.md) section 2.
 

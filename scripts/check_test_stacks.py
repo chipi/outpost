@@ -22,12 +22,12 @@ from pathlib import Path
 TESTS = ("apps", "mission-control", "tests")
 ALLOWED = {"corepath.py", "standin.py"}
 STACK_MODULES = {"ev3_gate", "ev3_sim", "ev3_sim_mujoco", "nxt_lab", "outpost_brick", "outpost_host", "outpost_runner", "outpost_connect", "outpost_gate", "outpost_mujoco",
-                 "legoconnect", "simhost", "labrunner", "duck"}
+                 "legoconnect", "simhost", "labrunner", "duck", "outpost_train"}
 SPAWN = {"subprocess": {"Popen", "run", "call", "check_call", "check_output", "getoutput", "getstatusoutput"},
          "os": {"system", "popen", "execv", "execve", "execvp", "execvpe", "execl", "execle", "execlp", "execlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe",
                 "spawnl", "spawnle", "spawnlp", "spawnlpe", "posix_spawn", "posix_spawnp"},
          "asyncio": {"create_subprocess_exec", "create_subprocess_shell"}}
-PROGRAM = re.compile(r"\b(outpost-gate|outpost-runner|outpost-connect|outpost-host)\b|(^|/)(ev3_gate|ev3_sim)\.py$|/duck-sim$|^OUTPOST_GATE$|^--fake$")
+PROGRAM = re.compile(r"\b(outpost-gate|outpost-runner|outpost-connect|outpost-host|outpost-train)\b|(^|/)(ev3_gate|ev3_sim)\.py$|/duck-sim$|^OUTPOST_GATE$|^--fake$")
 
 
 def _docstrings(tree: ast.AST) -> set:

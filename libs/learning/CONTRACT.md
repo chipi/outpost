@@ -7,8 +7,10 @@ sources and no third-party package. `scripts/check_boundaries.py` lets it import
 request ledger holds a job to `learning.job`) may import it.
 
 **Built:** the result bundle, its checks, and the import (step 1); the job, its window and the
-manual path (`outpost-learn`, the `trainers` keys; step 2). **Not built:** the trainer service,
-every adapter (steps 5 and 6). Mission Control's ledger and the Observatory's pages are built
+manual path (`outpost-learn`, the `trainers` keys; step 2); the approval token (`approval.py`, step
+5, below). The trainer service and
+the `local` adapter are `libs/trainhost` (step 5). **Not built:** the `ssh` adapter (step 6).
+Mission Control's ledger and the Observatory's pages are built
 (steps 3 and 4).
 
 ## The bundle
@@ -207,6 +209,23 @@ Job refusals: `missing_key`, `unknown_key`, `bad_value`, `bad_version`, `bad_dur
 `bad_commit`, `secret_in_job`, `not_built`, `hash_mismatch` and the five `validate` codes above,
 plus `window`.
 
+## The approval token (step 5)
+
+`approval.mint(key, *, job_id, trainer, commit, action, usd_cap, gpu_hours_cap, ends_before,
+ttl_s=900, now=None, nonce=None) -> (token, claims)`, `approval.verify(key, token, *, job_id,
+trainer,
+commit, action, usd_cap, gpu_hours_cap, ends_before, now=None) -> claims` and
+`approval.load_key(path)` (the gateway library's `read_key_file` of the installation's
+`approval_key_file`, a new
+absolute-path key). A token is `ap1.<base64url canonical JSON of the claims>.<hex HMAC-SHA256 of
+that JSON>`; the claims are `{job_id, trainer, commit, usd_cap, gpu_hours_cap,
+ends_before, action, nonce, expires_at}` (absent caps and window are null; `action` is `submit`,
+`cancel` or `fetch`; the nonce is 32 hex digits; the expiry is epoch seconds, at most an hour
+after the mint). `ApprovalRefused` codes: `malformed`, `bad_signature`, `expired`, `wrong_job`,
+`wrong_trainer`, `wrong_commit`, `wrong_caps`, `wrong_window`, `wrong_action`, `bad_value`,
+`no_key`, `key_file`. The nonce is the caller's to spend (the trainer service keeps them). The
+honest limit: any process that can read the key file can make a token.
+
 ## Not built, and not checked
 
 - ONNX external data and custom operators by reading the model: only the file-name refusal above
@@ -217,8 +236,7 @@ plus `window`.
 - `obs_layout` is required in the sidecar, but `import_model` writes
   `runfile.modelrecord.OBS_LAYOUT` into every record whatever the sidecar says: a model with
   another layout is recorded as `nav-1343-v1`.
-- A detector job or result, and anything about the trainer service, an adapter or the approval
-  token.
+- A detector job or result.
 - A smoke gate that is required before a long or paid job (RFC-0057 section 2): `gates` is recorded
   and its time counted, but nothing refuses a long job that has none.
 - A job's `profile` is carried and hashed; nothing yet reads it into the model record's

@@ -77,6 +77,7 @@ MODULES = {
     "outpost_modelgate_serve": "outpost_modelgate_serve",
     "outpost_perception": "outpost_perception",
     "learning": "learning",
+    "outpost_train": "outpost_train",
 }
 
 # who may import whom, in a project's source: libraries import only libraries, apps never import apps, robots never apps;
@@ -126,6 +127,9 @@ ALLOWED = {
     # training jobs and results (RFC-0057 sections 2 and 5, the operator's go 2026-12-26): the installation and the model record from runfile, the canonical JSON and the
     # key-file reader from the gateway library; the runner's model writer comes in as an argument (a callable), never an import, so the runner may import this unit
     "learning": {"runfile", "outpost_modelgate"},
+    # the trainer service (RFC-0057 section 4, step 5, the operator's go 2026-12-26): the installation and its folders from runfile, the approval token, the job, its window and the
+    # bundle from learning, the key-file reader through learning's own import of the gateway library; no one imports it, and it never imports the runner, the host library or Mission Control
+    "outpost_train": {"runfile", "outpost_modelgate", "learning"},
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
 }
 

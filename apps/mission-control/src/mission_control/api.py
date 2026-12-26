@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import calibration, description, mapsave, profiles, robotruns, robotscene, worlds
-from .auth import NO_REAL, SCOPES, scope_forbids_real, unauthorized
+from .auth import NO_REAL, SCOPES, scope_forbids_approval, scope_forbids_real, unauthorized
 from .core import MissionControl
 from .errors import ApiError, invalid, not_found
 
@@ -688,6 +688,16 @@ def training_confirm_import(c: Ctx):
     and model for the job. It imports nothing."""
     req = c.mc.training.confirm_import(_int(c.args["id"], "training request"), c.body, c.client())
     return {"ok": True, "request": req}
+
+
+@route("POST", "/training-requests/{id}/approve")
+def training_approve(c: Ctx):
+    """`{action: submit|cancel|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (RFC-0057 step 5). Answers once with the approval token, for the trainer
+    service; the ledger keeps an event that names the nonce and never the token. A `no-real` token cannot give it, and no MCP tool may call it."""
+    if c.scope == NO_REAL:
+        raise scope_forbids_approval()
+    out = c.mc.training.approve(_int(c.args["id"], "training request"), c.body, c.client())
+    return {"ok": True, **out}
 
 
 # --- tokens (§3.9) -------------------------------------------------------------------------------------

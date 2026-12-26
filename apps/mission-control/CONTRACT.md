@@ -678,9 +678,11 @@ A severity the stack does not know is sent as `info`.
 ## Training requests (RFC-0057, step 4)
 
 The ledger of what the operator asked a trainer to run and the state they gave it (ADR-0028 decision
-7; PRD-005 FR1.3, FR1.5, FR1.6, FR2.2). **Built 2026-12-26; nothing here reaches a trainer.** The
-trainer service and its approval token are step 5, and until then the operator enters every state,
-for every kind of trainer: nothing observes one. The operator's own press (the page's, or a call
+7; PRD-005 FR1.3, FR1.5, FR1.6, FR2.2). **Built 2026-12-26; Mission Control never reaches a
+trainer.** The
+ledger holds the states the operator enters, for every kind of trainer: nothing here observes one.
+Step 5 added the go (`approve`, below), whose token the operator carries to the trainer
+service (`libs/trainhost/CONTRACT.md`). The operator's own press (the page's, or a call
 with their token) is the go; an agent has no route here (`ALLOWED` lists none, and
 `tests/test_mcp.py` holds that), and there is no STOP and no cancel route: STOP and STOP ALL reach
 no request (FR1.5).
@@ -691,9 +693,11 @@ no request (FR1.5).
 | `POST /api/v1/training-requests` | `{job: <job.json>, note?}`: the job is read by `learning.job` and held to the installation's trainer entry (`validate`); kept under its job id (the sha256 of its canonical JSON). `201 {ok, request, created: true, unchecked}` for a new request; `200` and the same request, `created: false`, for a job already asked for. `unchecked` is what the lab cannot check offline (an image, a lock): said, not refused |
 | `POST /api/v1/training-requests/{id}/state` | `{state, from?, note?}`: the request in the state the operator gives it, if the machine allows it from where it is. `from`, when sent, is the state the caller saw |
 | `POST /api/v1/training-requests/{id}/confirm-import` | `{bundle_sha256, model_sha256}`: records that the operator ran `outpost-runner model import --bundle DIR --confirm` themselves (the CLI first, RFC-0057 section 5). It imports nothing |
+| `POST /api/v1/training-requests/{id}/approve` | `{action: submit\|cancel\|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (`local`, `ssh`; a `manual` entry is `409 no_adapter`). Answers `{token, nonce, expires_at, action, request}`: the token (`learning.approval`: HMAC-SHA256 over job id, trainer, commit, `usd_cap`, `gpu_hours_cap`, `ends_before`, the action, a nonce and an expiry, keyed by the installation's `approval_key_file`) is in this answer only, valid 15 minutes by default (`ttl_s` 1 to 3600), one use, for that action. A `submit` is allowed in `requested` and moves the request to `window_given`; a `cancel` in a live state after the submit; a `fetch` in a state that brought a result (otherwise `409 illegal_action`). The event it appends names the action and the nonce and never the token. A `no-real` scoped token is `403 scope_forbids_approval`. No `approval_key_file`: `409 no_approval_key`; a key file that fails its checks: `409 approval_key_unreadable`. Not in the MCP allow-list |
 
 A request: `{id, job_id, trainer, kind, state, commit, cap_usd, cap_gpu_h, window_end, created_at,
-updated_at, client, note, events, import, can_cancel, next}`. `kind` is the trainer entry's
+updated_at, client, note, events, import, can_cancel, next, approve}`. `approve` is the actions the
+go can be given for now (`[]` for a `manual` entry). `kind` is the trainer entry's
 (`local`, `ssh`, `manual`), read when the request was made; `commit`, the caps and `window_end` are
 the job's (`recipe.commit`, `requirements.usd_cap`, `gpu_hours_cap`, `ends_before`). `events` is the
 history, each `{n, at, from_state, to_state, client, note}`; `import` is the confirm row
@@ -1326,3 +1330,9 @@ and `maximumAngularSpeed` and `control.deadman_s`; its top-level `lease_s` and `
 does not answer within `adapter.call_timeout_s` is abandoned on its own thread and counts as an
 error;
 a late answer may still arrive, and the robot's deadman covers it.
+
+**The honest limit of the go (RFC-0057 step 5).** Any process that can read `approval_key_file` can
+make a token without Mission Control. The token stops a process that cannot: a local script or an
+agent with no key. The Training panel's button shows the trainer, the full commit, the USD cap and
+the GPU-hours ceiling side by side and the window before the press, shows the token once in the
+page, and keeps it nowhere.

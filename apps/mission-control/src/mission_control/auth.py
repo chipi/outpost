@@ -78,3 +78,7 @@ def scope_forbids_real(what: str) -> ApiError:
 
 def unauthorized(message: str = "this call needs a token: Authorization: Bearer mc_... (or ?token= for the event stream)") -> ApiError:
     return ApiError(401, "unauthorized", message)
+
+
+def scope_forbids_approval() -> ApiError:
+    return ApiError(403, "scope_forbids_approval", f"this token's scope is {NO_REAL}: it cannot give the go for a training job (that is the operator's own action)", scope=NO_REAL)

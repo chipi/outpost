@@ -339,9 +339,46 @@ with sync_playwright() as p:
     check("T4: the page's theme tokens are the panel's own colours: no fixed colour in the panel's script or style rules", not re.search(r"#[0-9a-fA-F]{3,6}\b|rgb\(",
           (ROOT / "apps/mission-control/src/mission_control/web/training.js").read_text() + "".join(ln for ln in (ROOT / "apps/mission-control/src/mission_control/web/style.css").read_text().splitlines() if "#training" in ln)))
     close(pg)
+    # --- T5: the go (RFC-0057 step 5): the operator's own press, with what it covers in front of them ---------------------------------------
+    key = tmp / "approval.key"
+    key.write_text("approval-page-test-key-not-a-secret\n")
+    os.chmod(key, 0o600)
+    os.environ[installation.ENV] = str(installation_file(tmp / "approve-installation.json", {}, approval_key_file=str(key),
+                                                         trainers=[{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16},
+                                                                   {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16}]))
+    local_job = {**TRAIN_JOB, "trainer": "laptop", "attempt": 2, "requirements": {"accelerator": "cuda", "memory_gb": 8, "gpu_hours_cap": 3, "usd_cap": 5, "ends_before": "2026-12-27T23:20:00Z"}}
+    call("POST", "/training-requests", {"job": local_job})
+    pg = newpage()
+    go(pg, "")
+    wait(pg, "!!document.getElementById('training-head')")
+    pg.click("#training-head")
+    wait(pg, "!!document.querySelector('#training-list [data-training]')")
+    laptop = pg.locator("#training-list [data-training]", has_text="laptop")
+    colab = pg.locator("#training-list [data-training]", has_text="colab")
+    check("T5: a manual trainer has no approval button", colab.locator("[data-action=approve]").count() == 0 and colab.locator("[data-training-approve]").count() == 0)
+    details = laptop.locator("[data-approve-details]").inner_text()
+    check("T5: before the press the page shows the trainer, the full commit, the USD cap and the GPU-hours ceiling side by side, and the window",
+          "laptop" in details and "a" * 40 in details and "USD cap 5" in details and "GPU-hours cap 3" in details and "2026-12-27T23:20:00Z" in details, details)
+    check("T5: a request that has not been approved offers the submit go and no other", laptop.locator("[data-action=approve]").evaluate_all("els => els.map(e => e.dataset.approve)") == ["submit"])
+    n_before = len(call("GET", "/training-requests")["requests"][0]["events"])
+    laptop.locator("[data-action=approve]").click()
+    wait(pg, "!!document.querySelector('[data-approve-text]')")
+    shown = pg.input_value("[data-approve-text]")
+    row = next(q for q in call("GET", "/training-requests")["requests"] if q["trainer"] == "laptop")
+    check("T5: the press makes the approval, shown once in the page; the request is window_given and its new event names the nonce, not the token",
+          shown.startswith("ap1.") and row["state"] == "window_given" and len(row["events"]) == n_before + 1 and shown.split(".")[1] not in json.dumps(row["events"])
+          and shown not in json.dumps(row["events"]), (shown[:20], row["state"]))
+    pg.click("[data-action=approve-done]")
+    check("T5: 'I have it' drops the approval from the page, and a reload does not bring it back", pg.locator("[data-approve-text]").count() == 0)
+    pg.reload()
+    wait(pg, "!!document.querySelector('#training-list [data-training]')")
+    check("T5: after the reload the page offers the cancel go (the window is given) and no token", pg.locator("[data-approve-text]").count() == 0
+          and pg.locator("#training-list [data-training]", has_text="laptop").locator("[data-action=approve]").evaluate_all("els => els.map(e => e.dataset.approve)") == ["cancel"])
+    close(pg)
+    os.environ[installation.ENV] = was
+
     tobs.shutdown()
     tobs.server_close()
-    os.environ[installation.ENV] = was
 
     browser.close()
 

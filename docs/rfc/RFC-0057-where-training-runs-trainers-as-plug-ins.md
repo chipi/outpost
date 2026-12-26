@@ -5,7 +5,10 @@ Built so far (2026-12-26): steps 1 and 2 of section 6 (`libs/learning`, the impo
 and `outpost-learn`) and step 3 (the Observatory's training pages, `GET /api/v1/training` and
 `/training`, read only, `apps/observatory/CONTRACT.md`) and step 4 (Mission Control's
 `training_requests` ledger, its four routes and its Training panel, `apps/mission-control/CONTRACT.md`,
-store schema 11); nothing else in it is built. The model page of PRD-005 FR7.3 is not built.
+store schema 11) and step 5 with the first adapter of step 6, `local` (2026-12-26: `libs/trainhost`,
+the approval token, Mission Control's
+`approve` route and button, `libs/trainhost/CONTRACT.md`); the `ssh` adapter and the rest of it are
+not built. The model page of PRD-005 FR7.3 is not built.
 **Date:** 2026-12-26, revision 4
 **From:** the operator, 2026-12-26, in the computer vision session's chat: do not hard-code the
 NVIDIA DGX; modularise, so that people plug in the hardware they have, local or on the network,
@@ -424,8 +427,22 @@ The order is RFC-0031 section 10.2's (Accepted) with one addition:
    import the operator ran with the CLI, checked against the Observatory's API. The approval token
    and everything that reaches a trainer are step 5. Deploying it runs a production migration
    (10 to 11): back the store up first.*
-5. **The trainer service**, `libs/trainhost`, with `check` and the approval token.
-6. `local`, the first adapter, then `ssh`.
+5. **The trainer service**, `libs/trainhost`, with `check` and the approval token. *Built 2026-12-26:
+   `outpost-train serve`, the token (`learning.approval`; the build settled it: HMAC-SHA256 over the
+   job id,
+   trainer, commit, caps, window, **action**, a nonce and an expiry, keyed by the installation's new
+   `approval_key_file`, one use, the service keeps the nonces), Mission Control's `approve` route
+   and its
+   button. Mission Control never calls the service: the operator carries the token to it.*
+6. `local`, the first adapter, then `ssh`. *`local` built 2026-12-26 (a checkout of the recipe at its
+   commit, a clean environment and a HOME of the job's own, the smoke gate, `max_runtime`, cancel,
+   restart recovery, `fetch` to a result bundle). Deviations the build settled: the recipe's `entry`
+   is a
+   Python script in the checkout and the argument template maps only the job's own fields; the adapter
+   installs nothing and makes no venv (the lock must hash to the checkout's `uv.lock`, an image
+   digest is
+   refused); `resume_from` is passed as a value and no checkpoint is fetched for it; logs are
+   unredacted. `ssh` is not built.*
 
 **FR2.3, rewritten in place** (section 7): the adapter is no longer held back until the homelab
 offers a machine interface. `local` and `ssh` come sooner, after the ledger. RFC-0031 Q6 (adapter

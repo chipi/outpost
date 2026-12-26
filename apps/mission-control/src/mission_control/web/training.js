@@ -4,13 +4,14 @@
    A confirm of an import records that they ran `outpost-runner model import --bundle DIR --confirm` themselves. Loaded before app.js; it uses app.js's h, api, guard,
    toast, plural and $ only when called. The list is read on load and after each action, never on a timer. */
 
-const TR = { requests: [], seq: 0 };
+const TR = { requests: [], seq: 0, tokens: {} };      // tokens: request id -> the approval just made, shown once and dropped when the operator says they have it
 const TR_STATE_WORD = { requested: "requested", window_given: "window given", up: "up", running: "running", done: "done", stopped_with_checkpoint: "stopped with a checkpoint",
   interrupted: "interrupted", failed: "failed", cancelled: "cancelled", expired: "expired" };
 // what the press says: the operator enters what happened, for a trainer nothing observes
 const TR_ACT = { window_given: "Give the window", up: "It is up", running: "It is running", done: "It finished", stopped_with_checkpoint: "Stopped with a checkpoint",
   interrupted: "Interrupted", failed: "It failed", expired: "The window passed", cancelled: "Cancel" };
 const TR_RESULT = ["done", "stopped_with_checkpoint", "interrupted", "failed"];
+const TR_GO = { submit: "Approve the submit", cancel: "Approve the cancel", fetch: "Approve the fetch" };
 const trShort = (sha) => (sha ? sha.slice(0, 12) + "…" : "none");
 
 async function loadTraining() {
@@ -28,6 +29,25 @@ async function loadTraining() {
 function trCaps(r) {
   const caps = [r.cap_usd != null ? `USD ${r.cap_usd}` : null, r.cap_gpu_h != null ? `${r.cap_gpu_h} GPU-hours` : null].filter(Boolean);
   return caps.length ? caps.join(" and ") : "no cap";
+}
+
+// the go (RFC-0057 section 4): the operator's own press, with what it covers in front of them: trainer, full commit, the USD cap and the GPU-hours ceiling side by side, the window
+function trApprove(r) {
+  if (!(r.approve && r.approve.length)) return null;
+  const made = TR.tokens[r.id];
+  const covers = `${r.trainer} · commit ${r.commit} · USD cap ${r.cap_usd != null ? r.cap_usd : "none"} · GPU-hours cap ${r.cap_gpu_h != null ? r.cap_gpu_h : "none"} · window ${r.window_end || "none"}`;
+  return h("div", { class: "foldbody", "data-training-approve": r.id },
+    h("div", { class: "dim mono", "data-approve-details": r.id }, covers),
+    h("div", { class: "row" }, r.approve.map((action) => h("button", { class: "btn sm primary", type: "button", "data-action": "approve", "data-approve": action,
+      onclick: guard(async () => {
+        const j = await api("POST", `/training-requests/${r.id}/approve`, { action });
+        TR.tokens[r.id] = { action, token: j.token, nonce: j.nonce, expires_at: j.expires_at };
+        toast(`The go to ${action} is given. The approval is shown once.`); await loadTraining();
+      }) }, TR_GO[action] || action))),
+    made ? h("div", { "data-approve-token": r.id },
+      h("div", { class: "dim", style: "font-size:12px" }, `Approval to ${made.action}, valid until ${new Date(made.expires_at * 1000).toLocaleString()}, one use. It is shown once and is not kept: hand it to the trainer service with the call.`),
+      h("textarea", { class: "w mono", rows: "3", readonly: "", "aria-label": `Approval token for request ${r.id}`, "data-approve-text": r.id }, made.token),
+      h("button", { class: "btn sm", type: "button", "data-action": "approve-done", onclick: () => { delete TR.tokens[r.id]; renderTraining(); } }, "I have it")) : null);
 }
 
 function trConfirm(r) {
@@ -63,6 +83,7 @@ function trRequest(r) {
         await api("POST", `/training-requests/${r.id}/state`, { state: to, from: r.state, ...(note.value.trim() ? { note: note.value.trim() } : {}) });
         await loadTraining();
       }) }, TR_ACT[to] || to))) : null,
+    trApprove(r),
     r.kind === "manual" && r.next.length ? h("div", { class: "dim", style: "font-size:12px" }, "A manual trainer has no cancel and nothing observes it: you enter each state.") : null,
     trConfirm(r));
 }

@@ -870,7 +870,7 @@ check("a window that passed before it ran: requested -> expired", st == 200 and 
 # there is no STOP and no cancel route: FR1.5
 check("no route of the training ledger is a STOP, a cancel or a delete", not [(rt.method, rt.pattern) for rt in _api.ROUTES if "/training" in rt.pattern and any(w in rt.pattern for w in ("stop", "cancel", "delete"))]
       and sorted((rt.method, rt.pattern) for rt in _api.ROUTES if "/training" in rt.pattern) ==
-      sorted([("GET", "/training-requests"), ("POST", "/training-requests"), ("POST", "/training-requests/{id}/state"), ("POST", "/training-requests/{id}/confirm-import")]))
+      sorted([("GET", "/training-requests"), ("POST", "/training-requests"), ("POST", "/training-requests/{id}/state"), ("POST", "/training-requests/{id}/confirm-import"), ("POST", "/training-requests/{id}/approve")]))
 for method, path in (("POST", f"/training-requests/{RID}/stop"), ("POST", f"/training-requests/{RID}/cancel"), ("DELETE", f"/training-requests/{RID}"), ("PUT", f"/training-requests/{RID}")):
     check(f"{method} {path.rsplit('/', 1)[-1] if 'stop' in path or 'cancel' in path else 'the request'} is not a route", call(method, path)[0] in (404, 405), call(method, path))
 _before = [(q["id"], q["state"], len(q["events"])) for q in call("GET", "/training-requests")[1]["requests"]]

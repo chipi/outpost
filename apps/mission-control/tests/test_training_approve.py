@@ -1,0 +1,146 @@
+"""The operator's go for a training job (RFC-0057 section 4, step 5): `POST /training-requests/{id}/approve {action}` makes the approval token (learning.approval) from the
+request's trainer, commit, caps and window, with the installation's `approval_key_file`, returns it once, and appends a ledger event that names the nonce and never the token.
+A manual trainer has no adapter and no approval; a `no-real` scoped token cannot approve; no MCP tool reaches the route. Nothing here starts a trainer service.
+Run: cd apps/mission-control && uv run python tests/test_training_approve.py"""
+
+import atexit
+import copy
+import json
+import os
+import shutil
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from common import Clock, check, finish, installation_file, make_mc, run_for
+
+from learning import approval, job as J
+from mission_control import api as _api
+from mission_control.api import serve
+from mission_control.mcp_server import ALLOWED
+from runfile import installation
+
+tmp = Path(tempfile.mkdtemp(prefix="mc-approve-", dir=os.environ.get("TMPDIR")))
+atexit.register(shutil.rmtree, tmp, True)
+KEY = "approval-test-key-not-a-secret"
+kf = tmp / "approval.key"
+kf.write_text(KEY + "\n")
+os.chmod(kf, 0o600)
+TRAINERS = [{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16},
+            {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16},
+            {"name": "dgx", "kind": "ssh", "accelerator": "cuda", "memory_gb": 64, "host": "dgx.example.test", "user": "robotics", "key_file": "/k/dgx.key", "known_hosts": "/k/dgx.hosts"}]
+JOB = {"job": 1, "kind": "policy", "trainer": "laptop",
+       "recipe": {"repo": "https://example.test/microduck-nav", "commit": "a" * 40, "entry": "train", "environment": {"lock_sha256": "b" * 64}},
+       "checkpoint_interval": 50, "seed": 7, "max_runtime": "210m", "out_dir": "logs/out", "attempt": 1,
+       "requirements": {"accelerator": "cuda", "memory_gb": 8, "ends_before": "2026-12-27T23:20:00Z", "gpu_hours_cap": 3, "usd_cap": 5}}
+
+
+def job_doc(trainer="laptop", attempt=1):
+    d = copy.deepcopy(JOB)
+    d.update(trainer=trainer, attempt=attempt)
+    if trainer == "colab":
+        d["requirements"].pop("usd_cap")       # nothing observes what a hand-carried run costs
+    return d
+
+
+ipath = installation_file(tmp / "installation.json", {}, trainers=TRAINERS, approval_key_file=str(kf))
+os.environ[installation.ENV] = str(ipath)
+clock = Clock()
+mc = make_mc(clock)
+_, T_PLANNER = mc.tokens.create("planner", "no-real")
+_, T_FULL = mc.tokens.create("operator")
+srv = serve(mc, "127.0.0.1", 0, require_tokens=True)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{srv.server_address[1]}/api/v1"
+run_for(mc, clock, 0.2)
+
+
+def call(method, path, body=None, token=T_FULL):
+    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None, method=method,
+                                 headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+def code(b):
+    return b.get("error", {}).get("code")
+
+
+def make(trainer="laptop", attempt=1):
+    return call("POST", "/training-requests", {"job": job_doc(trainer, attempt)})[1]["request"]
+
+
+req = make()
+rid, jid = req["id"], req["job_id"]
+check("a local request offers `submit` as the go it can be given, and a manual one offers none", req["approve"] == ["submit"] and make("colab")["approve"] == [], (req.get("approve")))
+
+st, b = call("POST", f"/training-requests/{rid}/approve", {"action": "submit"})
+tok = b.get("token", "")
+claims = approval.parse(tok)[0] if tok else {}
+check("approve submit: 200, a token, its nonce and expiry; the claims are the request's job, trainer, commit, caps and window, and the action",
+      st == 200 and claims == {"job_id": jid, "trainer": "laptop", "commit": "a" * 40, "usd_cap": 5, "gpu_hours_cap": 3, "ends_before": "2026-12-27T23:20:00Z", "action": "submit",
+                               "nonce": b["nonce"], "expires_at": b["expires_at"]}, (st, b))
+check("... the token verifies with the installation's key against the job it was asked for, and not for another action",
+      approval.verify(KEY, tok, job_id=jid, trainer="laptop", commit="a" * 40, action="submit", usd_cap=5, gpu_hours_cap=3, ends_before="2026-12-27T23:20:00Z", now=clock())["nonce"] == b["nonce"]
+      and J.Job.from_doc(job_doc()).id == jid)
+r = b["request"]
+check("... the go is a ledger event: requested -> window_given, by the operator, naming the nonce, and the token is nowhere in the ledger",
+      r["state"] == "window_given" and r["events"][-1]["from_state"] == "requested" and r["events"][-1]["to_state"] == "window_given" and b["nonce"] in r["events"][-1]["note"]
+      and tok not in json.dumps(call("GET", "/training-requests")[1]) and tok not in json.dumps(mc.store.all("SELECT * FROM training_events")), r["events"][-1])
+st, b2 = call("POST", f"/training-requests/{rid}/approve", {"action": "submit"})
+check("a second submit go for a request that has its window: 409 (the state says it was given)", st == 409 and code(b2) == "illegal_action", (st, b2))
+st, b = call("POST", f"/training-requests/{rid}/approve", {"action": "cancel"})
+ctok = b.get("token", "")
+check("a cancel go for a live request: 200, a token for `cancel`, an event that keeps the state and names the action and nonce",
+      st == 200 and approval.parse(ctok)[0]["action"] == "cancel" and b["request"]["state"] == "window_given" and "cancel" in b["request"]["events"][-1]["note"]
+      and b["nonce"] in b["request"]["events"][-1]["note"] and ctok not in json.dumps(b["request"]["events"]), (st, b))
+st, b = call("POST", f"/training-requests/{rid}/approve", {"action": "fetch"})
+check("a fetch go before the run ended: 409 illegal_action", st == 409 and code(b) == "illegal_action", (st, b))
+for to in ("up", "running", "stopped_with_checkpoint"):
+    call("POST", f"/training-requests/{rid}/state", {"state": to})
+st, b = call("POST", f"/training-requests/{rid}/approve", {"action": "fetch"})
+check("a fetch go for a request that ended with a result: 200, a token for `fetch`", st == 200 and approval.parse(b["token"])[0]["action"] == "fetch", (st, b))
+st, b = call("POST", f"/training-requests/{rid}/approve", {"action": "cancel"})
+check("a cancel go for one that ended: 409", st == 409 and code(b) == "illegal_action", (st, b))
+
+for body, want, why in (({}, 422, "no action"), ({"action": "delete"}, 422, "an unknown action"), ({"action": "submit", "ttl_s": 0}, 422, "a ttl of 0"), ({"action": "submit", "ttl_s": 99999}, 422, "a ttl over an hour")):
+    st, b = call("POST", f"/training-requests/{make(attempt=50 + len(why))['id']}/approve", body)
+    check(f"approve with {why}: {want}", st == want, (st, b))
+st, b = call("POST", f"/training-requests/{make(attempt=70)['id']}/approve", {"action": "submit", "ttl_s": 60})
+check("a ttl of 60 seconds is honoured", st == 200 and b["expires_at"] == int(clock()) + 60, (st, b))
+
+man = make("colab")
+st, b = call("POST", f"/training-requests/{man['id']}/approve", {"action": "submit"})
+check("a manual trainer: 409 no_adapter, no token, no event", st == 409 and code(b) == "no_adapter" and "token" not in b
+      and len(next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == man["id"])["events"]) == 1, (st, b))
+st, b = call("POST", "/training-requests/9999/approve", {"action": "submit"})
+check("a request that is not there: 404", st == 404, (st, b))
+
+fresh = make(attempt=80)
+st, b = call("POST", f"/training-requests/{fresh['id']}/approve", {"action": "submit"}, token=T_PLANNER)
+check("a token with the scope no-real cannot approve: 403 scope_forbids_approval, nothing minted, the request unchanged", st == 403 and code(b) == "scope_forbids_approval" and "token" not in b
+      and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == fresh["id"])["state"] == "requested", (st, b))
+st, b = call("POST", f"/training-requests/{fresh['id']}/approve", {"action": "submit"}, token=None)
+check("with tokens required, a call with none is 401", st == 401, (st, b))
+
+os.environ[installation.ENV] = str(installation_file(tmp / "nokey.json", {}, trainers=TRAINERS))
+st, b = call("POST", f"/training-requests/{fresh['id']}/approve", {"action": "submit"})
+check("an installation with no approval_key_file: 409 no_approval_key, the request still `requested`", st == 409 and code(b) == "no_approval_key"
+      and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == fresh["id"])["state"] == "requested", (st, b))
+os.chmod(kf, 0o644)
+os.environ[installation.ENV] = str(ipath)
+st, b = call("POST", f"/training-requests/{fresh['id']}/approve", {"action": "submit"})
+check("a key file others can read: 409 approval_key_unreadable, and the message holds no key", st == 409 and code(b) == "approval_key_unreadable" and KEY not in json.dumps(b), (st, b))
+os.chmod(kf, 0o600)
+
+check("the route is the only new one, and no MCP tool may call it", sorted((rt.method, rt.pattern) for rt in _api.ROUTES if "approve" in rt.pattern) == [("POST", "/training-requests/{id}/approve")]
+      and not any("approve" in rx.pattern or "training" in rx.pattern for m, rx in ALLOWED))
+srv.shutdown()
+srv.server_close()
+mc.close()
+finish("TRAINING APPROVE")
