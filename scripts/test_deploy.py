@@ -287,6 +287,61 @@ with tempfile.TemporaryDirectory() as tmp:
     check("the default is the Workshop's own function, not a copy that can drift (outpost_workshop.catalogs.default_private_folder)", real_default is wcatalogs.default_private_folder
           and real_default("Linux", env={"XDG_DOCUMENTS_DIR": "/docs"}, home="/h", xdg_user_dir=lambda: None) == Path("/docs/Outpost/catalog"))
 
+    # the gateway's key file (RFC-0055): mounted alone, read only; refused unless it is there, 0600 or stricter, and the deploying user's. Never read.
+    gdir = tmp / "gw"
+    gdir.mkdir()
+    gkey, gother = gdir / "litellm.env", gdir / "language-litellm.env"
+    for f_ in (gkey, gother):
+        f_.write_text("LITELLM_API_KEY=not-a-real-key\n")
+        f_.chmod(0o600)
+    gw = {"base_url": "https://llm.example/v1", "key_file": str(gkey), "aliases": {"robot-vlm": "xy1000"}}
+
+    def gw_inst(**over):
+        return d.inst_mod.parse({**w_doc, "gateway": {**gw, **over}}, w_file)
+    gm, _, _, _, _ = d.workshop_mounts(gw_inst(), create=False)
+    gt = "\n".join(gm)
+    check("with a `gateway` the Workshop also gets the key file, at the same path, read only, a bind that makes no host path",
+          f'source: "{gkey}", target: "{gkey}", read_only: true, bind: {{create_host_path: false}}' in gt, gm)
+    check("... the file, not its folder (the folder holds other keys)", f'source: "{gdir}"' not in gt and str(gother) not in gt, gt)
+    check("... and the rest of the mounts are unchanged", gm[:-1] == wm, gm)
+    check("without a `gateway` the Workshop's mounts have no key file, and the installation has none", winst.gateway is None and "litellm" not in wt and len(wm) == 5, wm)
+    ov_gw = d.overlay(S, winst, t2, mounts, None, gm, [X3], cat_dir)
+    ov_no = d.overlay(S, winst, t2, mounts, None, wm, [X3], cat_dir)
+    check("the overlay without a gateway has no key mount line, and the overlay with one is the same plus that single line", ov_no.count(gm[-1]) == 0 and ov_gw.count(gm[-1]) == 1
+          and ov_gw.replace(gm[-1] + "\n", "") == ov_no)
+    check("the overlay with a gateway differs from the one without by exactly the key's mount line", [l for l in ov_gw.splitlines() if l not in ov_no.splitlines()] == [gm[-1]]
+          and [l for l in ov_no.splitlines() if l not in ov_gw.splitlines()] == [], gm[-1])
+    check("the key's content is not in the mounts or the overlay", "not-a-real-key" not in gt + ov_gw)
+
+    def gw_refused(what, inst_):
+        try:
+            d.workshop_mounts(inst_, create=False)
+            return what + " accepted"
+        except d.DeployError as exc:
+            return str(exc)
+    msg = gw_refused("missing", gw_inst(key_file=str(gdir / "absent.env")))
+    check("a key file that is not there is refused with a DeployError naming it", "absent.env" in msg and "cannot be opened" in msg, msg)
+    loose = gdir / "loose.env"
+    loose.write_text("LITELLM_API_KEY=not-a-real-key\n")
+    loose.chmod(0o644)
+    msg = gw_refused("0644", gw_inst(key_file=str(loose)))
+    check("a 0644 key file is refused, saying the mode", "0644" in msg and "chmod 600" in msg and "not-a-real-key" not in msg, msg)
+    stricter = gdir / "strict.env"
+    stricter.write_text("LITELLM_API_KEY=not-a-real-key\n")
+    stricter.chmod(0o400)
+    check("a 0400 key file (stricter) is accepted", f'source: "{stricter}"' in "\n".join(d.workshop_mounts(gw_inst(key_file=str(stricter)), create=False)[0]))
+    real_geteuid = d.os.geteuid
+    d.os.geteuid = lambda: real_geteuid() + 1
+    try:
+        msg = gw_refused("wrong owner", gw_inst())
+    finally:
+        d.os.geteuid = real_geteuid
+    check("a key file the deploying user does not own is refused", "not owned by the deploying user" in msg, msg)
+    link = gdir / "link.env"
+    link.symlink_to(gkey)
+    msg = gw_refused("symlink", gw_inst(key_file=str(link)))
+    check("a symlink as the key file is refused (the Workshop's own check refuses it)", "link.env" in msg, msg)
+
     ovw = d.overlay({**S, "viewer_port": 18070, "control_port": 18060, "workshop_port": 18075, "robots_dir": "/r"}, winst, t2, mounts, None, wm, [X3], cat_dir)
     wsec = ovw.split("  workshop:")[1]
     check("all three containers share the host's network and publish no port", ovw.count("network_mode: host") == 3 and ovw.count("ports: !reset []") == 3)
@@ -412,6 +467,21 @@ with tempfile.TemporaryDirectory() as tmp:
     check("... it prints the overlay, the compose commands, the solo project it would take down, and the record it would write",
           "network_mode: host" in out and "docker compose -p robotics-lab-dry" in out and "build" in out and "would: take down the solo project 'observatory' (running now: 1" in out
           and "rollback" in out and f"commit {here}" in out, out[-600:])
+    dry_args = ["--no-browser", "--project", "robotics-lab-dry", "--deploy-state", str(dr), "--data", str(tmp / "data"), "--viewer-state", str(tmp / "vs"),
+                "--control-state", str(tmp / "cs"), "--robots-dir", str(tmp / "robots")]
+    for what, mode, expect in (("ok", 0o600, None), ("loose", 0o644, "0644"), ("absent", None, "cannot be opened")):
+        kf = tmp / f"dry-key-{what}.env"
+        if mode is not None:
+            kf.write_text("LITELLM_API_KEY=not-a-real-key\n")
+            kf.chmod(mode)
+        gi = tmp / f"dry-gw-{what}.json"
+        gi.write_text(json.dumps({**w_doc, "gateway": {**gw, "key_file": str(kf)}}))
+        code, out = main_out("up", "--commit", here, "--dry-run", "--installation", str(gi), *dry_args)
+        if expect is None:
+            check("a dry run with a gateway whose key file is right prints the key's mount in the overlay and not the key",
+                  code == 0 and f'source: "{kf}", target: "{kf}", read_only: true' in out and "not-a-real-key" not in out, out[-300:])
+        else:
+            check(f"a dry run refuses a gateway key file that is {what} (exit 2, the reason named)", code == 2 and expect in out and "DRY RUN END" not in out, out[-300:])
     code, out = main_out("record", "--commit", here, "--dry-run", "--deploy-state", str(dr))
     check("record --dry-run changes nothing either", code == 0 and not dr.exists() and "would record" in out, out)
 

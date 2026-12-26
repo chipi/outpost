@@ -19,7 +19,7 @@ container cannot reach a host loopback port; with the host's network the install
 Observatory is told where Mission Control is (OBSERVATORY_CONTROL) and proxies it at /control/ (RFC-0024 step 3), and where the Workshop is (OBSERVATORY_WORKSHOP) and forwards /workshop/ to it (RFC-0042, ADR-0038 as amended 2026-12-21: "We should by default start all 3 apps"). The Observatory answers /workshop/ only to a Host it knows: 127.0.0.1 and localhost on its port, and OBSERVATORY_HOSTS, which is the host:port of the installation's `observatory` URL and each `--host-name NAME:PORT` (the address a browser elsewhere reaches it at); the list is recorded in the deploy state, so `rollback` and `smoke` reuse it, and a deploy with no name beyond loopback warns that /workshop/ then answers on this machine only. Mission Control's container gets,
 from the installation file, at the same paths and under the same UID: the file itself (read only), each robot's gate socket (a robot with a `pollen` environment: the host service's whole sockets folder `<state>/host/<robot>-pollen/sim/`, read only and made at the deploy, up or not, so a robot brought up later is reached; one on MuJoCo: nothing, its gate is host:port), its registration's folder
 (description and meshes, read only) and the profile store (read write). It gets no data folder, no index: it reads runs only through the Observatory's
-API (RFC-0024 question 5). The Workshop's container gets, from the installation, at the same paths and under the same UID: the file itself (read only), the Workshop's state folder (`layout.workshop`, read write, made at the deploy), the folder of a `units` file that is outside it (read write), the private `catalog` (read write) and each of `catalogs` (read only); no recordings folder and no data folder (it reads runs through the Observatory's API). The private catalog is the installation's `catalog`, else the Workshop's own default folder (`outpost_workshop.catalogs.default_private_folder`, worked out on the host and given to the container as `--catalog`, so the container never computes a documents folder); a default that is not a folder on this machine is refused, a dry run included: start the Workshop once here, or name `catalog`. The Workshop has no health route of its own: /api/v1/catalogs (it reads the catalogs' files and asks no reader) is its health check. All of it is the generated overlay (`overlay()`), printed by --dry-run. It is computed from the installation when `up` runs, so an installation change (a robot added, a gate moved) needs `up` again: a container restart reads the new file against the old mounts. A robot already in the installation needs no `up` to be brought up or down.
+API (RFC-0024 question 5). The Workshop's container gets, from the installation, at the same paths and under the same UID: the file itself (read only), the Workshop's state folder (`layout.workshop`, read write, made at the deploy), the folder of a `units` file that is outside it (read write), the private `catalog` (read write) and each of `catalogs` (read only) and, when the installation has a `gateway`, its `key_file` (the file alone, read only, never its folder; refused, a dry run included, when it is missing, not mode 0600 or stricter, or not the deploying user's); no recordings folder and no data folder (it reads runs through the Observatory's API). The private catalog is the installation's `catalog`, else the Workshop's own default folder (`outpost_workshop.catalogs.default_private_folder`, worked out on the host and given to the container as `--catalog`, so the container never computes a documents folder); a default that is not a folder on this machine is refused, a dry run included: start the Workshop once here, or name `catalog`. The Workshop has no health route of its own: /api/v1/catalogs (it reads the catalogs' files and asks no reader) is its health check. All of it is the generated overlay (`overlay()`), printed by --dry-run. It is computed from the installation when `up` runs, so an installation change (a robot added, a gate moved) needs `up` again: a container restart reads the new file against the old mounts. A robot already in the installation needs no `up` to be brought up or down.
 
 `--context NAME` (the X3's staging engine: `--context staging`) puts `--context NAME` on every docker call; a DOCKER_CONTEXT in the environment that differs from it is refused. `--robots-dir` may be a folder outside
 the checkout (the generated meshes are not in git).
@@ -290,10 +290,30 @@ def private_catalog(inst) -> tuple:
     return folder, "the Workshop's default (the installation names no `catalog`)"
 
 
+def check_key_file(path: Path) -> None:
+    """Refuse a gateway key file the Workshop would refuse (outpost_modelgate.keyfile's checks: a regular file, no symlink, no group or world access, the deploying user's), here
+    at deploy time, a dry run too, rather than as a container that cannot start a model call. The key is never read: only the file's metadata."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise DeployError(f"the installation's gateway.key_file {path} cannot be opened ({exc.strerror}): make it (mode 0600, yours), or take `gateway` out of the installation") from None
+    try:
+        st = os.fstat(fd)
+    finally:
+        os.close(fd)
+    if not stat.S_ISREG(st.st_mode):
+        raise DeployError(f"the installation's gateway.key_file {path} is not a regular file")
+    if st.st_mode & 0o077:
+        raise DeployError(f"the installation's gateway.key_file {path} is group- or world-accessible (mode {st.st_mode & 0o777:04o}): chmod 600 it")
+    if st.st_uid != os.geteuid():
+        raise DeployError(f"the installation's gateway.key_file {path} is not owned by the deploying user (uid {os.geteuid()})")
+
+
 def workshop_mounts(inst, create: bool) -> tuple:
     """(the mounts, the notes, the Workshop's state folder, the private catalog, why that one) for the Workshop's container, from the installation, at the same paths: the file
     (read only), the state folder (layout.workshop, read write, made when `create`), the folder of a `units` file outside it (read write), the private catalog (read write: a
-    person promotes a page in it; the installation's, else the Workshop's default, `private_catalog`), each of `catalogs` (read only). No data folder and no recordings folder: the Workshop reads runs through the
+    person promotes a page in it; the installation's, else the Workshop's default, `private_catalog`), each of `catalogs` (read only), and the `gateway`'s key file when there is
+    one (the file, not its folder, which may hold other keys; read only; checked by `check_key_file`, a dry run too). No data folder and no recordings folder: the Workshop reads runs through the
     Observatory's API. A folder that is not there is not mounted and is said: the Workshop reports it as a catalog problem."""
     try:
         state = layout.workshop(inst)
@@ -322,6 +342,9 @@ def workshop_mounts(inst, create: bool) -> tuple:
     add_dir(catalog, False, "private catalog")
     for i, folder in enumerate(inst.catalogs):
         add_dir(folder, True, f"catalogs[{i}]")
+    if inst.gateway is not None:
+        check_key_file(inst.gateway.key_file)
+        add(inst.gateway.key_file, True)
     return mounts, notes, state, catalog, why
 
 

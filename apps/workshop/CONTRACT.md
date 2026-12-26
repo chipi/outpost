@@ -49,7 +49,10 @@ loopback only and answers only a loopback `Host`, so it cannot sit behind a publ
 `apps/workshop/compose.yml` is on the host's network too. Its mounts are the installation's, at the
 same paths: the installation file (read only), the state folder (`layout.workshop`), the folder of a
 `units` file outside it, the private catalog (the installation's `catalog`, else the Workshop's own
-default folder, worked out by the deploy on the host) and each of `catalogs` (read only); no
+default folder, worked out by the deploy on the host), each of `catalogs` (read only) and, when the
+installation has a `gateway`, its `key_file` (that file alone, read only, never its folder; the
+deploy refuses a file that is missing, not mode 0600 or stricter, or not the deploying user's, a dry
+run too); no
 recordings folder and no data folder (it reads runs through the Observatory). It has no health
 route: its container's health check is `GET /api/v1/catalogs`,
 which reads the catalogs' files and asks no reader. It ends cleanly on SIGTERM. The Observatory
