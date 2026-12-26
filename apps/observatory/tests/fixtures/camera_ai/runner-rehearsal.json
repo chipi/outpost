@@ -1,0 +1,148 @@
+{
+ "key": "ev3-base-oak/apartment-objects/mc1-20261226-214155",
+ "state": "reached",
+ "truth_connections": {
+  "checks": 8,
+  "max": 0
+ },
+ "build": {
+  "brain": "90ce1ba09656",
+  "ctrl": "rules@1",
+  "dirty": false,
+  "id": "brain@90ce1ba09656+ctrl@rules@1+walker@unknown+sim@unknown+tof@off-s0",
+  "remote": "live"
+ },
+ "perception_part": {
+  "recording": "20261226T204155-263-perception.mcap"
+ },
+ "perception_connections": {
+  "checks": 8,
+  "max": 0
+ },
+ "perception_check": {
+  "state": "checked",
+  "by": "truth",
+  "answers": 6,
+  "answers_placed": 6,
+  "answers_unplaced": 0,
+  "detections": 7,
+  "matched": 7,
+  "false_detections": 0,
+  "missed": 1,
+  "results": {
+   "answer": 6
+  },
+  "match_error_m": {
+   "median": 0.0625,
+   "max": 2.0483
+  },
+  "scene_objects": 4,
+  "depth_impairment": null,
+  "remote": "live",
+  "per_answer": [
+   {
+    "seq": 1,
+    "status": "answer",
+    "reason": null,
+    "detections": 3,
+    "placed": true,
+    "matches": [
+     {
+      "kind": "red_cube",
+      "object": "red-cube",
+      "error_m": 0.126,
+      "object_radius_m": 0.05
+     },
+     {
+      "kind": "green_cube",
+      "object": "green-cube",
+      "error_m": 0.0536,
+      "object_radius_m": 0.05
+     },
+     {
+      "kind": "blue_cube",
+      "object": "blue-cube",
+      "error_m": 2.0483,
+      "object_radius_m": 0.05
+     }
+    ],
+    "missed": []
+   },
+   {
+    "seq": 2,
+    "status": "answer",
+    "reason": null,
+    "detections": 2,
+    "placed": true,
+    "matches": [
+     {
+      "kind": "green_cube",
+      "object": "green-cube",
+      "error_m": 0.0513,
+      "object_radius_m": 0.05
+     },
+     {
+      "kind": "blue_cube",
+      "object": "blue-cube",
+      "error_m": 0.0625,
+      "object_radius_m": 0.05
+     }
+    ],
+    "missed": []
+   },
+   {
+    "seq": 3,
+    "status": "answer",
+    "reason": null,
+    "detections": 0,
+    "placed": true,
+    "matches": [],
+    "missed": [
+     "yellow-cube"
+    ]
+   },
+   {
+    "seq": 4,
+    "status": "answer",
+    "reason": null,
+    "detections": 1,
+    "placed": true,
+    "matches": [
+     {
+      "kind": "blue_cube",
+      "object": "blue-cube",
+      "error_m": 0.0579,
+      "object_radius_m": 0.05
+     }
+    ],
+    "missed": []
+   },
+   {
+    "seq": 5,
+    "status": "answer",
+    "reason": null,
+    "detections": 1,
+    "placed": true,
+    "matches": [
+     {
+      "kind": "green_cube",
+      "object": "green-cube",
+      "error_m": 0.0908,
+      "object_radius_m": 0.05
+     }
+    ],
+    "missed": []
+   },
+   {
+    "seq": 6,
+    "status": "answer",
+    "reason": null,
+    "detections": 0,
+    "placed": true,
+    "matches": [],
+    "missed": []
+   }
+  ],
+  "note": "no threshold is set (RFC-0053 Q43): the numbers are read, not judged; the check changes no verdict"
+ }
+}

@@ -22,6 +22,9 @@
                                                       until the run, its layout, a detector or the choice changes
         .../debrief                                   the run told in sentences, each from a rule with its evidence (RFC-0050): {headline,
                                                       held, weak, facts, try, ready, how, track}; a finished run only (409 while it is live)
+        .../perception                                the camera AI's score of the run (observatory.camera_ai): {available, state: scored|no_score|off|none|damaged,
+                                                      reason, score, answered_by, line, note}, read from the run's runner.json; the check sets no threshold, so no
+                                                      pass or fail
         .../presence                                  when each stream has data (the timeline's rows)
         .../streams                                   the run's sensor channels: schema (as recorded), count, rate, and the run's `parts`;
                                                       read through the file's indexes
@@ -87,7 +90,7 @@ from pathlib import Path
 
 from runfile import env, keys, scenefile, sensors, wire
 from runfile.profile import checksum as profile_checksum, merge_variant
-from observatory import compare, query, robots, seek, training
+from observatory import camera_ai, compare, query, robots, seek, training
 from runfile.catalog import Catalog, evaluations_folder
 
 log = logging.getLogger("observatory")
@@ -935,7 +938,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except ValueError as e:
                 raise HttpError(400, str(e)) from None
             what = parts[4] if len(parts) > 4 else ""
-            if len(parts) > 5 or what not in ("", "frames", "signals", "sensor", "state", "events", "semantic", "clearance", "tightest", "anomalies", "debrief", "presence", "live", "streams", "stream"):
+            if len(parts) > 5 or what not in ("", "frames", "signals", "sensor", "state", "events", "semantic", "clearance", "tightest", "anomalies", "debrief", "perception", "presence", "live", "streams", "stream"):
                 raise HttpError(404, "not found")
             ld = cat.get(key)
             if ld is None:
@@ -1202,6 +1205,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if run.get("status") == "live":
                 raise HttpError(409, "the run is live: a debrief is of a finished run")
             return self._json(run_debrief(cat.data, ld.dir, run))
+        if what == "perception":
+            return self._json(camera_ai.reading(run, ld.dir, robots.ROOT))
         if what == "clearance":
             if n == 0:
                 return self._json({"available": False, "why": "the run has no ticks yet"})
