@@ -13,7 +13,7 @@ registers `sha256(png) -> (pose, captured_ns)` in `Frames`, and the oracle looks
 answer is made for the capture's pose and never the pose when the request arrives. Error left: none by construction for a frame the test side made; a frame it did not make is refused (KeyError),
 never guessed. In a run with a simulator (`serve.py`) the oracle reads the image itself instead.
 
-Visible. In the image and not hidden: the ray from the camera to the cube's centre meets no furniture, wall or other cube first. The pin test shows where that is too strict or too lax.
+Visible. In the image and not hidden: the ray from the camera to the cube's centre meets no furniture, wall or other cube first, and so does the ray through the pixel named (a thin table leg can cover the centre's pixel only). Where that is too strict or too lax, the pin test shows.
 """
 
 import base64
@@ -198,7 +198,8 @@ class Oracle:
                 continue
             origin, d = self.camera.ray(pose, u, v)
             t, name = first_hit(origin, d, self.furniture + self.cubes)
-            if name == cube.name:
+            origin, d = self.camera.ray(pose, int(u) + 0.5, int(v) + 0.5)       # and the pixel the model will name must itself show the cube (a table leg across the centre ray's pixel hides it)
+            if name == cube.name and first_hit(origin, d, self.furniture + self.cubes)[1] == cube.name:
                 out.append((o, u, v, z))
         return out
 
