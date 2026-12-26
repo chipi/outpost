@@ -443,12 +443,8 @@ class OakDevice(Device):
                 continue
             z = float(d.spatialCoordinates.z)
             self._per_box = self._per_box or z > 0
-            # CHECK on a device: that spatialCoordinates.x and .y are millimetres in the same frame as z, and the sign of y (the lab's camera frame has y DOWN; if depthai's is up, y_m is wrong in sign).
-            # Not run on a camera: none was attached. A box with no depth reading (z 0), or whose message has no x or y, has no position.
-            sx, sy = (getattr(d.spatialCoordinates, a, None) for a in ("x", "y"))
-            pos = (round(float(sx) / 1000.0, 3), round(float(sy) / 1000.0, 3), round(z / 1000.0, 3)) if z > 0 and sx is not None and sy is not None else (None, None, None)
             label = d.labelName or (classes[d.label] if 0 <= d.label < len(classes) else str(d.label))
-            boxes.append(Box(label, min(1.0, max(0.0, float(d.confidence))), x0, y0, x1 - x0, y1 - y0, round(z / 1000.0, 3) if z > 0 else None, *pos))
+            boxes.append(Box(label, min(1.0, max(0.0, float(d.confidence))), x0, y0, x1 - x0, y1 - y0, round(z / 1000.0, 3) if z > 0 else None))
         seq = msg.getSequenceNum()  # CHECK: the colour output's frame of the same camera shot has the same number
         return DetectionSet("detections", seq, msg.getTimestampDevice() // datetime.timedelta(microseconds=1) * 1000, seq,
                             tuple(sorted(boxes, key=lambda b: -b.confidence)),  # the first is the best box; the detector's own order is not relied on

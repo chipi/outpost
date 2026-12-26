@@ -234,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
         if rest == ["units"]:
             return w.units_list(query)
         if len(rest) == 2 and rest[0] == "units":
-            return w.unit(rest[1])
+            return w.unit_answer(rest[1])
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "live":
             return w.live(rest[1])
         if len(rest) == 4 and rest[0] == "units" and rest[2] == "model" and rest[3] == "calls":

@@ -62,10 +62,8 @@ class FakeDevice(Device):
         model_sha256: str | None = MODEL_SHA256,  # None makes a broken fake: a detections stream that does not name its model
         maker_facts: tuple[MakerFact, ...] = (),  # test data: a value from a maker's document, to see a capability's origin pass through; the fake itself declares none
         restart_jump: int = 0,  # a device whose counter goes on across a restart, this many numbers further: the reader must not call that a gap
-        spatial: bool = False,  # True: each box that has a distance also has the position of its centre in the camera's frame (x_m, y_m, z_m), as the OAK's detector gives it; off by default
     ):
         self.inference, self.threshold, self.model_sha256, self.restart_jump = inference, threshold, model_sha256, restart_jump
-        self.spatial = spatial
         self.exposure_us = exposure_us
         self.model_px = tuple(model_px) if model_px else (max(1, width * 3 // 4), max(1, height * 3 // 4))
         self.maker_facts = tuple(maker_facts)
@@ -288,12 +286,7 @@ class FakeDevice(Device):
             x0, y0 = int(x * dw), int(y * dh)
             region = depth[y0:max(y0 + 1, int(np.ceil((y + h) * dh))), x0:max(x0 + 1, int(np.ceil((x + w) * dw)))]
             valid = region[region > 0]
-            z = round(float(np.median(valid)) / 1000, 3) if valid.size else None
-            pos = (None, None, None)
-            if self.spatial and z is not None:   # the made-up depth is aligned to the colour camera, so its pixel (u, v) is the colour camera's: the pinhole of the colour intrinsics
-                k = self.intrinsics("color")
-                pos = tuple(round(v, 3) for v in (((x + w / 2) * k.width - k.cx) * z / k.fx, ((y + h / 2) * k.height - k.cy) * z / k.fy, z))
-            out.append(Box(label, confidence, x, y, w, h, z, *pos))
+            out.append(Box(label, confidence, x, y, w, h, round(float(np.median(valid)) / 1000, 3) if valid.size else None))
         return tuple(sorted(out, key=lambda b: -b.confidence))  # the first is the best box (CONTRACT.md "Detections")
 
     def read(self, timeout: float) -> Frame | DetectionSet | None:

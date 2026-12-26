@@ -639,20 +639,48 @@ class Workshop:
         return self._desked(lambda: desk.find3d(label, body, lambda: self._camera_facts(label)))
 
     def _camera_facts(self, label: str) -> dict:
-        """What the unit's reader says about its depth and its colour lens, for Find in 3D: `device.capabilities`' `align.depth_to_color` (`device` or `host` says depth is aligned to the colour image; absent
-        says nothing) and `calibration.read`'s colour intrinsics. Raises DeskError 409 `no_live_view` or 502 `reader_unreachable`."""
+        """What the unit's reader says about its depth and its colour lens, for Find in 3D: `device.capabilities`' `align.depth_to_color` (`device` or `host` says depth is aligned to the colour image;
+        absent says nothing), `calibration.read`'s colour intrinsics, and `streams.list`'s offered sizes and rates (the rate sets how far apart in time a depth and a colour frame may be: one frame
+        interval of the slower stream, else modelask.PAIR_GAP_NO_RATE_S, and the answer says which). Raises DeskError 409 `no_live_view` or 502 `reader_unreachable`."""
         live = self.live(label)
         if not live.get("reader"):
             raise modelask.DeskError(409, "no_live_view", live.get("why") or "no reader has this unit")
         name = live["reader"]["name"]
         try:
-            got = seam.ask(self.readers[name], ("device.capabilities", "calibration.read"))
+            got = seam.ask(self.readers[name], ("device.capabilities", "calibration.read", "streams.list"))
         except (seam.SeamError, KeyError) as e:
             raise modelask.DeskError(502, "reader_unreachable", f"the reader {name} could not be asked for its depth alignment and calibration: {e}") from None
         caps = got["device.capabilities"] if isinstance(got["device.capabilities"], dict) else {}
         aligned = caps.get("align.depth_to_color") in ("device", "host")
-        return {"aligned": aligned, "intrinsics": modelask.color_intrinsics(got["calibration.read"]),
+        offered = {m.get("name"): m for m in ((got["streams.list"] or {}).get("offered") or []) if isinstance(m, dict)}
+        rates = [(n, offered[n].get("fps")) for n in ("depth", "color") if n in offered and isinstance(offered[n].get("fps"), (int, float)) and offered[n]["fps"] > 0]
+        if len(rates) == 2:
+            gap, how = max(1.0 / f for _, f in rates), "the reader's rate: " + ", ".join(f"{n} {f:g} fps" for n, f in rates)
+        else:
+            gap, how = modelask.PAIR_GAP_NO_RATE_S, "the reader gave no rate for both streams, so 100 ms is assumed"
+        size = lambda n: (offered[n].get("width"), offered[n].get("height")) if n in offered else None  # noqa: E731
+        return {"aligned": aligned, "intrinsics": modelask.color_intrinsics(got["calibration.read"]), "pair_interval_s": gap, "pair_interval_from": how,
+                "depth_size": size("depth"), "color_size": size("color"),
                 "why": None if aligned else f"the reader {name} does not say this camera's depth is aligned to its colour image (it declares no `align.depth_to_color`), so a colour pixel's depth cannot be read at the same index"}
+
+    def unit_answer(self, label: str) -> dict:
+        """`unit`, plus, for a unit that offers Find in 3D, `model_tools.find3d`: `{available, why}` from the reader's own statements now (the offered depth and colour sizes, whether depth is aligned,
+        whether the colour intrinsics are known), so the page can say why before anything is asked. The route refuses on the same rule as a second check."""
+        out = self.unit(label)
+        t = out.get("model_tools")
+        if t is None or "find3d" not in t["tools"]:
+            return out
+        try:
+            f = self._camera_facts(label)
+            why = None
+            if not (f["depth_size"] and f["color_size"]):
+                why = ("no_streams", "the reader offers no depth stream and colour stream together")
+            else:
+                why = modelask.find3d_refusal(f["depth_size"], f["color_size"], f)
+            find = {"available": why is None, "code": None if why is None else why[0], "why": None if why is None else why[1]}
+        except modelask.DeskError as e:
+            find = {"available": False, "code": e.code, "why": e.message}
+        return {**out, "model_tools": {**t, "find3d": find}}
 
     def model_calls(self, label: str, query: dict) -> dict:
         desk = self._desk("calls", label)

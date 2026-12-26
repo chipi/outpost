@@ -5359,7 +5359,7 @@ def ask_model_checks(browser, scratch):
     procs = []
     opened = "try { localStorage.setItem('rl.workshop.askModel', 'open'); } catch (e) {}"
     try:
-        a, sa = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "a"), "detections", "spatial", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
+        a, sa = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "a"), "detections", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(a)
         b, sb = start([py, str(SENSOR / "tests" / "serve_fake_drops.py"), str(recordings / "b"), "serial=FAKE0002", f"installation={LAB['installation']}"], ["browser face: ", "control seam: ", "recordings: "])
         procs.append(b)
@@ -5597,9 +5597,10 @@ def ask_model_checks(browser, scratch):
 
 
 def find3d_checks(browser, base, litellm, opened):
-    """"Find in 3D" (RFC-0055, W1b), over the same fake LiteLLM, a fake OAK whose detector gives each box its own position (`spatial`) and a fake D435f with no detector: the tab, the page's
-    upload of the depth beside the colour frame, the server's median, position, provenance and difference drawn as it says them (the page's numbers are the response's, formatted), the depth
-    hole, a depth the server refuses (the page says the server's sentence), the D435f's sentence, and at 1440 and 390 px in both themes no sideways scroll and no console error."""
+    """"Find in 3D" (RFC-0055, W1b), over the same fake LiteLLM, a fake OAK and a fake D435f with no detector: the tab, the page's upload of the depth beside the colour frame with both capture times,
+    the server's median, position, provenance and distance difference drawn as it says them (the page's numbers are the response's, formatted), a camera box with no distance ("not compared",
+    never 0.0 cm), the depth hole, a depth the server refuses (the page says the server's sentence), the reason told up front from `model_tools.find3d`, a 413 in plain words, the D435f's
+    sentence, and at 1440 and 390 px in both themes no sideways scroll and no console error."""
     for scheme in ("dark", "light"):
         tag = f"find in 3D {scheme}"
         litellm.mode = "find"
@@ -5626,8 +5627,11 @@ def find3d_checks(browser, base, litellm, opened):
         page.wait_for_selector("#ask-find-rows", timeout=30000)
         f = reply["find3d"]
         held = [r for r in sent if r.url.endswith("/model/frames")][-1].post_data_json
-        check(f"{tag}: the page uploaded the live view's depth with the frame: 16UC1, 64 x 48, {64 * 48 * 2} bytes of samples", held["depth"]["encoding"] == "16UC1" and (held["depth"]["width"], held["depth"]["height"]) == (64, 48)
-              and len(base64.b64decode(held["depth"]["data"])) == 64 * 48 * 2 and "scale_m_per_unit" not in held["depth"], {k: v for k, v in held["depth"].items() if k != "data"})
+        check(f"{tag}: the page uploaded the live view's depth with the frame: 16UC1, 64 x 48, {64 * 48 * 2} bytes of samples, and both frames' device capture times", held["depth"]["encoding"] == "16UC1"
+              and (held["depth"]["width"], held["depth"]["height"]) == (64, 48) and len(base64.b64decode(held["depth"]["data"])) == 64 * 48 * 2 and "scale_m_per_unit" not in held["depth"]
+              and isinstance(held["depth"]["device_ns"], int) and isinstance(held["color_device_ns"], int) and abs(held["depth"]["device_ns"] - held["color_device_ns"]) < 100_000_000,
+              [{k: v for k, v in held["depth"].items() if k != "data"}, held.get("color_device_ns")])
+        check(f"{tag}: the unit's answer says Find in 3D can run on this reader", get_json(base, "/units/OAK-D")["model_tools"]["find3d"]["available"] is True and page.locator("#ask-find-blocked").is_hidden())
         check(f"{tag}: exactly one call reached the fake LiteLLM, for one label, as a point", len(litellm.requests) == before + 1 and f["state"] == "found" and reply["segment"] == "vision.point")
         rows = page.inner_text("#ask-find-rows")
         check(f"{tag}: the depth, the position and the distance are the server's numbers, written out (median {f['depth']['median_m']:.3f} m)",
@@ -5641,13 +5645,12 @@ def find3d_checks(browser, base, litellm, opened):
         check(f"{tag}: the model's point is on the held frame with its depth, and nothing is claimed as measured",
               page.locator("#ask-layer-mdl .ask-mdl-pt").count() == 1 and f"{f['depth']['median_m']:.2f} m" in page.inner_text("#ask-layer-mdl") and "not a measurement" in page.inner_text("#ask-answer"))
         cam = f["camera"]
-        check(f"{tag}: the point is inside the camera's first block box, so its own position is beside the model's (differences are the server's: {cam and cam['difference_cm']})",
-              cam is not None and cam["position"] is not None and page.locator("#ask-find-cam table tbody tr").count() == 4)
+        check(f"{tag}: the point is inside the camera's first block box, so its distance is beside the model's z, one row, the server's difference ({cam and cam['difference_cm']})",
+              cam is not None and cam["distance_m"] is not None and page.locator("#ask-find-cam table tbody tr").count() == 1)
         if cam:
-            cells = page.locator("#ask-find-cam table tbody tr td:nth-child(4)").all_inner_texts()
-            want = [f"{'+' if v >= 0 else '−'}{abs(v):.1f} cm" for v in (cam["difference_cm"][k] for k in ("x", "y", "z", "distance"))]
-            check(f"{tag}: the four differences are the server's, in centimetres with a sign", cells == want, [cells, want])
-            check(f"{tag}: the camera's own is marked 'device'", "device" in page.inner_text("#ask-find-cam"))
+            cells = page.locator("#ask-find-cam table tbody tr td").all_inner_texts()
+            want = [f"{'+' if cam['difference_cm']['z'] >= 0 else '−'}{abs(cam['difference_cm']['z']):.1f} cm"]
+            check(f"{tag}: the difference is the server's, in centimetres with a sign, and the camera's own is marked 'device'", cells[3:] == want and "device" in page.inner_text("#ask-find-cam"), [cells, want])
         check(f"{tag}: the call is in the list of calls on this frame, with its record", page.locator("#ask-calls tbody tr").count() == 1 and page.locator("#ask-answer [data-rec]").count() == 1)
         # Compare is its own: switching back shows no Find in 3D, and the table of Compare's answer is not there until it is asked
         page.click("#ask-tab-compare")
@@ -5707,6 +5710,55 @@ def find3d_checks(browser, base, litellm, opened):
         page.fill("#ask-q", "the red cube")
         check(f"{tag}: a frame held without depth: Ask is disabled and says to switch the Depth stream on", page.is_disabled("#ask-go") and "Depth stream" in page.inner_text("#ask-why"), page.inner_text("#ask-why"))
         check(f"{tag}: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        # a camera box with no distance (no depth reading in it): "not compared", never "0.0 cm"
+        def no_distance(route):
+            body = route.request.post_data_json
+            body["camera_boxes"] = [{**b, "distance_m": None} for b in (body["camera_boxes"] or [])]
+            route.continue_(post_data=json.dumps(body))
+        litellm.mode = "find"
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script=opened, route=("**/model/frames", no_distance))
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        page.click("#ask-tab-find")
+        page.fill("#ask-q", "the red cube")
+        page.click("#ask-go")
+        page.wait_for_selector("#ask-find-cam", timeout=30000)
+        cam = page.inner_text("#ask-find-cam")
+        check(f"{tag}: a camera box with no distance says 'not compared' and 'not given', and never '0.0 cm'", "not compared" in cam and "not given" in cam and "0.0 cm" not in cam and "nothing is compared" in cam, cam)
+        check(f"{tag}: no console error or failed request", not problems, problems)
+        ctx.close()
+
+        # the reason told before Ask is pressed: the unit's answer says Find in 3D cannot run (an OAK-like reader: sizes differ; a D435f-like one: alignment not declared); Ask stays disabled
+        for name, code, why in (("OAK-D", "depth_not_aligned", "the depth image is 640 x 400 and the colour picture 640 x 480: a depth pixel is read at the colour pixel's own index, so two sizes cannot be read together, and the server does not scale an index"),
+                                ("D435-D", "depth_not_aligned", "the reader cam2 does not say this camera's depth is aligned to its colour image (it declares no `align.depth_to_color`), so a colour pixel's depth cannot be read at the same index")):
+            def teller(code, why):
+                def tell(route):
+                    r = route.fetch()
+                    body = r.json()
+                    body["model_tools"]["find3d"] = {"available": False, "code": code, "why": why}
+                    route.fulfill(response=r, json=body)
+                return tell
+            tell = teller(code, why)
+            ctx, page, problems = open_page(browser, base + f"/units/{name}", scheme, width=1440, init_script=opened, route=("**/api/v1/units/" + name, tell))
+            page.wait_for_selector("#ask-stage img", timeout=30000)
+            page.click("#ask-tab-find")
+            page.fill("#ask-q", "the red cube")
+            shown = page.inner_text("#ask-find-blocked") if page.locator("#ask-find-blocked").is_visible() else ""
+            check(f"{tag}: {name}: the reason is shown on the tab before Ask is pressed ({code}), and Ask is disabled with it", why in shown and page.is_disabled("#ask-go") and "cannot run" in page.inner_text("#ask-why"), [shown, page.inner_text("#ask-why")])
+            page.click("#ask-tab-compare")
+            check(f"{tag}: {name}: the reason is the tab's alone: on Compare nothing is blocked", page.locator("#ask-find-blocked").is_hidden() and page.is_enabled("#ask-go"))
+            check(f"{tag}: {name}: no console error or failed request", not problems, problems)
+            ctx.close()
+
+        # a frame over the upload limit: the page says so in plain words, not the API's code
+        def too_big(route):
+            route.fulfill(status=413, content_type="application/json", body=json.dumps({"error": {"code": "too_large", "message": "request body larger than 4194304 bytes"}}))
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script=opened, route=("**/model/frames", too_big))
+        page.wait_for_selector("#ask-hold-error", timeout=30000)
+        err = page.inner_text("#ask-hold-error")
+        check(f"{tag}: a 413 on the frame is said in plain words with the limit and what to do", "too large to upload" in err and "4 MiB" in err and "smaller size" in err and "too_large" not in err, err)
+        check(f"{tag}: the refusal's 413 is the only failed request, and no script error", [p for p in problems if "413" not in p] == [], problems)
         ctx.close()
 
         # the D435f has no detector: the sentence, and the model's position stands alone

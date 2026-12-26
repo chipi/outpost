@@ -138,7 +138,7 @@ every error code the W1a code can return for that route. Every JSON error has th
 | `POST ask` | W1a | 200, **also when the gateway gives a no-answer**. 400 `bad_request`; 403 `remote_model_calls_off`, `bad_origin`; 404 `not_found`, `no_such_frame`; 409 `people_not_confirmed`; 413 `too_large`; 415 `unsupported_media_type`; 422 `unknown_model`; 503 `key_unreadable` |
 | `GET calls?frame=ID` | W1a | 200, with an empty list for an unknown or missing frame; the code returns no 400. 403 `remote_model_calls_off`; 404 `not_found` |
 | `GET calls/{id}` | W1a | 200. 403 `remote_model_calls_off`; 404 `not_found`, `no_such_call` |
-| `POST find3d` | W1b | 200, also on a gateway no-answer. 400 `bad_request`; 403 `remote_model_calls_off`, `bad_origin`; 404 `not_found`, `no_such_frame`; 409 `people_not_confirmed`, `no_depth`, `no_live_view`; 413 `too_large`; 415 `unsupported_media_type`; 422 `unknown_model`, `depth_not_aligned`, `intrinsics_unknown`; 502 `reader_unreachable`; 503 `key_unreadable` |
+| `POST find3d` | W1b | 200, also on a gateway no-answer. 400 `bad_request`; 403 `remote_model_calls_off`, `bad_origin`; 404 `not_found`, `no_such_frame`; 409 `people_not_confirmed`, `no_depth`, `frames_not_paired`, `no_live_view`; 413 `too_large`; 415 `unsupported_media_type`; 422 `unknown_model`, `depth_not_aligned`, `intrinsics_unknown`, `point_outside_frame`; 502 `reader_unreachable`; 503 `key_unreadable` |
 
 `not_found` is the answer for a Workshop that is not configured, for an unknown unit, and for a
 unit with no colour stream. `bad_origin` is the Workshop's existing check that a POST's `Origin` is
@@ -302,17 +302,34 @@ the code differs from the design below:
   EEPROM JSON; its per-stream intrinsics are only on the browser face). Absent, or for another size
   than the held picture: `422 intrinsics_unknown`. Open question 3 is answered by this, and the OAK
   half of it is a gap.
-- **The OAK driver now keeps `spatialCoordinates.x, .y, .z`** in metres on each box (`Box.x_m, y_m,
-  z_m`), carried in the detections label text (`libs/sensor/CONTRACT.md`). Not run on a camera: the
-  sign of y is unverified. Open question 8 is answered.
+- **The OAK driver is unchanged: a box has a distance, not a position.** It reads
+  `spatialCoordinates.z` only. A full position per box comes later, on a sibling channel
+  (`foxglove.SceneUpdate`, one entity per box, the label and the confidence in metadata), after a
+  check on a real OAK of depthai's frame and the sign of its y axis. Carrying coordinates in the
+  label text was tried and removed. Open question 8 is answered: not yet.
 - **A patch of depth comes back as a list of 25 booleans** (which pixels were valid) so the page draws
   the 5 x 5 without computing. The point is read at pixel `floor(x), floor(y)`; the projection uses
   the point's own sub-pixel `u, v`. A pixel outside the image counts as not valid.
-- **The camera's row** is the smallest camera box that holds the point, with the difference in
-  centimetres on x, y, z and the distance computed by the server; a detector that gives only a
-  distance is compared on z.
+- **The camera's row** is the smallest camera box that holds the point, with its distance and the
+  difference in centimetres between the model's z and that distance (z only). A camera box with no
+  distance is "not compared", never a zero.
+- **"Median" is the median of the valid pixels, the mean of the two middle values when their
+  count is even.**
+- **The depth and the colour frame must be of the same moment.** The page sends both frames' device
+  capture times; the server refuses `409 frames_not_paired` when they differ by more than one frame
+  interval (the slower stream's, from the reader's `streams.list` rates, else 100 ms; the answer says
+  which) plus 1 ms for timestamp rounding, or when either time is missing.
+- **The refusal is told before Ask.** `model_tools.find3d` is `{available, code, why}` from the
+  reader's own statements when the unit is read (offered sizes, alignment, intrinsics); the tab shows
+  `why` and disables Ask. The route refuses on the same rule as a second check.
+- **A model point outside the picture** (the gateway allows 1000 on the 0 to 1000 scale, which is
+  one past the last pixel) is `422 point_outside_frame` after the call, which is recorded; no pixel
+  is clamped.
+- **Size limits.** A depth image has at most `DEPTH_MAX_PIXELS` (1280 x 800) pixels; the frames
+  route's 4 MiB holds it with the JPEG, and a larger body is `413 too_large`, which the page says
+  in plain words.
 - Tests: `apps/workshop/tests/test_find3d.py`, `test_workshop_pages.py` (`find3d_checks`),
-  `libs/sensor/tests/test_detection_position.py`, `test_viewer_extras_page.py`.
+  `test_viewer_extras_page.py`.
 
 Not built: a measured value for the 13-of-25 rule, lens distortion, the OAK end to end.
 

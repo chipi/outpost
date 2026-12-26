@@ -178,15 +178,10 @@ def compressed_image(name: str, mode: StreamMode, frame: Frame) -> fm.Compressed
     return fm.CompressedImage(timestamp=_stamp(frame.device_ns), frame_id=f"{name}_{mode.name}", data=out.getvalue(), format=JPEG_FORMAT)
 
 
-def label_text(label: str, confidence: float, distance_m: float | None, position: tuple | None = None) -> str:
-    """A box's label: the class, the confidence to two places, the distance where there is one, and the box's own position (x, y, z in metres, to three places)
-    where the device gives one. ImageAnnotations has no field for any of these numbers, so the text carries them and the viewer reads them back from it
-    (libs/web/viewer/CONTRACT.md)."""
-    text = f"{label} {confidence:.2f}" + (f" · {distance_m:.2f} m" if distance_m is not None else "")
-    if position is not None:
-        x, y, z = position
-        text += f" · x {x:.3f} y {y:.3f} z {z:.3f} m"
-    return text
+def label_text(label: str, confidence: float, distance_m: float | None) -> str:
+    """A box's label: the class, the confidence to two places, and the distance where there is one. ImageAnnotations has no field for either number, so the
+    text carries them and the viewer's floor reads the confidence back from it (libs/web/viewer/CONTRACT.md)."""
+    return f"{label} {confidence:.2f}" + (f" · {distance_m:.2f} m" if distance_m is not None else "")
 
 
 def image_annotations(image: StreamMode, d: DetectionSet) -> fm.ImageAnnotations:
@@ -201,7 +196,7 @@ def image_annotations(image: StreamMode, d: DetectionSet) -> fm.ImageAnnotations
             timestamp=stamp, type=fm.PointsAnnotationType.LineLoop, outline_color=OUTLINE, thickness=2.0,
             points=[fm.Point2(x=x0, y=y0), fm.Point2(x=x1, y=y0), fm.Point2(x=x1, y=y1), fm.Point2(x=x0, y=y1)],
         ))
-        texts.append(fm.TextAnnotation(timestamp=stamp, position=fm.Point2(x=x0, y=y0), text=label_text(b.label, b.confidence, b.distance_m, None if b.x_m is None else (b.x_m, b.y_m, b.z_m)),
+        texts.append(fm.TextAnnotation(timestamp=stamp, position=fm.Point2(x=x0, y=y0), text=label_text(b.label, b.confidence, b.distance_m),
                                        font_size=max(10.0, h / 24), text_color=LABEL_FG, background_color=LABEL_BG))
     return fm.ImageAnnotations(points=points, texts=texts)
 

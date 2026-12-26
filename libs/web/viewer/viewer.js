@@ -1014,9 +1014,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
 
   // a detections annotation draws its confidence from its label's text, "person 0.87 · 1.42 m" (the reader writes that: ImageAnnotations has no field for
   // the number); a label that does not read that way is drawn whatever the floor is
-  // the reader's label text (libs/sensor stream.label_text): the class, the confidence, then the distance and the box's own position where the device gives them
-  const POSITION = / · x (-?\d+(?:\.\d+)?) y (-?\d+(?:\.\d+)?) z (\d+(?:\.\d+)?) m$/;
-  const LABEL = /^(.+) ([01](?:\.\d+)?)(?: · (\d+(?:\.\d+)?) m)?(?: · x (-?\d+(?:\.\d+)?) y (-?\d+(?:\.\d+)?) z (\d+(?:\.\d+)?) m)?$/;
+  const LABEL = /^(.+) ([01](?:\.\d+)?)(?: · (\d+(?:\.\d+)?) m)?$/;
   const confidenceOf = (text) => { const m = LABEL.exec(text || ''); return m ? +m[2] : null; };
 
   // the colour panel the boxes are over: the annotation names no image (a Foxglove panel pairs them by its own setting), so it is the sensor's colour image
@@ -1026,9 +1024,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     const label = m.texts[i] ? m.texts[i].text : '', parsed = LABEL.exec(label);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;       // a loop, not Math.min(...xs): a polygon of many points must not overflow the call's arguments
     for (const q of box.points) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
-    const at = parsed && parsed[4] !== undefined;
-    return [{ label: parsed ? parsed[1] : label, confidence: parsed ? +parsed[2] : null, distance_m: parsed && parsed[3] !== undefined ? +parsed[3] : null,
-      x_m: at ? +parsed[4] : null, y_m: at ? +parsed[5] : null, z_m: at ? +parsed[6] : null, x0, y0, x1, y1 }];
+    return [{ label: parsed ? parsed[1] : label, confidence: parsed ? +parsed[2] : null, distance_m: parsed && parsed[3] !== undefined ? +parsed[3] : null, x0, y0, x1, y1 }];
   });
   function keepDetections(m) {
     const t = performance.now() / 1000;
@@ -1069,12 +1065,11 @@ export function mount(root, { source, controls, views = false, overlays = false,
       ctx.strokeStyle = ink;
       if (ov.boxes) ctx.strokeRect(x, y, Math.max(...xs) - x, Math.max(...ys) - y);
       if (!label || !ov.labels) return;
-      const text = label.replace(POSITION, '');   // the box's own position is for a page that asks for it, not for the picture's label
-      const tw = ctx.measureText(text).width + 6 * dpr, th = 16 * dpr, ty = y - th >= 0 ? y - th : y;   // above the box, or inside its top edge at the image's top
+      const tw = ctx.measureText(label).width + 6 * dpr, th = 16 * dpr, ty = y - th >= 0 ? y - th : y;   // above the box, or inside its top edge at the image's top
       ctx.fillStyle = ink;
       ctx.beginPath(); ctx.rect(x, ty, tw, th); ctx.fill();
       ctx.fillStyle = on;
-      ctx.fillText(text, x + 3 * dpr, ty + 2 * dpr);
+      ctx.fillText(label, x + 3 * dpr, ty + 2 * dpr);
     });
     counters.overlayDraws++;
     counters.overlayBoxes += shown;
@@ -1187,6 +1182,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     p.ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
     p.shown = true;
+    p.stampS = stampS(m.timestamp);   // the frame's own time on the device's clock (seconds), NaN when it has none
     counters.colorUploads++;
   }
 
@@ -1815,15 +1811,18 @@ export function mount(root, { source, controls, views = false, overlays = false,
       for (const [id, c] of calibrations) if (id.endsWith(`_${stream}`)) return { fx: c.K[0], fy: c.K[4], width: c.width, height: c.height };
       return null;
     },
-    // the latest depth image as the page has it, for a page that sends it on (the Workshop's "Find in 3D" uploads it beside the colour frame): its size and its samples, contiguous, as the reader's
+    // the latest depth image as the page has it, for a page that sends it on (the Workshop's "Find in 3D" uploads it beside the colour frame): its size, its device-clock time and its samples, contiguous, as the reader's
     // 16UC1 gives them (millimetres, 0 is no reading), or null before one has come. A copy: the viewer's own buffer is not handed out. `topic` is the stream it is from.
     depthImage() {
       const p = depthPanel;
       if (!p || !p.last) return null;
       const { m, samples } = p.last, w = m.width, h = m.height, u16 = new Uint16Array(w * h);
       for (let y = 0; y < h; y++) u16.set(samples.u16.subarray(y * samples.stride, y * samples.stride + w), y * w);
-      return { topic: p.topic, width: w, height: h, u16 };
+      const t = stampS(m.timestamp);
+      return { topic: p.topic, width: w, height: h, u16, device_s: Number.isNaN(t) ? null : t };
     },
+    // the device-clock time (seconds) of the colour picture the canvas holds, or null: with `depthImage().device_s` a page says whether the two frames were taken together
+    colourDeviceTime() { const p = [...panels.values()].find((x) => isColourImage(x)); return p && p.shown && !Number.isNaN(p.stampS) ? p.stampS : null; },
     // the colour image's canvas (the picture the boxes are over), or null when none has been drawn: a page copies from it (the Workshop's "Ask a model" uploads the frame the person is looking at)
     colourCanvas() { const p = [...panels.values()].find((x) => isColourImage(x)); return p && p.shown ? p.canvas : null; },
     modelPictureCanvas() { return modelPic && modelPic.shown ? modelPic.canvas : null; },

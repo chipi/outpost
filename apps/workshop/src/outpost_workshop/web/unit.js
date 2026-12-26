@@ -927,7 +927,7 @@ async function liveView(view, right, parts, lv, unit) {
   // The caption's sentence is those received values, worded: the best box's label and distance ("A block 1.00 m ahead, the camera's best box"), else the nearest ("Nearest 0.99 m, centre").
   // Nothing is computed. A readout is the viewer's last text for a stream, which stays when the stream is switched off, so it counts only while its stream is running.
   // The label's shape is the viewer's own ("block 0.94 · 1.00 m": the reader writes the confidence and the distance into the text, there is no field for them).
-  const BOX = /^(.+) [01](?:\.\d+)?(?: · (\d+(?:\.\d+)?) m)?(?: · x -?\d+(?:\.\d+)? y -?\d+(?:\.\d+)? z \d+(?:\.\d+)? m)?$/;
+  const BOX = /^(.+) [01](?:\.\d+)?(?: · (\d+(?:\.\d+)?) m)?$/;
   const NEAREST = /^nearest (\d+(?:\.\d+)? m)(?:, (left|centre|right))?$/;
   const running = (kind) => (active || []).some((n) => kinds[n] === kind);
   function sentence() {

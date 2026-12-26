@@ -1,5 +1,5 @@
 """The Workshop's Find in 3D (RFC-0055 section 4, W1b): the depth held with the frame, the 5 x 5 median and its hole, the pinhole projection against a hand-computed case, the refusals
-(`depth_not_aligned`, `intrinsics_unknown`, `no_depth`), the people rule and loopback-only on the new route, the camera's own position beside it. Over a fake LiteLLM on 127.0.0.1 and a
+(`depth_not_aligned`, `intrinsics_unknown`, `no_depth`), the people rule and loopback-only on the new route, the camera's own distance beside it, the frames' pairing in time, the refusal told up front. Over a fake LiteLLM on 127.0.0.1 and a
 stand-in for the reader's control seam; never a real model and never a real device."""
 import array
 import base64
@@ -20,12 +20,16 @@ POINT_X, POINT_Y = 266.24, 199.68   # the fake model's answer (test_model_ask.PO
 K = {"width": W, "height": H, "fx": 500.0, "fy": 480.0, "cx": 320.0, "cy": 240.0}
 
 
-def depth_body(w=W, h=H, fill=1500, cells=None, scale=None):
+NS = 1_000_000_000
+T0 = 5 * NS   # a device-clock time for both frames of a pair
+
+
+def depth_body(w=W, h=H, fill=1500, cells=None, scale=None, device_ns=T0):
     """A 16UC1 upload: every pixel `fill` millimetres, with `cells` ({(col, row): mm}) set on top."""
     a = array.array("H", [fill] * (w * h))
     for (c, r), v in (cells or {}).items():
         a[r * w + c] = v
-    return {"encoding": "16UC1", "width": w, "height": h, "data": base64.b64encode(a.tobytes()).decode(), **({"scale_m_per_unit": scale} if scale else {})}
+    return {"encoding": "16UC1", "width": w, "height": h, "data": base64.b64encode(a.tobytes()).decode(), "device_ns": device_ns, **({"scale_m_per_unit": scale} if scale else {})}
 
 
 def depth_of(rows, scale=0.001):
@@ -98,6 +102,7 @@ class Find(Models):
     allow_test_frames = True
     caps = {"align.depth_to_color": "device"}
     calibration = {"calibration": {"color": K}, "sha256": "abc"}
+    streams = {"offered": [{"name": "depth", "width": W, "height": H, "fps": 30}, {"name": "color", "width": W, "height": H, "fps": 30}]}   # the fake's: the same size, 30 fps each
 
     def start(self, readers=None):
         super().start({"cam": ("127.0.0.1", 9)})
@@ -105,7 +110,7 @@ class Find(Models):
 
         def ask(address, methods, timeout=1.5):
             self.asked.append(methods)
-            return {"device.capabilities": self.caps, "calibration.read": self.calibration}
+            return {"device.capabilities": self.caps, "calibration.read": self.calibration, "streams.list": self.streams}
         patch = mock.patch.object(api.seam, "ask", ask)
         patch.start()
         self.addCleanup(patch.stop)
@@ -116,7 +121,7 @@ class Find(Models):
         self.put_units({"T-1": unit("tst"), "C-1": unit("cam", serial="2")})
 
     def hold(self, label="C-1", depth="default", **kw):
-        return super().hold(label, **{**({"depth": depth_body()} if depth == "default" else {"depth": depth}), **kw})
+        return super().hold(label, **{**({"depth": depth_body()} if depth == "default" else {"depth": depth}), "color_device_ns": T0, **kw})
 
     def find(self, frame, label="the red cube", people=True, **extra):
         return self.post("/units/C-1/model/find3d", {"frame": frame["frame"]["id"], "label": label, "model": "robot-er2", "mode": "live", "people_checked": people, **extra})
@@ -148,27 +153,19 @@ class Found(Find):
         self.assertEqual(self.provider.requests[0][2]["model"], "robot-er2")
         self.assertIsNone(a["compare"], "the Compare agreement is Compare's, not Find in 3D's")
 
-    def test_the_camera_box_that_holds_the_point_and_its_own_position_beside_it(self):
+    def test_the_camera_box_that_holds_the_point_and_its_distance_beside_the_models_z(self):
         self.add_camera()
-        own = {"x_m": -0.15, "y_m": -0.10, "z_m": 1.48}
-        boxes = [{**BOXES[0], **own}, BOXES[1]]
-        f = self.hold(camera_boxes=boxes)
-        self.assertEqual(f["camera"]["boxes"][0]["position"], own)
-        cam = self.find(f)[1]["find3d"]["camera"]
-        self.assertEqual((cam["label"], cam["position"]), ("block", own))
-        d = cam["difference_cm"]
-        self.assertAlmostEqual(d["x"], (-0.16128 + 0.15) * 100, 3)
-        self.assertAlmostEqual(d["y"], (-0.126 + 0.10) * 100, 3)
-        self.assertAlmostEqual(d["z"], (1.5 - 1.48) * 100, 3)
-        self.assertAlmostEqual(d["distance"], (math.sqrt(0.16128 ** 2 + 0.126 ** 2 + 1.5 ** 2) - math.sqrt(0.15 ** 2 + 0.10 ** 2 + 1.48 ** 2)) * 100, 3)
-
-    def test_a_detector_that_gives_only_a_distance_is_compared_along_the_axis_only(self):
-        self.add_camera()
-        cam = self.find(self.hold())[1]["find3d"]["camera"]   # BOXES[0] has distance_m 0.58 and no position
-        self.assertEqual((cam["position"], cam["distance_m"]), (None, 0.58))
-        self.assertEqual(cam["difference_cm"]["x"], None)
-        self.assertEqual(cam["difference_cm"]["distance"], None)
+        cam = self.find(self.hold())[1]["find3d"]["camera"]   # BOXES[0] has distance_m 0.58 and no position: a detector gives a distance along its axis
+        self.assertEqual((cam["label"], cam["distance_m"]), ("block", 0.58))
+        self.assertNotIn("position", cam)
+        self.assertEqual(list(cam["difference_cm"]), ["z"])
         self.assertAlmostEqual(cam["difference_cm"]["z"], (1.5 - 0.58) * 100, 3, msg="Z against the distance along the axis, not against the model's distance")
+
+    def test_a_camera_box_with_no_distance_is_not_compared_never_a_zero(self):
+        self.add_camera()
+        f = self.hold(camera_boxes=[{**BOXES[0], "distance_m": None}, BOXES[1]])
+        cam = self.find(f)[1]["find3d"]["camera"]
+        self.assertEqual((cam["label"], cam["distance_m"], cam["difference_cm"]), ("block", None, {"z": None}))
 
     def test_a_point_outside_every_camera_box_and_a_camera_with_no_detector_have_no_camera_row(self):
         self.add_camera()
@@ -305,19 +302,158 @@ class Refusals(Find):
         self.add_camera()
         good = depth_body(w=4, h=4)
         for name, depth in [("another encoding", {**good, "encoding": "mono16"}), ("not an object", "x"), ("a size that is no number", {**good, "width": "4"}), ("a size of zero", {**good, "width": 0}),
-                            ("too large a side", {**good, "width": 5000}), ("not base64", {**good, "data": "!!"}), ("too few bytes", {**good, "height": 5}), ("a scale of zero", {**good, "scale_m_per_unit": 0}),
+                            ("more pixels than the cap", {**good, "width": 2000, "height": 2000}), ("not base64", {**good, "data": "!!"}), ("too few bytes", {**good, "height": 5}), ("a scale of zero", {**good, "scale_m_per_unit": 0}),
                             ("a scale above 1", {**good, "scale_m_per_unit": 2})]:
             status, body = self.post("/units/C-1/model/frames", self.upload(depth=depth))
             self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), name)
-        bad_box = {**BOXES[0], "x_m": 0.1}
-        status, body = self.post("/units/C-1/model/frames", self.upload(camera_boxes=[bad_box]))
-        self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), "a position is three numbers or none")
+        for name, over in [("a colour time that is no integer", {"color_device_ns": "5"}), ("a negative colour time", {"color_device_ns": -1})]:
+            status, body = self.post("/units/C-1/model/frames", self.upload(**over))
+            self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), name)
+        status, body = self.post("/units/C-1/model/frames", self.upload(depth={**good, "device_ns": "x"}))
+        self.assertEqual((status, body["error"]["code"]), (400, "bad_request"), "a depth time that is no integer")
 
     def test_a_depth_a_different_size_from_the_colour_is_held_and_refused_only_when_found_in_3d(self):
         self.add_camera()
         f = self.hold(depth=depth_body(w=64, h=48))
         self.assertEqual(f["frame"]["depth"]["width"], 64)
         self.assertEqual(self.ask(f)[1]["status"], "answer", "Compare does not need the depth")
+
+
+class PointOutside(Find):
+    def test_a_point_off_the_picture_is_422_and_no_pixel_is_read(self):
+        self.add_camera()
+        f = self.hold()
+        for point in ([1000, 1000], [0, 1000], [1000, 0]):   # [y, x] in 0 to 1000: the gateway allows 1000, which is the picture's far edge, one past the last pixel
+            type(self).answer = staticmethod(lambda body, point=point: chat(json.dumps([{"point": point, "label": "red cube"}])))
+            status, body = self.find(f)
+            self.assertEqual((status, body["error"]["code"]), (422, "point_outside_frame"), point)
+        self.assertEqual(len(self.desk.calls.lines()), 3, "the calls were made, so they are recorded")
+        type(self).answer = staticmethod(lambda body: chat(json.dumps([{"point": [1200, 100], "label": "red cube"}])))
+        status, body = self.find(f)
+        self.assertEqual((status, body["status"], body["reason"], body["find3d"]), (200, "no_answer", "parse_failure", None), "the gateway itself refuses a point outside 0 to 1000")
+
+    def test_the_first_column_and_row_are_inside_and_a_corner_is_a_hole_through_the_route(self):
+        self.add_camera()
+        f = self.hold()
+        type(self).answer = staticmethod(lambda body: chat(json.dumps([{"point": [0, 0], "label": "red cube"}])))
+        status, a = self.find(f)
+        r = a["find3d"]
+        self.assertEqual((status, r["state"], r["depth"]["valid"], (r["depth"]["col"], r["depth"]["row"])), (200, "hole", 9, (0, 0)), "9 of 25 are inside the picture")
+        self.assertEqual(r["depth"]["patch"][0], [False] * 5)
+        type(self).answer = staticmethod(lambda body: chat(json.dumps([{"point": [999, 999], "label": "red cube"}])))
+        r = self.find(f)[1]["find3d"]
+        self.assertEqual((r["state"], r["depth"]["valid"], (r["depth"]["col"], r["depth"]["row"])), ("hole", 9, (639, 479)))
+
+
+class Pairing(Find):
+    def test_frames_taken_more_than_one_frame_interval_apart_are_409_and_nothing_is_sent(self):
+        self.add_camera()
+        f = self.hold(depth=depth_body(device_ns=T0 + 36 * 1_000_000))   # 36 ms: one interval at 30 fps is 33.3 ms, and 1 ms is allowed for rounding
+        status, body = self.find(f)
+        self.assertEqual((status, body["error"]["code"]), (409, "frames_not_paired"))
+        self.assertIn("36 ms apart", body["error"]["message"])
+        self.assertIn("33 ms", body["error"]["message"])
+        self.assertIn("depth 30 fps, color 30 fps", body["error"]["message"], "the message says where the interval is from")
+        self.assertEqual((self.provider.requests, self.desk.calls.lines()), ([], []))
+
+    def test_frames_within_the_interval_are_paired_in_either_order(self):
+        self.add_camera()
+        for dt in (0, 33 * 1_000_000, 33_333_334, -33_333_334):
+            self.assertEqual(self.find(self.hold(depth=depth_body(device_ns=T0 + dt)))[1]["find3d"]["state"], "found", dt)
+
+    def test_the_slower_stream_sets_the_interval(self):
+        self.add_camera()
+        old = type(self).streams
+        self.addCleanup(setattr, type(self), "streams", old)
+        type(self).streams = {"offered": [{"name": "depth", "width": W, "height": H, "fps": 30}, {"name": "color", "width": W, "height": H, "fps": 10}]}
+        self.assertEqual(self.find(self.hold(depth=depth_body(device_ns=T0 + 90 * 1_000_000)))[1]["find3d"]["state"], "found", "one interval at 10 fps is 100 ms")
+        status, body = self.find(self.hold(depth=depth_body(device_ns=T0 + 110 * 1_000_000)))
+        self.assertEqual((status, body["error"]["code"]), (409, "frames_not_paired"))
+
+    def test_with_no_rate_from_the_reader_100_ms_is_used_and_the_message_says_so(self):
+        self.add_camera()
+        old = type(self).streams
+        self.addCleanup(setattr, type(self), "streams", old)
+        type(self).streams = {"offered": []}
+        self.assertEqual(self.find(self.hold(depth=depth_body(device_ns=T0 + 99 * 1_000_000)))[1]["find3d"]["state"], "found")
+        status, body = self.find(self.hold(depth=depth_body(device_ns=T0 + 103 * 1_000_000)))
+        self.assertEqual((status, body["error"]["code"]), (409, "frames_not_paired"))
+        self.assertIn("100 ms is assumed", body["error"]["message"])
+
+    def test_capture_times_that_were_not_sent_cannot_be_shown_to_pair(self):
+        self.add_camera()
+        for kw in ({"color_device_ns": None}, {"depth": depth_body(device_ns=None)}):
+            status, body = self.find(self.hold(**kw))
+            self.assertEqual((status, body["error"]["code"]), (409, "frames_not_paired"), kw.keys())
+        self.assertEqual(self.provider.requests, [])
+
+
+class Ready(Find):
+    """`model_tools.find3d` tells the page, per unit, whether Find in 3D can run and why not: the same rule as the route."""
+
+    def tools(self):
+        self.add_camera()
+        return self.j("/api/v1/units/C-1")[1]["model_tools"]
+
+    def test_a_reader_that_declares_alignment_with_equal_sizes_and_intrinsics_is_available(self):
+        self.assertEqual(self.tools()["find3d"], {"available": True, "code": None, "why": None})
+
+    def test_the_oak_as_built_is_not_available_and_says_the_sizes(self):
+        type(self).caps, type(self).streams = {}, {"offered": [{"name": "depth", "width": 640, "height": 400, "fps": 30}, {"name": "color", "width": 640, "height": 480, "fps": 30}]}
+        type(self).calibration = {"calibration": {"cameraData": []}, "sha256": "x"}   # depthai's EEPROM JSON: no `color`
+        self.addCleanup(lambda: (setattr(type(self), "caps", {"align.depth_to_color": "device"}), setattr(type(self), "streams", Find.streams), setattr(type(self), "calibration", Find.calibration)))
+        f = self.tools()["find3d"]
+        self.assertEqual((f["available"], f["code"]), (False, "depth_not_aligned"))
+        self.assertIn("640 x 400", f["why"])
+        self.assertIn("640 x 480", f["why"])
+
+    def test_the_d435f_as_built_has_equal_sizes_but_declares_no_alignment(self):
+        type(self).caps = {}
+        self.addCleanup(setattr, type(self), "caps", {"align.depth_to_color": "device"})
+        f = self.tools()["find3d"]
+        self.assertEqual((f["available"], f["code"]), (False, "depth_not_aligned"))
+        self.assertIn("does not say", f["why"])
+
+    def test_aligned_but_no_intrinsics_says_so(self):
+        type(self).calibration = {"calibration": {}, "sha256": ""}
+        self.addCleanup(setattr, type(self), "calibration", Find.calibration)
+        f = self.tools()["find3d"]
+        self.assertEqual((f["available"], f["code"]), (False, "intrinsics_unknown"))
+
+    def test_an_unreachable_reader_is_not_available_and_says_so(self):
+        self.add_camera()
+        with mock.patch.object(api.seam, "ask", side_effect=api.seam.SeamError("refused")):
+            f = self.j("/api/v1/units/C-1")[1]["model_tools"]["find3d"]
+        self.assertEqual((f["available"], f["code"]), (False, "reader_unreachable"))
+
+    def test_a_unit_without_a_depth_stream_has_no_find3d_key(self):
+        self.add_camera()
+        self.put_page(page("cam", provides=[{"kind": "image", "id": "colour"}]))
+        self.assertNotIn("find3d", self.j("/api/v1/units/C-1")[1]["model_tools"])
+
+
+class Sizes(Find):
+    def test_a_frame_with_a_depth_over_4_mib_is_413_and_nothing_is_held(self):
+        self.add_camera()
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.server.port)
+        c.putrequest("POST", "/api/v1/units/C-1/model/frames")
+        c.putheader("Content-Type", "application/json")
+        c.putheader("Content-Length", str((4 << 20) + 1))
+        c.endheaders()
+        r = c.getresponse()
+        self.assertEqual((r.status, json.loads(r.read())["error"]["code"]), (413, "too_large"))
+        c.close()
+
+    def test_the_largest_depth_the_cap_allows_fits_the_limit_with_a_small_picture_and_one_pixel_more_is_refused(self):
+        self.add_camera()
+        w, h = 1280, 800
+        assert w * h == modelask.DEPTH_MAX_PIXELS
+        status, _ = self.post("/units/C-1/model/frames", self.upload(depth=depth_body(w=w, h=h)))
+        self.assertEqual(status, 201)
+        status, body = self.post("/units/C-1/model/frames", self.upload(depth=depth_body(w=w, h=h + 1)))
+        self.assertEqual((status, body["error"]["code"]), (400, "bad_request"))
+        self.assertIn(str(modelask.DEPTH_MAX_PIXELS), body["error"]["message"])
 
 
 class People(Find):

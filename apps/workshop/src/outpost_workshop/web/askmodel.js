@@ -56,6 +56,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
   const chipsOf = (list) => h('div', { class: 'ask-chips' }, list.map((t) => h('button', { class: 'ui-btn', type: 'button', 'data-q': t }, t)));
   const chips = chipsOf(['the red cube', 'all objects']), chips3d = chipsOf(['the red cube', 'the blue block']);
   const hint = h('span', { class: 'ask-line', id: 'ask-hint' });
+  const notice = h('p', { class: 'ask-nodet', id: 'ask-find-blocked', role: 'status', hidden: true });
   const kindBox = h('div', { class: 'ask-seg', role: 'radiogroup', 'aria-label': 'Answer as' }, [['point', 'Points'], ['box', 'Boxes']].map(([v, w]) =>
     h('label', null, h('input', { type: 'radio', name: 'ask-kind', value: v, ...(v === S.kind ? { checked: true } : {}) }), w)));
   const kindField = h('div', { class: 'ask-field', id: 'ask-kind-field' }, h('span', { class: 'ask-lab' }, 'Answer as'), kindBox);
@@ -70,7 +71,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
   const askWhy = h('span', { class: 'ask-why', id: 'ask-why', role: 'status' });
   const sends = h('p', { class: 'ask-sends', id: 'ask-sends' });
   const form = h('form', { id: 'ask-form', 'aria-label': 'Ask a model' },
-    h('div', { class: 'ask-field' }, h('label', { for: 'ask-q' }, 'Ask for'), q, chips, chips3d, hint),
+    notice, h('div', { class: 'ask-field' }, h('label', { for: 'ask-q' }, 'Ask for'), q, chips, chips3d, hint),
     kindField,
     h('div', { class: 'ask-field' }, h('label', { for: 'ask-model' }, 'Model'), model, modelNote, spendLine),
     confirm, h('div', { class: 'ask-row' }, askBtn, askWhy), h('details', null, h('summary', null, 'What is sent'), sends));
@@ -80,6 +81,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
   const cur = () => (find() ? S.fres : S.res);
   const segment = () => (find() || S.kind !== 'box' ? 'vision.point' : 'vision.detect');
   const noDepth = () => Boolean(S.held && !S.held.frame.depth);
+  const blocked = () => (has3d && tools.find3d && !tools.find3d.available ? tools.find3d.why : null);   // the server's own reason, from the reader's statements when the page loaded
   const sync = () => {
     const ls = labels(), one = ls.length === 1 && ls[0] !== '*';
     S.query = q.value;
@@ -89,10 +91,12 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     const sim = Boolean(S.held && S.held.frame.origin === 'sim');   // a test frame from a fake reader: nothing to confirm
     const ok = S.ticked || sim;
     const want = find() ? one : ls.length > 0;
-    const why = S.busy ? 'Waiting for the model.' : !S.held ? 'Hold a frame first.' : find() && noDepth() ? 'This frame was held without a depth image: switch the Depth stream on in the live view, then hold a new frame.'
+    const why = S.busy ? 'Waiting for the model.' : find() && blocked() ? `Find in 3D cannot run on this camera: ${blocked()}` : !S.held ? 'Hold a frame first.' : find() && noDepth() ? 'This frame was held without a depth image: switch the Depth stream on in the live view, then hold a new frame.'
       : !want ? (find() && ls.length ? 'Find one object: no comma, and not “all objects”.' : 'Write what to look for.') : !ok ? 'Tick “No people in this frame” to send it.'
       : `Sends this one frame${find() ? ' and its depth' : ''} to the model. It is given ${tools.timeout_s} s.`;   // only the picture goes to the model; the depth stays on this machine
-    askBtn.disabled = !(S.held && want && ok && !S.busy && !(find() && noDepth()));
+    askBtn.disabled = !(S.held && want && ok && !S.busy && !(find() && (noDepth() || blocked())));
+    notice.hidden = !(find() && blocked());
+    notice.textContent = blocked() ? `Find in 3D cannot run on this camera now: ${blocked()}` : '';
     tickLabel.hidden = sim;
     confirmText.textContent = sim ? 'Nothing to confirm: this is a test frame from a fake reader, sent as origin sim. It shows no one.'
       : 'This is a real frame. It goes to a cloud model, on a paid key, and a frame with a person in it must not. Nothing is sent until you confirm. There is no automatic check; you are the check.';
@@ -244,16 +248,14 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     else if (!Array.isArray(S.held.camera.boxes)) cmp = h('p', { class: 'ask-sub', id: 'ask-find-cam' }, 'The camera’s own boxes were not seen for this frame, so there is nothing to compare with.');
     else if (!cam) cmp = h('p', { class: 'ask-sub', id: 'ask-find-cam' }, 'The camera’s detector has no box at this point, so there is no position of its own to compare with.');
     else {
-      const o = cam.position, dc = cam.difference_cm;
-      const line = (axis, mine, theirs, diff) => h('tr', null, h('td', { 'data-label': 'Axis' }, axis), h('td', { 'data-label': 'Model and depth', class: 'n' }, `${m3(mine)} m`),
-        h('td', { 'data-label': 'Camera’s own', class: 'n' }, theirs === null ? 'not given' : `${m3(theirs)} m`), h('td', { 'data-label': 'Difference', class: 'n' }, diff === null ? 'not compared' : cm(diff)));
+      const dz = cam.difference_cm.z, d = cam.distance_m;
       cmp = h('div', { id: 'ask-find-cam', class: 'ask-cam' },
-        h('h4', { class: 'ask-sub-h' }, `Beside the camera’s own ${o ? 'position' : 'distance'} (box ${cam.label}${cam.confidence === null ? '' : ` ${cam.confidence.toFixed(2)}`})`),
-        h('table', { class: 'list ask-diff' }, h('thead', null, h('tr', null, ['Axis', 'Model and depth', 'Camera’s own', 'Difference'].map((t) => h('th', { scope: 'col' }, t)))),
-          h('tbody', null, line('x (right)', p.x_m, o && o.x_m, dc.x), line('y (down)', p.y_m, o && o.y_m, dc.y), line('z (forward)', p.z_m, o ? o.z_m : cam.distance_m, dc.z),
-            line('distance', f.distance_m, o ? cam.camera_distance_m : null, dc.distance))),
-        h('p', { class: 'ask-sub' }, o ? `The two disagree by ${Math.abs(dc.distance).toFixed(1)} cm in distance. Neither is the truth: one is a model’s point read through depth, the other the camera’s own box through its own depth.`
-          : `This camera gives a distance along its axis for the box and no position, so only z is compared. The two disagree by ${Math.abs(dc.z).toFixed(1)} cm. Neither is the truth.`),
+        h('h4', { class: 'ask-sub-h' }, `Beside the camera’s own distance (box ${cam.label}${cam.confidence === null ? '' : ` ${cam.confidence.toFixed(2)}`})`),
+        h('table', { class: 'list ask-diff' }, h('thead', null, h('tr', null, ['Along the axis', 'Model and depth', 'Camera’s own', 'Difference'].map((t) => h('th', { scope: 'col' }, t)))),
+          h('tbody', null, h('tr', null, h('td', { 'data-label': 'Along the axis' }, 'z (forward)'), h('td', { 'data-label': 'Model and depth', class: 'n' }, `${m3(p.z_m)} m`),
+            h('td', { 'data-label': 'Camera’s own', class: 'n' }, d === null ? 'not given' : `${m3(d)} m`), h('td', { 'data-label': 'Difference', class: 'n' }, dz === null ? 'not compared' : cm(dz))))),
+        h('p', { class: 'ask-sub', id: 'ask-find-cam-note' }, dz === null ? 'The camera’s box has no distance (no depth reading in it), so nothing is compared.'
+          : `The two disagree by ${Math.abs(dz).toFixed(1)} cm along the axis. The camera gives a distance for its box, not a position, so only z is compared. Neither is the truth.`),
         h('p', { class: 'ask-sub' }, 'Camera’s own: ', tags(pv.camera, r.model)));
     }
     return put(outcome, h('div', { class: 'ask-outcome', role: 'status', 'aria-live': 'polite', id: 'ask-answer' }, head,
@@ -277,18 +279,21 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
 
   // ---- the flow ----
   // the page uploads what it shows: a JPEG of the colour picture's canvas and, for a camera with a detector, the boxes the viewer last drew over it (null when it has seen none)
+  const ns = (s) => (s === null || s === undefined ? null : Math.round(s * 1e9));   // the viewer's device-clock seconds as the API's integer nanoseconds
   const base64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
   async function snapshot() {
     const v = viewer();
     const canvas = v && typeof v.colourCanvas === 'function' ? v.colourCanvas() : null;
     if (!canvas || !canvas.width) throw Object.assign(new Error('The live view has no colour picture drawn yet. Switch the Colour stream on, show the Colour view, then hold a frame.'), { noPicture: true });
+    const colourT = typeof v.colourDeviceTime === 'function' ? v.colourDeviceTime() : null, z = has3d && typeof v.depthImage === 'function' ? v.depthImage() : null;   // both read in the same tick as the canvas is copied
     const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
     if (!blob) throw new Error('The colour picture could not be copied from the live view.');
     const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(r.error); r.readAsDataURL(blob); });
     const d = tools.camera_detector && typeof v.detections === 'function' ? v.detections() : null;
-    const z = has3d && typeof v.depthImage === 'function' ? v.depthImage() : null;   // the depth image as the live view has it (millimetres, 16UC1, little-endian as the browser holds it): a copy, sent as it is
+    // the depth image as the live view has it (millimetres, 16UC1, little-endian as the browser holds it): a copy, sent as it is
     return { url, body: { encoding: 'jpeg', width: canvas.width, height: canvas.height, data: url.slice(url.indexOf(',') + 1), captured_at_ns: Date.now() * 1e6,
-      camera_boxes: d && d.seen ? d.boxes : null, depth: z ? { encoding: '16UC1', width: z.width, height: z.height, data: base64(new Uint8Array(z.u16.buffer, z.u16.byteOffset, z.u16.byteLength)) } : null } };
+      camera_boxes: d && d.seen ? d.boxes : null, color_device_ns: ns(colourT),
+      depth: z ? { encoding: '16UC1', width: z.width, height: z.height, device_ns: ns(z.device_s), data: base64(new Uint8Array(z.u16.buffer, z.u16.byteOffset, z.u16.byteLength)) } : null } };
   }
   async function hold(patience = 0) {   // `patience`: how many more seconds to wait for the live view's first colour picture (a drawer restored open comes before it)
     S.holding = true; S.holdError = null; draw();
@@ -299,7 +304,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
       S.res = null; S.fres = null; S.err = null; S.calls = [];
     } catch (e) {
       if (e.noPicture && patience > 0 && S.open) { await new Promise((done) => setTimeout(done, 1000)); return hold(patience - 1); }
-      S.held = null; S.holdError = plain(e);
+      S.held = null; S.holdError = /^too_large/.test(String(e.message)) ? `The frame and its depth are too large to upload (the limit is ${(tools.frame_upload_limit_bytes / 1048576).toFixed(0)} MiB). Switch the Depth or Image stream to a smaller size, then hold the frame again.` : plain(e);
     }
     S.holding = false; draw();
   }
