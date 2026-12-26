@@ -96,6 +96,7 @@ def turned(d):
     m["yaw_deg"], m["roll_deg"], m["pitch_deg"] = 12.0, 4.0, 10.0
 
 
-pin("the real mount (pitch 15)")
-pin("a yawed and rolled mount (yaw 12, roll 4, pitch 10)", edit=turned)
-check.done()
+if __name__ == "__main__":
+    pin("the real mount (pitch 15)")
+    pin("a yawed and rolled mount (yaw 12, roll 4, pitch 10)", edit=turned)
+    check.done()

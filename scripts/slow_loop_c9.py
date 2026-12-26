@@ -2,7 +2,7 @@
 """RFC-0053 step c9's helper: the scratch installation, the stand-in gateway and the one referee goal, for the zero-cost run and for the capped live one (docs/wip/SLOW-LOOP-C9.md).
 
     slow_loop_c9.py prepare DIR --port P --key-file F [--gateway-base URL] [--cap-demo N] [--fake-key]
-    slow_loop_c9.py fake-gateway DIR            # the gateway library's fake provider on loopback; writes DIR/fake-gateway.url and serves until SIGTERM
+    slow_loop_c9.py fake-gateway DIR [--fixed] [--variant V]   # the gateway library's fake provider on loopback, answering as the image-reading oracle does (--fixed: four fixed pixels); writes DIR/fake-gateway.url and serves until SIGTERM
     slow_loop_c9.py goal DIR [--start X,Y,YAW] [--goal X,Y]                    # one goal on the robot `up` brought up: place, goal.start, wait, then the evidence (no paid call is made by this command itself)
 
 Run it with apps/perception's interpreter (it has runfile and outpost_modelgate). Nothing here reads or writes ~/.config/outpost/installation.json. The key file is only ever read by
@@ -61,6 +61,10 @@ def prepare(a) -> int:
 
 
 def fake_gateway(a) -> int:
+    if not a.fixed:      # the default: the image-reading oracle (apps/perception/tests/rehearsal), which names the cubes the frame shows
+        sys.path.insert(0, str(REPO / "apps" / "perception" / "tests" / "rehearsal"))
+        import serve
+        return serve.serve(a.dir, a.variant)
     sys.path.insert(0, str(REPO / "libs" / "modelgate" / "tests"))
     import fakes
     items = [("red cube", 350, 300), ("green cube", 500, 500), ("blue cube", 650, 700), ("yellow cube", 400, 900)]      # yx1000: [y, x]; the same each time, whatever the frame shows
@@ -178,6 +182,8 @@ def main() -> int:
     p.add_argument("--fake-key", action="store_true", help="write the key file with a fake key (the zero-cost run)")
     f = sub.add_parser("fake-gateway")
     f.add_argument("dir")
+    f.add_argument("--fixed", action="store_true", help="the old stand-in: the same four pixels whatever the frame shows (plumbing only, no geometry)")
+    f.add_argument("--variant", default="perfect", choices=["perfect", "empty", "offset", "wrong-colour", "late"], help="how the oracle errs (default: it does not)")
     g = sub.add_parser("goal")
     g.add_argument("dir")
     g.add_argument("--within-s", type=float, default=150.0)
