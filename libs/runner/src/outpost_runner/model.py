@@ -23,8 +23,6 @@ import shutil
 import sys
 from pathlib import Path
 
-from learning import importer
-from learning.errors import Refused
 from runfile import installation, layout, modelrecord
 
 LAYER = "local_controller"      # the learned layer a model is declared for (the robots' learned plugin checks the same string)
@@ -76,6 +74,13 @@ def import_model(model: Path, folder: Path) -> Path:
 
 
 def import_bundle(a, ap) -> int:
+    # learning is the runner's own dependency but not of every environment that imports this module (the duck's imports model for its checks):
+    # it is loaded where a bundle is imported, so the single-file import and `declare` need nothing more
+    try:
+        from learning import importer
+        from learning.errors import Refused
+    except ImportError as exc:
+        raise SystemExit(f"outpost-runner model import --bundle: this environment has no `learning` library ({exc}); run it from libs/runner's environment") from None
     try:
         inst = installation.load(a.installation)
     except installation.InstallationError as exc:
