@@ -242,10 +242,22 @@ class MissionControl:
         rows = self.environments.listing(rt.cfg.id)
         chosen = next((r for r in rows if r["chosen"]), None)
         statuses = {r["environment"]: r["status"] for r in rows if "status" in r}
+        ai = chosen.get("camera_ai") if chosen else None
+        if ai is not None and (model := self._perception_model(rt)):
+            ai = {**ai, "model": model}         # the profile's own name for the model (project rule 1), never the gateway's address or the key's path
         return {"environment": chosen and chosen["environment"], "environment_state": chosen and chosen["state"], "environments": [r["environment"] for r in rows],
+                **({"camera_ai": ai} if ai else {}),
                 **({"environment_world": chosen["world"]} if chosen and chosen.get("world") else {}),
                 **({"environment_progress": chosen["progress"]} if chosen and chosen.get("progress") else {}),
                 **({"environment_statuses": statuses, "robot_status": self.environments.robot_status(rt.cfg.id)} if statuses else {})}
+
+    @staticmethod
+    def _perception_model(rt: RobotRuntime) -> str | None:
+        """The model the robot's profile names for its perception sensor (`sensors.<id>.model`, in the variant it runs), or None."""
+        profile = getattr(rt.cfg, "profile", None)
+        sensors = (profile.data.get("sensors") if profile is not None else None) or {}
+        entry = next((e for i, e in sensors.items() if isinstance(e, dict) and e.get("kind", i) == "perception"), {})
+        return entry.get("model") if isinstance(entry.get("model"), str) and entry["model"] else None
 
     # --- environments (ADR-0040 decisions 4 and 11): a robot, then one of its environments, brought up by its host service ---------------------------------
 

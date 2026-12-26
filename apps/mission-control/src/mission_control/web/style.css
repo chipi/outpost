@@ -92,6 +92,12 @@ input.w { width: 100%; }
 .envrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-1); font-size: var(--fs-2); }
 .envrow .env-state[data-state="up"], .envrow .env-state[data-state="placing"] { color: var(--status-ok-on); }
 .envrow .env-state[data-state="failed"], .envrow .env-state[data-state="unreachable"] { color: var(--status-error-on); }
+.envrow .env-ai { display: flex; flex-wrap: wrap; gap: var(--sp-1); flex-basis: 100%; min-width: 0; }
+.envrow .env-ai-k { color: var(--text-3); }
+.envrow .env-ai-v { min-width: 0; overflow-wrap: anywhere; }
+.envrow .env-ai[data-ai="on"] .env-ai-v { color: var(--status-ok-on); }
+.envrow .env-ai[data-ai="failed"] .env-ai-v { color: var(--status-error-on); }
+.envrow .env-ai[data-ai="off"] .env-ai-v { color: var(--text-2); }
 .envrow .env-progress { color: var(--text-2); overflow-wrap: anywhere; }
 .envrow .envsteps { display: grid; gap: var(--sp-1); flex-basis: 100%; }
 .envrow .envstep { display: grid; grid-template-columns: 20px max-content minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
@@ -675,3 +681,8 @@ footer.status { border-top: 1px solid var(--line); }
 #training > .panelhead:hover { background: var(--surface-section-hover); }
 #training > .panelhead .chev { color: var(--text-3); }
 #training > .panelhead .sum { color: var(--text-3); font-size: var(--fs-2); font-weight: 400; }
+
+.rr-ai { display: flex; flex-wrap: wrap; gap: 2px var(--sp-2); padding: 0 var(--sp-2) var(--sp-1); font-size: var(--fs-1); color: var(--text-2); min-width: 0; }
+.rr-ai-k { color: var(--text-3); }
+.rr-ai-v { min-width: 0; overflow-wrap: anywhere; }
+.rr-ai-link { color: var(--accent-text); }

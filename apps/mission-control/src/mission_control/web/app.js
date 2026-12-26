@@ -233,6 +233,16 @@ const movedS = (r) => { const t = r.state === "refused" ? (r.result || {}).time_
 const stateWord = (r) => (movedS(r) ? "stopped" : runState(r));
 const reasonText = (r) => (movedS(r) ? `stopped after ${movedS(r)} s: ${r.reason}` : r.reason);
 
+// A goal that the navigator server will refuse, said before it is sent: the camera AI failed to start, and the server refuses every goal while it says so (`camera_ai.refuses_goals`, from the host
+// service's row). An off camera AI refuses only a goal that needs it, which the page does not guess: the server's refusal is shown as the run's reason.
+const refusedByCameraAi = (r) => (r && r.camera_ai && r.camera_ai.refuses_goals ? `${r.label || r.id}'s camera AI failed to start: ${r.camera_ai.reason}. Its navigator will refuse this goal; bring the robot up again once it is fixed.` : "");
+// The camera AI row of a robot that is up and has one: on (with the model the profile names), off or failed, with the reason.
+function cameraAiRow(r) {
+  const a = r.camera_ai;
+  if (!a || !["up", "placing"].includes(r.environment_state)) return null;
+  const words = a.state === "on" ? `on${a.model ? ` (${a.model})` : ""}` : `${a.state}: ${a.reason}`;
+  return h("div", { class: "env-ai", "data-ai": a.state, role: "status" }, h("span", { class: "env-ai-k" }, "Camera AI"), h("span", { class: "env-ai-v" }, words));
+}
 // How old a robot's state is. A state event stamps it; a load of the robot stamps it with the age the server read it at (last_seen_age_s).
 const stamp = (r, prev) => { r.state_at = Math.max(prev || 0, r.last_seen_age_s == null ? 0 : Date.now() - r.last_seen_age_s * 1000) || null; };
 const ageS = (r) => (r.state_at == null ? null : Math.max(0, (Date.now() - r.state_at) / 1000));
@@ -254,8 +264,8 @@ function applyFreshness() {
   const why = r && r.driveable === false ? `${r.id} has no drive: its profile declares body.drive none, so no goal runs on it. It can still be brought up and read.`
     : fr === "fresh" ? "" : `${r.id}'s state is ${fr === "offline" ? "missing" : "stale"}, so a goal cannot start until it is fresh. STOP still works.`;
   for (const b of document.querySelectorAll("[data-needs-fresh]")) { b.disabled = !!why || b.hasAttribute("data-off"); if (why) b.title = why; else if (!b.hasAttribute("data-off")) b.removeAttribute("title"); }   // data-off: unavailable for its own reason
-  const note = $("goal-fresh");
-  note.hidden = !why; if (note.textContent !== why) note.textContent = why;
+  const note = $("goal-fresh"), said = [why, refusedByCameraAi(r)].filter(Boolean).join(" ");        // the camera AI's note does not disable the button: the navigator server's own refusal is what ends the goal
+  note.hidden = !said; if (note.textContent !== said) note.textContent = said;
 }
 function tickFreshness() {
   let changed = false;
@@ -396,6 +406,11 @@ async function loadGoals() { const seq = ++goalsSeq, goals = (await api("GET", "
 // link opens the Observatory's run list filtered to this robot. Behind the Observatory (/control/) the links are the page's own origin's.
 let robotRunsSeq = 0;
 const obsHref = (base, path) => (behindObservatory() ? new URL("../" + path, location.href).href : base ? `${base}/${path}` : null);
+// A run's camera AI score as the Observatory words it (one line, no pass or fail); the link opens the score in the Observatory's debrief page.
+function cameraAiScore(x, href) {
+  return h("div", { class: "rr-ai", "data-ai": x.camera_ai.state }, h("span", { class: "rr-ai-k" }, "Camera AI"), h("span", { class: "rr-ai-v" }, x.camera_ai.line),
+           href ? h("a", { class: "rr-ai-link", href, target: "_blank", rel: "noopener" }, "Score in the Observatory") : null);
+}
 async function loadRobotRuns() {
   const rid = S.robot, seq = ++robotRunsSeq;
   if (!rid) return;
@@ -415,7 +430,8 @@ async function loadRobotRuns() {
     return h("li", {}, h(href ? "a" : "span", { class: "rrun", "data-tone": tone(x), "data-run": x.key, title: x.key, ...(href ? { href, target: "_blank", rel: "noopener" } : {}) },
       h("span", { class: "rmark", "aria-hidden": "true" }),
       h("span", { class: "rmain" }, h("span", { class: "rt" }, x.title || x.key.split("/").pop()), h("span", { class: "rs" }, when(x.started_at_ns))),
-      h("span", { class: "rv" }, h("b", {}, x.outcome || x.verdict || x.status || "-"), x.length_s != null ? `${Math.round(x.length_s)} s` : "")));
+      h("span", { class: "rv" }, h("b", {}, x.outcome || x.verdict || x.status || "-"), x.length_s != null ? `${Math.round(x.length_s)} s` : "")),
+      x.camera_ai ? cameraAiScore(x, obsHref(j.observatory, "debrief/" + x.key)) : null);
   }));
 }
 
@@ -565,6 +581,7 @@ function environmentRow(r) {
   return h("div", { class: "envrow", "data-env-for": r.id },
     where,
     envStatus(r),
+    cameraAiRow(r),
     h("span", { class: "env-state", "data-state": state, title: ENV_WORDS[state] || state }, ENV_WORDS[state] || state || "-"),
     r.environment_progress ? h("span", { class: "env-progress", title: "What its host service is doing now" }, progressText(r.environment_progress)) : null,
     canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true, chosenWorld(r.id))) }, "Bring up") : null,

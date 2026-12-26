@@ -65,6 +65,24 @@ def backend_of(robot: str, inst) -> str | None:
         return None
 
 
+def camera_ai(row) -> dict | None:
+    """The camera AI of an up robot, from its host service row's `perception` key (RFC-0053 3.3): `{state: on}`, `{state: off, reason}` or `{state: failed, reason}`; None for a robot whose
+    row has none (no perception sensor). Only these words leave: the row's `control` address, the key's path and the gateway's address are never kept. `refuses_goals` is the referee's own
+    rule for a failed process (`outpost_runner.hostsession.perception_failure`: it refuses every goal); an off process refuses only a goal that needs perception, and no goal kind does
+    today (`hostsession.needs_perception`), which Mission Control does not copy: it leaves that to the referee's refusal (`perception_off`), shown as the run's reason."""
+    p = row.get("perception") if isinstance(row, dict) else None
+    if not isinstance(p, dict):
+        return None
+    reason = " ".join(str(p.get("reason") or "no reason given").split())[:500]
+    if p.get("state") == "off":
+        return {"state": "off", "reason": reason, "refuses_goals": False}
+    if p.get("state") == "failed":
+        return {"state": "failed", "reason": reason, "refuses_goals": True}
+    if p.get("control"):
+        return {"state": "on", "refuses_goals": False}
+    return {"state": "failed", "reason": "the host service's row for its perception process has no control address", "refuses_goals": True}      # the referee refuses this too
+
+
 class Environments:
     def __init__(self, inst, token: str | None = None, clock=time.monotonic, ttl: float = READ_TTL_S, timeout: float = CALL_S):
         self.inst, self.clock, self.ttl, self.timeout = inst, clock, ttl, timeout
@@ -229,6 +247,8 @@ class Environments:
                 row["world"] = host_row["world"]        # the world the host service brought it up in (RFC-0048), while it is up
             if host_row.get("start") is not None:
                 row["start"] = host_row["start"]
+            if state in UP_STATES and camera_ai(host_row):
+                row["camera_ai"] = camera_ai(host_row)
             status = self.status(robot, e.environment)
             if status is not None:
                 row["status"] = status
