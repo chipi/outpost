@@ -116,6 +116,17 @@ host = driver._host(job, SCENE, (0.0, 2.0, 1.57))
 check("a profile with no locomotion: the host has no connector, so no robot or depth socket", host.connector is None and host.connector_sockets == {}, host.connector)
 check("so the host starts no connector (the wait for its `odom` never applies)", mujoco._connector_program(host) is False)
 check("the gate program is the EV3's, and is not given the connector's profile (it reads the one beside its model)", host.gate_program == "ev3-gate" and "--profile" not in mujoco._command(host, SCENE))
+# a kit variant with no drive (no connector to name its profile): its model is a symlink to a body's, so the file beside the resolved model is the body's profile, and the gate is told the variant's
+kit = tmp / "robots" / "no-drive-kit"
+kit.mkdir(parents=True)
+for f in ("profile.json", "robot.json", "registration.json"):
+    (kit / f).write_text((nod / f).read_text().replace("no-drive", "no-drive-kit"))
+(kit / "robot.xml").symlink_to(REPO / "robots" / "ev3-base" / "robot.xml")
+host = driver._host(job_for("no-drive-kit", kit / "registration.json"), SCENE, (0.0, 2.0, 1.57))
+cmd = mujoco._command(host, SCENE)
+check("a kit variant with no connector: the host names its profile (the model, resolved, has the body's beside it), and the gate gets `--profile` with the variant's file",
+      host.connector is None and host.profile == kit / "profile.json" and cmd[cmd.index("--profile") + 1] == str(kit / "profile.json") and host.as_json()["profile"] == str(kit / "profile.json"), cmd)
+check("a robot whose model is its own has no `profile` key (as it was)", "profile" not in driver._host(job_for("ev3-base", REPO / "robots" / "ev3-base" / "registration.json"), SCENE, (0.0, 2.0, 1.57)).as_json())
 check("a profile with locomotion has its connector, as before", driver._host(job_for("ev3-base", REPO / "robots" / "ev3-base" / "registration.json"), SCENE, (0.0, 2.0, 1.57)).connector is not None)
 
 print("MUJOCO MODEL", "FAIL " + ", ".join(failures) if failures else "PASS")

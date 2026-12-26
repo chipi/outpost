@@ -10,16 +10,16 @@ holds, so a navigator is never handed it (`--camera` stays unset). Newline JSON-
   hello         -> {name, version, contract, methods: ["camera.image"]}      contract: runfile.navcontract.CAMERA_CONTRACT
   camera.image  -> {status: "answer", frame, depth, intrinsics}  or  {status: "unavailable", reason}
 
-  frame      {id, width, height, encoding: "png", data, captured_at_ns, origin: "sim"}: `data` the base64 of the PNG file's bytes; `id` is `<sensor>-NNNNNN` (the profile's sensor id and
-             a six-digit counter from 1, as RFC-0052 section 1's example); `captured_at_ns` is the gate's wall clock inside the lock that read the pose and rendered, so it is the instant
+  frame      {id, width, height, encoding: "png", data, captured_at_ns, origin: "sim"}: `data` the base64 of the PNG file's bytes; `id` is `<sensor>-NNNNNN` (the profile's sensor page,
+             `oak`, and a six-digit counter from 1, as RFC-0052 section 1's example `cam0-000123`); `captured_at_ns` is the gate's wall clock inside the lock that read the pose and rendered, so it is the instant
              of both
   depth      {width, height, encoding: "uint16-mm", data, impairment: {applied: false, preset: null}}: row-major little-endian uint16, base64; millimetres along the optical axis (the z of
-             the camera frame, not the ray's length), clipped to 65535; 0 where nothing is within the far plane and where the surface is nearer than the profile's `range_min_m`, which
-             the renderer does not apply. The depth is clean: no impairment is modelled yet, and every answer says so
+             the camera frame, not the ray's length), clipped to 65535; 0 where nothing is within the far plane, where the surface is nearer than the profile's `range_min_m` (which the
+             renderer does not apply) and where it is farther than the profile's `range_m`. The depth is clean: no impairment is modelled yet, and every answer says so
   intrinsics {fx, fy, cx, cy, width, height} from runfile.depthcamera.intrinsics, the one function; the pixel origin is the image's top-left corner and the camera frame x right, y down, z forward
   unavailable reasons: `no_camera` (the profile declares no depth camera: a robot with no kit) and `render_failed` (the gate could not render or did not answer)
 
-It sends no pose, no camera position and no segmentation: RGB and depth, as a real camera's driver gives them. Standard library only. It stops on SIGTERM and removes its socket."""
+Renders are spaced at least MIN_INTERVAL_S apart, whoever asks (a client in a loop waits its turn, and cannot keep the gate's process busy against its deadman). It sends no pose, no camera position and no segmentation: RGB and depth, as a real camera's driver gives them. Standard library only. It stops on SIGTERM and removes its socket."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ import socketserver
 import struct
 import sys
 import threading
+import time
 import zlib
 from pathlib import Path
 
@@ -45,6 +46,7 @@ from runfile.navcontract import CAMERA_CONTRACT
 
 METHODS = ["camera.image"]
 MM_MAX = 65535
+MIN_INTERVAL_S = 0.2        # chosen: at most 5 frames a second from this face; the profile has no rate for the camera (RFC-0039 R4: the render is at the call and nothing reads a rate)
 
 
 def png(rgb: bytes, width: int, height: int) -> bytes:
@@ -61,13 +63,14 @@ def png(rgb: bytes, width: int, height: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 3)) + chunk(b"IEND", b"")
 
 
-def depth_mm(metres: bytes, range_min_m: float) -> bytes:
-    """Little-endian float32 metres to little-endian uint16 millimetres: rounded, clipped to 65535, and 0 where there is no return (0 or not a number) or the surface is nearer than range_min_m."""
+def depth_mm(metres: bytes, range_min_m: float, range_m: float = float("inf")) -> bytes:
+    """Little-endian float32 metres to little-endian uint16 millimetres: rounded, clipped to 65535, and 0 where there is no return (0 or not a number), where the surface is nearer than
+    range_min_m and where it is farther than range_m (the profile's `range_m`: the camera's depth is not given beyond what it is stated to measure)."""
     d = array.array("f")
     d.frombytes(metres)
     if sys.byteorder == "big":
         d.byteswap()
-    out = array.array("H", [0 if not v >= range_min_m else min(MM_MAX, int(v * 1000.0 + 0.5)) for v in d])
+    out = array.array("H", [0 if not range_min_m <= v <= range_m else min(MM_MAX, int(v * 1000.0 + 0.5)) for v in d])
     if sys.byteorder == "big":
         out.byteswap()
     return out.tobytes()
@@ -85,10 +88,12 @@ class ImageServer:
     """`camera.image` over the render the host gives. `render`: a callable returning the gate's answer (outpost_host.render of the host, by default a test names a stand-in); `block`: the
     profile's depth camera block, None for a robot with no kit (every `camera.image` is then `no_camera`)."""
 
-    def __init__(self, path: Path, render, sensor: str | None, block: dict | None):
+    def __init__(self, path: Path, render, sensor: str | None, block: dict | None, min_interval_s: float = MIN_INTERVAL_S, clock=time.monotonic, sleep=time.sleep):
         self.path, self._render, self.sensor, self.block = Path(path), render, sensor, block
         self._count = itertools.count(1)
         self._lock = threading.Lock()
+        self._turn = threading.Lock()           # one render at a time, spaced
+        self._gap, self._clock, self._sleep, self._last = min_interval_s, clock, sleep, float("-inf")
         self._server = None
         self.k = depthcamera.intrinsics(block) if block is not None else None
 
@@ -103,11 +108,16 @@ class ImageServer:
         if self.block is None:
             return {"status": "unavailable", "reason": "no_camera"}
         try:
-            r = self._render()
+            with self._turn:
+                wait = self._last + self._gap - self._clock()
+                if wait > 0:
+                    self._sleep(wait)
+                self._last = self._clock()
+                r = self._render()
             if (r["width"], r["height"]) != (self.k["width"], self.k["height"]):
                 raise ValueError(f"the gate rendered {r['width']} by {r['height']}, the profile's camera is {self.k['width']} by {self.k['height']}")
             frame = png(base64.b64decode(r["rgb"]), r["width"], r["height"])
-            depth = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)))
+            depth = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)), float(self.block.get("range_m", float("inf"))))
             captured = int(r["wall_ns"])
         except LookupError as exc:
             if str(exc).strip("'\"") == "no_camera":
@@ -184,7 +194,7 @@ def main() -> None:
         sys.exit(f"outpost-runner image-face: {host.source} has no image socket to serve: {'no truth' if path is not None else 'its host declares no depth camera to render'}")
     sensor, block = depth_block(robots.profile("sim"))
     try:
-        server = ImageServer(path, lambda: outpost_host.render(host), sensor, block).start()
+        server = ImageServer(path, lambda: outpost_host.render(host), (block or {}).get("sensor") or sensor, block).start()
     except (RuntimeError, ValueError, OSError) as exc:
         sys.exit(f"outpost-runner image-face: cannot serve the image: {exc}")
     stop = threading.Event()

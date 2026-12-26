@@ -11,8 +11,8 @@
   "footprint": {
     "shape": "circle",
     "radius_m": 0.11,
-    "height_m": 0.195,
-    "overhead_clear_m": 0.195,
+    "height_m": 0.225,
+    "overhead_clear_m": 0.225,
     "lethal_m": 0.15,
     "inflate_m": 0.31,
     "provenance": {"radius_m": "assumed", "height_m": "assumed", "overhead_clear_m": "assumed", "lethal_m": "assumed", "inflate_m": "assumed"},
@@ -122,7 +122,7 @@
         "mount.pitch_deg": "assumed",
         "mount.yaw_deg": "assumed"
       },
-      "measured": "hfov_deg 69: the OAK-D Lite's colour_hfov_deg (sensors/oak/sensor.json; the datasheet's field is for the full sensor, an ISP crop at this size is not checked). range_min_m 0.8: its stereo_ideal_range_m and 800P min_z_m (the 0.2 and 0.4 m modes need extended disparity); the image face zeroes a depth nearer than it. range_m 4: the OAK's stated depth accuracy ends at 4 m (the duck's tof8x8 range_m is 4 too). width_px and height_px: MuJoCo's default offscreen buffer, 4:3 as the OAK's colour; neither device's depth mode checked. mount: the front of the deck, 0.145 m above the floor (the host subtracts sensors' stand_z to place it), pitched 15 degrees nose down, RFC-0039 R3; none of it measured. The depth is clean: no impairment is modelled (RFC-0039 R4)",
+      "measured": "hfov_deg 69: the OAK-D Lite's colour_hfov_deg (sensors/oak/sensor.json; the datasheet's field is for the full sensor, an ISP crop at this size is not checked). range_min_m 0.8: its stereo_ideal_range_m and 800P min_z_m (the 0.2 and 0.4 m modes need extended disparity); the image face zeroes a depth nearer than it. range_m 4: the OAK's stated depth accuracy ends at 4 m (the duck's tof8x8 range_m is 4 too); the image face gives 0, no return, beyond it. width_px and height_px: MuJoCo's default offscreen buffer, 4:3 as the OAK's colour; neither device's depth mode checked. mount: the front of the deck, 0.145 m above the floor (the host subtracts stand_z to place it), pitched 15 degrees nose down, RFC-0039 R3; none of it measured. The depth is clean: no impairment is modelled (RFC-0039 R4)",
       "why": "the simulated depth camera the gate renders from (apps/ev3-gate ev3_sim_mujoco.sim_render) and the image face serves as camera.image (RFC-0053 4.3); the intrinsics are derived from hfov_deg and the size by runfile.depthcamera.intrinsics and by nothing else. `sensor` names the page for facts: in a simulated entry it never selects a device"
     },
     "lidar": {
@@ -131,14 +131,13 @@
       "frame": "lidar",
       "range_m": 12.0,
       "range_min_m": 0.05,
-      "samples": 500,
       "angle_min_deg": -180.0,
-      "angle_max_deg": 180.0,
+      "angle_max_deg": 179.28,
       "angle_increment_deg": 0.72,
       "mount": {
-        "x_m": 0.0,
+        "x_m": 0.03,
         "y_m": 0.0,
-        "z_m": 0.175,
+        "z_m": 0.205,
         "roll_deg": 0.0,
         "pitch_deg": 0.0,
         "yaw_deg": 0.0
@@ -146,7 +145,6 @@
       "provenance": {
         "range_m": "datasheet",
         "range_min_m": "datasheet",
-        "samples": "chosen",
         "angle_min_deg": "chosen",
         "angle_max_deg": "chosen",
         "angle_increment_deg": "datasheet",
@@ -157,7 +155,7 @@
         "mount.pitch_deg": "assumed",
         "mount.yaw_deg": "assumed"
       },
-      "measured": "range_m, range_min_m and angle_increment_deg: the RPLIDAR C1 page's range_max_m 12, blind_range_m 0.05 and angular_resolution_deg 0.72 (sensors/lidar/sensor.json); samples 500 is 360 / 0.72, chosen to match it. The page's 30 mm accuracy is a noise and is not here: the simulated scan has none. mount: the scan plane is the highest point, the tallest other part's top plus 0.02 m (0.175 m above the floor), on the deck's centre, RFC-0039 R3; none of it measured. Nothing reads the scan: R6 leaves what a navigator does with it undecided",
+      "measured": "range_m, range_min_m and angle_increment_deg: the RPLIDAR C1 page's range_max_m 12, blind_range_m 0.05 and angular_resolution_deg 0.72 (sensors/lidar/sensor.json). angle_min_deg -180 and angle_max_deg 179.28 are chosen: a full turn in 500 rays at that increment (the scan has no sample count of its own: the world counts them from the angles). The page's 30 mm accuracy is a noise and is not here: the simulated scan has none. mount: the scan plane is the highest point, the highest other part's top (the Pi, 0.185 m) plus 0.02 m, 0.205 m above the floor; its x is 0.03 m, ahead of the bank and behind the OAK, where the post stands clear of both (RFC-0039 R3 has 0 and 0.175: moved so no two parts overlap); none of it measured. Nothing reads the scan: R6 leaves what a navigator does with it undecided",
       "why": "the simulated planar scan (outpost_mujoco MjWorld.lidar_scan), a fan of rays in the horizontal plane of the mount; the plane's height is why footprint.height_m and overhead_clear_m are the highest point's"
     },
     "imu": {
@@ -203,17 +201,17 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the Technic deck plate, the footprint circle's inscribed square, 0.01 thick on top of the body's 0.115 m",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the Technic deck plate, the footprint circle's inscribed square, 0.01 thick on top of the body's 0.115 m (its top 0.125 m). The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     },
     "power_bank": {
       "size_m": [
-        0.15,
         0.07,
+        0.15,
         0.03
       ],
       "pos_m": [
-        -0.01,
+        -0.026,
         0.0,
         0.14
       ],
@@ -223,17 +221,17 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: a 20 000 mAh power bank; mass from section 2.7 (350 to 450 g), size from memory of the product",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: a 20 000 mAh power bank laid across the deck (the table's 0.15 x 0.07 turned a quarter, so it spans the deck's width and leaves its length to the rest); mass from section 2.7 (350 to 450 g), size from memory of the product. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     },
     "pi5": {
       "size_m": [
-        0.09,
         0.065,
+        0.09,
         0.03
       ],
       "pos_m": [
-        -0.035,
+        -0.026,
         0.0,
         0.17
       ],
@@ -243,17 +241,17 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: a Pi 5 with cooler and case; mass from section 2.7, size from memory",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: a Pi 5 with cooler and case, on the bank (the table's 0.09 x 0.065 turned a quarter); mass from section 2.7, size from memory. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     },
     "oak_d_lite": {
       "size_m": [
-        0.09,
         0.03,
+        0.09,
         0.02
       ],
       "pos_m": [
-        0.035,
+        0.065,
         0.0,
         0.135
       ],
@@ -263,19 +261,19 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the OAK-D Lite, its front face at the camera's x (0.08 m), so the camera sees past it; mass from section 2.7 (60 to 75 g), size from memory",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the OAK-D Lite at the front of the deck, wide across the robot (the table's 0.09 x 0.03 turned a quarter), its front face at the camera's x (0.08 m) and its top at the camera's height (0.145 m), so the camera sees past it; mass from section 2.7 (60 to 75 g), size from memory. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     },
     "lidar_post": {
       "size_m": [
-        0.02,
-        0.02,
-        0.03
+        0.014,
+        0.014,
+        0.06
       ],
       "pos_m": [
+        0.03,
         0.0,
-        0.0,
-        0.14
+        0.155
       ],
       "mass_kg": 0.03,
       "provenance": {
@@ -283,19 +281,19 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the post that holds the C1 over the deck; mass and size assumed",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the post that holds the C1 over the Pi, between the bank and the OAK; mass and size assumed. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     },
     "lidar_head": {
       "size_m": [
         0.056,
         0.056,
-        0.041
+        0.04
       ],
       "pos_m": [
+        0.03,
         0.0,
-        0.0,
-        0.175
+        0.205
       ],
       "mass_kg": 0.11,
       "provenance": {
@@ -303,7 +301,7 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the RPLIDAR C1's head, its scan plane at its mid-height; mass from section 2.7 (about 110 g)",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the RPLIDAR C1's head (the table's 0.041 high taken as 0.04), its scan plane at its mid-height, 0.205 m: the Pi's top (0.185 m, the highest other part) plus 0.02; mass from section 2.7 (about 110 g). The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     },
     "imu_bno085": {
@@ -323,7 +321,7 @@
         "pos_m": "assumed",
         "mass_kg": "assumed"
       },
-      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the BNO085 breakout; mass and size assumed",
+      "measured": "assumed, not measured: RFC-0039's revision of 2026-12-25 (R2 to R4), a guess of a kit that is not built: the BNO085 breakout, inside the chassis; mass and size assumed. The layout is one stack on the robot's axis (every part at y 0, so the centre of mass is on it), no two parts overlapping: the bank on the deck, the Pi on the bank, the OAK at the front, the C1's post between them, and the scan plane 0.02 m over the highest other part",
       "why": "a box with a mass at a pose on the chassis, so the simulated body carries the kit's weight where the real one would (RFC-0039 section 2.7: a full deck can match the base's own 0.85 kg)"
     }
   },

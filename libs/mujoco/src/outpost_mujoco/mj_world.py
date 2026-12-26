@@ -38,6 +38,14 @@ def _rz(a: float) -> np.ndarray:
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
 
+def _stand_z(spec: "mujoco.MjSpec") -> float:
+    """The model's `stand_z_m` numeric (the chassis frame's height over the floor at rest), which every mount's `z_m` from the floor is taken from; ValueError saying so when the model has none."""
+    for n in spec.numerics:
+        if n.name == "stand_z_m":
+            return float(n.data[0])
+    raise ValueError("the robot's model has no `stand_z_m` numeric: the sensors' and the kit's mounts are heights over the floor, and the chassis frame's is that much above it (make build-robot writes it)")
+
+
 class MjWorld:
     engine = "mujoco"
 
@@ -119,7 +127,7 @@ class MjWorld:
         (or, when the model has a site called "ultrasonic", from that: the sensor's own place on the built robot)."""
         p = self.params
         body = spec.worldbody.first_body()
-        stand_z = next(n for n in spec.numerics if n.name == "stand_z_m").data[0]
+        stand_z = _stand_z(spec)
         there = next((s for s in spec.sites if s.name == "ultrasonic"), None)
         origin = list(there.pos) if there is not None else [p.us_forward_m, 0.0, p.us_height_m - stand_z]
         half = math.radians(p.us_cone_deg) / 2.0
@@ -145,7 +153,7 @@ class MjWorld:
         if not (p.payload or p.depth_camera or p.lidar or p.imu):
             return added
         body = spec.worldbody.first_body()
-        stand_z = float(next(n for n in spec.numerics if n.name == "stand_z_m").data[0])
+        stand_z = _stand_z(spec)
         for name, size, pos, mass in p.payload:
             part = body.add_body(name=f"payload_{name}", pos=[pos[0], pos[1], pos[2] - stand_z])
             part.add_geom(name=f"payload_{name}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[v / 2.0 for v in size], mass=mass, rgba=[0.25, 0.27, 0.32, 1.0],
@@ -178,14 +186,16 @@ class MjWorld:
         return self.data.site_xpos[sid].copy(), self.data.site_xmat[sid].reshape(3, 3).copy()
 
     def lidar_scan(self) -> np.ndarray:
-        """The planar scan from the lidar's site: one range in metres per sample of the profile's `angle_min_deg` and `angle_increment_deg` (counter-clockwise, 0 along the mount's x),
+        """The planar scan from the lidar's site: one range in metres per ray from the profile's `angle_min_deg` to `angle_max_deg` at `angle_increment_deg` (counter-clockwise, 0 along the mount's x; 500 for the C1's -180 to 179.28 at 0.72),
         `inf` where nothing is within `range_m` or nearer than `range_min_m`. The rays are in the horizontal plane of the site, so they follow the chassis's tilt; they see the scene
         (the world's own geoms, group 0) and not the body or its kit. No noise: the C1's stated 30 mm accuracy is not modelled."""
         if "lidar" not in self._kit_sites:
             raise ValueError("this robot has no lidar (its profile declares no scan2d sensor)")
         cfg = self.params.lidar
         pos, rot = self.site_pose("lidar")
-        angles = np.radians(cfg["angle_min_deg"] + cfg["angle_increment_deg"] * np.arange(int(cfg["samples"])))
+        inc = float(cfg["angle_increment_deg"])
+        count = int(math.floor((float(cfg["angle_max_deg"]) - float(cfg["angle_min_deg"])) / inc + 1e-6)) + 1      # the rays from angle_min_deg to angle_max_deg, `angle_increment_deg` apart
+        angles = np.radians(cfg["angle_min_deg"] + inc * np.arange(count))
         vec = (np.stack([np.cos(angles), np.sin(angles), np.zeros_like(angles)], axis=1) @ rot.T).flatten()
         n = len(angles)
         geomid, dist = np.zeros(n, dtype=np.int32), np.zeros(n)

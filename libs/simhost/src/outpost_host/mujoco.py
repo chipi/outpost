@@ -205,6 +205,8 @@ def _command(host: MujocoHost, scene) -> list:
     common = [str(host.program), "--robot", host.robot, "--env", "mujoco", "--bind", host.gate, "--world", str(scene or host.scene), "--truth-port", str(host.truth_port), *start]
     if host.connector is not None:          # the world's numbers and the connector's speeds are one file: the connector's (RFC-0044 step 4d)
         common += ["--profile", str(host.connector.profile)]
+    elif host.profile is not None:          # no connector, a model not beside its robot's profile (a kit variant's, through a symlink): the file is named, never the body's by the model's folder
+        common += ["--profile", str(host.profile)]
     if host.gate_program == "nxt-web":
         ghost = host.gate.rpartition(":")[0]
         return common + (["--page", f"{ghost}:{host.page_port}"] if host.page_port else []) + \

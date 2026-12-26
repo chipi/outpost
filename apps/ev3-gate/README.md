@@ -39,11 +39,16 @@ the spot, a few seconds). `robot.state` says `simulated: true` and `fake: false`
 For a robot whose profile declares a depth camera (`robots/ev3-base-oak`, RFC-0039's revision of
 2026-12-25) `GET /api/sim/render` answers `{wall_ns, pose, z, width, height, rgb, depth, camera}`:
 the camera's RGB (base64 of the uint8 pixels) and depth (base64 of little-endian float32 metres
-along the optical axis, 0 where nothing is in range), with the pose of the same instant. The render
-runs under the gate's lock after the world is advanced, in one thread that owns the GL context
-(`MUJOCO_GL=egl`, which the host service sets); a robot with no camera answers 404 `no_camera`, a
-render that fails 500 `render_failed`. No overlay and no segmentation. Like the rest of the truth it
-is on the truth port only, with the token; `outpost-runner image-face` is its one client.
+along the optical axis, 0 where nothing is in range), with the pose of the same instant. The
+render is taken under the gate's lock after the world is advanced, on a copy of the world's state;
+the lock is let go before the drawing, which runs in one thread that owns the GL context
+(`MUJOCO_GL=egl`, which the host service sets) under a timeout of 10 s, at most 10 renders a
+second. A robot with no camera answers 404 `no_camera`, a render that fails or stalls 500
+`render_failed`. `GET /api/sim/posture` (RFC-0039 R7) answers the chassis's pitch and roll, their
+peaks since the first read, each drive element's floor contact and longest lift-off, and the
+centre of mass with the tipping lines. Both are served only with `$OUTPOST_TRUTH_TOKEN` set (403
+without). No overlay and no segmentation. Like the rest of the truth it is on the truth port only,
+with the token; `outpost-runner image-face` is its one client.
 
 What the simulated sensors are, none of it measured on a brick:
 

@@ -83,8 +83,8 @@ def register(name: str, kit: bool) -> str:
     return str(folder / "registration.json")
 
 
-# k1: a kit; k2: no kit; k3: a kit, its entry's referee reads no truth; k4: a kit whose host has no image socket; k5: a kit whose program fails; k6: a kit whose program never answers
-NAMES = ("k1", "k2", "k3", "k4", "k5", "k6")
+# k1: a kit; k2: no kit; k3: a kit, its entry's referee reads no truth; k4: a kit whose host has no image socket; k5: a kit whose program fails; k6: a kit whose program never answers; k7: a kit whose face answers hello and cannot give a frame
+NAMES = ("k1", "k2", "k3", "k4", "k5", "k6", "k7")
 d = {"installation": 1, "state": str(tmp / "state"), "catalog": str(tmp / "catalog"), "robots": {n: {"registration": register(n, n != "k2")} for n in NAMES},
      "environments": [{"robot": r, "environment": "mujoco", "host": "http://127.0.0.1:8050", **({"referee": {"truth": False}} if r == "k3" else {})} for r in NAMES]}
 inst = installation.parse(d, tmp / "installation.json")
@@ -165,7 +165,8 @@ def stub(name: str, body: str) -> Path:
     return p
 
 
-# a stand-in for `outpost-runner image-face --robot R --host-service URL`: reads its host from the service's row as the real one does, answers the image face's hello on the host's image socket
+# a stand-in for `outpost-runner image-face --robot R --host-service URL`: reads its host from the service's row as the real one does, answers the image face's hello and a frame on the host's image socket
+# (BLIND_FRAME in the environment makes it answer `unavailable` / `render_failed` to camera.image, as a face whose gate cannot render does)
 OK = stub("outpost-runner", """
 import json, os, socketserver, sys, urllib.request
 from pathlib import Path
@@ -180,11 +181,16 @@ path = outpost_host.socket(host, "image")
 path.parent.mkdir(parents=True, exist_ok=True)
 path.unlink(missing_ok=True)
 Path(os.environ["IMF_SEEN"]).joinpath(robot + ".token").write_text(os.environ.get("OUTPOST_TRUTH_TOKEN", "") + "|" + os.environ.get("OUTPOST_INSTALLATION", ""))
+blind = robot == "k7"
 class H(socketserver.StreamRequestHandler):
     def handle(self):
         for line in self.rfile:
             req = json.loads(line)
-            self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"name": "sim-image-face", "version": 1, "contract": CAMERA_CONTRACT, "methods": ["camera.image"]}}) + "\\n").encode())
+            if req["method"] == "camera.image":
+                result = {"status": "unavailable", "reason": "render_failed"} if blind else {"status": "answer", "frame": {}, "depth": {}, "intrinsics": {}}
+            else:
+                result = {"name": "sim-image-face", "version": 1, "contract": CAMERA_CONTRACT, "methods": ["camera.image"]}
+            self.wfile.write((json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": result}) + "\\n").encode())
 class S(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 S(str(path), H).serve_forever()
@@ -324,6 +330,12 @@ svc2.shutdown()
 svc2, url2 = start(None, ImageFace(program=HANG, ready_s=1.5))
 st = up(url2, "k6")
 check("an image face that never answers fails the up at the bound, and is stopped", st["state"] == "failed" and "within 1.5 s" in st.get("reason", "") and not (folder("k6") / "image-face.pid").exists(), st)
+svc2.shutdown()
+
+svc2, url2 = start(None, ImageFace(program=OK), Driver())
+st = up(url2, "k7")
+check("a face that answers hello but gives no frame (its gate cannot render) fails the up, with the reason, and the robot is taken down with it (a camera that was asked for and is blind is no working robot)",
+      st["state"] == "failed" and "gives no frame" in st.get("reason", "") and "render_failed" in st["reason"] and not (folder("k7") / "image-face.pid").exists(), st)
 svc2.shutdown()
 
 # ---- adoption (a service with no referee: the stand-in referee has no process to adopt) ----------------------------------------------------------------------------------------------

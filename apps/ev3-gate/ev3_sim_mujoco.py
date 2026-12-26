@@ -63,51 +63,100 @@ class NoCamera(Exception):
     """The robot's profile declares no depth camera: sim_render has nothing to render."""
 
 
-class RenderThread(object):
-    """The one thread that owns the offscreen GL context: the renderer is made in it, on the first call, and every render runs in it. A caller waits for its result."""
+class RenderFailed(Exception):
+    """A render that did not give a frame: it timed out, the thread is stalled or closed, or the renderer raised. The truth port says `render_failed`."""
 
-    def __init__(self, world, width, height):
-        self._world, self._size = world, (width, height)
+
+RENDER_TIMEOUT_S = 10.0       # chosen: a 640 by 480 render takes about 15 ms; a render that has not answered in this long is stalled (a GL driver that hangs), and its caller is told so
+RENDER_GAP_S = 0.1            # chosen: at most 10 renders a second, whoever asks, so a client that asks in a loop cannot keep the process busy against the 0.6 s deadman's watchdog
+NEAR_M = 0.05                 # chosen: the camera's near plane. MuJoCo's own is 0.01 of the model's extent, which in the apartment is 8 cm and in a small world 1 cm; the nearest floor the camera sees is about 0.2 m
+                              # away, and a depth buffer's error at z is about z^2 / (near * 2^24), so 5 cm gives the floor to well under a millimetre out to 4 m
+
+
+class RenderThread(object):
+    """The one thread that owns the offscreen GL context: `make()` builds the renderer in it, on the first job, and every render runs in it. A caller waits for its result, at most `timeout`
+    seconds: the thread is not the caller's to wait on for ever (the gate's lock is not held while it renders, and a GL driver that stalls must not stall a request thread either).
+    A stalled thread (a job that has run past its timeout) fails the next calls at once instead of queueing behind it, and is rebuilt when it dies; `close` fails the jobs still queued."""
+
+    def __init__(self, make, clock=time.monotonic):
+        self._make, self._clock = make, clock
         self._jobs = queue.Queue()
         self._thread = None
         self._guard = threading.Lock()
+        self._running = None            # (started, timeout) of the job the thread is on, or None
+        self._closed = False
 
-    def _run(self):
-        from outpost_mujoco.render import OffscreenRenderer
+    def _run(self, jobs):
         renderer = None
         while True:
-            job = self._jobs.get()
+            job = jobs.get()
             if job is None:
                 break
-            fn, done, box = job
+            fn, done, box, timeout = job
+            self._running = (self._clock(), timeout)
             try:
                 if renderer is None:
-                    renderer = OffscreenRenderer(self._world, *self._size)
+                    renderer = self._make()
                 box["result"] = fn(renderer)
             except BaseException as exc:         # handed to the caller, which raises it in its own thread
                 box["error"] = exc
+            self._running = None
             done.set()
         if renderer is not None:
-            renderer.close()
+            try:
+                renderer.close()
+            except Exception:
+                pass
 
-    def call(self, fn):
+    def stalled(self):
+        running = self._running
+        return running is not None and self._clock() - running[0] > running[1]
+
+    def call(self, fn, timeout=RENDER_TIMEOUT_S):
+        """fn(renderer)'s result, run in the render thread; RenderFailed when it did not answer in `timeout` s, when the thread is stalled on an earlier job, when the thread is closed or when the job raised."""
         with self._guard:
-            if self._thread is None:
-                self._thread = threading.Thread(target=self._run, name="render", daemon=True)
+            if self._closed:
+                raise RenderFailed("the render thread is closed")
+            if self.stalled():
+                raise RenderFailed("the render thread is stalled on an earlier render")
+            if self._thread is None or not self._thread.is_alive():
+                self._jobs = queue.Queue()
+                self._thread = threading.Thread(target=self._run, args=(self._jobs,), name="render", daemon=True)
                 self._thread.start()
-                atexit.register(self.close)
+            jobs = self._jobs
         done, box = threading.Event(), {}
-        self._jobs.put((fn, done, box))
-        done.wait()
+        jobs.put((fn, done, box, timeout))
+        if not done.wait(timeout):
+            raise RenderFailed("the render did not answer in {:g} s".format(timeout))
         if "error" in box:
-            raise box["error"]
+            exc = box["error"]
+            if isinstance(exc, RenderFailed):
+                raise exc
+            raise RenderFailed("{}: {}".format(type(exc).__name__, exc))
         return box["result"]
 
     def close(self):
-        if self._thread is not None:
-            self._jobs.put(None)
-            self._thread.join(5.0)
+        """Stop the thread, and fail every job still waiting for it (its caller gets RenderFailed, not a wait that never ends)."""
+        with self._guard:
+            self._closed = True
+            jobs, thread = self._jobs, self._thread
             self._thread = None
+        self._fail_queued(jobs)
+        if thread is not None:
+            jobs.put(None)
+            thread.join(0.5)
+        self._fail_queued(jobs)
+
+    @staticmethod
+    def _fail_queued(jobs):
+        while True:
+            try:
+                job = jobs.get_nowait()
+            except queue.Empty:
+                return
+            if job is not None:
+                job[2]["error"] = RenderFailed("the render thread is closed")
+                job[1].set()
 
 
 class MujocoHardware(object):
@@ -117,6 +166,7 @@ class MujocoHardware(object):
     simulated = True
     engine = "mujoco"
     NoCamera = NoCamera
+    RenderFailed = RenderFailed
 
     def __init__(self, robot_xml, scene=None, start=(0.0, 0.0, 0.0), clock=time.monotonic, params=None, us_port=None):
         robot_xml = Path(robot_xml)
@@ -138,8 +188,18 @@ class MujocoHardware(object):
         self.braked = 0
         self.start = tuple(start)
         self._dof = self.world.model.jnt_dofadr[self.world._jid("chassis_free")]
+        self._render, self._snap = None, None
         cam = params.depth_camera
-        self._render = None if cam is None else RenderThread(self.world, int(cam["width_px"]), int(cam["height_px"]))
+        if cam is not None:
+            # the renderer reads a copy of the world's state, taken under the lock and drawn outside it: a GL driver that stalls then holds nothing the drive, the brake and the deadman need
+            import mujoco
+            from outpost_mujoco.render import OffscreenRenderer
+            self._snap = mujoco.MjData(self.world.model)
+            model, snap, size = self.world.model, self._snap, (int(cam["width_px"]), int(cam["height_px"]))
+            self._render = RenderThread(lambda: OffscreenRenderer(model, size[0], size[1], snap))
+            atexit.register(self._render.close)
+        self._render_gate = threading.Lock()            # one render at a time: they share the snapshot, and the gap below is between their starts
+        self._last_render = float("-inf")
         self.reset(self.start)
 
     def reset(self, start=None):
@@ -203,31 +263,43 @@ class MujocoHardware(object):
     def sim_render(self):
         """The depth camera's RGB and depth now, with the chassis pose of the same instant: `{wall_ns, pose, z, width, height, rgb, depth, camera}`. `rgb` is the base64 of the
         uint8 pixels (height rows of width x 3, row-major) and `depth` the base64 of the little-endian float32 metres along the optical axis (0 where nothing is in range or in front
-        of the far plane); `camera` is the camera's `pos` and `rot` in the world (columns x right, y down, z forward), a test's check against the analytic floor. LookupError("no_camera")
-        for a robot whose profile declares no depth camera. Taken under the same lock as sim_truth, after `_advance()`, and `wall_ns` is stamped inside it."""
+        of the far plane); `camera` is the camera's `pos` and `rot` in the world (columns x right, y down, z forward), a test's check against the analytic floor. NoCamera for a robot whose
+        profile declares no depth camera; RenderFailed when the render did not come. The world is advanced and copied under the same lock as sim_truth (`_advance()` first, `wall_ns` stamped
+        inside it), so the pose and the image are one instant; the lock is let go before the drawing, which runs in one thread of its own under a timeout: a stalled GL driver fails this
+        request, and the drive, the brake and the deadman never wait for it. Renders start at least RENDER_GAP_S apart."""
         if self._render is None:
             raise NoCamera("no_camera")
+        import mujoco
         from outpost_mujoco.render import Camera
         k = depthcamera.intrinsics(self.world.params.depth_camera)
-        with self.lock:
-            self._advance()
-            pos, rot = self.world.site_pose("camera")
-            camera = Camera(k["width"], k["height"], k["vfov_deg"], tuple(float(v) for v in pos), tuple(tuple(float(v) for v in row) for row in rot))
-            wall_ns = time.time_ns()
-            rgb, depth = self._render.call(lambda r: r.render(camera))
-            return {"wall_ns": wall_ns, "pose": [round(v, 5) for v in self.world.pose()], "z": round(self.world.height(), 5), "width": k["width"], "height": k["height"],
-                    "rgb": base64.b64encode(rgb.tobytes()).decode("ascii"), "depth": base64.b64encode(depth.astype("<f4").tobytes()).decode("ascii"),
-                    "camera": {"pos": list(camera.pos), "rot": [list(row) for row in camera.rot]}}
+        with self._render_gate:
+            wait = self._last_render + RENDER_GAP_S - self.clock()
+            if wait > 0:
+                time.sleep(wait)
+            if self._render.stalled():
+                raise RenderFailed("the render thread is stalled on an earlier render")
+            with self.lock:
+                self._advance()
+                pos, rot = self.world.site_pose("camera")
+                mujoco.mj_copyData(self._snap, self.world.model, self.world.data)
+                wall_ns, pose, z = time.time_ns(), [round(v, 5) for v in self.world.pose()], round(self.world.height(), 5)
+            camera = Camera(k["width"], k["height"], k["vfov_deg"], tuple(float(v) for v in pos), tuple(tuple(float(v) for v in row) for row in rot), near=NEAR_M)
+            self._last_render = self.clock()
+            rgb, depth = self._render.call(lambda r: r.render(camera), RENDER_TIMEOUT_S)
+        return {"wall_ns": wall_ns, "pose": pose, "z": z, "width": k["width"], "height": k["height"],
+                "rgb": base64.b64encode(rgb.tobytes()).decode("ascii"), "depth": base64.b64encode(depth.astype("<f4").tobytes()).decode("ascii"),
+                "camera": {"pos": list(camera.pos), "rot": [list(row) for row in camera.rot]}}
 
     def sim_posture(self):
-        """The chassis's posture, for RFC-0039's payload check (R7): `{wall_ns, sim_time, z, pitch_deg, roll_deg, peak {...}, touching {drive element: bool}, off_floor_longest_s {...},
+        """The chassis's posture, for RFC-0039's payload check (R7): `{wall_ns, pose, sim_time, z, pitch_deg, roll_deg, peak {...}, touching {drive element: bool}, off_floor_longest_s {...},
         static {mass_kg, com_m, support_points, margins}}`, from the world itself, read-only, no command, no lease, under the same lock after `_advance()` as sim_truth. The watch of the
         peaks and of the lift-offs begins at the first read and again at every reset; the static margins are the centre of mass and the tipping lines at the contacts of this instant
         (read them at rest). On the truth port, never the gate's: a posture is the simulator's truth."""
         with self.lock:
             self._advance()
             import mujoco
-            return {"wall_ns": time.time_ns(), "z": round(self.world.height(), 5), "mujoco_version": mujoco.__version__, **self.world.posture(), "static": self.world.static_posture()}
+            return {"wall_ns": time.time_ns(), "pose": [round(v, 5) for v in self.world.pose()], "z": round(self.world.height(), 5), "mujoco_version": mujoco.__version__, **self.world.posture(),
+                    "static": self.world.static_posture()}
 
     def sim_geometry(self):
         """(sprocket diameter, effective track width) in metres that read this model's tachos back as its motion: what a recording's

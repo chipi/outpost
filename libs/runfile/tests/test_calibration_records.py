@@ -167,12 +167,14 @@ PROFILES = {p.parent.name: validate_profile(json.loads(p.read_text())) for p in 
 RECS = records()
 # a robot that is a body with a kit (RFC-0039's revision of 2026-12-25) has the body's profile but for the kit's blocks (tests/test_kit_variants.py holds that), so the body's wheel
 # geometry, measured on the body's model, is its numbers too: its records are the body's, and it has none of its own to write until the kit's own geometry is measured
-BODY_OF = {"ev3-base-oak": "ev3-base"}
+BODY_OF = {r.parent.name: json.loads(r.read_text())["calibration_from"] for r in sorted((REPO / "robots").glob("*/robot.json")) if "calibration_from" in json.loads(r.read_text())}
 by_robot = {r: {env: [rec for rb, e, _, rec in RECS if rb == BODY_OF.get(r, r) and e == env] for env in ENVS} for r in PROFILES}
 
 check("the repo has the seven robots' profiles (the bench rig is one: it has no drive and no battery; the EV3 base with a kit is another)",
       sorted(PROFILES) == ["bench-rig", "duck", "ev3-base", "ev3-base-oak", "ev3-spike3r", "ev3-track3r", "nxt-shooterbot"], sorted(PROFILES))
-check("a kit variant has no record of its own: it names its body's", all(not [1 for rb, *_ in RECS if rb == v] for v in BODY_OF))
+check("a kit variant has no record of its own: its robot.json names the body whose records it inherits, and says the geometry was measured on the bare body, without the kit's 0.76 kg",
+      BODY_OF == {"ev3-base-oak": "ev3-base"} and all(not [1 for rb, *_ in RECS if rb == v] for v in BODY_OF)
+      and all("without the kit's 0.76 kg" in json.loads((REPO / "robots" / v / "robot.json").read_text())["calibration_why"] for v in BODY_OF))
 
 # shape and names, on every record of the repo
 for robot, env, f, rec in RECS:

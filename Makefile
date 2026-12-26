@@ -297,7 +297,7 @@ test-gate-pages: sync-observatory sync-gate ## nxt-web's page takes, keeps and g
 .PHONY: test-gate
 test-gate: sync-gate ## The gate programs against simulated bricks (never moves a real robot): ROBOT=nxt-shooterbot (the default) the NXT's gate and web UI, ROBOT=ev3-base the EV3's gate program (apps/ev3-gate) against its fake hardware and on MuJoCo hardware where the meshes are built: the lease, the 0.6 s deadman, the 15 cm stop, the Python 3.5 syntax, the shared server it carries equal to libs/gateserver's, the constants against robotgate and runfile (no brick, loopback only)
 ifeq ($(ROBOT),ev3-base)
-	@for t in test_py35_syntax test_vendored_gate test_constants test_ev3dev_sysfs test_sensors test_gate test_truth_token test_sim_mujoco test_sim_render test_sim_track3r test_sim_no_drive test_bench_rig_profile; do log=$$(mktemp); \
+	@for t in test_py35_syntax test_vendored_gate test_constants test_ev3dev_sysfs test_sensors test_gate test_truth_token test_sim_mujoco test_sim_render test_render_stall test_sim_track3r test_sim_no_drive test_bench_rig_profile; do log=$$(mktemp); \
 	  if $(GATE_PY) $(GATE_BRICK_DIR)/tests/$$t.py >$$log 2>&1; then echo "PASS $(GATE_BRICK_DIR)/tests/$$t.py"; \
 	  else echo "FAIL $(GATE_BRICK_DIR)/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-gate FAIL"; exit 1; fi; rm -f $$log; done
 else

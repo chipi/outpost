@@ -191,6 +191,8 @@ class Mujoco:
             # the robot's own model, not the EV3 base's that the host's default is; a symlink to a body's model (a kit variant's) is resolved here, because MuJoCo reads the
             # meshes beside the file it is given and the variant's folder has none
             d["model"] = str(model.resolve() if model.is_symlink() else model)
+        if "connector" not in d and "model" in d and Path(d["model"]).parent != self._robot_dir(job):
+            d["profile"] = str(profile)         # a model reached through a symlink (a kit variant's) has the body's profile beside it, not the robot's: the gate is told which (the connector's is that file when there is one)
         if d["gate_program"] == "ev3-gate" and declares_image(profile):
             d["image"] = True               # the gate renders the profile's depth camera, and the image face serves it on the host's `image` socket
         names = _takeover_file(job)

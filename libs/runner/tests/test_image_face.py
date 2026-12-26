@@ -82,7 +82,7 @@ def decode_png(data):
     return ihdr, b"".join(rows), [k for k, _ in chunks]
 
 
-server = image_face.ImageServer(tmp / "image.sock", render, "depth_camera", BLOCK).start()
+server = image_face.ImageServer(tmp / "image.sock", render, "oak", BLOCK, min_interval_s=0.0).start()
 atexit.register(server.stop)
 r = ask(tmp / "image.sock", "hello")["result"]
 check("hello answers the camera contract and the one method, camera.image", r["contract"] == CAMERA_CONTRACT and r["methods"] == ["camera.image"] and r["name"] == "sim-image-face", r)
@@ -90,8 +90,8 @@ check("hello answers the camera contract and the one method, camera.image", r["c
 a = ask(tmp / "image.sock", "camera.image")["result"]
 check("camera.image answers `answer` with the frame, the depth and the intrinsics, and nothing else", a["status"] == "answer" and set(a) == {"status", "frame", "depth", "intrinsics"}, sorted(a))
 f = a["frame"]
-check("the frame: width, height, encoding png, origin sim, the gate's capture time, and the id `<sensor>-NNNNNN` from 1",
-      (f["width"], f["height"], f["encoding"], f["origin"], f["captured_at_ns"], f["id"]) == (W, H, "png", "sim", 123456789, "depth_camera-000001"), {k: v for k, v in f.items() if k != "data"})
+check("the frame: width, height, encoding png, origin sim, the gate's capture time, and the id `<sensor page>-NNNNNN` (oak-000001) from 1",
+      (f["width"], f["height"], f["encoding"], f["origin"], f["captured_at_ns"], f["id"]) == (W, H, "png", "sim", 123456789, "oak-000001"), {k: v for k, v in f.items() if k != "data"})
 ihdr, pixels, kinds = decode_png(base64.b64decode(f["data"]))
 check("its data is the base64 of a PNG file: 8-bit RGB, the frame's size, IHDR IDAT IEND, and the pixels are the gate's, unchanged",
       (ihdr["w"], ihdr["h"], ihdr["depth"], ihdr["colour"]) == (W, H, 8, 2) and kinds == [b"IHDR", b"IDAT", b"IEND"] and pixels == RGB, ihdr)
@@ -101,7 +101,14 @@ check("the depth: the same size as the frame, encoding uint16-mm, impairment app
 mm = struct.unpack(f"<{W * H}H", base64.b64decode(d["data"]))
 check("depth is millimetres, row-major little-endian uint16: 1.2345 m is 1235 (rounded), 3.9996 m is 4000, exactly the minimum 0.8 m is 800", mm[3] == 1235 and mm[6] == 4000 and mm[2] == 800, mm[:8])
 check("0 for no return (0 m), for a surface nearer than range_min_m (0.5 m), and for a value that is not a number", mm[0] == 0 and mm[1] == 0 and mm[5] == 0, mm[:6])
-check("a value past 65.535 m is clipped to 65535 (a uint16 millimetre cell)", mm[4] == 65535, mm[4])
+check("0 beyond the profile's range_m too (70 m is past the 4 m the camera is stated to measure): the profile's number is read", mm[4] == 0, mm[4])
+far, _ = gate_answer([5.0, 4.0, 4.0001] + [0.9] * (W * H - 3))
+with image_face.ImageServer(tmp / "far.sock", lambda: far, "oak", BLOCK, min_interval_s=0.0) as s2:
+    mm2 = struct.unpack(f"<{W * H}H", base64.b64decode(ask(tmp / "far.sock", "camera.image")["result"]["depth"]["data"]))
+    check("range_m is inclusive: 4.0 m is 4000, 4.0001 m and 5 m are 0", (mm2[0], mm2[1], mm2[2]) == (0, 4000, 0), mm2[:3])
+big, _ = gate_answer([70.0] + [1.0] * (W * H - 1))
+with image_face.ImageServer(tmp / "big.sock", lambda: big, "oak", {**BLOCK, "range_m": 100.0}, min_interval_s=0.0) as s3:
+    check("with a range past a uint16 millimetre cell (100 m) a value of 70 m is clipped to 65535", struct.unpack("<H", base64.b64decode(ask(tmp / "big.sock", "camera.image")["result"]["depth"]["data"])[:2])[0] == 65535)
 k = depthcamera.intrinsics(BLOCK)
 check("the intrinsics are runfile.depthcamera.intrinsics' fx, fy, cx, cy, width and height and nothing more, the pixel origin the corner (cx = width / 2)",
       a["intrinsics"] == {key: k[key] for key in ("fx", "fy", "cx", "cy", "width", "height")} and a["intrinsics"]["cx"] == W / 2 and set(a["intrinsics"]) == {"fx", "fy", "cx", "cy", "width", "height"}, a["intrinsics"])
@@ -110,7 +117,7 @@ def keys_of(o):
 
 
 check("nothing of the truth is in an answer: no pose, no camera position, no world", not ({"pose", "pos", "rot", "camera", "z", "wall_ns"} & keys_of(a)), sorted(keys_of(a)))
-check("the next frame has the next id", ask(tmp / "image.sock", "camera.image")["result"]["frame"]["id"] == "depth_camera-000002")
+check("the next frame has the next id", ask(tmp / "image.sock", "camera.image")["result"]["frame"]["id"] == "oak-000002")
 check("an unknown method is method-not-found", ask(tmp / "image.sock", "camera.detect").get("error", {}).get("code") == -32601)
 
 # ---- a render that fails, a gate that has no camera, a frame of the wrong size ------------------------------------------------------------------------------------------------------
@@ -118,11 +125,11 @@ for why, boom, reason in (("the gate did not answer", OSError("refused"), "rende
                           ("the gate says no_camera", LookupError("no_camera"), "no_camera"), ("a gate that answers what is not a frame", KeyError("rgb"), "render_failed")):
     def bad(boom=boom):
         raise boom
-    with image_face.ImageServer(tmp / "bad.sock", bad, "depth_camera", BLOCK) as s:
+    with image_face.ImageServer(tmp / "bad.sock", bad, "oak", BLOCK, min_interval_s=0.0) as s:
         got = ask(tmp / "bad.sock", "camera.image")["result"]
         check(f"{why}: unavailable, reason {reason}, and no frame, never an empty one", got == {"status": "unavailable", "reason": reason}, got)
 wrong, _ = gate_answer([1.0] * 4, w=2, h=2)
-with image_face.ImageServer(tmp / "wrong.sock", lambda: wrong, "depth_camera", BLOCK) as s:
+with image_face.ImageServer(tmp / "wrong.sock", lambda: wrong, "oak", BLOCK, min_interval_s=0.0) as s:
     got = ask(tmp / "wrong.sock", "camera.image")["result"]
     check("a render of another size than the profile's camera is render_failed, not a frame the intrinsics do not fit", got == {"status": "unavailable", "reason": "render_failed"}, got)
 
@@ -143,6 +150,27 @@ for t in ts:
 for t in ts:
     t.join()
 check("two threads asking at once are both answered", out == ["answer"] * 2, out)
+
+# ---- renders are spaced: a client in a loop waits its turn --------------------------------------------------------------------------------------------------------------------------
+now, slept, shots = [100.0], [], []
+
+
+def spaced():
+    shots.append(now[0])
+    return answer
+
+
+def sleep(t):
+    slept.append(round(t, 3))
+    now[0] += t
+
+
+with image_face.ImageServer(tmp / "gap.sock", spaced, "oak", BLOCK, min_interval_s=0.2, clock=lambda: now[0], sleep=sleep) as g:
+    for _ in range(3):
+        g.image()
+        now[0] += 0.05                 # the client comes back 50 ms after each answer
+    check("three asks in quick succession: the first at once, the next two wait out the 0.2 s between renders' starts", slept == [0.15, 0.15] and [round(b - a, 3) for a, b in zip(shots, shots[1:])] == [0.2, 0.2], (slept, shots))
+check("the default spacing is a chosen 0.2 s (5 frames a second at most)", image_face.MIN_INTERVAL_S == 0.2)
 
 # ---- the host's image socket is no camera socket -------------------------------------------------------------------------------------------------------------------------------
 host = MujocoHost(tmp / "host", "mujoco", "kit", tmp / "sim", "ev3-gate", "127.0.0.1:1", 2, tmp, tmp / "p", tmp / "s.json", (0.0, 0.0, 0.0), image=True)

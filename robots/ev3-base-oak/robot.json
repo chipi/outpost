@@ -5,5 +5,7 @@
   "ports": {"B": "left", "C": "right", "2": "gyro", "4": "ultrasonic"},
   "ports_why": "the base's: the motor letters are the EV3 education convention (B left, C right), the sensor ports the operator's choice to wire (gyro on 2, ultrasonic on 4)",
   "stand_z": 0.0618,
-  "stand_z_why": "the base's: the root link's bounding-box centre above the floor, from the model (the generator's summary line)"
+  "stand_z_why": "the base's: the root link's bounding-box centre above the floor, from the model (the generator's summary line)",
+  "calibration_from": "ev3-base",
+  "calibration_why": "localisation.odometry is the base's sim-measured wheel geometry, copied: it was measured on the bare body, without the kit's 0.76 kg, and it is not measured again with the kit. The base's records stand for this robot until a measurement with the kit replaces them"
 }

@@ -16,7 +16,23 @@ import ev3_sim  # noqa: E402
 from ev3test import check, finish  # noqa: E402
 
 
+class NoCamera(Exception):
+    pass
+
+
+class RenderFailed(Exception):
+    pass
+
+
 class Hardware:
+    NoCamera, RenderFailed = NoCamera, RenderFailed
+
+    def sim_render(self):
+        raise RenderFailed("the render did not answer in 10 s")
+
+    def sim_posture(self):
+        return {"sim_time": 1.0}
+
     def sim_truth(self):
         return {"wall_ns": 1, "pose": [0.0, 0.0, 0.0]}
 
@@ -50,9 +66,14 @@ check("... with a wrong one is 401, geometry too", get(port, "/api/sim/truth", "
 check("... with the right one the referee reads the truth and the geometry",
       get(port, "/api/sim/truth", "s3cret") == (200, {"wall_ns": 1, "pose": [0.0, 0.0, 0.0]}) and get(port, "/api/sim/geometry", "s3cret")[0] == 200)
 check("... an unknown path with the right token is still 404", get(port, "/api/status", "s3cret")[0] == 404)
+check("a render and a posture need the token like the truth: none is 401", get(port, "/api/sim/render")[0] == 401 and get(port, "/api/sim/posture")[0] == 401)
+check("... with it a posture is answered, and a render that did not come is 500 render_failed with the reason (a stalled GL driver)",
+      get(port, "/api/sim/posture", "s3cret") == (200, {"sim_time": 1.0}) and get(port, "/api/sim/render", "s3cret") == (500, {"error": "render_failed", "detail": "the render did not answer in 10 s"}))
 server.shutdown()
 server = serve(None)
 check("with no token set (a hand-started simulator) the truth answers as before", get(server.server_address[1], "/api/sim/truth")[0] == 200)
+check("... but a render and a posture are not served without a token: 403 token_required", get(server.server_address[1], "/api/sim/render") == (403, {"error": "token_required"})
+      and get(server.server_address[1], "/api/sim/posture")[0] == 403)
 server.shutdown()
 os.environ.pop(ev3_sim.TRUTH_TOKEN_ENV, None)
 finish("test_truth_token")

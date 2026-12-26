@@ -109,19 +109,25 @@ check("69 degrees across 640 by 480 is 54.54 degrees vertical, fx = fy = 465.6",
 
 # ---- the lidar: a fan of rays in the horizontal plane of its mount ----------------------------------------------------------
 scan = world.lidar_scan()
-check("500 samples, and with nothing around every one is no return (the body and its kit are not seen by their own lidar)", scan.shape == (500,) and bool(np.isinf(scan).all()), scan.shape)
+check("500 rays (the angles' count), and with nothing around every one is no return (the body and its kit are not seen by their own lidar)", scan.shape == (500,) and bool(np.isinf(scan).all()), scan.shape)
 cfg = PROFILE.get("sensors.lidar")
 ahead = int(round(-cfg["angle_min_deg"] / cfg["angle_increment_deg"]))
+LX = cfg["mount"]["x_m"]            # the scan's origin is ahead of the robot's centre: the walls are measured from it
 walls = [Box("front", 1.0 + 0.05, 0.0, 0.0, 1.0, 0.05, 5.0), Box("left", 0.0, 0.6 + 0.05, 0.0, 1.0, 5.0, 0.05), Box("back", -0.8 - 0.05, 0.0, 0.0, 1.0, 0.05, 5.0)]
 w2 = MjWorld(walls, None, p, (0.0, 0.0, 0.0), robot=XML)
 s2 = w2.lidar_scan()
 left = ahead + 125            # 90 degrees at 0.72 degrees a sample
-check("sample 250 is straight ahead: the wall 1.0 m in front reads 1.0 m, within 1 cm (the chassis rocks a degree)", abs(s2[ahead] - 1.0) < 0.01, s2[ahead])
+check("sample 250 is straight ahead: the wall whose face is 1.0 m in front of the robot's centre reads 1.0 less the lidar's x, within 1 cm (the chassis rocks a degree)", abs(s2[ahead] - (1.0 - LX)) < 0.01, (s2[ahead], LX))
 check("90 degrees to the left reads the wall 0.6 m away", abs(s2[left] - 0.6) < 0.01, s2[left])
-check("the first sample, -180 degrees, reads the wall behind: 0.8 m", abs(s2[0] - 0.8) < 0.01, s2[0])
+check("the first sample, -180 degrees, reads the wall behind: 0.8 m from the robot's centre, that and the lidar's x from the lidar", abs(s2[0] - (0.8 + LX)) < 0.01, s2[0])
 check("a wall beyond the C1's 12 m is no return", bool(np.isinf(MjWorld([Box("far", 15.0, 0.0, 0.0, 1.0, 0.05, 5.0)], [-1.0, 16.0, -1.0, 1.0], p, (0.0, 0.0, 0.0), robot=XML).lidar_scan()[ahead])))
-check("a wall below the scan plane's height (0.175 m) is not seen",
+check("a wall below the scan plane's height (0.205 m) is not seen",
       bool(np.isinf(MjWorld([Box("low", 1.05, 0.0, 0.0, 0.10, 0.05, 5.0)], None, p, (0.0, 0.0, 0.0), robot=XML).lidar_scan()[ahead])))
+
+q = WorldParams.from_profile(PROFILE)
+q.lidar = {**q.lidar, "angle_min_deg": -90.0, "angle_max_deg": 90.0}
+half = MjWorld([], None, q, (0.0, 0.0, 0.0), robot=XML).lidar_scan()
+check("the scan honours angle_max_deg: -90 to 90 at 0.72 is 251 rays, not the 500 of a full turn", half.shape == (251,), half.shape)
 
 # ---- the ultrasonic still reads as it did, with the kit on --------------------------------------------------------------------
 wall = Box("wall", 1.05, 0.0, 0.0, 1.0, 0.05, 5.0)

@@ -355,12 +355,6 @@
    "name": "WINDOW_S",
    "class": "not_a_value",
    "reason": "the span belief_drift reports over (\"the first 20 s\", \"the last 20 s\", RFC-0050 section 4.3), the same for every robot and no verdict made from it: a way to say a run, not a robot value; the name matches the profile's window_s leaves"
-  },
-  {
-   "path": "libs/navcore/src/navcore/stuck.py",
-   "name": "MIN_SAMPLES",
-   "class": "not_a_value",
-   "reason": "the count of position samples the stuck watch's window holds before it gives a verdict, a rule of navcore's for every robot: it matches the lidar's `samples` (a scan's ray count, RFC-0039's revision of 2026-12-25, R4) by the five-letter rule only"
   }
  ]
 }

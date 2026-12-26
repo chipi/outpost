@@ -57,9 +57,26 @@ for body, variants in VARIANTS.items():
         parts = p.get("payload")
         top = max(i["pos_m"][2] + i["size_m"][2] / 2 for i in parts.values())
         lidar_z = p.get("sensors.lidar.mount.z_m")
-        check(f"{name}: footprint.height_m and overhead_clear_m are the highest point's (the lidar's plane plus 0.02, within the head's half height of the highest part's top)",
+        others = max(i["pos_m"][2] + i["size_m"][2] / 2 for k, i in parts.items() if k not in ("lidar_head", "lidar_post", "imu_bno085"))
+        check(f"{name}: the lidar's scan plane is the highest other part's top plus 0.02 (RFC-0039 R3: nothing at or above the plane): {others:.3f} + 0.02 = {lidar_z}", abs(lidar_z - (others + 0.02)) < 1e-9, (lidar_z, others))
+        check(f"{name}: footprint.height_m and overhead_clear_m are the highest point's: the lidar head's top, which is the plane plus 0.02",
               p.get("footprint.height_m") == p.get("footprint.overhead_clear_m") and abs(p.get("footprint.height_m") - (lidar_z + 0.02)) < 1e-9
-              and abs(p.get("footprint.height_m") - top) < 0.005 and p.get("footprint.height_m") > base["footprint"]["height_m"], (p.get("footprint.height_m"), top))
+              and abs(p.get("footprint.height_m") - top) < 1e-9 and p.get("footprint.height_m") > base["footprint"]["height_m"], (p.get("footprint.height_m"), top))
+        check(f"{name}: the head is centred on the plane (its mid-height is the mount's z) and over the lidar's x and y", abs(parts["lidar_head"]["pos_m"][2] - lidar_z) < 1e-9
+              and parts["lidar_head"]["pos_m"][:2] == [p.get("sensors.lidar.mount.x_m"), p.get("sensors.lidar.mount.y_m")] and parts["lidar_post"]["pos_m"][:2] == parts["lidar_head"]["pos_m"][:2])
+        camera = p.get("sensors.depth_camera.mount")
+        oak = parts["oak_d_lite"]
+        check(f"{name}: the OAK's front face is at the camera's x and its top at the camera's height (the camera sees past it)",
+              abs(oak["pos_m"][0] + oak["size_m"][0] / 2 - camera["x_m"]) < 1e-9 and abs(oak["pos_m"][2] + oak["size_m"][2] / 2 - camera["z_m"]) < 1e-9, (oak, camera))
+        boxes = {k: ([i["pos_m"][a] - i["size_m"][a] / 2 for a in range(3)], [i["pos_m"][a] + i["size_m"][a] / 2 for a in range(3)]) for k, i in parts.items()}
+        clashes = [(a, b) for a in boxes for b in boxes if a < b and all(min(boxes[a][1][x], boxes[b][1][x]) - max(boxes[a][0][x], boxes[b][0][x]) > 1e-9 for x in range(3))]
+        check(f"{name}: no two parts of the kit overlap (boxes may touch)", clashes == [], clashes)
+        mass = sum(i["mass_kg"] for i in parts.values())
+        com = [sum(i["mass_kg"] * i["pos_m"][a] for i in parts.values()) / mass for a in range(3)]
+        check(f"{name}: the kit's centre of mass is on the robot's axis (y 0: an off-axis kit made the simulated robot drift off its heading), at x {com[0]:+.4f} m, z {com[2]:.3f} m",
+              abs(com[1]) < 1e-9 and all(abs(i["pos_m"][1]) < 1e-9 for i in parts.values()), com)
+        check(f"{name}: the scan has no sample count of its own: the angles say how many rays (-180 to 179.28 at 0.72 is 500)", "samples" not in p.get("sensors.lidar")
+              and round((p.get("sensors.lidar.angle_max_deg") - p.get("sensors.lidar.angle_min_deg")) / p.get("sensors.lidar.angle_increment_deg") + 1e-6) + 1 == 500)
         check(f"{name}: the kit weighs 0.76 kg (RFC-0039 R2, kit A)", abs(sum(i["mass_kg"] for i in parts.values()) - 0.76) < 1e-9, sum(i["mass_kg"] for i in parts.values()))
         check(f"{name}: the camera, the lidar and the IMU are of the kinds the profile schema declares, and the camera's frames come from the host's `image` socket, by the page `oak`",
               (p.get("sensors.depth_camera.kind"), p.get("sensors.depth_camera.source"), p.get("sensors.depth_camera.sensor")) == ("depth_image", "image", "oak")

@@ -36,10 +36,14 @@ if not (_FOLDER / "robot.json").is_file() or json.loads((_FOLDER / "robot.json")
 PROFILE = load_profile(_FOLDER / "profile.json", "sim")
 # what differs between the robots, by the drive their profile declares (the rule that takes a new EV3 robot, RFC-0039's revision of 2026-12-25, R5): a wheeled base has an ultrasonic
 # (`range`, 2.55 m, the model's site 0.086 m ahead) and a gyro; a tracked one (the Track3r) an infrared (`infrared`, 0.7 m, its site 0.0792 m ahead) and no gyro of its own (the gate's
-# simulated brick reads one anyway, which nothing declares), and its tracks coast a few cm further out of a stop. The sensors Mission Control lists are the profile's declared ones.
+# simulated brick reads one anyway, which nothing declares), and its tracks coast a few cm further out of a stop.
 WHEELED = PROFILE.get("body.drive") == "wheels"
 RANGE_ID, MOUNT_M, HAS_GYRO, TURN_DRIFT_M = ("range", 0.086, True, 0.03) if WHEELED else ("infrared", 0.0792, False, 0.05)
-DECLARED = sorted(i for i, e in PROFILE.get("sensors").items() if isinstance(e, dict) and "kind" in e)
+# the sensors Mission Control lists for each robot, written here and not read back from the profile it reads them from (the check would then compare a file with itself); a new EV3 robot adds its row
+EXPECTED_SENSORS = {"ev3-base": ["gyro", "range"], "ev3-track3r": ["infrared"], "ev3-base-oak": ["depth_camera", "gyro", "imu", "lidar", "range"]}
+if ROBOT not in EXPECTED_SENSORS:
+    raise SystemExit(f"--robot {ROBOT}: sim_ev3.py has no expected sensor list for it: add its row to EXPECTED_SENSORS")
+DECLARED = EXPECTED_SENSORS[ROBOT]
 only = set(ARGS.only.split(",")) if ARGS.only else None
 if only is not None and only - set(SCENARIOS):
     raise SystemExit(f"--only takes {', '.join(SCENARIOS)}; not {sorted(only - set(SCENARIOS))}")

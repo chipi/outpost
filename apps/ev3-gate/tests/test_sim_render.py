@@ -7,6 +7,7 @@ Run: make test-gate ROBOT=ev3-base, or robots/nxt-shooterbot/.venv/bin/python ap
 
 import base64
 import json
+import re
 import math
 import os
 import struct
@@ -38,9 +39,13 @@ from runfile import depthcamera  # noqa: E402
 from runfile.profile import load_profile  # noqa: E402
 
 
+TOKEN = "render-test-token"        # the render is served only with a token set, which the host service makes per `up`
+NO_GL = re.compile(r"EGL|OpenGL|MUJOCO_GL|GLFW|OSMesa|GLX|GL context|libGL", re.I)      # what a machine with no offscreen OpenGL says; any other render failure is a failure
+
+
 class SimBrick:
     def __init__(self, model, profile, start=(0.0, 0.0, 0.0)):
-        env = dict(os.environ, MUJOCO_GL=os.environ.get("MUJOCO_GL", "egl"))
+        env = dict(os.environ, MUJOCO_GL=os.environ.get("MUJOCO_GL", "egl"), OUTPOST_TRUTH_TOKEN=TOKEN)
         self.proc = subprocess.Popen([sys.executable, SIM_PROGRAM, "--model", str(model), "--profile", str(profile), "--start", str(start[0]), str(start[1]), str(start[2]),
                                       "--port", "0", "--truth-port", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         ports = {}
@@ -52,9 +57,9 @@ class SimBrick:
             raise RuntimeError("the program did not start: {!r}".format(self.proc.stdout.read()))
         self.truth_port, self.port = ports["truth on "], ports["listening on "]
 
-    def get(self, path):
+    def get(self, path, token=TOKEN):
         try:
-            with urllib.request.urlopen("http://127.0.0.1:{}{}".format(self.truth_port, path), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:{}{}".format(self.truth_port, path), headers={"Authorization": "Bearer " + token} if token else {}), timeout=60) as r:
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read())
@@ -82,9 +87,10 @@ K = depthcamera.intrinsics(PROFILE.get("sensors.depth_camera"))
 brick = SimBrick(XML, OAK / "profile.json")
 try:
     status, r = brick.get("/api/sim/render")
-    if status == 500 and r.get("error") == "render_failed":
+    if status == 500 and r.get("error") == "render_failed" and NO_GL.search(r.get("detail") or ""):
         print("SKIP the EV3 gate's render: no offscreen OpenGL here ({}); set MUJOCO_GL=egl or osmesa".format(r.get("detail")))
         sys.exit(0)
+    check("a render without the token is 401 (the truth's rule)", brick.get("/api/sim/render", token=None)[0] == 401)
     check("the render answers 200 with the frame's size and the pose of the instant", status == 200 and (r["width"], r["height"]) == (640, 480)
           and set(r) >= {"wall_ns", "pose", "z", "rgb", "depth", "camera"}, status)
     rgb, depth_raw = base64.b64decode(r["rgb"]), base64.b64decode(r["depth"])
@@ -97,10 +103,10 @@ try:
     check("the camera is at the mount: 0.08 m ahead of the chassis and about 0.145 m above the floor (the chassis rocks a degree on its caster)",
           abs(cx - 0.08) < 0.01 and abs(cy) < 0.01 and abs(cam["pos"][2] - 0.145) < 0.01, cam["pos"])
     errs = []
-    for v in range(130, 300, 10):          # from above the horizon (no floor in range) to well below it
+    for v in range(130, 300, 10):
         for u in (320, 100, 540):
             want, got = floor_depth(cam, u, v, K), depth[v * 640 + u]
-            if want is not None and want < 2.0:           # the range the renderer's depth was compared with the analytic floor over (to 1e-6 m)
+            if want is not None and want < 3.5:
                 errs.append((u, v, round(want, 4), round(got, 4)))
     off = max(abs(a[2] - a[3]) for a in errs)
     check("the floor's depth below the horizon matches the analytic z along the optical axis, within 2 mm, over {} pixels of the centre and two side columns".format(len(errs)),

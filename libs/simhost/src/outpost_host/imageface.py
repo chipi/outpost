@@ -8,8 +8,10 @@ It is started for a simulated entry whose profile declares a depth camera with `
 it is true for every kit variant, and the camera face would then be started where the host has no `camera` socket. Not for a `real` entry, and not for an entry whose referee reads no
 truth (`referee: {truth: false}`).
 
-`start` waits for `hello` on the image socket (`methods: ["camera.image"]`, the contract `runfile.navcontract.CAMERA_CONTRACT` says) within `ready_s`, and fails the `up` at once with
-the program's own stderr line when it exits first. The program holds the truth token (it renders through the gate's truth read, which only the referee and this program have): the
+`start` waits for `hello` on the image socket (`methods: ["camera.image"]`, the contract `runfile.navcontract.CAMERA_CONTRACT` says) within `ready_s`, then asks for one frame and wants
+an `answer`: a hello says the program is there, not that the gate can render (a GL context that cannot be made would show only at the first frame). It fails the `up` at once with the
+program's own stderr line when it exits first. **A face that fails fails the `up`, and the robot is taken down with it** (the service's cleanup): a robot whose profile declares a depth
+camera has asked for one, and a bring-up that leaves it blind would look like a working robot to a perception process that depends on it (RFC-0053 4.4; the review of 2026-12-26). The program holds the truth token (it renders through the gate's truth read, which only the referee and this program have): the
 service gives it by environment, as it gives the referee's. `stop` is by pid file, only for a process that is still `outpost-runner image-face`; `adopt` is the face's rule: the pid
 file's process is still the image face and its socket answers. It takes no simulator lock itself (the `up` that starts it holds it)."""
 
@@ -43,6 +45,19 @@ def _hello(path: Path, timeout: float = 3.0) -> bool:
             return result["contract"] == CAMERA_CONTRACT and result["methods"] == ["camera.image"]
     except (OSError, ValueError, KeyError, TypeError):
         return False
+
+
+def _first_frame(path: Path, timeout: float = 60.0) -> str | None:
+    """None when the face answers one `camera.image` with `status: "answer"`, else why not (the face's own `unavailable` reason, or what went wrong asking)."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(timeout)
+            s.connect(str(path))
+            s.sendall(b'{"jsonrpc": "2.0", "id": 2, "method": "camera.image", "params": {}}\n')
+            result = json.loads(s.makefile().readline())["result"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return f"asking for a frame: {type(exc).__name__}: {exc}"
+    return None if result.get("status") == "answer" else f"a first camera.image was {result.get('status')!r}, reason {result.get('reason')!r}"
 
 
 def _socket_of(job, running) -> Path | None:
@@ -79,6 +94,10 @@ class ImageFace:
             if code is not None:
                 raise RuntimeError(f"{PROGRAM} exited {code}: {self._line(job)}")
             if _hello(path):
+                why = _first_frame(path)
+                if why is not None:
+                    self.stop(job)
+                    raise RuntimeError(f"{PROGRAM} answered hello on {path} but gives no frame: {why}")
                 return {"socket": str(path)}
             time.sleep(0.2)
         raise RuntimeError(f"{PROGRAM} did not answer on {path} within {self.ready_s:g} s: {self._line(job)}")

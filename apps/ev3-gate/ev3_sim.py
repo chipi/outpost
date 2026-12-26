@@ -10,7 +10,7 @@ connections to it (ADR-0022):
 | `GET /api/sim/truth` | `{wall_ns, pose: [x, y, yaw], z}`, the chassis pose and height from the world; the shape of nxt-web's |
 | `GET /api/sim/geometry` | `{sprocket_diameter_m, track_width_m}`, what the model's tachos imply (measured on first use, a few seconds) |
 | `GET /api/sim/posture` | `{wall_ns, sim_time, z, pitch_deg, roll_deg, peak, touching, off_floor_longest_s, static}`: the chassis's tilt, its peaks and each drive element's floor contact since the first read, and the centre of mass and tipping lines (RFC-0039 R7, the payload check) |
-| `GET /api/sim/render` | `{wall_ns, pose, z, width, height, rgb, depth, camera}`, the depth camera's RGB and depth with the pose of the same instant (RFC-0039's revision of 2026-12-25); 404 `no_camera` for a robot whose profile declares none, 500 `render_failed` |
+| `GET /api/sim/render` | `{wall_ns, pose, z, width, height, rgb, depth, camera}`, the depth camera's RGB and depth with the pose of the same instant (RFC-0039's revision of 2026-12-25); 404 `no_camera` for a robot whose profile declares none, 500 `render_failed`; this and `/api/sim/posture` are served only with $OUTPOST_TRUTH_TOKEN set (403 `token_required` without) |
 
 Both are read-only and need no lease. Run it under nxt-web's interpreter (MuJoCo and outpost_mujoco are in its venv): it prints
 `ev3-sim truth on HOST:PORT` and then the gate's own `ev3-gate listening on HOST:PORT`, each with the port it got (0 picks a free one).
@@ -41,6 +41,7 @@ def load_gate(path=None):
 
 
 TRUTH_TOKEN_ENV = "OUTPOST_TRUTH_TOKEN"
+TOKEN_REQUIRED = ("/api/sim/render", "/api/sim/posture")        # served only with a token set, whatever else the port allows
 
 
 def truth_server(hardware, host, port):
@@ -49,7 +50,20 @@ def truth_server(hardware, host, port):
     token = os.environ.get(TRUTH_TOKEN_ENV)
 
     class Handler(BaseHTTPRequestHandler):
+        def send(self, status, answer):
+            body = json.dumps(answer).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path in TOKEN_REQUIRED and not token:
+                # a render and a posture are only for the referee and the image face, which hold the token the host service made: with none set (a gate started by hand) they are not served
+                self.send(403, {"error": "token_required"})
+                return
             if token and not hmac.compare_digest((self.headers.get("Authorization") or "").replace("Bearer ", "", 1).encode(), token.encode()):
                 body = json.dumps({"error": "unauthorized"}).encode()
                 self.send_response(401)
@@ -63,20 +77,17 @@ def truth_server(hardware, host, port):
                 reads["/api/sim/render"] = hardware.sim_render
             if hasattr(hardware, "sim_posture"):
                 reads["/api/sim/posture"] = hardware.sim_posture
-            read = reads.get(self.path.split("?", 1)[0])
+            read = reads.get(path)
             status = 200 if read else 404
             try:
                 answer = read() if read else {"error": "not found"}
             except getattr(hardware, "NoCamera", ()) as exc:   # a robot with no camera: said, not a server error
                 status, answer = 404, {"error": str(exc)}
-            except Exception as exc:                    # a render that failed (no GL, a context lost): the face says render_failed
-                status, answer = 500, {"error": "render_failed", "detail": "{}: {}".format(type(exc).__name__, exc)}
-            body = json.dumps(answer).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            except getattr(hardware, "RenderFailed", ()) as exc:      # a render that did not come (a stalled or lost GL context): the image face says render_failed
+                status, answer = 500, {"error": "render_failed", "detail": str(exc)}
+            except Exception as exc:                    # any other read that failed is that read's: never a render's
+                status, answer = 500, {"error": "internal", "detail": "{}: {}".format(type(exc).__name__, exc)}
+            self.send(status, answer)
 
         def log_message(self, *args):
             pass
@@ -89,8 +100,8 @@ def truth_server(hardware, host, port):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="The EV3's gate program on a MuJoCo brick, and the world's truth on a port of its own")
     ap.add_argument("--model", required=True, metavar="ROBOT_XML", help="the robot's MuJoCo model, e.g. robots/ev3-base/robot.xml")
-    ap.add_argument("--profile", metavar="PROFILE_JSON", help="the robot's profile: its range sensor, footprint and locomotion are the world's numbers "
-                    "(default: profile.json beside the model)")
+    ap.add_argument("--profile", metavar="PROFILE_JSON", help="the robot's profile: its range sensor, footprint and locomotion (and a kit's payload and camera) are the world's numbers "
+                    "(default: profile.json beside the model, which is the model's own robot: a model reached through a symlink, a kit variant's, is not, and needs this)")
     ap.add_argument("--world", metavar="SCENE_JSON", help="the scene's boxes and bounds (default: a bare floor)")
     ap.add_argument("--start", nargs=3, type=float, metavar=("X", "Y", "YAW_DEG"), default=(0.0, 0.0, 0.0), help="the start pose, metres and degrees")
     ap.add_argument("--host", default="127.0.0.1", help="the address both ports listen on (no authentication)")

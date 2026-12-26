@@ -70,7 +70,7 @@ SOCKETS = {"robot": "{robot}.sock", "depth": "{robot}-tof.sock", "map": "{robot}
 SOCKET_NAMES = tuple(SOCKETS)
 KEYS = {"host", "kind", "robot", "pollen", "state", "truth_port", "cargo_bin", "sockets"}
 MUJOCO_KEYS = {"host", "kind", "robot", "state", "gate_program", "gate", "truth_port", "project", "program", "model", "scene", "start", "params",
-               "takeover_names", "page_port", "connector", "image"}
+               "takeover_names", "page_port", "connector", "image", "profile"}
 GATE_PROGRAMS = ("nxt-web", "ev3-gate")
 REAL_GATE_PROGRAMS = GATE_PROGRAMS + ("robotd",)      # a real robot's `backend` (robot.json): the duck's robotd is no gate program on MuJoCo, and is the real duck's
 REAL_KEYS = {"host", "kind", "robot", "sockets"}
@@ -144,6 +144,7 @@ class MujocoHost:
     takeover_names: Path | None = None      # nxt-web's --takeover-names file, or None: nobody may take the lock
     connector: Connector | None = None      # started in front of the gate on reset; None: the host has no robot or depth socket
     page_port: int | None = None            # nxt-web's own page and API (--port), where a caller wants them; None: a free port nobody here needs
+    profile: Path | None = None             # the robot's profile, for a gate program that has no connector to take it from and a model that is not beside it (a kit variant's robot.xml, a symlink resolved to the body's folder); else None
     image: bool = False                     # the robot's profile declares a depth camera the gate renders (RFC-0039's revision of 2026-12-25, R5): the host then has an `image` socket, the image face's
     truth_token: str | None = field(default=None, repr=False, compare=False)    # the truth port's token (ADR-0022), made by the host service per `up`; never in as_json or a host file
 
@@ -177,6 +178,8 @@ class MujocoHost:
             d["connector"] = {"program": str(c.program), "profile": str(c.profile)}
         if self.image:
             d["image"] = True
+        if self.profile is not None:
+            d["profile"] = str(self.profile)
         return d
 
 
@@ -283,11 +286,11 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     if d.get("params") is not None:
         raise bad("'params' is gone: the simulated world's numbers (the ultrasonic's cone, range and mount, the body, the speed) are the robot's profile's "
                   "(sensors, footprint, locomotion), RFC-0044 step 4d")
-    only = {"nxt-web": ("page_port",), "ev3-gate": ("model", "image")}      # the keys one gate program takes and the other does not
+    only = {"nxt-web": ("page_port",), "ev3-gate": ("model", "image", "profile")}      # the keys one gate program takes and the other does not
     for k in {k for ks in only.values() for k in ks} - set(only[program_name]):
         if d.get(k) is not None:
             raise bad(f"'{k}' is not a key of gate_program {program_name!r}")
-    for k in ("program", "model", "takeover_names"):
+    for k in ("program", "model", "takeover_names", "profile"):
         if d.get(k) is not None and (not isinstance(d[k], str) or not d[k]):
             raise bad(f"'{k}' must be a path or null")
     if d.get("image") not in (None, True, False):
@@ -304,7 +307,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     return MujocoHost(source, d["kind"], robot, _path(d["state"]), program_name, d["gate"], truth_port, project, program, _path(d["scene"]),
                       tuple(float(v) for v in start), model,
                       _path(d["takeover_names"]) if d.get("takeover_names") else None,
-                      _connector(d.get("connector"), project, bad, "nxt-shooterbot" if nxt else "ev3-base"), page_port, bool(d.get("image")))
+                      _connector(d.get("connector"), project, bad, "nxt-shooterbot" if nxt else "ev3-base"), page_port, _path(d["profile"]) if d.get("profile") else None, bool(d.get("image")))
 
 
 def parse_duck(d: dict, source: Path) -> Host:
