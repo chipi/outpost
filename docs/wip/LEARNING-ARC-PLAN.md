@@ -180,6 +180,24 @@ ADR's own formula gives 2 x (0.14 + 0.113) = 0.506 m, a clearance of about 0.253
    and low obstacles are a sensing and mapping change, not a case for the learned controller, which
    sees the same sensor.
 
+**First reading of the plan loss, 2026-12-26 (no new runs; not yet the floor).** `observatory
+clearance` over the surviving labs on the 12 flaky scenes at six repeats, sound runs only; the
+statistic is the profile's (p95 over runs of each run's p95, ticks within 0.30 m):
+
+| Set | Odometry patch | Runs | Plan loss | Highest run |
+| --- | --- | --- | --- | --- |
+| `night-odo/main` (b371fb51) | v1 | 70 | 0.096 m | 0.113 m |
+| `night-odo/odo` (31a97985) | v2 | 70 | 0.069 m | 0.079 m |
+| `lowreach/odo` (eacf3a9c) | v2 | 72 | 0.073 m | 0.093 m |
+
+Patch v2 is on main (27b86545), and the navigator's later fixes are off by default. With v2 the
+amendment's formula gives about 0.14 + 0.073 = **0.213 m, not the 0.253 m expected** when it was
+adopted. At that floor ch26-s3 (0.221) and ch25-s2 (0.239) are above it and would gate again, against
+point 3's list. That conflict is the operator's to decide; no scene list has been changed. **Not
+covered:** the 12 scenes were chosen because main failed them, and v1's challenges, most of ch26 and
+ch27 and the open floor are absent, so the floor still needs a baseline of today's main on the whole
+gating sets.
+
 **Order of the work after the amendment:** re-measure the plan loss (no tuning); then the in-floor
 navigator bugs the round found (the start-pose phantom refusal, ch14-s1 and others; the route
 choice on ch26-s4; F3's hold on `robot_unhealthy`), each with its own before and after (rule 5);
