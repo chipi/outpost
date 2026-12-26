@@ -1,15 +1,15 @@
 # RFC-0057: Where training runs: trainers as plug-ins
 
-**Status:** Proposed. Nothing in it is built, and the operator has accepted none of it. The choices
-in "What the operator decides" are the operator's to answer.
-**Date:** 2026-12-26, revision 3
+**Status:** Accepted by the operator, 2026-12-26 (revision 4; all six questions answered, none open).
+Nothing in it is built.
+**Date:** 2026-12-26, revision 4
 **From:** the operator, 2026-12-26, in the computer vision session's chat: do not hard-code the
 NVIDIA DGX; modularise, so that people plug in the hardware they have, local or on the network,
 borrowed, hired or rented, for the robots' policies and for the OAK detector.
 **Builds on:**
 
 - [ADR-0028](../adr/ADR-0028-the-learning-lifecycle.md): the learning lifecycle, with its
-  2026-12-25 amendment.
+  2026-12-25 amendment; its decision 8 was rewritten in place for this RFC.
 - [PRD-005](../prd/PRD-005-training-and-evaluation.md): training and evaluation. "FR n.m" in this
   RFC is one of its numbered requirements.
 - [RFC-0031](RFC-0031-learning-in-the-lab.md): learning in the lab (the ledger, the build order).
@@ -28,37 +28,39 @@ sends a job to a trainer, judges what comes back, and never trusts the trainer's
 
 ```json
 "trainers": [
-  {"name": "this-laptop", "kind": "local", "owner": "self", "accelerator": "none", "memory_gb": 16},
-  {"name": "rented-a100", "kind": "ssh", "owner": "<provider name>", "send_datasets": true,
-   "rate_usd_per_h": 1.8, "accelerator": "cuda", "memory_gb": 80, "host": "gpu.example.net",
-   "user": "ubuntu", "key_file": "/home/you/.config/outpost/rented-a100.key",
+  {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16},
+  {"name": "rented-a100", "kind": "ssh", "rate_usd_per_h": 1.8, "accelerator": "cuda",
+   "memory_gb": 80, "host": "gpu.example.net", "user": "ubuntu",
+   "key_file": "/home/you/.config/outpost/rented-a100.key",
    "known_hosts": "/home/you/.config/outpost/rented-a100.hosts"},
   {"name": "friend-colab", "kind": "manual", "owner": "a-friend", "accelerator": "cuda",
-   "memory_gb": 16, "max_runtime": "12h"},
-  {"name": "dgx", "kind": "manual", "owner": "homelab", "accelerator": "cuda", "memory_gb": 64,
-   "arch": "aarch64", "keep_clear": ["23:45Z-03:00Z"], "ends_before": "23:20Z",
-   "setup_min": 2, "teardown_min": 8}
+   "memory_gb": 16, "max_runtime": "12h"}
 ]
 ```
 
 - **`local`** runs the job on this machine, in its own process and venv. It is the first adapter.
-- **`ssh`** reaches a machine you own, borrow or rent. A rented GPU has no provider SDK: it is
-  another machine, rented by hand (decided, 2026-12-26).
+- **`ssh`** reaches any machine you can log in to: owned, borrowed, rented or the DGX. A rented GPU
+  is an ordinary entry with no provider SDK. Listing an entry is your choice to send jobs and
+  data there.
 - **`manual`** is anywhere you carry a bundle by hand, such as Colab. You enter its states.
-- **The DGX** is the homelab's machine, a `manual` entry owned by `homelab`: the homelab runs its
-  swaps, and no platform code logs in to it (ADR-0028 decision 8).
+- **The DGX** is an ordinary `ssh` entry, planned and not reachable: it has no key and no login.
+  The homelab creates the login, and decides what it may do, on your go in its own session. Until
+  then the DGX is used by hand as today (ADR-0028 decision 8).
+- **`owner`** is optional, informational text for the Inventory and a result's provenance. No rule
+  depends on it.
 
 The lab **refuses**:
 
-1. to send a dataset to an owner you have not named for it (`send_datasets`);
-2. to open a pickle (`.pt`);
-3. to trust a result's own metrics: it evaluates every model itself.
+1. to open a pickle (`.pt`);
+2. to trust a result's own metrics: it evaluates every model itself;
+3. a long or paid job whose smoke gate has not passed (section 2).
 
 The lab **will not**:
 
 1. install on, configure or operate a machine it does not own;
 2. promote a model: the operator does (ADR-0028 decision 5);
-3. start a non-local run without the operator's own go, naming trainer, commit, cap and window.
+3. start a non-local run without the operator's own go, naming trainer, commit, cap and window;
+4. trigger a GPU swap: the homelab swaps when needed.
 
 ADR-0028 decisions 2 to 6 and project rules 1, 2 and 6 are unchanged.
 
@@ -73,7 +75,9 @@ ADR-0028 decisions 2 to 6 and project rules 1, 2 and 6 are unchanged.
 - **Result:** the model files and a record, as a bundle.
 - **Bundle:** a folder whose `manifest.json` lists every file with its SHA-256. The bundle's
   identity is the SHA-256 of that manifest.
-- **Owner:** who holds the trainer's hardware and disks: `self`, `homelab`, or a name. Required.
+- **Owner:** who decides what a login to the trainer may do. The entry's `owner` text is optional
+  and informational.
+- **Gate:** a check in a job's window that must pass before the training starts (section 2).
 - **Ledger:** Mission Control's table of training requests and their states (RFC-0031 6.1).
 - **Window:** the span a job, with its setup and teardown, must finish in.
 - **Homelab, DGX:** the operator's infrastructure repository and session, and its GPU machine
@@ -81,43 +85,31 @@ ADR-0028 decisions 2 to 6 and project rules 1, 2 and 6 are unchanged.
 
 ## What the operator decides
 
-**Decided (2026-12-26).** The platform does not assume the DGX; other people's hardware is
-pluggable; policies and detectors are both in scope; the control surface is config in the UIs the
-lab has. A rented GPU is an `ssh` entry, rented by hand; there is no provider adapter and no SDK.
+Everything is decided; nothing is open. Answers of 2026-12-26, in the computer vision session:
 
-**Still open, each with a recommendation.**
-
-1. **Keep RFC-0031 section 10.2's order, and narrow FR2.3 to the homelab entry?**
-   *Recommendation: yes.* FR2.3 holds the adapter back until the homelab offers a machine
-   interface. Read your ask of 2026-12-26 as lifting that for `local` and `ssh`, and RFC-0031's
-   Q6 (adapter "after MVP 2") with it; the homelab entry keeps the condition. Confirm both.
-   Why: [section 6](#6-build-order-and-gates).
-2. **Is the owner of a rented box the provider, with trust following the owner?**
-   *Recommendation: yes.* You hold the box for an hour, but the provider holds its disks and
-   image, so a dataset goes there only by `send_datasets: true` on that entry, and its results
-   carry the provider's name and need an extra confirmation. Why: [section 3](#owner).
-3. **Does every non-local run need a go from you, never relayed by an agent?**
-   *Recommendation: yes.* The go names trainer, commit, cap and window, and the trainer service
-   refuses a submit without a token minted from it (PRD-005 FR1.6).
-   Why: [section 4](#4-the-control-surface).
-4. **Must a billed trainer wait for the learning arc's smoke gate (G1)?** G1 is the arc's short
-   smoke job, not built. *Recommendation: yes.* Why: [section 6](#6-build-order-and-gates).
-5. **Do the wording changes of section 7 go in as dated, appended amendments?**
-   *Recommendation: yes,* as ADR-0028's 2026-12-25 amendment did, never a rewrite of decision 8.
-   Why: [section 7](#7-changes-to-existing-documents).
-6. **Who imports a result: your CLI with `--confirm`, or a runner endpoint Mission Control
-   calls?** *Recommendation: the CLI,* `outpost-runner model import --confirm`, run by you. The
-   confirm becomes a ledger row (who, when, SHA-256). Why: [section 5](#import).
+- **The platform does not assume the DGX.** Other people's hardware is pluggable; policies and
+  detectors are both in scope; the control surface is config in the UIs the lab has.
+- **Order (question 1): yes.** RFC-0031 section 10.2's order stands; `local` and `ssh` come sooner;
+  FR2.3's condition stays for the homelab only.
+- **Rented machines (question 2): ordinary `ssh` entries.** Rented or owned means nothing; ssh
+  access is what counts. The provider-as-owner rule, the extra confirmation, `send_datasets` and
+  owner-derived trust are dropped. `owner` stays as optional information only.
+- **The go (question 3): one per non-local run, for now,** to be reassessed once built.
+- **Smoke gate (question 4): required** before a long or paid run (section 2).
+- **Wording (question 5): ADR-0028 decision 8 and PRD-005 FR2 are rewritten in place** (section 7).
+- **Import (question 6): one token-gated route, three callers** (CLI, a Mission Control action, an
+  agent), each gated like submit (section 5).
+- **The DGX:** an ordinary `ssh` entry. The RFC designs no DGX-specific gate, phases or homelab
+  script; the homelab swaps when needed.
 
 ## 1. Why this is needed
 
-ADR-0028 decision 8 says "Nothing in the platform touches the DGX", and FR2.1 repeats it. That
-protects the homelab and stays absolute for the DGX. It was written as if the DGX were the only
-trainer, so a contributor with a laptop, a rented GPU or no GPU has no supported path. A second
-need has appeared: RFC-0054 plans to train a detector from the Workshop's labels, and its path
-would be written twice unless the shape is shared. The method does not depend on the machine
-(ADR-0028 decisions 1 and 2: a model is its files and checksums), so the lab's evaluation is the
-check that matters, not where training ran.
+ADR-0028 decision 8 said "Nothing in the platform touches the DGX", and FR2.1 repeated it. It
+protected the homelab, and it was written as if the DGX were the only trainer, so a contributor with
+a laptop, a rented GPU or no GPU has no supported path. A second need has appeared: RFC-0054 plans
+to train a detector from the Workshop's labels, and its path would be written twice unless the shape
+is shared. The method does not depend on the machine (ADR-0028 decisions 1 and 2: a model is its
+files and checksums), so the lab's evaluation is the check that matters, not where training ran.
 
 ## 2. A job: one shape for every kind
 
@@ -155,8 +147,7 @@ is a new job. A second submit of one id returns the first handle (idempotent). T
 keeps `<state>/train/<job id>/` and re-reads it on restart. A local process that vanished is
 `interrupted`.
 
-`resume_from` names a checkpoint by SHA-256. A checkpoint from an owner other than `self` or
-`homelab` resumes on that entry only. A `.pt` is a pickle: no lab process opens one. Only a trainer
+`resume_from` names a checkpoint by SHA-256. A `.pt` is a pickle: no lab process opens one. Only a trainer
 does, and a `local` trainer does it in its own process and venv.
 
 ### Inputs, requirements and egress
@@ -171,12 +162,28 @@ does, and a `local` trainer does it in its own process and venv.
   need and the entry declares what it has; the lab refuses when the first exceeds the second.
   The one measurement known is 5.1 GB of GPU memory for the duck's first task at 4096
   environments (`robotics-training.md`); none exists for the nav task.
-- **Egress** is bounded by the entry's owner. A dataset or a duck pool goes only to `self` and
-  `homelab`, or to an entry that sets `send_datasets: true`. A duck job sends its pool (30,000
-  items, git-ignored in microduck-nav), the walker and the profile's values. The trainer needs
-  GitHub and the package indexes. The learning arc's sealed set is never in a job.
-- **Gates** are checks that must have passed before submit, such as G1 (section 6). The go lists
-  them.
+- **Egress** is the entry itself: listing it is your choice to send jobs and data there. A duck
+  job sends its pool (30,000 items, git-ignored in microduck-nav), the walker and the profile's
+  values. The trainer needs GitHub and the package indexes. The learning arc's sealed set is never
+  in a job.
+- **Gates** are checks that run in the job's window before the training. The go lists them.
+
+### Gates and the smoke
+
+A long or paid job needs a smoke gate. `gates` lists the recipe entries to run first, in the same
+window; the gate decides, and the training starts only on its pass. They are not two jobs chained
+by a result.
+
+- **Two entries, one recipe, one commit.** The recipe has a `smoke` entry and a training entry,
+  each with a one-unit duration (`6m`, `210m`). The job names both.
+- **One last line** of the smoke's output is `SMOKE PASS` or `SMOKE FAIL <reason>`, and the exit
+  code is 0 or 1. It writes `smoke.json` beside the artefacts: commit, pins, checks, durations.
+- **The trainer service reads the exit code and `smoke.json`,** never a log.
+- **The window counts the smoke.** Its runtime and overhead are inside the window budget, so
+  `start + smoke + max_runtime + setup_min + teardown_min <= ends_before`.
+- **Who builds it.** The lab session builds the `smoke` entry in microduck-nav, from the learning
+  arc's G1 design (`LEARNING-ARC-FINDINGS`). A first DGX smoke run is planned soon, on your go
+  per run in the acting sessions, once the DGX's login exists.
 
 ### Rule 1: the profile is the only source of a robot value
 
@@ -200,7 +207,7 @@ The installation file already holds `environments` entries, one per robot and en
 name the host service which brings a simulator up (ADR-0040 amendment 2;
 `libs/runfile/src/runfile/installation.py`). `trainers` is the same pattern. Its keys are
 proposals: unknown keys refused, one entry per name, and two new installation keys,
-`trainers` and `train_service` (neither is in `KEYS` today, `installation.py:82`). The DGX's
+`trainers` and `train_service` (neither is in `KEYS` today, `installation.py:82`). A DGX entry's
 `memory_gb` is the container's cap (`ROBOTICS_MEM_LIMIT` 64g), not the 121 GiB pool the GB10
 shares between CPU and GPU.
 
@@ -210,26 +217,24 @@ by default.
 | Kind | Where it runs | State and reachability come from |
 | --- | --- | --- |
 | `local` | this machine | the process itself |
-| `ssh` | a machine you own, borrow or rent by hand | an ssh connection with the entry's key |
+| `ssh` | any machine you can log in to, the DGX included | an ssh connection with the entry's key |
 | `manual` | anywhere you carry a bundle | you: states are entered, not observed |
 
-The DGX is `kind: manual, owner: homelab`. The `homelab` owner adds the DGX skill's `preflight.py`
-as validation and the window checks. A `homelab` kind exists only once the homelab offers a machine
-interface (FR2.3), and that interface is never ssh to the DGX (FR2.1).
+### The owner decides
 
-### Owner
+The platform never installs on, configures or manages a machine it does not own. The rule is
+generic: **the owner decides what a login may do, and the owner's rules override the lab's checks.**
+The lab's ssh adapter needs only four things: run the recipe's entry in a working directory, read
+its output, copy files back, and stop it. An owner may enforce more, such as a clock rule on the machine.
 
-The owner holds the hardware and, for a rented box, the disks. The platform never installs on,
-configures or manages a machine it does not own; an entry is the owner's statement of "you may
-send jobs here, in this way".
+As one example, not a design: the homelab may restrict the DGX login as it chooses (a restricted
+key, no sudo). Creating that login is the homelab's work and needs your go in its session. When a
+run needs the DGX's GPU, the homelab swaps it, and back, on your per-run go there; the trainer
+service never calls a swap, and the entry only declares the DGX's window. The job waits until the
+entry is available.
 
-- A rented box's owner is the provider, never `self`. You hold the box for an hour; the provider
-  holds its disks and its image.
-- Egress is per entry: `send_datasets: true`.
-- Its results carry the provider's name and need the extra confirmation (section 5).
-- A resume from its checkpoint runs on that entry only.
-- Cost is an estimate, time times `rate_usd_per_h`, labelled, never a bill. FR1.2's GPU-hours
-  ceiling and the USD cap bound one run, and the job ends at the first reached.
+Cost is an estimate (time times `rate_usd_per_h`), never a bill. FR1.2's GPU-hours ceiling and the
+USD cap bound one run; the job ends at the first reached.
 
 ### Capabilities, secrets and the window
 
@@ -254,7 +259,7 @@ into shared logs.
 **The window.** An entry that has hours it cannot give says so: `keep_clear`, `ends_before`,
 `setup_min`, `teardown_min`. The job says only when it must end. The lab refuses a job unless the
 start is outside every `keep_clear` span (for the DGX, `start >= 03:00Z`) and `start +
-max_runtime + setup_min + teardown_min <= ends_before` (FR1.4). The skill's `preflight.py`
+smoke + max_runtime + setup_min + teardown_min <= ends_before` (FR1.4). The skill's `preflight.py`
 (`check_window`) checks the 03:00Z start and the end today, with 2 and 8 minutes, margins on
 measured swaps of 1 minute in and 6 minutes 18 seconds back. The homelab's nightly jobs run from
 00:00Z. The operator's deadline is 23:20Z; the recipe says back by 23:30Z. Deadline plus the 8
@@ -268,14 +273,15 @@ Each piece goes where its kind of work already lives.
 
 **Mission Control** is the only place a job is requested and approved. It holds the ledger
 (ADR-0028 decision 7; RFC-0031 sections 6.1 and 6.2). The go is your own action in its UI, or
-your word in the acting session; an agent never relays it. The go names trainer, commit, cap and
+your word in the acting session; an agent never relays it. A go is required for every
+non-local run, for now; it is to be reassessed once built. The go names trainer, commit, cap and
 window, and shows the USD estimate and the GPU-hours ceiling side by side.
 
 **The approval token.** The trainer service accepts `submit` only with a token bound to the
 trainer, commit, cap and window. Mission Control mints it on your action. A local process or agent
 without a token is refused. The host service's token is optional
 (`libs/simhost/src/outpost_host/client.py:7`); this is the stricter form. How the service verifies
-a token (a key file under section 3's checks) is open for the build.
+a token (a key file under section 3's checks) is for the build to settle.
 
 **The trainer service**, `outpost-train serve`, is a service with a CLI, like `outpost-host
 serve`. It has no page, so it is not a third app (ADR-0028 decision 7). Five adapter operations
@@ -292,10 +298,10 @@ sit behind it, plus a sixth service operation, `check(entry)`. Therefore:
 - tests drive the service's API without Mission Control, as RFC-0045's passes do.
 
 **The Workshop** shows and checks, never submits. Its Inventory lists each trainer with its
-capabilities, owner and last check. It asks the trainer service for a check: the service connects
+capabilities, owner text and last check. It asks the trainer service for a check: the service connects
 with the entry's key and answers `reachable`, `unreachable` or `not checked`. The Workshop never
-holds a key file. For `manual` entries, and for the DGX, the answer is always `not checked:
-hand-carried`; the homelab has promised no reachable signal.
+holds a key file. For `manual` entries the answer is always `not checked:
+hand-carried`. A DGX entry reads `unreachable` until its login exists.
 
 For a `manual` entry Mission Control is a ledger only: the operator enters each state, because
 nothing observes the trainer.
@@ -310,7 +316,7 @@ state:
 
 - `done`: it finished by itself;
 - `stopped_with_checkpoint`: it ended by timeout or a stop and kept a checkpoint (RFC-0031 Q7;
-  FR1.3). A timed DGX run always ends this way; **that is not a failure**;
+  FR1.3). A timed run always ends this way; **that is not a failure**;
 - `interrupted`: the trainer lost the machine (normal on a rented box); a partial result may exist;
 - `failed`: it ended with an error;
 - `cancelled`: from any state before `running`'s first save;
@@ -321,7 +327,7 @@ result that arrives after the window is importable and labelled **late**.
 
 **Cancel is per kind.** rsl_rl, the duck project's training library, saves nothing on a stop, so
 a cancel of a running job is best effort and loses what it had not saved. A `manual` entry has no
-cancel and the DGX no stop at all: FR1.5 holds, and the homelab's `timeout` is the bound. STOP and
+cancel, and a recipe's own `timeout` bounds every run: FR1.5 holds. STOP and
 STOP ALL reach no trainer (RFC-0031 section 7.4).
 
 ## 5. A result: one shape, and the lab judges it
@@ -349,18 +355,20 @@ fixes its layout the two must agree before either is built; if not, this bundle 
   `outpost-runner model import`. `trained_on` is filled from the job (section 2), and
   `policy_step_s` and `lateral_limit` are required outputs.
 - **A trainer's provenance** goes in `<sha256>.onnx.train.json` beside the record, because
-  `modelrecord.check` refuses unknown keys: trainer name, kind, owner, the recipe as submitted,
-  the lock's hash, the producing state and whether it was late. "Hardware it reported" is read
-  from the log copied back, for `manual` entries. Only the runner (`profile candidate`) and the
+  `modelrecord.check` refuses unknown keys: trainer name, kind, the owner text if any, the recipe as
+  submitted, the lock's hash, the producing state and whether it was late. "Hardware it reported" is
+  read from the log copied back, for `manual` entries. Only the runner (`profile candidate`) and the
   Observatory's model page read this file.
 
 ### Import
 
-You run `outpost-runner model import --confirm`. It checks and copies; the confirm is posted to
-Mission Control, which appends a ledger row (who, when, SHA-256). The alternative is a runner
-endpoint Mission Control calls (question 6). Mission Control cannot import `outpost_runner` and
-cannot read the models folder (`check_boundaries.py:98`, `FORBIDDEN_MODULES` at `:137-149`), so it
-labels a foreign result from its own row: the job named the trainer and the entry names the owner.
+Import is **one token-gated route** with three callers: the CLI (`outpost-runner model import
+--confirm`), a Mission Control action, and an agent. Each is gated like submit: your own action in
+the UI, or your word in the acting session. The route checks and copies; the confirm is a ledger
+row (who, when, SHA-256) that Mission Control appends. Mission Control cannot import
+`outpost_runner` and cannot read the models folder (`check_boundaries.py:98`, `FORBIDDEN_MODULES`
+at `:137-149`), so it reaches the route only over HTTP and labels a result from its own row: the job
+named the trainer.
 
 - The manifest's hashes must match the files; the record must name the job asked for; the model
   must declare the robot and layer the job named (ADR-0028 decision 3).
@@ -368,9 +376,8 @@ labels a foreign result from its own row: the job named the trainer and the entr
   extracted under safe-extract rules (no absolute paths, no `..`, no links out, a size limit).
 - For ONNX, import refuses external data and custom operators. That refusal is not built, and no
   tooling that does it without loading the model has been checked.
-- **Trust follows the owner.** A result from an owner other than `self` or `homelab` is labelled
-  and needs an extra confirmation to promote, including `outpost-runner profile candidate --model
-  <sha>`, which today needs only a SHA-256.
+- A result is trusted no more or less for its machine. Every result is evaluated and promoted the
+  same way, and `outpost-runner profile candidate --model <sha>` needs your go like any promotion.
 
 ### The lab judges
 
@@ -396,41 +403,33 @@ The order is RFC-0031 section 10.2's (Accepted) with one addition:
 5. **The trainer service**, `libs/trainhost`, with `check` and the approval token.
 6. `local`, the first adapter, then `ssh`.
 
-**FR2.3 narrowed.** FR2.3 says no adapter before "the homelab offers a machine interface".
-RFC-0031 Q6 put the adapter after MVP 2. The change is a dated, appended one: the condition
-applies to a `homelab` kind alone, so `local` and `ssh` do not wait on it (question 1). The homelab
-plans and promises no machine interface; until it does, the DGX is a `manual` entry and
-`preflight.py` is its validation.
+**FR2.3, rewritten in place** (section 7): the adapter is no longer held back until the homelab
+offers a machine interface. `local` and `ssh` come sooner, after the ledger. RFC-0031 Q6 (adapter
+"after MVP 2") is read the same way. No machine interface is needed: the DGX is an ordinary entry
+once its login exists.
 
-**Gates.** The learning arc's smoke gate G1 (a short job in the same window; training starts only
-on SMOKE PASS) is not built. A billed trainer requires it, and a job's `gates` list names it. An
-adapter does not change the arc's order: a trainer that exists does not start a step the arc has
-not asked for. The arc's mid-run check (G3, stop near 100 iterations if the policy has collapsed
-into standing) is the carrier's job on a `manual` entry, which has no `logs()`.
+**Gates.** The learning arc's smoke gate G1 is not built; the lab session builds the `smoke` entry
+in microduck-nav. A long or paid job requires it (section 2). An adapter does not change the arc's
+order: a trainer that exists does not start a step the arc has not asked for. The arc's mid-run
+check (G3, stop near 100 iterations if the policy has collapsed into standing) is the carrier's job
+on a `manual` entry, which has no `logs()`.
 
 ## 7. Changes to existing documents
 
-None is applied by this RFC. Each is text for the operator to accept, as a dated, appended
-amendment, never a rewrite of an accepted decision.
+Rewritten in place on 2026-12-26, each with a dated line in its own header:
 
-- **ADR-0028**, an amendment "of 2026-12-26: trainers", after the 2026-12-25 one. Decision 8 is
-  not edited. It says: "Decision 8 is about the operator's DGX and holds as written. The homelab
-  runs the swaps. A trainer other than the DGX is its owner's: the platform sends a job through
-  the trainer service and never installs on, configures or operates a machine it does not own. A
-  login the owner granted to an `ssh` entry, with a key file made for it, is not 'the platform
-  logging in to the DGX': FR2.1 stays absolute for the DGX, which is a `manual` entry with no key
-  file."
-- **PRD-005** keeps FR2.1; gains FR2.4 (a trainer other than the DGX; the owner-granted login);
-  FR2.2's import follows section 5; FR2.3 is narrowed as in section 6; FR1.2's train spec gains
-  the named fields and `gates`.
-- **RFC-0054** would say "on a trainer", and its dataset-transfer question becomes this bundle.
-- **The `dgx-training-run` skill** becomes the guide to the `owner: homelab` entry; its generic
-  checks become checks of every recipe. RFC-0031 section 7.5 reads through the same lens.
+- **ADR-0028 decision 8** now reads: a trainer is its owner's; the platform sends jobs only to
+  entries the owner granted; the owner (for the DGX, the homelab) prepares the machine and runs
+  the GPU swaps.
+- **PRD-005 FR2.1** (the platform reaches a machine only through an owner-granted entry, the DGX
+  included), **FR2.2** (import through the one token-gated route) and **FR2.3** (adapters sooner,
+  no homelab condition), and goal 3.
+- **Still to do:** PRD-005 FR1.2's train spec gains the named fields and `gates`; RFC-0054 says
+  "on a trainer"; the `dgx-training-run` skill stays the by-hand guide until a DGX entry exists.
 
 ## 8. Not verified, and not covered
 
-Written on 2026-12-26 from the documents and code named here, without running anything. The code
-claims with file and line were read in the files.
+Written on 2026-12-26 from the documents and code named here, without running anything.
 
 - Nothing here is built or tested: the `trainers` keys, state names, bundle layout, provenance
   file, token and the six service operations are proposals. Mission Control has no endpoint to
@@ -442,21 +441,22 @@ claims with file and line were read in the files.
   and runs a job only on the operator's per-run go, given in the homelab's own session; its DGX
   access is read-only otherwise.
   `gpu-mode-swap.sh` has no clock check and refuses a project with no checkout (exit 3), so
-  `preflight.py` and your go check the window.
-- The mapping from `cfg.seed` to the training entry's seed is asserted, not verified.
-- `--agent.load-checkpoint` takes a DGX path, so the SHA-256 to path mapping for a resume on the
-  DGX is done by hand.
-- Not checked: any rented provider, an ssh check per entry being acceptable to a machine's owner,
-  torch's `weights_only` default, that Mission Control can host the ledger without a new
-  dependency, or that the Workshop's Inventory can list a non-sensor row.
+  `preflight.py` and your go check the window until the DGX entry exists.
+- The DGX entry has no key and no login, and nothing here creates either. What the login may do
+  is the homelab's decision; that a restricted login can serve the four operations is not checked.
+- The `cfg.seed` mapping to the training entry's seed is asserted, not verified. A DGX resume maps
+  SHA-256 to a path by hand (`--agent.load-checkpoint`).
+- Not checked: any rented provider, a smoke run on the DGX, an ssh check per entry being acceptable
+  to a machine's owner, torch's `weights_only` default, that Mission Control can host the ledger
+  without a new dependency, or that the Workshop's Inventory can list a non-sensor row.
 - Not covered: the training code and recipes, a federated or multi-trainer run, a shared queue,
   evaluation batches (they need the simulator lock and the evaluation project; not a job kind),
   the evaluation's design (RFC-0051, RFC-0045), and where a dataset lands on the DGX (only
   `/opt/robotics/cache/assets/` exists, and the homelab provides no path: open).
 
-**Revision 3, 2026-12-26.** Rewritten for length and clarity. Design changes: the owner of a
-rented box, the approval token, the import actor, the Workshop's check, the detector result, the
-DGX as `manual` with `owner: homelab`, and FR2.3 narrowed.
+**Revision 4, 2026-12-26, accepted.** Rented machines and the DGX are ordinary `ssh` entries; no
+owner-derived trust or `send_datasets`; a go per non-local run for now; a required smoke gate;
+ADR-0028 d8 and PRD-005 FR2 rewritten in place; one import route; no DGX-specific gate.
 
 ## Appendix A. Per-kind detail
 
@@ -471,7 +471,7 @@ DGX as `manual` with `owner: homelab`, and FR2.3 narrowed.
 | `fetch` | reads `out_dir` | copies `out_dir` back | you carry it; the import is the fetch |
 | Egress | none | to the host | by hand |
 
-### A.2 The DGX entry: what the homelab fixes, and what the lab sends
+### A.2 The DGX today: what the homelab fixes, and what the lab sends by hand
 
 The homelab fixes: the commit pinned in `prepare.sh` for `microduck_rl`; the container image
 (`ghcr.io/astral-sh/uv` `python3.12-bookworm`, by digest `sha256:85d4cb1a...`); the swaps; a
@@ -481,13 +481,13 @@ variables the request's values go into (`ROBOTICS_TASK`, `ROBOTICS_NUM_ENVS`,
 documents only `/opt/robotics/<project>/logs/`; the `rsl_rl/...` layout below it is the training
 library's. Hardware knowledge comes from `docker logs robotics-train`.
 
-The lab's request is relayed to the homelab, and the operator gives the per-run go in the
-homelab's own session; a go relayed by an agent is not that go. The request carries: the project,
-the full commit,
-the task, `--env.scene.num-envs`, the trainer arguments, the maximum runtime in one-unit form
-(`210m`), and a window. For a `microduck-nav` job it adds `MICRODUCK_WALKER_ONNX` (on the DGX at
-`/opt/robotics/cache/assets/walker-seed-v10/velstand.onnx`) and `ROBOTICS_TRAIN_ENTRY`. It sends
-no login, no docker command and no `.env` edit. The result is copied back by hand.
+Until the DGX has an `ssh` entry, the lab's request is relayed to the homelab, and the operator
+gives the per-run go in the homelab's own session; a go relayed by an agent is not that go. The
+request carries: the project, the full commit, the task, `--env.scene.num-envs`, the trainer
+arguments, the maximum runtime in one-unit form (`210m`), and a window. For a `microduck-nav` job it
+adds `MICRODUCK_WALKER_ONNX` (on the DGX at
+`/opt/robotics/cache/assets/walker-seed-v10/velstand.onnx`) and `ROBOTICS_TRAIN_ENTRY`. It sends no
+login, no docker command and no `.env` edit. The result is copied back by hand.
 
 Setup is outside the swap and `max_runtime`: `uv sync --frozen` runs before `timeout`. A fresh venv
 (a new project or a changed lock) is about 2 GB of CUDA wheels, 1 minute 45 seconds for 142

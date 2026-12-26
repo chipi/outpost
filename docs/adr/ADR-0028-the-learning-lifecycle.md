@@ -6,7 +6,8 @@ local-control layer and model identity on 2026-11-26 ([RFC-0025 §3.7](../rfc/RF
 revision R3), the declaration and the method on 2026-11-30 (RFC-0025 §3.12, revision L1, advisor's
 second review pending). Written as an ADR on 2026-11-30. **Amended 2026-12-25** for remote models
 (decisions 2 and 6; [the amendment](#amendment-of-2026-12-25-remote-models), accepted by the
-operator).
+operator). **Decision 8 rewritten in place on 2026-12-26** (trainers, RFC-0057, accepted by the
+operator); it formerly read "Nothing in the platform touches the DGX."
 **Date:** 2026-11-30
 **Scope:** architecture: how a learned plugin is made, evaluated, identified and adopted.
 
@@ -38,8 +39,12 @@ one sensor. The DGX is the homelab's, shared with production.
 7. **Learning extends the two surfaces** ([ADR-0025](ADR-0025-three-surfaces.md)): a request
    ledger and promotion in Mission Control, artefacts imported as files and a Learning view in the
    Observatory. No third app, no adopted model registry.
-8. **Nothing in the platform touches the DGX.** The homelab runs the swaps; the platform sends a
-   commit, a task, arguments and a window that ends before the nightly, and waits.
+8. **A trainer is its owner's.** The platform sends jobs only to a trainer entry its owner granted,
+   and reaches a machine no other way: it never installs on, configures or operates one. The owner
+   prepares the machine; for the DGX that is the homelab, which runs the GPU swaps on the
+   operator's per-run go in its own session, and nothing in the lab triggers a swap. A job names a
+   commit, a task, arguments and a window that ends before the nightly
+   ([RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md)).
 
 ## Consequences
 

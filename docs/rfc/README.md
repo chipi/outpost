@@ -169,6 +169,6 @@ the work was in use.
   Score](RFC-0056-the-workshops-dataset-and-score.md) (Accepted, 2026-12-26: datasets in the Workshop
   machine's data folder, Label before Score; not built)
 - [RFC-0057 — Where training runs: trainers as plug-ins](RFC-0057-where-training-runs-trainers-as-plug-ins.md)
-  (Proposed, 2026-12-26; not built)
+  (Accepted, 2026-12-26, revision 4: trainers are `local`, `ssh` and `manual` entries; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

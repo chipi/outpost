@@ -4,6 +4,10 @@
 drafted 2026-11-30; its open questions decided by the operator the same day.
 **Amended 2026-12-25 (Proposed):** FR5.8, a remote model's identity and evaluation
 ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md) section 4).
+**FR2.1, FR2.2 and FR2.3 rewritten in place on 2026-12-26** (trainers as plug-ins,
+[RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md), accepted by the operator);
+goal 3 follows. FR2.1 formerly read "Nothing in the platform logs in to the DGX"; FR2.3 formerly held
+the adapter back until the homelab offers a machine interface.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the command line, Mission Control (requests, promotion), the Observatory (the
@@ -68,8 +72,8 @@ homelab's, a learned controller never has the last word, and a model is its chec
 2. **Evaluation by pre-registered evidence.** A model reaches a robot only through the rule fixed
    before its result was read, on frozen scenarios the training never saw; the training reward and
    the harness are not the verdict.
-3. **The boundary holds.** Nothing in the platform logs in to the DGX, stops the trainer, or lets an
-   agent change what a robot runs.
+3. **The boundary holds.** The platform reaches a machine only through a trainer entry its owner
+   granted, and never lets an agent change what a robot runs.
 4. **One comparison shape for every robot.** The rules against a learned controller today, a
    second plugin on the Burger or the NXT tomorrow: two systems differing in one named layer, shown
    the same way.
@@ -164,16 +168,20 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
 
 ### FR2: The DGX boundary
 
-- **FR2.1** [Approved] all. Nothing in the platform logs in to the DGX, runs docker there, runs the
-  swap script, edits the stack's `.env` or touches the production socket; the platform sends a
-  commit, a task, arguments and a window and waits. ADR-0028 decision 8; RFC-0031 section 7.5. It
-  holds today because no such code exists.
-- **FR2.2** [Approved] CLI, OBS. Training artefacts come back by hand and are imported as files into
-  a `training/` folder beside the runs, by an import command with M1's folder as its fixture. The
-  folder's contents are RFC-0031 section 6.2's (step 2 of section 10.2).
-- **FR2.3** [Approved] MC. A trainer adapter (request, status, stop after save, fetch) is a later,
-  separate piece, not built before the homelab offers a machine interface. RFC-0031 sections 6.2 and
-  11 Q6 (B for the adapter).
+- **FR2.1** [Approved] all. The platform reaches a machine only through a trainer entry its owner
+  granted, which may be the DGX. Nothing else logs in, runs docker, runs a swap script, edits a
+  stack's `.env` or touches the production socket. The owner prepares the machine and decides what
+  the login may do; the owner's rules override the lab's checks. ADR-0028 decision 8; RFC-0057.
+- **FR2.2** [Approved] CLI, MC, OBS. A result comes back by `fetch` or by hand and is imported as
+  files into a `training/` folder beside the runs, through one token-gated import route that the
+  CLI, a Mission Control action and an agent all call. Each is gated like a submit: the operator's
+  own action in the UI, or their word in the acting session. The confirm is a ledger row. The
+  folder's contents are RFC-0031 section 6.2's (step 2 of section 10.2); RFC-0057 section 5.
+- **FR2.3** [Approved] MC. A trainer service with `local` and `ssh` adapters (submit, status, logs,
+  cancel, fetch) is built after the ledger, as RFC-0057 section 6 orders. Until a machine's entry
+  exists, that machine is used by hand as today. The DGX is an ordinary `ssh` entry, planned and
+  not reachable until the homelab creates its login; nothing in the lab triggers a GPU swap. RFC-0031
+  sections 6.2 and 11 Q6; RFC-0057.
 
 ### FR3: The recipe-bar harness, in the training scenes
 
