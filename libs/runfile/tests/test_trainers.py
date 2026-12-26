@@ -121,6 +121,7 @@ for label, d, said in [
         ("a local entry with no python", {"trainers": [{k: v for k, v in LAPTOP.items() if k != "python"}]}, "python"),
         ("a relative python", t(python="venv/bin/python"), "python must be an absolute path"),
         ("a run_as that is not a login name", t(run_as="-oProxy"), "needs run_as, the login name"),
+        ("a run_as with a trailing newline (a `$` anchor lets it through)", t(run_as="outpost-train\n"), "needs run_as, the login name"),
         ("a run_as with a space", t(run_as="out post"), "needs run_as, the login name"),
         ("a run_as of root", t(run_as="root"), "run_as"),
         ("two local entries with one run_as user", {"trainers": [LAPTOP, {**LAPTOP, "name": "second"}]}, "run_as 'outpost-train' is another entry's"),

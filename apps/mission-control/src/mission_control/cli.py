@@ -76,9 +76,24 @@ def token_command(args) -> int:
             if not args.client:
                 print("mission-control: token create needs --client NAME", file=sys.stderr)
                 return 2
-            tid, token = tokens.create(args.client, args.scope)
-            print(f"token {tid} for {args.client.strip()}{f' (scope {args.scope})' if args.scope else ''}: {token}")
-            print("This is the only time it is shown; only its hash is kept.", file=sys.stderr)
+            if args.approver and args.scope:
+                print("mission-control: an approver token has no other scope", file=sys.stderr)
+                return 2
+            if args.out is not None:
+                try:        # the file first: a token that cannot be kept is not made
+                    fd = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                except OSError as exc:
+                    print(f"mission-control: {args.out}: {exc.strerror} (a token is written to a new file, never over one)", file=sys.stderr)
+                    return 2
+            tid, token = tokens.create_approver(args.client) if args.approver else tokens.create(args.client, args.scope)
+            label = " (scope approver)" if args.approver else f" (scope {args.scope})" if args.scope else ""
+            if args.out is not None:
+                with os.fdopen(fd, "w") as f:
+                    f.write(token + "\n")
+                print(f"token {tid} for {args.client.strip()}{label}: written to {args.out} (mode 0600); it is not shown")
+            else:
+                print(f"token {tid} for {args.client.strip()}{label}: {token}")
+                print("This is the only time it is shown; only its hash is kept.", file=sys.stderr)
         elif args.action == "list":
             for t in tokens.list():
                 print(f"{t['id']}\t{t['client']}\t{'revoked' if t['revoked_at'] else 'active'}\t{t['scope'] or '-'}")
@@ -116,6 +131,8 @@ def main(argv=None) -> int:
     t.add_argument("id", nargs="?", help="the token's id, for revoke")
     t.add_argument("--client", help="the client the token names, for create (page, phone, an agent)")
     t.add_argument("--scope", choices=SCOPES, help="for create: a limit on the token ('no-real': it cannot run a goal, drive or calibrate on a real robot; the planner's and any agent's); none: no limit")
+    t.add_argument("--approver", action="store_true", help="for create: the right to give the go for a training job (RFC-0057 step 5). Only this command grants it, never an HTTP call; a process that runs as you can run it")
+    t.add_argument("--out", type=Path, help="for create: write the token to this new file (mode 0600, never overwritten) instead of printing it")
     t.add_argument("--state", type=Path, default=os.environ.get("MISSION_CONTROL_STATE"), help="the state folder of the server (env MISSION_CONTROL_STATE; default <data>/state/control from the installation)")
     m = sub.add_parser("mcp", help="the MCP server for an agent, over stdio, a client of a running API")
     m.add_argument("--token", default=os.environ.get("MISSION_CONTROL_TOKEN"), help="the token this agent's calls carry (env MISSION_CONTROL_TOKEN)")

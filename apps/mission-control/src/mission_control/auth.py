@@ -18,7 +18,8 @@ from .errors import ApiError, conflict, invalid, not_found
 
 PREFIX = "mc_"
 NO_REAL = "no-real"
-SCOPES = (NO_REAL,)
+SCOPES = (NO_REAL,)                # the limits a token may be made with, over HTTP or on the host
+APPROVER = "approver"              # not a limit: the right to give the go for a training job (RFC-0057 step 5). Only the host's `mission-control token create --approver` grants it; no HTTP call does
 
 
 def _hash(token: str) -> str:
@@ -37,6 +38,14 @@ class Tokens:
             raise invalid(f"scope is one of {', '.join(SCOPES)}, or absent for a token with no limit", "bad_scope")
         token = PREFIX + secrets.token_urlsafe(24)
         tid = self.store.execute("INSERT INTO tokens (client, hash, created_at, scope) VALUES (?,?,?,?)", (client.strip(), _hash(token), self._wall(), scope))
+        return tid, token
+
+    def create_approver(self, client) -> tuple:
+        """(id, token) for a token with the approver scope. Called by the host's command line and by tests, never by a route: POST /tokens cannot reach it."""
+        if not isinstance(client, str) or not client.strip():
+            raise invalid("client is the name this token speaks as: a non-empty string")
+        token = PREFIX + secrets.token_urlsafe(24)
+        tid = self.store.execute("INSERT INTO tokens (client, hash, created_at, scope) VALUES (?,?,?,?)", (client.strip(), _hash(token), self._wall(), APPROVER))
         return tid, token
 
     def lookup(self, token) -> tuple | None:
@@ -82,3 +91,12 @@ def unauthorized(message: str = "this call needs a token: Authorization: Bearer 
 
 def scope_forbids_approval() -> ApiError:
     return ApiError(403, "scope_forbids_approval", f"this token's scope is {NO_REAL}: it cannot give the go for a training job (that is the operator's own action)", scope=NO_REAL)
+
+
+def approver_required() -> ApiError:
+    return ApiError(403, "approver_required", "the go for a training job needs a token with the approver scope, which only the host can make: "
+                    "mission-control token create --client NAME --approver --out FILE (a process running as the operator can run it)", scope=APPROVER)
+
+
+def scope_not_grantable(scope: str) -> ApiError:
+    return ApiError(403, "scope_not_grantable", f"the scope {scope!r} is never granted over HTTP, whoever asks: on the host run mission-control token create --approver", scope=scope)

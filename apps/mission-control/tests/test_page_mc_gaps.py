@@ -365,6 +365,10 @@ with sync_playwright() as p:
     check("T5: before the press the page shows the stored job as text: the repository, the entry, the arguments (long ones whole), the inputs and the out_dir",
           shown["repo"] == "https://example.test/microduck-nav" and shown["entry"] == "scripts/train_nav.py" and "--seed <seed>" in shown["args"] and "--task Nav" in shown["args"]
           and LONG_ARG in shown["args"].replace("\n", "") and shown["inputs"] == "none" and shown["out_dir"] == "logs/out/with/a/long/path", shown)
+    more = {k: laptop.locator(f"[data-job-field={k}]").inner_text() for k in ("max_runtime", "smoke_runtime", "gates", "seed", "resume_from", "checkpoint_interval", "profile", "requirements")}
+    check("T5: ... and the run's own limits and settings: max_runtime, smoke_runtime, gates, seed, resume_from, checkpoint_interval, profile and the requirements",
+          more["max_runtime"] == "210m" and more["smoke_runtime"] == "none" and more["gates"] == "none" and more["seed"] == "7" and more["resume_from"] == "none"
+          and more["checkpoint_interval"] == "50" and more["profile"] == "none" and '"gpu_hours_cap":3' in more["requirements"].replace(" ", "") and '"accelerator":"cuda"' in more["requirements"].replace(" ", ""), more)
     check("T5: ... as text and never as HTML: the markup in an argument is on the page as characters, makes no element and runs nothing",
           laptop.locator("[data-approve-job] img").count() == 0 and laptop.locator("[data-approve-job] b").count() == 0 and "<b>bold</b>" in shown["args"] and not pg.evaluate("() => !!window.__pwned"))
     pg.set_viewport_size({"width": 375, "height": 800})
@@ -380,7 +384,7 @@ with sync_playwright() as p:
     check("T5: with no Mission Control token in the page the press says what to do (paste a token, press Use), shows the token box, and makes nothing",
           "Access token" in pg.inner_text("#toast") and pg.is_visible("#token") and pg.locator("[data-approve-text]").count() == 0
           and len(next(q for q in call("GET", "/training-requests")["requests"] if q["trainer"] == "laptop")["events"]) == n_before, pg.inner_text("#toast"))
-    operator_token = mc.tokens.create("operator")[1]
+    operator_token = mc.tokens.create_approver("operator")[1]
     pg.fill("#token", operator_token)
     pg.click("#token-set")
     laptop.locator("[data-action=approve]").click()

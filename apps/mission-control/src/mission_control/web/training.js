@@ -41,6 +41,9 @@ function trJobLines(job) {
     ["args", [...template, ...(a.extra || [])].join(" ") || "none"],
     ["inputs", Object.entries(job.inputs || {}).map(([name, sha]) => `${name} ${sha}`).join("\n") || "none"],
     ["out_dir", job.out_dir], ["environment", Object.entries(r.environment).map(([k, v]) => `${k} ${v}`).join("")],
+    ["max_runtime", job.max_runtime], ["smoke_runtime", job.smoke_runtime || "none"], ["gates", (job.gates || []).join(", ") || "none"],
+    ["seed", String(job.seed)], ["checkpoint_interval", String(job.checkpoint_interval)], ["resume_from", job.resume_from || "none"],
+    ["profile", job.profile ? JSON.stringify(job.profile) : "none"], ["requirements", JSON.stringify(job.requirements)],
   ];
 }
 
@@ -60,7 +63,7 @@ function trApprove(r) {
       onclick: guard(async () => {
         if (!S.token) {      // the go makes a credential, so it is never open (even when this server asks for no tokens): say what to do, in the page
           $("tokenbox").hidden = false;
-          throw new Error("The go needs a Mission Control token. Paste one in the Access token box at the top (made with: mission-control token create), press Use, then press again.");
+          throw new Error("The go needs an approver token. Paste one in the Access token box at the top (the host makes it: mission-control token create --client NAME --approver --out FILE), press Use, then press again.");
         }
         const j = await api("POST", `/training-requests/${r.id}/approve`, { action });
         TR.tokens[r.id] = { action, token: j.token, nonce: j.nonce, expires_at: j.expires_at };

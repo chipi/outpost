@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import calibration, description, mapsave, profiles, robotruns, robotscene, worlds
-from .auth import NO_REAL, SCOPES, scope_forbids_approval, scope_forbids_real, unauthorized
+from .auth import APPROVER, NO_REAL, SCOPES, approver_required, scope_forbids_approval, scope_forbids_real, scope_not_grantable, unauthorized
 from .core import MissionControl
 from .errors import ApiError, invalid, not_found
 
@@ -698,6 +698,8 @@ def training_approve(c: Ctx):
         raise unauthorized("the go needs a Mission Control token: Authorization: Bearer mc_... (make one with `mission-control token create`)")
     if c.scope == NO_REAL:
         raise scope_forbids_approval()
+    if c.scope != APPROVER:       # a plain token, and any token a POST /tokens made, is refused: the scope is the host's to grant
+        raise approver_required()
     if c.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
         raise ApiError(415, "unsupported_media_type", "the go is a JSON body: Content-Type: application/json")
     origin = c.headers.get("Origin")
@@ -733,6 +735,8 @@ def tokens_create(c: Ctx):
         if client != c.own() or client in takeover:
             raise _forbidden_client(client, "make a token")
     scope = c.body.get("scope")
+    if scope == APPROVER:
+        raise scope_not_grantable(scope)
     if scope is not None and scope not in SCOPES:
         raise invalid(f"scope is one of {', '.join(SCOPES)}, or absent for a token with no limit", "bad_scope")
     if c.scope is not None and scope != c.scope:

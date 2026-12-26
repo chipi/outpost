@@ -50,7 +50,8 @@ os.environ[installation.ENV] = str(ipath)
 clock = Clock()
 mc = make_mc(clock)
 _, T_PLANNER = mc.tokens.create("planner", "no-real")
-_, T_FULL = mc.tokens.create("operator")
+_, T_FULL = mc.tokens.create_approver("operator")      # the go needs the approver scope, which only the host can grant
+_, T_PLAIN = mc.tokens.create("plain")
 srv = serve(mc, "127.0.0.1", 0, require_tokens=True)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{srv.server_address[1]}/api/v1"
@@ -163,6 +164,7 @@ check("a stored job whose id is not the request's job id: 409 stored_job_differs
 # H1: with tokens not required, the go still needs a Mission Control token (not no-real), JSON, and the page's own origin
 srv2 = serve(mc, "127.0.0.1", 0)
 threading.Thread(target=srv2.serve_forever, daemon=True).start()
+BASE_TOKENS_OFF = f"http://127.0.0.1:{srv2.server_address[1]}/api/v1"
 BASE2 = f"http://127.0.0.1:{srv2.server_address[1]}/api/v1"
 
 
@@ -191,6 +193,65 @@ st, b = call2(path, {"action": "submit"}, token=T_FULL, origin="http://evil.exam
 check("a request from another site's page (Origin that is not this server's Host) is 403 cross_site, nothing minted", st == 403 and code(b) == "cross_site" and state_of()["state"] == "requested", (st, b))
 st, b = call2(path, {"action": "submit"}, token=T_FULL, origin=f"http://127.0.0.1:{srv2.server_address[1]}")
 check("the page's own origin with a token and JSON: 200, the go", st == 200 and b["token"].startswith("ap1.") and state_of()["state"] == "window_given", (st, b))
+
+# B1 (the demo h1_bypass.py): with tokens off, an anonymous POST /tokens makes a token; that token must not approve
+def anon_token(base, scope=None):
+    req = urllib.request.Request(base + "/tokens", data=json.dumps({"client": "mallory", **({"scope": scope} if scope else {})}).encode(), method="POST", headers={"Content-Type": "application/json", "X-Client": "mallory"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+st, b = anon_token(BASE_TOKENS_OFF)
+mallory = b["token"]["token"] if st == 201 else None
+check("tokens off: an anonymous POST /tokens still makes a plain token (the demo's first step)", st == 201 and mallory.startswith("mc_"), (st, b))
+n_events = len(state_of()["events"])
+st, b = call2(path, {"action": "submit"}, token=mallory)
+check("... and that token cannot give the go: 403 approver_required, nothing minted, the request unchanged", st == 403 and code(b) == "approver_required" and "token" not in b and len(state_of()["events"]) == n_events, (st, b))
+check("... nor can the operator's plain token", call2(path, {"action": "submit"}, token=T_PLAIN)[0] == 403)
+for scope in ("approver", "approver-x"):
+    st, b = anon_token(BASE_TOKENS_OFF, scope)
+    check(f"POST /tokens asking for scope {scope!r}, tokens off, anonymous: refused (never granted over HTTP)", st in (403, 422) and "token" not in b.get("token", {}) , (st, b))
+st, b = call("POST", "/tokens", {"client": "operator", "scope": "approver"}, token=T_FULL)
+check("tokens on, by an approver token itself: POST /tokens with scope approver is 403 scope_not_grantable", st == 403 and code(b) == "scope_not_grantable", (st, b))
+st, b = call("POST", "/tokens", {"client": "operator"}, token=T_FULL)
+check("... and an approver token cannot widen into a plain one over HTTP either (scope_widening)", st == 403, (st, b))
+st, b = call("POST", f"/training-requests/{fresh['id']}/approve", {"action": "submit"}, token=T_PLAIN)
+check("tokens on: a plain token is 403 approver_required", st == 403 and code(b) == "approver_required", (st, b))
+
+# the host CLI grants it: a token written to a file of mode 0600, never overwriting, or printed once
+import contextlib
+import io
+from mission_control import cli as _cli
+from mission_control.store import Store as _Store
+state_dir = tmp / "cli-state"
+state_dir.mkdir()
+out_file = tmp / "approver.token"
+
+
+def run_cli(*argv):
+    o, e = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+        rc = _cli.main(list(argv))
+    return rc, o.getvalue(), e.getvalue()
+
+
+rc, o, e = run_cli("token", "create", "--client", "operator", "--approver", "--out", str(out_file), "--state", str(state_dir))
+written = out_file.read_text().strip() if out_file.exists() else ""
+check("mission-control token create --approver --out FILE: the token is in a file of mode 0600 and is not printed", rc == 0 and written.startswith("mc_") and oct(out_file.stat().st_mode & 0o777) == "0o600"
+      and written not in o and written not in e, (rc, o, e))
+s2 = _Store(state_dir / "mission-control.sqlite")
+check("... and the store knows it as scope approver", s2.one("SELECT scope FROM tokens WHERE client = 'operator'")["scope"] == "approver")
+s2.close()
+rc, o, e = run_cli("token", "create", "--client", "operator", "--approver", "--out", str(out_file), "--state", str(state_dir))
+check("... a second create to the same file does not overwrite it", rc != 0 and out_file.read_text().strip() == written, (rc, o, e))
+rc, o, e = run_cli("token", "create", "--client", "again", "--approver", "--state", str(state_dir))
+check("with no --out the token is printed once", rc == 0 and "mc_" in o, (rc, o))
+rc, o, e = run_cli("token", "create", "--client", "x", "--approver", "--scope", "no-real", "--state", str(state_dir))
+check("an approver token with another scope is refused (one scope per token)", rc != 0, (rc, o, e))
+
 srv2.shutdown()
 srv2.server_close()
 

@@ -89,7 +89,7 @@ TRAINER_OPTIONAL = {"owner", "rate_usd_per_h", "max_runtime", "keep_clear", "end
 TRAINER_SSH_KEYS = {"host", "user", "key_file", "known_hosts"}
 TRAINER_LOCAL_KEYS = {"run_as", "python", "work"}       # a local entry runs a recipe as another user (RFC-0057 step 5): there is no entry that runs one as the operator
 DEFAULT_WORK = "/var/lib/outpost-train"
-LOGIN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
+LOGIN = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
 TRAINER_KINDS = ("local", "ssh", "manual")
 TRAINER_ACCELERATORS = ("none", "cuda")
 TRAINER_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -427,7 +427,7 @@ def _trainers(raw, bad) -> tuple:
         run_as = python = work = None
         if kind == "local":
             run_as = e.get("run_as")
-            if not (isinstance(run_as, str) and LOGIN.match(run_as) and run_as != "root"):
+            if not (isinstance(run_as, str) and LOGIN.fullmatch(run_as) and run_as != "root"):
                 raise bad(f"{where}: a local entry needs run_as, the login name of the user its recipes run as (a user made for this, never root and never you), not {run_as!r}: "
                           "there is no entry that runs a recipe as the operator")
             if run_as in used_run_as:
