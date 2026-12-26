@@ -151,5 +151,5 @@ Everything open is in [OPEN-ITEMS](OPEN-ITEMS.md) and, for the operator, [PARKED
 - **robotics-evals and microduck-nav** (the learning arc's repositories) are not visible from here.
 
 The rules that bind every session are in the operator's `AGENTS.md` and this repository's; nothing
-here adds to them. Pushes follow the `ship` skill; the docs gates are `make docs-validate` and
+here adds to them. Pushes follow the `land` skill; the docs gates are `make docs-validate` and
 `make lint`.
