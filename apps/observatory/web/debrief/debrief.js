@@ -30,7 +30,7 @@ const WORD = { held: 'held', weak: 'weak' };
 const GROUPS = [['held', 'What held'], ['weak', 'What was weak'], ['facts', 'Measured, with no verdict']];
 
 const S = { body: null, run: null, claims: [], sel: null, views: null, renderer: null, scene: null, stage: null, ready: false };
-window.__debrief = { ready: false, select: (rule) => select(rule), palette: () => palette, state: () => ({ sel: S.sel, pins: pinState(), claims: S.claims.map((c) => c.rule), lines: { truth: !!trackObj, belief: !!beliefObj } }) };
+window.__debrief = { ready: false, select: (rule) => select(rule), palette: () => palette, state: () => ({ camai: S.camai ? S.camai.state : null, sel: S.sel, pins: pinState(), claims: S.claims.map((c) => c.rule), lines: { truth: !!trackObj, belief: !!beliefObj } }) };
 
 // ---- theme: the lab's one switch (shell.js D1): dark by default, the system's when it says light, a choice remembered ----
 const mq = matchMedia('(prefers-color-scheme: light)');
@@ -297,9 +297,35 @@ async function initMap(scene) {
   new ResizeObserver(() => { S.views.resize(); render(); }).observe(stage);
 }
 
+// The camera AI's score (GET .../perception, observatory.camera_ai): the API's words and numbers, none of the page's own; no pass or fail, since the check sets no threshold.
+// A run with no camera AI record shows nothing, unless its profile has a perception sensor: then it says why there is no score.
+const NUM = (v, unit) => (v == null ? 'none' : unit ? `${(+v).toFixed(2)} ${unit}` : String(v));
+function renderCameraAi(p) {
+  S.camai = p;
+  if (!p || (p.state === 'none' && !p.expected)) return;
+  const pane = $('camai'), kv = $('camaikv');
+  pane.hidden = false;
+  kv.replaceChildren();
+  const add = (k, v) => { kv.append(el('dt', null, k), el('dd', null, v)); };
+  const s = p.score;
+  $('camailine').textContent = p.state === 'scored' ? p.note : p.state === 'off' ? `The camera AI was off for this run: ${p.reason}` : `No score: ${p.reason}`;
+  pane.dataset.state = p.state;
+  if (s) {
+    add('Asks', `${NUM(s.asks)} (${NUM(s.answers)} answered)`);
+    add('Found', NUM(s.found));
+    add('Matched', NUM(s.matched));
+    add('Wrong', NUM(s.wrong));
+    add('Missed', s.missed == null ? 'not known' : NUM(s.missed));
+    add('Median error', NUM(s.median_error_m, 'm'));
+    add('Largest error', NUM(s.largest_error_m, 'm'));
+  }
+  if (p.answered_by) add('Answers from', p.answered_by.words);
+}
+
 async function main() {
-  const [d, run] = await Promise.all([json(`${API}runs/${key}/debrief`), json(`${API}runs/${key}`)]);
+  const [d, run, cam] = await Promise.all([json(`${API}runs/${key}/debrief`), json(`${API}runs/${key}`), json(`${API}runs/${key}/perception`)]);
   S.run = run.body;
+  renderCameraAi(cam.status === 200 ? cam.body : null);
   if (d.status !== 200 || !d.body?.available) {
     const why = d.status === 409 ? 'This run is still being written: a debrief is of a finished run.' : (d.body?.why || d.body?.error || `The debrief could not be read (${d.status}).`);
     $('headline').textContent = 'No debrief for this run';
