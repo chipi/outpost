@@ -6,6 +6,8 @@ Run: cd apps/mission-control && uv run python tests/test_api.py"""
 
 import json
 import math
+import os
+import tempfile
 import threading
 import time
 import urllib.error
@@ -18,6 +20,10 @@ from mission_control.core import MissionControl
 from mission_control.events import EventBus
 from mission_control.goals import TERMINAL
 from mission_control.robots import RobotConfig
+from pathlib import Path
+
+from common import installation_file
+from runfile import installation as _installation
 
 clock = Clock()
 blind = robot_file("blind", factsheet={"physicalParameters": {"maximumSpeed": 0.3, "maximumAngularSpeed": 1.0}}, capabilities={"guardrails": ["contact"]})
@@ -716,5 +722,236 @@ check("and the robot stays where it stopped", abs(x1["x"] - x0["x"]) < 0.02 and 
 srv.shutdown()
 srv.server_close()
 live.close()
+
+# --- the training-request ledger (RFC-0057 step 4): jobs, states, the confirm of an import --------------------------------------------------
+import copy  # noqa: E402
+import sqlite3  # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+from learning import job as _J  # noqa: E402
+from mission_control import api as _api  # noqa: E402
+
+IMPORTS: dict = {}       # job id -> the receipt the stand-in Observatory reports for it
+
+
+class _Obs(BaseHTTPRequestHandler):
+    """The Observatory's `GET /api/v1/training/<job id>` in the shape it documents: {job_id, receipt, ...}, or 404 for a job it holds no import of."""
+    def do_GET(self):
+        jid = self.path.rsplit("/", 1)[-1]
+        hit = self.path.startswith("/api/v1/training/") and IMPORTS.get(jid)
+        data = json.dumps({"job_id": jid, "receipt": hit} if hit else {"error": f"no training run {jid!r}"}).encode()
+        self.send_response(200 if hit else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *a):
+        pass
+
+
+_obs = ThreadingHTTPServer(("127.0.0.1", 0), _Obs)
+threading.Thread(target=_obs.serve_forever, daemon=True).start()
+OBS_URL = f"http://127.0.0.1:{_obs.server_address[1]}"
+TRAINERS = [{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16},
+            {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16, "max_runtime": "12h"},
+            {"name": "dgx", "kind": "ssh", "accelerator": "cuda", "memory_gb": 64, "host": "dgx.example.test", "user": "robotics", "key_file": "/k/dgx.key", "known_hosts": "/k/dgx.hosts"}]
+JOB = {"job": 1, "kind": "policy", "trainer": "colab",
+       "recipe": {"repo": "https://example.test/microduck-nav", "commit": "a" * 40, "entry": "train", "environment": {"lock_sha256": "b" * 64}},
+       "checkpoint_interval": 50, "seed": 7, "max_runtime": "210m", "out_dir": "logs/out", "attempt": 1,
+       "requirements": {"accelerator": "cuda", "memory_gb": 8, "ends_before": "2026-12-27T23:20:00Z", "gpu_hours_cap": 3}}
+
+
+def job_doc(trainer="colab", attempt=1, **over):
+    d = copy.deepcopy(JOB)
+    d.update(trainer=trainer, attempt=attempt, **over)
+    return d
+
+
+def tcode(b):
+    return b.get("error", {}).get("code")
+
+
+_lsrv = serve(mc, "127.0.0.1", 0)       # the first section's server is down by now
+threading.Thread(target=_lsrv.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{_lsrv.server_address[1]}/api/v1"
+
+
+_was = os.environ.get(_installation.ENV)
+_tmp = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+os.environ[_installation.ENV] = str(installation_file(Path(_tmp.name) / "i.json", {}, observatory=OBS_URL, trainers=TRAINERS))
+
+st, b = call("GET", "/training-requests")
+check("GET /training-requests: an empty ledger is an empty list", st == 200 and b == {"ok": True, "requests": []}, b)
+doc = job_doc()
+st, b = call("POST", "/training-requests", {"job": doc, "note": "the Colab run", "client": "marko"})
+r = b.get("request", {})
+check("POST /training-requests: a valid manual job is a request in `requested`, kept under its job id, with the trainer's kind, the commit, the caps and the window",
+      st == 201 and r["state"] == "requested" and r["job_id"] == _J.job_id(doc) and r["trainer"] == "colab" and r["kind"] == "manual" and r["commit"] == "a" * 40
+      and r["cap_usd"] is None and r["cap_gpu_h"] == 3 and r["window_end"] == "2026-12-27T23:20:00Z" and r["client"] == "marko" and r["note"] == "the Colab run"
+      and b["created"] is True and any("lock" in u for u in b["unchecked"]), (st, b))
+check("... its history is one event, from nothing to requested, by the caller", r["events"] == [{"n": 1, "at": r["events"][0]["at"], "from_state": None, "to_state": "requested", "client": "marko", "note": "the Colab run"}]
+      and r["import"] is None and r["can_cancel"] is False and r["next"] == ["window_given", "expired"], r)
+RID = r["id"]
+st, b = call("POST", "/training-requests", {"job": job_doc()})
+check("the same job again is the request it already is: 200, not created, and the ledger holds one", st == 200 and b["created"] is False and b["request"]["id"] == RID
+      and len(call("GET", "/training-requests")[1]["requests"]) == 1, (st, b))
+check("... a retry (attempt 2) is another job, and so is the same content on another trainer",
+      call("POST", "/training-requests", {"job": job_doc(attempt=2)})[0] == 201 and call("POST", "/training-requests", {"job": job_doc("laptop")})[0] == 201)
+n_before = len(call("GET", "/training-requests")[1]["requests"])
+for what, body, reason in (("not an object", {"job": "x"}, None), ("no job", {}, None),
+                           ("a key missing", {"job": {k: v for k, v in job_doc().items() if k != "seed"}}, "missing_key"),
+                           ("a trainer the installation does not have", {"job": job_doc("nowhere")}, "unknown_trainer"),
+                           ("a USD cap on a manual entry", {"job": job_doc(requirements={"accelerator": "cuda", "memory_gb": 8, "usd_cap": 5})}, "usd_cap_on_manual"),
+                           ("more memory than the entry has", {"job": job_doc(requirements={"accelerator": "cuda", "memory_gb": 99})}, "memory_over"),
+                           ("a branch for a commit", {"job": job_doc(recipe={**JOB["recipe"], "commit": "main"})}, "bad_commit"),
+                           ("a credential in it", {"job": job_doc(recipe={**JOB["recipe"], "entry": "train ghp_" + "a" * 36})}, "secret_in_job")):
+    st, b = call("POST", "/training-requests", body)
+    check(f"a job that fails learning.job's validation is refused 422 and not kept: {what}", st == 422 and tcode(b) in ("job_refused", "bad_job") and (reason is None or b["error"].get("reason") == reason), (st, b))
+check("... none of them is in the ledger", len(call("GET", "/training-requests")[1]["requests"]) == n_before)
+
+st, b = call("POST", f"/training-requests/{RID}/state", {"state": "up"})
+check("a state the machine does not allow from here is 409 illegal_transition (requested -> up), and the state is unchanged", st == 409 and tcode(b) == "illegal_transition"
+      and call("GET", "/training-requests")[1]["requests"][-1]["state"] == "requested", (st, b))
+st, b = call("POST", f"/training-requests/{RID}/state", {"state": "sideways"})
+check("a state that does not exist is 422 bad_state", st == 422 and tcode(b) == "bad_state", (st, b))
+st, b = call("POST", "/training-requests/9999/state", {"state": "window_given"})
+check("a request that is not there is 404", st == 404 and tcode(b) == "not_found", (st, b))
+st, b = call("POST", "/training-requests/abc/state", {"state": "window_given"})
+check("... and so is an id that is not a number", st == 404, (st, b))
+st, b = call("POST", f"/training-requests/{RID}/state", {"state": "window_given", "from": "up"})
+check("a caller that saw another state than the request's is refused 409 stale_state", st == 409 and tcode(b) == "stale_state" and b["error"]["state"] == "requested", (st, b))
+st, b = call("POST", f"/training-requests/{RID}/state", {"state": "cancelled"})
+check("a manual entry has no cancel: 409 cancel_not_supported, and it is still requested", st == 409 and tcode(b) == "cancel_not_supported" and b["error"]["kind"] == "manual"
+      and call("GET", "/training-requests")[1]["requests"][-1]["state"] == "requested", (st, b))
+check("... and says so in the request: can_cancel false, `cancelled` not among what comes next", "cancelled" not in call("GET", "/training-requests")[1]["requests"][-1]["next"])
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
+check("an import cannot be confirmed before the request has a result: 409 no_result_yet", st == 409 and tcode(b) == "no_result_yet", (st, b))
+for to, note in (("window_given", "go for tonight"), ("up", None), ("running", None)):
+    st, b = call("POST", f"/training-requests/{RID}/state", {"state": to, "from": b["request"]["state"] if to != "window_given" else "requested", "note": note, "client": "marko"})
+    check(f"the operator enters {to}: 200 and the request is {to}", st == 200 and b["request"]["state"] == to, (st, b))
+st, b = call("POST", f"/training-requests/{RID}/state", {"state": "requested"})
+check("nothing goes back to requested", st == 409 and tcode(b) == "illegal_transition", (st, b))
+st, b = call("POST", f"/training-requests/{RID}/state", {"state": "expired"})
+check("a running request has not expired: its window passed after it started", st == 409 and tcode(b) == "illegal_transition", (st, b))
+st, b = call("POST", f"/training-requests/{RID}/state", {"state": "stopped_with_checkpoint", "note": "timeout, kept a checkpoint"})
+r = b["request"]
+check("a timed run ends stopped_with_checkpoint, a state of its own and not failed", st == 200 and r["state"] == "stopped_with_checkpoint"
+      and [e["to_state"] for e in r["events"]] == ["requested", "window_given", "up", "running", "stopped_with_checkpoint"] and [e["n"] for e in r["events"]] == [1, 2, 3, 4, 5]
+      and r["events"][1]["note"] == "go for tonight" and r["events"][4]["from_state"] == "running" and r["next"] == [], (st, r))
+for to in ("running", "done", "cancelled", "window_given"):
+    st, b = call("POST", f"/training-requests/{RID}/state", {"state": to})
+    check(f"a request that ended does not leave its end: {to} is 409", st == 409 and tcode(b) in ("illegal_transition", "cancel_not_supported"), (st, b))
+for sql in ("UPDATE training_events SET note = 'x'", "DELETE FROM training_events"):
+    try:
+        mc.store.execute(sql)
+        check(f"the event list is append-only: {sql}", False, "it ran")
+    except sqlite3.DatabaseError as exc:
+        check(f"the event list is append-only: {sql} is refused", "append-only" in str(exc), str(exc))
+
+# a local entry has a cancel, from any live state
+st, b = call("GET", "/training-requests")
+LOCAL = next(q for q in b["requests"] if q["trainer"] == "laptop")
+check("a local request can be cancelled: can_cancel, and `cancelled` comes next", LOCAL["can_cancel"] is True and LOCAL["next"] == ["window_given", "expired", "cancelled"], LOCAL)
+st, b = call("POST", f"/training-requests/{LOCAL['id']}/state", {"state": "cancelled", "note": "changed my mind"})
+check("... cancel from requested is 200, and the request is cancelled for good", st == 200 and b["request"]["state"] == "cancelled" and b["request"]["can_cancel"] is False
+      and call("POST", f"/training-requests/{LOCAL['id']}/state", {"state": "cancelled"})[0] == 409, (st, b))
+_, b = call("POST", "/training-requests", {"job": job_doc("dgx", 3)})
+DGX = b["request"]["id"]
+for to in ("window_given", "up", "running"):
+    call("POST", f"/training-requests/{DGX}/state", {"state": to})
+st, b = call("POST", f"/training-requests/{DGX}/state", {"state": "cancelled"})
+check("an ssh request can be cancelled while it runs (best effort, in the ledger)", st == 200 and b["request"]["state"] == "cancelled", (st, b))
+_, b = call("POST", "/training-requests", {"job": job_doc("dgx", 4)})
+st, b2 = call("POST", f"/training-requests/{b['request']['id']}/state", {"state": "expired"})
+check("a window that passed before it ran: requested -> expired", st == 200 and b2["request"]["state"] == "expired", (st, b2))
+
+# there is no STOP and no cancel route: FR1.5
+check("no route of the training ledger is a STOP, a cancel or a delete", not [(rt.method, rt.pattern) for rt in _api.ROUTES if "/training" in rt.pattern and any(w in rt.pattern for w in ("stop", "cancel", "delete"))]
+      and sorted((rt.method, rt.pattern) for rt in _api.ROUTES if "/training" in rt.pattern) ==
+      sorted([("GET", "/training-requests"), ("POST", "/training-requests"), ("POST", "/training-requests/{id}/state"), ("POST", "/training-requests/{id}/confirm-import")]))
+for method, path in (("POST", f"/training-requests/{RID}/stop"), ("POST", f"/training-requests/{RID}/cancel"), ("DELETE", f"/training-requests/{RID}"), ("PUT", f"/training-requests/{RID}")):
+    check(f"{method} {path.rsplit('/', 1)[-1] if 'stop' in path or 'cancel' in path else 'the request'} is not a route", call(method, path)[0] in (404, 405), call(method, path))
+_before = [(q["id"], q["state"], len(q["events"])) for q in call("GET", "/training-requests")[1]["requests"]]
+check("STOP ALL reaches no request: every state and history is as it was", call("POST", "/stop")[0] == 200
+      and [(q["id"], q["state"], len(q["events"])) for q in call("GET", "/training-requests")[1]["requests"]] == _before)
+
+# the confirm of an import the operator ran with the CLI, checked against what the Observatory reports (never its files)
+for k in ("bundle_sha256", "model_sha256"):
+    st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64, k: "nothex"})
+    check(f"confirm-import: {k} that is not a sha256 is 422", st == 422 and tcode(b) == "bad_sha256", (st, b))
+RID_JOB = next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == RID)["job_id"]
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
+check("confirm-import: the Observatory knows nothing of the job -> 409 not_imported, nothing recorded", st == 409 and tcode(b) == "not_imported"
+      and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == RID)["import"] is None, (st, b))
+IMPORTS[RID_JOB] = {"job_id": RID_JOB, "bundle_sha256": "1" * 64, "model_sha256": "3" * 64}
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
+check("confirm-import: the Observatory reports another model sha than the one given -> 409 import_mismatch, and says what it holds", st == 409 and tcode(b) == "import_mismatch"
+      and b["error"]["observatory"]["model_sha256"] == "3" * 64, (st, b))
+IMPORTS[RID_JOB]["model_sha256"] = "2" * 64
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "9" * 64, "model_sha256": "2" * 64})
+check("... or another bundle sha", st == 409 and tcode(b) == "import_mismatch", (st, b))
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64, "client": "marko"})
+imp = b.get("request", {}).get("import") or {}
+check("confirm-import: the Observatory reports the same bundle and model -> 200, the confirm row is the request's `import`, with who and when",
+      st == 200 and imp.get("bundle_sha256") == "1" * 64 and imp.get("model_sha256") == "2" * 64 and imp.get("client") == "marko" and imp.get("at") is not None, (st, b))
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
+check("... the same confirm again is the row that is there", st == 200 and b["request"]["import"] == imp, (st, b))
+IMPORTS[RID_JOB]["model_sha256"] = "4" * 64
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "4" * 64})
+check("... other hashes for a request that has one are 409 import_already_confirmed, and the row is unchanged",
+      st == 409 and tcode(b) == "import_already_confirmed" and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == RID)["import"] == imp, (st, b))
+st, b = call("POST", f"/training-requests/{LOCAL['id']}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
+check("a cancelled request has no result to confirm", st == 409 and tcode(b) == "no_result_yet", (st, b))
+os.environ[_installation.ENV] = str(installation_file(Path(_tmp.name) / "j.json", {}, trainers=TRAINERS))
+st, b = call("POST", "/training-requests", {"job": job_doc(attempt=9)})
+_, b3 = call("POST", f"/training-requests/{b['request']['id']}/state", {"state": "window_given"})
+for to in ("up", "running", "done"):
+    call("POST", f"/training-requests/{b['request']['id']}/state", {"state": to})
+st, b4 = call("POST", f"/training-requests/{b['request']['id']}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
+check("confirm-import with no Observatory named on this machine is 409 no_observatory", st == 409 and tcode(b4) == "no_observatory", (st, b4))
+os.environ[_installation.ENV] = str(installation_file(Path(_tmp.name) / "k.json", {}))
+st, b = call("POST", "/training-requests", {"job": job_doc(attempt=10)})
+check("an installation with no trainers refuses the job: unknown_trainer", st == 422 and b["error"]["reason"] == "unknown_trainer", (st, b))
+os.environ[_installation.ENV] = str(Path(_tmp.name) / "broken.json")
+(Path(_tmp.name) / "broken.json").write_text("{not json")
+st, b = call("POST", "/training-requests", {"job": job_doc(attempt=11)})
+check("an installation file that cannot be read is said, not read as 'no trainers': 409 installation_unreadable", st == 409 and tcode(b) == "installation_unreadable", (st, b))
+
+# tokens: the ledger follows the other routes' rules, and the client is the token's
+os.environ[_installation.ENV] = str(installation_file(Path(_tmp.name) / "i.json", {}, observatory=OBS_URL, trainers=TRAINERS))
+_, T_OP = mc.tokens.create("operator")
+_, T_NOREAL = mc.tokens.create("planner", "no-real")
+tsrv = serve(mc, "127.0.0.1", 0, require_tokens=True)
+threading.Thread(target=tsrv.serve_forever, daemon=True).start()
+
+
+def tcall(method, path, body=None, token=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{tsrv.server_address[1]}/api/v1" + path, data=json.dumps(body).encode() if body is not None else None, method=method,
+                                 headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+check("with tokens required, the ledger needs one to read and to write: 401 for each", [tcall("GET", "/training-requests")[0], tcall("POST", "/training-requests", {"job": job_doc(attempt=20)})[0],
+      tcall("POST", f"/training-requests/{RID}/state", {"state": "done"})[0], tcall("POST", f"/training-requests/{RID}/confirm-import", {})[0]] == [401] * 4)
+st, b = tcall("POST", "/training-requests", {"job": job_doc(attempt=20), "client": "someone-else"}, T_OP)
+check("with a token the request is the token's client's, whatever the body says", st == 201 and b["request"]["client"] == "operator" and b["request"]["events"][0]["client"] == "operator", (st, b))
+st, b = tcall("POST", f"/training-requests/{b['request']['id']}/state", {"state": "window_given", "client": "someone-else"}, T_NOREAL)
+check("a no-real token may keep the ledger (it moves no robot), under its own name", st == 200 and b["request"]["events"][-1]["client"] == "planner", (st, b))
+tsrv.shutdown()
+tsrv.server_close()
+_lsrv.shutdown()
+_lsrv.server_close()
+_obs.shutdown()
+_obs.server_close()
+_tmp.cleanup()
+if _was is None:
+    os.environ.pop(_installation.ENV, None)
+else:
+    os.environ[_installation.ENV] = _was
 
 finish("test_api")

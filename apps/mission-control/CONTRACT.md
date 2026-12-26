@@ -675,13 +675,87 @@ Python's `mission_control` logger goes to the logs signal too.
 A goal on several robots (`share`) has no signal of its own: its children, one per robot, do.
 A severity the stack does not know is sent as `info`.
 
+## Training requests (RFC-0057, step 4)
+
+The ledger of what the operator asked a trainer to run and the state they gave it (ADR-0028 decision
+7; PRD-005 FR1.3, FR1.5, FR1.6, FR2.2). **Built 2026-12-26; nothing here reaches a trainer.** The
+trainer service and its approval token are step 5, and until then the operator enters every state,
+for every kind of trainer: nothing observes one. The operator's own press (the page's, or a call
+with their token) is the go; an agent has no route here (`ALLOWED` lists none, and
+`tests/test_mcp.py` holds that), and there is no STOP and no cancel route: STOP and STOP ALL reach
+no request (FR1.5).
+
+| Call | What it does |
+| --- | --- |
+| `GET /api/v1/training-requests` | `{ok, requests: [request, ...]}`, newest first |
+| `POST /api/v1/training-requests` | `{job: <job.json>, note?}`: the job is read by `learning.job` and held to the installation's trainer entry (`validate`); kept under its job id (the sha256 of its canonical JSON). `201 {ok, request, created: true, unchecked}` for a new request; `200` and the same request, `created: false`, for a job already asked for. `unchecked` is what the lab cannot check offline (an image, a lock): said, not refused |
+| `POST /api/v1/training-requests/{id}/state` | `{state, from?, note?}`: the request in the state the operator gives it, if the machine allows it from where it is. `from`, when sent, is the state the caller saw |
+| `POST /api/v1/training-requests/{id}/confirm-import` | `{bundle_sha256, model_sha256}`: records that the operator ran `outpost-runner model import --bundle DIR --confirm` themselves (the CLI first, RFC-0057 section 5). It imports nothing |
+
+A request: `{id, job_id, trainer, kind, state, commit, cap_usd, cap_gpu_h, window_end, created_at,
+updated_at, client, note, events, import, can_cancel, next}`. `kind` is the trainer entry's
+(`local`, `ssh`, `manual`), read when the request was made; `commit`, the caps and `window_end` are
+the job's (`recipe.commit`, `requirements.usd_cap`, `gpu_hours_cap`, `ends_before`). `events` is the
+history, each `{n, at, from_state, to_state, client, note}`; `import` is the confirm row
+`{bundle_sha256, model_sha256, at, client}` or null; `next` is the states the machine allows now.
+`client` is the token's (never the body's) when tokens are on. A no-real token may keep the ledger:
+it moves no robot.
+
+**The states** (`libs/learning/src/learning/states.py`): `requested` to `window_given` (the go) to
+`up` to `running` to one of `done`, `stopped_with_checkpoint` (a timed run that kept a checkpoint:
+not a failure), `interrupted`, `failed`. `expired` is the window passing, from `requested`,
+`window_given` or `up`. `cancelled` is from any state that has not ended, for a kind that has a
+cancel (`local`, `ssh`); a `manual` entry has none, so it is refused `409 cancel_not_supported`. A
+state the machine does not allow from where the request is: `409 illegal_transition`; a stale
+`from`: `409 stale_state`; a state that does not exist: `422 bad_state`.
+
+**Refusals of a request:** `422 job_refused` (`reason`: the code `learning` gave, such as
+`missing_key`, `bad_commit`, `secret_in_job`, `unknown_trainer`, `memory_over`, `usd_cap_on_manual`,
+`runtime_over`; `refusals` lists each when there are several), `422 bad_job` (no job object), `409
+installation_unreadable` (the installation file cannot be read, so the trainers are not known).
+
+**The confirm** is held to what the Observatory's API reports (`GET
+<observatory>/api/v1/training/<job id>`, its receipt), never to its files. The request must be in
+`done`, `stopped_with_checkpoint`, `interrupted` or `failed` (`409 no_result_yet`); the shas must be
+64 hex (`422 bad_sha256`); the Observatory must be named in the installation (`409 no_observatory`),
+hold an import of the job (`409 not_imported`; `502 observatory_unreachable` when it does not
+answer) and report the same bundle and model (`409 import_mismatch`, with what it reports). The same
+confirm again is the row that is there; other hashes for a request that has one: `409
+import_already_confirmed`. Mission Control imports `learning` for the job's rules only; it never
+runs an import and holds no import key.
+
+**The store** is at schema version 11. Migration 10 to 11 adds three tables and changes nothing that
+was there:
+
+| Table | Columns |
+| --- | --- |
+| `training_requests` | `id`, `job_id` (unique), `trainer`, `kind`, `state`, `"commit"` (quoted: a SQL keyword), `cap_usd`, `cap_gpu_h`, `window_end`, `created_at`, `updated_at`, `client`, `note` |
+| `training_events` | `request_id`, `n`, `at`, `from_state`, `to_state`, `client`, `note`; append-only (two triggers refuse an update and a delete) |
+| `training_imports` | `request_id` (one row per request), `bundle_sha256`, `model_sha256`, `at`, `client` |
+
+**Deploying this build runs a production migration (10 to 11) on the operator's store, and an older
+build refuses a version 11 store** (`schema version 11, this build knows 10`). Back the store up
+first, with Mission Control stopped: `cp -a <state folder>/mission-control.sqlite* <a folder of your
+own>/`. To go back, stop it, restore that copy and start the previous image. The image now carries
+`libs/learning` and `libs/modelgate` (the Dockerfile copies them).
+
+**The page** has a folded Training panel on the home page: the list (each request with its state,
+the states that may follow as buttons, a note, and, for a request with a result, a form to record
+the import), and a form that takes a pasted `job.json`. It reads the list on load and after each
+action.
+
+**Not covered:** the window of FR1.4 (`learning.window_ok`) is not asked when a window is given,
+because the job's document is not kept (only the columns above); the trainer's own `check`, the
+approval token and any contact with a trainer are step 5; a request's job bundle is not stored here.
+
 ## The MCP server
 
 `mission-control mcp [--url http://127.0.0.1:8060]` (stdio; env `MISSION_CONTROL_URL`) is the way in
 for an
 outside
 agent. It is a client of this API: every tool is one allowed call, and the server calls nothing else
-(`ALLOWED` in `mcp_server.py`, 42 routes; `tests/test_mcp.py` holds the count). It needs the `mcp`
+(`ALLOWED` in `mcp_server.py`, 42 routes; `tests/test_mcp.py` holds the count and that none is
+the training ledger). It needs the `mcp`
 package,
 which only this command imports. [MCP-COVERAGE](../../docs/wip/MCP-COVERAGE.md) lists every route
 of this API against the tools, with the reason for each one that is not a tool.
@@ -802,8 +876,8 @@ works and a client names itself in the body.
 ## The page
 
 `GET /` is the page: `index.html` at `/` and the files of `src/mission_control/web/` under `/web/`
-(`app.js`, `settings.js`, `bodyview.js`, `readiness.js`, `layout.js`, `palette-verbs.js` and
-`style.css`), plain files with no build step, served by the same server.
+(`app.js`, `settings.js`, `training.js`, `bodyview.js`, `readiness.js`, `layout.js`,
+`palette-verbs.js` and `style.css`), plain files with no build step, served by the same server.
 It is a client of this API and the event stream and has no
 call of its own. The robot is chosen from the list; a robot that has `environments` also has, on
 its card, the environment chooser (a `select` of its entries that only chooses), the state of the

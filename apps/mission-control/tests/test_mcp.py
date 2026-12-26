@@ -523,6 +523,15 @@ for method, path in (("POST", "/robots/fake-1/fire"), ("POST", "/robots/fake-1/l
         check(f"the guard refuses {method} {path}", False)
     except Refused as exc:
         check(f"the guard refuses {method} {path}", "refused" in str(exc))
+# RFC-0057 step 4: the training ledger is the operator's (their own action in the page is the go): an agent has no route to it, read or write
+for method, path in (("GET", "/training-requests"), ("POST", "/training-requests"), ("POST", "/training-requests/1/state"), ("POST", "/training-requests/1/confirm-import"),
+                     ("POST", "/training-requests/1/cancel"), ("POST", "/training-requests/1/stop")):
+    try:
+        api.call(method, path, {})
+        check(f"the guard refuses {method} {path}", False)
+    except Refused as exc:
+        check(f"the guard refuses {method} {path}", "refused" in str(exc))
+check("no allowed route names the training ledger", not any("training" in rx.pattern for m, rx in ALLOWED), [rx.pattern for m, rx in ALLOWED if "training" in rx.pattern])
 check("every allowed route is one a tool uses: 42 routes, none a write on areas, sites, imports, takeovers, fire, tokens or a profile save", len(ALLOWED) == 42
       and not any(("area" in rx.pattern and m != "GET") or "takeover" in rx.pattern or "fire" in rx.pattern or "import" in rx.pattern or "tokens" in rx.pattern for m, rx in ALLOWED) and not any(m == "POST" and re.search(r"profile$|profile/import|reference", rx.pattern) for m, rx in ALLOWED), len(ALLOWED))
 

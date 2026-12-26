@@ -101,7 +101,7 @@ def downsample_map(m: dict, max_cells: int) -> dict:
 
 class Route:
     def __init__(self, method: str, pattern: str, fn):
-        self.method, self.fn = method, fn
+        self.method, self.pattern, self.fn = method, pattern, fn
         self.regex = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", API + pattern) + "$")
 
 
@@ -656,6 +656,38 @@ def guardrails_get(c: Ctx):
 @route("PUT", "/sites/{s}/guardrails")
 def guardrails_put(c: Ctx):
     return {"ok": True, "guardrails": c.mc.sites.set_guardrails(c.args["s"], c.body.get("guardrails"))}
+
+
+# --- training requests (RFC-0057 section 4, step 4) --------------------------------------------------------
+# The ledger of what the operator asked a trainer to do and the state they gave it. The operator's own call is the go; an agent has no route here (mcp_server.ALLOWED
+# lists none), and there is no STOP and no cancel route: a cancel is a state, refused for a kind that has none (FR1.5).
+
+@route("GET", "/training-requests")
+def training_list(c: Ctx):
+    return {"ok": True, "requests": c.mc.training.list()}
+
+
+@route("POST", "/training-requests")
+def training_create(c: Ctx):
+    """`{job: <job.json>, note?}`: the job held to learning.job and the installation's trainer entry, kept under its job id. 201 for a new request, 200 and the same
+    request for a job already asked for. `unchecked` is what the lab could not check offline (an image, a lock): said, not refused."""
+    req, created, unchecked = c.mc.training.create(c.body, c.client())
+    return (201 if created else 200), {"ok": True, "request": req, "created": created, "unchecked": unchecked}
+
+
+@route("POST", "/training-requests/{id}/state")
+def training_state(c: Ctx):
+    """`{state, from?, note?}`: the request in the state the operator gives it, when the state machine allows it from where it is."""
+    req = c.mc.training.move(_int(c.args["id"], "training request"), c.body, c.client())
+    return {"ok": True, "request": req}
+
+
+@route("POST", "/training-requests/{id}/confirm-import")
+def training_confirm_import(c: Ctx):
+    """`{bundle_sha256, model_sha256}`: records that the operator ran `outpost-runner model import --bundle DIR --confirm`, when the Observatory reports the same bundle
+    and model for the job. It imports nothing."""
+    req = c.mc.training.confirm_import(_int(c.args["id"], "training request"), c.body, c.client())
+    return {"ok": True, "request": req}
 
 
 # --- tokens (§3.9) -------------------------------------------------------------------------------------

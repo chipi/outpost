@@ -3,8 +3,9 @@
 **Status:** Accepted by the operator, 2026-12-26 (revision 4; all six questions answered, none open).
 Built so far (2026-12-26): steps 1 and 2 of section 6 (`libs/learning`, the import, the job
 and `outpost-learn`) and step 3 (the Observatory's training pages, `GET /api/v1/training` and
-`/training`, read only, `apps/observatory/CONTRACT.md`); nothing else in it is built. The model
-page of PRD-005 FR7.3 is not built.
+`/training`, read only, `apps/observatory/CONTRACT.md`) and step 4 (Mission Control's
+`training_requests` ledger, its four routes and its Training panel, `apps/mission-control/CONTRACT.md`,
+store schema 11); nothing else in it is built. The model page of PRD-005 FR7.3 is not built.
 **Date:** 2026-12-26, revision 4
 **From:** the operator, 2026-12-26, in the computer vision session's chat: do not hard-code the
 NVIDIA DGX; modularise, so that people plug in the hardware they have, local or on the network,
@@ -403,7 +404,14 @@ The order is RFC-0031 section 10.2's (Accepted) with one addition:
 2. `libs/learning` and the import command; the `manual` entry's `fetch` is FR2.2's import.
 3. The Observatory's training-run and model pages. *Built 2026-12-26: the training-run pages (a
    list and a run page, curves from `curves.json`); the model page is not.*
-4. Mission Control's request form and `training_requests` ledger (steps 3 to 5 of 10.2).
+4. Mission Control's request form and `training_requests` ledger (steps 3 to 5 of 10.2). *Built
+   2026-12-26: the ledger (migration 10 to 11: `training_requests`, an append-only
+   `training_events`, `training_imports`), `GET` and `POST /training-requests`, `.../{id}/state`
+   and `.../{id}/confirm-import`, a Training panel on the home page; Mission Control imports
+   `learning` for the job's rules, and no route is in the MCP allow-list. The confirm records an
+   import the operator ran with the CLI, checked against the Observatory's API. The approval token
+   and everything that reaches a trainer are step 5. Deploying it runs a production migration
+   (10 to 11): back the store up first.*
 5. **The trainer service**, `libs/trainhost`, with `check` and the approval token.
 6. `local`, the first adapter, then `ssh`.
 

@@ -2,6 +2,7 @@
 (tests/fixtures/store-v5.sql, the schema of 592b530 and a site with everything a site has), is opened by this build and converts itself:
 the `site_maps` table and its one-default index appear, every row that was there is there unchanged, the sites go on working, and a second
 open changes nothing.
+and, from version 10 (store-v10.sql), the training ledger of RFC-0057 step 4: three tables and two append-only triggers, nothing older changed.
 Run: cd apps/mission-control && uv run python tests/test_site_maps_migration.py"""
 
 import base64
@@ -48,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     before = dump(path)
 
     store = Store(path)
-    check("opened by this build the store is at the current version, 10", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 10)
+    check("opened by this build the store is at the current version, 11", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 11)
     check("the site_maps table is there and empty", store.all("SELECT * FROM site_maps") == [])
     check("every row of every older table is as it was: no site, area, object, run or token dropped or changed", dump(path) == before,
           [t for t in V5_TABLES if dump(path)[t] != before[t]])
@@ -115,5 +116,57 @@ with tempfile.TemporaryDirectory() as tmp:
     except RuntimeError as exc:
         said = str(exc)
     check("a store of a newer version is still refused, naming it", "schema version 99" in said, said)
+
+# --- version 10 to 11 (RFC-0057 step 4): a store as version 10 left it gains the training ledger and keeps everything it had ----------------
+FIXTURE10 = Path(__file__).resolve().parent / "fixtures" / "store-v10.sql"
+V10_TABLES = ("sites", "areas", "objects", "site_maps", "robot_sites", "robot_environments", "goals", "goal_runs", "tokens", "decisions", "anomalies")
+NEW = ("training_requests", "training_events", "training_imports")
+
+
+def dump10(path) -> dict:
+    db = sqlite3.connect(path)
+    try:
+        return {t: db.execute(f"SELECT * FROM {t} ORDER BY 1, 2").fetchall() for t in V10_TABLES}
+    finally:
+        db.close()
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "mission-control.sqlite"
+    db = sqlite3.connect(path)
+    db.executescript(FIXTURE10.read_text())
+    db.commit()
+    names = {r[0] for r in db.execute("SELECT name FROM sqlite_master")}
+    check("the version 10 fixture has a site, a run with both planner hashes, two tokens and a robot's environment, and none of the training tables",
+          db.execute("PRAGMA user_version").fetchone()[0] == 10 and db.execute("SELECT COUNT(*) FROM goal_runs WHERE request_sha256 IS NOT NULL AND prompt_sha256 IS NOT NULL").fetchone()[0] == 1
+          and db.execute("SELECT COUNT(*) FROM tokens").fetchone()[0] == 2 and db.execute("SELECT COUNT(*) FROM robot_environments").fetchone()[0] == 1 and not names & set(NEW))
+    db.close()
+    before = dump10(path)
+    store = Store(path)
+    check("opened by this build it is at version 11", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 11)
+    check("every row of every older table is as it was: the site, the run, the tokens and their scopes, the robot's environment", dump10(path) == before and before["tokens"][1][3:] == (5.0, None, "no-real"), [t for t in V10_TABLES if dump10(path)[t] != before[t]])
+    check("the three training tables are there and empty", all(store.all(f"SELECT * FROM {t}") == [] for t in NEW))
+    fresh = {n: sql_of(Store(None).all, n) for n in (*NEW, "training_events_no_update", "training_events_no_delete")}
+    migrated = {n: sql_of(store.all, n) for n in fresh}
+    check("what the migration makes is exactly what a store made at version 11 has: the tables and the two append-only triggers (the schema and the migration say the same)", fresh == migrated and len(migrated) == 5, (fresh, migrated))
+    store.execute('INSERT INTO training_requests (job_id, trainer, kind, state, "commit", created_at, updated_at, client) VALUES (?,?,?,?,?,?,?,?)', ("f" * 64, "colab", "manual", "requested", "a" * 40, 1.0, 1.0, "marko"))
+    store.execute("INSERT INTO training_events (request_id, n, at, from_state, to_state, client) VALUES (1, 1, 1.0, NULL, 'requested', 'marko')")
+    try:
+        store.execute('INSERT INTO training_requests (job_id, trainer, kind, state, "commit", created_at, updated_at, client) VALUES (?,?,?,?,?,?,?,?)', ("f" * 64, "colab", "manual", "requested", "a" * 40, 1.0, 1.0, "marko"))
+        twice = True
+    except sqlite3.IntegrityError:
+        twice = False
+    check("a job id is in the ledger once, in the store itself", not twice)
+    try:
+        store.execute("INSERT INTO training_events (request_id, n, at, from_state, to_state, client) VALUES (99, 1, 1.0, NULL, 'requested', 'marko')")
+        orphan = True
+    except sqlite3.IntegrityError:
+        orphan = False
+    check("an event of a request that does not exist is refused (the foreign key)", not orphan)
+    store.close()
+    again = Store(path)
+    check("a second open converts nothing: the same version, the older rows, and the request that was added", again.one("PRAGMA user_version")["user_version"] == 11 and dump10(path) == before
+          and again.one("SELECT COUNT(*) AS n FROM training_requests")["n"] == 1)
+    again.close()
 
 finish("SITE MAPS MIGRATION")

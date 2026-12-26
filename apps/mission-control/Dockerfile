@@ -1,6 +1,6 @@
 # Mission Control (RFC-0014 §3.13) as an image, to run on any of the operator's machines.
 #
-#   docker build -f apps/mission-control/Dockerfile -t mission-control:local .     # from the repository root: it installs libs/runfile, libs/gate and libs/missions too
+#   docker build -f apps/mission-control/Dockerfile -t mission-control:local .     # from the repository root: it installs libs/runfile, libs/gate, libs/missions and libs/learning (with libs/modelgate) too
 #   docker run --rm -p 127.0.0.1:8060:8060 -v $PWD/apps/mission-control/robots.example:/config/robots:ro -v mc-state:/state mission-control:local
 #
 # `make`'s up-mission-control / down-mission-control wrap apps/mission-control/compose.yml. Configuration (the robot files) and data (the SQLite store, the gates'
@@ -26,6 +26,10 @@ COPY libs/gate/pyproject.toml ./libs/gate/pyproject.toml
 COPY libs/gate/src ./libs/gate/src
 COPY libs/missions/pyproject.toml ./libs/missions/pyproject.toml
 COPY libs/missions/src ./libs/missions/src
+COPY libs/learning/pyproject.toml ./libs/learning/pyproject.toml
+COPY libs/learning/src ./libs/learning/src
+COPY libs/modelgate/pyproject.toml ./libs/modelgate/pyproject.toml
+COPY libs/modelgate/src ./libs/modelgate/src
 COPY apps/mission-control/pyproject.toml apps/mission-control/uv.lock ./apps/mission-control/
 COPY apps/mission-control/src ./apps/mission-control/src
 RUN cd apps/mission-control && uv sync --frozen --no-dev \

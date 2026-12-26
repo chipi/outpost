@@ -661,3 +661,17 @@ li[data-status="error"] .val { color: var(--status-error-on); }
 
 /* UXS-003: the provenance footer, at the end of the page (on a phone above the fixed STOP bar, which the body's bottom padding leaves room for) */
 footer.status { border-top: 1px solid var(--line); }
+
+/* the Training panel (RFC-0057 step 4): the ledger of requests, one row each, and the form that records one */
+#training .foldbody { display: grid; gap: var(--sp-2); }
+#training textarea { padding: var(--sp-2); font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-1); resize: vertical; }
+#training li .row { margin-top: var(--sp-1); }
+#training details.fold { border-top: 1px solid var(--line-subtle, var(--line)); }
+#training details.fold > summary { list-style: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; cursor: pointer; min-height: 36px; }
+#training details.fold > summary::-webkit-details-marker { display: none; }
+#training details.fold > summary .chev { flex: none; width: 12px; height: 12px; margin: 0; color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
+#training details.fold[open] > summary .chev { transform: rotate(90deg); }
+#training > .panelhead { background: none; border-bottom: 0; color: var(--text-1); font-size: var(--fs-base); font-weight: 500; letter-spacing: 0; text-transform: none; }
+#training > .panelhead:hover { background: var(--surface-section-hover); }
+#training > .panelhead .chev { color: var(--text-3); }
+#training > .panelhead .sum { color: var(--text-3); font-size: var(--fs-2); font-weight: 400; }

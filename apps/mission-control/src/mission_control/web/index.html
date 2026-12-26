@@ -255,6 +255,22 @@
     <div id="library-body" class="foldbody" hidden><div id="goal-list"></div></div>
   </section>
 
+  <section id="training" class="panel" aria-label="Training requests">
+    <button id="training-head" class="shead panelhead" type="button" data-collapse="home-training" aria-expanded="false" aria-controls="training-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Training<span class="sp"></span><span id="training-sum" class="sum"></span></button>
+    <div id="training-body" class="foldbody" hidden>
+      <div class="dim" style="font-size:12px">Jobs you asked a trainer to run, and the state you gave each. Pressing a state here is your go; nothing reaches a trainer from this page, and there is no STOP.</div>
+      <div id="training-list"></div>
+      <details id="training-new" class="fold">
+        <summary><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Record a request</b></summary>
+        <div class="foldbody">
+          <label class="fld">job.json<textarea id="training-job" class="w mono" rows="8" spellcheck="false" aria-label="The job.json to record" placeholder='{"job": 1, "trainer": "...", ...}'></textarea></label>
+          <label class="fld">Note (optional)<input id="training-note" class="w" maxlength="2000" aria-label="Note for the new request"></label>
+          <div class="row"><button id="training-record" class="btn primary" type="button">Record the request</button></div>
+        </div>
+      </details>
+    </div>
+  </section>
+
   <section id="areas" class="panel" aria-label="Areas and objects">
     <button id="areas-head" class="shead panelhead" type="button" data-collapse="home-areas" aria-expanded="false" aria-controls="areas-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Areas and objects<span class="sp"></span><span id="areas-sum" class="sum"></span></button>
     <div id="areas-body" class="foldbody" hidden>
@@ -383,6 +399,7 @@
 <footer class="status" id="prov"></footer>
 <script src="web/settings.js"></script>
 <script src="web/maps.js"></script>
+<script src="web/training.js"></script>
 <script src="web/app.js"></script>
 </body>
 </html>

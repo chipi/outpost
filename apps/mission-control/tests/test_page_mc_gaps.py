@@ -4,6 +4,8 @@ an answer rewritten by the browser's own route where the check is how the page s
   D1     the home map draws the robot, and during a goal the goal point and the plan, with no site chosen (as the acceptance pass saw it with the duck)
   N6     a robot with no live map and no pose of its own (the NXT in the simulator): its card says why it has no pose, shows the navigator's belief while a goal
          runs, and the map shows the scene it was offered
+  T4     the Training panel (RFC-0057 step 4): a job.json recorded in the form, a request listed with its state, the operator's presses move it (a manual
+         request has no cancel and no STOP), the import's confirm is recorded only when the Observatory reports it, and a refusal is said in the page
   N7(b)  a goal run that ended `refused` after it had moved is said "stopped after N s: no path on the map", not "refused", N the navigator's result.time_s (the Observatory's run page says it too); one that never started stays refused
 
 Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
@@ -13,10 +15,12 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 import time
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -31,6 +35,8 @@ from mission_control.robots import RobotConfig
 from runfile import installation
 
 ROOT = Path(__file__).resolve().parents[3]
+# the Observatory's environment, where the page tests run, has no copy of libs/learning (Mission Control's own has): a new request is validated by it
+sys.path[:0] = [str(ROOT / "libs" / "learning" / "src"), str(ROOT / "libs" / "modelgate" / "src")]
 
 SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", tempfile.mkdtemp(prefix="mc-shots-")))
 SHOTS.mkdir(parents=True, exist_ok=True)
@@ -246,6 +252,96 @@ with sync_playwright() as p:
         check(f"N7b [{label}]: the run list says it too", words in listed and ("refused" in listed) == (words == "refused"), listed)
         check(f"N7b [{label}]: the reason line is {reason_text!r}", reason == reason_text, reason)
         close(pg)
+
+    # --- T4: the Training panel ---------------------------------------------------------------------------------------------------------
+    TRAIN_JOB = {"job": 1, "kind": "policy", "trainer": "colab",
+                 "recipe": {"repo": "https://example.test/microduck-nav", "commit": "a" * 40, "entry": "train", "environment": {"lock_sha256": "b" * 64}},
+                 "checkpoint_interval": 50, "seed": 7, "max_runtime": "210m", "out_dir": "logs/out", "attempt": 1,
+                 "requirements": {"accelerator": "cuda", "memory_gb": 8, "gpu_hours_cap": 3}}
+    imports = {}
+
+    class TrainObs(BaseHTTPRequestHandler):
+        def do_GET(self):
+            jid = self.path.rsplit("/", 1)[-1]
+            hit = imports.get(jid)
+            data = json.dumps({"job_id": jid, "receipt": hit} if hit else {"error": "none"}).encode()
+            self.send_response(200 if hit else 404)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    tobs = ThreadingHTTPServer(("127.0.0.1", 0), TrainObs)
+    threading.Thread(target=tobs.serve_forever, daemon=True).start()
+    was = os.environ[installation.ENV]
+    os.environ[installation.ENV] = str(installation_file(tmp / "training-installation.json", {}, observatory=f"http://127.0.0.1:{tobs.server_address[1]}",
+                                                         trainers=[{"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16}]))
+    pg = newpage()
+    go(pg, "")
+    wait(pg, "!!document.getElementById('training-head')")
+    check("T4: the Training panel is on the home page, folded, and says there are no requests", pg.get_attribute("#training-head", "aria-expanded") == "false"
+          and not pg.is_visible("#training-body"), pg.get_attribute("#training-head", "aria-expanded"))
+    pg.click("#training-head")
+    check("T4: opened it says so, and says nothing reaches a trainer and there is no STOP", "No training request yet." in pg.inner_text("#training-list")
+          and "no STOP" in pg.inner_text("#training-body"), pg.inner_text("#training-body")[:300])
+    pg.click("#training-new > summary")
+    pg.fill("#training-job", "not json")
+    pg.click("#training-record")
+    wait(pg, "!document.getElementById('toast').hidden && document.getElementById('toast').classList.contains('err')")
+    check("T4: a job that is not JSON is said in the page, and nothing is recorded", "not JSON" in pg.inner_text("#toast") and call("GET", "/training-requests")["requests"] == [])
+    pg.fill("#training-job", json.dumps({**TRAIN_JOB, "trainer": "nowhere"}))
+    pg.click("#training-record")
+    wait(pg, "document.getElementById('toast').textContent.includes('unknown_trainer')")
+    check("T4: a job the validation refuses is said with its reason, and nothing is recorded", call("GET", "/training-requests")["requests"] == [], pg.inner_text("#toast"))
+    pg.fill("#training-job", json.dumps(TRAIN_JOB))
+    pg.fill("#training-note", "tonight")
+    pg.click("#training-record")
+    wait(pg, "!!document.querySelector('#training-list [data-training]')")
+    row = pg.locator("#training-list [data-training]")
+    check("T4: a valid job is a request in the list: its trainer and kind, its state, its commit, its cap and the operator's note",
+          row.get_attribute("data-training-state") == "requested" and "colab" in row.inner_text() and "(manual)" in row.inner_text() and "a" * 12 in row.inner_text()
+          and "3 GPU-hours" in row.inner_text() and "tonight" in row.inner_text() and pg.inner_text("#training-sum") == "1 request, 1 live", row.inner_text())
+    check("T4: the form is empty again, and the same job recorded again is the one request", pg.input_value("#training-job") == "")
+    pg.fill("#training-job", json.dumps(TRAIN_JOB))
+    pg.click("#training-record")
+    wait(pg, "document.getElementById('toast').textContent.includes('already request')")
+    check("T4: ... still one request", len(call("GET", "/training-requests")["requests"]) == 1)
+    acts = lambda: pg.eval_on_selector_all("#training-list [data-action=state]", "els => els.map(e => e.dataset.to)")
+    check("T4: a manual request offers the states that may follow and no cancel, and no stop", acts() == ["window_given", "expired"] and not pg.locator("#training-list >> text=/stop/i").count()
+          and "no cancel" in row.inner_text(), acts())
+    for to, then in (("window_given", ["up", "expired"]), ("up", ["running", "expired"]), ("running", ["done", "stopped_with_checkpoint", "interrupted", "failed"])):
+        pg.click(f"#training-list [data-action=state][data-to={to}]")
+        wait(pg, f"document.querySelector('#training-list [data-training]').dataset.trainingState === '{to}'")
+        check(f"T4: pressing {to} moves the request there, and the page then offers {then}", acts() == then, acts())
+    pg.click("#training-list [data-action=state][data-to=stopped_with_checkpoint]")
+    wait(pg, "!!document.querySelector('#training-list [data-training-confirm]')")
+    check("T4: a run that ended with a checkpoint says so, offers nothing further, and offers to record the import",
+          "stopped with a checkpoint" in pg.inner_text("#training-list [data-role=state]") and acts() == [], pg.inner_text("#training-list"))
+    pg.click("#training-list [data-training-confirm] > summary")
+    jid = call("GET", "/training-requests")["requests"][0]["job_id"]
+    pg.fill("#training-list [aria-label^='Bundle sha256']", "1" * 64)
+    pg.fill("#training-list [aria-label^='Model sha256']", "2" * 64)
+    pg.click("#training-list [data-action=confirm-import]")
+    wait(pg, "document.getElementById('toast').textContent.includes('not_imported') || document.getElementById('toast').textContent.includes('holds no imported run')")
+    check("T4: a confirm the Observatory does not know is refused in the page and recorded nowhere", call("GET", "/training-requests")["requests"][0]["import"] is None, pg.inner_text("#toast"))
+    imports[jid] = {"job_id": jid, "bundle_sha256": "1" * 64, "model_sha256": "2" * 64}
+    pg.fill("#training-list [aria-label^='Bundle sha256']", "1" * 64)
+    pg.fill("#training-list [aria-label^='Model sha256']", "2" * 64)
+    pg.click("#training-list [data-action=confirm-import]")
+    wait(pg, "!!document.querySelector('#training-list [data-training-import]')")
+    check("T4: once the Observatory reports it, the import is recorded and the page says by whom", "model " + "2" * 12 in pg.inner_text("#training-list [data-training-import]"), pg.inner_text("#training-list"))
+    pg.reload()
+    wait(pg, "!!document.querySelector('#training-list [data-training]')")
+    check("T4: the ledger is the server's: after a reload the request, its state and its import are all there", pg.locator("#training-list [data-training]").count() == 1
+          and pg.get_attribute("#training-head", "aria-expanded") == "true" and bool(pg.locator("#training-list [data-training-import]").count()))
+    check("T4: the page's theme tokens are the panel's own colours: no fixed colour in the panel's script or style rules", not re.search(r"#[0-9a-fA-F]{3,6}\b|rgb\(",
+          (ROOT / "apps/mission-control/src/mission_control/web/training.js").read_text() + "".join(ln for ln in (ROOT / "apps/mission-control/src/mission_control/web/style.css").read_text().splitlines() if "#training" in ln)))
+    close(pg)
+    tobs.shutdown()
+    tobs.server_close()
+    os.environ[installation.ENV] = was
 
     browser.close()
 

@@ -173,7 +173,7 @@ with sync_playwright() as p:
     pg.fill("#g-maxspeed", "")
     # the lower panels (step 7): folded until opened, each saying what it holds, and an opened one stays open on this browser
     folded = pg.evaluate("[...document.querySelectorAll('button.panelhead')].map((b) => [b.id, b.getAttribute('aria-expanded'), document.getElementById(b.getAttribute('aria-controls')).hidden])")
-    check("folds: Library, Areas and objects and Events are folded", folded == [["library-head", "false", True], ["areas-head", "false", True], ["log-head", "false", True]], folded)
+    check("folds: Library, Training, Areas and objects and Events are folded", folded == [["library-head", "false", True], ["training-head", "false", True], ["areas-head", "false", True], ["log-head", "false", True]], folded)
     check("folds: each says what it holds while folded", pg.inner_text("#library-sum") == "0 goals" and pg.inner_text("#areas-sum") == "0 areas · 0 objects"
           and pg.inner_text("#log-sum").endswith("events"), [pg.inner_text(x) for x in ("#library-sum", "#areas-sum", "#log-sum")])
     pg.click("#areas-head")

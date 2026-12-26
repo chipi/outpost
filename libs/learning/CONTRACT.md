@@ -3,12 +3,13 @@
 [RFC-0057](../../docs/rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md), steps 1 and 2. A
 uv project (`outpost-learning`, module `learning`) with runfile and `outpost-modelgate` as path
 sources and no third-party package. `scripts/check_boundaries.py` lets it import `runfile` and
-`outpost_modelgate` only (the operator's go, 2026-12-26); the runner may import it (Mission Control
-joins in step 4).
+`outpost_modelgate` only (the operator's go, 2026-12-26); the runner and Mission Control (step 4: the
+request ledger holds a job to `learning.job`) may import it.
 
 **Built:** the result bundle, its checks, and the import (step 1); the job, its window and the
 manual path (`outpost-learn`, the `trainers` keys; step 2). **Not built:** the trainer service,
-every adapter, Mission Control's request form and ledger, the Observatory's pages (steps 3 to 6).
+every adapter (steps 5 and 6). Mission Control's ledger and the Observatory's pages are built
+(steps 3 and 4).
 
 ## The bundle
 

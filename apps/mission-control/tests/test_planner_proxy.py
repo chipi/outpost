@@ -209,13 +209,13 @@ tokens_before = db.execute("SELECT * FROM tokens ORDER BY id").fetchall()
 db.close()
 s = Store(path)
 cols = [r["name"] for r in s.all("PRAGMA table_info(goal_runs)")]
-check("opened by this build it is at version 10 with both columns, after the older ones", s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 10
+check("opened by this build it is at version 11 with both columns, after the older ones", s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 11
       and cols[-2:] == ["request_sha256", "prompt_sha256"], cols[-3:])
 check("the run is kept and has no hashes; the tokens are as they were",
       [tuple(r) for r in sqlite3.connect(path).execute("SELECT * FROM goal_runs")] == [r + (None, None) for r in runs_before]
       and [tuple(r) for r in sqlite3.connect(path).execute("SELECT * FROM tokens ORDER BY id")] == tokens_before)
 s.close()
-check("a second open converts nothing", Store(path).one("PRAGMA user_version")["user_version"] == 10)
+check("a second open converts nothing", Store(path).one("PRAGMA user_version")["user_version"] == 11)
 
 stop_all()
 finish("test_planner_proxy")

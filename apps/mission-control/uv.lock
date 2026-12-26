@@ -687,6 +687,7 @@ dependencies = [
     { name = "missions" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
+    { name = "outpost-learning" },
     { name = "robotgate" },
     { name = "runfile", extra = ["maps"] },
 ]
@@ -697,6 +698,7 @@ requires-dist = [
     { name = "missions", editable = "../../libs/missions" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45,<2" },
     { name = "opentelemetry-sdk", specifier = ">=1.45,<2" },
+    { name = "outpost-learning", editable = "../../libs/learning" },
     { name = "robotgate", editable = "../../libs/gate" },
     { name = "runfile", extras = ["maps"], editable = "../../libs/runfile" },
 ]
@@ -817,6 +819,26 @@ sdist = { url = "https://files.pythonhosted.org/packages/37/3f/50f95972b50e8e353
 wheels = [
     { url = "https://files.pythonhosted.org/packages/67/bd/6bf33ed31521c565931c037e9e81bac47c1acb000e850c6e24220e2a0c00/opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl", hash = "sha256:4cbe61e5f9275d57ab31708446e7938ef4291ebbe6a7fca6f7a629c5acae87d8", size = 206280, upload-time = "2026-10-29T17:29:35.062Z" },
 ]
+
+[[package]]
+name = "outpost-learning"
+version = "0.1.0"
+source = { editable = "../../libs/learning" }
+dependencies = [
+    { name = "outpost-modelgate" },
+    { name = "runfile" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "outpost-modelgate", editable = "../../libs/modelgate" },
+    { name = "runfile", editable = "../../libs/runfile" },
+]
+
+[[package]]
+name = "outpost-modelgate"
+version = "0.1.0"
+source = { editable = "../../libs/modelgate" }
 
 [[package]]
 name = "pillow"

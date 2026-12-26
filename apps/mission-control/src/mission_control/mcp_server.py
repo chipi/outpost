@@ -20,6 +20,8 @@ start_calibration, cancel_calibration, keep_calibration).
 - **No areas, no sites, no import** (§3.5.3: only the operator draws and deletes areas): read-only, plus naming an object,
   which §3.5.2 gives the MCP tool. Nor assigning a robot to a site, editing or retiring a goal, planning in words, or
   tokens.
+- **No training ledger** (RFC-0057 section 4): a request, its state and the confirm of an import are the operator's own action in the page; no tool and no allowed route
+  reads or writes them, and none could ask a trainer for anything.
 - **No profile writes** (a profile carries the robot's limits, which a goal may only add to): an agent reads versions and
   diffs them, and chooses among the ones the operator saved; it saves and imports none. A calibration's keep writes only
   the value its procedure measured, inside the procedure's bounds; the operator's tape (`reference`) is not a tool.

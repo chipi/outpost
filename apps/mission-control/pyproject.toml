@@ -7,6 +7,7 @@ dependencies = [
     "robotgate",
     "runfile[maps]",
     "missions",
+    "outpost-learning",
     "mcp>=2.3.0",
     "opentelemetry-sdk>=1.45,<2",
     "opentelemetry-exporter-otlp-proto-http>=1.45,<2",
@@ -15,11 +16,13 @@ dependencies = [
 # No robot's package (phase 5 step 1, the operator's decision a): a robot is found by its registration file, named in the installation
 # file. The tests reach a simulated robot through the host service and Mission Control's HTTP API (ADR-0040 decision 7): no runner, no host library.
 
+# The training ledger (RFC-0057 step 4, the operator's go 2026-12-26) holds a request to learning's job rules: libs/learning, standard library only (it brings the gateway library's canonical JSON along).
 # The gate (RFC-0017) and mission planning (RFC-0030) are libraries (libs/gate, libs/missions), path sources like the run format, so there is one copy of the rules.
 [tool.uv.sources]
 robotgate = { path = "../../libs/gate", editable = true }
 missions = { path = "../../libs/missions", editable = true }
 runfile = { path = "../../libs/runfile", editable = true }
+outpost-learning = { path = "../../libs/learning", editable = true }
 
 [project.scripts]
 mission-control = "mission_control.cli:main"
