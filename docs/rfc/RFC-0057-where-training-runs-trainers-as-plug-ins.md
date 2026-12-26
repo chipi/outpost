@@ -439,7 +439,8 @@ claims with file and line were read in the files.
   not re-read on the machine. Only `microduck_rl` has a commit pinned in `prepare.sh`
   (`0daab160`, 2026-11-13). `microduck-nav` has none: `prepare.sh microduck-nav <REF>` refuses
   without a REF, so the commit sent is the one checked out. The homelab runs `prepare.sh` as ops,
-  and runs a job only on the operator's per-run go; its DGX access is read-only otherwise.
+  and runs a job only on the operator's per-run go, given in the homelab's own session; its DGX
+  access is read-only otherwise.
   `gpu-mode-swap.sh` has no clock check and refuses a project with no checkout (exit 3), so
   `preflight.py` and your go check the window.
 - The mapping from `cfg.seed` to the training entry's seed is asserted, not verified.
@@ -474,12 +475,15 @@ DGX as `manual` with `owner: homelab`, and FR2.3 narrowed.
 
 The homelab fixes: the commit pinned in `prepare.sh` for `microduck_rl`; the container image
 (`ghcr.io/astral-sh/uv` `python3.12-bookworm`, by digest `sha256:85d4cb1a...`); the swaps; a
-memory limit of 64g (memory swap the same, shm 8g) in a 121 GiB pool; and the variables
-`ROBOTICS_TASK`, `ROBOTICS_NUM_ENVS`, `ROBOTICS_TRAIN_ARGS` and `ROBOTICS_MAX_RUNTIME`. It
+memory limit of 64g (memory swap the same, shm 8g) in a 121 GiB pool; and the names of the
+variables the request's values go into (`ROBOTICS_TASK`, `ROBOTICS_NUM_ENVS`,
+`ROBOTICS_TRAIN_ARGS`, `ROBOTICS_MAX_RUNTIME`), which its stack reads from its `.env`. It
 documents only `/opt/robotics/<project>/logs/`; the `rsl_rl/...` layout below it is the training
 library's. Hardware knowledge comes from `docker logs robotics-train`.
 
-The lab sends, on the operator's per-run go relayed to the homelab: the project, the full commit,
+The lab's request is relayed to the homelab, and the operator gives the per-run go in the
+homelab's own session; a go relayed by an agent is not that go. The request carries: the project,
+the full commit,
 the task, `--env.scene.num-envs`, the trainer arguments, the maximum runtime in one-unit form
 (`210m`), and a window. For a `microduck-nav` job it adds `MICRODUCK_WALKER_ONNX` (on the DGX at
 `/opt/robotics/cache/assets/walker-seed-v10/velstand.onnx`) and `ROBOTICS_TRAIN_ENTRY`. It sends
@@ -488,7 +492,8 @@ no login, no docker command and no `.env` edit. The result is copied back by han
 Setup is outside the swap and `max_runtime`: `uv sync --frozen` runs before `timeout`. A fresh venv
 (a new project or a changed lock) is about 2 GB of CUDA wheels, 1 minute 45 seconds for 142
 packages; Warp's first compile, about 1 minute, is inside the runtime. A first sync after a lock
-change needs about 3 extra minutes, so `preflight.py` asks whether the lock changed.
+change needs about 3 extra minutes, so `preflight.py` should ask whether the lock changed
+(proposed, not built).
 
 ## Appendix B. A duck policy job's pins
 
