@@ -1,8 +1,8 @@
 # RFC-0053 step c9: the capped live run, prepared and proved at no cost
 
-**Date:** 2026-12-26. **Status:** the live run is **not run**. Everything below the live commands was
-run with the gateway library's fake provider on loopback: no paid call was made and none is made by
-anything in this file until the operator runs the live command.
+**Date:** 2026-12-26. **Status:** two live goals were run on 2026-12-26, 5 paid calls in all, under
+the operator's go of that day (cap 50); section 7 has the result. Sections 2, 3 and 6's frame checks
+were run with the gateway library's fake provider on loopback, at no cost.
 
 The order (the operator, step c9 of
 [RFC-0053](../rfc/RFC-0053-the-model-gateway-runner-and-host-side.md)): one goal on `ev3-base-oak` in
@@ -56,7 +56,7 @@ the socket, then cap 3 and cap 50 after the fix, then the committed tree's (cap 
    colour, and the check pairs a detection with an object of its own kind, so the profile has one
    kind, `cube`, with the four colours as aliases.
 
-## 4. The live run: NOT RUN
+## 4. The live run's command (run 2026-12-26, section 7)
 
 The operator's gateway configuration, as far as this machine shows it: the operator's installation
 (`~/.config/outpost/installation.json`) has **no `gateway` block** and no `ev3-base-oak` entry. The
@@ -108,7 +108,7 @@ compared as arms (3.8.6). It is not a record and is not kept as one.
 - A goal long enough to reach 50 calls and `goal_cap` at 50 was not run; the cap was shown at 3.
 - The Docker deployment, a real robot and Mission Control were not involved.
 
-## 6. The second live goal: the cubes in view (prepared, NOT RUN)
+## 6. The second live goal: the cubes in view (run 2026-12-26, section 7)
 
 The first live goal (start `(0, 2.3, +pi/2)`, goal `(1.0, 2.3)`) made 3 calls and the model answered
 `[]` each time, rightly: from that start every cube was behind the robot or outside the 69 degree
@@ -148,3 +148,60 @@ apps/perception/.venv/bin/python scripts/slow_loop_c9_frames.py ~/.cache/rls/c9/
 
 The second command reads the kept frames and the truth at no cost. The cap is still the registered
 profile's 50; this goal is short (about 6 s, 2 calls in the rehearsal).
+
+## 7. What the two live goals showed (a report, not a record)
+
+Both goals were one goal each on a simulator, `ev3-base-oak` in MuJoCo in `scenes/apartment-objects`,
+the model `robot-er2` through the gateway, the key file `~/robotics-lab/vision-litellm.env` (not
+opened here), from a clean committed tree. The scratch folders are `~/.cache/rls/c9/live` and
+`~/.cache/rls/c9/live2`; nothing of either is kept as a record.
+
+| | First goal | Second goal |
+| --- | --- | --- |
+| Commit, build | `brain@1c2a7c568457`, `"dirty": false`, `"remote": "live"` | `brain@348f93b364fb`, `"dirty": false`, `"remote": "live"` |
+| Start, goal | `(0, 2.3, +pi/2)` to `(1.0, 2.3)` | `(0, 2.3, -pi/2)` to `(0.1, 0.9)`, frames kept |
+| Goal | `reached`, `EXIT=0` | `reached`, `EXIT=0` |
+| Calls | 3, all `answer`, 1.6 to 1.8 s, 1,188 tokens in and 58 to 106 out each | 2: one `answer` (3.2 s, 1,188 in, 544 out) and one `no_answer`, reason `goal_ended` (in flight when the goal's recording stopped) |
+| What the model said | `[]` three times | four `cube` points in the first frame |
+| Truth | `truth_connections` and `perception_connections` max 0 | the same |
+| `perception_check` | `answers_placed 3`, `detections 0` | `answers_unplaced 1`, nothing judged (below) |
+
+**The first goal saw nothing, rightly.** From its start every cube was behind the robot or outside
+the 69 degree field (section 6). Its frames were not kept, so what the camera showed is inferred
+from the poses, not seen.
+
+**The second goal's one answer, judged by hand.** The frame (`193485b6...edb1e.png`, the same hash as
+the zero-cost frame at that pose, with the computer vision session's camera fix d9719f82: no
+rangefinder rays drawn, a lit room) shows the red cube near, the green and blue far, and a grey box
+of furniture. The model's four points, and each one placed in the world with the robot at its
+placed pose `(0, 2.3013, -pi/2)`:
+
+| Pixel | What is there in the frame | Range given | Placed at | Nearest cube, distance |
+| --- | --- | --- | --- | --- |
+| (515, 187) | the red cube | 0.76 m (truth 0.78) | (-0.27, 1.59) | red, 0.09 m |
+| (299, 148) | the green cube | 2.25 m (truth 2.22) | (0.10, 0.05) | green, 0.05 m |
+| (331, 137) | the blue cube | 2.21 m (truth 4.22) | (-0.05, 0.10) | green, 0.18 m: blue placed 2 m short |
+| (387, 151) | the grey box, not a scene object | 2.19 m | (-0.29, 0.14) | green, 0.42 m |
+
+In the image the model found all three cubes in view and called the grey box a cube too: it is
+box-shaped, and the vocabulary asks for `cube` only. In the world, two of four detections land
+within 0.1 m of their cube.
+
+**Three findings for the build.**
+
+1. **The check judged nothing because the first frame came before the truth log.** The frame was
+   captured 107 ms before the truth log's first sample; `truthcopy.MAX_GAP_NS` is 100 ms, so the
+   answer is `unplaced` and none of its detections is judged. The robot was standing at its placed
+   pose. The truth log should start before the perception process's first capture, or the check
+   should take the placement's pose for a frame before the first sample.
+2. **The ranging was the ground plane, not depth.** Every detection says `ranged_by:
+   ground_plane` (`apps/perception/src/outpost_perception/convert.py`: depth is used only when a
+   depth image comes with the frame). Near the horizon a pixel's ground-plane range swings by
+   metres, which is the blue cube's 2 m. The image face renders depth too; why the perception
+   process had none is not checked.
+3. **A short goal gives one answer.** The goal took about 5 s, with a 3 s period: one answer, and
+   the second call was cut by `goal_ended`. A longer goal past the cubes gives more answers to judge.
+
+Not covered: one answer is not a measurement of the model; no threshold is set (RFC-0053 Q43);
+depth is clean in the simulator (Q44); the cost in dollars is not in the call records read here,
+only tokens; the first goal's frames were not kept.
