@@ -73,6 +73,7 @@ function render(d) {
   const pills = $('pills'); pills.replaceChildren();
   const b = badge(STATE_STATUS[r.state] || 'unknown', r.state); b.id = 'stateBadge'; pills.append(b);
   if (r.late) { const l = badge('warn', 'late'); l.id = 'lateBadge'; pills.append(l); }
+  if (d.model_stored === false) { const m = badge('error', 'model not stored'); m.id = 'modelBadge'; pills.append(m); }
   const dl = $('summary'); dl.replaceChildren();
   row(dl, 'Job', mono(id));
   row(dl, 'State', r.state.replaceAll('_', ' ') + (r.state === 'stopped_with_checkpoint' ? ' (a timed run that kept a checkpoint is not a failure)' : ''));
@@ -82,6 +83,7 @@ function render(d) {
   row(dl, 'Robot', mono(rc.robot ?? '—'));
   row(dl, 'Layer', mono(rc.layer ?? '—'));
   row(dl, 'Model', mono(rc.model_sha256));
+  if (d.model_note) row(dl, d.model_stored === false ? 'Model not stored' : 'Model stored?', d.model_note);
   if (r.checkpoint_sha256) row(dl, 'Checkpoint', mono(r.checkpoint_sha256), ' (stored, never opened)');
   row(dl, 'Bundle', mono(rc.bundle_sha256 ?? '—'));
   row(dl, 'Lock', mono(d.lock_sha256));

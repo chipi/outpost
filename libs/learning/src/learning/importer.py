@@ -6,12 +6,19 @@ on the same key.
 Without `confirm` it is a check and writes nothing (`written` false). With it, the key must equal the content of the installation's `import_key_file` (read with
 outpost_modelgate's key-file reader, compared in constant time); there is no unauthenticated mode. Every check runs before the first write. The write order is the
 rule: the bundle verbatim and `receipt.json` into training/<job id>/ first, then the model into models/ (`<sha>.onnx`, its record, `<sha>.onnx.train.json`), so a
-failure leaves a record of what arrived and nothing the navigator can load. The same bundle again is a no-op with the stored receipt (or finishes models/ if an
-earlier import stopped there); another bundle for the same job, or other bytes under a model's name, is refused.
+failure leaves a record of what arrived and nothing the navigator can load. The receipt first says `models_written: false`; it is rewritten (atomically) with `true`
+once the three files are in models/, so a receipt that says false is an import that stopped. A receipt from before the field has none: it is not read as unwritten
+(Observatory and Mission Control treat it as not stated), and a rerun that finds the models in place gives it the field. The same bundle again is a no-op with the
+stored receipt (or finishes models/ if an earlier import stopped there); another bundle for the same job, or other bytes under a model's name, is refused.
+
+Staging (the copy of the bundle, the tar proof, the writer's scratch, the backup) is in a `.import-XXXX` folder under `<data>/training`, on the data folder's filesystem
+(a bundle may be 8 GiB; the system temp folder here is memory). The Observatory's list skips any name that is not a job id. It is removed on success and on failure,
+and a check removes it and any folder it had to make, so a check leaves nothing; a crash (kill, power) leaves that one folder, which nothing reads and which is safe to delete.
 
 `write_model(model, folder)` is `outpost_runner.model.import_model`: the record is written by the runner's code, not copied here (this library may not import the
 runner). `trained_on` stays empty (RFC-0057 section 2's rule-1 gap) and modelrecord.py is unchanged."""
 
+import contextlib
 import errno
 import hashlib
 import hmac
@@ -38,7 +45,7 @@ _write_lock = threading.Lock()      # one import writes at a time in this proces
 
 
 class Receipt(dict):
-    """{"receipt", "bundle_sha256", "job_id", "model_sha256", "robot", "layer", "late", "written", "imported_at", "caller", "training_dir", "models"}"""
+    """{"receipt", "bundle_sha256", "job_id", "model_sha256", "robot", "layer", "late", "written", "models_written", "imported_at", "caller", "training_dir", "models"}"""
 
 
 def _now() -> str:
@@ -64,6 +71,30 @@ def read_key(path) -> str:
         return read_key_file(path)
     except KeyFileError as e:
         raise ImportRefused("key_file", f"the key file {path}: {e}") from None
+
+
+@contextlib.contextmanager
+def _staging(parent: Path):
+    """A private `.import-XXXX` folder in `parent` (made if absent), removed on the way out with whatever folders had to be made for it that stayed empty."""
+    made, p = [], parent
+    while not p.exists() and p != p.parent:
+        made.append(p)
+        p = p.parent
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+        scratch = Path(tempfile.mkdtemp(prefix=".import-", dir=parent))
+    except OSError as e:
+        for d in made:
+            with contextlib.suppress(OSError):
+                d.rmdir()
+        raise ImportRefused("training_write_failed", f"cannot stage the import under {parent}: {e.strerror or e}") from None
+    try:
+        yield scratch
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+        for d in made:
+            with contextlib.suppress(OSError):
+                d.rmdir()
 
 
 def _write_json(path: Path, doc: dict):
@@ -124,16 +155,16 @@ def _stage(bundle_dir: Path, files: dict, dest: Path, max_bytes: int, max_total:
             raise BundleError("hash_mismatch", f"{rel} changed between the check and the copy (its sha256 is not the manifest's)")
 
 
-def _check_tars(folder: Path, files: dict, max_bytes: int, max_total: int):
+def _check_tars(folder: Path, files: dict, max_bytes: int, max_total: int, root: Path):
     for rel in files:
         if rel.endswith(".tar"):
-            with tempfile.TemporaryDirectory() as scratch:
+            with tempfile.TemporaryDirectory(dir=root) as scratch:
                 bundle.safe_extract(folder / rel, scratch, max_bytes=max_bytes, max_total=max_total)
 
 
-def _would_write(staged: Path, info: dict, write_model) -> bytes:
+def _would_write(staged: Path, info: dict, write_model, root: Path) -> bytes:
     """The record the model writer would write for this result, made in a scratch folder (the real models/ is not touched)."""
-    with tempfile.TemporaryDirectory() as scratch:
+    with tempfile.TemporaryDirectory(dir=root) as scratch:
         model = Path(scratch) / info["onnx"]
         shutil.copyfile(staged / info["onnx"], model)
         Path(str(model) + ".json").write_text(json.dumps({**info["sidecar"], "sha256": info["model_sha256"]}))
@@ -157,26 +188,31 @@ def import_result(bundle_dir, inst, *, confirm: bool = False, key: str | None = 
     first = bundle.verify(bundle_dir, "result", max_bytes=max_bytes, max_total=max_total)
     if _after_verify is not None:
         _after_verify(bundle_dir)
-    with tempfile.TemporaryDirectory(prefix="import-") as scratch:
+    try:
+        models = layout.models(inst)
+        training = layout.training(inst)
+    except installation.NotNamed as e:
+        named = ImportRefused("not_named", str(e))      # raised where it always was: after the bundle's own checks
+        models = training = None
+    else:
+        named = None
+    with _staging(training if training is not None else Path(tempfile.gettempdir())) as scratch:
         staged = Path(scratch) / "bundle"
         _stage(bundle_dir, first.manifest["files"], staged, max_bytes, max_total)
         verified = bundle.verify(staged, "result", max_bytes=max_bytes, max_total=max_total)
         files = verified.manifest["files"]
         info = check_result(staged, files, job_id=job_id, robot=robot, layer=layer)
-        _check_tars(staged, files, max_bytes, max_total)
-        try:
-            models = layout.models(inst)
-            training = layout.training(inst)
-        except installation.NotNamed as e:
-            raise ImportRefused("not_named", str(e)) from None
+        _check_tars(staged, files, max_bytes, max_total, Path(scratch))
+        if named:
+            raise named
         names = [info["onnx"], f"{info['onnx']}.json", f"{info['onnx']}.train.json"]
         final = training / info["job_id"]
         receipt = Receipt(receipt=RECEIPT_VERSION, bundle_sha256=verified.sha256, job_id=info["job_id"], model_sha256=info["model_sha256"], robot=info["robot"],
-                          layer=info["layer"], late=info["late"], written=False, imported_at=None, caller=caller, training_dir=str(final), models=names)
+                          layer=info["layer"], late=info["late"], written=False, models_written=False, imported_at=None, caller=caller, training_dir=str(final), models=names)
         if not confirm:
             return receipt
         with _write_lock:
-            return _confirm(staged, files, info, receipt, models, training, final, names, write_model, now)
+            return _confirm(staged, files, info, receipt, models, training, final, names, write_model, now, Path(scratch))
 
 
 def _stored(final: Path):
@@ -187,7 +223,7 @@ def _stored(final: Path):
     return doc if isinstance(doc, dict) else None
 
 
-def _confirm(staged: Path, files: dict, info: dict, receipt: Receipt, models: Path, training: Path, final: Path, names: list, write_model, now) -> Receipt:
+def _confirm(staged: Path, files: dict, info: dict, receipt: Receipt, models: Path, training: Path, final: Path, names: list, write_model, now, root: Path) -> Receipt:
     sha = info["model_sha256"]
     existing = models / names[0]
     if existing.exists() and file_sha256(existing) != sha:
@@ -195,7 +231,7 @@ def _confirm(staged: Path, files: dict, info: dict, receipt: Receipt, models: Pa
     stored = _stored(final) if final.exists() else None
     if final.exists() and not (stored and stored.get("bundle_sha256") == receipt["bundle_sha256"]):
         raise ImportRefused("job_exists", f"{final} already holds a result for job {info['job_id'][:12]}... that is not this bundle: nothing was written")
-    would = _would_write(staged, info, write_model)
+    would = _would_write(staged, info, write_model, root)
     record = models / names[1]
     if record.exists() and record.read_bytes() != would:
         raise ImportRefused("record_exists", f"{record} exists and differs from the record this result would write: a model's record is never replaced by an import; nothing was written")
@@ -233,20 +269,26 @@ def _confirm(staged: Path, files: dict, info: dict, receipt: Receipt, models: Pa
             shutil.rmtree(stage, ignore_errors=True)
         stored = receipt
     stored = Receipt(stored)
-    _write_models(staged, info, stored, models, names, write_model)
+    _write_models(staged, info, stored, models, names, write_model, root)
+    if stored.get("models_written") is not True:        # false: this import stopped before; absent: made before the field. Either way the three files are in place now.
+        stored["models_written"] = True
+        try:
+            _write_json(final / "receipt.json", stored)
+        except OSError as e:
+            raise ImportRefused("training_write_failed", f"the model is stored but {final / 'receipt.json'} cannot be rewritten: {e.strerror or e}; run the import again") from None
     return stored
 
 
-def _write_models(staged: Path, info: dict, receipt: dict, models: Path, names: list, write_model):
-    if all((models / n).is_file() for n in names) and file_sha256(models / names[0]) == info["model_sha256"] and (models / names[1]).read_bytes() == _would_write(staged, info, write_model):
+def _write_models(staged: Path, info: dict, receipt: dict, models: Path, names: list, write_model, root: Path):
+    if all((models / n).is_file() for n in names) and file_sha256(models / names[0]) == info["model_sha256"] and (models / names[1]).read_bytes() == _would_write(staged, info, write_model, root):
         return      # all three present and identical: the only no-op
     result = info["result"]
-    with tempfile.TemporaryDirectory(prefix="backup-") as keep:
+    with tempfile.TemporaryDirectory(prefix="backup-", dir=root) as keep:
         had = {n for n in names if (models / n).exists()}
         try:
             for n in had:
                 shutil.copy2(models / n, Path(keep) / n)
-            with tempfile.TemporaryDirectory() as scratch:
+            with tempfile.TemporaryDirectory(dir=root) as scratch:
                 model = Path(scratch) / info["onnx"]
                 shutil.copyfile(staged / info["onnx"], model)
                 Path(str(model) + ".json").write_text(json.dumps({**info["sidecar"], "sha256": info["model_sha256"]}))

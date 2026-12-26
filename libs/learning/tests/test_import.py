@@ -169,6 +169,76 @@ def half(model, folder):
 check("must fail: the model writer refuses after copying the ONNX", *refused(lambda: run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id, write_model=half), "model_refused", "record refused"))
 check("   and no model file stays in models/", not any(layout.models(inst).glob("*")) if layout.models(inst).exists() else True)
 
+# the receipt says what is stored: models_written is false until models/ holds the model, and the receipt on disk is rewritten once it does
+root = tmp / "receiptflag"
+root.mkdir()
+(root / "afile").write_text("a file, not a folder")
+inst = make_installation(root, models=root / "afile" / "models")
+b = synthetic.make_result(root / "b")
+refused(lambda: run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id), "models_write_failed")
+on_disk = json.loads((layout.training(inst) / b.job_id / "receipt.json").read_text())
+check("a models/ failure leaves a receipt that says models_written false", on_disk.get("models_written") is False, on_disk)
+check("a check says models_written false too", run(b.folder, inst, job_id=b.job_id)["models_written"] is False)
+fixed = make_installation(root, models=root / "models", extra={"data": str(root / "data")})
+r = run(b.folder, fixed, confirm=True, key=KEY, job_id=b.job_id)
+on_disk = json.loads((layout.training(fixed) / b.job_id / "receipt.json").read_text())
+check("the rerun that stores the model rewrites the receipt: models_written true, and the same receipt is returned",
+      r["models_written"] is True and on_disk == r and on_disk["imported_at"] == NOW(), (r, on_disk))
+check("   and a third run is a no-op with that receipt", run(b.folder, fixed, confirm=True, key=KEY, job_id=b.job_id) == r)
+root, inst = lab("receiptfirst")
+b = synthetic.make_result(root / "b")
+seen = []
+
+
+def peek(model, folder):
+    if Path(folder) == layout.models(inst):
+        seen.append(json.loads((layout.training(inst) / b.job_id / "receipt.json").read_text()).get("models_written"))
+    return write_model(model, folder)
+
+
+r = run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id, write_model=peek)
+check("while the model is being written the receipt on disk says models_written false; after, true", seen == [False] and r["models_written"] is True
+      and json.loads((layout.training(inst) / b.job_id / "receipt.json").read_text())["models_written"] is True, seen)
+# a receipt from before the field: not called unwritten; a rerun that verifies the models states it
+rp = layout.training(inst) / b.job_id / "receipt.json"
+old = json.loads(rp.read_text())
+del old["models_written"]
+rp.write_text(json.dumps(old))
+r = run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id)
+check("a receipt with no models_written (made before the field) is finished by a rerun that finds the models in place: it gets models_written true",
+      r["models_written"] is True and json.loads(rp.read_text()) == r, r)
+
+# staging is on the data folder's filesystem, in a hidden folder the Observatory's list skips, and a check leaves nothing
+root, inst = lab("staging")
+b = synthetic.make_result(root / "b")
+poison = root / "no-such-system-temp"
+import tempfile as _tf
+_tf.tempdir = str(poison)            # any stage in the system temp folder now fails
+where = []
+
+
+def watch(model, folder):
+    where.append(str(model.parent))
+    return write_model(model, folder)
+
+
+try:
+    r = run(b.folder, inst, job_id=b.job_id)
+    check("a check stages nothing in the system temp folder and leaves nothing (no training/, no models/)", untouched(inst) and not poison.exists(), r)
+    r = run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id, write_model=watch)
+    check("a confirmed import stages under the data folder, not the system temp folder", where and all(w.startswith(str(root / "data")) for w in where) and not poison.exists(), where)
+    check("   and leaves no staging folder behind", sorted(p.name for p in layout.training(inst).iterdir()) == [b.job_id], [p.name for p in layout.training(inst).iterdir()])
+    root, inst = lab("staging-fail")
+    b = synthetic.make_result(root / "b")
+
+    def boom(model, folder):
+        raise SystemExit("refused late")
+    refused(lambda: run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id, write_model=boom), "model_refused")
+    left = [p.name for p in layout.training(inst).iterdir() if p.name != b.job_id] if layout.training(inst).exists() else []
+    check("a failed import leaves no staging folder behind", left == [], left)
+finally:
+    _tf.tempdir = None
+
 # late
 root, inst = lab("late")
 b = synthetic.make_result(root / "b", late=True, state="stopped_with_checkpoint")

@@ -34,6 +34,11 @@ with tempfile.TemporaryDirectory() as tmp:
     c = F.make_run(data, 3, state="interrupted", imported_at="2026-12-26T13:00:00Z", result_over={"trainer_metrics": None}, robot="ev3", layer="navigator")
     (data / "training" / f".{a}.stage123").mkdir()                                   # an import in progress: not a run
     (data / "training" / "not-a-job-id").mkdir()
+    nostore = F.make_run(data, 5, receipt_over={"models_written": False}, imported_at="2026-12-26T10:00:00Z")      # an import that stopped before models/ had the model
+    legacy = F.make_run(data, 6, imported_at="2026-12-26T09:00:00Z")                                              # a receipt from before the field
+    lp = data / "training" / legacy / "receipt.json"
+    lp.write_text(json.dumps({k: v for k, v in json.loads(lp.read_text()).items() if k != "models_written"}))
+    d_flag = F.make_run(data, 7, receipt_over={"models_written": "yes"})
     # damaged folders: each a different way
     d_missing = F.make_run(data, 10, drop=("curves.json",))
     d_json = F.make_run(data, 11)
@@ -76,14 +81,14 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         st, lst, _ = get(base, "/api/v1/training")
         rows = {r["job_id"]: r for r in lst["training"]}
-        check("the list is 200 and holds one row per job-id folder: the three runs and the damaged", st == 200 and len(rows) == 9 + len(extra), (st, sorted(r[:8] for r in rows)))
+        check("the list is 200 and holds one row per job-id folder: the three runs and the damaged", st == 200 and len(rows) == 12 + len(extra), (st, sorted(r[:8] for r in rows)))
         check("a staging folder and a folder that is not a job id are not listed", f".{a}.stage123" not in rows and "not-a-job-id" not in rows)
         good = [r for r in lst["training"] if not r["damaged"]]
-        check("newest import first, then the damaged ones last", [r["job_id"] for r in good] == [b, c, a] and all(r["damaged"] for r in lst["training"][3:]),
+        check("newest import first, then the damaged ones last", [r["job_id"] for r in good] == [b, c, a, nostore, legacy] and all(r["damaged"] for r in lst["training"][5:]),
               [(r["job_id"][:6], r.get("imported_at")) for r in lst["training"]])
         check("a row has job_id, state, late, trainer name and kind, owner, imported_at, model_sha256, robot and layer",
               rows[a] == {"job_id": a, "damaged": False, "state": "done", "late": False, "trainer": {"name": "this-laptop", "kind": "local"}, "owner": "the-operator",
-                          "imported_at": "2026-12-26T12:00:00Z", "model_sha256": hashlib.sha256(b"model-1").hexdigest(), "robot": "duck", "layer": "local_controller"}, rows[a])
+                          "imported_at": "2026-12-26T12:00:00Z", "model_sha256": hashlib.sha256(b"model-1").hexdigest(), "robot": "duck", "layer": "local_controller", "model_stored": True}, rows[a])
         check("a late run says so, a trainer with no owner has none, the robot and layer are the receipt's",
               rows[b]["late"] is True and rows[b]["owner"] is None and rows[b]["state"] == "stopped_with_checkpoint" and rows[b]["trainer"] == {"name": "rented-box", "kind": "ssh"}
               and (rows[c]["robot"], rows[c]["layer"]) == ("ev3", "navigator"), (rows[b], rows[c]))
@@ -91,6 +96,14 @@ with tempfile.TemporaryDirectory() as tmp:
         check("each damaged folder is a row marked damaged with a code and a why; the list still came",
               codes == {d_missing: "unreadable", d_json: "bad_json", d_shape: "bad_shape", d_wrong: "wrong_job", d_curves: "bad_shape", d_link: "unreadable"}
               and all(rows[j]["why"] for j in codes), codes)
+
+        check("a run whose model was not stored says so (model_stored false); one from before the field says nothing either way (null); a flag that is not a boolean is damaged",
+              rows[nostore]["model_stored"] is False and rows[legacy]["model_stored"] is None and rows[d_flag]["damaged"] and rows[d_flag]["code"] == "bad_shape",
+              (rows[nostore], rows[legacy], rows[d_flag]))
+        sn, ln = get(base, f"/api/v1/training/{nostore}")[1], get(base, f"/api/v1/training/{legacy}")[1]
+        check("a run's detail carries model_stored and a plain sentence when it is false, and the receipt as written",
+              sn["model_stored"] is False and "not stored" in sn["model_note"] and sn["receipt"]["models_written"] is False
+              and ln["model_stored"] is None and "before" in ln["model_note"] and "models_written" not in ln["receipt"], (sn.get("model_note"), ln.get("model_note")))
 
         st, run, _ = get(base, f"/api/v1/training/{a}")
         check("a run: the receipt as written, the result's fields, the recipe, the lock", st == 200 and run["job_id"] == a and run["receipt"] == json.loads((data / "training" / a / "receipt.json").read_text())

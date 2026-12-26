@@ -731,9 +731,12 @@ installation_unreadable` (the installation file cannot be read, so the trainers 
 hold an import of the job (`409 not_imported`; `502 observatory_unreachable` when it does not
 answer) and report the same bundle and model (`409 import_mismatch`, with what it reports), and its
 result's `state` must be the request's (`409 import_state_mismatch`: a request marked `failed`
-against a `done` import). The same confirm again is the row that is there; other hashes for a
-request that has one: `409 import_already_confirmed`. Mission Control imports `learning` for the
-job's rules only; it never runs an import and holds no import key.
+against a `done` import), and its receipt must not say `models_written: false` (`409
+model_not_stored`: the import stopped before the model reached `models/`; run it again; a receipt
+with no such field, made before it existed, says nothing and is accepted). The same confirm again
+is the row that is there; other hashes for a request that has one: `409
+import_already_confirmed`. Mission Control imports `learning` for the job's rules only; it never
+runs an import and holds no import key.
 
 **The store** is at schema version 11. Migration 10 to 11 adds three tables and changes nothing that
 was there:

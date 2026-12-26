@@ -93,6 +93,8 @@ def read(data: Path, jid: str) -> dict:
     _obj(result["trainer"], "result.json trainer", name=str, kind=str)
     _text_or_absent(result["trainer"], "result.json trainer", "owner")
     _text_or_absent(receipt, "receipt.json", "robot", "layer", "caller", "bundle_sha256")
+    if "models_written" in receipt and not isinstance(receipt["models_written"], bool):
+        raise Damaged("bad_shape", "receipt.json has a 'models_written' that is not true or false")
     if result["state"] not in STATES:
         raise Damaged("bad_shape", f"result.json's state {result['state']!r} is not one of {', '.join(STATES)}")
     if receipt["job_id"] != jid or result["job_id"] != jid:
@@ -112,15 +114,32 @@ def detail(data: Path, jid: str) -> dict:
     run = read(data, jid)
     result = run["result"]
     own = {k: v for k, v in result.items() if k not in ("recipe", "lock_sha256", "trainer_metrics", "reported_hardware")}
-    return {"job_id": jid, "receipt": run["receipt"], "result": own, "recipe": result["recipe"], "lock_sha256": result["lock_sha256"], "curves": run["curves"],
+    return {"job_id": jid, "receipt": run["receipt"], "model_stored": model_stored(run["receipt"]), "model_note": detail_note(run["receipt"]), "result": own, "recipe": result["recipe"], "lock_sha256": result["lock_sha256"], "curves": run["curves"],
             "trainer_metrics": _words(result.get("trainer_metrics")), "reported_hardware": _words(result.get("reported_hardware"))}
+
+
+def model_stored(receipt: dict):
+    """True: the import's model is in models/. False: the import stopped before it was (receipt.json's `models_written`). None: a receipt from before the field, which
+    says nothing either way and is not read as unwritten."""
+    return receipt.get("models_written")
+
+
+NOT_STORED = ("The model was not stored: this import stopped before its model reached models/, so the navigator cannot load it. Run the same import again "
+              "(`outpost-runner model import --bundle DIR --confirm`) once models/ can be written.")
+NOT_STATED = "This receipt was written before the import recorded whether the model was stored; it does not say."
+
+
+def detail_note(receipt: dict):
+    stored = model_stored(receipt)
+    return NOT_STORED if stored is False else NOT_STATED if stored is None else None
 
 
 def row(run: dict) -> dict:
     result, receipt = run["result"], run["receipt"]
     return {"job_id": run["job_id"], "damaged": False, "state": result["state"], "late": result["late"],
             "trainer": {"name": result["trainer"]["name"], "kind": result["trainer"]["kind"]}, "owner": result["trainer"].get("owner"),
-            "imported_at": receipt["imported_at"], "model_sha256": receipt["model_sha256"], "robot": receipt.get("robot"), "layer": receipt.get("layer")}
+            "imported_at": receipt["imported_at"], "model_sha256": receipt["model_sha256"], "robot": receipt.get("robot"), "layer": receipt.get("layer"),
+            "model_stored": model_stored(receipt)}
 
 
 def listing(data: Path) -> dict:

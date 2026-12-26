@@ -898,6 +898,11 @@ check("confirm-import: the request ended stopped_with_checkpoint and the Observa
 RESULT_STATE[RID_JOB] = "stopped_with_checkpoint"
 st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "9" * 64, "model_sha256": "2" * 64})
 check("... or another bundle sha", st == 409 and tcode(b) == "import_mismatch", (st, b))
+IMPORTS[RID_JOB]["models_written"] = False
+st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
+check("confirm-import: the receipt says the model was not stored (models_written false) -> 409 model_not_stored, nothing recorded", st == 409 and tcode(b) == "model_not_stored"
+      and "not stored" in b["error"]["message"] and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == RID)["import"] is None, (st, b))
+IMPORTS[RID_JOB]["models_written"] = True
 st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64, "client": "marko"})
 imp = b.get("request", {}).get("import") or {}
 check("confirm-import: the Observatory reports the same bundle and model -> 200, the confirm row is the request's `import`, with who and when",

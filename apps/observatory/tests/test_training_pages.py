@@ -28,7 +28,7 @@ COMMON = """() => { const cs = (e) => e && getComputedStyle(e);
     headline: document.getElementById('headline').textContent, hfont: cs(document.getElementById('headline')).fontFamily, prov: document.getElementById('prov').textContent,
     nav: [...document.querySelectorAll('#topbar [data-slot=nav] a')].map((a) => [a.textContent, a.getAttribute('aria-current')]) }; }"""
 LIST = """() => [...document.querySelectorAll('#list tbody tr')].map((tr) => ({ id: tr.dataset.id, damaged: tr.dataset.damaged === 'true', text: tr.textContent,
-  badge: (tr.querySelector('.ui-badge .ui-word') || {}).textContent, late: !!tr.querySelector('[data-flag=late]'), href: (tr.querySelector('a') || {}).getAttribute('href'),
+  badge: (tr.querySelector('.ui-badge .ui-word') || {}).textContent, late: !!tr.querySelector('[data-flag=late]'), flags: [...tr.querySelectorAll('[data-flag]')].map((f) => f.dataset.flag), href: (tr.querySelector('a') || {}).getAttribute('href'),
   mono: getComputedStyle(tr.querySelector('.cp-m')).fontFamily }))"""
 RUN = """() => { const cs = (e) => e && getComputedStyle(e);
   const curves = [...document.querySelectorAll('.tr-curve')].map((f) => { const l = f.querySelector('.tr-line'); const r = f.querySelector('svg').getBoundingClientRect();
@@ -50,6 +50,7 @@ with tempfile.TemporaryDirectory() as tmp:
     b = F.make_run(data, 2, state="stopped_with_checkpoint", late=True, imported_at="2026-12-26T14:00:00Z", trainer={"name": "rented-box", "kind": "ssh"},
                    result_over={"trainer_metrics": None, "reported_hardware": None})
     big = F.make_run(data, 4, imported_at="2026-12-26T11:00:00Z", curves={"Big/200k": [[i, (i % 1000) / 10] for i in range(200000)]})
+    nostore = F.make_run(data, 5, imported_at="2026-12-26T08:00:00Z", receipt_over={"models_written": False})
     bad = F.make_run(data, 3)
     (data / "training" / bad / "result.json").write_text("{not json")
     cat = catalog(data)
@@ -77,14 +78,16 @@ with tempfile.TemporaryDirectory() as tmp:
                     page = visit("/training", LISTY, errs)
                     cm, rows = page.evaluate(COMMON), page.evaluate(LIST)
                     check(f"{tag} list: no console error, page error or failed request", errs == [], errs[:3])
-                    check(f"{tag} list: one row per job-id folder, newest import first, the damaged one last", [r["id"] for r in rows] == [b, a, big, bad], [r["id"][:6] for r in rows])
+                    check(f"{tag} list: one row per job-id folder, newest import first, the damaged one last", [r["id"] for r in rows] == [b, a, big, nostore, bad], [r["id"][:6] for r in rows])
                     check(f"{tag} list: the state is a badge with its word, the late flag is shown on the late run only",
-                          [r["badge"] for r in rows] == ["stopped_with_checkpoint", "done", "done", "damaged"] and [r["late"] for r in rows] == [True, False, False, False], rows[0])
+                          [r["badge"] for r in rows] == ["stopped_with_checkpoint", "done", "done", "done", "damaged"] and [r["late"] for r in rows] == [True, False, False, False, False], rows[0])
+                    check(f"{tag} list: a run whose model was not stored says so in its row, and no other row does",
+                          [("model-not-stored" in r["flags"]) for r in rows] == [False, False, False, True, False] and "model not stored" in rows[3]["text"], rows[3]["text"])
                     check(f"{tag} list: a damaged folder says its code and why, and still links to its page",
-                          rows[3]["damaged"] and "bad_json" in rows[3]["text"] and rows[3]["href"] == f"../../training/{bad}", rows[3]["text"])
+                          rows[4]["damaged"] and "bad_json" in rows[4]["text"] and rows[4]["href"] == f"../../training/{bad}", rows[4]["text"])
                     check(f"{tag} list: each row links to its run, with the trainer, robot and model", rows[1]["href"] == f"../../training/{a}" and "this-laptop" in rows[1]["text"]
                           and "the-operator" in rows[1]["text"] and "duck" in rows[1]["text"] and want["receipt"]["model_sha256"][:12] in rows[1]["text"], rows[1]["text"])
-                    check(f"{tag} list: the headline counts them, in the display face; the footer says Real and Not shown", cm["headline"].startswith("4 training runs")
+                    check(f"{tag} list: the headline counts them, in the display face; the footer says Real and Not shown", cm["headline"].startswith("5 training runs")
                           and "IBM Plex Serif" in cm["hfont"] and "Real" in cm["prov"] and "Not shown" in cm["prov"], (cm["headline"], cm["hfont"]))
                     check(f"{tag} list: the bar names both pages and marks Training", cm["nav"] == [["Evaluations", None], ["Training", "page"]], cm["nav"])
                     check(f"{tag} list: the body is the theme's own --surface-0", cm["bg"] == rgb(cm["surface0"]) and cm["theme"] == scheme, (cm["bg"], cm["surface0"], cm["theme"]))
@@ -136,6 +139,17 @@ with tempfile.TemporaryDirectory() as tmp:
                           and run["wordsHidden"] and "Owner (the trainer's entry says)" not in run["kv"], (run["kv"], cm["headline"]))
                     check(f"{tag} late run: no horizontal scroll", not cm["hscroll"])
 
+                    page.close()
+                    errs = []
+                    page = visit(f"/training/{nostore}", RUNY, errs)
+                    run = page.evaluate(RUN)
+                    check(f"{tag} not stored: the run's page has a badge and a plain sentence that the model was not stored",
+                          errs == [] and page.evaluate("!!document.getElementById('modelBadge')") and "not stored" in run["kv"]["Model not stored"] and "again" in run["kv"]["Model not stored"], (errs[:2], run["kv"]))
+                    page.close()
+                    errs = []
+                    page = visit(f"/training/{a}", RUNY, errs)
+                    check(f"{tag} stored: a run with its model stored has no such badge or line",
+                          not page.evaluate("!!document.getElementById('modelBadge')") and "Model not stored" not in page.evaluate(RUN)["kv"])
                     page.close()
                     errs = []
                     page = visit(f"/training/{big}", RUNY, errs)

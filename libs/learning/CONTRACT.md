@@ -66,15 +66,32 @@ import_result(bundle_dir, inst, *, confirm=False, key=None, caller="cli", job_id
 - **With `confirm`,** `key` must equal the content of the installation's `import_key_file` (a
   mode-0600 file the operator owns, read with `outpost_modelgate.keyfile.read_key_file`, compared
   with `hmac.compare_digest`). No key file named: refused `no_import_key`. There is no
-  unauthenticated mode. The honest limit: a process running as the operator's user can read the
-  file; the RFC accepts it ("your word in the acting session").
+  unauthenticated mode. The honest limit: the CLI's `--key-file` defaults to the installation's own
+  key file, so any process running as the operator's user can read it and import. The key guards
+  against an accident and against other users of the machine, not against a process running as the
+  operator; the RFC accepts it ("your word in the acting session"). The default stays.
 - **`write_model` is `outpost_runner.model.import_model`.** The runner's code writes the record;
   this library may not import the runner. `trained_on` stays empty and `runfile.modelrecord` is
   unchanged (RFC-0057 section 2's known rule-1 gap).
 - **Write order:** (1) verify everything; (2) `training/<job id>/` gets the bundle verbatim and
-  `receipt.json` (staged, then renamed); (3) `models/` gets `<sha>.onnx`, `<sha>.onnx.json` and
-  `<sha>.onnx.train.json`. A failure at step 3 leaves training written and no model file in
-  `models/`; running the same import again finishes it.
+  `receipt.json` (staged, then renamed), with `models_written: false`; (3) `models/` gets
+  `<sha>.onnx`, `<sha>.onnx.json` and `<sha>.onnx.train.json`, then `receipt.json` is rewritten
+  (a temporary file in the same folder, then renamed) with `models_written: true`. A failure at
+  step 3 leaves training written, `models_written: false` and no model file in `models/`; running
+  the same import again finishes it and gives the true receipt. The Observatory shows a run whose
+  receipt says false as "model not stored", and Mission Control's `confirm-import` refuses it `409
+  model_not_stored`. A receipt from before the field has none: it is not read as unwritten (the
+  Observatory says `model_stored: null`, "does not say"; Mission Control accepts it as it did), and
+  a rerun that finds the three files in place adds `models_written: true`.
+- **Staging is on the data folder's filesystem.** The copy of the bundle, the `.tar` proof, the
+  model writer's scratch and the backup of what the import touches are in one `.import-XXXX` folder
+  under `<data>/training` (a bundle may be 8 GiB, and the system temp folder may be memory). Its
+  name is not a job id, so the Observatory's list skips it. It is removed on success and on every
+  failure that raises, and a check (no `--confirm`) removes it and any folder it had to make, so a
+  check leaves nothing. A crash (a kill, a power loss) leaves that one folder, and a `.<job id>.XXXX`
+  one if it came during the training write: nothing reads them and they are safe to delete. A check
+  needs `<data>/training` to be writable for the time it runs, and an installation that names no
+  data folder stages in the system temp folder before it is refused `not_named`.
 - **What is read is a copy.** After the first check each listed file is copied (opened without
   following a link, hashed as it is copied) into a private scratch folder, the copy is verified
   again, and every later check, the receipt and the writes use the copy: a file swapped after the
@@ -86,7 +103,7 @@ import_result(bundle_dir, inst, *, confirm=False, key=None, caller="cli", job_id
   bundle for the same job id is refused `job_exists`; other bytes under the model's name,
   `model_exists`.
 - **The receipt:** `{"receipt": 1, "bundle_sha256", "job_id", "model_sha256", "robot", "layer",
-  "late", "written", "imported_at", "caller", "training_dir", "models": [...]}`.
+  "late", "written", "models_written", "imported_at", "caller", "training_dir", "models": [...]}`.
 - **`<sha>.onnx.train.json`** (a separate file, because `modelrecord.check` refuses unknown keys):
   `train`, `job_id`, `bundle_sha256`, `model_sha256`, the trainer (name, kind, owner), the recipe,
   `lock_sha256`, `state`, `late`, `imported_at`, `caller`, and `trainer_words` (the trainer's

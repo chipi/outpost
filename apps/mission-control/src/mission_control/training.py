@@ -189,6 +189,9 @@ class Training:
         if seen.get("job_id") != row["job_id"] or seen.get("bundle_sha256") != bundle or seen.get("model_sha256") != model:
             raise conflict("import_mismatch", "the Observatory reports another bundle or model for this job than the one given: nothing recorded",
                            observatory={k: seen.get(k) for k in ("job_id", "bundle_sha256", "model_sha256")})
+        if seen.get("models_written") is False:      # absent (a receipt from before the field) is not "not stored": it says nothing, and was accepted before
+            raise conflict("model_not_stored", "the Observatory's receipt for this job says the model was not stored in models/: the import stopped before it; run "
+                           "`outpost-runner model import --bundle DIR --confirm` again, nothing is recorded")
         if seen.get("state") != row["state"]:
             raise conflict("import_state_mismatch", f"the request is {row['state']} and the Observatory's result for this job says {seen.get('state')}: the ledger and the result "
                            "disagree, so nothing is recorded; correct the request's state or the import", state=row["state"], observatory_state=seen.get("state"))

@@ -26,7 +26,7 @@ def make_run(data: Path, seed=1, *, state="done", late=False, imported_at="2026-
               "recipe": RECIPE, "lock_sha256": "1" * 64, "reported_hardware": "a test machine", "trainer_metrics": {"mean_reward": 12.5}}
     result.update(result_over or {})
     receipt = {"receipt": 1, "bundle_sha256": hashlib.sha256(f"bundle-{seed}".encode()).hexdigest(), "job_id": jid, "model_sha256": model, "robot": robot,
-               "layer": layer, "late": late, "written": True, "imported_at": imported_at, "caller": "the-operator", "training_dir": str(folder),
+               "layer": layer, "late": late, "written": True, "models_written": True, "imported_at": imported_at, "caller": "the-operator", "training_dir": str(folder),
                "models": [f"{model}.onnx", f"{model}.onnx.json", f"{model}.onnx.train.json"]}
     receipt.update(receipt_over or {})
     files = {"receipt.json": json.dumps(receipt), "result.json": json.dumps(result), "curves.json": json.dumps(CURVES if curves is None else curves),
