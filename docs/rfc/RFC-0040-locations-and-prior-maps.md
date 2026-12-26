@@ -280,6 +280,10 @@ produced one (not v1). Nothing in v1 depends on the Jetson.
 
 ### 3.3 The MapSource interface in navcore
 
+**Amended 2026-12-26 by [RFC-0058](RFC-0058-go-to-object-by-perception.md) (the operator), not
+built:** a `go_to_object` goal that names `via: "perception"` may take a `prior` or `scene` map, since
+the objects it looks for are not in the map. Every other goal keeps the rule below.
+
 The navigator asks for the grid at each replan (`run.py:788`, `:981`), so the call is made often
 and a source answers from memory. The Protocol in `navcore.interfaces`, beside `Localisation`:
 

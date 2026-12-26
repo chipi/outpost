@@ -913,13 +913,14 @@ conversion and the check are all there; the navigator is not.
 
 **Stage (a) waits for stage (c) to have run and been read.** Its steps:
 
-a0. **The design of the generic navigator's `go_to_object`**, written before anything else of
-    stage (a) and decided by the operator as an RFC or an ADR: a live map for a LEGO robot, the
-    object limits and landmark numbers that `enable_objects` needs from the LEGO profiles
+a0. **Done 2026-12-26: [RFC-0058](RFC-0058-go-to-object-by-perception.md), accepted by the
+    operator.** **The design of the generic navigator's `go_to_object`**, written before anything
+    else of stage (a) and decided by the operator as an RFC or an ADR: a live map for a LEGO robot,
+    the object limits and landmark numbers that `enable_objects` needs from the LEGO profiles
     (`navigator.py:1798-1799`), the goal kind in the LEGO profiles' `goal_kinds`, the navigator
     API's camera-link check (`server.py:733`) taking a perception link, and Mission Control's
-    refusal of `go_to_object` on a `scene` or `prior` map (`goals.py:36-39`). This RFC fixes
-    stage (a)'s interfaces (3.2, 3.4, 3.8, 3.10) and does not design that change.
+    refusal of `go_to_object` on a `scene` or `prior` map (`goals.py:36-39`). This RFC fixes stage
+    (a)'s interfaces (3.2, 3.4, 3.8, 3.10) and does not design that change.
 a1. `--perception` in both command builders and in the generic payload's and the navigator API's
     parsers, with the 1.13 minor and its files (3.4); the three tests of 3.4.
 a2. The seam socket on the process (3.2), driven by the contract's stand-in.

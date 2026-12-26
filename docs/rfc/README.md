@@ -170,5 +170,8 @@ the work was in use.
   machine's data folder, Label before Score; not built)
 - [RFC-0057 — Where training runs: trainers as plug-ins](RFC-0057-where-training-runs-trainers-as-plug-ins.md)
   (Accepted, 2026-12-26, revision 4: trainers are `local`, `ssh` and `manual` entries; not built)
+- [RFC-0058 — Go to an object the robot has only seen](RFC-0058-go-to-object-by-perception.md)
+  (Accepted, 2026-12-26: `go_to_object` with `via: "perception"` on a known wall map; amends RFC-0040
+  section 3.3; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).
