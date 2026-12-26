@@ -404,7 +404,7 @@ async function loadGoals() { const seq = ++goalsSeq, goals = (await api("GET", "
 
 // The chosen robot's newest runs, from the Observatory through Mission Control (GET /robots/{id}/runs): each opens in the Observatory, and the pane's
 // link opens the Observatory's run list filtered to this robot. Behind the Observatory (/control/) the links are the page's own origin's.
-let robotRunsSeq = 0;
+let robotRunsSeq = 0, robotRunsAgain = 0;
 const obsHref = (base, path) => (behindObservatory() ? new URL("../" + path, location.href).href : base ? `${base}/${path}` : null);
 // A run's camera AI score as the Observatory words it (one line, no pass or fail); the link opens the score in the Observatory's debrief page.
 function cameraAiScore(x, href) {
@@ -425,6 +425,8 @@ async function loadRobotRuns() {
   $("rr-why").textContent = j.why || (j.runs.length ? "" : "No runs of this robot in the Observatory yet.");
   const when = (ns) => (ns ? new Date(ns / 1e6).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
   const tone = (x) => (x.outcome === "pass" || x.verdict === "reached" ? "ok" : x.outcome === "fail" || ["refused", "stalled", "aborted"].includes(x.verdict) ? "bad" : "other");
+  if (j.runs.some((x) => x.camera_ai && x.camera_ai.state === "pending") && robotRunsAgain++ < 20) setTimeout(() => { if (S.robot === rid) loadRobotRuns().catch(() => {}); }, 3000);      // the score comes a moment after the run ends
+  else if (!j.runs.some((x) => x.camera_ai && x.camera_ai.state === "pending")) robotRunsAgain = 0;
   $("rr-list").replaceChildren(...j.runs.map((x) => {
     const href = obsHref(j.observatory, "watch/" + x.key);
     return h("li", {}, h(href ? "a" : "span", { class: "rrun", "data-tone": tone(x), "data-run": x.key, title: x.key, ...(href ? { href, target: "_blank", rel: "noopener" } : {}) },

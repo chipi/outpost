@@ -5,6 +5,8 @@ Run: cd apps/observatory && uv run python tests/test_camera_ai_route.py"""
 
 import copy
 import json
+import os
+import time
 import tempfile
 from pathlib import Path
 
@@ -49,6 +51,11 @@ with tempfile.TemporaryDirectory() as tmp:
     k_off_record = made("off-record", None, perception={"state": "off", "reason": "the profile names no model"})
     k_old = made("old")                                     # ev3-base-oak: its profile has a perception sensor
     k_old_duck = made("old", robot="duck")
+    k_fresh = made("fresh")                                 # a moment old: the referee writes runner.json just after run.mcap closes
+    k_fresh_duck = made("fresh", robot="duck")
+    long_ago = time.time() - 3600
+    for name, robot in (("old", "ev3-base-oak"), ("old", "duck"), ("scored", "ev3-base-oak")):
+        os.utime(keys.run_dir(data, f"{robot}/apartment-objects/{name}") / "run.mcap", (long_ago, long_ago))
     k_bad = made("bad", raw="{not json")
     k_list = made("list", raw="[1, 2]")
     k_nocount = made("nocount", {**FIX, "perception_check": {"state": "checked", "answers": 3}})
@@ -86,7 +93,16 @@ with tempfile.TemporaryDirectory() as tmp:
     check("... and the run record's own perception block, with no runner.json", b["state"] == "off" and b["reason"] == "the profile names no model", b)
     st, b = api(k_old)
     check("an older run of a robot with a perception sensor and no block: 200, state none, no score and no pass or fail made up, `expected` true and the reason says what may be missing",
-          st == 200 and b["state"] == "none" and b["available"] is False and b["score"] is None and b["line"] is None and b["expected"] is True and "was not put beside the run" in b["reason"], b)
+          st == 200 and b["state"] == "none" and b["available"] is False and b["score"] is None and b["line"] is None and b["expected"] is True and "wrote no runner.json beside the run" in b["reason"], b)
+    st, b = api(k_fresh)
+    check("a run that ended a moment ago with no runner.json yet says the score is still being written: `pending`, not available, no `none`, so no page keeps it as the answer",
+          st == 200 and b["state"] == "pending" and b["available"] is False and b["reason"] == "the score is still being written" and b["score"] is None, b)
+    st, b = api(k_fresh_duck)
+    check("... a robot with no camera AI waits for nothing", b["state"] == "none" and b["expected"] is False, b)
+    check("... the same run an hour later is none (nothing is coming), and runner.json arriving turns it to scored with no restart",
+          camera_ai.reading({}, keys.run_dir(data, k_fresh), __import__("observatory").robots.ROOT, now=time.time() + 3600)["state"] == "none", None)
+    (keys.run_dir(data, k_fresh) / "runner.json").write_text(json.dumps(FIX))
+    check("... the answer is read again each time, never kept: the arrival is seen at once", api(k_fresh)[1]["state"] == "scored", api(k_fresh)[1])
     st, b = api(k_old_duck)
     check("... a robot with no perception sensor: none, expected false, nothing to say", b["state"] == "none" and b["expected"] is False and b["reason"] == "this run has no camera AI record", b)
     st, b = api(k_none)

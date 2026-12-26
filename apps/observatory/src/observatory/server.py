@@ -22,7 +22,7 @@
                                                       until the run, its layout, a detector or the choice changes
         .../debrief                                   the run told in sentences, each from a rule with its evidence (RFC-0050): {headline,
                                                       held, weak, facts, try, ready, how, track}; a finished run only (409 while it is live)
-        .../perception                                the camera AI's score of the run (observatory.camera_ai): {available, state: scored|no_score|off|none|damaged,
+        .../perception                                the camera AI's score of the run (observatory.camera_ai): {available, state: scored|no_score|off|none|pending|damaged,
                                                       reason, score, answered_by, line, note}, read from the run's runner.json; the check sets no threshold, so no
                                                       pass or fail
         .../presence                                  when each stream has data (the timeline's rows)
@@ -1206,7 +1206,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise HttpError(409, "the run is live: a debrief is of a finished run")
             return self._json(run_debrief(cat.data, ld.dir, run))
         if what == "perception":
-            return self._json(camera_ai.reading(run, ld.dir, robots.ROOT))
+            return self._json(camera_ai.reading(run, ld.dir, robots.ROOT, live=cat.status(ld) == "live"))
         if what == "clearance":
             if n == 0:
                 return self._json({"available": False, "why": "the run has no ticks yet"})

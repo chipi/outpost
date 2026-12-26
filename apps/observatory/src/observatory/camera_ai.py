@@ -5,14 +5,17 @@ It computes nothing: it names the numbers the check gave and says in words who a
 
 `state`: `scored` (the check judged the answers: `score` has the numbers), `no_score` (the check ran and judged nothing: `reason` is its own), `off` (the run's record says the camera AI was
 off, with the reason), `none` (nothing about a camera AI in this run: an older run, or a robot with none; `expected` says whether the run's profile has a perception sensor, so a page can
-tell the two apart), `damaged` (a record that cannot be read: `reason` says which)."""
+tell the two apart), `damaged` (a record that cannot be read: `reason` says which), `pending` (the run is still being written, or ended a moment ago and its runner.json has not arrived: ask again; never kept as an
+answer). Older runs, runs the referee could not copy and batch courses never get a runner.json and read as `none` once the moment is over."""
 
 import json
+import time
 from pathlib import Path
 
 from observatory import anomalies
 
 RUNNER = "runner.json"
+PENDING_S = 60.0                # the referee writes runner.json a moment after the run's file closes (libs/runner CONTRACT): a run that ended under this long ago, with none, is still waiting for it
 MAX_BYTES = 8 << 20             # a runner.json with a long per_answer list is tens of KB; more than this is not one
 
 NO_THRESHOLD = "the check sets no threshold: these numbers are read, not judged"
@@ -78,11 +81,22 @@ def _expected(run: dict, robots_root: Path) -> bool:
 
 
 def _answer(state: str, reason, score=None, by=None, line=None, note=NO_THRESHOLD, **more) -> dict:
-    return {"available": state != "none", "state": state, "reason": reason, "score": score, "answered_by": by, "line": line, "note": note, **more}
+    return {"available": state not in ("none", "pending"), "state": state, "reason": reason, "score": score, "answered_by": by, "line": line, "note": note, **more}
 
 
-def reading(run: dict, run_dir: Path, robots_root: Path) -> dict:
-    """The route's answer for a run (`run`: its record, as the catalog has it)."""
+def _pending(run_dir: Path, live: bool, now: float | None = None) -> str | None:
+    """Why a run with no runner.json is waiting for one, or None: it is live, or its file closed under PENDING_S ago."""
+    if live:
+        return "the run is still being recorded: its score comes when the goal is over"
+    try:
+        age = (time.time() if now is None else now) - (Path(run_dir) / "run.mcap").stat().st_mtime
+    except OSError:
+        return None
+    return "the score is still being written" if 0 <= age < PENDING_S else None
+
+
+def reading(run: dict, run_dir: Path, robots_root: Path, live: bool = False, now: float | None = None) -> dict:
+    """The route's answer for a run (`run`: its record, as the catalog has it; `live`: it is still being written)."""
     path = Path(run_dir) / RUNNER
     doc = None
     if path.is_file():
@@ -102,7 +116,10 @@ def reading(run: dict, run_dir: Path, robots_root: Path) -> dict:
             why = off.get("reason") or "no reason given"
             return _answer("off", why, line=f"Camera AI was off for this run: {why}")
         expected = _expected(run, robots_root)
-        why = (f"this run has no camera AI score: its robot's profile has a perception sensor, so it ran before the score was kept, or {RUNNER} was not put beside the run"
+        waiting = _pending(run_dir, live, now) if expected and doc.get("perception_check") is None and not path.is_file() else None
+        if waiting:
+            return _answer("pending", waiting, expected=True)
+        why = (f"this run has no camera AI score: its robot's profile has a perception sensor, but the referee wrote no {RUNNER} beside the run (an older run, a run it could not copy, or a batch course)"
                if expected else "this run has no camera AI record")
         return _answer("none", why, expected=expected)
     if not isinstance(check, dict) or not isinstance(check.get("state"), str):

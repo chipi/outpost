@@ -57,5 +57,5 @@ def _score(base: str, key) -> dict:
         return {"state": "unreadable", "line": f"No score: the Observatory did not give one ({exc})"}
     out = {k: doc.get(k) for k in SCORE_FIELDS}
     if out["line"] is None:
-        out["line"] = f"No score: {doc.get('reason') or 'none recorded'}"
+        out["line"] = f"{'Score not ready' if out['state'] == 'pending' else 'No score'}: {doc.get('reason') or 'none recorded'}"        # pending: the referee writes it a moment after the run ends
     return out

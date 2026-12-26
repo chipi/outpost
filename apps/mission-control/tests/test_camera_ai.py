@@ -33,7 +33,8 @@ SCORE = {"available": True, "state": "scored", "reason": None, "score": {"asks":
          "line": "6 asks, 6 answered; found 7, matched 7, wrong 0, missed 1; median error 0.06 m, largest 2.05 m. Answered by: stand-in, no AI model used.",
          "note": "the check sets no threshold", "runner": "/secret/runner.json"}
 SCORES = {"ev3-base-oak/apartment-objects/scored": SCORE,
-          "ev3-base-oak/apartment-objects/old": {"available": False, "state": "none", "reason": "this run has no camera AI score", "line": None, "score": None}}
+          "ev3-base-oak/apartment-objects/old": {"available": False, "state": "none", "reason": "this run has no camera AI score", "line": None, "score": None},
+          "ev3-base-oak/apartment-objects/new": {"available": False, "state": "pending", "reason": "the score is still being written", "line": None, "score": None}}
 RUNS = [{"key": k, "title": "Goal run", "kind": "goal-run", "scene": "apartment-objects", "status": "ended", "started_at_ns": i * 10**9, "length_s": 9.0, "verdict": "reached",
          "outcome": None, "robot": OAK} for i, k in enumerate(SCORES)]
 
@@ -141,6 +142,7 @@ check("a robot with a camera AI: each run carries the Observatory's own line and
       and byk["ev3-base-oak/apartment-objects/scored"]["camera_ai"] == {"state": "scored", "line": SCORE["line"], "reason": None} and "runner" not in json.dumps(b), b)
 check("... a run with no score says so with the Observatory's reason", byk["ev3-base-oak/apartment-objects/old"]["camera_ai"]["line"] == "No score: this run has no camera AI score"
       and byk["ev3-base-oak/apartment-objects/old"]["camera_ai"]["state"] == "none", b)
+check("... a run whose score is still being written says so, not 'no score'", byk["ev3-base-oak/apartment-objects/new"]["camera_ai"] == {"state": "pending", "line": "Score not ready: the score is still being written", "reason": "the score is still being written"}, b)
 check("... asked through the Observatory's API only", all(p.startswith("/api/v1/runs") for p in ASKED if "/api/" in p), ASKED[-4:])
 before = len(ASKED)
 get(f"/robots/{BASE_ROBOT}/runs")

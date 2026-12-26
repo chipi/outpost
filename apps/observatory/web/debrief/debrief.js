@@ -29,7 +29,7 @@ const STATUS = { held: 'ok', weak: 'warn' };
 const WORD = { held: 'held', weak: 'weak' };
 const GROUPS = [['held', 'What held'], ['weak', 'What was weak'], ['facts', 'Measured, with no verdict']];
 
-const S = { body: null, run: null, claims: [], sel: null, views: null, renderer: null, scene: null, stage: null, ready: false };
+const S = { camaiTries: 0, body: null, run: null, claims: [], sel: null, views: null, renderer: null, scene: null, stage: null, ready: false };
 window.__debrief = { ready: false, select: (rule) => select(rule), palette: () => palette, state: () => ({ camai: S.camai ? S.camai.state : null, sel: S.sel, pins: pinState(), claims: S.claims.map((c) => c.rule), lines: { truth: !!trackObj, belief: !!beliefObj } }) };
 
 // ---- theme: the lab's one switch (shell.js D1): dark by default, the system's when it says light, a choice remembered ----
@@ -308,7 +308,7 @@ function renderCameraAi(p) {
   kv.replaceChildren();
   const add = (k, v) => { kv.append(el('dt', null, k), el('dd', null, v)); };
   const s = p.score;
-  $('camailine').textContent = p.state === 'scored' ? p.note : p.state === 'off' ? `The camera AI was off for this run: ${p.reason}` : `No score: ${p.reason}`;
+  $('camailine').textContent = p.state === 'scored' ? p.note : p.state === 'off' ? `The camera AI was off for this run: ${p.reason}` : p.state === 'pending' ? `Score not ready: ${p.reason}` : `No score: ${p.reason}`;
   pane.dataset.state = p.state;
   if (s) {
     add('Asks', `${NUM(s.asks)} (${NUM(s.answers)} answered)`);
@@ -320,6 +320,8 @@ function renderCameraAi(p) {
     add('Largest error', NUM(s.largest_error_m, 'm'));
   }
   if (p.answered_by) add('Answers from', p.answered_by.words);
+  // the referee writes the score a moment after the run closes: ask again until it is there (never a "no score" kept in the meantime)
+  if (p.state === 'pending' && S.camaiTries++ < 40) setTimeout(() => json(`${API}runs/${key}/perception`).then((r) => { if (r.status === 200) renderCameraAi(r.body); }), 3000);
 }
 
 async function main() {
