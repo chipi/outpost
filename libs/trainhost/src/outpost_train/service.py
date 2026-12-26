@@ -14,7 +14,7 @@
 `manual` refuses submit, cancel and fetch (409 no_adapter: its states are entered in Mission Control), `ssh` 501 adapter_not_built. A job is `<state>/train/<job id>/` (store.py).
 
 The approval (learning.approval): `submit`, `cancel` and `fetch` need `approval`, a token Mission Control made with the installation's `approval_key_file` for this job id,
-trainer, commit, caps and window. It is checked against the job this service holds, never the job the caller describes; any mismatch, an expiry or a nonce used before is 403
+trainer, commit, caps, window and action (`submit`, `cancel` or `fetch`: a token for one is refused for another, reason wrong_action). It is checked against the job this service holds, never the job the caller describes; any mismatch, an expiry or a nonce used before is 403
 approval_refused with a `reason`. A nonce is spent by a submit that makes a job, by a cancel and by a fetch; a submit of a job that exists spends none (so a retry whose
 answer was lost gets its first handle). The key file is read on each call. A process that can read it can make a token: the token stops a process that cannot.
 
@@ -123,13 +123,13 @@ class Service:
         if entry.kind != "local":
             raise Refused(501, "adapter_not_built", f"{entry.name} is an {entry.kind} trainer: that adapter is not built yet (RFC-0057 step 6); only `local` runs jobs")
 
-    def _verify(self, job, token) -> dict:
+    def _verify(self, job, token, action: str) -> dict:
         """The approval's claims when it is a good one for this job; Refused 403 approval_refused otherwise. Spends nothing."""
         if not isinstance(token, str) or not token:
             raise Refused(403, "approval_refused", "this call needs the operator's approval: a token Mission Control makes (POST /training-requests/<id>/approve)", reason="missing")
         q = job.requirements
         try:
-            return approval.verify(approval.load_key(self.inst.approval_key_file), token, job_id=job.id, trainer=job.trainer, commit=job.recipe["commit"],
+            return approval.verify(approval.load_key(self.inst.approval_key_file), token, job_id=job.id, trainer=job.trainer, commit=job.recipe["commit"], action=action,
                                    usd_cap=q.get("usd_cap"), gpu_hours_cap=q.get("gpu_hours_cap"), ends_before=q.get("ends_before"), now=self.clock())
         except ApprovalRefused as e:
             raise Refused(403, "approval_refused", e.message, reason=e.code) from None
@@ -195,7 +195,7 @@ class Service:
         for name, digest in job.inputs.items():
             if files.get(f"inputs/{name}") != digest:
                 raise Refused(422, "input_missing", f"the job names input {name} and the bundle does not carry that file: a local run needs it with the bundle")
-        claims = self._verify(job, body.get("approval"))
+        claims = self._verify(job, body.get("approval"), "submit")
         jid = job.id
         with self._submit_lock:
             if self.store.exists(jid):
@@ -247,22 +247,22 @@ class Service:
                 data = f.read(LOG_CHUNK)
         return 200, {"job_id": jid, "since": start, "next": start + len(data) if data else min(start, size), "size": size, "text": data.decode("utf-8", errors="replace"), "state": self.store.status(jid)["state"]}
 
-    def _acted(self, jid: str, body: dict):
+    def _acted(self, jid: str, body: dict, action: str):
         job = self._stored_job(jid)
         entry = self._entry(job.trainer)
         self._adapter(entry)
-        self._spend(self._verify(job, body.get("approval")))
+        self._spend(self._verify(job, body.get("approval"), action))
         return job, entry
 
     def cancel(self, jid: str, body: dict) -> tuple:
-        self._acted(jid, body)
+        self._acted(jid, body, "cancel")
         st = self.store.status(jid)
         if st["state"] not in states.LIVE or not self.runner.cancel(jid):
             return 200, {"job_id": jid, "state": st["state"], "cancelled": False}
         return 202, {"job_id": jid, "state": st["state"], "cancelled": True}
 
     def fetch(self, jid: str, body: dict) -> tuple:
-        job, entry = self._acted(jid, body)
+        job, entry = self._acted(jid, body, "fetch")
         st = self.store.status(jid)
         if st["state"] not in states.TERMINAL:
             raise Refused(409, "not_terminal", f"the job is {st['state']}: a result is fetched once it has ended", state=st["state"])

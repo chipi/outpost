@@ -53,6 +53,7 @@ out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
 (out / "trained.marker").write_text(a.mode)
 (out / "env.json").write_text(json.dumps(sorted(os.environ)))
 (out / "cwd.txt").write_text(os.getcwd())
+(out / "home.txt").write_text(os.environ["HOME"])
 (out / "curves.json").write_text(json.dumps({"reward": [1.0, 2.0, 3.0]}))
 side = {"task": "Fake-Nav", "obs_layout": "nav-1343-v1", "policy_step_s": 0.02, "lateral_limit": 0.12, "robot": "duck", "layer": "local_controller"}
 if a.mode == "fail":
@@ -182,8 +183,8 @@ class Lab:
         J.write_bundle(job, inputs or {}, dest)
         return job, dest
 
-    def approve(self, job, now=CLOCK, **over):
-        kw = dict(job_id=job.id, trainer=job.trainer, commit=job.recipe["commit"], usd_cap=job.requirements.get("usd_cap"),
+    def approve(self, job, action="submit", now=CLOCK, **over):
+        kw = dict(action=action, job_id=job.id, trainer=job.trainer, commit=job.recipe["commit"], usd_cap=job.requirements.get("usd_cap"),
                   gpu_hours_cap=job.requirements.get("gpu_hours_cap"), ends_before=job.requirements.get("ends_before"))
         kw.update(over)
         return approval.mint(KEY, now=now, **kw)[0]

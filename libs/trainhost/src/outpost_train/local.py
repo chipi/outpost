@@ -5,13 +5,12 @@
     <job>/logs.txt       what the checkout and the recipe printed
 
 The recipe's `entry` (and `smoke_entry`) is a Python script in the checkout, run as `python <entry> <arguments>` with the working folder `src`; the arguments are the job's
-template (each field the job has, as the flag the template names, then its value) and `extra`. The environment is clean: PATH and HOME and nothing else, so no secret the
-service holds reaches it. The process is a member of a session of its own, started through `sh` so that its exit code is written to <job>/<phase>.exit: a service that
+template (each field the job has, as the flag the template names, then its value) and `extra`. The environment is clean: PATH and a HOME inside the job's own folder (work/home) and nothing else, so no secret the
+service holds reaches it, and the operator's real home (the import, approval and ssh keys) is not the recipe's HOME. The process is a member of a session of its own, started through `sh` so that its exit code is written to <job>/<phase>.exit: a service that
 restarts finds the process again by its pid and start time, and reads the code when it ended while the service was down. A process it cannot find is `interrupted`.
 
 The environment is a lock: the checkout's `uv.lock` must hash to the job's `lock_sha256`, else the job fails before anything runs. This adapter installs nothing and makes no
-venv: the python is the one the service runs with (or `$OUTPOST_TRAIN_PYTHON`), and an image digest is refused. It is the operator's user's process, with that user's access to
-the machine: nothing sandboxes it. Standard library only."""
+venv: the python is the one the service runs with (or `$OUTPOST_TRAIN_PYTHON`), and an image digest is refused. It is the operator's user's process: it can read any absolute path that user can, whatever its HOME, so a fresh HOME is not a sandbox. Standard library only."""
 
 import hashlib
 import json
@@ -56,8 +55,9 @@ def is_alive(ph: dict, popen=None) -> bool:
     return ident is not None and ident[0] != "Z" and ident[1] == ph["start"]
 
 
-def clean_env(**extra) -> dict:
-    return {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": os.environ.get("HOME", "/"), **extra}
+def clean_env(home, **extra) -> dict:
+    """PATH, and a HOME that is the job's own folder: the operator's real home holds the import key, the approval key and the ssh keys, and none of that is the recipe's."""
+    return {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": str(home), **extra}
 
 
 def refuse_at_submit(job):
@@ -245,7 +245,8 @@ class LocalRunner:
         if work.exists():
             shutil.rmtree(work)
         work.mkdir()
-        env = clean_env(GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="file:https:ssh")
+        (work / "home").mkdir()
+        env = clean_env(work / "home", GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="file:https:ssh")
         r = job.recipe
         for cmd, what in ((["git", "clone", "--no-checkout", "--", r["repo"], str(src)], "clone the repository"),
                           (["git", "-C", str(src), "-c", "advice.detachedHead=false", "checkout", "--detach", r["commit"]], f"check out commit {r['commit'][:12]}")):
@@ -284,7 +285,7 @@ class LocalRunner:
         cmd = ["/bin/sh", "-c", '/usr/bin/env -i PATH="$PATH" HOME="$HOME" "$@"; rc=$?; echo "$rc" > "$0"; exit "$rc"', str(d / exit_file), self.python, entry, *arguments(job)]
         self.store.note(jid, f"{phase} started: {entry}")
         with open(self.store.log_path(jid), "ab") as log:
-            popen = subprocess.Popen(cmd, cwd=src, env=clean_env(), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            popen = subprocess.Popen(cmd, cwd=src, env=clean_env(d / "work" / "home"), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         ident = proc_identity(popen.pid)
         runtime = job.smoke_runtime if phase == "smoke" else job.max_runtime
         now = self._wall()

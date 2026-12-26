@@ -51,6 +51,9 @@ check("... it walked the states in order", [h["state"] for h in end["history"]] 
 env = json.loads((OUT(job.id) / "env.json").read_text())
 check("the recipe's environment is clean: PATH and HOME and nothing else (the parent's secret is not there)", SECRET_NAME not in env and set(env) <= {"PATH", "HOME", "LC_CTYPE"}
       and {"PATH", "HOME"} <= set(env), env)
+home = (OUT(job.id) / "home.txt").read_text()
+check("the recipe's HOME is a fresh folder inside the job's, never the operator's real home (which holds the import, approval and ssh keys)",
+      home == str(lab.svc.root / job.id / "work" / "home") and home != os.path.expanduser("~") and os.path.isdir(home) and not os.listdir(home), home)
 check("the recipe ran in a working folder under the state folder, on a checkout of the commit", (OUT(job.id) / "cwd.txt").read_text().startswith(str(lab.svc.root / job.id / "work")), (OUT(job.id) / "cwd.txt").read_text())
 st, b = lab.call("GET", f"/jobs/{job.id}/logs")
 check("logs: what the recipe printed, from the start, and where to ask next", st == 200 and "done" in b["text"] and b["next"] == b["size"] and b["since"] == 0, b)
@@ -60,7 +63,7 @@ check("logs since 3: the same text from byte 3", lab.call("GET", f"/jobs/{job.id
 check("logs with a bad since: 400", lab.call("GET", f"/jobs/{job.id}/logs?since=-1")[0] == 400 and lab.call("GET", f"/jobs/{job.id}/logs?since=x")[0] == 400)
 check("an unknown job: 404 no_such_job", lab.call("GET", "/jobs/" + "0" * 64)[0] == 404 and lab.call("GET", "/jobs/../etc")[0] in (400, 404))
 
-st, f = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job)})
+st, f = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job, "fetch")})
 check("fetch: a result bundle in <state>/train/<id>/result, with its sha256 and the model's", st == 200 and f["state"] == "done" and len(f["bundle_sha256"]) == 64
       and f["bundle"] == str(lab.svc.root / job.id / "result"), (st, f))
 folder = lab.svc.root / job.id / "result"
@@ -76,7 +79,7 @@ check("result.json: the state, late, the trainer, the recipe as submitted, the l
       and res["recipe"]["commit"] == lab.commit and res["lock_sha256"] == lab.lock and isinstance(res["reported_hardware"], str) and res["reported_hardware"], res)
 check("the service wrote nothing under models/ and nothing under training/ (the import is the operator's, with the key)",
       not (lab.tmp / "data" / "models").exists() and not (lab.tmp / "data" / "training").exists())
-st, f2 = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job)})
+st, f2 = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job, "fetch")})
 check("fetch again with a new approval: the same bundle", st == 200 and f2["bundle_sha256"] == f["bundle_sha256"], f2)
 
 # the smoke gate --------------------------------------------------------------------------------------------------------------------------------
@@ -102,13 +105,23 @@ check("a smoke that runs past smoke_runtime is killed: failed, no training", end
 check("the service read the smoke's exit code and smoke.json, never the log: the log's own `SMOKE FAIL` line is not what failed it",
       "SMOKE FAIL" in lab.call("GET", f"/jobs/{with_smoke('fail')[0].id}/logs")[1]["text"])
 
+# late: a result that ends after the job's own ends_before is labelled late, on the clock the window is judged by
+early = Lab("trainhost-late-", clock=1_577_836_800)          # 2020-01-01T00:00:00Z: the window is judged there, and the run ends years after it
+j, fo = early.bundle(early.spec(requirements={"ends_before": "2020-01-01T00:30:00Z"}, max_runtime="20m"))
+st, b = early.submit(j, fo)
+end = early.wait(j.id)
+check("a job whose own ends_before passed by the time it ended: done and late", st == 202 and end["state"] == "done" and end["late"] is True, (st, end))
+early.call("POST", f"/jobs/{j.id}/fetch", {"approval": early.approve(j, "fetch", now=1_577_836_800)})
+check("... and the result says late: true", json.loads((early.svc.root / j.id / "result" / "result.json").read_text())["late"] is True)
+early.stop()
+
 # the window, max_runtime, cancel ---------------------------------------------------------------------------------------------------------------
 over = Lab("trainhost-window-", trainers=[{"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "keep_clear": ["00:00-23:59"]}])
 j, fo = over.bundle()
 st, b = over.submit(j, fo)
 check("a start inside the entry's keep_clear span: the job is expired and nothing ran", st == 202 and b["state"] == "expired" and "keep_clear" in b["reason"]
       and not (over.svc.root / j.id / "work").exists(), (st, b))
-st, b = over.call("POST", f"/jobs/{j.id}/fetch", {"approval": over.approve(j)})
+st, b = over.call("POST", f"/jobs/{j.id}/fetch", {"approval": over.approve(j, "fetch")})
 check("fetch of an expired job: 409 no_result", st == 409 and code(b) == "no_result", (st, b))
 over.stop()
 
@@ -116,7 +129,7 @@ job, end = run(extra=["--mode", "slow"], max_runtime="2s")
 check("max_runtime: a run still going at the deadline is killed; it kept no checkpoint, so it failed, saying so", end["state"] == "failed" and "max_runtime" in end["reason"], end)
 job, end = run(extra=["--mode", "ckpt-slow"], max_runtime="2s")
 check("max_runtime with a checkpoint on disk: stopped_with_checkpoint (a timed run is not a failure)", end["state"] == "stopped_with_checkpoint" and "max_runtime" in end["reason"], end)
-st, f = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job)})
+st, f = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job, "fetch")})
 folder = lab.svc.root / job.id / "result"
 v = bundle.verify(folder, "result")
 info = R.check_result(folder, v.manifest["files"], job_id=job.id)
@@ -126,7 +139,7 @@ check("fetch of a timed run: model_0 (the one it had) renamed by its hash, the c
       and f"{res['checkpoint_sha256']}.pt" in v.manifest["files"] and info["model_sha256"] == hashlib.sha256(b"model zero, seed 7").hexdigest(), (st, f, res))
 job, end = run(extra=["--mode", "fail"])
 check("a recipe that exits non-zero: failed, with its exit code", end["state"] == "failed" and "exit 3" in end["reason"], end)
-st, b = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job)})
+st, b = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job, "fetch")})
 check("fetch of a failed run with no model: 409 no_model", st == 409 and code(b) == "no_model", (st, b))
 
 spec = lab.spec(extra=["--mode", "slow"], max_runtime="60s")
@@ -137,7 +150,7 @@ for _ in range(100):
         break
     time.sleep(0.05)
 t0 = time.time()
-st, b = lab.call("POST", f"/jobs/{cj.id}/cancel", {"approval": lab.approve(cj)})
+st, b = lab.call("POST", f"/jobs/{cj.id}/cancel", {"approval": lab.approve(cj, "cancel")})
 end = lab.wait(cj.id)
 check("cancel of a running job: SIGTERM, and it ends cancelled (no checkpoint) within the grace period", st in (200, 202) and end["state"] == "cancelled" and time.time() - t0 < 10, (st, end))
 
@@ -146,7 +159,7 @@ lab.submit(b1, f1)
 b2, f2 = lab.bundle(lab.spec())
 st, b = lab.submit(b2, f2)
 check("one job at a time on a local trainer: a second is refused 409 trainer_busy, and nothing of it is kept", st == 409 and code(b) == "trainer_busy" and lab.call("GET", f"/jobs/{b2.id}")[0] == 404, (st, b))
-lab.call("POST", f"/jobs/{b1.id}/cancel", {"approval": lab.approve(b1)})
+lab.call("POST", f"/jobs/{b1.id}/cancel", {"approval": lab.approve(b1, "cancel")})
 lab.wait(b1.id)
 
 # inputs and arguments --------------------------------------------------------------------------------------------------------------------------

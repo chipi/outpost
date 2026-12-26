@@ -46,7 +46,7 @@ check("shutdown: the service stops watching and serving, and the training proces
 lab.start()
 st, b = lab.call("GET", f"/jobs/{job.id}")
 check("a restarted service finds the live process: the job is still running, not interrupted", st == 200 and b["state"] == "running", b)
-st, b = lab.call("POST", f"/jobs/{job.id}/cancel", {"approval": lab.approve(job)})
+st, b = lab.call("POST", f"/jobs/{job.id}/cancel", {"approval": lab.approve(job, "cancel")})
 end = lab.wait(job.id)
 check("... and cancels it: the process is gone and the job is cancelled", end["state"] == "cancelled" and not alive(pid), (st, end))
 
@@ -62,7 +62,7 @@ for _ in range(100):
 lab.start()
 b = lab.call("GET", f"/jobs/{job.id}")[1]
 check("a process that cannot be found again: the job is interrupted, saying why", b["state"] == "interrupted" and "process" in b["reason"], b)
-st, f = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job)})
+st, f = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job, "fetch")})
 v = bundle.verify(lab.svc.root / job.id / "result", "result") if st == 200 else None
 check("fetch works in `interrupted`: what it had written (its first model) is a result libs/learning accepts, its state interrupted",
       st == 200 and v is not None and R.check_result(lab.svc.root / job.id / "result", v.manifest["files"], job_id=job.id)["state"] == "interrupted", (st, f))

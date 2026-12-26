@@ -26,8 +26,8 @@ check("submit with no approval: 403 approval_refused (missing), and no job is ma
       and lab.call("GET", f"/jobs/{jid}")[0] == 404, (st, b))
 st, b = lab.submit(job, folder, token="")
 check("submit with an empty approval: refused", st == 403 and code(b) == "approval_refused", (st, b))
-good, claims = approval.mint(KEY, job_id=jid, trainer=job.trainer, commit=job.recipe["commit"], now=CLOCK)
-other_key = approval.mint("another-test-key-not-a-secret", job_id=jid, trainer=job.trainer, commit=job.recipe["commit"], now=CLOCK)[0]
+good, claims = approval.mint(KEY, job_id=jid, trainer=job.trainer, commit=job.recipe["commit"], action="submit", now=CLOCK)
+other_key = approval.mint("another-test-key-not-a-secret", job_id=jid, trainer=job.trainer, commit=job.recipe["commit"], action="submit", now=CLOCK)[0]
 st, b = lab.submit(job, folder, token=other_key)
 check("submit with a token made with another key: refused (bad_signature)", refused(st, b, "bad_signature"), (st, b))
 body = json.loads(base64.urlsafe_b64decode(good.split(".")[1] + "=="))
@@ -52,25 +52,32 @@ check("... but a token that is not for this job is still refused when the job ex
 check("the job is one folder under <state>/train", sorted(p.name for p in lab.svc.root.iterdir() if p.is_dir() and p.name != "nonces") == [jid], list(lab.svc.root.iterdir()))
 
 st, b = lab.call("POST", f"/jobs/{jid}/cancel", {"approval": good})
-check("a token used for the submit is spent: it cannot cancel (a reused nonce, 403)", refused(st, b, "reused"), (st, b))
+check("a token made for the submit cannot cancel: 403 wrong_action", refused(st, b, "wrong_action"), (st, b))
+st, b = lab.call("POST", f"/jobs/{jid}/fetch", {"approval": good})
+check("... nor fetch", refused(st, b, "wrong_action"), (st, b))
+st, b = lab.call("POST", "/submit", {"job_dir": str(folder), "approval": lab.approve(job, "cancel")})
+check("... and a token made for cancel cannot submit", refused(st, b, "wrong_action"), (st, b))
 st, b = lab.call("POST", f"/jobs/{jid}/cancel", {})
 check("cancel with no approval: refused", st == 403 and code(b) == "approval_refused", (st, b))
-st, b = lab.call("POST", f"/jobs/{jid}/fetch", {"approval": lab.approve(job, trainer="dgx")})
+st, b = lab.call("POST", f"/jobs/{jid}/fetch", {"approval": lab.approve(job, "fetch", trainer="dgx")})
 check("fetch with an approval for another trainer: refused", refused(st, b, "wrong_trainer"), (st, b))
-st, b = lab.call("POST", f"/jobs/{jid}/cancel", {"approval": lab.approve(job)})
+st, b = lab.call("POST", f"/jobs/{jid}/cancel", {"approval": lab.approve(job, "cancel")})
 check("cancel with a fresh approval: accepted", st in (200, 202), (st, b))
 check("... and the job ends cancelled or stopped", lab.wait(jid)["state"] in ("cancelled", "stopped_with_checkpoint"))
-st, b = lab.call("POST", f"/jobs/{jid}/cancel", {"approval": lab.approve(job)})
+st, b = lab.call("POST", f"/jobs/{jid}/cancel", {"approval": lab.approve(job, "cancel")})
 check("cancel of a job that ended: 200, nothing to stop", st == 200 and b["cancelled"] is False, (st, b))
-nonce = approval.mint(KEY, job_id=jid, trainer=job.trainer, commit=job.recipe["commit"], now=CLOCK, nonce="1" * 32)[0]
-check("a reused nonce on another token of the same job is refused too", lab.call("POST", f"/jobs/{jid}/cancel", {"approval": nonce})[0] == 200
-      and refused(*lab.call("POST", f"/jobs/{jid}/fetch", {"approval": approval.mint(KEY, job_id=jid, trainer=job.trainer, commit=job.recipe["commit"], now=CLOCK, nonce="1" * 32)[0]}), "reused"))
+def same_nonce():
+    return approval.mint(KEY, job_id=jid, trainer=job.trainer, commit=job.recipe["commit"], action="cancel", now=CLOCK, nonce="1" * 32)[0]
+
+
+check("a nonce is spent by its first use: the same cancel token twice is refused the second time (reused)", lab.call("POST", f"/jobs/{jid}/cancel", {"approval": same_nonce()})[0] == 200
+      and refused(*lab.call("POST", f"/jobs/{jid}/cancel", {"approval": same_nonce()}), "reused"))
 
 mjob, mfolder = lab.bundle(lab.spec("friend-colab", requirements={"accelerator": "cuda", "memory_gb": 8}))
 st, b = lab.submit(mjob, mfolder)
 check("a manual trainer refuses submit: 409 no_adapter (its states are entered in Mission Control)", st == 409 and code(b) == "no_adapter", (st, b))
-check("... and cancel and fetch", lab.call("POST", f"/jobs/{mjob.id}/cancel", {"approval": lab.approve(mjob)})[0] in (404, 409)
-      and code(lab.call("POST", f"/jobs/{mjob.id}/cancel", {"approval": lab.approve(mjob)})[1]) in ("no_adapter", "no_such_job"))
+check("... and cancel and fetch", lab.call("POST", f"/jobs/{mjob.id}/cancel", {"approval": lab.approve(mjob, "cancel")})[0] in (404, 409)
+      and code(lab.call("POST", f"/jobs/{mjob.id}/cancel", {"approval": lab.approve(mjob, "cancel")})[1]) in ("no_adapter", "no_such_job"))
 rjob, rfolder = lab.bundle(lab.spec("rented-a100", requirements={"accelerator": "cuda", "memory_gb": 8}))
 st, b = lab.submit(rjob, rfolder)
 check("an ssh trainer: 501 adapter_not_built (step 6)", st == 501 and code(b) == "adapter_not_built", (st, b))
