@@ -55,6 +55,11 @@ check("another robot is planned as it was", code == 0 and "sim_ev3.py" in out, (
 for robot, flag in (("ev3-track3r", "--robot ev3-track3r"), ("ev3-base-oak", "--robot ev3-base-oak")):
     code, out, err = core_path(ROBOT=robot, ENV="mujoco")
     check(f"an EV3-gate robot ({robot}) takes the EV3's suite and is named to it, by its robot.json's backend and not by a list of names", code == 0 and f"sim_ev3.py {flag}" in out and "sim_nxt.py" not in out, (code, out[-300:]))
+code, out, err = core_path(ROBOT="ev3-base-oak", ENV="mujoco", ARGS="--only payload")
+check("the payload check (RFC-0039 R7) is asked for by name through ARGS, and only then: the plan has it after the core path's stages", code == 0 and "sim_ev3.py --robot ev3-base-oak --only payload" in out, out[-300:])
+for robot in ("ev3-base", "ev3-base-oak", "ev3-track3r", "nxt-shooterbot"):
+    code, out, err = core_path(ROBOT=robot, ENV="mujoco")
+    check(f"{robot}: a default core path never runs the payload check", code == 0 and "payload" not in out, out[-200:])
 code, out, err = core_path(ROBOT="ev3-base", ENV="mujoco")
 check("the base is not told its own name (as it was)", code == 0 and "sim_ev3.py --robot" not in out, out[-300:])
 code, out, err = core_path(ROBOT="nxt-shooterbot", ENV="mujoco")

@@ -11,22 +11,30 @@ truth at the address /environments gives (`Stack.truth`) and the gate's own stat
 would; and it imports none of the packages that assemble a stack (check_imports)."""
 
 import argparse
+import datetime
 import json
 import math
 import socket
 import time
 from pathlib import Path
 
+import common
 from common import check, finish
 from corepath import REPO, Stack, Stop, check_imports, wait_for
+from runfile import catalogstatus, payloadcheck, verifyrun
 from runfile.profile import load_profile
 
 SCENE = REPO / "scenes" / "apartment" / "scene.json"
 START = (0.0, 2.0, math.pi / 2)           # facing north, down the corridor to the north wall
 SCENARIOS = ("start", "drive", "wall", "deadman", "reset")
+OPT_IN = ("payload",)         # run only when asked for by name (--only payload): RFC-0039's payload check, which brings the vanilla body up as well and writes a record; in no default list
+PAYLOAD_SCENE = "scenes/open-floor/scene.json"      # an empty 12 m square: the cases drive 1 m and more, and the apartment's corridor is 0.86 m to a wall
+PAYLOAD_START = (0.0, 0.0, 0.0)
 ap = argparse.ArgumentParser()
 ap.add_argument("--robot", default="ev3-base", help="the EV3-gate robot: any registered robot whose robot.json says `backend` ev3-gate (the base, the Track3r, a kit variant of either; the Track3r has the infrared, no gyro of its own)")
-ap.add_argument("--only", help="comma separated: " + ", ".join(SCENARIOS))
+ap.add_argument("--only", help="comma separated: " + ", ".join(SCENARIOS) + "; and, only by name, " + ", ".join(OPT_IN) + " (RFC-0039 R7: a kit variant's tipping and acceleration check against its vanilla body, "
+                "which writes robots/<robot>/payload-check.json when the data came in; a FAIL is recorded, not a failure of this test)")
+ap.add_argument("--payload-out", metavar="DIR", help="with `--only payload`: a folder (absolute) for the record instead of beside the registration, leaving the checkout as it is")
 ap.add_argument("--keep", action="store_true", help="keep the working folder (the programs' logs, Mission Control's state) to read after a failure")
 ARGS = ap.parse_args()
 ROBOT = ARGS.robot
@@ -36,7 +44,7 @@ if not (_FOLDER / "robot.json").is_file() or json.loads((_FOLDER / "robot.json")
 PROFILE = load_profile(_FOLDER / "profile.json", "sim")
 # what differs between the robots, by the drive their profile declares (the rule that takes a new EV3 robot, RFC-0039's revision of 2026-12-25, R5): a wheeled base has an ultrasonic
 # (`range`, 2.55 m, the model's site 0.086 m ahead) and a gyro; a tracked one (the Track3r) an infrared (`infrared`, 0.7 m, its site 0.0792 m ahead) and no gyro of its own (the gate's
-# simulated brick reads one anyway, which nothing declares), and its tracks coast a few cm further out of a stop.
+# simulated brick reads one anyway, which nothing declares), and its tracks coast a few cm further out of a stop. 
 WHEELED = PROFILE.get("body.drive") == "wheels"
 RANGE_ID, MOUNT_M, HAS_GYRO, TURN_DRIFT_M = ("range", 0.086, True, 0.03) if WHEELED else ("infrared", 0.0792, False, 0.05)
 # the sensors Mission Control lists for each robot, written here and not read back from the profile it reads them from (the check would then compare a file with itself); a new EV3 robot adds its row
@@ -45,12 +53,22 @@ if ROBOT not in EXPECTED_SENSORS:
     raise SystemExit(f"--robot {ROBOT}: sim_ev3.py has no expected sensor list for it: add its row to EXPECTED_SENSORS")
 DECLARED = EXPECTED_SENSORS[ROBOT]
 only = set(ARGS.only.split(",")) if ARGS.only else None
-if only is not None and only - set(SCENARIOS):
-    raise SystemExit(f"--only takes {', '.join(SCENARIOS)}; not {sorted(only - set(SCENARIOS))}")
+if only is not None and only - set(SCENARIOS) - set(OPT_IN):
+    raise SystemExit(f"--only takes {', '.join(SCENARIOS + OPT_IN)}; not {sorted(only - set(SCENARIOS) - set(OPT_IN))}")
+RUN = set(only) if only is not None else set(SCENARIOS)       # the scenarios this session runs: the opt-in ones only when named
+BODY = PROFILE.get("body.description")
+if "payload" in RUN and (not PROFILE.get("payload") or not (REPO / "robots" / str(BODY) / "profile.json").is_file()):
+    raise SystemExit(f"--only payload: robots/{ROBOT} has no `payload` block, or its body {BODY!r} is no robot of the library: the check is of a body with a kit, against its vanilla body")
+if ARGS.payload_out and "payload" not in RUN:
+    raise SystemExit("--payload-out is for --only payload")
+PAYLOAD_RUNS = {}             # robot -> the run the payload scenario read in its stack
+
+
+ACTIVE = [RUN]                # the scenarios the session now running does: the vanilla body's stack (payload) runs that one alone
 
 
 def wanted(name):
-    return only is None or name in only
+    return name in ACTIVE[0]
 
 
 def north_wall_face(x, y):
@@ -224,20 +242,115 @@ def session(s: Stack) -> None:
               abs(back[0] - START[0]) < 3e-3 and abs(back[1] - START[1]) < 3e-3 and abs(math.remainder(back[2] - START[2], math.tau)) < 1e-3
               and gate_state()["positions"] == {"left": 0, "right": 0} and abs(gate_state()["gyro"]["angle"]) < 1e-6 and robot()["online"], (back, gate_state()))
 
+    if wanted("payload"):
+        print(f"\n--- the payload check (RFC-0039 R7): {s.robot}'s four cases in an empty room, read from the gate's posture", flush=True)
+        cruise, yaw_max = PROFILE.get("locomotion.cruise_mps"), PROFILE.get("locomotion.yaw_max_rad_s")
+        sprocket = PROFILE.get("localisation.odometry.sprocket_diameter_m")
+        # RFC-0039 R7's cases, at the profile's own limits (it has no acceleration): name -> (vx, vyaw, seconds)
+        cases = {"start": (cruise, 0.0, 2.0), "stop": (cruise, 0.0, 2.0), "pivot": (0.0, yaw_max, 2.0), "arc": (cruise, yaw_max / 2, 3.0)}
+
+        def read_posture():
+            def once():
+                r = s.referee("runner.posture")
+                return r if isinstance(r, dict) and "error" not in r else None
+            got = wait_for(once, 30, 0.5)
+            if not got:
+                raise Stop(f"the referee gave no posture: {s.referee('runner.posture')}")
+            return got
+
+        def fresh_open():
+            if not s.place(PAYLOAD_START, scene=PAYLOAD_SCENE):
+                raise Stop(f"the host service did not place the simulator in {PAYLOAD_SCENE}: {s.last_place}")
+            if not wait_for(lambda: robot()["online"] and robot()["lock"]["holder"] is None and "sensors" in status(), 60, 0.5):
+                raise Stop(f"Mission Control does not see the restarted simulator: {robot()}")
+
+        out, rest = {}, {}
+        for name, (vx, vyaw, seconds) in cases.items():
+            fresh_open()
+            time.sleep(0.8)                                       # at rest on the floor
+            p0 = read_posture()                                   # the watch of the peaks and the lift-offs starts here; this read has the static margins and the resting height
+            sess = acquire(f"payload-check ROBOT={s.robot}")
+            l0 = gate_state()["positions"]
+            steady = None
+            if name == "start":                                   # the second second of the drive is steady: the speed the survival check holds to the vanilla body's
+                hold(sess, vx, vyaw, 1.0)
+                pm = read_posture()
+                hold(sess, vx, vyaw, seconds - 1.0)
+                pe = read_posture()
+                steady = math.dist(pm["pose"][:2], pe["pose"][:2]) / (pe["sim_time"] - pm["sim_time"])
+            else:
+                hold(sess, vx, vyaw, seconds)
+            if name == "stop":
+                st, body = s.api("POST", f"/robots/{s.robot}/stop", {"client": "payload-check"})       # the always-accepted STOP, at full speed
+                check(f"payload {name}: STOP is accepted while it drives at cruise", st == 200, (st, body))
+                time.sleep(1.0)
+            else:
+                release(sess)
+                time.sleep(1.0)                                   # the deadman brakes it, and the peaks of the braking are in the case
+            if name == "stop":
+                release(sess)
+            p1 = read_posture()
+            l1 = gate_state()["positions"]
+            lifts = p1["off_floor_longest_s"]
+            lifted = max(lifts, key=lifts.get) if lifts else None
+            out[name] = {"peak_pitch_deg": p1["peak"]["pitch_deg"], "peak_roll_deg": p1["peak"]["roll_deg"], "pitch_t": round(p1["peak"]["pitch_t"] - p1["since"], 3),
+                         "roll_t": round(p1["peak"]["roll_t"] - p1["since"], 3), "lift_longest_s": lifts[lifted] if lifted else 0.0, "lift_element": lifted if lifts.get(lifted, 0.0) > 0 else None}
+            went, turned = math.dist(p0["pose"][:2], p1["pose"][:2]), abs(math.remainder(p1["pose"][2] - p0["pose"][2], math.tau))
+            check(f"payload {name}: the case ran as commanded (it moved {went:.2f} m and turned {turned:.2f} rad in {p1['sim_time'] - p0['sim_time']:.1f} s of simulated time) and the watch read "
+                  f"peaks of {p1['peak']['pitch_deg']:+.1f} degrees of pitch and {p1['peak']['roll_deg']:+.1f} of roll, a lift-off of {out[name]['lift_longest_s']:.3f} s",
+                  p1["sim_time"] - p0["sim_time"] > seconds * 0.6 and (went > 0.3 if vx > 0 else turned > 1.0) and p1["since"] >= p0["since"] and set(p1["touching"]) == set(p0["touching"]) and bool(p1["touching"]), (p0["pose"], p1["pose"]))
+            if name == "start":
+                dist = math.dist(p0["pose"][:2], p1["pose"][:2])
+                tacho_m = ((l1["left"] - l0["left"]) + (l1["right"] - l0["right"])) / 2.0 / 360.0 * math.pi * sprocket
+                rest = {"rest_z_m": p0["z"], "steady_speed_mps": round(steady, 4), "tacho_error": round(abs(tacho_m - dist) / dist, 4), "mass_kg": p0["static"]["mass_kg"], "com_m": p0["static"]["com_m"],
+                        "margins": p0["static"]["margins"], "mujoco": p0["mujoco_version"]}
+                check(f"payload start: it rested at z {p0['z']:.4f} m, drove {dist:.2f} m at a steady {steady:.3f} m/s (cruise {cruise}) with a tacho error of {rest['tacho_error']:.3f}, and the static margins are read "
+                      f"(centre of mass {p0['static']['com_m']}, mass {p0['static']['mass_kg']} kg)", dist > 0.5 and steady > 0.1 and p0["static"]["margins"] is not None and p0["static"]["mass_kg"] > 0, (p0["static"], steady))
+        PAYLOAD_RUNS[s.robot] = {"cases": out, **rest}
+
 
 def main() -> None:
     try:
         check_imports(Path(__file__), Path(__file__).with_name("corepath.py"))
-        with Stack(ROBOT, "mujoco", keep=ARGS.keep, prefix="se-") as s:
-            try:
-                s.bring_up()
-                session(s)
-                s.down()
-            finally:
-                print("host service log tail:\n" + (s.log_tail("host", 600) or "(none)"), flush=True)
+        # the robot's own session, then (payload) the vanilla body's, alone: one stack at a time, the same scenario in each
+        for robot, names, prefix in [(ROBOT, RUN, "se-"), *([(BODY, {"payload"}, "sb-")] if "payload" in RUN else [])]:
+            ACTIVE[0] = names
+            with Stack(robot, "mujoco", keep=ARGS.keep, prefix=prefix) as s:
+                try:
+                    s.bring_up()
+                    session(s)
+                    s.down()
+                finally:
+                    print("host service log tail:\n" + (s.log_tail("host", 600) or "(none)"), flush=True)
+        if "payload" in RUN:
+            write_payload_record()
     except Stop as why:
         check("the session stopped at the first stage that cannot proceed", False, str(why))
     finish("sim_ev3")
+
+
+def write_payload_record() -> None:
+    """The payload check's verdict from the two runs, printed, and written as robots/<robot>/payload-check.json (or under --payload-out) when every check of the data held and the checkout is the
+    commit that ran (the way verify_write.py writes the verified record). A FAIL, a MARGINAL and an inconclusive are written and are not failures of this test: the operator reads them."""
+    if common.failures:
+        print(f"payload check: {len(common.failures)} check(s) of the data failed: no record is written")
+        return
+    try:
+        record = payloadcheck.build(ROBOT, BODY, {"variant": PAYLOAD_RUNS[ROBOT], "vanilla": PAYLOAD_RUNS[BODY]}, cruise_mps=PROFILE.get("locomotion.cruise_mps"),
+                                    kit_mass_kg=round(sum(i["mass_kg"] for i in PROFILE.get("payload").values()), 4), profile_sha256=catalogstatus.profile_sha256(PROFILE.data),
+                                    commit=verifyrun.head_commit(REPO), date=datetime.date.today().isoformat())
+        where = payloadcheck.write(REPO / "robots" / ROBOT / "registration.json", record, out=ARGS.payload_out)
+    except (ValueError, KeyError, OSError) as exc:
+        check("the payload check's record is written (nothing is written when the checkout has changes besides the check's own files, or the data is not whole)", False, str(exc))
+        return
+    v = record["variant_run"]["cases"]
+    print(f"\nPAYLOAD CHECK {record['result']}" + (f" (inconclusive: {', '.join(record['inconclusive_because'])})" if record["inconclusive_because"] else "") + f": {ROBOT} against {BODY}")
+    for name in payloadcheck.CASES:
+        b = record["vanilla_run"]["cases"][name]
+        print(f"  {name:6} pitch {v[name]['peak_pitch_deg']:+6.1f} (vanilla {b['peak_pitch_deg']:+6.1f})  roll {v[name]['peak_roll_deg']:+6.1f} (vanilla {b['peak_roll_deg']:+6.1f})  lift {v[name]['lift_longest_s']:.3f} s")
+    for x in record["survival"]:
+        print(f"  survival {x['check']}: {'ok' if x['ok'] else 'NOT HELD'}  {x}")
+    check(f"the record is written: {where.name} for {ROBOT}" + (f" under {ARGS.payload_out}" if ARGS.payload_out else " beside its registration"), where.is_file())
 
 
 if __name__ == "__main__":
