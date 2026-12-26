@@ -32,7 +32,7 @@ function renderList() {
     } else {
       const state = el('td'); state.append(badge(STATE_STATUS[r.state] || 'unknown', r.state));
       if (r.late) { const l = badge('warn', 'late'); l.classList.add('tr-flag'); l.dataset.flag = 'late'; state.append(l); }
-      if (r.model_stored === false) { const m = badge('error', 'model not stored'); m.classList.add('tr-flag'); m.dataset.flag = 'model-not-stored'; m.title = 'This import stopped before its model reached models/.'; state.append(m); }
+      if (r.model_stored === false) { const m = badge('error', 'model not stored'); m.classList.add('tr-flag'); m.dataset.flag = 'model-not-stored'; m.title = 'The model is not stored yet: the import is still running or it stopped; running it again finishes it.'; state.append(m); }
       const who = el('td'); who.append(mono(r.trainer.name), el('span', 'cp-why', r.trainer.kind + (r.owner ? ` · ${r.owner}` : '')));
       tr.append(td(null, link(r.job_id)), state, who, td(null, mono(r.robot ?? '—')), td(null, mono(r.layer ?? '—')), td(null, mono(when(r.imported_at))), td(null, mono(short(r.model_sha256, 12))));
     }

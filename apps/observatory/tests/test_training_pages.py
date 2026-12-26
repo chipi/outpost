@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     page = visit(f"/training/{nostore}", RUNY, errs)
                     run = page.evaluate(RUN)
                     check(f"{tag} not stored: the run's page has a badge and a plain sentence that the model was not stored",
-                          errs == [] and page.evaluate("!!document.getElementById('modelBadge')") and "not stored" in run["kv"]["Model not stored"] and "again" in run["kv"]["Model not stored"], (errs[:2], run["kv"]))
+                          errs == [] and page.evaluate("!!document.getElementById('modelBadge')") and "not stored" in run["kv"]["Model not stored"] and "still running" in run["kv"]["Model not stored"] and "finishes it" in run["kv"]["Model not stored"], (errs[:2], run["kv"]))
                     page.close()
                     errs = []
                     page = visit(f"/training/{a}", RUNY, errs)

@@ -119,13 +119,13 @@ def detail(data: Path, jid: str) -> dict:
 
 
 def model_stored(receipt: dict):
-    """True: the import's model is in models/. False: the import stopped before it was (receipt.json's `models_written`). None: a receipt from before the field, which
+    """True: the import's model is in models/. False: not yet (the import is still running) or the import stopped before it was (receipt.json's `models_written`). None: a receipt from before the field, which
     says nothing either way and is not read as unwritten."""
     return receipt.get("models_written")
 
 
-NOT_STORED = ("The model was not stored: this import stopped before its model reached models/, so the navigator cannot load it. Run the same import again "
-              "(`outpost-runner model import --bundle DIR --confirm`) once models/ can be written.")
+NOT_STORED = ("The model is not stored yet: the import is still running (a large model takes a while), or it stopped before the model reached models/. Until it is stored the "
+              "navigator cannot load it. Running the same import again (`outpost-runner model import --bundle DIR --confirm`) finishes it.")
 NOT_STATED = "This receipt was written before the import recorded whether the model was stored; it does not say."
 
 

@@ -145,6 +145,15 @@ class Datasets:
         data = Path(root).parent
         return (data / "runs").is_dir() and os.access(data, os.W_OK | os.X_OK) and (not Path(root).exists() or os.access(root, os.W_OK | os.X_OK))
 
+    @staticmethod
+    def off_reason(root):
+        """A sentence for the one case where Label is off and the person would not know why: the data folder is there and can be written, and has no `runs/` (a fresh one).
+        None otherwise, the deployed container's no data folder included: that is the normal case there."""
+        data = Path(root).parent
+        if data.is_dir() and os.access(data, os.W_OK | os.X_OK) and not (data / "runs").is_dir():
+            return f"Label is off: the data folder {data} has no runs/ folder, which is what marks it as a real data folder; make it (mkdir {data / 'runs'}) and restart the Workshop to turn Label on"
+        return None
+
     def _dir(self, name: str) -> Path:
         return self.root / name
 

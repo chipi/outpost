@@ -317,6 +317,74 @@ check("must fail: the writer fails after overwriting an existing record", *refus
 check("   the pre-existing record is restored, and no train.json is left", (layout.models(inst) / f"{b.sha}.onnx.json").read_bytes() == orig
       and not (layout.models(inst) / f"{b.sha}.onnx.train.json").exists())
 
+# the rollback restores through a partial file and leaves a file alone whose content already matches
+root, inst = lab("rollback")
+b = synthetic.make_result(root / "b")
+hand = root / "hand"
+hand.mkdir()
+(hand / f"{b.sha}.onnx").write_bytes(b.onnx)
+Path(str(hand / f"{b.sha}.onnx") + ".json").write_text(json.dumps({**b.sidecar, "sha256": b.sha}))
+write_model(hand / f"{b.sha}.onnx", layout.models(inst))
+good_model, good_rec = (layout.models(inst) / f"{b.sha}.onnx").read_bytes(), (layout.models(inst) / f"{b.sha}.onnx.json").read_bytes()
+real_copyfile = importer.shutil.copyfile
+
+
+def tearing_copyfile(src, dst, **kw):
+    if Path(dst).parent != layout.models(inst):
+        return real_copyfile(src, dst, **kw)            # only the copy onto a file in models/ (the restore) fails
+    data = Path(src).read_bytes()
+    Path(dst).write_bytes(data[: len(data) // 2])        # a full disk halfway through
+    raise OSError(28, "No space left on device")
+
+
+def refusing(model, folder):
+    if Path(folder) != layout.models(inst):
+        return write_model(model, folder)       # the dry run in a scratch folder goes through
+    raise SystemExit("refused before touching anything")
+
+
+importer.shutil.copyfile = tearing_copyfile
+try:
+    try:
+        run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id, write_model=refusing)
+    except Refused:
+        pass
+finally:
+    importer.shutil.copyfile = real_copyfile
+check("a rollback leaves files whose content already matches alone: the good model is not torn when the restore's copy fails", (layout.models(inst) / f"{b.sha}.onnx").read_bytes() == good_model
+      and (layout.models(inst) / f"{b.sha}.onnx.json").read_bytes() == good_rec)
+real_fsync = os.fsync
+
+
+def corrupting_then(model, folder):
+    if Path(folder) == layout.models(inst):
+        (Path(folder) / f"{b.sha}.onnx.json").write_text("garbage")
+        raise SystemExit("failed after touching the record")
+    return write_model(model, folder)
+
+
+def failing_fsync(fd):
+    raise OSError(5, "Input/output error")
+
+
+os.fsync = failing_fsync
+try:
+    try:
+        run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id, write_model=corrupting_then)
+    except Refused:
+        pass
+finally:
+    os.fsync = real_fsync
+check("a restore that fails does not leave a partial file in models/, and the untouched model is as it was", not [p.name for p in layout.models(inst).iterdir() if p.name.startswith(".")]
+      and (layout.models(inst) / f"{b.sha}.onnx").read_bytes() == good_model, sorted(p.name for p in layout.models(inst).iterdir()))
+(layout.models(inst) / f"{b.sha}.onnx.json").write_bytes(good_rec)
+try:
+    run(b.folder, inst, confirm=True, key=KEY, job_id=b.job_id, write_model=corrupting_then)
+except Refused:
+    pass
+check("a restore that works puts the record back through a rename, byte for byte", (layout.models(inst) / f"{b.sha}.onnx.json").read_bytes() == good_rec
+      and not [p.name for p in layout.models(inst).iterdir() if p.name.startswith(".")])
+
 # M2: verify then copy is not a window: what is copied is what is hashed, and later checks read the copy
 import threading
 for n, (label, swap) in enumerate((("a file swapped after the verify", lambda d: (d / "curves.json").write_text('{"swapped": 1}')),

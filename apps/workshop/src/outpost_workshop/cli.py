@@ -10,6 +10,7 @@ from pathlib import Path
 from runfile import installation, layout
 
 from . import api, catalogs, modelask, seam
+from . import datasets as datasets_mod
 from . import server as server_mod
 from .server import WorkshopServer
 
@@ -65,6 +66,8 @@ def main(argv=None) -> int:
             datasets = layout.datasets(inst)   # where W1c keeps its datasets (RFC-0056 section 1); a Workshop whose installation names no data folder offers no Label
         except installation.NotNamed:
             datasets = None
+        if datasets is not None and inst is not None and inst.gateway is not None and (why_off := datasets_mod.Datasets.off_reason(datasets)):
+            print(why_off, file=sys.stderr, flush=True)
         desk, why_not = modelask.ModelDesk.from_installation(inst.gateway if inst is not None else None, state, datasets)
         if why_not:
             print(f"modelgate: not offered: {why_not}", flush=True)   # a typo in the settings is not silent; the Workshop still starts, without the model tools

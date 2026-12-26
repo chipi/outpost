@@ -108,6 +108,18 @@ class NoDataFolder(Models):
         self.assertIsNotNone(desk.datasets)
 
 
+    def test_a_writable_data_folder_with_no_runs_says_why_label_is_off(self):
+        from outpost_workshop.datasets import Datasets
+        data = self.root / "fresh"
+        data.mkdir()
+        why = Datasets.off_reason(data / "datasets")
+        self.assertIn("Label is off", why)
+        self.assertIn(f"mkdir {data / 'runs'}", why)
+        (data / "runs").mkdir()
+        self.assertIsNone(Datasets.off_reason(data / "datasets"))
+        self.assertIsNone(Datasets.off_reason(self.root / "nowhere" / "datasets"), "no data folder at all is the deployed container's normal case: nothing to say")
+
+
 class Remote(Labels):
     def test_every_label_route_refuses_a_forwarded_request_token_or_not(self):
         f = self.hold()

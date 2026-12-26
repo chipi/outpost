@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
               (rows[nostore], rows[legacy], rows[d_flag]))
         sn, ln = get(base, f"/api/v1/training/{nostore}")[1], get(base, f"/api/v1/training/{legacy}")[1]
         check("a run's detail carries model_stored and a plain sentence when it is false, and the receipt as written",
-              sn["model_stored"] is False and "not stored" in sn["model_note"] and sn["receipt"]["models_written"] is False
+              sn["model_stored"] is False and "not stored yet" in sn["model_note"] and "still running" in sn["model_note"] and "finishes it" in sn["model_note"] and sn["receipt"]["models_written"] is False
               and ln["model_stored"] is None and "before" in ln["model_note"] and "models_written" not in ln["receipt"], (sn.get("model_note"), ln.get("model_note")))
 
         st, run, _ = get(base, f"/api/v1/training/{a}")

@@ -901,7 +901,7 @@ check("... or another bundle sha", st == 409 and tcode(b) == "import_mismatch", 
 IMPORTS[RID_JOB]["models_written"] = False
 st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64})
 check("confirm-import: the receipt says the model was not stored (models_written false) -> 409 model_not_stored, nothing recorded", st == 409 and tcode(b) == "model_not_stored"
-      and "not stored" in b["error"]["message"] and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == RID)["import"] is None, (st, b))
+      and "not stored in models/ yet" in b["error"]["message"] and "still running" in b["error"]["message"] and next(q for q in call("GET", "/training-requests")[1]["requests"] if q["id"] == RID)["import"] is None, (st, b))
 IMPORTS[RID_JOB]["models_written"] = True
 st, b = call("POST", f"/training-requests/{RID}/confirm-import", {"bundle_sha256": "1" * 64, "model_sha256": "2" * 64, "client": "marko"})
 imp = b.get("request", {}).get("import") or {}

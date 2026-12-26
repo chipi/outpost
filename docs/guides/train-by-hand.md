@@ -73,9 +73,10 @@ outpost-runner model import --bundle results/first --job <the job id> --confirm
 The first prints the receipt with `"written": false`. The second needs your key file. It writes
 `training/<job id>/` first, then the model, its record and `<sha256>.onnx.train.json` into
 `models/`, and prints the receipt. The receipt first says `"models_written": false` and says `true`
-once the model is in `models/`: if the import stops before that (a full disk, a folder you cannot
-write), the Observatory shows the run as "model not stored" and Mission Control refuses to confirm
-it; run the same command again to finish it. Run again after it finished, it prints the same
+once the model is in `models/`. While it is being written, or if the import stops before that (a
+full disk, a folder you cannot write), the Observatory shows the run as "model not stored" and
+Mission Control refuses to confirm it; if it is not still running, run the same command again to
+finish it. Run again after it finished, it prints the same
 receipt. A result that arrived after its window is imported and labelled `late`.
 
 Importing does not promote anything. The model's `trained_on` is empty, so the profile's drift

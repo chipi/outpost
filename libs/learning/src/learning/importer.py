@@ -279,6 +279,24 @@ def _confirm(staged: Path, files: dict, info: dict, receipt: Receipt, models: Pa
     return stored
 
 
+def _restore(src: Path, dst: Path):
+    """Put the backup `src` back as `dst`: nothing is done when `dst` already holds its bytes, else it is written to a hidden partial in the same folder, synced and
+    renamed, so a full disk or a crash never leaves a half file under the model's name."""
+    if dst.is_file() and file_sha256(dst) == file_sha256(src):
+        return
+    fd, part = tempfile.mkstemp(prefix=f".{dst.name}.", suffix=".partial", dir=dst.parent)
+    try:
+        with os.fdopen(fd, "wb") as out, open(src, "rb") as f:
+            shutil.copyfileobj(f, out, 1 << 20)
+            out.flush()
+            os.fsync(out.fileno())
+        os.chmod(part, stat.S_IMODE(src.stat().st_mode))
+        os.replace(part, dst)
+    except BaseException:
+        Path(part).unlink(missing_ok=True)
+        raise
+
+
 def _write_models(staged: Path, info: dict, receipt: dict, models: Path, names: list, write_model, root: Path):
     if all((models / n).is_file() for n in names) and file_sha256(models / names[0]) == info["model_sha256"] and (models / names[1]).read_bytes() == _would_write(staged, info, write_model, root):
         return      # all three present and identical: the only no-op
@@ -302,7 +320,7 @@ def _write_models(staged: Path, info: dict, receipt: dict, models: Path, names: 
             for n in names:
                 try:
                     if n in had:
-                        shutil.copyfile(Path(keep) / n, models / n)     # what was there before the import touched it
+                        _restore(Path(keep) / n, models / n)     # what was there before the import touched it, unless it still is
                     else:
                         (models / n).unlink(missing_ok=True)
                 except OSError:
