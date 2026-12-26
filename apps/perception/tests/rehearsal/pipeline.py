@@ -54,7 +54,7 @@ class Track:
             times = list(captures_ns)
         else:
             step = int(1e9 / hz)
-            times = list(range(captures_ns[0] - 3 * step, captures_ns[-1] + 3 * step, step))
+            times = list(range(captures_ns[0] - 40 * step, captures_ns[-1] + 40 * step, step))      # 2 s either side: a lookup at an answer's instant is still in the log
         for t in times:
             log.add(t, self.pose_at(t))
         return log
