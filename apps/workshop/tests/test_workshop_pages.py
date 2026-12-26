@@ -4747,6 +4747,7 @@ def unit_how_live_checks(browser, base):
                 check(f"{tag}: the panel opens under the tabs inside the centre, above the strip, tall enough to use and scrolling inside itself, and the page does not scroll",
                       g["panel"][0] >= g["tabs"][1] - 1 and g["panel"][1] <= g["strip"][0] + 1 and g["panel"][2] >= g["centre"][2] - 1 and g["panel"][3] <= g["centre"][3] + 1 and g["h"] >= 120
                       and g["oy"] in ("auto", "scroll") and g["doc"][0] == g["doc"][1] and g["doc"][2] <= g["doc"][3], g)
+                page.wait_for_function(f"!!{FRAME}.frame", timeout=20000)      # the reader's first picture may come after the controls (CI, 2026-12-26)
                 check(f"{tag}: with the panel open the frame is still drawn and no smaller than 300 px", page.evaluate(FRAME)["frame"]["w"] >= 300)
                 page.click("#tab-how")
                 check(f"{tag}: the open tab clicked again closes it", page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
