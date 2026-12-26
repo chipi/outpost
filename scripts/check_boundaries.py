@@ -76,6 +76,7 @@ MODULES = {
     "outpost_modelgate": "outpost_modelgate",
     "outpost_modelgate_serve": "outpost_modelgate_serve",
     "outpost_perception": "outpost_perception",
+    "learning": "learning",
 }
 
 # who may import whom, in a project's source: libraries import only libraries, apps never import apps, robots never apps;
@@ -93,9 +94,12 @@ ALLOWED = {
     "outpost_connect": {"runfile", "robotgate"},
     "worldmodel": set(),
     "outpost_host": {"runfile"},       # the host service reads the installation, the registry and the scene (ADR-0040 decision 11); never the runner or a robot
-    "outpost_runner": {"runfile", "robotgate", "worldmodel", "outpost_host"},
+    # `learning` (RFC-0057, the operator's go 2026-12-26): `outpost-runner model import --bundle` is the import's one route, bound to the CLI in steps 1 and 2
+    "outpost_runner": {"runfile", "robotgate", "worldmodel", "outpost_host", "learning"},
     "observatory": {"runfile"},
-    "mission_control": {"robotgate", "runfile", "missions"},
+    # `learning`: the job's shape and the window check, which Mission Control's request form will use (RFC-0057 step 4); steps 1 and 2 bind nothing of it
+    # to Mission Control yet, and its token-gated import stays the runner's route (its own FORBIDDEN_MODULES keep the run stores out of the unit)
+    "mission_control": {"robotgate", "runfile", "missions", "learning"},
     "outpost_brick": {"runfile", "robotgate", "outpost_mujoco", "outpost_gate"},
     # the gate programs' one server (ADR-0041 decision 2): the lease, the JSON-RPC protocol, the socket server; standard library only, because the EV3's
     # gate carries a verbatim copy of its core on the brick (apps/ev3-gate/vendor_gate.py). Not robotgate's rules: those stay the clients' (phase F)
@@ -120,6 +124,9 @@ ALLOWED = {
     # asks a model through the gateway library and writes an MCAP part in runfile's schemas; it never imports the runner or the host library, and the truth's
     # modules stay out of it (FORBIDDEN_MODULES): it sees the camera's image through a socket and nothing of the simulator
     "outpost_perception": {"runfile", "outpost_modelgate"},
+    # training jobs and results (RFC-0057 sections 2 and 5, the operator's go 2026-12-26): the installation and the model record from runfile, the canonical JSON and the
+    # key-file reader from the gateway library; the runner's model writer comes in as an argument (a callable), never an import, so the runner may import this unit
+    "learning": {"runfile", "outpost_modelgate"},
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
 }
 
@@ -158,6 +165,8 @@ FORBIDDEN_MODULES = {
     # it never opens the run store: it builds a run's header (runfile.keys, runfile.sensors.STAND) and reads runs through the Observatory's API (RFC-0042's
     # amendment of 2026-12-22, A2 and A4)
     "outpost_workshop": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap", "runfile.catalog", "runfile.index", "runfile.mcapio", "runfile.store"),
+    # learning, for the same reason: `runfile` is allowed whole, so the truth's modules and the stores of runs stay out (a result is not a run)
+    "learning": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap", "runfile.catalog", "runfile.index", "runfile.mcapio", "runfile.store"),
 }
 
 # by importing module, each with its retiring RFC; none now (the last, Mission Control's duck adapter importing the duck's

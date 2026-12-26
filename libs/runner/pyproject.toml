@@ -8,6 +8,7 @@ dependencies = [
     "runfile",
     "outpost-host",
     "worldmodel",
+    "outpost-learning",
 ]
 
 # The platform's libraries are path sources (RFC-0018); a robot's package is never a dependency: robots are found by name
@@ -17,6 +18,7 @@ robotgate = { path = "../gate", editable = true }
 runfile = { path = "../runfile", editable = true }
 outpost-host = { path = "../simhost", editable = true }
 worldmodel = { path = "../worldmodel", editable = true }
+outpost-learning = { path = "../learning", editable = true }
 
 [project.scripts]
 outpost-runner = "outpost_runner.main:main"

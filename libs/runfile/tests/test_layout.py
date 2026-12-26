@@ -54,10 +54,12 @@ d = tmp / "lab"
 want = {"data": d, "runs": d / "runs", "scenes": d / "scenes", "evaluations": d / "evaluations", "models": d / "models", "index": d / "index/index.sqlite",
         "index_dir": d / "index", "lab_state": d / "state", "state": d / "state", "observatory": d / "state/observatory", "control": d / "state/control",
         "deploy": d / "state/deploy", "nightly": d / "nightly", "profiles": d / "state/profiles", "host": d / "state/host",
-        "workshop": d / "state/workshop", "units": d / "state/workshop/units.json"}
+        "workshop": d / "state/workshop", "units": d / "state/workshop/units.json", "training": d / "training"}
 check("`data` alone: every folder at its fixed name under it", layout.resolve(root) == want, layout.resolve(root))
 check("   the index and the Observatory's videos are in separate folders", layout.index_dir(root) != layout.observatory(root)
       and not layout.index(root).is_relative_to(layout.observatory(root)))
+one = layout.resolve(load({"data": str(tmp / "lab"), "training": str(tmp / "t/jobs")}, "tr.json"))
+check("   `training` (RFC-0057) is <data>/training, and the installation's own `training` wins", layout.training(root) == d / "training" and one["training"] == tmp / "t/jobs", one["training"])
 check("   FOLDERS names every function that returns one", set(want) == set(layout.FOLDERS))
 
 # a named key wins over the default, one key at a time

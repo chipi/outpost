@@ -9,7 +9,12 @@
         copies the model, named by its checksum, into the installation's `models` folder with its record <SHA256>.onnx.json (RFC-0044 section 4.3). The record's
         task, policy_step_s and lateral_limit come from the sidecar `outpost-runner model declare` wrote (add the two rates to it); the numbers the models trained
         so far were trained with are filled in, `trained_on` is empty. A file whose checksum is not its name is refused. The runner hands the folder to the
-        navigator as `--models DIR`; the profile names the model by its sha256."""
+        navigator as `--models DIR`; the profile names the model by its sha256.
+    outpost-runner model import --bundle DIR [--check-only] [--job ID] [--robot R] [--layer L] [--confirm] [--key-file F] [--installation FILE]
+        a trainer's result bundle (RFC-0057 section 5; DIR holds manifest.json, <sha256>.onnx, its sidecar, result.json, curves.json). Without --confirm it is a check:
+        everything is verified and nothing is written. With it, the installation's import_key_file gates the write (--key-file names the file holding the key presented:
+        by default that same file; there is no import without the key file named in the installation). training/<job id>/ is written first, then models/ (the model, its
+        record, <sha256>.onnx.train.json). It prints the receipt as JSON; the same bundle again prints the same receipt."""
 
 import argparse
 import hashlib
@@ -18,6 +23,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from learning import importer
+from learning.errors import Refused
 from runfile import installation, layout, modelrecord
 
 LAYER = "local_controller"      # the learned layer a model is declared for (the robots' learned plugin checks the same string)
@@ -68,6 +75,28 @@ def import_model(model: Path, folder: Path) -> Path:
     return out
 
 
+def import_bundle(a, ap) -> int:
+    try:
+        inst = installation.load(a.installation)
+    except installation.InstallationError as exc:
+        raise SystemExit(f"outpost-runner model import: {exc}") from None
+    key = None
+    if a.confirm:
+        if inst.import_key_file is None:
+            raise SystemExit(f"outpost-runner model import: {inst.source} names no import_key_file: a result is imported only with a key, and there is no mode without one "
+                             f"(write the path of a mode-0600 key file you own as \"import_key_file\"; --check-only needs none)")
+        try:
+            key = importer.read_key(a.key_file or inst.import_key_file)
+        except Refused as exc:
+            raise SystemExit(f"outpost-runner model import: {exc}") from None
+    try:
+        receipt = importer.import_result(a.bundle, inst, confirm=a.confirm, key=key, caller="cli", job_id=a.job, robot=a.robot, layer=a.layer, write_model=import_model)
+    except Refused as exc:
+        raise SystemExit(f"outpost-runner model import: {exc}") from None
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="outpost-runner model", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -77,10 +106,28 @@ def main(argv=None) -> int:
     d.add_argument("--layer", default=LAYER)
     n = sub.add_parser("name", help="print the profile entries that name this model")
     n.add_argument("model", type=Path)
-    i = sub.add_parser("import", help="copy a model, named by its checksum, into the installation's models folder with its record")
-    i.add_argument("model", type=Path)
+    i = sub.add_parser("import", help="copy a model, named by its checksum, into the installation's models folder with its record; or, with --bundle, import a trainer's result")
+    i.add_argument("model", type=Path, nargs="?")
     i.add_argument("--installation", type=Path, help="the installation file (default $OUTPOST_INSTALLATION, else ~/.config/outpost/installation.json)")
+    i.add_argument("--bundle", type=Path, help="a result bundle's folder (RFC-0057): the result's import, a check unless --confirm")
+    mode = i.add_mutually_exclusive_group()
+    mode.add_argument("--check-only", action="store_true", help="verify the bundle and print the receipt it would have; write nothing (the default without --confirm)")
+    mode.add_argument("--confirm", action="store_true", help="write: needs the installation's import_key_file")
+    i.add_argument("--job", help="the job id asked for: the result must be for it")
+    i.add_argument("--robot", help="the robot the job was for: the model must declare it")
+    i.add_argument("--layer", help="the layer the job was for: the model must declare it")
+    i.add_argument("--key-file", type=Path, help="the file holding the key presented (default: the installation's import_key_file)")
     a = ap.parse_args(argv)
+    if a.cmd == "import":
+        if a.bundle is not None:
+            if a.model is not None:
+                ap.error("--bundle takes a result folder, not a model file as well")
+            return import_bundle(a, ap)
+        if a.model is None:
+            ap.error("import takes a model file (<SHA256>.onnx) or --bundle DIR")
+        for flag in ("check_only", "confirm", "job", "robot", "layer", "key_file"):
+            if getattr(a, flag):
+                ap.error(f"--{flag.replace('_', '-')} belongs to --bundle")
     if not a.model.is_file():
         ap.error(f"{a.model}: no such file")
     if a.cmd == "import":

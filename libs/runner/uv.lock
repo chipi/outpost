@@ -95,11 +95,32 @@ dependencies = [
 requires-dist = [{ name = "runfile", editable = "../runfile" }]
 
 [[package]]
+name = "outpost-learning"
+version = "0.1.0"
+source = { editable = "../learning" }
+dependencies = [
+    { name = "outpost-modelgate" },
+    { name = "runfile" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "outpost-modelgate", editable = "../modelgate" },
+    { name = "runfile", editable = "../runfile" },
+]
+
+[[package]]
+name = "outpost-modelgate"
+version = "0.1.0"
+source = { editable = "../modelgate" }
+
+[[package]]
 name = "outpost-runner"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "outpost-host" },
+    { name = "outpost-learning" },
     { name = "robotgate" },
     { name = "runfile" },
     { name = "worldmodel" },
@@ -108,6 +129,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "outpost-host", editable = "../simhost" },
+    { name = "outpost-learning", editable = "../learning" },
     { name = "robotgate", editable = "../gate" },
     { name = "runfile", editable = "../runfile" },
     { name = "worldmodel", editable = "../worldmodel" },

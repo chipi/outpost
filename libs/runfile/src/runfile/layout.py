@@ -9,6 +9,7 @@ other folder has a fixed name under it unless the installation names that folder
     <data>/nightly/                                    the nightly's output (its scratch is not here)
     <state>/profiles/  <state>/host/<robot>-<env>/     the profile store and the host service's files; <state> is the installation's `state`,
                                                         else <data>/state (the host service's Unix sockets live here: keep the path short)
+    <data>/training/<job id>/                          what each imported training result brought (RFC-0057); the installation's `training` moves it
 
 The keys that stay separate are `data`, `state`, `models` and `index`. Scratch (OUTPOST_SCRATCH, TMPDIR, TEST_TMP), the simulator lock and the
 Pollen and link caches are not here and never default into `data`. The environment's overrides (OBSERVATORY_DATA, OBSERVATORY_INDEX, ...) stay with
@@ -63,6 +64,11 @@ def evaluations(inst) -> Path:
 def models(inst) -> Path:
     """The installation's `models`, else <data>/models."""
     return inst.models if inst is not None and inst.models is not None else _need_data(inst, "models folder") / "models"
+
+
+def training(inst) -> Path:
+    """The installation's `training`, else <data>/training: one folder per imported result, named by its job id (RFC-0057)."""
+    return inst.training if inst is not None and inst.training is not None else _need_data(inst, "training folder") / "training"
 
 
 def index(inst) -> Path:
@@ -123,7 +129,7 @@ def host(inst) -> Path:
 
 
 FOLDERS = ("data", "runs", "scenes", "evaluations", "models", "index", "index_dir", "lab_state", "state", "observatory", "control", "deploy",
-           "nightly", "profiles", "host", "workshop", "units")
+           "nightly", "profiles", "host", "workshop", "units", "training")
 
 
 def resolve(inst) -> dict:

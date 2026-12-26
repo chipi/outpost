@@ -80,7 +80,7 @@ VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
-        "units", "readers", "catalog", "catalogs", "gateway"}
+        "units", "readers", "catalog", "catalogs", "gateway", "training", "import_key_file"}
 GATEWAY_KEYS = {"base_url", "key_file", "aliases"}
 GATEWAY_OPTIONAL = {"allow_test_frames"}
 GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate convention (RFC-0052 section 6; outpost_modelgate's COORDS)
@@ -188,6 +188,8 @@ class Installation:
     catalog: Path | None = None                         # the private sensor catalog's folder; None: the Workshop's default
     catalogs: tuple = ()                                # other people's catalogs' folders
     gateway: ModelGateway | None = None                 # the Workshop's model settings (RFC-0055); None: the Workshop offers no model
+    training: Path | None = None                        # where each training result is kept, training/<job id>/ (RFC-0057); None: runfile.layout's default
+    import_key_file: Path | None = None                 # the file holding the key that lets a result be imported (RFC-0057); None: no result can be imported
 
     def robot(self, name: str) -> Robot | None:
         return self.robots.get(name)
@@ -303,11 +305,16 @@ def parse(d, source: Path) -> Installation:
     if not isinstance(others, list):
         raise bad(f"'catalogs' must be a list of folders' paths, not {others!r}")
     gateway = _gateway(d["gateway"], bad) if "gateway" in d else None
+    if "training" in d and not (isinstance(d["training"], str) and d["training"]):
+        raise bad(f"'training' must be a folder's path, not {d['training']!r}")
+    if "import_key_file" in d and not (isinstance(d["import_key_file"], str) and d["import_key_file"] and _path(d["import_key_file"]).is_absolute()):
+        raise bad("import_key_file must be an absolute path of the file holding the import key (~ is allowed); the key itself never goes in this file")
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
                         d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, simulators, telemetry, after,
                         _path(models) if models else None, _path(d["units"]) if "units" in d else None,
                         readers, catalog,
-                        tuple(folder(v, f"catalogs[{i}]") for i, v in enumerate(others)), gateway)
+                        tuple(folder(v, f"catalogs[{i}]") for i, v in enumerate(others)), gateway,
+                        _path(d["training"]) if "training" in d else None, _path(d["import_key_file"]) if "import_key_file" in d else None)
 
 
 def _gateway(raw, bad) -> ModelGateway:

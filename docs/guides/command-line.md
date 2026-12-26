@@ -175,6 +175,15 @@ for example `"models": "~/.local/state/outpost/models"`, then
 folder to the navigator as `--models DIR`. Nothing reads it yet unless a profile names a model by
 its sha256, and the flags above still work.
 
+**A training result (built, RFC-0057 step 1).** `outpost-runner model import --bundle DIR` takes a
+trainer's result folder (its `manifest.json`, `<sha256>.onnx`, the sidecar, `result.json`, `curves.json`;
+`libs/learning/CONTRACT.md`). Without `--confirm` it checks and writes nothing, and prints the receipt
+as JSON with `"written": false`. With `--confirm` it needs `"import_key_file": "<a mode-0600 file you
+own>"` in the installation, and writes `training/<job id>/` first, then the model, its record and
+`<sha256>.onnx.train.json` into `models/`. The same bundle again prints the same receipt. A `.pt`
+checkpoint is stored and never opened. `--job`, `--robot` and `--layer` hold the result to the
+job, robot and layer you asked for.
+
 **A stored profile version (built, RFC-0044 step 6b, additive half).** `--profile-version N` on
 `outpost-runner referee` and `challenge` runs the robot on stored version `N` of its profile,
 `<state>/profiles/<robot>/N.json` in the installation's `state` (or `ROBOT=N`), in place of the

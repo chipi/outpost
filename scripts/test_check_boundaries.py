@@ -283,6 +283,25 @@ for unit, where, pkg in (("the runner", "libs/runner", "outpost_runner"), ("the 
                          ("Mission Control", "apps/mission-control", "mission_control")):
     got = run(lambda r: (project(r, where, pkg, {"a.py": "import outpost_perception\n"}), project(r, "apps/perception", "outpost_perception", {}), project(r, "libs/runfile", "runfile", {})))
     check(f"{unit} may not import outpost_perception: the process is a program it starts or reads by its seam, never a library", len(got) == 1, got)
+# RFC-0057 (the operator's go, 2026-12-26): `learning` may import runfile and the gateway library and nothing else; the runner and Mission Control may import it, no one
+# else on the truth's side may, and it never reads the run stores or the truth's modules
+for mod in ("truthcopy", "scenefile", "scenemap", "catalog", "index", "mcapio", "store"):
+    got = run(lambda r: (project(r, "libs/learning", "learning", {"a.py": f"from runfile import {mod}\n"}), project(r, "libs/runfile", "runfile", {})))
+    check(f"learning may not import runfile.{mod}, naming FORBIDDEN_MODULES", len(got) == 1 and "FORBIDDEN_MODULES" in got[0] and f"runfile.{mod}" in got[0], got)
+got = run(lambda r: (project(r, "libs/learning", "learning", {"a.py": "from runfile import installation, layout, modelrecord\nfrom outpost_modelgate.canon import canonical_json\n"}),
+                     project(r, "libs/runfile", "runfile", {}), project(r, "libs/modelgate", "outpost_modelgate", {})))
+check("... and learning may import runfile's installation, layout and model record and the gateway library's canonical JSON", got == [], got)
+for mod in ("outpost_runner", "outpost_host", "mission_control", "navcore", "outpost_sensor"):
+    got = run(lambda r: (project(r, "libs/learning", "learning", {"a.py": f"import {mod}\n"}), project(r, "libs/runfile", "runfile", {}), project(r, "libs/runner", "outpost_runner", {}),
+                         project(r, "libs/simhost", "outpost_host", {}), project(r, "apps/mission-control", "mission_control", {}), project(r, "libs/navcore", "navcore", {}),
+                         project(r, "libs/sensor", "outpost_sensor", {})))
+    check(f"... but still not {mod}: its allowed set is {{runfile, outpost_modelgate}} and nothing else", len(got) == 1 and mod in got[0], got)
+for unit, where, pkg in (("the runner", "libs/runner", "outpost_runner"), ("Mission Control", "apps/mission-control", "mission_control")):
+    got = run(lambda r: (project(r, where, pkg, {"a.py": "import learning\nfrom learning import importer\n"}), project(r, "libs/learning", "learning", {}), project(r, "libs/runfile", "runfile", {})))
+    check(f"{unit} may import learning", got == [], got)
+for unit, where, pkg in (("the host library", "libs/simhost", "outpost_host"), ("the navigator's core", "libs/navcore", "navcore"), ("the perception process", "apps/perception", "outpost_perception")):
+    got = run(lambda r: (project(r, where, pkg, {"a.py": "import learning\n"}), project(r, "libs/learning", "learning", {}), project(r, "libs/runfile", "runfile", {})))
+    check(f"{unit} may not import learning", len(got) == 1, got)
 # VIEWER-PLATFORM-PLAN step 2: the runner merges a reader's recording by reading its file through runfile (mcapio.PartFollower), never by
 # importing the reader; no one that sits on the truth's side, nor the navigator, nor Mission Control, imports outpost_sensor either
 for unit, where, pkg in (("the runner", "libs/runner", "outpost_runner"), ("the host library", "libs/simhost", "outpost_host"),
