@@ -6,9 +6,9 @@ sources and no third-party package. `scripts/check_boundaries.py` lets it import
 `outpost_modelgate` only (the operator's go, 2026-12-26); the runner (and, from step 4, Mission
 Control) may import it.
 
-**Built:** the result bundle, its checks, and the import (step 1). **Not built:** the trainer
-service, every adapter, Mission Control's request form and ledger, the Observatory's pages (steps 3
-to 6).
+**Built:** the result bundle, its checks, and the import (step 1); the job, its window and the
+manual path (`outpost-learn`, the `trainers` keys; step 2). **Not built:** the trainer service,
+every adapter, Mission Control's request form and ledger, the Observatory's pages (steps 3 to 6).
 
 ## The bundle
 
@@ -104,6 +104,76 @@ Installation keys (`runfile.installation`): `import_key_file` (absolute, `~` all
 `job_exists`, `model_exists`, `not_named`, `training_write_failed`, `models_write_failed`,
 `model_refused`. Each is a `learning.errors.Refused` with that `code`; the tests name them.
 
+## A job (step 2)
+
+`job.json` is canonical JSON and `job_id = sha256(canonical_json(job.json))`, so the trainer's name
+and `attempt` are in the id: the same content on two trainers is two jobs, a retry is a new one.
+
+```json
+{"job": 1, "kind": "policy", "trainer": "<entry>",
+ "recipe": {"repo": "...", "commit": "<40 hex>", "entry": "...", "smoke_entry": "...",
+            "environment": {"image_digest": "sha256:<hex>"}, "args": {"template": {}, "extra": []}},
+ "checkpoint_interval": 50, "seed": 7, "max_runtime": "210m", "smoke_runtime": "6m", "out_dir": "logs/out",
+ "attempt": 1, "resume_from": "<sha256>",
+ "requirements": {"accelerator": "cuda", "memory_gb": 8, "ends_before": "2026-12-27T23:20:00Z",
+                  "usd_cap": 5, "gpu_hours_cap": 3},
+ "inputs": {"<name>": "<sha256>"}, "profile": {"sha256": "...", "values": {}}, "gates": ["smoke"]}
+```
+
+An environment is `{"image_digest": ...}` or `{"lock_sha256": ...}`, one only. `kind`, `inputs`,
+`gates` and `recipe.args` are filled in when left out, so the id is of the job as `Job.to_doc()`
+writes it. Durations match `^[1-9][0-9]*[smhd]$`. A string that looks like a credential anywhere in
+a job is refused (`secret_in_job`). A `detector` job is `not_built`.
+
+- **`validate(job, trainers) -> Report`:** `refusals` (each a `JobRefused`: `unknown_trainer`,
+  `memory_over`, `accelerator_missing`, `usd_cap_on_manual`, `runtime_over`) and `unchecked`. A
+  lock or an image the lab cannot check offline is `unchecked`, not refused.
+- **`window_ok(job, entry, start) -> (ok, why)`:** the start is outside every `keep_clear` span
+  (`HH:MM-HH:MM` UTC, may cross midnight, its end outside it) and `start + smoke + max_runtime +
+  setup_min + teardown_min` is no later than the entry's `ends_before` (`HH:MM` UTC, of the start's
+  own day) and the job's own `requirements.ends_before`. The smoke counts only with the smoke gate.
+  A start with no timezone is refused. The numbers are entry data.
+- **`write_bundle(job, inputs, dest)`:** a bundle of kind `job`: `job.json` and `inputs/<name>`,
+  each file held to the hash the job names. An input with no file travels by reference. Written
+  beside `dest` and renamed.
+
+## The trainers keys (`runfile.installation`)
+
+`trainers` is a list, parsed as `environments` are, into frozen `Trainer` entries
+(`Installation.trainers`, `Installation.trainer(name)`); `train_service` is a URL with a port,
+parsed and unused until step 5.
+
+| Key | Rule |
+| --- | --- |
+| `name` | `^[a-z0-9][a-z0-9-]*$`, unique |
+| `kind` | `local`, `ssh` or `manual` |
+| `accelerator`, `memory_gb` | `none` or `cuda`; a positive number: the owner's word |
+| `owner`, `rate_usd_per_h`, `max_runtime` | optional text; a number of 0 or more; one number and one unit |
+| `host`, `user`, `key_file`, `known_hosts` | `ssh` entries only, all four required; the two files by absolute path |
+| `keep_clear`, `ends_before`, `setup_min`, `teardown_min` | optional, any kind: spans, a time of day, whole minutes |
+
+Unknown keys are refused, and so is a string that looks like a secret (an `sk-` key, a private-key
+header, a GitHub, Hugging Face, AWS, Slack or Google token) anywhere in an entry.
+
+## outpost-learn
+
+```sh
+outpost-learn job make --spec F --out DIR [--installation FILE] [--start 2026-12-27T03:00:00Z]
+outpost-learn job show DIR
+outpost-learn result make DIR
+```
+
+`job make` takes `job.json`'s shape with `input_files` {name: path}, holds the job to the
+installation's entry (and, with `--start`, to its window), writes the bundle and prints `{"job_id",
+"bundle_sha256", "dir", "unchecked", "window"}`. `job show` verifies a job bundle. `result make`
+holds a result folder to what the import requires and only then writes `manifest.json`; it prints
+the bundle's hash. The manual flow, `docs/guides/train-by-hand.md`: `job make`, carry it, train,
+`result make`, `outpost-runner model import --bundle DIR --confirm`.
+
+Job refusals: `missing_key`, `unknown_key`, `bad_value`, `bad_version`, `bad_duration`,
+`bad_commit`, `secret_in_job`, `not_built`, `hash_mismatch` and the five `validate` codes above,
+plus `window`.
+
 ## Not built, and not checked
 
 - ONNX external data and custom operators by reading the model: only the file-name refusal above
@@ -114,4 +184,9 @@ Installation keys (`runfile.installation`): `import_key_file` (absolute, `~` all
 - `obs_layout` is required in the sidecar, but `import_model` writes
   `runfile.modelrecord.OBS_LAYOUT` into every record whatever the sidecar says: a model with
   another layout is recorded as `nav-1343-v1`.
-- A detector result, and anything about the trainer service.
+- A detector job or result, and anything about the trainer service, an adapter or the approval
+  token.
+- A smoke gate that is required before a long or paid job (RFC-0057 section 2): `gates` is recorded
+  and its time counted, but nothing refuses a long job that has none.
+- A job's `profile` is carried and hashed; nothing yet reads it into the model record's
+  `trained_on`.

@@ -80,10 +80,23 @@ VERSION = 1
 ENV = "OUTPOST_INSTALLATION"
 DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
-        "units", "readers", "catalog", "catalogs", "gateway", "training", "import_key_file"}
+        "units", "readers", "catalog", "catalogs", "gateway", "training", "import_key_file", "trainers", "train_service"}
 GATEWAY_KEYS = {"base_url", "key_file", "aliases"}
 GATEWAY_OPTIONAL = {"allow_test_frames"}
 GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate convention (RFC-0052 section 6; outpost_modelgate's COORDS)
+TRAINER_KEYS = {"name", "kind", "accelerator", "memory_gb"}
+TRAINER_OPTIONAL = {"owner", "rate_usd_per_h", "max_runtime", "keep_clear", "ends_before", "setup_min", "teardown_min"}
+TRAINER_SSH_KEYS = {"host", "user", "key_file", "known_hosts"}
+TRAINER_KINDS = ("local", "ssh", "manual")
+TRAINER_ACCELERATORS = ("none", "cuda")
+TRAINER_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+DURATION = re.compile(r"^[1-9][0-9]*[smhd]$")         # one number, one unit: GNU `timeout` refuses 3h30m (RFC-0057 section 2)
+CLOCK = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+SPAN = re.compile(rf"^({CLOCK})-({CLOCK})$")
+CLOCK_RX = re.compile(rf"^{CLOCK}$")
+# a string that is a credential, never to be written in the installation file (RFC-0057 section 3: a key file is named by its path)
+SECRET_RX = re.compile(r"sk-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*" r"PRIVATE KEY-----|\bghp_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bhf_[A-Za-z0-9]{20,}"
+                       r"|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{30,}")
 ENVIRONMENT_KEYS = {"robot", "environment", "host", "takeover", "referee", "allow_real_runs"}
 WORLD_KEYS = ("scene", "spawn")        # an entry's world and start before RFC-0048: refused, with where they went
 REFEREE_KEYS = {"rtf_low", "truth"}
@@ -142,6 +155,26 @@ class Environment:
 
 
 @dataclass(frozen=True)
+class Trainer:
+    """One place that can train (RFC-0057 section 3): `local` (this machine), `ssh` (a machine you can log in to, the DGX included) or `manual` (anywhere you carry a bundle)."""
+    name: str
+    kind: str
+    accelerator: str                      # none | cuda: the owner's word, which the lab cannot prove
+    memory_gb: float                      # what a job may use (for the DGX the container's cap, not the pool the GPU shares with the CPU)
+    owner: str | None = None              # informational text for the Inventory and a result's provenance; no rule depends on it
+    rate_usd_per_h: float | None = None   # an estimate's rate, never a bill
+    max_runtime: str | None = None        # the longest run it gives, one number and one unit (12h)
+    host: str | None = None               # ssh only
+    user: str | None = None
+    key_file: Path | None = None          # the private key's file, an absolute path; never the key
+    known_hosts: Path | None = None       # the pinned host key's file, an absolute path
+    keep_clear: tuple = ()                # UTC spans ("23:45-03:00", which may cross midnight) in which no job may start
+    ends_before: str | None = None        # UTC time of day ("23:20") by which a job started that day must have ended
+    setup_min: int = 0                    # minutes before the run and after it that the window must also hold
+    teardown_min: int = 0
+
+
+@dataclass(frozen=True)
 class Reader:
     """A sensor reader the Workshop asks (libs/sensor/CONTRACT.md): its ports on `host`."""
     name: str
@@ -190,9 +223,14 @@ class Installation:
     gateway: ModelGateway | None = None                 # the Workshop's model settings (RFC-0055); None: the Workshop offers no model
     training: Path | None = None                        # where each training result is kept, training/<job id>/ (RFC-0057); None: runfile.layout's default
     import_key_file: Path | None = None                 # the file holding the key that lets a result be imported (RFC-0057); None: no result can be imported
+    trainers: tuple = ()                                # Trainer, one per place that can train (RFC-0057 section 3)
+    train_service: str | None = None                    # the trainer service's URL, http://127.0.0.1:<port> (parsed here, unused until RFC-0057 step 5)
 
     def robot(self, name: str) -> Robot | None:
         return self.robots.get(name)
+
+    def trainer(self, name: str) -> Trainer | None:
+        return next((t for t in self.trainers if t.name == name), None)
 
     def environment(self, robot: str, environment: str) -> Environment | None:
         return next((e for e in self.environments if (e.robot, e.environment) == (robot, environment)), None)
@@ -309,12 +347,100 @@ def parse(d, source: Path) -> Installation:
         raise bad(f"'training' must be a folder's path, not {d['training']!r}")
     if "import_key_file" in d and not (isinstance(d["import_key_file"], str) and d["import_key_file"] and _path(d["import_key_file"]).is_absolute()):
         raise bad("import_key_file must be an absolute path of the file holding the import key (~ is allowed); the key itself never goes in this file")
+    trainers = _trainers(d["trainers"], bad) if "trainers" in d else ()
+    service = _train_service(d["train_service"], bad) if "train_service" in d else None
     return Installation(source, _path(d["data"]) if "data" in d else None, _path(d["index"]) if "index" in d else None,
                         d.get("observatory"), _path(d["state"]) if "state" in d else None, robots, environments, simulators, telemetry, after,
                         _path(models) if models else None, _path(d["units"]) if "units" in d else None,
                         readers, catalog,
                         tuple(folder(v, f"catalogs[{i}]") for i, v in enumerate(others)), gateway,
-                        _path(d["training"]) if "training" in d else None, _path(d["import_key_file"]) if "import_key_file" in d else None)
+                        _path(d["training"]) if "training" in d else None, _path(d["import_key_file"]) if "import_key_file" in d else None,
+                        trainers, service)
+
+
+def _number(v, positive: bool) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and (v > 0 if positive else v >= 0)
+
+
+def _minutes(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def _trainers(raw, bad) -> tuple:
+    if not isinstance(raw, list):
+        raise bad("'trainers' must be a list of {name, kind, accelerator, memory_gb, ...}")
+    out, seen = [], set()
+    for i, e in enumerate(raw):
+        where = f"trainers[{i}]"
+        if not isinstance(e, dict):
+            raise bad(f"{where} must be an object")
+        extra = set(e) - TRAINER_KEYS - TRAINER_OPTIONAL - TRAINER_SSH_KEYS
+        if extra:
+            raise bad(f"{where}: unknown keys {sorted(extra)} (known: {sorted(TRAINER_KEYS | TRAINER_OPTIONAL | TRAINER_SSH_KEYS)})")
+        for k, v in e.items():
+            for s in (v if isinstance(v, list) else [v]):
+                if isinstance(s, str) and SECRET_RX.search(s):
+                    raise bad(f"{where}.{k} looks like a secret: a credential is a key file named by its absolute path, never written in this file")
+        name = e.get("name")
+        if not (isinstance(name, str) and TRAINER_NAME.match(name)):
+            raise bad(f"{where}.name is required: lower-case letters, digits and hyphens, starting with a letter or digit, not {name!r}")
+        where = f"trainers[{i}] ({name})"
+        if name in seen:
+            raise bad(f"{where}: a second entry for trainer {name!r}: one entry per name")
+        seen.add(name)
+        kind = e.get("kind")
+        if kind not in TRAINER_KINDS:
+            raise bad(f"{where}.kind must be one of {list(TRAINER_KINDS)}, not {kind!r}")
+        if e.get("accelerator") not in TRAINER_ACCELERATORS:
+            raise bad(f"{where}.accelerator must be one of {list(TRAINER_ACCELERATORS)}, not {e.get('accelerator')!r}")
+        if not _number(e.get("memory_gb"), True):
+            raise bad(f"{where}.memory_gb must be a positive number, not {e.get('memory_gb')!r}")
+        if "owner" in e and not (isinstance(e["owner"], str) and e["owner"].strip()):
+            raise bad(f"{where}.owner must be text, or left out")
+        if "rate_usd_per_h" in e and not _number(e["rate_usd_per_h"], False):
+            raise bad(f"{where}.rate_usd_per_h must be a number of 0 or more, not {e['rate_usd_per_h']!r}")
+        if "max_runtime" in e and not (isinstance(e["max_runtime"], str) and DURATION.match(e["max_runtime"])):
+            raise bad(f"{where}.max_runtime must be one number and one unit (s, m, h or d), like 12h; not {e['max_runtime']!r}")
+        for k in ("setup_min", "teardown_min"):
+            if k in e and not _minutes(e[k]):
+                raise bad(f"{where}.{k} must be a whole number of minutes, 0 or more, not {e[k]!r}")
+        if "ends_before" in e and not (isinstance(e["ends_before"], str) and CLOCK_RX.match(e["ends_before"])):
+            raise bad(f"{where}.ends_before must be a UTC time of day, HH:MM (no zone), not {e['ends_before']!r}")
+        spans = e.get("keep_clear", [])
+        if not (isinstance(spans, list) and all(isinstance(x, str) and SPAN.match(x) and SPAN.match(x).group(1) != SPAN.match(x).group(2) for x in spans)):
+            raise bad(f"{where}.keep_clear must be a list of UTC spans, HH:MM-HH:MM (a span may cross midnight), not {spans!r}")
+        ssh = {k: e[k] for k in TRAINER_SSH_KEYS if k in e}
+        if kind != "ssh" and ssh:
+            raise bad(f"{where}: {', '.join(sorted(ssh))} belongs to an ssh entry, and this one is {kind}")
+        host = user = key_file = known_hosts = None
+        if kind == "ssh":
+            missing = sorted(TRAINER_SSH_KEYS - set(e))
+            if missing:
+                raise bad(f"{where}: an ssh entry needs {', '.join(missing)}")
+            host, user = e["host"], e["user"]
+            if not (isinstance(host, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:_-]*", host)):
+                raise bad(f"{where}.host must be a host name or address (no user, no leading hyphen), not {host!r}")
+            if not (isinstance(user, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", user)):
+                raise bad(f"{where}.user must be a login name, not {user!r}")
+            for k in ("key_file", "known_hosts"):
+                if not (isinstance(e[k], str) and e[k] and _path(e[k]).is_absolute()):
+                    raise bad(f"{where}.{k} must be an absolute path (~ is allowed); the key itself never goes in this file")
+            key_file, known_hosts = _path(e["key_file"]), _path(e["known_hosts"])
+        out.append(Trainer(name, kind, e["accelerator"], e["memory_gb"], e.get("owner"), e.get("rate_usd_per_h"), e.get("max_runtime"), host, user, key_file, known_hosts,
+                           tuple(spans), e.get("ends_before"), e.get("setup_min", 0), e.get("teardown_min", 0)))
+    return tuple(out)
+
+
+def _train_service(v, bad) -> str:
+    try:
+        u = urlsplit(v) if isinstance(v, str) else None
+        port = u.port if u else None
+    except ValueError:
+        u = port = None
+    if not (u and u.scheme in ("http", "https") and u.hostname and port and u.username is None and u.password is None and not u.query and not u.fragment
+            and u.path in ("", "/")):
+        raise bad(f"'train_service' must be the trainer service's URL with a port, like http://127.0.0.1:8090 (no user information, path, query or fragment), not {v!r}")
+    return v.rstrip("/")
 
 
 def _gateway(raw, bad) -> ModelGateway:

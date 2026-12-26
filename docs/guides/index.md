@@ -13,6 +13,7 @@ ends with what it does not cover yet.
 | [The lab from the command line](command-line.md) | The simulator, one run, the challenge course, scenario sets, training, the checks, the sensor reader and the Workshop |
 | [Bring your own sensor](bring-your-own-sensor.md) | A sensor page, a driver and a unit for the Workshop: what each is and how it is checked |
 | [Set up a machine](set-up-a-machine.md) | A development or a production host from a bare Ubuntu: packages, environments, meshes, Pollen's simulator, the host service, the deploy, the check |
+| [Train somewhere else](train-by-hand.md) | A job for any trainer you carry a bundle to, and the result's import: `outpost-learn`, `outpost-runner model import --bundle` |
 
 Start with Mission Control and the Observatory: a run started in one is watched in the other.
 

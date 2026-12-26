@@ -88,6 +88,7 @@ nav:
     - The simulator targets in CI and at night: guides/nightly-duck.md
     - Set up a machine (development or production): guides/set-up-a-machine.md
     - Migrating a machine to the layout: guides/migrate-the-layout.md
+    - Train somewhere else: guides/train-by-hand.md
   - Recipes:
     - Put Caddy in front of a sensor reader: recipes/reader-behind-caddy.md
   - Training the controller:

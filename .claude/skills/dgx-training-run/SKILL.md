@@ -19,6 +19,11 @@ production Docker socket. The homelab's
 recipe is `/work/agentic-ai-homelab/docs/recipes/robotics-training.md`; the project's own plan for a
 first run is `/work/microduck-nav/docs/M1.md`.
 
+**A trainer that is not the DGX** (a laptop, a Colab, a rented box): `outpost-learn job make` writes
+the job and `outpost-runner model import --bundle` takes the result back
+(`docs/guides/train-by-hand.md`). This skill stays the by-hand guide for the DGX until an `ssh` entry
+for it exists (RFC-0057).
+
 ## Preflight (local, read only)
 
 ```bash
