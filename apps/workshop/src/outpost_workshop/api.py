@@ -682,6 +682,35 @@ class Workshop:
             find = {"available": False, "code": e.code, "why": e.message}
         return {**out, "model_tools": {**t, "find3d": find}}
 
+    # ---- Label (RFC-0056, W1c): the same gates as every model route, and a data folder to keep the datasets in ----
+    def _label_desk(self, rest: str, label: str) -> "modelask.ModelDesk":
+        desk = self._desk(rest, label)
+        if desk.datasets is None:
+            raise ApiError(404, "not_found", f"no such API route /api/v1/units/{label}/model/{rest}: this Workshop has no writable data folder to keep datasets in")
+        return desk
+
+    def model_label(self, label: str, body) -> dict:
+        """POST /api/v1/units/{label}/model/labels: a person's decisions on a held frame, saved into a dataset's draft (`modelask.ModelDesk.label`)."""
+        desk = self._label_desk("labels", label)
+        return self._desked(lambda: desk.label(label, body))
+
+    def model_datasets(self, label: str) -> dict:
+        desk = self._label_desk("datasets", label)
+        return desk.datasets.listing()
+
+    def model_dataset(self, label: str, name: str) -> dict:
+        desk = self._label_desk(f"datasets/{name}", label)
+        return self._desked(lambda: desk.dataset_call(desk.datasets.get, name))
+
+    def model_freeze(self, label: str, name: str) -> dict:
+        desk = self._label_desk(f"datasets/{name}/freeze", label)
+        return self._desked(lambda: desk.dataset_call(desk.datasets.freeze, name))
+
+    def model_export(self, label: str, name: str, query: dict) -> tuple:
+        """GET .../datasets/{name}/export?rev=N&format=coco|yolo: (the zip's bytes, its file name)."""
+        desk = self._label_desk(f"datasets/{name}/export", label)
+        return self._desked(lambda: desk.dataset_call(desk.datasets.export, name, query.get("rev"), query.get("format")))
+
     def model_calls(self, label: str, query: dict) -> dict:
         desk = self._desk("calls", label)
         return desk.calls_on(label, query.get("frame"))

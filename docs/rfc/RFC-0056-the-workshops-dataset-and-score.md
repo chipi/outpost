@@ -2,8 +2,9 @@
 
 **Status:** Accepted by the operator, 2026-12-26, with two answers: the datasets live in the
 Workshop machine's data folder (section 1), and the build order is Label (W1c) before Score (W1d)
-(section 6). Nothing in it is built, and none of it is on any branch. It is the server side of the
-Workshop's tools W1c (Label) and W1d (Score); W1a and W1b are
+(section 6). W1c (Label) is built (2026-12-26, branch `w1c-label`, not yet on `main`); W1d
+(Score) is not. It is the server side of the Workshop's tools W1c (Label) and W1d
+(Score); W1a and W1b are
 [RFC-0055](RFC-0055-the-workshops-model-tools.md).
 **Date:** 2026-12-25
 **From:** the operator, 2026-12-25: approved the W1 mockup, round 2
@@ -239,7 +240,7 @@ it, no frame is saved without the tick.
 
 ## 6. What is built in which order
 
-Nothing is built. The order, accepted by the operator on 2026-12-26:
+W1c is built (2026-12-26); W1d is not. The order, accepted by the operator on 2026-12-26:
 
 1. **W1c, Label:** `labels`, the draft, freeze and export, the rejected negatives. Tests: a
    relabel changes a revision's sha256; a rejected box is not exported and is not a label;
@@ -256,6 +257,8 @@ W1c needs RFC-0055's W1a on `main` first.
 2. **"No objects in this frame" as a saved negative frame:** wanted for RFC-0054's 20 %?
 3. **Where the people tick is kept for a saved frame:** sent again with `POST labels`, or stored
    with the held frame (RFC-0055 does not store it).
+   **Built: sent again with `POST labels` (2026-12-26), the operator may change it.** A missing or
+   false tick is `409 people_not_confirmed`, a test frame too. RFC-0055's held frame is unchanged.
 4. **Where does the shared scorer live,** so that the Workshop's Score and RFC-0054's bench compute
    one way?
 5. **Can LiteLLM answer the key's spend on request?** The spend line has no window otherwise.

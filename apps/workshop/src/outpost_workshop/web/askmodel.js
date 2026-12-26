@@ -1,4 +1,4 @@
-// "Ask a model" (RFC-0055, W1a: Compare, W1b: Find in 3D): an optional drawer on a camera unit's live view. unit.js loads this file, and its stylesheet, only when the unit's answer carries `model_tools`
+// "Ask a model" (RFC-0055, W1a: Compare, W1b: Find in 3D; RFC-0056, W1c: Label, in labeltab.js): an optional drawer on a camera unit's live view. unit.js loads this file, and its stylesheet, only when the unit's answer carries `model_tools`
 // (a Workshop with no gateway settings has neither the field nor these files in any page). This page uploads the colour picture it shows and the camera's boxes over it (a copy, nothing computed);
 // the server holds the frame, calls the model, and computes the agreement with the camera's own boxes; this page draws what it is told (ADR-0005): the held picture, the camera's boxes solid, the model's answer dashed, the sentence for a no-answer from its reason, the calls and a
 // call's record. The only arithmetic here is placing a box as a share of the picture's own size. Find in 3D uploads the live view's depth image beside the colour picture; the server reads the depth under
@@ -6,7 +6,7 @@
 import { api, badge, h, post, put } from './common.js';
 
 const STORE = 'rl.workshop.askModel';
-const NOT_YET = ['Label', 'Score'];
+const NOT_YET = ['Score'];
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const usd = (v) => (v >= 0.0001 ? `$${v.toFixed(4)}` : `$${v.toPrecision(3)}`);
 const px = (n) => String(Math.round(n));
@@ -40,9 +40,11 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     document.head.append(link);
   });
   const enc = encodeURIComponent(unit.label);
-  const has3d = tools.tools.includes('find3d');
+  const { labelTab } = tools.tools.includes('label') ? await import('./labeltab.js') : {};   // the Label tab's script is fetched only where the machine offers it
+  const has3d = tools.tools.includes('find3d'), hasLabel = tools.tools.includes('label');
   const S = { tab: 'compare', fres: null, open: false, held: null, holding: false, holdError: null, res: null, err: null, busy: false, ticked: false, kind: 'point', model: (tools.models.find((m) => m.default) || tools.models[0]).alias,
     layers: { dev: true, mdl: true }, spend: tools.spend, calls: [], query: '' };
+  const label = labelTab ? labelTab({ S, unit, enc, onTick: () => draw(), onHold: () => hold() }) : null;
 
   const button = h('button', { class: 'ui-btn ask-open', type: 'button', id: 'ask-open', 'aria-expanded': 'false', 'aria-controls': 'ask-drawer' }, '◇ Ask a model');
   const drawer = h('aside', { class: 'ask-drawer', id: 'ask-drawer', 'aria-labelledby': 'ask-h', tabindex: '-1', hidden: true });
@@ -275,7 +277,13 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
         h('td', { 'data-label': 'Record' }, h('button', { class: 'ask-link', type: 'button', 'data-rec': c.id }, `${c.id.slice(0, 12)}…`)))))));
   }
 
-  const draw = () => { drawFrame(); drawOutcome(); drawCalls(); sync(); };
+  const draw = () => {
+    const on = S.tab === 'label';   // Label has its own picture, list and controls: the Compare and Find parts stand aside
+    figure.hidden = form.hidden = outcome.hidden = callsBox.hidden = on;
+    if (label) label.el.hidden = !on;
+    if (on) label.draw(); else { drawFrame(); drawOutcome(); drawCalls(); }
+    sync();
+  };
 
   // ---- the flow ----
   // the page uploads what it shows: a JPEG of the colour picture's canvas and, for a camera with a detector, the boxes the viewer last drew over it (null when it has seen none)
@@ -292,7 +300,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     const d = tools.camera_detector && typeof v.detections === 'function' ? v.detections() : null;
     // the depth image as the live view has it (millimetres, 16UC1, little-endian as the browser holds it): a copy, sent as it is
     return { url, body: { encoding: 'jpeg', width: canvas.width, height: canvas.height, data: url.slice(url.indexOf(',') + 1), captured_at_ns: Date.now() * 1e6,
-      camera_boxes: d && d.seen ? d.boxes : null, color_device_ns: ns(colourT),
+      camera_boxes: d && d.seen ? d.boxes : null, camera_model_sha256: d && d.seen ? (d.modelSha256 || null) : null, color_device_ns: ns(colourT),
       depth: z ? { encoding: '16UC1', width: z.width, height: z.height, device_ns: ns(z.device_s), data: base64(new Uint8Array(z.u16.buffer, z.u16.byteOffset, z.u16.byteLength)) } : null } };
   }
   async function hold(patience = 0) {   // `patience`: how many more seconds to wait for the live view's first colour picture (a drawer restored open comes before it)
@@ -302,6 +310,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
       S.held = await post(`units/${enc}/model/frames`, body);
       S.image = url;
       S.res = null; S.fres = null; S.err = null; S.calls = [];
+      if (label) label.reset();
     } catch (e) {
       if (e.noPicture && patience > 0 && S.open) { await new Promise((done) => setTimeout(done, 1000)); return hold(patience - 1); }
       S.held = null; S.holdError = /^too_large/.test(String(e.message)) ? `The frame and its depth are too large to upload (the limit is ${(tools.frame_upload_limit_bytes / 1048576).toFixed(0)} MiB). Switch the Depth or Image stream to a smaller size, then hold the frame again.` : plain(e);
@@ -359,16 +368,17 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open && !rec.open) setOpen(false, true); });
 
   const tabBtn = (id, text, selected) => h('button', { role: 'tab', type: 'button', id: `ask-tab-${id}`, 'aria-selected': String(selected), 'aria-controls': 'ask-panel', tabindex: selected ? '0' : '-1' }, text);
-  const tabs = h('div', { class: 'ask-tabs', role: 'tablist', 'aria-label': 'Tools' }, tabBtn('compare', 'Compare', true), has3d ? tabBtn('find', 'Find in 3D', false) : null,
+  const tabs = h('div', { class: 'ask-tabs', role: 'tablist', 'aria-label': 'Tools' }, tabBtn('compare', 'Compare', true), has3d ? tabBtn('find', 'Find in 3D', false) : null, hasLabel ? tabBtn('label', 'Label', false) : null,
     (has3d ? NOT_YET : ['Find in 3D', ...NOT_YET]).map((n) => h('button', { role: 'tab', type: 'button', 'aria-selected': 'false', 'aria-disabled': 'true', tabindex: '-1', class: 'ask-soon', title: 'Not built yet' }, n, h('small', null, ' coming'))));
-  const panel = h('div', { class: 'ask-tp', id: 'ask-panel', role: 'tabpanel', 'aria-labelledby': 'ask-tab-compare' }, figure, form, outcome, callsBox);
+  const panel = h('div', { class: 'ask-tp', id: 'ask-panel', role: 'tabpanel', 'aria-labelledby': 'ask-tab-compare' }, figure, form, outcome, callsBox, label ? label.el : null);
   function pick(tab, user) {
     if (S.busy) return;
     S.tab = tab; S.err = null;
-    for (const id of ['compare', 'find']) { const t = tabs.querySelector(`#ask-tab-${id}`); if (t) { t.setAttribute('aria-selected', String(id === tab)); t.tabIndex = id === tab ? 0 : -1; } }
+    for (const id of ['compare', 'find', 'label']) { const t = tabs.querySelector(`#ask-tab-${id}`); if (t) { t.setAttribute('aria-selected', String(id === tab)); t.tabIndex = id === tab ? 0 : -1; } }
     panel.setAttribute('aria-labelledby', `ask-tab-${tab}`);
     drawer.dataset.tab = tab;
     draw();
+    if (tab === 'label') label.refresh();
     if (user) tabs.querySelector(`#ask-tab-${tab}`).focus();
   }
   tabs.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]:not([aria-disabled])'); if (t) pick(t.id.replace('ask-tab-', ''), false); });

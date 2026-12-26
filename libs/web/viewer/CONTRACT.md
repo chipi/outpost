@@ -557,8 +557,10 @@ page lists `detections` and, for the footprint, on a colour camera's.
   label that does not read as the reader writes it), and the window as `[t, boxes]` with `t` the
   arrival time in seconds on the page's clock (`clock` is now on that clock). It returns `null`
   when no history is kept. It also has `seen`, true once a detections message has arrived
-  (an empty `boxes` is then "none", not "not seen"). The Workshop's `detections-view` counts
-  the flicker from it.
+  (an empty `boxes` is then "none", not "not seen"), and `modelSha256`, the checksum the detections
+  channel's metadata names for the model (`model.sha256`), or null when it names none (2026-12-26,
+  for the Workshop's Label, which saves it with a frame's device detections). The Workshop's
+  `detections-view` counts the flicker from it.
 - `depthImage()` (2026-12-26) returns a copy of the latest depth frame,
   `{topic, width, height, u16, device_s}` (`u16` a contiguous `Uint16Array`, the reader's 16UC1:
   millimetres, 0 no reading), or `null` before one has come. `device_s` is the frame's time on the

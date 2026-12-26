@@ -78,6 +78,7 @@ BOX = '[{"box_2d": [333, 332, 500, 500], "label": "red cube"}]'.replace("box_2d"
 class Models(Base):
     detector = True
     allow_test_frames = False
+    with_data = False   # W1c: a machine data folder for the datasets (test_labels.py); without one the Workshop offers no Label
     device = REAL
     answer = staticmethod(lambda body: chat(POINT))
 
@@ -91,7 +92,11 @@ class Models(Base):
         self.key_file = self.root / "key.env"
         self.key_file.write_text(f"# the robotics-vision key\nLITELLM_API_KEY={KEY}\nLITELLM_API_BASE=http://127.0.0.1:1/v1\n")
         self.key_file.chmod(0o600)
-        self.desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000", "robot-vlm": "xy1000"}, self.root / "state", allow_test_frames=self.allow_test_frames)
+        self.data = self.root / "data"
+        if self.with_data:
+            self.data.mkdir()
+        self.desk = modelask.ModelDesk(self.provider.url, self.key_file, {"robot-er2": "yx1000", "robot-vlm": "xy1000"}, self.root / "state", allow_test_frames=self.allow_test_frames,
+                                       data=self.data if self.with_data else None)
         self.workshop = api.Workshop(self.sensors, self.units_file, readers, self.root / "state", models=self.desk)
         self.server = WorkshopServer(0, self.workshop)
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()

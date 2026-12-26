@@ -5369,7 +5369,9 @@ def ask_model_checks(browser, scratch):
         gateway = {"base_url": litellm.url, "key_file": str(key_file), "aliases": {"robot-er2": "yx1000", "robot-vlm": "xy1000"}}
         bases = {}
         # "models": the fake readers' frames are test frames (origin sim); "strict": the same without the flag, where a fake reader's frame is refused
-        for name, extra in (("plain", {}), ("models", {"gateway": {**gateway, "allow_test_frames": True}}), ("strict", {"gateway": gateway})):
+        (folder / "data").mkdir()   # W1c: the one installation with a data folder is the one that offers Label; the others show the tab is absent without one
+        for name, extra in (("plain", {}), ("models", {"gateway": {**gateway, "allow_test_frames": True}}), ("strict", {"gateway": gateway}),
+                            ("labels", {"gateway": {**gateway, "allow_test_frames": True}, "data": str(folder / "data")})):
             inst = folder / f"installation-{name}.json"
             inst.write_text(json.dumps({"installation": 1, "observatory": LAB["observatory"], "readers": readers, **extra}))
             ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(units_path), "--sensors", str(sensors), "--catalog", str(folder / "private"),
@@ -5386,7 +5388,9 @@ def ask_model_checks(browser, scratch):
         check("ask a model, not configured: no button, no drawer, and the page never asks for the tool's script or style", page.locator("#ask-open").count() == 0 and page.locator("#ask-drawer").count() == 0
               and not [u for u in seen if "askmodel" in u], seen)
         check("ask a model, not configured: the unit's answer has no model_tools", "model_tools" not in get_json(bases["plain"], "/units/OAK-D"))
-        for path, method in (("/units/OAK-D/model/frames", "POST"), ("/units/OAK-D/model/ask", "POST"), ("/units/OAK-D/model/calls?frame=x", "GET"), ("/units/OAK-D/model/calls/x", "GET")):
+        for path, method in (("/units/OAK-D/model/frames", "POST"), ("/units/OAK-D/model/ask", "POST"), ("/units/OAK-D/model/calls?frame=x", "GET"), ("/units/OAK-D/model/calls/x", "GET"),
+                             ("/units/OAK-D/model/labels", "POST"), ("/units/OAK-D/model/datasets", "GET"), ("/units/OAK-D/model/datasets/x", "GET"), ("/units/OAK-D/model/datasets/x/freeze", "POST"),
+                             ("/units/OAK-D/model/datasets/x/export?rev=1&format=coco", "GET")):
             req = urllib.request.Request(bases["plain"] + "/api/v1" + path, data=b"{}" if method == "POST" else None, headers={"Content-Type": "application/json"}, method=method)
             try:
                 urllib.request.urlopen(req)
@@ -5417,9 +5421,9 @@ def ask_model_checks(browser, scratch):
             page.evaluate("window.__vw = document.querySelector('#viewer .vw'); window.__swaps = 0; new MutationObserver(() => { window.__swaps++; }).observe(document.querySelector('#viewer'), { childList: true })")
             page.click("#ask-open")
             page.wait_for_selector("#ask-stage img", timeout=30000)
-            check(f"{tag}: opening shows the drawer, remembered per viewer, with Compare, Find in 3D and the other two tabs 'coming'",
+            check(f"{tag}: opening shows the drawer, remembered per viewer, with Compare, Find in 3D, no Label (this Workshop has no data folder) and Score 'coming'",
                   page.is_visible("#ask-drawer") and page.get_attribute("#ask-open", "aria-expanded") == "true" and page.evaluate("localStorage.getItem('rl.workshop.askModel')") == "open"
-                  and page.get_attribute("#ask-tab-compare", "aria-selected") == "true" and page.locator("[role=tab].ask-soon").count() == 2 and page.locator("#ask-tab-find").count() == 1 and "coming" in page.inner_text(".ask-tabs"))
+                  and page.get_attribute("#ask-tab-compare", "aria-selected") == "true" and page.locator("[role=tab].ask-soon").count() == 1 and page.locator("#ask-tab-find").count() == 1 and page.locator("#ask-tab-label").count() == 0 and "coming" in page.inner_text(".ask-tabs"))
             check(f"{tag}: opening the drawer left the live view alone (the same viewer element, nothing put in or taken out of its box)",
                   page.evaluate("document.querySelector('#viewer .vw') === window.__vw && window.__swaps === 0"), page.evaluate("window.__swaps"))
             boxes = page.locator("#ask-layer-dev .ask-det").count()
@@ -5585,6 +5589,7 @@ def ask_model_checks(browser, scratch):
                 check(f"{tag}: no console error or failed request", not problems, problems)
                 ctx.close()
         find3d_checks(browser, base, litellm, opened)
+        label_checks(browser, base, bases["labels"], litellm, opened, folder / "data")
     finally:
         for proc in procs:
             proc.terminate()
@@ -5802,6 +5807,145 @@ def find3d_checks(browser, base, litellm, opened):
             check(f"{tag}: no console error or failed request", not problems, problems)
             ctx.close()
     litellm.mode = "answer"
+
+
+def label_checks(browser, nodata, base, litellm, opened, data):
+    """"Label" (RFC-0056, W1c), over the same fake LiteLLM and fake OAK, on a Workshop whose installation names a data folder (`base`) and, for the absence, one that names none (`nodata`): the tab is
+    there only with the folder, and its script is never fetched without it; the model's boxes arrive as proposals; a person accepts, rejects, moves, resizes and draws boxes with the pointer and the
+    keyboard, names classes, and saves only with the tick; the draft's counts, a freeze with its sha256 (the file's own), an export of COCO and YOLO that leaves the rejected box out and says so; at
+    1440 and 390 px in both themes no sideways scroll and no console error. What is kept is read back from the data folder, not from the page."""
+    seen = []
+    ctx, page, problems = open_page(browser, nodata + "/units/OAK-D", "dark", width=1440, init_script=opened)
+    page.on("request", lambda r: seen.append(r.url))
+    page.wait_for_selector("#ask-stage img", timeout=30000)
+    check("label, no data folder: the unit offers Compare and Find in 3D only, the drawer has no Label tab, and the page never asks for the tab's script",
+          get_json(nodata, "/units/OAK-D")["model_tools"]["tools"] == ["compare", "find3d"] and page.locator("#ask-tab-label").count() == 0 and not [u for u in seen if "labeltab" in u], seen)
+    ctx.close()
+    check("label, with a data folder: the unit offers Compare, Find in 3D and Label", get_json(base, "/units/OAK-D")["model_tools"]["tools"] == ["compare", "find3d", "label"])
+
+    for scheme in ("dark", "light"):
+        tag = f"label {scheme}"
+        litellm.mode = "answer"
+        name = f"pages-{scheme}"
+        ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script=opened)
+        page.wait_for_selector("#ask-stage img", timeout=30000)
+        settle(page)
+        check(f"{tag}: the Label tab is built (not 'coming'), Score is the one that is", page.locator("#ask-tab-label").count() == 1 and page.get_attribute("#ask-tab-label", "aria-disabled") is None
+              and page.locator("[role=tab].ask-soon").count() == 1)
+        # a model's boxes first, in Compare, as the person would ask for them
+        page.click("label:has(input[name=ask-kind][value=box])")
+        page.fill("#ask-q", f"the {scheme} red cube")
+        page.click("#ask-go")
+        page.wait_for_selector("#ask-answer", timeout=30000)
+        page.click("#ask-tab-label")
+        page.wait_for_selector("#lab-stage img", timeout=30000)
+        check(f"{tag}: Label has its own picture and list: Compare's form, answer and calls stand aside", page.is_visible("#lab") and not page.is_visible("#ask-form") and not page.is_visible("#ask-answer") and not page.is_visible("#ask-calls") and not page.is_visible("#ask-frame")
+              and page.get_attribute("#ask-tab-label", "aria-selected") == "true" and page.locator("#lab-stage img").evaluate("i => i.naturalWidth") > 0)
+        check(f"{tag}: the model's box arrived as one proposal, dashed, named by its model, and nothing is saved yet", page.locator(".lab-box[data-state=proposed]").count() == 1
+              and page.locator("#lab-rows tr[data-state=proposed]").count() == 1 and "robot-er2" in page.inner_text("#lab-rows") and "proposed" in page.inner_text("#lab-rows")
+              and not (data / "datasets" / name).exists())
+        check(f"{tag}: Save says what is missing: a dataset's name", page.is_disabled("#lab-save") and "Name the dataset" in page.inner_text("#lab-why"))
+        page.fill("#lab-dataset", name)
+        check(f"{tag}: no accepted box yet: Save is disabled and says a frame with none is not saved", page.is_disabled("#lab-save") and "not saved" in page.inner_text("#lab-why"))
+        # accept the proposal, move it (it becomes 'moved'), draw a second box by hand
+        page.click("#lab-rows [data-act=accept]")
+        check(f"{tag}: Accept makes it an accepted box, drawn solid", page.locator(".lab-box[data-state=accepted]").count() == 1 and page.locator(".lab-box[data-state=proposed]").count() == 0)
+        st = page.locator("#lab-stage").bounding_box()
+        bx = page.locator(".lab-box[data-state=accepted]").bounding_box()
+        cx, cy = bx["x"] + bx["width"] / 2, bx["y"] + bx["height"] / 2
+        page.mouse.move(cx, cy)
+        page.mouse.down()
+        page.mouse.move(cx + 20, cy + 14, steps=4)
+        page.mouse.up()
+        moved = page.locator(".lab-box[data-state=accepted]").bounding_box()
+        check(f"{tag}: dragging a box moves it (by about the drag) and the list says it was moved", abs((moved["x"] - bx["x"]) - 20) < 3 and abs((moved["y"] - bx["y"]) - 14) < 3 and "moved" in page.inner_text("#lab-rows tr[data-row]"),
+              [bx, moved])
+        check(f"{tag}: the selected box has eight handles", page.locator(".lab-box.lab-sel .lab-h").count() == 8)
+        h = page.locator(".lab-box.lab-sel .lab-h[data-h=se]").bounding_box()
+        page.mouse.move(h["x"] + h["width"] / 2, h["y"] + h["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(h["x"] + h["width"] / 2 + 18, h["y"] + h["height"] / 2 + 12, steps=4)
+        page.mouse.up()
+        grown = page.locator(".lab-box[data-state=accepted]").bounding_box()
+        check(f"{tag}: dragging the south-east handle grows the box and leaves its corner where it was", grown["width"] > moved["width"] + 12 and abs(grown["x"] - moved["x"]) < 2 and abs(grown["y"] - moved["y"]) < 2, [moved, grown])
+        st = page.locator("#lab-stage").bounding_box()   # empty picture: the left part, where the moved and grown box is not
+        page.mouse.move(st["x"] + st["width"] * 0.04, st["y"] + st["height"] * 0.6)
+        page.mouse.down()
+        page.mouse.move(st["x"] + st["width"] * 0.3, st["y"] + st["height"] * 0.95, steps=5)
+        page.mouse.up()
+        check(f"{tag}: dragging on empty picture draws a box of the person's own, accepted, with no class yet", page.locator(".lab-box[data-state=accepted]").count() == 2
+              and page.locator("#lab-rows tr[data-state=accepted]").count() == 2 and "you" in page.inner_text("#lab-rows"),
+              [st, page.locator(".lab-box").evaluate_all("els => els.map(e => [e.dataset.state, JSON.stringify(e.getBoundingClientRect())])"), page.inner_text("#lab-rows")])
+        check(f"{tag}: a box with no class stops Save, and the reason names the box", page.is_disabled("#lab-save") and "class" in page.inner_text("#lab-why"), page.inner_text("#lab-why"))
+        mine = page.locator("#lab-rows tr[data-row]").nth(1)
+        mine.locator("input").fill("block")
+        check(f"{tag}: the class is shown on the box", "block" in page.locator(".lab-box[data-state=accepted]").nth(1).inner_text())
+        check(f"{tag}: with a class and no tick, Save waits for the tick", page.is_disabled("#lab-save") and "Tick" in page.inner_text("#lab-why"))
+        page.check("#lab-people")
+        check(f"{tag}: ticked, Save is enabled and says what it will save and that nothing leaves the machine", page.is_enabled("#lab-save") and "2 accepted boxes" in page.inner_text("#lab-why") and "Nothing leaves this machine" in page.inner_text("#lab-why"))
+        before = len(litellm.requests)
+        page.click("#lab-save")
+        page.wait_for_selector("#lab-msg .ui-badge:has-text('done')", timeout=30000)
+        draft = json.loads((data / "datasets" / name / "draft.json").read_text())["frames"]
+        e = draft[0]
+        check(f"{tag}: the frame is kept in the data folder: its picture is the held frame's bytes, two accepted boxes, the model's with its call and 'edited', and the person's with none",
+              len(draft) == 1 and (data / "datasets" / name / "frames" / f"{e['sha256']}.jpg").is_file() and [b["proposer"] for b in e["boxes"]] == ["model:robot-er2", "person"]
+              and e["boxes"][0]["edited"] is True and e["boxes"][0]["call"]["request_sha256"] and "call" not in e["boxes"][1] and e["boxes"][1]["class"] == "block" and e["rejected"] == [], e)
+        check(f"{tag}: nothing was sent to a model by saving, and the people tick is in the entry", len(litellm.requests) == before and e["people_checked"]["by"] == "operator")
+        check(f"{tag}: the page says what was saved and the draft's counts are the server's", "Saved in" in page.inner_text("#lab-msg") and page.inner_text("#lab-counts").startswith("1 frame · 2 accepted boxes · 0 rejected")
+              and "block 1" in page.inner_text("#lab-classlist"))
+        # a change of mind: reject the model's box, save again (the same picture replaces its entry), then freeze
+        page.click("#lab-rows tr[data-row] >> nth=0 >> [data-act=reject]")
+        check(f"{tag}: Reject makes it a recorded negative: drawn faint and struck, no longer a label, and Restore is offered", page.locator(".lab-box[data-state=rejected]").count() == 1
+              and page.locator("#lab-rows [data-act=restore]").count() == 1)
+        page.click("#lab-save")
+        page.wait_for_function("document.querySelector('#lab-msg') && document.querySelector('#lab-msg').innerText.includes('Saved again')", timeout=30000)
+        draft = json.loads((data / "datasets" / name / "draft.json").read_text())["frames"]
+        check(f"{tag}: saved again it replaced the entry: one frame, one accepted box, one rejected, with who and when", len(draft) == 1 and len(draft[0]["boxes"]) == 1 and len(draft[0]["rejected"]) == 1
+              and draft[0]["rejected"][0]["rejected_by"] == "operator" and isinstance(draft[0]["rejected"][0]["rejected_at"], int) and page.inner_text("#lab-counts").startswith("1 frame · 1 accepted box · 1 rejected"))
+        page.click("#lab-freeze")
+        page.wait_for_selector("#lab-revs tr[data-rev='1']", timeout=30000)
+        raw = (data / "datasets" / name / "rev-1.json").read_bytes()
+        check(f"{tag}: Freeze made revision 1, and the sha256 on the page is the file's own", hashlib.sha256(raw).hexdigest()[:12] in page.inner_text("#lab-revs") and hashlib.sha256(raw).hexdigest() in page.inner_text("#lab-msg"), page.inner_text("#lab-revs"))
+        hrefs = {a.get_attribute("data-format"): a.get_attribute("href") for a in page.locator("#lab-revs a").all()}
+        check(f"{tag}: the revision has an export link for COCO and for YOLO", set(hrefs) == {"coco", "yolo"} and all("rev=1" in v for v in hrefs.values()), hrefs)
+        import io
+        import zipfile
+        z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(f"{base}/{hrefs['coco']}").read()))
+        coco = json.loads(z.read("annotations.json"))
+        yolo = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(f"{base}/{hrefs['yolo']}").read()))
+        check(f"{tag}: the COCO export holds the one accepted box and not the rejected one, and its README says one was left out", len(coco["annotations"]) == 1 and [c["name"] for c in coco["categories"]] == ["block"]
+              and "1 rejected box was NOT exported" in z.read("README.txt").decode(), coco)
+        check(f"{tag}: the YOLO export holds one label line, and classes.txt names block", len(yolo.read([n for n in yolo.namelist() if n.startswith("labels/")][0]).decode().splitlines()) == 1 and yolo.read("classes.txt").decode() == "block\n")
+        # the keyboard moves the box in focus
+        page.locator(".lab-box[data-state=accepted]").focus()
+        x0 = page.inner_text("#lab-rows tr[data-state=accepted] td.place")
+        page.keyboard.press("Shift+ArrowRight")
+        check(f"{tag}: Shift and an arrow move the box in focus ten pixels", page.inner_text("#lab-rows tr[data-state=accepted] td.place") != x0, [x0, page.inner_text("#lab-rows tr[data-state=accepted] td.place")])
+        shot(page, "ask-model-label", scheme, 1440)
+        g = page.evaluate("""(() => ({ scroll: [document.scrollingElement.scrollWidth, innerWidth], over: [...document.querySelectorAll('#ask-drawer *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length }))()""")
+        check(f"{tag}: no sideways scroll and nothing of the drawer beyond the window", g["scroll"][0] <= g["scroll"][1] and g["over"] == 0, g)
+        check(f"{tag}: no console error or failed request", not problems, problems)
+        ctx.close()
+
+    # a phone: the same tab is usable at 390 px (a 44 px target for each control, no sideways scroll)
+    ctx, page, problems = open_page(browser, base + "/units/OAK-D", "dark", width=390, init_script=opened)
+    page.wait_for_selector("#ask-stage img", timeout=30000)
+    page.click("#ask-tab-label")
+    page.wait_for_selector("#lab-stage img", timeout=30000)
+    st = page.locator("#lab-stage").bounding_box()
+    page.mouse.move(st["x"] + st["width"] * 0.2, st["y"] + st["height"] * 0.2)
+    page.mouse.down()
+    page.mouse.move(st["x"] + st["width"] * 0.7, st["y"] + st["height"] * 0.7, steps=4)
+    page.mouse.up()
+    settle(page)
+    g = page.evaluate("""(() => ({ scroll: [document.scrollingElement.scrollWidth, innerWidth], over: [...document.querySelectorAll('#ask-drawer *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length,
+        card: getComputedStyle(document.querySelector('#lab-rows tbody tr')).display, stage: document.querySelector('#lab-stage').getBoundingClientRect().width }))()""")
+    check("label, a phone (390 px): the drawer is the whole screen, the stage is wide enough, the list is a labelled card, and nothing runs off the window", g["scroll"][0] <= g["scroll"][1] and g["over"] == 0 and g["card"] == "block" and g["stage"] >= 250, g)
+    phone_audit(page, "label phone")
+    shot(page, "ask-model-label", "dark", 390)
+    check("label, a phone: no console error or failed request", not problems, problems)
+    ctx.close()
 
 
 if __name__ == "__main__":

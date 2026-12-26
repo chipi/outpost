@@ -142,3 +142,42 @@ dialog.ask-rec pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; 
 .ask-sub-h { font-size: var(--fs-3); margin: 0; }
 .ask-diff td.n, .ask-diff th.n { font-family: var(--font-mono); }
 .ask-field[hidden], .ask-chips[hidden] { display: none; }
+
+/* Label (RFC-0056, W1c): the held frame with the person's boxes on it. A proposal is the model's dashed magenta, an accepted box is solid green, a rejected one faint and struck: the three differ by
+   line and by the word in the list, not by colour alone. The layer takes the pointer (drawing and dragging); the camera's own boxes under it do not. */
+.lab { display: grid; gap: var(--sp-3); min-width: 0; }
+.lab[hidden] { display: none; }
+.lab > * { min-width: 0; }
+.lab-layer { position: absolute; inset: 0; cursor: crosshair; touch-action: none; user-select: none; }
+.lab-box { position: absolute; box-sizing: border-box; border: 2px dashed var(--data-seen); background: color-mix(in srgb, var(--data-seen) 10%, transparent); cursor: move; line-height: 1.2; }
+.lab-box[data-state="accepted"] { border: 2px solid var(--status-ok); background: color-mix(in srgb, var(--status-ok) 12%, transparent); }
+.lab-box[data-state="rejected"] { border: 2px dotted var(--text-2); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--text-2) 18%, transparent) 0 3px, transparent 3px 7px); pointer-events: none; opacity: .75; }
+.lab-box > span { position: absolute; left: -2px; bottom: 100%; background: var(--surface-0); color: var(--text-1); border: 1px solid currentColor; font: 500 var(--fs-1) / 1.3 var(--font-mono); padding: 1px 4px; white-space: nowrap; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
+.lab-box[data-state="rejected"] > span { text-decoration: line-through; }
+.lab-box.lab-sel, .lab-box:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 1px; }
+.lab-h { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-sizing: border-box; background: var(--surface-0); border: 2px solid var(--accent); }
+.lab-h::after { content: ""; position: absolute; inset: -10px; }
+.lab-h[data-h="nw"], .lab-h[data-h="n"], .lab-h[data-h="ne"] { top: 0; }
+.lab-h[data-h="sw"], .lab-h[data-h="s"], .lab-h[data-h="se"] { top: 100%; }
+.lab-h[data-h="e"], .lab-h[data-h="w"] { top: 50%; }
+.lab-h[data-h="nw"], .lab-h[data-h="w"], .lab-h[data-h="sw"] { left: 0; }
+.lab-h[data-h="n"], .lab-h[data-h="s"] { left: 50%; }
+.lab-h[data-h="ne"], .lab-h[data-h="e"], .lab-h[data-h="se"] { left: 100%; }
+.lab-h[data-h="nw"], .lab-h[data-h="se"] { cursor: nwse-resize; }
+.lab-h[data-h="ne"], .lab-h[data-h="sw"] { cursor: nesw-resize; }
+.lab-h[data-h="n"], .lab-h[data-h="s"] { cursor: ns-resize; }
+.lab-h[data-h="e"], .lab-h[data-h="w"] { cursor: ew-resize; }
+.lab-key { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.lab-sw-prop { border: 2px dashed var(--data-seen); }
+.lab-sw-acc { border: 2px solid var(--status-ok); }
+.lab-sw-rej { border: 2px dotted var(--text-2); }
+.lab-rows td.n { white-space: nowrap; }
+.lab-rows input.ui-input { width: 100%; min-width: 7em; }
+.lab-rows tr.lab-row-sel td { background: var(--surface-selected); }
+.lab-rows tr[data-state="rejected"] td:not(.lab-acts) { color: var(--text-2); }
+.lab-acts { white-space: nowrap; }
+.lab-acts .ui-btn { margin-right: var(--sp-1); }
+.lab-by { display: block; color: var(--text-2); font-size: var(--fs-1); margin-top: 2px; }
+.lab-draft { display: grid; gap: var(--sp-1); }
+.lab-msg:empty { display: none; }
+.ask-calls[hidden], #ask-frame[hidden], #ask-form[hidden], #ask-outcome[hidden] { display: none; }

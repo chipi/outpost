@@ -1801,7 +1801,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
       if (!detKeepS) return null;
       const colour = [...panels.values()].find((x) => isColourImage(x) && det.prefix && x.topic.startsWith(det.prefix));
       const last = det.last ? boxesOf(det.last) : [];
-      return { width: colour ? colour.canvas.width : 0, height: colour ? colour.canvas.height : 0, seen: Boolean(det.last), boxes: last, history: detHistory.map(([t, b]) => [t, b.map((x) => ({ ...x }))]), clock: performance.now() / 1000 };
+      return { width: colour ? colour.canvas.width : 0, height: colour ? colour.canvas.height : 0, seen: Boolean(det.last), modelSha256: det.model['model.sha256'] || null, boxes: last, history: detHistory.map(([t, b]) => [t, b.map((x) => ({ ...x }))]), clock: performance.now() / 1000 };
     },
     // the device's own K for the colour stream (the reader's CameraCalibration of its frame): { fx, fy, width, height }, or null before it has arrived
     colourCalibration() {

@@ -61,7 +61,11 @@ def main(argv=None) -> int:
             raise ValueError(f"{'--units ' if args.units else 'the units file '}{units} is not a file")
         if state.exists() and not state.is_dir():
             raise ValueError(f"--state {state} is not a folder")
-        desk, why_not = modelask.ModelDesk.from_installation(inst.gateway if inst is not None else None, state)
+        try:
+            data = layout.data(inst)   # where W1c keeps its datasets (RFC-0056 section 1); a Workshop whose installation names none offers no Label
+        except installation.NotNamed:
+            data = None
+        desk, why_not = modelask.ModelDesk.from_installation(inst.gateway if inst is not None else None, state, data)
         if why_not:
             print(f"modelgate: not offered: {why_not}", flush=True)   # a typo in the settings is not silent; the Workshop still starts, without the model tools
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)

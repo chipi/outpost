@@ -328,7 +328,10 @@ case, W2 comes next and W3 later. Each is checked below against `apps/workshop` 
     its provenance (the proposing model and the call, edited or not, or "drawn by hand", and who
     confirmed, when). **A rejected box is kept as a recorded negative**: the model proposed it and a
     person said no, which scores a detector later. The tab shows the dataset's counts (frames, boxes,
-    labels) and an Export. RFC-0056.
+    labels) and an Export. RFC-0056. **Built (2026-12-26, W1c):** the tab, the routes, the draft,
+    freeze and the COCO and YOLO exports, with the people tick sent again on every save. Offered only
+    where the Workshop's installation names a writable `data` folder (the deployed container mounts
+    none yet, so it has no Label); no held-out set can be made. Not run on a real camera.
   - **W1d, Score.** One table, a row per detector (the OAK's chip, each cloud model, a local
     detector for the D435f): recall and precision at IoU 0.5, centre error, median latency, cost
     per frame, where it runs and which loop it could serve. The D435f's "local detector" row reads

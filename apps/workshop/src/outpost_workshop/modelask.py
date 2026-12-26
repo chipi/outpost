@@ -28,6 +28,8 @@ from pathlib import Path
 from outpost_modelgate import Gateway, ModelEntry, Registry, redact
 from outpost_modelgate.keyfile import KeyFileError, read_key_file
 
+from . import datasets as datasets_mod
+
 KEY_VAR = "LITELLM_API_KEY"
 HELD_MAX = 8
 HELD_TTL_S = 15 * 60
@@ -255,7 +257,7 @@ class _Replays:
 
 
 class ModelDesk:
-    def __init__(self, base_url: str, key_file, models: dict, state: Path, *, allow_test_frames: bool = False, clock_ns=time.time_ns):
+    def __init__(self, base_url: str, key_file, models: dict, state: Path, *, allow_test_frames: bool = False, clock_ns=time.time_ns, data: Path | None = None):
         entries = [ModelEntry(alias=alias, provider_model_id=alias, adapter="openai", base_url=base_url, segments=tuple(SEGMENTS.values()), coords=coords,
                               max_side_px=LONGEST_SIDE_PX, timeout_s={"vision": VISION_TIMEOUT_S}) for alias, coords in models.items()]
         first = next(iter(models))
@@ -270,9 +272,11 @@ class ModelDesk:
         self._lock = threading.Lock()
         self._spend = None
         self._n = 0
+        # W1c: the datasets live in the machine's data folder (RFC-0056 section 1); with no writable data folder there is no Label, and its routes are the 404 of an unknown path
+        self.datasets = datasets_mod.Datasets(data, clock_ns) if data is not None and datasets_mod.Datasets.usable(data) else None
 
     @classmethod
-    def from_installation(cls, gw, state: Path):
+    def from_installation(cls, gw, state: Path, data: Path | None = None):
         """(a desk, None) for the installation's `gateway` block, or (None, why the machine offers no model); the caller prints the why."""
         if gw is None:
             return None, None
@@ -280,7 +284,7 @@ class ModelDesk:
         if why:
             return None, why
         try:
-            return cls(gw.base_url, gw.key_file, gw.aliases, state, allow_test_frames=gw.allow_test_frames), None
+            return cls(gw.base_url, gw.key_file, gw.aliases, state, allow_test_frames=gw.allow_test_frames, data=data), None
         except ValueError as e:
             return None, str(e)
 
@@ -290,7 +294,7 @@ class ModelDesk:
         if "image" not in kinds:
             return None
         first = next(iter(self.models))
-        return {"contract_version": 1, "tools": ["compare"] + (["find3d"] if "depth_image" in kinds else []), "timeout_s": VISION_TIMEOUT_S,
+        return {"contract_version": 1, "tools": ["compare"] + (["find3d"] if "depth_image" in kinds else []) + (["label"] if self.datasets is not None else []), "timeout_s": VISION_TIMEOUT_S,
                 "models": [{"alias": a, "segments": list(SEGMENTS.values()), "default": a == first, "note": COORD_WORDS[c]} for a, c in self.models.items()],
                 "camera_detector": "detections" in kinds, "score": False, "spend": self._spend, "frame_upload_limit_bytes": FRAME_BODY_MAX}
 
@@ -334,6 +338,9 @@ class ModelDesk:
                 if not ok:
                     raise DeskError(400, "bad_request", "a camera box is {label, confidence, distance_m, x0, y0, x1, y1}")
                 boxes.append({"label": b["label"], "confidence": b.get("confidence"), "distance_m": b.get("distance_m"), "box": {k: float(b[k]) for k in ("x0", "y0", "x1", "y1")}})
+        msha = body.get("camera_model_sha256")
+        if msha is not None and not (isinstance(msha, str) and datasets_mod.SHA.fullmatch(msha)):
+            raise DeskError(400, "bad_request", "camera_model_sha256 must be null or 64 lower-case hex characters (the checksum the detector's stream names)")
         depth = self._depth_of(body.get("depth"))
         cd = body.get("color_device_ns")
         if cd is not None and not (isinstance(cd, int) and not isinstance(cd, bool) and cd >= 0):
@@ -344,7 +351,7 @@ class ModelDesk:
         with self._lock:
             self._n += 1
             fid = f"{label}-{now // 1_000_000}-{self._n}"
-            self._held[fid] = {"unit": label, "jpeg": jpeg, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "boxes": boxes, "detector": detector, "origin": origin, "depth": depth, "color_device_ns": cd,
+            self._held[fid] = {"unit": label, "jpeg": jpeg, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "boxes": boxes, "model_sha256": msha if boxes is not None else None, "detector": detector, "origin": origin, "depth": depth, "color_device_ns": cd,
                                "expires_at_ns": now + HELD_TTL_S * 1_000_000_000}
             self._sweep(now)
         return {"frame": {"id": fid, "sha256": sha, "width": w, "height": h, "captured_at_ns": at, "held_at_ns": now, "origin": origin,
@@ -388,9 +395,16 @@ class ModelDesk:
         return h
 
     # ---- ask ----
+    @staticmethod
+    def _not_blind(body: dict) -> None:
+        """An ask aimed at a `heldout/` target (the optional `dataset` of the body) is refused before anything is read or sent: a held-out set is labelled blind (RFC-0056 section 1)."""
+        if datasets_mod.blind(body.get("dataset")):
+            raise DeskError(409, "blind_set", "a held-out set is labelled blind: a model's proposal is never shown on one. Nothing was sent")
+
     def ask(self, label: str, body) -> dict:
         if not isinstance(body, dict):
             raise DeskError(400, "bad_request", "the body must be a JSON object")
+        self._not_blind(body)
         segment, labels, mode = body.get("segment"), body.get("labels"), body.get("mode", "live")
         if segment not in SEGMENTS.values():
             raise DeskError(400, "bad_request", "segment must be vision.point or vision.detect")
@@ -454,6 +468,7 @@ class ModelDesk:
         makes it (the people rule, the record, the replay), segment vision.point. Of the model's points only the first is located; one off the picture is 422 `point_outside_frame` (after the call, which is recorded). `find3d` of the answer is null for a no-answer."""
         if not isinstance(body, dict):
             raise DeskError(400, "bad_request", "the body must be a JSON object")
+        self._not_blind(body)
         text = body.get("label")
         if not (isinstance(text, str) and text.strip() and len(text.strip()) <= MAX_LABEL_CHARS and text.strip() != "*" and "," not in text):
             raise DeskError(400, "bad_request", f"label must be one object to find: a non-empty string of at most {MAX_LABEL_CHARS} characters, not \"*\", with no comma")
@@ -503,6 +518,28 @@ class ModelDesk:
                 res["camera"] = {"label": cam["label"], "confidence": cam["confidence"], "box": cam["box"], "distance_m": d, "difference_cm": {"z": None if d is None else (p["z_m"] - d) * 100}}
         out["find3d"] = res
         return out
+
+    # ---- label (W1c) ----
+    def label(self, label: str, body) -> dict:
+        """Save a person's decisions on a held frame into a dataset's draft (RFC-0056 section 2). `body` is {frame, dataset, people_checked, boxes: [{class, x0, y0, x1, y1, state, proposer, edited, call?}]}.
+        The people tick is sent again here (RFC-0056 open question 3): a missing or false one is `409 people_not_confirmed`, and this holds for a test frame too. Nothing leaves the machine."""
+        if not isinstance(body, dict):
+            raise DeskError(400, "bad_request", "the body must be a JSON object")
+        try:
+            name = datasets_mod.check_name(body.get("dataset"))
+            held = self._frame(label, body.get("frame"))
+            if body.get("people_checked") is not True:
+                raise DeskError(409, "people_not_confirmed", "a frame is saved to a dataset only after a person confirms there is no one in it (RFC-0056 section 5); nothing was saved")
+            boxes = datasets_mod.parse_boxes(body.get("boxes"), held["width"], held["height"], self.models)
+            return self.datasets.save(label, name, held, boxes)
+        except datasets_mod.DatasetError as e:
+            raise DeskError(e.status, e.code, e.message) from None
+
+    def dataset_call(self, fn, *args):
+        try:
+            return fn(*args)
+        except datasets_mod.DatasetError as e:
+            raise DeskError(e.status, e.code, e.message) from None
 
     # ---- the calls ----
     def calls_on(self, label: str, frame_id) -> dict:
