@@ -40,6 +40,8 @@ check("explore and inventory still read as they did", calls("explore the kitchen
 check("an object the robot cannot recognise is said, with what it can", "purple cube" in calls("find the purple cube") and "yellow cube" in calls("find the purple cube"), calls("find the purple cube"))
 check("an unknown room is said", "attic" in calls("find the red cube in the attic"), calls("find the red cube in the attic"))
 check("one part not understood refuses the whole sentence: nothing is left out in silence", "sing" in calls("find the red cube and sing"), calls("find the red cube and sing"))
+got = calls("go to 1.5, -0.5, then find the red cube, and come back here")
+check("the comma between two coordinates parts nothing", got == [("go_to", {"x": 1.5, "y": -0.5}), ("find", {"what": "red_cube"}), ("go_to", {"x": 0.0, "y": 2.3})], got)
 check("coming back needs to know where from", isinstance(calls("come back", home=None), str))
 check("'without touching anything' is a guardrail of every step", tasks.parse("find the red cube without touching anything", CTX)[1] == ["contact"])
 

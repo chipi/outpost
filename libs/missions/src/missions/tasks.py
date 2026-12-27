@@ -282,7 +282,7 @@ def parse(text: str, ctx, *, home: dict | None = None) -> tuple:
     must_not = ["contact"] if re.search(CONTACT_WORDS, low) else []
     low = re.sub(CONTACT_WORDS, " ", low).strip(" ,.;")
     steps = []
-    for part in [p.strip(" ,.;") for p in re.split(r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\band then\b|\bthen\b|\band\b|;)\s*", low) if p and p.strip(" ,.;")]:
+    for part in [p.strip(" ,.;") for p in re.split(r"\s*(?:,(?!\s*-?\.?\d)\s*(?:and\s+)?(?:then\s+)?|\band then\b|\bthen\b|\band\b|;)\s*", low) if p and p.strip(" ,.;")]:
         step, why = _part(part, ctx, home, steps)
         if why:
             return [], must_not, why
