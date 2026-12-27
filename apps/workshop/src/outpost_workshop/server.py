@@ -13,6 +13,8 @@ import json
 import logging
 import os
 import re
+import socket
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,6 +32,7 @@ LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "proven
 LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
 PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html", "learn": "learn.html", "projects": "projects.html"}
 MAX_BODY = 1 << 20   # the frames route of the model tools takes FRAME_BODY_MAX (modelask)
+LINGER_S, LINGER_BYTES = 5.0, 64 << 20   # after a refusal sent before the body was read: how long and how much of it is still taken in
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
          ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".md": "text/markdown; charset=utf-8",
          ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
@@ -69,6 +72,23 @@ def require_port(port) -> int:
 class Handler(BaseHTTPRequestHandler):
     server: "WorkshopServer"
     protocol_version = "HTTP/1.1"
+    unread = False   # a refusal was sent and the request's body was not read
+
+    def finish(self) -> None:
+        """Closing with unread bytes resets the connection, and a client that is still sending then never sees the refusal: take in the rest first, within LINGER_S and LINGER_BYTES."""
+        if self.unread:
+            end, left = time.monotonic() + LINGER_S, LINGER_BYTES
+            try:
+                self.connection.shutdown(socket.SHUT_WR)
+                while left > 0 and (wait := end - time.monotonic()) > 0:
+                    self.connection.settimeout(wait)
+                    got = len(self.rfile.read1(1 << 16))
+                    if not got:
+                        break
+                    left -= got
+            except OSError:
+                pass
+        super().finish()
 
     def log_message(self, *args) -> None:
         pass
@@ -126,13 +146,13 @@ class Handler(BaseHTTPRequestHandler):
         return bool(self.headers.get_all("X-Forwarded-Host") or self.headers.get_all("X-Workshop-Token"))
 
     def _body(self, limit: int = MAX_BODY):
-        """The JSON body of a POST. The body is always read, so a refusal leaves the connection usable."""
+        """The JSON body of a POST. It is read before any refusal but `too_large`, so those leave the connection usable; `too_large` closes it."""
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             n = -1
         if not 0 <= n <= limit:
-            self.close_connection = True
+            self.close_connection = self.unread = True
             raise api.ApiError(413, "too_large", f"a request body is at most {limit} bytes")
         raw = self.rfile.read(n)
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
@@ -144,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _refuse(self, status: int, code: str, message: str, extra: dict | None = None) -> None:
         """A refusal sent before the request's body is read: the connection is closed, or the unread body would be parsed as the next request."""
-        self.close_connection = True
+        self.close_connection = self.unread = True
         self._error(status, code, message, {"Connection": "close", **(extra or {})})
 
     def _handle(self) -> None:
@@ -179,7 +199,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, value)
             self._page(segs)
         except api.ApiError as e:
-            self._error(e.status, e.code, e.message)
+            self._error(e.status, e.code, e.message, {"Connection": "close"} if self.unread else None)
         except Exception:
             ident = uuid.uuid4().hex[:8]
             log.exception("error %s on %s", ident, self.path)

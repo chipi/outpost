@@ -3,8 +3,10 @@ import http.client
 import json
 import multiprocessing
 import os
+import socket
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -479,6 +481,20 @@ class Http(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as cm:
             urllib.request.urlopen(req, timeout=10)
         self.assertEqual(cm.exception.code, 400)
+
+    def test_a_refusal_reaches_a_client_that_is_still_sending(self):
+        """The refusal is sent before the body is read (CI run 533c74bb: the client met a broken pipe, not the 413). Here the client is always still sending when it is refused."""
+        for headers, status, code in (({"X-Client": "operator"}, 413, "too_large"), ({"Origin": "http://elsewhere.example"}, 403, "bad_origin")):
+            n = 4 << 20
+            with socket.create_connection(("127.0.0.1", self.server.port), timeout=10) as c:
+                head = {"Host": f"127.0.0.1:{self.server.port}", "Content-Type": "application/json", "Content-Length": str(n), **headers}
+                c.sendall(("POST /api/v1/projects HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in head.items()) + "\r\n").encode())
+                for _ in range(16):
+                    time.sleep(0.02)
+                    c.sendall(b"x" * (n // 16))
+                r = http.client.HTTPResponse(c)
+                r.begin()
+                self.assertEqual((r.status, json.loads(r.read())["error"]["code"], r.getheader("Connection")), (status, code, "close"))
 
     def test_no_markup_is_injected_by_the_answers(self):
         t = '<img src=x onerror=alert(1)>'
