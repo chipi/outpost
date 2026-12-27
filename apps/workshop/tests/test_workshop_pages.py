@@ -370,6 +370,8 @@ def discover_groups(page, base, what):
           and abs(int(looked[10:12]) * 60 + int(looked[13:15]) - (int(when[0:2]) * 60 + int(when[3:5]))) <= 1, [looked, when, words])
     heads = page.evaluate("[...document.querySelectorAll('[data-group] > h2')].map(h => h.textContent)")
     check(f"Discover ({what}): each group's heading says what its devices are and how many", len(heads) == len(want) and all(re.search(r"\d", t) for t in heads), heads)
+    # every row's picture has loaded or failed (a failed one is complete too, with no width, and fails the check below)
+    page.wait_for_function("[...document.querySelectorAll('.dv-row .rl-pic img')].every(i => i.complete)", timeout=20000)
     rows = page.evaluate("""() => [...document.querySelectorAll('.dv-row')].map((r) => { const i = r.querySelector('.rl-pic img'); return [r.querySelector('.dv-dev b').textContent.trim(), i ? i.naturalWidth : null,
         r.querySelector('.dv-state .ui-glyph')?.textContent.trim().length, r.querySelector('.dv-state').textContent.trim()]; })""")
     pics = [bool((o.get("sensor") or {}).get("pictures")) for k in ("new_unit", "known_unit", "new_model") for o in r["offers"] if o["offer"] == k]
