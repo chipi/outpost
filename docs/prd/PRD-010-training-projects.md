@@ -58,8 +58,8 @@ holds that: the problem, the goal, every attempt with its one change, the scores
   its test sets.
 - **FR1.2** The goal names one main measure, the limits no attempt may break, and the **decision
   rule**: which test, how many runs per scene, and how many candidates a deciding set may serve.
-- **FR1.3** The goal locks at the first launch. A later change is added with its date and reason,
-  and the old text stays visible.
+- **FR1.3** The goal locks at the first launch, or earlier by hand. A later change is added
+  with its date and reason, and the old text stays visible.
 - **FR1.4** The baseline names what is used today **and the version of the software it ran on**.
   When that version changes, the page says which scores can no longer be compared.
 - **FR1.5** A project ends as `winner`, `none_good_enough` or `stopped`, with a reason and what was
@@ -124,7 +124,7 @@ holds that: the problem, the goal, every attempt with its one change, the scores
 | The duck's history is on one page | the seven attempts, their scores and the conclusion match the evaluation project's records |
 | One policy project, start to end | goal, two attempts launched from the page, scored, and concluded |
 | Going back | a simulated robot runs a chosen model, then its earlier version |
-| One vision project | two detectors scored on one frozen set, and concluded |
+| One vision project (its own RFC, after P4) | two detectors scored on one frozen set, and concluded |
 | Someone else's machine | an attempt runs on a second trainer entry with no code change |
 
 ## Open questions

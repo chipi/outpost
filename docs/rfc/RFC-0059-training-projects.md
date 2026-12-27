@@ -1,14 +1,15 @@
 # RFC-0059: Training projects: why we train, what we tried, and which one won
 
-**Status:** Proposed, revision 3, 2026-12-27. Nothing here is built. The operator agreed the split
-between the apps on 2026-12-27 and asked for the reviews below before any build.
+**Status:** Proposed, revision 4, 2026-12-27. Nothing here is built. The operator agreed the split
+between the apps on 2026-12-27, asked for the reviews below, and said to build once they are done.
 **Product document:** [PRD-010](../prd/PRD-010-training-projects.md).
 **Reviews:** revision 1 by the robotics lab's session and an independent reviewer, revision 2 by the
-lab again and by the advisor (verdict: build after changes), all 2026-12-27. Section 12 says what
-they changed.
+lab again and by the advisor (build after changes), revision 3 by both (the lab: agree; the advisor:
+build P1 now), all 2026-12-27. Section 12 says what they changed.
 **Amends, once accepted:** ADR-0028 decision 7 (the Workshop gains projects); RFC-0057 section 4
 ("The Workshop shows and checks, never submits") and step 5 (how the go reaches the trainer);
-PRD-005 FR1.3 (a request can also be made from a project).
+PRD-005 FR1.3 (a request can also be made from a project), FR4.6 and FR4.9 (the decision rule for
+projects runs in the lab; the evaluation project keeps the statistics of its own records).
 **Builds on:** [ADR-0028](../adr/ADR-0028-the-learning-lifecycle.md),
 [ADR-0038](../adr/ADR-0038-apps-on-one-platform.md),
 [ADR-0045](../adr/ADR-0045-training-runs-contained.md),
@@ -56,9 +57,10 @@ on it now.
 | `attempts` | section 3 |
 | `conclusion` | `winner`, `none_good_enough` or `stopped`, the reason, what was learned, who and when |
 
-**The goal locks at the first launch**, and its sha256 is written into the note of every request
-made from the project, so Mission Control's own ledger holds an independent copy of which goal was
-in force. A later change is a dated amendment that keeps the old text and is shown beside the goal.
+**The goal locks at the first launch**, or earlier when the operator locks it, and its sha256 is
+written into the note of every request made from the project, so Mission Control's own ledger holds
+an independent copy of which goal was in force. A later change is a dated amendment that keeps the
+old text and is shown beside the goal.
 
 **When the baseline's commit is no longer the one in use**, the page says so, and scores from
 different commits are never put in one verdict. They can be shown, marked.
@@ -67,7 +69,10 @@ different commits are never put in one verdict. They can be shown, marked.
 
 An attempt names its **parent**, the **one change** and what it is expected to do. It then holds
 references and never copies: Mission Control's request id, the job id, the training run, the model's
-sha256, the evaluation ids. A job's state is read from Mission Control and not stored.
+sha256, the evaluation ids. A record kept outside the lab is an `external` reference: a label, the
+repository, the commit and the record's id, shown as text and marked "outside the lab". The duck's
+seven attempts need it, since their scores are in the evaluation project. A job's state is read from
+Mission Control and not stored.
 
 - **One change** is helped, not enforced. The page lists every difference from the parent's job:
   commit, arguments, inputs, seed, and **which checkpoint was picked**, and marks more than one.
@@ -95,18 +100,24 @@ It is applied on `decide_on`, to one candidate against the baseline.
 
 - **The runs.** Both play the same scenes at the same commit, with the same seeds and sensor draw,
   each scene the same number of times. A repeat varies nothing but the simulator's own
-  non-determinism. An unsound run (a real-time factor under 0.95) is redone, on either side.
+  non-determinism. An unsound run (a real-time factor under 0.95) is redone, on either side, never
+  for its outcome.
 - **The test.** The unit is the scene, the number is the difference in its share of passes, and the
-  statistic is the mean of those differences. The test flips signs, two-sided, at 0.05: exact when
-  25 or fewer scenes differ, otherwise sampled, with the number of flips and the seed recorded. With
-  one run per scene it is the exact sign test.
+  statistic is the mean of those differences. The test flips signs, two-sided, at 0.05, and is
+  always exact: with equal repeats each difference is a whole number of passes, so the distribution
+  of the sum is built scene by scene. No sampling, no seed, the same answer everywhere. With one run
+  per scene it is the exact sign test.
 - **How much is enough**, one run per scene, by the number of scenes where the two differ:
 
   | Scenes that differ | 6 | 8 to 12 | 14 to 20 | 22 to 26 |
   | --- | --- | --- | --- | --- |
   | Wins needed over losses | 6 | 8 | 10 | 12 |
 
-- **What a set can show is said beforehand**, computed from the baseline's own pass shares. The
+  These are the even counts; an odd one is within 1. The page computes the test and never reads the
+  table.
+
+- **What a set can show is said beforehand**, computed from the baseline's pass shares
+  on `choose_on`, or on `decide_on` once the baseline has been played there. The
   advisor's simulation for 40 scenes like the duck's, a chance of seeing a real gain:
 
   | Runs per scene | about 3 more passes of 40 | about 6 more | about 8 more |
@@ -117,7 +128,7 @@ It is applied on `decide_on`, to one candidate against the baseline.
 
   It assumes independent repeats and an even gain, so these are upper bounds. **Three runs per scene
   is the default.** At the duck's measured pace that is about 5.5 hours for a candidate and its
-  baseline.
+  baseline, plus about 2 hours for each to play `must_hold`.
 - **A set is spent once read.** A project may declare before the first reading that a set serves up
   to k candidates, each then read at 0.05 / k, so that the baseline is played once. After that it is
   a `choose_on` set and a new one is made.
@@ -128,11 +139,15 @@ It is applied on `decide_on`, to one candidate against the baseline.
 the same scenes and repeats, and has no collision (ADR-0028 decision 5). On the harder sets a
 contact limit is relative: no more than the baseline's over the same scenes and repeats, since the
 rules themselves had 1 contact in 51 runs. A goal that allows any drop on `must_hold` says how much,
-beforehand, and needs the operator's word, because it departs from ADR-0028.
+beforehand, and needs the operator's word, because it departs from ADR-0028. A limit has a cost,
+chosen for safety: with counts this small a candidate exactly as safe as the baseline is thrown out
+by chance, about 4 times in 10 at the rules' own contact rate. So the page shows both counts and
+never calls a broken limit proof that the candidate is less safe.
 
 **A `decide_on` set** goes on the training pool's exclusion list when it is made. It never uses a
 sealed set of another purpose (challenges 29 to 31, seeds 501 to 508, are the navigator's). Scenes
-narrower than the stack's measured floor at that commit are reported apart: they test the geometry.
+narrower than the stack's measured floor at that commit are reported apart: they test the geometry
+(0.203 m on 2026-12-27, `docs/wip/LEARNING-ARC-PLAN.md`).
 
 ### 4.3 The order
 
@@ -156,7 +171,9 @@ rule it was read by (robotics-evals, `docs/R5-PREREGISTRATION.md`).
 | **Observatory** | training runs, evaluations and comparisons, read only | judge, or write to a project |
 | **Trainer service** | the job while it runs | know what a project is |
 
-**Who may write.** A project's writes carry the client's name, and each event is chained to the one
+**Who may write.** A project's writes carry the caller's own word for who it is, in the header
+`X-Client` that Mission Control already reads: the page sends `operator`, an agent sends its name,
+and a write without one is refused. It is a record, not a proof. Each event is chained to the one
 before. Locking, amending and concluding ask for a confirmation on the page; from another machine
 they need the Workshop's token, as its other remote writes do. No new credential is added: a process
 running as the operator could read one, so it would promise more than it gives. What protects the
@@ -201,7 +218,11 @@ What C needs:
   and names the trainer entries it collects for. Two tokens cannot name the same entry. Stolen, it
   can hand an already approved job to a trainer; it can approve nothing and drive nothing.
 - **A cancel is collected too**, so the time between two asks is how long a stop can take. It is set
-  to 5 seconds and shown. The machine's own stop, and the job's time limit, stay.
+  to 5 seconds and shown, with the service's own grace period on top. With Mission Control down no
+  cancel is collected, and the job's time limit is the bound. The machine's own stop stays.
+- **The service reports the job's state** on the same route, and Mission Control accepts it only for
+  that token's entries and only along its allowed steps. Until P3b, and always for a `manual`
+  trainer, a person enters the state, and the page says so.
 - **Input files.** Mission Control stores the job and not its files. They go in a store named by
   their sha256, `<data>/inputs/`, filled by a command (`outpost-learn input add`); the service
   builds the job from there. The Workshop names inputs and writes none.
@@ -265,7 +286,8 @@ not in this RFC.
 ## 8. Storage and API
 
 `<state>/workshop/projects/<id>/events.jsonl`: one event per change, appended, each carrying the
-sha256 of the one before; the project is what they add up to. Routes: list, read, create, add an
+sha256 of the one before; the first names the format's version, and the project is what they add up
+to. Routes: list, read, create, add an
 attempt, attach a reference, lock or amend the goal, draft, conclude.
 The goal's sha256 at the lock is kept in the event and in every request's note.
 
