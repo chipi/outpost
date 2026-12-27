@@ -194,7 +194,7 @@ table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap
   table.list.inv .c-status { order: 2; }
   table.list.inv .c-sensor { order: 3; flex: 1 0 100%; }
   table.list.inv .c-kind { order: 4; flex: none; }
-  table.list.inv .c-where { order: 5; flex: 1 1 7em; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table.list.inv .c-where { order: 5; flex: 1 1 7em; color: var(--text-2); overflow-wrap: anywhere; }
   table.list.inv .c-since { order: 6; flex: none; color: var(--text-2); }
   .sumline button { min-height: var(--tap-min); min-width: var(--tap-min); }
   table.list.inv .c-maker { display: none; }

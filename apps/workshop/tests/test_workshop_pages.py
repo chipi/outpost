@@ -147,7 +147,7 @@ TILES = "/* no view chosen */"
 
 def open_page(browser, url, scheme="dark", width=1100, route=None, init_script=None):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
-    if init_script != TILES:
+    if TILES not in (init_script or ""):
         ctx.add_init_script(LIST_VIEW)
     if init_script:
         ctx.add_init_script(init_script)
@@ -3953,7 +3953,7 @@ def remote_checks(p, workshop, scratch, port, seen):
         oak_lessons = get("sensors/oak")["lessons"]
         lesson_route = [(f"**/api/v1/sensors/{own_sensor}", lambda route: route.fulfill(json={**get(f"sensors/{own_sensor}"), "lessons": oak_lessons})),
                         ("**/api/v1/lessons/*", lambda route: route.fulfill(json=get(route.request.url.split("/api/v1/")[1].split("?")[0] + "?sensor=oak")))]
-        ctx, page, problems = open_page(browser, unit_url, init_script=shim, route=lesson_route)
+        ctx, page, problems = open_page(browser, unit_url, init_script=shim + TILES, route=lesson_route)  # nothing but the page may write to its storage here
         posts = []
         page.on("request", lambda r: r.method == "POST" and posts.append(r.url))
         page.wait_for_selector("#remote-token-form", timeout=20000)
