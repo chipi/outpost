@@ -417,6 +417,13 @@ class Http(unittest.TestCase):
         self.assertEqual([x["id"] for x in lst["projects"]], [pid])
         self.assertIn("limits", lst)
 
+    def test_a_row_has_its_goals_measure_and_its_robots_picture_when_this_machine_has_one(self):
+        first = self.post("/projects", make())[1]
+        row = self.send("GET", "/projects")[1]["projects"][0]
+        self.assertEqual((row["goal_measure"], row["picture"]), (first["goal"]["measure"], None))
+        self.server.workshop.robot_pictures = {row["robot"]: self.root / "robot.png"}
+        self.assertEqual(self.send("GET", "/projects")[1]["projects"][0]["picture"], f"api/v1/robots/{row['robot']}/picture")
+
     def test_every_write_route(self):
         pid = self.post("/projects", make())[1]["id"]
         P = f"/projects/{pid}"

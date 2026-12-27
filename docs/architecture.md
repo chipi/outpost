@@ -421,10 +421,11 @@ operator). Today the opening of a differing run is by hand, run by run.
 
 - **The sensor reader** (`outpost-sensor`, `libs/sensor`): one program owns a device and serves it
   as the Foxglove WebSocket and a JSON-RPC control seam; it can write a recording as a run.
-- **The Workshop app** (`outpost-workshop`, port 8075 in the deploy): Inventory, Sensors (models and
-  kinds), sensor pages with their facts, Discover, Drivers, Learn (the lessons) with "How it works"
-  on the sensor and unit pages, a live unit page, and a Commands palette. A read-only MCP server
-  (`outpost-workshop mcp`, 2026-12-23) answers inventory, units, sensors and lessons by GET only.
+- **The Workshop app** (`outpost-workshop`, port 8075 in the deploy): Projects, My devices, Sensors
+  (models and kinds), sensor pages with their facts, Drivers, Find devices, Learn (the lessons)
+  with "How it works" on the sensor and unit pages, a live unit page, and a Commands palette. A
+  read-only MCP server (`outpost-workshop mcp`, 2026-12-23) answers inventory, units, sensors and
+  lessons by GET only.
 - **A run's provenance:** the run header can carry which sensor pages and which units stood behind
   it (`runfile.provenance`, written by the referee and by a Workshop recording's writer, never by
   the navigator).

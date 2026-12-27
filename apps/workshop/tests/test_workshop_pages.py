@@ -139,8 +139,16 @@ def host_noise(text):
     return True
 
 
+# My devices and Projects open as tiles; the checks of the table choose the List view first, as a person's own earlier choice is kept (parts.js, keptView). `TILES` opens a page with no choice made.
+LIST_VIEW = """(() => { try { if (!localStorage.getItem('rl.layouts.views')) { localStorage.setItem('rl.layouts.views', JSON.stringify({ version: 1, layouts: { default: { views: { 'workshop/devices': 'list', 'workshop/projects': 'list' } } } }));
+  localStorage.setItem('rl.layout.current.views', 'default'); } } catch (e) { /* no storage: tiles */ } })()"""
+TILES = "/* no view chosen */"
+
+
 def open_page(browser, url, scheme="dark", width=1100, route=None, init_script=None):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
+    if init_script != TILES:
+        ctx.add_init_script(LIST_VIEW)
     if init_script:
         ctx.add_init_script(init_script)
     page = ctx.new_page()
@@ -289,6 +297,7 @@ def main():
                 sensor_how_checks(browser, base)
                 unit_how_checks(browser, base)
                 palette_lesson_checks(browser, base)
+                tiles_checks(browser, base, scratch)
                 inventory_checks(browser, base, scratch)
                 sensors_checks(browser, scratch)
                 first_run_checks(browser, scratch, procs)
@@ -302,6 +311,7 @@ def main():
                 detections_camera_checks(browser, scratch)
                 ask_model_checks(browser, scratch)
                 projects_checks(browser, base, scratch)
+                project_tiles_checks(browser, base)
             finally:
                 browser.close()
     finally:
@@ -363,8 +373,8 @@ def discover_groups(page, base, what):
 def shell_checks(browser, base):
     """UXS-003's shell on every page: the bar (brand, crumbs with the section menu, pills slot, theme icon) in one row at 1440 px, the footer in the three words,
     compact density on a desk and regular under 720 px. With WORKSHOP_SHOTS=<folder>, each page at 1440 and 390 px in both themes is saved there."""
-    pages = [("inventory", "/", "Inventory", None), ("sensors", "/sensors", "Sensors", None), ("sensor", "/sensors/d435", "Sensors", "D435"),
-             ("discover", "/discover", "Discover", None), ("drivers", "/drivers", "Drivers", None), ("learn", "/learn", "Learn", None), ("unit", "/units/OAK-1", "Inventory", "OAK-1")]
+    pages = [("inventory", "/", "My devices", None), ("sensors", "/sensors", "Sensors", None), ("sensor", "/sensors/d435", "Sensors", "D435"),
+             ("discover", "/discover", "Find devices", None), ("drivers", "/drivers", "Drivers", None), ("learn", "/learn", "Learn", None), ("unit", "/units/OAK-1", "My devices", "OAK-1")]
     for name, path, section, thing in pages:
         for scheme in ("dark", "light"):
             for width in (1440, 390):
@@ -433,12 +443,12 @@ def first_run_checks(browser, scratch, procs):
     page.wait_for_selector("#get-started [data-step]")
     drivers = get_json(base, "/drivers")
     steps = page.evaluate("[...document.querySelectorAll('#get-started [data-step]')].map(s => [s.dataset.step, s.dataset.done])")
-    check("first run: Inventory with no unit says so, and Get started has two steps, neither done: no reader named, no unit", "The units file holds no unit." in page.inner_text("#units")
+    check("first run: Inventory with no unit says so, and Get started has two steps, neither done: no reader named, no unit", "No devices yet" in page.inner_text("#units")
           and steps == [["1", "false"], ["2", "false"], ["3", "false"]] and drivers["configured"] is False and get_json(base, "/units")["total"] == 0, [steps, drivers["configured"]])
-    order = page.evaluate("(() => { const g = document.querySelector('#get-started').getBoundingClientRect(), b = document.querySelector('.inv-bar').getBoundingClientRect(); return [g.top, g.bottom, b.top]; })()")
+    order = page.evaluate("(() => { const g = document.querySelector('#get-started').getBoundingClientRect(), b = document.querySelector('#tools').getBoundingClientRect(); return [g.top, g.bottom, b.top]; })()")
     acts = page.evaluate("[...document.querySelectorAll('#get-started [data-step]')].map(s => { const a = s.querySelector('.gs-act a'); return [s.classList.contains('now'), a.textContent, a.getAttribute('href')]; })")
     check("first run: Get started is above the filter bar, its steps are numbered, the first not done one is the current one, and each step has its link on the right",
-          order[1] <= order[2] and acts == [[True, "Drivers \u2192", "drivers"], [False, "Discover \u2192", "discover"], [False, "Add in Discover \u2192", "discover"]]
+          order[1] <= order[2] and acts == [[True, "Drivers \u2192", "drivers"], [False, "Find devices \u2192", "discover"], [False, "Find devices \u2192", "discover"]]
           and page.evaluate("[...document.querySelectorAll('#get-started .gs-n')].map(n => n.textContent)") == ["1", "2", "3"], [order, acts])
     cmd = page.inner_text("#get-started [data-cmd=start]")
     docs = page.evaluate("[...document.querySelectorAll('#get-started a')].map(a => [a.getAttribute('href'), a.target])")
@@ -574,8 +584,93 @@ def first_run_checks(browser, scratch, procs):
 
 
 
+LIVE_WORDS = {"live": "Live", "stale": "Changed since recorded", "no_reader": "Not connected", "offline": "Reader not answering"}
+CONDITION_WORDS = {"ok": "Fine", "unsure": "Unsure", "broken": "Broken", "problem": "Has a problem"}
+
+
+def condition_options(counts):
+    return ["Any condition"] + [f"{w} ({counts[k]})" for k, w in CONDITION_WORDS.items() if k in counts]
+
+
+def tiles_checks(browser, base, scratch):
+    """My devices and Projects as tiles, the view a page opens in: a tile is one link with a picture that loads, a name, a line, its kinds' words and one state in a word; the filters, the pages and the
+    address work on tiles as on the table; the Grid or List choice is kept for the next visit; Tab reaches a tile and Enter opens it; at 390 px every control is a tap target and nothing scrolls sideways."""
+    api = {u["label"]: u for u in get_json(base, "/units")["units"]}
+    for scheme in ("dark", "light"):
+        for width in (1440, 390):
+            tag = f"tiles {scheme} {width}"
+            ctx, page, problems = open_page(browser, base + "/", scheme, width=width, init_script=TILES)
+            page.wait_for_selector(".rl-item--tile")
+            page.wait_for_function("[...document.querySelectorAll('.rl-item--tile img')].filter(i => i.getBoundingClientRect().top < innerHeight).every(i => i.complete && i.naturalWidth > 0)")
+            settle(page)
+            seen = page.evaluate("""[...document.querySelectorAll('.rl-item--tile')].map(a => ({ id: a.dataset.item, href: a.getAttribute('href'), name: a.querySelector('b').textContent, img: a.querySelector('img')?.getAttribute('src') ?? null,
+                state: a.querySelector('.rl-state').textContent, kinds: a.querySelectorAll('.rl-kinds > span').length, links: a.querySelectorAll('a, button').length }))""")
+            check(f"{tag}: with no choice made the page opens as tiles, one for each unit the API lists, and no table", {t["id"] for t in seen} == set(api) and page.locator("table.list").count() == 0, [t["id"] for t in seen])
+            check(f"{tag}: a tile is one link to its unit, with its name, its kinds and its sensor's own picture (none for a sensor with no page)",
+                  all(t["href"] == f"units/{t['id']}" and t["name"] == t["id"] and t["links"] == 0 and t["kinds"] == len(api[t["id"]]["kinds"]) and t["img"] == (api[t["id"]]["pictures"] or [None])[0] for t in seen), seen)
+            words = {t["id"]: t["state"] for t in seen}
+            check(f"{tag}: a tile says one state in words, a problem of the record before anything else", words["GHOST-1"].endswith("Has a problem") and words["OAK-1"].endswith("Not connected"), words)
+            if width == 390:
+                phone_audit(page, tag)
+            else:
+                check(f"{tag}: no sideways scroll", page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            page.fill("#q", "luxonis")
+            page.wait_for_function("document.querySelectorAll('.rl-item--tile').length === 1")
+            check(f"{tag}: the search works on the tiles and the address keeps it", page.get_attribute(".rl-item--tile", "data-item") == "OAK-1" and page.evaluate("location.search") == "?q=luxonis", page.evaluate("location.search"))
+            page.fill("#q", "")
+            page.wait_for_function(f"document.querySelectorAll('.rl-item--tile').length === {len(api)}")
+            page.click("[data-view=list]")
+            page.wait_for_selector("table.list.inv tbody tr")
+            check(f"{tag}: List shows the table with the same units, and the pressed button says which view it is", page.locator("table.list.inv tbody tr").count() == len(api) and page.get_attribute("[data-view=list]", "aria-pressed") == "true"
+                  and page.get_attribute("[data-view=grid]", "aria-pressed") == "false" and page.locator(".rl-item--tile").count() == 0)
+            page.reload()
+            page.wait_for_selector("table.list.inv tbody tr")
+            check(f"{tag}: the choice is kept for the next visit", page.locator(".rl-item--tile").count() == 0)
+            page.click("[data-view=grid]")
+            page.wait_for_selector(".rl-item--tile")
+            page.focus(".rl-item--tile[data-item=OAK-1]")
+            page.wait_for_timeout(5500)
+            check(f"{tag}: the page's own refresh keeps the focus on the tile", page.evaluate("document.activeElement.dataset.item") == "OAK-1", page.evaluate("document.activeElement.outerHTML.slice(0, 80)"))
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#details")
+            check(f"{tag}: Enter on a tile opens its unit", page.url == base + "/units/OAK-1", page.url)
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            ctx.close()
+
+
+def project_tiles_checks(browser, base):
+    """Projects as tiles: each project is one link with a picture or a drawing, its goal in a line and its state; the kind, the status and the search filter them and are in the address."""
+    listed = get_json(base, "/projects")["projects"]
+    for scheme in ("dark", "light"):
+        for width in (1440, 390):
+            tag = f"project tiles {scheme} {width}"
+            ctx, page, problems = open_page(browser, base + "/projects", scheme, width=width, init_script=TILES)
+            page.wait_for_selector(".rl-item--tile")
+            settle(page)
+            check(f"{tag}: one tile for each project, in the API's order, each with a picture or a drawing; the form is closed", page.evaluate("[...document.querySelectorAll('.rl-item--tile')].map(a => a.dataset.project)") == [p["id"] for p in listed]
+                  and page.locator(".rl-item--tile .rl-pic > :is(img, svg)").count() == len(listed) and page.is_hidden("#new-project"))
+            if width == 390:
+                phone_audit(page, tag)
+            page.click("[data-focus='kind=vision']")
+            want = [p["id"] for p in listed if p["kind"] == "vision"]
+            check(f"{tag}: a kind filters, and the address keeps it", page.evaluate("[...document.querySelectorAll('.rl-item--tile')].map(a => a.dataset.project)") == want and page.evaluate("location.search") == "?kind=vision", page.evaluate("location.search"))
+            page.reload()
+            page.wait_for_selector(".rl-item--tile")
+            check(f"{tag}: that address opens the same view", page.locator(".rl-item--tile").count() == len(want) and page.get_attribute("[data-focus='kind=vision']", "aria-pressed") == "true")
+            page.fill("#q", "nothing-has-this-word")
+            page.wait_for_selector(".rl-empty")
+            page.click(".rl-empty button")
+            check(f"{tag}: nothing matching says so, and Clear filters brings every project back", page.locator(".rl-item--tile").count() == len(listed) and page.evaluate("location.search") == "")
+            page.select_option("#f-status", "concluded")
+            check(f"{tag}: the status filters", page.locator(".rl-item--tile").count() == len([p for p in listed if p["status"] == "concluded"]))
+            page.click("#new-project-open")
+            check(f"{tag}: New project opens the form and puts the cursor in its first field", page.is_visible("#new-project") and page.evaluate("document.activeElement.id") == "np-title")
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            ctx.close()
+
+
 def inventory_checks(browser, base, scratch):
-    """The Inventory of UXS-003: the kinds and statuses as chips with the counts a click gives, a select each for maker and place, sortable headers, 20 a page, the view in the
+    """My devices as a list: the kinds as chips with the counts a click gives, a select each for the connection, the condition, the maker and the place, sortable headers, 20 a page, the view in the
     address, the short kind words with their icons, a thumbnail, the Live column and the cards of a phone. Every count, order and page is the API's: each check puts the page
     beside `GET /units` with the same query. The units file gets 25 more units and two that the fake reader has (one stale), and is put back when the checks are done."""
     path = scratch / "units.json"
@@ -602,70 +697,67 @@ def inventory_checks(browser, base, scratch):
             tag = f"inventory {scheme}"
             # ---- the default view: label order, the first twenty
             check(f"{tag}: the first page is the API's first twenty by label, and the footer says which", rows_of(page) == labels("sort=label&dir=asc&limit=20&offset=0")
-                  and page.inner_text("#count") == f"1\u201320 of {total} units" and page.get_attribute("th[data-col=label]", "aria-sort") == "ascending", rows_of(page)[:3])
+                  and page.inner_text("#count") == f"1\u201320 of {total} devices" and page.get_attribute("th[data-col=label]", "aria-sort") == "ascending", rows_of(page)[:3])
             check(f"{tag}: the address of a default view is bare (nothing to remember)", page.evaluate("location.search") == "", page.evaluate("location.search"))
             # ---- the kinds as chips with the counts a click gives
             fm = get_json(base, "/units?limit=20")["facets_matching"]
-            chips = page.evaluate("[...document.querySelectorAll('#f-kind .fchip')].map(c => [c.dataset.fk, c.title, c.textContent, !!c.querySelector('svg path[d]'), c.classList.contains('zero')])")
-            kw = get_json(base, "/units")["kind_words"]
-            check(f"{tag}: each kind is a chip with its short word, its icon and its count (the kind's id is the tooltip), the API's; a kind that gives none is dimmed",
-                  chips[0][2] == "all kinds" and [c[0] for c in chips[1:]] == [f"kind={k}" for k in fm["kind"]]
-                  and all(c[2] == f"{kw[c[1]]['short']}{fm['kind'][c[1]]}" and c[3] and c[4] == (fm["kind"][c[1]] == 0) for c in chips[1:]), chips[:4])
-            check(f"{tag}: a depth_image unit's chip says depth, not depth_image", any(c[1] == "depth_image" and c[2].startswith("depth") and not c[2].startswith("depth_") for c in chips), chips)
-            check(f"{tag}: the statuses are a segmented control with the API's counts, problem among them", page.evaluate("[...document.querySelectorAll('#f-status .fchip')].map(c => c.textContent)")
-                  == ["any status"] + [f"{k}{n}" for k, n in sorted(fm["status"].items(), key=lambda kv: ["ok", "unsure", "broken", "problem"].index(kv[0]))], fm["status"])
-            check(f"{tag}: Maker and Where are selects with the API's counts, 'all makers' and 'anywhere' carrying none",
-                  page.evaluate("[...document.querySelectorAll('#f-maker option')].map(o => o.textContent)") == ["all makers"] + [f"{v} ({n})" for v, n in fm["maker"].items()]
-                  and page.evaluate("[...document.querySelectorAll('#f-where option')].map(o => o.textContent)") == ["anywhere"] + [f"{v.replace('_', ' ')} ({n})" for v, n in fm["where"].items()])
-            # ---- the header's summary: the API's counts, the last two the Live filter
-            live_n = every["facets"]["live"]
-            check(f"{tag}: the header says '{total} units · {live_n['stale']} stale · {live_n['no_reader']} without a reader', the API's counts",
-                  re.sub(r"\s+", " ", page.inner_text("#summary")) == f"{total} units \u00b7 {live_n['stale']} stale \u00b7 {live_n['no_reader']} without a reader"
-                  and [b.get_attribute("data-live-filter") for b in page.locator("#summary button").all()] == ["stale", "no_reader"], page.inner_text("#summary"))
-            page.click("#summary [data-live-filter=stale]")
-            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
-            check(f"{tag}: 'stale' in the header filters by the API's live=stale and is pressed; pressed again it drops the filter",
-                  rows_of(page) == labels("live=stale&sort=label&dir=asc&limit=20&offset=0") == ["STALE-1"] and page.get_attribute("#summary [data-live-filter=stale]", "aria-pressed") == "true"
-                  and page.evaluate("location.search") == "?live=stale", [rows_of(page), page.evaluate("location.search")])
-            page.click("#summary [data-live-filter=stale]")
-            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
-            page.click("#summary [data-live-filter=no_reader]")
-            page.wait_for_function(f"document.querySelector('#count').textContent.includes(' of {live_n['no_reader']} units')")
-            check(f"{tag}: 'without a reader' filters to the units no reader has", rows_of(page) == labels("live=no_reader&sort=label&dir=asc&limit=20&offset=0") and "live=no_reader" in page.evaluate("location.search"), rows_of(page)[:3])
-            page.click("#clear")
-            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
-            # ---- the controls: search, Maker, Where and Status on one line, the kind chips under them: two rows at most
-            tops = page.evaluate("[...document.querySelectorAll('#q, #f-maker, #f-where, #f-status, #f-kind .fchip')].map(e => Math.round(e.getBoundingClientRect().top / 12))")
-            check(f"{tag}: the search, the selects, the status and the kind chips fit two rows at 1440 px", len(set(tops)) <= 2, sorted(set(tops)))
-            # ---- 20 rows and the page's own furniture fit 1440 x 900 with no scroll
+            chips = page.evaluate("[...document.querySelectorAll('#f-kind .rl-filter')].map(c => [c.dataset.fk, c.title, c.textContent, !!c.querySelector('i'), c.hasAttribute('data-none') && c.dataset.none !== 'false'])")
+            check(f"{tag}: each kind is a chip with a plain word, its colour's dot and its count (the kind's id is the tooltip), the API's; a kind that gives none is dimmed",
+                  chips[0][2] == "Everything" and sorted(c[0] for c in chips[1:]) == sorted(f"kind={k}" for k in fm["kind"])
+                  and all(re.fullmatch(rf"[A-Z][a-z ]+{fm['kind'][c[1]]}", c[2]) and c[3] and c[4] == (fm["kind"][c[1]] == 0) for c in chips[1:]), chips[:4])
+            check(f"{tag}: a depth_image unit's chip says Depth, not depth_image", any(c[1] == "depth_image" and re.fullmatch(r"Depth\d+", c[2]) for c in chips), chips)
+            check(f"{tag}: the connection, condition, maker and place are behind one button, which says whether they are open", page.is_hidden("#more") and page.get_attribute("#more-btn", "aria-expanded") == "false")
             fit = page.evaluate("[document.documentElement.scrollHeight, innerHeight, document.querySelectorAll('table.list tbody tr').length]")
             check(f"{tag}: 20 rows fit a 1440 x 900 screen with no page scroll", fit[2] == 20 and fit[0] <= fit[1], fit)
+            page.click("#more-btn")
+            check(f"{tag}: the button opens them", page.is_visible("#f-status") and page.get_attribute("#more-btn", "aria-expanded") == "true")
+            texts = lambda sel: page.evaluate("(s) => [...document.querySelectorAll(s + ' option')].map(o => o.textContent)", sel)  # noqa: E731
+            live_n = every["facets"]["live"]
+            check(f"{tag}: the condition is a select with the API's counts, a problem among them", texts("#f-status") == condition_options(fm["status"]), [texts("#f-status"), fm["status"]])
+            check(f"{tag}: the connection is a select with the API's counts: live, changed since recorded and not connected",
+                  sorted(texts("#f-live")[1:]) == sorted(f"{LIVE_WORDS[k]} ({n})" for k, n in live_n.items()) and texts("#f-live")[0] == "Any connection", [texts("#f-live"), live_n])
+            check(f"{tag}: Maker and Place are selects with the API's counts, 'Any maker' and 'Any place' carrying none",
+                  texts("#f-maker") == ["Any maker"] + [f"{v} ({n})" for v, n in fm["maker"].items()] and texts("#f-where") == ["Any place"] + [f"{v.replace('_', ' ')} ({n})" for v, n in fm["where"].items()])
+            page.select_option("#f-live", "stale")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
+            check(f"{tag}: 'Changed since recorded' filters by the API's live=stale, and the address keeps it",
+                  rows_of(page) == labels("live=stale&sort=label&dir=asc&limit=20&offset=0") == ["STALE-1"] and page.evaluate("location.search") == "?live=stale", [rows_of(page), page.evaluate("location.search")])
+            page.select_option("#f-live", "")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
+            page.select_option("#f-live", "no_reader")
+            page.wait_for_function(f"document.querySelector('#count').textContent.includes(' of {live_n['no_reader']} devices')")
+            check(f"{tag}: 'Not connected' filters to the units no reader has", rows_of(page) == labels("live=no_reader&sort=label&dir=asc&limit=20&offset=0") and "live=no_reader" in page.evaluate("location.search"), rows_of(page)[:3])
+            page.click("#clear")
+            page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
+            # ---- the search and the kind chips: two rows at most
+            tops = page.evaluate("[...document.querySelectorAll('#q, #f-kind .rl-filter, #more-btn')].map(e => Math.round(e.getBoundingClientRect().top / 12))")
+            check(f"{tag}: the search, the kind chips and the filters' button fit two rows at 1440 px", len(set(tops)) <= 2, sorted(set(tops)))
             cells = page.evaluate("[...document.querySelectorAll('td.c-live')].map(c => [!!c.querySelector('.dotw'), !!c.querySelector('.ui-badge')])")
             check(f"{tag}: the Live words are dot words, none a filled badge", cells and all(c == [True, False] for c in cells), cells[:3])
             # ---- a click on a chip: the rows and every other chip's count follow, and the address says so
-            page.click("#f-kind .fchip[data-fk='kind=depth_image']")
-            page.wait_for_function("document.querySelector('#f-kind .fchip[aria-pressed=true]')?.dataset.fk === 'kind=depth_image' && !document.querySelector('#count').textContent.includes('30 units')")
+            page.click("#f-kind .rl-filter[data-fk='kind=depth_image']")
+            page.wait_for_function("document.querySelector('#f-kind .rl-filter[aria-pressed=true]')?.dataset.fk === 'kind=depth_image' && !document.querySelector('#count').textContent.includes('30 devices')")
             api_rows = labels("kind=depth_image&sort=label&dir=asc&limit=20&offset=0")
             fm2 = get_json(base, "/units?kind=depth_image")["facets_matching"]
-            check(f"{tag}: the kind chip filters (the API's rows), the address keeps it, and the status chips count what that gives",
+            check(f"{tag}: the kind chip filters (the API's rows), the address keeps it, and the conditions count what that gives",
                   rows_of(page) == api_rows and page.evaluate("location.search") == "?kind=depth_image"
-                  and page.evaluate("[...document.querySelectorAll('#f-status .fchip')].map(c => c.textContent)")[1:] == [f"{k}{n}" for k, n in sorted(fm2["status"].items(), key=lambda kv: ["ok", "unsure", "broken", "problem"].index(kv[0]))],
+                  and texts("#f-status") == condition_options(fm2["status"]),
                   [rows_of(page), page.evaluate("location.search")])
-            page.click("#f-kind .fchip[data-fk='kind=depth_image']")  # a pressed chip again: the filter is off
-            page.wait_for_function("document.querySelector('#f-kind .fchip[aria-pressed=true]').dataset.fk === 'kind='")
-            page.click("#f-status .fchip[data-fk='status=problem']")
+            page.click("#f-kind .rl-filter[data-fk='kind=depth_image']")  # a pressed chip again: the filter is off
+            page.wait_for_function("document.querySelector('#f-kind .rl-filter[aria-pressed=true]').dataset.fk === 'kind='")
+            page.select_option("#f-status", "problem")
             page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
-            check(f"{tag}: pressing a pressed chip drops the filter; the problem chip leaves the one unit with a problem and the address says so",
+            check(f"{tag}: pressing a pressed chip drops the filter; 'Has a problem' leaves the one unit with a problem and the address says so",
                   rows_of(page) == ["GHOST-1"] and page.evaluate("location.search") == "?status=problem", [rows_of(page), page.evaluate("location.search")])
             page.click("#clear")
             page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 20")
             check(f"{tag}: Clear filters puts the bare address and the first page back", page.evaluate("location.search") == "" and page.is_hidden("#clear"), page.evaluate("location.search"))
             page.select_option("#f-maker", "Luxonis")
-            page.wait_for_function("document.querySelector('#f-maker').value === 'Luxonis' && document.querySelector('#count').textContent.includes(' of 26 units')")
+            page.wait_for_function("document.querySelector('#f-maker').value === 'Luxonis' && document.querySelector('#count').textContent.includes(' of 26 devices')")
             check(f"{tag}: the maker select filters by the API (and keeps its choice when the options are drawn again)", rows_of(page) == labels("maker=Luxonis&sort=label&dir=asc&limit=20&offset=0")
                   and page.evaluate("document.querySelector('#f-maker').value") == "Luxonis" and "maker=Luxonis" in page.evaluate("location.search"), page.evaluate("location.search"))
             page.select_option("#f-maker", "")
-            page.wait_for_function("document.querySelector('#count').textContent.includes(' of 30 units')")
+            page.wait_for_function("document.querySelector('#count').textContent.includes(' of 30 devices')")
             # ---- sort
             page.click("th[data-col=since] button")
             page.wait_for_function("document.querySelector('th[data-col=since]').getAttribute('aria-sort') === 'ascending'")
@@ -684,7 +776,7 @@ def inventory_checks(browser, base, scratch):
             page.click("#next")
             page.wait_for_function("document.querySelector('#count').textContent.startsWith('21')")
             check(f"{tag}: Next shows the API's second page (ten units), the footer's range follows and the address says page=2",
-                  rows_of(page) == labels("sort=label&dir=asc&limit=20&offset=20") and page.inner_text("#count") == f"21\u2013{total} of {total} units" and "page=2" in page.evaluate("location.search")
+                  rows_of(page) == labels("sort=label&dir=asc&limit=20&offset=20") and page.inner_text("#count") == f"21\u2013{total} of {total} devices" and "page=2" in page.evaluate("location.search")
                   and page.is_disabled("#next") and not page.is_disabled("#prev"), [page.inner_text("#count"), page.evaluate("location.search")])
             page.reload()
             page.wait_for_selector("table.list tbody tr")
@@ -699,20 +791,20 @@ def inventory_checks(browser, base, scratch):
 
             # ---- the address is the view: open one with everything set
             ctx, page, problems = open_page(browser, base + "/?kind=image&status=ok&sort=since&dir=desc&limit=50&q=oak", scheme, width=1440)
-            page.wait_for_selector(".empty, table.list tbody tr")
+            page.wait_for_selector(".rl-empty, table.list tbody tr")
             settle(page)
             check(f"{tag}: an address with a view in it opens that view: the chips, the header and the search say so, and the rows are the API's",
-                  page.get_attribute("#f-kind [data-fk='kind=image']", "aria-pressed") == "true" and page.get_attribute("#f-status [data-fk='status=ok']", "aria-pressed") == "true"
+                  page.get_attribute("#f-kind [data-fk='kind=image']", "aria-pressed") == "true" and page.is_visible("#f-status") and page.input_value("#f-status") == "ok"
                   and page.input_value("#q") == "oak" and page.input_value("#limit") == "50" and page.get_attribute("th[data-col=since]", "aria-sort") in ("descending", None)
                   and (rows_of(page) if page.locator("table.list").count() else []) == labels("kind=image&status=ok&q=oak&sort=since&dir=desc&limit=50&offset=0"), page.evaluate("location.search"))
             ctx.close()
 
             # ---- an empty answer
             ctx, page, problems = open_page(browser, base + "/?q=nothing-has-this-word&kind=depth_image", scheme, width=1440)
-            page.wait_for_selector(".empty")
+            page.wait_for_selector(".rl-empty")
             settle(page)
-            check(f"{tag}: nothing matching says 'No unit matches.' and offers Clear filters", "No unit matches." in page.inner_text(".empty") and page.is_visible(".empty button:has-text('Clear filters')")
-                  and page.inner_text("#count").startswith("0\u20130 of 0 units"), page.inner_text(".empty"))
+            check(f"{tag}: nothing matching says 'Nothing matches' and offers Clear filters", "Nothing matches" in page.inner_text(".rl-empty") and page.is_visible(".rl-empty button:has-text('Clear filters')")
+                  and page.inner_text("#count").startswith("0\u20130 of 0 devices"), page.inner_text(".rl-empty"))
             if SHOTS:
                 SHOTS.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(SHOTS / f"inventory-nomatch-{scheme}-1440.png"), full_page=True)
@@ -726,8 +818,8 @@ def inventory_checks(browser, base, scratch):
             api = {u["label"]: u for u in get_json(base, "/units?limit=100")["units"]}
             live = page.evaluate("Object.fromEntries([...document.querySelectorAll('table.list tbody tr')].map(r => [r.dataset.unit, [r.querySelector('td.c-live').innerText.trim().split('\\n').pop(), r.querySelector('[data-live]').dataset.live]]))")
             check(f"{tag}: the Live column says what the API says: live, stale and no reader, in words the status vocabulary draws",
-                  live["LIVE-1"] == ["live", "live"] and live["STALE-1"] == ["stale", "stale"] and live["D435F-1"] == ["no reader", "no_reader"] and all(v[1] == api[k]["live"] for k, v in live.items()), live)
-            check(f"{tag}: 'checked N s ago' is shown beside the count, from the API's age", re.fullmatch(r"Live: checked \d+ s ago", page.inner_text("#checked")) is not None, page.inner_text("#checked"))
+                  live["LIVE-1"] == ["Live", "live"] and live["STALE-1"] == ["Changed since recorded", "stale"] and live["D435F-1"] == ["Not connected", "no_reader"] and all(v[1] == api[k]["live"] for k, v in live.items()), live)
+            check(f"{tag}: 'checked N s ago' is shown beside the count, from the API's age", re.fullmatch(r"Connections checked \d+ s ago", page.inner_text("#checked")) is not None, page.inner_text("#checked"))
             check(f"{tag}: sorted by Live the live unit comes before the stale one and the one with no reader", rows_of(page)[:2] == ["LIVE-1", "STALE-1"] or rows_of(page).index("LIVE-1") < rows_of(page).index("STALE-1") < rows_of(page).index("D435F-1"), rows_of(page)[:4])
             page.wait_for_function("(() => { const i = document.querySelector('tr[data-unit=D435F-1] img'); return i && i.complete && i.naturalWidth > 0; })()")
             img = page.evaluate("(() => { const i = document.querySelector('tr[data-unit=\"D435F-1\"] img'); return i && [i.getAttribute('src'), i.naturalWidth, i.width, i.alt]; })()")
@@ -753,17 +845,18 @@ def inventory_checks(browser, base, scratch):
             page.wait_for_selector("table.list tbody tr")
             settle(page)
             card = page.evaluate("""(() => { const tr = document.querySelector('tr[data-unit=LIVE-1]'), cs = (el) => getComputedStyle(el);
-                return {tr: cs(tr).display, thead: document.querySelector('table.list thead').getBoundingClientRect().height, maker: cs(tr.querySelector('.c-maker')).display, sort: cs(document.querySelector('.sortbox')).display,
+                return {tr: cs(tr).display, thead: document.querySelector('table.list thead').getBoundingClientRect().height, maker: cs(tr.querySelector('.c-maker')).display, sort: !!document.querySelector('#more-btn').getClientRects().length,
                         scroll: document.documentElement.scrollWidth, width: innerWidth, h: tr.getBoundingClientRect().height, order: [...tr.children].map(c => c.className)}; })()""")
-            check(f"{tag}: at 390 px a unit is a card: a flex row of cells, the headers gone, the maker left out, the sort choice a select, and nothing scrolls sideways",
-                  card["tr"] == "flex" and card["thead"] <= 1 and card["maker"] == "none" and card["sort"] == "flex" and card["scroll"] <= card["width"], card)
+            check(f"{tag}: at 390 px a unit is a card: a flex row of cells, the headers gone, the maker left out, the button that opens the sort choice there, and nothing scrolls sideways",
+                  card["tr"] == "flex" and card["thead"] <= 1 and card["maker"] == "none" and card["sort"] and card["scroll"] <= card["width"], card)
+            page.click("#more-btn")
             page.select_option("#sort-select", "since")
             page.wait_for_function("document.querySelector('th[data-col=since]').getAttribute('aria-sort') === 'ascending'")
             check(f"{tag}: the phone's sort select orders by the API (ascending first) and its button reverses it", rows_of(page) == labels("kind=depth_image&sort=since&dir=asc&limit=20&offset=0"), rows_of(page)[:3])
             page.click("#sort-dir")
             page.wait_for_function("document.querySelector('th[data-col=since]').getAttribute('aria-sort') === 'descending'")
             check(f"{tag}: the phone's reverse button reverses it", rows_of(page) == labels("kind=depth_image&sort=since&dir=desc&limit=20&offset=0"), rows_of(page)[:3])
-            check(f"{tag}: the card's chips and buttons are touch size: 32 px or more", page.evaluate("Math.min(...[...document.querySelectorAll('.fchip')].map(c => c.getBoundingClientRect().height))") >= 32)
+            check(f"{tag}: the card's chips and buttons are touch size: 32 px or more", page.evaluate("Math.min(...[...document.querySelectorAll('.rl-filter')].map(c => c.getBoundingClientRect().height))") >= 32)
             check(f"{tag}: Inventory at 390 px has no console error or failed request", not problems, problems)
             if SHOTS:
                 page.screenshot(path=str(SHOTS / f"inventory-filtered-{scheme}-390.png"), full_page=True)
@@ -774,8 +867,8 @@ def inventory_checks(browser, base, scratch):
             ph = page.evaluate("""(() => { const tr = document.querySelector('tr[data-unit=D435F-1]'), top = (el) => Math.round(el.getBoundingClientRect().top);
                 return {h: document.querySelector('#units').getBoundingClientRect().height, n: document.querySelectorAll('table.list tbody tr').length, label: top(tr.querySelector('.c-label')), status: top(tr.querySelector('.c-status')),
                         kind: top(tr.querySelector('.c-kind')), where: top(tr.querySelector('.c-where')), since: top(tr.querySelector('.c-since')), card: tr.getBoundingClientRect().height,
-                        sort: !!document.querySelector('.sortbox') && getComputedStyle(document.querySelector('.sortbox')).display !== 'none'}; })()""")
-            check(f"{tag}: a phone card has the label and status on its first line, kinds, place and date on its second, and a Sort control",
+                        sort: !!document.querySelector('#more-btn').getClientRects().length}; })()""")
+            check(f"{tag}: a phone card has the label and status on its first line, kinds, place and date on its second, and the button to the sort choice",
                   ph["label"] == ph["status"] and ph["kind"] == ph["where"] == ph["since"] and ph["kind"] > ph["label"] and ph["sort"], ph)
             check(f"{tag}: 20 cards stand in about the mockup's height: its cards are about 2100 px for units of one or two kinds, this fixture's units have three and wrap to a fourth line (at most 2400)", ph["n"] == 20 and ph["h"] <= 2400, ph)
             ctx.close()
@@ -785,7 +878,7 @@ def inventory_checks(browser, base, scratch):
                 settle(page)
                 page.screenshot(path=str(SHOTS / f"inventory-default-{scheme}-390.png"), full_page=True)
                 page.goto(base + "/?q=nothing-has-this-word")
-                page.wait_for_selector(".empty")
+                page.wait_for_selector(".rl-empty")
                 settle(page)
                 page.screenshot(path=str(SHOTS / f"inventory-nomatch-{scheme}-390.png"), full_page=True)
                 ctx.close()
@@ -815,8 +908,8 @@ def inventory_checks(browser, base, scratch):
         page.wait_for_selector("table.list tbody tr")
         settle(page)
         cells = page.evaluate("[...document.querySelectorAll('td.c-live')].slice(0, 2).map(c => [c.innerText.trim().split('\\n').pop(), c.querySelector('[data-live]').dataset.live])")
-        check("inventory: a unit whose reader did not answer is 'offline' and one not yet checked is a dash, and the footer says 'not checked yet'",
-              cells == [["offline", "offline"], ["\u2013", "unchecked"]] and page.inner_text("#checked") == "Live: not checked yet", [cells, page.inner_text("#checked")])
+        check("inventory: a unit whose reader did not answer is 'Reader not answering' and one not yet checked is a dash, and the footer says so",
+              cells == [["Reader not answering", "offline"], ["\u2013", "unchecked"]] and page.inner_text("#checked") == "Connections not checked yet", [cells, page.inner_text("#checked")])
         ctx.close()
     finally:
         path.write_text(original)
@@ -858,11 +951,11 @@ def checks(browser, base):
         check(f"{scheme}: Inventory does not repeat 'draft' on every row: a model page is named only when it is not a draft",
               page.locator("[data-sensor-status]").count() == 0 and {u["sensor_status"] for u in units["units"]} == {"draft", None}, [u["sensor_status"] for u in units["units"]])
         check(f"{scheme}: ok is a dot and the word, not a filled badge; a problem is still a badge with a glyph and a word",
-              page.evaluate("(() => { const ok = document.querySelector('table.list td.c-status .dotw[data-status=ok]'); return !!ok && ok.innerText.trim() === 'ok' && !!ok.querySelector('i') && !document.querySelector('table.list td.c-status .ui-badge[data-status=ok]')"
+              page.evaluate("(() => { const ok = document.querySelector('table.list td.c-status .dotw[data-status=ok]'); return !!ok && ok.innerText.trim() === 'Fine' && !!ok.querySelector('i') && !document.querySelector('table.list td.c-status .ui-badge[data-status=ok]')"
                             " && !!document.querySelector('table.list tr[data-unit=GHOST-1] .ui-badge .ui-glyph'); })()"))
         page.fill("#q", "luxonis")
         page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 1")
-        check(f"{scheme}: search is the API's: 'luxonis' leaves the OAK unit (the unit with no page has no maker)", page.inner_text("#count") == "1\u20131 of 1 unit (3 in the file)", page.inner_text("#count"))
+        check(f"{scheme}: search is the API's: 'luxonis' leaves the OAK unit (the unit with no page has no maker)", page.inner_text("#count") == "1\u20131 of 1 device (3 in all)", page.inner_text("#count"))
         page.fill("#q", "")
         page.wait_for_function("document.querySelectorAll('table.list tbody tr').length === 3")
         # ---- the brand and the theme
@@ -871,10 +964,10 @@ def checks(browser, base):
         sw = page.evaluate("[...document.querySelectorAll('header .ui-switcher a')].map((a) => [a.textContent, a.getAttribute('aria-current'), a.hasAttribute('href')])")
         check(f"{scheme}: the app switcher lists the three apps, the Workshop current; on its own origin the other two are disabled (the page is not behind the Observatory)",
               sw == [["Observatory", None, False], ["Mission Control", None, False], ["Workshop", "page", True]], sw)
-        check(f"{scheme}: the crumbs' section is Inventory, a menu of the six sections with the current one marked",
-              page.evaluate("document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '')") == "Inventory"
+        check(f"{scheme}: the crumbs' section is My devices, a menu of the six sections with the current one marked",
+              page.evaluate("document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '')") == "My devices"
               and page.evaluate("[...document.querySelectorAll('.ui-crumbs-section a')].map(a => [a.textContent, a.getAttribute('aria-current')])")
-              == [["Inventory", "page"], ["Sensors", None], ["Discover", None], ["Drivers", None], ["Learn", None], ["Projects", None]])
+              == [["Projects", None], ["My devices", "page"], ["Sensors", None], ["Drivers", None], ["Find devices", None], ["Learn", None]])
         bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
         page.click("[data-slot=theme] button")
         flipped = page.evaluate("[document.documentElement.dataset.theme, localStorage.getItem('rl.theme'), getComputedStyle(document.body).backgroundColor]")
@@ -2384,7 +2477,7 @@ def iphone_checks(browser, scratch):
         page.wait_for_selector("table.list tbody tr:has-text('PHONE-1')")
         row = page.inner_text("table.list tbody tr:has-text('PHONE-1')")
         check("iPhone Inventory: the unit is listed with its model page, its maker and the kinds the page provides, in the short words (a draft is not repeated on the row)",
-              all(w in row for w in ("Apple iPhone 15 Pro", "Apple", "depth", "imu")) and "draft" not in row and "depth_image" not in row, row)
+              all(w in row for w in ("Apple iPhone 15 Pro", "Apple", "Depth", "Motion")) and "draft" not in row and "depth_image" not in row, row)
         ctx.close()
 
         # ---- the unit's page
@@ -3664,6 +3757,7 @@ def prefix_checks(browser, base):
     try:
         root = proxy.base + "/workshop"
         ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+        ctx.add_init_script(LIST_VIEW)
         page = ctx.new_page()
         problems, requested = [], []
         page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
@@ -3684,8 +3778,8 @@ def prefix_checks(browser, base):
         page.wait_for_selector("#facts table.list tbody tr")
         settle(page)
         check("behind /workshop/: the unit's sensor link goes to the sensor page under the prefix", page.url == root + "/sensors/oak", page.url)
-        for name, path, wait in (("Sensors", "/sensors", "table.mod tbody tr"), ("Discover", "/discover", "[data-offer]"), ("Drivers", "/drivers", "section[data-reader]"),
-                                 ("Inventory", "/", "table.list tbody tr")):
+        for name, path, wait in (("Sensors", "/sensors", "table.mod tbody tr"), ("Find devices", "/discover", "[data-offer]"), ("Drivers", "/drivers", "section[data-reader]"),
+                                 ("My devices", "/", "table.list tbody tr")):
             page.click(".ui-crumbs-menu")
             page.click(f".ui-crumbs-section a:has-text('{name}')")
             page.wait_for_function(f"(document.querySelector('.ui-crumbs-menu') || {{}}).textContent === '{name}▾'")
@@ -4028,6 +4122,7 @@ def palette_shell_checks(browser, base):
     # the first paint asks for no palette module; the button and Ctrl K do
     for how in ("key", "button"):
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_init_script(LIST_VIEW)
         page = ctx.new_page()
         urls = []
         page.on("request", lambda r: urls.append(r.url))
@@ -4052,6 +4147,7 @@ def palette_shell_checks(browser, base):
         ctx.close()
 
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    ctx.add_init_script(LIST_VIEW)
     page = ctx.new_page()
     urls = []
     page.on("request", lambda r: urls.append(r.url))
@@ -4147,6 +4243,7 @@ def palette_list_checks(browser, base):
 
 def palette_discover_checks(browser, base):
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    ctx.add_init_script(LIST_VIEW)
     page = ctx.new_page()
     asked = []
     page.on("request", lambda r: asked.append(r.url) if r.url.split("?")[0].endswith("/api/v1/discover") else None)
@@ -4345,7 +4442,7 @@ def learn_checks(browser, base):
             settle(page)
             check(f"{tag}: one article for each lesson, in the API's order, each with its id as its anchor", page.evaluate("[...document.querySelectorAll('main article.lesson')].map(a => a.id)") == [lz["id"] for lz in lessons])
             crumbs = page.evaluate("[document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '').trim(), [...document.querySelectorAll('.ui-crumbs-section li a')].map(a => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])]")
-            check(f"{tag}: the bar's section is Learn and its menu lists Inventory, Sensors, Discover, Drivers, Learn and Projects, relative", crumbs[0] == "Learn" and crumbs[1] == [["Inventory", "./", None], ["Sensors", "sensors", None], ["Discover", "discover", None], ["Drivers", "drivers", None], ["Learn", "learn", "page"], ["Projects", "projects", None]], crumbs)
+            check(f"{tag}: the bar's section is Learn and its menu lists Projects, My devices, Sensors, Drivers, Find devices and Learn, relative", crumbs[0] == "Learn" and crumbs[1] == [["Projects", "projects", None], ["My devices", "./", None], ["Sensors", "sensors", None], ["Drivers", "drivers", None], ["Find devices", "discover", None], ["Learn", "learn", "page"]], crumbs)
             check(f"{tag}: the pill says how many lessons, the API's", page.inner_text("[data-slot=pills] .num") == str(len(lessons)) and "lessons" in page.inner_text("[data-slot=pills]"), page.inner_text("[data-slot=pills]"))
             idx = page.evaluate("[...document.querySelectorAll('nav.les-index a')].map(a => [a.dataset.index, a.textContent, a.getAttribute('href')])")
             check(f"{tag}: a lesson index at the top: a link for each lesson, by its title, to its anchor (relative)", idx == [[lz["id"], lz["title"], f"learn#{lz['id']}"] for lz in lessons]
@@ -5237,6 +5334,7 @@ def desk_checks(browser, base, scratch, recordings_url):
 
         # ---- a reader that stopped reading says so on the page (the reader's own fault, here put into its streams.list answer)
         ctx3 = browser.new_context(viewport={"width": 1100, "height": 900})
+        ctx3.add_init_script(LIST_VIEW)
         page3 = ctx3.new_page()
 
         def with_fault(route):
@@ -5957,14 +6055,14 @@ def projects_checks(browser, base, scratch):
     evil = 'Duck <img src=x onerror="window.pwned=1"> past <b>obstacles</b>'
     base_commit, other_commit = "a" * 40, "b" * 40
     ctx, page, problems = open_page(browser, base + "/projects", "dark", width=1100)
-    page.wait_for_selector("[data-form=new-project]")
+    page.wait_for_selector("#new-project-open")
     page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
     settle(page)
     check("projects: the list is empty and says so in a sentence, with the form to make one", page.locator("#projects-empty").count() == 1 and page.locator("[data-project]").count() == 0
           and page.inner_text("#projects-count") == "0 projects" and get_json(base, "/projects")["projects"] == [], page.inner_text("main")[:200])
     crumbs = page.evaluate("[document.querySelector('.ui-crumbs-menu').textContent.replace('▾', ''), [...document.querySelectorAll('.ui-crumbs-section a')].map(a => a.textContent)]")
-    check("projects: the bar's section is Projects, and the section menu lists Projects last", crumbs[0] == "Projects" and crumbs[1][-1] == "Projects", crumbs)
-    page.click("[data-form=new-project] summary")
+    check("projects: the bar's section is Projects, and the section menu lists Projects first", crumbs[0] == "Projects" and crumbs[1][0] == "Projects", crumbs)
+    page.click("#new-project-open")
     page.fill("#np-title", evil)
     page.fill("#np-problem", "It fails in doorways.\nSecond line <script>window.pwned=2</script>")
     page.fill("#np-robot", "duck")
@@ -6098,8 +6196,8 @@ def projects_checks(browser, base, scratch):
 
     # a second project in the list: a vision one, recorded with the same page's form, and the broken one is said
     ctx, page, problems = open_page(browser, base + "/projects", "dark", width=1100)
-    page.wait_for_selector("[data-form=new-project]")
-    page.click("[data-form=new-project] summary")
+    page.wait_for_selector("#new-project-open")
+    page.click("#new-project-open")
     page.fill("#np-title", "Recognise the cubes")
     page.fill("#np-problem", "The paid model costs a call per question.")
     page.select_option("#np-kind", "vision")
@@ -6204,6 +6302,7 @@ def projects_checks(browser, base, scratch):
     try:
         root = proxy.base + "/workshop"
         ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+        ctx.add_init_script(LIST_VIEW)
         page = ctx.new_page()
         problems, requested = [], []
         page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
@@ -6218,8 +6317,8 @@ def projects_checks(browser, base, scratch):
         settle(page)
         check("behind /workshop/: a project's card opens its page under the prefix", page.url == f"{root}/projects/{pid}", page.url)
         page.click("#all-projects")
-        page.wait_for_selector("[data-form=new-project]")
-        page.click("[data-form=new-project] summary")
+        page.wait_for_selector("#new-project-open")
+        page.click("#new-project-open")
         page.fill("#np-title", "Through the mount")
         page.fill("#np-problem", "A write behind the prefix.")
         page.select_option("#np-kind", "vision")

@@ -3,8 +3,8 @@
 The Workshop ([RFC-0042](../../docs/rfc/RFC-0042-the-workshop.md),
 [PRD-007](../../docs/prd/PRD-007-workshop.md)). Built so far (V1, V4a, V4b and V5a of the [build
 plan](../../docs/wip/WORKSHOP-BUILD-PLAN.md)): the schemas, and an app with an API
-([`CONTRACT.md`](CONTRACT.md)) and pages: Inventory, Sensors (by kind), a sensor page, Drivers,
-Discover ("plug it in"), and a unit's page with the live viewer, controls drawn from the reader's
+([`CONTRACT.md`](CONTRACT.md)) and pages: Projects, My devices, Sensors (by kind), a sensor page, Drivers,
+Find devices ("plug it in"), and a unit's page with the live viewer, controls drawn from the reader's
 declaration, presets and the stale check; and Record, Snapshot, the unit's runs read through the
 Observatory and opened there (V5b; V5a had a list of the reader's recordings and a replay beside the
 live view). Its only writes are the units file (a unit the operator accepts),
@@ -45,7 +45,8 @@ when the Workshop starts if it is missing; a units file you name that is missing
 presets are kept in `--state DIR`, default `<data>/state/workshop`, as `presets/<sha256>.json`.
 `--sensors DIR` names the **shared** catalog's folder of pages (default:
 the repository's `sensors/`); your own pages live in the private catalog (below). Accepting a unit
-in Discover rewrites the `--units` file, so give a copy of the fixture, not the checked-in one, if
+in Find devices rewrites the `--units` file, so
+give a copy of the fixture, not the checked-in one, if
 you try that.
 
 **With a camera, on the Mac: two commands.** The reader owns the camera; the Workshop talks to it.
@@ -65,7 +66,7 @@ Only the tests and one local start have run this against the new file; the real 
 been run against it on the operator's machines.
 
 (`--device fake` gives a camera that needs no hardware: serial `FAKE0001`, model `FakeCam`.) Open
-Discover to have the camera offered: a new unit of a model the catalog knows is added with a label
+Find devices to have the camera offered: a new unit of a model the catalog knows is added with a label
 and a place; a unit already in the inventory opens at `/units/<label>`, where the viewer, the streams,
 the settings and the presets are. The page opens the reader's WebSocket (`ws://127.0.0.1:8788`)
 itself; the Workshop forwards no stream, only the control requests, and it holds the reader's
@@ -104,7 +105,7 @@ amendment A2). The Workshop reads three kinds of catalog and marks every model w
   `~/Documents`) and `%USERPROFILE%\Documents\Outpost\catalog` on Windows. The Sensors page shows the
   path in use (`GET /api/v1/catalogs`). The Workshop makes the **default** folder when it starts (an
   empty `sensors/` and a README); a folder you **set** that is missing is shown as an error and never
-  made. Discover's "new model" steps name this folder: a page you write there is read at once.
+  made. Find devices' "new model" steps name this folder: a page you write there is read at once.
 - **other:** the installation's `catalogs`, a list of folders (a clone of someone's published
   catalog), read-only.
 
@@ -150,7 +151,7 @@ integration they move there and the kind table (`kinds.json`, a copy of `libs/se
 
 ## The RPLIDAR C1
 
-The C1 is at the same level as the depth cameras, by the same code: Discover offers it (and says
+The C1 is at the same level as the depth cameras, by the same code: Find devices offers it (and says
 how the driver found it: the USB ids are a candidate filter, not an identity), its unit page draws
 the scan, says it declares no settings (so no preset), says a scan has nothing to hold, records and
 snapshots it, and keeps the stale check to the firmware (the C1 has no calibration); its sensor
@@ -163,7 +164,7 @@ real run, on the Mac and then the X3, is the operator's.
 
 The iPhone 15 Pro is at the same level, by the same code. A phone has no USB to look at, so the
 Workshop learns it from a reader the operator starts at its address, `outpost-sensor serve
---device iphone --serial HOST:PORT`, named in the installation file like any reader; Discover
+--device iphone --serial HOST:PORT`, named in the installation file like any reader; Find devices
 offers it and says the address was named, not found. Its unit page draws colour, depth, the IMU
 and the pose (the pose panel states that only `normal` tracking is published), says it declares
 no settings (so no preset), keeps Hold and the numbers (it has a depth stream), records the five

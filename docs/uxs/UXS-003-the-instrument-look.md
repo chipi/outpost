@@ -187,6 +187,13 @@ And with them:
   freshness as the age ("Microduck is not answering", "Microduck's state is 13 s old").
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
+- **The Workshop's lists as picture tiles** (2026-12-27, the operator's direction; My devices and
+  Projects built, Sensors, Drivers, Find devices and Learn next): a list page opens as tiles, a 16:9
+  picture with one state on it, the name, one line and the kinds in their colours, and switches to the
+  list for sorting and comparing; the choice is kept. Little is on screen at once: the search and the
+  kinds, the rest behind "More filters". The parts are UXS-002's `rl-item`, `rl-tools` and `rl-empty`.
+  The names on screen changed with it: Inventory is My devices, Discover is Find devices, and the
+  section menu starts with Projects. The entries below keep the names of their day.
 - **The Workshop's shell** (built 2026-12-22, step 1 of its rebuild): on every Workshop page the
   bar (the brand and switcher, the crumbs `<section ▾> / <thing>` with the menu of Inventory,
   Sensors, Discover and Drivers, number-first pills, the Commands button with its `Ctrl K` before

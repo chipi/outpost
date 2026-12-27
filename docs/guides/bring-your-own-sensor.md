@@ -69,11 +69,11 @@ accepted.
 
 ## 3. A unit
 
-Start a reader with the camera plugged in, start the Workshop with `--installation` naming it, and open
-Discover ("plug it in"). The Workshop offers one of four things for each device it sees: the unit is
-known, a new unit of a model the catalog has, a model with no page (it lists the steps of section 1;
-no agent drafts the page), or nothing found. Accepting is the operator's own act; it appends the
-unit to the units file and writes nothing else. The commands are in
+Start a reader with the camera plugged in, start the Workshop with `--installation` naming it, and
+open Find devices ("plug it in"). The Workshop offers one of four things for each device it sees:
+the unit is known, a new unit of a model the catalog has, a model with no page (it lists the steps
+of section 1; no agent drafts the page), or nothing found. Accepting is the operator's own act; it
+appends the unit to the units file and writes nothing else. The commands are in
 [`apps/workshop/README.md`](https://github.com/chipi/outpost/blob/main/apps/workshop/README.md).
 
 ## What this page does not cover

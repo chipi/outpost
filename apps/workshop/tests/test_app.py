@@ -442,6 +442,37 @@ class Pictures(Base):
         self.assertEqual((len(rows["T-1"]), rows["B-1"], rows["G-1"]), (3, [], []))
         self.assertEqual({s["id"]: s["pictures"] for s in self.j("/api/v1/sensors")[1]["sensors"]}["bare"], [])
 
+    def test_the_rows_say_the_first_pictures_ground_cut_when_the_page_names_none_and_null_without_a_picture(self):
+        pic = {"view": "front", "file": "tst-front.png", "from": "https://example.org/p", "source": "https://example.org/f", "credit": "© Maker; the manufacturer holds the copyright", "read_at": "2026-12-21"}
+        self.put_page(page("dim", pictures=[{**pic, "ground": "dark"}]))
+        (self.sensors / "dim" / "tst-front.png").write_bytes(self.PNG)
+        self.put_page(page("bare"))
+        self.put_units({"T-1": unit("tst"), "D-1": unit("dim"), "B-1": unit("bare"), "G-1": unit("gone")})
+        self.assertEqual({u["label"]: u["picture_ground"] for u in self.j("/api/v1/units")[1]["units"]}, {"T-1": "cut", "D-1": "dark", "B-1": None, "G-1": None})
+        self.assertEqual({s["id"]: s["picture_ground"] for s in self.j("/api/v1/sensors")[1]["sensors"]}, {"tst": "cut", "dim": "dark", "bare": None})
+
+
+class RobotPictures(Base):
+    """GET /robots/{name}/picture: the picture of a robot this machine's installation registers, by its name only."""
+
+    def start(self, readers=None):
+        (self.root / "duck.png").write_bytes(Pictures.PNG)
+        workshop = api.Workshop(self.sensors, self.units_file, readers, robot_pictures={"duck": self.root / "duck.png", "lost": self.root / "gone.png"})
+        self.server = WorkshopServer(0, workshop)
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
+        self.base = f"http://127.0.0.1:{self.server.port}"
+
+    def test_a_registered_robots_picture_is_served_with_its_type(self):
+        status, headers, body = self.get("/api/v1/robots/duck/picture")
+        self.assertEqual((status, headers["Content-Type"], body), (200, "image/png", Pictures.PNG))
+
+    def test_an_unknown_robot_a_path_and_a_file_that_is_gone_are_404(self):
+        for name in ("nope", "lost", "..%2funits.json", "duck.png", "%2fetc%2fpasswd"):
+            with self.subTest(name):
+                status, _, body = self.get(f"/api/v1/robots/{name}/picture")
+                self.assertEqual((status, json.loads(body)["error"]["code"]), (404, "not_found"))
+
 
 class UnitsList(Base):
     """GET /units: sort, dir, limit, offset, matched, facets_matching and the sensor filter (additive, contract 1); a call with none of them is answered as before."""

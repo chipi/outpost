@@ -63,6 +63,13 @@ class Pictures(unittest.TestCase):
     def test_a_picture_with_its_source_credit_and_date_validates_and_dims_are_optional(self):
         sp.validate_sensor(page(pictures=[picture(), picture(file="b.png", dims_mm=[10, 20])]))
 
+    def test_a_ground_is_optional_and_one_of_the_three(self):
+        for ground in sp.PICTURE_GROUNDS:
+            sp.validate_sensor(page(pictures=[picture(ground=ground)]))
+        for bad in ("teal", "", None, ["dark"]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "ground"):
+                sp.validate_sensor(page(pictures=[picture(ground=bad)]))
+
     def test_each_part_of_a_picture_is_named_when_missing_or_wrong(self):
         for k in ("view", "file", "from", "source", "credit", "read_at"):
             raw = picture()

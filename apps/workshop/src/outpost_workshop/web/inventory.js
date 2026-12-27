@@ -55,6 +55,7 @@ put(main, h('h1', { class: 'sr' }, 'My devices'), started,
 
 function showMore(on) {
   more.hidden = !on;
+  main.querySelector('#tools').dataset.more = String(on);
   moreBtn.setAttribute('aria-expanded', String(on));
 }
 showMore(['live', 'maker', 'where', 'status', 'sort', 'dir'].some((k) => state[k] !== DEFAULTS[k]));
@@ -102,6 +103,7 @@ function kindChip(id, look, n) {
 
 function drawFacets(r) {
   const m = r.facets_matching;
+  kindChips.dataset.on = String(Boolean(state.kind));
   put(kindChips, kindChip('', { word: 'Everything', kind: null }, null), kindOrder(Object.keys(m.kind)).map((k) => kindChip(k, kindLook(k, r.kind_words), m.kind[k])));
   options(liveSel, 'live', 'Any connection', m.live, CONNECTION);
   options(statusSel, 'status', 'Any condition', Object.fromEntries(Object.keys(m.status).sort((a, b) => STATUSES.indexOf(a) - STATUSES.indexOf(b)).map((k) => [k, m.status[k]])), CONDITION);
@@ -126,6 +128,7 @@ function tileState(u) {
 function tile(u, words) {
   const e = item({ href: unitHref(u.label), id: u.label, name: u.label, line: u.sensor_name ?? (u.sensor ? `${u.sensor} (no page)` : 'No sensor named'), kinds: u.kinds.map((k) => kindLook(k, words)),
     picture: u.pictures[0] ? { src: u.pictures[0], ground: u.picture_ground } : null, state: tileState(u) });
+  e.dataset.focus = 'unit=' + u.label;
   if (u.problems.length) e.title = u.problems.join('\n');
   return h('div', { role: 'listitem' }, e);
 }
@@ -193,7 +196,7 @@ function drawChecked() {
 }
 
 function draw(r, quiet) {
-  const key = JSON.stringify({ ...r, checked_age_s: 0 });
+  const key = JSON.stringify({ ...r, checked_at: null, checked_age_s: null, units: r.units.map((u) => ({ ...u, checked_at: null })) });
   last = r;
   arrived = Date.now();
   if (quiet && key === lastKey) return drawChecked();  // a poll that found nothing new leaves the table, and the focus in it, alone
@@ -204,7 +207,7 @@ function draw(r, quiet) {
   drawList(r);
   drawFoot(r);
   drawChecked();
-  if (focus) main.querySelector(`[data-focus="${focus}"]`)?.focus();
+  if (focus) main.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 
 async function load(quiet = false) {

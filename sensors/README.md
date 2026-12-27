@@ -107,7 +107,7 @@ device is in hand); adding a kind is a decision for the kind table, not for a pa
 ## Pictures and credit
 
 A page's `pictures` hold the maker's own product images, kept small (at most 320 px, WebP) in the
-page's folder and shown by the Workshop (the Inventory's thumbnail, served by
+page's folder and shown by the Workshop (the tiles and rows of My devices, served by
 `/api/v1/sensors/{id}/pictures/{name}`). The copyright stays with the manufacturer, so each picture
 says whose it is and where it came from:
 

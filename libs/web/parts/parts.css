@@ -109,7 +109,8 @@
   .rl-filter, .rl-switch button { min-height: var(--tap-min); }
   .rl-fold > summary { min-height: var(--tap-min); }
   .rl-tools > .ui-input { flex: 1 1 160px; width: auto; }
-  .rl-filters { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-right: 48px; -webkit-mask-image: linear-gradient(90deg, black 88%, transparent); mask-image: linear-gradient(90deg, black 88%, transparent); }
+  .rl-filters { flex: 1 1 100%; }
+  .rl-tools > .ui-btn, .rl-tools .rl-right > .ui-btn { min-height: var(--tap-min); }
   .rl-tools .rl-right { flex: 1 1 100%; justify-content: space-between; }
   .rl-item--row { display: grid; grid-template-columns: 92px 1fr; gap: 2px var(--sp-3); }
   .rl-item--row .rl-pic { width: 92px; grid-row: 1 / span 2; }
