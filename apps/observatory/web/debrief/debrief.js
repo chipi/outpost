@@ -314,7 +314,7 @@ function renderCameraAi(p) {
     add('Asks', `${NUM(s.asks)} (${NUM(s.answers)} answered)`);
     add('Found', NUM(s.found));
     add('Matched', NUM(s.matched));
-    add('Wrong', NUM(s.wrong));
+    add('Wrong', s.wrong_words);
     add('Missed', s.missed == null ? 'not known' : NUM(s.missed));
     add('Median error', NUM(s.median_error_m, 'm'));
     add('Largest error', NUM(s.largest_error_m, 'm'));

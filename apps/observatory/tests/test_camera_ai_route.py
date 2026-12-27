@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory() as tmp:
     k_nolabel = made("nolabel", {**FIX, "perception_check": {k: v for k, v in CHECK.items() if k != "remote"}})
     k_noscore = made("noscore", {**FIX, "perception_check": {"state": "no_objects", "by": "truth", "answers": 2, "why": "the scene names no `objects`: nothing to judge the detections against", "remote": "stand-in",
                                                               "note": CHECK["note"]}})
+    SPLIT = {**newer(CHECK), "false_detections": 3, "false_why": {"poor_position": 2, "wrong_object": 1, "unexplained": 0}}
+    k_split = made("split", {**FIX, "perception_check": SPLIT})
+    k_badsplit = made("badsplit", {**FIX, "perception_check": {**SPLIT, "false_why": {"poor_position": "two"}}})
     k_none = made("nocheck", {"key": "x", "state": "reached"})
     k_off = made("off", {"key": "x", "state": "reached", "perception": {"state": "off", "reason": "the installation has no `gateway` block"}})
     k_off_record = made("off-record", None, perception={"state": "off", "reason": "the profile names no model"})
@@ -74,6 +77,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check("... a `live` record whose answers carry no `truth_pose_by` is a model call, never called a real AI model",
           b["answered_by"] == {"label": "live", "words": camera_ai.LIVE_OLDER} and b["answered_by"]["words"].startswith("a model call was made"), b["answered_by"])
     check("... the one line carries the numbers and who answered", all(x in b["line"] for x in ("6 asks", "found 7", "matched 7", "wrong 0", "missed 1", "0.06 m", "2.05 m", "Answered by")), b["line"])
+
+    check("... a record from before the split has none: null, and the line is as it was", s.get("wrong_why", 0) is None and "wrong 0, missed" in b["line"], (s, b["line"]))
+    st, b = api(k_split)
+    check("the wrong ones are split: the right object at a poor position is told apart from a wrong object, and the total stays", b["score"]["wrong"] == 3
+          and b["score"]["wrong_why"] == {"poor_position": 2, "wrong_object": 1, "unexplained": 0} and "wrong 3 (2 right object, poor position; 1 wrong object)" in b["line"], b)
+    st, b = api(k_badsplit)
+    check("a split that is not three numbers is a damaged record, never a guess", b["state"] == "damaged", b)
 
     st, b = api(k_newer)
     check("a `live` record with `truth_pose_by` on every placed answer is a real AI model", b["answered_by"]["words"] == "real AI model", b["answered_by"])

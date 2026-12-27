@@ -24,6 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
     runs = {}
     for name, robot, runner in (
             ("scored", "ev3-base-oak", FIX),
+            ("split", "ev3-base-oak", {**FIX, "perception_check": {**FIX["perception_check"], "false_detections": 3, "false_why": {"poor_position": 2, "wrong_object": 1, "unexplained": 0}}}),
             ("standin", "ev3-base-oak", {**FIX, "perception_check": {**FIX["perception_check"], "remote": "stand-in"}}),
             ("off", "ev3-base-oak", {"key": "x", "perception": {"state": "off", "reason": "the installation has no `gateway` block"}}),
             ("missing", "ev3-base-oak", None),
@@ -63,7 +64,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     check(f"{tag}: the pane is there and its state is the API's ({a['state']})", st["shown"] and st["state"] == a["state"], st)
                     if a["state"] == "scored":
                         s = a["score"]
-                        want = [["Asks", f"{s['asks']} ({s['answers']} answered)"], ["Found", str(s["found"])], ["Matched", str(s["matched"])], ["Wrong", str(s["wrong"])], ["Missed", str(s["missed"])],
+                        want = [["Asks", f"{s['asks']} ({s['answers']} answered)"], ["Found", str(s["found"])], ["Matched", str(s["matched"])], ["Wrong", "3 (2 right object, poor position; 1 wrong object)" if name == "split" else str(s["wrong"])], ["Missed", str(s["missed"])],
                                 ["Median error", f"{s['median_error_m']:.2f} m"], ["Largest error", f"{s['largest_error_m']:.2f} m"], ["Answers from", a["answered_by"]["words"]]]
                         check(f"{tag}: the numbers and who answered are the API's, in words", st["rows"] == want, st["rows"])
                         check(f"{tag}: the pane says the check sets no threshold, and has no pass or fail word",

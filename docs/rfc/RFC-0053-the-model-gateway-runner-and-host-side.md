@@ -1177,7 +1177,8 @@ then adds (ii).
   world frame, matches it to the nearest scene object of its kind and writes
   **`perception_check`** to `runner.json`: per answer and in total, the answers and detections
   counted, the matches with their error in metres (median and largest), the detections that match
-  no object (false), the objects in the camera's field and range at the capture that no detection
+  no object (false; since 2026-12-27 split into the right object at a poor position, a wrong object
+  and unexplained), the objects in the camera's field and range at the capture that no detection
   matched (missed; occlusion is not modelled, so a miss is an upper bound), and the counters of
   3.2.
 - **Truth judges, and never feeds back.** In (i) **any world placement for judging uses the truth

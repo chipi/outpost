@@ -107,8 +107,33 @@ far = tmp / "far.mcap"
 write_part(far, [answer(1, T0 + 2_000_000_000, [det("red_cube", 1.0, 0.24)]), answer(2, T0 + 3_000_000_000, [det("red_cube", 1.0, 0.26)])])
 got = perceptioncheck.check(far, truth, OBJECTS, PROFILE)
 check("0.24 m from its object is a match; 0.26 m is a false detection, with how far the nearest was, and the object is missed", got["matched"] == 1 and got["false_detections"] == 1
-      and got["match_error_m"]["max"] == 0.24 and got["match_limit_m"] == 0.25 and got["per_answer"][1]["matches"] == [{"kind": "red_cube", "false": True, "nearest": "cube-a", "nearest_m": 0.26}]
+      and got["match_error_m"]["max"] == 0.24 and got["match_limit_m"] == 0.25 and got["per_answer"][1]["matches"] == [{"kind": "red_cube", "false": True, "nearest": "cube-a", "nearest_m": 0.26, "why": "poor_position"}]
       and got["per_answer"][1]["missed"] == ["cube-a"], got)
+
+# why a detection is false (the operator, 2026-12-27): the right object at a poor position is not a wrong object. The total stays `false_detections`
+def why(*dets, seq=1, objects=OBJECTS):
+    f = tmp / f"why-{seq}.mcap"
+    write_part(f, [answer(1, T0 + 2_000_000_000, list(dets))])          # the robot at the origin facing +x
+    got = perceptioncheck.check(f, truth, objects, PROFILE)
+    return got, [m.get("why") for m in got["per_answer"][0]["matches"]]
+
+
+got, said = why(det("red_cube", 1.6, 0.0), seq=1)
+check("the named object is in the direction seen, 0.6 m nearer than placed: poor position, and still in the total", said == ["poor_position"] and got["false_detections"] == 1
+      and got["false_why"] == {"poor_position": 1, "wrong_object": 0, "unexplained": 0}, got)
+got, said = why(det("red_cube", 1.0, 0.8), seq=2)
+check("a red cube where the blue ball is: a wrong object, and the check says which it is", said == ["wrong_object"] and got["per_answer"][0]["matches"][0]["is"] == "ball-b", got)
+two = [obj("near-blue", "blue_cube", 1.0, 0.0), obj("far-red", "red_cube", 2.0, 0.0)]
+got, said = why(det("red_cube", 1.0, 0.0), seq=3, objects=two)
+check("a detection on another object is a wrong object also when the named one stands behind it on the same line", said == ["wrong_object"] and got["per_answer"][0]["matches"][0]["is"] == "near-blue", got)
+got, said = why(det("red_cube", 1.0, -1.0), seq=4)
+check("nothing in that direction: unexplained", said == ["unexplained"], got)
+got, said = why(det("red_cube", 1.0, 0.0), det("red_cube", 1.05, 0.0), seq=5)
+check("a second detection of a cube already matched is unexplained, not a poor position of it", said == [None, "unexplained"] and got["matched"] == 1, got)
+got, said = why(det("red_cube", 1.6, 0.0), seq=6, objects=[obj("behind", "red_cube", -1.0, 0.0)])
+check("an object behind the robot is not in the direction seen", said == ["unexplained"], got)
+check("a match says no `why`, and the split adds up to the total", all("why" not in m for r in out["per_answer"] for m in r.get("matches", ()) if "object" in m)
+      and sum(out["false_why"].values()) == out["false_detections"], out)
 
 # a capture between two samples of a turning robot: the truth is where it was then, not at the nearer sample
 turning = TruthLog()

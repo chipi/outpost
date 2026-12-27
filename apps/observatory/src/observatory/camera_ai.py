@@ -47,6 +47,15 @@ def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+WRONG = (("poor_position", "right object, poor position"), ("wrong_object", "wrong object"), ("unexplained", "unexplained"))
+
+
+def _wrong(score: dict) -> str:
+    """The wrong ones in words: the total, and how many of each when the record splits them."""
+    parts = [f"{score['wrong_why'][k]} {words}" for k, words in WRONG if score["wrong_why"][k]] if score["wrong_why"] else []
+    return f"{score['wrong']} ({'; '.join(parts)})" if parts else str(score["wrong"])
+
+
 def _score(check: dict):
     """The numbers of a `checked` check, or None when one it must have is not a number (a damaged record, never a guess)."""
     try:
@@ -61,6 +70,11 @@ def _score(check: dict):
     optional = ("missed", "median_error_m", "largest_error_m")
     if any(not _num(out[k]) for k in required) or any(out[k] is not None and not _num(out[k]) for k in optional):
         return None
+    split = check.get("false_why")          # None in a record from before 2026-12-27, which had the total alone
+    if split is not None and not (isinstance(split, dict) and all(_num(split.get(k)) for k, _ in WRONG)):
+        return None
+    out["wrong_why"] = None if split is None else {k: split[k] for k, _ in WRONG}
+    out["wrong_words"] = _wrong(out)
     return out
 
 
@@ -68,7 +82,7 @@ def _line(score: dict, by: dict) -> str:
     err = (f"median error {score['median_error_m']:.2f} m, largest {score['largest_error_m']:.2f} m" if score["median_error_m"] is not None and score["largest_error_m"] is not None
            else "no error to give (nothing matched)")
     missed = "missed not known" if score["missed"] is None else f"missed {score['missed']}"
-    return f"{score['asks']} asks, {score['answers']} answered; found {score['found']}, matched {score['matched']}, wrong {score['wrong']}, {missed}; {err}. Answered by: {by['words']}."
+    return f"{score['asks']} asks, {score['answers']} answered; found {score['found']}, matched {score['matched']}, wrong {score['wrong_words']}, {missed}; {err}. Answered by: {by['words']}."
 
 
 def _expected(run: dict, robots_root: Path) -> bool:

@@ -1,7 +1,7 @@
 """The referee's after-the-run check of the perception process's answers (RFC-0053 3.8.6, step c7): it reads the recording it holds and its own truth log, places each detection in the world with the
 TRUTH pose at the capture, matches it to the nearest scene object of its kind, and reports. Truth judges here and never feeds back: this runs in the referee after the goal, the process, the
 gateway and the navigator receive nothing of it (ADR-0022). A detection counts as a match within MATCH_LIMIT_M of an object of its kind; past
-that it sets no threshold (Q43, A) and changes no verdict, no guardrail and no `as_expected`; `runner.json` carries it, read and not
+that it is false, and `why` says which way (`_why_false`): the right object at a poor position, a wrong object, or neither. It sets no other threshold (Q43, A) and changes no verdict, no guardrail and no `as_expected`; `runner.json` carries it, read and not
 compared as arms.
 
 What it needs and how it gets it:
@@ -69,6 +69,33 @@ def _in_field(camera: dict, pose, obj: dict) -> bool:
     return abs(math.atan2(math.sin(bearing), math.cos(bearing))) <= camera["half"]
 
 
+WHY = ("poor_position", "wrong_object", "unexplained")
+
+
+def _why_false(kind: str, x: float, y: float, eye: tuple, objects: list, taken: set) -> tuple:
+    """(why, the other object's id or None) of a detection that matched nothing, at (x, y) in the world, seen from `eye`. `wrong_object`: it is within MATCH_LIMIT_M of an object of another
+    kind, or on the line of sight to one. `poor_position`: an object of its own kind that no detection matched is on the line of sight, so the name is right and the distance is not.
+    On the line: within MATCH_LIMIT_M beside it, ahead of the camera. The other object at the place itself comes first. `unexplained`: none of these (a second detection of one object too)."""
+    dx, dy = x - eye[0], y - eye[1]
+    r = math.hypot(dx, dy)
+
+    def on_line(o: dict) -> bool:
+        ox, oy = o["x"] - eye[0], o["y"] - eye[1]
+        return r > 0 and ox * dx + oy * dy > 0 and abs(ox * dy - oy * dx) / r <= MATCH_LIMIT_M
+
+    def nearest(which: list) -> str:
+        return min(which, key=lambda o: math.hypot(o["x"] - x, o["y"] - y))["id"]
+
+    others = [o for o in objects if o["kind"] != kind]
+    there = [o for o in others if math.hypot(o["x"] - x, o["y"] - y) <= MATCH_LIMIT_M]
+    if there:
+        return "wrong_object", nearest(there)
+    if any(o["kind"] == kind and i not in taken and on_line(o) for i, o in enumerate(objects)):
+        return "poor_position", None
+    behind = [o for o in others if on_line(o)]
+    return ("wrong_object", nearest(behind)) if behind else ("unexplained", None)
+
+
 def read_part(path: Path) -> tuple:
     """(answers, calls) of a perception part file, decoded; a file the follower cannot read raises ValueError with the path in it."""
     return _read(path)[:2]
@@ -111,7 +138,7 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
     camera = _camera(profile_data)
     objects = _objects(objects)
     placed = unplaced = 0
-    errors, false, missed, per_answer = [], 0, 0, []
+    errors, false, missed, per_answer = [], dict.fromkeys(WHY, 0), 0, []
     detections = 0
     for a in answers:
         row = {"seq": a["seq"], "status": a["status"], "reason": a.get("reason"), "detections": len(a["detections"])}
@@ -127,19 +154,25 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
         placed += 1
         pose, row["truth_pose_by"] = sample
         row["placed"] = True
+        eye = _world(pose, camera["x"], camera["y"]) if camera is not None else tuple(pose[:2])
         taken = set()
-        row["matches"] = []
+        row["matches"], unmatched = [], []
         for d in a["detections"]:
             x, y = _world(pose, d["x"], d["y"])
             near = sorted(((math.hypot(o["x"] - x, o["y"] - y), i) for i, o in enumerate(objects) if o["kind"] == d["kind"] and i not in taken))
             if not near or near[0][0] > MATCH_LIMIT_M:
-                false += 1
                 row["matches"].append({"kind": d["kind"], "false": True, **({"nearest": objects[near[0][1]]["id"], "nearest_m": round(near[0][0], 4)} if near else {})})
+                unmatched.append((row["matches"][-1], x, y))
                 continue
             err, i = near[0]
             taken.add(i)
             errors.append(err)
             row["matches"].append({"kind": d["kind"], "object": objects[i]["id"], "error_m": round(err, 4), "object_radius_m": objects[i]["radius"]})
+        for m, x, y in unmatched:           # after every match of the answer is known: an object another detection matched explains none of these
+            m["why"], other = _why_false(m["kind"], x, y, eye, objects, taken)
+            false[m["why"]] += 1
+            if other is not None:
+                m["is"] = other
         if camera is not None:
             row["missed"] = [o["id"] for i, o in enumerate(objects) if i not in taken and _in_field(camera, pose, o)]
             missed += len(row["missed"])
@@ -148,7 +181,7 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
         key = a["status"] if a.get("reason") is None else f"{a['status']}:{a['reason']}"
         reasons[key] = reasons.get(key, 0) + 1
     out = {"state": "checked" if objects else "no_objects", "by": "truth", "answers": len(answers), "answers_placed": placed, "answers_unplaced": unplaced, "detections": detections,
-           "match_limit_m": MATCH_LIMIT_M, "matched": len(errors), "false_detections": false, "missed": missed if camera is not None else None, "results": reasons,
+           "match_limit_m": MATCH_LIMIT_M, "matched": len(errors), "false_detections": sum(false.values()), "false_why": false, "missed": missed if camera is not None else None, "results": reasons,
            "match_error_m": {"median": round(statistics.median(errors), 4), "max": round(max(errors), 4)} if errors else None,
            "scene_objects": len(objects), "depth_impairment": impairment, "remote": _remote(calls, stand_in), "per_answer": per_answer, "note": NO_THRESHOLD}
     if not objects:
