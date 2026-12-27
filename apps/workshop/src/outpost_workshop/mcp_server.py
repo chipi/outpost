@@ -1,4 +1,4 @@
-"""The Workshop's MCP server: an outside agent's read-only way into the inventory, the units, the sensor pages and the lessons (RFC-0042 seam 21, the operator's
+"""The Workshop's MCP server: an outside agent's read-only way into the inventory, the units, the sensor pages, the lessons and the training projects (RFC-0042 seam 21, RFC-0059, the operator's
 decision of 2026-12-23: no write tools). It is a client of the HTTP API (CONTRACT.md, /api/v1), like the pages, and has no path of its own; it speaks MCP over
 stdio (`outpost-workshop mcp --url U`).
 
@@ -27,6 +27,7 @@ _LABEL = r"(?!\.{1,2}$)[A-Za-z0-9_.~%-]+"        # a unit label as `q` writes it
 # (method, path under /api/v1) of every call this server may make. Nothing else is called, whatever a tool asks.
 ALLOWED = [(m, re.compile("^" + p + "$")) for m, p in [
     ("GET", "/units"), ("GET", f"/units/{_LABEL}"), ("GET", "/sensors"), ("GET", f"/sensors/{_ID}"), ("GET", "/lessons"), ("GET", f"/lessons/{_ID}"),
+    ("GET", "/projects"), ("GET", f"/projects/{_ID}"),
 ]]
 
 
@@ -113,5 +114,15 @@ def build_server(base_url: str | None = None) -> MCPServer:
         """One lesson rendered with the nominal values of a sensor it covers (default: its first): the levels' text, every input and formula with its value,
         unit, label (nominal, constant, assumed, derived) and evidence, the sources, and the physics checks."""
         return api.call("GET", f"/lessons/{q(id)}", {"sensor": sensor})
+
+    @mcp.tool()
+    def list_projects() -> dict:
+        """The training projects (RFC-0059): id, title, kind, robot, environment, status (open or concluded), how it ended, its attempts, whether its goal is locked and the state of its history. Read only."""
+        return api.call("GET", "/projects")
+
+    @mcp.tool()
+    def get_project(id: str) -> dict:
+        """One training project as its events add up: the problem, the goal and its lock, the baseline and its commit, the test sets with their roles, every attempt with its parent, change, outcome, references and counts (a count at another commit than the baseline's is marked not comparable), the draft and the conclusion. Read only: no verdict is computed."""
+        return api.call("GET", f"/projects/{q(id)}")
 
     return mcp

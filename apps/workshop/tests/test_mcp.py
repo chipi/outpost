@@ -90,7 +90,7 @@ class Served(unittest.TestCase):
                 return (await c.list_tools()).tools
         listed = self.run_async(go())
         names = {t.name for t in listed}
-        self.assertEqual(names, {"get_inventory", "get_unit", "list_sensors", "get_sensor", "list_lessons", "get_lesson"})
+        self.assertEqual(names, {"get_inventory", "get_unit", "list_sensors", "get_sensor", "list_lessons", "get_lesson", "list_projects", "get_project"})
         self.assertTrue(all(t.description for t in listed))
         self.assertFalse(any(re.search(r"post|put|delete|write|add|promote|record|preset|rpc|start|accept", n) for n in names), sorted(names))
 
@@ -162,8 +162,8 @@ class Served(unittest.TestCase):
                     await c.call_tool(t.name, {k: v for k, v in args.items() if k in props})
                 return len(tools)
         n = self.run_async(go())
-        self.assertEqual(n, 6)
-        self.assertEqual(len(Spy.seen), 6, Spy.seen)
+        self.assertEqual(n, 8)
+        self.assertEqual(len(Spy.seen), 8, Spy.seen)
         self.assertEqual({m for m, _ in Spy.seen}, {"GET"})
         for _, p in Spy.seen:
             self.assertTrue(p.startswith("/api/v1/"), p)

@@ -871,10 +871,10 @@ def checks(browser, base):
         sw = page.evaluate("[...document.querySelectorAll('header .ui-switcher a')].map((a) => [a.textContent, a.getAttribute('aria-current'), a.hasAttribute('href')])")
         check(f"{scheme}: the app switcher lists the three apps, the Workshop current; on its own origin the other two are disabled (the page is not behind the Observatory)",
               sw == [["Observatory", None, False], ["Mission Control", None, False], ["Workshop", "page", True]], sw)
-        check(f"{scheme}: the crumbs' section is Inventory, a menu of the five sections with the current one marked",
+        check(f"{scheme}: the crumbs' section is Inventory, a menu of the six sections with the current one marked",
               page.evaluate("document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '')") == "Inventory"
               and page.evaluate("[...document.querySelectorAll('.ui-crumbs-section a')].map(a => [a.textContent, a.getAttribute('aria-current')])")
-              == [["Inventory", "page"], ["Sensors", None], ["Discover", None], ["Drivers", None], ["Learn", None]])
+              == [["Inventory", "page"], ["Sensors", None], ["Discover", None], ["Drivers", None], ["Learn", None], ["Projects", None]])
         bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
         page.click("[data-slot=theme] button")
         flipped = page.evaluate("[document.documentElement.dataset.theme, localStorage.getItem('rl.theme'), getComputedStyle(document.body).backgroundColor]")
@@ -4345,7 +4345,7 @@ def learn_checks(browser, base):
             settle(page)
             check(f"{tag}: one article for each lesson, in the API's order, each with its id as its anchor", page.evaluate("[...document.querySelectorAll('main article.lesson')].map(a => a.id)") == [lz["id"] for lz in lessons])
             crumbs = page.evaluate("[document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '').trim(), [...document.querySelectorAll('.ui-crumbs-section li a')].map(a => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])]")
-            check(f"{tag}: the bar's section is Learn and its menu lists Inventory, Sensors, Discover, Drivers and Learn, relative", crumbs[0] == "Learn" and crumbs[1] == [["Inventory", "./", None], ["Sensors", "sensors", None], ["Discover", "discover", None], ["Drivers", "drivers", None], ["Learn", "learn", "page"]], crumbs)
+            check(f"{tag}: the bar's section is Learn and its menu lists Inventory, Sensors, Discover, Drivers, Learn and Projects, relative", crumbs[0] == "Learn" and crumbs[1] == [["Inventory", "./", None], ["Sensors", "sensors", None], ["Discover", "discover", None], ["Drivers", "drivers", None], ["Learn", "learn", "page"], ["Projects", "projects", None]], crumbs)
             check(f"{tag}: the pill says how many lessons, the API's", page.inner_text("[data-slot=pills] .num") == str(len(lessons)) and "lessons" in page.inner_text("[data-slot=pills]"), page.inner_text("[data-slot=pills]"))
             idx = page.evaluate("[...document.querySelectorAll('nav.les-index a')].map(a => [a.dataset.index, a.textContent, a.getAttribute('href')])")
             check(f"{tag}: a lesson index at the top: a link for each lesson, by its title, to its anchor (relative)", idx == [[lz["id"], lz["title"], f"learn#{lz['id']}"] for lz in lessons]

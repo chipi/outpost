@@ -1158,9 +1158,8 @@ project, with a form for every write)
 draw the API's answer and compute nothing; what a person typed is written with `textContent`. Both
 work at 390 px, in both themes, and
 behind the `/workshop/` mount. **Not built (P2 and later):** launching, a job's state, the decision
-rule and its verdict, a link to
-Mission Control, and the MCP reads of projects (a patch is kept with the P1 report; `test_mcp.py`
-holds the tool list exactly).
+rule and its verdict, and a link to
+Mission Control. An agent reads projects through the MCP server below and cannot change them there.
 
 ## Not covered
 
@@ -1231,18 +1230,18 @@ without either the command exits 2) serves MCP over stdio and is a client of a r
 Observatory's is. It depends on `mcp>=2.3.0`, imported only by this command.
 
 - **The allow-list.** `Api.call` makes GET requests only, and only to `ALLOWED`: `/units`,
-  `/units/{label}`, `/sensors`, `/sensors/{id}`, `/lessons` and `/lessons/{id}`. Anything else (a
-  POST, a route that asks a reader such as `/units/{label}/live`, `/discover`, `/drivers`,
-  `/presets`, `/kinds`, `/catalogs`, a picture, a lesson's compare, or a path with `..`) raises
-  `Refused` before any request is made.
+  `/units/{label}`, `/sensors`, `/sensors/{id}`, `/lessons`, `/lessons/{id}`, `/projects` and
+  `/projects/{id}`. Anything else (a POST, a route that asks a reader such as `/units/{label}/live`,
+  `/discover`, `/drivers`, `/presets`, `/kinds`, `/catalogs`, a picture, a lesson's compare, or a
+  path with `..`) raises `Refused` before any request is made.
 - **Tools.** `get_inventory` (`/units`; `q`, `kind`, `maker`, `where`, `status`, `live`, `sensor`,
   `sort`, `dir`, `limit`, `offset`), `get_unit(label)`, `list_sensors` (`/sensors`; `q`, `kind`,
-  `status`, `catalog`, `maker`, `sort`, `dir`, `limit`, `offset`), `get_sensor(id)`,
-  `list_lessons` and `get_lesson(id, sensor?)`. Each answers the route's JSON as the pages read it
-  (the Inventory, Sensors and sensor pages read the first four; the Learn page and "How it works"
-  read the lessons, as the API's own pages do).
-  An API error comes back as a tool error with its status and message; a Workshop that does not
-  answer is `unreachable`.
+  `status`, `catalog`, `maker`, `sort`, `dir`, `limit`, `offset`), `get_sensor(id)`, `list_lessons`,
+  `get_lesson(id, sensor?)`, `list_projects` and `get_project(id)` (2026-12-27). Each answers the
+  route's JSON as the pages read it (the Inventory, Sensors and sensor pages read the first four;
+  the Learn page and "How it works" read the lessons, as the API's own pages do). An API error comes
+  back as a tool error with its status and message; a Workshop that does not answer is
+  `unreachable`.
 - **Not tools:** a unit's live state and runs, discovery, drivers, kinds, catalogs and presets.
 - **Tests:** `apps/workshop/tests/test_mcp.py`, in the process and over stdio, a spy upstream that
   sees only GETs on listed routes, and the refusals of a POST and of every unlisted path.
