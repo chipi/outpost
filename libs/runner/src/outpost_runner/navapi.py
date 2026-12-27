@@ -653,7 +653,7 @@ class NavRunner:
             guardrails = (p.get("conditions") or {}).get("guardrails") or []
             theirs = reply.get("profile")
             try:
-                self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, spec=p, **({"part": part} if part is not None else {}),
+                self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, **({"spec": p} if hostsession.needs_perception(p) else {}), **({"part": part} if part is not None else {}),
                                       **({"perception_part": pcp, "perception": self.perception, "stood": [s for s in stood if s]} if pcp is not None else {}),
                                       **({"perception_off": self.perception_off} if self.perception_off else {}),
                                       **({"map_record": map_record} if map_record else {})).start()
