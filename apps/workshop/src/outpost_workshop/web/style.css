@@ -121,12 +121,7 @@ ul.links { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1)
 .inv-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; }
 .inv-bar label { display: grid; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-2); }
 .inv-bar > .ui-input[type="search"] { flex: 1 1 16em; min-width: 12em; width: auto; }
-#models-pane .inv-bar > .ui-input[type="search"] { flex: 1 1 12em; }
 .inv-bar select.ui-input { width: auto; min-width: 9em; max-width: 14em; }
-.sumline button { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
-.sumline button:hover { color: var(--text-1); text-decoration: underline; }
-.sumline button[aria-pressed="true"] { color: var(--accent-text); }
-.sumline .sep { color: var(--text-3); }
 .dotw { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; --c: var(--status-neutral); }
 .dotw i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
 .dotw[data-status="ok"] { --c: var(--status-ok); } .dotw[data-status="warn"] { --c: var(--status-warn); } .dotw[data-status="stale"] { --c: var(--status-stale); }
@@ -196,7 +191,6 @@ table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap
   table.list.inv .c-kind { order: 4; flex: none; }
   table.list.inv .c-where { order: 5; flex: 1 1 7em; color: var(--text-2); overflow-wrap: anywhere; }
   table.list.inv .c-since { order: 6; flex: none; color: var(--text-2); }
-  .sumline button { min-height: var(--tap-min); min-width: var(--tap-min); }
   table.list.inv .c-maker { display: none; }
   table.list.inv .c-sensor { white-space: nowrap; overflow: hidden; }
 }
@@ -226,9 +220,9 @@ table.mod th[data-col="units"] { width: 6.5em; } table.mod th[data-col="driver"]
 table.mod td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.mod td.c-kind, table.mod td.c-maker { white-space: normal; padding-block: 2px; }   /* a table never hides data: the chips and the maker wrap inside their cell, the row grows */
 .page > #models-pane, .page > #kinds-pane { padding: 0; }
-#models-pane:not([hidden]) { display: grid; }
-#models-pane > * { min-width: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line-subtle); }
-#models-pane > #models, #models-pane > #refused:empty { padding: 0; }
+#models-pane:not([hidden]) { display: grid; gap: var(--sp-3); }
+#models-pane > * { min-width: 0; }
+#models-pane .rl-filters { flex: 1 1 100%; }
 #models-pane > #refused:empty { display: none; }
 
 .sensor-head { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
@@ -610,7 +604,6 @@ table.kinds tbody tr:not(.kind-more):hover td { background: var(--surface-hover)
   table.list.kinds td[colspan]::before { content: none; }
   .kind-open { min-height: var(--tap-min); }
   .help { min-width: var(--tap-min); min-height: var(--tap-min); border-radius: var(--radius-2); }
-  #models-pane .inv-bar select.ui-input { flex: 1 1 8em; max-width: none; }
 }
 
 /* A sensor page (UXS-003): the header says what and where, then stops: the title line, the kinds, the status sentence and a grid of the page's identity; the tabs carry their summaries */

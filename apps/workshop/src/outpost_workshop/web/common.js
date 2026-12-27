@@ -148,6 +148,13 @@ export function table(headers, rows) {
 // h() sets attributes only, so a click is attached after the element is made
 export const click = (el, fn) => { el.addEventListener('click', fn); return el; };
 
+// what stands where a thing has no photo: its kind's icon (`words`: the API's kind_words), or a given path, drawn large on the kind's ground
+export function drawing(path) {
+  const art = icon(path, 72);
+  art.classList.add('kind-art');
+  return { art };
+}
+
 // A kind as a list shows it: the colour it belongs to (parts.js's KINDS) and its plain word. The API's kinds are finer than the colours: three of them measure a distance.
 // One the table does not know shows the API's own short word and no colour.
 const KIND_LOOK = { depth_image: ['depth', 'Depth'], image: ['picture', 'Pictures'], camera: ['picture', 'Camera'], detections: ['detect', 'Finds objects'], range: ['range', 'Distance'], tof8x8: ['range', 'Distance grid'],

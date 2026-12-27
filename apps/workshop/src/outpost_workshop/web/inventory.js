@@ -1,6 +1,6 @@
 // My devices (PRD-007 FR1, the inventory): the units, searched, faceted, sorted and paged by the API (`GET /units`), drawn here. The counts on the chips, the order, the page and
 // the Live words are the API's; this file turns clicks into a query and the answer into elements. The view is kept in the address (history.replaceState).
-import { api, badge, click, dotWord, fail, h, icon, kindLook, kindOrder, link, pageButtons, pills, plural, shell, unitHref, put } from './common.js';
+import { api, badge, click, dotWord, drawing, fail, h, icon, kindLook, kindOrder, link, pageButtons, pills, plural, shell, unitHref, put } from './common.js';
 import { getStarted } from './getstarted.js';
 import { empty, filterChip, item, viewSwitch } from '../lib/parts/parts.js';
 
@@ -127,7 +127,7 @@ function tileState(u) {
 
 function tile(u, words) {
   const e = item({ href: unitHref(u.label), id: u.label, name: u.label, line: u.sensor_name ?? (u.sensor ? `${u.sensor} (no page)` : 'No sensor named'), kinds: u.kinds.map((k) => kindLook(k, words)),
-    picture: u.pictures[0] ? { src: u.pictures[0], ground: u.picture_ground } : null, state: tileState(u) });
+    picture: u.pictures[0] ? { src: u.pictures[0], ground: u.picture_ground } : words[u.kinds[0]] ? drawing(words[u.kinds[0]].icon) : null, state: tileState(u) });
   e.dataset.focus = 'unit=' + u.label;
   if (u.problems.length) e.title = u.problems.join('\n');
   return h('div', { role: 'listitem' }, e);

@@ -1,6 +1,6 @@
 // Projects (RFC-0059, P1): the list of training projects and the form that makes one. The API's list is drawn as it is (ADR-0005): the status words, the counts and the
 // outcome are its, never worked out here. A project is a record of why a training was run, what was tried and how it ended; nothing here launches or scores.
-import { api, badge, click, fail, h, icon, pills, plural, put, shell } from './common.js';
+import { api, badge, click, drawing, fail, h, pills, plural, put, shell } from './common.js';
 import { empty, filterChip, item, viewSwitch } from '../lib/parts/parts.js';
 import { goalFields, setsFields } from './projectgoal.js';
 import { day, field, form, orNull, pick, text, area, val, CONCLUSION } from './projectkit.js';
@@ -29,10 +29,8 @@ function mark(p) {
 
 function entry(p, as) {
   const kind = KIND[p.kind] ?? { kind: null, word: p.kind };
-  const art = icon(p.kind === 'vision' ? SEEING : ROBOT, 72);
-  art.classList.add('kind-art');
   const e = item({ href: `projects/${encodeURIComponent(p.id)}`, id: p.id, name: p.title, line: sentence(p.goal_measure), kinds: [kind], state: mark(p),
-    picture: p.picture ? { src: p.picture, ground: 'dark' } : { art },
+    picture: p.picture ? { src: p.picture, ground: 'dark' } : drawing(p.kind === 'vision' ? SEEING : ROBOT),
     facts: [plural(p.attempts, 'attempt'), p.locked ? (p.amended ? `goal changed ${p.amended}x` : 'goal locked') : 'goal not locked', day(p.updated_at)] }, as);
   e.dataset.project = p.id;
   return h('div', { role: 'listitem' }, e);
