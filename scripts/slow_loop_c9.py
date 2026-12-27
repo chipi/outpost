@@ -194,7 +194,7 @@ def main() -> int:
     f = sub.add_parser("fake-gateway")
     f.add_argument("dir")
     f.add_argument("--fixed", action="store_true", help="the old stand-in: the same four pixels whatever the frame shows (plumbing only, no geometry)")
-    f.add_argument("--variant", default="perfect", choices=["perfect", "empty", "offset", "wrong-colour", "late"], help="how the oracle errs (default: it does not)")
+    f.add_argument("--variant", default="perfect", choices=["perfect", "empty", "offset", "wrong-colour", "green-called-red", "late"], help="how the oracle errs (default: it does not)")
     g = sub.add_parser("goal")
     g.add_argument("dir")
     g.add_argument("--within-s", type=float, default=150.0)

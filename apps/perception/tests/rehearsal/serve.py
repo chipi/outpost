@@ -16,7 +16,7 @@ REPO = HERE.parents[3]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "libs" / "modelgate" / "tests"))
 
-VARIANTS = {"perfect": {}, "empty": {"empty_one_in": 5}, "offset": {"offset_px": (12.0, 0.0)}, "wrong-colour": {"relabel": {"blue-cube": "green cube"}}, "late": {"delay_s": 3.0}}
+VARIANTS = {"perfect": {}, "empty": {"empty_one_in": 5}, "offset": {"offset_px": (12.0, 0.0)}, "wrong-colour": {"relabel": {"blue-cube": "green cube"}}, "green-called-red": {"relabel": {"green-cube": "red cube"}}, "late": {"delay_s": 3.0}}
 
 
 def serve(directory, variant: str = "perfect") -> int:
