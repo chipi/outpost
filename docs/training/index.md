@@ -18,6 +18,9 @@ Read the pages in order the first time. Each one starts with what you will know 
 | 6 | [Opportunities](opportunities.md) | R7, R8, a better walker, recovery skills, higher-level learning |
 | 7 | [Glossary and where to continue](glossary-and-next.md) | Terms in one line; open questions |
 
+**To run a training**, read [How we train](../guides/how-we-train.md): the one way every training in
+the lab runs. This guide explains the learning.
+
 ## How to read the citations
 
 - `microduck-nav file:line`, or a bare `file.py:line`, is the public repository

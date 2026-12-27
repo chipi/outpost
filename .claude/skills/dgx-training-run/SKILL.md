@@ -24,6 +24,16 @@ the job and `outpost-runner model import --bundle` takes the result back
 (`docs/guides/train-by-hand.md`). This skill stays the by-hand guide for the DGX until an `ssh` entry
 for it exists (RFC-0057).
 
+## The rule every training follows
+
+ADR-0045 and `docs/guides/how-we-train.md`: contained, closed by default, no network while it trains.
+On the DGX the homelab keeps it (agentic-ai-homelab f3f98824 and b2c9c68b, 2026-12-27; **no run has
+used it yet**): `prepare` fetches the packages, then `train` runs with no network, the checkout and
+packages read-only, and only the project's `logs/`, its own HOME and `/tmp` writable. So a request
+must not need a download at train time, a logger that sends data out, or a write in the checkout
+outside `logs/`. An obstacle pool is passed as `MICRODUCK_POOL`, a path under `/cache/assets`. Never
+ask the homelab to loosen it to get a run through: raise it with the operator.
+
 ## Preflight (local, read only)
 
 ```bash
@@ -39,7 +49,7 @@ stands for:
 | `repo clean`, `pushed` | the DGX trains a commit, not a working tree; an unpushed commit cannot be checked out there |
 | `lock` | a lock without a `+cu129` aarch64 wheel gives the GB10 a CPU torch and the mode ends at once |
 | `walker` | the task refuses to start without Pollen's walker (policies v10, sha256 `ce894d30...63e0a`); the DGX's copy is the homelab's to check |
-| `args` | `--agent.save-interval N`: rsl_rl saves nothing on a stop, so a timed run keeps only `model_0` without it. `--agent.logger tensorboard`: mjlab's default W&B stops at once without a key |
+| `args` | `--agent.save-interval N`: rsl_rl saves nothing on a stop, so a timed run keeps only `model_0` without it. `--agent.logger tensorboard`: mjlab's default W&B needs the network, which `train` does not have |
 | `runtime` | one number and one unit (`210m`); `3h30m` made `timeout` refuse and failed a swap on 2026-11-14 |
 | `window` | prod is back by 23:20Z; 23:45Z to 03:00Z stays clear for the nightly |
 

@@ -1,5 +1,9 @@
 # Train somewhere else and bring the result home
 
+**Read [How we train](how-we-train.md) first.** On a machine someone else runs, the lab cannot keep
+its containment rule for you: start the recipe there as a user, a container or a virtual machine
+that reaches nothing it does not need.
+
 **Status: provisional.** Written on 2026-12-26 for [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md)
 steps 1 and 2, from the code and its tests (`libs/learning`). The commands run against a synthetic
 result in the tests; nothing here has run against a real trainer, a real recipe or a real robot.

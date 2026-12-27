@@ -130,6 +130,13 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    under `outpost-host lock`; the `sim-run` skill covers the duck's simulator only.
 7. **Learned controllers are the simulator's** until the real-robot safety review (ADR-0028
    decision 6); a model is named by its checksum, never by a path or "the newest".
+8. **Every training runs one way, contained** (the operator, 2026-12-27;
+   [ADR-0045](docs/adr/ADR-0045-training-runs-contained.md),
+   [`docs/guides/how-we-train.md`](docs/guides/how-we-train.md)): vision models and robot policies
+   alike, as a user made only for training, in a sandbox closed by default, with no network while it
+   trains. Never start training code from your own shell, a script or a notebook on this machine, and
+   never loosen the sandbox to make a recipe work: that is a gap to raise with the operator. The DGX's
+   runs are the homelab's, on the operator's go for each run.
 
 ---
 
@@ -176,6 +183,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | Simulators and hosts | ADR-0027, ADR-0039, RFC-0021, RFC-0028 |
 | Mission Control | `apps/mission-control/CONTRACT.md`, RFC-0014, RFC-0030 |
 | The navigator and its contract | `libs/runner/CONTRACT.md`, RFC-0038 |
+| Running any training | [`docs/guides/how-we-train.md`](docs/guides/how-we-train.md), ADR-0045, RFC-0057 |
 | Learned controllers | ADR-0028, `docs/wip/LEARNING-ARC-PLAN.md` |
 | Running a simulator, a batch, reading a run | the skills in `.claude/skills/` (`sim-run`, `challenge-batch`, `robotics-run-read`, `dgx-training-run`) |
 | What every command does | [`docs/guides/command-line.md`](docs/guides/command-line.md) |
@@ -190,6 +198,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 - [ADR-0027](docs/adr/ADR-0027-simulator-first.md) — simulator first; a simulator is a host kind.
 - [ADR-0028](docs/adr/ADR-0028-the-learning-lifecycle.md) — the learning lifecycle.
 - [ADR-0039](docs/adr/ADR-0039-lego-simulated-in-mujoco-only.md) — the LEGO robots in MuJoCo only.
+- [ADR-0045](docs/adr/ADR-0045-training-runs-contained.md) — training code runs contained.
 
 ---
 

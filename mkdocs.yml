@@ -88,6 +88,7 @@ nav:
     - The simulator targets in CI and at night: guides/nightly-duck.md
     - Set up a machine (development or production): guides/set-up-a-machine.md
     - Migrating a machine to the layout: guides/migrate-the-layout.md
+    - How we train: guides/how-we-train.md
     - Train somewhere else: guides/train-by-hand.md
     - Train on this machine as another user: guides/train-as-another-user.md
   - Recipes:

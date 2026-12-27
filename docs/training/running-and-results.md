@@ -50,6 +50,11 @@ slow to get there in 20 s: `goal_arrival` stays 0.
 
 ## The DGX flow
 
+!!! note "Changed on 2026-12-27"
+    The homelab now fetches the packages in one container and trains in a second one with no
+    network, read-only code and a user of its own, as [How we train](../guides/how-we-train.md)
+    requires. No run has used it yet. The commands below are how the runs of 2026-11-26 were made.
+
 The DGX is shared and runs the operator's production models, so a training run is a "GPU mode": the
 production models go down and the trainer comes up. The homelab runs the swap. What we send, per the
 operator's description of the split, is the commit, the task and the arguments. The homelab's recipe

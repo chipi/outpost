@@ -184,6 +184,11 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
   exists, that machine is used by hand as today. The DGX is an ordinary `ssh` entry, planned and
   not reachable until the homelab creates its login; nothing in the lab triggers a GPU swap. RFC-0031
   sections 6.2 and 11 Q6; RFC-0057.
+- **FR2.4** [Approved] all. Training code of every kind runs as a user made only for training, in a
+  sandbox closed by default: its programs, its Python and its inputs to read, its own job folder to
+  write, and no network while it trains. A trainer that cannot hold this takes no job, and no setting
+  turns it off. The lab enforces it where it starts the job; on the DGX the homelab keeps it; on a
+  hand-carried trainer the lab checks only the result. The operator, 2026-12-27; ADR-0045.
 
 ### FR3: The recipe-bar harness, in the training scenes
 
