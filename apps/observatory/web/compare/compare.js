@@ -57,6 +57,27 @@ function renderTop(d) {
   if (!v.weaker && !v.stronger) pills.append(badge('neutral', 'no verdict changed'));
 }
 
+const DECIDED = { better: ['ok', 'better'], worse: ['warn', 'worse'], not_shown: ['neutral', 'not shown'] };
+function renderDecision(d) {
+  const c = d.decision, box = $('decision'); box.replaceChildren();
+  const [st, word] = DECIDED[c.verdict] || ['neutral', 'no verdict'];
+  const line = el('p', 'cp-words'); line.append(withNumbers(c.words));
+  box.append(badge(st, word), line);
+  const redone = c.redone.baseline + c.redone.candidate, old = c.rtf_not_recorded.baseline + c.rtf_not_recorded.candidate;
+  const say = [];
+  if (c.p != null) say.push(`${pText(c.p, true)}, called a difference at ${num(c.level)} or less, over ${c.scenes} scenes played ${c.runs_per_scene === 1 ? 'once' : `${c.runs_per_scene} times`} each.`);
+  if (redone) say.push(`Played again because the simulator ran too slowly: ${c.redone.baseline} in A, ${c.redone.candidate} in B.`);
+  if (old && c.verdict) say.push(`The simulator's speed is not recorded for ${old} runs, so whether they are sound is not known.`);
+  say.push('It settles something only on a set kept for deciding and read for the first time. On any other set it helps to choose what to try next.');
+  box.append(el('p', 'cp-hint', say.join(' ')));
+  if (c.open.length) {
+    const f = el('details', 'cp-open-runs'), ul = el('ul', 'cp-ex');
+    f.append(el('summary', null, `The ${c.open.length} runs still to be judged or played again`), ul);
+    for (const o of c.open) { const li = el('li'); li.append(mono(`${o.side === 'baseline' ? 'A' : 'B'} ${o.item} ${o.seed}${c.runs_per_scene > 1 ? `, run ${o.repeat}` : ''}`), document.createTextNode(` ${o.why}`)); ul.append(li); }
+    box.append(f);
+  }
+}
+
 function renderArm(d) {
   const kv = $('arm'); kv.replaceChildren();
   if (!d.arm_diff.length) { kv.append(el('dt', null, 'No difference'), el('dd', null, 'The two arms record the same commit, tree, profiles, builds and load.')); return; }
@@ -192,7 +213,7 @@ function renderFooter(d) {
   const rules = Object.entries(d.how.rules).map(([r, v]) => `${r} v${v}`).join(', ');
   mountProvenance($('prov'), {
     real: `A ${A.id}, ${when(A.started)}${load(A)}; B ${B.id}, ${when(B.started)}${load(B)}`,
-    derived: `each pair's two runs read by the debrief rules as they are now (${rules}); counts and ${d.how.repeated ? 'no sign test (scenes were played several times)' : 'an exact two-sided sign test over the pairs that changed'}; the band is runfile's, as evaluation compare checks it`,
+    derived: `each pair's two runs read by the debrief rules as they are now (${rules}); counts and ${d.how.repeated ? 'no sign test (scenes were played several times)' : 'an exact two-sided sign test over the pairs that changed'}; the band and the decision rule are runfile's`,
     notShown: `${d.excluded.length} pairs left out, with why; the items only one side has; ${d.how.not_read}`,
   });
 }
@@ -203,14 +224,14 @@ async function main() {
     const why = r.body?.error || `The comparison could not be read (${r.status}).`;
     $('headline').textContent = 'These two evaluations could not be compared';
     $('sub').textContent = why;
-    for (const id of ['armh', 'bandh', 'rulesh', 'pairs', 'exh']) $(id).closest('section').hidden = true;
+    for (const id of ['dech', 'armh', 'bandh', 'rulesh', 'pairs', 'exh']) $(id).closest('section').hidden = true;
     mountProvenance($('prov'), { real: `${a} and ${b}`, notShown: `the comparison: ${why}` });
     $('cp').setAttribute('aria-busy', 'false');
     S.ready = window.__compare.ready = true;
     return;
   }
   S.body = r.body;
-  renderTop(S.body); renderArm(S.body); renderBands(S.body); renderRules(S.body); renderFacts(S.body); renderExcluded(S.body); renderFooter(S.body);
+  renderTop(S.body); renderDecision(S.body); renderArm(S.body); renderBands(S.body); renderRules(S.body); renderFacts(S.body); renderExcluded(S.body); renderFooter(S.body);
   const first = S.rows.find((x) => x.weaker) || S.rows.find((x) => x.changed_pairs.length) || S.rows[0];
   if (first) select(first.id);
   $('cp').setAttribute('aria-busy', 'false');

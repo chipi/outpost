@@ -92,6 +92,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     check(f"{tag}: the headline is the API's words, in IBM Plex Sans, its numbers in Mono and underlined",
                           st["headline"] == want["headline"]["words"] and "IBM Plex Sans" in st["hfont"] and st["hnums"] and all(n["deco"] == "underline" for n in st["hnums"]),
                           (st["headline"], st["hfont"]))
+                    dec = page.evaluate("({t: document.getElementById('decision').innerText, w: document.querySelector('#decision .ui-word').textContent, s: document.querySelector('#decision .ui-badge').dataset.status})")
+                    check(f"{tag}: the decision rule's sentence is the API's, with its word and when it settles something", want["decision"]["words"] in dec["t"] and dec["w"] == "no verdict"
+                          and dec["s"] == "neutral" and "kept for deciding" in dec["t"], dec)
                     check(f"{tag}: one row for the evaluator's verdict and one for every rule, in the API's order",
                           [r["id"] for r in st["rows"]] == [r["id"] for r in rules], [r["id"] for r in st["rows"]])
                     check(f"{tag}: each row's counts are the API's, in Mono: weaker, stronger, same, not comparable, pairs, the sign test",

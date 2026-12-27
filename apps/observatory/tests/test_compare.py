@@ -95,6 +95,8 @@ me = server.evaluation_comparison(cat, "before", "before")
 check("an evaluation compared with itself: no pair weaker or stronger in any row, no p-value, every fact the same on both sides",
       all(r["weaker"] == r["stronger"] == 0 and r["p"] is None and not r["changed_pairs"] for r in me["rules"] + [me["verdicts"]]) and me["rules"]
       and all(f["a"] == f["b"] for f in me["facts"]) and me["facts"] and me["arm_diff"] == [], [(r["rule"], r["weaker"], r["stronger"]) for r in me["rules"]])
+check("two evaluations that did not play the same tests get no verdict and no p, and the reason in the sentence", out["decision"]["verdict"] is None and out["decision"]["p"] is None
+      and out["decision"]["words"] == f"No verdict: {out['decision']['why']}." and "same tests" in out["decision"]["why"], out["decision"])
 check("... and its headline says nothing changed", "0 no longer passed" in me["headline"]["words"] or "none no longer passed" in me["headline"]["words"], me["headline"])
 
 # ---- scenes played several times (RFC-0059 section 4.2): repeat against repeat, and no p-value, for runs of one scene are not independent ----
@@ -112,6 +114,9 @@ check("repeats are paired by their number: six pairs, the two that changed named
       and [p["seed"] for p in rp["verdicts"]["changed_pairs"]] == ["1, run 1", "1, run 2"] and rp["verdicts"]["items"][0]["compared"] == 6, rp["verdicts"])
 check("... and no p-value anywhere, with the reason", rp["how"]["repeated"] is True and all(r["p"] is None for r in rp["rules"] + [rp["verdicts"]]) and "not independent" in rp["how"]["test"], rp["how"])
 check("the learned model is one of the arm's differences", {"what": f"{F.ROBOT} learned model, local_controller", "a": None, "b": "9" * 64} in rp["arm_diff"], rp["arm_diff"])
+dec = rp["decision"]
+check("the decision rule reads the same repeats by scene: 6 of 6 against 4 of 6, one scene worse and one the same, not shown, with its p", dec["verdict"] == "not_shown" and dec["passes"] == {"baseline": 6, "candidate": 4, "of": 6}
+      and (dec["up"], dec["down"], dec["level_scenes"]) == (0, 1, 1) and dec["p"] == 1.0 and dec["runs_per_scene"] == 3 and "not the same as equal" in dec["words"] and dec["kept_for_deciding"] is None, dec)
 for pid in ("rep-a", "rep-b"):
     shutil.rmtree(data / "evaluations" / pid)
 check("one run a scene keeps its test", out["how"]["repeated"] is False and out["verdicts"]["p"] is not None, out["how"])

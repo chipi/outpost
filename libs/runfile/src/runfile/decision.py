@@ -53,7 +53,7 @@ def decide(baseline: dict, candidate: dict, readings: int = 1) -> dict:
     ia, ib = ({i["id"]: i for i in e["items"]} for e in (baseline, candidate))
     if set(ia) != set(ib) or not ia:
         return {**out, "why": "the two did not play the same tests of the set"}
-    unlike = [k for k in ia if not pairs.same_conditions(ia[k], ib[k])]
+    unlike = [k for k in ia if ia[k]["robot"] != ib[k]["robot"] or not pairs.same_conditions(ia[k], ib[k])]
     if unlike:
         return {**out, "why": f"not played alike: {', '.join(unlike)}"}
     repeats = {i.get("runs_per_seed") or 1 for i in ia.values()}

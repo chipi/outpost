@@ -15,7 +15,7 @@ import re
 import statistics
 from pathlib import Path
 
-from runfile import evaluation_pairs as pairs
+from runfile import decision, evaluation_pairs as pairs
 from runfile.catalog import evaluations_folder
 
 from observatory import debrief
@@ -155,12 +155,26 @@ def headline(n: int, verdicts: dict, rules: list) -> dict:
     return {"words": words, "numbers": {"pairs": n, "stopped_passing": w, "newly_passing": s, "claims_weaker": cw, "claims_stronger": cs}, "version": COMPARE_VERSION}
 
 
+def decided(a: dict, b: dict) -> dict:
+    """The decision rule (RFC-0059 section 4.2, runfile.decision) with A as the baseline and B as the candidate, and its sentence. A set decides once and only when it was kept for
+    deciding, which no record says: `kept_for_deciding` is None here, and the page says what that means."""
+    d = decision.decide(a, b)
+    if d["verdict"] is None:
+        words = f"No verdict: {d['why']}."
+    else:
+        of, ps = d["passes"]["of"], d["passes"]
+        what = {"better": "B is better than A", "worse": "B is worse than A", "not_shown": "No difference is shown, which is not the same as equal"}[d["verdict"]]
+        words = (f"{what}: B passed {ps['candidate']} of {of} and A {ps['baseline']}; B did better in {plural(d['up'], 'scene', 'scenes')}, worse in {d['down']}, "
+                 f"the same in {d['level_scenes']}.")
+    return {**d, "words": words, "kept_for_deciding": None}
+
+
 def span(values: list) -> dict | None:
     return {"n": len(values), "median": statistics.median(values), "min": min(values), "max": max(values)} if values else None
 
 
 def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
-    """The comparison of evaluations `a_id` and `b_id` (RFC-0051 section 3.5): {a, b, dataset, headline, arm_diff, verdicts, rules, facts, excluded, only_a, only_b,
+    """The comparison of evaluations `a_id` and `b_id` (RFC-0051 section 3.5): {a, b, dataset, headline, arm_diff, verdicts, decision, rules, facts, excluded, only_a, only_b,
     how}. `read_run(key)` is the reading of a run (`reading` of its debrief) or raises Unreadable; the server gives it, with its own cache."""
     a, b = evaluation(data, a_id), evaluation(data, b_id)
     both, only_a, only_b = pairs.shared_items(a, b)
@@ -277,7 +291,7 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
     verdicts = {**vcount, "pairs": n_pairs, **test(vcount["weaker"], vcount["stronger"]), "changed_pairs": vchanged, "not_comparable_pairs": vnot,
                 "why_not_comparable": vwhy, "items": items_out, "within_band": band_ok}
     return {"a": describe(a), "b": describe(b), "same_dataset": pairs.same_dataset(a, b), "headline": headline(n_pairs, verdicts, rule_rows), "arm_diff": arm_diff(a, b),
-            "verdicts": verdicts, "rules": rule_rows, "facts": fact_rows, "excluded": excluded, "only_a": only_a, "only_b": only_b,
+            "verdicts": verdicts, "decision": decided(a, b), "rules": rule_rows, "facts": fact_rows, "excluded": excluded, "only_a": only_a, "only_b": only_b,
             "how": {"version": COMPARE_VERSION, "rules": {r.id: r.version for r in debrief.RULES.values()},
                     "ready": {k: sum(v == k for v in ready_of.values()) for k in ("yes", "partly", "no")}, "rules_not_compared": not_compared,
                     "repeated": repeated,

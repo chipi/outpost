@@ -79,7 +79,9 @@ noisy = ev([1] * 8)
 noisy["items"][0]["depth_impairment"] = True
 fewer = ev([1] * 8)
 fewer["items"][0]["id"] = "other"
-for what, other in (("another set", ev([1] * 8, dataset={**DS, "sha256": "b" * 64})), ("another test", fewer), ("the noise on in one", noisy), ("more runs a scene in one", ev([1] * 8, 3))):
+robot = ev([1] * 8)
+robot["items"][0]["robot"] = "ev3"
+for what, other in (("another robot", robot), ("another set", ev([1] * 8, dataset={**DS, "sha256": "b" * 64})), ("another test", fewer), ("the noise on in one", noisy), ("more runs a scene in one", ev([1] * 8, 3))):
     r = decision.decide(ev([0] * 8), other)
     check(f"{what}: no verdict, and why", r["verdict"] is None and r["why"] and r["p"] is None, r["why"])
 check.done()
