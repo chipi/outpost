@@ -201,7 +201,35 @@ goal, the recogniser with the vocabulary's four kinds, and D9's values, all `ass
 `locomotion.step_over_m` 0.01 and `looking.forget` 0.25 m and 15 degrees. `test_kit_variants` allows
 exactly these. The `real` variant has none.
 
-**Not run:** anything in MuJoCo.
+**Run in MuJoCo (2026-12-27), the model replaced by the image-reading stand-in, no paid call.**
+`ev3-base-oak` in `apartment-objects`, `scripts/slow_loop_c9.sh fake ... --object "red cube"`, seven
+goals, one each:
+
+| Case | End | By the truth |
+| --- | --- | --- |
+| facing the red cube, the first version | failed, `target_not_where_it_was` | stood 0.48 m from its centre, facing 41 degrees off it |
+| the same, after the fix | reached | the red cube, 0.47 m from its centre, 4 degrees off |
+| facing away from it | reached, at the third look | the red cube, 0.45 m, 4 degrees off |
+| one answer in five empty | reached | the red cube, 0.47 m |
+| the blue cube called green | reached | the red cube, 0.43 m |
+| the green cube called red | **reached** | **the green cube**, 0.46 m; the red one was 1.11 m away |
+| the yellow cube asked for | not_found | right: it was hidden at the one look that faced it |
+
+The first failure was the robot's: the turn that ends an approach stops its command near the angle and
+the EV3 coasts 33 degrees on, so the cube left the camera's field. `Seeker.face` slows down before the
+heading, comes to rest and corrects; the look round uses it too.
+
+What the runs show and nothing yet judges:
+
+- the robot stands 0.38 to 0.42 m from the cube's side, over the goal's own `within_m` 0.35:
+  `standoff_m` is 0.35 too, and the follower's `goal_tol_m` 0.15 comes on top. Nothing enforces
+  `within_m` for this goal;
+- `perception_check` counted every detection of the green-called-red run as matched, up to 1.55 m
+  off: it has no limit of distance (RFC-0053 Q43). `goal_check` says it plainly;
+- the simulator's speed is not in these runs (`clock` is null for the LEGO robots' gate), so no
+  real-time factor is claimed.
+
+One goal of each is not a measurement. The core paths of the other robots are not run on this version.
 
 ## 5. Staleness
 
