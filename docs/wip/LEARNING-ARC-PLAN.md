@@ -198,6 +198,45 @@ covered:** the 12 scenes were chosen because main failed them, and v1's challeng
 ch27 and the open floor are absent, so the floor still needs a baseline of today's main on the whole
 gating sets.
 
+**The floor, measured 2026-12-27 on today's main** (664076b9, rules only; v2's 17 scenes and v1's
+30, three repeats, 141 runs, all sound). Five first runs of repeat 1 were run again, chosen before
+any gap was read: three with unpaired truth, one with no verdict (a disk stall), one overlapped by
+another session's test suite. The runs are in `~/.cache/robotics-lab-rounds/baseline-floor2/`.
+
+| Reading (p95 over runs of each run's p95, ticks within 0.30 m) | Runs | Plan loss |
+| --- | --- | --- |
+| All runs that came within 0.30 m of an obstacle | 125 of 141 | **0.073 m** (95 % interval, scenes resampled: 0.068 to 0.085) |
+| Without the runs whose truth sampler paused over 1 s | 122 | 0.072 m |
+| v2's 17 scenes alone | 45 | 0.087 m |
+| v1's 30 scenes alone | 80 | 0.069 m |
+
+The simulator's `footprint.alert_m` on main is 0.13 m, not the 0.14 m the amendment assumed (0.14 was
+the final round's candidate). So the floor is 0.13 + 0.0725 = **0.203 m** on main, and 0.213 m for a
+build whose alert is 0.14 m.
+
+**What gates (the operator, 2026-12-26: the measured floor decides, also if ch26-s3 and ch25-s2
+come back).** They do, at either value and at v2's own 0.087 m: **all 17 v2 scenes gate again**,
+which replaces the lists in points 3 and 4 of the amendment. Of v1's six reported scenes only ch3-s4
+(0.195 m) stays under 0.203 m; ch2-s5, ch3-s5 (0.203 m) and ch2-s2 (0.204 m) are at the edge and
+leave at 0.213 m; ch3-s1 (0.216 m) and ch3-s2 (0.222 m) gate at both. Clearances:
+`challenges.reachable` bisected again on the 2 cm grid; ch26-s3 reads 0.228 m and ch25-s2 0.236 m,
+against 0.221 and 0.239 m on 2026-12-19.
+
+**The baseline against the amended targets: not met.** v2 47 of 51 (92 %, the target is 95 %, 49 of
+51), no scene failing all three; one contact on a gating scene, where none is allowed. v1 90 of 90.
+
+| Run | Result |
+| --- | --- |
+| ch26-s3, repeat 1 | stalled, 15 s without getting closer |
+| ch26-s3, repeat 2 | reached, but touched a chair leg (2.4 mm deep at most) |
+| ch26-s2, repeat 2 | stalled |
+| ch25-s2, repeat 2 | stalled (the truth sampler paused 1.1 s in this run; sound by the rules) |
+
+**Not covered:** the causes of these four runs; the floor does not contain what the depth sensor
+cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the
+profile's `plan_loss_m` and `min_passage_width_m` still hold the old values and change with the
+redraw of challenges 29 to 31; the interval is about the scenes drawn, not other builds.
+
 **Order of the work after the amendment:** re-measure the plan loss (no tuning); then the in-floor
 navigator bugs the round found (the start-pose phantom refusal, ch14-s1 and others; the route
 choice on ch26-s4; F3's hold on `robot_unhealthy`), each with its own before and after (rule 5);
