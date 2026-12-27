@@ -1,6 +1,6 @@
 """The referee's after-the-run check of the perception process's answers (RFC-0053 3.8.6, step c7): it reads the recording it holds and its own truth log, places each detection in the world with the
 TRUTH pose at the capture, matches it to the nearest scene object of its kind, and reports. Truth judges here and never feeds back: this runs in the referee after the goal, the process, the
-gateway and the navigator receive nothing of it (ADR-0022). A detection counts as a match within MATCH_M of an object of its kind; past
+gateway and the navigator receive nothing of it (ADR-0022). A detection counts as a match within MATCH_LIMIT_M of an object of its kind; past
 that it sets no threshold (Q43, A) and changes no verdict, no guardrail and no `as_expected`; `runner.json` carries it, read and not
 compared as arms.
 
@@ -23,8 +23,8 @@ from runfile import modelcallmsg, perceptionmsg
 from runfile.mcapio import PartFollower
 from runfile.truthcopy import MAX_GAP_NS
 
-MATCH_M = 0.25      # the operator, 2026-12-27 (Q43), after reading the first runs: right answers were up to 0.15 m off, a green cube called red up to 1.55 m from the red one
-NO_THRESHOLD = f"a detection matches within {MATCH_M} m of an object of its kind; no threshold is set on the counts or the error (RFC-0053 Q43): they are read, not judged; the check changes no verdict"
+MATCH_LIMIT_M = 0.25      # the operator, 2026-12-27 (Q43), after reading the first runs: right answers were up to 0.15 m off, a green cube called red up to 1.55 m from the red one
+NO_THRESHOLD = f"a detection matches within {MATCH_LIMIT_M} m of an object of its kind; no threshold is set on the counts or the error (RFC-0053 Q43): they are read, not judged; the check changes no verdict"
 
 
 def _camera(profile_data: dict | None) -> dict | None:
@@ -132,7 +132,7 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
         for d in a["detections"]:
             x, y = _world(pose, d["x"], d["y"])
             near = sorted(((math.hypot(o["x"] - x, o["y"] - y), i) for i, o in enumerate(objects) if o["kind"] == d["kind"] and i not in taken))
-            if not near or near[0][0] > MATCH_M:
+            if not near or near[0][0] > MATCH_LIMIT_M:
                 false += 1
                 row["matches"].append({"kind": d["kind"], "false": True, **({"nearest": objects[near[0][1]]["id"], "nearest_m": round(near[0][0], 4)} if near else {})})
                 continue
@@ -148,7 +148,7 @@ def check(part: Path | None, truth, objects: list | None, profile_data: dict | N
         key = a["status"] if a.get("reason") is None else f"{a['status']}:{a['reason']}"
         reasons[key] = reasons.get(key, 0) + 1
     out = {"state": "checked" if objects else "no_objects", "by": "truth", "answers": len(answers), "answers_placed": placed, "answers_unplaced": unplaced, "detections": detections,
-           "match_limit_m": MATCH_M, "matched": len(errors), "false_detections": false, "missed": missed if camera is not None else None, "results": reasons,
+           "match_limit_m": MATCH_LIMIT_M, "matched": len(errors), "false_detections": false, "missed": missed if camera is not None else None, "results": reasons,
            "match_error_m": {"median": round(statistics.median(errors), 4), "max": round(max(errors), 4)} if errors else None,
            "scene_objects": len(objects), "depth_impairment": impairment, "remote": _remote(calls, stand_in), "per_answer": per_answer, "note": NO_THRESHOLD}
     if not objects:
