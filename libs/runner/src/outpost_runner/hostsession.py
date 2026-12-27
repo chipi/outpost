@@ -18,6 +18,7 @@ import dataclasses
 from pathlib import Path
 
 from outpost_runner.placement import HostService, Refused
+from runfile.navcontract import by_perception
 
 DEFAULT_URL = "http://127.0.0.1:8050"
 UP_S = 420.0            # a bring-up: the simulator restart (about 45 s), the gate, the connector
@@ -89,9 +90,8 @@ def perception_off(perception: dict | None) -> str | None:
 
 
 def needs_perception(goal: dict) -> bool:
-    """Whether a goal cannot run without the perception process: the one place that says so, and the one to extend when a goal kind needs a model (RFC-0053 stage (a), `go_to_object` with `via: "perception"`).
-    No goal kind needs it today."""
-    return False
+    """Whether a goal cannot run without the perception process: the one place that says so, and the one to extend when a goal kind needs a model (RFC-0058: `go_to_object` with `via: "perception"`)."""
+    return by_perception(goal)
 
 
 def perception_failure(perception: dict | None) -> str | None:

@@ -1,0 +1,66 @@
+"""The referee's after-the-goal check of a `go_to_object` through perception (RFC-0058 section 9): which object the robot really stands at, how far from it and facing where, by the truth log's last
+sample and the scene's `objects`, and how far the navigator's own answer was from it. Truth judges here and never feeds back: it runs when the goal is over, and the navigator and the perception
+process are given nothing of it, the kind the goal's name resolved to included (ADR-0022). It sets no threshold and changes no verdict (D7): the goal's `done_when` is repeated beside the numbers."""
+
+import math
+
+from outpost_runner.perceptioncheck import _camera, _in_field, _objects
+from runfile.navcontract import by_perception
+
+NO_THRESHOLD = "no threshold is set (RFC-0058 D7): the numbers are read, not judged; the check changes no verdict"
+
+
+def _norm(name) -> str:
+    return "_".join(str(name).strip().lower().split())
+
+
+def _kind(name, profile_data: dict | None) -> str:
+    """The vocabulary's kind the goal's name is (its own name or an alias), else the name as a kind."""
+    n = _norm(name)
+    for sid, e in ((profile_data or {}).get("sensors") or {}).items():
+        if isinstance(e, dict) and e.get("kind", sid) == "perception":
+            return next((k for k, row in (e.get("vocabulary") or {}).items() if n == k or n in map(_norm, row.get("aliases", ()))), n)
+    return n
+
+
+def _nearest(objects: list, x: float, y: float) -> tuple:
+    return min(((math.hypot(o["x"] - x, o["y"] - y), o) for o in objects), key=lambda t: t[0])
+
+
+def _brief(at: tuple) -> dict:
+    return {"id": at[1]["id"], "kind": at[1]["kind"], "centre_m": round(at[0], 3)}
+
+
+def check(goal: dict, state: str | None, result: dict | None, truth, objects: list | None, profile_data: dict | None) -> dict | None:
+    """`goal_check` for `runner.json`; None for a goal it is not about. `result`: the navigator's, or None; `truth`: the run's TruthLog, or None; `objects`: the scene's."""
+    if not by_perception(goal):
+        return None
+    kind = _kind(goal["params"].get("kind"), profile_data)
+    out = {"by": "truth", "goal_state": state, "asked": goal["params"].get("kind"), "kind": kind, "note": NO_THRESHOLD}
+    placed = _objects(objects)
+    if not placed:
+        return {"state": "no_objects", **out, "why": "the scene names no `objects`: nothing to measure the goal against"}
+    if truth is None or not truth.samples:
+        return {"state": "no_truth", **out, "why": "the run has no truth sample"}
+    of_kind = [o for o in placed if o["kind"] == kind]
+    pose = truth.samples[-1]["pose"]
+    out = {**out, "of_kind": len(of_kind), "nearest": _brief(_nearest(placed, *pose[:2]))}
+    if not of_kind:
+        return {"state": "none_of_kind", **out, "why": f"the scene has no {kind}"}
+    away, target = _nearest(of_kind, *pose[:2])
+    bearing = math.remainder(math.atan2(target["y"] - pose[1], target["x"] - pose[0]) - pose[2], math.tau)
+    done = (goal.get("conditions") or {}).get("done_when") or {}
+    out.update({"target": {"id": target["id"], "centre_m": round(away, 3), "side_m": round(away - target["radius"], 3), "bearing_deg": round(math.degrees(bearing), 1)},
+                "done_when": {k: done.get(k) for k in ("within_m", "facing_deg")}, "robot": [round(v, 3) for v in pose],
+                "object_error_m": None, "object_is": None, "claimed_nearest": None, "stand_error_m": None, "in_view_after_s": None})
+    claimed, stand = (result or {}).get("object") or {}, (result or {}).get("stand") or {}
+    if isinstance(claimed.get("x"), (int, float)) and isinstance(claimed.get("y"), (int, float)):
+        error, really = _nearest(of_kind, claimed["x"], claimed["y"])
+        out.update(object_error_m=round(error, 3), object_is=really["id"], claimed_nearest=_brief(_nearest(placed, claimed["x"], claimed["y"])))
+    if isinstance(stand.get("x"), (int, float)) and isinstance(stand.get("y"), (int, float)):
+        out["stand_error_m"] = round(math.hypot(stand["x"] - pose[0], stand["y"] - pose[1]), 3)
+    camera = _camera(profile_data)
+    if camera is not None:          # occlusion is not modelled: the earliest it can have been seen
+        first = next((s["wall_ns"] for s in truth.samples if any(_in_field(camera, s["pose"], o) for o in of_kind)), None)
+        out["in_view_after_s"] = None if first is None else round((first - truth.ns[0]) / 1e9, 1)
+    return {"state": "checked", **out}

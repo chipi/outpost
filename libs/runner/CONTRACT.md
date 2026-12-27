@@ -504,11 +504,20 @@ profile has a `perception` sensor; `ev3-base-oak` has one), the referee:
   colour (RGBA), pose {x, y, yaw}, size_m [x, y, z]}`; the referee reads them and the perception
   process never does; the world builder adds each as a geom `obj/<id>` and nothing reads identity
   from MJCF names. With none the check says `no_objects`.
+- **`goal_check`** (`outpost_runner.goalcheck`, only for a `go_to_object` with `via: "perception"`):
+  by the truth at the goal's end, the object of the kind asked that the robot stands nearest to
+  (`target`: distance to its centre and its side, bearing), the `nearest` object of any kind, how far
+  the navigator's own answer was from an object of the kind (`object_error_m`) and what really
+  stands nearest to it (`claimed_nearest`), its error about itself (`stand_error_m`), and when an
+  object of the kind was first in the camera's field (`in_view_after_s`, occlusion not modelled).
+  Its states: `checked`, `none_of_kind`, `no_objects`, `no_truth`, `error`. No threshold, no verdict
+  (RFC-0058 D7). Test: `test_goal_check.py`.
 
 A row that says `off` (the installation has no `gateway` block, or the profile's perception `model`
 is not one of its aliases: no process runs) is not a failure: goals that do not need perception run
 with no recording, and the run record and `runner.json` carry `perception: {state: "off", reason}`;
-a goal that needs it is refused `perception_off` (`hostsession.needs_perception`, none today).
+a goal that needs it is refused `perception_off` (`hostsession.needs_perception`: a `go_to_object`
+with `via: "perception"`).
 It passes the navigator no `--perception` and no `--camera`. **Not covered:** the batch courses
 (`partrecord.begin`) do not record the perception process; two readers' controllers are not both
 held for a course. Test: `libs/runner/tests/test_perception_hand_off.py` (the real

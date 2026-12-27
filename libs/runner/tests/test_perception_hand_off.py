@@ -301,7 +301,7 @@ try:
     check("... an off row is not a failure and names no seam to count: `perception_failure` is None, no route", hostsession.perception_failure(off_row) is None and hostsession.perception_routes(off_row) == ()
           and hostsession.perception_off(off_row) == off_row["reason"] and hostsession.perception_off(row) is None and hostsession.perception_off(None) is None)
     r.close()
-    check("no goal kind needs perception yet: the one function that says so answers no for a point goal", hostsession.needs_perception({"kind": "point", "goal": [0, 0]}) is False)
+    check("a point goal needs no perception: the one function that says so (test_goal_check has the goal that does)", hostsession.needs_perception({"kind": "point", "goal": [0, 0]}) is False)
     real_needs, hostsession.needs_perception = hostsession.needs_perception, lambda p: True
     r, err = referee("offneeds", perception=off_row)
     reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})

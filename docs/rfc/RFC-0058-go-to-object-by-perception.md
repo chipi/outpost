@@ -201,7 +201,7 @@ goal, the recogniser with the vocabulary's four kinds, and D9's values, all `ass
 `locomotion.step_over_m` 0.01 and `looking.forget` 0.25 m and 15 degrees. `test_kit_variants` allows
 exactly these. The `real` variant has none.
 
-**Not built or run:** `goal_check` (a5++), and any run in MuJoCo.
+**Not run:** anything in MuJoCo.
 
 ## 5. Staleness
 
@@ -409,6 +409,11 @@ guardrails, not from where the robot stands.
    are read, then the operator decides.
 5. The run stays labelled `build.remote: live` when a model is called (ADR-0028's amendment) and is
    never compared as an arm until the lockstep simulator (RFC-0053 Q44).
+
+**Built (a5++, 2026-12-27):** `outpost_runner.goalcheck`, on a hand-made truth log and scene. It says
+when an object of the kind was first in the camera's field; the time it was confirmed is in the run's
+decisions (`target`) and is not repeated beside it. The referee also refuses such a goal while the
+perception process is off (`perception_off`).
 
 Truth judges, never feeds back: no field of the check reaches the navigator or the process.
 

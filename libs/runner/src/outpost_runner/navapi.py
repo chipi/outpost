@@ -49,7 +49,7 @@ from pathlib import Path
 
 import outpost_host
 from outpost_host.service import is_loopback
-from outpost_runner import hostsession, perceptioncheck, robots, scenemode
+from outpost_runner import goalcheck, hostsession, perceptioncheck, robots, scenemode
 from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_impairment_arg, ended, evaluator_layout, evaluator_truth,
                                   impairment_in_force, models_options, navigator_env, perception_options,
@@ -110,7 +110,7 @@ class GoalWatch:
     def __init__(self, runner: "NavRunner", key: str, guardrails: list, evaluator, navigator_profile: dict | None = None,
                  map_record: dict | None = None, part: PartRecording | None = None,
                  perception_part: PartRecording | None = None, perception: dict | None = None, stood: list | None = None,
-                 perception_off: str | None = None):
+                 perception_off: str | None = None, spec: dict | None = None):
         """`evaluator`: the profile this goal is evaluated by (outpost_runner.robots.read_profile, read at its goal.start), recorded in the
         official run and runner.json beside what the navigator said it runs (`navigator_profile`). `map_record`: the map mode the runner
         handed the navigator (`scenemode.hand_over`), recorded as the official run's `map` and in runner.json; none for a goal that plans on
@@ -120,6 +120,7 @@ class GoalWatch:
         for the second count); `stood`: the truth the referee read of the robot standing, before the recording began and after (`NavRunner._stood`), the log's first samples, so a frame the process captured
         before the sampler's first sample is still placed; neither for a robot with no perception process (nothing is added then: such a run is as it was)."""
         self.runner, self.key, self.map_record = runner, key, map_record
+        self.spec = spec or {}          # the goal as it was asked: what the check after it is about
         self.part, self.part_refused = part, None
         self.pcp, self.perception = perception_part, perception
         self.perception_off = {"state": "off", "reason": perception_off} if perception_off else None      # the row said so: the run's record and runner.json do too
@@ -309,6 +310,9 @@ class GoalWatch:
             summary = self.summary()
             if self.pcp is not None:        # after the run is copied: the check reads the recording and the truth log, and changes nothing of the run (Q43)
                 summary["perception_check"] = self.perception_check()
+            judged = self.goal_check()
+            if judged is not None:
+                summary["goal_check"] = judged
             (self.dir / "runner.json").write_text(json.dumps(summary, indent=1))
             self.beside_the_run(json.dumps(summary, indent=1))
             say(f"{self.key} {self.state}: {json.dumps(summary)}")
@@ -347,6 +351,20 @@ class GoalWatch:
         try:
             return perceptioncheck.check(self.pcp.path, self.truth_log, (self.runner.scene.raw or {}).get("objects"), self.evaluator_data, self.impairment)
         except Exception as exc:        # noqa: BLE001 - a check that fails is said in runner.json; the run, its verdict and its record are as they were
+            return {"state": "error", "why": f"{type(exc).__name__}: {exc}"}
+
+    def goal_check(self) -> dict | None:
+        """RFC-0058 section 9, for a goal that found its object through perception; None for every other."""
+        if not hostsession.needs_perception(self.spec):
+            return None
+        try:
+            try:
+                result = self.runner.api("goal.status", {"decisions_since": 10 ** 9}).get("result")
+            except Exception as exc:    # noqa: BLE001 - a navigator that is gone gave no result: where the robot stands is still measured
+                say(f"{self.key}: the goal's result could not be read for its check: {type(exc).__name__}: {exc}")
+                result = None
+            return goalcheck.check(self.spec, self.state, result, self.truth_log, (self.runner.scene.raw or {}).get("objects"), self.evaluator_data)
+        except Exception as exc:        # noqa: BLE001 - as `perception_check`
             return {"state": "error", "why": f"{type(exc).__name__}: {exc}"}
 
     def part_summary(self) -> dict:
@@ -635,7 +653,7 @@ class NavRunner:
             guardrails = (p.get("conditions") or {}).get("guardrails") or []
             theirs = reply.get("profile")
             try:
-                self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, **({"part": part} if part is not None else {}),
+                self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, spec=p, **({"part": part} if part is not None else {}),
                                       **({"perception_part": pcp, "perception": self.perception, "stood": [s for s in stood if s]} if pcp is not None else {}),
                                       **({"perception_off": self.perception_off} if self.perception_off else {}),
                                       **({"map_record": map_record} if map_record else {})).start()
