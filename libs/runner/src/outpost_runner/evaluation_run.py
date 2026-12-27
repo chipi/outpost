@@ -86,10 +86,10 @@ def seed_groups(seeds) -> list:
     return out
 
 
-def challenge_argv(item, first: int, count: int, url: str, data: Path, out: Path, tag: str, profile_version: int | None = None) -> list:
+def challenge_argv(item, first: int, count: int, url: str, data: Path, out: Path, tag: str, profile_version: int | None = None, noise: bool = False) -> list:
     return [sys.executable, "-m", "outpost_runner.main", "challenge", item.challenge, "--runs", str(count), "--seed", str(first), "--robot", item.robot, "--environment", item.env,
             "--host-service", url, "--data", str(data), "--out", str(out), "--tag", tag] + (["--profile-version", str(profile_version)] if profile_version is not None else []) + \
-        (["--depth-impairment", str(first)] if item.depth_impairment else [])      # run i of the course uses this + i: each scene's noise has the scene's own seed
+        (["--depth-impairment", str(first)] if noise else [])      # run i of the course uses this + i: each scene's noise has the scene's own seed
 
 
 def version_pairs(given, robots) -> dict:
@@ -188,7 +188,7 @@ def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_c
         out.mkdir(parents=True, exist_ok=True)
         seen: dict = {}
         for first, count in seed_groups(which):
-            argv = challenge_argv(item, first, count, host.url, data, out, label, profile_version)
+            argv = challenge_argv(item, first, count, host.url, data, out, label, profile_version, item.depth_impairment)
             with guard.watch() as peak:
                 rec["exits"].append(child(argv, host.env(), folder / "challenge.log", SEED_TIMEOUT_S * count))
             seen.update({s: peak.value for s in range(first, first + count)})
