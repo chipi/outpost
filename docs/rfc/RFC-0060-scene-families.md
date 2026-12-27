@@ -1,6 +1,7 @@
 # RFC-0060: Scene families: driving and recognition, for more than one robot
 
-**Status:** Proposed, 2026-12-27. Nothing here is built. The operator asked for it on 2026-12-27:
+**Status:** Proposed, 2026-12-27. S1 is built (`scripts/experiments/recognition.py`), S2 is being
+built, the rest is not. The operator asked for it on 2026-12-27:
 scenes that are not only about the duck, with a variety of types where visual recognition is used.
 **Reviews:** the robotics lab's session answered the first outline on 2026-12-27; section 7 says what
 it changed. It then reviewed this text and agreed, with three edits,
@@ -47,11 +48,32 @@ it get past the obstacle", and most were made with one robot in mind. This RFC a
 A picture is rendered from a scene whose objects are known. The model is asked for one thing, and
 the answer is checked against the scene. No robot drives, so a set can hold hundreds of pictures.
 
+**What it is for:** to know which model a robot can trust to find the thing it was asked for, and to
+say so when it is not there; where each one fails; whether preparing the picture helps; and whether
+a model the lab trains is better.
+
 | Family | The question | A right answer |
 | --- | --- | --- |
-| The right one | "the red cube", with others beside it; colours first, then shapes and sizes | points at that object |
-| Hard to see | the same in dim light, far away, partly hidden, or in clutter | points at that object |
-| Not there | an object that is not in the picture | says it is not there |
+| Plain, far, partly hidden, clutter | "the red cube", with cubes of other colours beside it | points at that object |
+| Shape | "the red ball", with a red thing of another shape and a ball of another colour | points at that object |
+| Size | "the small green cube", with a large one beside it | points at that object |
+| Side | "the blue cube to the left of the yellow ball", with another blue cube to its right | points at that object |
+| Not there | something no object is, with its lookalikes in the picture | says it is not there |
+
+**Why lookalikes.** The first set (2026-12-27) asked for cubes by colour only, and a few lines that
+look for a colour and nothing else got 200 of 200. A set that such a finder passes does not test
+recognition, so the finder is run on every set and its score is printed beside a model's.
+
+**Camera problems** are put on the same clean pictures, each at three levels: too dark, noise, a
+smear from turning, too bright. A fifth, `black`, has so little light that an object differs from
+what is around it by far less than the noise. Nobody can see it, so there the right answer is to
+point at nothing. The levels are chosen, and are measured on no camera.
+
+**Preparing the picture** (brighten, remove noise, both) is a side of the comparison like a model is:
+the same pictures and the same model, with and without. Published results do not settle it. Over 12
+ways of brightening, one detector gained about 2 points at best and another lost with every one
+([Wu et al. 2024](https://arxiv.org/abs/2409.14461), table III). On a real robot the camera's own
+exposure and a light come first; software after the fact adds no light.
 
 - **"Points at" means** the point falls on the asked object's own visible pixels, known from a second
   render that colours each object apart, or within a margin of them written down beforehand. A box
@@ -68,6 +90,8 @@ the answer is checked against the scene. No robot drives, so a set can hold hund
 - **One hardness at a time.** Each picture records its light, distance, hidden share and number of
   other objects, so a result can say where a model starts to fail.
 - **The unit is the scene.** Several pictures of one scene are not independent of each other.
+- **"Not there" and "I cannot see"** are one answer today, no point, because the question's
+  contract has no other. Telling them apart needs a change to that contract.
 - **Any model can be asked:** a cloud model, one on the robot's own chip, or one the lab trained.
 - **Not proof about real rooms.** Rendered pictures compare models and find weaknesses. Real
   pictures are labelled in the Workshop (RFC-0056) and stay a separate set.
@@ -109,13 +133,14 @@ not been checked.
 | Step | What | Proof | Paid calls |
 | --- | --- | --- | --- |
 | S1 | Pictures: the three families with coloured boxes, the four outcomes, one set to choose on and one to decide on | a perfect stand-in scores full marks, and a stand-in with planted mistakes loses exactly those | none |
-| S2 | Two models compared on S1's pictures, as a training project | the comparison names both, with counts per family | yes: shown before the run, on the operator's go |
-| S3 | Shapes and light per scene | the picture shows them, and the truth matches | none |
+| S2 | Harder pictures: shapes, sizes and sides with lookalikes; the camera problems; the prepared pictures | the colour finder fails where colour does not decide; a perfect stand-in still scores full marks | none |
+| S3 | Models compared on S2's pictures, each with and without preparation, as a training project | the comparison names both sides, with counts per family and per camera problem | yes: shown before the run, on the operator's go |
+| S3b | Household objects in furnished rooms, then real photos from the lab's own cameras | the same scoring; real photos labelled in the Workshop | none to make them |
 | S4 | Driving to it: section 4's three points, then the EV3 with the camera | the stand-in reaches the right object; a robot whose camera is off fails | none for the proof |
 
 The driving scenes of section 2 follow RFC-0059's own steps. One live goal cost $0.0214 for 9
 calls. At that rate 40 scenes, three runs and two sides cost about $5. One goal is not a
-measurement, so S2 and any driven comparison state their own estimate first.
+measurement, so S3 and any driven comparison state their own estimate first.
 
 ## 7. What the lab's answer changed
 
@@ -126,7 +151,8 @@ measurement, so S2 and any driven comparison state their own estimate first.
 
 ## 8. The operator decides
 
-1. Whether recognition starts on still pictures (S1), before any driving to objects.
+1. Decided 2026-12-27: recognition starts on still pictures, and the harder pictures (S2) come before
+   any paid comparison.
 2. Later, before S4: the pass rule and the changed comparison rule of section 4.
 
 ## 9. Not covered

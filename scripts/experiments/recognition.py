@@ -11,14 +11,17 @@ object, and its answer is judged against the pixels that object really has in th
 object a line, {"picture": "NNN", "points": [[x, y], ...]}; `points` [] says "it is not there" and null says the model gave no answer.
 
 One picture a scene, so pictures are independent of each other. Each has one thing that makes it hard, named by its family:
-  plain      cubes of several colours, near, well lit, none hidden
-  dim        the same with little light
+  plain      cubes of several colours, near, none hidden
   far        the asked cube 2.2 to 3.2 m away
   hidden     something stands before the asked cube: HIDDEN_VISIBLE of it can be seen
   clutter    grey boxes and more cubes around it
-  not_there  the asked colour is in no object of the scene; drawn as the five above in turn (its `look`), so what makes a picture hard does not give the answer away
+  shape      "the red ball", with a red thing of another shape and a ball of another colour beside it
+  size       "the small green cube", with a large one beside it at about the same distance
+  side       "the blue cube to the left of the yellow ball", with another blue cube to its right
+  not_there  what is asked for is in no object of the scene; drawn as `plain`, `far`, `hidden`, `clutter`, `shape` and `side` in turn (its `look`), lookalikes included
+What a camera does to a picture (dark, noise, blur) is camera_problems.py's; the pictures here are clean.
 Outcomes: `right`; `wrong_object` (a point on another object); `nowhere` (a point on no object); `missed` (said it is not there, and it is); `no_answer`. For `not_there`: `right` when the answer is
-that it is not there, else `made_up`. A point counts for an object on its visible pixels or within MARGIN_PX of them. Every point given must be on the asked object: pointing at everything is not right.
+that it is not there, else `made_up`. With `unseeable` (a picture nobody can see) the right answer is no point, for every family. A point counts for an object on its visible pixels or within MARGIN_PX of them. Every point given must be on the asked object: pointing at everything is not right.
 The numbers here are the pictures' own, and no robot's."""
 
 import argparse
@@ -41,8 +44,10 @@ MIN_PIXELS = 60                      # an asked cube with fewer visible pixels i
 HIDDEN_VISIBLE = (0.25, 0.60)        # under a quarter, "it is not there" would be a fair answer: such a scene is drawn again
 CUBE_M = (0.08, 0.14)
 COLOURS = {"red": (0.88, 0.06, 0.06), "green": (0.06, 0.66, 0.12), "blue": (0.10, 0.20, 0.90), "yellow": (0.95, 0.85, 0.06), "purple": (0.55, 0.10, 0.75), "orange": (0.98, 0.45, 0.04)}
-FAMILIES = {"plain": 30, "dim": 30, "far": 30, "hidden": 30, "clutter": 30, "not_there": 50}
-SETS = {"choose": 6001, "decide": 6002}
+FAMILIES = {"plain": 10, "far": 20, "hidden": 30, "clutter": 20, "shape": 40, "size": 30, "side": 40, "not_there": 60}
+LOOKS_ABSENT = ("plain", "far", "hidden", "clutter", "shape", "side")
+SHAPES = ("cube", "ball", "can")
+SETS = {"choose": 6003, "decide": 6004}
 SETTINGS = {"width": WIDTH, "height": HEIGHT, "fovy_deg": FOVY, "eye_m": EYE_M, "margin_px": MARGIN_PX, "min_pixels": MIN_PIXELS, "hidden_visible": HIDDEN_VISIBLE, "cube_m": CUBE_M}
 
 
@@ -73,9 +78,9 @@ def read_png(path):
 
 
 # ---- a scene ----------------------------------------------------------------------------------------------------------------------------------------
-def _cube(rng, colour, dist, bearing, n):
-    side = round(float(rng.uniform(*CUBE_M)), 3)
-    return {"id": f"{colour}-{n}", "kind": f"{colour}_cube", "label": f"{colour} cube", "colour": [*COLOURS[colour], 1.0],
+def _thing(rng, colour, dist, bearing, n, shape="cube", size=CUBE_M):
+    side = round(float(rng.uniform(*size)), 3)
+    return {"id": f"{colour}-{n}", "kind": f"{colour}_{shape}", "label": f"{colour} {shape}", "shape": shape, "colour": [*COLOURS[colour], 1.0],
             "pose": {"x": dist * math.cos(bearing), "y": dist * math.sin(bearing), "yaw": float(rng.uniform(0, math.pi / 2))}, "size_m": [side] * 3}
 
 
@@ -84,16 +89,51 @@ def _apart(o, others, gap=0.05):
     return all(math.hypot(o["pose"]["x"] - k["pose"]["x"], o["pose"]["y"] - k["pose"]["y"]) > r(o) + r(k) + gap for k in others)
 
 
+def draw_lookalikes(look, rng, present):
+    """`draw` for the looks whose lookalikes share a colour with what is asked."""
+    c, c2, *more = (str(v) for v in rng.permutation(list(COLOURS)))
+    s, s2, s3 = (str(v) for v in rng.permutation(SHAPES))
+    d, objects = float(rng.uniform(0.9, 1.6)), []
+
+    def put(colour, shape, dist, bearing, size=CUBE_M):
+        objects.append(_thing(rng, colour, dist, math.radians(bearing), len(objects), shape, size))
+
+    near = lambda: d + float(rng.uniform(-0.08, 0.08))                                       # noqa: E731
+    if look == "shape":
+        spots = [float(b) + float(rng.uniform(-2, 2)) for b in rng.permutation([-15, -5, 5, 15])]
+        for (colour, shape), b in zip([(c, s if present else s3), (c, s2), (c2, s), (more[0], str(rng.choice(SHAPES)))], spots):
+            put(colour, shape, float(rng.uniform(0.8, 1.7)), b)
+        asked = f"{c} {s}"
+    elif look == "size":
+        word, sizes = ("small", [(0.06, 0.08), (0.13, 0.16)]) if rng.random() < 0.5 else ("large", [(0.13, 0.16), (0.06, 0.08)])
+        b = float(rng.choice((-1, 1))) * float(rng.uniform(5, 13))
+        put(c, s, near(), b, sizes[0])
+        put(c, s, near(), -b, sizes[1])
+        asked = f"{word} {c} {s}"
+    else:
+        way, middle = float(rng.choice((-1, 1))), float(rng.uniform(-3, 3))                  # a bearing above 0 is to the left
+        gap = lambda: float(rng.uniform(8, 13))                                              # noqa: E731
+        put(c, s, near(), middle + (way if present else -way) * gap())
+        if present:
+            put(c, s, near(), middle - way * gap())
+        put(c2, s2, near(), middle)
+        asked = f"{c} {s} to the {'left' if way > 0 else 'right'} of the {c2} {s2}"
+    light = {"ambient": round(float(rng.uniform(0.40, 0.55)), 3), "room": round(float(rng.uniform(0.35, 0.50)), 3)}
+    return {"asked": asked, "objects": objects, "light": light} if all(_apart(o, objects[:k], 0.02) for k, o in enumerate(objects)) else None
+
+
 def draw(look, rng, present=True):
     """A scene that looks as `look` says: {asked, objects, light}. The first object is the one the look is about, and the asked one when `present`; otherwise the asked colour is one no object has.
     None when it did not fit: draw again."""
+    if look in ("shape", "size", "side"):
+        return draw_lookalikes(look, rng, present)
     names = [str(c) for c in rng.permutation(list(COLOURS))]
     first, rest = names[0], names[1:]
     objects = []
 
     def add(colour, near, far, tries=60, spread=17):
         for _ in range(tries):
-            o = _cube(rng, colour, float(rng.uniform(near, far)), math.radians(float(rng.uniform(-spread, spread))), len(objects))
+            o = _thing(rng, colour, float(rng.uniform(near, far)), math.radians(float(rng.uniform(-spread, spread))), len(objects))
             if _apart(o, objects):
                 objects.append(o)
                 return True
@@ -107,7 +147,7 @@ def draw(look, rng, present=True):
         d, b = math.hypot(t["pose"]["x"], t["pose"]["y"]), math.atan2(t["pose"]["y"], t["pose"]["x"])
         w = t["size_m"][0]
         near, side = d - float(rng.uniform(0.16, 0.26)), float(rng.choice((-1, 1))) * float(rng.uniform(0.35, 0.75)) * w
-        hide = {"id": f"cover-{len(objects)}", "kind": "box", "label": "grey box", "colour": [0.42, 0.42, 0.45, 1.0],
+        hide = {"id": f"cover-{len(objects)}", "kind": "box", "label": "grey box", "shape": "cube", "colour": [0.42, 0.42, 0.45, 1.0],
                 "pose": {"x": near * math.cos(b) - side * math.sin(b), "y": near * math.sin(b) + side * math.cos(b), "yaw": b}, "size_m": [0.05, round(w * 1.1, 3), round(w * 1.3, 3)]}
         objects.append(hide)
     if look == "clutter" and ok:
@@ -115,12 +155,12 @@ def draw(look, rng, present=True):
             for _ in range(40):
                 s = [round(float(v), 3) for v in rng.uniform(0.05, 0.20, size=3)]
                 d, b, g = float(rng.uniform(0.8, 2.6)), math.radians(float(rng.uniform(-26, 26))), float(rng.uniform(0.3, 0.7))
-                o = {"id": f"clutter-{len(objects)}", "kind": "box", "label": "grey box", "colour": [g, g, g, 1.0], "pose": {"x": d * math.cos(b), "y": d * math.sin(b), "yaw": float(rng.uniform(0, 3.1))}, "size_m": s}
+                o = {"id": f"clutter-{len(objects)}", "kind": "box", "label": "grey box", "shape": "cube", "colour": [g, g, g, 1.0], "pose": {"x": d * math.cos(b), "y": d * math.sin(b), "yaw": float(rng.uniform(0, 3.1))}, "size_m": s}
                 if _apart(o, objects):
                     objects.append(o)
                     break
-    light = {"ambient": 0.17, "room": 0.15} if look == "dim" else {"ambient": round(float(rng.uniform(0.40, 0.55)), 3), "room": round(float(rng.uniform(0.35, 0.50)), 3)}
-    return {"asked": first if present else names[-1], "objects": objects, "light": light} if ok else None
+    light = {"ambient": round(float(rng.uniform(0.40, 0.55)), 3), "room": round(float(rng.uniform(0.35, 0.50)), 3)}
+    return {"asked": f"{first if present else names[-1]} cube", "objects": objects, "light": light} if ok else None
 
 
 def _shoot(scene, objects):
@@ -128,7 +168,13 @@ def _shoot(scene, objects):
     import mujoco
     from outpost_mujoco import mj_scene
     from outpost_mujoco.render import Camera, OffscreenRenderer, look_at
-    spec = mj_scene.scene_spec([], [-1.0, 4.5, -2.5, 2.5], objects)
+    spec = mj_scene.scene_spec([], [-1.0, 4.5, -2.5, 2.5], [o for o in objects if o["shape"] == "cube"])
+    for o in objects:
+        if o["shape"] != "cube":
+            h = o["size_m"][0] / 2
+            ball = o["shape"] == "ball"
+            spec.worldbody.add_geom(name=f"obj/{o['id']}", type=mujoco.mjtGeom.mjGEOM_SPHERE if ball else mujoco.mjtGeom.mjGEOM_CYLINDER, pos=[o["pose"]["x"], o["pose"]["y"], h],
+                                    size=[h, 0, 0] if ball else [h * 0.8, h, 0], rgba=o["colour"])
     spec.visual.global_.offwidth, spec.visual.global_.offheight = WIDTH, HEIGHT
     for name, pos, size in (("back", [4.5, 0, 1.4], [0.05, 2.5, 1.4]), ("left", [1.75, 2.5, 1.4], [2.75, 0.05, 1.4]), ("right", [1.75, -2.5, 1.4], [2.75, 0.05, 1.4])):
         spec.worldbody.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=pos, size=size, rgba=[0.78, 0.78, 0.76, 1.0])
@@ -148,8 +194,7 @@ def _shoot(scene, objects):
 def picture(family, seed, i):
     """(the picture, its mask, its truth) of number `i` of a set: the first draw that keeps the family's own rule."""
     import numpy as np
-    looks = [f for f in FAMILIES if f != "not_there"]
-    look = looks[i % len(looks)] if family == "not_there" else family
+    look = LOOKS_ABSENT[i % len(LOOKS_ABSENT)] if family == "not_there" else family
     for attempt in range(400):
         rng = np.random.default_rng([seed, list(FAMILIES).index(family), i, attempt])
         scene = draw(look, rng, present=family != "not_there")
@@ -159,7 +204,7 @@ def picture(family, seed, i):
         mask = np.zeros(seg.shape, dtype=np.uint8)
         for n, o in enumerate(scene["objects"], 1):
             mask[seg == ids[o["id"]]] = n
-        truth = {"family": family, "look": look, "asked": f"{scene['asked']} cube", "target": None, "seed": [seed, i, attempt], "light": scene["light"],
+        truth = {"family": family, "look": look, "asked": scene["asked"], "target": None, "seed": [seed, i, attempt], "light": scene["light"],
                  "objects": [{**o, "pixels": int((mask == n).sum())} for n, o in enumerate(scene["objects"], 1)]}
         _, alone, only = _shoot(scene, scene["objects"][:1])
         whole = alone == only[scene["objects"][0]["id"]]
@@ -190,7 +235,7 @@ def render(out, name, counts=None):
             write_png(out / "masks" / f"{pid}.png", mask)
             rows.append({"picture": pid, **truth, "sha256": {d: hashlib.sha256((out / d / f"{pid}.png").read_bytes()).hexdigest() for d in ("pictures", "masks")}})
             n += 1
-    (out / "truth.json").write_text(json.dumps({"recognition": 1, "set": name, "seed": SETS[name], "settings": SETTINGS, "pictures": rows}, indent=1) + "\n")
+    (out / "truth.json").write_text(json.dumps({"recognition": 2, "set": name, "seed": SETS[name], "settings": SETTINGS, "pictures": rows}, indent=1) + "\n")
     return rows
 
 
@@ -212,10 +257,10 @@ def touched(rows, x, y, margin=MARGIN_PX):
             if (u - cx) ** 2 + (v - cy) ** 2 <= margin ** 2} - {0}
 
 
-def judge(truth, points, mask_rows):
+def judge(truth, points, mask_rows, unseeable=False):
     if points is None:
         return "no_answer"
-    if truth["target"] is None:
+    if unseeable or truth["target"] is None:
         return "made_up" if points else "right"
     if not points:
         return "missed"
@@ -225,13 +270,13 @@ def judge(truth, points, mask_rows):
     return "wrong_object" if any(t - {truth["target"]} and truth["target"] not in t for t in on) else "nowhere"
 
 
-def score(set_dir, answers):
+def score(set_dir, answers, unseeable=False):
     """{families: {family: {n, outcomes}}, rows, right, n, not_there_share}. `answers`: {picture: points or None}; every picture needs one, so a skipped one cannot be left out quietly."""
     doc = load(set_dir)
     ids = {p["picture"] for p in doc["pictures"]}
     if set(answers) != ids:
         raise SystemExit(f"the answers are not this set's: {len(ids - set(answers))} pictures have none, {len(set(answers) - ids)} are of no picture")
-    rows = [{"picture": p["picture"], "family": p["family"], "outcome": judge(p, answers[p["picture"]], read_png(Path(set_dir) / "masks" / f"{p['picture']}.png")[3])} for p in doc["pictures"]]
+    rows = [{"picture": p["picture"], "family": p["family"], "outcome": judge(p, answers[p["picture"]], read_png(Path(set_dir) / "masks" / f"{p['picture']}.png")[3], unseeable)} for p in doc["pictures"]]
     fam = {}
     for r in rows:
         f = fam.setdefault(r["family"], {"n": 0})
@@ -257,6 +302,7 @@ def main(argv=None):
     s = sub.add_parser("score", help="judge an answers file against a set")
     s.add_argument("--set-dir", required=True)
     s.add_argument("--answers", required=True)
+    s.add_argument("--unseeable", action="store_true", help="the pictures were shown as camera_problems.py's `black`: no point is the right answer")
     a = ap.parse_args(argv)
     if a.cmd == "render":
         print(f"render PASS: {len(render(a.out, a.set))} pictures in {a.out}")
@@ -264,7 +310,7 @@ def main(argv=None):
         lines = [json.loads(x) for x in Path(a.answers).read_text().splitlines() if x]
         if len({x["picture"] for x in lines}) != len(lines):
             raise SystemExit("a picture is answered twice")
-        print(table(score(a.set_dir, {x["picture"]: x["points"] for x in lines})))
+        print(table(score(a.set_dir, {x["picture"]: x["points"] for x in lines}, a.unseeable)))
     return 0
 
 

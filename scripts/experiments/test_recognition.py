@@ -69,6 +69,7 @@ def main():
         s = R.score(d, planted)
         assert {r["picture"]: r["outcome"] for r in s["rows"] if r["outcome"] != "right"} == {"001": "missed", "002": "wrong_object", "003": "no_answer", "005": "made_up"}, s
         assert R.score(d, dict.fromkeys(perfect, []))["right"] == 2
+        assert (R.score(d, dict.fromkeys(perfect, []), unseeable=True)["right"], R.score(d, perfect, unseeable=True)["right"]) == (6, 2)
         assert "gets 2 of 6" in R.table(s)
         assert "1 pictures have none" in refused(lambda: R.score(d, {k: v for k, v in perfect.items() if k != "003"}))
         (d / "masks" / "000.png").write_bytes((d / "masks" / "000.png").read_bytes() + b"x")
