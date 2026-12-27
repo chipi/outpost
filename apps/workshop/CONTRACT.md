@@ -1137,7 +1137,8 @@ of 2 MiB) it is slow, and nothing is cached.
 | `POST /projects/{id}/attempts` | `{label?, parent?, change, expected}`; `201` |
 | `POST /projects/{id}/refs` | `{target, ref}` |
 | `POST /projects/{id}/outcome` | `{attempt, state, reason?}` |
-| `POST /projects/{id}/scores` | `{target, set, passes, scenes, runs_per_scene, contacts, commit, source}` |
+| `POST /projects/{id}/scores` | `{target, set, passes, scenes, runs_per_scene, contacts, commit, source, by_scene?}`; `by_scene` is `[{scene, passes, contacts}]`, one for each scene, and must add up to the totals (`400`); without it the answer has `by_scene: null` |
+| `POST /projects/{id}/rooms` | `{set, rooms: [{id, family?, start, goal, boxes: [[name, x, y, half_x, half_y, yaw]]}]}`, metres and radians: the shapes of a set's scenes, to draw them. The newest is kept as `rooms[set]`; it is a drawing and no score reads it |
 | `POST /projects/{id}/goal` | `{problem?, baseline?, goal?, sets?}`; `409 goal_locked` after the lock |
 | `POST /projects/{id}/goal/lock` | `{confirm: true}` |
 | `POST /projects/{id}/goal/amend` | `{reason, goal?, sets?, confirm: true}`; `409 goal_not_locked` before the lock |
@@ -1155,7 +1156,8 @@ the body
 
 **Limits** (`limits` in the list's answer): 500 projects; 1000 events and 2 MiB of file a project;
 64 KiB an event; 200 attempts;
-12 sets; 50 references on the project and on each attempt; 400 counts; 20 limits in a goal; title
+12 sets; 200 rooms a set and 80 boxes a room; 50 references on the project and on each
+attempt; 400 counts; 20 limits in a goal; title
 120 characters, problem 4000, a text
 2000, a reason 1000, a line 200. A text over its size is `400 too_long`, a count over its limit `409
 limit` (or `400 too_many` for a goal's limits and sets), an event over its size `413 too_large`.
@@ -1167,9 +1169,13 @@ winner_did_not_finish`, `409 unknown_format`,
 
 **The pages** `/projects` (the projects as picture tiles or a list, searched and filtered by kind and
 status in the page with the choice in the address, and the form that makes one behind
-"New project") and `/projects/{id}` (the
-project, with a form for every write)
-draw the API's answer and compute nothing; what a person typed is written with `textContent`. Both
+"New project") and `/projects/{id}` (in front the test rooms of one set from above, coloured by how
+one of them did in each, one room large, and a strip of what is used today and every attempt;
+`?set=&who=&cmp=&room=` keep what is chosen; the goal, the attempts, what was learned and the rest are
+folds, with a form for every write)
+draw the API's answer. The page works out one thing: which rooms differ between two of them. It gives
+no verdict. A score without `by_scene` shows its totals only; what a person typed is written with
+`textContent`. Both
 work at 390 px, in both themes, and
 behind the `/workshop/` mount. **Not built (P2 and later):** launching, a job's state, the decision
 rule and its verdict, and a link to

@@ -1,8 +1,10 @@
-// One project (RFC-0059, P1): the problem, the goal and its lock, the baseline, the test sets, the attempts with their counts, and the conclusion, each as the API answers it
-// (ADR-0005), with a form for every write. A score is shown as counts and never as a verdict; launching, scoring and the decision rule are not built yet, and the page says so.
-import { api, badge, fail, h, pills, plural, put, setThing, shell } from './common.js';
+// One project (RFC-0059, P1): its rooms and who reached them in front (projectwall.js); the problem, the goal and its lock, what is used today, the test sets, the attempts, the
+// conclusion and the history in folds under it, each as the API answers it (ADR-0005), with a form for every write. A score is shown as counts and never as a verdict; launching, scoring and the decision rule are not built yet, and the page says so.
+import { api, badge, click, fail, h, pills, plural, put, setThing, shell } from './common.js';
+import { fold, pageHead, stateMark } from '../lib/parts/parts.js';
 import { goalFields, setsFields } from './projectgoal.js';
-import { area, concluded, day, field, form, num, orNull, outcomeBadge, pick, refFields, refView, short, text, val } from './projectkit.js';
+import { headline, wall } from './projectwall.js';
+import { area, CONCLUSION, concluded, day, field, form, num, orNull, outcomeBadge, pick, refFields, refView, short, text, val } from './projectkit.js';
 
 const main = shell('Projects', null, {
   real: 'the project as its event file says. The names, the counts and their commits are as people or agents typed them: they are not read from the runs',
@@ -14,7 +16,6 @@ let P = null;
 
 const para = (t) => h('p', { class: 'ptext' }, t);   // textContent only; the stylesheet keeps the person's own line breaks
 const dl = (rows) => h('dl', { class: 'facts' }, rows.filter(Boolean).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
-const section = (id, title, ...kids) => h('section', { class: 'card psec', id }, h('header', null, h('h2', null, title)), ...kids);
 const refList = (refs) => (refs.length ? h('ul', { class: 'prefs' }, refs.map((r) => refView(r, P.ref_types))) : null);
 
 function goalView(g) {
@@ -53,37 +54,35 @@ function scoreRows(scores) {
       h('td', { 'data-label': 'Source' }, h('ul', { class: 'prefs' }, refView(s.source, P.ref_types)))))));
 }
 
-// Every attempt in one table beside what is used today: the newest count on each set. In the order they were added: it ranks nothing.
-function overview() {
-  const all = [{ label: 'Used today', change: P.baseline.used, scores: P.baseline_scores }, ...P.attempts];
-  const sets = P.sets.map((s) => s.name).filter((n) => all.some((a) => a.scores.some((s) => s.set === n)));
-  if (!P.attempts.length || !sets.length) return null;
-  let other = false;
-  const cell = (a, name) => {
-    const of = a.scores.filter((s) => s.set === name), s = of.at(-1);
-    if (!s) return h('span', { class: 'muted' }, 'not played');
-    if (!s.comparable) other = true;
-    return h('span', null, h('b', { class: 'num' }, `${s.passes} of ${s.scenes * s.runs_per_scene}`), s.comparable ? null : h('span', { class: 'pmark', title: 'not comparable' }, ' *'), h('span', { class: 'muted' }, `, ${plural(s.contacts, 'contact')}${of.length > 1 ? ` (newest of ${of.length})` : ''}`));
-  };
-  const body = all.map((a) => h('tr', { 'data-overview': a.id || 'baseline' }, h('td', { 'data-label': 'Attempt' }, a.id ? jump(a) : h('b', null, a.label)), h('td', { 'data-label': 'The one change' }, para(a.change)),
-    sets.map((n) => h('td', { 'data-label': n }, cell(a, n)))));
-  return h('div', { id: 'overview' }, h('table', { class: 'list pover' }, h('thead', null, h('tr', null, ['Attempt', 'The one change', ...sets].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', null, body)),
-    h('p', { class: 'why' }, other ? '* Not comparable: played at another version of the software than what is used today was. ' : '', 'In the order they were added. The table ranks nothing.'));
-}
-
-function jump(a) {
-  const b = h('button', { type: 'button', class: 'pjump', 'aria-label': `Open ${a.label}` }, a.label);
-  b.addEventListener('click', () => { const e = document.getElementById(a.id); e.querySelector('details.pmore').open = true; e.scrollIntoView({ block: 'start' }); });
-  return h('span', { class: 'pwho' }, b, ' ', outcomeBadge(a.outcome));
-}
-
-// a long project opens with its attempts folded; what a person opened stays open when the page is drawn again after a write
-const FOLD_OVER = 2;
-const toggled = new Map();
-function folded(a, ...kids) {
-  const d = h('details', { class: 'pmore', open: toggled.get(a.id) ?? P.attempts.length <= FOLD_OVER }, h('summary', null, 'Details and counts'), kids);
-  d.addEventListener('toggle', () => toggled.set(a.id, d.open));
+// what a person opened stays open when the page is drawn again after a write
+const opened = new Map();
+function kept(id, title, hint, body, status = null) {
+  const d = fold(title, hint, body, { id, open: opened.get(id) ?? false, status });
+  d.addEventListener('toggle', () => opened.set(id, d.open));
   return d;
+}
+
+// what is chosen in front, kept in the address: the set, who drives, who it is compared with, the room
+const CHOICE = ['set', 'who', 'cmp', 'room'];
+const choice = Object.fromEntries(CHOICE.map((k) => [k, new URLSearchParams(location.search).get(k) ?? '']));
+function change(what) {
+  Object.assign(choice, what);
+  const query = new URLSearchParams(CHOICE.filter((k) => choice[k]).map((k) => [k, choice[k]]));
+  history.replaceState(null, '', location.pathname + (query.size ? '?' + query : ''));
+  const at = document.activeElement?.dataset?.focus ?? document.activeElement?.id;
+  const next = wall(P, choice, change), along = document.getElementById('pw-dock').scrollLeft;
+  document.getElementById('pw').replaceWith(next.el);
+  document.getElementById('pw-dock').replaceWith(next.dock);
+  next.dock.scrollLeft = along;
+  if (at) (document.querySelector(`main [data-focus="${CSS.escape(at)}"]`) ?? document.getElementById(at))?.focus({ preventScroll: true });
+}
+
+function openAt(id, form) {
+  const d = document.getElementById(id);
+  d.open = true;
+  const f = form && d.querySelector(`[data-form="${form}"]`);
+  if (f) { f.open = true; f.querySelector('input, textarea, select')?.focus({ preventScroll: true }); }
+  (f || d).scrollIntoView({ block: 'nearest' });
 }
 
 const reload = (p) => { P = p; draw(); };
@@ -92,11 +91,11 @@ const attemptOptions = () => P.attempts.map((a) => [a.id, `${a.id}: ${a.label}`]
 
 function attemptView(a) {
   const forms = canWrite() ? h('div', { class: 'pforms' }, outcomeForm(a), refForm(a), scoreForm(a)) : null;
-  return h('article', { class: 'card pattempt', id: a.id, 'data-attempt': a.id },
-    h('header', null, h('h3', null, h('span', { class: 'mono' }, a.id), ' ', a.label), outcomeBadge(a.outcome), P.conclusion?.winner === a.id ? badge('ok', 'winner') : null),
-    folded(a, dl([['Parent', a.parent ? `${a.parent} (${P.attempts.find((x) => x.id === a.parent)?.label ?? ''})` : 'the baseline'], ['The one change', para(a.change)], ['Expected', para(a.expected)],
+  return h('article', { class: 'pattempt', id: a.id, 'data-attempt': a.id },
+    h('header', null, h('h3', null, a.label === a.id ? a.id : [h('span', { class: 'mono' }, a.id), ' ', a.label]), outcomeBadge(a.outcome), P.conclusion?.winner === a.id ? badge('ok', 'winner') : null),
+    dl([['Parent', a.parent ? `${a.parent} (${P.attempts.find((x) => x.id === a.parent)?.label ?? ''})` : 'the baseline'], ['The one change', para(a.change)], ['Expected', para(a.expected)],
       a.outcome.reason ? ['Why it ' + a.outcome.state, para(a.outcome.reason)] : null, ['Added', `${day(a.created_at)} by ${a.created_by}`]]),
-    refList(a.refs), h('h4', null, 'Counts'), scoreRows(a.scores), forms));
+    refList(a.refs), h('h4', null, 'Counts'), scoreRows(a.scores), forms);
 }
 
 function outcomeForm(a) {
@@ -181,35 +180,41 @@ function conclusionForms() {
 function conclusionView() {
   const c = P.conclusion, d = P.draft;
   const body = (x) => [dl([['Reason', para(x.reason)], ['What was learned', para(x.learned)], x.winner ? ['Winner', `${x.winner} (${P.attempts.find((a) => a.id === x.winner)?.label ?? ''})`] : null, ['By', `${x.by}, ${day(x.at)}`]])];
-  return section('conclusion', 'Conclusion',
+  return kept('conclusion', 'What we learned', c ? CONCLUSION[c.outcome]?.[1] ?? c.outcome : d ? 'a draft' : 'not finished', [
     c ? [h('p', { id: 'conclusion-state' }, concluded(c.outcome), ' This project is concluded and takes no more writes.'), body(c)]
       : [h('p', { id: 'conclusion-state' }, badge('info', 'open'), ' Not concluded. A conclusion is a winner, none good enough, or stopped, with the reason and what was learned.'),
         d ? h('div', { id: 'draft', class: 'amend' }, h('p', null, h('b', null, 'Draft'), ' ', concluded(d.outcome), ' (a proposal, by ', d.by, ')'), body(d)) : null],
-    canWrite() ? conclusionForms() : null);
+    canWrite() ? conclusionForms() : null]);
 }
 
 function draw() {
   setThing('Projects', P.title);
   document.title = `${P.title} · Workshop`;
-  pills([[P.attempts.length, plural(P.attempts.length, 'attempt').replace(/^\d+ /, '')], [P.events, P.events === 1 ? 'event' : 'events']]);
+  pills([[P.attempts.length, plural(P.attempts.length, 'attempt').replace(/^\d+ /, '')]]);
   const chain = P.chain.ok ? null : h('div', { class: 'card error', id: 'chain-broken', role: 'alert' }, badge('error', 'history broken'), ' Event ', P.chain.error.event, ': ', P.chain.error.message, '. The project is shown as far as it is sound. Nothing more can be written to it, and nothing is repaired here.');
   const can = canWrite();
-  put(main,
-    h('p', { class: 'pback' }, h('a', { href: 'projects', id: 'all-projects' }, 'All projects')),
-    h('header', { class: 'pagehead' }, h('h1', { id: 'project-title' }, P.title), P.conclusion ? concluded(P.conclusion.outcome) : badge('info', 'open')),
-    h('p', { class: 'muted', id: 'project-meta' }, [P.kind === 'policy' ? 'Robot policy' : 'Vision model', P.robot, P.environment].filter(Boolean).join(' · '), ` · made ${day(P.created_at)} by ${P.created_by} · `, h('span', { class: 'mono' }, P.id)),
-    chain,
-    h('p', { class: 'why', id: 'not-built' }, 'Launching an attempt, reading a job\'s state, scoring and the decision rule\'s verdict are not built yet. This page records the plan, the attempts and their counts; it does not say which is better.'),
-    section('problem', 'Problem', para(P.problem)),
-    section('goal', 'Goal', goalView(P.goal), lockView(), can && !P.lock ? [goalEdit(), goalLock()] : null, can && P.lock ? goalAmend() : null),
-    section('baseline', 'What is used today', dl([['Used today', P.baseline.used], ['Scored at commit', h('span', { class: 'mono', id: 'baseline-commit', title: P.baseline.commit }, short(P.baseline.commit))],
-      P.baseline.model_sha256 ? ['Model', h('span', { class: 'mono', title: P.baseline.model_sha256 }, short(P.baseline.model_sha256))] : null, P.baseline.note ? ['Note', P.baseline.note] : null]),
-      h('h4', null, 'The baseline\'s counts'), scoreRows(P.baseline_scores), can ? scoresForm('baseline-score', 'baseline', 'Record the baseline\'s counts') : null),
-    section('sets', 'Test sets', setsTable(P.sets)),
-    section('attempts', 'Attempts', overview(), P.attempts.length ? P.attempts.map(attemptView) : h('p', { class: 'muted', id: 'no-attempts' }, 'No attempts yet.'), can ? attemptForm() : null),
-    section('refs', 'References of the project', refList(P.refs) || h('p', { class: 'muted' }, 'None yet.'), can ? projectRefForm() : null),
-    conclusionView(),
-    h('p', { class: 'why', id: 'history' }, `History: ${plural(P.chain.events, 'event')}, each carrying the sha256 of the one before. Last: `, h('span', { class: 'mono' }, P.chain.head ? short(P.chain.head) : 'none')));
+  const front = wall(P, choice, change);
+  const status = P.conclusion ? CONCLUSION[P.conclusion.outcome] ?? ['neutral', P.conclusion.outcome] : ['info', 'Open'];
+  const head = pageHead(P.title, null, can ? [click(h('button', { class: 'ui-btn', type: 'button', id: 'open-conclude' }, 'Finish project'), () => openAt('conclusion', 'draft-conclusion')),
+    click(h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'open-attempt' }, 'New attempt'), () => openAt('attempts', 'new-attempt'))] : []);
+  head.querySelector('h1').id = 'project-title';
+  head.firstElementChild.append(h('p', { id: 'project-line' }, stateMark({ status: status[0], word: status[1] }), h('span', null, headline(P))));
+  const changed = P.lock ? (P.amendments.length ? 'changed' : 'locked') : 'not locked';
+  main.classList.add('wide', 'shelf');
+  put(main, chain, head, front?.el ?? h('p', { class: 'pw-none', id: 'pw-empty' }, 'No results yet. Each attempt\'s bar and the test rooms show here once its counts are recorded.'),
+    h('div', { class: 'rl-folds' },
+      kept('goal', 'Why this project, and what counts as better', changed, [h('div', { id: 'problem' }, para(P.problem)), goalView(P.goal), lockView(), can && !P.lock ? [goalEdit(), goalLock()] : null, can && P.lock ? goalAmend() : null]),
+      kept('attempts', 'Attempts', plural(P.attempts.length, 'attempt'), [P.attempts.length ? P.attempts.map(attemptView) : h('p', { class: 'muted', id: 'no-attempts' }, 'No attempts yet.'), can ? attemptForm() : null]),
+      conclusionView(),
+      kept('baseline', 'What is used today', P.baseline.used, [dl([['Used today', P.baseline.used], ['Scored at commit', h('span', { class: 'mono', id: 'baseline-commit', title: P.baseline.commit }, short(P.baseline.commit))],
+        P.baseline.model_sha256 ? ['Model', h('span', { class: 'mono', title: P.baseline.model_sha256 }, short(P.baseline.model_sha256))] : null, P.baseline.note ? ['Note', P.baseline.note] : null]),
+        h('h4', null, 'Its counts'), scoreRows(P.baseline_scores), can ? scoresForm('baseline-score', 'baseline', 'Record the baseline\'s counts') : null]),
+      kept('sets', 'Test sets', plural(P.sets.length, 'set'), setsTable(P.sets)),
+      kept('refs', 'References', P.refs.length ? String(P.refs.length) : 'none', [refList(P.refs) || h('p', { class: 'muted' }, 'None yet.'), can ? projectRefForm() : null]),
+      kept('setup', 'Setup and history', [P.robot, P.environment].filter(Boolean).join(', ') || 'vision', [
+        h('p', { id: 'project-meta' }, [P.kind === 'policy' ? 'Robot policy' : 'Vision model', P.robot, P.environment].filter(Boolean).join(' · '), ` · made ${day(P.created_at)} by ${P.created_by} · `, h('span', { class: 'mono' }, P.id)),
+        h('p', { class: 'why', id: 'not-built' }, 'Starting a training from here and deciding which is better are not built yet. This page records the plan, the attempts and their counts.'),
+        h('p', { class: 'why', id: 'history' }, `History: ${plural(P.chain.events, 'event')}, each carrying the sha256 of the one before. Last: `, h('span', { class: 'mono' }, P.chain.head ? short(P.chain.head) : 'none'))])), front?.dock ?? null);
 }
 
 async function load() {

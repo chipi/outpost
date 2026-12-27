@@ -298,6 +298,39 @@ class Store(StoreCase):
                            (dict(source={"type": "job"}), "bad_request"), (dict(target="project"), "bad_request"), (dict(extra=1), "bad_request")):
             self.refused(code, self.w, pid, "record_scores", score(**over))
 
+    def test_a_score_may_carry_each_scenes_result_and_it_must_add_up(self):
+        pid = self.new()
+        self.store.write(pid, "add_attempt", attempt(), "operator")
+        each = [{"scene": "door-s1", "passes": 1, "contacts": 0}, {"scene": "door-s2", "passes": 0, "contacts": 2}]
+        three = {"scenes": 2, "passes": 1, "contacts": 2}
+        p = self.store.write(pid, "record_scores", score(**three, by_scene=each), "operator")
+        self.assertEqual(p["attempts"][0]["scores"][0]["by_scene"], each)
+        p = self.store.write(pid, "record_scores", score(), "operator")
+        self.assertIsNone(p["attempts"][0]["scores"][1]["by_scene"])
+        for wrong in ({**three, "passes": 2}, {**three, "contacts": 0}, {**three, "scenes": 3}):
+            with self.assertRaises(pr.ProjectError) as e:
+                self.store.write(pid, "record_scores", score(**wrong, by_scene=each), "operator")
+            self.assertEqual(e.exception.status, 400)
+        for rows in ("x", [each[0], each[0]], [{"scene": "door-s1", "passes": 2, "contacts": 0}, each[1]], [{"scene": "../x y", "passes": 1, "contacts": 2}]):
+            with self.assertRaises(pr.ProjectError):
+                self.store.write(pid, "record_scores", score(**three, by_scene=rows), "operator")
+
+    def test_a_sets_rooms_are_kept_to_draw_and_the_newest_is_shown(self):
+        pid = self.new()
+        room = {"id": "door-s1", "family": "Narrow doorways", "start": [0, 0], "goal": [2.3, 0.5], "boxes": [["wall", 1.1, -1.5, 1.7, 0.02, 0.1]]}
+        self.assertEqual(self.store.read(pid)["rooms"], {})
+        self.store.write(pid, "record_rooms", {"set": "v2", "rooms": [room]}, "agent")
+        p = self.store.write(pid, "record_rooms", {"set": "v2", "rooms": [{**room, "family": "Doors"}]}, "agent")
+        self.assertEqual(p["rooms"], {"v2": [{**room, "family": "Doors"}]})
+        with self.assertRaises(pr.ProjectError) as e:
+            self.store.write(pid, "record_rooms", {"set": "nope", "rooms": [room]}, "agent")
+        self.assertEqual(e.exception.code, "no_such_set")
+        for wrong in ({"goal": [1]}, {"goal": [float("nan"), 1]}, {"boxes": [["wall", 1, 2, -1, 1, 0]]}, {"boxes": [["wall", 1, 2]]}, {"id": "a b"}, {"extra": 1}):
+            with self.assertRaises(pr.ProjectError):
+                self.store.write(pid, "record_rooms", {"set": "v2", "rooms": [{**room, **wrong}]}, "agent")
+        with self.assertRaises(pr.ProjectError):
+            self.store.write(pid, "record_rooms", {"set": "v2", "rooms": [room, room]}, "agent")
+
     def test_conclude_names_an_existing_attempt_and_closes_the_project(self):
         pid = self.new()
         self.w(pid, "add_attempt", attempt())

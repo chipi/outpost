@@ -1340,7 +1340,7 @@ class Workshop:
 
     # ---- presets: settings saved by checksum, in the state folder, never in a profile ----
     # ---- training projects (RFC-0059, P1): a record only ----
-    PROJECT_WRITES = {"attempts": "add_attempt", "refs": "attach_ref", "outcome": "record_outcome", "scores": "record_scores", "draft": "draft_conclusion", "conclude": "conclude",
+    PROJECT_WRITES = {"attempts": "add_attempt", "refs": "attach_ref", "outcome": "record_outcome", "scores": "record_scores", "rooms": "record_rooms", "draft": "draft_conclusion", "conclude": "conclude",
                       "goal": "edit_goal", "goal/lock": "lock_goal", "goal/amend": "amend_goal"}
 
     def _projects(self) -> "projects_mod.ProjectStore":
@@ -1376,7 +1376,7 @@ class Workshop:
             raise ApiError(500, "projects_unreadable", str(e)) from None
 
     def project_post(self, rest: list, body, clients: list) -> tuple[int, dict]:
-        """POST /api/v1/projects (create), /projects/{id}/attempts, /refs, /outcome, /scores, /goal, /goal/lock, /goal/amend, /draft and /conclude. A write names who it is from in one `X-Client`
+        """POST /api/v1/projects (create), /projects/{id}/attempts, /refs, /outcome, /scores, /rooms, /goal, /goal/lock, /goal/amend, /draft and /conclude. A write names who it is from in one `X-Client`
         header (`clients`: every value the request had); lock, amend and conclude carry `confirm: true`. `201` for a create and an attempt, else `200`; the answer is the project as `GET` gives it."""
         store = self._projects()
         if len(clients) > 1:

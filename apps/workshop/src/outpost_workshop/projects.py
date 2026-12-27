@@ -13,6 +13,7 @@ What this module decides (each is one place to change):
  - the goal is `{measure, direction, limits, decision_rule}`; its sha256 (canonical JSON) is written at the lock. Before it `edit_goal` replaces the plan; after it only `amend_goal` changes
    the goal or the sets, dated, with a reason and the old text kept in the event;
  - a score is counts per set and the commit it was played at, with its source as a typed reference. A score at a commit other than the baseline's is kept and marked `comparable: false`;
+ - a score may carry each scene's own result (`by_scene`), which must add up to its totals, and a set may carry its rooms' shapes (`record_rooms`, the newest is drawn); both are optional;
  - a reference is typed and names a thing by its own id or checksum, never a copy of it; `external` is a record outside the lab and says so."""
 import errno
 import fcntl
@@ -44,7 +45,7 @@ ROLES = {"select_on": "picks a checkpoint inside one attempt", "choose_on": "ran
          "must_hold": "checks that what already works still works", "decide_on": "decides whether the chosen one is better than the baseline"}
 REF_TYPES = {"request": "Mission Control request", "job": "trainer job", "training_run": "training run", "model": "model by its sha256", "evaluation": "evaluation",
              "lab_run": "lab run", "external": "record outside the lab"}
-LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "scores": 400, "limits": 20,
+LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "scores": 400, "limits": 20, "rooms": 200, "boxes": 80,
           "title": 120, "problem": 4000, "text": 2000, "line": 200, "reason": 1000}
 
 
@@ -266,8 +267,68 @@ def parse_outcome(body) -> dict:
     return {"attempt": attempt, "state": b["state"], "reason": reason}
 
 
+def _number(v, name: str, low: float = -1000.0, high: float = 1000.0) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not low <= v <= high:
+        raise bad(f"{name} must be a number from {low:g} to {high:g}")
+    return v
+
+
+def _scene_id(v) -> str:
+    if not (isinstance(v, str) and REF_ID.fullmatch(v)):
+        raise bad("a scene's id is 1 to 128 letters, digits and . _ : / @ + -")
+    return v
+
+
+def parse_by_scene(raw, scenes: int, runs: int, passes: int, contacts: int):
+    """Each scene's own result, `[{scene, passes, contacts}]`, or None when only the totals are known. It must add up to the totals beside it: a score never says two things."""
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) > LIMITS["rooms"]:
+        raise bad(f"by_scene is a list of at most {LIMITS['rooms']} scenes")
+    out, seen = [], set()
+    for x in raw:
+        x = _only(x, {"scene", "passes", "contacts"}, {"scene", "passes", "contacts"}, "a scene's result")
+        sid = _scene_id(x["scene"])
+        if sid in seen:
+            raise bad(f"the scene {sid!r} is listed twice in by_scene")
+        seen.add(sid)
+        out.append({"scene": sid, "passes": _int(x["passes"], "a scene's passes", 0, runs), "contacts": _int(x["contacts"], "a scene's contacts", 0, 10_000_000)})
+    got = (len(out), sum(x["passes"] for x in out), sum(x["contacts"] for x in out))
+    if got != (scenes, passes, contacts):
+        raise bad(f"by_scene adds up to {got[0]} scenes, {got[1]} passes and {got[2]} contacts, and the score says {scenes}, {passes} and {contacts}")
+    return out
+
+
+def parse_rooms(body) -> dict:
+    """The shapes of a set's scenes, seen from above, to draw them: `{set, rooms: [{id, family?, start, goal, boxes: [[name, x, y, half_x, half_y, yaw]]}]}`, metres and radians. A drawing only."""
+    b = _only(body, {"set", "rooms"}, {"set", "rooms"}, "the rooms")
+    if not isinstance(b["rooms"], list) or not 1 <= len(b["rooms"]) <= LIMITS["rooms"]:
+        raise bad(f"rooms is a list of 1 to {LIMITS['rooms']} rooms")
+    out, seen = [], set()
+    for x in b["rooms"]:
+        x = _only(x, {"id", "family", "start", "goal", "boxes"}, {"id", "start", "goal", "boxes"}, "a room")
+        sid = _scene_id(x["id"])
+        if sid in seen:
+            raise bad(f"the room {sid!r} is listed twice")
+        seen.add(sid)
+        points = {}
+        for k in ("start", "goal"):
+            if not isinstance(x[k], list) or len(x[k]) != 2:
+                raise bad(f"a room's {k} is [x, y] in metres")
+            points[k] = [_number(v, f"a room's {k}") for v in x[k]]
+        if not isinstance(x["boxes"], list) or len(x["boxes"]) > LIMITS["boxes"]:
+            raise bad(f"a room has at most {LIMITS['boxes']} boxes")
+        boxes = []
+        for q in x["boxes"]:
+            if not isinstance(q, list) or len(q) != 6:
+                raise bad("a box is [name, x, y, half_x, half_y, yaw]")
+            boxes.append([_str(q[0], "a box's name", 64), _number(q[1], "a box's x"), _number(q[2], "a box's y"), _number(q[3], "a box's half_x", 0), _number(q[4], "a box's half_y", 0), _number(q[5], "a box's yaw", -7, 7)])
+        out.append({"id": sid, "family": _str(x.get("family"), "a room's family", 64, False), **points, "boxes": boxes})
+    return {"set": _str(b["set"], "set", 64), "rooms": out}
+
+
 def parse_scores(body) -> dict:
-    b = _only(body, {"target", "set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source"}, {"target", "set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source"}, "scores")
+    b = _only(body, {"target", "set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source", "by_scene"}, {"target", "set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source"}, "scores")
     target = parse_target(b["target"], True)
     if target == "project":
         raise bad("target is 'baseline' or an attempt's id (a1, a2, ...)")
@@ -276,8 +337,10 @@ def parse_scores(body) -> dict:
     commit = _str(b["commit"], "commit", 40)
     if not COMMIT.fullmatch(commit):
         raise bad("commit is the repository commit the set was played at: 7 to 40 lower-case hex digits")
-    return {"target": target, "set": _str(b["set"], "set", 64), "passes": passes, "scenes": scenes, "runs_per_scene": runs, "contacts": _int(b["contacts"], "contacts", 0, 10_000_000),
-            "commit": commit, "source": parse_ref(b["source"], "the source")}
+    contacts = _int(b["contacts"], "contacts", 0, 10_000_000)
+    by_scene = parse_by_scene(b.get("by_scene"), scenes, runs, passes, contacts)
+    return {"target": target, "set": _str(b["set"], "set", 64), "passes": passes, "scenes": scenes, "runs_per_scene": runs, "contacts": contacts,
+            "commit": commit, "source": parse_ref(b["source"], "the source"), **({} if by_scene is None else {"by_scene": by_scene})}
 
 
 def parse_conclusion(body, final: bool) -> dict:
@@ -296,7 +359,7 @@ def parse_conclusion(body, final: bool) -> dict:
             "learned": _str(b["learned"], "what was learned", LIMITS["text"], True, True)}
 
 
-PARSERS = {"add_attempt": parse_attempt, "attach_ref": parse_attach, "record_outcome": parse_outcome, "record_scores": parse_scores, "edit_goal": parse_edit_goal, "amend_goal": parse_amend,
+PARSERS = {"add_attempt": parse_attempt, "attach_ref": parse_attach, "record_outcome": parse_outcome, "record_scores": parse_scores, "record_rooms": parse_rooms, "edit_goal": parse_edit_goal, "amend_goal": parse_amend,
            "draft_conclusion": lambda b: parse_conclusion(b, False), "conclude": lambda b: parse_conclusion(b, True)}
 
 
@@ -312,7 +375,7 @@ PARSERS["lock_goal"] = parse_lock
 # ---- the fold ----
 def new_project() -> dict:
     return {"id": None, "format": None, "title": None, "problem": None, "kind": None, "robot": None, "environment": None, "created_at": None, "created_by": None, "baseline": None,
-            "baseline_scores": [], "baseline_refs": [], "refs": [], "goal": None, "sets": [], "lock": None, "amendments": [], "edits": 0, "attempts": [], "draft": None, "conclusion": None,
+            "baseline_scores": [], "rooms": {}, "baseline_refs": [], "refs": [], "goal": None, "sets": [], "lock": None, "amendments": [], "edits": 0, "attempts": [], "draft": None, "conclusion": None,
             "status": "open", "updated_at": None, "events": 0}
 
 
@@ -392,7 +455,11 @@ def apply(p: dict, ev: dict) -> None:
         held = p["baseline_scores"] if ev["target"] == "baseline" else _attempt(p, ev["target"])["scores"]
         if sum(len(a["scores"]) for a in p["attempts"]) + len(p["baseline_scores"]) >= LIMITS["scores"]:
             raise ProjectError(409, "limit", f"a project holds at most {LIMITS['scores']} scores")
-        held.append({k: ev[k] for k in ("set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source")} | {"at": at, "by": by})
+        held.append({k: ev[k] for k in ("set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source")} | {"by_scene": ev.get("by_scene"), "at": at, "by": by})
+    elif kind == "record_rooms":
+        if ev["set"] not in {s["name"] for s in p["sets"]}:
+            raise ProjectError(422, "no_such_set", f"this project has no test set {ev['set']!r} (it has {[s['name'] for s in p['sets']] or 'none'})")
+        p["rooms"][ev["set"]] = ev["rooms"]
     elif kind == "draft_conclusion":
         _check_winner(p, ev, False)
         p["draft"] = {k: ev[k] for k in ("outcome", "winner", "reason", "learned")} | {"at": at, "by": by}

@@ -6175,6 +6175,13 @@ def label_checks(browser, nodata, base, litellm, opened, data):
     ctx.close()
 
 
+def unfold(page):
+    """Open every fold of a project's page: what is under them is checked as it was when it was all in one column."""
+    page.evaluate("document.querySelectorAll('.rl-fold').forEach((d) => { d.open = true; })")
+    page.wait_for_function("[...document.querySelectorAll('.rl-fold')].every((d) => d.open)")
+    settle(page)
+
+
 def projects_checks(browser, base, scratch):
     """Training projects (RFC-0059, P1) from the page: a project is made from the form, its goal locked and amended, an attempt added, counts recorded (one at another commit than the
     baseline's, marked), an outcome with its reason, and the project concluded; what a person typed stays text; the list and the project page in both themes with no console error and, at
@@ -6209,6 +6216,8 @@ def projects_checks(browser, base, scratch):
     page.wait_for_selector("#project-title", timeout=15000)
     page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
     settle(page)
+    check("projects: a new project opens with its folds closed and says there is no result yet", page.locator(".rl-fold").count() == 7 and page.locator(".rl-fold[open]").count() == 0 and "No results yet" in page.inner_text("#pw-empty"))
+    unfold(page)
     listed = get_json(base, "/projects")["projects"]
     pid = listed[0]["id"] if listed else ""
     check("projects: Create project made the project from the page and opened its page", len(listed) == 1 and page.url == f"{base}/projects/{pid}" and listed[0]["title"] == evil, [page.url, listed])
@@ -6335,7 +6344,7 @@ def projects_checks(browser, base, scratch):
     page.click("#new-project-go")
     page.wait_for_selector("#project-title", timeout=15000)
     vid = page.url.rsplit("/", 1)[1]
-    check("projects: a vision project is made from the same form with no robot or environment, and its page says so", get_json(base, "/projects/" + vid)["kind"] == "vision" and "Vision model" in page.inner_text("#project-meta"), page.inner_text("#project-meta"))
+    check("projects: a vision project is made from the same form with no robot or environment, and its page says so", get_json(base, "/projects/" + vid)["kind"] == "vision" and "Vision model" in page.text_content("#project-meta"), page.text_content("#project-meta"))
     ctx.close()
 
     # the list, then both pages: both themes, 1100 and 390 px, no console error, no sideways scroll
@@ -6351,6 +6360,7 @@ def projects_checks(browser, base, scratch):
                     check(f"{tag}: both projects are listed, the concluded one says how it ended, and the card is a link", page.locator("[data-project]").count() == 2 and "None good enough" in page.inner_text(f"[data-project='{pid}']")
                           and page.get_attribute(f"[data-project='{pid}']", "href") == f"projects/{pid}", page.inner_text("#projects"))
                 else:
+                    unfold(page)
                     check(f"{tag}: the problem, goal, baseline, sets, attempts, references and conclusion are all there", [page.locator(f"#{s}").count() for s in ("problem", "goal", "baseline", "sets", "attempts", "refs", "conclusion")] == [1] * 7)
                 check(f"{tag}: the theme is {scheme}", page.evaluate("document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')") == scheme)
                 if width == 390:
@@ -6374,6 +6384,7 @@ def projects_checks(browser, base, scratch):
     state_file.write_bytes(state_file.read_bytes().replace(b"The paid model", b"A paid model", 1))
     ctx, page, problems = open_page(browser, base + f"/projects/{vid}", "dark", width=1100)
     page.wait_for_selector("#chain-broken")
+    unfold(page)
     check("projects: a history changed after the fact is said on the page, with the event it broke at, and no write form is offered", "history broken" in page.inner_text("#chain-broken") and "Event 2" in page.inner_text("#chain-broken")
           and page.locator("main form").count() == 0, page.inner_text("#chain-broken"))
     listing = {x["id"]: x for x in get_json(base, "/projects")["projects"]}
@@ -6387,10 +6398,10 @@ def projects_checks(browser, base, scratch):
     check("projects: no console error on a broken project", not problems, problems)
     ctx.close()
 
-    # many attempts: one table beside what is used today, each attempt folded, its name opens it, and it stays open after a write
+    # many attempts: each beside what is used today with its newest count; the rooms, one large, a comparison, the keys and the address; what is opened stays open after a write
     def post(path, body):
         return json.loads(urllib.request.urlopen(urllib.request.Request(base + "/api/v1/projects" + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "X-Client": "operator"}, method="POST")).read())
-    many = post("", {"title": "Many attempts", "problem": "p", "kind": "vision", "baseline": {"used": "the rules", "commit": base_commit}, "goal": {"measure": "m", "direction": "higher"}, "sets": [{"name": "hard", "role": "choose_on"}, {"name": "never_played", "role": "decide_on"}]})["id"]
+    many = post("", {"title": "Many attempts", "problem": "p", "kind": "vision", "baseline": {"used": "the rules", "commit": base_commit}, "goal": {"measure": "m", "direction": "higher"}, "sets": [{"name": "hard", "role": "choose_on"}, {"name": "rooms", "role": "must_hold"}, {"name": "never_played", "role": "decide_on"}]})["id"]
     count = lambda target, passes, commit: post(f"/{many}/scores", {"target": target, "set": "hard", "passes": passes, "scenes": 40, "runs_per_scene": 1, "contacts": 1, "commit": commit, "source": {"type": "evaluation", "id": "ev"}})
     count("baseline", 23, base_commit)
     for i in (1, 2, 3):
@@ -6398,29 +6409,54 @@ def projects_checks(browser, base, scratch):
     count("a1", 20, base_commit)
     count("a1", 21, other_commit)
     count("a2", 9, base_commit)
+    each = lambda marks: [{"scene": f"{'door' if n < 3 else 'open'}-s{n}", "passes": int(m == "y"), "contacts": int(m == "h")} for n, m in enumerate(marks)]
+    rooms = lambda target, marks: post(f"/{many}/scores", {"target": target, "set": "rooms", "passes": marks.count("y"), "scenes": 6, "runs_per_scene": 1, "contacts": marks.count("h"), "commit": base_commit,
+                                                          "source": {"type": "evaluation", "id": "ev"}, "by_scene": each(marks)})
+    rooms("baseline", "yy-h-y")
+    rooms("a1", "-yyy--")
+    post(f"/{many}/rooms", {"set": "rooms", "rooms": [{"id": r["scene"], "family": "Doors" if n < 3 else "Open floor", "start": [0, 0], "goal": [2, 0.5], "boxes": [["room_n", 1, 1.2, 1.5, 0.02, 0], ["box", 1, 0, 0.2, 0.2, 0.3]]} for n, r in enumerate(each("------"))]})
     for width in (1100, 390):
-        ctx, page, problems = open_page(browser, base + "/projects/" + many, "light", width=width)
-        page.wait_for_selector("#overview")
+        ctx, page, problems = open_page(browser, base + "/projects/" + many + "?set=hard", "light", width=width)
+        page.wait_for_selector("#pw-dock")
         settle(page)
-        tag = f"projects overview {width}"
-        got = page.evaluate("[...document.querySelectorAll('[data-overview]')].map(r => [r.dataset.overview, r.innerText.replace(/\\s+/g, ' ')])")
-        check(f"{tag}: what is used today and every attempt are in one table in the order they were added, with the newest count of each set, and a set nobody played has no column",
-              [g[0] for g in got] == ["baseline", "a1", "a2", "a3"] and "23 of 40" in got[0][1] and "21 of 40 *" in got[1][1] and "newest of 2" in got[1][1] and "9 of 40" in got[2][1] and "*" not in got[2][1] and "not played" in got[3][1]
-              and "never_played" not in page.inner_text("#overview"), got)
-        check(f"{tag}: the mark is explained, and the table says it ranks nothing", "Not comparable" in page.inner_text("#overview") and "ranks nothing" in page.inner_text("#overview"))
-        check(f"{tag}: with three attempts each is folded", page.evaluate("[...document.querySelectorAll('details.pmore')].map(d => d.open)") == [False] * 3)
-        lines = page.evaluate("(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('[data-overview=a2] td:last-child > span')); const y = [...r.getClientRects()].map(b => b.bottom); return Math.max(...y) - Math.min(...y); })()")
-        check(f"{tag}: a count and its contacts read as one line", lines < 10, lines)
+        tag = f"projects front {width}"
+        dock = lambda: page.evaluate("[...document.querySelectorAll('#pw-dock [data-who]')].map(b => [b.dataset.who, b.innerText.replace(/\\s+/g, ' '), b.getAttribute('aria-pressed')])")
+        got = dock()
+        check(f"{tag}: what is used today and every attempt are side by side in the order they were added, each with its newest count on the set, and a set nobody played is not offered",
+              [g[0] for g in got] == ["baseline", "a1", "a2", "a3"] and "23 of 40" in got[0][1] and "21 of 40" in got[1][1] and "9 of 40" in got[2][1] and "not played" in got[3][1] and got[0][2] == "true"
+              and page.evaluate("[...document.querySelectorAll('#pw-set option')].map(o => o.value)") == ["hard", "rooms"], got)
+        check(f"{tag}: a set with totals only says so and draws no room", "only the totals" in page.inner_text("#pw-totals") and page.locator(".pw-room").count() == 0)
+        page.click("#pw-dock [data-who=a1]")
+        check(f"{tag}: counts at another version of the software are said so, and the choice is in the address", "another version" in page.inner_text("#pw-says [data-not-same]") and "who=a1" in page.url and page.evaluate("document.activeElement.dataset.who") == "a1", page.inner_text("#pw-says"))
+        page.keyboard.press("ArrowLeft")
+        check(f"{tag}: the arrow keys move between who drives", dock()[0][2] == "true" and page.evaluate("document.activeElement.dataset.who") == "baseline" and page.locator("#pw-says [data-not-same]").count() == 0)
+        page.select_option("#pw-set", "rooms")
+        marks = lambda: page.evaluate("[...document.querySelectorAll('.pw-room')].map(b => b.dataset.mark)")
+        keys = lambda: page.evaluate("Object.fromEntries([...document.querySelectorAll('#pw-key [data-key]')].map(k => [k.dataset.key, +k.querySelector('b').textContent]))")
+        check(f"{tag}: every room is drawn from above with how it did there, by kind of room with its count, and the key counts them", marks() == ["yes", "yes", "no", "hit", "no", "yes"] and page.locator(".pw-room svg rect").count() == 12
+              and page.evaluate("[...document.querySelectorAll('.pw-fam')].map(f => f.innerText.replace(/\\s+/g, ' '))") == ["Doors 2 of 3", "Open floor 1 of 3"] and keys() == {"yes": 3, "hit": 1, "no": 2}, [marks(), keys()])
+        page.select_option("#pw-cmp", "a1")
+        check(f"{tag}: compared with another, each room says who did better there", marks() == ["up", "both", "down", "down", "neither", "up"] and keys() == {"up": 2, "down": 2, "both": 1, "neither": 1}, [marks(), keys()])
+        page.click(".pw-room[data-room=door-s1]")
+        page.keyboard.press("ArrowRight")
+        side = page.inner_text("#pw-room")
+        check(f"{tag}: a room opens large beside them with what both did, by click and by the arrow keys, and the address keeps it", "Doors, room 3" in side and "Used today did not get there. T1 reached the goal." in side and "1 of 2 reached this goal" in side
+              and "room=door-s2" in page.url and page.evaluate("document.activeElement.dataset.room") == "door-s2", [side, page.url])
+        page.reload()
+        page.wait_for_selector("#pw-room")
+        settle(page)
+        check(f"{tag}: the address opens the same rooms, comparison and room again", marks() == ["up", "both", "down", "down", "neither", "up"] and "Doors, room 3" in page.inner_text("#pw-room"))
+        check(f"{tag}: no sentence says which is better", re.search(r"better than|winner|p-value|p =", page.inner_text(".rl-head") + page.inner_text("#pw") + page.inner_text("#pw-dock"), re.I) is None)
         if width == 390:
             phone_audit(page, tag)
-        page.click("[data-overview=a2] button")
-        check(f"{tag}: an attempt's name opens that attempt and no other", page.evaluate("[...document.querySelectorAll('details.pmore')].map(d => d.open)") == [False, True, False])
+        page.click("#open-attempt")
+        check(f"{tag}: New attempt opens its form where it is, and no other fold", page.is_visible("#na-change") and page.locator(".rl-fold[open]").count() == 1)
         page.click("[data-form=a2-score] summary")
         check(f"{tag}: the commit of new counts is left for the person to give", page.input_value("#a2-score-commit") == "" and base_commit[:12] in page.inner_text("#a2-score"))
         page.click("[data-form=a2-outcome] summary")
         page.click("#a2-outcome-go")
         page.wait_for_function("document.querySelector('[data-attempt=a2] header').innerText.includes('done')", timeout=15000)
-        check(f"{tag}: it stays open after a write", page.evaluate("[...document.querySelectorAll('details.pmore')].map(d => d.open)") == [False, True, False])
+        check(f"{tag}: what was opened stays open after a write, and no other", page.evaluate("[...document.querySelectorAll('.rl-fold[open]')].map(d => d.id)") == ["attempts"])
         check(f"{tag}: no console error or failed request", not problems, problems)
         ctx.close()
 
@@ -6443,7 +6479,8 @@ def projects_checks(browser, base, scratch):
         page.wait_for_selector("#project-title")
         settle(page)
         check("behind /workshop/: a project's card opens its page under the prefix", page.url == f"{root}/projects/{pid}", page.url)
-        page.click("#all-projects")
+        page.click(".ui-crumbs-menu")
+        page.click(".ui-crumbs-section a:has-text('Projects')")
         page.wait_for_selector("#new-project-open")
         page.click("#new-project-open")
         page.fill("#np-title", "Through the mount")
