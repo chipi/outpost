@@ -25,7 +25,7 @@ def listed(name, src):
 
 kinds = listed("KINDS", js)
 check("the kinds are the tokens' kinds", set(kinds) == set(re.findall(r"--kind-(\w+):", tokens)), kinds)
-check("every kind has its colour in the stylesheet", all(f'[data-kind="{k}"] {{ --c: var(--kind-{k}); }}' in css for k in kinds))
+check("every kind has its colour in the stylesheet", all(f'[data-rl-kind="{k}"] {{ --c: var(--kind-{k}); }}' in css for k in kinds))
 check("every ground of a picture has its rule", all(f'[data-ground="{g}"]' in css for g in [*listed("GROUNDS", js), "art"]))
 used = set(re.findall(r"var\((--[\w-]+)", css))
 own = set(re.findall(r"(?<![\w-])(--[\w-]+)\s*:", css))
@@ -37,6 +37,8 @@ made = set(re.findall(r"\brl-[\w-]+", js)) | {f"rl-item--{a}" for a in ("tile", 
 check("every class the stylesheet draws is made by the script, or is one a page puts round the parts", classes - layout_only <= made, sorted(classes - layout_only - made))
 check("a caller's words are text, never markup", not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", js))
 check("the statuses with a colour here are status.js's", set(re.findall(r'\[data-status="(\w+)"\]', css)) <= set(listed("STATUS", (LIB / "status.js").read_text())))
+bare = [x.strip() for sel in re.findall(r"([^{}]+)\{", css) for x in sel.split(",") if not x.strip().startswith(("@", ".rl-", "[data-rl-"))]
+check("every rule starts at a part's own class or attribute, so a page that loads the sheet keeps its looks", not bare, bare[:4])
 store = (LIB / "layout" / "store.js").read_text()
 check("the view is kept by the layout store, not by a second one", "createLayoutStore" in js and "localStorage" not in js and "'workshop'" in store)
 

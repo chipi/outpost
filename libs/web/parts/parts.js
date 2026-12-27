@@ -37,12 +37,12 @@ export function stateMark({ status = null, word }) {
 }
 
 // what a thing measures, each as its colour and its word: [{kind, word}]
-export const kindWords = (kinds) => el('span', { class: 'rl-kinds' }, kinds.map((k) => el('span', { 'data-kind': known(k.kind) }, el('i', { 'aria-hidden': 'true' }), k.word)));
+export const kindWords = (kinds) => el('span', { class: 'rl-kinds' }, kinds.map((k) => el('span', { 'data-rl-kind': known(k.kind) }, el('i', { 'aria-hidden': 'true' }), k.word)));
 
 // the picture of an item: {src, alt, ground} for an image, or {art: Node} for a drawing; none gives an empty ground in the kind's colour
 export function picture({ kind = null, picture: p = null, state = null } = {}) {
   const ground = p && GROUNDS.includes(p.ground) ? p.ground : null;
-  return el('span', { class: 'rl-pic', 'data-kind': known(kind), 'data-ground': p?.art ? 'art' : ground ?? (p?.src ? null : 'none') },
+  return el('span', { class: 'rl-pic', 'data-rl-kind': known(kind), 'data-ground': p?.art ? 'art' : ground ?? (p?.src ? null : 'none') },
     p?.art ?? (p?.src ? el('img', { src: p.src, alt: p.alt ?? '', loading: 'lazy', decoding: 'async' }) : null), state ? stateMark(state) : null);
 }
 
@@ -52,7 +52,7 @@ export function item(x, as = 'tile') {
   if (!['tile', 'row', 'mini'].includes(as)) throw new RangeError(`item: no form ${JSON.stringify(as)}`);
   const kinds = x.kinds ?? [];
   const lead = { kind: x.kinds?.[0]?.kind, picture: x.picture };
-  return el('a', { class: `rl-item rl-item--${as}`, href: x.href, 'data-item': x.id ?? null, 'data-kind': known(lead.kind) },
+  return el('a', { class: `rl-item rl-item--${as}`, href: x.href, 'data-item': x.id ?? null, 'data-rl-kind': known(lead.kind) },
     picture({ ...lead, state: as === 'row' ? null : x.state }),
     el('span', { class: 'rl-text' }, el('b', null, x.name), as !== 'mini' && x.line ? el('span', { class: 'rl-line' }, x.line) : null, as === 'tile' && kinds.length ? kindWords(kinds) : null),
     as !== 'row' ? null : [kindWords(kinds), (x.facts ?? []).map((f) => el('span', { class: 'rl-fact' }, f)), el('span', { class: 'rl-end' }, x.state ? stateMark(x.state) : null)]);
@@ -62,7 +62,7 @@ export const items = (list, view) => el('div', { class: view === 'list' ? 'rl-li
 
 // a filter chip: pressed or not; `kind` gives it its colour's dot, `n` the number of items choosing it gives
 export function filterChip({ word, kind = null, n = null, on = false, key = null }) {
-  return el('button', { type: 'button', class: 'rl-filter', 'aria-pressed': String(on), 'data-kind': known(kind), 'data-focus': key, 'data-none': n === 0 && !on },
+  return el('button', { type: 'button', class: 'rl-filter', 'aria-pressed': String(on), 'data-rl-kind': known(kind), 'data-focus': key, 'data-none': n === 0 && !on },
     known(kind) ? el('i', { 'aria-hidden': 'true' }) : null, word, n === null ? null : el('span', { class: 'rl-n' }, n));
 }
 

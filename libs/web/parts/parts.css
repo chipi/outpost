@@ -1,7 +1,7 @@
 /* The list and page parts (parts.js; UXS-002 section 4), on the tokens only. A part's --c is its kind's colour. */
-[data-kind="depth"] { --c: var(--kind-depth); } [data-kind="picture"] { --c: var(--kind-picture); } [data-kind="detect"] { --c: var(--kind-detect); }
-[data-kind="range"] { --c: var(--kind-range); } [data-kind="light"] { --c: var(--kind-light); } [data-kind="motion"] { --c: var(--kind-motion); }
-[data-kind="touch"] { --c: var(--kind-touch); } [data-kind="robot"] { --c: var(--kind-robot); }
+[data-rl-kind="depth"] { --c: var(--kind-depth); } [data-rl-kind="picture"] { --c: var(--kind-picture); } [data-rl-kind="detect"] { --c: var(--kind-detect); }
+[data-rl-kind="range"] { --c: var(--kind-range); } [data-rl-kind="light"] { --c: var(--kind-light); } [data-rl-kind="motion"] { --c: var(--kind-motion); }
+[data-rl-kind="touch"] { --c: var(--kind-touch); } [data-rl-kind="robot"] { --c: var(--kind-robot); }
 .rl-ico { flex: none; width: 16px; height: 16px; }
 
 /* a state: glyph, word, colour */
