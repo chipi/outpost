@@ -224,6 +224,27 @@ def prove(mc: str, obs: str, stand_in: bool) -> int:
     return 0
 
 
+def environment(d: Path) -> dict:
+    """The programs' environment: this scratch installation, and nothing of the operator's."""
+    return {**{k: v for k, v in os.environ.items() if k not in FOREIGN_ENV}, "OUTPOST_INSTALLATION": str(d / "installation.json")}
+
+
+def start_all(d: Path, ports: dict, key_file: Path, base: str, stand_in: bool, env: dict) -> tuple:
+    """The stand-in gateway (stand-in only), the host service, the Observatory and Mission Control, each waited for until it answers. (Mission Control's address, the Observatory's)."""
+    host_url, obs_url, mc_url = (f"http://127.0.0.1:{ports[k]}" for k in ("host", "observatory", "control"))
+    if stand_in:
+        gw = start("gateway", [PROGRAMS["python"], REPO / "scripts/slow_loop_c9.py", "fake-gateway", d], d, env)
+        base = wait_until("the stand-in gateway's address", lambda: (d / "fake-gateway.url").read_text().strip() if (d / "fake-gateway.url").exists() else None, 60, 0.3, [("gateway", gw)])
+    (d / "installation.json").write_text(json.dumps(installation(d, ports, key_file, base, stand_in), indent=1))
+    svc = start("host", [PROGRAMS["host"], "serve", "--bind", f"127.0.0.1:{ports['host']}", "--installation", d / "installation.json", "--keep-frames"], d, env)      # the pictures the model was sent, in d/s/host/<robot>/perception/frames
+    wait_until("the host service", lambda: http("GET", f"{host_url}/status", timeout=3)[0] == 200, 60, 0.5, [("host", svc)])
+    ob = start("observatory", [PROGRAMS["observatory"], "serve", "--bind", f"127.0.0.1:{ports['observatory']}"], d, env)
+    wait_until("the Observatory", lambda: http("GET", f"{obs_url}/api/v1/health", timeout=3)[0] == 200, 60, 0.5, [("observatory", ob)])
+    mc = start("control", [PROGRAMS["control"], "serve", "--robots", d / "robots", "--state", d / "s" / "control", "--bind", f"127.0.0.1:{ports['control']}"], d, env)
+    wait_until("Mission Control", lambda: http("GET", f"{mc_url}/api/v1/health", timeout=3)[0] == 200, 60, 0.5, [("control", mc)])
+    return mc_url, obs_url
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -238,8 +259,7 @@ def main() -> int:
     d, ports, key_file, base, stand_in = build(a)
     if a.mode == "live" and not a.dry_run:
         confirm_live(key_file, base)
-    env = {k: v for k, v in os.environ.items() if k not in FOREIGN_ENV}
-    env["OUTPOST_INSTALLATION"] = str(d / "installation.json")
+    env = environment(d)
     host_url, obs_url, mc_url = (f"http://127.0.0.1:{ports[k]}" for k in ("host", "observatory", "control"))
     if a.dry_run:
         (d / "installation.json").write_text(json.dumps(installation(d, ports, key_file, base if base != "pending" else "http://127.0.0.1:0", stand_in), indent=1))
@@ -249,16 +269,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     code = 0
     try:
-        if stand_in:
-            gw = start("gateway", [PROGRAMS["python"], REPO / "scripts/slow_loop_c9.py", "fake-gateway", d], d, env)
-            base = wait_until("the stand-in gateway's address", lambda: (d / "fake-gateway.url").read_text().strip() if (d / "fake-gateway.url").exists() else None, 60, 0.3, [("gateway", gw)])
-        (d / "installation.json").write_text(json.dumps(installation(d, ports, key_file, base, stand_in), indent=1))
-        svc = start("host", [PROGRAMS["host"], "serve", "--bind", f"127.0.0.1:{ports['host']}", "--installation", d / "installation.json", "--keep-frames"], d, env)      # the pictures the model was sent, in d/s/host/<robot>/perception/frames
-        wait_until("the host service", lambda: http("GET", f"{host_url}/status", timeout=3)[0] == 200, 60, 0.5, [("host", svc)])
-        ob = start("observatory", [PROGRAMS["observatory"], "serve", "--bind", f"127.0.0.1:{ports['observatory']}"], d, env)
-        wait_until("the Observatory", lambda: http("GET", f"{obs_url}/api/v1/health", timeout=3)[0] == 200, 60, 0.5, [("observatory", ob)])
-        mc = start("control", [PROGRAMS["control"], "serve", "--robots", d / "robots", "--state", d / "s" / "control", "--bind", f"127.0.0.1:{ports['control']}"], d, env)
-        wait_until("Mission Control", lambda: http("GET", f"{mc_url}/api/v1/health", timeout=3)[0] == 200, 60, 0.5, [("control", mc)])
+        start_all(d, ports, key_file, base, stand_in, env)
         say("\nAll four answer." if stand_in else "\nThe host service, the Observatory and Mission Control answer.")
         say(f"Scratch folder: {d}")
         if a.prove:

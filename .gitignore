@@ -14,3 +14,6 @@ robots/duck/MUJOCO_LOG.TXT
 
 # the docs build's privacy plugin keeps the fonts it downloads here (mkdocs.yml)
 .cache/
+
+# the task bench's worlds, there only while scripts/task_bench_sim.py runs
+scenes/tb-*/
