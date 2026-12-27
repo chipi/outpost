@@ -67,9 +67,6 @@ typography:
     fontFamily: "IBM Plex Mono, ui-monospace, SF Mono, Menlo, monospace"
     fontSize: "12px"
     fontWeight: 400
-  debrief:
-    fontFamily: "IBM Plex Serif, Georgia, serif"
-    fontWeight: 400
 rounded:
   xs: "2px"
   sm: "4px"
@@ -227,9 +224,9 @@ places, and fails the pre-v2 token names.
 
 **UI and numbers:** IBM Plex Sans (400, 500, 600), fallback system-ui. `--font-num` is the same face
 with `font-variant-numeric: tabular-nums` (`.num`). **Mono:** IBM Plex Mono (400, 500): ids, code,
-numbers and units in label and value rows, keys (`.ui-kbd`). **Serif:** IBM Plex Serif (400, 500):
-`--font-display`, **the debrief only**: its headline (500, 22 px; 20 px on a phone) and its sentences
-(400, 15 px) in `apps/observatory/web/debrief/` (built 2026-12-23, RFC-0050 step D-2).
+numbers and units in label and value rows, keys (`.ui-kbd`). There is no third face: a
+headline is Sans 600 at 20 px, a sentence Sans 400 at 14 px, the debrief's too (the operator,
+2026-12-27).
 
 Files are in `libs/web/fonts/`, OFL, latin and latin-ext, served by `fonts.css`.
 
@@ -245,8 +242,9 @@ Files are in `libs/web/fonts/`, OFL, latin and latin-ext, served by `fonts.css`.
   `.rtitle`, `.pop h6`).
 
 **The One Base Rule.** 13 px for every app; only `--ctl-h` (24 or 36 px) and `--pad` (8 or 12 px)
-change with density (UXS-003 section 1). **The Serif Rule.** Serif only where a page is read as
-prose, the debrief (UXS-003 section 2). **The Number Rule.** A value is Sans; a number, unit or id
+change with density (UXS-003 section 1). **The Two Faces Rule.** Plex Sans and Plex
+Mono on every page, never a serif (UXS-003 section 2). **The Number Rule.** A value is
+Sans; a number, unit or id
 is Mono (`.kv .v.n`, `.kv .u`). Pills and counts use the tabular Sans `.num`.
 
 ## Layout
@@ -369,7 +367,7 @@ live dot's pulse is the one looping animation; the tests check it stops under re
 ### Don't
 
 - **Don't** mark state with a data colour, or with colour alone.
-- **Don't** set Serif outside the debrief, or add a type size beside the 13 px base.
+- **Don't** set a serif on any page, or add a type size beside the 13 px base.
 - **Don't** declare a token in an app, or use a colour literal in a page.
 - **Don't** put a control's boundary in `--line*`; use `--control-border` (3:1).
 - **Don't** use `--now` outside the Observatory.

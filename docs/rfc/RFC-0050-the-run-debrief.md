@@ -11,7 +11,7 @@ section 3.
 `apps/observatory/src/observatory/anomalies.py`), [ADR-0022](../adr/ADR-0022-the-truth-rule.md)
 (truth is the evaluator's, never the navigator's),
 [ADR-0034](../adr/ADR-0034-one-version-of-each-file-format.md) (a run records the checksum of
-the scene it was evaluated by, `evaluator_scene`), UXS-003 (Serif on this page only, the
+the scene it was evaluated by, `evaluator_scene`), UXS-003 (the fonts, the
 footer, the status ladder).
 
 ## Summary
@@ -35,7 +35,7 @@ truth or on a scene file that may not be the one the run ran in.
 
 ## 2. What the page shows (the mockup, 2026-12-21)
 
-- **The headline**: one sentence, Serif, the run's outcome and its largest fact, chosen by a rule
+- **The headline**: one sentence, the run's outcome and its largest fact, chosen by a rule
   (`headline`, versioned like the others: the outcome, then the weak claim with the highest
   severity, else the held claim the rule list ranks first), never written freehand.
 - **What held** and **What was weak**: a sentence each, numbers underlined, a status mark (held is
@@ -208,7 +208,7 @@ data folder, then these rules from that recording. Nothing of the drone is built
   (`tests/fixtures/debrief`). No page. What it built differently from this list is in
   section 4.1.
 - **D-1**: the truth and scene rules, `basis`, the dashed claim, the index cache.
-- **D-2**: the page: Serif sentences, underlined numbers, evidence rows, pins, the page switch
+- **D-2**: the page: the sentences, underlined numbers, evidence rows, pins, the page switch
   (Run, Debrief, Watch; no Compare), the footer; Playwright tests at 1440 and 390 px, dark and
   light.
 - **D-3**: Try next run and Ready for, the MCP tool.
@@ -309,7 +309,8 @@ sides of a before-and-after comparison.
   `track`: the truth's path, thinned to 800 points, for the map. The page writes no sentence of
   its own: the headline and every claim are the API's, its numbers filled in.
 - **The sentences**: What held, What was weak, then "Measured, with no verdict" (the `facts`), in
-  IBM Plex Serif; each number underlined in Mono (dashed for a `scene-unrecorded` claim, which
+  IBM Plex Sans (Serif until 2026-12-27, UXS-003); each number underlined in Mono
+  (dashed for a `scene-unrecorded` claim, which
   also says "scene file not recorded with the run"); a status mark by the ladder (held ok, weak a
   warning, a fact neutral) with its word under the sentence. No label over the headline and no
   coloured left border on a sentence, though Recce's mockup has both (the design skill's bans).

@@ -1,5 +1,5 @@
 """The debrief page (RFC-0050 step D-2) in headless Chromium, at 1440 and 390 px, dark and light: the headline and the sentences are the API's
-(no sentence of the page's own), in IBM Plex Serif, every number underlined in Mono; held is ok and weak a warning by the status ladder, a fact
+(no sentence of the page's own), in IBM Plex Sans, every number underlined in Mono; held is ok and weak a warning by the status ladder, a fact
 neutral; a claim on a scene the run did not record is dashed and says so; picking a sentence lists its evidence, opens the moment in Run and
 marks its pin; claims at one place share a pin; the bar's page switch is Run, Debrief, Watch; the footer says Real, Derived, Not shown; no
 horizontal scroll on a phone; a live run's page says why there is no debrief; the run view's own switch links here.
@@ -93,12 +93,12 @@ with tempfile.TemporaryDirectory() as tmp:
                         st = page_state(page)
                         everyone = d["held"] + d["weak"] + d["facts"]
                         check(f"{tag}: no console error, page error or failed request", errs == [], errs[:3])
-                        check(f"{tag}: the headline is the API's, its numbers filled in, in IBM Plex Serif",
-                              st["headline"] == filled(d["headline"]) and "IBM Plex Serif" in st["hfont"], (st["headline"], st["hfont"]))
-                        check(f"{tag}: one sentence for every claim, held then weak then the facts, each the API's words in Serif",
+                        check(f"{tag}: the headline is the API's, its numbers filled in, in IBM Plex Sans",
+                              st["headline"] == filled(d["headline"]) and "IBM Plex Sans" in st["hfont"], (st["headline"], st["hfont"]))
+                        check(f"{tag}: one sentence for every claim, held then weak then the facts, each the API's words in Sans",
                               [c["rule"] for c in st["claims"]] == [c["rule"] for c in everyone]
                               and [c["text"] for c in st["claims"]] == [filled(c) for c in everyone]
-                              and all("IBM Plex Serif" in c["font"] for c in st["claims"]), [c["rule"] for c in st["claims"]])
+                              and all("IBM Plex Sans" in c["font"] for c in st["claims"]), [c["rule"] for c in st["claims"]])
                         check(f"{tag}: every number is the claim's value, underlined, in Mono",
                               all(n["deco"] == "underline" and "IBM Plex Mono" in n["font"] for c in st["claims"] for n in c["nums"])
                               and [[n["text"] for n in c["nums"]] for c in st["claims"]]
@@ -125,8 +125,8 @@ with tempfile.TemporaryDirectory() as tmp:
                         nx = page.evaluate("""() => ({ tries: [...document.querySelectorAll('.db-try li')].map((li) => [li.dataset.id, li.querySelector('.db-tw').textContent, li.dataset.for]),
                             ready: Object.fromEntries([...document.querySelectorAll('.db-ready dd')].map((dd) => [dd.dataset.ready, [dd.dataset.state, dd.querySelector('.ui-badge').dataset.status, dd.querySelector('.db-why')?.textContent || '']])),
                             tfont: getComputedStyle(document.querySelector('.db-tw') || document.body).fontFamily })""")
-                        check(f"{tag}: Try next run is the API's suggestions, in order, its words in Serif",
-                              nx["tries"] == [[x["id"], x["words"], x["for"]] for x in d["try"]] and (not d["try"] or "IBM Plex Serif" in nx["tfont"]), nx["tries"])
+                        check(f"{tag}: Try next run is the API's suggestions, in order, its words in Sans",
+                              nx["tries"] == [[x["id"], x["words"], x["for"]] for x in d["try"]] and (not d["try"] or "IBM Plex Sans" in nx["tfont"]), nx["tries"])
                         want = {k: [d["ready"][k]["state"], {"yes": "ok", "partly": "warn", "no": "neutral"}[d["ready"][k]["state"]],
                                     ("Missing: " + "; ".join(d["ready"][k]["missing"])) if d["ready"][k]["missing"] else ""] for k in ("comparison", "map")}
                         check(f"{tag}: Ready for a comparison and a map: the API's state with its status glyph, and what is missing", nx["ready"] == want, (nx["ready"], want))

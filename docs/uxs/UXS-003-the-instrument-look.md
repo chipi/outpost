@@ -29,7 +29,6 @@ extended; Sans is one variable file per subset):
 | --- | --- | --- | --- |
 | `--font-ui`, `--font-num` | IBM Plex Sans | 400, 500, 600 | everything; numbers with tabular figures |
 | `--font-mono` | IBM Plex Mono | 400, 500 | ids, numbers in label and value rows, code |
-| `--font-display` | IBM Plex Serif | 400, 500 | the debrief's headline and its sentences only |
 
 **One base size.** `--fs-base` is 13 px for every app. Density changes only the control height
 and the padding (`--ctl-h` 24 or 36 px, `--pad` 8 or 12 px). This changes Mission Control from
@@ -105,7 +104,9 @@ And with them:
   invented part under Example.
 - **The caption** over a view: a 20 px Sans line in `--text-2` with its subject in `--text-1`
   600; one sentence under it.
-- **Serif** only on the debrief, where a page is read as prose.
+- **No serif on any page.** The debrief, the comparison, the evaluations and the training pages had
+  their headlines and sentences in IBM Plex Serif until 2026-12-27, when the operator had it
+  removed: a headline is Sans 600 at 20 px, a sentence Sans 400 at 14 px.
 - **Status by the ladder** (`libs/web/status.js`): a rule that stopped the robot is an error
   with its glyph and word; a refusal is a warning; a reached goal is ok. A data colour never
   marks a state (a frame drop is a warning, not the drop hazard's magenta).
@@ -144,7 +145,7 @@ And with them:
   underlined and its pin on the map; a sentence whose evidence rests on a scene the run did not
   record is dashed and says so; "What held", "What was weak", "Try next run".
   **Built (2026-12-23, RFC-0050 step D-2):** `/debrief/<robot>/<scene>/<run>`: the sentences
-  left in Serif with their numbers underlined in Mono and a status mark (held ok, weak a warning,
+  left in Sans with their numbers underlined in Mono and a status mark (held ok, weak a warning,
   a fact neutral), the map (the run view's top view: the scene, the truth's track, numbered pins;
   claims at one place share a pin) in the middle, the evidence and "How this was written" right,
   one column on a tablet or a phone; the bar's switch Run, Debrief, Watch (the run view's has

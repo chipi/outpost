@@ -1,5 +1,5 @@
 """The comparison page and the evaluations page (RFC-0051 step C-2) in headless Chromium, at 1440 and 390 px, dark and light: the headline and every row are the API's
-(the page writes no sentence of its own), the headline in IBM Plex Serif, numbers in Mono; a row that changed is marked by the status ladder with its word (weaker a
+(the page writes no sentence of its own), the headline in IBM Plex Sans, numbers in Mono; a row that changed is marked by the status ladder with its word (weaker a
 warning, stronger ok, no change neutral); picking a row lists its pairs that changed, each run's sentence side by side with a link to its debrief; the arm's differences,
 the evaluator's bands, the facts, what cannot be compared and the footer's Real, Derived and Not shown; no horizontal scroll on a phone. The evaluations list is newest first,
 two picked make the link (the earlier is A, Swap turns them) and say when the datasets differ. Run: cd apps/observatory && uv run python tests/test_compare_pages.py"""
@@ -89,8 +89,8 @@ with tempfile.TemporaryDirectory() as tmp:
                     page.wait_for_function("window.__compare && window.__compare.ready", timeout=120000)
                     st = page.evaluate(STATE)
                     check(f"{tag}: no console error, page error or failed request", errs == [], errs[:3])
-                    check(f"{tag}: the headline is the API's words, in IBM Plex Serif, its numbers in Mono and underlined",
-                          st["headline"] == want["headline"]["words"] and "IBM Plex Serif" in st["hfont"] and st["hnums"] and all(n["deco"] == "underline" for n in st["hnums"]),
+                    check(f"{tag}: the headline is the API's words, in IBM Plex Sans, its numbers in Mono and underlined",
+                          st["headline"] == want["headline"]["words"] and "IBM Plex Sans" in st["hfont"] and st["hnums"] and all(n["deco"] == "underline" for n in st["hnums"]),
                           (st["headline"], st["hfont"]))
                     check(f"{tag}: one row for the evaluator's verdict and one for every rule, in the API's order",
                           [r["id"] for r in st["rows"]] == [r["id"] for r in rules], [r["id"] for r in st["rows"]])
@@ -170,7 +170,7 @@ with tempfile.TemporaryDirectory() as tmp:
                           st["rows"] == [e["id"] for e in listing] and any(u.startswith("junk") for u in st["bad"]) and st["h"] == f"{len(listing)} evaluations in the data folder", (st["rows"], st["bad"]))
                     check(f"{tag}: Compare is disabled until two are picked; the footer says Real, Derived, Not shown",
                           st["go"] == "true" and all(wd in st["prov"] for wd in ("Real", "Derived", "Not shown")), (st["go"], st["prov"][:100]))
-                    check(f"{tag}: the body is the theme's own --surface-0 and the headline Serif", st["bg"] == rgb(st["surface0"]) and "IBM Plex Serif" in st["hfont"], (st["bg"], st["surface0"]))
+                    check(f"{tag}: the body is the theme's own --surface-0 and the headline Sans", st["bg"] == rgb(st["surface0"]) and "IBM Plex Sans" in st["hfont"], (st["bg"], st["surface0"]))
                     check(f"{tag}: no horizontal scroll on a phone, the bar one row at 1440", (not st["hscroll"]) if w < 600 else st["bar"] <= 49, (st["hscroll"], st["bar"]))
                     page.evaluate("window.__evaluations.pick('after')")
                     page.evaluate("window.__evaluations.pick('before')")

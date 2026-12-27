@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     check(f"{tag} list: each row links to its run, with the trainer, robot and model", rows[1]["href"] == f"../../training/{a}" and "this-laptop" in rows[1]["text"]
                           and "the-operator" in rows[1]["text"] and "duck" in rows[1]["text"] and want["receipt"]["model_sha256"][:12] in rows[1]["text"], rows[1]["text"])
                     check(f"{tag} list: the headline counts them, in the display face; the footer says Real and Not shown", cm["headline"].startswith("5 training runs")
-                          and "IBM Plex Serif" in cm["hfont"] and "Real" in cm["prov"] and "Not shown" in cm["prov"], (cm["headline"], cm["hfont"]))
+                          and "IBM Plex Sans" in cm["hfont"] and "Real" in cm["prov"] and "Not shown" in cm["prov"], (cm["headline"], cm["hfont"]))
                     check(f"{tag} list: the bar names both pages and marks Training", cm["nav"] == [["Evaluations", None], ["Training", "page"]], cm["nav"])
                     check(f"{tag} list: the body is the theme's own --surface-0", cm["bg"] == rgb(cm["surface0"]) and cm["theme"] == scheme, (cm["bg"], cm["surface0"], cm["theme"]))
                     check(f"{tag} list: no horizontal scroll of the page", not cm["hscroll"])

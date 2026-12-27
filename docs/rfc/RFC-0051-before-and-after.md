@@ -146,8 +146,8 @@ Each step passes `make ci-fast` and `make check-boundaries`.
   the Observatory, a run not ready, an evaluation against itself (no change), two datasets, the
   routes (`make test-observatory`: `PASS apps/observatory/tests/test_compare.py`, `test-observatory
   PASS`).
-- **C-2**: `/compare/<a>/<b>` and `/evaluations` (`web/compare/`, `web/evaluations/`): the headline
-  in Serif, the arm's differences, the evaluator's bands, a row per rule marked by the status
+- **C-2**: `/compare/<a>/<b>` and `/evaluations` (`web/compare/`, `web/evaluations/`): the headline,
+  the arm's differences, the evaluator's bands, a row per rule marked by the status
   ladder, the pairs behind a picked row (both sentences, a link to each run's debrief), the facts,
   what cannot be compared and the footer. Validated: `tests/test_compare_pages.py` at 1440 and
   390 px, dark and light (`COMPARE PAGES PASS`, 106 checks).

@@ -12,7 +12,6 @@
   /* invariants: fonts (the numeric face is the UI face with font-variant-numeric: tabular-nums), type, space, radius, elevation, z, motion, controls */
   --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-display: "IBM Plex Serif", Georgia, serif;
   --font-num: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --fs-1: 11px; --fs-2: 12px; --fs-3: 14px; --fs-4: 16px; --fs-5: 20px;
   --lh-tight: 1.25; --lh-body: 1.5;

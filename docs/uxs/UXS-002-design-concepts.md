@@ -29,7 +29,7 @@ and lists the ones to move into `libs/web/`.
 | Status ladder: ten statuses, each with a glyph and a word | `libs/web/status.js` | yes |
 | Brand and top bar mount | `libs/web/brand.js` | yes |
 | Motion, confirm (`arm`), lazy import, sheet, evidence link | `motion.js`, `confirm.js`, `lazy.js`, `sheet.js`, `evidence.js` | yes |
-| Fonts (IBM Plex Sans, Mono, Serif; [UXS-003](UXS-003-the-instrument-look.md)) | `libs/web/fonts/` | yes |
+| Fonts (IBM Plex Sans, Mono; [UXS-003](UXS-003-the-instrument-look.md)) | `libs/web/fonts/` | yes |
 | The 3D stage, time, layout store, palette | `libs/web/stage/`, `time/`, `layout/`, `palette/` | yes |
 | The device header and the live-panel grid | `libs/web/viewer/viewer.css` (`vw-` classes) | yes |
 
@@ -42,8 +42,8 @@ colour that is needed and missing is added to `tokens.css`, not to a page.
 
 ## 2. Foundations
 
-**Fonts.** IBM Plex Sans for text, Plex Mono for ids, numbers in tables and code, Plex Serif for
-the debrief only ([UXS-003](UXS-003-the-instrument-look.md) replaced Inter and JetBrains Mono). A
+**Fonts.** IBM Plex Sans for text, Plex Mono for ids, numbers in tables and code
+([UXS-003](UXS-003-the-instrument-look.md) replaced Inter and JetBrains Mono). A
 number that changes is `.num` (Plex Sans with tabular figures, `ui.css`) so a column does not jitter.
 
 **Token families** (`tokens.css`; the names are role-emphasis):

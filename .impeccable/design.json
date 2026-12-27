@@ -13,8 +13,7 @@
     "typographyMeta": {
       "body": { "displayName": "Base", "purpose": "13 px Plex Sans for every app." },
       "caption": { "displayName": "Caption", "purpose": "20 px line over a view; subject in 600." },
-      "mono": { "displayName": "Mono", "purpose": "Numbers, units and ids in label and value rows; keys." },
-      "debrief": { "displayName": "Serif", "purpose": "The debrief only (decided, not built)." }
+      "mono": { "displayName": "Mono", "purpose": "Numbers, units and ids in label and value rows; keys." }
     },
     "shadows": [
       { "name": "elev-1", "value": "0 1px 2px var(--elev-shadow)", "purpose": "Smallest lift." },
@@ -90,7 +89,7 @@
       { "name": "The Two Palettes Rule", "body": "--status-* marks state; --data-* marks things drawn.", "section": "colors" },
       { "name": "The Token-Only Rule", "body": "Pages take colour from tokens; the tests fail an app that declares a token or uses a colour literal.", "section": "colors" },
       { "name": "The One Base Rule", "body": "13 px for every app; only control height and padding change with density.", "section": "typography" },
-      { "name": "The Serif Rule", "body": "Serif only where a page is read as prose, the debrief.", "section": "typography" },
+      { "name": "The Two Faces Rule", "body": "Plex Sans and Plex Mono on every page, never a serif.", "section": "typography" },
       { "name": "The Number Rule", "body": "A value is Sans; a number, unit or id is Mono.", "section": "typography" },
       { "name": "The Flat-Panes Rule", "body": "Panes are surface steps divided by hairlines; they carry no shadow.", "section": "elevation" }
     ],
@@ -103,7 +102,7 @@
     ],
     "donts": [
       "Don't mark state with a data colour, or with colour alone.",
-      "Don't set Serif outside the debrief, or add a type size beside the 13 px base.",
+      "Don't set a serif on any page, or add a type size beside the 13 px base.",
       "Don't declare a token in an app, or use a colour literal in a page.",
       "Don't put a control's boundary in --line*; use --control-border (3:1).",
       "Don't use --now outside the Observatory."
