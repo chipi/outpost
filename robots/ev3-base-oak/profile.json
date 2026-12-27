@@ -374,9 +374,9 @@
   "variants": {
     "sim": {
       "footprint": {
-        "standoff_m": 0.35,
+        "standoff_m": 0.25,
         "provenance": {"standoff_m": "assumed"},
-        "measured": "not measured: chosen from the footprint (RFC-0058 D9, the operator's go of 2026-12-27): over lethal_m 0.15 from the object's side, with room to pivot, and past the gate's 15 cm stop",
+        "measured": "not measured: chosen (RFC-0058 D9; 0.35 at first, 0.25 by the operator's go of 2026-12-27: the robot stops up to goal_tol_m short, and the goal asks for 0.35): over lethal_m 0.15 from the object's side, with room to pivot, and past the gate's 15 cm stop",
         "why": "where the robot stands to reach an object a remote model sees: this far from its outline. In the simulator's variant only, as the perception block is"
       },
       "locomotion": {

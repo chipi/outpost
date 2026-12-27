@@ -197,7 +197,8 @@ building it:
 
 **The profile (a4+, 2026-12-27, the operator's go):** `ev3-base-oak`'s `sim` variant lists the
 goal, the recogniser with the vocabulary's four kinds, and D9's values, all `assumed`:
-`footprint.standoff_m` 0.35, `error_budget.assoc_m` and `unique_m` 0.15, and the duck's
+`footprint.standoff_m` 0.25 (0.35 until the first runs),
+`error_budget.assoc_m` and `unique_m` 0.15, and the duck's
 `locomotion.step_over_m` 0.01 and `looking.forget` 0.25 m and 15 degrees. `test_kit_variants` allows
 exactly these. The `real` variant has none.
 
@@ -221,11 +222,12 @@ heading, comes to rest and corrects; the look round uses it too.
 
 What the runs show and nothing yet judges:
 
-- the robot stands 0.38 to 0.42 m from the cube's side, over the goal's own `within_m` 0.35:
-  `standoff_m` is 0.35 too, and the follower's `goal_tol_m` 0.15 comes on top. Nothing enforces
-  `within_m` for this goal;
+- the robot stood 0.38 to 0.42 m from the cube's side, over the goal's own `within_m` 0.35:
+  `standoff_m` was 0.35 too, and the follower's `goal_tol_m` 0.15 comes on top. The operator set
+  `standoff_m` to 0.25 the same day. Nothing enforces `within_m` for this goal;
 - `perception_check` counted every detection of the green-called-red run as matched, up to 1.55 m
-  off: it has no limit of distance (RFC-0053 Q43). `goal_check` says it plainly;
+  off: it had no limit of distance; it has one of 0.25 m since (RFC-0053 Q43, amended).
+  `goal_check` says it plainly;
 - the simulator's speed is not in these runs (`clock` is null for the LEGO robots' gate), so no
   real-time factor is claimed.
 

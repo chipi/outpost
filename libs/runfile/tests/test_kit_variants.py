@@ -19,7 +19,7 @@ KIT_SENSORS = ("depth_camera", "lidar", "imu")
 VARIANTS = {"ev3-base": ["ev3-base-oak"]}
 
 # what the sim variant of a kit with a perception block has besides, exactly (RFC-0058 D9's assumed values and its recogniser)
-SEES = {"footprint.standoff_m": 0.35, "locomotion.step_over_m": 0.01, "looking.forget.vantage_m": 0.25, "looking.forget.vantage_deg": 15.0,
+SEES = {"footprint.standoff_m": 0.25, "locomotion.step_over_m": 0.01, "looking.forget.vantage_m": 0.25, "looking.forget.vantage_deg": 15.0,
         "error_budget.assoc_m": 0.15, "error_budget.unique_m": 0.15}
 SEEN_BY = {"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube", "blue_cube", "yellow_cube"], "frame": "robot"}
 

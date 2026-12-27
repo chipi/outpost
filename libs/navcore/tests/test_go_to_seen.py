@@ -20,7 +20,7 @@ from support import REPO, check, failures, finish
 
 tmp = Path(tempfile.mkdtemp(prefix="seen-"))
 PERIOD_S, AGE_S, HALF_FIELD = 0.2, 0.25, math.radians(34.5)
-STAND_M = 0.35
+STAND_M = 0.25
 
 
 def kit_profile(limits: bool = True) -> Path:
