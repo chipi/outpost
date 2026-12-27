@@ -78,6 +78,7 @@ res = json.loads((folder / "result.json").read_text())
 check("result.json: the state, late, the trainer, the recipe as submitted, the lock, the host's reported hardware",
       res["state"] == "done" and res["late"] is False and res["trainer"] == {"name": "this-laptop", "kind": "local", "owner": "the operator"}
       and res["recipe"]["commit"] == lab.commit and res["lock_sha256"] == lab.lock and isinstance(res["reported_hardware"], str) and res["reported_hardware"], res)
+check("the reported hardware names no python: the service's own is not the one that trained", "python" not in res["reported_hardware"], res["reported_hardware"])
 check("the service wrote nothing under models/ and nothing under training/ (the import is the operator's, with the key)",
       not (lab.tmp / "data" / "models").exists() and not (lab.tmp / "data" / "training").exists())
 st, f2 = lab.call("POST", f"/jobs/{job.id}/fetch", {"approval": lab.approve(job, "fetch")})

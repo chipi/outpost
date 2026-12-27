@@ -29,7 +29,7 @@ class NoResult(Exception):
 
 
 def hardware() -> str:
-    return f"{platform.system()} {platform.release()} {platform.machine()}, {os.cpu_count()} cpus, python {platform.python_version()}"
+    return f"{platform.system()} {platform.release()} {platform.machine()}, {os.cpu_count()} cpus"      # no python: this process's own is not the entry's, which trained
 
 
 def _copy_to(fd: int, name: str, dst: Path) -> int:

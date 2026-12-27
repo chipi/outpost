@@ -43,7 +43,7 @@ A folder holding `manifest.json` and the files:
 | `<sha256>.onnx` | the model, named by its own sha256 |
 | `<sha256>.onnx.json` | `task`, `obs_layout`, `policy_step_s`, `lateral_limit`, `robot`, `layer` |
 | `result.json` | `{"result": 1, "job_id", "state", "late", "trainer": {"name", "kind", "owner"?}, "recipe", "lock_sha256", "kind"?: "policy", "reported_hardware"?, "checkpoint_sha256"?, "trainer_metrics"?}` |
-| `curves.json` | the curves as JSON (the lab reads no tfevents) |
+| `curves.json` | an object of curves by name, each a list of `[step, value]` pairs: `{"loss": [[1, 0.9], [2, 0.7]]}` (the lab reads no tfevents). Import does not check the pairs; the Observatory names a curve of another shape as not drawn |
 | `job.json` | optional, the job as sent: its canonical sha256 must be `job_id` |
 | `<name>.pt` | optional, named by `checkpoint_sha256`; stored, never opened |
 

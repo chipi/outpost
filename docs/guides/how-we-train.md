@@ -4,8 +4,9 @@ One way for every training in the lab: vision models, robot policies and what co
 rule is [ADR-0045](../adr/ADR-0045-training-runs-contained.md); the job, the trainers and the result
 are [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md).
 
-**Status, 2026-12-27: the rule holds now, the path is not proven yet.** No training job has gone
-through it from start to end. The last section says what has been run.
+**Status, 2026-12-27: proven on this computer with one tiny job,** from the request in Mission
+Control to the run in the Observatory. No vision model, robot policy or DGX run has used it yet. The
+last section says what has been run.
 
 ## The rule
 
@@ -61,6 +62,8 @@ graphics card, so a recipe runs wherever its requirements are met.
   temporary folder.
 - **Send nothing out.** Turn off any logger that does; for the robot recipes, use
   `--agent.logger tensorboard`.
+- **Write its curves as `[step, value]` pairs** in `curves.json`: `{"loss": [[1, 0.9], [2, 0.7]]}`.
+  The Observatory draws no other shape.
 - **Save checkpoints on a schedule,** and save one when it is told to stop.
 - **Need no other rights.** A new kind of access is an amendment to ADR-0045, not a setting.
 
@@ -86,6 +89,6 @@ The tiny example in `libs/trainhost/example` follows all of this.
 | --- | --- |
 | The training user on this machine | made, and tried: it cannot open the operator's home or keys |
 | The sandbox | built; a program that tried 46 ways out, as the real training user, got out by none |
-| A whole job, from Mission Control to the Observatory | **not run** |
+| A whole job, from Mission Control to the Observatory | run once, the tiny example on the CPU, in a folder of its own. The operator approved it in chat and an agent did the steps; the steps by hand are **not tried** |
 | A robot recipe in the sandbox | **not run**; its needs are known from reading its code |
 | The DGX under the rule | changed by the homelab, **not proven**: no run has used it |

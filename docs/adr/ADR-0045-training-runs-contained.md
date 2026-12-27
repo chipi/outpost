@@ -2,7 +2,7 @@
 
 **Status:** Accepted, 2026-12-27, by the operator, as the standard for every training the lab runs:
 vision models, robot policies and what comes after them. **Built for the `local` trainer** the same
-day; no training job has gone through it from start to end yet (see "Built").
+day, and one tiny example job has gone through it from start to end (see "Built").
 **Date:** 2026-12-27
 **Context documents:** [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md),
 [ADR-0028](ADR-0028-the-learning-lifecycle.md),
@@ -76,7 +76,8 @@ what it needs, and make that work.
 
 2026-12-27, for the `local` trainer (`libs/trainhost`): the user, its folders and the `sudo` rule,
 made on a real machine; the sandbox (`sandbox.py`), tested when a job is sent and again before each
-start. A program that tried 46 ways out, run as the real user, got out by none. The exact list of
+start. A program that tried 46 ways out, run as the real user, got out by none. The example job ran
+from the request to the import (job `6ee4c9e169eb`, commit 5a742880). The exact list of
 what a recipe reaches is in `libs/trainhost/CONTRACT.md`, "Contained".
 
 Not built: a GPU in the sandbox, the `ssh` trainer, a filter on system calls (seccomp), limits on

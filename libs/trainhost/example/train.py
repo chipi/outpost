@@ -99,7 +99,7 @@ def main(argv=None) -> int:
         with open(os.path.join(a.out, model + ".json"), "w") as f:
             json.dump({"task": TASK, "obs_layout": OBS_LAYOUT, "policy_step_s": 0.02, "lateral_limit": 0.12, "robot": ROBOT, "layer": LAYER}, f)
         with open(os.path.join(a.out, "curves.json"), "w") as f:
-            json.dump({"loss": losses, "step": list(range(1, len(losses) + 1))}, f)
+            json.dump({"loss": [[i, v] for i, v in enumerate(losses, 1)]}, f)
         with open(os.path.join(a.out, f"ckpt_{step}.pt"), "w") as f:
             json.dump({"step": step, "scale": scale, "offset": offset, "seed": a.seed}, f)
 

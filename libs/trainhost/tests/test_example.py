@@ -27,7 +27,9 @@ check("train.py: standard library only, a few seconds, exit 0, and the files a r
 raw = (out / "model_300.onnx").read_bytes()
 check("the model is protobuf that starts with ir_version 8, names its graph and its nodes, and is small", raw[:2] == b"\x08\x08" and b"line" in raw and b"Mul" in raw and b"Add" in raw and len(raw) < 400, len(raw))
 curves = json.loads((out / "curves.json").read_text())
-check("the curves fall (the line is learned)", curves["loss"][-1] < curves["loss"][0] / 10 and len(curves["loss"]) == 300, curves["loss"][::100])
+drawable = all(isinstance(c, list) and c and all(isinstance(p, list) and len(p) == 2 for p in c) for c in curves.values())
+check("every curve is a list of [step, value] pairs, the shape the Observatory draws (the first real job's curves were not drawn, 2026-12-27)", drawable, {k: v[:2] for k, v in curves.items()})
+check("the curves fall (the line is learned)", drawable and curves["loss"][-1][1] < curves["loss"][0][1] / 10 and [p[0] for p in curves["loss"]] == list(range(1, 301)), curves["loss"][::100])
 side = json.loads((out / "model_300.onnx.json").read_text())
 check("the sidecar has the six keys a result needs", set(side) == {"task", "obs_layout", "policy_step_s", "lateral_limit", "robot", "layer"}, side)
 a, b = out, lab.tmp / "direct2"
