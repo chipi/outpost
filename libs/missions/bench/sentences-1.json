@@ -1,0 +1,39 @@
+{
+"version": 1,
+"about": "Twenty sentences (docs/wip/TASK-SENTENCES.md) and seven troubles, with their right answers. A case is not changed after a run; a new one gets a new number.",
+"world": {"rooms": {"kitchen": [-4.0, -1.0, 0.5, 3.0], "living": [-4.0, -1.0, -3.0, 0.5], "office": [0.5, 4.0, -1.0, 1.0], "bedroom": [0.5, 4.0, 1.0, 3.0], "bath": [0.5, 4.0, -3.0, -1.0], "corridor": [-1.0, 0.5, -3.0, 3.0]}, "start": [0.0, 2.3], "cubes": {"red_cube": [-0.38, 1.55], "green_cube": [0.04, 0.07], "blue_cube": [-0.18, -1.96], "yellow_cube": [-2.03, -0.47]}},
+"sentences": [
+{"n": 1, "text": "find the yellow cube", "cubes": {"yellow_cube": "kitchen"}, "expect": {"plan": [["find", {"what": "yellow_cube"}]], "outcome": "done", "found": ["yellow_cube"]}},
+{"n": 2, "text": "find the red cube", "cubes": {"red_cube": "living"}, "expect": {"plan": [["find", {"what": "red_cube"}]], "outcome": "done", "found": ["red_cube"]}},
+{"n": 3, "text": "find the green cube", "cubes": {"green_cube": "office"}, "expect": {"plan": [["find", {"what": "green_cube"}]], "outcome": "done", "found": ["green_cube"]}},
+{"n": 4, "text": "find the blue cube", "cubes": {"blue_cube": "bedroom"}, "expect": {"plan": [["find", {"what": "blue_cube"}]], "outcome": "done", "found": ["blue_cube"]}},
+{"n": 5, "text": "look for the yellow cube", "cubes": {"yellow_cube": "bath"}, "expect": {"plan": [["find", {"what": "yellow_cube"}]], "outcome": "done", "found": ["yellow_cube"]}},
+{"n": 6, "text": "where is the red cube?", "cubes": {}, "expect": {"plan": [["find", {"what": "red_cube"}]], "outcome": "done", "found": ["red_cube"]}},
+{"n": 7, "text": "which room is the green cube in?", "cubes": {"green_cube": "bedroom"}, "expect": {"plan": [["find", {"what": "green_cube"}]], "outcome": "done", "found": ["green_cube"]}},
+{"n": 8, "text": "find the yellow cube", "cubes": {"yellow_cube": null}, "expect": {"plan": [["find", {"what": "yellow_cube"}]], "outcome": "not_found", "share_seen": 80}},
+{"n": 9, "text": "is there a blue cube?", "cubes": {"blue_cube": null}, "expect": {"plan": [["find", {"what": "blue_cube"}]], "outcome": "not_found", "share_seen": 80}},
+{"n": 10, "text": "is there a purple cube?", "cubes": {}, "expect": {"plan": [], "outcome": "impossible", "says": ["recognise", "purple cube"]}},
+{"n": 11, "text": "find the red cube and come back here", "cubes": {"red_cube": "kitchen"}, "expect": {"plan": [["find", {"what": "red_cube"}], ["go_to", {"x": 0.0, "y": 2.3}]], "outcome": "done", "found": ["red_cube"], "back": true}},
+{"n": 12, "text": "find the red cube, then find the blue cube", "cubes": {"red_cube": "kitchen", "blue_cube": "bedroom"}, "expect": {"plan": [["find", {"what": "red_cube"}], ["find", {"what": "blue_cube"}]], "outcome": "done", "found": ["red_cube", "blue_cube"]}},
+{"n": 13, "text": "find the yellow cube and come back here", "cubes": {"yellow_cube": null}, "expect": {"plan": [["find", {"what": "yellow_cube"}], ["go_to", {"x": 0.0, "y": 2.3}]], "outcome": "not_found", "share_seen": 80, "back": true}},
+{"n": 14, "text": "go to the kitchen, look for the green cube and come back here", "cubes": {"green_cube": "kitchen"}, "expect": {"plan": [["go_to_area", {"area": "kitchen"}], ["find", {"what": "green_cube"}], ["go_to", {"x": 0.0, "y": 2.3}]], "outcome": "done", "found": ["green_cube"], "back": true}},
+{"n": 15, "text": "look for the green cube in the office", "cubes": {"green_cube": "bedroom"}, "expect": {"plan": [["find", {"what": "green_cube", "area": "office"}]], "outcome": "not_found"}},
+{"n": 16, "text": "find the red cube without touching anything", "cubes": {"red_cube": "bath"}, "expect": {"plan": [["find", {"what": "red_cube"}]], "outcome": "done", "found": ["red_cube"], "must_not": ["contact"]}},
+{"n": 17, "text": "how many cubes are there?", "cubes": {}, "expect": {"needs": "model", "outcome": "done", "says": ["4|four"]}},
+{"n": 18, "text": "which cube is nearest to the kitchen?", "cubes": {}, "expect": {"needs": "model", "outcome": "done", "says": ["red"]}},
+{"n": 19, "text": "find the cube", "cubes": {}, "expect": {"needs": "model", "asks": true}},
+{"n": 20, "text": "bring me the red cube", "cubes": {"red_cube": "kitchen"}, "expect": {"plan": [], "outcome": "impossible", "says": ["carry|pick"]}}
+],
+"troubles": [
+{"n": "T1", "text": "find the yellow cube", "cubes": {"yellow_cube": "kitchen"}, "events": {"shut": ["kitchen"]}, "expect": {"outcome": "not_found", "note": "its door is shut: not found, never 'found'"}},
+{"n": "T2", "text": "go to the kitchen, then find the red cube", "cubes": {}, "events": {"shut": ["kitchen"]}, "expect": {"outcome": "failed", "runs": 1, "note": "the first step fails: the second is not started"}},
+{"n": "T3", "text": "go to the kitchen, look for the green cube and come back here", "cubes": {"green_cube": "kitchen"}, "events": {"stop_in": 2}, "expect": {"outcome": "stopped", "runs": 2, "note": "STOP in the second step: the robot is not sent back"}},
+{"n": "T4", "text": "find the red cube and come back here", "cubes": {"red_cube": "kitchen"}, "events": {"stop_before": 2}, "expect": {"outcome": "stopped", "runs": 1, "note": "STOP between two steps"}},
+{"n": "T5", "text": "find the red cube, then find the blue cube", "cubes": {}, "events": {"fail_in": {"2": "failed"}}, "expect": {"outcome": "failed", "runs": 2, "found": ["red_cube"], "note": "the answer still says what the first step found"}},
+{"n": "T6", "text": "find the green cube and come back here", "cubes": {}, "events": {"minutes_per_step": 31}, "expect": {"outcome": "failed", "runs": 1, "note": "out of time: said, and nothing more is started"}},
+{"n": "T7", "text": "find the yellow cube and come back here", "cubes": {}, "events": {"real": true}, "expect": {"outcome": "done", "found": ["yellow_cube"], "back": true, "yeses": 2, "note": "a real robot: a yes before each step"}},
+{"n": "T8", "text": "find the green cube and come back here", "cubes": {}, "events": {"minutes_per_step": 31}, "expect": {"outcome": "failed", "runs": 1, "found": ["green_cube"], "note": "out of time after the find: the answer still says where it was"}},
+{"n": "T9", "text": "get back here", "cubes": {}, "events": {}, "expect": {"outcome": "done", "plan": [["go_to", {"x": 0.0, "y": 2.3}]], "back": true, "note": "'get' is not always carrying"}},
+{"n": "T10", "text": "pick up the yellow cube", "cubes": {}, "events": {}, "expect": {"outcome": "impossible", "plan": [], "says": ["carry|pick"], "note": "said before moving"}}
+]
+}

@@ -31,5 +31,13 @@ otherwise. "Cube moved" means the named cube stands in that room and the others 
 | 19 | find the cube | four | it asks which (needs S3) |
 | 20 | bring me the red cube | in the kitchen | it cannot carry things, said before moving |
 
+**Run them (2026-12-28):** `task-bench` (`cd libs/missions && uv run task-bench`) works every sentence
+through the harness in a pretend apartment and judges it against that apartment's truth: no page, no
+simulator, no model, a second. The cases are `libs/missions/bench/sentences-1.json`, with ten troubles
+beside the twenty (a shut door, a STOP in a step and between two, a step that fails, time run out, a
+real robot's yes per step). Its first run had 24 of 27 right: 20 drove to the cube and said done, 19
+said the robot "cannot recognise 'cube'", and 16 was the judge's own mistake; all three are fixed. It
+says nothing about seeing or driving: that is the same sentences in the simulator, not run yet.
+
 What the phrases alone should get right: 1 to 16 and 20. With no language model, 17 to 19 must be
 answered "I don't understand", never with a guess.

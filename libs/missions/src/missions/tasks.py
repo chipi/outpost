@@ -23,6 +23,8 @@ DRIVE_S = 300.0         # a step crosses rooms: longer than a hand-made point go
 
 FIND = r"(?:find|look for|search for|locate|where(?:'s| is| are)|which room is|is there|do you see|can you find)"
 
+CARRY = r"(?:please\s+)?(?:(?:bring|fetch|get|hand|give|take)\s+(?:(?:me|us)\s+(?!to\b)|(?:it|the|my|a)\b)|(?:fetch|carry|grab|pick\s+up|pick)\b)"
+
 
 def _words(kind: str) -> str:
     return kind.replace("_", " ")
@@ -127,7 +129,7 @@ class Task:
             return
         left = self.left(now)
         if left["steps"] <= 0 or left["minutes"] <= 0:
-            self._end("failed", f"I ran out of {'steps' if left['steps'] <= 0 else 'time'} before I could finish.", now)
+            self._end("failed", f"I ran out of {'steps' if left['steps'] <= 0 else 'time'} before I could finish. {say_all([s for s in self.steps if 'result' in s])}".strip(), now)
             return
         self._round(now)
         if self.state == "running" and self.confirm_each:
@@ -219,6 +221,9 @@ def _part(part: str, ctx, home, before: list) -> tuple:
                 return None, f"I don't know a place called {m['area']!r}"
         found = ctx.object(re.sub(r"^(?:any|some)\s+", "", what))
         name = re.sub(r"^(?:the|a|an|any|some|my)\s+", "", what)
+        several = [_words(k) for k in ctx.kinds if name and _words(k).split()[-1] == name.rstrip("s")]
+        if found is None and len(several) > 1:
+            return None, f"I don't understand which {name} you mean: I know the {', the '.join(several[:-1])} and the {several[-1]}"
         if found is None:
             return None, f"this robot cannot recognise {name!r}; it knows {', '.join(sorted(_words(k) for k in ctx.kinds)) or 'nothing by sight'}"
         if "label" in found:
@@ -231,6 +236,8 @@ def _part(part: str, ctx, home, before: list) -> tuple:
         return {"tool": "go_to", "inputs": {"x": home["x"], "y": home["y"]}, "say": "come back to where I started"}, None
     if re.fullmatch(r"(?:go|drive|walk)\s+(?:up\s+)?to\s+it|say where it is|tell me where it is", part) and before and before[-1]["tool"] == "find":
         return {**before.pop()}, None       # a find already ends in front of the object, and says where it is
+    if re.match(CARRY, part):
+        return None, "I can't pick up or carry things: I can find one and go up to it"
     goal = next(iter(match(part, ctx)), None)
     if goal is None:
         return None, f"I don't understand {part!r}"

@@ -146,6 +146,9 @@ The present form stays, folded, for a goal by hand. A mockup comes before any pa
 
 ## 7. How we know it works
 
+Built (2026-12-28): `task-bench`, the sentences through the harness in a pretend apartment, judged
+against its truth, for the phrases and for any planner that follows. The page (S4) comes after it.
+
 Twenty sentences with their right answers, in [TASK-SENTENCES](../wip/TASK-SENTENCES.md), written
 before any of them was run on a simulated robot: finds in each
 room, an object that isn't there, a question, a two-part task, one impossible, one unclear (it must

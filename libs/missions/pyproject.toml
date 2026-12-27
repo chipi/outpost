@@ -5,6 +5,9 @@ description = "Mission planning (RFC-0030): goal schemas, the guardrail vocabula
 requires-python = ">=3.10"
 dependencies = []
 
+[project.scripts]
+task-bench = "missions.bench:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
