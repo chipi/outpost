@@ -184,8 +184,8 @@ def spec(start=(0.0, 0.0, 0.0), minutes=1.0, map=MAP, **params) -> dict:
 def run(cubes, script=None, seconds=75.0, **kw) -> tuple:
     """(the goal's last status, the run's rows, where the robot really stands)."""
     s = spec(**kw)
+    w.reset(tuple(s["start_pose"].values()))        # first: a script that counts must not see the last goal's pose
     w.cubes, w.script = list(cubes), script
-    w.reset(tuple(s["start_pose"].values()))
     answer = srv.call("goal.start", s)
     if "run_key" not in answer:
         return {"state": "not started", "reason": str(answer), "result": None}, [], w.truth()
@@ -251,6 +251,8 @@ def first_pass(says):
     span = {"n": 0, "over": False}
 
     def script(world, n, seen):
+        if n < 2:           # taken before the robot was put at its start
+            return {"detections": []}
         x, y, yaw = world.truth()
         _, cx, cy = world.cubes[0]
         span["over"] = span["over"] or span["n"] > 0 and abs(math.remainder(math.atan2(cy - y, cx - x) - yaw, 2 * math.pi)) > math.radians(90)
