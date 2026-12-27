@@ -253,7 +253,7 @@ Mission Control (`http://127.0.0.1:8060`), paste the token from `~/.config/outpo
 into the Access token box and press Use, open the **Training** panel, paste the content of
 `~/job1/job.json` and press **Record the request**. The request shows the repository, entry,
 arguments, inputs, limits, trainer, full commit, caps and window. Check them, then press
-**Approve the submit**. The approval appears once in the page: copy it. Then:
+**Approve the start**. The approval appears once in the page: copy it. Then:
 
 ```sh
 cd "$LAB/libs/trainhost" && uv run outpost-train submit ~/job1

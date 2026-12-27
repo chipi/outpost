@@ -879,7 +879,7 @@ sequenceDiagram
   participant B as Observatory
   O->>M: request a job (job.json, the trainer entry)
   M->>M: state requested
-  O->>M: the go (Approve the submit: trainer, commit, caps, window in front of you)
+  O->>M: the go (Approve the start: trainer, commit, caps, window in front of you)
   M->>M: state window_given, a ledger event with the nonce, mint the approval token (HMAC, one use)
   M-->>O: the token, shown once, never stored
   O->>S: submit with the token (Mission Control never reaches the service)

@@ -301,8 +301,8 @@ with sync_playwright() as p:
     wait(pg, "!!document.querySelector('#training-list [data-training]')")
     row = pg.locator("#training-list [data-training]")
     check("T4: a valid job is a request in the list: its trainer and kind, its state, its commit, its cap and the operator's note",
-          row.get_attribute("data-training-state") == "requested" and "colab" in row.inner_text() and "(manual)" in row.inner_text() and "a" * 12 in row.inner_text()
-          and "3 GPU-hours" in row.inner_text() and "tonight" in row.inner_text() and pg.inner_text("#training-sum") == "1 request, 1 live", row.inner_text())
+          row.get_attribute("data-training-state") == "requested" and "colab" in row.inner_text() and "Nothing watches colab" in row.inner_text() and "Waiting for your go" in row.inner_text() and "a" * 12 in row.inner_text()
+          and row.locator("[data-limit=gpu] b").inner_text() == "3 h" and row.locator("[data-limit=usd] b").inner_text() == "No limit" and "tonight" in row.inner_text() and pg.inner_text("#training-sum") == "1 request, 1 open", row.inner_text())
     check("T4: the form is empty again, and the same job recorded again is the one request", pg.input_value("#training-job") == "")
     pg.fill("#training-job", json.dumps(TRAIN_JOB))
     pg.click("#training-record")
@@ -318,7 +318,11 @@ with sync_playwright() as p:
     pg.click("#training-list [data-action=state][data-to=stopped_with_checkpoint]")
     wait(pg, "!!document.querySelector('#training-list [data-training-confirm]')")
     check("T4: a run that ended with a checkpoint says so, offers nothing further, and offers to record the import",
-          "stopped with a checkpoint" in pg.inner_text("#training-list [data-role=state]") and acts() == [], pg.inner_text("#training-list"))
+          "Stopped on time" in pg.inner_text("#training-list [data-role=state]") and acts() == [], pg.inner_text("#training-list"))
+    pg.click("#training-list [data-training-history] > summary")
+    past = pg.locator("#training-list .tr-past li").all_inner_texts()
+    check("T4: the history has every state the request went through, who set it and the note", [p.split(" by ")[0] for p in past] == ["Waiting for your go", "Approved", "Machine is up", "Running", "Stopped on time"]
+          and all(" by " in p for p in past) and "tonight" in past[0], past)
     pg.click("#training-list [data-training-confirm] > summary")
     jid = call("GET", "/training-requests")["requests"][0]["job_id"]
     pg.fill("#training-list [aria-label^='Bundle sha256']", "1" * 64)
@@ -346,6 +350,8 @@ with sync_playwright() as p:
     os.environ[installation.ENV] = str(installation_file(tmp / "approve-installation.json", {}, approval_key_file=str(key),
                                                          trainers=[{"name": "laptop", "kind": "local", "accelerator": "cuda", "memory_gb": 16, "run_as": "outpost-train", "python": "/usr/bin/python3"},
                                                                    {"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16}]))
+    WHOLE = """() => { const go = document.querySelector('[data-training-approve]'), press = go.querySelector('[data-action=approve]').getBoundingClientRect();
+      return [...go.querySelectorAll('.tr-job dd')].every((d) => { const b = d.getBoundingClientRect(); return b.height > 0 && b.bottom <= press.top && d.scrollHeight <= d.clientHeight + 1 && !d.closest('details'); }); }"""
     LONG_ARG = "--note=<img src=x onerror=window.__pwned=1><b>bold</b>" + "-and-a-very-long-argument-with-no-break" * 8
     local_job = {**TRAIN_JOB, "trainer": "laptop", "attempt": 2, "out_dir": "logs/out/with/a/long/path",
                  "recipe": {**TRAIN_JOB["recipe"], "entry": "scripts/train_nav.py", "args": {"template": {"seed": "--seed"}, "extra": ["--task", "Nav", LONG_ARG]}}, "requirements": {"accelerator": "cuda", "memory_gb": 8, "gpu_hours_cap": 3, "usd_cap": 5, "ends_before": "2026-12-27T23:20:00Z"}}
@@ -358,9 +364,9 @@ with sync_playwright() as p:
     laptop = pg.locator("#training-list [data-training]", has_text="laptop")
     colab = pg.locator("#training-list [data-training]", has_text="colab")
     check("T5: a manual trainer has no approval button", colab.locator("[data-action=approve]").count() == 0 and colab.locator("[data-training-approve]").count() == 0)
-    details = laptop.locator("[data-approve-details]").inner_text()
+    details = " ".join(laptop.locator(s).inner_text() for s in ("[data-approve-details]", "[data-job-field=commit]", ".tr-limits"))
     check("T5: before the press the page shows the trainer, the full commit, the USD cap and the GPU-hours ceiling side by side, and the window",
-          "laptop" in details and "a" * 40 in details and "USD cap 5" in details and "GPU-hours cap 3" in details and "2026-12-27T23:20:00Z" in details, details)
+          "laptop" in details and "a" * 40 in details and "$5" in details and "3 h" in details and "27 Dec 2026, 23:20 UTC" in details, details)
     shown = {k: laptop.locator(f"[data-job-field={k}]").inner_text() for k in ("repo", "entry", "args", "inputs", "out_dir")}
     check("T5: before the press the page shows the stored job as text: the repository, the entry, the arguments (long ones whole), the inputs and the out_dir",
           shown["repo"] == "https://example.test/microduck-nav" and shown["entry"] == "scripts/train_nav.py" and "--seed <seed>" in shown["args"] and "--task Nav" in shown["args"]
@@ -369,6 +375,7 @@ with sync_playwright() as p:
     check("T5: ... and the run's own limits and settings: max_runtime, smoke_runtime, gates, seed, resume_from, checkpoint_interval, profile and the requirements",
           more["max_runtime"] == "210m" and more["smoke_runtime"] == "none" and more["gates"] == "none" and more["seed"] == "7" and more["resume_from"] == "none"
           and more["checkpoint_interval"] == "50" and more["profile"] == "none" and '"gpu_hours_cap":3' in more["requirements"].replace(" ", "") and '"accelerator":"cuda"' in more["requirements"].replace(" ", ""), more)
+    check("T5: ... every line of it whole, above the button and in no fold", pg.evaluate(WHOLE))
     ident = {k: laptop.locator(f"[data-job-field={k}]").inner_text() for k in ("kind", "attempt", "environment")}
     check("T5: ... and the job's kind and attempt, and its environment pin on its own line", ident == {"kind": "policy", "attempt": "2", "environment": "lock_sha256 " + "b" * 64}, ident)
     check("T5: ... as text and never as HTML: the markup in an argument is on the page as characters, makes no element and runs nothing",
@@ -396,6 +403,8 @@ with sync_playwright() as p:
     check("T5: the press makes the approval, shown once in the page; the request is window_given and its new event names the nonce, not the token",
           shown.startswith("ap1.") and row["state"] == "window_given" and len(row["events"]) == n_before + 1 and shown.split(".")[1] not in json.dumps(row["events"])
           and shown not in json.dumps(row["events"]), (shown[:20], row["state"]))
+    check("T5: the approval to copy stands before what it covers, and is said to work once", pg.evaluate("""() => { const t = document.querySelector('[data-approve-token]'), j = document.querySelector('[data-approve-job]');
+      return t.getBoundingClientRect().bottom <= j.getBoundingClientRect().top && t.textContent.includes('works once'); }"""))
     pg.click("[data-action=approve-done]")
     check("T5: 'I have it' drops the approval from the page, and a reload does not bring it back", pg.locator("[data-approve-text]").count() == 0)
     pg.reload()

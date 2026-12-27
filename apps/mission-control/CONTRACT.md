@@ -833,10 +833,12 @@ first, with Mission Control stopped: `cp -a <state folder>/mission-control.sqlit
 own>/`. To go back, stop it, restore that copy and start the previous image. The image now carries
 `libs/learning` and `libs/modelgate` (the Dockerfile copies them).
 
-**The page** has a folded Training panel on the home page: the list (each request with its state,
-the states that may follow as buttons, a note, and, for a request with a result, a form to record
-the import), and a form that takes a pasted `job.json`. It reads the list on load and after each
-action.
+**The page** has a folded Training panel on the home page: a card a request with its state, its
+limits (money, GPU time, the end), what an approval would cover (every line of the job, whole, above
+the button and in no fold), the history, and, for a request with a result, a form to record the
+import; and a form that takes a pasted `job.json`. The states the operator enters by hand are in
+front for a manual trainer, and in a fold for one that reports its own. It reads the list on load
+and after each action.
 
 **Not covered:** the window of FR1.4 (`learning.window_ok`) is not asked when a window is given,
 because the job's document is not kept (only the columns above); the trainer's own `check`, the
