@@ -5963,7 +5963,7 @@ def projects_checks(browser, base, scratch):
     check("projects: the list is empty and says so in a sentence, with the form to make one", page.locator("#projects-empty").count() == 1 and page.locator("[data-project]").count() == 0
           and page.inner_text("#projects-count") == "0 projects" and get_json(base, "/projects")["projects"] == [], page.inner_text("main")[:200])
     crumbs = page.evaluate("[document.querySelector('.ui-crumbs-menu').textContent.replace('▾', ''), [...document.querySelectorAll('.ui-crumbs-section a')].map(a => a.textContent)]")
-    check("projects: the bar's section is Projects", crumbs[0] == "Projects", crumbs)
+    check("projects: the bar's section is Projects, and the section menu lists Projects last", crumbs[0] == "Projects" and crumbs[1][-1] == "Projects", crumbs)
     page.click("[data-form=new-project] summary")
     page.fill("#np-title", evil)
     page.fill("#np-problem", "It fails in doorways.\nSecond line <script>window.pwned=2</script>")
