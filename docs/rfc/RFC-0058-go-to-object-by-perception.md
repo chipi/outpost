@@ -180,6 +180,24 @@ alternative.
    result (RFC-0053 Q39, answered: end `failed`, reason `perception_over_budget`), the goal is
    over.
 
+**Built (a5, 2026-12-27), on stand-ins only:** `navcore.seen` (steps 1 to 7 above) behind the
+navigator's server, and the lifted refusals of the navigator and the referee
+(`libs/navcore/tests/test_go_to_seen.py`, a kinematic robot and a scripted model). Choices made while
+building it:
+
+- The robot stops looking round as soon as the kind is confirmed, so "the nearest" (D5) is the
+  nearest of those confirmed by then; a nearer one at a heading not yet looked along is missed.
+- A heading is left after one answer without the kind; with a sighting, after a second answer
+  without it. An answer counts for a heading, or for the arrival, only if its picture was taken there.
+- When the model left a heading unanswered and gave a reason, the goal is `failed`, never
+  `not_found`. With no answer after the arrival it is `failed`, reason `target_not_checked`: a code
+  this design did not have, since neither "it is there" nor "it is gone" is known.
+- The one retry (D6) also follows an approach that failed, and takes only an object already
+  confirmed: the robot does not look round a second time.
+
+**Not built or run:** the profile's values and recogniser entry (a4+: no library profile can start
+this goal yet), `goal_check` (a5++), and any run in MuJoCo.
+
 ## 5. Staleness
 
 Every answer is a picture of the past. Facts: a call takes 1.6 to 3.2 s (c9 section 7); the robot's

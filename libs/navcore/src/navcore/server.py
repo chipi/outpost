@@ -64,10 +64,13 @@ from navcore.frames import compose, move_grid
 from navcore.guardrails import ROBOT_SIDE, Guard, RobotSide
 from navcore.mapsource import PriorMap, anchor_of
 from navcore.navigator import NO_MAP
+from navcore.perception import PerceptionClient
+from navcore.plugins import perception_sensor
+from navcore.seen import Seeker
 from navcore.universal import CELL
 from runfile import gridfile, jsonrpc, parentwatch
 from runfile.jsonrpc import UnknownMethod
-from runfile.navcontract import CALIBRATION_METHODS, ENDS, GOAL_KINDS, HARNESS_ANOMALIES, LIVE_MAP_KINDS, MAP_SOURCES
+from runfile.navcontract import CALIBRATION_METHODS, ENDS, GOAL_KINDS, HARNESS_ANOMALIES, LIVE_MAP_KINDS, MAP_SOURCES, by_perception
 from worldmodel.objects import load_kinds
 from worldmodel.semantic_map import CONFIRM_N, SemanticMap
 from worldmodel.site import Area, inside
@@ -114,7 +117,7 @@ def map_refusal(spec: dict) -> tuple:
         anchor_of(m.get("anchor"))
     except ValueError as exc:
         return refuse("bad_map", str(exc))
-    if spec.get("kind") in LIVE_MAP_KINDS:
+    if spec.get("kind") in LIVE_MAP_KINDS and not by_perception(spec):
         return refuse("bad_map", f"a goal of kind {spec['kind']} explores and needs a map that grows while the robot moves: a prior map is not for it (RFC-0040 3.3)")
     if spec.get("start_pose") is None:
         return refuse("map_needs_start_pose", "a prior map needs the robot placed on it: give a start_pose {x, y, yaw}, where the robot stands in the "
@@ -215,6 +218,7 @@ class GoalRun:
         self.seed_ids: dict = {}
         self.areas: list = []
         self.camera = None
+        self.perception = None               # the goal's link to the perception process (a goal `by_perception` alone opens one)
         self._lock = threading.Lock()
 
     # --- starting ---------------------------------------------------------------------------------
@@ -239,11 +243,13 @@ class GoalRun:
         try:
             self._plan_on_prior_map()
             self.placed = self._place()
+            self._prepare()
         except BaseException:
             self.nav.close()
+            if self.perception is not None:
+                self.perception.close()
             self.runlog.finish()
             raise
-        self._prepare()
         for name in self.spec.get("not_enforced") or []:
             if name not in self.robot_side:
                 self.nav.anomaly("guardrail_unenforced", f"the runner cannot check {name}: it has no truth", values={"guardrail": str(name)})
@@ -313,7 +319,12 @@ class GoalRun:
         if self.kind == "go_to_object" and self.params.get("area") in by_id:
             semantic.only_in = by_id[self.params["area"]].polygon
         cam = self.server.links.get("camera")
-        if cam:
+        if by_perception(self.spec):
+            self.perception = PerceptionClient(self.server.links["perception"])
+            sensor = perception_sensor.of(self.nav.profile)
+            kinds = sensor.kinds if sensor else {}
+            self.nav.enable_perception(self.perception, kinds)
+        elif cam:
             self.camera = CameraClient(cam)
             self.nav.enable_objects(self.camera, kinds, semantic=semantic,
                                     area_at=lambda xy: next((a for a in self.areas if inside(xy, a.polygon)), None))
@@ -463,6 +474,8 @@ class GoalRun:
             nav.close()
             if self.camera is not None:
                 self.camera.close()
+            if self.perception is not None:
+                self.perception.close()
         except Exception:                                          # noqa: BLE001
             pass
         if nav.semantic is not None:
@@ -519,7 +532,20 @@ class GoalRun:
         known = sum(1 for c in grid.get("cells", "") if c != "?")
         return {"cells_explored": known, "objects_found": objects, "ended_by": ended_by}
 
+    def _do_go_to_seen(self) -> tuple:
+        """`go_to_object` with `via: "perception"` (RFC-0058 section 4)."""
+        name = str(self.params.get("kind"))
+        kind = self.nav.semantic.kind_of(name)
+        if kind is None:
+            return "not_found", f"no kind {name!r} the navigator knows", None
+        area = next((a for a in self.areas if a.aid == self.params.get("area")), None)
+        if area is None and "area" in self.params:
+            return "refused", f"no area {self.params['area']!r} in the seed", None
+        return Seeker(self.nav, self._explorer(), kind, name, self._minutes() * 60.0, area.polygon if area else None, lambda xy: setattr(self, "target", xy)).run()
+
     def _do_go_to_object(self) -> tuple:
+        if by_perception(self.spec):
+            return self._do_go_to_seen()
         p = self.params
         name = p.get("label") or p.get("id") or p.get("kind")
         sem = self.nav.semantic
@@ -730,7 +756,12 @@ class NavServer:
                 return {"error": {"code": "busy", "message": "a goal is running here"}}
             if self.calibration is not None and self.calibration.state == "running":
                 return {"error": {"code": "busy", "message": "a calibration is running here"}}
-            if spec.get("kind") in ("go_to_object", "inventory") and not self.links.get("camera"):
+            seen = by_perception(spec)
+            if seen and not self.links.get("perception"):
+                return {"error": {"code": "no_perception", "message": "this goal looks for its object through perception: this navigator has no perception link"}}
+            if seen and spec.get("map") is None:
+                return {"error": {"code": "bad_map", "message": "a goal that finds its object through perception is planned on a given map (RFC-0058 D1): give `map` and `start_pose`"}}
+            if spec.get("kind") in ("go_to_object", "inventory") and not seen and not self.links.get("camera"):
                 return {"error": {"code": "no_camera", "message": f"a {spec['kind']} goal looks for objects: this navigator has no camera"}}
             if spec.get("kind") not in GOAL_KINDS:
                 return {"error": {"code": "unknown_kind", "message": f"no goal kind {spec.get('kind')!r}"}}

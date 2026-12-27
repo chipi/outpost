@@ -26,7 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from runfile import gridfile, scenemap
-from runfile.navcontract import LIVE_MAP_KINDS
+from runfile.navcontract import LIVE_MAP_KINDS, by_perception
 from runfile.scenefile import Scene, SceneError
 
 MODES = ("scene",)
@@ -49,7 +49,7 @@ def refusal(p: dict, has_truth: bool) -> dict | None:
     if not has_truth:
         return {"code": "scene_map_needs_truth", "message": "map_mode scene is for a simulator: this host reads no truth (a real robot), and a real robot "
                                                             "cannot be given the world's walls (RFC-0040 3.5, condition 1)"}
-    if p.get("kind") in LIVE_MAP_KINDS:
+    if p.get("kind") in LIVE_MAP_KINDS and not by_perception(p):       # a perceived object is not in the scene's map (`scenemap` converts walls), so the goal is not trivial
         return {"code": "scene_map_explores", "message": f"map_mode scene is not for a goal of kind {p['kind']}: it is scored on what the robot finds, and "
                                                           f"a map handed to it makes that trivial (RFC-0040 3.5, condition 2)"}
     return None

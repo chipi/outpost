@@ -48,6 +48,12 @@ for kind in ("explore", "inventory", "go_to_object"):
     r = scenemode.refusal({**GOAL, "kind": kind}, True)
     check(f"condition 2: a {kind} goal is refused, with its own code, naming the kind",
           r and r["code"] == "scene_map_explores" and kind in r["message"] and "condition 2" in r["message"], r)
+SEEN = {**GOAL, "kind": "go_to_object", "params": {"kind": "red cube", "via": "perception"}}
+check("a go_to_object through perception is taken (RFC-0058 D1): its object is not in the map it is given", scenemode.refusal(SEEN, True) is None, scenemode.refusal(SEEN, True))
+r = scenemode.refusal(SEEN, False)
+check("... and not on a real host: condition 1 stands", r and r["code"] == "scene_map_needs_truth", r)
+r = scenemode.refusal({**SEEN, "kind": "explore"}, True)
+check("... and `via` lets no other kind through", r and r["code"] == "scene_map_explores", r)
 r = scenemode.refusal({**GOAL, "kind": "explore"}, False)
 check("an explore goal on a real host is refused for the host first (the stronger reason)", r and r["code"] == "scene_map_needs_truth", r)
 for mode in ("live", "prior", "", "SCENE", 1, True):

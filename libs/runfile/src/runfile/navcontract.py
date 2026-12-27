@@ -35,6 +35,14 @@ TICKS_VERSION = 1         # ticks.jsonl: its first line, the calibration event, 
 MAP_SOURCES = ("floor_plan", "scan", "grid_file", "live", "scene")
 # the kinds that need a map that grows while the robot moves (RFC-0040 section 3.3): refused on a prior map in v1
 LIVE_MAP_KINDS = ("explore", "inventory", "go_to_object")
+
+def by_perception(goal: dict) -> bool:
+    """Whether a goal (its `kind` and `params`) finds its object through a remote model (`via: "perception"`, RFC-0058 D1): it needs no growing map, since the walls are the given map's and the object
+    is not in it. Every other goal of LIVE_MAP_KINDS is refused on a given map."""
+    params = goal.get("params")
+    return goal.get("kind") == "go_to_object" and isinstance(params, dict) and params.get("via") == "perception"
+
+
 GUARDRAILS = ("contact", "fall", "stuck", "time_limit", "max_speed", "drop_clearance", "no_go_area")
 # the ones evaluated by the truth, the runner's evaluator (no_go_area: the robot inside it)
 TRUTH_GUARDRAILS = ("contact", "fall", "drop_clearance", "no_go_area")

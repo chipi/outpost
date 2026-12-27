@@ -24,6 +24,7 @@ from navcore import plugins, recovery, runlog
 from navcore import server as core
 from navcore.interfaces import RobotKit
 from navcore.navigator import Navigator
+from navcore.plugins import perception_sensor
 from runfile.profile import load_profile
 from runfile.profilestore import describe, resolve
 
@@ -57,7 +58,7 @@ def load(variant: str | None, path):
 def perception_refused(variant: str | None, path) -> str | None:
     """Why this robot takes no `--perception` (contract 1.13), or None: its profile, in this variant, has no sensor of the kind `perception`."""
     profile = load(variant, path)
-    if any((e.get("kind", i) if isinstance(e, dict) else i) == "perception" for i, e in (profile.get("sensors") or {}).items()):
+    if perception_sensor.declared(profile):
         return None
     return f"--perception: the profile of {profile.get('id')} has no perception sensor in its {variant or 'real'} variant"
 

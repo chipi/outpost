@@ -1,0 +1,295 @@
+"""`go_to_object` with `via: "perception"` (RFC-0058 section 4, step a5; navcore.seen) through the navigator's own server (navcore.generic) on a known wall map: a kinematic stand-in for the robot and a
+scripted stand-in for the model, which answers with what stands in the camera's field at the capture, seconds-old in small. No process, no simulator, no model. The profile is ev3-base-oak's simulator
+variant with the object limits this step needs, written to a temporary file: the library's profile has none yet.
+Run: cd libs/navcore && uv run python tests/test_go_to_seen.py"""
+
+import json
+import math
+import socketserver
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from navcore.generic import NavServer
+from runfile import gridfile, jsonrpc
+from runfile.navcontract import ENDS
+
+from mapfiles import write_map
+from support import REPO, check, failures, finish
+
+tmp = Path(tempfile.mkdtemp(prefix="seen-"))
+PERIOD_S, AGE_S, HALF_FIELD = 0.2, 0.25, math.radians(34.5)
+STAND_M = 0.35
+
+
+def kit_profile(limits: bool = True) -> Path:
+    p = json.loads((REPO / "robots" / "ev3-base-oak" / "profile.json").read_text())
+    if limits:
+        sim = p["variants"]["sim"]
+        def said(**numbers):
+            return {**numbers, "provenance": {k: "assumed" for k in numbers}, "measured": "not measured: this test's", "why": "this test's"}
+        sim["footprint"] = said(standoff_m=STAND_M)
+        sim["locomotion"] = said(step_over_m=0.01)
+        sim["looking"] = {"forget": said(vantage_m=0.25, vantage_deg=15.0)}
+        sim["error_budget"] = said(assoc_m=0.15, unique_m=0.15)
+    path = tmp / f"profile-{limits}.json"
+    path.write_text(json.dumps(p))
+    return path
+
+
+class Lines(socketserver.StreamRequestHandler):
+    def send(self, row: dict) -> bool:
+        try:
+            self.wfile.write((json.dumps(row) + "\n").encode())
+            self.wfile.flush()
+            return True
+        except OSError:
+            return False
+
+
+class World:
+    """The robot (a kinematic point behind a connector's two sockets), the cubes, and the model on the perception socket. `script(world, n, seen)` may change what answer n of a goal says."""
+
+    def __init__(self):
+        self.lock, self.stop = threading.RLock(), threading.Event()
+        self.calls, self.cubes, self.script, self.links = [], [], None, 0
+        self.reset((0.0, 0.0, 0.0))
+        w = self
+
+        class Robot(Lines):
+            def handle(self):
+                for line in self.rfile:
+                    method, rid, _ = jsonrpc.read_request(line)
+                    w.calls.append(method)
+                    if method != "robot.subscribe":
+                        self.send(jsonrpc.answer(line, w.robot))
+                        continue
+                    ok = self.send(jsonrpc.result(rid, {}))
+                    while ok and not w.stop.is_set():
+                        ok = self.send({"jsonrpc": "2.0", "method": "robot.state", "params": w.state()})
+                        time.sleep(0.05)
+                    return
+
+        class Depth(Lines):
+            def handle(self):
+                for line in self.rfile:
+                    method, rid, _ = jsonrpc.read_request(line)
+                    ok = self.send(jsonrpc.result(rid, {"name": "stub", "protocol": 1}))
+                    n = 0
+                    while method == "range.stream" and ok and not w.stop.is_set():
+                        n += 1
+                        ok = self.send({"jsonrpc": "2.0", "method": "range.frame", "params": {"t_ns": time.time_ns(), "range_m": None, "seq": n}})
+                        time.sleep(0.07)
+
+        class Model(Lines):
+            def handle(self):
+                w.links += 1
+                for line in self.rfile:
+                    self.send(jsonrpc.answer(line, w.model))
+
+        socketserver.ThreadingUnixStreamServer.daemon_threads = True
+        self.paths = {k: tmp / f"{k}.sock" for k in ("robot", "depth", "perception")}
+        for k, h in (("robot", Robot), ("depth", Depth), ("perception", Model)):
+            threading.Thread(target=socketserver.ThreadingUnixStreamServer(str(self.paths[k]), h).serve_forever, daemon=True).start()
+        threading.Thread(target=self.see, daemon=True).start()
+
+    def reset(self, start: tuple) -> None:
+        """A goal's robot stands at `start` of the map; its odometry begins at zero there."""
+        with self.lock:
+            self.start, self.x, self.y, self.yaw = start, 0.0, 0.0, 0.0
+            self.cmd, self.cmd_at, self.last = (0.0, 0.0), 0.0, time.monotonic()
+            self.n, self.moved = 0, 0
+            self.now = {"seq": 0, "status": "unavailable", "reason": "starting", "final": False, "captured_at_ns": None, "answered_at_ns": None, "detections": [], "dropped": []}
+
+    def advance(self) -> None:
+        now = time.monotonic()
+        vx, vyaw = self.cmd if now - self.cmd_at < 0.6 else (0.0, 0.0)
+        dt, self.last = now - self.last, now
+        self.yaw += vyaw * dt
+        self.x, self.y = self.x + vx * math.cos(self.yaw) * dt, self.y + vx * math.sin(self.yaw) * dt
+
+    def state(self) -> dict:
+        with self.lock:
+            self.advance()
+            t = time.time_ns()
+            return {"t_ns": t, "wall_ns": t, "epoch": 1, "odom": {"position": [self.x, self.y, 0.0], "yaw": self.yaw}, "safety": {"obstacle_stop": False, "deadman_stop": False}}
+
+    def truth(self) -> tuple:
+        with self.lock:
+            self.advance()
+            sx, sy, syaw = self.start
+            return (sx + math.cos(syaw) * self.x - math.sin(syaw) * self.y, sy + math.sin(syaw) * self.x + math.cos(syaw) * self.y, syaw + self.yaw)
+
+    def robot(self, method: str, params: dict):
+        if method == "hello":
+            return {"name": "stub-connector", "version": "0", "protocol": 1}
+        if method == "robot.move":
+            with self.lock:
+                self.advance()
+                self.cmd, self.cmd_at = (float(params["vx"]), float(params["vyaw"])), time.monotonic()
+                self.moved += self.cmd != (0.0, 0.0)
+            return {}
+        if method == "robot.state":
+            return self.state()
+        return {}
+
+    def model(self, method: str, params: dict):
+        if method == "hello":
+            return {"name": "outpost-perception", "version": "0", "contract": 1, "labels": ["red_cube", "green_cube"]}
+        if method == "perception.info":
+            return {"period_s": PERIOD_S, "range_m": 4.0, "max_answer_age_s": 2.0, "segment": "vision.point", "budget": None}
+        if method == "perception.detect":
+            return {**self.now, "wall_ns": time.time_ns()}
+        raise jsonrpc.UnknownMethod(method)
+
+    def see(self) -> None:
+        while not self.stop.wait(PERIOD_S):
+            captured, (x, y, yaw) = time.time_ns(), self.truth()
+            seen = []
+            for kind, cx, cy in list(self.cubes):
+                ahead, left = math.cos(yaw) * (cx - x) + math.sin(yaw) * (cy - y), -math.sin(yaw) * (cx - x) + math.cos(yaw) * (cy - y)
+                r = math.hypot(ahead, left)
+                if abs(math.atan2(left, ahead)) < HALF_FIELD:
+                    seen.append({"kind": kind, "x": ahead, "y": left, "radius": 0.05, "z0": 0.0, "z1": 0.1, "range_m": r, "confidence": 0.5, "source": "perception:stand-in",
+                                 "evidence": {"ranged_by": "ground_plane" if r > 4.0 or r < 0.8 else "depth"}})
+            time.sleep(AGE_S - PERIOD_S)
+            with self.lock:
+                self.n += 1
+                row = {"seq": self.n, "status": "answer", "final": False, "captured_at_ns": captured, "answered_at_ns": time.time_ns(), "detections": seen, "dropped": []}
+                self.now = {**row, **(self.script(self, self.n, seen) or {})} if self.script else row
+
+
+SILENT = {"status": "unavailable", "captured_at_ns": None, "detections": []}
+w = World()
+wall = write_map(tmp / "map", ["#" * 120] + ["#" + "." * 118 + "#"] * 118 + ["#" * 120], 0.05, (-3.0, -3.0))
+MAP = {"path": str(wall), "sha256": gridfile.read(wall).sha256, "source": "scene", "anchor": {"x": 0.0, "y": 0.0, "yaw": 0.0}}
+srv = NavServer(w.paths, tmp / "data", tmp / "out", "unmapped", "seen-test", "sim", kit_profile())
+ids = iter(range(1, 100))
+
+
+def spec(start=(0.0, 0.0, 0.0), minutes=1.0, map=MAP, **params) -> dict:
+    return {"kind": "go_to_object", "params": {"kind": "red cube", "via": "perception", **params}, "budget": {"minutes": minutes}, "map": map,
+            "start_pose": dict(zip(("x", "y", "yaw"), start)), "goal_run": {"id": next(ids), "name": "seen"}}
+
+
+def run(cubes, script=None, seconds=75.0, **kw) -> tuple:
+    """(the goal's last status, the run's rows, where the robot really stands)."""
+    s = spec(**kw)
+    w.cubes, w.script = list(cubes), script
+    w.reset(tuple(s["start_pose"].values()))
+    answer = srv.call("goal.start", s)
+    if "run_key" not in answer:
+        return {"state": "not started", "reason": str(answer), "result": None}, [], w.truth()
+    end = time.monotonic() + seconds
+    while srv.run.state not in ENDS and time.monotonic() < end:
+        time.sleep(0.05)
+    rows = [json.loads(line) for line in (srv.run.out / "ticks.jsonl").read_text().splitlines()]
+    told = [{k: v for k, v in q.items() if k not in ("decision", "object")} for q in rows if q.get("event") in ("look_round", "target", "target_failed", "found", "no_survey_turn", "stop", "camera_failed", "anomaly")]
+    if srv.run.state not in ENDS:
+        print("FAIL a goal did not end in its time:", srv.run.state, told[-8:], flush=True)
+        failures.append("a goal did not end in its time")
+        srv.call("goal.cancel", {})
+        while srv.run.state not in ENDS and time.monotonic() < end + 10:
+            time.sleep(0.05)
+    return srv.call("goal.status", {}), rows, w.truth()
+
+
+def off(pose, at) -> float:
+    return math.dist(pose[:2], at)
+
+
+# the cube is behind the robot, another colour in front
+got, rows, pose = run([("green_cube", 1.2, 0.0), ("red_cube", -1.2, 0.3)])
+r = got["result"] or {}
+check("the robot looks round, finds the red cube behind it and reaches it, not the green one in front", got["state"] == "reached" and r["object"]["kind"] == "red_cube" and off((r["object"]["x"], r["object"]["y"]), (-1.2, 0.3)) < 0.08, got)
+check("... and really stands there, a stand's distance from its side and facing it", STAND_M - 0.1 < off(pose, (-1.2, 0.3)) < STAND_M + 0.25
+      and abs(math.remainder(math.atan2(0.3 - pose[1], -1.2 - pose[0]) - pose[2], 2 * math.pi)) < math.radians(25), pose)
+looks = [q for q in rows if q.get("event") == "look_round"]
+check("each heading it looked along is in the run, and it stopped looking once the cube was confirmed", 2 <= len(looks) < 6 and all("heading_deg" in q for q in looks), looks)
+check("the result says the cube was seen again after the robot arrived, and no other of its kind was known", r.get("seen_on_arrival") is True and r.get("candidates") == [], r)
+
+# two red cubes: the nearest when the target is chosen, kept to the end, the other named
+got, rows, pose = run([("red_cube", 1.0, 0.25), ("red_cube", 2.0, -0.5)])
+r = got["result"] or {}
+check("of two it takes the nearer and keeps it", got["state"] == "reached" and off(pose, (1.0, 0.25)) < off(pose, (2.0, -0.5)) and len([q for q in rows if q.get("event") == "target"]) == 1, (got["state"], got["reason"], pose))
+check("... and names the other", len(r.get("candidates", [])) == 1 and off((r["candidates"][0]["x"], r["candidates"][0]["y"]), (2.0, -0.5)) < 0.1, r)
+
+# not there
+got, rows, pose = run([("green_cube", 1.2, 0.0)])
+check("no red cube: not_found after the whole round, though a green one was seen", got["state"] == "not_found" and len([q for q in rows if q.get("event") == "look_round"]) == 6 and "red cube" in got["reason"], got)
+got, rows, pose = run([("red_cube", 5.0, 0.0)])
+check("one seen only beyond the camera's range is a direction, not a place: not_found, and the reason says it was seen that way", got["state"] == "not_found" and "too far" in got["reason"], got)
+
+# a model that misses one time in five
+got, rows, pose = run([("red_cube", 1.2, 0.0)], lambda world, n, seen: {"detections": []} if n % 5 == 0 else None)
+check("a model that says nothing one time in five does not cost the goal", got["state"] == "reached", (got["state"], got["reason"]))
+
+# a model that stops
+got, rows, pose = run([("red_cube", 1.2, 0.0)], lambda world, n, seen: {**SILENT, "reason": "goal_cap", "final": True})
+check("the calls are spent and nothing is confirmed: failed, perception_over_budget", got["state"] == "failed" and got["reason"].startswith("perception_over_budget"), got)
+got, rows, pose = run([("red_cube", 1.2, 0.0)], lambda world, n, seen: {**SILENT, "reason": "timeout"}, minutes=0.1)
+check("a model that never answers is not an empty room: failed, never not_found", got["state"] == "failed" and got["reason"].startswith("perception_timeout"), got)
+
+
+# moved while the robot drives
+def taken(to):
+    def script(world, n, seen):
+        if world.cubes and world.cubes[0][1] == 1.5 and off(world.truth(), (0.0, 0.0)) > 0.3:
+            world.cubes[:] = to
+        return None
+    return script
+
+
+got, rows, pose = run([("red_cube", 1.5, 0.0)], taken([]))
+check("the cube is taken away on the way: failed, target_not_where_it_was", got["state"] == "failed" and got["reason"].startswith("target_not_where_it_was"), got)
+got, rows, pose = run([("red_cube", 1.5, 0.0)], taken([("red_cube", 2.2, 0.4)]))
+check("... moved to where the robot sees it on its way: the second target, once, is reached", got["state"] == "reached" and off(pose, (2.2, 0.4)) < STAND_M + 0.25
+      and len([q for q in rows if q.get("event") == "target"]) == 2, (got["state"], got["reason"], pose))
+got, rows, pose = run([("red_cube", 1.5, 0.0)], taken([("red_cube", 1.5, 1.2)]))
+check("... moved out of its sight: failed, and it does not look round again (D2: one round, from the start)", got["state"] == "failed" and got["reason"].startswith("target_not_where_it_was"), got)
+
+# out of the goal's hands
+w.cubes, w.script = [], None
+w.reset((0.0, 0.0, 0.0))
+srv.call("goal.start", spec())
+time.sleep(1.0)
+srv.call("goal.cancel", {})
+t0 = time.monotonic()
+while srv.run.state not in ENDS and time.monotonic() - t0 < 10:
+    time.sleep(0.02)
+check("a cancel ends the looking within 2 s", srv.run.state == "cancelled" and time.monotonic() - t0 < 2.0, (srv.run.state, srv.run.reason, time.monotonic() - t0))
+
+# refused before anything is leased
+def refused(server, s) -> tuple:
+    w.calls.clear()
+    e = server.call("goal.start", s).get("error") or {}
+    return e.get("code"), "gate.acquire" in w.calls
+
+blind = NavServer({k: v for k, v in w.paths.items() if k != "perception"}, tmp / "data", tmp / "out", "unmapped", "seen-test", "sim", kit_profile())
+check("a navigator with no perception link refuses it: no_perception", refused(blind, spec()) == ("no_perception", False), refused(blind, spec()))
+check("with no map there is nothing to keep it off the walls: refused", refused(srv, spec(map=None)) == ("bad_map", False), refused(srv, spec(map=None)))
+s = spec()
+del s["start_pose"]
+check("a map with no start pose is refused as ever", refused(srv, s) == ("map_needs_start_pose", False), refused(srv, s))
+s = spec()
+del s["params"]["via"]
+check("without `via` it is the camera's goal: no_camera, and with a camera the given map is still refused", refused(srv, s)[0] == "no_camera")
+got, rows, pose = run([("red_cube", 1.2, 0.0)], kind="blue sofa")
+check("a kind the profile's vocabulary has not is not_found, with no step taken", got["state"] == "not_found" and w.moved == 0, (got, w.moved))
+none = NavServer(w.paths, tmp / "data", tmp / "out", "unmapped", "seen-test", "sim", kit_profile(limits=False))
+e = none.call("goal.start", spec()).get("error") or {}
+check("a profile with no object limits cannot start it, and says so", e.get("code") == "start_failed" and "no limits" in e.get("message", ""), e)
+
+# a point goal does not open the link
+w.reset((0.0, 0.0, 0.0))
+before = w.links
+s = {**spec(), "kind": "point", "params": {"x": 0.5, "y": 0.0}}
+srv.call("goal.start", s)
+t0 = time.monotonic()
+while srv.run.state not in ENDS and time.monotonic() - t0 < 30:
+    time.sleep(0.05)
+check("a point goal on the same navigator is as it was: reached, the perception socket never opened", srv.run.state == "reached" and w.links == before and srv.run.nav.semantic is None, (srv.run.state, srv.run.reason, w.links - before))
+
+w.stop.set()
+finish("GO TO SEEN")

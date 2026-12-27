@@ -35,6 +35,7 @@ from navcore.grid import FREE_COST, LETHAL_COST, CostGrid, EmptyMap, clearance, 
 from navcore.interfaces import RULES, RunWriter
 from navcore.mapsource import LiveMap, free_box_of
 from navcore.memory import LOW_CELL_M, LOW_FRAMES      # noqa: F401 - the old name's users read them from the navigator's module
+from navcore.plugins import perception_sensor
 from navcore.side_drops import SuspectMemory, continuation, continues, edge_from_glance, in_the_way, look_targets
 from navcore.stuck import StuckWatch
 from navcore.sweep import sweep_hit
@@ -1904,16 +1905,15 @@ class Navigator:
         never corrected by them."""
         if self.limits is None:
             raise ValueError("this robot's plugins give no limits for objects: its navigator keeps none")
-        sensors = [(i, e) for i, e in (self.profile.get("sensors") or {}).items() if isinstance(e, dict)]
-        own = next((e for i, e in sensors if e.get("kind", i) == "perception"), None)
-        camera = next((e for i, e in sensors if e.get("kind", i) == "depth_image" and e.get("source") == "image"), None)
-        if own is None or camera is None:
+        sensor = perception_sensor.of(self.profile)
+        if sensor is None:
             raise ValueError("this robot's profile has no perception sensor with a camera: its navigator reads no answers")
         self.semantic = semantic if semantic is not None else SemanticMap(kinds, limits=self.limits)
         self.semantic.limits = self.limits
         self._trail = perception.PoseTrail(client.info["max_answer_age_s"] + client.info["period_s"])
-        self.intake = perception.Intake(client.info, self._trail, float(camera.get("latency_ms", 0.0)))
-        threading.Thread(target=perception.watch, args=(self, client, self.intake, camera["hfov_deg"], own["lost_after_s"]), name="perception", daemon=True).start()
+        self.perception_info, self.perception_hfov_deg = client.info, sensor.hfov_deg
+        self.intake = perception.Intake(client.info, self._trail, sensor.latency_ms)
+        threading.Thread(target=perception.watch, args=(self, client, self.intake, sensor.hfov_deg, sensor.lost_after_s), name="perception", daemon=True).start()
 
     object_costs = False
 

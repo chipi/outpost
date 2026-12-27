@@ -597,9 +597,15 @@ answers. The runner then says that it does not take `--perception`, and names th
 **Built:** the option on both sides, and the seam (`outpost_perception.seam`, RFC-0058 step a2):
 the host service has the process serve it on `<robot>-perception.sock`, beside the image socket,
 readable by its owner only. `navcore.perception` reads it (step a3): an answer is placed
-where the robot stood when the picture was taken. **Not built:** a goal that uses it (steps a4 and
-a5): until then a navigator is handed the socket and does not open it. The batch courses pass no
-socket.
+where the robot stood when the picture was taken. The batch courses pass no socket.
+
+**The goal that uses it (step a5):** a `go_to_object` whose `params` have `via: "perception"` and a
+`kind`. It alone opens the socket. It needs a `map` with a `start_pose`, and is the one kind of
+those that explore which a given map, or `map_mode: scene`, is taken for. Refusals: `no_perception`
+(a navigator with no such link) and `bad_map` (no map given). Its `result` is the one of
+`go_to_object` with `candidates` (the others of the kind the robot knew, `[{id, kind, x, y, frame}]`)
+and `seen_on_arrival` (true). Its failures' `reason` begins with `perception_over_budget`,
+`perception_<reason>`, `target_not_where_it_was` or `target_not_checked`.
 
 ## 1.12: `progress.plan` (acceptance D1)
 
@@ -692,7 +698,7 @@ of RFC-0040 section 3.5, each a refusal before the navigator is asked or a file 
 | Condition | Refused with |
 | --- | --- |
 | the host has a truth (a simulator): a real robot cannot be given the scene | `scene_map_needs_truth` |
-| the goal is not `explore`, `inventory` or `go_to_object` | `scene_map_explores` |
+| the goal is not `explore`, `inventory` or `go_to_object` (one with `via: "perception"` is taken) | `scene_map_explores` |
 | the runner converts; the navigator is given a file, never the scene | (no refusal: `navcore` may not import the converter) |
 | the run records the mode | (no refusal: below) |
 

@@ -18,6 +18,7 @@ from runfile.perceptioncontract import PERCEPTION_CONTRACT, check_result
 from worldmodel.semantic_map import Detection
 
 POLL_S = 0.25           # chosen: how often the socket is asked; an answer comes every few seconds and waits at most this long
+PLACED_KEEP = 64        # the placed answers a goal may still ask about: many more than one heading or one arrival waits for
 TRAIL_HZ = 100.0        # the fastest state stream the trail is sized for (20 Hz today): a bound on its memory, not a rate
 
 
@@ -91,6 +92,9 @@ class Intake:
         self.range_m, self.max_age_ns, self.latency_ms = float(info["range_m"]), round(info["max_answer_age_s"] * 1e9), latency_ms
         self.trail = trail
         self._last = None
+        self.why = None                     # the latest reason a result gave for having no answer
+        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame]}, oldest first (`look` adds them)
+        self.far = set()                    # the kinds seen as a bearing only
         self.final = None                   # the reason of the result that said no further ask will come in this goal
         self.counts = {"answers": 0, "placed": 0, "perception_late": 0, "perception_unplaced": 0, "bearings": 0, "unavailable": {}}
 
@@ -100,12 +104,13 @@ class Intake:
             return None
         self._last = key
         out = {"seq": result["seq"], "status": result["status"], "reason": result.get("reason"), "final": result["final"], "age_ms": None, "dropped": None, "why": None,
-               "odom": None, "found": [], "bearings": []}
+               "odom": None, "captured_ns": None, "found": [], "bearings": []}
         if result["final"]:
             self.final = result.get("reason") or "answer"
         if result["captured_at_ns"] is not None:
             out["age_ms"] = round((result["wall_ns"] - result["captured_at_ns"]) / 1e6)
         if result["status"] != "answer":
+            self.why = out["reason"]
             self.counts["unavailable"][out["reason"]] = self.counts["unavailable"].get(out["reason"], 0) + 1
             return out
         self.counts["answers"] += 1
@@ -115,7 +120,8 @@ class Intake:
         elif result["wall_ns"] - captured > self.max_age_ns:
             out["dropped"], out["why"] = "perception_late", f"captured {out['age_ms'] / 1000:.1f} s before it was served, over {self.max_age_ns / 1e9:g} s"
         else:
-            out["odom"], out["why"] = self.trail.at(capture.capture_ns(captured, self.latency_ms))
+            out["captured_ns"] = capture.capture_ns(captured, self.latency_ms)
+            out["odom"], out["why"] = self.trail.at(out["captured_ns"])
             if out["odom"] is None:
                 out["dropped"] = "perception_unplaced"
         if out["dropped"]:
@@ -125,6 +131,7 @@ class Intake:
         for d in (Detection(**d) for d in result["detections"]):
             out["bearings" if is_bearing(d, self.range_m) else "found"].append(d)
         self.counts["bearings"] += len(out["bearings"])
+        self.far |= {d.kind for d in out["bearings"]}
         return out
 
 
@@ -150,6 +157,8 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     with nav._sem_lock:
         changes = nav.semantic.integrate(got["found"], pose, time.monotonic() - nav._t0)
         objects = [o.summary() for o in nav.semantic.objects] if got["found"] else None
+    parts = [(d.kind, d.part().moved(pose)) for d in got["found"]]
+    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts]})      # after the map has it: a reader of this finds the object there
     if objects is not None:
         nav.record(event="semantic", changes=[[c, o.oid] for c, o in changes], objects=objects)
     return got

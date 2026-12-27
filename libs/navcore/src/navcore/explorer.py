@@ -100,7 +100,7 @@ class Explorer:
         self.nav.move(Twist())
         return True
 
-    def go_to_object(self, obj, pose: tuple, costs) -> dict:
+    def go_to_object(self, obj, pose: tuple, costs, timeout_s: float = GO_TIMEOUT_S) -> dict:
         """Go and stand in front of a found object: the approach point (semantic_map.approach, on cells the cost map
         does not block), then turn to face it. A "found" event with the outcome (its truth is the evaluator's)."""
         def free(p):     # not lethal, and room to turn there (the hold-off lesson: a stand with no room is a trap)
@@ -118,7 +118,7 @@ class Explorer:
             self.note(event="found", kind=obj.kind, object=summary, status="refused", why=why,
                       decision=decision("found", f"a {obj.kind} is known, but {why}", stands=len(stands)))
             return {"status": "refused", "why": why}
-        out = self.nav.go_to(stand[:2], GO_TIMEOUT_S)
+        out = self.nav.go_to(stand[:2], timeout_s)
         if out["status"] == "reached":
             now = self.nav.loc.pose()
             if now is not None:

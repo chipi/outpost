@@ -36,7 +36,10 @@ class DeadReckoning:
         self.source = None           # no map service: the navigator binds no map socket for this source
         self.live_map = False        # it draws no map: the navigator plans on the core's map source, not on this plugin
         self.grid = None
-        self.landmarks = self.closure_agree_m = self.assoc_m = self.unique_m = None      # no landmark numbers: the objects are refused (no camera)
+        self.landmarks = self.closure_agree_m = None      # no landmark numbers: no object corrects this belief (enable_objects refuses)
+        # the objects' association gates, when the profile has them (a robot whose objects a remote model names, RFC-0058); none: no objects
+        self.assoc_m = profile.get("error_budget.assoc_m") if profile is not None else None
+        self.unique_m = profile.get("error_budget.unique_m") if profile is not None else None
         self.frame = (0.0, 0.0, 0.0)  # the site <- odometry change `place` set; none until then
         self.rpc = None
 
