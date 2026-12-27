@@ -302,13 +302,13 @@ touch `~/.config/outpost` or any service of the operator's.
 
 ```bash
 # no paid call: the image-reading stand-in answers
-scripts/slow_loop_mc.py stand-in
+python3 scripts/slow_loop_mc.py stand-in
 # paid calls: the gateway's model (asks for a typed yes, says the cap first)
-scripts/slow_loop_mc.py live ~/robotics-lab/vision-litellm.env --gateway-base https://<the gateway>
+python3 scripts/slow_loop_mc.py live ~/robotics-lab/vision-litellm.env --gateway-base https://<the gateway>
 # no browser: the same stack, the goal sent through Mission Control's API, the score read and printed
-scripts/slow_loop_mc.py stand-in --prove
+python3 scripts/slow_loop_mc.py stand-in --prove
 # write the installation file and print what would start; start nothing
-scripts/slow_loop_mc.py stand-in --dry-run
+python3 scripts/slow_loop_mc.py stand-in --dry-run
 ```
 
 It needs the programs' venvs (`make sync-perception sync-libs sync-gate sync-observatory

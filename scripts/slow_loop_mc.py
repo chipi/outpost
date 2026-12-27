@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The slow loop from Mission Control, in one command (docs/wip/SLOW-LOOP-C9.md section 9).
 
-    scripts/slow_loop_mc.py stand-in [--prove]                       # no paid call: the image-reading stand-in answers
-    scripts/slow_loop_mc.py live KEY_FILE --gateway-base URL [--prove]   # PAID calls: the gateway's model; asks for a typed yes first
+    python3 scripts/slow_loop_mc.py stand-in [--prove]                       # no paid call: the image-reading stand-in answers
+    python3 scripts/slow_loop_mc.py live KEY_FILE --gateway-base URL [--prove]   # PAID calls: the gateway's model; asks for a typed yes first
 
 It makes a scratch folder under ~/.cache/robotics-lab-rounds (short paths: a unix socket's path has a length limit), writes an installation file there, and starts, on free loopback ports,
 the stand-in gateway (stand-in only), the host service, the Observatory and Mission Control, each waited for until it answers. Then it prints the one address to open and what to click, and waits.
