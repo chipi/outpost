@@ -29,7 +29,7 @@ for var in ("RUN_AS", "WORK", "PYTHON"):
 RUN_AS, WORK, PYTHON = os.environ["RUN_AS"], os.environ["WORK"], os.environ["PYTHON"]
 
 check = Checks("RUN AS (by hand)")
-lab = Lab("trainhost-user-", work=WORK, run_as=RUN_AS, python=PYTHON, shared=WORK, launcher=lambda e: __import__("outpost_train.launcher", fromlist=["x"]).SudoLauncher(e), grace_s=2.0)
+lab = Lab("trainhost-user-", work=WORK, run_as=RUN_AS, python=PYTHON, shared=WORK, launcher=lambda e: __import__("outpost_train.launcher", fromlist=["x"]).SudoLauncher(e, keep_out=lab.svc._keep_out()), grace_s=2.0)
 OUT = lambda jid: lab.work / jid / "src" / "out"      # noqa: E731
 UID = pwd.getpwnam(RUN_AS).pw_uid
 
@@ -115,7 +115,7 @@ mine = lab.svc.server.server_address[1]
 HOME_OF_OPERATOR = str(Path.home())
 cj, cf = lab.bundle(lab.spec(extra=["--mode", "contain",
     *sum((["--probe", p] for p in ("/etc/shadow", "/etc/passwd", "/etc/hosts", str(lab.key_file), str(lab.repo / "train.py"), "/var/lib/outpost-python/venv/pyvenv.cfg")), []),
-    *sum((["--lsdir", p] for p in (HOME_OF_OPERATOR, "/home", "/work", "/root", "/run", "/etc", "/var/log", "/var", ".", "..", "../..", "/tmp", "/dev/shm")), []),  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
+    *sum((["--lsdir", p] for p in (HOME_OF_OPERATOR, "/home", "/work", "/root", "/run", "/etc", "/var/log", "/sys", "/usr/local", "/var", ".", "..", "../..", "/tmp", "/dev/shm")), []),  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
     *sum((["--wdir", p] for p in (".", "../home", "../inputs", "..", "../..", "/tmp", "/dev/shm", "/usr", "/etc", "/var/lib/outpost-python/venv")), []),  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
     *sum((["--connect", c] for c in (f"127.0.0.1:{listener.getsockname()[1]}", f"127.0.0.1:{mine}", "192.0.2.1:9", "1.1.1.1:53")), []),
     *sum((["--unix", u] for u in ("/var/run/docker.sock", "/run/docker.sock")), [])]))
@@ -126,7 +126,12 @@ print(json.dumps(got, indent=1))
 no = lambda v: isinstance(v, str) and v.endswith("Error")      # noqa: E731  (a refusal or a missing path, whatever its name)
 check("8. the recipe cannot read /etc/shadow, /etc/passwd, /etc/hosts, the approval key, the operator's repository files", all(no(got["read"][p]) for p in got.get("read", {}) if "pyvenv" not in p) and got.get("read"), got.get("read"))
 check("... it can read its python's own venv (the tree it is given)", got.get("read", {}).get("/var/lib/outpost-python/venv/pyvenv.cfg") == "read")
-check("... it cannot list the operator's home, /home, /work, /root, /run, /etc, /var/log, nor another job's folder (the work folder lists only this job, though the first job is still there)", all(no(got["list"][p]) for p in (HOME_OF_OPERATOR, "/home", "/work", "/root", "/run", "/etc", "/var/log")) and got["list"]["/var"] == ["lib"], got.get("list"))
+check("... it cannot list the operator's home, /home, /work, /root, /run, /etc, /var/log, nor another job's folder (the work folder lists only this job, though the first job is still there)", all(no(got["list"][p]) for p in (HOME_OF_OPERATOR, "/home", "/work", "/root", "/run", "/etc", "/var/log", "/sys")) and got["list"]["/var"] == ["lib"], got.get("list"))
+env = got.get("env", {})
+check("... it cannot make a user namespace of its own (unshare returned -1), sees no /sys, and /usr/local is empty or not there", env.get("userns") == -1 and env.get("sys") is False
+      and (got["list"]["/usr/local"] == [] or no(got["list"]["/usr/local"])), (env, got["list"]["/usr/local"]))
+check("... getpass.getuser() is its run-as name with no /etc/passwd, ~ is its job's home, and its environment is PATH, HOME, USER, LOGNAME (LC_CTYPE may be added by python)",
+      env.get("user") == RUN_AS and env.get("tilde") == str(lab.work / cj.id / "home") and set(env.get("environ", [])) - {"LC_CTYPE"} == {"PATH", "HOME", "USER", "LOGNAME"}, env)
 check("... it sees in its job folder only home, inputs and src, and in the work folder only its own job", got["list"][".."] == ["home", "inputs", "src"] and got["list"]["../.."] == [cj.id], (got["list"][".."], got["list"]["../.."]))
 check("... it can write src, home, /tmp and its own /dev/shm, and nothing else (not inputs, the job folder, the work folder, /usr, /etc, the python's venv, another job)",
       [got["write"][p] for p in (".", "../home", "/tmp", "/dev/shm")] == ["written"] * 4 and all(no(got["write"][p]) for p in ("../inputs", "..", "../..", "/usr", "/etc", "/var/lib/outpost-python/venv")), got.get("write"))  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
@@ -167,6 +172,13 @@ for n in ("src", "home"):
     os.chmod(probe / n, 0o770)
 argv = launcher.contain(["/usr/bin/env", "-i", "GIT_TERMINAL_PROMPT=0", "HOME=" + str(probe / "home"), "git", "ls-remote", "https://github.com/octocat/Hello-World.git", "HEAD"], "checkout", probe)
 done = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+t0 = time.time()
+held = launcher.containment()
+cost = time.time() - t0
+t1 = time.time()
+sees = launcher.process_view()
+print(f"cost: containment() {cost:.2f} s (two sandbox runs and a probe folder), process_view() {time.time() - t1:.2f} s")
+check("12. containment() and process_view() pass for the real user, now, as they are run before each spawn", held == [] and sees == [], (held, sees))
 check("11. the checkout view reaches a public https repository (git ls-remote, DNS and the CA certificates work)", done.returncode == 0 and "HEAD" in done.stdout, (done.returncode, done.stdout[:100], done.stderr[:200]))
 shutil.rmtree(probe, ignore_errors=True)
 

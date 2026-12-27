@@ -311,6 +311,9 @@ class LocalRunner:
             return f"could not make the work folder {jobdir}: {e.strerror}"
         r = job.recipe
         repo = sandbox.repo_path(r["repo"])
+        why = repo and self.launcher(entry).repo_problem(repo)
+        if why:
+            return why
         trust = lambda *paths: [x for p in paths for x in ("-c", f"safe.directory={p}")]      # noqa: E731  (git's ownership check: the operator owns these, the run-as user does not; only these paths)
         try:
             src.mkdir()
@@ -391,6 +394,9 @@ class LocalRunner:
             raise _NotStarted(f"the run-as user cannot be used now: {why}")
         if not self._reap(entry):
             raise _NotStarted(f"the processes of {entry.run_as} from before could not be stopped, so {phase} was not started")
+        held = self.launcher(entry).containment()      # again, right before the spawn: the sandbox that held at submit may not hold now (a bwrap upgrade, a changed python tree)
+        if held:
+            raise _NotStarted(f"the sandbox does not hold now, so {phase} was not started: {'; '.join(held)}")
         user_cmd = self.launcher(entry).user_command(jobdir / "src", jobdir / "home", entry.python, script, arguments(job))
         try:
             confined = self.launcher(entry).contain(user_cmd, sandbox.RECIPE, jobdir)

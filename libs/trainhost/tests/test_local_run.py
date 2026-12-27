@@ -50,7 +50,7 @@ job, end = run()
 check("a fake recipe that writes model_N.onnx and curves.json: done", end["state"] == "done" and end["late"] is False, end)
 check("... it walked the states in order", [h["state"] for h in end["history"]] == ["requested", "window_given", "up", "running", "done"], end["history"])
 env = json.loads((OUT(job.id) / "env.json").read_text())
-check("the recipe's environment is clean: PATH and HOME and nothing else (the parent's secret is not there)", SECRET_NAME not in env and set(env) <= {"PATH", "HOME", "LC_CTYPE"}
+check("the recipe's environment is clean: PATH, HOME, USER and LOGNAME and nothing else (the parent's secret is not there)", SECRET_NAME not in env and set(env) <= {"PATH", "HOME", "LC_CTYPE", "USER", "LOGNAME"}
       and {"PATH", "HOME"} <= set(env), env)
 home = (OUT(job.id) / "home.txt").read_text()
 check("the recipe's HOME is a fresh folder inside the job's, never the operator's real home (which holds the import, approval and ssh keys)",

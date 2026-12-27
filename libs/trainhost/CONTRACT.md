@@ -138,10 +138,16 @@ stops a process that cannot (a local script, an agent), not one that can.
     `/dev` (null, zero, full, random, urandom, tty, ptmx, pts, shm).
   - **No network:** a network namespace of its own with nothing in it, loopback of the host included
     (the service, the proxy, a database, the docker socket's host are not reachable).
+  - **No new user namespace** (`--disable-userns`; `unshare -Ur` fails), no `/sys`, and `/usr/local`
+    (the operator's own scripts) is an empty read-only mount in both views. A python that really lives
+    under `/usr/local` gets only its own folder bound back (`/usr/local/py/3.12`); one that would show
+    all of `/usr/local` (its `bin`, `lib`, `share`...) is refused. A host with no `/usr/local` mounts
+    nothing there.
   - **No `/etc`** (no passwd, no hosts, no resolver), and not `/home`, `/work`, `/root`, `/run`, `/var`
     except the empty folders the paths of the binds run through, the work folder itself, other jobs'
     folders, the docker socket, the service's state and keys. Its environment is `PATH=/usr/bin:/bin`
-    and `HOME`; the service's own PATH no longer reaches it.
+    , `HOME`, `USER` and `LOGNAME` (the run-as name, so `getpass.getuser()` works with no
+    `/etc/passwd`); the service's own PATH no longer reaches it.
   - **The checkout (git only, no recipe code)** has the network (it clones a public https repository),
     plus `/etc/ssl`, `/etc/ca-certificates`, `/etc/hosts`, `/etc/nsswitch.conf` and the resolver file;
     `src` is its only writable folder, `home` is read-only, there is no `inputs`. A `file` repository
@@ -263,11 +269,26 @@ stops a process that cannot (a local script, an agent), not one that can.
   never writes `models/` and never imports:** you run `outpost-runner model import --bundle DIR
   --confirm` with your key.
 
+**Do not run git as yourself inside a job's `src`.** A recipe writes `src`, so it can plant
+`.git/config` (a `core.fsmonitor`, a hook, an alias) that runs a program as whoever runs git there.
+The service never does: its own git runs as the run-as user, in the sandbox. A person looking at a
+job's `src` with git should copy it out first, or use `git -c core.fsmonitor= ...` on a copy, never
+the folder itself.
+
+**The checkout has the host's network.** An `https://` repository URL that names this machine or a
+host on the private network is contacted from here. The person who approves the job sees the URL
+(`recipe.repo`) in the request; check it. The recipe view has no network.
+
 **What stays open (2026-12-27).** The recipe is contained (above), not isolated like a virtual
 machine: it shares the host's kernel, and a hole in bubblewrap, the user-namespace code or the
 kernel is a hole in this. **CPU, memory and disk are not limited:** a recipe can fill `src`, `home`,
 the `/tmp` tmpfs (memory) and the CPU for as long as `max_runtime` allows; there is no cgroup, no
-quota and no process limit here. The checkout phase has the network and runs git on a repository's
+quota and no process limit here, and **no seccomp filter** (`Seccomp: 0`: every syscall the kernel
+allows an unprivileged
+process is allowed; the namespaces, the dropped capabilities and `NoNewPrivs` are what hold). There
+is no `/etc` and no `/sys` in the recipe view, so a recipe that reads either (`/etc/passwd`,
+`/sys/devices/system/cpu`) must not be run here without a change to the list. The checkout phase has
+the network and runs git on a repository's
 content (git does not run a clone's hooks; the contract relies on that). The python tree and
 `inputs` are readable by the recipe, and what it writes to `src` is its own word (`smoke.json`,
 the exit code). The sudoers rule is a root-equivalent right over `run_as` and nothing else. GPU

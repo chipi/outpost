@@ -104,6 +104,8 @@ def writes(d):
 if a.mode == "contain":
     got = {"read": {p: attempt(lambda p=p: open(p, "rb").read(1) and "read") for p in a.probe}, "list": {p: attempt(lambda p=p: sorted(os.listdir(p))) for p in a.lsdir},
            "write": {p: attempt(lambda p=p: writes(p)) for p in a.wdir}, "tcp": {c: attempt(lambda c=c: tcp(c)) for c in a.connect}, "unix": {u: attempt(lambda u=u: unix(u)) for u in a.unix}}
+    import ctypes, getpass
+    got["env"] = {"user": attempt(getpass.getuser), "tilde": os.path.expanduser("~"), "userns": ctypes.CDLL(None, use_errno=True).unshare(0x10000000), "sys": os.path.exists("/sys/class"), "environ": sorted(os.environ)}
     (out / "contain.json").write_text(json.dumps(got))
     sys.exit(0)
 if a.mode == "mp" and __name__ == "__main__":

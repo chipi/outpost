@@ -35,9 +35,14 @@ be on). **Closed by default, open only a named list.** A recipe (and its smoke) 
 - its own `/proc` (only its own processes) and a minimal `/dev`;
 - **no network at all**, loopback included.
 
-It cannot see `/home`, `/work`, `/root`, `/run`, any of `/etc`, the work folder, the other jobs, the
-service's state and keys, or the docker socket. The checkout (git, no recipe code) has the network
-and the CA certificates and the resolver file, and writes only `src`. If bubblewrap is missing or
+It cannot make a user namespace of its own, and `/usr/local` (your own scripts) is empty to it. It
+cannot see `/home`, `/work`, `/root`, `/run`, any of `/etc`, `/sys`, the work folder, the other
+jobs, the
+service's state and keys, or the docker socket. The checkout (git, no recipe code) has **the host's
+network**: an
+`https://` URL that names this machine or a host on your private network is contacted from here, and
+the URL is in the request you approve, so read it. It has the CA certificates and the resolver file,
+and writes only `src`. If bubblewrap is missing or
 the sandbox does not hold, the trainer is `unreachable` and a submit is refused, saying why. The
 exact list and how a stop works with it are in `libs/trainhost/CONTRACT.md`.
 
@@ -47,7 +52,9 @@ included; every file but the list above.
 
 It does **not** close:
 
-- the CPU, the memory (the `/tmp` is memory) and the disk: there is no limit but `max_runtime`;
+- the CPU, the memory (the `/tmp` is memory), the disk and the number of processes: there is no limit
+  but `max_runtime`, and there is no seccomp filter;
+- `/etc` and `/sys` are not there, so a recipe that reads either will not find it;
 - the kernel: this is a namespace sandbox, not a virtual machine;
 - the recipe's own word: `smoke.json` and what it prints are its own;
 - the sudoers rule below, which lets your login run any command as that one user.
@@ -62,6 +69,10 @@ the job ends `failed` with "could not clone the repository" and the log says why
 repository, make a bare copy in a folder the user can read and name that path as `repo` (section 9
 shows one). A path is bound read-only into the checkout, and git is told to trust exactly it (you own
 it, the user does not).
+
+**Never run git as yourself inside a job's `src`.** The recipe writes that folder, so it can plant
+a `.git/config` that runs a program as whoever runs git there. The service never does. To look at a
+checkout with git, copy `src` out first and read the copy.
 
 ## 0. Before you start
 

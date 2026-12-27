@@ -33,14 +33,14 @@ ID = "/usr/bin/id"
 KILL = "/bin/kill"
 TEST = "/usr/bin/test"
 PROBE_TIMEOUT_S = 5.0
-# cd into the checkout, then drop everything but PATH and HOME (`env -i` after the shell, which adds PWD and SHLVL of its own)
-RUN = 'cd "$0" && p=$1 && h=$2 && shift 2 && exec /usr/bin/env -i PATH="$p" HOME="$h" "$@"'
+# cd into the checkout, then drop everything but PATH, HOME and the run-as name (USER, LOGNAME: getpass.getuser() works with no /etc/passwd) (`env -i` after the shell, which adds PWD and SHLVL of its own)
+RUN = 'cd "$0" && p=$1 && h=$2 && u=$3 && shift 3 && exec /usr/bin/env -i PATH="$p" HOME="$h" USER="$u" LOGNAME="$u" "$@"'
 
 
 # what the sandbox is asked, from inside it, as the run-as user: the canary is a file the service made outside every folder the view binds, the listener is the service's own loopback port
 PROBE_SCRIPT = """
-import json, os, socket, subprocess, sys
-canary, port, phase, look = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4:]
+import ctypes, json, os, socket, subprocess, sys
+cfg = json.loads(sys.argv[1])
 def can(f):
     try:
         f()
@@ -49,13 +49,17 @@ def can(f):
         return False
 def tcp(host, port):
     return can(lambda: socket.create_connection((host, port), timeout=2).close())
-r = {"python": 6 * 7, "canary": can(lambda: open(canary, "rb").close()), "git": can(lambda: subprocess.run(["/usr/bin/git", "--version"], check=True, capture_output=True)),
-     "folders": [p for p in look if os.path.exists(p)]}
-if phase == "recipe":
-    r["loopback"], r["outside"] = tcp("127.0.0.1", port), tcp("192.0.2.1", 9)
+def writes(d):
+    path = os.path.join(d, ".probe-write")
+    open(path, "w").close()
+    os.unlink(path)
+r = {"python": 6 * 7, "canary": can(lambda: open(cfg["canary"], "rb").close()), "git": can(lambda: subprocess.run(["/usr/bin/git", "--version"], check=True, capture_output=True)),
+     "folders": [p for p in cfg["look"] if os.path.exists(p)], "wrote": [p for p in cfg["readonly"] if can(lambda p=p: writes(p))], "not_written": [p for p in cfg["writable"] if not can(lambda p=p: writes(p))],
+     "userns": ctypes.CDLL(None, use_errno=True).unshare(0x10000000) == 0}
+if cfg["phase"] == "recipe":
+    r["loopback"], r["outside"] = tcp("127.0.0.1", cfg["port"]), tcp("192.0.2.1", 9)
 print(json.dumps(r))
 """
-
 
 PROBE_LOOK = ("/home", "/work", "/root", "/run", "/etc/passwd", "/etc/shadow", "/var/run/docker.sock", "/var/log")
 
@@ -127,11 +131,12 @@ class SudoLauncher:
 
     path = "/usr/bin:/bin"      # the recipe's PATH: nothing of the service's own (a home's shims, a venv) is passed on
 
-    def __init__(self, entry, sudo: str = SUDO, passwd=pwd.getpwnam, bwrap: str = sandbox.BWRAP, host=None, homes=None, procs=user_pids):
+    def __init__(self, entry, sudo: str = SUDO, passwd=pwd.getpwnam, bwrap: str = sandbox.BWRAP, host=None, homes=None, procs=user_pids, keep_out=()):
         """`sudo`, `passwd` (the user lookup), `bwrap`, `host` (the machine's layout) and `homes` (the machine's home folders) are for the tests: arguments of this constructor, which the
         service's own constructor takes only as a launcher factory. Nothing turns the sandbox off."""
         self.entry, self.sudo, self.passwd, self.bwrap = entry, sudo, passwd, bwrap
         self._host, self._homes, self._trees, self._procs = host, homes, None, procs
+        self.keep_out = tuple(str(k) for k in keep_out)      # folders a recipe is never shown and a python tree never holds: the state, the data, the installation's and the keys' folders
         self.uid: int | None = None
         self._turn = threading.RLock()      # a call as the user at a time: the kill check must not see (nor the kill land on) a probe the service itself is running
 
@@ -145,7 +150,7 @@ class SudoLauncher:
         """The folders the entry's python needs (sandbox.python_tree), or sandbox.Refused."""
         if self._trees is None:
             homes = self._homes if self._homes is not None else [p.pw_dir for p in pwd.getpwall()]
-            self._trees = sandbox.python_tree(self.entry.python, homes, (self.entry.work,))
+            self._trees = sandbox.python_tree(self.entry.python, homes, (self.entry.work, *self.keep_out))
         return self._trees
 
     @staticmethod
@@ -163,6 +168,32 @@ class SudoLauncher:
         jobdir = str(jobdir)
         view = sandbox.View(phase, src=f"{jobdir}/src", home=f"{jobdir}/home", tree=self.tree(), inputs=f"{jobdir}/inputs" if phase == sandbox.RECIPE else None, repo=repo)
         return self.wrap(sandbox.argv(view, self._host or sandbox.host_layout(), cmd, self.bwrap))
+
+    def process_view(self) -> list:
+        """The reasons `anything_left` cannot be trusted: a short process is started as the user and the count from /proc (user_pids) must see it. A /proc that hides other users'
+        processes (hidepid, ProtectProc) would otherwise say "none left" for a user that has some."""
+        if not isinstance(self.uid, int):
+            return ["the user's uid was not probed"]
+        try:
+            with self._turn:
+                p = subprocess.Popen(self.prefix() + ["/usr/bin/sleep", "0.6"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
+                seen = False
+                end = time.time() + 0.55
+                while time.time() < end and not seen:
+                    seen = bool(self._procs(self.uid))
+                    time.sleep(0.02)
+                p.wait(timeout=10)
+        except (OSError, subprocess.SubprocessError) as e:
+            return [f"could not start a process as {self.entry.run_as} to check what the service can see: {e}"]
+        if not seen:
+            return [f"the service cannot see the processes of {self.entry.run_as} in /proc (hidepid or ProtectProc?): it could not tell that a job's processes are gone"]
+        return []
+
+    def repo_problem(self, path: str) -> str | None:
+        return sandbox.repo_refusal(path, self.keep_out_repos(), str(self.entry.work))
+
+    def keep_out_repos(self) -> tuple:
+        return self.keep_out
 
     def containment(self) -> list:
         """The reasons the sandbox cannot be trusted now, from a run of the same builder a job uses, as the run-as user: bwrap is there, the python tree is allowed, and inside each view
@@ -197,8 +228,11 @@ class SudoLauncher:
             listener.listen(8)
             for phase in (sandbox.RECIPE, sandbox.CHECKOUT):
                 bound = [folder, *tree]
-                look = [p for p in PROBE_LOOK if os.path.exists(p) and not any(b == p or b.startswith(p + "/") for b in bound)]      # a folder the host has, that no bound path runs through
-                cmd = self.user_command(f"{folder}/src", f"{folder}/home", self.entry.python, "-c", [PROBE_SCRIPT, canary, str(listener.getsockname()[1]), phase, *look])
+                look = [p for p in (*PROBE_LOOK, *self.keep_out) if os.path.exists(p) and not any(b == p or b.startswith(p + "/") for b in bound)]      # a folder the host has, that no bound path runs through
+                recipe = phase == sandbox.RECIPE
+                cfg = {"canary": canary, "port": listener.getsockname()[1], "phase": phase, "look": look,
+                       "readonly": ["/", "/usr", *tree, *([f"{folder}/inputs"] if recipe else [f"{folder}/home"])], "writable": [f"{folder}/src", "/tmp", *([f"{folder}/home"] if recipe else [])]}
+                cmd = self.user_command(f"{folder}/src", f"{folder}/home", self.entry.python, "-c", [PROBE_SCRIPT, json.dumps(cfg)])
                 with self._turn:
                     rc, out, err = _run(self.contain(cmd, phase, folder), 20.0)
                 try:
@@ -214,6 +248,12 @@ class SudoLauncher:
                     problems.append(f"the sandbox ({phase} view) does not hold: it sees {', '.join(got['folders'])}")
                 if phase == sandbox.CHECKOUT and not got.get("git"):
                     problems.append("git does not run in the checkout view")
+                if got.get("wrote"):
+                    problems.append(f"the sandbox ({phase} view) does not hold: it wrote {', '.join(got['wrote'])}, which must be read-only")
+                if got.get("not_written"):
+                    problems.append(f"the sandbox ({phase} view) is not usable: it cannot write {', '.join(got['not_written'])}")
+                if got.get("userns"):
+                    problems.append(f"the sandbox ({phase} view) does not hold: the recipe made a user namespace of its own (does this bwrap have --disable-userns?)")
                 if got.get("loopback") or got.get("outside"):
                     problems.append(f"the sandbox ({phase} view) does not hold: the recipe reached the network ({'loopback' if got.get('loopback') else 'an outside address'})")
         except sandbox.Refused as e:
@@ -285,7 +325,7 @@ class SudoLauncher:
         rc, out, err = self._as_user(KILL, "-0", "--", "0")
         if rc != 0:
             problems.append(f"{KILL} is not allowed for {e.run_as} ({(err or 'rc ' + str(rc)).strip()[:120]}): a job could not be stopped")
-        return problems + self.containment()
+        return problems + self.process_view() + self.containment()
 
     def term(self, pgid: int) -> bool:
         """SIGTERM to every process of the user, from the same guarded builder as the KILL: the user hosts one job at a time, so the recipe's process group does not matter, and a
@@ -314,7 +354,7 @@ class SudoLauncher:
             return _run(argv)[0] in (0, 1)       # 1: there was no process left to kill
 
     def user_command(self, src, home, python, entry, args) -> list:
-        return [SH, "-c", RUN, str(src), self.path, str(home), python, entry, *args]
+        return [SH, "-c", RUN, str(src), self.path, str(home), self.entry.run_as, python, entry, *args]
 
 
 class DirectLauncher(SudoLauncher):
@@ -332,6 +372,9 @@ class DirectLauncher(SudoLauncher):
         return list(cmd)
 
     def containment(self) -> list:
+        return []
+
+    def process_view(self) -> list:
         return []
 
     @staticmethod

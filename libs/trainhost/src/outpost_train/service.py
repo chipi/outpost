@@ -44,7 +44,7 @@ from learning.errors import ApprovalRefused, Refused as LearningRefused
 from learning.window import window_ok
 from runfile import layout
 
-from . import fetch, launcher as launching, local
+from . import fetch, launcher as launching, local, sandbox
 from .store import JOB_ID, Store
 
 DEFAULT_BIND = "127.0.0.1:8090"
@@ -105,7 +105,7 @@ class Service:
             raise ValueError(f"{installation.source}: the installation names no `state` folder (nor a `data` whose state/ folder is the default), where the trainer service keeps its jobs") from None
         self.store = Store(root)
         self.root = root
-        self._make_launcher = launcher or (lambda entry: launching.SudoLauncher(entry, sudo))
+        self._make_launcher = launcher or (lambda entry: launching.SudoLauncher(entry, sudo, keep_out=self._keep_out()))
         self.runner = local.LocalRunner(self.store, self._make_launcher, say, poll_s, grace_s, log_cap=log_cap)
         self.server: ThreadingHTTPServer | None = None
         self.request_timeout = request_timeout
@@ -113,6 +113,12 @@ class Service:
         self._submit_lock = threading.Lock()
 
     # -- helpers ------------------------------------------------------------------------------------------------------------------------------
+
+    def _keep_out(self) -> list:
+        """The folders no recipe is shown and no python tree may hold: the state, the data, the installation file's folder, the folders of the approval and import keys."""
+        inst = self.inst
+        folders = [self.root.parent, inst.data, Path(str(inst.source)).parent if inst.source else None, *(k.parent for k in (inst.approval_key_file, inst.import_key_file) if k)]
+        return [str(f) for f in folders if f]
 
     def _entry(self, name: str):
         entry = self.inst.trainer(name)
@@ -195,6 +201,10 @@ class Service:
         problem = local.refuse_at_submit(job)
         if problem:
             raise Refused(422, problem[0], problem[1])
+        repo = sandbox.repo_path(job.recipe["repo"]) if entry.kind == "local" else None
+        why = repo and self.runner.launcher(entry).repo_problem(repo)
+        if why:
+            raise Refused(422, "bad_repo", why)
         files = bundle.verify(folder, "job").manifest["files"]
         for name, digest in job.inputs.items():
             if files.get(f"inputs/{name}") != digest:

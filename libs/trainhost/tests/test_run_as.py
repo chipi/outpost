@@ -27,6 +27,9 @@ class NoBox(L.SudoLauncher):
         kw.setdefault("procs", lambda uid: [1] if (tmp / "alive").exists() or (tmp / "probing").exists() else [])      # the fake sudo's idea of "the user has a process"
         super().__init__(*a, **kw)
 
+    def process_view(self):
+        return []
+
     def containment(self):
         return []
 lab = Lab("trainhost-runas-")
@@ -99,8 +102,8 @@ os.chmod(lab.work, 0o3770)
 passwd = lambda name: SimpleNamespace(pw_dir=str(lab.work))      # noqa: E731  (the user's home is the work folder; there is no real user here)
 sl = NoBox(entry, sudo=str(FAKE), passwd=passwd)
 cmd = sl.user_command("/w/j/src", "/w/j/home", "/py/bin/python", "train.py", ["--seed", "7"])
-check("the user's command: cd into src, then env -i PATH HOME, then python, the entry and the arguments", cmd[:3] == ["/bin/sh", "-c", L.RUN] and cmd[3] == "/w/j/src" and cmd[5] == "/w/j/home"
-      and cmd[6:] == ["/py/bin/python", "train.py", "--seed", "7"] and "env -i" in L.RUN, cmd)
+check("the user's command: cd into src, then env -i PATH HOME USER LOGNAME, then python, the entry and the arguments", cmd[:3] == ["/bin/sh", "-c", L.RUN] and cmd[3] == "/w/j/src" and cmd[5] == "/w/j/home"
+      and cmd[6] == "outpost-train" and cmd[7:] == ["/py/bin/python", "train.py", "--seed", "7"] and "env -i" in L.RUN and "USER=" in L.RUN and "LOGNAME=" in L.RUN, cmd)
 check("wrap: sudo -n -u <run_as> -- first, always -n, then the command", sl.wrap(cmd)[:5] == [str(FAKE), "-n", "-u", "outpost-train", "--"] and sl.wrap(cmd)[5:] == cmd)
 check("the real launcher's sudo is /usr/bin/sudo", L.SudoLauncher(entry).prefix()[0] == "/usr/bin/sudo" and L.SUDO == "/usr/bin/sudo" and "-n" in L.SudoLauncher(entry).prefix())
 
@@ -211,6 +214,7 @@ os.chmod(FAKE_BWRAP, 0o755)
 def wired_launcher(e):
     one = L.SudoLauncher(e, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(wired.work)), bwrap=str(FAKE_BWRAP), host=S.Host(), procs=lambda uid: [])
     one._trees = ()
+    one.process_view = lambda: []
     one.containment = lambda: []      # the containment probe has its own test (tests/test_sandbox.py); the fake bwrap here contains nothing
     return one
 
@@ -247,11 +251,36 @@ check("... the repository the checkout needs is bound read-only, and git is told
       and "safe.directory=*" not in logged())
 check("... the exit code is the operator's own file, written outside the sudo (the recipe cannot forge it): <state>/train/<job>/train.exit holds 0",
       (wired.svc.root / job.id / "train.exit").read_text().strip() == "0")
-check("... and the recipe saw only PATH and HOME", sorted(__import__("json").loads((wired.work / job.id / "src" / "out" / "env.json").read_text())) in (["HOME", "PATH"], ["HOME", "LC_CTYPE", "PATH"]))
+check("... and the recipe saw only PATH, HOME, USER and LOGNAME", sorted(__import__("json").loads((wired.work / job.id / "src" / "out" / "env.json").read_text())) in (["HOME", "LOGNAME", "PATH", "USER"], ["HOME", "LC_CTYPE", "LOGNAME", "PATH", "USER"]))
 LOGF.write_text("")
 set_uid(ok_uid)
 st, f = wired.call("POST", f"/jobs/{job.id}/fetch", {"approval": wired.approve(job, "fetch")})
 check("fetch makes the user-wide kill before it reads anything", st == 200 and "/bin/kill -KILL -- -1" in logged(), (st, f))
+
+# the sandbox is tried again right before each spawn: one that held at submit and does not now ends the job as not started
+BROKEN = tmp / "box-broken"
+broke = Lab("trainhost-broke-", launcher=lambda e: _broke_launcher(e))
+
+
+def _broke_launcher(e):
+    one = L.SudoLauncher(e, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(broke.work)), bwrap=str(FAKE_BWRAP), host=S.Host(), procs=lambda uid: [])
+    one._trees = ()
+    one.process_view = lambda: []
+    one.containment = lambda: ["bwrap went away"] if BROKEN.exists() else []
+    return one
+
+
+os.chmod(broke.work, 0o3770)
+set_uid(ok_uid)
+bj, bf = broke.bundle()
+broke.svc.runner.on_prepare_step = lambda name: BROKEN.write_text("") if name == "inputs" else None      # after the submit's probe, before the first spawn
+st, b = broke.submit(bj, bf)
+end = broke.wait(bj.id)
+check("a sandbox that held at submit and does not hold before the spawn: the job ends failed, naming the sandbox, and the recipe never ran", st == 202 and end["state"] == "failed"
+      and "does not hold now" in (end["reason"] or "") and "bwrap went away" in end["reason"] and not (broke.svc.root / bj.id / "train.exit").exists()
+      and not (broke.work / bj.id / "src" / "out").exists(), (st, end["state"], end["reason"]))
+BROKEN.unlink()
+broke.stop()
 wired.stop()
 
 # the test launcher is reachable from the constructor only ---------------------------------------------------------------------------------
