@@ -1,9 +1,10 @@
 """A dataset: a fixed list of items for one or more robots, in a file in the repo (RFC-0045 section 4.1 and Amendments 1 and 2), read and validated before anything is run.
 
     ds = dataset.load("datasets/profile-check.json")
-    for item in ds.items: item.id, item.kind, item.robot, item.env, item.seeds, item.band, item.thin, item.challenge, item.start, item.goal, item.map
+    for item in ds.items: item.id, item.kind, item.robot, item.env, item.seeds, item.band, item.thin, item.challenge, item.start, item.goal, item.map, item.runs_per_seed, item.depth_impairment
 
-A challenge item is one robot in one environment on one of the challenge course's challenges over a list of seeds. A goal item is one robot in MuJoCo given one goal from a start
+A challenge item is one robot in one environment on one of the challenge course's challenges over a list of seeds. It may say `runs_per_seed` (each seed played that many times, and a
+run whose simulator was too slow played again; RFC-0059 section 4.2) and `depth_impairment` (the simulated depth sensor's noise on, its seed the scene's own). A goal item is one robot in MuJoCo given one goal from a start
 pose, on a map (`prior`: a floor plan made from the scene for this robot, or `scene`: the runner's own scene mode), `repeats` times; its seeds are 1 to `repeats`. `band` is the
 difference in the passed count between two evaluations of the item that still counts as the same outcome (Amendment 1, decision 4), stated in the file beforehand; `thin` names seeds that
 pass by a small margin. The duck's goal item is refused `cannot_place` as the host service refuses it. Every problem of a file is said in one Refusal, each naming its item."""
@@ -37,7 +38,9 @@ LEGO_FAILS = {"21": "it fails for a stated reason: the dead-reckoned belief said
 
 TOP = {"dataset", "rev", "about", "items"}
 COMMON = {"id", "robot", "env", "band", "thin"}
-CHALLENGE_KEYS = {"challenge", "seeds"}
+CHALLENGE_KEYS = {"challenge", "seeds", "runs_per_seed", "depth_impairment"}
+RUNS_PER_SEED_MAX = 20
+NOISY = ("duck",)                      # the robots whose depth sensor has an impairment stage (the LEGO robots' one-beam range sensor has none)
 GOAL_KEYS = {"start", "goal", "map", "repeats"}
 MAPS = ("prior", "scene")             # a floor plan made from the scene for the robot (as an operator's stored map is handed), or the runner's scene mode (goalspec.start_spec)
 GOAL_FIELDS = {"x", "y", "within_s"}
@@ -60,6 +63,8 @@ class Item:
     start: tuple | None = None
     goal: dict | None = None
     map: str | None = None
+    runs_per_seed: int | None = None      # None: not said, each seed once and nothing played again
+    depth_impairment: bool = False
 
 
 @dataclass(frozen=True)
@@ -131,7 +136,8 @@ def _item(raw, n: int, repo: Path, seen: set, bad: list) -> Item | None:
     elif robot in {r for rs in ENVIRONMENTS.values() for r in rs} and robot not in ENVIRONMENTS[env]:
         bad.append(f"{name}: robot {robot!r} is not brought up in {env}; it is in "
                    f"{sorted(e for e, rs in ENVIRONMENTS.items() if robot in rs)} (not {env})")
-    challenge = start = goal = mp = None
+    challenge = start = goal = mp = runs = None
+    noise = False
     seeds = raw.get("seeds")
     if is_goal:
         start, goal, mp, seeds = _goal_item(raw, name, robot, bad)
@@ -146,16 +152,24 @@ def _item(raw, n: int, repo: Path, seen: set, bad: list) -> Item | None:
         if not (isinstance(seeds, list) and seeds and all(_whole(s) and s > 0 for s in seeds) and len(set(seeds)) == len(seeds)):
             bad.append(f"{name}: seeds must be a non-empty list of different positive whole numbers, not {seeds!r}")
             seeds = None
+        runs = raw.get("runs_per_seed")
+        if "runs_per_seed" in raw and not (_whole(runs) and 1 <= runs <= RUNS_PER_SEED_MAX):
+            bad.append(f"{name}: runs_per_seed must be a whole number from 1 to {RUNS_PER_SEED_MAX}, not {runs!r}")
+            runs = None
+        if not isinstance(noise := raw.get("depth_impairment", False), bool):
+            bad.append(f"{name}: depth_impairment must be true or false (each scene's noise has the scene's own seed), not {noise!r}")
+        elif noise and robot not in NOISY:
+            bad.append(f"{name}: depth_impairment: {robot} has a one-beam range sensor, which has no impairment stage")
     band = raw.get("band")
-    if not (_whole(band) and band >= 0 and (seeds is None or band <= len(seeds))):
-        bad.append(f"{name}: band is required, a whole number from 0 to the count of seeds (the passed-count difference that is still the same outcome), not {band!r}")
+    if not (_whole(band) and band >= 0 and (seeds is None or band <= len(seeds) * (runs or 1))):
+        bad.append(f"{name}: band is required, a whole number from 0 to the count of runs (the passed-count difference that is still the same outcome), not {band!r}")
     thin = raw.get("thin", [])
     if not (isinstance(thin, list) and all(_whole(s) for s in thin) and (seeds is None or set(thin) <= set(seeds))):
         bad.append(f"{name}: thin must list seeds of the item, not {thin!r}")
         thin = []
     if len(bad) > n0:
         return None
-    return Item(name, robot, env, challenge, tuple(seeds), band, tuple(thin), "goal" if is_goal else "challenge", start, goal, mp)
+    return Item(name, robot, env, challenge, tuple(seeds), band, tuple(thin), "goal" if is_goal else "challenge", start, goal, mp, runs, noise)
 
 
 def load(path, repo: Path | None = None) -> Dataset:

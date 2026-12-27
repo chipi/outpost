@@ -1,0 +1,8 @@
+{"dataset": "duck-avoidance-choose", "rev": 1, "about": "choose_on for the duck's avoidance (RFC-0059 section 4.1): which training is most promising. It ranks and proves nothing. The scenes of `avoidance_v2`: 40, seeds 1 to 8. The depth sensor's noise is on, each scene's with the scene's own seed. The band is `evaluation compare`'s and decides nothing here; the rule is RFC-0059 section 4.2.",
+ "items": [
+   {"id": "duck-ch24", "robot": "duck", "env": "pollen", "challenge": 24, "seeds": [1, 2, 3, 4, 5, 6, 7, 8], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch25", "robot": "duck", "env": "pollen", "challenge": 25, "seeds": [1, 2, 3, 4, 5, 6, 7, 8], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch26", "robot": "duck", "env": "pollen", "challenge": 26, "seeds": [1, 2, 3, 4, 5, 6, 7, 8], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch27", "robot": "duck", "env": "pollen", "challenge": 27, "seeds": [1, 2, 3, 4, 5, 6, 7, 8], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch28", "robot": "duck", "env": "pollen", "challenge": 28, "seeds": [1, 2, 3, 4, 5, 6, 7, 8], "runs_per_seed": 1, "depth_impairment": true, "band": 1}
+ ]}

@@ -24,7 +24,7 @@ from urllib.parse import quote
 
 from runfile import evaluation_pairs
 from runfile.catalog import default_data, evaluations_folder
-from runfile.evaluation_pairs import Refused, band, by_seed, tally
+from runfile.evaluation_pairs import Refused, band, by_run, named, tally
 
 
 def evaluation_path(arg) -> Path:
@@ -51,10 +51,20 @@ def peak(item: dict) -> str:
     return "-" if v is None else f"{v:g}"
 
 
+def models(doc: dict) -> list:
+    """What drove each robot: the learned models its profile names, by the start of their sha256, or that it names none. A record from before the models were kept says so."""
+    out = []
+    for robot, p in sorted((doc["arm"].get("profiles") or {}).items()):
+        m = p.get("models") or {}
+        out.append(f"{robot}: " + (", ".join(f"{layer} `{sha[:12]}`" for layer, sha in sorted(m.items())) if m else "no learned model in the record"))
+    return out
+
+
 def describe(doc: dict) -> str:
     a = doc["arm"]
     return (f"`{doc['id']}`: arm `{(a.get('commit') or '?')[:12]}`{' (tree not clean: ' + str(a.get('changed_count')) + ' changed)' if a.get('dirty') else ''}"
-            f", dataset {doc['dataset']['name']} rev {doc['dataset']['rev']}, load {doc['load']['start']:g} at the start{' (limit ' + format(doc['load']['limit'], 'g') + ')' if doc['load'].get('limit') is not None else ''}, {doc['state']}")
+            f", dataset {doc['dataset']['name']} rev {doc['dataset']['rev']}, load {doc['load']['start']:g} at the start{' (limit ' + format(doc['load']['limit'], 'g') + ')' if doc['load'].get('limit') is not None else ''}, {doc['state']}"
+            + ("; " + "; ".join(models(doc)) if models(doc) else ""))
 
 
 def compare(a: dict, b: dict) -> tuple:
@@ -80,11 +90,11 @@ def compare(a: dict, b: dict) -> tuple:
                 continue
             x, y = ia[iid], ib[iid]
             ta, tb = tally(x), tally(y)
-            if x["seeds"] != y["seeds"]:
+            if x["seeds"] != y["seeds"] or x.get("runs_per_seed") != y.get("runs_per_seed"):
                 out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | | | | | | | | seeds differ: no band applies |")
                 ok = False
                 continue
-            sa, sb = by_seed(x), by_seed(y)
+            sa, sb = by_run(x), by_run(y)
             bd = band(x, y)
             aside, seeds, diff, within = bd["aside"], bd["seeds"], bd["diff"], bd["within"]
             ok = ok and within
@@ -101,10 +111,10 @@ def compare(a: dict, b: dict) -> tuple:
                 g = x["goal"]
                 notes.append(f"- {iid}: a goal item: to ({g['x']:.1f}, {g['y']:.1f}) in {g['within_s']:g} s from ({x['start'][0]:.1f}, {x['start'][1]:.1f}), {x['map']} map, "
                              f"{len(x['seeds'])} repeats; \"passed\" is reached by the simulator's truth, \"refused\" a placement or goal the referee or the navigator refused")
-            rows_diff += [(iid, s, ra, rb) for s, ra, rb in bd["differs"]]
-            set_aside += [(iid, s, side, r) for side, rs in (("A", sa), ("B", sb)) for s in x["seeds"] if (r := rs[s]).get("no_verdict") == "load"]
+            rows_diff += [(iid, named(s, ra), ra, rb) for s, ra, rb in bd["differs"]]
+            set_aside += [(iid, s, side, r) for side, rs in (("A", sa), ("B", sb)) for (s, _), r in rs.items() if r.get("no_verdict") == "load"]
             for s in x.get("thin", []):
-                thin.append((iid, s, sa.get(s), sb.get(s)))
+                thin += [(iid, named(s, sa[k]), sa[k], sb.get(k)) for k in sa if k[0] == s]
         if notes:
             out += ["", *notes]
     out += ["", "## Seeds set aside for load", ""]

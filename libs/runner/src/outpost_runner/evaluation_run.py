@@ -7,6 +7,9 @@ course does for an operator, `outpost-runner challenge` in a child process with 
 run is an Observatory run whose goal_run.name is `evaluation:<evaluation id>/<item>/<seed>`. The course and the evaluator are this checkout's; the arm is the checkout whose host service,
 registrations (navigator, profile, models) and simulators the runs use. Run it after the arm's `make sync-libs sync-gate` (and `sync-robots` for the duck).
 
+An item with `runs_per_seed` plays each seed that many times (`runs[].repeat`, tags `.../<item>/r<repeat>/<seed>`), and a run whose simulator ran too slowly to judge (`rtf_low`) is
+played again, at most REDO_MAX times, never for its outcome; the run it replaces is kept in `runs[].redone` (RFC-0059 section 4.2). An item without it is played as before.
+
 It writes `<data>/evaluations/<evaluation id>/evaluation.json` (the data folder of --data, $OBSERVATORY_DATA or the installation's `data`; the runs are in the same folder), rewritten after each item: the dataset (name, rev, sha256), the arm (commit, whether its tree is clean, untracked files included, the profiles'
 checksums, the simulator check), the load at the start and at each item, and each item's runs with their tags, verdicts and final errors. An evaluation records; it does not judge: the
 comparison is `outpost-runner evaluation compare`. It has no load limit (the operator's decision, 2026-12-20): the load is recorded at the start, at each item and as each seed's peak, and the lag guard (challenge.lagged) decides whether a
@@ -37,6 +40,7 @@ from runfile.profilestore import Store, describe
 
 REPO = datasets.REPO
 SEED_TIMEOUT_S = 1500.0        # one seed of the course, bring-up included, the longest (the duck's restart is about 45 s); a child over it is killed by its pid
+REDO_MAX = 2                    # how often a run whose simulator was too slow is played again, in an item that says runs_per_seed
 LOADAVG = "LOADAVG_FILE"       # the same override the nightly has: a file in place of /proc/loadavg
 
 
@@ -84,7 +88,8 @@ def seed_groups(seeds) -> list:
 
 def challenge_argv(item, first: int, count: int, url: str, data: Path, out: Path, tag: str, profile_version: int | None = None) -> list:
     return [sys.executable, "-m", "outpost_runner.main", "challenge", item.challenge, "--runs", str(count), "--seed", str(first), "--robot", item.robot, "--environment", item.env,
-            "--host-service", url, "--data", str(data), "--out", str(out), "--tag", tag] + (["--profile-version", str(profile_version)] if profile_version is not None else [])
+            "--host-service", url, "--data", str(data), "--out", str(out), "--tag", tag] + (["--profile-version", str(profile_version)] if profile_version is not None else []) + \
+        (["--depth-impairment", str(first)] if item.depth_impairment else [])      # run i of the course uses this + i: each scene's noise has the scene's own seed
 
 
 def version_pairs(given, robots) -> dict:
@@ -161,6 +166,12 @@ def run_record(seed: int, tag: str, row: dict | None) -> dict:
             "lag_s": (row.get("lag") or {}).get("state_age_max_s"), "lag_limit_s": (row.get("lag") or {}).get("limit_s"), "build": build.get("id") if isinstance(build, dict) else build}
 
 
+def unsound(row: dict | None) -> bool:
+    """Whether a run may be played again: its simulator ran under the real-time factor, so nothing of it can be judged. Never one that passed or failed, nor one that lagged
+    (the navigator's input fell behind, which the arm itself may cause) or left no result."""
+    return row is not None and row.get("pass") is None and str(row.get("no_verdict") or "").startswith("rtf_low")
+
+
 def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_child, load=load_now, clock=time.time, guard=None, profile_version: int | None = None) -> dict:
     """The course's item, one bring-up per run of consecutive seeds. The load's peak is kept while each group runs (a group's seeds share one peak: the course runs them in one
     bring-up); there is no limit, a run's own lag decides whether it has a verdict."""
@@ -169,15 +180,36 @@ def play_item(item, pid: str, host, data: Path, folder: Path, seeds, child=run_c
     folder.mkdir(parents=True, exist_ok=True)
     rec = {"id": item.id, "robot": item.robot, "env": item.env, "challenge": item.challenge, "seeds": list(seeds), "band": item.band, "thin": list(item.thin), "tag": tag,
            "started": datetime.fromtimestamp(clock()).isoformat(timespec="seconds"), "load_start": load(), "exits": []}
-    seen: dict = {}
-    for first, count in seed_groups(seeds):
-        group = range(first, first + count)
-        argv = challenge_argv(item, first, count, host.url, data, folder, tag, profile_version)
-        with guard.watch() as peak:
-            rec["exits"].append(child(argv, host.env(), folder / "challenge.log", SEED_TIMEOUT_S * count))
-        seen.update({s: peak.value for s in group})
-    rows = read_rows(folder, item.challenge)
-    rec["runs"] = [evaluation_load.with_peak(run_record(s, tag, rows.get(s)), seen[s]) for s in seeds]
+    if item.depth_impairment:
+        rec["depth_impairment"] = True
+
+    def play(which, out: Path, label: str) -> dict:
+        """seed -> (its record, whether it may be played again), the seeds `which` played into `out`."""
+        out.mkdir(parents=True, exist_ok=True)
+        seen: dict = {}
+        for first, count in seed_groups(which):
+            argv = challenge_argv(item, first, count, host.url, data, out, label, profile_version)
+            with guard.watch() as peak:
+                rec["exits"].append(child(argv, host.env(), folder / "challenge.log", SEED_TIMEOUT_S * count))
+            seen.update({s: peak.value for s in range(first, first + count)})
+        rows = read_rows(out, item.challenge)
+        return {s: (evaluation_load.with_peak(run_record(s, label, rows.get(s)), seen[s]), unsound(rows.get(s))) for s in which}
+
+    if item.runs_per_seed is None:
+        got = play(seeds, folder, tag)
+        rec["runs"] = [got[s][0] for s in seeds]
+    else:
+        rec.update(runs_per_seed=item.runs_per_seed, runs=[])
+        for k in range(1, item.runs_per_seed + 1):
+            got, redone = play(seeds, folder / f"r{k}", f"{tag}/r{k}"), {s: [] for s in seeds}
+            for n in range(1, REDO_MAX + 1):
+                again = [s for s in seeds if got[s][1]]
+                if not again:
+                    break
+                for s in again:
+                    redone[s].append(got[s][0])
+                got.update(play(again, folder / f"r{k}-again{n}", f"{tag}/r{k}-again{n}"))
+            rec["runs"] += [{**got[s][0], "repeat": k, **({"redone": redone[s]} if redone[s] else {})} for s in seeds]
     rec["load_end"] = load()
     rec["load_peak"] = evaluation_load.item_peak(rec)
     rec["ended"] = datetime.fromtimestamp(clock()).isoformat(timespec="seconds")
@@ -197,7 +229,15 @@ def simulator_check(arm: Path, installed: Path, run=subprocess.run) -> dict:
 def profiles_of(installed: Path, robots, versions: dict | None = None) -> dict:
     """Each robot's profile as the arm runs it: its stored version when the pass names one (`versions`), else the arm's own."""
     inst = installation.load(installed)
-    return {r: describe(registry.profile_version_file(r, versions[r], inst) if r in (versions or {}) else registry.profile_file(r, inst)) for r in sorted(robots)}
+    files = {r: registry.profile_version_file(r, versions[r], inst) if r in (versions or {}) else registry.profile_file(r, inst) for r in sorted(robots)}
+    return {r: {**describe(f), **({"models": m} if (m := models_of(f)) else {})} for r, f in files.items()}
+
+
+def models_of(path: Path) -> dict:
+    """The learned models a profile names for the simulator, {layer: sha256}; empty when it names none (the rules)."""
+    raw = json.loads(Path(path).read_text())
+    named = {**(raw.get("models") or {}), **(((raw.get("variants") or {}).get("sim") or {}).get("models") or {})}
+    return {layer: m["sha256"] for layer, m in named.items() if isinstance(m, dict) and m.get("sha256")}
 
 
 def write_json(path: Path, doc: dict) -> None:
@@ -265,14 +305,16 @@ def summary(doc: dict) -> str:
     for i in doc["items"]:
         c = i["counts"]
         said = (f"{c['pass']} reached, {c['refused']} refused, {c['fail']} failed" if i.get("kind") == "goal" else f"{c['pass']} passed, {c['fail']} failed")
-        lines.append(f"  {i['id']}: {said}, {c['no_verdict']} no verdict, {c['missing']} missing of {len(i['seeds'])}; load {i['load_start']:g} to {i['load_end']:g}"
+        lines.append(f"  {i['id']}: {said}, {c['no_verdict']} no verdict, {c['missing']} missing of {len(i['runs'])}; load {i['load_start']:g} to {i['load_end']:g}"
                      + (f", peak {i['load_peak']:g}" if i.get("load_peak") is not None else ""))
+        if again := sum(len(r.get("redone") or []) for r in i["runs"]):
+            lines.append(f"    {again} played again: the simulator was too slow to judge them")
         for r in i["runs"]:
             if r["verdict"] in ("fail", "no_verdict"):
                 lag = f"{r['lag_s']:g} s of {r['lag_limit_s']:g}" if r.get("lag_s") is not None and r.get("lag_limit_s") is not None else "none recorded"
                 peak = f"{r['load_peak']:g}" if r.get("load_peak") is not None else "?"
                 why = (r.get("no_verdict") or "; ".join(r.get("failed") or []) or r.get("reason") or "")[:100]
-                lines.append(f"    seed {r['seed']} {r['verdict'].replace('_', ' ')}: lag {lag}, load peak {peak}" + (f": {why}" if why else ""))
+                lines.append(f"    seed {r['seed']}{', run ' + str(r['repeat']) if r.get('repeat') else ''} {r['verdict'].replace('_', ' ')}: lag {lag}, load peak {peak}" + (f": {why}" if why else ""))
     return "\n".join(lines)
 
 
@@ -318,9 +360,10 @@ def main() -> int:
     pairs = sorted({(i.robot, i.env) for i in ds.items if not only or i.id in only})
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))      # a terminated evaluation still unwinds: the robots go down, the service stops
     try:
-        with PrivateHost(arm, pairs, args.data, keep=args.keep) as host:
+        source = installation.load(required=False)
+        with PrivateHost(arm, pairs, args.data, keep=args.keep, models=source.models if source is not None else None) as host:
             print(f"evaluation run: {ds.name} on {arm}, private host service {host.url}, scratch {host.tmp}", flush=True)
-            stage_versions(versions, installation.load(required=False), installation.load(host.installation))
+            stage_versions(versions, source, installation.load(host.installation))
             doc = run_evaluation(ds, arm, args.out, host, args.data, args.label, only, args.seeds, profile_versions=versions)
     except (Refused, HostError) as e:
         print(e, file=sys.stderr)

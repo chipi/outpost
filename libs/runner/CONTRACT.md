@@ -161,6 +161,19 @@ problems at once, each naming its item. Refused on the LEGO robots: challenges 2
 map), 29 to 31 (no minimum passage width in the profile) and 21, 24, 25 and 28 (they fail for
 stated reasons, OPEN-ITEMS W7).
 
+**Several runs per scene** (RFC-0059 sections 4.2 and 7), two optional keys of a challenge item:
+
+- `runs_per_seed` (1 to 20): each seed is played that many times. A repeat varies nothing but the
+  simulator itself. A run whose simulator was too slow to judge (`no_verdict` `rtf_low`) is played
+  again, at most twice. A run that passed, failed, lagged or left no result never is: a lag can be
+  the arm's own doing.
+- `depth_impairment` (`true`, the duck only): the simulated depth sensor's noise is on, and each
+  scene's noise has the scene's own seed, the same in every repeat and in both evaluations.
+
+An item with neither key is played by the same commands and gives the same record as before they
+existed. The duck's four avoidance sets are `datasets/duck-avoidance-select`, `-choose`, `-hold` and
+`-decide`; the last is spent once it has been read.
+
 **A goal item** (Amendment 2) is one goal from a placed start, `repeats` times, for a robot in
 MuJoCo; its seeds are 1 to `repeats` and it has no `challenge` or `seeds`:
 
@@ -230,9 +243,9 @@ field a goal of Mission Control has. An evaluation's runs are `evaluation:<evalu
 | `dataset` | `name`, `rev`, `sha256` of the file, `path` |
 | `selection` | `only` (item ids) and `seeds` (first N), when the evaluation was cut |
 | `load` | the 1-minute load at `start` (older records also `limit` and `wait_s`); each item has `load_start`, `load_end` and `load_peak` (the highest of its seeds' peaks and its start and end) |
-| `arm` | `commit`, `branch`, `dirty` (untracked files count) and `changed`; `runner`, this checkout's; `profiles` by robot (`checksum`, `version`, `path`); `check`, `outpost-host check` when a duck item runs; `host_service`, the private URL |
-| `items[]` | `id`, `robot`, `env`, `challenge`, `seeds`, `band`, `thin`, `tag`, `counts`, and `runs[]` |
-| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `lag: ...` for the lag guard, `load` in older records), `lag_s`, `lag_limit_s`, `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load) |
+| `arm` | `commit`, `branch`, `dirty` (untracked files count) and `changed`; `runner`, this checkout's; `profiles` by robot (`checksum`, `version`, `path`, and `models` {layer: sha256} when the profile names a learned model); `check`, `outpost-host check` when a duck item runs; `host_service`, the private URL |
+| `items[]` | `id`, `robot`, `env`, `challenge`, `seeds`, `band`, `thin`, `tag`, `counts`, and `runs[]`; `runs_per_seed` and `depth_impairment` when the dataset says them |
+| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `lag: ...` for the lag guard, `load` in older records), `lag_s`, `lag_limit_s`, `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load); with `runs_per_seed` also `repeat` (from 1; the tag is then `.../<item>/r<repeat>/<seed>`) and `redone` (the runs this one replaced, each a row of its own) |
 
 **`outpost-runner evaluation compare A B`** (each an evaluation id, found under
  `<data>/evaluations/`, or a folder or file as a path) prints Markdown: per robot a table with each
@@ -242,10 +255,10 @@ field a goal of Mission Control has. An evaluation's runs are `evaluation:<evalu
  evaluations. A seed set aside for load in either evaluation cannot be compared: the band is checked
  over the seeds both evaluations have a verdict for, and the row says which were left out (an item
  with none left is "cannot be compared", outside). Exit 0 when every item is within its band, 1 when
- one is outside it (or the seeds differ), 2 when refused (not an evaluation, or two datasets). The
- pairing and the band are `runfile.evaluation_pairs`, which the Observatory's comparison page reads
- too (RFC-0051): with `--observatory URL` a last line `PAGE: <URL>/compare/<A id>/<B id>` names that
- page; the Markdown and the exit status are the same either way.
+ one is outside it (or the seeds or the runs per seed differ), 2 when refused (not an evaluation,
+ or two datasets). The pairing and the band are `runfile.evaluation_pairs`, which the Observatory's
+ comparison page reads too (RFC-0051): with `--observatory URL` a last line `PAGE: <URL>/compare/<A
+ id>/<B id>` names that page; the Markdown and the exit status are the same either way.
 
 **A goal item is played through the referee**, not a child course
  (`outpost_runner.evaluation_goal`). The robot is brought up on the private service with its
@@ -272,7 +285,14 @@ adds `refused`. `evaluation compare` shows the refused counts of both evaluation
 robot's table, what the goal is; a repeat that was refused in one evaluation and reached in the
 other is in the list of seeds that differ, with both tags.
 
-Not built yet: `--profile-version`, MCP in the runner itself (the Observatory's MCP tools
+Repeats are paired by their number, never by place, and the counts are over all of them. The top
+lines name the learned model on each side by its sha256, or say the record names none. A record that
+lacks a repeat, or has one twice, is refused.
+
+A private evaluation's installation names the machine's `models` folder when that is kept outside
+the data folder, so a profile's model is found there.
+
+Not built yet: MCP in the runner itself (the Observatory's MCP tools
 `list_evaluations` and `compare_evaluations` read the same pairing, RFC-0051), `--json`,
 `--resume`, a tag column in the Observatory.
 

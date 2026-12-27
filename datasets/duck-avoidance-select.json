@@ -1,0 +1,14 @@
+{"dataset": "duck-avoidance-select", "rev": 1, "about": "select_on for the duck's avoidance (RFC-0059 section 4.1): which checkpoint inside one training, never a report. The scenes of `avoidance_val`: 33, seeds 201 to 203. The depth sensor's noise is on, each scene's with the scene's own seed. The band is `evaluation compare`'s and decides nothing here; the rule is RFC-0059 section 4.2.",
+ "items": [
+   {"id": "duck-ch1", "robot": "duck", "env": "pollen", "challenge": 1, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch2", "robot": "duck", "env": "pollen", "challenge": 2, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch3", "robot": "duck", "env": "pollen", "challenge": 3, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch4", "robot": "duck", "env": "pollen", "challenge": 4, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch14", "robot": "duck", "env": "pollen", "challenge": 14, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch15", "robot": "duck", "env": "pollen", "challenge": 15, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch24", "robot": "duck", "env": "pollen", "challenge": 24, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch25", "robot": "duck", "env": "pollen", "challenge": 25, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch26", "robot": "duck", "env": "pollen", "challenge": 26, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch27", "robot": "duck", "env": "pollen", "challenge": 27, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1},
+   {"id": "duck-ch28", "robot": "duck", "env": "pollen", "challenge": 28, "seeds": [201, 202, 203], "runs_per_seed": 1, "depth_impairment": true, "band": 1}
+ ]}

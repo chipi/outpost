@@ -59,11 +59,12 @@ def pollen_settings() -> dict:
     return {"microduck": str(root / "microduck"), "microduck_rl": str(root / "microduck_rl"), "cargo_bin": str(Path("~/.cargo/bin").expanduser())}
 
 
-def installation_for(arm: Path, pairs: list, url: str, tmp: Path, data: Path, pollen: dict | None = None) -> dict:
+def installation_for(arm: Path, pairs: list, url: str, tmp: Path, data: Path, pollen: dict | None = None, models: Path | None = None) -> dict:
     """The evaluation's installation: one entry per (robot, environment), every `host` the private `url`, each robot registered from the arm's own folder; the state and the
-    index under `tmp`, the runs under `data`. Nothing of the operator's installation is in it."""
+    index under `tmp`, the runs under `data`. Nothing of the operator's installation is in it but `models`, its folder of learned models when it names one outside the data
+    folder: a profile names a model by its checksum, and the arm's navigator finds the file there (without the key it is <data>/models)."""
     state = tmp / "state"
-    return {"installation": 1, "data": str(data), "index": str(state / "index.sqlite"), "state": str(state),
+    return {"installation": 1, "data": str(data), "index": str(state / "index.sqlite"), "state": str(state), **({"models": str(models)} if models else {}),
             **({"simulators": {"pollen": pollen}} if pollen else {}),
             "environments": [{"robot": r, "environment": e, "host": url} for r, e in pairs],
             "robots": {r: {"registration": str(Path(arm) / "robots" / r / "registration.json")} for r in sorted({r for r, _ in pairs})}}
@@ -95,8 +96,8 @@ def processes_with(needle: str, ignore: tuple = ()) -> list:
 
 
 class PrivateHost:
-    def __init__(self, arm: Path, pairs: list, data: Path, prefix: str = "ps-", argv=service_argv, keep: bool = False):
-        self.arm, self.pairs, self.data, self.prefix, self.argv, self.keep = Path(arm), list(pairs), Path(data), prefix, argv, keep
+    def __init__(self, arm: Path, pairs: list, data: Path, prefix: str = "ps-", argv=service_argv, keep: bool = False, models: Path | None = None):
+        self.arm, self.pairs, self.data, self.prefix, self.argv, self.keep, self.models = Path(arm), list(pairs), Path(data), prefix, argv, keep, models
         self.tmp: Path | None = None
         self.url = ""
         self.installation: Path | None = None
@@ -123,7 +124,7 @@ class PrivateHost:
             (self.tmp / "gate-data").mkdir()
             self.installation = self.tmp / "installation.json"
             self.installation.write_text(json.dumps(installation_for(self.arm, self.pairs, self.url, self.tmp, self.data,
-                                                                     pollen_settings() if any(e == "pollen" for _, e in self.pairs) else None), indent=1))
+                                                                     pollen_settings() if any(e == "pollen" for _, e in self.pairs) else None, self.models), indent=1))
             # nxt-web, a program the service starts, records into $OBSERVATORY_DATA and keeps its settings under $OUTPOST_GATE_DATA: in this folder, never the checkout's or the operator's
             log = open(self.tmp / "host.log", "w")
             env = dict(self.env(log), OBSERVATORY_DATA=str(self.tmp / "service-data"), OUTPOST_GATE_DATA=str(self.tmp / "gate-data"))

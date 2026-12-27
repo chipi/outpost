@@ -97,6 +97,25 @@ check("an evaluation compared with itself: no pair weaker or stronger in any row
       and all(f["a"] == f["b"] for f in me["facts"]) and me["facts"] and me["arm_diff"] == [], [(r["rule"], r["weaker"], r["stronger"]) for r in me["rules"]])
 check("... and its headline says nothing changed", "0 no longer passed" in me["headline"]["words"] or "none no longer passed" in me["headline"]["words"], me["headline"])
 
+# ---- scenes played several times (RFC-0059 section 4.2): repeat against repeat, and no p-value, for runs of one scene are not independent ----
+def repeated(pid, verdicts, model=None):
+    rows = [{**F.run_row("i1", pid, s, before[s], v), "repeat": k} for k, vs in enumerate(verdicts, 1) for s, v in zip((1, 2), vs)]
+    doc = F.evaluation(pid, [{**F.item("i1", pid, rows), "seeds": [1, 2], "runs_per_seed": len(verdicts)}])
+    doc["arm"]["profiles"] = {F.ROBOT: {"checksum": "p", **({"models": {"local_controller": model}} if model else {})}}
+    return doc
+
+
+F.put(data, repeated("rep-a", [("pass", "pass")] * 3))
+F.put(data, repeated("rep-b", [("fail", "pass"), ("fail", "pass"), ("pass", "pass")], "9" * 64))
+rp = server.evaluation_comparison(cat, "rep-a", "rep-b")
+check("repeats are paired by their number: six pairs, the two that changed named by seed and run, not the last repeat alone", rp["verdicts"]["pairs"] == 6 and rp["verdicts"]["weaker"] == 2
+      and [p["seed"] for p in rp["verdicts"]["changed_pairs"]] == ["1, run 1", "1, run 2"] and rp["verdicts"]["items"][0]["compared"] == 6, rp["verdicts"])
+check("... and no p-value anywhere, with the reason", rp["how"]["repeated"] is True and all(r["p"] is None for r in rp["rules"] + [rp["verdicts"]]) and "not independent" in rp["how"]["test"], rp["how"])
+check("the learned model is one of the arm's differences", {"what": f"{F.ROBOT} learned model, local_controller", "a": None, "b": "9" * 64} in rp["arm_diff"], rp["arm_diff"])
+for pid in ("rep-a", "rep-b"):
+    shutil.rmtree(data / "evaluations" / pid)
+check("one run a scene keeps its test", out["how"]["repeated"] is False and out["verdicts"]["p"] is not None, out["how"])
+
 # ---- two datasets compare on the items they share ----
 ca = server.evaluation_comparison(cat, "before", "elsewhere")
 check("different datasets compare on the items they share (i1, by seed), and say so", ca["same_dataset"] is False and ca["verdicts"]["pairs"] == 3 and [i["item"] for i in ca["verdicts"]["items"]] == ["i1"], ca["verdicts"]["items"])

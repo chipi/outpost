@@ -54,6 +54,12 @@ def shape(doc: dict) -> str | None:
             return f"item {it['id']}: a run with no seed or verdict"
         if not set(it["seeds"]) <= {r["seed"] for r in runs}:
             return f"item {it['id']}: a seed with no run"
+        if it.get("runs_per_seed") is not None:
+            keys = [(r["seed"], r.get("repeat")) for r in runs]
+            if len(set(keys)) != len(keys):
+                return f"item {it['id']}: a repeat of a seed twice"
+            if set(keys) != {(s, k) for s in it["seeds"] for k in range(1, it["runs_per_seed"] + 1)}:
+                return f"item {it['id']}: a repeat of a seed with no run, or one too many"
     return None
 
 
@@ -74,21 +80,29 @@ def load_aside(item: dict) -> list:
     return [r["seed"] for r in item["runs"] if r.get("no_verdict") == "load"]
 
 
-def by_seed(item: dict) -> dict:
-    return {r["seed"]: r for r in item["runs"]}
+def by_run(item: dict) -> dict:
+    """(seed, repeat) -> the run. An item that plays each seed once has repeat 1 for all (RFC-0059 section 4.2: a repeat is never told from another by its place in the list)."""
+    return {(r["seed"], r.get("repeat") or 1): r for r in item["runs"]}
+
+
+def named(seed, run: dict) -> str:
+    """A run as a reader is told it: its seed, and which run of the seed when each is played several times."""
+    return f"{seed}, run {run['repeat']}" if run.get("repeat") else str(seed)
 
 
 def band(x: dict, y: dict) -> dict:
     """The item `x` (of A) against `y` (of B): {same_seeds, aside (seeds set aside for load in either), seeds (those both have a verdict for), diff (the passed counts' difference
-    over them), within (diff within A's band, and some seed to compare), differs: [(seed, A's run, B's run)] over those seeds}. With different seeds no band applies: within False."""
-    if x["seeds"] != y["seeds"]:
-        return {"same_seeds": False, "aside": [], "seeds": [], "diff": None, "within": False, "differs": []}
-    sa, sb = by_seed(x), by_seed(y)
+    over them), within (diff within A's band, and some seed to compare), differs: [(seed, A's run, B's run)] over those seeds, pairs: the (seed, repeat) compared}. Repeats are paired by
+    their number. With different seeds, or another number of runs a seed, no band applies: within False."""
+    if x["seeds"] != y["seeds"] or x.get("runs_per_seed") != y.get("runs_per_seed"):
+        return {"same_seeds": False, "aside": [], "seeds": [], "pairs": [], "diff": None, "within": False, "differs": []}
+    sa, sb = by_run(x), by_run(y)
     aside = sorted({*load_aside(x), *load_aside(y)})
     seeds = [s for s in x["seeds"] if s not in aside]
-    diff = abs(sum(sa[s]["verdict"] == "pass" for s in seeds) - sum(sb[s]["verdict"] == "pass" for s in seeds))
-    return {"same_seeds": True, "aside": aside, "seeds": seeds, "diff": diff, "within": bool(seeds) and diff <= x["band"],
-            "differs": [(s, sa[s], sb[s]) for s in seeds if sa[s]["verdict"] != sb[s]["verdict"]]}
+    keys = [(s, k) for s in seeds for k in range(1, (x.get("runs_per_seed") or 1) + 1)]
+    diff = abs(sum(sa[k]["verdict"] == "pass" for k in keys) - sum(sb[k]["verdict"] == "pass" for k in keys))
+    return {"same_seeds": True, "aside": aside, "seeds": seeds, "pairs": keys, "diff": diff, "within": bool(seeds) and diff <= x["band"],
+            "differs": [(k[0], sa[k], sb[k]) for k in keys if sa[k]["verdict"] != sb[k]["verdict"]]}
 
 
 def shared_items(a: dict, b: dict) -> tuple:

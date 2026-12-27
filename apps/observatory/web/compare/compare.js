@@ -34,7 +34,7 @@ function badge(status, word) {
   s.append(el('span', 'ui-glyph', glyph(status)), el('span', 'ui-word', word));
   return s;
 }
-const pText = (p) => (p == null ? 'no pair changed' : `p = ${num(+p.toFixed(4))}`);
+const pText = (p, changed) => (p == null ? (changed ? 'no p-value' : 'no pair changed') : `p = ${num(+p.toFixed(4))}`);
 const th = (t, cls) => el('th', cls, t);
 const td = (cls, ...kids) => { const c = el('td', cls); c.append(...kids); return c; };
 const mono = (v) => el('span', 'cp-m', String(v));
@@ -89,7 +89,8 @@ function renderRules(d) {
   const v = d.verdicts;
   S.rows = [{ id: 'verdict', title: "The evaluator's verdict", sub: 'pass against fail or refused', ...v },
     ...d.rules.map((r) => ({ id: r.rule, title: r.rule.replace(/_/g, ' '), sub: `v${r.version}`, ...r }))];
-  $('ruleshint').textContent = `Counts over the pairs; the sign test is exact and two-sided over the pairs that changed, and cannot see a small change in few pairs. A rule appears when both sides judged it.`;
+  $('ruleshint').textContent = d.how.repeated ? 'Counts over the pairs. Scenes were played several times, and runs of one scene are not independent, so no p-value is given. A rule appears when both sides judged it.'
+    : `Counts over the pairs; the sign test is exact and two-sided over the pairs that changed, and cannot see a small change in few pairs. A rule appears when both sides judged it.`;
   const t = $('rules'); t.replaceChildren();
   const head = el('tr');
   head.append(th('Claim'), th('Weaker', 'n'), th('Stronger', 'n'), th('Same', 'n'), th('Not comparable', 'n'), th('Pairs', 'n'), th('Sign test', 'n'));
@@ -105,7 +106,7 @@ function renderRules(d) {
     name.append(mark, nm, wd);
     const nc = td('n', mono(r.not_comparable)); nc.title = Object.entries(r.why_not_comparable || {}).map(([k, n]) => `${n}: ${k}`).join('\n');
     tr.append(name, td('n', mono(r.weaker)), td('n', mono(r.stronger)), td('n', mono(r.same)), nc, td('n', mono(r.pairs)),
-      td('n', mono(pText(r.p)), ...(r.changed ? [el('span', 'cp-why', `over ${r.changed} that changed`)] : [])));
+      td('n', mono(pText(r.p, r.changed)), ...(r.changed ? [el('span', 'cp-why', `over ${r.changed} that changed`)] : [])));
     tr.onclick = () => select(r.id);
     tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(r.id); } };
     body.append(tr);
@@ -191,7 +192,7 @@ function renderFooter(d) {
   const rules = Object.entries(d.how.rules).map(([r, v]) => `${r} v${v}`).join(', ');
   mountProvenance($('prov'), {
     real: `A ${A.id}, ${when(A.started)}${load(A)}; B ${B.id}, ${when(B.started)}${load(B)}`,
-    derived: `each pair's two runs read by the debrief rules as they are now (${rules}); counts and an exact two-sided sign test over the pairs that changed; the band is runfile's, as evaluation compare checks it`,
+    derived: `each pair's two runs read by the debrief rules as they are now (${rules}); counts and ${d.how.repeated ? 'no sign test (scenes were played several times)' : 'an exact two-sided sign test over the pairs that changed'}; the band is runfile's, as evaluation compare checks it`,
     notShown: `${d.excluded.length} pairs left out, with why; the items only one side has; ${d.how.not_read}`,
   });
 }

@@ -1,0 +1,9 @@
+{"dataset": "duck-avoidance-hold", "rev": 1, "about": "must_hold for the duck's avoidance (RFC-0059 section 4.1): what works today still works, no collision. The scenes of `avoidance_v1`: 30, seeds 1 to 5, each three times. The depth sensor's noise is on, each scene's with the scene's own seed. The band is `evaluation compare`'s and decides nothing here; the rule is RFC-0059 section 4.2.",
+ "items": [
+   {"id": "duck-ch4", "robot": "duck", "env": "pollen", "challenge": 4, "seeds": [1, 2, 3, 4, 5], "runs_per_seed": 3, "depth_impairment": true, "band": 0},
+   {"id": "duck-ch14", "robot": "duck", "env": "pollen", "challenge": 14, "seeds": [1, 2, 3, 4, 5], "runs_per_seed": 3, "depth_impairment": true, "band": 0},
+   {"id": "duck-ch15", "robot": "duck", "env": "pollen", "challenge": 15, "seeds": [1, 2, 3, 4, 5], "runs_per_seed": 3, "depth_impairment": true, "band": 0},
+   {"id": "duck-ch2", "robot": "duck", "env": "pollen", "challenge": 2, "seeds": [1, 2, 3, 4, 5], "runs_per_seed": 3, "depth_impairment": true, "band": 0},
+   {"id": "duck-ch3", "robot": "duck", "env": "pollen", "challenge": 3, "seeds": [1, 2, 3, 4, 5], "runs_per_seed": 3, "depth_impairment": true, "band": 0},
+   {"id": "duck-ch1", "robot": "duck", "env": "pollen", "challenge": 1, "seeds": [1, 2, 3, 4, 5], "runs_per_seed": 3, "depth_impairment": true, "band": 0}
+ ]}

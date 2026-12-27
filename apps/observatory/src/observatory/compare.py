@@ -126,6 +126,9 @@ def arm_diff(a: dict, b: dict) -> list:
     for robot in sorted({*pa, *pb}):
         for k in ("checksum", "version", "profile_version"):
             add(f"{robot} profile {k.replace('_', ' ')}", (pa.get(robot) or {}).get(k), (pb.get(robot) or {}).get(k))
+        ma, mb = (pa.get(robot) or {}).get("models") or {}, (pb.get(robot) or {}).get("models") or {}
+        for layer in sorted({*ma, *mb}):
+            add(f"{robot} learned model, {layer}", ma.get(layer), mb.get(layer))
 
     def builds(doc):
         return sorted({SEED_SUFFIX.sub("", r["build"]) for it in doc["items"] for r in it.get("runs", []) if r.get("build")})
@@ -183,17 +186,18 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
         ta, tb = pairs.tally(x), pairs.tally(y)
         items_out.append({"item": iid, "robot": x["robot"], "band": x["band"], "passed_a": ta["pass"], "n_a": ta["n"], "passed_b": tb["pass"], "n_b": tb["n"],
                           "median_error_a": ta["median"], "median_error_b": tb["median"], "same_seeds": bd["same_seeds"], "set_aside": bd["aside"],
-                          "compared": len(bd["seeds"]), "diff": bd["diff"], "within": bd["within"]})
+                          "compared": len(bd["pairs"]), "diff": bd["diff"], "within": bd["within"]})
         band_ok = band_ok and bd["within"]
-        sa, sb = pairs.by_seed(x), pairs.by_seed(y)
-        seeds = [s for s in x["seeds"] if s in sb]
-        for side, mine, theirs in (("A", x["seeds"], sb), ("B", y["seeds"], sa)):
-            excluded += [{"item": iid, "seed": s, "why": f"only {side} has seed {s}: not paired"} for s in mine if s not in theirs]
+        sa, sb = pairs.by_run(x), pairs.by_run(y)
+        keys = [k for k in sa if k in sb]
+        for side, mine, theirs in (("A", sa, sb), ("B", sb, sa)):
+            excluded += [{"item": iid, "seed": k[0], "why": f"only {side} has seed {pairs.named(k[0], r)}: not paired"} for k, r in mine.items() if k not in theirs]
         aside = {*pairs.load_aside(x), *pairs.load_aside(y)}
-        for seed in seeds:
-            ra, rb = sa[seed], sb[seed]
+        for key in keys:
+            ra, rb = sa[key], sb[key]
+            seed = key[0] if not ra.get("repeat") else pairs.named(key[0], ra)      # what the page prints: the seed, and which run of it when there are several
             why_not = [f"{n} has no run recorded ({r.get('verdict')})" for n, r in (("A", ra), ("B", rb)) if not r.get("run")]
-            if seed in aside:
+            if key[0] in aside:
                 sides = [n for n, r in (("A", ra), ("B", rb)) if r.get("no_verdict") == "load"]
                 excluded.append({"item": iid, "seed": seed, "why": f"set aside for load in {' and '.join(sides)}: not judged, so not compared"})
                 continue
@@ -255,20 +259,26 @@ def compare(data: Path, a_id: str, b_id: str, read_run) -> dict:
                     row[word] += 1
                     row["changed_pairs"].append(change(iid, seed, word, {"run": ra["run"], "verdict": ca["verdict"], "text": ca["text"]},
                                                       {"run": rb["run"], "verdict": cb["verdict"], "text": cb["text"]}))
+    repeated = any(ia[i].get("runs_per_seed", 1) > 1 or ib[i].get("runs_per_seed", 1) > 1 for i in both)
+
+    def test(weaker: int, stronger: int) -> dict:
+        """The sign test takes every pair as independent, and several runs of one scene are not: then the counts stand and no p-value is given."""
+        return {**sign_test(weaker, stronger), **({"p": None} if repeated else {})}
     rule_rows = []
     for rule, row in rows.items():
         if row["weaker"] + row["stronger"] + row["same"]:
-            rule_rows.append({**row, "pairs": row["weaker"] + row["stronger"] + row["same"], **sign_test(row["weaker"], row["stronger"])})
+            rule_rows.append({**row, "pairs": row["weaker"] + row["stronger"] + row["same"], **test(row["weaker"], row["stronger"])})
     not_compared = {r["rule"]: r["why_not_comparable"] for r in rows.values() if not (r["weaker"] + r["stronger"] + r["same"]) and r["rule"] not in {k[0] for k in facts}
                     and r["why_not_comparable"]}
     fact_rows = [{"rule": f["rule"], "version": f["version"], "number": f["number"], "pairs": len(f["a"]), "a": span(f["a"]), "b": span(f["b"])} for f in facts.values()]
     n_pairs = vcount["weaker"] + vcount["stronger"] + vcount["same"]
-    verdicts = {**vcount, "pairs": n_pairs, **sign_test(vcount["weaker"], vcount["stronger"]), "changed_pairs": vchanged, "not_comparable_pairs": vnot,
+    verdicts = {**vcount, "pairs": n_pairs, **test(vcount["weaker"], vcount["stronger"]), "changed_pairs": vchanged, "not_comparable_pairs": vnot,
                 "why_not_comparable": vwhy, "items": items_out, "within_band": band_ok}
     return {"a": describe(a), "b": describe(b), "same_dataset": pairs.same_dataset(a, b), "headline": headline(n_pairs, verdicts, rule_rows), "arm_diff": arm_diff(a, b),
             "verdicts": verdicts, "rules": rule_rows, "facts": fact_rows, "excluded": excluded, "only_a": only_a, "only_b": only_b,
             "how": {"version": COMPARE_VERSION, "rules": {r.id: r.version for r in debrief.RULES.values()},
                     "ready": {k: sum(v == k for v in ready_of.values()) for k in ("yes", "partly", "no")}, "rules_not_compared": not_compared,
-                    "test": "exact two-sided sign test over the pairs that changed (each equally likely weaker or stronger if nothing changed); it cannot see a small change in few pairs",
+                    "repeated": repeated,
+                    "test": "none: scenes were played several times, and runs of one scene are not independent of each other" if repeated else "exact two-sided sign test over the pairs that changed (each equally likely weaker or stronger if nothing changed); it cannot see a small change in few pairs",
                     "pairing": "by item id and seed; the evaluator's pass against fail or refused is a change, no verdict and missing judge nothing; claims are read by the rules as they are now",
                     "not_read": "the evaluations' arm.json (the arm in evaluation.json is read), the model's checksum (the record keeps the build string)"}}
