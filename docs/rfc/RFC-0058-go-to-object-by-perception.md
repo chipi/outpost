@@ -411,8 +411,8 @@ on** for `ev3-base-oak` in the simulator with step a4+ (section 4); every other 
 **Built:** the referee's check of the perception recording (`perceptioncheck.check`,
 `libs/runner/src/outpost_runner/perceptioncheck.py`): each answer is placed in the world by the
 truth pose at the capture (now with the standing robot's two reads, built on branch) and compared
-with the scene's objects of its kind. It judges answers, not a goal. It sets no threshold (Q43) and
-changes no verdict.
+with the scene's objects of its kind. It judges answers, not a goal. Its match limit is 0.25 m
+(Q43) and it changes no verdict.
 
 **Not built, and the part that decides a `go_to_object` run:** no code today judges a
 `go_to_object` goal against the truth. The only comparison of a final pose with an object's pose is

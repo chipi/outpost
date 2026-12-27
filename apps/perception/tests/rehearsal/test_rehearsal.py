@@ -99,7 +99,7 @@ check("... and what they hide is counted as missed (an upper bound: occlusion is
 off = P.run(track, caps, O.Variant("offset", offset_px=(12.0, 0.0)))
 so = P.score(off)
 lateral = [abs(e - p) for e, p in zip(so["errors"], s["errors"])]
-check("a fixed 12 px offset: the pairing is unchanged, no detection is false, and the geometry predicts every error to 6 mm", so["false"] == 0 and so["matched"] == s["matched"] and judge.diffs(off, tol=0.012) == [], judge.diffs(off, tol=0.012)[:3])
+check("a fixed 12 px offset: one point falls beside its cube, on what stands 1 m behind, and is false; the other pairings are unchanged and the geometry predicts every error to 6 mm", so["false"] == 1 and so["matched"] == s["matched"] - 1 and judge.diffs(off, tol=0.012) == [], judge.diffs(off, tol=0.012)[:3])
 check("... the shift shows in the score: the largest error is above the perfect model's (a 12 px shift is range x 12 / 465.6 m: 5 cm at 2 m)", so["max"] > s["max"] + 0.01, (so["max"], s["max"]))
 
 wrong = P.run(track, caps, O.Variant("wrong colour", relabel={"blue-cube": "green cube"}))
@@ -128,13 +128,13 @@ def no_standing_pitch(d):
 
 stale = P.run(track, caps, profile_edit=no_standing_pitch)
 ss = P.score(stale)
-check("a profile without its standing pitch (the camera really 1.24 degrees less down) is seen: the score departs from the geometry's", judge.diffs(stale) != [] and ss["max"] > 1.0, (ss["median"], ss["max"]))
+check("a profile without its standing pitch (the camera really 1.24 degrees less down) is seen: the score departs from the geometry's", judge.diffs(stale) != [] and ss["false"] >= 1, (ss["median"], ss["max"], ss["false"]))
 # the other way round: the profile's standing pitch is applied but the robot does not tilt (the world's camera is the mount's own), so the code puts the horizon 1.24 degrees too high
 level = P.run(track, caps, settled=False)
 sv = P.score(level)
-far = max(sv["errors"])
-print(f"KNOWN G1 (far_180m): with the camera 1.24 degrees off the other way, a far cube is placed {far:.1f} m from where it is, and the check still counts it as matched (matched {sv['matched']}, false {sv['false']}): it has no distance gate")
-check("far_180m: that placement is still `matched`, not false, and the check says nothing of it (the lab treats beyond-band detections as bearings, RFC-0058 D4: when that lands this case changes)", far > 100.0 and sv["false"] == 0 and judge.diffs(level) != [], (far, sv["false"]))
+far = max(m["nearest_m"] for r in level["check"]["per_answer"] for m in r.get("matches", []) if "nearest_m" in m)
+print(f"KNOWN G1 (far_180m): with the camera 1.24 degrees off the other way, a far cube is placed {far:.1f} m from where it is, and the check calls it false (matched {sv['matched']}, false {sv['false']}) since it has a limit of 0.25 m")
+check("far_180m: that placement is false, with how far off it was, and no error of it is in the score", far > 100.0 and sv["false"] >= 1 and sv["max"] <= 0.25 and judge.diffs(level) != [], (far, sv["false"]))
 
 # ---- vision.detect: the box form --------------------------------------------------------------------------------------------------------------------------------------------
 box = P.run(track, caps, segment="vision.detect")

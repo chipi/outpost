@@ -10,6 +10,7 @@ import oracle as O
 import world
 
 WINDOW = 2          # the depth at a pixel is the median of the non-zero values in the 5 x 5 square round it (what `convert.depth_at` does; written again here from its stated rule)
+MATCH_M = 0.25      # the check's limit, written again here from its stated rule (the operator, 2026-12-27): further from every object of its kind is a false detection
 ASSOC_M = 0.15      # a second detection of a kind within this of the first is the same sighting
 
 
@@ -66,7 +67,7 @@ def predict(camera: O.Camera, log: list, solids: list, objects: list, segment: s
         for kind, x, y, by in dets:
             far = by == "ground_plane" and math.hypot(x - pose[0], y - pose[1]) >= 3.5
             near = sorted((math.hypot(o["pose"]["x"] - x, o["pose"]["y"] - y), i) for i, o in enumerate(objects) if o["kind"] == kind and i not in taken)
-            if not near:
+            if not near or near[0][0] > MATCH_M:
                 false += 1
                 pairs.append((kind, None, None, False))
                 continue
