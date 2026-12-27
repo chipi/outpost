@@ -185,7 +185,7 @@ in both themes; live is at least 0.08 OKLab from warn (normal, deutan, protan); 
 | Status | Glyph | Word | Used for (from `status.js`) |
 | --- | --- | --- | --- |
 | ok | ✓ | ok | reached, done, evaluated |
-| info | ⓘ | info | running, queued |
+| info | i | info | running, queued |
 | warn | ▲ | warning | timeout, stalled, a refusal, minor severity |
 | alert | ◆ | alert | stopped by guardrail, trapped, reflex stop |
 | error | ✕ | error | failed, interrupted, cliff stop, critical or major |
