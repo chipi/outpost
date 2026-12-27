@@ -5,7 +5,7 @@
 //   rl.layout.current.<app>  the name of the layout in use
 //
 // An empty object in `defaults` is a free map (panel id -> boolean, say): its keys are the viewer's, its values must be plain scalars.
-const SCOPES = ['observatory', 'control', 'workshop'];
+const SCOPES = ['observatory', 'control', 'views'];
 const MAX_BYTES = 64 * 1024;
 const MAX_NAME = 60;
 const MAX_KEYS = 200;
@@ -17,7 +17,7 @@ const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 export const DEFAULTS = {
   observatory: { panels: { left: true, right: true, open: {}, angles: true }, widths: { left: 280, right: 320 } },
   control: { panels: { open: {} }, widths: {} },
-  workshop: { views: {} },   // a list page's view, grid or list (parts/parts.js)
+  views: { views: {} },   // every app's list pages, grid or list, "<app>/<page>" (parts/parts.js): a scope of its own, so it never rewrites an app's layouts
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

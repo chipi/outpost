@@ -66,16 +66,23 @@ export function filterChip({ word, kind = null, n = null, on = false, key = null
     known(kind) ? el('i', { 'aria-hidden': 'true' }) : null, word, n === null ? null : el('span', { class: 'rl-n' }, n));
 }
 
-// The grid or list switch. The choice is kept per page in this browser, with the layouts (layout/store.js), and is the grid until one is made.
-export function viewSwitch({ app, page, onChange, storage }) {
-  const store = createLayoutStore({ app, defaults: { views: {} }, storage });
-  const kept = () => (store.get().views[page] === 'list' ? 'list' : 'grid');
+// The view a list page is in, "<app>/<page>", kept in this browser by layout/store.js in the scope of the views; the grid until one is chosen.
+// The scope is never an app's own: the store fits what is saved in a scope to one shape, so a second shape there would drop that app's layouts.
+export function keptView(page, storage) {
+  if (!/^[a-z-]+\/[a-z-]+$/.test(page)) throw new RangeError(`keptView: a page is "<app>/<page>", not ${JSON.stringify(page)}`);
+  const store = createLayoutStore({ app: 'views', storage });
+  return { get: () => (store.get().views[page] === 'list' ? 'list' : 'grid'), set: (v) => store.save('default', { views: { ...store.get().views, [page]: v } }) };
+}
+
+// the grid or list switch of a page
+export function viewSwitch({ page, onChange, storage }) {
+  const { get: kept, set } = keptView(page, storage);
   const buttons = [['grid', 'Grid'], ['list', 'List']].map(([v, word]) => el('button', { type: 'button', 'data-view': v, 'data-focus': 'view-' + v }, drawn(v), word));
   const paint = () => { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.view === kept())); };
   for (const b of buttons) {
     b.addEventListener('click', () => {
       if (b.dataset.view === kept()) return;
-      store.save('default', { views: { ...store.get().views, [page]: b.dataset.view } });
+      set(b.dataset.view);
       paint();
       onChange(kept());
     });

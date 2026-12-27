@@ -64,7 +64,8 @@ chose it on 2026-12-21 ("yes on one base").
   (2026-12-27): what a sensor measures or a project is about. A kind is never a status and is
   never shown by its colour alone: two of them can look alike to a colour-blind reader, so its
   word or icon stands beside it. `test_kinds.py` keeps each one clear of the coloured statuses,
-  the accent, `--now` and the map's data colours. The `--ramp-cat-*` colours do not serve: they
+  the accent, `--now` and the map's data colours, all but `--data-free`: that one is a fill
+  under the other marks, never a mark to tell apart. The `--ramp-cat-*` colours do not serve: they
   are told apart from each other only, and two of them sit on the live yellow and the error red.
 - `--photo-ground`, `--photo-veil`, `--photo-ink` and `--photo-ok`, `-info`, `-warn`, `-error`,
   `-live` (2026-12-27): a word on a photo and its glyph. The same in both themes, because the

@@ -1,7 +1,14 @@
-/* The list and page parts (parts.js; UXS-002 section 4), on the tokens only. A part's --c is its kind's colour. */
-[data-rl-kind="depth"] { --c: var(--kind-depth); } [data-rl-kind="picture"] { --c: var(--kind-picture); } [data-rl-kind="detect"] { --c: var(--kind-detect); }
-[data-rl-kind="range"] { --c: var(--kind-range); } [data-rl-kind="light"] { --c: var(--kind-light); } [data-rl-kind="motion"] { --c: var(--kind-motion); }
-[data-rl-kind="touch"] { --c: var(--kind-touch); } [data-rl-kind="robot"] { --c: var(--kind-robot); }
+/* The list and page parts (parts.js; UXS-002 section 4), on the tokens only. A part's --rl-kind is its kind's colour. */
+/* reset on each part that takes a kind: a kind the list does not know shows no colour, never the one of the part around it */
+:where(.rl-item, .rl-pic, .rl-filter, .rl-kinds > span) { --rl-kind: initial; }
+[data-rl-kind="depth"] { --rl-kind: var(--kind-depth); }
+[data-rl-kind="picture"] { --rl-kind: var(--kind-picture); }
+[data-rl-kind="detect"] { --rl-kind: var(--kind-detect); }
+[data-rl-kind="range"] { --rl-kind: var(--kind-range); }
+[data-rl-kind="light"] { --rl-kind: var(--kind-light); }
+[data-rl-kind="motion"] { --rl-kind: var(--kind-motion); }
+[data-rl-kind="touch"] { --rl-kind: var(--kind-touch); }
+[data-rl-kind="robot"] { --rl-kind: var(--kind-robot); }
 .rl-ico { flex: none; width: 16px; height: 16px; }
 
 /* a state: glyph, word, colour */
@@ -14,16 +21,16 @@
 /* the kinds, each a dot and its word */
 .rl-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); color: var(--text-2); font-size: var(--fs-2); }
 .rl-kinds > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.rl-kinds i, .rl-filter i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--text-3)); }
+.rl-kinds i, .rl-filter i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rl-kind, var(--text-3)); }
 
 /* the picture: a photo fills it; a cut-out, a white-backed photo or a drawing sits on a ground in the kind's colour */
 .rl-pic { position: relative; display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; aspect-ratio: 16 / 9; background: var(--surface-2); }
 .rl-pic > img { width: 100%; height: 100%; object-fit: cover; transition: transform var(--dur-slow) var(--ease); }
-.rl-pic[data-ground] { background: radial-gradient(ellipse 62% 66% at 50% 48%, color-mix(in srgb, var(--c, var(--surface-3)) 52%, var(--surface-2)) 0, color-mix(in srgb, var(--c, var(--surface-3)) 26%, var(--surface-1)) 60%, color-mix(in srgb, var(--c, var(--surface-3)) 10%, var(--surface-1)) 100%); }
+.rl-pic[data-ground] { background: radial-gradient(ellipse 62% 66% at 50% 48%, color-mix(in srgb, var(--rl-kind, var(--surface-3)) 52%, var(--surface-2)) 0, color-mix(in srgb, var(--rl-kind, var(--surface-3)) 26%, var(--surface-1)) 60%, color-mix(in srgb, var(--rl-kind, var(--surface-3)) 10%, var(--surface-1)) 100%); }
 .rl-pic[data-ground="cut"] > img { width: 62%; height: 78%; object-fit: contain; filter: drop-shadow(0 12px 12px var(--elev-shadow)); }
-.rl-pic[data-ground="paper"] { isolation: isolate; background: radial-gradient(ellipse 70% 80% at 50% 45%, color-mix(in srgb, var(--c) 16%, var(--surface-paper)), color-mix(in srgb, var(--c) 42%, var(--surface-paper))); }
+.rl-pic[data-ground="paper"] { isolation: isolate; background: radial-gradient(ellipse 70% 80% at 50% 45%, color-mix(in srgb, var(--rl-kind, var(--surface-3)) 16%, var(--surface-paper)), color-mix(in srgb, var(--rl-kind, var(--surface-3)) 42%, var(--surface-paper))); }
 .rl-pic[data-ground="paper"] > img { width: 70%; height: 84%; object-fit: contain; mix-blend-mode: multiply; }
-.rl-pic[data-ground="dark"] { background: radial-gradient(ellipse 60% 70% at 50% 46%, color-mix(in srgb, var(--c) 22%, var(--photo-ground)), var(--photo-ground)); }
+.rl-pic[data-ground="dark"] { background: radial-gradient(ellipse 60% 70% at 50% 46%, color-mix(in srgb, var(--rl-kind, var(--surface-3)) 22%, var(--photo-ground)), var(--photo-ground)); }
 .rl-pic[data-ground="dark"] > img { width: auto; height: 100%; max-width: none; aspect-ratio: 1; -webkit-mask-image: linear-gradient(90deg, transparent, black 16%, black 84%, transparent); mask-image: linear-gradient(90deg, transparent, black 16%, black 84%, transparent); }
 .rl-pic[data-ground="art"] > svg { width: 100%; height: 100%; }
 /* a state on a picture is dark in both themes, so it reads on any photo */
@@ -44,7 +51,7 @@
 .rl-item--tile, .rl-item--mini { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface-1); transition: border-color var(--dur-base) var(--ease); }
 .rl-item--tile .rl-text { padding: 12px 14px 14px; }
 .rl-item--tile .rl-kinds { margin-top: var(--sp-2); }
-.rl-item--tile:hover, .rl-item--mini:hover { border-color: var(--c, var(--line-hover)); }
+.rl-item--tile:hover, .rl-item--mini:hover { border-color: var(--rl-kind, var(--line-hover)); }
 .rl-item--tile:hover .rl-pic > img { transform: scale(1.035); }
 .rl-minis { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .rl-item--mini { width: 168px; height: auto; }
