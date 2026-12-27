@@ -1,7 +1,7 @@
 # RFC-0060: Scene families: driving and recognition, for more than one robot
 
-**Status:** Proposed, 2026-12-27. S1 is built (`scripts/experiments/recognition.py`), S2 is being
-built, the rest is not. The operator asked for it on 2026-12-27:
+**Status:** Proposed, 2026-12-27. S1 and S2 are built (`scripts/experiments/recognition.py`), S3's
+first two comparisons are run (section 3.1), the rest is not built. The operator asked for it on 2026-12-27:
 scenes that are not only about the duck, with a variety of types where visual recognition is used.
 **Reviews:** the robotics lab's session answered the first outline on 2026-12-27; section 7 says what
 it changed. It then reviewed this text and agreed, with three edits,
@@ -96,6 +96,46 @@ exposure and a light come first; software after the fact adds no light.
 - **Not proof about real rooms.** Rendered pictures compare models and find weaknesses. Real
   pictures are labelled in the Workshop (RFC-0056) and stay a separate set.
 
+### 3.1. The first two comparisons (2026-12-27)
+
+Both on the set to choose on, so they pick what to try next and decide nothing. The set to decide on
+has been read by no model. What was asked and compared was written before the first call, except where
+this says "after the fact". Pictures of one scene are not independent, and the p-values are not
+corrected for the number of comparisons.
+
+**First: two models, untouched and prepared pictures** (1,420 calls, $1.87).
+
+| Clean pictures, 250 | right | found, of 190 there | right to say no, of 60 |
+| --- | ---: | ---: | ---: |
+| robot-er2 | 198 | 138 | 60 |
+| robot-vlm | 197 | 190 | 7 |
+
+- **The same score, opposite faults.** robot-er2 invents nothing and misses 52 objects. robot-vlm finds
+  every object, and points at something in 53 of the 60 pictures where the thing is not there.
+- **Preparing the picture helped robot-er2 in the dark:** 61 of 100 right without, 80 with (p = 0.0009).
+  With noise it was 67 and 75 (p = 0.2: not shown). It did not help robot-vlm.
+- **`black` pictures:** both models said "not there" in all 30, prepared or not.
+
+**Second: four ways to join a finder and a check** (841 calls, $0.88), on the same 250 clean pictures.
+
+| Way | right | found, of 190 there | right to say no, of 60 |
+| --- | ---: | ---: | ---: |
+| `twice`: robot-er2, asked once more on the prepared picture when it saw nothing | 231 | 171 | 60 |
+| `crop_er2`: robot-vlm points, robot-er2 is asked about that square | 220 | 168 | 52 |
+| `list` and `crop`: robot-vlm names what it sees, code compares the words | 63 | 3 and 4 | 60 and 59 |
+
+- **Asking twice is the best way tested as written:** 33 more right than asking once and none lost
+  (p = 2e-10).
+- **`list` and `crop` failed by the lab's own mistake:** the question did not ask for colours, so
+  the names had none and the comparison refused nearly all of them.
+- **After the fact, with no new call** (`scripts/experiments/recognition_rescore.py`): with the
+  colour read from the picture by code, `list` gets 239 of 250 (179 found, 2 wrong objects, 60 of 60
+  right to say no) and `crop` 210. This was tried after the answers were seen, on the same pictures,
+  so it is a thing to test and not a result. It needs new pictures.
+
+**Not covered:** real pictures, objects other than coloured shapes, more than one answer to the same
+question, and the camera problems for the four ways of the second comparison.
+
 ## 4. Driving to what was recognised
 
 Few scenes, each played several times, for what a still picture cannot show: finding the object from
@@ -134,7 +174,7 @@ not been checked.
 | --- | --- | --- | --- |
 | S1 | Pictures: the three families with coloured boxes, the four outcomes, one set to choose on and one to decide on | a perfect stand-in scores full marks, and a stand-in with planted mistakes loses exactly those | none |
 | S2 | Harder pictures: shapes, sizes and sides with lookalikes; the camera problems; the prepared pictures | the colour finder fails where colour does not decide; a perfect stand-in still scores full marks | none |
-| S3 | Models compared on S2's pictures, each with and without preparation, as a training project | the comparison names both sides, with counts per family and per camera problem | yes: shown before the run, on the operator's go |
+| S3 | *(first two comparisons run, section 3.1)* Models compared on S2's pictures, each with and without preparation, as a training project | the comparison names both sides, with counts per family and per camera problem | yes: shown before the run, on the operator's go |
 | S3b | Household objects in furnished rooms, then real photos from the lab's own cameras | the same scoring; real photos labelled in the Workshop | none to make them |
 | S4 | Driving to it: section 4's three points, then the EV3 with the camera | the stand-in reaches the right object; a robot whose camera is off fails | none for the proof |
 
