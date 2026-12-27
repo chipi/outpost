@@ -34,8 +34,9 @@ profile ... we have to have 2 calibration sets per robot, once in sim, once in t
 2. **A term is named after the statistic computed** (the operator): `plan_loss_m`, `normal_error_m`,
    `cross_track_m` are measured; `map_discretization_m` and `rotation_drift_m` are not yet. No
    measured term is derived from another.
-3. **The floor** (`min_passage_width_m`, ADR-0030) is recorded as derived (twice the reach plus the
-   plan loss, 0.46 m), and becomes measured when a sweep finds a gap that fails.
+3. **The floor** (`min_passage_width_m`, ADR-0030) is recorded as derived (twice the alert ring
+   plus the plan loss, 0.41 m; the walking reach and 0.46 m until 2026-12-27), and becomes measured
+   when a sweep finds a gap that fails.
 4. **Two kinds of procedure.** A *calibration motion*: one scripted motion, one number, through the
    navigator API's `calibration.*`. A *characterization test*: a batch of challenge runs on a named
    calibration course, then a committed analysis over their records that writes one term; it names

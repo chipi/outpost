@@ -207,7 +207,7 @@ RFC-0044 section 5, in order. The operator writes each change.
 | # | If | Then |
 | --- | --- | --- |
 | 1 | the value is within the protocol's tolerance of the profile's | its `provenance` becomes `real-measured`; no number changes |
-| 2 | it is outside | the real value goes into the **base** profile; derived values are recomputed in the same change (`min_passage_width_m` follows `footprint.reach_m`); a model whose `trained_on` holds it is marked |
+| 2 | it is outside | the real value goes into the **base** profile; derived values are recomputed in the same change (`min_passage_width_m` follows `footprint.alert_m` and the plan loss); a model whose `trained_on` holds it is marked |
 | 3 | after 2 | the simulator follows: retune once against the whole session, accepted only if every value measured before still agrees in tolerance. The duck's retune is a recorded patch in `robots/duck/sim/patches/` |
 | 4 | the simulator cannot follow | the simulator's value goes in `variants.sim`, with a `why` |
 

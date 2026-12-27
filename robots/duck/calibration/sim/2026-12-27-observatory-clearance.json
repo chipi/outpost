@@ -1,0 +1,40 @@
+{
+  "protocol": "observatory-clearance",
+  "protocol_rev": 1,
+  "date": "2026-12-27",
+  "by": "an agent's session, on the operator's go",
+  "robot": "duck",
+  "conditions": {
+    "environment": "the simulator",
+    "controller": "the rules navigator",
+    "challenges": "1-4, 14, 15 (30 scenes) and 25-27 (17 scenes), three repeats",
+    "baseline": "the floor's baseline",
+    "navigator_commits": "664076b9",
+    "runs": 141,
+    "runs_on_an_uncommitted_tree": 0,
+    "runs_with_ticks_near_an_obstacle": 125,
+    "ticks_near_an_obstacle": 13304,
+    "near": "within 0.30 m of an obstacle"
+  },
+  "raw": "the 141 runs in ~/.cache/robotics-lab-rounds/baseline-floor2/ (clear.json, floor.py), read by `observatory clearance`; summary in docs/wip/LEARNING-ARC-PLAN.md",
+  "values": {
+    "error_budget.terms.plan_loss_m.value": {
+      "value": 0.073,
+      "stat": "p95 over runs of each run's p95, the plan's clearance less the truth's at the ticks within 0.30 m of an obstacle with a plan in force; to the nearest mm (0.0725); n runs",
+      "n": 125,
+      "tolerance": null
+    },
+    "error_budget.terms.normal_error_m.value": {
+      "value": 0.028,
+      "stat": "p95 pooled over the ticks within 0.30 m of an obstacle, signed (its upper tail, the room the belief overstated); to the nearest mm (0.0283); n ticks",
+      "n": 13304,
+      "tolerance": null
+    },
+    "error_budget.terms.cross_track_m.value": {
+      "value": 0.06,
+      "stat": "p95 pooled over the ticks within 0.30 m of an obstacle with a plan in force, a size; to the nearest mm (0.0597); n ticks",
+      "n": 13304,
+      "tolerance": null
+    }
+  }
+}

@@ -512,12 +512,14 @@ DENSE_PITCH_M = (0.45, 0.55)     # challenge 25: column to column
 
 # Challenges 29-31 (ADR-0030 decision 5): 24's, 25's and 28's layouts inside the operational design domain, every scene's clearance
 # at least half the robot's minimum passage width (`floor_clearance_m`), a narrower draw drawn again. The ranges are the narrowest
-# where most draws clear the 0.46 m floor (seeds 301-320, 2026-12-03); 25's columns move apart with its gap, since the way through
-# its lattice is between the columns.
-FLOOR_DOOR_GAP_M = (0.46, 0.52)       # challenge 29
-FLOOR_DENSE_GAP_M = (0.46, 0.54)      # challenge 30
-FLOOR_DENSE_PITCH_M = (0.66, 0.76)
-FLOOR_BEHIND_GAP_M = (0.58, 0.66)     # challenge 31: its box placed from the gap's edge (box_behind_door_at_floor)
+# where most draws clear the 0.41 m floor and 9 or more of seeds 1-12 have no way 3 cm wider a side (2026-12-27; for the 0.46 m
+# floor before it they were 0.46-0.52, 0.46-0.54 by 0.66-0.76, and 0.58-0.66). 25's columns move with its gap, since the way through
+# its lattice is between them; its field leaves boxes out at random, so its scenes sit less tightly at the floor (7 of seeds 1-20
+# have a way 3 cm wider).
+FLOOR_DOOR_GAP_M = (0.41, 0.47)       # challenge 29
+FLOOR_DENSE_GAP_M = (0.41, 0.45)      # challenge 30
+FLOOR_DENSE_PITCH_M = (0.55, 0.65)
+FLOOR_BEHIND_GAP_M = (0.53, 0.61)     # challenge 31: its box placed from the gap's edge (box_behind_door_at_floor)
 FLOOR_PARENT = {"29": "24", "30": "25", "31": "28"}   # each draws from its parent's seed: the parent's room, the gap from its own range
 FLOOR_CELL_M = 0.02                   # the floor check's grid: an accepted path's true clearance is under the radius by at most
                                       # c^2/(4r), 0.4 mm here, but a way up to c/sqrt(2) wider can be refused, so a gap at a range's

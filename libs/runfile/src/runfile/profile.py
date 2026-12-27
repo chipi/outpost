@@ -713,8 +713,8 @@ def _check_version(raw) -> None:
 
 
 def _min_passage_width(p: dict) -> float:
-    """The duck's floor (ADR-0030, RFC-0034 section 3.1): twice the walking reach plus the plan loss, to the nearest 0.01 m."""
-    return round(2 * (p["footprint"]["reach_m"] + p["error_budget"]["terms"]["plan_loss_m"]["value"]), 2)
+    """The duck's floor (ADR-0030 as amended 2026-12-26, RFC-0034 section 3.1): twice the alert ring plus the plan loss, to the nearest 0.01 m."""
+    return round(2 * (p["footprint"]["alert_m"] + p["error_budget"]["terms"]["plan_loss_m"]["value"]), 2)
 
 
 # A `derived` value is a function of the merged profile, kept here (RFC-0044 section 4.1), and checked equal to it: dotted path of the

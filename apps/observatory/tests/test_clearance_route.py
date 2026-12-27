@@ -82,7 +82,11 @@ with tempfile.TemporaryDirectory() as tmp:
     made("duck/ch-syn/ticks-later", HEAD + [(1.5, "end", {"verdict": "reached"})], **evaluated)
     by = Path(tmp) / "evaluated-by.json"
     own = json.loads((Path(__file__).resolve().parents[3] / "robots" / "duck" / "profile.json").read_text())
-    by.write_text(json.dumps({**own, "footprint": {**own["footprint"], "alert_m": 0.21}}))
+    wide = json.loads(json.dumps(own))
+    wide["footprint"]["alert_m"] = 0.21
+    terms = wide["variants"]["sim"]["error_budget"]["terms"]
+    terms["min_passage_width_m"]["value"] = round(2 * (0.21 + terms["plan_loss_m"]["value"]), 2)       # derived from the alert ring (ADR-0030): a profile that moves one moves both
+    by.write_text(json.dumps(wide))
     made("duck/ch-syn/evaluated-by", HEAD + WALK + [(1.5, "end", {"verdict": "reached"})], **evaluated, evaluator_profile=profilestore.describe(by))
     made("duck/ch-syn/evaluated-stale", HEAD + WALK + [(1.5, "end", {"verdict": "reached"})], **evaluated,
          evaluator_profile={**profilestore.describe(by), "checksum": "sha256:0"})

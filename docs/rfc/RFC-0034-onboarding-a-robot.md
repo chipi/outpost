@@ -64,11 +64,11 @@ one shows which others predate a change (section 3.5). The simulator's variant, 
 
 ```json
 "variants": {"sim": {"error_budget": {"terms": {
-  "plan_loss_m": {"value": 0.113, "stat": "p95 over runs of each run's p95, ticks within 0.30 m; n runs",
-                  "n": 192, "procedure": "clearance", "measured": "2026-12-03, ...", "why": "..."},
-  "min_passage_width_m": {"value": 0.46,
-                          "stat": "derived: 2 x (footprint.reach_m + plan_loss_m), to the nearest 0.01 m",
-                          "n": null, "procedure": null, "measured": "kept by the operator ...",
+  "plan_loss_m": {"value": 0.073, "stat": "p95 over runs of each run's p95, ticks within 0.30 m; n runs",
+                  "n": 125, "procedure": "clearance", "measured": "2026-12-27, ...", "why": "..."},
+  "min_passage_width_m": {"value": 0.41,
+                          "stat": "derived: 2 x (footprint.alert_m + plan_loss_m), to the nearest 0.01 m",
+                          "n": null, "procedure": null, "measured": "derived ...",
                           "why": "..."},
   "rotation_drift_m": {"value": null, "stat": null, "n": null, "procedure": "rotation_drift",
                        "measured": "not measured", "why": "..."}
@@ -111,12 +111,13 @@ one shows which others predate a change (section 3.5). The simulator's variant, 
   simulator's, `variants.real` none until the physical round. Numbers already elsewhere (the
   circumscribed radius walking, `footprint.reach_m`; the odometry scale) are named in a formula,
   not copied.
-- **The floor**, `min_passage_width_m`, is recorded as **derived** (the operator, 2026-12-03): twice
-  the reach plus the plan loss, 0.461 m, kept as 0.46 m. The traversability sweep passed 12 of 12
-  at every gap down to 0.40 m, so it placed no edge (ADR-0030, "Built"). The floor becomes
-  measured when a sweep finds a gap under 9 of 12; it is then compared with the terms, and a
-  measured floor well above the derived one names a rule that does not read width. Until then the
-  floor is the terms' value, not the robot's measured limit.
+- **The floor**, `min_passage_width_m`, is recorded as **derived** (the operator, 2026-12-03):
+  twice the reach plus the plan loss, 0.461 m, kept as 0.46 m; since 2026-12-27 twice the alert
+  ring plus the plan loss measured again, 0.406 m, kept as 0.41 m (ADR-0030's amendment). The
+  traversability sweep passed 12 of 12 at every gap down to 0.40 m, so it placed no edge (ADR-0030,
+  "Built"). The floor becomes measured when a sweep finds a gap under 9 of 12; it is then compared
+  with the terms, and a measured floor well above the derived one names a rule that does not read
+  width. Until then the floor is the terms' value, not the robot's measured limit.
 
 ### 3.2 Two kinds of procedure
 

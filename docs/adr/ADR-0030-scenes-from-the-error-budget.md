@@ -10,6 +10,14 @@ of that run is written in the docs as of 2026-12-08, so the floor of 0.46 m stan
 profile is `profile_version` 3 now (the `judge` block became `evaluator`,
 [ADR-0034](ADR-0034-one-version-of-each-file-format.md)); decision 2's "only version 2 is read"
 read as "only the current version".
+**Amended 2026-12-27 (the operator, 2026-12-26 and 27):** the floor is twice the **alert ring**
+(`footprint.alert_m`, 0.13 m) plus the plan loss measured again on 664076b9 (0.073 m over 125
+runs): **0.41 m, a clearance of 0.205 m**, in place of 0.46 m from the walking reach and 0.113 m.
+Challenges 29 to 31 are redrawn at it, so their scenes differ from every run before this date, on
+every seed: gaps 0.41 to 0.47, 0.41 to 0.45 (columns 0.55 to 0.65 m apart) and 0.53 to 0.61 m. Over
+seeds 1 to 20 the narrowest clearances are 0.205, 0.205 and 0.212 m; 29 keeps its parent's room in
+17 of 20 seeds, 31 in 20, and 7 of 30's 20 scenes have a way 3 cm wider a side, since its field
+leaves boxes out at random. The numbers in "Built" below are those of 2026-12-03.
 **Date:** 2026-12-03
 **Context documents:** [`docs/wip/LEARNING-ARC-FINDINGS.md`](../wip/LEARNING-ARC-FINDINGS.md) (the
 error terms, the refusals at the doors), [`docs/wip/LEARNING-ARC-PLAN.md`](../wip/LEARNING-ARC-PLAN.md)

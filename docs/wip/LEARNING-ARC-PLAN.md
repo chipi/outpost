@@ -256,8 +256,15 @@ of 2026-12-20 said do not keep it (141 of 144 against 137, p 0.1675, the rule as
 
 **Not covered:** the cause of ch26-s3's contact; the floor does not contain what the depth sensor
 cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the
-profile's `plan_loss_m` and `min_passage_width_m` still hold the old values and change with the
-redraw of challenges 29 to 31; the interval is about the scenes drawn, not other builds.
+interval is about the scenes drawn, not other builds.
+
+**In the profile, 2026-12-27 (the operator).** `plan_loss_m` 0.073 and `min_passage_width_m` 0.41:
+rounded to a centimetre, the floor is 0.205 m of clearance. All 17 v2 scenes gate. Of v1's, ch3-s4
+(0.195 m), ch2-s5 and ch3-s5 (0.203 m) and ch2-s2 (0.204 m) are under it and are reported; ch3-s1 and
+ch3-s2 gate. Challenges 29 to 31 are redrawn, so no earlier run of theirs compares with a new one, and
+the sealed seeds 501 to 508 draw their new scenes; nothing has run on them. **Before the next deploy:**
+the profile reader now refuses a duck profile that holds the old width as `derived`. This machine's
+store has no saved version; svc-1's (`<state>/profiles/duck/`) has not been looked at.
 
 **Order of the work after the amendment:** re-measure the plan loss (no tuning); then the in-floor
 navigator bugs the round found (the start-pose phantom refusal, ch14-s1 and others; the route

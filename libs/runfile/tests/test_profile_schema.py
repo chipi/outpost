@@ -413,21 +413,22 @@ check("variant merge: the base's own term, in the real variant, keeps the base's
 
 
 # derived
-def with_reach(reach, plan_loss, value, kind="derived"):
-    p = prov(footprint={"radius_m": 0.1, "height_m": 0.2, "reach_m": reach})
+def with_alert(alert, plan_loss, value, kind="derived"):
+    p = prov(footprint={"radius_m": 0.1, "height_m": 0.2, "reach_m": 0.1175, "alert_m": alert})
     terms = {"plan_loss_m": {**copy.deepcopy(TERM), "value": plan_loss, "provenance": {"value": "assumed"}},
-             "min_passage_width_m": {"value": value, "stat": "derived: 2 x (reach + plan loss)", "n": None, "procedure": None,
+             "min_passage_width_m": {"value": value, "stat": "derived: 2 x (alert + plan loss)", "n": None, "procedure": None,
                                      "measured": "kept by the operator", "why": "the floor", "provenance": {"value": kind}}}
     p["variants"]["sim"] = {"error_budget": {"terms": terms}}
     return p
 
 
-check("derived: min_passage_width_m equal to 2 x (reach + plan loss), to 0.01 m, validates (the duck's 0.1175 and 0.113 give 0.46)",
-      validate_profile(with_reach(0.1175, 0.113, 0.46)) is not None)
-ok, why = refused(with_reach(0.1175, 0.113, 0.5), "min_passage_width_m")
+check("derived: min_passage_width_m equal to 2 x (alert + plan loss), to 0.01 m, validates (the duck's 0.13 and 0.073 give 0.41)",
+      validate_profile(with_alert(0.13, 0.073, 0.41)) is not None)
+check("derived: the floor from the walking reach (0.38, the rule before 2026-12-27) is refused: the alert ring is the contact limit", refused(with_alert(0.13, 0.073, 0.38), "min_passage_width_m")[0])
+ok, why = refused(with_alert(0.13, 0.073, 0.5), "min_passage_width_m")
 check("derived: min_passage_width_m not equal to its function of the merged profile is refused", ok and "derived" in why, why)
 check("derived: the same value kept as `assumed` is not checked (only a value that says derived is)",
-      validate_profile(with_reach(0.1175, 0.113, 0.5, "assumed")) is not None)
+      validate_profile(with_alert(0.13, 0.073, 0.5, "assumed")) is not None)
 check("derived: a `derived` value with no function in DERIVED is refused",
       refused(prov(extra=lambda p: p["locomotion"]["provenance"].__setitem__("yaw_gain", "derived")), "derived")[0])
 check("derived: DERIVED holds the duck's one entry", list(getattr(P, "DERIVED", {})) == ["error_budget.terms.min_passage_width_m.value"],

@@ -175,8 +175,8 @@ OLD = {
                      "assoc_m": DUCK_LIMITS.assoc_m, "unique_m": DUCK_LIMITS.unique_m,    # semantic_map.ASSOC_M, UNIQUE_M
                      # new in ADR-0030 (no constant before it): the simulator's minimum passage width and the measured terms
                      # with their counts (RFC-0034 step 2): runs for the plan loss, near ticks for the pooled two
-                     "terms": {"min_passage_width_m": {"value": 0.46}, "plan_loss_m": {"value": 0.113, "n": 192},
-                               "normal_error_m": {"value": 0.089, "n": 26699}, "cross_track_m": {"value": 0.060, "n": 26699}}},
+                     "terms": {"min_passage_width_m": {"value": 0.41}, "plan_loss_m": {"value": 0.073, "n": 125},
+                               "normal_error_m": {"value": 0.028, "n": 13304}, "cross_track_m": {"value": 0.060, "n": 13304}}},
     "evaluator": {"fall_z_m": 0.06,                       # evaluator.FALLEN_Z_M
               "drop_margin_m": 0.15,                  # challenge.evaluator.DROP_MARGIN_M
               "reached_m": 0.25,                      # evaluate.REACHED_M
@@ -284,16 +284,16 @@ check("what the variants do not change is the same in both",
       REAL.footprint.data == SIM.footprint.data and REAL.locomotion.cruise_mps == SIM.locomotion.cruise_mps
       and REAL.error_budget.data == {k: v for k, v in SIM.error_budget.data.items() if k != "terms"})
 check("the minimum passage width and its terms are the simulator's alone (ADR-0030 decision 2): the real duck has none until measured",
-      SIM.error_budget.terms.min_passage_width_m.value == 0.46 and REAL.get("error_budget.terms") is None
+      SIM.error_budget.terms.min_passage_width_m.value == 0.41 and REAL.get("error_budget.terms") is None
       and all(t.get("measured") and t.get("why") for t in SIM.error_budget.terms.data.values()))
 terms = SIM.error_budget.terms
 check("the committed profile is version 4, its terms records: the two not measured are null with a reason, the floor derived",
       RAW["profile_version"] == 4 and terms.map_discretization_m.value is None and terms.rotation_drift_m.value is None
       and terms.rotation_drift_m.procedure == "rotation_drift" and terms.min_passage_width_m.stat.startswith("derived:")
       and terms.min_passage_width_m.n is None and terms.plan_loss_m.procedure == "clearance", terms.data)
-check("the committed floor is its formula, twice the walking reach plus the plan loss, to the nearest 0.01 m",
-      terms.min_passage_width_m.value == round(2 * (SIM.footprint.reach_m + terms.plan_loss_m.value), 2),
-      (terms.min_passage_width_m.value, 2 * (SIM.footprint.reach_m + terms.plan_loss_m.value)))
+check("the committed floor is its formula, twice the alert ring plus the plan loss (the operator, 2026-12-26), to the nearest 0.01 m",
+      terms.min_passage_width_m.value == round(2 * (SIM.footprint.alert_m + terms.plan_loss_m.value), 2),
+      (terms.min_passage_width_m.value, 2 * (SIM.footprint.alert_m + terms.plan_loss_m.value)))
 check("the plugins are named for every interface the blocks need",
       SIM.plugins.data == {"locomotion": "duck-walk@1", "range_sensing": "tof8x8@1", "localisation": "mapd@1", "looking": "duck-head@1",
                            "local_controller": "rules@1"})
