@@ -1,11 +1,11 @@
-// Saved layouts for both apps, in this browser only (never the server). A layout is the panels a viewer left open and the widths they chose;
+// Saved layouts for the apps, in this browser only (never the server). A layout is the panels a viewer left open and the widths they chose;
 // its shape is the app's `defaults`, and anything imported or read back is conformed to that shape: unknown keys dropped, wrong types refused.
 //
 //   rl.layouts.<app>         JSON {version, layouts: {name: state}}
 //   rl.layout.current.<app>  the name of the layout in use
 //
 // An empty object in `defaults` is a free map (panel id -> boolean, say): its keys are the viewer's, its values must be plain scalars.
-const SCOPES = ['observatory', 'control'];
+const SCOPES = ['observatory', 'control', 'workshop'];
 const MAX_BYTES = 64 * 1024;
 const MAX_NAME = 60;
 const MAX_KEYS = 200;
@@ -17,6 +17,7 @@ const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 export const DEFAULTS = {
   observatory: { panels: { left: true, right: true, open: {}, angles: true }, widths: { left: 280, right: 320 } },
   control: { panels: { open: {} }, widths: {} },
+  workshop: { views: {} },   // a list page's view, grid or list (parts/parts.js)
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

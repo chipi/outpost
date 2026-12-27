@@ -60,6 +60,15 @@ chose it on 2026-12-21 ("yes on one base").
 - `--scene-wall`, `-box`, `-box-line`, `-room`, `-halo`, `--view-glow`, `--view-edge`,
   `--grid-line`, `--veil-label`: the plan view's drawing.
 - `--seg-shadow`, `--track-faint`: a pressed segment, a faded track.
+- `--kind-depth`, `-picture`, `-detect`, `-range`, `-light`, `-motion`, `-touch`, `-robot`
+  (2026-12-27): what a sensor measures or a project is about. A kind is never a status and is
+  never shown by its colour alone: two of them can look alike to a colour-blind reader, so its
+  word or icon stands beside it. `test_kinds.py` keeps each one clear of the coloured statuses,
+  the accent, `--now` and the map's data colours. The `--ramp-cat-*` colours do not serve: they
+  are told apart from each other only, and two of them sit on the live yellow and the error red.
+- `--photo-ground`, `--photo-veil`, `--photo-ink` and `--photo-ok`, `-info`, `-warn`, `-error`,
+  `-live` (2026-12-27): a word on a photo and its glyph. The same in both themes, because the
+  photo is.
 
 **What the tests hold** (`libs/web/tests/test_tokens.py`, 88 checks): contrast of text,
 controls, STOP and the accent; live apart from warn; status never the value of a data colour;

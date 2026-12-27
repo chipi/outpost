@@ -111,8 +111,13 @@ generic name collided in Mission Control: `.sel` meant a select control and a ch
 | --- | --- | --- | --- | --- |
 | `rl-bar` | the top bar: brand, nav, app controls, theme | wraps on a phone | all three | `ui-topbar` in `libs/web` |
 | `rl-section` | uppercase header over a pane: title, count, one action, optional fold caret | open, closed | Observatory `.sec`; MC home `.panel > h2` (an `h2`, not a button); MC robot page `.shead` (a button that folds its section) | per app |
-| `rl-row` | one list item: picture or mark, name, status light with a word, one state line | chosen, hover | MC robot rows (shipped); Observatory rows; Workshop tables | per app |
-| `rl-fold` | a closed section with a one-line summary on its right; opens to the detail | open, closed | MC goal pane `details.fold` (shipped: "Expect and limits", "Name and folder"); MC "More" (mockup only); Workshop `details`; Observatory `.sec` | per app |
+| `rl-item` | one item of a list, a link: as a tile (a 16:9 picture with its state on it, name, one line, kinds), as a row (the same, facts and state at the right) or as a small tile | hover, focus | nothing yet; the Workshop's lists first | `libs/web/parts` |
+| `rl-kinds` | what a thing measures or is about: a dot in `--kind-*` and its word, never the dot alone | none | with `rl-item` | `libs/web/parts` |
+| `rl-tools` | a list's tools: search, `rl-filter` chips with their counts, status, then the `rl-switch` (Grid or List, kept per page by `layout/store.js`) and the main action at the right | pressed, none left | nothing yet; the Workshop's lists first | `libs/web/parts` |
+| `rl-head` | the head of an inner page: name in Sans 20/600, one line, actions at the right | none | nothing yet; the Workshop first, then Evaluations and Training | `libs/web/parts` |
+| `rl-empty` | a list with nothing to show: what is so, one line, one action | none | nothing yet; the Workshop first | `libs/web/parts` |
+| `rl-row` | one list item: picture or mark, name, status light with a word, one state line | chosen, hover | MC robot rows (shipped); Observatory rows | per app |
+| `rl-fold` | a closed section with a one-line summary on its right; opens to the detail | open, closed | MC goal pane `details.fold` (shipped: "Expect and limits", "Name and folder"); MC "More" (mockup only); Workshop `details`; Observatory `.sec` | `libs/web/parts`; no page uses it yet, each still has its own |
 | `rl-chip` | a small read-only pair, 24 px: a name and a value, or a link-like filter | plain, alarm | MC `.chip` (shipped) | per app |
 | `rl-pill` | a rounded status word: live, alarms, count | per status | MC mockup `.pill`; Observatory top bar | per app |
 | `rl-light` | a dot with its word; the word is required | ok, run, held, off | MC `.rlight` (shipped; `data-light`, words from the page's `robotLight`, not `status.js`) | per app |
@@ -233,8 +238,8 @@ becomes cards (Workshop). Folds carry what a desk shows beside.
 2. `rl-row` and `rl-light`: the robot row with a light and one state line is Mission Control
    only (shipped); the Observatory's rows and the Workshop's tables do not use it (not
    checked in depth).
-3. `rl-fold`: `details` with a one-line summary is a mockup in Mission Control (`details.fold`),
-   a bare `details` in the Workshop and a custom section in the Observatory.
+3. `rl-fold`: built in `libs/web/parts` (2026-12-27). Mission Control's `details.fold`, the
+   Workshop's bare `details` and the Observatory's section still have to move to it.
 4. `rl-chip` and `rl-pill`: two sizes of a rounded read-only tag, defined in each app's CSS.
 5. `rl-state-badge`: draft, verified and stale are drawn twice (Mission Control's env-status,
    the Workshop's badges); one component and one status mapping in `status.js`.

@@ -76,6 +76,12 @@
   --ramp-div-6: #674c3a; --ramp-div-7: #a26d49; --ramp-div-8: #e0915a; --ramp-div-9: #ffc198;
   --ramp-cat-1: #4c94ec; --ramp-cat-2: #fed252; --ramp-cat-3: #df6a59; --ramp-cat-4: #00f4fe;
   --ramp-cat-5: #45c1b4; --ramp-cat-6: #d6a20a; --ramp-cat-7: #a9ebab; --ramp-cat-8: #c96bb6;
+  /* what a thing measures or is about (UXS-003): never a status, never alone (its word or icon stands beside it); test_kinds.py keeps them clear of the others */
+  --kind-depth: #19bcd1; --kind-picture: #e79c79; --kind-detect: #a87afe; --kind-range: #4d78fd;
+  --kind-light: #a8d65a; --kind-motion: #d4c984; --kind-touch: #f472b6; --kind-robot: #58d9ce;
+  /* on a photo, the same in both themes: the ground of a dark photo, the veil and the ink of a word on it, and a state's glyph there */
+  --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
+  --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;
   /* controls: the border and the knob are UI boundaries (3:1) */
   --control-track: #2c3442; --control-knob: #8a93a3; --control-border: #737c8e;
   /* UXS-003: ink for text in a signal colour, the Observatory's time cursor (now), the plan view's drawing, the live line */
@@ -125,6 +131,10 @@
   --ramp-div-6: #dbbca8; --ramp-div-7: #be8864; --ramp-div-8: #9d551a; --ramp-div-9: #673200;
   --ramp-cat-1: #0256a9; --ramp-cat-2: #be7100; --ramp-cat-3: #992645; --ramp-cat-4: #00999f;
   --ramp-cat-5: #647ee0; --ramp-cat-6: #006470; --ramp-cat-7: #b5462b; --ramp-cat-8: #bf6971;
+  --kind-depth: #2d88b3; --kind-picture: #bc6960; --kind-detect: #7050e5; --kind-range: #2b53d4;
+  --kind-light: #457500; --kind-motion: #925c34; --kind-touch: #c2337e; --kind-robot: #148f80;
+  --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
+  --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;
   --control-track: #c9cfd8; --control-knob: #6b7485; --control-border: #727b8b;
   /* UXS-003: ink for text in a signal colour, the Observatory's time cursor (now), the plan view's drawing, the live line */
   --accent-ink: #155ea8; --now: #d9711c; --now-soft: rgba(217, 113, 28, .12); --now-on: #1a1206;
@@ -174,6 +184,10 @@
     --ramp-div-6: #dbbca8; --ramp-div-7: #be8864; --ramp-div-8: #9d551a; --ramp-div-9: #673200;
     --ramp-cat-1: #0256a9; --ramp-cat-2: #be7100; --ramp-cat-3: #992645; --ramp-cat-4: #00999f;
     --ramp-cat-5: #647ee0; --ramp-cat-6: #006470; --ramp-cat-7: #b5462b; --ramp-cat-8: #bf6971;
+    --kind-depth: #2d88b3; --kind-picture: #bc6960; --kind-detect: #7050e5; --kind-range: #2b53d4;
+    --kind-light: #457500; --kind-motion: #925c34; --kind-touch: #c2337e; --kind-robot: #148f80;
+    --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
+    --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;
     --control-track: #c9cfd8; --control-knob: #6b7485; --control-border: #727b8b;
     /* UXS-003: ink for text in a signal colour, the Observatory's time cursor (now), the plan view's drawing, the live line */
     --accent-ink: #155ea8; --now: #d9711c; --now-soft: rgba(217, 113, 28, .12); --now-on: #1a1206;
