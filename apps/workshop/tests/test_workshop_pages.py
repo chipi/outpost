@@ -6422,7 +6422,7 @@ def projects_checks(browser, base, scratch):
     one = lambda target, k: post(f"/{chosen}/scores", {"target": target, "set": "new", "passes": 8 * k, "scenes": 8, "runs_per_scene": 1, "contacts": 0, "commit": base_commit, "source": {"type": "evaluation", "id": "ev"},
                                                        "by_scene": [{"scene": f"s{i}", "passes": k, "contacts": 0} for i in range(8)]})
     one("baseline", 0)
-    post(f"/{chosen}/lock", {"confirm": True})
+    post(f"/{chosen}/goal/lock", {"confirm": True})
     says = one("a1", 1)["decisions"]
     for width in (1100, 390):
         ctx, page, problems = open_page(browser, base + "/projects/" + chosen, "dark", width=width)
