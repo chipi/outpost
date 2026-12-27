@@ -1,0 +1,608 @@
+"""The Workshop's training projects (RFC-0059 sections 2, 3, 4.1, 4.3, 5 and 8; build step P1): what is wrong, what would prove it better, every attempt with its one change and its
+counts, and how the project ended. The record only: nothing here launches, scores, decides or calls another app.
+
+Where: `<state>/projects/<id>/events.jsonl`, one JSON event a line, appended, never rewritten. An event is `{n, prev, time, client, kind, ...}`: `n` counts from 1, `prev` is the sha256 of the
+previous line's bytes (null for the first), and the first event, `create`, names the format's version. The project is what its events add up to (`fold`), so a history can be read, and a
+check of it can be made, by anyone with the file.
+
+What this module decides (each is one place to change):
+ - a line that cannot be read, a `prev` that is not the hash of the line before, a gap in `n` or an event that breaks a rule is a broken chain: a read reports it (`chain.ok` false, and the
+   project as far as it was sound), nothing is repaired, and every further write is refused. Only a torn LAST line, one with no newline after it (a crash in the middle of a write that was
+   never answered), is not a break: a read ignores it, and the next write cuts it off first;
+ - a write holds a file lock (`flock`, so two threads and two processes queue), re-reads and re-checks the file, and then appends one line in one write, flushed to disk;
+ - the goal is `{measure, direction, limits, decision_rule}`; its sha256 (canonical JSON) is written at the lock. Before it `edit_goal` replaces the plan; after it only `amend_goal` changes
+   the goal or the sets, dated, with a reason and the old text kept in the event;
+ - a score is counts per set and the commit it was played at, with its source as a typed reference. A score at a commit other than the baseline's is kept and marked `comparable: false`;
+ - a reference is typed and names a thing by its own id or checksum, never a copy of it; `external` is a record outside the lab and says so."""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import threading
+import unicodedata
+from datetime import datetime, timezone
+from pathlib import Path
+
+FORMAT = 1
+ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[0-9]{1,2})?")   # a slug of the title, the date, and a number only when the id was taken
+ID_MAX = 80
+CLIENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
+SHA = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{7,40}")
+REF_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}")
+ATTEMPT = re.compile(r"a[1-9][0-9]{0,3}")
+KINDS = ("policy", "vision")
+DIRECTIONS = ("higher", "lower")
+OUTCOMES = ("done", "failed", "stopped")
+CONCLUSIONS = ("winner", "none_good_enough", "stopped")
+# RFC-0059 section 4.1: each set has one role, said in the words of the question it answers
+ROLES = {"select_on": "picks a checkpoint inside one attempt", "choose_on": "ranks the attempts: which is most promising (it proves nothing)",
+         "must_hold": "checks that what already works still works", "decide_on": "decides whether the chosen one is better than the baseline"}
+REF_TYPES = {"request": "Mission Control request", "job": "trainer job", "training_run": "training run", "model": "model by its sha256", "evaluation": "evaluation",
+             "lab_run": "lab run", "external": "record outside the lab"}
+LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "scores": 400, "limits": 20,
+          "title": 120, "problem": 4000, "text": 2000, "line": 200, "reason": 1000}
+
+
+class ProjectError(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def bad(message: str, code: str = "bad_request", status: int = 400) -> ProjectError:
+    return ProjectError(status, code, message)
+
+
+def canonical(value) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def goal_sha256(goal: dict) -> str:
+    return sha256_hex(canonical(goal))
+
+
+def slug(title: str) -> str:
+    folded = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    s = re.sub(r"[^a-z0-9]+", "-", folded.lower()).strip("-")[:40].strip("-")
+    return s or "project"
+
+
+# ---- the shapes a body may take: each returns the clean value or raises ProjectError(400) ----
+def _str(v, name: str, limit: int, required: bool = True, multiline: bool = False):
+    if v is None and not required:
+        return None
+    if not isinstance(v, str):
+        raise bad(f"{name} must be text")
+    v = v.strip()
+    if not v:
+        if required:
+            raise bad(f"{name} is required")
+        return None
+    if len(v) > limit:
+        raise bad(f"{name} is at most {limit} characters, not {len(v)}", "too_long")
+    try:
+        v.encode("utf-8")
+    except UnicodeEncodeError:
+        raise bad(f"{name} has a character that is not text") from None
+    if any(unicodedata.category(c) == "Cc" and not (multiline and c in "\n\t") for c in v):
+        raise bad(f"{name} has a control character" + ("" if multiline else " (a new line too: it is one line)"))
+    return v
+
+
+def _int(v, name: str, low: int, high: int):
+    if not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high:
+        raise bad(f"{name} must be a whole number from {low} to {high}, not {v!r}")
+    return v
+
+
+def _only(body, allowed: set, required: set, what: str) -> dict:
+    if not isinstance(body, dict):
+        raise bad(f"the body of {what} is a JSON object")
+    extra, missing = set(body) - allowed, required - set(body)
+    if extra:
+        raise bad(f"{what} has no field {sorted(extra)[0]!r} (its fields are {sorted(allowed)})")
+    if missing:
+        raise bad(f"{what} needs {sorted(missing)[0]!r}")
+    return body
+
+
+def parse_ref(raw, what: str = "a reference") -> dict:
+    """`{type, id}`; a model's id is its sha256; `external` is `{type, label, repository, commit, record_id}` and is marked as outside the lab."""
+    if not isinstance(raw, dict) or raw.get("type") not in REF_TYPES:
+        raise bad(f"{what} needs a type, one of {list(REF_TYPES)}")
+    if raw["type"] == "external":
+        _only(raw, {"type", "label", "repository", "commit", "record_id"}, {"type", "label", "repository", "commit", "record_id"}, what)
+        commit = _str(raw["commit"], f"{what}: commit", 40)
+        if not COMMIT.fullmatch(commit):
+            raise bad(f"{what}: commit is 7 to 40 lower-case hex digits")
+        return {"type": "external", "label": _str(raw["label"], f"{what}: label", LIMITS["line"]), "repository": _str(raw["repository"], f"{what}: repository", LIMITS["line"]),
+                "commit": commit, "record_id": _str(raw["record_id"], f"{what}: record_id", 128)}
+    _only(raw, {"type", "id"}, {"type", "id"}, what)
+    rid = _str(raw["id"], f"{what}: id", 128)
+    if raw["type"] == "model":
+        if not SHA.fullmatch(rid):
+            raise bad(f"{what}: a model is named by its sha256 (64 lower-case hex digits)")
+    elif not REF_ID.fullmatch(rid):
+        raise bad(f"{what}: id is 1 to 128 letters, digits and . _ : / @ + -")
+    return {"type": raw["type"], "id": rid}
+
+
+def parse_goal(raw) -> dict:
+    g = _only(raw, {"measure", "direction", "limits", "decision_rule"}, {"measure", "direction"}, "the goal")
+    limits = g.get("limits", [])
+    if not isinstance(limits, list):
+        raise bad("the goal's limits are a list of sentences")
+    if len(limits) > LIMITS["limits"]:
+        raise bad(f"the goal has at most {LIMITS['limits']} limits", "too_many")
+    if g["direction"] not in DIRECTIONS:
+        raise bad(f"the goal's direction is one of {list(DIRECTIONS)}")
+    rule = _only(g.get("decision_rule", {}), {"runs_per_scene", "alpha", "candidates_per_set", "text"}, set(), "the decision rule")
+    alpha = rule.get("alpha", 0.05)
+    if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or not 0 < alpha <= 0.5:
+        raise bad("alpha is a number above 0 and at most 0.5")
+    return {"measure": _str(g["measure"], "the goal's measure", LIMITS["line"]), "direction": g["direction"],
+            "limits": [_str(x, "a limit", LIMITS["line"]) for x in limits],
+            "decision_rule": {"runs_per_scene": _int(rule.get("runs_per_scene", 3), "runs_per_scene", 1, 20), "alpha": alpha,
+                              "candidates_per_set": _int(rule.get("candidates_per_set", 1), "candidates_per_set", 1, 10),
+                              "text": _str(rule.get("text"), "the decision rule's text", LIMITS["text"], False, True)}}
+
+
+def parse_sets(raw) -> list:
+    if not isinstance(raw, list):
+        raise bad("sets are a list of test sets")
+    if len(raw) > LIMITS["sets"]:
+        raise bad(f"a project has at most {LIMITS['sets']} test sets", "too_many")
+    out, names = [], set()
+    for s in raw:
+        s = _only(s, {"name", "role", "scenes", "note"}, {"name", "role"}, "a test set")
+        name = _str(s["name"], "a set's name", 64)
+        if name in names:
+            raise bad(f"the set {name!r} is listed twice")
+        if s["role"] not in ROLES:
+            raise bad(f"a set's role is one of {list(ROLES)}")
+        names.add(name)
+        out.append({"name": name, "role": s["role"], "scenes": None if s.get("scenes") is None else _int(s["scenes"], "a set's scenes", 1, 1_000_000),
+                    "note": _str(s.get("note"), "a set's note", LIMITS["line"], False)})
+    return out
+
+
+def parse_baseline(raw) -> dict:
+    b = _only(raw, {"used", "model_sha256", "commit", "note"}, {"used", "commit"}, "the baseline")
+    commit = _str(b["commit"], "the baseline's commit", 40)
+    if not COMMIT.fullmatch(commit):
+        raise bad("the baseline's commit is the repository commit it was scored at: 7 to 40 lower-case hex digits")
+    sha = b.get("model_sha256")
+    if sha is not None and not (isinstance(sha, str) and SHA.fullmatch(sha)):
+        raise bad("the baseline's model is named by its sha256 (64 lower-case hex digits), or left out for the rules")
+    return {"used": _str(b["used"], "what is used today", LIMITS["line"]), "model_sha256": sha, "commit": commit, "note": _str(b.get("note"), "the baseline's note", LIMITS["line"], False)}
+
+
+def same_commit(a: str, b: str) -> bool:
+    return a.startswith(b) or b.startswith(a)
+
+
+def confirmed(body, what: str) -> None:
+    if not isinstance(body, dict) or body.get("confirm") is not True:
+        raise ProjectError(428, "confirmation_required", f"{what} needs \"confirm\": true in the body: it is written once and not undone")
+
+
+# ---- the events: parse a body into an event's own fields ----
+def parse_create(body) -> dict:
+    b = _only(body, {"title", "problem", "kind", "robot", "environment", "baseline", "goal", "sets"}, {"title", "problem", "kind", "baseline", "goal"}, "a project")
+    if b["kind"] not in KINDS:
+        raise bad(f"kind is one of {list(KINDS)}")
+    robot = _str(b.get("robot"), "robot", 64, b["kind"] == "policy")
+    env = _str(b.get("environment"), "environment", 64, b["kind"] == "policy")
+    return {"format": FORMAT, "title": _str(b["title"], "title", LIMITS["title"]), "problem": _str(b["problem"], "problem", LIMITS["problem"], True, True), "project_kind": b["kind"],
+            "robot": robot, "environment": env, "baseline": parse_baseline(b["baseline"]), "goal": parse_goal(b["goal"]), "sets": parse_sets(b.get("sets", []))}
+
+
+def parse_edit_goal(body) -> dict:
+    b = _only(body, {"problem", "baseline", "goal", "sets"}, set(), "the plan")
+    if not b:
+        raise bad("name what to change: problem, baseline, goal or sets")
+    out = {}
+    if "problem" in b:
+        out["problem"] = _str(b["problem"], "problem", LIMITS["problem"], True, True)
+    if "baseline" in b:
+        out["baseline"] = parse_baseline(b["baseline"])
+    if "goal" in b:
+        out["goal"] = parse_goal(b["goal"])
+    if "sets" in b:
+        out["sets"] = parse_sets(b["sets"])
+    return out
+
+
+def parse_amend(body) -> dict:
+    b = _only(body, {"goal", "sets", "reason", "confirm"}, {"reason"}, "an amendment")
+    confirmed(b, "an amendment")
+    if "goal" not in b and "sets" not in b:
+        raise bad("an amendment changes the goal or the sets")
+    out = {"reason": _str(b["reason"], "the reason", LIMITS["reason"], True, True)}
+    if "goal" in b:
+        out["goal"] = parse_goal(b["goal"])
+    if "sets" in b:
+        out["sets"] = parse_sets(b["sets"])
+    return out
+
+
+def parse_attempt(body) -> dict:
+    b = _only(body, {"label", "parent", "change", "expected"}, {"change", "expected"}, "an attempt")
+    parent = b.get("parent")
+    if parent is not None and not (isinstance(parent, str) and ATTEMPT.fullmatch(parent)):
+        raise bad("parent is an attempt's id (a1, a2, ...), or left out for the baseline")
+    return {"label": _str(b.get("label"), "label", 80, False), "parent": parent, "change": _str(b["change"], "the one change", LIMITS["text"], True, True),
+            "expected": _str(b["expected"], "what is expected", LIMITS["text"], True, True)}
+
+
+def parse_target(v, allow_baseline: bool = False):
+    if v == "project" or (allow_baseline and v == "baseline") or (isinstance(v, str) and ATTEMPT.fullmatch(v)):
+        return v
+    raise bad("target is " + ("'project', " if not allow_baseline else "'baseline', ") + "or an attempt's id (a1, a2, ...)")
+
+
+def parse_attach(body) -> dict:
+    b = _only(body, {"target", "ref"}, {"target", "ref"}, "a reference")
+    return {"target": parse_target(b["target"]), "ref": parse_ref(b["ref"])}
+
+
+def parse_outcome(body) -> dict:
+    b = _only(body, {"attempt", "state", "reason"}, {"attempt", "state"}, "an outcome")
+    if b["state"] not in OUTCOMES:
+        raise bad(f"state is one of {list(OUTCOMES)}")
+    attempt = parse_target(b["attempt"])
+    if attempt == "project":
+        raise bad("attempt is an attempt's id (a1, a2, ...)")
+    reason = _str(b.get("reason"), "the reason", LIMITS["reason"], b["state"] != "done", True)
+    return {"attempt": attempt, "state": b["state"], "reason": reason}
+
+
+def parse_scores(body) -> dict:
+    b = _only(body, {"target", "set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source"}, {"target", "set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source"}, "scores")
+    target = parse_target(b["target"], True)
+    if target == "project":
+        raise bad("target is 'baseline' or an attempt's id (a1, a2, ...)")
+    scenes, runs = _int(b["scenes"], "scenes", 1, 1_000_000), _int(b["runs_per_scene"], "runs_per_scene", 1, 100)
+    passes = _int(b["passes"], "passes", 0, scenes * runs)
+    commit = _str(b["commit"], "commit", 40)
+    if not COMMIT.fullmatch(commit):
+        raise bad("commit is the repository commit the set was played at: 7 to 40 lower-case hex digits")
+    return {"target": target, "set": _str(b["set"], "set", 64), "passes": passes, "scenes": scenes, "runs_per_scene": runs, "contacts": _int(b["contacts"], "contacts", 0, 10_000_000),
+            "commit": commit, "source": parse_ref(b["source"], "the source")}
+
+
+def parse_conclusion(body, final: bool) -> dict:
+    allowed = {"outcome", "winner", "reason", "learned"} | ({"confirm"} if final else set())
+    b = _only(body, allowed, {"outcome", "reason", "learned"}, "a conclusion")
+    if final:
+        confirmed(b, "concluding")
+    if b["outcome"] not in CONCLUSIONS:
+        raise bad(f"outcome is one of {list(CONCLUSIONS)}")
+    winner = b.get("winner")
+    if winner is not None and not (b["outcome"] == "winner" and isinstance(winner, str) and ATTEMPT.fullmatch(winner)):
+        raise bad("winner is an attempt's id, and only for the outcome 'winner'")
+    if final and b["outcome"] == "winner" and winner is None:
+        raise bad("the outcome 'winner' names the attempt that won (winner: a1, a2, ...)")
+    return {"outcome": b["outcome"], "winner": winner, "reason": _str(b["reason"], "the reason", LIMITS["reason"], True, True),
+            "learned": _str(b["learned"], "what was learned", LIMITS["text"], True, True)}
+
+
+PARSERS = {"add_attempt": parse_attempt, "attach_ref": parse_attach, "record_outcome": parse_outcome, "record_scores": parse_scores, "edit_goal": parse_edit_goal, "amend_goal": parse_amend,
+           "draft_conclusion": lambda b: parse_conclusion(b, False), "conclude": lambda b: parse_conclusion(b, True)}
+
+
+def parse_lock(body) -> dict:
+    _only(body, {"confirm"}, set(), "the lock")
+    confirmed(body, "locking the goal")
+    return {}
+
+
+PARSERS["lock_goal"] = parse_lock
+
+
+# ---- the fold ----
+def new_project() -> dict:
+    return {"id": None, "format": None, "title": None, "problem": None, "kind": None, "robot": None, "environment": None, "created_at": None, "created_by": None, "baseline": None,
+            "baseline_scores": [], "baseline_refs": [], "refs": [], "goal": None, "sets": [], "lock": None, "amendments": [], "edits": 0, "attempts": [], "draft": None, "conclusion": None,
+            "status": "open", "updated_at": None, "events": 0}
+
+
+def _attempt(p: dict, aid: str) -> dict:
+    for a in p["attempts"]:
+        if a["id"] == aid:
+            return a
+    raise ProjectError(404, "no_such_attempt", f"this project has no attempt {aid!r} (it has {[a['id'] for a in p['attempts']] or 'none'})")
+
+
+def _check_sets_in_use(p: dict, sets: list) -> None:
+    kept = {s["name"] for s in sets}
+    used = {sc["set"] for a in p["attempts"] for sc in a["scores"]} | {sc["set"] for sc in p["baseline_scores"]}
+    if used - kept:
+        raise ProjectError(409, "set_in_use", f"the set {sorted(used - kept)[0]!r} has scores kept against it: it stays")
+
+
+def apply(p: dict, ev: dict) -> None:
+    """Add one event to the project, or raise ProjectError for the rule it breaks. The writer calls it before it appends, a read calls it for every line: one set of rules."""
+    kind, first = ev["kind"], p["events"] == 0
+    if first != (kind == "create"):
+        raise ProjectError(409, "bad_history", "the first event is create, and no other is" if first else "a second create")
+    if p["conclusion"] is not None:
+        raise ProjectError(409, "concluded", "this project is concluded and takes no more writes")
+    by, at = ev["client"], ev["time"]
+    if kind == "create":
+        if ev["format"] != FORMAT:
+            raise ProjectError(409, "unknown_format", f"this project's format is {ev['format']!r}; this Workshop reads {FORMAT}")
+        p.update(format=ev["format"], title=ev["title"], problem=ev["problem"], kind=ev["project_kind"], robot=ev["robot"], environment=ev["environment"], baseline=ev["baseline"],
+                 goal=ev["goal"], sets=ev["sets"], created_at=at, created_by=by)
+    elif kind == "edit_goal":
+        if p["lock"]:
+            raise ProjectError(409, "goal_locked", "the goal is locked: change it with an amendment (amend), which keeps the old text")
+        if "sets" in ev:
+            _check_sets_in_use(p, ev["sets"])
+        for k in ("problem", "baseline", "goal", "sets"):
+            if k in ev:
+                p[k] = ev[k]
+        p["edits"] += 1
+    elif kind == "lock_goal":
+        if p["lock"]:
+            raise ProjectError(409, "goal_locked", "the goal is already locked")
+        if ev["goal_sha256"] != goal_sha256(p["goal"]):
+            raise ProjectError(409, "bad_history", "the lock's hash is not the goal's")
+        p["lock"] = {"at": at, "by": by, "goal_sha256": ev["goal_sha256"]}
+    elif kind == "amend_goal":
+        if not p["lock"]:
+            raise ProjectError(409, "goal_not_locked", "the goal is not locked yet: edit it, an amendment is for a locked goal")
+        if "sets" in ev:
+            _check_sets_in_use(p, ev["sets"])
+        change = {"at": at, "by": by, "reason": ev["reason"]}
+        for k in ("goal", "sets"):
+            if k in ev:
+                change[k] = {"old": p[k], "new": ev[k]}
+                p[k] = ev[k]
+        change["goal_sha256"] = goal_sha256(p["goal"])
+        p["amendments"].append(change)
+    elif kind == "add_attempt":
+        if len(p["attempts"]) >= LIMITS["attempts"]:
+            raise ProjectError(409, "limit", f"a project holds at most {LIMITS['attempts']} attempts")
+        if ev["id"] != f"a{len(p['attempts']) + 1}":
+            raise ProjectError(409, "bad_history", "an attempt's id is not the next one")
+        if ev["parent"] is not None:
+            _attempt(p, ev["parent"])
+        p["attempts"].append({"id": ev["id"], "label": ev["label"] or ev["id"], "parent": ev["parent"], "change": ev["change"], "expected": ev["expected"], "created_at": at, "created_by": by,
+                              "outcome": {"state": "planned", "reason": None, "at": None, "by": None}, "refs": [], "scores": []})
+    elif kind == "attach_ref":
+        holder = p if ev["target"] == "project" else _attempt(p, ev["target"])
+        if len(holder["refs"]) >= LIMITS["refs"]:
+            raise ProjectError(409, "limit", f"a project or an attempt holds at most {LIMITS['refs']} references")
+        holder["refs"].append({**ev["ref"], "at": at, "by": by})
+    elif kind == "record_outcome":
+        _attempt(p, ev["attempt"])["outcome"] = {"state": ev["state"], "reason": ev["reason"], "at": at, "by": by}
+    elif kind == "record_scores":
+        if ev["set"] not in {s["name"] for s in p["sets"]}:
+            raise ProjectError(422, "no_such_set", f"this project has no test set {ev['set']!r} (it has {[s['name'] for s in p['sets']] or 'none'})")
+        held = p["baseline_scores"] if ev["target"] == "baseline" else _attempt(p, ev["target"])["scores"]
+        if sum(len(a["scores"]) for a in p["attempts"]) + len(p["baseline_scores"]) >= LIMITS["scores"]:
+            raise ProjectError(409, "limit", f"a project holds at most {LIMITS['scores']} scores")
+        held.append({k: ev[k] for k in ("set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source")} | {"at": at, "by": by})
+    elif kind == "draft_conclusion":
+        _check_winner(p, ev, False)
+        p["draft"] = {k: ev[k] for k in ("outcome", "winner", "reason", "learned")} | {"at": at, "by": by}
+    elif kind == "conclude":
+        _check_winner(p, ev, True)
+        p["conclusion"] = {k: ev[k] for k in ("outcome", "winner", "reason", "learned")} | {"at": at, "by": by}
+        p["status"] = "concluded"
+    else:
+        raise ProjectError(409, "bad_history", f"an event of kind {kind!r}")
+    p["events"] += 1
+    p["updated_at"] = at
+
+
+def _check_winner(p: dict, ev: dict, final: bool) -> None:
+    if ev["winner"] is not None:
+        a = _attempt(p, ev["winner"])
+        if final and a["outcome"]["state"] in ("failed", "stopped"):
+            raise ProjectError(409, "winner_did_not_finish", f"attempt {a['id']} is recorded as {a['outcome']['state']}: it cannot be the winner")
+
+
+def present(p: dict, pid: str, chain: dict) -> dict:
+    """The project as the API gives it: the fold with its id, each score's comparability with the baseline's commit, each set's role in words, and the chain's state."""
+    out = {**p, "id": pid, "chain": chain}
+    if p["baseline"]:
+        base = p["baseline"]["commit"]
+        for sc in [*p["baseline_scores"], *(s for a in p["attempts"] for s in a["scores"])]:
+            sc["comparable"] = same_commit(sc["commit"], base)
+        out["sets"] = [{**s, "role_text": ROLES[s["role"]]} for s in p["sets"]]
+        out["goal_sha256"] = goal_sha256(p["goal"])
+        out["goal_state"] = ("amended" if p["amendments"] else "locked") if p["lock"] else "open"
+    return out
+
+
+def summary(p: dict, pid: str, chain: dict) -> dict:
+    return {"id": pid, "title": p["title"], "kind": p["kind"], "robot": p["robot"], "environment": p["environment"], "status": p["status"], "created_at": p["created_at"],
+            "updated_at": p["updated_at"], "attempts": len(p["attempts"]), "locked": bool(p["lock"]), "amended": len(p["amendments"]),
+            "outcome": p["conclusion"]["outcome"] if p["conclusion"] else None, "chain": chain}
+
+
+def replay(raw: bytes) -> tuple[dict, str | None, dict]:
+    """(project, hash of the last good line, chain): the lines of `raw` folded in order. A torn last line is left out and said in `chain.torn_tail`; the first line that breaks the chain
+    or a rule stops the fold, and `chain` says where and why (the project is what came before it)."""
+    chain = {"ok": True, "events": 0, "torn_tail": 0, "error": None}
+    p, head = new_project(), None
+    lines = raw.split(b"\n")
+    tail = lines.pop()   # what follows the last newline: nothing when the file ends well, else a write that never finished
+    chain["torn_tail"] = len(tail)
+    for i, line in enumerate(lines, 1):
+        try:
+            ev = json.loads(line)
+            if not isinstance(ev, dict) or ev.get("n") != i:
+                raise ValueError(f"its number is {ev.get('n') if isinstance(ev, dict) else None!r}, not {i}")
+            if ev.get("prev") != head:
+                raise ValueError("its `prev` is not the sha256 of the line before: the history was changed or cut")
+            if not all(isinstance(ev.get(k), str) for k in ("time", "client", "kind")):
+                raise ValueError("it has no time, client and kind")
+            apply(p, ev)
+        except (ValueError, KeyError, TypeError, AttributeError, ProjectError) as e:
+            chain.update(ok=False, error={"event": i, "message": e.message if isinstance(e, ProjectError) else str(e)})
+            break
+        head = sha256_hex(line)
+        chain["events"] = i
+    return p, head, chain
+
+
+class ProjectStore:
+    def __init__(self, root: Path, clock=None):
+        self.root = Path(root)
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self._create_lock = threading.Lock()
+
+    # ---- paths ----
+    def _dir(self, pid) -> Path:
+        if not (isinstance(pid, str) and len(pid) <= ID_MAX and ID.fullmatch(pid)):
+            raise ProjectError(404, "not_found", "no such project")   # a name that is not an id names nothing, and never reaches the disk
+        d = self.root / pid
+        if os.path.realpath(d) != os.path.join(os.path.realpath(self.root), pid):
+            raise ProjectError(404, "not_found", "no such project")
+        return d
+
+    def _raw(self, pid: str) -> bytes:
+        try:
+            return (self._dir(pid) / "events.jsonl").read_bytes()
+        except FileNotFoundError:
+            raise ProjectError(404, "not_found", f"no project {pid!r}") from None
+
+    # ---- reads ----
+    def read(self, pid: str) -> dict:
+        raw = self._raw(pid)
+        p, _, chain = replay(raw)
+        if p["events"] == 0:
+            return {"id": pid, "title": None, "chain": chain, "events": 0, "status": "broken" if not chain["ok"] else "empty"}
+        return present(p, pid, chain)
+
+    def list(self) -> dict:
+        out, problems = [], []
+        for d in sorted(self.root.iterdir()) if self.root.is_dir() else []:
+            if not (d.is_dir() and not d.is_symlink() and ID.fullmatch(d.name)):
+                continue
+            try:
+                p, _, chain = replay((d / "events.jsonl").read_bytes())
+            except OSError as e:
+                problems.append({"id": d.name, "reason": f"its events cannot be read: {e.strerror or e}"})
+                continue
+            if p["events"] == 0:
+                problems.append({"id": d.name, "reason": chain["error"]["message"] if chain["error"] else "it has no events yet"})
+                continue
+            out.append(summary(p, d.name, chain))
+        out.sort(key=lambda s: s["updated_at"] or "", reverse=True)
+        return {"projects": out, "problems": problems, "limits": LIMITS, "roles": ROLES, "ref_types": REF_TYPES}
+
+    # ---- writes ----
+    def _client(self, client) -> str:
+        if not (isinstance(client, str) and CLIENT.fullmatch(client)):
+            raise ProjectError(400, "client_required", "a project write says who it is from in the header X-Client (1 to 40 letters, digits and . _ -; the page sends `operator`)")
+        return client
+
+    def _stamp(self) -> str:
+        return self.clock().astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _event(self, p: dict, head, kind: str, client: str, fields: dict) -> bytes:
+        ev = {"n": p["events"] + 1, "prev": head, "time": self._stamp(), "client": client, "kind": kind, **fields}
+        apply(p, ev)
+        line = canonical(ev)
+        if len(line) > LIMITS["event_bytes"]:
+            raise ProjectError(413, "too_large", f"an event is at most {LIMITS['event_bytes']} bytes")
+        return line
+
+    @staticmethod
+    def _append(fd: int, line: bytes) -> None:
+        os.write(fd, line + b"\n")
+        os.fsync(fd)
+
+    def create(self, body, client) -> dict:
+        client = self._client(client)
+        fields = parse_create(body)
+        day = self.clock().astimezone(timezone.utc).date().isoformat()
+        with self._create_lock:   # one id at a time in this process; mkdir below is what makes it one across processes
+            self.root.mkdir(parents=True, exist_ok=True)
+            if sum(1 for d in self.root.iterdir() if d.is_dir()) >= LIMITS["projects"]:
+                raise ProjectError(409, "limit", f"a Workshop holds at most {LIMITS['projects']} projects")
+            base = f"{slug(fields['title'])}-{day}"
+            for n in range(1, 100):
+                pid = base if n == 1 else f"{base}-{n}"
+                try:
+                    (self.root / pid).mkdir()
+                    break
+                except FileExistsError:
+                    continue
+            else:
+                raise ProjectError(409, "limit", "this title has been used 99 times today")
+        d = self.root / pid
+        try:
+            with self._locked(d):
+                p = new_project()
+                line = self._event(p, None, "create", client, fields)
+                fd = os.open(d / "events.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+                try:
+                    self._append(fd, line)
+                finally:
+                    os.close(fd)
+        except BaseException:
+            try:
+                (d / "events.jsonl").unlink(missing_ok=True)
+                (d / ".lock").unlink(missing_ok=True)
+                d.rmdir()
+            except OSError:
+                pass
+            raise
+        return self.read(pid)
+
+    def _locked(self, d: Path):
+        return _FileLock(d / ".lock")
+
+    def write(self, pid: str, kind: str, body, client) -> dict:
+        if kind not in PARSERS:
+            raise ProjectError(404, "not_found", f"no such write {kind!r}")
+        client = self._client(client)
+        d = self._dir(pid)
+        if not (d / "events.jsonl").is_file():
+            raise ProjectError(404, "not_found", f"no project {pid!r}")
+        fields = PARSERS[kind](body)
+        with self._locked(d):
+            path = d / "events.jsonl"
+            raw = path.read_bytes()
+            p, head, chain = replay(raw)
+            if not chain["ok"]:
+                raise ProjectError(409, "chain_broken", f"this project's history is broken at event {chain['error']['event']}: {chain['error']['message']}. Nothing more is written to it; it is not repaired here")
+            if len(raw) >= LIMITS["file_bytes"] or p["events"] >= LIMITS["events"]:
+                raise ProjectError(409, "limit", f"a project's history holds at most {LIMITS['events']} events and {LIMITS['file_bytes']} bytes")
+            if kind == "add_attempt":
+                fields = {"id": f"a{len(p['attempts']) + 1}", **fields}
+            elif kind == "lock_goal":
+                fields = {"goal_sha256": goal_sha256(p["goal"])}
+            line = self._event(p, head, kind, client, fields)
+            fd = os.open(path, os.O_WRONLY | os.O_APPEND)
+            try:
+                if chain["torn_tail"]:   # a write that was never answered: its bytes are cut off, so the new line starts on its own
+                    os.ftruncate(fd, len(raw) - chain["torn_tail"])
+                self._append(fd, line)
+            finally:
+                os.close(fd)
+        return self.read(pid)
+
+
+class _FileLock:
+    """An exclusive `flock` on a file of its own: two threads (each opens its own descriptor) and two processes wait for each other."""
+    def __init__(self, path: Path):
+        self.path = path
+
+    def __enter__(self):
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+
+    def __exit__(self, *exc):
+        os.close(self.fd)   # closing drops the lock

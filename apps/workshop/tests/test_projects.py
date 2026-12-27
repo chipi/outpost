@@ -1,0 +1,503 @@
+"""Training projects (RFC-0059, P1): the store (the chained event file, its checks, its limits) and the API over it. Synthetic projects only."""
+import http.client
+import json
+import multiprocessing
+import os
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+from outpost_workshop import api, projects as pr
+from outpost_workshop.server import WorkshopServer
+
+SHA = "ab" * 32
+BASE = "1" * 40
+OTHER = "2" * 40
+
+
+def goal(**over):
+    return {"measure": "goals reached on the hard scenes", "direction": "higher", "limits": ["no more contacts than the baseline"], "decision_rule": {"runs_per_scene": 3}, **over}
+
+
+def make(title="Get the duck past obstacles", **over):
+    return {"title": title, "problem": "It fails in doorways.\nSecond line.", "kind": "policy", "robot": "duck", "environment": "pollen",
+            "baseline": {"used": "the rules", "commit": BASE}, "goal": goal(),
+            "sets": [{"name": "val", "role": "select_on"}, {"name": "v2", "role": "choose_on", "scenes": 40}, {"name": "v1", "role": "must_hold"}], **over}
+
+
+def fixed_clock():
+    t = [datetime(2026, 12, 27, 10, 0, 0, tzinfo=timezone.utc)]
+
+    def now():
+        t[0] = t[0].replace(second=(t[0].second + 1) % 60)
+        return t[0]
+    return now
+
+
+def attempt(**over):
+    return {"label": "M2a", "change": "a speed floor", "expected": "fewer stalls", **over}
+
+
+def score(target="a1", set="v2", commit=BASE, **over):
+    return {"target": target, "set": set, "passes": 21, "scenes": 40, "runs_per_scene": 1, "contacts": 2, "commit": commit, "source": {"type": "evaluation", "id": "ev-1"}, **over}
+
+
+class StoreCase(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name) / "projects"
+        self.store = pr.ProjectStore(self.root, fixed_clock())
+
+    def new(self, **over):
+        return self.store.create(make(**over), "operator")["id"]
+
+    def w(self, pid, kind, body, client="operator"):
+        return self.store.write(pid, kind, body, client)
+
+    def refused(self, code, fn, *a):
+        with self.assertRaises(pr.ProjectError) as cm:
+            fn(*a)
+        self.assertEqual(cm.exception.code, code, cm.exception.message)
+        return cm.exception
+
+    def lines(self, pid):
+        return (self.root / pid / "events.jsonl").read_bytes().split(b"\n")
+
+
+class Store(StoreCase):
+    def test_a_project_is_its_events_and_the_first_names_the_format(self):
+        pid = self.new()
+        self.assertEqual(pid, "get-the-duck-past-obstacles-2026-12-27")
+        first = json.loads(self.lines(pid)[0])
+        self.assertEqual((first["n"], first["prev"], first["kind"], first["format"], first["client"]), (1, None, "create", pr.FORMAT, "operator"))
+        p = self.w(pid, "add_attempt", attempt())
+        a, raw = p["attempts"][0], self.lines(pid)
+        self.assertEqual((a["id"], a["parent"], a["outcome"]["state"], p["chain"]["ok"], p["events"]), ("a1", None, "planned", True, 2))
+        self.assertEqual(json.loads(raw[1])["prev"], pr.sha256_hex(raw[0]))
+
+    def test_the_id_is_a_slug_and_the_date_and_a_taken_one_gets_a_number(self):
+        self.assertEqual(self.new(title="Ünï <b>x</b>!"), "uni-b-x-b-2026-12-27")
+        self.assertEqual(self.new(title="Same"), "same-2026-12-27")
+        self.assertEqual(self.new(title="Same"), "same-2026-12-27-2")
+        self.assertEqual(self.new(title="!!!"), "project-2026-12-27")
+
+    def test_an_id_that_is_not_one_reaches_no_path(self):
+        pid = self.new()
+        (self.root / "secret").mkdir()
+        (self.root / "secret" / "events.jsonl").write_text("x")
+        for bad in ("../" + pid, "..", ".", "", "a/b", pid + "/../x", "/etc/passwd", pid + "\x00", "secret", "x" * 200, pid.upper(), "..%2f" + pid, pid + "\n"):
+            self.refused("not_found", self.store.read, bad)
+            self.refused("not_found", self.w, bad, "lock_goal", {"confirm": True})
+        outside = Path(self.root.parent) / "elsewhere"
+        outside.mkdir()
+        (outside / "events.jsonl").write_bytes(b"")
+        os.symlink(outside, self.root / "linked-2026-12-27")
+        self.refused("not_found", self.store.read, "linked-2026-12-27")
+        self.assertNotIn("linked-2026-12-27", [s["id"] for s in self.store.list()["projects"]])
+
+    def test_a_write_without_a_client_is_refused(self):
+        self.refused("client_required", self.store.create, make(), None)
+        pid = self.new()
+        for c in (None, "", "a b", "x" * 41, "<img>", "../x"):
+            self.refused("client_required", self.w, pid, "add_attempt", attempt(), c)
+        self.assertEqual(len(self.lines(pid)), 2)
+
+    def test_every_refusal_of_a_create(self):
+        bads = [({"title": ""}, "bad_request"), ({"title": "x" * 121}, "too_long"), ({"kind": "other"}, "bad_request"), ({"robot": None}, "bad_request"), ({"environment": ""}, "bad_request"),
+                ({"baseline": {"used": "the rules"}}, "bad_request"), ({"baseline": {"used": "r", "commit": "main"}}, "bad_request"), ({"baseline": {"used": "r", "commit": BASE, "model_sha256": "xyz"}}, "bad_request"),
+                ({"goal": goal(direction="up")}, "bad_request"), ({"goal": goal(limits="none")}, "bad_request"), ({"goal": goal(decision_rule={"runs_per_scene": 0})}, "bad_request"),
+                ({"goal": goal(decision_rule={"alpha": 0.9})}, "bad_request"), ({"goal": goal(extra=1)}, "bad_request"),
+                ({"sets": [{"name": "a", "role": "bogus"}]}, "bad_request"), ({"sets": [{"name": "a", "role": "select_on"}] * 2}, "bad_request"),
+                ({"sets": [{"name": f"s{i}", "role": "select_on"} for i in range(13)]}, "too_many"), ({"problem": "x" * 4001}, "too_long"), ({"problem": "a\x00b"}, "bad_request"),
+                ({"title": "two\nlines"}, "bad_request"), ({"title": "bad \udc80"}, "bad_request"), ({"surprise": 1}, "bad_request")]
+        for over, code in bads:
+            self.refused(code, self.store.create, make(**over), "operator")
+        self.refused("bad_request", self.store.create, [], "operator")
+        self.refused("bad_request", self.store.create, {"title": "x"}, "operator")
+        self.assertEqual(self.store.list()["projects"], [])
+        self.assertEqual([p.name for p in self.root.iterdir()] if self.root.exists() else [], [])   # a refused create leaves no folder
+
+    def test_a_vision_project_needs_no_robot(self):
+        p = self.store.create(make(kind="vision", robot=None, environment=None), "operator")
+        self.assertEqual((p["kind"], p["robot"]), ("vision", None))
+
+    def test_a_chain_break_is_reported_and_refuses_writes(self):
+        pid = self.new()
+        self.w(pid, "add_attempt", attempt())
+        self.w(pid, "add_attempt", attempt(label="M2b", parent="a1"))
+        path = self.root / pid / "events.jsonl"
+        raw = path.read_bytes().split(b"\n")
+        ev = json.loads(raw[1])
+        ev["change"] = "something else"
+        raw[1] = json.dumps(ev, sort_keys=True, separators=(",", ":")).encode()
+        path.write_bytes(b"\n".join(raw))
+        p = self.store.read(pid)
+        self.assertEqual((p["chain"]["ok"], p["chain"]["error"]["event"], p["events"], len(p["attempts"])), (False, 3, 2, 1))
+        self.assertIn("prev", p["chain"]["error"]["message"])
+        before = path.read_bytes()
+        self.refused("chain_broken", self.w, pid, "add_attempt", attempt())
+        self.assertEqual(path.read_bytes(), before)   # not repaired, not added to
+        self.assertEqual(self.store.list()["projects"][0]["chain"]["ok"], False)
+
+    def test_a_deleted_event_a_garbage_line_and_a_bad_first_line_are_breaks(self):
+        pid = self.new()
+        for _ in range(3):
+            self.w(pid, "add_attempt", attempt())
+        path = self.root / pid / "events.jsonl"
+        good = path.read_bytes().split(b"\n")
+        for mutate, event in ((lambda r: r[:1] + r[2:], 2), (lambda r: r[:2] + [b"not json"] + r[2:], 3), (lambda r: [r[1]] + r[1:], 1), (lambda r: r[:1] + [r[1]] + r[1:], 3)):
+            path.write_bytes(b"\n".join(mutate(list(good))))
+            c = self.store.read(pid)["chain"]
+            self.assertFalse(c["ok"])
+            self.assertEqual(c["error"]["event"], event, c)
+            self.refused("chain_broken", self.w, pid, "lock_goal", {"confirm": True})
+        path.write_bytes(b"")
+        self.assertEqual(self.store.read(pid)["status"], "empty")
+        self.assertEqual([p["id"] for p in self.store.list()["problems"]], [pid])
+
+    def test_a_torn_last_line_is_ignored_on_read_and_cut_off_by_the_next_write(self):
+        pid = self.new()
+        self.w(pid, "add_attempt", attempt())
+        path = self.root / pid / "events.jsonl"
+        whole = path.read_bytes()
+        path.write_bytes(whole + b'{"n":3,"prev":"abc","time":"2026-12-27T1')
+        p = self.store.read(pid)
+        self.assertEqual((p["chain"]["ok"], p["events"], p["chain"]["torn_tail"] > 0), (True, 2, True))
+        self.assertEqual(self.store.list()["projects"][0]["chain"]["ok"], True)
+        p = self.w(pid, "add_attempt", attempt(label="M2b"))
+        self.assertEqual((p["chain"]["ok"], p["chain"]["torn_tail"], p["events"], [a["id"] for a in p["attempts"]]), (True, 0, 3, ["a1", "a2"]))
+        self.assertTrue(path.read_bytes().startswith(whole))
+
+    def test_two_threads_and_two_processes_writing_at_once_make_one_chain(self):
+        pid = self.new()
+        errors = []
+
+        def add(n):
+            try:
+                self.w(pid, "add_attempt", attempt(label=f"t{n}"))
+            except Exception as e:   # noqa: BLE001 - the test reports it
+                errors.append(e)
+        threads = [threading.Thread(target=add, args=(i,)) for i in range(12)]
+        procs = [multiprocessing.get_context("spawn").Process(target=_add_in_process, args=(str(self.root), pid, i)) for i in range(4)]
+        for t in threads + procs:
+            t.start()
+        for t in threads + procs:
+            t.join(60)
+        self.assertEqual(errors, [])
+        self.assertEqual([p.exitcode for p in procs], [0] * 4)
+        p = self.store.read(pid)
+        self.assertEqual((p["chain"]["ok"], p["events"], len(p["attempts"])), (True, 17, 16))
+        self.assertEqual(sorted(a["id"] for a in p["attempts"]), sorted(f"a{i}" for i in range(1, 17)))
+
+    def test_two_creates_with_one_title_at_once_get_two_ids(self):
+        ids, errors = [], []
+
+        def go():
+            try:
+                ids.append(self.store.create(make(title="Race"), "operator")["id"])
+            except Exception as e:   # noqa: BLE001
+                errors.append(e)
+        threads = [threading.Thread(target=go) for _ in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        self.assertEqual((errors, len(set(ids))), ([], 6))
+
+    def test_goal_edit_then_lock_then_only_an_amendment(self):
+        pid = self.new()
+        p = self.w(pid, "edit_goal", {"goal": goal(measure="more goals"), "problem": "new problem"})
+        self.assertEqual((p["goal"]["measure"], p["problem"], p["goal_state"], p["goal_sha256"]), ("more goals", "new problem", "open", pr.goal_sha256(p["goal"])))
+        self.refused("goal_not_locked", self.w, pid, "amend_goal", {"goal": goal(), "reason": "r", "confirm": True})
+        self.refused("confirmation_required", self.w, pid, "lock_goal", {})
+        self.refused("confirmation_required", self.w, pid, "lock_goal", {"confirm": "yes"})
+        p = self.w(pid, "lock_goal", {"confirm": True})
+        lock = p["lock"]
+        self.assertEqual((lock["goal_sha256"], lock["by"], p["goal_state"]), (pr.goal_sha256(p["goal"]), "operator", "locked"))
+        self.assertEqual(json.loads(self.lines(pid)[-2])["goal_sha256"], lock["goal_sha256"])   # kept in the event
+        self.refused("goal_locked", self.w, pid, "lock_goal", {"confirm": True})
+        self.refused("goal_locked", self.w, pid, "edit_goal", {"goal": goal()})
+        self.refused("confirmation_required", self.w, pid, "amend_goal", {"goal": goal(measure="x"), "reason": "r"})
+        self.refused("bad_request", self.w, pid, "amend_goal", {"goal": goal(measure="x"), "confirm": True})
+        self.refused("bad_request", self.w, pid, "amend_goal", {"reason": "r", "confirm": True})
+        old = p["goal"]
+        p = self.w(pid, "amend_goal", {"goal": goal(measure="x"), "reason": "the rules changed", "confirm": True}, client="advisor")
+        am = p["amendments"][0]
+        self.assertEqual((am["goal"]["old"], am["goal"]["new"]["measure"], am["reason"], am["by"], p["goal_state"]), (old, "x", "the rules changed", "advisor", "amended"))
+        self.assertEqual(p["lock"]["goal_sha256"], lock["goal_sha256"])   # the lock's hash stays
+        self.assertNotEqual(p["goal_sha256"], lock["goal_sha256"])
+
+    def test_a_set_that_has_scores_stays(self):
+        pid = self.new()
+        self.w(pid, "add_attempt", attempt())
+        self.w(pid, "record_scores", score())
+        self.refused("set_in_use", self.w, pid, "edit_goal", {"sets": [{"name": "val", "role": "select_on"}]})
+        p = self.w(pid, "edit_goal", {"sets": [{"name": "v2", "role": "decide_on"}]})
+        self.assertEqual([s["role_text"] for s in p["sets"]], [pr.ROLES["decide_on"]])
+
+    def test_attempts_have_parents_and_outcomes_with_reasons(self):
+        pid = self.new()
+        self.refused("bad_request", self.w, pid, "add_attempt", attempt(parent="zzz"))
+        self.refused("no_such_attempt", self.w, pid, "add_attempt", attempt(parent="a1"))
+        self.refused("bad_request", self.w, pid, "add_attempt", attempt(change=""))
+        self.refused("bad_request", self.w, pid, "add_attempt", attempt(expected=None))
+        self.w(pid, "add_attempt", attempt())
+        p = self.w(pid, "add_attempt", attempt(label="", parent="a1"))
+        self.assertEqual([(a["id"], a["label"], a["parent"]) for a in p["attempts"]], [("a1", "M2a", None), ("a2", "a2", "a1")])
+        self.refused("bad_request", self.w, pid, "record_outcome", {"attempt": "a1", "state": "failed"})
+        self.refused("bad_request", self.w, pid, "record_outcome", {"attempt": "a1", "state": "planned"})
+        self.refused("no_such_attempt", self.w, pid, "record_outcome", {"attempt": "a9", "state": "done"})
+        p = self.w(pid, "record_outcome", {"attempt": "a1", "state": "failed", "reason": "the trainer ran out of memory"})
+        self.assertEqual((p["attempts"][0]["outcome"]["state"], p["attempts"][0]["outcome"]["reason"]), ("failed", "the trainer ran out of memory"))
+        p = self.w(pid, "record_outcome", {"attempt": "a2", "state": "done"})
+        self.assertEqual(p["attempts"][1]["outcome"]["state"], "done")
+
+    def test_references_are_typed_and_never_copy_content(self):
+        pid = self.new()
+        self.w(pid, "add_attempt", attempt())
+        good = [{"type": "request", "id": "req-1"}, {"type": "job", "id": "job_7"}, {"type": "training_run", "id": "run-2026-12-01"}, {"type": "model", "id": SHA},
+                {"type": "evaluation", "id": "ev:1"}, {"type": "lab_run", "id": "r1"},
+                {"type": "external", "label": "R5 round", "repository": "example/evals", "commit": "abcdef1", "record_id": "R5-3"}]
+        for ref in good:
+            p = self.w(pid, "attach_ref", {"target": "a1", "ref": ref})
+        self.assertEqual([r["type"] for r in p["attempts"][0]["refs"]], [r["type"] for r in good])
+        p = self.w(pid, "attach_ref", {"target": "project", "ref": good[0]})
+        self.assertEqual(len(p["refs"]), 1)
+        for ref in ({"type": "model", "id": "latest"}, {"type": "model", "id": SHA[:-1]}, {"type": "nope", "id": "x"}, {"type": "job", "id": "a b"}, {"type": "job", "id": "../x"},
+                    {"type": "job", "id": "x", "content": "copied"}, {"type": "external", "label": "x"}, {"type": "external", "label": "x", "repository": "r", "commit": "main", "record_id": "1"}, "job", None):
+            self.refused("bad_request", self.w, pid, "attach_ref", {"target": "a1", "ref": ref})
+        self.refused("no_such_attempt", self.w, pid, "attach_ref", {"target": "a5", "ref": good[0]})
+        self.refused("bad_request", self.w, pid, "attach_ref", {"target": "../x", "ref": good[0]})
+
+    def test_a_ref_count_is_limited(self):
+        pid = self.new()
+        for i in range(pr.LIMITS["refs"]):
+            self.w(pid, "attach_ref", {"target": "project", "ref": {"type": "job", "id": f"j{i}"}})
+        self.refused("limit", self.w, pid, "attach_ref", {"target": "project", "ref": {"type": "job", "id": "one-more"}})
+
+    def test_scores_are_counts_at_a_commit_and_another_commit_is_not_comparable(self):
+        pid = self.new()
+        self.w(pid, "add_attempt", attempt())
+        self.w(pid, "record_scores", score(target="baseline", passes=23, contacts=1))
+        self.w(pid, "record_scores", score())
+        self.w(pid, "record_scores", score(commit=OTHER, passes=30))
+        p = self.w(pid, "record_scores", score(commit=BASE[:12]))
+        got = [(s["passes"], s["comparable"]) for s in p["attempts"][0]["scores"]]
+        self.assertEqual(got, [(21, True), (30, False), (21, True)])
+        self.assertEqual((p["baseline_scores"][0]["passes"], p["baseline_scores"][0]["comparable"], p["baseline_scores"][0]["source"]), (23, True, {"type": "evaluation", "id": "ev-1"}))
+        self.assertFalse(any("verdict" in k or "p_value" in k for k in p["attempts"][0]["scores"][0]))   # counts only
+        for over, code in ((dict(set="nope"), "no_such_set"), (dict(target="a9"), "no_such_attempt"), (dict(passes=41), "bad_request"), (dict(passes=-1), "bad_request"), (dict(passes=True), "bad_request"),
+                           (dict(passes=1.5), "bad_request"), (dict(scenes=0), "bad_request"), (dict(runs_per_scene=0), "bad_request"), (dict(contacts=-1), "bad_request"), (dict(commit="main"), "bad_request"),
+                           (dict(source={"type": "job"}), "bad_request"), (dict(target="project"), "bad_request"), (dict(extra=1), "bad_request")):
+            self.refused(code, self.w, pid, "record_scores", score(**over))
+
+    def test_conclude_names_an_existing_attempt_and_closes_the_project(self):
+        pid = self.new()
+        self.w(pid, "add_attempt", attempt())
+        self.w(pid, "add_attempt", attempt(label="M2b"))
+        self.w(pid, "record_outcome", {"attempt": "a2", "state": "stopped", "reason": "no longer wanted"})
+        c = {"outcome": "winner", "winner": "a1", "reason": "better and safe", "learned": "one change at a time", "confirm": True}
+        self.refused("confirmation_required", self.w, pid, "conclude", {k: v for k, v in c.items() if k != "confirm"})
+        self.refused("bad_request", self.w, pid, "conclude", {**c, "winner": None})
+        self.refused("no_such_attempt", self.w, pid, "conclude", {**c, "winner": "a7"})
+        self.refused("winner_did_not_finish", self.w, pid, "conclude", {**c, "winner": "a2"})
+        self.refused("bad_request", self.w, pid, "conclude", {**c, "outcome": "none_good_enough"})   # a winner only with the outcome winner
+        self.refused("bad_request", self.w, pid, "conclude", {**c, "outcome": "maybe"})
+        self.refused("bad_request", self.w, pid, "conclude", {**c, "reason": ""})
+        d = self.w(pid, "draft_conclusion", {"outcome": "none_good_enough", "reason": "r", "learned": "l"}, client="claude")
+        self.assertEqual((d["draft"]["by"], d["status"], d["conclusion"]), ("claude", "open", None))
+        self.refused("no_such_attempt", self.w, pid, "draft_conclusion", {"outcome": "winner", "winner": "a9", "reason": "r", "learned": "l"})
+        p = self.w(pid, "conclude", c)
+        self.assertEqual((p["status"], p["conclusion"]["outcome"], p["conclusion"]["winner"], p["conclusion"]["by"]), ("concluded", "winner", "a1", "operator"))
+        for kind, body in (("add_attempt", attempt()), ("lock_goal", {"confirm": True}), ("record_scores", score()), ("attach_ref", {"target": "project", "ref": {"type": "job", "id": "j"}}),
+                           ("conclude", c), ("draft_conclusion", {"outcome": "stopped", "reason": "r", "learned": "l"}), ("edit_goal", {"problem": "x"})):
+            self.refused("concluded", self.w, pid, kind, body)
+        self.assertEqual(self.store.list()["projects"][0]["outcome"], "winner")
+
+    def test_none_good_enough_and_stopped_need_no_winner(self):
+        for outcome in ("none_good_enough", "stopped"):
+            pid = self.new(title=outcome)
+            p = self.w(pid, "conclude", {"outcome": outcome, "reason": "no attempt met the goal", "learned": "what failed", "confirm": True})
+            self.assertEqual((p["conclusion"]["outcome"], p["conclusion"]["winner"]), (outcome, None))
+
+    def test_the_limits_refuse_clearly(self):
+        pid = self.new()
+        self.refused("too_long", self.w, pid, "add_attempt", attempt(change="x" * 2001))
+        for i in range(pr.LIMITS["attempts"]):
+            self.w(pid, "add_attempt", attempt(label=f"m{i}", change="c", expected="e"))
+        self.refused("limit", self.w, pid, "add_attempt", attempt())
+
+    def test_unknown_history_is_refused_not_guessed(self):
+        pid = self.new()
+        path = self.root / pid / "events.jsonl"
+        first = json.loads(path.read_bytes().split(b"\n")[0])
+        first["format"] = 2
+        path.write_bytes(json.dumps(first, sort_keys=True, separators=(",", ":")).encode() + b"\n")
+        c = self.store.read(pid)
+        self.assertEqual(c["status"], "broken")
+        self.assertIn("format", c["chain"]["error"]["message"])
+
+    def test_text_a_user_typed_is_kept_as_typed_and_never_altered(self):
+        t = '<img src=x onerror="alert(1)"> & "q" \'s\' \u2028 ü'
+        p = self.store.create(make(title=t, problem=t), "operator")
+        self.assertEqual((p["title"], p["problem"]), (t, t))
+        self.assertTrue(p["id"].isascii() and "<" not in p["id"] and " " not in p["id"])
+
+
+def _add_in_process(root: str, pid: str, n: int) -> None:
+    pr.ProjectStore(Path(root)).write(pid, "add_attempt", attempt(label=f"p{n}"), "operator")
+
+
+class Http(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        (self.root / "sensors").mkdir()
+        (self.root / "units.json").write_text("{}")
+        self.start(self.root / "state")
+
+    def start(self, state):
+        w = api.Workshop(self.root / "sensors", self.root / "units.json", state=state)
+        w.project_clock = fixed_clock()
+        self.server = WorkshopServer(0, w, token="example-token-bbbbbbbbbbbbbbbb")
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
+        self.base = f"http://127.0.0.1:{self.server.port}"
+
+    def send(self, method, path, body=None, headers=None, client="operator"):
+        h = {"Content-Type": "application/json", **({"X-Client": client} if client else {}), **(headers or {})}
+        req = urllib.request.Request(self.base + "/api/v1" + path, data=None if body is None and method == "GET" else json.dumps(body).encode(), method=method, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read()), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read()), e.headers
+
+    def post(self, path, body, **kw):
+        return self.send("POST", path, body, **kw)[:2]
+
+    def test_create_read_and_list(self):
+        status, p = self.post("/projects", make())
+        self.assertEqual(status, 201)
+        pid = p["id"]
+        s, got, h = self.send("GET", "/projects/" + pid)
+        self.assertEqual((s, got["title"], got["goal_state"]), (200, "Get the duck past obstacles", "open"))
+        self.assertEqual(h["Content-Type"], "application/json; charset=utf-8")
+        s, lst, _ = self.send("GET", "/projects")
+        self.assertEqual([x["id"] for x in lst["projects"]], [pid])
+        self.assertIn("limits", lst)
+
+    def test_every_write_route(self):
+        pid = self.post("/projects", make())[1]["id"]
+        P = f"/projects/{pid}"
+        self.assertEqual(self.post(P + "/attempts", attempt())[0], 201)
+        self.assertEqual(self.post(P + "/refs", {"target": "a1", "ref": {"type": "job", "id": "j1"}})[0], 200)
+        self.assertEqual(self.post(P + "/scores", score())[0], 200)
+        self.assertEqual(self.post(P + "/outcome", {"attempt": "a1", "state": "done"})[0], 200)
+        self.assertEqual(self.post(P + "/goal", {"problem": "p"})[0], 200)
+        self.assertEqual(self.post(P + "/goal/lock", {"confirm": True})[0], 200)
+        self.assertEqual(self.post(P + "/goal/amend", {"goal": goal(measure="m"), "reason": "r", "confirm": True})[0], 200)
+        self.assertEqual(self.post(P + "/draft", {"outcome": "none_good_enough", "reason": "r", "learned": "l"})[0], 200)
+        s, p = self.post(P + "/conclude", {"outcome": "winner", "winner": "a1", "reason": "r", "learned": "l", "confirm": True})
+        self.assertEqual((s, p["status"]), (200, "concluded"))
+        s, e = self.post(P + "/attempts", attempt())
+        self.assertEqual((s, e["error"]["code"]), (409, "concluded"))
+        self.assertEqual(self.post(P + "/nonsense", {})[0], 404)
+        self.assertEqual(self.post(P, {})[0], 405)
+        self.assertEqual(self.send("GET", P + "/attempts")[0], 404)
+
+    def test_a_write_without_x_client_is_refused_and_a_read_needs_none(self):
+        s, e = self.post("/projects", make(), client=None)
+        self.assertEqual((s, e["error"]["code"]), (400, "client_required"))
+        self.assertEqual(self.send("GET", "/projects", client=None)[0], 200)
+
+    def test_a_missing_confirmation_is_428(self):
+        pid = self.post("/projects", make())[1]["id"]
+        for path, body in (("/goal/lock", {}), ("/goal/amend", {"goal": goal(), "reason": "r"}), ("/conclude", {"outcome": "stopped", "reason": "r", "learned": "l"})):
+            s, e = self.post(f"/projects/{pid}{path}", body)
+            self.assertEqual((s, e["error"]["code"]), (428, "confirmation_required"), path)
+
+    def test_the_gates_are_the_workshops_own(self):
+        pid = self.post("/projects", make())[1]["id"]
+        body = json.dumps(attempt()).encode()
+        for headers, code in (({"Origin": "http://evil.example"}, 403), ({"Host": "evil.example"}, 403), ({"X-Forwarded-Host": "lab.example.net"}, 401), ({"X-Forwarded-Host": "lab.example.net", "X-Workshop-Token": "wrong-token-wrong-token"}, 401),
+                              ({"Content-Type": "text/plain"}, 415)):
+            req = urllib.request.Request(f"{self.base}/api/v1/projects/{pid}/attempts", data=body, method="POST", headers={"Content-Type": "application/json", "X-Client": "operator", **headers})
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(req, timeout=10)
+            self.assertEqual(cm.exception.code, code, headers)
+        s, p, _ = self.send("POST", f"/projects/{pid}/attempts", attempt(), headers={"X-Forwarded-Host": "lab.example.net", "X-Workshop-Token": "example-token-bbbbbbbbbbbbbbbb"})
+        self.assertEqual(s, 201)
+        self.assertEqual(len(self.send("GET", "/projects/" + pid)[1]["attempts"]), 1)
+
+    def test_two_x_client_headers_are_refused(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
+        c.putrequest("POST", "/api/v1/projects")
+        for k, v in (("Content-Type", "application/json"), ("X-Client", "operator"), ("X-Client", "agent")):
+            c.putheader(k, v)
+        body = json.dumps(make()).encode()
+        c.putheader("Content-Length", str(len(body)))
+        c.endheaders(body)
+        r = c.getresponse()
+        self.assertEqual((r.status, json.loads(r.read())["error"]["code"]), (400, "bad_request"))
+        c.close()
+
+    def test_a_body_that_is_too_large_or_not_json_is_refused(self):
+        req = urllib.request.Request(self.base + "/api/v1/projects", data=b"x" * ((1 << 20) + 1), method="POST", headers={"Content-Type": "application/json", "X-Client": "operator"})
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(cm.exception.code, 413)
+        req = urllib.request.Request(self.base + "/api/v1/projects", data=b"{nope", method="POST", headers={"Content-Type": "application/json", "X-Client": "operator"})
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(cm.exception.code, 400)
+
+    def test_no_markup_is_injected_by_the_answers(self):
+        t = '<img src=x onerror=alert(1)>'
+        s, p = self.post("/projects", make(title=t, problem=f"<script>{t}</script>"))
+        pid = p["id"]
+        self.post(f"/projects/{pid}/attempts", attempt(label=t, change=t, expected=t))
+        for path in ("/projects", "/projects/" + pid):
+            s, body, h = self.send("GET", path)
+            self.assertTrue(h["Content-Type"].startswith("application/json"), h["Content-Type"])
+            raw = json.dumps(body, ensure_ascii=False)
+            self.assertIn(t, raw)   # as typed, in a JSON string: the page writes it with textContent
+        self.assertEqual(self.send("GET", "/projects/" + pid)[1]["attempts"][0]["label"], t)
+        self.assertNotIn("<", pid)
+        for bad in ("%3Cimg%3E", "..%2F..", "x" * 90):
+            s, e, h = self.send("GET", "/projects/" + bad)
+            self.assertEqual((s, e["error"]["code"]), (404, "not_found"))
+            self.assertNotIn(b"<", json.dumps(e).encode() if "<" not in bad else b"")
+
+    def test_a_broken_history_is_read_with_its_break_and_cannot_be_written(self):
+        pid = self.post("/projects", make())[1]["id"]
+        self.post(f"/projects/{pid}/attempts", attempt())
+        self.post(f"/projects/{pid}/attempts", attempt(label="M2b"))
+        f = self.root / "state" / "projects" / pid / "events.jsonl"
+        f.write_bytes(f.read_bytes().replace(b"a speed floor", b"a speed ceiling"))
+        s, p, _ = self.send("GET", "/projects/" + pid)
+        self.assertEqual((s, p["chain"]["ok"], p["chain"]["error"]["event"]), (200, False, 3))
+        s, e = self.post(f"/projects/{pid}/attempts", attempt())
+        self.assertEqual((s, e["error"]["code"]), (409, "chain_broken"))
+
+    def test_no_state_folder_is_503_everywhere(self):
+        self.start(None)
+        for method, path, body in (("GET", "/projects", None), ("GET", "/projects/x-2026-12-27", None), ("POST", "/projects", make()), ("POST", "/projects/x-2026-12-27/attempts", attempt())):
+            s, e, _ = self.send(method, path, body)
+            self.assertEqual((s, e["error"]["code"]), (503, "no_state_folder"), path)
+
+    def test_the_pages_are_served(self):
+        for path in ("/projects", "/projects/some-project-2026-12-27"):
+            with urllib.request.urlopen(self.base + path, timeout=10) as r:
+                self.assertEqual(r.status, 200)
+                self.assertIn(b"<main", r.read())
+
+
+if __name__ == "__main__":
+    unittest.main()

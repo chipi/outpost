@@ -17,7 +17,7 @@ from pathlib import Path
 from runfile import keys, provenance
 
 from . import cameraview, catalogs as catalogs_mod, depthview, desk, detectionsview, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
-from . import legoview, modelask
+from . import legoview, modelask, projects as projects_mod
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -173,6 +173,7 @@ class Workshop:
         self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
         self.models = models  # RFC-0055: the model tools (modelask.ModelDesk); None when the machine is not configured for them, and then no route of them exists
         self._write_lock = threading.Lock()
+        self.project_clock = None  # a test's clock for the projects' times and ids; None is the machine's
         # the Live column: the readers' last answer, kept by one background thread (start_live) so that a request never waits for a reader
         self.live_every = live_every  # seconds between two checks; None: none is made (a Workshop built by a test that counts the reader's calls)
         self._live = None
@@ -1330,6 +1331,50 @@ class Workshop:
         return {**self.unit(label), "recorded": changes}
 
     # ---- presets: settings saved by checksum, in the state folder, never in a profile ----
+    # ---- training projects (RFC-0059, P1): a record only ----
+    PROJECT_WRITES = {"attempts": "add_attempt", "refs": "attach_ref", "outcome": "record_outcome", "scores": "record_scores", "draft": "draft_conclusion", "conclude": "conclude",
+                      "goal": "edit_goal", "goal/lock": "lock_goal", "goal/amend": "amend_goal"}
+
+    def _projects(self) -> "projects_mod.ProjectStore":
+        if self.state is None:
+            raise ApiError(503, "no_state_folder", "the Workshop was started without --state: projects have nowhere to be kept")
+        return projects_mod.ProjectStore(self.state / "projects", self.project_clock)
+
+    def projects_list(self) -> dict:
+        try:
+            return self._projects().list()
+        except OSError as e:
+            raise ApiError(500, "projects_unreadable", str(e)) from None
+
+    def project(self, pid: str) -> dict:
+        try:
+            return self._projects().read(pid)
+        except projects_mod.ProjectError as e:
+            raise ApiError(e.status, e.code, e.message) from None
+        except OSError as e:
+            raise ApiError(500, "projects_unreadable", str(e)) from None
+
+    def project_post(self, rest: list, body, clients: list) -> tuple[int, dict]:
+        """POST /api/v1/projects (create), /projects/{id}/attempts, /refs, /outcome, /scores, /goal, /goal/lock, /goal/amend, /draft and /conclude. A write names who it is from in one `X-Client`
+        header (`clients`: every value the request had); lock, amend and conclude carry `confirm: true`. `201` for a create and an attempt, else `200`; the answer is the project as `GET` gives it."""
+        store = self._projects()
+        if len(clients) > 1:
+            raise ApiError(400, "bad_request", "X-Client may be given once")
+        client = clients[0] if clients else None
+        try:
+            if rest == []:
+                return 201, store.create(body, client)
+            if len(rest) >= 2 and "/".join(rest[1:]) in self.PROJECT_WRITES:
+                kind = self.PROJECT_WRITES["/".join(rest[1:])]
+                return (201 if kind == "add_attempt" else 200), store.write(rest[0], kind, body, client)
+        except projects_mod.ProjectError as e:
+            raise ApiError(e.status, e.code, e.message) from None
+        except OSError as e:
+            raise ApiError(500, "projects_unwritable", str(e)) from None
+        if len(rest) == 1:
+            raise ApiError(405, "method_not_allowed", f"/api/v1/projects/{rest[0]} is not a POST route")
+        raise ApiError(404, "not_found", f"no such API route /api/v1/projects/{'/'.join(rest)}")
+
     def _presets_dir(self) -> Path:
         if self.state is None:
             raise ApiError(503, "no_state_folder", "the Workshop was started without --state: presets have nowhere to be kept")

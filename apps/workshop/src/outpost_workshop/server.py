@@ -1,9 +1,9 @@
 """`outpost-workshop serve`: the Workshop's HTTP API (contract 1, apps/workshop/CONTRACT.md) and its pages; the standard library, and runfile for the installation (cli.py).
 
-    GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /units/{label}/depth-error  /units/{label}/scan-view  /units/{label}/tof-view  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/camera-view  /units/{label}/model/calls  /units/{label}/model/calls/{id}  /units/{label}/model/datasets  /units/{label}/model/datasets/{name}  /units/{label}/model/datasets/{name}/export  /units/{label}/lego-view  /units/{label}/measure  /units/{label}/camera-ruler  /sensors/{id}/measured  /kinds  /drivers  /discover  /presets
-    POST /api/v1/units  /units/{label}/record  /units/{label}/model/frames  /units/{label}/model/ask  /units/{label}/model/find3d  /units/{label}/model/labels  /units/{label}/model/datasets/{name}/freeze  /units/{label}/measured  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/lego-view  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote                          JSON, see api.py
+    GET /api/v1/sensors  /sensors/{id}  /sensors/{id}/pictures/{name}  /lessons  /lessons/{id}  /lessons/{id}/compare  /catalogs  /units  /units/{label}  /units/{label}/live  /units/{label}/runs  /units/{label}/depth-error  /units/{label}/scan-view  /units/{label}/tof-view  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/camera-view  /units/{label}/model/calls  /units/{label}/model/calls/{id}  /units/{label}/model/datasets  /units/{label}/model/datasets/{name}  /units/{label}/model/datasets/{name}/export  /units/{label}/lego-view  /units/{label}/measure  /units/{label}/camera-ruler  /sensors/{id}/measured  /kinds  /drivers  /discover  /presets  /projects  /projects/{id}
+    POST /api/v1/units  /units/{label}/record  /units/{label}/model/frames  /units/{label}/model/ask  /units/{label}/model/find3d  /units/{label}/model/labels  /units/{label}/model/datasets/{name}/freeze  /units/{label}/measured  /units/{label}/imu-view  /units/{label}/detections-view  /units/{label}/lego-view  /presets  /readers/{name}/rpc  /sensors/{id}/compare  /sensors/{id}/promote  /projects  /projects/{id}/attempts|refs|outcome|scores|goal|goal/lock|goal/amend|draft|conclude                          JSON, see api.py
          (a POST forwarded by the Observatory from a Host that is not loopback needs X-Workshop-Token: the reader's OUTPOST_SENSOR_TOKEN)
-    GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers  /learn                           the pages (web/)
+    GET /  /sensors  /sensors/{id}  /units/{label}  /discover  /drivers  /learn  /projects  /projects/{id}   the pages (web/)
     GET /web/{file}                                                                    the pages' own files
     GET /lib/...                                                                       libs/web, an allowlist: the tokens, the kit, the fonts, the viewer and what it imports
 
@@ -28,7 +28,7 @@ LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "proven
                "vendor/controls", "vendor/npm")
 # what a page loads from /lib/: code, styles, data and fonts and images; the READMEs and licence texts that sit beside them are not served
 LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
-PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html", "learn": "learn.html"}
+PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html", "learn": "learn.html", "projects": "projects.html"}
 MAX_BODY = 1 << 20   # the frames route of the model tools takes FRAME_BODY_MAX (modelask)
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
          ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".md": "text/markdown; charset=utf-8",
@@ -189,6 +189,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, rest: list, body):
         w = self.server.workshop
+        if rest and rest[0] == "projects":
+            return w.project_post(rest[1:], body, self.headers.get_all("X-Client") or [])
         if rest == ["units"]:
             return 201, w.add_unit(body)
         if rest == ["presets"]:
@@ -282,6 +284,10 @@ class Handler(BaseHTTPRequestHandler):
             return w.discover()
         if rest == ["presets"]:
             return w.presets(query.get("sensor"))
+        if rest == ["projects"]:
+            return w.projects_list()
+        if len(rest) == 2 and rest[0] == "projects":
+            return w.project(rest[1])
         raise api.ApiError(404, "not_found", f"no such API route /api/v1/{'/'.join(rest)}")
 
     def _page(self, segs: list) -> None:
@@ -291,6 +297,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(WEB / "sensor.html")
         if len(segs) == 2 and segs[0] == "units" and segs[1]:
             return self._file(WEB / "unit.html")
+        if len(segs) == 2 and segs[0] == "projects" and segs[1]:
+            return self._file(WEB / "project.html")
         if len(segs) == 2 and segs[0] == "web" and FILE_NAME.fullmatch(segs[1]) and (WEB / segs[1]).is_file():
             return self._file(WEB / segs[1])
         if segs[0] == "lib" and len(segs) > 1:
