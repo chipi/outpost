@@ -44,11 +44,18 @@ what it needs, and make that work.
 5. **It holds where the lab starts the job:** the `local` trainer now, and the `ssh` trainer when it
    is built. A `manual` trainer (a notebook, a friend's machine, a cluster its owner runs) starts
    the job itself: the lab cannot enforce this there, and checks only the result it imports.
+6. **The DGX is the homelab's.** It starts the runs there, in its own container, on the operator's go
+   for each run. This list is the standard for those runs too, but this repository cannot enforce it
+   there. Whether that container meets it has not been checked; that is for the homelab to answer.
 
 ## Consequences
 
 - A recipe that downloads data or sends telemetry while it trains does not work. Its data comes in
   as an input.
+- A recipe names writable places inside the job for its logs and caches, and turns off any logger
+  that sends data out. For the robot recipes in `microduck-nav`, the robotics lab lists the walker
+  model and the obstacle pool as inputs, a folder for Warp's compiled kernels, and the TensorBoard
+  logger in place of Weights & Biases (read from its code, not run in the sandbox).
 - **A GPU is one more thing to let in.** It is not designed here, and training on a local GPU waits
   for it.
 - bubblewrap is Linux only. A `local` trainer on macOS is refused until it has a sandbox of its own.
