@@ -34,8 +34,10 @@ def world_point(camera: O.Camera, pose, solids, u: float, v: float, plane_z: flo
     """(x, y, ranged_by) of the world point a pixel names: at the depth the face gives there, else where the pixel's ray meets the horizontal plane at `plane_z`; None when it meets neither."""
     o, d = camera.ray(pose, u, v)
     z = depth_at(camera, pose, solids, u, v) if with_depth else None
-    if z is not None:
-        return (o[0] + z * d[0], o[1] + z * d[1], "depth")
+    if z is not None:       # the face's point, then the cube's centre: half its width farther from the camera, level (the centre is 0.050 to 0.071 m behind the face of a turned cube)
+        fx, fy = o[0] + z * d[0], o[1] + z * d[1]
+        run = math.hypot(fx - o[0], fy - o[1])
+        return (fx + world.CUBE_HALF_M * (fx - o[0]) / run, fy + world.CUBE_HALF_M * (fy - o[1]) / run, "depth")
     if d[2] > -1e-9:
         return None
     t = (plane_z - o[2]) / d[2]
@@ -61,15 +63,16 @@ def predict(camera: O.Camera, log: list, solids: list, objects: list, segment: s
             if got is not None and not any(k == kind and math.hypot(x - got[0], y - got[1]) <= ASSOC_M for k, x, y, _ in dets):
                 dets.append((kind, got[0], got[1], got[2]))
         pairs, taken, false = [], set(), 0
-        for kind, x, y, _ in dets:
+        for kind, x, y, by in dets:
+            far = by == "ground_plane" and math.hypot(x - pose[0], y - pose[1]) >= 3.5
             near = sorted((math.hypot(o["pose"]["x"] - x, o["pose"]["y"] - y), i) for i, o in enumerate(objects) if o["kind"] == kind and i not in taken)
             if not near:
                 false += 1
-                pairs.append((kind, None, None))
+                pairs.append((kind, None, None, False))
                 continue
             err, i = near[0]
             taken.add(i)
-            pairs.append((kind, objects[i]["id"], err))
+            pairs.append((kind, objects[i]["id"], err, far))
         out.append({"dets": dets, "pairs": pairs, "false": false})
     return out
 

@@ -5,8 +5,9 @@ gateway library's fake provider on 127.0.0.1. What it asks: does the shipped cod
 For each run the score is compared with what the oracle's geometry says it should be (expect.py), so a gap is an error in the code under test, not a number to eyeball.
 Run: cd apps/perception && uv run python tests/rehearsal/test_rehearsal.py        (see FINDINGS below for what it records and does not enforce)
 
-FINDINGS recorded here, not enforced as a pass bound (the lab decides): F1, a depth-ranged point is the cube's NEAR FACE, 0.050 to 0.071 m short of its centre, so a perfect model's error is never
-under the cube's half-size (0.05 m) where depth ranges it. The test asserts that the error IS that distance (the prediction), and prints how many detections the brief's bound of 0.05 m would fail.
+What it holds the code to: inside the camera's band (0.85 to 4.0 m) a perfect model is within 0.03 m of the cube's centre, a bound worked out from the cube's geometry (see BOUND_M); beyond it the
+error is only reported (RFC-0058 D4). F1 (a depth point was the cube's near face) and F2 (the settled robot's camera is 1.24 degrees off the mount) were found by this rehearsal and are fixed in the code:
+the camera's own settled pitch and height are measured here (world.SETTLED, pinned to MuJoCo by test_oracle_pins), and the profile's standing values must agree with them.
 """
 
 import math
@@ -60,17 +61,33 @@ check("every answer is placed and no detection is false", s["placed"] == s["answ
 check("the shipped code scores what the oracle's geometry says it should: pairing, error to 6 mm, missed set", d == [], d[:5])
 by = {(r["seq"], x["kind"]): x["evidence"]["ranged_by"] for r in perfect["answers"] for x in r["detections"]}
 check("both rangings were exercised: depth, and the ground plane for a cube nearer than 0.8 m or farther than 4.0 m", {"depth", "ground_plane"} <= set(by.values()), sorted(set(by.values())))
-errs = {(sq, ob): e for sq, ob, e in P.errors_of(perfect)}
-ground = [e for (sq, ob), e in errs.items() if by[(sq, ob.replace("-cube", "_cube"))] == "ground_plane"]
-depth = [e for (sq, ob), e in errs.items() if by[(sq, ob.replace("-cube", "_cube"))] == "depth"]
-rng = {(r["seq"], x["kind"]): x["range_m"] for r in perfect["answers"] for x in r["detections"]}
-near = [e for (sq, ob), e in errs.items() if by[(sq, ob.replace("-cube", "_cube"))] == "ground_plane" and rng[(sq, ob.replace("-cube", "_cube"))] < 0.9]
-check("ground-plane ranged cubes: the near ones (under 0.8 m) are at their middle to the pixel rounding (under 1 cm); the far one (beyond 4.0 m) is off by the rounding of one yx1000 unit, as predicted", ground and max(near or [0]) < 0.01,
-      (len(ground), round(max(near or [0]), 4)))
-print(f"   ground-plane errors: {sorted(round(g, 3) for g in ground)}")
-over = [e for e in depth if e >= world.CUBE_HALF_M]
-print(f"KNOWN F1: {len(over)} of {len(depth)} depth-ranged detections are at or over the cube's half-size (0.05 m); min {min(depth):.3f} m, median {sorted(depth)[len(depth) // 2]:.3f} m, max {max(depth):.3f} m: a depth point is the near face, not the centre")
-check("F1 is that and nothing else: the depth-ranged error is the centre-to-face distance of the oracle's ray cast (0.046 to 0.071 m: the near face), never lower", min(depth) >= 0.04 and max(depth) <= 0.075, (min(depth), max(depth)))
+cam, objs = perfect["camera"], {o["id"]: o for o in world.objects()}
+rows = []      # (seq, object, error, depth of the cube's centre along the axis, ranged_by)
+for sq, ob, e in P.errors_of(perfect):
+    o = objs[ob]
+    _, _, z = cam.project(perfect["captures"][sq - 1][1], (o["pose"]["x"], o["pose"]["y"], o["size_m"][2] / 2))
+    rows.append((sq, ob, e, z, by[(sq, ob.replace("-cube", "_cube"))]))
+# The bound, from the geometry and not from what the code gives: inside the camera's band (a cube's centre 0.85 to 4.0 m along the axis, so that its face is inside 0.8 to 4.0) a depth point is the
+# face, and the code moves it back by the cube's half-width (0.05 m); the centre of a turned cube is 0.050 (square on) to 0.0707 (corner on) behind its face, so the placement is off by at most
+# 0.0707 - 0.05 = 0.0207 m, and 0.01 m is allowed for the pixel's rounding and the camera's 1.8 mm of x that the profile does not carry: 0.03 m.
+BOUND_M = (math.sqrt(2) - 1) * world.CUBE_HALF_M + 0.01
+inside = [r for r in rows if 0.85 <= r[3] <= 4.0]
+outside = [r for r in rows if not 0.85 <= r[3] <= 4.0]
+check(f"inside 0.85 to 4.0 m every detection of a perfect model is within {BOUND_M:.3f} m of the cube's centre (half the diagonal less the half-width, plus the rounding)", inside and all(r[2] <= BOUND_M for r in inside),
+      (len(inside), max(r[2] for r in inside), [r for r in inside if r[2] > BOUND_M][:3]))
+check("... and the median there is under the cube's half-size, 0.05 m", sorted(r[2] for r in inside)[len(inside) // 2] < world.CUBE_HALF_M)
+check("inside the band the ranging is depth", all(r[4] == "depth" for r in inside), [r for r in inside if r[4] != "depth"][:3])
+print(f"   inside the band: {len(inside)} detections, max error {max(r[2] for r in inside):.4f} m, median {sorted(r[2] for r in inside)[len(inside) // 2]:.4f} m")
+print(f"   outside it (REPORTED, not judged: RFC-0058 D4 treats these as bearings): {[(r[1].split('-')[0], round(r[3], 2), r[4][0], round(r[2], 3)) for r in outside]}")
+
+# ---- the settled camera, the profile's standing values and the label ------------------------------------------------------------------------------------------------------
+mount = data["sensors"]["depth_camera"]["mount"]
+per = data["sensors"]["perception"]
+check("the profile's standing values and the measured settled camera agree, so that either moving fails here: pitch within 0.02 degree, height within 0.5 mm (x: the profile has no standing x, 3 mm allowed)",
+      abs(mount["pitch_deg"] + per.get("standing_pitch_deg", 0.0) - world.SETTLED["pitch_deg"]) < 0.02 and abs(mount["z_m"] + per.get("standing_z_m", 0.0) - world.SETTLED["z_m"]) < 0.0005
+      and abs(mount["x_m"] - world.SETTLED["x_m"]) < 0.003, (mount, {k: per.get(k) for k in ("standing_pitch_deg", "standing_z_m")}, world.SETTLED))
+check("a run of the stand-in gateway is labelled `stand-in` by the check, and the run's build would not say live (remote_of is None)", perfect["check"]["remote"] == "stand-in" and perfect["remote_of"] is None,
+      (perfect["check"]["remote"], perfect["remote_of"]))
 
 # ---- the imperfect models, each with its expected score ---------------------------------------------------------------------------------------------------------------------
 empty = P.run(track, caps, O.Variant("empty one in five", empty_one_in=5))
@@ -102,11 +119,22 @@ sc = P.score(cube)
 check("an extra box called a plain `cube`: outside the vocabulary, so dropped and counted, never a detection; the score is the perfect model's", sc["errors"] == s["errors"] and sc["false"] == 0 and judge.diffs(cube) == []
       and sum(n["n"] for a in cube["answers"] for n in a["dropped"]) >= 1, (sc["false"], [a["dropped"] for a in cube["answers"]][:2]))
 
-# ---- F2: the simulated robot rests tilted, so its camera is not at the profile's pitch ------------------------------------------------------------------------------------
-tilt = P.run(track, caps, world_pitch_deg=-1.24)
-st = P.score(tilt)
-print(f"KNOWN F2: the settled MuJoCo robot's camera looks 1.24 degrees less down than the profile's 15 (13.76 measured at rest); with that world and the profile's mount: median {st['median']} m, max {st['max']} m")
-check("a camera 1.24 degrees off the profile's mount is seen by the rehearsal: the score departs from the geometry's, and a far or near ground-plane detection is metres off", judge.diffs(tilt) != [] and st["max"] > 1.0, (st["median"], st["max"]))
+# ---- named cases: a camera that is not where the code thinks (it was F2), and a 180 m match --------------------------------------------------------------------------------
+
+
+def no_standing_pitch(d):
+    d["sensors"]["perception"].pop("standing_pitch_deg", None)
+
+
+stale = P.run(track, caps, profile_edit=no_standing_pitch)
+ss = P.score(stale)
+check("a profile without its standing pitch (the camera really 1.24 degrees less down) is seen: the score departs from the geometry's", judge.diffs(stale) != [] and ss["max"] > 1.0, (ss["median"], ss["max"]))
+# the other way round: the profile's standing pitch is applied but the robot does not tilt (the world's camera is the mount's own), so the code puts the horizon 1.24 degrees too high
+level = P.run(track, caps, settled=False)
+sv = P.score(level)
+far = max(sv["errors"])
+print(f"KNOWN G1 (far_180m): with the camera 1.24 degrees off the other way, a far cube is placed {far:.1f} m from where it is, and the check still counts it as matched (matched {sv['matched']}, false {sv['false']}): it has no distance gate")
+check("far_180m: that placement is still `matched`, not false, and the check says nothing of it (the lab treats beyond-band detections as bearings, RFC-0058 D4: when that lands this case changes)", far > 100.0 and sv["false"] == 0 and judge.diffs(level) != [], (far, sv["false"]))
 
 # ---- vision.detect: the box form --------------------------------------------------------------------------------------------------------------------------------------------
 box = P.run(track, caps, segment="vision.detect")

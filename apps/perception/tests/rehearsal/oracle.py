@@ -52,15 +52,21 @@ class Camera:
     mount: dict
     range_min_m: float
     range_m: float
+    tilt_deg: float = 0.0       # the chassis' own pitch at rest (negative: nose up), about the robot's left axis, applied to the mounted camera as a rigid body
+    dx: float = 0.0             # where the settled camera sits against the mount: forward and up, metres
+    dz: float = 0.0
 
     @classmethod
-    def from_profile(cls, data: dict) -> "Camera":
+    def from_profile(cls, data: dict, settled: dict | None = None, built_with: dict | None = None) -> "Camera":
         """From a merged profile's `depth_image` sensor with source `image`: the stated mount and field, the focal length from the horizontal field and the width, square pixels."""
         block = next(e for e in data["sensors"].values() if isinstance(e, dict) and e.get("kind") == "depth_image" and e.get("source") == "image")
         w, h = int(block["width_px"]), int(block["height_px"])
         f = (w / 2.0) / math.tan(math.radians(block["hfov_deg"]) / 2.0)
         m = {k: float(block.get("mount", {}).get(k, 0.0)) for k in ("x_m", "y_m", "z_m", "roll_deg", "pitch_deg", "yaw_deg")}
-        return cls(w, h, f, f, w / 2.0, h / 2.0, m, float(block["range_min_m"]), float(block["range_m"]))
+        extra = {}
+        if settled:     # the world's camera is the mount's, tipped by the chassis' rest: the measured offsets from the mount they were measured with, not the profile's own standing values
+            extra = {"tilt_deg": settled["pitch_deg"] - built_with["pitch_deg"], "dx": settled["x_m"] - built_with["x_m"], "dz": settled["z_m"] - built_with["z_m"]}
+        return cls(w, h, f, f, w / 2.0, h / 2.0, m, float(block["range_min_m"]), float(block["range_m"]), **extra)
 
     def frame(self, pose) -> tuple:
         """(position, forward, right, down) of the camera in the world, for the robot at pose (x, y, yaw)."""
@@ -70,10 +76,13 @@ class Camera:
         fwd, left = _turn(fwd, up, math.radians(m["yaw_deg"])), _turn(left, up, math.radians(m["yaw_deg"]))
         fwd, up = _turn(fwd, left, math.radians(m["pitch_deg"])), _turn(up, left, math.radians(m["pitch_deg"]))       # about the left axis a positive angle takes forward down
         left, up = _turn(left, fwd, math.radians(m["roll_deg"])), _turn(up, fwd, math.radians(m["roll_deg"]))
+        if self.tilt_deg:
+            fwd, up = _turn(fwd, (0.0, 1.0, 0.0), math.radians(self.tilt_deg)), _turn(up, (0.0, 1.0, 0.0), math.radians(self.tilt_deg))      # the chassis' tilt: a positive angle about +y takes forward down
         body = (0.0, 0.0, 1.0)
         fwd, left, up = (_turn(v, body, heading) for v in (fwd, left, up))
         c, s = math.cos(heading), math.sin(heading)
-        pos = (x + m["x_m"] * c - m["y_m"] * s, y + m["x_m"] * s + m["y_m"] * c, m["z_m"])
+        mx = m["x_m"] + self.dx
+        pos = (x + mx * c - m["y_m"] * s, y + mx * s + m["y_m"] * c, m["z_m"] + self.dz)
         return pos, fwd, _mul(left, -1.0), _mul(up, -1.0)
 
     def project(self, pose, point) -> tuple:

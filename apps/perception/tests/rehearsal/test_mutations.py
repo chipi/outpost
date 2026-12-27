@@ -3,6 +3,7 @@ geometry (judge.diffs): a mutation is CAUGHT when the shipped code no longer sco
 Run: cd apps/perception && uv run python tests/rehearsal/test_mutations.py
 """
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -34,12 +35,13 @@ LAG = 1_600_000_000
 rows = []
 
 
-def trial(name, mutation, expect_caught, edit=None, truth_hz=None, tr=None, cp=None, note=""):
+def trial(name, mutation, expect_caught, edit=None, truth_hz=None, tr=None, cp=None, note="", hit_edit=None, far_tol=0.03):
     clean = P.run(tr or track, cp or caps, profile_edit=edit, truth_hz=truth_hz)
-    base = judge.diffs(clean)
-    mut = mutation()
-    hit = P.run(tr or track, cp or caps, profile_edit=edit, truth_hz=truth_hz, mutations=[mut])
-    d = judge.diffs(hit)
+    base = judge.diffs(clean, far_tol=far_tol)
+    mut = mutation() if mutation else contextlib.nullcontext()
+    both = (lambda d: (edit(d) if edit else None, hit_edit(d)) and None) if hit_edit else edit
+    hit = P.run(tr or track, cp or caps, profile_edit=both, truth_hz=truth_hz, mutations=[mut])
+    d = judge.diffs(hit, far_tol=far_tol)
     s = P.score(hit)
     caught = bool(d)
     rows.append((name, caught, len(d), s["false"], s["max"], note))
@@ -54,8 +56,26 @@ trial("x and y swapped in the detection", M.xy_swapped_in_detection, True)
 trial("red and green swapped", M.red_green_swapped, True)
 trial("mount yaw sign flipped, the real mount (yaw 0)", M.mount_yaw_flipped, False, note="the real mount has yaw 0: a sign cannot show")
 trial("mount roll sign flipped, the real mount (roll 0)", M.mount_roll_flipped, False, note="the real mount has roll 0: a sign cannot show")
-trial("mount yaw sign flipped, a mount with yaw 8 and roll 3", M.mount_yaw_flipped, True, edit=tilted)
-trial("mount roll sign flipped, a mount with yaw 8 and roll 3", M.mount_roll_flipped, True, edit=tilted)
+trial("mount yaw sign flipped, a mount with yaw 8 and roll 3", M.mount_yaw_flipped, True, edit=tilted, far_tol=0.07, note="far_tol 0.07: the code adds the standing pitch to the Euler pitch, which is not the rigid tilt for a mount turned in yaw and roll; 3 cm at 4 m, none on the real mount")
+trial("mount roll sign flipped, a mount with yaw 8 and roll 3", M.mount_roll_flipped, True, edit=tilted, far_tol=0.07, note="as above")
+
+
+def no_standing_pitch(d):
+    d["sensors"]["perception"].pop("standing_pitch_deg", None)
+
+
+def wrong_sign_standing_pitch(d):
+    d["sensors"]["perception"]["standing_pitch_deg"] = -d["sensors"]["perception"]["standing_pitch_deg"]
+
+
+def no_standing_z(d):
+    d["sensors"]["perception"].pop("standing_z_m", None)
+
+
+trial("the profile's standing pitch missing (the settled camera is 1.24 degrees less down)", None, True, hit_edit=no_standing_pitch)
+trial("the profile's standing pitch with the wrong sign", None, True, hit_edit=wrong_sign_standing_pitch)
+trial("the profile's standing height missing (the camera is 1.3 mm higher)", None, True, hit_edit=no_standing_z, note="1.3 mm of height is 5 cm at the far cube (ground plane, 4.1 m); inside the band it is under a millimetre")
+trial("the step back by the radius missing (a depth point left on the cube's face)", M.no_radius_step, True)
 # the pose used is the answer's, not the capture's: a robot turning 0.25 rad/s between captures
 turn_poses = [("turning", (0.0, 2.3, -H - 0.9 + 0.25 * i * 3.0)) for i in range(6)]
 tt, tc = setup(turn_poses)
@@ -63,7 +83,7 @@ trial("pose at the answer (1.6 s late) used while the robot turns 0.25 rad/s", l
 stand = [("standing", (0.0, 2.3, -H)) for _ in range(6)]
 st, sc = setup(stand)
 trial("pose at the answer used while the robot stands still", lambda: M.pose_at_answer_not_capture(LAG), False, tr=st, cp=sc, truth_hz=20.0, note="a standing robot has the same pose at both instants")
-trial("the check ignoring the camera's yaw (its field of view), mount yaw 8", M.check_ignores_mount_yaw, True, edit=tilted, note="shows in `missed` only, not in an error")
+trial("the check ignoring the camera's yaw (its field of view), mount yaw 8", M.check_ignores_mount_yaw, True, edit=tilted, far_tol=0.07, note="shows in `missed` only, not in an error")
 
 wire = P.run(track, caps, coords="xy1000")
 dw = judge.diffs(wire)

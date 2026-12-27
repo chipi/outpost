@@ -51,7 +51,7 @@ def build(edit=None):
 
 def pin(label, edit=None, poses=POSES):
     w, data, objs = build(edit)
-    cam = O.Camera.from_profile(data)
+    cam = O.Camera.from_profile(data, world.SETTLED, world.MEASURED_WITH)
     model = O.Oracle(cam, world.boxes(), world.objects(), None)
     k = depthcamera.intrinsics(w.params.depth_camera)
     ids = {o["id"]: mujoco.mj_name2id(w.model, mujoco.mjtObj.mjOBJ_GEOM, f"obj/{o['id']}") for o in objs}
@@ -64,6 +64,8 @@ def pin(label, edit=None, poses=POSES):
             except ValueError as exc:
                 print(f"   {name}: not a valid start in the simulator ({exc}); skipped")
                 continue
+            for _ in range(60):
+                w.step(0, 0, 0.05)      # settle: the kit tips the chassis, and the camera with it (3 s at rest, as the measurement of world.SETTLED)
             pos, rot = w.site_pose("camera")
             sim_pose = w.pose()
             opos, ofwd, oright, odown = cam.frame(sim_pose)
@@ -92,15 +94,25 @@ def pin(label, edit=None, poses=POSES):
 
 
 def settled():
-    """The camera of the robot after 2 s at rest: the chassis settles under the kit's weight and tips the camera (F2); printed, not enforced, since the profile's mount is a stated value."""
+    """The camera of the robot after 3 s at rest, in the robot's frame, against the test side's own measured numbers (world.SETTLED): pitch within 0.02 degree, x within 1 mm, z within 0.5 mm. The profile's
+    standing values are checked against the same numbers in test_rehearsal.py; nothing here reads them."""
     w, data, _ = build()
-    w.reset((0.0, 2.3, -math.pi / 2))
-    for _ in range(40):
-        w.step(0, 0, 0.05)
-    pos, rot = w.site_pose("camera")
-    pitch = math.degrees(math.asin(-float(rot[2, 2])))
-    print(f"KNOWN F2: after 2 s at rest the camera's pitch is {pitch:.2f} degrees, the profile says {data['sensors']['depth_camera']['mount']['pitch_deg']}")
-    return pitch
+    out = []
+    for start in ((0.0, 2.3, -math.pi / 2), (0.0, 2.3, 0.0), (0.2, -0.4, 0.7), (0.0, 1.0, math.pi / 2)):
+        w.reset(start)
+        for _ in range(60):
+            w.step(0, 0, 0.05)
+        pos, rot = w.site_pose("camera")
+        x, y, yaw = w.pose()
+        f = rot[:, 2]
+        dx, dy = pos[0] - x, pos[1] - y
+        out.append((math.degrees(math.atan2(-f[2], math.hypot(f[0], f[1]))), dx * math.cos(yaw) + dy * math.sin(yaw), float(pos[2])))
+    mean = np.mean(out, axis=0)
+    s = world.SETTLED
+    check("the settled camera is the measured one (world.SETTLED): pitch, x, z", abs(mean[0] - s["pitch_deg"]) < 0.02 and abs(mean[1] - s["x_m"]) < 0.001 and abs(mean[2] - s["z_m"]) < 0.0005,
+          [round(float(v), 4) for v in mean])
+    check("... and it does not depend on the start (spread under 0.02 degree)", np.ptp([o[0] for o in out]) < 0.02, [round(o[0], 4) for o in out])
+    print(f"settled camera at rest: pitch {mean[0]:.4f} deg (mount {data['sensors']['depth_camera']['mount']['pitch_deg']}), x {mean[1]:.4f} m, z {mean[2]:.4f} m")
 
 
 def turned(d):
@@ -111,6 +123,5 @@ def turned(d):
 if __name__ == "__main__":
     pin("the real mount (pitch 15)")
     pin("a yawed and rolled mount (yaw 12, roll 4, pitch 10)", edit=turned)
-    p = settled()
-    check("F2 is recorded: the settled camera is 1 to 1.5 degrees less down than the profile's mount", 1.0 < 15.0 - p < 1.5, round(p, 3))
+    settled()
     check.done()

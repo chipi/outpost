@@ -60,8 +60,8 @@ def red_green_swapped():
 
 def pose_at_answer_not_capture(lag_ns):
     """The check looks the pose up at the answer's instant (capture + `lag_ns`) instead of the capture's: the 'current pose' while the robot turns."""
-    orig = TruthLog.nearest
-    return mock.patch.object(TruthLog, "nearest", lambda self, wall_ns, max_gap_ns=100_000_000: orig(self, wall_ns + lag_ns, max_gap_ns))
+    orig = TruthLog.pose_at
+    return mock.patch.object(TruthLog, "pose_at", lambda self, wall_ns, max_gap_ns=100_000_000: orig(self, wall_ns + lag_ns, max_gap_ns))
 
 
 def check_ignores_mount_yaw():
@@ -75,3 +75,8 @@ def check_ignores_mount_yaw():
         return cam
 
     return mock.patch.object(perceptioncheck, "_camera", no_yaw)
+
+
+def no_radius_step():
+    """The depth's face point is taken for the cube's centre (the step back by the radius is missing)."""
+    return mock.patch.object(convert, "behind_face", lambda mount, point, by_m: point)

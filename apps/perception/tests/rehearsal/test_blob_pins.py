@@ -42,7 +42,7 @@ def png(rgb: bytes, w: int, h: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 3)) + chunk(b"IEND", b"")
 
 w, data, objs = build()
-cam = O.Camera.from_profile(data)
+cam = O.Camera.from_profile(data, world.SETTLED, world.MEASURED_WITH)
 ref = O.Oracle(cam, world.boxes(), world.objects(), None)
 k = depthcamera.intrinsics(w.params.depth_camera)
 ids = {o["id"]: mujoco.mj_name2id(w.model, mujoco.mjtObj.mjOBJ_GEOM, f"obj/{o['id']}") for o in objs}
@@ -52,6 +52,8 @@ named = 0
 with OffscreenRenderer(w, k["width"], k["height"]) as r:
     for name, pose in POSES:
         w.reset(pose)
+        for _ in range(60):
+            w.step(0, 0, 0.05)
         pos, rot = w.site_pose("camera")
         c = Camera(k["width"], k["height"], k["vfov_deg"], tuple(float(v) for v in pos), tuple(tuple(float(v) for v in row) for row in rot))
         rgb, _ = r.render(c)

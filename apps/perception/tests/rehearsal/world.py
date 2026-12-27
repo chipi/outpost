@@ -11,7 +11,12 @@ REPO = HERE.parents[3]
 ROBOT = REPO / "robots" / "ev3-base-oak"
 SCENE_FILE = REPO / "scenes" / "apartment-objects" / "scene.json"
 KINDS = ("red_cube", "green_cube", "blue_cube", "yellow_cube")
-CUBE_HALF_M = 0.05      # the cubes are 0.1 m on a side: the bound on a perfect model's error that the brief names
+CUBE_HALF_M = 0.05      # the cubes are 0.1 m on a side (the scene's size_m): half of it
+
+# Where the settled robot really holds its camera in MuJoCo: the test side's OWN measured numbers (`standing_pitch.py` in ~/.cache/robotics-lab-rounds/rehearsal, mean of four starts after 3 s at rest),
+# never read from the profile's standing_* values: a wrong value there must fail the rehearsal. They were measured with the mount below; test_oracle_pins pins them to MuJoCo again on every run.
+MEASURED_WITH = {"pitch_deg": 15.0, "x_m": 0.08, "z_m": 0.145}
+SETTLED = {"pitch_deg": 13.7626, "x_m": 0.0782, "z_m": 0.1463}
 
 
 def scene() -> dict:
