@@ -1200,6 +1200,10 @@ the first run, and the operator sets one after reading it (the numbers are unmea
 depth is clean, Q44). B: a threshold now, for example an error under the object's radius plus
 `assoc_m`. **Recommended A**, because B would be a number with no measure behind it; the check's
 fields are the same either way.
+**Amended 2026-12-27 (the operator):** a detection matches within 0.25 m of an object of its kind,
+else it is false. The first runs gave the number: right answers were at most 0.15 m off, and a
+stand-in that called the green cube red had counted as matched up to 1.55 m off. The check still
+changes no verdict.
 
 ### 3.9 Rate and budget (Revision 1)
 

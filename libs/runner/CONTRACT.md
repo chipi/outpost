@@ -498,8 +498,10 @@ profile has a `perception` sensor; `ev3-base-oak` has one), the referee:
 - **checks after the goal** (`outpost_runner.perceptioncheck`, `runner.json` `perception_check`):
   each detection placed in the world with the TRUTH pose at the capture, matched to the nearest
   scene object of its kind; matches with their error and the object's `object_radius_m`, false
-  detections, missed objects in the camera's field, the counters, `remote`. It sets no threshold
-  (Q43) and changes no verdict. The scene's objects are the `objects` list of the scene JSON, the
+  detections, missed objects in the camera's field, the counters, `remote`. A match is within
+  `match_limit_m` (0.25, since 2026-12-27) of its object; further off is a false detection with the
+  `nearest` one and `nearest_m`. A run without the field had no limit. No other threshold (Q43), and
+  it changes no verdict. The scene's objects are the `objects` list of the scene JSON, the
   only truth source (agreed with the computer vision session, 2026-12-26): each `{id, kind, label,
   colour (RGBA), pose {x, y, yaw}, size_m [x, y, z]}`; the referee reads them and the perception
   process never does; the world builder adds each as a geom `obj/<id>` and nothing reads identity

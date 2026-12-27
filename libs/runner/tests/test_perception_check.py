@@ -102,6 +102,14 @@ check("the part's calls say `live`, so the check says it was a live model", out[
 check("it sets no threshold and says so, and carries the depth impairment in force", "no threshold" in out["note"] and out["depth_impairment"] == {"enabled": True, "seed": 3}, out["note"])
 json.dumps(out)
 
+# a detection far from every object of its kind is no match (the operator, 2026-12-27: 0.25 m; a run that called the green cube red had counted ten matches, up to 1.55 m off)
+far = tmp / "far.mcap"
+write_part(far, [answer(1, T0 + 2_000_000_000, [det("red_cube", 1.0, 0.24)]), answer(2, T0 + 3_000_000_000, [det("red_cube", 1.0, 0.26)])])
+got = perceptioncheck.check(far, truth, OBJECTS, PROFILE)
+check("0.24 m from its object is a match; 0.26 m is a false detection, with how far the nearest was, and the object is missed", got["matched"] == 1 and got["false_detections"] == 1
+      and got["match_error_m"]["max"] == 0.24 and got["match_limit_m"] == 0.25 and got["per_answer"][1]["matches"] == [{"kind": "red_cube", "false": True, "nearest": "cube-a", "nearest_m": 0.26}]
+      and got["per_answer"][1]["missed"] == ["cube-a"], got)
+
 # a capture between two samples of a turning robot: the truth is where it was then, not at the nearer sample
 turning = TruthLog()
 turning.add(T0, [0.0, 0.0, math.pi - 0.1])
