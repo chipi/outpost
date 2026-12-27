@@ -253,7 +253,7 @@ def main() -> int:
             gw = start("gateway", [PROGRAMS["python"], REPO / "scripts/slow_loop_c9.py", "fake-gateway", d], d, env)
             base = wait_until("the stand-in gateway's address", lambda: (d / "fake-gateway.url").read_text().strip() if (d / "fake-gateway.url").exists() else None, 60, 0.3, [("gateway", gw)])
         (d / "installation.json").write_text(json.dumps(installation(d, ports, key_file, base, stand_in), indent=1))
-        svc = start("host", [PROGRAMS["host"], "serve", "--bind", f"127.0.0.1:{ports['host']}", "--installation", d / "installation.json"], d, env)
+        svc = start("host", [PROGRAMS["host"], "serve", "--bind", f"127.0.0.1:{ports['host']}", "--installation", d / "installation.json", "--keep-frames"], d, env)      # the pictures the model was sent, in d/s/host/<robot>/perception/frames
         wait_until("the host service", lambda: http("GET", f"{host_url}/status", timeout=3)[0] == 200, 60, 0.5, [("host", svc)])
         ob = start("observatory", [PROGRAMS["observatory"], "serve", "--bind", f"127.0.0.1:{ports['observatory']}"], d, env)
         wait_until("the Observatory", lambda: http("GET", f"{obs_url}/api/v1/health", timeout=3)[0] == 200, 60, 0.5, [("observatory", ob)])
