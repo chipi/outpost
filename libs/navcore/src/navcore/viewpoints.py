@@ -20,7 +20,7 @@ class Viewpoints:
         step = max(1, round(FLOOR_M / self.res))
         self.floor = {(x, y) for x in range(0, self.w, step) for y in range(0, self.h, step) if self.cells[y * self.w + x] == "." and within(self.centre((x, y)))}
         self.seen, self.useless, self._views = set(), set(), {}
-        self.can = set()        # the floor some reachable place shows; what no place shows is not counted against the search
+        self.can = set()        # the floor some reachable place shows; what no place shows is not counted against the search. It only grows: a door found shut hides floor, it does not make it seen
 
     def centre(self, c: tuple) -> tuple:
         return self.origin[0] + (c[0] + 0.5) * self.res, self.origin[1] + (c[1] + 0.5) * self.res
@@ -63,7 +63,7 @@ class Viewpoints:
         step = max(1, round(STANDS_M / costs.res))
         ways = {c: d for c, d in self.ways(costs, at).items() if c[0] % step == 0 and c[1] % step == 0 and c not in self.useless}
         stands = {c: d for c, d in ways.items() if clearance(costs, costs.centre(*c), self.room_m) >= self.room_m}
-        self.can = self.view(at).union(self.seen, *(self.view(costs.centre(*c)) for c in stands))
+        self.can = self.can.union(self.view(at), self.seen, *(self.view(costs.centre(*c)) for c in stands))
         gains = {c: len(self.view(costs.centre(*c)) - self.seen) for c in stands}
         worth = [c for c in stands if gains[c] >= max(1, LEAST_GAIN * len(self.can))]
         if not worth:

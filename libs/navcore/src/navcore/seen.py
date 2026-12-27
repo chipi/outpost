@@ -34,6 +34,7 @@ class Seeker:
         self.steps = math.ceil(360.0 / nav.perception_hfov_deg)
         self.face_tol = math.radians(nav.perception_hfov_deg - 360.0 / self.steps) / 2     # two neighbouring looks, each this far off, still leave no gap between their fields
         self.failed = set()
+        self.lost = 0           # places of the search the robot could not get to
 
     # ---- what is known ---------------------------------------------------------------------------------------------------
     def over(self) -> bool:
@@ -130,13 +131,13 @@ class Seeker:
     def search(self, unanswered: int) -> tuple:
         """(whether the kind is confirmed, why not): from place to place, each the one that shows the most unseen floor for the way to it, looking only along the headings that show some (or that
         had a sighting), until the kind is confirmed, no place is worth the drive, or the time or the calls are spent."""
-        nav, lost, places = self.nav, 0, 1
+        nav, places = self.nav, 1
         half = math.radians(nav.perception_hfov_deg) / 2
         costs = self.costs()
         views = self.views = Viewpoints(nav._map_raw, SURE * float(nav.perception_info["range_m"]), nav.pivot_obstacle_m, lambda p: self.within is None or inside(p, self.within))
         views.seen |= views.view(nav.loc.pose()[:2])
         began_ns = self.now_ns()
-        while not self.over() and not nav.intake.final and lost < LEGS_LOST:
+        while not self.over() and not nav.intake.final and self.lost < LEGS_LOST:
             costs = self.costs()
             best = views.next(costs, nav.loc.pose()[:2])
             if best is None:
@@ -148,7 +149,7 @@ class Seeker:
             if self.known():
                 return True, None
             if out["status"] != "reached":
-                lost += 1
+                self.lost += 1
                 views.drop(costs, stand)
                 self.explorer.note(event="search_leg_failed", to=[round(v, 2) for v in stand], why=out.get("why") or out["status"])
                 continue
@@ -186,7 +187,7 @@ class Seeker:
         far = any(k == self.kind for k in intake.far)
         over = "the time is spent" if time.monotonic() >= self.end else "the robot looked all round twice from where it stood"
         if places:
-            over = f"looked from {places} places and saw {self.views.share():.0%} of the floor that can be seen" + ("; the time is spent" if time.monotonic() >= self.end else "")
+            over = f"looked from {places} places and saw {self.views.share():.0%} of the floor that can be seen" + (f"; {self.lost} places could not be reached" if self.lost else "") + ("; the time is spent" if time.monotonic() >= self.end else "")
         return "not_found", f"no {self.name} found; {over}" + ("; one was seen, too far to say where" if far else "") + (f"; {unanswered} headings had no answer" if unanswered else "")
 
     def model_failed(self) -> str:

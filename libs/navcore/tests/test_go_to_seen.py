@@ -12,6 +12,8 @@ import time
 from pathlib import Path
 
 from navcore.generic import NavServer
+from navcore.grid import CostGrid
+from navcore.viewpoints import Viewpoints
 from runfile import gridfile, jsonrpc
 from runfile.navcontract import ENDS
 
@@ -310,6 +312,15 @@ legs = [q for q in rows if q.get("event") == "search"]
 share = int(got["reason"].split("saw ")[1].split("%")[0]) if "saw " in (got["reason"] or "") else 0
 check("one that is nowhere is not_found after both rooms, and the reason says how much of the floor was seen", got["state"] == "not_found" and share >= 90 and len(legs) >= 1, (got["state"], got["reason"], len(legs)))
 w.walls = None
+
+# a door found shut on the way (office-red, 2026-12-27: `95 % seen` of an apartment whose cube stood behind a door the robot could not pass)
+v = Viewpoints({"res_m": 0.05, "origin": (-3.0, -1.5), "width": 120, "height": 60, "cells": "".join(rooms)}, 3.0, 0.2)
+free = CostGrid.from_map_grid({"res_m": 0.05, "origin": (-3.0, -1.5), "width": 120, "height": 60, "cells": "".join(rooms)}, lethal_m=0.15, inflate_m=0.25)
+v.next(free, (0.0, 0.0))
+v.seen |= v.view((0.0, 0.0)) | v.view((-2.0, 0.0)) | v.view((0.5, 1.0))
+before = v.share()
+v.next(free.with_points([(1.0, y / 10) for y in range(4, 15)]), (0.0, 0.0))
+check("a door that shuts during a search does not make the room behind it count as seen", before < 0.95 and v.share() <= before + 1e-9, (before, v.share()))
 
 # out of the goal's hands
 w.cubes, w.script = [], None
