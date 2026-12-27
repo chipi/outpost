@@ -226,7 +226,7 @@ by default.
 
 | Kind | Where it runs | State and reachability come from |
 | --- | --- | --- |
-| `local` | this machine, as the entry's `run_as` user | the sudo probes (`POST /check`): the uid is not root and not yours, the python runs, the work folder is writable by both, `/bin/kill` is allowed |
+| `local` | this machine, as the entry's `run_as` user | the sudo probes (`POST /check`): the uid is not root and not yours, the python runs, the work folder is writable by both, `/bin/kill` is allowed, and the bubblewrap sandbox holds (a canary file, a loopback listener) |
 | `ssh` | any machine you can log in to, the DGX included | an ssh connection with the entry's key |
 | `manual` | anywhere you carry a bundle | you: states are entered, not observed |
 
@@ -479,15 +479,23 @@ Rewritten in place on 2026-12-26, each with a dated line in its own header:
 
 ## 8. Not verified, and not covered
 
-**What the `local` adapter's separate user does not close (2026-12-26).** The recipe runs as `run_as`
-and cannot read your keys or write your folders. It can still use the network, loopback services
-included (the proxy, a database on 127.0.0.1); read any world-readable file, `/tmp` among them, and
-fill the disk and the CPU. `smoke.json` and the exit code are the recipe's own word. A local
-`sudoers` rule gives the service's user a root-equivalent right over `run_as`, not over anything
-else. macOS is not verified: `/proc` is read first and `ps` after, `sudo -n -u` and `kill -1`
-behave there as on Linux in theory only. The set-up is yours (the root commands are in
-[the guide](../guides/train-as-another-user.md)); the tests in CI use a fake sudo and prove the
-wiring only, and `make test-trainhost-user` proves the rest by hand on a machine that has the user.
+**What the `local` adapter's separate user and its sandbox do not close (2026-12-27).** The recipe
+runs as `run_as` inside bubblewrap, closed by default (the operator's order of 2026-12-27). It can
+reach exactly: `/usr`, its python's own folders and its job's `inputs` read-only; its job's `src` and
+`home`, a private `/tmp` and a private `/dev/shm` writable; its own `/proc` and a minimal `/dev`; no
+network, loopback included; no `/etc`, `/home`, `/work`, `/root`, other jobs or docker socket. Its
+checkout (git, no recipe code) has the network, the CA certificates and the resolver, and writes
+`src` only. Without bwrap, or with a sandbox that does not hold (tested as that user, by a
+canary file and a loopback listener), the entry is `unreachable`. **Not closed:** CPU, memory, disk
+and process count (no limit but `max_runtime`), the shared kernel, `smoke.json` and the exit code
+(the recipe's own word), GPU access (not built; one place is left for it, `sandbox.View.devices`).
+A local `sudoers` rule gives the service's user a root-equivalent right over `run_as`, not over
+anything else. macOS is not verified (no bwrap). The set-up is yours (the root commands are in
+[the guide](../guides/train-as-another-user.md)); `libs/trainhost/CONTRACT.md` has the exact list.
+The tests in CI use a fake sudo and a fake bwrap and prove the wiring, the builder and the fail-closed
+paths (a real bwrap runs where there is one); `make test-trainhost-user` proved the rest by hand on
+a
+machine that has the user, on 2026-12-27.
 
 Written on 2026-12-26 from the documents and code named here, without running anything.
 

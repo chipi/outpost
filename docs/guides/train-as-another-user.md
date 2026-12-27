@@ -7,13 +7,16 @@ set-up as root, the checks, one job from the Training panel to the Observatory, 
 You run every root command yourself. The lab never does, and it calls `sudo` only when a job is
 sent.
 
-**What nobody has run yet.** The pieces are tested one by one with stand-ins: the set-up script
-with stub commands, the sudo wiring with a fake `sudo`, the example recipe through the service as
-your own user, and the example's model in an ONNX runtime. **Nobody has yet run this guide start
-to end on a real machine**: the real `useradd` and `visudo`, the real `sudo -n -u`, the managed
-python under `/var/lib/outpost-python` run by that user, a clone of the public repository by that
-user, and the example through the real service as that user. Section 10 is the by-hand test that
-checks the parts that need the real user. If a step here fails, that is news: say what it printed.
+**What has been run, and what has not (2026-12-27).** The set-up script was run for real on a
+Linux machine on 2026-12-27 (the user, the folders and the sudoers rule were made and checked), and
+`make test-trainhost-user` (section 10) passed there: a real `sudo -n -u`, the managed python under
+`/var/lib/outpost-python`, the checkout of a repository the operator owns, a public https
+repository reached from the checkout, the recipe's containment from inside, the stop paths, a
+restart of
+the service. **Not run:** a whole job from Mission Control's page to the Observatory (sections 6 to
+9,
+by hand), macOS (there is no bubblewrap there, so a local entry is unreachable), and a GPU (not
+built). If a step here fails, that is news: say what it printed.
 
 ## 1. What this gives you and what it does not
 
@@ -22,13 +25,30 @@ key. For each job it makes a work folder, then runs the checkout and the recipe 
 `run_as` user through `/usr/bin/sudo -n -u <run_as> --`. When a job stops, it stops every process
 that user has, so a recipe that detached a child does not outlive it.
 
+The recipe and its checkout also run inside **bubblewrap** (`bwrap`, which the machine needs: on
+Debian and Ubuntu `sudo apt install bubblewrap`, on Arch `pacman -S bubblewrap`; user namespaces must
+be on). **Closed by default, open only a named list.** A recipe (and its smoke) can reach exactly:
+
+- read-only: `/usr`, the python's own folders (here `/var/lib/outpost-python/venv` and
+  `/var/lib/outpost-python/python`) and this job's `inputs`;
+- writable: this job's `src` and `home`, a private empty `/tmp`, and a private `/dev/shm`;
+- its own `/proc` (only its own processes) and a minimal `/dev`;
+- **no network at all**, loopback included.
+
+It cannot see `/home`, `/work`, `/root`, `/run`, any of `/etc`, the work folder, the other jobs, the
+service's state and keys, or the docker socket. The checkout (git, no recipe code) has the network
+and the CA certificates and the resolver file, and writes only `src`. If bubblewrap is missing or
+the sandbox does not hold, the trainer is `unreachable` and a submit is refused, saying why. The
+exact list and how a stop works with it are in `libs/trainhost/CONTRACT.md`.
+
 It closes: the recipe reading `approval_key_file`, `import_key_file` and your ssh keys, and
-writing the service's own job files, status and exit codes.
+writing the service's own job files, status and exit codes; the network, loopback services
+included; every file but the list above.
 
 It does **not** close:
 
-- the network, loopback services included (the proxy, a database on 127.0.0.1);
-- files that anyone can read, `/tmp` among them, and the CPU and the disk;
+- the CPU, the memory (the `/tmp` is memory) and the disk: there is no limit but `max_runtime`;
+- the kernel: this is a namespace sandbox, not a virtual machine;
 - the recipe's own word: `smoke.json` and what it prints are its own;
 - the sudoers rule below, which lets your login run any command as that one user.
 
@@ -36,19 +56,22 @@ macOS is not verified. The root steps are for Linux.
 
 **Which repositories clone.** The checkout is made by that user with git's prompts off and only
 `file` and `https` allowed, and it has no ssh keys. So a recipe's repository must be a **public
-https** one. A repository under your home fails (the user cannot read your home), and so does a
-private one (git cannot ask for a password): the job ends `failed` with "could not clone the
-repository" and the log says why. To use a private repository, make a bare copy in a folder the
-user can read and name that path as `repo` (section 9 shows one).
+https** one, or the absolute path of a repository on this machine. A repository under your home
+fails (the user cannot read your home), and so does a private one (git cannot ask for a password):
+the job ends `failed` with "could not clone the repository" and the log says why. To use a private
+repository, make a bare copy in a folder the user can read and name that path as `repo` (section 9
+shows one). A path is bound read-only into the checkout, and git is told to trust exactly it (you own
+it, the user does not).
 
 ## 0. Before you start
 
-You need Linux, a login that can use `sudo`, `git` and [`uv`](https://docs.astral.sh/uv/), and
+You need Linux, a login that can use `sudo`, `git` (2.38 or later), `bwrap` (bubblewrap) and
+[`uv`](https://docs.astral.sh/uv/), and
 a checkout of this repository in which the commit you are on is **pushed** (the trainer clones it
 from GitHub) and contains `libs/trainhost/example`. Check, and remember where you are:
 
 ```sh
-git --version && uv --version
+git --version && uv --version && bwrap --version
 git branch -r --contains HEAD
 test -f libs/trainhost/example/train.py && export LAB="$(pwd)" && echo "the repository is $LAB"
 ```
@@ -92,19 +115,30 @@ The user cannot use your home, so it needs a python in a folder of its own, outs
 Fill `/var/lib/outpost-python` as **yourself** (not root). The first block makes a python that uv
 downloads there and a venv on it; the second installs what the recipe's lock names (the example
 needs nothing, so it installs nothing); the third lets the user read it and runs it as that user,
-from `/`, the way a job will:
+from `/`, the way a job will. The `chmod` of that block is run with `sudo`, on purpose: the folder
+is group `outpost-train` with the setgid bit (2750), and a `chmod` by you, who are not in that group,
+silently clears the bit (the kernel does it; observed 2026-12-27: 2750 became 750, and a file added
+afterwards was yours, in your group, unreadable by the user). Under `sudo` the bit stays, and the
+`chgrp` makes what you just made the user's group:
 
 ```sh
 export UV_PYTHON_INSTALL_DIR=/var/lib/outpost-python/python
 uv venv --managed-python --python 3.12 /var/lib/outpost-python/venv
 cd "$LAB/libs/trainhost/example"
 UV_PROJECT_ENVIRONMENT=/var/lib/outpost-python/venv uv sync --frozen --no-install-project
-chmod -R o-rwx,g+rX /var/lib/outpost-python
+sudo chgrp -R outpost-train /var/lib/outpost-python
+sudo chmod -R o-rwx,g+rX /var/lib/outpost-python
+sudo find /var/lib/outpost-python -type d -exec chmod g+s {} +
+stat -c '%a %U:%G' /var/lib/outpost-python
 cd / && sudo -n -u outpost-train /var/lib/outpost-python/venv/bin/python -c 'import json, sys; print(sys.version)'
 ```
 
-The last command must print a version. If it says a password is required, section 2 did not
-finish. For a recipe that has packages, import one of them there instead of `json` (for example
+The `stat` must print `2750 <you>:outpost-train`; the last command must print a version. If it says
+a password is required, section 2 did not
+finish. Whenever you add to the folder later (a package), run the same three `sudo` lines again.
+The python's folders are the only part of it a recipe sees; a python that sits in a home is refused
+when the trainer is checked. For a recipe that has packages, import one of them there instead of
+`json` (for example
 `import numpy`): that proves the user can read the venv. The example imports only the standard
 library. The service installs nothing and makes no venv: this python is the entry's `python`.
 
@@ -253,10 +287,14 @@ cd "$LAB" && RUN_AS=outpost-train WORK=/var/lib/outpost-train PYTHON=/var/lib/ou
 ```
 
 It runs the real sudo, the real user and real signals, and is in no CI list. Among other things it
-shows the recipe cannot open your key, that a detached child and a recipe that ignores SIGTERM are
-stopped, that a recipe that saves on SIGTERM has saved, that a live job survives a restart of the
-service, that the user-wide TERM and KILL leave your own processes alone, and that git accepts a
-repository you own.
+shows the recipe cannot open your key, that from inside a recipe your home, `/work`, `/root`, another
+job, `/etc/shadow` and the docker socket are not there, that no loopback listener, no service of
+yours and no outside address can be reached, that it can write `src`, `home` and `/tmp` only, that
+multiprocessing's `spawn` with a Lock and a Queue and a shared library written under `home` or `/tmp`
+work, that the checkout reaches a public https repository, that a detached child and a recipe
+that ignores SIGTERM are stopped, that a recipe that saves on SIGTERM has saved, that a live job
+survives a restart of the service, that the user-wide TERM and KILL leave your own processes alone,
+and that git accepts a repository you own.
 
 ## 11. Undo it
 

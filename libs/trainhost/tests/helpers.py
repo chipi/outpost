@@ -139,8 +139,8 @@ if a.mode == "native":
         if r.returncode:
             return "cc: " + r.stderr[:200]
         return ctypes.CDLL(os.path.join(where, "answer.so")).answer()
-    (out / "native.json").write_text(json.dumps({"compiler": shutil.which("cc") or shutil.which("gcc"), "lib": libs[:1], "home": attempt(lambda: load(os.environ["HOME"])), "tmp": attempt(lambda: load("/tmp")),
-                                                 "built_home": attempt(lambda: built(os.environ["HOME"])), "built_tmp": attempt(lambda: built("/tmp"))}))
+    (out / "native.json").write_text(json.dumps({"compiler": shutil.which("cc") or shutil.which("gcc"), "lib": libs[:1], "home": attempt(lambda: load(os.environ["HOME"])), "tmp": attempt(lambda: load("/tmp")),  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
+                                                 "built_home": attempt(lambda: built(os.environ["HOME"])), "built_tmp": attempt(lambda: built("/tmp"))}))  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
     sys.exit(0)
 if a.mode == "setsid":
     import subprocess

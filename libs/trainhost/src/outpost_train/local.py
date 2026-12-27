@@ -6,7 +6,7 @@
     <work>/<job>/home        the recipe's HOME, group-writable
 
 `<work>` is the entry's `work` (default /var/lib/outpost-train). The recipe's `entry` (and `smoke_entry`) is a Python script in the checkout, run as `python <entry> <arguments>` in
-`src` as the entry's `run_as` user, through `/usr/bin/sudo -n -u <run_as> --` (launcher.py), with `env -i PATH HOME`: nothing the service holds reaches it. The arguments are the job's
+`src` as the entry's `run_as` user, through `/usr/bin/sudo -n -u <run_as> --` inside bubblewrap (launcher.py, sandbox.py: no network, a named list of folders), with `env -i PATH HOME`: nothing the service holds reaches it. The arguments are the job's
 template (each field the job has, as the flag the template names, then its value) and `extra`.
 
 The process is started by the operator's own `sh`, outside the sudo, which writes its exit code to <state>/train/<job>/<phase>.exit: the recipe cannot forge it. The session of that `sh`

@@ -115,8 +115,8 @@ mine = lab.svc.server.server_address[1]
 HOME_OF_OPERATOR = str(Path.home())
 cj, cf = lab.bundle(lab.spec(extra=["--mode", "contain",
     *sum((["--probe", p] for p in ("/etc/shadow", "/etc/passwd", "/etc/hosts", str(lab.key_file), str(lab.repo / "train.py"), "/var/lib/outpost-python/venv/pyvenv.cfg")), []),
-    *sum((["--lsdir", p] for p in (HOME_OF_OPERATOR, "/home", "/work", "/root", "/run", "/etc", "/var/log", "/var", ".", "..", "../..", "/tmp", "/dev/shm")), []),
-    *sum((["--wdir", p] for p in (".", "../home", "../inputs", "..", "../..", "/tmp", "/dev/shm", "/usr", "/etc", "/var/lib/outpost-python/venv")), []),
+    *sum((["--lsdir", p] for p in (HOME_OF_OPERATOR, "/home", "/work", "/root", "/run", "/etc", "/var/log", "/var", ".", "..", "../..", "/tmp", "/dev/shm")), []),  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
+    *sum((["--wdir", p] for p in (".", "../home", "../inputs", "..", "../..", "/tmp", "/dev/shm", "/usr", "/etc", "/var/lib/outpost-python/venv")), []),  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
     *sum((["--connect", c] for c in (f"127.0.0.1:{listener.getsockname()[1]}", f"127.0.0.1:{mine}", "192.0.2.1:9", "1.1.1.1:53")), []),
     *sum((["--unix", u] for u in ("/var/run/docker.sock", "/run/docker.sock")), [])]))
 st, b = lab.submit(cj, cf)
@@ -129,8 +129,8 @@ check("... it can read its python's own venv (the tree it is given)", got.get("r
 check("... it cannot list the operator's home, /home, /work, /root, /run, /etc, /var/log, nor another job's folder (the work folder lists only this job, though the first job is still there)", all(no(got["list"][p]) for p in (HOME_OF_OPERATOR, "/home", "/work", "/root", "/run", "/etc", "/var/log")) and got["list"]["/var"] == ["lib"], got.get("list"))
 check("... it sees in its job folder only home, inputs and src, and in the work folder only its own job", got["list"][".."] == ["home", "inputs", "src"] and got["list"]["../.."] == [cj.id], (got["list"][".."], got["list"]["../.."]))
 check("... it can write src, home, /tmp and its own /dev/shm, and nothing else (not inputs, the job folder, the work folder, /usr, /etc, the python's venv, another job)",
-      [got["write"][p] for p in (".", "../home", "/tmp", "/dev/shm")] == ["written"] * 4 and all(no(got["write"][p]) for p in ("../inputs", "..", "../..", "/usr", "/etc", "/var/lib/outpost-python/venv")), got.get("write"))
-check("... /tmp and /dev/shm start empty (the host's are not there)", got["list"]["/tmp"] == [] and got["list"]["/dev/shm"] == [], (got["list"]["/tmp"], got["list"]["/dev/shm"]))
+      [got["write"][p] for p in (".", "../home", "/tmp", "/dev/shm")] == ["written"] * 4 and all(no(got["write"][p]) for p in ("../inputs", "..", "../..", "/usr", "/etc", "/var/lib/outpost-python/venv")), got.get("write"))  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
+check("... /tmp and /dev/shm start empty (the host's are not there)", got["list"]["/tmp"] == [] and got["list"]["/dev/shm"] == [], (got["list"]["/tmp"], got["list"]["/dev/shm"]))  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
 check("... it cannot connect to a loopback listener, to the trainer service itself, or to an outside address, and the docker socket is not there",
       all(no(v) for v in got["tcp"].values()) and all(v == "FileNotFoundError" for v in got["unix"].values()), (got["tcp"], got["unix"]))
 listener.settimeout(0.2)

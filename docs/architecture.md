@@ -907,8 +907,8 @@ environment, run as another user made for it through `sudo -n -u`, the smoke gat
 restart recovery) and Mission
 Control's ledger with its go (`POST /training-requests/{id}/approve` and a button on the Training
 panel). Any process that can read `approval_key_file` can make a token, and a `local` recipe is another
-user's process, not a sandbox: it still reaches the network, loopback services and world-readable
-files. **Planned:** the `ssh` adapter, the
+user's process inside bubblewrap, closed by default (no network, a named list of folders; CPU,
+memory and disk are not limited). **Planned:** the `ssh` adapter, the
 Workshop's trainer check and the Observatory's Learning view. A `manual` entry has no adapter: you
 enter each state in Mission Control. The service never promotes, never
 installs on a machine and never triggers a GPU swap. STOP and STOP ALL reach no trainer.

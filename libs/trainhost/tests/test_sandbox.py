@@ -54,11 +54,11 @@ rw = [(s, d) for o, s, d in triples(r) if o == "--bind"]
 check("recipe view: writable are this job's src and home only", rw == [(RECIPE.src, RECIPE.src), (RECIPE.home, RECIPE.home)], rw)
 check("recipe view: read-only are /usr, the python tree and inputs; the root links are the host's own; /tmp is a private tmpfs; /proc and /dev are new",
       ("--ro-bind", "/usr", "/usr") in triples(r) and all(("--ro-bind", d, d) in triples(r) for d in RECIPE.tree) and ("--ro-bind", RECIPE.inputs, RECIPE.inputs) in triples(r)
-      and ("--symlink", "usr/bin", "/bin") in triples(r) and ("--tmpfs", "/tmp", "/tmp") in triples(r) and ("--proc", "/proc", "/proc") in triples(r) and ("--dev", "/dev", "/dev") in triples(r))
+      and ("--symlink", "usr/bin", "/bin") in triples(r) and ("--tmpfs", "/tmp", "/tmp") in triples(r) and ("--proc", "/proc", "/proc") in triples(r) and ("--dev", "/dev", "/dev") in triples(r))  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
 mounted = {d for o, s, d in triples(r) if o != "--symlink"}
 check("recipe view: nothing of /etc, /home, /work, /root, /run, /var itself, no docker socket, never `/`, no other job's folder",
       not any(d == "/" or d.startswith(("/etc", "/home", "/work", "/root", "/run", "/var/run")) or d in ("/var", "/var/lib", "/var/lib/outpost-train") for d in mounted)
-      and all(d.startswith(("/usr", "/tmp", "/proc", "/dev", J, "/var/lib/outpost-python")) for d in mounted), sorted(mounted))
+      and all(d.startswith(("/usr", "/tmp", "/proc", "/dev", J, "/var/lib/outpost-python")) for d in mounted), sorted(mounted))  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
 check("checkout view: src is writable, home is read-only, there is no inputs folder, the CA certificates and the resolver file are bound, and the repository read-only at its own path",
       [(s, d) for o, s, d in triples(c) if o == "--bind"] == [(CHECKOUT.src, CHECKOUT.src)] and ("--ro-bind", CHECKOUT.home, CHECKOUT.home) in triples(c)
       and not any("inputs" in d for _, _, d in triples(c)) and ("--ro-bind", "/etc/ssl", "/etc/ssl") in triples(c) and ("--ro-bind", "/run/systemd/resolve/stub-resolv.conf", "/etc/resolv.conf") in triples(c)
@@ -86,7 +86,7 @@ os.symlink(str(base / "python" / "cpython-3.12" / "bin" / "python3.12"), base / 
 got = S.python_tree(str(base / "venv" / "bin" / "python"), never=())
 check("python_tree: the venv and the python folder the link goes through (so the link can be followed), nothing above them", got == (str(base / "python"), str(base / "venv")), got)
 check("python_tree: a system python under /usr needs no folder of its own", S.python_tree("/usr/bin/python3", never=()) == ())
-for label, py, kw in (("a python in a home", "/home/someone/.local/share/uv/python/cpython/bin/python3", {}), ("a python in /root", "/root/venv/bin/python", {}), ("a python in /tmp", "/tmp/venv/bin/python", {}),
+for label, py, kw in (("a python in a home", "/home/someone/.local/share/uv/python/cpython/bin/python3", {}), ("a python in /root", "/root/venv/bin/python", {}), ("a python in /tmp", "/tmp/venv/bin/python", {}),  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
                       ("a python in /work", "/work/x/venv/bin/python", {}), ("a python at `/`", "/python", {}), ("a python in a top-level folder", "/opt/python", {}),
                       ("a relative path", "venv/bin/python", {}),
                       ("a folder that holds a home", "/srv2/data/venv/bin/python", {"homes": ["/srv2/data/venv/bin/home-of-a-user"]}),
@@ -177,7 +177,7 @@ if mode == "see":
     t("read outside", lambda: open(job + "/outside.txt").read())
     t("write src", lambda: open(job + "/src/w", "w").close())
     t("write home", lambda: open(job + "/home/w", "w").close())
-    t("write tmp", lambda: open("/tmp/w", "w").close())
+    t("write tmp", lambda: open("/tmp/w", "w").close())  # tmp-ok: the sandbox's own /tmp, a path inside the recipe's view
     t("write usr", lambda: open("/usr/w", "w").close())
     t("write root", lambda: open(os.path.dirname(job) + "/w", "w").close())
     t("list etc", lambda: os.listdir("/etc") or (_ for _ in ()).throw(FileNotFoundError()))

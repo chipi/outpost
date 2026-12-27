@@ -6,8 +6,9 @@ the only one the service builds, and an entry with no `run_as` is refused when t
 tests alone: only a Service's constructor takes one (`launcher=`), and no installation key, command-line option, environment variable or HTTP call reaches it (tests/test_run_as.py).
 
     probe()      the reasons the entry cannot run a job now, each from a call made as that user (sudo -n, 5 s): its uid is not 0 and not the service's own, its python runs, the work
-                 folder is writable by both, /bin/kill is allowed
-    wrap(cmd)    the argv that runs `cmd` as that user
+                 folder is writable by both, /bin/kill is allowed, the sandbox holds (a canary, a loopback listener)
+    wrap(cmd)    the argv that runs `cmd` as that user (probes and kills: nothing of a recipe)
+    contain(cmd, phase, jobdir)   the argv that runs `cmd` as that user inside the sandbox of sandbox.py: all that a job runs goes through it. containment() is the probe of it
     term(pgid)   SIGTERM to every process of that user (`kill -TERM -- -1`); DirectLauncher, the tests', signals the process group
     kill_all()   `kill -KILL -- -1` as that user: every process of the user, a setsid child too. Both are built by one builder, only from a probed uid that is neither the service's own nor 0 (`kill_all_argv`)
 

@@ -9,7 +9,8 @@ imports it. A Mission Control test may not start it (`scripts/check_test_stacks.
 Tests: `make test-trainhost` (in `ci-fast`).
 
 **Built:** `outpost-train serve`, the HTTP API below, the approval token's check, the `local`
-adapter, restart recovery, `fetch`. **Not built:** the `ssh` adapter (step 6), the
+adapter (its recipe and checkout inside bubblewrap), restart recovery, `fetch`. **Not built:** the
+`ssh` adapter (step 6), the
 Workshop's trainer view and the Observatory's Learning view (step 8), any GPU swap, any contact with
 the DGX, Mission Control calling the service (the operator carries the token to it).
 
@@ -119,10 +120,55 @@ stops a process that cannot (a local script, an agent), not one that can.
   `DirectLauncher`, runs as the calling user for the tests and is an argument of `Service(...)`'s
   constructor and of nothing else: no installation key, option, variable or HTTP call
   reaches it (`tests/test_run_as.py` holds that).
+- **Contained (2026-12-27, the operator's order: closed by default, open only a named list).**
+  Everything the run-as user runs for a job runs inside bubblewrap (`/usr/bin/bwrap`, no new
+  dependency), started by the same `sudo -n -u <run_as> --` prefix. `sandbox.py` holds the one argv
+  builder (pure, unit-tested); the launcher runs it and probes it. No installation key, option,
+  environment variable or HTTP call turns it off (`DirectLauncher` stays the tests' constructor
+  argument). **What a recipe (and the smoke) can reach, and nothing else:**
+  - **Read-only:** `/usr` (and `/bin`, `/sbin`, `/lib`, `/lib64` as the symlinks the host has), the
+    entry's python tree (derived from `python`: its venv when it has a `pyvenv.cfg`, the install its
+    link leads to, the folder of every link met; nothing for a python under `/usr`; with the guide's
+    `/var/lib/outpost-python`, its `venv` and `python` folders), and this job's `inputs`.
+  - **Writable:** this job's `src` and `home`, a private empty `/tmp` (a tmpfs), and the private
+    `/dev/shm` of its own `/dev` (multiprocessing's semaphores). The root is remounted read-only.
+    Nothing is `noexec`:
+    a library it writes under `home` or `/tmp` loads.
+  - **A private `/proc`** (its own pid namespace: it sees only its own processes) and a minimal
+    `/dev` (null, zero, full, random, urandom, tty, ptmx, pts, shm).
+  - **No network:** a network namespace of its own with nothing in it, loopback of the host included
+    (the service, the proxy, a database, the docker socket's host are not reachable).
+  - **No `/etc`** (no passwd, no hosts, no resolver), and not `/home`, `/work`, `/root`, `/run`, `/var`
+    except the empty folders the paths of the binds run through, the work folder itself, other jobs'
+    folders, the docker socket, the service's state and keys. Its environment is `PATH=/usr/bin:/bin`
+    and `HOME`; the service's own PATH no longer reaches it.
+  - **The checkout (git only, no recipe code)** has the network (it clones a public https repository),
+    plus `/etc/ssl`, `/etc/ca-certificates`, `/etc/hosts`, `/etc/nsswitch.conf` and the resolver file;
+    `src` is its only writable folder, `home` is read-only, there is no `inputs`. A `file` repository
+    (an absolute path or a `file://` URL; anything else but `https://` is `bad_repo`) is bound
+    read-only at its own path, and git is told to trust exactly that path and its `.git`
+    (`-c safe.directory=`, git 2.38 or later: before it the option was ignored on the command
+    line), then exactly the checkout and its `.git` for the later commands. The ownership check had
+    failed the checkout of a repository you own (git exit 128, "detected dubious ownership"); a
+    wildcard is never passed.
+  - **GPU access is not built.** `sandbox.View.devices` is the one place for it: the entry's
+    `accelerator` would name the device nodes bound there. Today the list is empty.
+  **Fail closed.** A machine without bwrap, with user namespaces off, or whose sandbox does not hold,
+  has an `unreachable` entry and every submit is refused with the reason. A python tree that would
+  expose `/`, a top-level folder, a home, `/tmp` or the work folder is refused too. The probe
+  (`POST /check` and every submit) runs the same builder as that user, in both views, and requires:
+  python runs; a canary file the service made outside the bound folders cannot be opened; a
+  loopback listener the service opened cannot be reached, nor an outside address (recipe view);
+  `/home`, `/work`, `/root`, `/run`, `/etc/shadow`, the docker socket are not there; git runs
+  (checkout view).
 - **Files.** `<state>/train/<job>/` stays yours (job, status, logs, exit codes, nonces, bundle,
-  result). The recipe's work is `<work>/<job>/` (`src`, `home`, `inputs`), made by the
-  service and writable by the user's group, with the sticky bit; `inputs` and what is in it are
-  yours and read-only to the recipe. The exit code is written by your own `sh`, outside the
+  result). The recipe's work is `<work>/<job>/` (`src`, `home`, `inputs`), all made by the
+  service: the job folder with `mkdir` only (mode 1750, never `chmod`: the setgid bit and the group
+  come from the work folder, and a `chmod` by a user who is not in that group clears the bit, so
+  `src` and `home` would get yours and the run-as user could not write them; the service checks the
+  group and the mode and fails the job with the reason), `src` and `home` mode 770;
+  `inputs` and what is in it are yours and read-only to the recipe. The exit code is written by your
+  own `sh`, outside the
   sudo, so the recipe cannot forge it. The checkout is made with `GIT_TERMINAL_PROMPT=0` and
   `GIT_ALLOW_PROTOCOL=file:https` (that user has no ssh keys).
 - **Before and while it runs.** The user's uid is read again through sudo before the checkout and
@@ -136,9 +182,9 @@ stops a process that cannot (a local script, an agent), not one that can.
   while it runs, so a second service on the same folder refuses to start (two would kill each
   other's
   jobs). A request body that stalls is cut off after a socket timeout.
-- **A kill that does not take.** The user-wide KILL is sent again, up to four times, until `kill -0
-  -- -1`
-  as the user says it has no process. If it still has one, a spawn does not start, a phase's end is
+- **A kill that does not take.** The user-wide KILL is sent again, up to four times, until
+  the service's count of the user's processes (`/proc`, by uid) is zero. If it still has one, a
+  spawn does not start, a phase's end is
   recorded `failed` (never a clean end) and a fetch is `409 stop_failed`. A fetch makes the
   user-wide kill
   only when no other job of that trainer is live (the phases of a job that ended already ended with
@@ -147,7 +193,7 @@ stops a process that cannot (a local script, an agent), not one that can.
 - **Fail closed.** `POST /check` and every `submit` (before it spends the approval) probe with `sudo
   -n` and a 5 s timeout: the uid is not 0 and not the service's own, the python runs,
   the work folder is writable by both and mode 3770, the user's home is the work folder, `/bin/kill`
-  is allowed. A failed probe is `unreachable` or
+  is allowed, and the sandbox holds (above). A failed probe is `unreachable` or
   `409 trainer_unreachable` with the reason.
 - **The checkout.** `git clone` of `recipe.repo`, `git checkout --detach <commit>`, HEAD read back
   to the full commit. `environment.lock_sha256` must equal the sha256 of the
@@ -182,6 +228,16 @@ stops a process that cannot (a local script, an agent), not one that can.
   -1` as that user (which also takes a `setsid` child), then your own shell last.
   That user hosts one job at a time, so the recipe's process group does not matter, and a recipe
   that saves a checkpoint on SIGTERM gets its chance in whatever group sudo put it.
+  **With bwrap in the chain** that TERM would also reach bwrap and its pid 1 and end the recipe's
+  parents before it has saved, so the outer `sh` runs `trap "" TERM` before it `exec`s bwrap (an
+  ignored signal survives exec: bwrap and its pid 1 outlive the TERM) and `env --default-signal=TERM`
+  inside puts the default back, so the recipe and what it starts get the TERM as before: a handler
+  saves, a recipe with none dies at once. A TERM-ignoring recipe, and a `setsid` child, are alive after
+  the TERM and die of the KILL, which ends bwrap, its pid 1 and with it the whole namespace. There is
+  no `--die-with-parent`: a live job survives a restart of the service. The pids a recipe
+  sees are those of its own namespace, so "is anything left" is counted by the service from `/proc`
+  by the user's uid (the old `kill -0 -- -1` answers 0 for any machine that has a process, and could
+  never say "none").
   Both signals come from one builder (`launcher.kill_all_argv`) with one guard: it is built only
   from a uid the probe read that is neither the service's own nor 0, because `kill -1` as
   your own user would end your session. The KILL is also made at the end of every phase, before
@@ -207,20 +263,26 @@ stops a process that cannot (a local script, an agent), not one that can.
   never writes `models/` and never imports:** you run `outpost-runner model import --bundle DIR
   --confirm` with your key.
 
-**What stays open (2026-12-26).** The recipe is another user, not a sandbox: it can reach the
-network, loopback services included, read any world-readable file (`/tmp`, `<work>` of
-other jobs if their mode allows) and use the CPU and the disk. The sudoers rule is a root-equivalent
-right over `run_as` and nothing else. macOS is not verified. The CI tests use a fake
-sudo and prove the wiring (the argv, the probes' parsing, the order of the kills, the guard) and the
-fetch hardening; a real second user and real signals are proved only by
-`make test-trainhost-user`, by hand, which includes a recipe that saves a file on SIGTERM.
+**What stays open (2026-12-27).** The recipe is contained (above), not isolated like a virtual
+machine: it shares the host's kernel, and a hole in bubblewrap, the user-namespace code or the
+kernel is a hole in this. **CPU, memory and disk are not limited:** a recipe can fill `src`, `home`,
+the `/tmp` tmpfs (memory) and the CPU for as long as `max_runtime` allows; there is no cgroup, no
+quota and no process limit here. The checkout phase has the network and runs git on a repository's
+content (git does not run a clone's hooks; the contract relies on that). The python tree and
+`inputs` are readable by the recipe, and what it writes to `src` is its own word (`smoke.json`,
+the exit code). The sudoers rule is a root-equivalent right over `run_as` and nothing else. GPU
+access is not built. macOS is not verified (there is no bwrap: every local entry is unreachable
+there). The CI tests prove the argv builder, the fail-closed paths and the wiring with a fake sudo
+and a fake bwrap, and run a real bwrap as the calling user where there is one (the test says
+SKIP where there is not); a real second user, the real sudo and the containment from inside a
+recipe are proved only by `make test-trainhost-user`, by hand (2026-12-27: passed).
 
 ## Not covered
 
-- Nothing runs on a GPU here and nothing reaches a network: the tests use a fake recipe in a scratch
-  git repository on loopback.
+- Nothing runs on a GPU here (not built); the tests use a fake recipe in a scratch git repository.
 - A recipe's own dependencies, a venv, `uv sync` and an image are not handled (see above).
-- Not a sandbox (see "What stays open"); logs are unredacted; the token can be made by any reader of
+- No CPU, memory, disk or process limit (see "What stays open"); logs are unredacted; the token can
+  be made by any reader of
   the key file.
 - One job at a time per local trainer; no queue.
 - Only Linux was run; process identity falls back to `ps` elsewhere, untested.
