@@ -1,7 +1,8 @@
 # RFC-0058: Go to an object the robot has only seen: `go_to_object` by perception
 
 **Status:** Accepted by the operator, 2026-12-26, with every recommendation of section 12.
-**Built:** nothing of sections 3 to 9; section 1 describes what exists. **Date:** 2026-12-26
+**Built:** steps a1 to a5 with the referee's `goal_check` (2026-12-27); a7's one live goal is run
+(section 4). **Date:** 2026-12-26
 **From:** [RFC-0053](RFC-0053-the-model-gateway-runner-and-host-side.md) Revision 1, step a0, which
 asks for this design before anything else of stage (a). **Builds on:** RFC-0053,
 [RFC-0038](RFC-0038-navigator-for-any-robot.md), [RFC-0016](RFC-0016-objects-and-semantic-map.md),
@@ -235,7 +236,19 @@ What the runs show and nothing yet judges:
 - the simulator's speed is not in these runs (`clock` is null for the LEGO robots' gate), so no
   real-time factor is claimed.
 
-One goal of each is not a measurement. The core paths of the other robots are not run on this version.
+**Run once with the live model (step a7, 2026-12-27, the operator's go, at bc2cffbc).** The same robot
+and scene, facing away from the red cube, `gemini-robotics-er-2-preview`, `build.remote` `live`:
+
+- **reached the red cube:** 0.265 m from its side, 5 degrees off, 23 s after the start. The model's
+  place for it was 0.021 m off. `truth_connections` and `perception_connections` both 0.
+- 9 calls of the 50 allowed, $0.0214, each answered in 1.0 to 3.1 s.
+- 13 detections: 11 matched, median error 0.006 m, largest 0.040 m; **2 false, both the blue cube,
+  rightly named**. It was 4.3 m away, past the depth's 4 m, so its place came from the ground plane
+  and was 0.35 and 0.58 m off. The match limit calls a misplaced answer false whatever its name.
+- 3 missed, all the yellow cube: the check does not model what hides an object.
+
+One goal of each is not a measurement. The core paths of `ev3-base-oak`, `ev3-base` and
+`nxt-shooterbot` pass on this version.
 
 ## 5. Staleness
 
