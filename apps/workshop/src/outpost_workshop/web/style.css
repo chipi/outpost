@@ -810,3 +810,40 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .lv-body #viewer { display: none; }      /* mounted for its readings, which the views and the moment draw; its own reading panel says what the moment does */
 @media (min-width: 1001px) { .u-centre > .lv-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } }
 .legov #lv-cone .chart { max-width: 560px; }
+
+/* Projects (RFC-0059, P1): the list's cards, a project's sections and the forms that write to it */
+.pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22em), 1fr)); gap: var(--sp-3); }
+.pcard { display: grid; gap: var(--sp-1); align-content: start; border: 1px solid var(--line-subtle); border-radius: var(--radius-2); color: var(--text-1); text-decoration: none; }
+.pcard:hover { background: var(--surface-hover); border-color: var(--line-hover); }
+.ptitle { font-size: var(--fs-4); overflow-wrap: anywhere; }
+.pback { margin: 0; }
+.ptext { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.psec { align-content: start; }
+.psec > header h2 { font-size: var(--fs-4); }
+.plist, .prefs { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
+.prefs { list-style: none; padding-left: 0; }
+.ref { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+.pattempt { border: 1px solid var(--line-subtle); border-radius: var(--radius-2); }
+.pattempt h3 { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: baseline; }
+.amend { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-left: 2px solid var(--line); }
+.pdetails { min-width: 0; border-top: 1px solid var(--line-subtle); padding-top: var(--sp-1); }
+.pdetails > summary { min-height: var(--ctl-h); display: flex; align-items: center; color: var(--accent-text); }
+.pforms { display: grid; gap: var(--sp-1); }
+.pform { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; max-width: 46em; }
+.pform h3, .pform h4 { margin: var(--sp-2) 0 0; }
+.pfield { display: grid; gap: var(--sp-1); min-width: 0; }
+.pfield label { color: var(--text-2); font-size: var(--fs-2); }
+.pfield textarea.ui-input { height: auto; min-height: 4.5em; resize: vertical; font-family: inherit; }
+.pgroup { display: grid; gap: var(--sp-2); }
+.pgroup[hidden], .pfield[hidden] { display: none; }
+.pset { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 1fr) auto; gap: var(--sp-2); align-items: end; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line-subtle); }
+.pform .check { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.pactions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.pactions .error, .pactions .why { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pscores td .mono, .psec .mono { overflow-wrap: anywhere; }
+@media (max-width: 719.98px) {
+  .pset { grid-template-columns: minmax(0, 1fr); }
+  .pform .ui-btn, .pdetails > summary { min-height: var(--tap-min); }
+  .pform .check input { min-width: var(--tap-min); min-height: var(--tap-min); }
+}
+table.pscores th { white-space: nowrap; }

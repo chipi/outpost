@@ -301,6 +301,7 @@ def main():
                 tof_checks(browser, scratch)
                 detections_camera_checks(browser, scratch)
                 ask_model_checks(browser, scratch)
+                projects_checks(browser, base, scratch)
             finally:
                 browser.close()
     finally:
@@ -3623,7 +3624,7 @@ class PrefixProxy(http.server.ThreadingHTTPServer):
                     self.wfile.write(body)
                     return
                 host = f"127.0.0.1:{outer.upstream}"
-                headers = {k: v for k, v in self.headers.items() if k.lower() in ("range", "content-type", "accept")}
+                headers = {k: v for k, v in self.headers.items() if k.lower() in ("range", "content-type", "accept", "x-client")}
                 headers.update(Host=host, **({"Origin": f"http://{host}"} if self.headers.get("Origin") else {}))
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) if self.command == "POST" else None
                 conn = http.client.HTTPConnection("127.0.0.1", outer.upstream, timeout=30)
@@ -5947,6 +5948,256 @@ def label_checks(browser, nodata, base, litellm, opened, data):
     shot(page, "ask-model-label", "dark", 390)
     check("label, a phone: no console error or failed request", not problems, problems)
     ctx.close()
+
+
+def projects_checks(browser, base, scratch):
+    """Training projects (RFC-0059, P1) from the page: a project is made from the form, its goal locked and amended, an attempt added, counts recorded (one at another commit than the
+    baseline's, marked), an outcome with its reason, and the project concluded; what a person typed stays text; the list and the project page in both themes with no console error and, at
+    390 px, no sideways scroll; and the same pages and a write behind the Observatory's /workshop/ mount. Counts only: no verdict is drawn."""
+    evil = 'Duck <img src=x onerror="window.pwned=1"> past <b>obstacles</b>'
+    base_commit, other_commit = "a" * 40, "b" * 40
+    ctx, page, problems = open_page(browser, base + "/projects", "dark", width=1100)
+    page.wait_for_selector("[data-form=new-project]")
+    page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+    settle(page)
+    check("projects: the list is empty and says so in a sentence, with the form to make one", page.locator("#projects-empty").count() == 1 and page.locator("[data-project]").count() == 0
+          and page.inner_text("#projects-count") == "0 projects" and get_json(base, "/projects")["projects"] == [], page.inner_text("main")[:200])
+    crumbs = page.evaluate("[document.querySelector('.ui-crumbs-menu').textContent.replace('▾', ''), [...document.querySelectorAll('.ui-crumbs-section a')].map(a => a.textContent)]")
+    check("projects: the bar's section is Projects", crumbs[0] == "Projects", crumbs)
+    page.click("[data-form=new-project] summary")
+    page.fill("#np-title", evil)
+    page.fill("#np-problem", "It fails in doorways.\nSecond line <script>window.pwned=2</script>")
+    page.fill("#np-robot", "duck")
+    page.fill("#np-env", "pollen")
+    page.fill("#np-used", "the rules, no trained model")
+    page.fill("#np-commit", base_commit)
+    page.fill("#np-goal-measure", "goals reached on the hard scenes")
+    page.fill("#np-goal-limits", "no more contacts than the baseline\nmust_hold does not drop")
+    page.click("#np-add-set")
+    page.fill("#np-set-1-name", "avoidance_v2")
+    page.select_option("#np-set-1-role", "choose_on")
+    page.fill("#np-set-1-scenes", "40")
+    page.click("#np-add-set")
+    page.fill("#np-set-2-name", "avoidance_v1")
+    page.select_option("#np-set-2-role", "must_hold")
+    page.click("#new-project-go")
+    page.wait_for_selector("#project-title", timeout=15000)
+    page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+    settle(page)
+    listed = get_json(base, "/projects")["projects"]
+    pid = listed[0]["id"] if listed else ""
+    check("projects: Create project made the project from the page and opened its page", len(listed) == 1 and page.url == f"{base}/projects/{pid}" and listed[0]["title"] == evil, [page.url, listed])
+    check("projects: a title and a problem with markup in them stay text: no image, no script, no bold, nothing ran", page.inner_text("#project-title") == evil
+          and page.locator("main img, main script, main b:has-text('obstacles')").count() == 0 and page.evaluate("window.pwned") is None and page.locator("#problem").inner_text().count("<script>") == 1,
+          [page.inner_text("#project-title"), page.evaluate("window.pwned")])
+    check("projects: the problem keeps its own line break", "doorways.\nSecond line" in page.locator("#problem .ptext").inner_text() or page.evaluate("getComputedStyle(document.querySelector('#problem .ptext')).whiteSpace") == "pre-wrap")
+    check("projects: the page says that launching and a verdict are not built, and draws no verdict", "not built yet" in page.inner_text("#not-built") and page.locator("main :text-matches('better than|p-value|p =', 'i')").count() == 0)
+    check("projects: a new project's goal is open (not locked), says so, and its sets are listed with their role in plain words",
+          page.get_attribute("#lock-state", "data-lock") == "open" and page.locator("#sets tr[data-set]").count() == 2 and "ranks the attempts" in page.inner_text("#sets") and "still works" in page.inner_text("#sets"), page.inner_text("#sets"))
+    check("projects: the baseline's commit is shown, and the project's id is its title's slug and the date", page.get_attribute("#baseline-commit", "title") == base_commit and re.fullmatch(r"duck-img-src-x-onerror-window-pwned-1-p[a-z-]*-\d{4}-\d{2}-\d{2}", pid) is not None, pid)
+
+    # edit while open, then lock: needs the tick, writes the goal's sha256, which the page shows
+    page.click("[data-form=edit-goal] summary")
+    page.fill("#eg-goal-measure", "goals reached on the hard scenes of the duck")
+    page.click("#edit-goal-go")
+    page.wait_for_function("document.querySelector('#goal').innerText.includes('of the duck')", timeout=15000)
+    page.click("[data-form=lock-goal] summary")
+    check("projects: Lock the goal stays off until the confirmation is ticked", page.is_disabled("#lock-goal-go"))
+    page.check("#lock-goal-confirm")
+    page.click("#lock-goal-go")
+    page.wait_for_selector("#lock-state[data-lock=locked]", timeout=15000)
+    api_p = get_json(base, "/projects/" + pid)
+    import hashlib as _h
+    want = _h.sha256(json.dumps(api_p["goal"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+    check("projects: Lock stored the goal's sha256 in the event and the page shows it whole, by whom and when",
+          api_p["lock"]["goal_sha256"] == want and page.inner_text("#lock-sha") == want and "operator" in page.inner_text("#lock-state") and page.locator("[data-form=edit-goal]").count() == 0, [want, page.inner_text("#lock-state")])
+    lines = (scratch / "state" / "projects" / pid / "events.jsonl").read_text().splitlines()
+    check("projects: the file is a chain: each line carries the sha256 of the one before, and the lock's event holds the goal's hash",
+          json.loads(lines[1])["prev"] == _h.sha256(lines[0].encode()).hexdigest() and json.loads(lines[-1])["goal_sha256"] == want and json.loads(lines[-1])["client"] == "operator", lines[-1][:200])
+
+    # amend: dated, with its reason, the old text kept
+    page.click("[data-form=amend-goal] summary")
+    page.fill("#am-reason", "the rules changed on 2026-12-28")
+    page.fill("#am-goal-measure", "goals reached, counted again")
+    page.check("#amend-goal-confirm")
+    page.click("#amend-goal-go")
+    page.wait_for_selector("[data-amendment='1']", timeout=15000)
+    page.click("[data-amendment='1'] summary")
+    check("projects: an amendment is shown dated with its reason and the old text beside the new, and the lock's hash stays",
+          "the rules changed" in page.inner_text("[data-amendment='1']") and "of the duck" in page.inner_text("[data-amendment='1']") and page.inner_text("#lock-sha") == want and "counted again" in page.inner_text("#goal"), page.inner_text("#amendments"))
+
+    # an attempt, its counts at the baseline's commit and at another, its reason, and a reference outside the lab
+    page.click("[data-form=new-attempt] summary")
+    page.fill("#na-label", "M2a")
+    page.fill("#na-change", "never command a speed the duck cannot walk at <i>x</i>")
+    page.fill("#na-expected", "fewer stalls")
+    page.click("#new-attempt-go")
+    page.wait_for_selector("[data-attempt=a1]", timeout=15000)
+    check("projects: an attempt names its parent (the baseline), its one change and what is expected, and a planned outcome", "the baseline" in page.inner_text("[data-attempt=a1]") and "<i>x</i>" in page.inner_text("[data-attempt=a1]")
+          and "planned" in page.inner_text("[data-attempt=a1] header") and page.locator("[data-attempt=a1] i").count() == 0)
+    page.click("[data-form=baseline-score] summary")
+    page.select_option("#baseline-score-set", "avoidance_v2")
+    page.fill("#baseline-score-passes", "23")
+    page.fill("#baseline-score-scenes", "40")
+    page.fill("#baseline-score-contacts", "1")
+    page.fill("#baseline-score-commit", base_commit)
+    page.fill("#baseline-score-src-id", "ev-baseline")
+    page.click("#baseline-score-go")
+    page.wait_for_selector("#baseline [data-score]", timeout=15000)
+    for commit, passes in ((base_commit, "21"), (other_commit, "30")):
+        page.click("[data-form=a1-score] summary")
+        page.select_option("#a1-score-set", "avoidance_v2")
+        page.fill("#a1-score-passes", passes)
+        page.fill("#a1-score-scenes", "40")
+        page.fill("#a1-score-contacts", "2")
+        page.fill("#a1-score-commit", commit)
+        page.select_option("#a1-score-src-type", "external")
+        page.fill("#a1-score-src-label", "R5 round")
+        page.fill("#a1-score-src-repo", "example/evals")
+        page.fill("#a1-score-src-commit", "abcdef1")
+        page.fill("#a1-score-src-record", "R5-3")
+        page.click("#a1-score-go")
+        page.wait_for_function(f"document.querySelectorAll('[data-attempt=a1] [data-score]').length === {1 if passes == '21' else 2}", timeout=15000)
+    rows = page.evaluate("[...document.querySelectorAll('[data-attempt=a1] [data-score]')].map(r => [r.dataset.comparable, r.innerText.replace(/\\s+/g, ' ')])")
+    check("projects: counts are passes of runs, contacts and the commit; the one at another commit is shown and marked not comparable, the one at the baseline's is not", len(rows) == 2 and rows[0][0] == "true" and rows[1][0] == "false"
+          and "21 of 40" in rows[0][1] and "30 of 40" in rows[1][1] and "not comparable" in rows[1][1] and "not comparable" not in rows[0][1] and page.locator("[data-not-comparable]").count() == 1, rows)
+    check("projects: an outside record is shown as text and marked outside the lab, and the baseline's counts are shown with theirs", "outside the lab" in page.inner_text("[data-attempt=a1]") and "example/evals" in page.inner_text("[data-attempt=a1]") and "23 of 40" in page.inner_text("#baseline"))
+    api_p = get_json(base, "/projects/" + pid)
+    check("projects: the API agrees: two scores, only one comparable, no verdict field", [s["comparable"] for s in api_p["attempts"][0]["scores"]] == [True, False] and "verdict" not in json.dumps(api_p), api_p["attempts"][0]["scores"])
+    page.click("[data-form=a1-outcome] summary")
+    page.select_option("#a1-oc-state", "failed")
+    page.click("#a1-outcome-go")
+    page.wait_for_function("document.querySelector('#a1-outcome-say').textContent.includes('reason')", timeout=15000)
+    check("projects: a refusal is said on the form in the API's words, and nothing was written", "reason" in page.inner_text("#a1-outcome-say") and get_json(base, "/projects/" + pid)["attempts"][0]["outcome"]["state"] == "planned", page.inner_text("#a1-outcome-say"))
+    problems[:] = [x for x in problems if "/outcome" not in x and "status of 400" not in x]   # the refusal just made is the browser's own console line for a 400, expected here and nowhere else
+    page.fill("#a1-oc-reason", "the trainer ran out of memory")
+    page.click("#a1-outcome-go")
+    page.wait_for_function("document.querySelector('[data-attempt=a1] header').innerText.includes('failed')", timeout=15000)
+    check("projects: a failed attempt stays in the list with its reason", "the trainer ran out of memory" in page.inner_text("[data-attempt=a1]"))
+
+    # a conclusion: a draft first, then the operator concludes with the tick
+    page.click("[data-form=draft-conclusion] summary")
+    page.select_option("#draft-conclusion-outcome", "none_good_enough")
+    page.fill("#draft-conclusion-reason", "no attempt met the goal")
+    page.fill("#draft-conclusion-learned", "one change at a time")
+    page.click("#draft-conclusion-go")
+    page.wait_for_selector("#draft", timeout=15000)
+    check("projects: a draft is shown as a draft, by whom, and the project is still open", "Draft" in page.inner_text("#draft") and "operator" in page.inner_text("#draft") and page.locator("#conclude").count() == 1)
+    page.click("[data-form=conclude] summary")
+    page.select_option("#conclude-outcome", "none_good_enough")
+    page.fill("#conclude-reason", "no attempt met the goal")
+    page.fill("#conclude-learned", "one change at a time")
+    check("projects: Conclude stays off until the confirmation is ticked", page.is_disabled("#conclude-go"))
+    page.check("#conclude-confirm")
+    page.click("#conclude-go")
+    page.wait_for_function("document.querySelector('#conclusion-state').innerText.includes('is concluded')", timeout=15000)
+    check("projects: a concluded project shows its conclusion and offers no write", "None good enough" in page.inner_text("#conclusion-state") and "one change at a time" in page.inner_text("#conclusion")
+          and page.locator("main form").count() == 0 and get_json(base, "/projects/" + pid)["status"] == "concluded", [page.inner_text("#conclusion-state"), page.locator("main form").count()])
+    check("projects: no console error or failed request through the whole flow", not problems, problems)
+    ctx.close()
+
+    # a second project in the list: a vision one, recorded with the same page's form, and the broken one is said
+    ctx, page, problems = open_page(browser, base + "/projects", "dark", width=1100)
+    page.wait_for_selector("[data-form=new-project]")
+    page.click("[data-form=new-project] summary")
+    page.fill("#np-title", "Recognise the cubes")
+    page.fill("#np-problem", "The paid model costs a call per question.")
+    page.select_option("#np-kind", "vision")
+    page.wait_for_function("document.querySelector('#np-where').hidden")
+    page.fill("#np-used", "the paid model")
+    page.fill("#np-commit", base_commit)
+    page.fill("#np-goal-measure", "cubes found")
+    page.click("#new-project-go")
+    page.wait_for_selector("#project-title", timeout=15000)
+    vid = page.url.rsplit("/", 1)[1]
+    check("projects: a vision project is made from the same form with no robot or environment, and its page says so", get_json(base, "/projects/" + vid)["kind"] == "vision" and "Vision model" in page.inner_text("#project-meta"), page.inner_text("#project-meta"))
+    ctx.close()
+
+    # the list, then both pages: both themes, 1100 and 390 px, no console error, no sideways scroll
+    for scheme in ("dark", "light"):
+        for width in (1100, 390):
+            for name, path, wait in (("list", "/projects", "[data-project]"), ("project", f"/projects/{pid}", "#project-title")):
+                ctx, page, problems = open_page(browser, base + path, scheme, width=width)
+                page.wait_for_selector(wait)
+                page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
+                settle(page)
+                tag = f"projects {name} {scheme} {width}"
+                if name == "list":
+                    check(f"{tag}: both projects are listed, the concluded one says how it ended, and the card is a link", page.locator("[data-project]").count() == 2 and "None good enough" in page.inner_text(f"[data-project='{pid}']")
+                          and page.get_attribute(f"[data-project='{pid}']", "href") == f"projects/{pid}", page.inner_text("#projects"))
+                else:
+                    check(f"{tag}: the problem, goal, baseline, sets, attempts, references and conclusion are all there", [page.locator(f"#{s}").count() for s in ("problem", "goal", "baseline", "sets", "attempts", "refs", "conclusion")] == [1] * 7)
+                check(f"{tag}: the theme is {scheme}", page.evaluate("document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')") == scheme)
+                if width == 390:
+                    phone_audit(page, tag)
+                else:
+                    check(f"{tag}: no sideways scroll", page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                if SHOTS:
+                    SHOTS.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(SHOTS / f"projects-{name}-{scheme}-{width}.png"), full_page=True)
+                check(f"{tag}: no console error or failed request", not problems, problems)
+                ctx.close()
+    ctx, page, problems = open_page(browser, base + "/projects/broken-2026-12-27", "dark", width=390)
+    page.wait_for_selector("main .error")
+    check("projects: a project that does not exist is said so in words, not a blank page", "not_found" in page.inner_text("main") or "no project" in page.inner_text("main"), page.inner_text("main"))
+    ctx.close()
+
+    # a history changed after the fact: the line after the change no longer carries the hash of the one before it, and the page says where, and offers no write
+    urllib.request.urlopen(urllib.request.Request(base + "/api/v1/projects/" + vid + "/attempts", data=json.dumps({"change": "c", "expected": "e"}).encode(),
+                                                  headers={"Content-Type": "application/json", "X-Client": "operator"}, method="POST")).read()
+    state_file = scratch / "state" / "projects" / vid / "events.jsonl"
+    state_file.write_bytes(state_file.read_bytes().replace(b"The paid model", b"A paid model", 1))
+    ctx, page, problems = open_page(browser, base + f"/projects/{vid}", "dark", width=1100)
+    page.wait_for_selector("#chain-broken")
+    check("projects: a history changed after the fact is said on the page, with the event it broke at, and no write form is offered", "history broken" in page.inner_text("#chain-broken") and "Event 2" in page.inner_text("#chain-broken")
+          and page.locator("main form").count() == 0, page.inner_text("#chain-broken"))
+    listing = {x["id"]: x for x in get_json(base, "/projects")["projects"]}
+    refused = urllib.request.Request(base + "/api/v1/projects/" + vid + "/attempts", data=json.dumps({"change": "c", "expected": "e"}).encode(), headers={"Content-Type": "application/json", "X-Client": "operator"}, method="POST")
+    try:
+        urllib.request.urlopen(refused)
+        code = None
+    except urllib.error.HTTPError as e:
+        code = (e.code, json.loads(e.read())["error"]["code"])
+    check("projects: the list says the history is broken, and the API refuses a write to it", listing[vid]["chain"]["ok"] is False and code == (409, "chain_broken"), [listing[vid]["chain"], code])
+    check("projects: no console error on a broken project", not problems, problems)
+    ctx.close()
+
+    # behind the Observatory's /workshop/ mount: relative addresses, and a write that carries X-Client through
+    proxy = PrefixProxy(int(base.rsplit(":", 1)[1]), "/workshop")
+    try:
+        root = proxy.base + "/workshop"
+        ctx = browser.new_context(viewport={"width": 1100, "height": 900})
+        page = ctx.new_page()
+        problems, requested = [], []
+        page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
+        page.on("console", lambda m: m.type == "error" and not host_noise(m.text) and problems.append(f"console: {m.text}"))
+        page.on("response", lambda r: r.status >= 400 and problems.append(f"{r.status}: {r.url}"))
+        page.on("request", lambda r: requested.append(urllib.parse.urlsplit(r.url)) if r.url.startswith(proxy.base) else None)
+        page.goto(root + "/projects")
+        page.wait_for_selector("[data-project]")
+        settle(page)
+        page.click(f"[data-project='{pid}']")
+        page.wait_for_selector("#project-title")
+        settle(page)
+        check("behind /workshop/: a project's card opens its page under the prefix", page.url == f"{root}/projects/{pid}", page.url)
+        page.click("#all-projects")
+        page.wait_for_selector("[data-form=new-project]")
+        page.click("[data-form=new-project] summary")
+        page.fill("#np-title", "Through the mount")
+        page.fill("#np-problem", "A write behind the prefix.")
+        page.select_option("#np-kind", "vision")
+        page.fill("#np-used", "the paid model")
+        page.fill("#np-commit", base_commit)
+        page.fill("#np-goal-measure", "cubes found")
+        page.click("#new-project-go")
+        page.wait_for_selector("#project-title", timeout=15000)
+        check("behind /workshop/: a project made from the page through the mount is written, with the page's X-Client", page.url.startswith(f"{root}/projects/through-the-mount-")
+              and json.loads((scratch / "state" / "projects" / page.url.rsplit("/", 1)[1] / "events.jsonl").read_text().splitlines()[0])["client"] == "operator", page.url)
+        check("behind /workshop/: no request left the prefix, none failed, no console error", not proxy.outside and all(u.path.startswith("/workshop/") for u in requested) and not problems, [proxy.outside, problems])
+        ctx.close()
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
 
 
 if __name__ == "__main__":

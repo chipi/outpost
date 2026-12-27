@@ -412,7 +412,7 @@ def _check_winner(p: dict, ev: dict, final: bool) -> None:
 
 def present(p: dict, pid: str, chain: dict) -> dict:
     """The project as the API gives it: the fold with its id, each score's comparability with the baseline's commit, each set's role in words, and the chain's state."""
-    out = {**p, "id": pid, "chain": chain}
+    out = {**p, "id": pid, "chain": chain, "ref_types": REF_TYPES}
     if p["baseline"]:
         base = p["baseline"]["commit"]
         for sc in [*p["baseline_scores"], *(s for a in p["attempts"] for s in a["scores"])]:
@@ -432,7 +432,7 @@ def summary(p: dict, pid: str, chain: dict) -> dict:
 def replay(raw: bytes) -> tuple[dict, str | None, dict]:
     """(project, hash of the last good line, chain): the lines of `raw` folded in order. A torn last line is left out and said in `chain.torn_tail`; the first line that breaks the chain
     or a rule stops the fold, and `chain` says where and why (the project is what came before it)."""
-    chain = {"ok": True, "events": 0, "torn_tail": 0, "error": None}
+    chain = {"ok": True, "events": 0, "torn_tail": 0, "head": None, "error": None}
     p, head = new_project(), None
     lines = raw.split(b"\n")
     tail = lines.pop()   # what follows the last newline: nothing when the file ends well, else a write that never finished
@@ -451,7 +451,7 @@ def replay(raw: bytes) -> tuple[dict, str | None, dict]:
             chain.update(ok=False, error={"event": i, "message": e.message if isinstance(e, ProjectError) else str(e)})
             break
         head = sha256_hex(line)
-        chain["events"] = i
+        chain["events"], chain["head"] = i, head
     return p, head, chain
 
 
