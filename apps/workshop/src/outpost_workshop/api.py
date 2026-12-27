@@ -159,7 +159,7 @@ class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
                  recordings_ports: dict | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
                  observatory: str | None = None, lessons: Path | None = None, live_every: float | None = None, ws_public: dict | None = None, recordings_public: dict | None = None,
-                 models: "modelask.ModelDesk | None" = None):
+                 models: "modelask.ModelDesk | None" = None, robot_pictures: dict | None = None):
         # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
         self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
@@ -173,6 +173,7 @@ class Workshop:
         self._links = {name: seam.ReaderLink(addr) for name, addr in self.readers.items()}
         self.models = models  # RFC-0055: the model tools (modelask.ModelDesk); None when the machine is not configured for them, and then no route of them exists
         self._write_lock = threading.Lock()
+        self.robot_pictures = dict(robot_pictures or {})  # a registered robot's name -> its picture (the registration's `image`): what a project about that robot shows
         self.project_clock = None  # a test's clock for the projects' times and ids; None is the machine's
         # the Live column: the readers' last answer, kept by one background thread (start_live) so that a request never waits for a reader
         self.live_every = live_every  # seconds between two checks; None: none is made (a Workshop built by a test that counts the reader's calls)
@@ -202,7 +203,7 @@ class Workshop:
         return {"catalog": label, "id": page["id"], "name": page["name"], "maker": page["maker"], "kinds": kinds_of(page), "driver": page.get("driver"),
                 "match": page.get("match"), "stage": stage_of(page), "revision": page["revision"], "facts": len(page["facts"]),
                 "status": page["status"], "badge": PAGE_BADGE[page["status"]],
-                "pictures": self._picture_urls(page)}
+                "pictures": self._picture_urls(page), "picture_ground": self._picture_ground(page)}
 
     def _unit_counts(self) -> dict | None:
         """{sensor id: units} of the units file, or None when it cannot be read: the list of models does not depend on the units file being sound."""
@@ -534,6 +535,7 @@ class Workshop:
         for r in rows:
             r["live"], r["checked_at"] = live[r["label"]], checked_at
             r["pictures"] = self._picture_urls(pages.get(r["sensor"]))
+            r["picture_ground"] = self._picture_ground(pages.get(r["sensor"]))
         facets = {"kind": {}, "maker": {}, "where": {}, "status": {}, "live": {}}
         for r in rows:
             for k in r["kinds"]:
@@ -584,6 +586,11 @@ class Workshop:
 
     def _picture_urls(self, page: dict | None) -> list:
         return [f"api/v1/sensors/{urllib.parse.quote(page['id'])}/pictures/{urllib.parse.quote(p['file'])}" for p in page["pictures"]] if page else []
+
+    @staticmethod
+    def _picture_ground(page: dict | None) -> str | None:
+        """How the first picture sits on a tile (sensorpage.PICTURE_GROUNDS), `cut` when its page does not say; None for a page with no picture."""
+        return page["pictures"][0].get("ground", "cut") if page and page["pictures"] else None
 
     def unit(self, label: str) -> dict:
         pages, _ = self._pages()
@@ -1342,9 +1349,22 @@ class Workshop:
 
     def projects_list(self) -> dict:
         try:
-            return self._projects().list()
+            out = self._projects().list()
         except OSError as e:
             raise ApiError(500, "projects_unreadable", str(e)) from None
+        for p in out["projects"]:
+            p["picture"] = self._robot_picture_url(p["robot"])
+        return out
+
+    def _robot_picture_url(self, robot: str | None) -> str | None:
+        return f"api/v1/robots/{urllib.parse.quote(robot, safe='')}/picture" if robot in self.robot_pictures else None
+
+    def robot_picture(self, robot: str) -> Path:
+        """GET /api/v1/robots/{name}/picture: only a robot this machine's installation registers with a picture; the name is looked up, never joined to a path."""
+        p = self.robot_pictures.get(robot)
+        if p is None or not Path(p).is_file():
+            raise ApiError(404, "not_found", f"no picture of a robot {robot!r} here")
+        return Path(p)
 
     def project(self, pid: str) -> dict:
         try:

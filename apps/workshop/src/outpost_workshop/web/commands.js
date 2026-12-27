@@ -16,7 +16,7 @@ export async function refresh() {
 
 const usable = (id) => { const e = document.getElementById(id); return !!e && !e.disabled && !e.hidden; };
 const press = (id) => document.getElementById(id).click();
-const SECTION_IDS = { Inventory: 'inventory', Sensors: 'sensors', Discover: 'discover', Drivers: 'drivers', Learn: 'learn', Projects: 'projects' };
+const SECTION_IDS = { 'My devices': 'inventory', Sensors: 'sensors', 'Find devices': 'discover', Drivers: 'drivers', Learn: 'learn', Projects: 'projects' };
 
 // app: {theme() presses the bar's theme icon, themeNow() 'light' or 'dark'}
 export function verbSpecs(app) {
@@ -45,7 +45,7 @@ export function verbSpecs(app) {
   // it writes the units file (the old values stay in the unit's history), so the palette asks for a second Enter
   if (usable('rerecord')) add({ id: 'unit.rerecord', title: 'Re-record from the device', section: 'Unit', danger: 'confirm', keywords: ['stale', 'firmware', 'calibration', 'record'] }, () => press('rerecord'));
 
-  if (usable('rescan')) add({ id: 'discover.rescan', title: 'Look again', section: 'Discover', keywords: ['rescan', 'refresh', 'readers'] }, () => press('rescan'));
+  if (usable('rescan')) add({ id: 'discover.rescan', title: 'Look again', section: 'Find devices', keywords: ['rescan', 'refresh', 'readers'] }, () => press('rescan'));
 
   add({ id: 'theme.toggle', title: `Switch to ${app.themeNow() === 'light' ? 'dark' : 'light'} theme`, section: 'View', keywords: ['theme', 'dark', 'light', 'appearance'] }, () => app.theme());
   return out;

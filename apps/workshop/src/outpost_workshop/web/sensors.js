@@ -195,7 +195,7 @@ function modelRow(m, words, cats) {
     h('td', { 'data-label': 'Kinds', class: 'c-kind' }, kinds),
     h('td', { 'data-label': 'Status', class: 'c-status' }, dotWord(PAGE_DOT[m.badge] ?? 'unknown', m.status)),
     h('td', { 'data-label': 'Catalog', class: 'c-catalog' }, catalogDot(m.catalog, cats)),
-    h('td', { 'data-label': 'Units', class: 'c-units' }, m.units ? h('a', { href: './?sensor=' + encodeURIComponent(m.id), title: 'Open Inventory with the units of this model' }, plural(m.units, 'unit')) : h('span', { class: 'muted' }, '–')),
+    h('td', { 'data-label': 'Units', class: 'c-units' }, m.units ? h('a', { href: './?sensor=' + encodeURIComponent(m.id), title: 'Open My devices with the units of this model' }, plural(m.units, 'unit')) : h('span', { class: 'muted' }, '–')),
     h('td', { 'data-label': 'Driver', class: 'c-driver' }, m.driver ? h('span', { class: 'mono' }, m.driver) : h('span', { class: 'muted' }, 'none named')));
 }
 

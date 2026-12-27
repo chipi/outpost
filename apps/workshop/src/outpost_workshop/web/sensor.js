@@ -157,7 +157,7 @@ function drawUnits(id, units) {
         h('td', { 'data-label': 'Place', class: 'c-where' }, u.where),
         h('td', { 'data-label': 'Status', class: 'c-status', title: u.problems.join('\n') || null }, badge(u.badge, u.problems.length ? 'problem' : u.status)),
         h('td', { 'data-label': 'Since', class: 'c-since' }, u.since ?? ''))))),
-    h('p', { class: 'why' }, h('a', { href: './?sensor=' + encodeURIComponent(id), 'data-inventory': '' }, `${units.length} ${units.length === 1 ? 'unit' : 'units'} in Inventory`)));
+    h('p', { class: 'why' }, h('a', { href: './?sensor=' + encodeURIComponent(id), 'data-inventory': '' }, `${units.length} ${units.length === 1 ? 'unit' : 'units'} in My devices`)));
 }
 
 const kv = (k, v, o = {}) => h('div', null, h('dt', null, k), h('dd', { class: o.mono ? 'mono' : null, title: o.title ?? null }, v));

@@ -68,7 +68,7 @@ export const sensorHref = (id) => 'sensors/' + encodeURIComponent(id);
 
 // every address in the Workshop is relative to the page's <base> (the Workshop's root: `./` on a page at one level, `../` on /units/x and /sensors/x), so it can be
 // mounted under a prefix; a module's own imports are relative to the module
-export const SECTIONS = [['Inventory', './'], ['Sensors', 'sensors'], ['Discover', 'discover'], ['Drivers', 'drivers'], ['Learn', 'learn'], ['Projects', 'projects']];
+export const SECTIONS = [['Projects', 'projects'], ['My devices', './'], ['Sensors', 'sensors'], ['Drivers', 'drivers'], ['Find devices', 'discover'], ['Learn', 'learn']];
 
 // the theme control is an icon (UXS-003): the sun on a dark page, the moon on a light one, both stroked in the text colour
 const ICONS = {
@@ -148,6 +148,14 @@ export function table(headers, rows) {
 // h() sets attributes only, so a click is attached after the element is made
 export const click = (el, fn) => { el.addEventListener('click', fn); return el; };
 
+// A kind as a list shows it: the colour it belongs to (parts.js's KINDS) and its plain word. The API's kinds are finer than the colours: three of them measure a distance.
+// One the table does not know shows the API's own short word and no colour.
+const KIND_LOOK = { depth_image: ['depth', 'Depth'], image: ['picture', 'Pictures'], camera: ['picture', 'Camera'], detections: ['detect', 'Finds objects'], range: ['range', 'Distance'], tof8x8: ['range', 'Distance grid'],
+  scan2d: ['range', 'All round'], colour: ['light', 'Colour'], imu: ['motion', 'Motion'], gyro: ['motion', 'Turning'], odometry: ['motion', 'Travel'], touch: ['touch', 'Touch'] };
+const rank = (k) => (k in KIND_LOOK ? Object.keys(KIND_LOOK).indexOf(k) : 99);
+export const kindOrder = (kinds) => [...kinds].sort((a, b) => rank(a) - rank(b));
+export const kindLook = (k, words = {}) => ({ id: k, kind: KIND_LOOK[k]?.[0] ?? null, word: KIND_LOOK[k]?.[1] ?? words[k]?.short ?? k });
+
 // a kind's glyph is the kind table's own path data (`icon`), drawn in a 16 px box in the text colour
 export function icon(d, size = 14) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -182,7 +190,7 @@ export function pageButtons(r, go) {
 // a count with its noun, the noun in the singular for 1: plural(1, 'model') is "1 model", plural(2, 'model') "2 models"
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
-// How a reader is started and named, for the first-run steps of Inventory and Drivers: the command with its placeholders (DRIVER, NAME and the three ports are the
+// How a reader is started and named, for the first-run steps of My devices and Drivers: the command with its placeholders (DRIVER, NAME and the three ports are the
 // operator's to choose), the installation file's `readers` entry that names it, and the docs. The Workshop serves no docs, so the link is the docs site's.
 const READER_COMMAND = 'outpost-sensor serve --device DRIVER --name NAME --control-port P --ws-port P --recordings-port P --installation FILE';
 const READER_ENTRY = '{"readers": {"NAME": {"control": P, "ws": P, "recordings": P}}}';

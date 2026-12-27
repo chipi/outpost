@@ -4,7 +4,7 @@
 // factory calibration as a file beside it (the reader's file, named by its sha256); no offer touches a robot profile or a sensor page.
 import { api, badge, fail, h, link, pills, post, put, sensorHref, shell, table, unitHref } from './common.js';
 
-const main = shell('Discover', null, {
+const main = shell('Find devices', null, {
   real: 'what each reader sees now, against the units file and the catalog',
   derived: 'which offer a device gets (a known unit, a new unit, a new model, nothing) and how many of each, the API\'s',
   notShown: 'USB: the Workshop does not look at it, a reader that has the device does',
@@ -61,9 +61,9 @@ function newUnit(o) {
   const place = h('input', { class: 'ui-input', id: 'new-where', required: true, placeholder: 'the desk, the shelf, or the robot' });
   const port = h('input', { class: 'ui-input', id: 'new-port', placeholder: 'port (a robot only)' });
   const note = h('p', { class: 'muted', id: 'accept-status', role: 'status' });
-  const add = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'accept' }, 'Add to the inventory');
+  const add = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'accept' }, 'Add to my devices');
   const cancel = h('button', { class: 'ui-btn', type: 'button', 'data-k': 'cancel' }, 'Cancel');
-  const opener = btn('Add to inventory', 'add', 'ui-btn ui-btn--primary');
+  const opener = btn('Add to my devices', 'add', 'ui-btn ui-btn--primary');
   cancel.addEventListener('click', () => { form.hidden = true; opener.setAttribute('aria-expanded', 'false'); note.textContent = ''; note.classList.remove('error'); });
   add.addEventListener('click', async () => {
     try {
@@ -85,7 +85,7 @@ function newUnit(o) {
     found(o),
     h('dl', { class: 'facts' }, [['Serial', d.serial], ['Firmware', d.firmware], ['Hardware revision', d.hardware_revision], ['Calibration sha256', d.factory_calibration && d.factory_calibration.sha256],
       ['Notes', d.notes]].flatMap(([k, v]) => [h('dt', null, k), h('dd', { class: k === 'Notes' ? '' : 'mono' }, v || 'not read')])));
-  return row(o, badge('info', 'not in the inventory'), o.sensor, h('span', { 'data-sensor-status': o.sensor.id }, badge(o.sensor.badge, o.sensor.status)),
+  return row(o, badge('info', 'not one of your devices yet'), o.sensor, h('span', { 'data-sensor-status': o.sensor.id }, badge(o.sensor.badge, o.sensor.status)),
     [opens(form, opener), opens(details, btn('Details', 'det'))], [form, details]);
 }
 
@@ -106,7 +106,7 @@ function rerecord(o, why) {
 function known(o) {
   const s = o.stale;
   const failed = h('p', { class: 'why dv-note', role: 'status', id: 'rerecord-error' });
-  const details = h('div', { class: 'dv-x', 'data-panel': 'details', hidden: true }, h('p', null, `${whoFull(o.device)} (reader ${o.reader}) is in the inventory: nothing to add.`), found(o));
+  const details = h('div', { class: 'dv-x', 'data-panel': 'details', hidden: true }, h('p', null, `${whoFull(o.device)} (reader ${o.reader}) is one of your devices: nothing to add.`), found(o));
   return row(o, s.stale ? badge('stale', 'stale') : badge('ok', 'matches its record'), o.sensor.name ? o.sensor : null, null,
     [s.stale ? rerecord(o, failed) : null, h('a', { class: 'ui-btn', href: unitHref(o.unit), 'data-k': 'open' }, `Open ${o.unit}`), opens(details, btn('Details', 'det'))], [details, failed],
     s.reasons.length ? h('p', { class: 'why dv-note' }, s.reasons.join('; ')) : null);
@@ -136,7 +136,7 @@ function nothing(o) {
 }
 
 const GROUPS = [
-  ['new_unit', 'New unit', 'add each to your inventory', newUnit],
+  ['new_unit', 'New unit', 'add each to your devices', newUnit],
   ['known_unit', 'Known unit', 'up to date, or stale: open the unit', known],
   ['new_model', 'New model', 'the catalog has no page for it', newModel],
 ];
@@ -158,11 +158,11 @@ async function load() {
     pills([[c.devices, c.devices === 1 ? 'device seen' : 'devices seen']]);
     const empty = r.offers.find((o) => o.offer === 'nothing');
     put(main,
-      h('header', { class: 'dv-head' }, h('h1', null, 'Discover'), sumline(c), h('span', { class: 'grow' }),
+      h('header', { class: 'dv-head' }, h('h1', null, 'Find devices'), sumline(c), h('span', { class: 'grow' }),
         h('span', { class: 'dv-looked', id: 'looked' }, `Looked at ${clock(r.checked_at)} \u00b7 `, link(r.readers_total ? `${r.readers_answered} of ${r.readers_total} readers answered` : 'no reader configured', 'drivers')),
         h('button', { class: 'ui-btn', type: 'button', id: 'rescan' }, 'Look again')),
       recorded ? h('p', { id: 'dv-recorded', role: 'status' }, h('span', { id: 'rerecorded' }, badge('ok', 'recorded')), ' ', link(recorded.unit, unitHref(recorded.unit)), ': ', recorded.text) : null,
-      accepted ? h('p', { id: 'dv-msg', role: 'status' }, h('span', { id: 'accepted' }, badge('ok', 'added')), ' ', link(accepted, unitHref(accepted)), ' is in the inventory.') : null,
+      accepted ? h('p', { id: 'dv-msg', role: 'status' }, h('span', { id: 'accepted' }, badge('ok', 'added')), ' ', link(accepted, unitHref(accepted)), ' is one of your devices now.') : null,
       GROUPS.map(([key, title, todo, make]) => (c[key] ? group(key, title, todo, c[key], r.offers.filter((o) => o.offer === key).map(make)) : null)),
       empty ? group('nothing', 'Nothing seen', empty.summary, c.nothing, nothing(empty), { 'data-offer': 'nothing' }) : null);
     document.getElementById('rescan').addEventListener('click', () => { accepted = null; recorded = null; load(); });

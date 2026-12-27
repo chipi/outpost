@@ -189,6 +189,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(status, value)
             if len(segs) == 6 and segs[:2] == ["api", "v1"] and segs[2] == "sensors" and segs[4] == "pictures":
                 return self._file(self.server.workshop.picture(segs[3], segs[5]))
+            if len(segs) == 5 and segs[:3] == ["api", "v1", "robots"] and segs[4] == "picture":
+                return self._file(self.server.workshop.robot_picture(segs[3]))
             if len(segs) == 8 and segs[:3] == ["api", "v1", "units"] and segs[4:6] == ["model", "datasets"] and segs[7] == "export":
                 data, fname = self.server.workshop.model_export(segs[3], segs[6], {k: v[-1] for k, v in parse_qs(url.query).items()})
                 return self._send(200, data, "application/zip", {"Content-Disposition": f'attachment; filename="{fname}"'})

@@ -7,7 +7,7 @@ import signal
 import sys
 from pathlib import Path
 
-from runfile import installation, layout
+from runfile import installation, layout, registry
 
 from . import api, catalogs, modelask, seam
 from . import datasets as datasets_mod
@@ -72,7 +72,7 @@ def main(argv=None) -> int:
         if why_not:
             print(f"modelgate: not offered: {why_not}", flush=True)   # a typo in the settings is not silent; the Workshop still starts, without the model tools
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
-        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S, ws_public=ws_public, recordings_public=recordings_public, models=desk)
+        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S, ws_public=ws_public, recordings_public=recordings_public, models=desk, robot_pictures=robot_pictures(inst))
         server = WorkshopServer(args.port, workshop, args.host, server_mod.read_token())
         # last, so a refused start leaves nothing behind: the default private folder and the default units file are made once the Workshop is going to run
         if cats.ensure_default():
@@ -93,6 +93,20 @@ def main(argv=None) -> int:
     finally:
         server.server_close()
     return 0
+
+
+
+def robot_pictures(inst) -> dict:
+    """{robot: its picture} for the robots the installation registers. One whose registration cannot be read has no picture here: Mission Control is where that is said."""
+    out = {}
+    for name in registry.names(inst):
+        try:
+            image = getattr(registry.module(name, inst), "IMAGE", None)
+        except (LookupError, registry.RegistrationError):
+            continue
+        if image is not None:
+            out[name] = image
+    return out
 
 
 def _terminate(*_):

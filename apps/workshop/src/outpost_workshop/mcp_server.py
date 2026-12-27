@@ -77,7 +77,7 @@ def build_server(base_url: str | None = None) -> MCPServer:
     def get_inventory(q: str | None = None, kind: str | None = None, maker: str | None = None, where: str | None = None, status: str | None = None,
                       live: str | None = None, sensor: str | None = None, sort: str | None = None, dir: str | None = None,
                       limit: int | None = None, offset: int | None = None) -> dict:
-        """The units (the inventory), as the Inventory page lists them: label, sensor and its name, maker, kinds, where, since, status, serial, firmware, problems,
+        """The units (the inventory), as the My devices page lists them: label, sensor and its name, maker, kinds, where, since, status, serial, firmware, problems,
         live. Filters: q (words that must all appear), kind, maker, where (the unit's place kind), status (ok, unsure, broken, problem), live (live, stale,
         no_reader, offline) and sensor (a sensor page's id). `sort` is label, sensor, maker, kind, where, since, status or live; `dir` asc or desc; with
         `limit` (20, 50 or 100) or `offset` the answer is one page. The answer also counts the facets."""

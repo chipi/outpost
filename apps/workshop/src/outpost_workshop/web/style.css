@@ -107,6 +107,12 @@ ul.links { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1)
 /* Inventory (UXS-003): the search and the selects on one line, the kinds as chips with the counts a click gives, the statuses as a segmented control, a table of twenty rows,
    the page's footer; under 720 px each unit is a card */
 .page.wide { max-width: none; }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }  /* said to a screen reader, not drawn */
+/* a list page (parts.js): its tools, then the tiles or the table, on the app's own ground, with no pane around them */
+.page.shelf { background: none; border: 0; padding: 12px var(--sp-4) var(--sp-5); gap: var(--sp-4); }
+.page.shelf > :not(.card):not(table):not(.error) { padding: 0; border: 0; }
+.page.shelf > .rl-tools + .rl-tools { margin-top: calc(-1 * var(--sp-2)); }
+.page.shelf .rl-item--row, .page.shelf table.list { background: none; }
 .page > #units { padding: 0; }
 .page > .pagehead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); border-bottom-color: var(--line); }
 .pagehead h1 { padding: 0; border: 0; }
@@ -123,7 +129,7 @@ ul.links { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1)
 .dotw { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; --c: var(--status-neutral); }
 .dotw i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
 .dotw[data-status="ok"] { --c: var(--status-ok); } .dotw[data-status="warn"] { --c: var(--status-warn); } .dotw[data-status="stale"] { --c: var(--status-stale); }
-.dotw[data-status="offline"] { --c: var(--status-offline); } .dotw[data-status="unknown"] { --c: var(--status-unknown); } .dotw[data-status="info"] { --c: var(--status-info); }
+.dotw[data-status="offline"] { --c: var(--status-offline); } .dotw[data-status="unknown"] { --c: var(--status-unknown); } .dotw[data-status="info"] { --c: var(--status-info); } .dotw[data-status="live"] { --c: var(--status-live); }
 .inv-bar .sortbox { display: none; gap: var(--sp-2); align-items: end; }
 .sensor-filter { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .inv-facets { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; }
@@ -144,14 +150,15 @@ table.inv th[aria-sort="ascending"] .sort::after { border-top-width: 0; border-b
 table.inv th[aria-sort="descending"] .sort::after { border-bottom-width: 0; border-top-color: currentColor; opacity: 1; }
 table.inv th[aria-sort="ascending"], table.inv th[aria-sort="descending"] { color: var(--text-1); }
 table.inv { table-layout: fixed; }
-table.inv th[data-col="label"] { width: 9em; } table.inv th[data-col="maker"] { width: 14em; } table.inv th[data-col="kind"] { width: 25em; } table.inv th[data-col="where"] { width: 14em; }
-table.inv th[data-col="since"] { width: 9em; } table.inv th[data-col="live"] { width: 10em; } table.inv th[data-col="status"] { width: 8.5em; }
+table.inv th[data-col="label"] { width: 9em; } table.inv th[data-col="maker"] { width: 13em; } table.inv th[data-col="kind"] { width: 24em; } table.inv th[data-col="where"] { width: 13em; }
+table.inv th[data-col="since"] { width: 9em; } table.inv th[data-col="live"] { width: 14em; } table.inv th[data-col="status"] { width: 8.5em; }
 table.inv td { padding-block: 0; height: 28px; box-sizing: border-box; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.inv td.c-kind, table.inv td.c-maker { white-space: normal; padding-block: 2px; }
 .sensor-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap; }
 .sensor-cell { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .thumb { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; padding: 2px; border-radius: var(--radius-1); background: var(--surface-paper); }
+.thumb[data-ground="cut"], .thumb[data-ground="dark"] { background: var(--surface-3); }
 .thumb:empty { background: transparent; border: 1px solid var(--line-subtle); }
 .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .kind-tag { display: inline-flex; align-items: center; gap: var(--sp-1); height: 20px; padding: 0 var(--sp-2); margin: 1px var(--sp-1) 1px 0; border: 1px solid var(--line-subtle); border-radius: var(--radius-pill); color: var(--text-2); font-size: var(--fs-2); }
@@ -179,14 +186,14 @@ table.inv .c-since, table.inv .c-live, table.inv .c-status { white-space: nowrap
   table.list.inv thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.list.inv tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-3); border: 0; border-bottom: 1px solid var(--line-subtle); border-radius: 0; }
   table.list.inv { table-layout: auto; }
-  table.list.inv td { display: block; width: auto; padding: 0; border: 0; overflow: visible; white-space: normal; }
+  table.list.inv td { display: block; width: auto; height: auto; padding: 0; border: 0; overflow: visible; white-space: normal; }
   table.list.inv td::before { content: none; }
   table.list.inv .c-label { flex: 1 1 0; font-weight: 500; font-size: var(--fs-base); }
   table.list.inv .c-live { order: 1; }
   table.list.inv .c-status { order: 2; }
   table.list.inv .c-sensor { order: 3; flex: 1 0 100%; }
   table.list.inv .c-kind { order: 4; flex: none; }
-  table.list.inv .c-where { order: 5; flex: 1 1 7em; color: var(--text-2); }
+  table.list.inv .c-where { order: 5; flex: 1 1 7em; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   table.list.inv .c-since { order: 6; flex: none; color: var(--text-2); }
   .sumline button { min-height: var(--tap-min); min-width: var(--tap-min); }
   table.list.inv .c-maker { display: none; }
@@ -812,9 +819,10 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 .legov #lv-cone .chart { max-width: 560px; }
 
 /* Projects (RFC-0059, P1): the list's cards, a project's sections and the forms that write to it */
-.pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22em), 1fr)); gap: var(--sp-3); }
-.pcard { display: grid; gap: var(--sp-1); align-content: start; border: 1px solid var(--line-subtle); border-radius: var(--radius-2); color: var(--text-1); text-decoration: none; }
-.pcard:hover { background: var(--surface-hover); border-color: var(--line-hover); }
+#new-project-pane:not([hidden]) { display: grid; max-width: 50em; padding: var(--sp-2) var(--sp-4) var(--sp-3) !important; border: 1px solid var(--line-subtle) !important; border-radius: var(--radius-2); background: var(--surface-1); }
+#new-project-pane > .pdetails { border: 0; }
+#new-project-pane > .pdetails > summary { display: none; }  /* the page's own New project button opens it */
+.rl-pic[data-ground="art"] > .kind-art { width: auto; height: 46%; color: var(--rl-kind, var(--text-2)); stroke-width: .6; }
 .ptitle { font-size: var(--fs-4); overflow-wrap: anywhere; }
 .pback { margin: 0; }
 .ptext { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -18,7 +18,7 @@ import { legoViews } from './legoview.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const label = decodeURIComponent(location.pathname.split('/').pop());
-const main = shell('Inventory', label, {
+const main = shell('My devices', label, {
   real: 'the unit\'s record and, when a reader has it, the reader\'s streams, settings and numbers, now; the unit\'s runs from the Observatory; this page session\'s own events, marked',
   derived: 'the stale check and every number\'s difference and verdict, the API\'s and the reader\'s; the lanes, drawn from the stats numbers received since this page opened',
   notShown: 'the live view, the controls and the lanes of a unit no reader has; latency, which nothing measures',

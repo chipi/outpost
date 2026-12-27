@@ -175,7 +175,7 @@
       "from": "https://www.slamtec.com/en/C1",
       "source": "https://image.slamtec.com/images/c1/mobile/phone-c1-banner.webp",
       "credit": "© SLAMTEC; the manufacturer holds the copyright",
-      "read_at": "2026-12-21"
+      "read_at": "2026-12-21", "ground": "dark"
     }
   ],
   "sim": {},

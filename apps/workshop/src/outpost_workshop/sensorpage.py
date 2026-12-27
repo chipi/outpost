@@ -33,6 +33,7 @@ OPTIONAL = ("driver", "match", "verified")  # RFC-0046 section 3.4: the driver t
 STATUSES = catalogstatus.SENSOR_STATUSES
 HTTPS = re.compile(r"https://[^\s/?#]+\S*")  # a page shows these as links: only https, so a link can never be javascript: or data:
 PICTURE_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:png|jpg|webp)")
+PICTURE_GROUNDS = ("cut", "paper", "dark")   # how a page sets the picture: a cut-out on the kind's colour (the default), on a light card, a dark photo on a dark one
 USB_ID = re.compile(r"^[0-9A-Fa-f]{4}$")
 
 
@@ -171,11 +172,11 @@ def _facts(v, where: str, kinds=()) -> None:
 
 def _pictures(v, where: str) -> None:
     """A picture is the maker's own product image, kept in the page's folder and credited: `from` the page it was read on, `source` the image's own address, `credit` whose
-    it is, `read_at` the day. `dims_mm` is optional. `file` is one plain name with a type the Workshop serves, never a path."""
+    it is, `read_at` the day. `dims_mm` and `ground` (one of PICTURE_GROUNDS) are optional. `file` is one plain name with a type the Workshop serves, never a path."""
     c.array(v, where)
     for i, p in enumerate(v):
         w = f"{where}[{i}]"
-        c.obj(p, w, ("view", "file", "from", "source", "credit", "read_at"), ("dims_mm",))
+        c.obj(p, w, ("view", "file", "from", "source", "credit", "read_at"), ("dims_mm", "ground"))
         for k in ("view", "file", "from", "source", "credit"):
             c.text(p[k], f"{w}.{k}")
         if not PICTURE_FILE.fullmatch(p["file"]):
@@ -183,6 +184,8 @@ def _pictures(v, where: str) -> None:
         _https(p["from"], f"{w}.from")
         _https(p["source"], f"{w}.source")
         c.date(p["read_at"], f"{w}.read_at")
+        if "ground" in p and p["ground"] not in PICTURE_GROUNDS:
+            raise ValueError(f"{w}.ground is one of {', '.join(PICTURE_GROUNDS)}, not {p['ground']!r}")
 
 
 def _settings(v, where: str) -> None:

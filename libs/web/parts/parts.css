@@ -70,8 +70,10 @@
 /* a list's tools: search, filters, status; the view and the main action at the right */
 .rl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .rl-tools > .ui-input { width: 200px; height: max(var(--ctl-h), 28px); } .rl-tools > select.ui-input { width: auto; max-width: 200px; }
+.rl-tools > .ui-btn, .rl-tools .rl-right > .ui-btn { min-height: max(var(--ctl-h), 28px); box-sizing: border-box; }
 .rl-tools .rl-right { display: inline-flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
 .rl-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+.rl-tools[hidden], .rl-tools [hidden] { display: none; }
 .rl-filter, .rl-switch button { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-h); min-height: 28px; padding: 0 var(--sp-3); font: inherit; white-space: nowrap; color: var(--text-2); cursor: pointer; }
 .rl-filter { flex: none; border: 1px solid var(--control-border); border-radius: var(--radius-2); background: var(--surface-field); }
 .rl-filter:hover, .rl-switch button:hover { background: var(--surface-hover); color: var(--text-1); }

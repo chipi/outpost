@@ -428,7 +428,7 @@ def present(p: dict, pid: str, chain: dict) -> dict:
 
 def summary(p: dict, pid: str, chain: dict) -> dict:
     return {"id": pid, "title": p["title"], "kind": p["kind"], "robot": p["robot"], "environment": p["environment"], "status": p["status"], "created_at": p["created_at"],
-            "updated_at": p["updated_at"], "attempts": len(p["attempts"]), "locked": bool(p["lock"]), "amended": len(p["amendments"]),
+            "updated_at": p["updated_at"], "goal_measure": p["goal"]["measure"] if p["goal"] else None, "attempts": len(p["attempts"]), "locked": bool(p["lock"]), "amended": len(p["amendments"]),
             "outcome": p["conclusion"]["outcome"] if p["conclusion"] else None, "chain": chain}
 
 
