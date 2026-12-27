@@ -161,7 +161,8 @@ const KIND_LOOK = { depth_image: ['depth', 'Depth'], image: ['picture', 'Picture
   scan2d: ['range', 'All round'], colour: ['light', 'Colour'], imu: ['motion', 'Motion'], gyro: ['motion', 'Turning'], odometry: ['motion', 'Travel'], touch: ['touch', 'Touch'] };
 const rank = (k) => (k in KIND_LOOK ? Object.keys(KIND_LOOK).indexOf(k) : 99);
 export const kindOrder = (kinds) => [...kinds].sort((a, b) => rank(a) - rank(b));
-export const kindLook = (k, words = {}) => ({ id: k, kind: KIND_LOOK[k]?.[0] ?? null, word: KIND_LOOK[k]?.[1] ?? words[k]?.short ?? k });
+const plain = (id) => (id[0]?.toUpperCase() ?? '') + id.slice(1).replaceAll('_', ' ');
+export const kindLook = (k, words = {}) => ({ id: k, kind: KIND_LOOK[k]?.[0] ?? null, word: KIND_LOOK[k]?.[1] ?? words[k]?.short ?? plain(k) });
 
 // a kind's glyph is the kind table's own path data (`icon`), drawn in a 16 px box in the text colour
 export function icon(d, size = 14) {

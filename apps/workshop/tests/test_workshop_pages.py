@@ -97,7 +97,7 @@ def get_json(base, path):
 def settle(page):
     """Layout is done when the fonts have loaded, two frames have been painted after it and the pictures that are loading have come: a measurement of the page's width follows, not a guess in milliseconds."""
     page.evaluate("""document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-        .then(() => Promise.all([...document.images].filter((i) => i.loading !== 'lazy' || i.getBoundingClientRect().top < innerHeight).map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))))""")  # a picture on screen is loaded, not cut off by the next page
+        .then(() => Promise.all([...document.images].filter((i) => i.getClientRects().length && (i.loading !== 'lazy' || i.getBoundingClientRect().top < innerHeight)).map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))))""")  # a picture on screen is loaded, not cut off by the next page; one in a hidden part is never asked for
 
 
 def cut_cells(page, table):
@@ -298,6 +298,7 @@ def main():
                 unit_how_checks(browser, base)
                 palette_lesson_checks(browser, base)
                 tiles_checks(browser, base, scratch)
+                driver_tiles_checks(browser, base)
                 inventory_checks(browser, base, scratch)
                 sensors_checks(browser, scratch)
                 first_run_checks(browser, scratch, procs)
@@ -357,7 +358,8 @@ def discover_groups(page, base, what):
     want = {k: [str(c[k]), c[k]] for k in ("new_unit", "known_unit", "new_model") if c[k]} | ({"nothing": [str(c["nothing"]), 0]} if c["nothing"] else {})
     check(f"Discover ({what}): each group says the API's count and has a row for each offer, and a count of 0 shows no group", shown == want, [shown, want, c])
     nums = page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)")
-    check(f"Discover ({what}): the summary says the API's numbers", nums == ([str(c["devices"])] + [str(c[k]) for k in ("new_unit", "known_unit", "new_model", "stale") if c[k]] if c["devices"] else []), [nums, c])
+    check(f"Discover ({what}): the summary says the API's numbers", nums == [str(c[k]) for k in ("new_unit", "known_unit", "stale", "new_model") if c[k]]
+          and page.inner_text("main h1") == (f"{c['devices']} device{'' if c['devices'] == 1 else 's'} found" if c["devices"] else "No device found"), [nums, c, page.inner_text("main h1")])
     check(f"Discover ({what}): the pill says how many devices were seen", page.inner_text("[data-slot=pills] .num") == str(c["devices"]), page.inner_text("[data-slot=pills]"))
     r = get_json(base, "/discover")
     looked = page.inner_text("#looked")
@@ -366,8 +368,17 @@ def discover_groups(page, base, what):
     check(f"Discover ({what}): 'Looked at' says when the API looked and how many readers answered, and the count links to Drivers",
           re.fullmatch(r"Looked at \d\d:\d\d:\d\d · " + re.escape(words), looked) is not None and page.get_attribute("#looked a", "href") == "drivers"
           and abs(int(looked[10:12]) * 60 + int(looked[13:15]) - (int(when[0:2]) * 60 + int(when[3:5]))) <= 1, [looked, when, words])
-    band = page.evaluate("[...document.querySelectorAll('[data-group] > h2')].map(h => [getComputedStyle(h).textTransform, getComputedStyle(h).backgroundColor !== 'rgba(0, 0, 0, 0)', h.textContent])")
-    check(f"Discover ({what}): each group's heading is a band with its count, in capitals, then what to do", all(b[0] == "uppercase" and b[1] and re.search(r"\d", b[2]) for b in band), band)
+    heads = page.evaluate("[...document.querySelectorAll('[data-group] > h2')].map(h => h.textContent)")
+    check(f"Discover ({what}): each group's heading says what its devices are and how many", len(heads) == len(want) and all(re.search(r"\d", t) for t in heads), heads)
+    rows = page.evaluate("""() => [...document.querySelectorAll('.dv-row')].map((r) => { const i = r.querySelector('.rl-pic img'); return [r.querySelector('.dv-dev b').textContent.trim(), i ? i.naturalWidth : null,
+        r.querySelector('.dv-state .ui-glyph')?.textContent.trim().length, r.querySelector('.dv-state').textContent.trim()]; })""")
+    pics = [bool((o.get("sensor") or {}).get("pictures")) for k in ("new_unit", "known_unit", "new_model") for o in r["offers"] if o["offer"] == k]
+    check(f"Discover ({what}): each device has a name, its state as a glyph and a word, and its model's picture where the catalog has one", all(n and g and len(w) > 1 for n, _, g, w in rows) and [i is not None and i > 0 for _, i, _, _ in rows] == pics, [rows, pics])
+    if not c["nothing"]:
+        need = sum(d["status"] != "ok" for x in get_json(base, "/drivers")["readers"] for d in x["drivers"] or [])
+        folded = page.evaluate("['missing', 'who-looked'].map(i => { const d = document.getElementById(i); return [d.open, d.textContent]; })")
+        check(f"Discover ({what}): what could be missing and who looked are folded under the devices: how many drivers need software, and each reader with its address",
+              not folded[0][0] and not folded[1][0] and (f"{need} driver" in folded[0][1] if need else "need" not in folded[0][1].split("A device")[0]) and all(x["address"] in folded[1][1] for x in r["readers"]), folded)
 
 
 def shell_checks(browser, base):
@@ -481,7 +492,7 @@ def first_run_checks(browser, scratch, procs):
     how = get_json(base, "/discover")["offers"][0]["how"]
     check("first run: Discover with no reader says nothing is seen and no reader is configured, with how to start one open and the API's words",
           "no reader is configured" in page.inner_text("[data-group=nothing] h2") and page.get_attribute("#how-to-start", "open") is not None and how in page.inner_text("#how-to-start")
-          and "--device DRIVER" in how and "no device seen" in page.inner_text("#summary"), page.inner_text("main")[:400])
+          and "--device DRIVER" in how and "No device found" in page.inner_text("main h1"), page.inner_text("main")[:400])
     check("first run: Discover has no console error or failed request", not problems, problems)
     ctx.close()
     snap(browser, base + "/discover", "first-run-discover")
@@ -504,8 +515,8 @@ def first_run_checks(browser, scratch, procs):
     check("Drivers: the summary says the readers, how many answered and how many did not, the API's numbers, and the pill the readers",
           summary == {"readers": 1, "answered": 1, "not_answering": 0, "devices": 1} and page.evaluate("[...document.querySelectorAll('#summary b')].map(b => b.textContent)") == ["1", "1", "0"]
           and page.inner_text("[data-slot=pills] .num") == "1", page.inner_text("#summary"))
-    line = page.evaluate("(() => { const h = document.querySelector('main h1').getBoundingClientRect(), s = document.querySelector('#summary').getBoundingClientRect(); return [(h.top + h.bottom) / 2, (s.top + s.bottom) / 2]; })()")
-    check("Drivers: the summary is on the title's line", abs(line[0] - line[1]) < 12, line)
+    line = page.evaluate("(() => { const h = document.querySelector('#readers h2').getBoundingClientRect(), s = document.querySelector('#summary').getBoundingClientRect(); return [(h.top + h.bottom) / 2, (s.top + s.bottom) / 2]; })()")
+    check("Drivers: the summary is on the line of the readers' heading", abs(line[0] - line[1]) < 12, line)
     ctx.close()
     snap(browser, base + "/drivers", "drivers-reachable")
     snap(browser, base + "/discover", "discover-new-model-first")
@@ -525,12 +536,12 @@ def first_run_checks(browser, scratch, procs):
     fake = dj["readers"][0]
     words = dj["kind_words"]
     offers = page.evaluate("[...document.querySelectorAll('[data-offers] .kind-tag')].map(t => [t.textContent, !!t.querySelector('svg')])")
-    check("Drivers: the reader's offers are chips with the kind's icon and short word, the API's kind_words", offers == [[words.get(k, {}).get("short", k), bool(words.get(k))] for k in fake["kinds"]] and offers, [offers, fake["kinds"]])
+    check("Drivers: the reader's offers are chips with the kind's icon and plain word", offers == [[KIND_WORD[k], bool(words.get(k))] for k in fake["kinds"]] and offers, [offers, fake["kinds"]])
     rows = page.evaluate("[...document.querySelectorAll('[data-protocol] dt')].map(t => [t.textContent, t.nextElementSibling.textContent])")
     check("Drivers: protocol, contract and version are three label and value rows, then the offers' kind ids, the reader's own words",
           rows == [["Protocol", fake["hello"]["protocol"]], ["Contract", str(fake["hello"]["contract"])], ["Version", fake["hello"]["version"]], ["Offers (kind ids)", ", ".join(fake["kinds"])]], rows)
     dots = page.evaluate("[...document.querySelectorAll('[data-drivers] tbody tr')].map(r => [r.querySelector('.dr-dot').textContent.trim(), [...r.querySelectorAll('.kind-tag')].map(t => t.textContent), r.querySelectorAll('.ui-badge').length])")
-    want = [[("ok" if d["status"] == "ok" else d["status"]), [words.get(k, {}).get("short", k) for k in d["kinds"]], 0] for d in fake["drivers"]]
+    want = [[("ok" if d["status"] == "ok" else d["status"]), [KIND_WORD[k] for k in d["kinds"]], 0] for d in fake["drivers"]]
     check("Drivers: a driver's status is a dot and its word (the reader's detail under it), its kinds are short words with icons, and no badge is left in the table", dots == want, [dots, want])
     gone = {r["name"]: r for r in dj["readers"]}["gone"]
     check("Drivers: a reader that does not answer says so and why in the list", gone["why"] in page.inner_text("[data-reader-item=gone]") and "unreachable" in page.inner_text("[data-reader-item=gone]"), page.inner_text("[data-reader-item=gone]"))
@@ -554,8 +565,8 @@ def first_run_checks(browser, scratch, procs):
         else:
             check("Drivers at 390 px: the list is stacked over the detail", box["l"][3] <= box["d"][2] + 1 and box["l"][0] == box["d"][0], box)
             rows = page.evaluate("[...document.querySelectorAll('[data-drivers] tbody tr')].map(r => r.getBoundingClientRect().height)")
-            hl = page.evaluate("(() => { const [a, b] = [...document.querySelectorAll('[data-reader-item]')].map(x => getComputedStyle(x).backgroundColor); return [a, b, document.documentElement.scrollHeight]; })()")
-            check("Drivers at 390 px: the table is a stacked list (a driver is a few lines, not a card of a line a cell), the chosen reader's row is highlighted and the page is not much taller than the mockup's",
+            hl = page.evaluate("(() => { const [a, b] = [...document.querySelectorAll('[data-reader-item]')].map(x => getComputedStyle(x).backgroundColor); return [a, b, document.querySelector('#readers').getBoundingClientRect().height]; })()")
+            check("Drivers at 390 px: the table is a stacked list (a driver is a few lines, not a card of a line a cell), the chosen reader's row is highlighted and the readers are not much taller than the mockup's",
                   max(rows) < 110 and hl[0] != hl[1] and hl[2] < 1300, [rows, hl])
         ctx.close()
     snap(browser, base + "/drivers", "drivers-two")
@@ -565,7 +576,7 @@ def first_run_checks(browser, scratch, procs):
     discover_groups(page, base, "a stale unit")
     o = get_json(base, "/discover")["offers"][0]
     check("Discover: a stale known unit says stale and the reasons the API gives, and links to the unit", o["offer"] == "known_unit" and o["stale"]["stale"]
-          and "stale" in page.inner_text("[data-offer=known_unit] .dv-state") and "; ".join(o["stale"]["reasons"]) in page.inner_text("[data-offer=known_unit]")
+          and "Changed since recorded" in page.inner_text("[data-offer=known_unit] .dv-state") and "; ".join(o["stale"]["reasons"]) in page.inner_text("[data-offer=known_unit]")
           and page.get_attribute("[data-offer=known_unit] [data-k=open]", "href") == "units/STALE-1", page.inner_text("[data-offer=known_unit]"))
     ctx.close()
     snap(browser, base + "/discover", "discover-known-stale")
@@ -589,12 +600,57 @@ LIVE_WORDS = {"live": "Live", "stale": "Changed since recorded", "no_reader": "N
 CONDITION_WORDS = {"ok": "Fine", "unsure": "Unsure", "broken": "Broken", "problem": "Has a problem"}
 
 
-KIND_WORD = {"depth_image": "Depth", "image": "Pictures", "detections": "Finds objects", "range": "Distance", "tof8x8": "Distance grid", "scan2d": "All round", "colour": "Colour", "imu": "Motion", "gyro": "Turning",
+KIND_WORD = {"depth_image": "Depth", "image": "Pictures", "detections": "Finds objects", "range": "Distance", "tof8x8": "Distance grid", "scan2d": "All round", "colour": "Colour", "imu": "Motion", "depth_confidence": "Depth confidence", "gyro": "Turning",
              "touch": "Touch", "camera": "Camera", "odometry": "Travel"}
 
 
 def condition_options(counts):
     return ["Any condition"] + [f"{w} ({counts[k]})" for k, w in CONDITION_WORDS.items() if k in counts]
+
+
+def driver_tiles_checks(browser, base):
+    """Drivers as tiles: one for each driver the answering readers have, ready or needing software in a word, with the picture of a sensor it reads; one opens its own view, which says what is missing, on which
+    reader, and links the sensors it reads. The readers stay under the tiles."""
+    readers, sensors = get_json(base, "/drivers")["readers"], get_json(base, "/sensors?limit=100")["sensors"]
+    every = {}
+    for r in readers:
+        for d in r["drivers"] or []:
+            every.setdefault(d["name"], []).append({"reader": r["name"], **d})
+    ready = {n: any(d["status"] == "ok" for d in ds) for n, ds in every.items()}
+    for width in (1440, 390):
+        tag = f"driver tiles {width}"
+        ctx, page, problems = open_page(browser, base + "/drivers", width=width, init_script=TILES)
+        page.wait_for_selector("#drivers .rl-item--tile")
+        settle(page)
+        got = page.evaluate("[...document.querySelectorAll('#drivers .rl-item')].map(a => [a.dataset.driver, a.getAttribute('href'), a.querySelector('.rl-state').textContent.replace(/^\\S\\s*/, '').trim(), a.querySelector('.rl-line').textContent, !!a.querySelector('.rl-pic img, .rl-pic svg')])")
+        check(f"{tag}: a tile for each driver, linking to its view, with a picture and whether it is ready", [g[:2] for g in got] == [[n, f"drivers?driver={n}"] for n in every] and all(g[4] and len(g[3]) > 8 and ("Ready" in g[2]) == ready[g[0]] for g in got), got)
+        check(f"{tag}: the readers are under the tiles", page.evaluate("document.querySelector('#readers').getBoundingClientRect().top >= document.querySelector('#drivers').getBoundingClientRect().bottom"))
+        check(f"{tag}: no sideways scroll, no console error or failed request", page.evaluate("document.documentElement.scrollWidth <= innerWidth") and not problems, problems)
+        if width == 390:
+            phone_audit(page, f"phone {tag}")
+        ctx.close()
+    ctx, page, problems = open_page(browser, base + "/drivers", init_script=TILES)
+    page.wait_for_selector("#drivers .rl-item")
+    one = next(iter(every))
+    page.fill("#q", one)
+    check("drivers: search keeps the drivers with those words, and the address keeps the search", one in page.evaluate("[...document.querySelectorAll('#drivers .rl-item')].map(a => a.dataset.driver)") and f"q={one}" in page.url, page.url)
+    page.fill("#q", "no driver has this")
+    check("drivers: nothing found says so and offers to clear", "Nothing matches" in page.inner_text("#drivers"))
+    page.click("#drivers button")
+    page.click("[data-view=list]")
+    check("drivers: the list has the same drivers", page.locator("#drivers .rl-item--row").count() == len(every))
+    settle(page)
+    for name, ds in every.items():
+        page.goto(base + f"/drivers?driver={name}")
+        page.wait_for_selector("#driver")
+        settle(page)  # a picture still loading when the page is left is a request that fails with the navigation
+        text = page.inner_text("main")
+        check(f"drivers: {name}: its view says whether it is ready, on which reader and in the reader's words, and links the sensors it reads", ("Ready to use" in text) == ready[name] and all(d["reader"] in text and (not d["detail"] or d["detail"] in text) for d in ds)
+              and page.evaluate("[...document.querySelectorAll('.rl-minis .rl-item')].map(a => a.getAttribute('href'))") == [f"sensors/{x['id']}" for x in sensors if x["driver"] == name], text[:300])
+    page.goto(base + "/drivers?driver=nobody")
+    page.wait_for_selector("#no-driver")
+    check("drivers: a driver no reader has is said, over the list", "nobody" in page.inner_text("#no-driver") and page.locator("#drivers .rl-item").count() == len(every) and not problems, problems)
+    ctx.close()
 
 
 def tiles_checks(browser, base, scratch):
@@ -1130,7 +1186,7 @@ def checks(browser, base):
     listed = {d["name"]: d for d in get_json(base, "/drivers")["readers"][0]["drivers"]}
     rows = page.evaluate("[...document.querySelectorAll('[data-drivers=fake] tbody tr')].map(r => [...r.children].map(c => c.innerText))")
     check("Drivers: the reader's own drivers are listed from its drivers.list, with status, API and kinds", {r[0] for r in rows} == set(listed) and "fake" in listed
-          and any(r[0] == "fake" and r[1].split("\n")[-1] == "ok" and get_json(base, "/drivers")["kind_words"]["depth_image"]["short"] in r[3] for r in rows) and all(r[1] != "" for r in rows), rows)
+          and any(r[0] == "fake" and r[1].split("\n")[-1] == "ok" and KIND_WORD["depth_image"] in r[3] for r in rows) and all(r[1] != "" for r in rows), rows)
     check("Drivers: it does not say the Workshop's own environment lacks a distribution", page.locator("#installed").count() == 0 and "not installed" not in page.inner_text("main"), page.inner_text("main")[:300])
     check("Drivers has no console error or failed request", not problems, problems)
     ctx.close()
@@ -4384,6 +4440,8 @@ def palette_unit_checks(browser, base):
 LESSON_ORDER = json.loads((REPO / "lessons" / "order.json").read_text())["order"]
 
 # one lesson as the page draws it (Learn's article, a sensor page's or a unit page's): what the tests hold against the API's answer
+EVERY_LESSON = ".page.shelf > article.lesson[hidden], .les-level[hidden] { display: grid !important; }"
+
 LESSON_ART = """(a) => ({
   id: a.id, title: a.querySelector('.les-title').textContent,
   covers: [...a.querySelectorAll('.les-covers a')].map(x => [x.textContent, x.getAttribute('href')]),
@@ -4481,9 +4539,9 @@ def learn_checks(browser, base):
             crumbs = page.evaluate("[document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '').trim(), [...document.querySelectorAll('.ui-crumbs-section li a')].map(a => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])]")
             check(f"{tag}: the bar's section is Learn and its menu lists Projects, My devices, Sensors, Drivers, Find devices and Learn, relative", crumbs[0] == "Learn" and crumbs[1] == [["Projects", "projects", None], ["My devices", "./", None], ["Sensors", "sensors", None], ["Drivers", "drivers", None], ["Find devices", "discover", None], ["Learn", "learn", "page"]], crumbs)
             check(f"{tag}: the pill says how many lessons, the API's", page.inner_text("[data-slot=pills] .num") == str(len(lessons)) and "lessons" in page.inner_text("[data-slot=pills]"), page.inner_text("[data-slot=pills]"))
-            idx = page.evaluate("[...document.querySelectorAll('nav.les-index a')].map(a => [a.dataset.index, a.textContent, a.getAttribute('href')])")
-            check(f"{tag}: a lesson index at the top: a link for each lesson, by its title, to its anchor (relative)", idx == [[lz["id"], lz["title"], f"learn#{lz['id']}"] for lz in lessons]
-                  and page.evaluate("document.querySelector('nav.les-index').getBoundingClientRect().top < document.querySelector('article.lesson').getBoundingClientRect().top"), idx[:2])
+            idx = page.evaluate("[...document.querySelectorAll('#lessons .rl-item')].map(a => [a.dataset.item, a.querySelector('b').textContent, a.getAttribute('href'), !!a.querySelector('.rl-pic svg'), a.querySelector('.rl-line').textContent.length > 8, a.querySelector('.rl-kinds').textContent.length > 2])")
+            check(f"{tag}: a tile for each lesson, in order: its name, a line, its kind and a drawing, linking to its anchor (relative); no lesson is open", idx == [[lz["id"], lz["title"].split(": ")[0], f"learn#{lz['id']}", True, True, True] for lz in lessons]
+                  and page.locator("article.lesson:visible").count() == 0, idx[:2])
             arts = page.evaluate("(js) => [...document.querySelectorAll('main article.lesson')].map(a => eval(js)(a))", LESSON_ART)
             covers_ok = all(a["title"] == lz["title"] and a["covers"] == [[s["name"] or s["id"], s["href"]] for s in lz["sensors"] if s["href"]] for a, lz in zip(arts, lessons))
             check(f"{tag}: each lesson's title is the API's and it links to the sensors it covers, by their page names and routes (relative)", covers_ok
@@ -4502,7 +4560,19 @@ def learn_checks(browser, base):
                 SHOTS.mkdir(parents=True, exist_ok=True)
                 page.evaluate("scrollTo(0, 0)")
                 page.screenshot(path=str(SHOTS / f"learn-top-{scheme}-{width}.png"))
-                page.screenshot(path=str(SHOTS / f"learn-lesson-{scheme}-{width}.png"), full_page=True, clip=page.evaluate("(() => { const r = document.getElementById('stereo-depth').getBoundingClientRect(); return { x: 0, y: r.top + scrollY - 8, width: innerWidth, height: r.height + 16 }; })()"))
+                page.evaluate("location.hash = 'stereo-depth'")
+                page.wait_for_selector("#stereo-depth", state="visible")
+                page.screenshot(path=str(SHOTS / f"learn-lesson-{scheme}-{width}.png"), full_page=True)
+            ctx.close()
+            ctx, page, problems = open_page(browser, base + "/learn#stereo-depth", scheme, width=width)
+            page.wait_for_selector("#stereo-depth .les-content")
+            settle(page)
+            one = page.evaluate("[[...document.querySelectorAll('article.lesson')].filter(a => a.offsetParent).map(a => a.id), [...document.querySelectorAll('h1')].filter(x => x.offsetParent).map(x => x.textContent), [...document.querySelectorAll('#stereo-depth [data-step] b')].map(b => b.textContent), document.title]")
+            lz = next(x for x in lessons if x["id"] == "stereo-depth")
+            check(f"{tag}: one lesson by its anchor: only it is shown, with its name, a numbered step for each section and the title in the window's", one == [["stereo-depth"], ["Stereo depth"], [v["title"] for v in lz["levels"]], "Stereo depth · Learn · Workshop"], one)
+            check(f"{tag}: one lesson: no sideways scroll, no console error or failed request", page.evaluate("document.documentElement.scrollWidth <= innerWidth") and not problems, problems)
+            if width == 390:
+                phone_audit(page, f"phone {tag} one lesson")
             ctx.close()
 
     # a request the browser cancels is asked again: Chromium fails the requests that are waiting for a connection when the machine's network configuration changes (net::ERR_NETWORK_CHANGED, seen on
@@ -4521,7 +4591,7 @@ def learn_checks(browser, base):
     ctx.close()
 
     # a lesson over two sensors: the buttons choose which sensor's numbers it draws, from the API's own answer for that sensor
-    ctx, page, problems = open_page(browser, base + "/learn", "dark", width=1440)
+    ctx, page, problems = open_page(browser, base + "/learn#stereo-depth", "dark", width=1440)
     page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
     two = next(lz for lz in lessons if lz["id"] == "stereo-depth")
     other = two["sensors"][1]["id"]
@@ -4532,18 +4602,36 @@ def learn_checks(browser, base):
     page.wait_for_function("(o) => document.querySelector('#stereo-depth .les-slot').dataset.sensor === o && document.querySelectorAll('#stereo-depth .les-content').length === 1", arg=other)
     art = page.eval_on_selector("#stereo-depth", LESSON_ART)
     lesson_matches("learn stereo-depth, the second sensor", art, get_json(base, f"/lessons/stereo-depth?sensor={other}"))
-    page.click("#stereo-depth [data-level=uncertainty]")
+    page.click("#stereo-depth [data-step=uncertainty]")
+    page.wait_for_function("!document.querySelector('#stereo-depth .les-level[data-level=uncertainty]').hidden")
     sw = page.evaluate("[...document.querySelectorAll('#stereo-depth .les-level')].map(l => [l.dataset.level, l.hidden])")
     check("Learn: a section's button shows that section and hides the others", sw == [["basics", True], ["uncertainty", False], ["3d", True]]
-          and page.get_attribute("#stereo-depth [data-level=uncertainty]", "aria-pressed") == "true" and page.get_attribute("#stereo-depth [data-level=basics]", "aria-pressed") == "false", sw)
+          and page.get_attribute("#stereo-depth .les-levels [data-level=uncertainty]", "aria-pressed") == "true" and page.get_attribute("#stereo-depth .les-levels [data-level=basics]", "aria-pressed") == "false", sw)
+    check("Learn: a step brings its section's text to the top of the window, under the bar", 40 <= page.evaluate("document.querySelector('#stereo-depth .les-text').getBoundingClientRect().top") < 200)
+    page.click("#stereo-depth .les-levels [data-level=basics]")
+    check("Learn: the section's own button does the same", page.evaluate("[...document.querySelectorAll('#stereo-depth .les-level')].map(l => l.hidden)") == [False, True, True])
     check("Learn: no console error or failed request while choosing", not problems, problems)
     ctx.close()
 
     ctx, page, problems = open_page(browser, base + "/learn", "dark", width=1440)
     page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
-    page.click("nav.les-index a[data-index=touch]")
-    page.wait_for_function("(() => { const t = document.getElementById('touch').getBoundingClientRect().top; return t >= 0 && t < 200; })()", timeout=10000)
-    check("learn: a link of the index scrolls to its lesson under the bar", page.evaluate("location.hash") == "#touch" and not problems, problems)
+    page.click("#lessons [data-item=touch]")
+    page.wait_for_selector("#touch", state="visible", timeout=10000)
+    check("learn: a tile opens its lesson and the shelf goes", page.evaluate("location.hash") == "#touch" and page.is_hidden("#shelf") and not problems, problems)
+    page.go_back()
+    page.wait_for_selector("#shelf", state="visible", timeout=10000)
+    check("learn: Back returns to the shelf", page.locator("article.lesson:visible").count() == 0 and not problems, problems)
+    page.fill("#q", "press")
+    check("learn: search keeps the lessons with those words, and the address keeps the search", page.evaluate("[...document.querySelectorAll('#lessons .rl-item')].map(a => a.dataset.item)") == ["touch"] and "q=press" in page.url, page.url)
+    page.fill("#q", "")
+    page.click("#f-kind [data-focus='kind=range']")
+    check("learn: a kind's chip keeps its lessons, as many as it says", page.locator("#lessons .rl-item").count() == int(page.inner_text("#f-kind [data-focus='kind=range'] .rl-n")) > 1 and "kind=range" in page.url, page.url)
+    page.click("[data-view=grid]")
+    check("learn: Grid and List show the same lessons", page.locator("#lessons .rl-item--tile").count() == page.locator("#lessons .rl-item").count() > 1)
+    page.goto(base + "/learn#no-such-lesson")
+    page.reload()
+    page.wait_for_selector("#no-lesson:not([hidden])")
+    check("learn: an anchor of no lesson says so and shows the shelf", "no-such-lesson" in page.inner_text("#no-lesson") and page.is_visible("#shelf"))
     ctx.close()
 
     # the anchor: a lesson's address scrolls it into view under the bar, and the sensor in the address picks the numbers
@@ -4552,7 +4640,7 @@ def learn_checks(browser, base):
         page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
         page.wait_for_function("(id) => { const t = document.getElementById(id).getBoundingClientRect().top; return t >= 0 && t < 200; }", arg=lid, timeout=10000)
         top = page.evaluate("(id) => document.getElementById(id).getBoundingClientRect().top", lid)
-        check(f"learn: /learn#{lid} puts the lesson at the top of the window, under the bar", 40 <= top < 200 and page.evaluate("scrollY") > 0, top)
+        check(f"learn: /learn#{lid} puts the lesson at the top of the window, under the bar", 40 <= top < 200 and page.evaluate("[...document.querySelectorAll('article.lesson')].filter(a => a.offsetParent).map(a => a.id)") == [lid], top)
         if lid == "echo-ranging":
             check("learn: ?sensor= in the address picks that sensor's numbers for a lesson that covers it", page.get_attribute("#echo-ranging [data-pick=nxt-us]", "aria-pressed") == "true"
                   and page.get_attribute("#echo-ranging [data-pick=ev3-us]", "aria-pressed") == "false")
@@ -4580,7 +4668,7 @@ def visual_checks(browser, base):
             ctx, page, problems = open_page(browser, base + "/learn", scheme, width=width)
             page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
             page.wait_for_function(typeset, timeout=30000)
-            page.add_style_tag(content=".les-level[hidden] { display: grid !important; }")  # every section, so its figures and formulas have a size to measure
+            page.add_style_tag(content=EVERY_LESSON)  # every lesson and section, so its figures and formulas have a size to measure
             settle(page)
             whole = page.evaluate(f"({probe})()")
             check(f"{tag}: KaTeX has set the formulas: .katex nodes exist, none in error, none left as TeX", whole["katex"] > 60 and whole["errors"] == 0 and whole["raw"] == 0, whole)
@@ -4606,7 +4694,7 @@ def visual_checks(browser, base):
     for sid in sensors:
         ctx, page, problems = open_page(browser, base + f"/learn?sensor={sid}", "dark", width=1440)
         page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
-        page.add_style_tag(content=".les-level[hidden] { display: grid !important; }")
+        page.add_style_tag(content=EVERY_LESSON)
         settle(page)
         boxes = page.evaluate("""() => [...document.querySelectorAll('figure.les-figure')].map((f) => {
             const s = f.querySelector('svg'), sb = s.getBoundingClientRect(), t = [...s.querySelectorAll('text')].map((x) => { const r = x.getBoundingClientRect(); return { s: x.textContent.trim(), l: r.left, r: r.right, t: r.top, b: r.bottom }; }).filter((x) => x.r > x.l);
@@ -4689,7 +4777,7 @@ def visual_checks(browser, base):
         for scheme in ("dark", "light"):
             ctx, page, problems = open_page(browser, base + "/learn", scheme, width=390)
             page.wait_for_function(f"document.querySelectorAll('article.lesson .les-content').length === {len(lessons)}", timeout=30000)
-            page.add_style_tag(content=".les-level[hidden] { display: grid !important; }")
+            page.add_style_tag(content=EVERY_LESSON)
             settle(page)
             for f in page.query_selector_all("figure.les-figure"):
                 f.scroll_into_view_if_needed()
@@ -5199,7 +5287,7 @@ def desk_checks(browser, base, scratch, recordings_url):
             page.wait_for_selector("[data-offer=known_unit]")
             page.click("[data-offer=known_unit] [data-k=det]")
             known = page.inner_text("[data-offer=known_unit]")
-            check("Discover now knows it: the offer is the unit, its stale check and nothing to add", "FAKE-1" in known and "nothing to add" in known and "matches its record" in known, known)
+            check("Discover now knows it: the offer is the unit, its stale check and nothing to add", "FAKE-1" in known and "nothing to add" in known and "Matches its record" in known, known)
             discover_groups(page, base, "FAKE0001")
             snap(browser, base + "/discover", "discover-known")
             settle(page)  # a font still loading when the page is left is a request that fails with the navigation

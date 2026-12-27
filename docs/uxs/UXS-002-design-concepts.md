@@ -111,14 +111,14 @@ generic name collided in Mission Control: `.sel` meant a select control and a ch
 | --- | --- | --- | --- | --- |
 | `rl-bar` | the top bar: brand, nav, app controls, theme | wraps on a phone | all three | `ui-topbar` in `libs/web` |
 | `rl-section` | uppercase header over a pane: title, count, one action, optional fold caret | open, closed | Observatory `.sec`; MC home `.panel > h2` (an `h2`, not a button); MC robot page `.shead` (a button that folds its section) | per app |
-| `rl-item` | one item of a list, a link to the thing's own page (a row chosen in a pane that stays open is `rl-row`): as a tile (a 16:9 picture with its state on it, name, one line, kinds), as a row (the same, facts and state at the right) or as a small tile | hover, focus | the Workshop's My devices, Projects and Sensors | `libs/web/parts` |
+| `rl-item` | one item of a list, a link to the thing's own page (a row chosen in a pane that stays open is `rl-row`): as a tile (a 16:9 picture with its state on it, name, one line, kinds), as a row (the same, facts and state at the right) or as a small tile | hover, focus | the Workshop's My devices, Projects, Sensors, Drivers and Learn | `libs/web/parts` |
 | `rl-state` | a state as glyph, word and colour with no ground of its own: on a picture, at the end of a row, at a fold's right. A state that must be noticed by itself is a `ui-badge`; draft, verified and stale with their reason are `rl-state-badge`; `rl-light` is Mission Control's robot light until its words are in `status.js` (gap 2) | the ten statuses, or a plain word that is no status | with `rl-item` and `rl-fold` | `libs/web/parts` |
 | `rl-kinds` | what a thing measures or is about: a dot in `--kind-*` and its word, never the dot alone | none | with `rl-item` | `libs/web/parts` |
-| `rl-tools` | a list's tools: search, `rl-filter` chips with their counts, status, then the `rl-switch` (Grid or List, kept per page by `layout/store.js`) and the main action at the right | pressed, none left | the Workshop's My devices, Projects and Sensors | `libs/web/parts` |
-| `rl-head` | the head of an inner page: name in Sans 20/600, one line, actions at the right | none | nothing yet; the Workshop first, then Evaluations and Training | `libs/web/parts` |
-| `rl-empty` | a list with nothing to show: what is so, one line, one action | none | the Workshop's My devices, Projects and Sensors | `libs/web/parts` |
+| `rl-tools` | a list's tools: search, `rl-filter` chips with their counts, status, then the `rl-switch` (Grid or List, kept per page by `layout/store.js`) and the main action at the right | pressed, none left | the Workshop's My devices, Projects, Sensors, Drivers and Learn | `libs/web/parts` |
+| `rl-head` | the head of an inner page: name in Sans 20/600, one line, actions at the right | none | the Workshop's Find devices, one driver and one lesson; then Evaluations and Training | `libs/web/parts` |
+| `rl-empty` | a list with nothing to show: what is so, one line, one action | none | the Workshop's My devices, Projects, Sensors, Drivers and Learn | `libs/web/parts` |
 | `rl-row` | one list item: picture or mark, name, status light with a word, one state line; choosing it opens its detail in the same pane | chosen, hover | MC robot rows (shipped); Observatory rows | per app |
-| `rl-fold` | a closed section with a one-line summary on its right; opens to the detail | open, closed | MC goal pane `details.fold` (shipped: "Expect and limits", "Name and folder"); MC "More" (mockup only); Workshop `details`; Observatory `.sec` | `libs/web/parts`; no page uses it yet, each still has its own |
+| `rl-fold` | a closed section with a one-line summary on its right; opens to the detail | open, closed | MC goal pane `details.fold` (shipped: "Expect and limits", "Name and folder"); MC "More" (mockup only); Workshop `details`; Observatory `.sec` | `libs/web/parts`; the Workshop's Find devices, the others still have their own |
 | `rl-chip` | a small read-only pair, 24 px: a name and a value, or a link-like filter | plain, alarm | MC `.chip` (shipped) | per app |
 | `rl-pill` | a rounded status word: live, alarms, count | per status | MC mockup `.pill`; Observatory top bar | per app |
 | `rl-light` | a dot with its word; the word is required | ok, run, held, off | MC `.rlight` (shipped; `data-light`, words from the page's `robotLight`, not `status.js`) | per app |
@@ -262,6 +262,6 @@ becomes cards (Workshop). Folds carry what a desk shows beside.
 
 Not checked: that the shipped class names and line references match `mc-goal` after it merges
 (read from the branch at `38be02b0`); the Observatory's own classes beyond `shell.css`'s
-section and phone rules; the Workshop's discover and drivers pages; any rendered page or
+section and phone rules; any rendered page or
 screenshot (this page was written from source). The decided density for the Workshop and the
 `rl-` prefix are this page's proposals, not the operator's.

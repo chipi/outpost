@@ -1202,14 +1202,15 @@ class Workshop:
                 if row is not None:
                     sha, none = self._calibration(p["name"])
                     offers.append({**base, "offer": "known_unit", "unit": row["label"], "stale": stale_check(row["_record"], ident, sha, none),
-                                   "sensor": {"id": row["sensor"], "name": row["sensor_name"], "pictures": self._picture_urls(pages.get(row["sensor"]))},
+                                   "sensor": {"id": row["sensor"], "name": row["sensor_name"], "pictures": self._picture_urls(pages.get(row["sensor"])),
+                                              "picture_ground": self._picture_ground(pages.get(row["sensor"])), "kinds": kinds_of(pages[row["sensor"]]) if row["sensor"] in pages else []},
                                    "summary": f"{row['label']} is in the inventory; nothing to add"})
                     continue
                 page = next((pg for pg in pages.values() if model_matches(pg, ident)), None)
                 if page is not None:
                     sha, _ = self._calibration(p["name"])
                     offers.append({**base, "offer": "new_unit", "sensor": {"catalog": labels[page["id"]], "id": page["id"], "name": page["name"], "status": page["status"], "badge": PAGE_BADGE[page["status"]],
-                                              "pictures": self._picture_urls(page)},
+                                              "pictures": self._picture_urls(page), "picture_ground": self._picture_ground(page), "kinds": kinds_of(page)},
                                    "draft": draft_unit(page, p["name"], d, sha, self._available_modes(p["name"])),
                                    "needs": ["label", "where"], "summary": f"a new {page['name']}: give it a label and say where it is"})
                     continue

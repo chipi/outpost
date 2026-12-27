@@ -553,8 +553,10 @@ class Discover(Desk):
     def test_an_offer_carries_the_pictures_of_its_models_page(self):
         self.start_with(ControlFake(serial="KNOWN"), ControlFake(serial="NEW"), ControlFake(serial="X", model="Strange 9"))
         known, new, model = self.offers()
-        self.assertEqual(known["sensor"], {"id": "tst", "name": "Test tst", "pictures": []})
-        self.assertEqual(new["sensor"]["pictures"], [])
+        self.assertEqual(known["sensor"], {"id": "tst", "name": "Test tst", "pictures": [], "picture_ground": None, "kinds": known["sensor"]["kinds"]})
+        self.assertEqual((new["sensor"]["pictures"], new["sensor"]["picture_ground"]), ([], None))
+        self.assertEqual(known["sensor"]["kinds"], new["sensor"]["kinds"])
+        self.assertEqual(known["sensor"]["kinds"], self.j("/api/v1/sensors")[1]["sensors"][0]["kinds"])
         self.assertNotIn("sensor", model)
 
     def test_all_four_can_be_offered_at_once_from_several_readers(self):

@@ -188,11 +188,15 @@ And with them:
 - **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
   view in the middle, the moment and the settings right, the same strip and footer.
 - **The Workshop's lists as picture tiles** (2026-12-27, the operator's direction; My devices,
-  Projects and Sensors built, Drivers, Find devices and Learn next): a list page opens as tiles, a 16:9
-  picture with one state on it, the name, one line and the kinds in their colours, and switches to the
-  list for sorting and comparing; the choice is kept. Little is on screen at once: the search and the
-  kinds, the rest behind "More filters". The parts are UXS-002's `rl-item`, `rl-tools` and `rl-empty`.
-  The names on screen changed with it: Inventory is My devices, Discover is Find devices, and the
+  Projects, Sensors, Drivers and Learn built): a list page opens as tiles, a 16:9 picture with one
+  state on it, the name, one line and the kinds in their colours, and switches to the list for
+  sorting and comparing; the choice is kept. Little is on screen at once: the search and the
+  kinds, the rest behind "More filters". A lesson's picture is a drawing of its idea on the
+  tokens' colours. One driver and one lesson open as an inner view: the picture large at the left,
+  what matters most at its right, the detail below. Find devices is a list of what was found, each
+  with its model's picture, its state and its actions, and folds for what is missing and who
+  looked. The parts are UXS-002's `rl-item`, `rl-tools`, `rl-head`, `rl-fold` and `rl-empty`. The
+  names on screen changed with it: Inventory is My devices, Discover is Find devices, and the
   section menu starts with Projects. The entries below keep the names of their day.
 - **The Workshop's shell** (built 2026-12-22, step 1 of its rebuild): on every Workshop page the
   bar (the brand and switcher, the crumbs `<section ▾> / <thing>` with the menu of Inventory,
