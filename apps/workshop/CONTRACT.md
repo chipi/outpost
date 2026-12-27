@@ -1089,7 +1089,7 @@ on a read.
 | `record_outcome` | `attempt`, `state` (`done`, `failed`, `stopped`), `reason` | a reason is required for `failed` and `stopped`; the latest event wins, the others stay in the file |
 | `record_scores` | `target` (`baseline` or an attempt), `set`, `passes`, `scenes`, `runs_per_scene`, `contacts`, `commit`, `source` (a reference) | `passes` is at most `scenes * runs_per_scene`; the set must be one of the project's |
 | `draft_conclusion` | `outcome`, `winner?`, `reason`, `learned` | a proposal, replaced by the next; changes nothing else |
-| `conclude` | `outcome` (`winner`, `none_good_enough`, `stopped`), `winner`, `reason`, `learned` | a winner names an existing attempt that is not `failed` or `stopped`, and only with the outcome `winner`; after it every write is `409 concluded` |
+| `conclude` | `outcome` (`winner`, `none_good_enough`, `stopped`), `winner`, `reason`, `learned` | a winner names an existing attempt recorded as `done`, and only with the outcome `winner`; after it every write is `409 concluded` |
 
 The goal is `{measure, direction (higher|lower), limits [text], decision_rule {runs_per_scene 1..20
 (3), alpha (0.05), candidates_per_set 1..10 (1), text?}}`.
@@ -1114,6 +1114,11 @@ two threads and two processes queue, re-reads and re-checks the file, and append
 write, flushed. *Not covered:* the chain
 cannot tell that the last line was changed (nothing after it holds its hash); `chain.head` is the
 hash to keep elsewhere.
+
+**A create** is made whole in a folder whose name is no project's id (`.new-…`) and then renamed,
+so a crash leaves no half-made project; a `.new-…` folder left by a killed process is never read and
+may be deleted. **The list** reads every project's file on each request: at the limits (500 projects
+of 2 MiB) it is slow, and nothing is cached.
 
 **Routes** (`GET` read, `POST` write; an answer is the project as `GET /projects/{id}` gives it):
 

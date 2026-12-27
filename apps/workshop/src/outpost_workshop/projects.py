@@ -14,11 +14,14 @@ What this module decides (each is one place to change):
    the goal or the sets, dated, with a reason and the old text kept in the event;
  - a score is counts per set and the commit it was played at, with its source as a typed reference. A score at a commit other than the baseline's is kept and marked `comparable: false`;
  - a reference is typed and names a thing by its own id or checksum, never a copy of it; `external` is a record outside the lab and says so."""
+import errno
 import fcntl
 import hashlib
 import json
 import os
 import re
+import shutil
+import tempfile
 import threading
 import unicodedata
 from datetime import datetime, timezone
@@ -114,7 +117,7 @@ def _only(body, allowed: set, required: set, what: str) -> dict:
 
 def parse_ref(raw, what: str = "a reference") -> dict:
     """`{type, id}`; a model's id is its sha256; `external` is `{type, label, repository, commit, record_id}` and is marked as outside the lab."""
-    if not isinstance(raw, dict) or raw.get("type") not in REF_TYPES:
+    if not isinstance(raw, dict) or not isinstance(raw.get("type"), str) or raw["type"] not in REF_TYPES:
         raise bad(f"{what} needs a type, one of {list(REF_TYPES)}")
     if raw["type"] == "external":
         _only(raw, {"type", "label", "repository", "commit", "record_id"}, {"type", "label", "repository", "commit", "record_id"}, what)
@@ -164,7 +167,7 @@ def parse_sets(raw) -> list:
         name = _str(s["name"], "a set's name", 64)
         if name in names:
             raise bad(f"the set {name!r} is listed twice")
-        if s["role"] not in ROLES:
+        if not isinstance(s["role"], str) or s["role"] not in ROLES:
             raise bad(f"a set's role is one of {list(ROLES)}")
         names.add(name)
         out.append({"name": name, "role": s["role"], "scenes": None if s.get("scenes") is None else _int(s["scenes"], "a set's scenes", 1, 1_000_000),
@@ -406,8 +409,8 @@ def apply(p: dict, ev: dict) -> None:
 def _check_winner(p: dict, ev: dict, final: bool) -> None:
     if ev["winner"] is not None:
         a = _attempt(p, ev["winner"])
-        if final and a["outcome"]["state"] in ("failed", "stopped"):
-            raise ProjectError(409, "winner_did_not_finish", f"attempt {a['id']} is recorded as {a['outcome']['state']}: it cannot be the winner")
+        if final and a["outcome"]["state"] != "done":
+            raise ProjectError(409, "winner_did_not_finish", f"attempt {a['id']} is recorded as {a['outcome']['state']}: only one recorded as done can be the winner")
 
 
 def present(p: dict, pid: str, chain: dict) -> dict:
@@ -527,38 +530,36 @@ class ProjectStore:
         client = self._client(client)
         fields = parse_create(body)
         day = self.clock().astimezone(timezone.utc).date().isoformat()
-        with self._create_lock:   # one id at a time in this process; mkdir below is what makes it one across processes
+        line = self._event(new_project(), None, "create", client, fields)
+        with self._create_lock:
             self.root.mkdir(parents=True, exist_ok=True)
-            if sum(1 for d in self.root.iterdir() if d.is_dir()) >= LIMITS["projects"]:
+            if sum(1 for d in self.root.iterdir() if d.is_dir() and ID.fullmatch(d.name)) >= LIMITS["projects"]:
                 raise ProjectError(409, "limit", f"a Workshop holds at most {LIMITS['projects']} projects")
             base = f"{slug(fields['title'])}-{day}"
-            for n in range(1, 100):
-                pid = base if n == 1 else f"{base}-{n}"
-                try:
-                    (self.root / pid).mkdir()
-                    break
-                except FileExistsError:
-                    continue
-            else:
-                raise ProjectError(409, "limit", "this title has been used 99 times today")
-        d = self.root / pid
-        try:
-            with self._locked(d):
-                p = new_project()
-                line = self._event(p, None, "create", client, fields)
-                fd = os.open(d / "events.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+            # made whole under a name that is no project's id, then renamed: a crash leaves no half-made project, and a rename onto one that exists fails, so an id is taken once across processes
+            new = Path(tempfile.mkdtemp(prefix=".new-", dir=self.root))
+            try:
+                new.chmod(0o755)
+                fd = os.open(new / "events.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
                 try:
                     self._append(fd, line)
                 finally:
                     os.close(fd)
-        except BaseException:
-            try:
-                (d / "events.jsonl").unlink(missing_ok=True)
-                (d / ".lock").unlink(missing_ok=True)
-                d.rmdir()
-            except OSError:
-                pass
-            raise
+                _sync_dir(new)
+                for n in range(1, 100):
+                    pid = base if n == 1 else f"{base}-{n}"
+                    try:
+                        os.rename(new, self.root / pid)
+                        break
+                    except OSError as e:
+                        if e.errno not in (errno.EEXIST, errno.ENOTEMPTY, errno.ENOTDIR):
+                            raise
+                else:
+                    raise ProjectError(409, "limit", "this title has been used 99 times today")
+            except BaseException:
+                shutil.rmtree(new, ignore_errors=True)
+                raise
+            _sync_dir(self.root)
         return self.read(pid)
 
     def _locked(self, d: Path):
@@ -593,6 +594,14 @@ class ProjectStore:
             finally:
                 os.close(fd)
         return self.read(pid)
+
+
+def _sync_dir(d: Path) -> None:
+    fd = os.open(d, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 class _FileLock:

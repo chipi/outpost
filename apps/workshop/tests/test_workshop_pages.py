@@ -6162,6 +6162,43 @@ def projects_checks(browser, base, scratch):
     check("projects: no console error on a broken project", not problems, problems)
     ctx.close()
 
+    # many attempts: one table beside what is used today, each attempt folded, its name opens it, and it stays open after a write
+    def post(path, body):
+        return json.loads(urllib.request.urlopen(urllib.request.Request(base + "/api/v1/projects" + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "X-Client": "operator"}, method="POST")).read())
+    many = post("", {"title": "Many attempts", "problem": "p", "kind": "vision", "baseline": {"used": "the rules", "commit": base_commit}, "goal": {"measure": "m", "direction": "higher"}, "sets": [{"name": "hard", "role": "choose_on"}, {"name": "never_played", "role": "decide_on"}]})["id"]
+    count = lambda target, passes, commit: post(f"/{many}/scores", {"target": target, "set": "hard", "passes": passes, "scenes": 40, "runs_per_scene": 1, "contacts": 1, "commit": commit, "source": {"type": "evaluation", "id": "ev"}})
+    count("baseline", 23, base_commit)
+    for i in (1, 2, 3):
+        post(f"/{many}/attempts", {"label": f"T{i}", "change": f"change {i}", "expected": "e"})
+    count("a1", 20, base_commit)
+    count("a1", 21, other_commit)
+    count("a2", 9, base_commit)
+    for width in (1100, 390):
+        ctx, page, problems = open_page(browser, base + "/projects/" + many, "light", width=width)
+        page.wait_for_selector("#overview")
+        settle(page)
+        tag = f"projects overview {width}"
+        got = page.evaluate("[...document.querySelectorAll('[data-overview]')].map(r => [r.dataset.overview, r.innerText.replace(/\\s+/g, ' ')])")
+        check(f"{tag}: what is used today and every attempt are in one table in the order they were added, with the newest count of each set, and a set nobody played has no column",
+              [g[0] for g in got] == ["baseline", "a1", "a2", "a3"] and "23 of 40" in got[0][1] and "21 of 40 *" in got[1][1] and "newest of 2" in got[1][1] and "9 of 40" in got[2][1] and "*" not in got[2][1] and "not played" in got[3][1]
+              and "never_played" not in page.inner_text("#overview"), got)
+        check(f"{tag}: the mark is explained, and the table says it ranks nothing", "Not comparable" in page.inner_text("#overview") and "ranks nothing" in page.inner_text("#overview"))
+        check(f"{tag}: with three attempts each is folded", page.evaluate("[...document.querySelectorAll('details.pmore')].map(d => d.open)") == [False] * 3)
+        lines = page.evaluate("(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('[data-overview=a2] td:last-child > span')); const y = [...r.getClientRects()].map(b => b.bottom); return Math.max(...y) - Math.min(...y); })()")
+        check(f"{tag}: a count and its contacts read as one line", lines < 10, lines)
+        if width == 390:
+            phone_audit(page, tag)
+        page.click("[data-overview=a2] button")
+        check(f"{tag}: an attempt's name opens that attempt and no other", page.evaluate("[...document.querySelectorAll('details.pmore')].map(d => d.open)") == [False, True, False])
+        page.click("[data-form=a2-score] summary")
+        check(f"{tag}: the commit of new counts is left for the person to give", page.input_value("#a2-score-commit") == "" and base_commit[:12] in page.inner_text("#a2-score"))
+        page.click("[data-form=a2-outcome] summary")
+        page.click("#a2-outcome-go")
+        page.wait_for_function("document.querySelector('[data-attempt=a2] header').innerText.includes('done')", timeout=15000)
+        check(f"{tag}: it stays open after a write", page.evaluate("[...document.querySelectorAll('details.pmore')].map(d => d.open)") == [False, True, False])
+        check(f"{tag}: no console error or failed request", not problems, problems)
+        ctx.close()
+
     # behind the Observatory's /workshop/ mount: relative addresses, and a write that carries X-Client through
     proxy = PrefixProxy(int(base.rsplit(":", 1)[1]), "/workshop")
     try:

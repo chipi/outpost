@@ -306,6 +306,8 @@ class Store(StoreCase):
         self.refused("bad_request", self.w, pid, "conclude", {**c, "winner": None})
         self.refused("no_such_attempt", self.w, pid, "conclude", {**c, "winner": "a7"})
         self.refused("winner_did_not_finish", self.w, pid, "conclude", {**c, "winner": "a2"})
+        self.refused("winner_did_not_finish", self.w, pid, "conclude", c)   # still planned: nothing was trained
+        self.w(pid, "record_outcome", {"attempt": "a1", "state": "done"})
         self.refused("bad_request", self.w, pid, "conclude", {**c, "outcome": "none_good_enough"})   # a winner only with the outcome winner
         self.refused("bad_request", self.w, pid, "conclude", {**c, "outcome": "maybe"})
         self.refused("bad_request", self.w, pid, "conclude", {**c, "reason": ""})
@@ -318,6 +320,26 @@ class Store(StoreCase):
                            ("conclude", c), ("draft_conclusion", {"outcome": "stopped", "reason": "r", "learned": "l"}), ("edit_goal", {"problem": "x"})):
             self.refused("concluded", self.w, pid, kind, body)
         self.assertEqual(self.store.list()["projects"][0]["outcome"], "winner")
+
+    def test_a_type_or_a_role_that_is_no_text_is_refused_and_not_a_crash(self):
+        pid = self.new()
+        for v in ([], {}, ["job"], None, 3):
+            self.refused("bad_request", self.w, pid, "attach_ref", {"target": "project", "ref": {"type": v, "id": "x"}})
+            self.refused("bad_request", self.w, pid, "edit_goal", {"sets": [{"name": "s", "role": v}]})
+            self.refused("bad_request", self.store.create, make(sets=[{"name": "s", "role": v}]), "operator")
+            self.refused("bad_request", self.store.create, make(kind=v), "operator")
+
+    def test_a_create_cut_short_leaves_no_project_and_an_id_is_taken_once(self):
+        def cut(*_):
+            raise OSError("power")
+        real, self.store._append = self.store._append, cut
+        with self.assertRaises(OSError):
+            self.store.create(make(), "operator")
+        self.store._append = real
+        self.assertEqual((list(self.root.iterdir()), self.store.list()["projects"], self.store.list()["problems"]), ([], [], []))
+        (self.root / ".new-left").mkdir()   # what a killed process leaves: not a project, and not a problem to read about
+        a, b = self.new(), self.new()
+        self.assertEqual((b, self.store.list()["problems"]), (a + "-2", []))
 
     def test_none_good_enough_and_stopped_need_no_winner(self):
         for outcome in ("none_good_enough", "stopped"):

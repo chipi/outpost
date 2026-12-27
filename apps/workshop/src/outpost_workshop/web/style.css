@@ -847,3 +847,10 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
   .pform .check input { min-width: var(--tap-min); min-height: var(--tap-min); }
 }
 table.pscores th { white-space: nowrap; }
+.pname { white-space: nowrap; }
+.pover .ptext { white-space: normal; }
+.pmark { color: var(--text-1); }
+.pwho { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.pjump { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent-text); cursor: pointer; text-decoration: underline; min-height: var(--ctl-h); }
+.pmore > summary { min-height: var(--ctl-h); display: flex; align-items: center; color: var(--text-2); }
+@media (max-width: 719.98px) { .pjump, .pmore > summary { min-height: var(--tap-min); min-width: var(--tap-min); text-align: left; } }

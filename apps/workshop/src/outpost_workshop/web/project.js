@@ -5,7 +5,7 @@ import { goalFields, setsFields } from './projectgoal.js';
 import { area, concluded, day, field, form, num, orNull, outcomeBadge, pick, refFields, refView, short, text, val } from './projectkit.js';
 
 const main = shell('Projects', null, {
-  real: 'the project as its event file says, read at each request: what people wrote, with who and when',
+  real: 'the project as its event file says. The names, the counts and their commits are as people or agents typed them: they are not read from the runs',
   derived: 'the goal\'s hash, whether a score was played at the baseline\'s commit, the counts: the API\'s',
   notShown: 'a job\'s state, a verdict, a p-value or a launch: not built yet, so the page shows counts only',
 });
@@ -45,12 +45,45 @@ function scoreRows(scores) {
   if (!scores.length) return h('p', { class: 'muted' }, 'No counts recorded yet.');
   return h('table', { class: 'list pscores' }, h('thead', null, h('tr', null, ['Set', 'Passes', 'Contacts', 'Commit', 'Source'].map((t) => h('th', { scope: 'col' }, t)))),
     h('tbody', null, scores.map((s) => h('tr', { 'data-score': s.set, 'data-comparable': String(s.comparable) },
-      h('td', { 'data-label': 'Set' }, s.set),
+      h('td', { 'data-label': 'Set', class: 'pname' }, s.set),
       h('td', { 'data-label': 'Passes' }, h('b', { class: 'num' }, `${s.passes} of ${s.scenes * s.runs_per_scene}`), h('span', { class: 'muted' }, ` ${s.scenes} scenes${s.runs_per_scene > 1 ? ` x ${s.runs_per_scene} runs` : ', one run each'}`)),
       h('td', { 'data-label': 'Contacts' }, h('span', { class: 'num' }, s.contacts)),
       h('td', { 'data-label': 'Commit' }, h('span', { class: 'mono', title: s.commit }, short(s.commit)), ' ',
         s.comparable ? null : h('span', { 'data-not-comparable': '' }, badge('warn', 'not comparable'), h('span', { class: 'why' }, ' played at a commit other than the baseline\'s'))),
       h('td', { 'data-label': 'Source' }, h('ul', { class: 'prefs' }, refView(s.source, P.ref_types)))))));
+}
+
+// Every attempt in one table beside what is used today: the newest count on each set. In the order they were added: it ranks nothing.
+function overview() {
+  const all = [{ label: 'Used today', change: P.baseline.used, scores: P.baseline_scores }, ...P.attempts];
+  const sets = P.sets.map((s) => s.name).filter((n) => all.some((a) => a.scores.some((s) => s.set === n)));
+  if (!P.attempts.length || !sets.length) return null;
+  let other = false;
+  const cell = (a, name) => {
+    const of = a.scores.filter((s) => s.set === name), s = of.at(-1);
+    if (!s) return h('span', { class: 'muted' }, 'not played');
+    if (!s.comparable) other = true;
+    return h('span', null, h('b', { class: 'num' }, `${s.passes} of ${s.scenes * s.runs_per_scene}`), s.comparable ? null : h('span', { class: 'pmark', title: 'not comparable' }, ' *'), h('span', { class: 'muted' }, `, ${plural(s.contacts, 'contact')}${of.length > 1 ? ` (newest of ${of.length})` : ''}`));
+  };
+  const body = all.map((a) => h('tr', { 'data-overview': a.id || 'baseline' }, h('td', { 'data-label': 'Attempt' }, a.id ? jump(a) : h('b', null, a.label)), h('td', { 'data-label': 'The one change' }, para(a.change)),
+    sets.map((n) => h('td', { 'data-label': n }, cell(a, n)))));
+  return h('div', { id: 'overview' }, h('table', { class: 'list pover' }, h('thead', null, h('tr', null, ['Attempt', 'The one change', ...sets].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', null, body)),
+    h('p', { class: 'why' }, other ? '* Not comparable: played at another version of the software than what is used today was. ' : '', 'In the order they were added. The table ranks nothing.'));
+}
+
+function jump(a) {
+  const b = h('button', { type: 'button', class: 'pjump', 'aria-label': `Open ${a.label}` }, a.label);
+  b.addEventListener('click', () => { const e = document.getElementById(a.id); e.querySelector('details.pmore').open = true; e.scrollIntoView({ block: 'start' }); });
+  return h('span', { class: 'pwho' }, b, ' ', outcomeBadge(a.outcome));
+}
+
+// a long project opens with its attempts folded; what a person opened stays open when the page is drawn again after a write
+const FOLD_OVER = 2;
+const toggled = new Map();
+function folded(a, ...kids) {
+  const d = h('details', { class: 'pmore', open: toggled.get(a.id) ?? P.attempts.length <= FOLD_OVER }, h('summary', null, 'Details and counts'), kids);
+  d.addEventListener('toggle', () => toggled.set(a.id, d.open));
+  return d;
 }
 
 const reload = (p) => { P = p; draw(); };
@@ -61,9 +94,9 @@ function attemptView(a) {
   const forms = canWrite() ? h('div', { class: 'pforms' }, outcomeForm(a), refForm(a), scoreForm(a)) : null;
   return h('article', { class: 'card pattempt', id: a.id, 'data-attempt': a.id },
     h('header', null, h('h3', null, h('span', { class: 'mono' }, a.id), ' ', a.label), outcomeBadge(a.outcome), P.conclusion?.winner === a.id ? badge('ok', 'winner') : null),
-    dl([['Parent', a.parent ? `${a.parent} (${P.attempts.find((x) => x.id === a.parent)?.label ?? ''})` : 'the baseline'], ['The one change', para(a.change)], ['Expected', para(a.expected)],
+    folded(a, dl([['Parent', a.parent ? `${a.parent} (${P.attempts.find((x) => x.id === a.parent)?.label ?? ''})` : 'the baseline'], ['The one change', para(a.change)], ['Expected', para(a.expected)],
       a.outcome.reason ? ['Why it ' + a.outcome.state, para(a.outcome.reason)] : null, ['Added', `${day(a.created_at)} by ${a.created_by}`]]),
-    refList(a.refs), h('h4', null, 'Counts'), scoreRows(a.scores), forms);
+    refList(a.refs), h('h4', null, 'Counts'), scoreRows(a.scores), forms));
 }
 
 function outcomeForm(a) {
@@ -85,11 +118,11 @@ function scoreForm(a) {
 function scoresForm(id, target, summary) {
   const set = pick(`${id}-set`, P.sets.map((s) => [s.name, s.name]));
   const passes = num(`${id}-passes`, 0, 0, 100000000), scenes = num(`${id}-scenes`, 1, 1, 1000000), runs = num(`${id}-runs`, 1, 1, 100), contacts = num(`${id}-contacts`, 0, 0, 10000000);
-  const commit = text(`${id}-commit`, { value: P.baseline.commit, placeholder: '7 to 40 hex digits' });
+  const commit = text(`${id}-commit`, { placeholder: '7 to 40 hex digits' });
   const src = refFields(`${id}-src`, P.ref_types);
   if (!P.sets.length) return h('p', { class: 'why' }, 'Counts are kept per test set: add a set to the project first.');
   return form({ id, summary, button: 'Record counts', intro: 'Counts only: the passes of all runs, the contacts, the commit it was played at, and where the numbers are kept.',
-    fields: [field('Set', set), field('Passes', passes, 'Of all runs: scenes times runs per scene at most.'), field('Scenes', scenes), field('Runs per scene', runs), field('Contacts or collisions', contacts), field('Commit', commit, 'Another commit than the baseline\'s is shown, marked not comparable.'),
+    fields: [field('Set', set), field('Passes', passes, 'Of all runs: scenes times runs per scene at most.'), field('Scenes', scenes), field('Runs per scene', runs), field('Contacts or collisions', contacts), field('Commit', commit, `The commit these runs were played at. The baseline's is ${short(P.baseline.commit)}; counts at another one are marked not comparable.`),
       h('h4', null, 'Where the counts are kept'), src.nodes],
     run: () => [`projects/${pid}/scores`, { target, set: set.value, passes: Number(passes.value), scenes: Number(scenes.value), runs_per_scene: Number(runs.value), contacts: Number(contacts.value), commit: val(commit), source: src.read() }], done: reload });
 }
@@ -138,7 +171,7 @@ function conclusionForms() {
     const reason = area(`${id}-reason`, { rows: '3' });
     const learned = area(`${id}-learned`, { rows: '3' });
     return form({ id, summary, button: final ? 'Conclude' : 'Save the draft', confirm: final ? 'I confirm: conclude this project. It takes no more writes.' : null,
-      intro: final ? 'The operator concludes. A winner names an existing attempt.' : 'A draft is a proposal: it changes nothing and can be replaced.',
+      intro: final ? 'The operator concludes. A winner is an attempt recorded as done.' : 'A draft is a proposal: it changes nothing and can be replaced.',
       fields: [field('Outcome', outcome), field('Winner', winner, 'Only for the outcome "a winner".'), field('Reason', reason), field('What was learned', learned)],
       run: () => [`projects/${pid}/${final ? 'conclude' : 'draft'}`, { outcome: outcome.value, winner: orNull(winner.value), reason: val(reason), learned: val(learned) }], done: reload });
   };
@@ -173,7 +206,7 @@ function draw() {
       P.baseline.model_sha256 ? ['Model', h('span', { class: 'mono', title: P.baseline.model_sha256 }, short(P.baseline.model_sha256))] : null, P.baseline.note ? ['Note', P.baseline.note] : null]),
       h('h4', null, 'The baseline\'s counts'), scoreRows(P.baseline_scores), can ? scoresForm('baseline-score', 'baseline', 'Record the baseline\'s counts') : null),
     section('sets', 'Test sets', setsTable(P.sets)),
-    section('attempts', 'Attempts', P.attempts.length ? P.attempts.map(attemptView) : h('p', { class: 'muted', id: 'no-attempts' }, 'No attempts yet.'), can ? attemptForm() : null),
+    section('attempts', 'Attempts', overview(), P.attempts.length ? P.attempts.map(attemptView) : h('p', { class: 'muted', id: 'no-attempts' }, 'No attempts yet.'), can ? attemptForm() : null),
     section('refs', 'References of the project', refList(P.refs) || h('p', { class: 'muted' }, 'None yet.'), can ? projectRefForm() : null),
     conclusionView(),
     h('p', { class: 'why', id: 'history' }, `History: ${plural(P.chain.events, 'event')}, each carrying the sha256 of the one before. Last: `, h('span', { class: 'mono' }, P.chain.head ? short(P.chain.head) : 'none')));
