@@ -1,0 +1,29 @@
+{
+  "protocol": "mujoco-standing-camera",
+  "protocol_rev": 1,
+  "date": "2026-12-26",
+  "by": "the simulator's own measurement (outpost_mujoco MjWorld.site_pose of the camera), run by an agent for RFC-0053's placement fix",
+  "robot": "ev3-base-oak",
+  "conditions": {
+    "environment": "the MuJoCo simulator (ADR-0039), on a bare floor",
+    "model": "robots/ev3-base-oak/robot.xml with the profile's payload",
+    "mujoco": "3.10.0",
+    "procedure": "the robot stands at zero power for 3 s simulated at a 0.05 s step, then the camera's pitch and height are read; the mount's own values (pitch 15 degrees, height 0.145 m) are taken off",
+    "repo_commit": "06ac3074"
+  },
+  "raw": "four starts and headings gave the same numbers to 4 decimals: pitch 13.7626 degrees, height 0.1463 m. libs/mujoco/tests/test_mj_ev3_oak.py measures both again and holds the profile's values to them within the tolerance. Not in the values: 13.64 degrees while pivoting at power 20, and x 1.8 mm further back; hard starts and stops were not measured",
+  "values": {
+    "sensors.perception.standing_pitch_deg": {
+      "value": -1.2374,
+      "stat": "the camera's pitch at rest less the mount's (negative: nose up); the profile holds it to 0.01 degrees",
+      "n": 4,
+      "tolerance": 0.05
+    },
+    "sensors.perception.standing_z_m": {
+      "value": 0.0013,
+      "stat": "the camera's height at rest less the mount's",
+      "n": 4,
+      "tolerance": 0.0005
+    }
+  }
+}
