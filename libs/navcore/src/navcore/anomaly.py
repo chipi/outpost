@@ -33,6 +33,7 @@ KINDS = {
     "refused_unexplained": ("planner", "planner_refusal", "minor"),
     "camera_failed": ("camera", "camera_watch", "major"),
     "thread_failed": ("navigator", "stream_watchdog", "major"),
+    "perception_lost": ("perception", "answer_watch", "minor"),       # no answer from the remote model for the profile's lost_after_s (RFC-0053 3.2): the robot walks on, seeing no objects
     "stop_latched": ("gate", "lease_watch", "info"),
     "lease_lost": ("gate", "lease_watch", "major"),
     # the body's (body.BodyWatch, at the profile's joints.limits): a joint held past its current or tracking limit, the hottest servo,

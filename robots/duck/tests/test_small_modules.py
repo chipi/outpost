@@ -289,6 +289,7 @@ check("anomaly: every kind's module, detector and default severity, as they stan
     "refusal_burst": ("explorer", "refusal_burst", "major"), "room_disagrees": ("navigator", "turn_room", "info"),
     "head_off_walk": ("navigator", "head_watch", "minor"), "refused_unexplained": ("planner", "planner_refusal", "minor"),
     "camera_failed": ("camera", "camera_watch", "major"), "thread_failed": ("navigator", "stream_watchdog", "major"),
+    "perception_lost": ("perception", "answer_watch", "minor"),
     "stop_latched": ("gate", "lease_watch", "info"), "lease_lost": ("gate", "lease_watch", "major"),
     "joint_overload": ("body", "joint_current", "major"), "joint_tracking": ("body", "joint_tracking", "major"),
     "motor_hot": ("body", "motor_temperature", "major"), "loop_slow": ("body", "control_loop", "minor"),

@@ -119,6 +119,7 @@ alike:
 | `head_off_walk` | navigator | head joints away from the walking command while walking (the glance that tilted the odometry, EXPLORE-PROGRESS.md) |
 | `refused_unexplained` | navigator | a leg refused with no obstacle or drop near by the robot's own map |
 | `camera_failed`, `thread_failed` | camera, navigator | an observer stopped with an error |
+| `perception_lost` | perception | no answer from the remote model for the profile's `lost_after_s` (RFC-0053 3.2) |
 | `stop_latched`, `lease_lost` | gate | STOP from someone, a takeover, a lease expired mid-goal |
 
 ### 3.2 Found by the analysis

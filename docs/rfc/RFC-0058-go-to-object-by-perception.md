@@ -132,9 +132,9 @@ Only what a real robot with this stack has. **Given** (all proposed except where
   1.10 and 1.11). The scene's `objects` are **not** in that map: `scenemap.py` does not mention
   them (a search for "object" in `libs/runfile/src/runfile/scenemap.py` finds nothing);
 - one socket, `--perception` (RFC-0053 3.4), serving `perception.detect` (3.2).
-  Both are built (a1, a2);
-  the navigator does not read it yet (a3). After a goal ends the socket answers `starting` again,
-  so the next goal is never given the last one's answer.
+  Built (a1, a2), and `navcore.perception` reads it (a3), though no goal opens it yet (a5). After a
+  goal ends the socket answers `starting` again, so the next goal is never given the last one's
+  answer.
 
 **Not given**, and kept by the checks that exist: the truth pose, the host file, the installation,
 the scene file (`FORBIDDEN_MODULES`, `scripts/check_boundaries.py`; `truth_connections`, built),
@@ -208,6 +208,17 @@ because the goal depends on them):
   (`capture.py:13`, `camera.py:52`); RFC-0053 3.7 lists it as not verified, and stage (c) shows the
   truth log and the capture agree to within a few milliseconds (c9 7a item 1: a nearest sample 2 ms
   from the capture). The first step of a3 is a test that holds it for the navigator's own states.
+
+**Built and measured (a3, 2026-12-27).** The rules above are `navcore.perception` (`PoseTrail`,
+`Intake`), with D4's bearing rule of section 6. The clock holds: the LEGO connector stamps a state
+with its wall clock at receipt, and the paid run of 2026-12-27 read again at no cost
+(`libs/navcore/tests/fixtures/perception_paid_run.json`) puts its three placed detections 0.009,
+0.009 and 0.060 m from their cubes, by the navigator's own odometry at the capture; the pose at the
+answer would have put them 1.2 to 3.3 m off. That is one run, three detections.
+
+**Open, for a5:** the run's first picture was taken before the first odometry the run recorded, so
+that answer, one paid call of four, cannot be placed. The recording starts at the goal's first
+moment and the navigator's states come after it.
 
 ## 6. The range limits
 

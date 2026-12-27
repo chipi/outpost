@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from navcore import anomaly as anom, body, capture, guards, memory, pace as pacing, pivot, rest, universal
+from navcore import anomaly as anom, body, capture, guards, memory, pace as pacing, perception, pivot, rest, universal
 from navcore.client import LeaseLost, Rpc, StateStream, odom_pose
 from navcore.decision import decision
 from navcore.follow import FollowState, Twist, step, wrap
@@ -1003,6 +1003,8 @@ class Navigator:
         self._state_seen = now
         self.localisation.on_odom(s["t_ns"], odom_pose(s))
         self._states.append((s["t_ns"], s))
+        if self._trail is not None:
+            self._trail.add(s["t_ns"], odom_pose(s), s.get("epoch"))
         if self._pending:
             with self._capture_lock:
                 self._resolve()
@@ -1893,6 +1895,25 @@ class Navigator:
                                                   agrees=agrees))
 
         threading.Thread(target=watch, daemon=True).start()
+
+    _trail = None               # the odometry a model's late answer is placed by (enable_perception); None: no answers are read
+    intake = None               # what the answers so far were worth (navcore.perception.Intake)
+
+    def enable_perception(self, client, kinds: dict, semantic: SemanticMap | None = None) -> None:
+        """What a remote model saw joins the semantic map (RFC-0058 step a3; navcore.perception). `kinds`: the catalogue its detections name. The perceived kinds are no landmarks: the belief is
+        never corrected by them."""
+        if self.limits is None:
+            raise ValueError("this robot's plugins give no limits for objects: its navigator keeps none")
+        sensors = [(i, e) for i, e in (self.profile.get("sensors") or {}).items() if isinstance(e, dict)]
+        own = next((e for i, e in sensors if e.get("kind", i) == "perception"), None)
+        camera = next((e for i, e in sensors if e.get("kind", i) == "depth_image" and e.get("source") == "image"), None)
+        if own is None or camera is None:
+            raise ValueError("this robot's profile has no perception sensor with a camera: its navigator reads no answers")
+        self.semantic = semantic if semantic is not None else SemanticMap(kinds, limits=self.limits)
+        self.semantic.limits = self.limits
+        self._trail = perception.PoseTrail(client.info["max_answer_age_s"] + client.info["period_s"])
+        self.intake = perception.Intake(client.info, self._trail, float(camera.get("latency_ms", 0.0)))
+        threading.Thread(target=perception.watch, args=(self, client, self.intake, camera["hfov_deg"], own["lost_after_s"]), name="perception", daemon=True).start()
 
     object_costs = False
 

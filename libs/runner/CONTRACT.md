@@ -596,8 +596,10 @@ answers. The runner then says that it does not take `--perception`, and names th
 
 **Built:** the option on both sides, and the seam (`outpost_perception.seam`, RFC-0058 step a2):
 the host service has the process serve it on `<robot>-perception.sock`, beside the image socket,
-readable by its owner only. **Not built:** the navigator's reading of it (step a3): it is handed the
-socket and does nothing with it. The batch courses pass no socket.
+readable by its owner only. `navcore.perception` reads it (step a3): an answer is placed
+where the robot stood when the picture was taken. **Not built:** a goal that uses it (steps a4 and
+a5): until then a navigator is handed the socket and does not open it. The batch courses pass no
+socket.
 
 ## 1.12: `progress.plan` (acceptance D1)
 
