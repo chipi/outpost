@@ -301,10 +301,12 @@ class LocalRunner:
         if why:
             return f"the run-as user cannot be used now: {why}"
         try:
-            jobdir.mkdir(mode=0o700)
-            os.chmod(jobdir, 0o3770)      # group-writable for the run-as user, sticky so it cannot remove or replace what the operator put here, setgid so its files take the folder's group
+            jobdir.mkdir(mode=0o1750)      # the group is the run-as user's and the setgid bit comes from the work folder: a chmod to anything with it would clear it (the service's user is not in that group), and src and home would then get the operator's group
+            why = self.launcher(entry).folder_problem(jobdir)
+            if why:
+                return why
             home.mkdir()
-            os.chmod(home, 0o2770)
+            os.chmod(home, 0o770)
         except OSError as e:
             return f"could not make the work folder {jobdir}: {e.strerror}"
         r = job.recipe
@@ -312,7 +314,7 @@ class LocalRunner:
         trust = lambda *paths: [x for p in paths for x in ("-c", f"safe.directory={p}")]      # noqa: E731  (git's ownership check: the operator owns these, the run-as user does not; only these paths)
         try:
             src.mkdir()
-            os.chmod(src, 0o2770)
+            os.chmod(src, 0o770)
             steps = (([ "git", *(trust(repo, f"{repo}/.git") if repo else []), "clone", "--no-checkout", "--", r["repo"], str(src)], "clone the repository"),
                      (["git", *trust(src, f"{src}/.git"), "-C", str(src), "-c", "advice.detachedHead=false", "checkout", "--detach", r["commit"]], f"check out commit {r['commit'][:12]}"))
             for cmd, what in steps:

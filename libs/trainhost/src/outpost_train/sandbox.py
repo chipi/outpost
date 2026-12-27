@@ -4,7 +4,7 @@ Closed by default, open only a named list. Everything the run-as user runs for a
 that builds the argv, and it is pure: the host's own layout comes in as a `Host`, and nothing here runs a program (launcher.py does, and probes that the sandbox holds).
 
     recipe view    (the recipe and the smoke)   no network at all, the host's loopback included. Read-only: /usr and the symlinks the host has at its root, the entry's python tree,
-                   this job's `inputs`. Writable: this job's `src` and `home`, a private /tmp (a tmpfs). A private /proc, a minimal /dev with its own /dev/shm. Nothing of /etc.
+                   this job's `inputs`. Writable: this job's `src` and `home`, a private /tmp (a tmpfs), the private /dev/shm of /dev; the root itself is remounted read-only. A private /proc, a minimal /dev with its own /dev/shm. Nothing of /etc.
     checkout view  (git, no recipe code)        the network, plus the CA certificates and the resolver file; `src` writable, `home` read-only, no `inputs`; a `file` repository is
                                                 bound read-only at its own path.
 
@@ -167,4 +167,5 @@ def argv(view: View, host: Host, cmd: list, bwrap: str = BWRAP) -> list:
     out += ["--bind", view.src, view.src, "--bind" if view.phase == RECIPE else "--ro-bind", view.home, view.home]
     if view.phase == RECIPE and view.inputs:
         out += ["--ro-bind", view.inputs, view.inputs]
+    out += ["--remount-ro", "/"]      # the root tmpfs holds only the folders the binds run through: nothing is writable there
     return out + ["--", ENV, "--default-signal=TERM", *cmd]

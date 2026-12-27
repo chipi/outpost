@@ -23,6 +23,10 @@ check = Checks("RUN AS")
 class NoBox(L.SudoLauncher):
     """These tests are of the sudo wiring and the probes' parsing: the sandbox's own probe is tests/test_sandbox.py's."""
 
+    def __init__(self, *a, **kw):
+        kw.setdefault("procs", lambda uid: [1] if (tmp / "alive").exists() or (tmp / "probing").exists() else [])      # the fake sudo's idea of "the user has a process"
+        super().__init__(*a, **kw)
+
     def containment(self):
         return []
 lab = Lab("trainhost-runas-")
@@ -61,6 +65,9 @@ logged = lambda: LOGF.read_text() if LOGF.exists() else ""      # noqa: E731
 def set_uid(v):
     UIDF.write_text(f"{v}\n")
 
+
+check("user_pids counts live processes by uid from /proc: this very process is the service's own uid's, nobody has uid 2**31 - 2", os.getpid() in L.user_pids(os.getuid()) and L.user_pids(2**31 - 2) == [])
+check("anything_left is True for a uid that was not probed, and the kernel's `kill -0 -- -1` is not asked", L.SudoLauncher(entry).anything_left() is True)
 
 # the kill guard -------------------------------------------------------------------------------------------------------------------------------------
 own = os.getuid()
@@ -202,7 +209,7 @@ os.chmod(FAKE_BWRAP, 0o755)
 
 
 def wired_launcher(e):
-    one = L.SudoLauncher(e, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(wired.work)), bwrap=str(FAKE_BWRAP), host=S.Host())
+    one = L.SudoLauncher(e, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(wired.work)), bwrap=str(FAKE_BWRAP), host=S.Host(), procs=lambda uid: [])
     one._trees = ()
     one.containment = lambda: []      # the containment probe has its own test (tests/test_sandbox.py); the fake bwrap here contains nothing
     return one

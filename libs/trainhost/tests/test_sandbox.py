@@ -48,6 +48,7 @@ check("the outer sh ignores TERM, then execs bwrap (an ignored signal survives e
 check("the command runs after `--` through `env --default-signal=TERM`: the recipe gets the default TERM back and can save", r[-5:] == ["--", S.ENV, "--default-signal=TERM", *cmd][-5:] and r[r.index("--") + 1:] == [S.ENV, "--default-signal=TERM", *cmd])
 check("no --die-with-parent (a live job survives a restart of the service); a new session, all capabilities dropped, a clean environment",
       "--die-with-parent" not in r and {"--new-session", "--clearenv", "--unshare-user", "--unshare-pid", "--unshare-ipc"} <= set(r) and r[r.index("--cap-drop") + 1] == "ALL")
+check("the root tmpfs is remounted read-only after the binds, so nothing but src, home, /tmp and /dev/shm is writable", r.index("--remount-ro") > max(i for i, x in enumerate(r) if x == "--bind") and r[r.index("--remount-ro") + 1] == "/")
 check("the recipe view has no network (--unshare-net, loopback included), the checkout view has", "--unshare-net" in r and "--unshare-net" not in c)
 rw = [(s, d) for o, s, d in triples(r) if o == "--bind"]
 check("recipe view: writable are this job's src and home only", rw == [(RECIPE.src, RECIPE.src), (RECIPE.home, RECIPE.home)], rw)
@@ -178,6 +179,7 @@ if mode == "see":
     t("write home", lambda: open(job + "/home/w", "w").close())
     t("write tmp", lambda: open("/tmp/w", "w").close())
     t("write usr", lambda: open("/usr/w", "w").close())
+    t("write root", lambda: open(os.path.dirname(job) + "/w", "w").close())
     t("list etc", lambda: os.listdir("/etc") or (_ for _ in ()).throw(FileNotFoundError()))
     out["siblings"] = sorted(os.listdir(os.path.dirname(job)))
     out["job"] = sorted(os.listdir(job))
@@ -249,7 +251,7 @@ text, _ = p.communicate(timeout=30)
 saw = json.loads(text.strip().splitlines()[-1])
 check("REAL: the recipe reads its inputs and cannot write them", saw["read inputs"] == "yes" and saw["write inputs"] != "yes", saw)
 check("REAL: it cannot read a file in its own job folder outside src, home and inputs", saw["read outside"] == "FileNotFoundError", saw)
-check("REAL: it writes src, home and /tmp, and not /usr", [saw[k] for k in ("write src", "write home", "write tmp")] == ["yes"] * 3 and saw["write usr"] != "yes", saw)
+check("REAL: it writes src, home and /tmp, and not /usr", [saw[k] for k in ("write src", "write home", "write tmp")] == ["yes"] * 3 and saw["write usr"] != "yes" and saw["write root"] != "yes", saw)
 check("REAL: it sees no /etc, no /home, no /work, no other job (only this job's three folders), and is pid 2 or so in a pid namespace of its own",
       saw["list etc"] != "yes" and set(saw["root"]) <= {"usr", "bin", "lib", "lib64", "sbin", "tmp", "proc", "dev", str(job).split("/")[1], *(d.split("/")[1] for d in real._trees)} and saw["siblings"] == ["job"] and saw["job"] == ["home", "inputs", "src"] and saw["pid"] < 20, saw)
 check("REAL: /dev/shm is its own and empty", saw["shm"] == [], saw["shm"])

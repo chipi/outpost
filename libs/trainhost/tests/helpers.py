@@ -49,6 +49,8 @@ TRAIN = '''
 import argparse, json, os, pathlib, sys, time
 ap = argparse.ArgumentParser()
 ap.add_argument("--seed"); ap.add_argument("--ckpt-every"); ap.add_argument("--out"); ap.add_argument("--mode", default="ok"); ap.add_argument("--probe", action="append", default=[])
+for flag in ("--lsdir", "--wdir", "--connect", "--unix"):
+    ap.add_argument(flag, action="append", default=[])
 a, _ = ap.parse_known_args()
 out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
 (out / "trained.marker").write_text(a.mode)
@@ -71,6 +73,74 @@ if a.mode == "probe":
         except OSError as e:
             got[path] = e.__class__.__name__
     (out / "probe.json").write_text(json.dumps(got))
+    sys.exit(0)
+def attempt(f):
+    try:
+        return f()
+    except Exception as e:
+        return e.__class__.__name__
+
+
+def tcp(spec):
+    import socket
+    host, port = spec.rsplit(":", 1)
+    socket.create_connection((host, int(port)), timeout=3).close()
+    return "connected"
+
+
+def unix(path):
+    import socket
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(3)
+    s.connect(path)
+    return "connected"
+
+
+def writes(d):
+    open(os.path.join(d, "w.txt"), "w").close()
+    return "written"
+
+
+if a.mode == "contain":
+    got = {"read": {p: attempt(lambda p=p: open(p, "rb").read(1) and "read") for p in a.probe}, "list": {p: attempt(lambda p=p: sorted(os.listdir(p))) for p in a.lsdir},
+           "write": {p: attempt(lambda p=p: writes(p)) for p in a.wdir}, "tcp": {c: attempt(lambda c=c: tcp(c)) for c in a.connect}, "unix": {u: attempt(lambda u=u: unix(u)) for u in a.unix}}
+    (out / "contain.json").write_text(json.dumps(got))
+    sys.exit(0)
+if a.mode == "mp" and __name__ == "__main__":
+    import multiprocessing as mp
+    sys.path.insert(0, str(out))
+    (out / "mpmod.py").write_text("def work(q, lock):\\n    with lock:\\n        q.put('from the child')\\n")
+    import mpmod
+    before = sorted(os.listdir("/dev/shm"))
+    ctx = mp.get_context("spawn")
+    q, lock = ctx.Queue(), ctx.Lock()
+    p = ctx.Process(target=mpmod.work, args=(q, lock))
+    p.start()
+    msg = attempt(lambda: q.get(timeout=30))
+    p.join(30)
+    (out / "mp.json").write_text(json.dumps({"msg": msg, "exitcode": p.exitcode, "shm_before": before, "shm_during": sorted(os.listdir("/dev/shm"))}))
+    sys.exit(0)
+if a.mode == "native":
+    import ctypes, shutil
+    libs = [p for p in ("/usr/lib/libz.so.1", "/usr/lib/x86_64-linux-gnu/libz.so.1", "/usr/lib64/libz.so.1") if os.path.exists(p)]
+
+    def load(where):
+        dst = os.path.join(where, "copied-lib.so")
+        shutil.copyfile(libs[0], dst)
+        lib = ctypes.CDLL(dst)
+        lib.zlibVersion.restype = ctypes.c_char_p
+        return lib.zlibVersion().decode()
+    import subprocess
+
+    def built(where):
+        c = os.path.join(where, "answer.c")
+        open(c, "w").write("int answer(void) { return 42; }\\n")
+        r = subprocess.run(["cc", "-shared", "-fPIC", "-o", os.path.join(where, "answer.so"), c], capture_output=True, text=True)
+        if r.returncode:
+            return "cc: " + r.stderr[:200]
+        return ctypes.CDLL(os.path.join(where, "answer.so")).answer()
+    (out / "native.json").write_text(json.dumps({"compiler": shutil.which("cc") or shutil.which("gcc"), "lib": libs[:1], "home": attempt(lambda: load(os.environ["HOME"])), "tmp": attempt(lambda: load("/tmp")),
+                                                 "built_home": attempt(lambda: built(os.environ["HOME"])), "built_tmp": attempt(lambda: built("/tmp"))}))
     sys.exit(0)
 if a.mode == "setsid":
     import subprocess

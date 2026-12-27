@@ -18,8 +18,8 @@ import os
 import pwd
 import shutil
 import socket
+import stat
 import subprocess
-import tempfile
 import threading
 import time
 
@@ -86,6 +86,31 @@ def kill_all_argv(sudo: str, run_as: str, uid, sig: str = "KILL") -> list:
     return [sudo, "-n", "-u", run_as, "--", KILL, f"-{sig}", "--", "-1"]
 
 
+def user_pids(uid: int) -> list:
+    """The live processes (not zombies) whose real, effective or saved uid is `uid`, read from /proc (`ps` where there is none): the service can see every process of that user, a sandbox's
+    pid namespace and the setsid children included, since they have their host pids and uid."""
+    out = []
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        names = None
+    if names is not None:
+        for name in names:
+            if not name.isdigit():
+                continue
+            try:
+                lines = open(f"/proc/{name}/status").read().splitlines()
+            except OSError:
+                continue
+            state = next((l.split()[1] for l in lines if l.startswith("State:")), "?")
+            ids = next((l.split()[1:4] for l in lines if l.startswith("Uid:")), [])
+            if state != "Z" and str(uid) in ids:
+                out.append(int(name))
+        return out
+    done = subprocess.run(["ps", "-U", str(uid), "-o", "pid=,stat="], capture_output=True, text=True, timeout=5)
+    return [int(l.split()[0]) for l in done.stdout.splitlines() if l.split() and not l.split()[1].startswith("Z")]
+
+
 def _run(argv, timeout=PROBE_TIMEOUT_S) -> tuple:
     try:
         done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, env={"PATH": "/usr/bin:/bin"})
@@ -101,11 +126,11 @@ class SudoLauncher:
 
     path = "/usr/bin:/bin"      # the recipe's PATH: nothing of the service's own (a home's shims, a venv) is passed on
 
-    def __init__(self, entry, sudo: str = SUDO, passwd=pwd.getpwnam, bwrap: str = sandbox.BWRAP, host=None, homes=None):
+    def __init__(self, entry, sudo: str = SUDO, passwd=pwd.getpwnam, bwrap: str = sandbox.BWRAP, host=None, homes=None, procs=user_pids):
         """`sudo`, `passwd` (the user lookup), `bwrap`, `host` (the machine's layout) and `homes` (the machine's home folders) are for the tests: arguments of this constructor, which the
         service's own constructor takes only as a launcher factory. Nothing turns the sandbox off."""
         self.entry, self.sudo, self.passwd, self.bwrap = entry, sudo, passwd, bwrap
-        self._host, self._homes, self._trees = host, homes, None
+        self._host, self._homes, self._trees, self._procs = host, homes, None, procs
         self.uid: int | None = None
         self._turn = threading.RLock()      # a call as the user at a time: the kill check must not see (nor the kill land on) a probe the service itself is running
 
@@ -121,6 +146,16 @@ class SudoLauncher:
             homes = self._homes if self._homes is not None else [p.pw_dir for p in pwd.getpwall()]
             self._trees = sandbox.python_tree(self.entry.python, homes, (self.entry.work,))
         return self._trees
+
+    @staticmethod
+    def folder_problem(path) -> str | None:
+        """Why a folder just made inside the work folder cannot hold a job (its group and mode come only from the work folder's setgid and the service's umask), or None."""
+        mode = os.stat(path).st_mode
+        if not mode & stat.S_ISGID:
+            return f"{path} did not take the work folder's group (no setgid bit): the work folder must be mode 3770"
+        if mode & 0o050 != 0o050:
+            return f"{path} came out as mode {mode & 0o7777:04o}: the service's umask must leave its group read and search (use 022 or 027)"
+        return None
 
     def contain(self, cmd: list, phase: str, jobdir, repo: str | None = None) -> list:
         """`cmd` as the user inside the phase's view of this job's folder (sandbox.argv); sandbox.Refused when the entry's python tree must not be shown."""
@@ -139,14 +174,18 @@ class SudoLauncher:
             return [str(e)]
         work = str(self.entry.work)
         try:
-            folder = tempfile.mkdtemp(prefix=".probe-", dir=work)
+            folder = f"{work}/.probe-{os.urandom(6).hex()}"
+            os.mkdir(folder, 0o1750)      # as a job folder is made (local._prepare): never chmod'ed, so it keeps the work folder's group
+            why = self.folder_problem(folder)
+            if why:
+                shutil.rmtree(folder, ignore_errors=True)
+                return [why]
         except OSError as e:
             return [f"the sandbox could not be tried: no folder in {work} ({e.strerror})"]
         problems = []
         listener = socket.socket()
         try:
-            os.chmod(folder, 0o3770)
-            for name, mode in (("src", 0o2770), ("home", 0o2770), ("inputs", 0o755)):
+            for name, mode in (("src", 0o770), ("home", 0o770), ("inputs", 0o755)):
                 os.mkdir(f"{folder}/{name}")
                 os.chmod(f"{folder}/{name}", mode)
             canary = f"{folder}/canary"
@@ -212,8 +251,9 @@ class SudoLauncher:
         return why if why else self.uid
 
     def anything_left(self) -> bool:
-        """Whether the user has any process: `kill -0 -- -1` as that user answers 0 when there is one it could signal (its own caller and root's sudo are not counted)."""
-        return self._as_user(KILL, "-0", "--", "-1")[0] == 0
+        """Whether the user has any live process, counted from /proc by its uid. (`kill -0 -- -1` as the user cannot say: the kernel answers 0 for kill(-1) whenever there is any process at
+        all, signalable or not.) A uid that was not probed is "yes": nothing is claimed clean that was not looked at."""
+        return True if not isinstance(self.uid, int) else bool(self._procs(self.uid))
 
     def probe(self) -> list:
         """The reasons this entry cannot run a job now; [] when it can."""
@@ -292,6 +332,10 @@ class DirectLauncher(SudoLauncher):
 
     def containment(self) -> list:
         return []
+
+    @staticmethod
+    def folder_problem(path):
+        return None
 
     def probe(self) -> list:
         e, problems = self.entry, []
