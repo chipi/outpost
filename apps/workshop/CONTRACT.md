@@ -26,7 +26,10 @@ of a sensor page. **V5a adds no write of its own:** Record and Snapshot are the 
 it writes a run under the data folder, with the header the Workshop builds; before, a file in its
 own recordings folder), the Workshop passes the calls; the reader serves its older plain files
 itself (ADR-0042 decision 5), and the Workshop only gives the page the address. The unit's runs are
-read through the Observatory's API. **The MCP server (2026-12-23) is built, read only** ("The MCP
+read through the Observatory's API. **Training projects (2026-12-27, RFC-0059 step P1) are additive
+too, and the number stays 1:** the routes under `/projects`, two pages, and "Training projects"
+below; the Workshop gains one more thing it writes, a project's event file in its state folder.
+**The MCP server (2026-12-23) is built, read only** ("The MCP
 server" below). **Not built:** proposals, a drafted catalog page (discovery shows the steps and
 calls no agent), and the confirmation of a unit by serial beyond the matching `live` and `discover`
 do. The `/workshop/` mount behind the Observatory's origin is built (2026-12-21: the Observatory
@@ -1046,6 +1049,118 @@ Workshop, and drives Discover (the offer, how it was found, accepting, the known
 after the pose (the status is no switch) and the depth confidence under "not drawn"), a recording
 read with the `mcap` package (the five channels and `/phone/phone_status`), the stale
 check and Re-record, Promote in a temporary catalog, and a second phone whose tracking is `limited`.
+
+## Training projects (RFC-0059 step P1, built 2026-12-27)
+
+A project is the record of why a training was run: the problem, the goal, the baseline, the test
+sets,
+every attempt with its one change and its counts, and how it ended. **P1 is the record only.** The
+Workshop launches nothing, builds no job, calls neither Mission Control nor a trainer, computes no
+decision rule and no p-value, and draws no verdict: it shows counts. Where the page would show those
+it says in one line that they are not built yet.
+
+**Where.** `<state>/projects/<id>/events.jsonl` (`<state>` is `--state`, `layout.workshop`), made by
+`apps/workshop/src/outpost_workshop/projects.py`. Without `--state`, every route is
+`503 no_state_folder`.
+
+**The id** is a slug of the title (ASCII, at most 40 characters) and the UTC date,
+`get-the-duck-2026-12-27`, with `-2`,
+`-3` after it when taken; it must match `[a-z0-9]+(-[a-z0-9]+)*-YYYY-MM-DD(-N)?` (at most 80
+characters) before any path is
+built, and a name that does not is `404 not_found`. A folder that is a symlink out of the projects
+folder is not a project.
+
+**The event format** (version 1): one JSON object a line, keys sorted, `\n` after each.
+`{n, prev, time, client, kind, ...}`: `n` counts from 1; `prev` is the sha256 of the previous line's
+bytes without its newline (`null` for the first); `time` is UTC; `client` is the caller's
+`X-Client`. The first event is
+`create` and carries `format: 1`. The project is the fold of its events (`projects.apply`), by the
+same code on a write and
+on a read.
+
+| `kind` | Fields | Rule |
+| --- | --- | --- |
+| `create` | `format`, `title`, `problem`, `project_kind` (`policy` or `vision`), `robot`, `environment` (both required for a policy), `baseline {used, model_sha256?, commit, note?}`, `goal`, `sets` | the baseline carries the commit it was scored at |
+| `edit_goal` | any of `problem`, `baseline`, `goal`, `sets` | only before the lock; a set that has counts stays |
+| `lock_goal` | `goal_sha256` | the sha256 of the goal's canonical JSON (sorted keys, compact, UTF-8); once |
+| `amend_goal` | `reason`, `goal` and/or `sets`, new text | only after the lock; the event keeps nothing but the new text, the fold keeps old and new together (`amendments`) |
+| `add_attempt` | `id` (`a1`, `a2`, ...), `label`, `parent` (an attempt or `null` for the baseline), `change`, `expected` | the id is the next number |
+| `attach_ref` | `target` (`project` or an attempt), `ref` | |
+| `record_outcome` | `attempt`, `state` (`done`, `failed`, `stopped`), `reason` | a reason is required for `failed` and `stopped`; the latest event wins, the others stay in the file |
+| `record_scores` | `target` (`baseline` or an attempt), `set`, `passes`, `scenes`, `runs_per_scene`, `contacts`, `commit`, `source` (a reference) | `passes` is at most `scenes * runs_per_scene`; the set must be one of the project's |
+| `draft_conclusion` | `outcome`, `winner?`, `reason`, `learned` | a proposal, replaced by the next; changes nothing else |
+| `conclude` | `outcome` (`winner`, `none_good_enough`, `stopped`), `winner`, `reason`, `learned` | a winner names an existing attempt that is not `failed` or `stopped`, and only with the outcome `winner`; after it every write is `409 concluded` |
+
+The goal is `{measure, direction (higher|lower), limits [text], decision_rule {runs_per_scene 1..20
+(3), alpha (0.05), candidates_per_set 1..10 (1), text?}}`.
+A set is `{name, role, scenes?, note?}` with one role of `select_on`, `choose_on`, `must_hold`,
+`decide_on`.
+
+**References** are typed and name a thing, never copy it: `{type, id}` with `type` one of `request`,
+`job`, `training_run`,
+`model` (the id is its sha256), `evaluation`, `lab_run`; or `{type: "external", label, repository,
+commit, record_id}`, shown as text
+and marked "outside the lab". Nothing else is accepted in a reference.
+
+**The chain.** A read replays the file. A line that is not JSON, whose `n` or `prev` is not what it
+should be, or that breaks a rule is
+a **broken chain**: the answer holds the project as far as it was sound and `chain: {ok: false,
+error: {event, message}}`; every write is
+`409 chain_broken`; nothing is repaired. A last line with no newline after it (a write cut short,
+never answered) is not a break: a read
+leaves it out (`chain.torn_tail` is its length), and the next write cuts it off first. A write takes
+an exclusive `flock` on `<id>/.lock`, so
+two threads and two processes queue, re-reads and re-checks the file, and appends one line in one
+write, flushed. *Not covered:* the chain
+cannot tell that the last line was changed (nothing after it holds its hash); `chain.head` is the
+hash to keep elsewhere.
+
+**Routes** (`GET` read, `POST` write; an answer is the project as `GET /projects/{id}` gives it):
+
+| Route | Answer |
+| --- | --- |
+| `GET /projects` | `{projects: [{id, title, kind, robot, environment, status, created_at, updated_at, attempts, locked, amended, outcome, chain}], problems: [{id, reason}], limits, roles, ref_types}`, newest first; `problems` holds a folder with no events |
+| `GET /projects/{id}` | `{id, title, problem, kind, robot, environment, baseline, baseline_scores, baseline_refs, refs, goal, goal_sha256, goal_state (open, locked, amended), lock {at, by, goal_sha256}, amendments, sets [{name, role, role_text, scenes, note}], attempts [{id, label, parent, change, expected, outcome {state, reason, at, by}, refs, scores [{set, passes, scenes, runs_per_scene, contacts, commit, source, comparable, at, by}]}], draft, conclusion, status (open, concluded), events, chain {ok, events, head, torn_tail, error}, ref_types}`; `comparable` is false for a count at a commit other than the baseline's (a prefix of 7 or more digits matches) |
+| `POST /projects` | a `create` body `{title, problem, kind, robot?, environment?, baseline, goal, sets?}`; `201` |
+| `POST /projects/{id}/attempts` | `{label?, parent?, change, expected}`; `201` |
+| `POST /projects/{id}/refs` | `{target, ref}` |
+| `POST /projects/{id}/outcome` | `{attempt, state, reason?}` |
+| `POST /projects/{id}/scores` | `{target, set, passes, scenes, runs_per_scene, contacts, commit, source}` |
+| `POST /projects/{id}/goal` | `{problem?, baseline?, goal?, sets?}`; `409 goal_locked` after the lock |
+| `POST /projects/{id}/goal/lock` | `{confirm: true}` |
+| `POST /projects/{id}/goal/amend` | `{reason, goal?, sets?, confirm: true}`; `409 goal_not_locked` before the lock |
+| `POST /projects/{id}/draft` | `{outcome, winner?, reason, learned}` |
+| `POST /projects/{id}/conclude` | `{outcome, winner?, reason, learned, confirm: true}` |
+
+**Who writes.** The gates are the Workshop's own and unchanged (Host, Origin, `application/json`,
+the reader's token for a POST from
+another machine). A project write needs one `X-Client` header, 1 to 40 characters of
+`[A-Za-z0-9._-]` (`400 client_required`); the page sends `operator`, an agent its own name. It is a
+record, not a proof, and is stored in each event. Lock, amend and conclude need `"confirm": true` in
+the body
+(`428 confirmation_required`). The Observatory's `/workshop/` mount passes `X-Client` on
+(`WORKSHOP_FORWARD`).
+
+**Limits** (`limits` in the list's answer): 500 projects; 1000 events and 2 MiB of file a project;
+64 KiB an event; 200 attempts;
+12 sets; 50 references on the project and on each attempt; 400 counts; 20 limits in a goal; title
+120 characters, problem 4000, a text
+2000, a reason 1000, a line 200. A text over its size is `400 too_long`, a count over its limit `409
+limit` (or `400 too_many` for a goal's limits and sets), an event over its size `413 too_large`.
+Text has no control character (a new line only where a field is a paragraph).
+
+**Errors** beyond the usual: `404 no_such_attempt`, `422 no_such_set`, `409 set_in_use`, `409
+winner_did_not_finish`, `409 unknown_format`,
+`409 bad_history`.
+
+**The pages** `/projects` (the list and the form that makes a project) and `/projects/{id}` (the
+project, with a form for every write)
+draw the API's answer and compute nothing; what a person typed is written with `textContent`. Both
+work at 390 px, in both themes, and
+behind the `/workshop/` mount. **Not built (P2 and later):** launching, a job's state, the decision
+rule and its verdict, a link to
+Mission Control, and the MCP reads of projects (a patch is kept with the P1 report; `test_mcp.py`
+holds the tool list exactly).
 
 ## Not covered
 
