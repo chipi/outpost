@@ -224,10 +224,14 @@ What the runs show and nothing yet judges:
 
 - the robot stood 0.38 to 0.42 m from the cube's side, over the goal's own `within_m` 0.35:
   `standoff_m` was 0.35 too, and the follower's `goal_tol_m` 0.15 comes on top. The operator set
-  `standoff_m` to 0.25 the same day. Nothing enforces `within_m` for this goal;
+  `standoff_m` to 0.25 the same day. Nothing enforces `within_m` for this goal. Four goals at 0.25:
+  0.32 m facing the red cube, **0.40 m** facing away from it (the cube was placed 0.05 m off, and the
+  robot stopped short), 0.29 m for the green cube, and 0.31 m from the wrong cube in the
+  green-called-red case. So one of the three right ones is still over 0.35;
 - `perception_check` counted every detection of the green-called-red run as matched, up to 1.55 m
   off: it had no limit of distance; it has one of 0.25 m since (RFC-0053 Q43, amended).
-  `goal_check` says it plainly;
+  `goal_check` says it plainly.
+  The same case since: 6 matched, 6 false;
 - the simulator's speed is not in these runs (`clock` is null for the LEGO robots' gate), so no
   real-time factor is claimed.
 
