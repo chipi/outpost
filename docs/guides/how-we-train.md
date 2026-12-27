@@ -85,7 +85,7 @@ The tiny example in `libs/trainhost/example` follows all of this.
 | Part | State, 2026-12-27 |
 | --- | --- |
 | The training user on this machine | made, and tried: it cannot open the operator's home or keys |
-| The sandbox | built; attempts to get out of it are part of its tests; its last fixes are being made |
+| The sandbox | built; a program that tried 46 ways out, as the real training user, got out by none |
 | A whole job, from Mission Control to the Observatory | **not run** |
 | A robot recipe in the sandbox | **not run**; its needs are known from reading its code |
 | The DGX under the rule | changed by the homelab, **not proven**: no run has used it |

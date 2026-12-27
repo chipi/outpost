@@ -145,6 +145,7 @@ hold ADR-0022's and ADR-0038's boundaries in code; they have no ADR of their own
 - [ADR-0044 — One model gateway, segmented by capability](ADR-0044-one-model-gateway-segmented-by-capability.md)
   (Proposed, 2026-12-25; not built)
 - [ADR-0045 — Training code runs contained: a user of its own, in a sandbox closed by
-  default](ADR-0045-training-runs-contained.md) (Accepted, 2026-12-27; not built yet)
+  default](ADR-0045-training-runs-contained.md) (Accepted, 2026-12-27; built for
+  the `local` trainer)
 
 Accepted RFCs ([Proposals](../rfc/README.md)) become ADRs here, or rows of the inventory.

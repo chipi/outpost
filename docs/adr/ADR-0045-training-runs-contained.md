@@ -1,8 +1,8 @@
 # ADR-0045 — Training code runs contained: a user of its own, in a sandbox closed by default
 
 **Status:** Accepted, 2026-12-27, by the operator, as the standard for every training the lab runs:
-vision models, robot policies and what comes after them. **Not built yet** when this was accepted:
-the separate user exists on the operator's machine; the sandbox is being built (see "Built").
+vision models, robot policies and what comes after them. **Built for the `local` trainer** the same
+day; no training job has gone through it from start to end yet (see "Built").
 **Date:** 2026-12-27
 **Context documents:** [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md),
 [ADR-0028](ADR-0028-the-learning-lifecycle.md),
@@ -74,9 +74,13 @@ what it needs, and make that work.
 
 ## Built
 
-2026-12-27: the user, its folders and the `sudo` rule
-(`libs/trainhost/setup/make-user.sh`), run once on a real machine. Not built: the sandbox, its
-test, a GPU, the `ssh` trainer. No training job has run as this user yet.
+2026-12-27, for the `local` trainer (`libs/trainhost`): the user, its folders and the `sudo` rule,
+made on a real machine; the sandbox (`sandbox.py`), tested when a job is sent and again before each
+start. A program that tried 46 ways out, run as the real user, got out by none. The exact list of
+what a recipe reaches is in `libs/trainhost/CONTRACT.md`, "Contained".
+
+Not built: a GPU in the sandbox, the `ssh` trainer, a filter on system calls (seccomp), limits on
+CPU, memory and disk.
 
 On the DGX, 2026-12-27, reported by the homelab (`agentic-ai-homelab` f3f98824): downloads run first
 in a container of their own; training then has no network, read-only code and packages, its own
