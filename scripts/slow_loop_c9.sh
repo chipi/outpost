@@ -6,6 +6,7 @@
 #
 # fake mode answers as the image-reading oracle (apps/perception/tests/rehearsal): it names the cubes each frame shows, so the run ends in a score the geometry can be read from. --fixed-fake: the old four fixed pixels; --oracle-variant empty|offset|wrong-colour|late.
 # Optional, after those: --keep-frames (the frames the model is sent, in DIR/state/host/ev3-base-oak-mujoco/perception/frames), --start X,Y,YAW and --goal X,Y (defaults: 0,2.3,1.5708 and 1.0,2.3).
+# --object "red cube": the goal is to go to it, found through the model (RFC-0058), in place of --goal; --within-s S (default 90).
 #
 # live refuses a tree with an uncommitted change to a tracked file: the run's build id carries the commit, and a `-dirty` one is not the run the report names.
 #
@@ -21,7 +22,7 @@ while [ $# -gt 0 ]; do
     --keep-frames) KEEP=--keep-frames; shift ;;
     --fixed-fake) FAKEARGS+=(--fixed); shift ;;
     --oracle-variant) FAKEARGS+=(--variant "$2"); shift 2 ;;
-    --start|--goal) GOALARGS+=("$1" "$2"); shift 2 ;;
+    --start|--goal|--object|--within-s) GOALARGS+=("$1" "$2"); shift 2 ;;
     *) echo "unknown argument $1"; exit 2 ;;
   esac
 done

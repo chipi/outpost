@@ -128,9 +128,13 @@ def goal(a) -> int:
     print("placement:", json.dumps(placement))
     if placement.get("state") != "placed":
         return 1
-    spec = {"kind": "point", "params": {"x": goal_xy[0], "y": goal_xy[1]}, "budget": None,
-            "conditions": {"done_when": {"within_m": 0.25, "within_s": a.within_s}, "guardrails": []}, "seed": {"objects": [], "areas": []},
-            "goal_run": {"id": 1, "name": "c9", "kind": "point", "robot": ROBOT, "site": None}, "start_pose": dict(zip(("x", "y", "yaw"), start)), "map_mode": "scene"}
+    if a.object:        # RFC-0058: the goal finds its object through the model; Mission Control's defaults for the kind
+        kind, params, budget = "go_to_object", {"kind": a.object, "via": "perception"}, {"minutes": a.within_s / 60}
+        done = {"within_m": 0.35, "facing_deg": 45.0, "within_s": a.within_s}
+    else:
+        kind, params, budget, done = "point", {"x": goal_xy[0], "y": goal_xy[1]}, None, {"within_m": 0.25, "within_s": a.within_s}
+    spec = {"kind": kind, "params": params, "budget": budget, "conditions": {"done_when": done, "guardrails": []}, "seed": {"objects": [], "areas": []},
+            "goal_run": {"id": 1, "name": "c9", "kind": kind, "robot": ROBOT, "site": None}, "start_pose": dict(zip(("x", "y", "yaw"), start)), "map_mode": "scene"}
     started = ref("goal.start", **spec)
     print("goal.start:", json.dumps({k: started.get(k) for k in ("run_key", "state", "error")}))
     end = time.monotonic() + a.within_s + 120
@@ -141,6 +145,10 @@ def goal(a) -> int:
             break
         time.sleep(2)
     print("goal.status:", status.get("state"), status.get("reason"))
+    if a.object:
+        print("result:", json.dumps(status.get("result")))
+        for row in (ref("goal.status").get("decisions") or []):
+            print(f"  {row.get('t')} s {row.get('rule')}: {row.get('text')}")
     time.sleep(3)
     key = started.get("run_key") or ""
     ref_status = ref("runner.status")
@@ -158,6 +166,9 @@ def goal(a) -> int:
         print("perception_part:", json.dumps(doc.get("perception_part")))
         print("build:", json.dumps(doc.get("build")))
         print("perception_check:", json.dumps(check))
+        if doc.get("goal_check"):
+            print("goal_check:", json.dumps(doc["goal_check"]))
+        print("clock:", json.dumps(doc.get("clock")), "truth_copy unpaired:", (doc.get("truth_copy") or {}).get("unpaired"))
         official = next(iter((d / "data" / "runs").rglob("run.mcap")), None)
         if official:
             from runfile import mcapio
@@ -189,6 +200,7 @@ def main() -> int:
     g.add_argument("--within-s", type=float, default=150.0)
     g.add_argument("--start", type=lambda t: [float(v) for v in t.split(",")], default=START, help="x,y,yaw of the placement (default 0,2.3,1.5708: facing +y, the cubes behind it)")
     g.add_argument("--goal", type=lambda t: [float(v) for v in t.split(",")], default=list(GOAL), help="x,y of the goal (default 1.0,2.3)")
+    g.add_argument("--object", metavar="NAME", help="go to this object through perception instead (RFC-0058): `red cube`")
     a = ap.parse_args()
     return {"prepare": prepare, "fake-gateway": fake_gateway, "goal": goal}[a.cmd](a)
 
