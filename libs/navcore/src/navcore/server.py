@@ -541,7 +541,8 @@ class GoalRun:
         area = next((a for a in self.areas if a.aid == self.params.get("area")), None)
         if area is None and "area" in self.params:
             return "refused", f"no area {self.params['area']!r} in the seed", None
-        return Seeker(self.nav, self._explorer(), kind, name, self._minutes() * 60.0, area.polygon if area else None, lambda xy: setattr(self, "target", xy)).run()
+        return Seeker(self.nav, self._explorer(), kind, name, self._minutes() * 60.0, area.polygon if area else None, lambda xy: setattr(self, "target", xy),
+                      search=self.params.get("search") is True).run()
 
     def _do_go_to_object(self) -> tuple:
         if by_perception(self.spec):

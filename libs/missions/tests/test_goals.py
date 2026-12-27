@@ -79,6 +79,14 @@ check("a point needs both coordinates", refusal(goals.validate, {"name": "x", "k
 check("a point's x is a number", refusal(goals.validate, {"name": "x", "kind": "point", "params": {"x": "a", "y": 0}}) is not None)
 check("a bad frame is refused", refusal(goals.validate, {"name": "x", "kind": "point", "params": {"x": 0, "y": 0, "frame": "world"}}) is not None)
 seen = goals.validate({"name": "x", "kind": "go_to_object", "params": {"kind": "red cube", "via": "perception"}})
+found = goals.validate({"name": "x", "kind": "go_to_object", "params": {"kind": "red cube", "via": "perception", "search": True}})
+check("... and `search` (RFC-0061) beside it", found["params"] == {"kind": "red cube", "via": "perception", "search": True}, found["params"])
+for bad in ({"kind": "red cube", "search": True}, {"kind": "red cube", "via": "perception", "search": False}, {"kind": "red cube", "via": "perception", "search": "yes"}):
+    try:
+        goals.validate({"name": "x", "kind": "go_to_object", "params": bad})
+        check(f"a search that is not true, or without the model, is refused: {bad}", False)
+    except Exception as e:
+        check(f"a search that is not true, or without the model, is refused: {bad}", "search" in str(e), str(e))
 check("go_to_object by perception (RFC-0058): `via` is kept beside the kind", seen["params"] == {"kind": "red cube", "via": "perception"}, seen["params"])
 check("... an operator's id or label is not something a model sees, and `via` has one value",
       all("via" in str(refusal(goals.validate, {"name": "x", "kind": "go_to_object", "params": p}) or "") for p in

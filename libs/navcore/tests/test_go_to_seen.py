@@ -49,6 +49,7 @@ class World:
     def __init__(self):
         self.lock, self.stop = threading.RLock(), threading.Event()
         self.calls, self.cubes, self.script, self.links = [], [], None, 0
+        self.walls = None       # (rows from the lowest y, origin): what the model cannot see through
         self.lag_s = 0.0        # how slowly the turn follows the command: the simulated EV3 coasted 33 degrees after a stop from 4.2 rad/s
         self.reset((0.0, 0.0, 0.0))
         w = self
@@ -141,6 +142,13 @@ class World:
             return {**self.now, "wall_ns": time.time_ns()}
         raise jsonrpc.UnknownMethod(method)
 
+    def hidden(self, a: tuple, b: tuple) -> bool:
+        if self.walls is None:
+            return False
+        rows, (ox, oy) = self.walls
+        n = int(math.dist(a, b) / 0.02) + 1
+        return any(rows[int((a[1] + (b[1] - a[1]) * k / n - oy) / 0.05)][int((a[0] + (b[0] - a[0]) * k / n - ox) / 0.05)] == "#" for k in range(n))
+
     def see(self) -> None:
         while not self.stop.wait(PERIOD_S):
             captured, (x, y, yaw) = time.time_ns(), self.truth()
@@ -148,7 +156,7 @@ class World:
             for kind, cx, cy in list(self.cubes):
                 ahead, left = math.cos(yaw) * (cx - x) + math.sin(yaw) * (cy - y), -math.sin(yaw) * (cx - x) + math.cos(yaw) * (cy - y)
                 r = math.hypot(ahead, left)
-                if abs(math.atan2(left, ahead)) < HALF_FIELD:
+                if abs(math.atan2(left, ahead)) < HALF_FIELD and not self.hidden((x, y), (cx, cy)):
                     seen.append({"kind": kind, "x": ahead, "y": left, "radius": 0.05, "z0": 0.0, "z1": 0.1, "range_m": r, "confidence": 0.5, "source": "perception:stand-in",
                                  "evidence": {"ranged_by": "ground_plane" if r > 4.0 or r < 0.8 else "depth"}})
             time.sleep(AGE_S - PERIOD_S)
@@ -280,6 +288,28 @@ check("... moved to where the robot sees it on its way: the second target, once,
       and len([q for q in rows if q.get("event") == "target"]) == 2, (got["state"], got["reason"], pose))
 got, rows, pose = run([("red_cube", 1.5, 0.0)], taken([("red_cube", 1.5, 1.2)]))
 check("... moved out of its sight: failed, and it does not look round again (D2: one round, from the start)", got["state"] == "failed" and got["reason"].startswith("target_not_where_it_was"), got)
+
+# two rooms with a doorway between them (RFC-0061): the cube is in the other one
+def two_rooms() -> list:
+    """6 m by 3 m, a wall across at x = 1 with a doorway 1 m wide at its upper end; the rows from the lowest y."""
+    rows = [["#" if x in (0, 119) or y in (0, 59) or (x in (79, 80) and y < 38) else "." for x in range(120)] for y in range(60)]
+    return ["".join(r) for r in rows]
+
+
+rooms = two_rooms()
+other = write_map(tmp / "rooms", rooms[::-1], 0.05, (-3.0, -1.5))
+ROOMS = {"path": str(other), "sha256": gridfile.read(other).sha256, "source": "scene", "anchor": {"x": 0.0, "y": 0.0, "yaw": 0.0}}
+w.walls = (rooms, (-3.0, -1.5))
+got, rows, pose = run([("red_cube", 2.2, -0.9)], map=ROOMS, minutes=2.0, seconds=130.0)
+check("without `search` a cube in the other room is not_found, as before, and the robot has not driven off", got["state"] == "not_found" and off(pose, (0.0, 0.0)) < 0.1, (got["state"], got["reason"], pose))
+got, rows, pose = run([("red_cube", 2.2, -0.9)], map=ROOMS, minutes=2.0, seconds=130.0, search=True)
+legs = [q for q in rows if q.get("event") == "search"]
+check("with it the robot goes on into the other room, finds the cube and reaches it", got["state"] == "reached" and off(pose, (2.2, -0.9)) < STAND_M + 0.25 and 1 <= len(legs) <= 4, (got["state"], got["reason"], pose, len(legs)))
+got, rows, pose = run([("green_cube", 2.2, -0.9)], map=ROOMS, minutes=2.0, seconds=130.0, search=True)
+legs = [q for q in rows if q.get("event") == "search"]
+share = int(got["reason"].split("saw ")[1].split("%")[0]) if "saw " in (got["reason"] or "") else 0
+check("one that is nowhere is not_found after both rooms, and the reason says how much of the floor was seen", got["state"] == "not_found" and share >= 90 and len(legs) >= 1, (got["state"], got["reason"], len(legs)))
+w.walls = None
 
 # out of the goal's hands
 w.cubes, w.script = [], None

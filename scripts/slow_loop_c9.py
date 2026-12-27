@@ -129,7 +129,7 @@ def goal(a) -> int:
     if placement.get("state") != "placed":
         return 1
     if a.object:        # RFC-0058: the goal finds its object through the model; Mission Control's defaults for the kind
-        kind, params, budget = "go_to_object", {"kind": a.object, "via": "perception"}, {"minutes": a.within_s / 60}
+        kind, params, budget = "go_to_object", {"kind": a.object, "via": "perception", **({"search": True} if a.search else {})}, {"minutes": a.within_s / 60}
         done = {"within_m": 0.35, "facing_deg": 45.0, "within_s": a.within_s}
     else:
         kind, params, budget, done = "point", {"x": goal_xy[0], "y": goal_xy[1]}, None, {"within_m": 0.25, "within_s": a.within_s}
@@ -200,6 +200,7 @@ def main() -> int:
     g.add_argument("--within-s", type=float, default=150.0)
     g.add_argument("--start", type=lambda t: [float(v) for v in t.split(",")], default=START, help="x,y,yaw of the placement (default 0,2.3,1.5708: facing +y, the cubes behind it)")
     g.add_argument("--goal", type=lambda t: [float(v) for v in t.split(",")], default=list(GOAL), help="x,y of the goal (default 1.0,2.3)")
+    g.add_argument("--search", action="store_true", help="with --object: go on through the rooms until it is seen (RFC-0061)")
     g.add_argument("--object", metavar="NAME", help="go to this object through perception instead (RFC-0058): `red cube`")
     a = ap.parse_args()
     return {"prepare": prepare, "fake-gateway": fake_gateway, "goal": goal}[a.cmd](a)

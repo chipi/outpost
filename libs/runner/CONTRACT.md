@@ -642,6 +642,12 @@ those that explore which a given map, or `map_mode: scene`, is taken for. Refusa
 and `seen_on_arrival` (true). Its failures' `reason` begins with `perception_over_budget`,
 `perception_<reason>`, `target_not_where_it_was` or `target_not_checked`.
 
+**`search: true` (RFC-0061 step S1), beside `via`:** when the look round from the start finds nothing,
+the robot goes on from place to place, each the one that shows the most unseen floor of the map for
+the way to it, until the object is confirmed, no place is worth the drive, or the time or the calls
+are spent. Its `not_found` says from how many places it looked and how much of the floor that can be
+seen it saw. Without it the goal looks round from where it stands only.
+
 ## 1.12: `progress.plan` (acceptance D1)
 
 Additive: a navigator below 1.12 sends no `plan`, and a reader treats its absence as "not reported".

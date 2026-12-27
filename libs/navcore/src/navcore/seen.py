@@ -11,18 +11,22 @@ from navcore.decision import decision
 from navcore.explorer import Explorer, wrap
 from navcore.follow import FollowState, Twist
 from navcore.grid import EmptyMap
+from navcore.viewpoints import Viewpoints
 from worldmodel.site import inside
 
 ARRIVAL_ANSWERS = 2     # RFC-0058 D6: a model answers nothing one time in five, so one empty answer after the arrival is not enough to call the target gone
 TARGETS = 2             # D6: the target, and once another of its kind when the first fails
 POLL_S = 0.05
+SURE = 0.75             # a search counts the floor out to this share of the range an object can be placed at: the paid runs of 2026-12-27 had cubes missed at the far end of it
+LEGS_LOST = 5           # a search ends after this many places the robot could not get to
 TURN_S, TURN_TRIES = 8.0, 3     # one turn takes at most this long (explorer.turn's), and is corrected from rest this many times at most
 
 
 class Seeker:
-    def __init__(self, nav, explorer: Explorer, kind: str, name: str, seconds: float, within: list | None = None, on_target=lambda xy: None):
-        """`within`: the outline of the area the goal is limited to, or None."""
-        self.within = within
+    def __init__(self, nav, explorer: Explorer, kind: str, name: str, seconds: float, within: list | None = None, on_target=lambda xy: None, search: bool = False):
+        """`within`: the outline of the area the goal is limited to, or None. `search`: when the look round finds nothing, go on to where the unseen floor of the map can be seen (RFC-0061)."""
+        self.within, self.search_on = within, search
+        self.views = None       # what floor a search has looked at (navcore.viewpoints)
         self.nav, self.explorer, self.kind, self.name, self.on_target = nav, explorer, kind, name, on_target
         self.end = time.monotonic() + seconds
         info = nav.perception_info
@@ -99,6 +103,8 @@ class Seeker:
         first, began_ns = self.nav.loc.pose()[2], self.now_ns()
         looks = [{"step": k + 1, "heading": wrap(first + 2 * math.pi * k / self.steps), "answers": 0} for k in range(self.steps)]
         for event in ("look_round", "look_again"):
+            if event == "look_again" and self.search_on and not self.glimpses(began_ns):
+                break       # nothing was glimpsed here: a search has better places to look from than this one again
             if event == "look_again":
                 glimpses = self.glimpses(began_ns)
                 looks.sort(key=lambda q: -sum(abs(wrap(b - q["heading"])) <= math.pi / self.steps for b in glimpses))
@@ -113,10 +119,65 @@ class Seeker:
                                    confirmed=bool(self.known()))
                 if self.known():
                     return True, None
-        return False, self.nothing(sum(q["answers"] == 0 for q in looks))
+        unanswered = sum(q["answers"] == 0 for q in looks)
+        if self.search_on and not self.over() and not self.nav.intake.final and self.nav.intake.counts["placed"]:
+            return self.search(unanswered)
+        return False, self.nothing(unanswered)
 
-    def nothing(self, unanswered: int) -> tuple:
-        """(state, reason) of a search that confirmed nothing."""
+    def costs(self):
+        return self.nav.grid().with_points(self.nav.blocked + self.nav.semantic_points())
+
+    def search(self, unanswered: int) -> tuple:
+        """(whether the kind is confirmed, why not): from place to place, each the one that shows the most unseen floor for the way to it, looking only along the headings that show some (or that
+        had a sighting), until the kind is confirmed, no place is worth the drive, or the time or the calls are spent."""
+        nav, lost, places = self.nav, 0, 1
+        half = math.radians(nav.perception_hfov_deg) / 2
+        costs = self.costs()
+        views = self.views = Viewpoints(nav._map_raw, SURE * float(nav.perception_info["range_m"]), nav.pivot_obstacle_m, lambda p: self.within is None or inside(p, self.within))
+        views.seen |= views.view(nav.loc.pose()[:2])
+        began_ns = self.now_ns()
+        while not self.over() and not nav.intake.final and lost < LEGS_LOST:
+            costs = self.costs()
+            best = views.next(costs, nav.loc.pose()[:2])
+            if best is None:
+                break
+            stand, gain = best
+            self.explorer.note(event="search", to=[round(v, 2) for v in stand], seen=round(views.share(), 3), places=places,
+                               decision=decision("search", f"no {self.name} yet: the place that shows the most unseen floor for the way to it", gain=round(gain, 3), seen=round(views.share(), 3)))
+            out = nav.go_to(stand, max(self.end - time.monotonic(), 0.0))
+            if self.known():
+                return True, None
+            if out["status"] != "reached":
+                lost += 1
+                views.drop(costs, stand)
+                self.explorer.note(event="search_leg_failed", to=[round(v, 2) for v in stand], why=out.get("why") or out["status"])
+                continue
+            places += 1
+            at, yaw = nav.loc.pose()[:2], nav.loc.pose()[2]
+            headings = [wrap(yaw + 2 * math.pi * k / self.steps) for k in range(self.steps)]
+            for heading in headings:
+                glimpsed = any(abs(wrap(b - heading)) <= math.pi / self.steps for b in self.glimpses(began_ns))
+                shows = views.sector(at, heading, half)
+                if not shows and not glimpsed:
+                    continue
+                if self.over() or nav.intake.final:
+                    break
+                if not self.face(heading):
+                    break
+                answers = self.look_here()
+                self.explorer.note(event="look_round", step=headings.index(heading) + 1, of=self.steps, heading_deg=round(math.degrees(nav.loc.pose()[2]), 1), answers=answers,
+                                   confirmed=bool(self.known()))
+                if self.known():
+                    return True, None
+                if answers:
+                    views.seen |= shows
+                else:
+                    unanswered += 1
+            views.drop(costs, stand)
+        return False, self.nothing(unanswered, places)
+
+    def nothing(self, unanswered: int, places: int = 0) -> tuple:
+        """(state, reason) of a search that confirmed nothing; `places`: how many it looked from, 0 for the look round from the start alone."""
         intake = self.nav.intake
         if intake.final:
             return "failed", self.model_failed()
@@ -124,6 +185,8 @@ class Seeker:
             return "failed", self.model_failed()
         far = any(k == self.kind for k in intake.far)
         over = "the time is spent" if time.monotonic() >= self.end else "the robot looked all round twice from where it stood"
+        if places:
+            over = f"looked from {places} places and saw {self.views.share():.0%} of the floor that can be seen" + ("; the time is spent" if time.monotonic() >= self.end else "")
         return "not_found", f"no {self.name} found; {over}" + ("; one was seen, too far to say where" if far else "") + (f"; {unanswered} headings had no answer" if unanswered else "")
 
     def model_failed(self) -> str:
