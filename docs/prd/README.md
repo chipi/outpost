@@ -21,3 +21,5 @@ surface ([How we decide and document](../process.md), [the surface map](../surfa
   lab](PRD-008-the-phone-app.md) (Draft, 2026-12-20)
 - [PRD-009 — Learning the science of sensors, in the
   Workshop](PRD-009-learning-the-science-of-sensors.md) (Proposed, 2026-12-21)
+- [PRD-010 — Training projects: from a problem to a conclusion](PRD-010-training-projects.md)
+  (Proposed, 2026-12-27)
