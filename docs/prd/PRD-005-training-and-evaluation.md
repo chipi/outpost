@@ -6,8 +6,8 @@ drafted 2026-11-30; its open questions decided by the operator the same day.
 ([RFC-0052](../rfc/RFC-0052-the-model-gateway.md) section 4).
 **FR2.1, FR2.2 and FR2.3 rewritten in place on 2026-12-26** (trainers as plug-ins,
 [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md), accepted by the operator);
-goal 3 follows. FR2.1 formerly read "Nothing in the platform logs in to the DGX"; FR2.3 formerly held
-the adapter back until the homelab offers a machine interface.
+goal 3 follows. FR2.1 formerly read "Nothing in the platform logs in to the DGX"; FR2.3 formerly
+held the adapter back until the homelab offers a machine interface.
 
 - **Authors**: drafted by an agent for Marko Dragoljevic
 - **Surfaces**: the command line, Mission Control (requests, promotion), the Observatory (the
@@ -34,24 +34,25 @@ the homelab for a GPU window, train, copy the files back, test them in the train
 lab's evaluation against the rules, read a comparison, and edit a profile. The records of one model
 (its training, its tests, its evaluation, its use) are joined from memory. This PRD says what the
 operator and an agent must be able to do and see across that loop, and which of the three surfaces
-holds each part. It keeps the rules that do not move: the operator promotes, the DGX is the
-homelab's, a learned controller never has the last word, and a model is its checksums.
+holds each part. It keeps the rules that do not move: the operator promotes, a training
+machine is a resource its owner runs, a learned controller never has the last word, and a model is
+its checksums.
 
 ## Background & Context
 
 - **The method moves, the model does not.** ADR-0028 decision 1: for a learned local controller,
   "train in simulation on the robot's own body and sensor, test it in its training scenes with the
-  recipe-bar harness, evaluator it in the lab against the rules with the evaluation harness, then plug
-  it
+  recipe-bar harness, evaluator it in the lab against the rules with the evaluation harness, then
+  plug it
   into the layer". A model is trained on one body and one sensor and is bound to that robot and
   layer (ADR-0028 decision 3). In MVP 2 only the duck has a learned plugin of ours
   (RFC-0025 section 3.12).
-- **Three things do three jobs.** The trainer (microduck-nav, on the DGX) makes a checkpoint. The
-  recipe-bar harness (microduck-nav `docs/BAR.md`) measures a checkpoint in its training scenes,
-  paired scene by scene, with no lab simulator and no navigator in the loop. The lab's evaluation
-  (robotics-evals, built on eval-harness 0.8.1, plus `lab-challenge` and `lab-scenarios` here) runs
-  the plugin in the real navigator on frozen scenario sets and compares it with the rules. Only the
-  third can promote.
+- **Three things do three jobs.** The trainer (microduck-nav, on any machine that can run it) makes
+  a checkpoint. The recipe-bar harness (microduck-nav `docs/BAR.md`) measures a checkpoint in its
+  training scenes, paired scene by scene, with no lab simulator and no navigator in the loop. The
+  lab's evaluation (robotics-evals, built on eval-harness 0.8.1, plus `lab-challenge` and
+  `lab-scenarios` here) runs the plugin in the real navigator on frozen scenario sets and compares
+  it with the rules. Only the third can promote.
 - **Two systems that differ in one layer.** ADR-0023 decision 6: a system is a robot and its
   layers' plugins, and the rules against a learned controller on the duck is "the comparison the
   platform is built for" (RFC-0025 section 3.12): same sensing, localisation, planning, safety and
@@ -90,7 +91,7 @@ homelab's, a learned controller never has the last word, and a model is its chec
 - A third app (a Lab Bench), MLflow or any adopted model registry (ADR-0028 decision 7). RFC-0031
   section 8 lists when to split.
 - Automatic promotion by a metric (ADR-0028, alternatives).
-- Running the DGX, its swaps, its windows or its nightly: the homelab's.
+- Running a training machine, its windows or its other work: its owner's.
 - A STOP control for a training request (RFC-0031 section 7.4).
 - A new general experiment tracker. TensorBoard keeps the raw curves.
 - Evaluation runs on a real robot. An evaluation is a simulator job (RFC-0031 section 7.5).
@@ -166,13 +167,14 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
   10.2 step 1. Today the training guide holds the smoke test and M1
   (`docs/training/running-and-results.md:8`).
 
-### FR2: The DGX boundary
+### FR2: The boundary with a training machine
 
 - **FR2.1** [Approved] all. The platform reaches a machine only through a trainer entry its owner
-  granted, which may be the DGX. Nothing else logs in, runs docker, runs a swap script, edits a
+  granted. Nothing else logs in, runs docker, runs a swap script, edits a
   stack's `.env` or touches the production socket. The owner prepares the machine and decides what
-  the login may do; the owner's rules override the lab's checks. On the DGX, the granted login
-  never runs the swap script; the homelab swaps on the operator's per-run go. ADR-0028 decision 8;
+  the login may do; the owner's rules override the lab's checks. Where a run needs
+  the machine's other work moved aside, its owner does that on the operator's per-run go, and the
+  granted login never does. ADR-0028 decision 8;
   RFC-0057.
 - **FR2.2** [Approved] CLI, MC, OBS. A result comes back by `fetch` or by hand and is imported as
   files into a `training/` folder beside the runs, through one token-gated import route that the
@@ -181,14 +183,16 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
   folder's contents are RFC-0031 section 6.2's (step 2 of section 10.2); RFC-0057 section 5.
 - **FR2.3** [Approved] MC. A trainer service with `local` and `ssh` adapters (submit, status, logs,
   cancel, fetch) is built after the ledger, as RFC-0057 section 6 orders. Until a machine's entry
-  exists, that machine is used by hand as today. The DGX is an ordinary `ssh` entry, planned and
-  not reachable until the homelab creates its login; nothing in the lab triggers a GPU swap. RFC-0031
+  exists, that machine is used by hand as today. A
+  machine is an entry in the installation file and no part of the platform: none is named here, and
+  nothing in the lab triggers a change to a machine's other work. RFC-0031
   sections 6.2 and 11 Q6; RFC-0057.
 - **FR2.4** [Approved] all. Training code of every kind runs as a user made only for training, in a
   sandbox closed by default: its programs, its Python and its inputs to read, its own job folder to
-  write, and no network while it trains. A trainer that cannot hold this takes no job, and no setting
-  turns it off. The lab enforces it where it starts the job; on the DGX the homelab keeps it; on a
-  hand-carried trainer the lab checks only the result. The operator, 2026-12-27; ADR-0045.
+  write, and no network while it trains. A trainer that cannot hold this takes no job, and no
+  setting turns it off. The lab enforces it where it starts the job; on a machine its owner starts,
+  the owner keeps it; on a hand-carried trainer the lab checks only the result. The operator,
+  2026-12-27; ADR-0045.
 
 ### FR3: The recipe-bar harness, in the training scenes
 
@@ -217,8 +221,8 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
 - **FR4.1** [Built] CLI. Freeze a set of challenge scenarios as one JSON each plus a manifest; turn
   failed runs into training scenarios; write a training pool excluding evaluation sets by manifest:
   `lab-scenarios export`, `mine`, `pool` in `libs/runner/src/outpost_runner/scenarios.py`.
-- **FR4.2** [Built] CLI. Run a challenge N times on its generated scenes, evaluated by truth, each run
-  an Observatory run with its build identity; a real-robot host refuses a learned controller:
+- **FR4.2** [Built] CLI. Run a challenge N times on its generated scenes, evaluated by truth, each
+  run an Observatory run with its build identity; a real-robot host refuses a learned controller:
   `lab-challenge` in `libs/runner/src/outpost_runner/challenge.py`.
 - **FR4.3** [Built] CLI. Frozen sets and the rule's goals exist in the evaluation project:
   `/work/robotics-evals/data/datasets/avoidance_v1.json`, `avoidance_v2.json`, `avoidance_val.json`,

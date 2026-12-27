@@ -235,7 +235,7 @@ What C needs:
 | --- | --- |
 | `local` | runs it; CPU only until GPU access is built |
 | `ssh` | the same, once the ssh adapter exists |
-| `manual` (how the DGX is reached today; an `ssh` entry when its login exists) | **records the request and shows what to give the machine's owner.** Nothing starts from the page, and the button says "Record request" |
+| `manual` (any machine the lab has no login for) | **records the request and shows what to give the machine's owner.** Nothing starts from the page, and the button says "Record request" |
 
 ### 6.4 Import
 
@@ -333,7 +333,7 @@ implement it once the reviews are done.
 | Two sets are not enough; the duck never had a deciding one | lab, reviewer | four roles (4.1) |
 | "Better training could not show its value" was too strong | lab, reviewer | section 1 |
 | The approver token on a Workshop page | lab, reviewer | Mission Control's screen (6.1, 6.5) |
-| Nothing carried the go to the trainer; the DGX cannot be launched | reviewer | 6.2, 6.3 |
+| Nothing carried the go to the trainer; a machine with no login cannot be launched | reviewer | 6.2, 6.3 |
 | Import cannot happen from the page | reviewer | 6.4 |
 | Agent write tools contradict a decision | reviewer | section 5 |
 | "About seven scenes" was wrong; it is 6 to 12 | lab, advisor | the table in 4.2 |

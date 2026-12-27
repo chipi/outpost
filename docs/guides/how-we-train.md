@@ -5,8 +5,9 @@ rule is [ADR-0045](../adr/ADR-0045-training-runs-contained.md); the job, the tra
 are [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md).
 
 **Status, 2026-12-27: proven on this computer with one tiny job,** from the request in Mission
-Control to the run in the Observatory. No vision model, robot policy or DGX run has used it yet. The
-last section says what has been run.
+Control to the run in the Observatory. A short robot training
+has used it too. No vision model, and no training on another machine, has. The last section says
+what has been run.
 
 ## The rule
 
@@ -46,13 +47,14 @@ The finished model is an ONNX file, whatever kind of training made it.
 | Machine | How a job gets there | Who keeps the rule |
 | --- | --- | --- |
 | This computer (Linux) | the trainer service, a `local` entry: [set it up](train-as-another-user.md) | the lab: it tests the sandbox and refuses the job if it does not hold |
-| The DGX | a request to the homelab, which starts the run on the operator's go | the homelab, in its own containers |
+| A machine someone looks after (a shared GPU server) | a request to its owner, who starts the run on the operator's go | its owner, by this same rule |
 | Any machine you reach over ssh | not built (RFC-0057 step 6) | the lab, once it is built |
 | A Colab, a friend's machine, a cluster someone else runs | you carry the job there and the result back: [by hand](train-by-hand.md) | **whoever starts it.** The lab cannot enforce it there and checks only the result |
 | A Mac, as a `local` trainer | refused: no sandbox for it yet | |
 
-A machine is an entry in your installation file. Nothing in a recipe names a machine or a make of
-graphics card, so a recipe runs wherever its requirements are met.
+A machine is a resource, not part of the lab: an entry in your installation file that you can add,
+swap or remove. Nothing in a recipe or a project names a machine or a make of graphics card, so a
+recipe runs wherever its requirements are met.
 
 ## What a recipe must do
 
@@ -79,8 +81,8 @@ The tiny example in `libs/trainhost/example` follows all of this.
 
 ## Not possible yet
 
-- **A graphics card on a `local` trainer.** Small jobs run on the CPU. Large robot training runs on
-  the DGX.
+- **A graphics card on a `local` trainer.** Small jobs run on the CPU. Large robot
+  training needs a machine with a graphics card, started by its owner.
 - Sending a job over ssh.
 
 ## What has been run
@@ -90,5 +92,5 @@ The tiny example in `libs/trainhost/example` follows all of this.
 | The training user on this machine | made, and tried: it cannot open the operator's home or keys |
 | The sandbox | built; a program that tried 46 ways out, as the real training user, got out by none |
 | A whole job, from Mission Control to the Observatory | run once, the tiny example on the CPU, in a folder of its own. The operator approved it in chat and an agent did the steps; the steps by hand are **not tried** |
-| A robot recipe in the sandbox | **not run**; its needs are known from reading its code |
-| The DGX under the rule | changed by the homelab, **not proven**: no run has used it |
+| A robot recipe in the sandbox | run once on this machine, the duck's, 5 rounds on the CPU (job `1081c1ce`): trained, fetched, imported and shown. Far too short to make a useful model |
+| A shared GPU server under the rule | its owner changed it to keep the rule, **not proven**: no run has used it |

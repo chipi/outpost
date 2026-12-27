@@ -44,9 +44,10 @@ what it needs, and make that work.
 5. **It holds where the lab starts the job:** the `local` trainer now, and the `ssh` trainer when it
    is built. A `manual` trainer (a notebook, a friend's machine, a cluster its owner runs) starts
    the job itself: the lab cannot enforce this there, and checks only the result it imports.
-6. **The DGX is the homelab's.** It starts the runs there, in its own containers, on the operator's
-   go for each run. This list is the standard for those runs too, and the homelab keeps it, in its own
-   repository: this one cannot enforce it there.
+6. **A machine someone else looks after is theirs.** They start the runs there, on the operator's go
+   for each run. This list is the standard for those runs too, and the machine's owner keeps it: this
+   repository cannot enforce it there. (Reworded 2026-12-27, the operator: a machine is a resource,
+   not part of the platform. It named the DGX, which is one such machine.)
 
 ## Consequences
 

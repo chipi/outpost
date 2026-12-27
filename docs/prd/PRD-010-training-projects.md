@@ -81,8 +81,9 @@ holds that: the problem, the goal, every attempt with its one change, the scores
 - **FR3.3** Every launch runs contained (ADR-0045), on whichever trainer entry the person chose.
 - **FR3.4** The project shows the job waiting, running, failed or done, says when an approval
   has expired, and shows how long a stop can take.
-- **FR3.5** On a machine the lab cannot start (a `manual` trainer, the DGX today), the button says
-  so: it records the request and shows what to give the machine's owner.
+- **FR3.5** On a machine the lab cannot start (a `manual` trainer), the button says so: it records
+  the request and shows what to give the machine's owner. No project, page or recipe names a
+  particular machine: machines are entries in the installation file and can be swapped.
 - **FR3.6** The result is fetched by a second approval. Importing it is one command at first.
 
 ### FR4: Scores and choosing

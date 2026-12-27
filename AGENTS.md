@@ -135,8 +135,9 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    [`docs/guides/how-we-train.md`](docs/guides/how-we-train.md)): vision models and robot policies
    alike, as a user made only for training, in a sandbox closed by default, with no network while it
    trains. Never start training code from your own shell, a script or a notebook on this machine, and
-   never loosen the sandbox to make a recipe work: that is a gap to raise with the operator. The DGX's
-   runs are the homelab's, on the operator's go for each run.
+   never loosen the sandbox to make a recipe work: that is a gap to raise with the operator. A
+   machine is a resource named in the installation file, never part of the platform. One that someone
+   else looks after is started by them, on the operator's go for each run.
 
 ---
 
