@@ -1,10 +1,14 @@
 # RFC-0059: Training projects: why we train, what we tried, and which one won
 
-**Status:** Proposed, revision 2, 2026-12-27. Nothing here is built. The operator agreed the split
+**Status:** Proposed, revision 3, 2026-12-27. Nothing here is built. The operator agreed the split
 between the apps on 2026-12-27 and asked for the reviews below before any build.
 **Product document:** [PRD-010](../prd/PRD-010-training-projects.md).
-**Reviews of revision 1:** the robotics lab's session and an independent reviewer, both 2026-12-27;
-section 12 says what each changed.
+**Reviews:** revision 1 by the robotics lab's session and an independent reviewer, revision 2 by the
+lab again and by the advisor (verdict: build after changes), all 2026-12-27. Section 12 says what
+they changed.
+**Amends, once accepted:** ADR-0028 decision 7 (the Workshop gains projects); RFC-0057 section 4
+("The Workshop shows and checks, never submits") and step 5 (how the go reaches the trainer);
+PRD-005 FR1.3 (a request can also be made from a project).
 **Builds on:** [ADR-0028](../adr/ADR-0028-the-learning-lifecycle.md),
 [ADR-0038](../adr/ADR-0038-apps-on-one-platform.md),
 [ADR-0045](../adr/ADR-0045-training-runs-contained.md),
@@ -24,7 +28,7 @@ changes a robot. The Observatory shows the evidence.
 | --- | --- |
 | Run a training contained on this machine, and import its result | built; one tiny job has gone through it, with commands typed by hand at four points |
 | A training's page with its curves | built (the Observatory) |
-| Score a robot on a dataset, compare two evaluations | built (`outpost-runner evaluation`, RFC-0051); it cannot yet take a trained model without the four changes of section 7 |
+| Score a robot on a dataset, compare two evaluations | built (`outpost-runner evaluation`, RFC-0051); it cannot yet do what a decision needs (section 7) |
 | The duck's goals, rounds and statistics | in a private evaluation project, by hand; no page of the lab shows them |
 | Label pictures | built (the Workshop) |
 | Score vision models | designed (RFC-0056, W1d), not built |
@@ -36,9 +40,9 @@ same 40 hard scenes, 2026-11-26 to 2026-11-30. The rules of that date reached 23
 reached 21, with 2 collisions, and none met the goal. M2b changed two things at once, so its loss
 could not be assigned, and two more trainings were needed to separate them. Each of the rules' 17
 failures was placed in the navigator (one run per scene), which limits what a better controller can
-show; it does not hide it, since the best training passed 6 scenes the rules failed and failed 8 they
-passed. The navigator has changed since, so none of these scores says how a training would do on it
-now.
+show; it does not hide it, since the best training passed 6 scenes the rules failed and failed 8
+they passed. The navigator has changed since, so none of these scores says how a training would do
+on it now.
 
 ## 2. A project
 
@@ -52,9 +56,9 @@ now.
 | `attempts` | section 3 |
 | `conclusion` | `winner`, `none_good_enough` or `stopped`, the reason, what was learned, who and when |
 
-**The goal locks at the first launch**, and its sha256 is written into the note of every request made
-from the project, so Mission Control's own ledger holds an independent copy of which goal was in
-force. A later change is a dated amendment that keeps the old text and is shown beside the goal.
+**The goal locks at the first launch**, and its sha256 is written into the note of every request
+made from the project, so Mission Control's own ledger holds an independent copy of which goal was
+in force. A later change is a dated amendment that keeps the old text and is shown beside the goal.
 
 **When the baseline's commit is no longer the one in use**, the page says so, and scores from
 different commits are never put in one verdict. They can be shown, marked.
@@ -87,25 +91,61 @@ from new seeds, so a `decide_on` set costs run time and does not take scenes fro
 
 ### 4.2 The decision rule, written before the first launch
 
-- **The test.** Attempt and baseline play the same scenes at the same commit, each scene several
-  times. The unit is the scene: the difference in its share of passes. The test is an exact paired
-  sign-flip test, two-sided, at 0.05.
-- **Several attempts.** On `choose_on` the readings are corrected for the number of attempts (Holm).
-  On `decide_on` one attempt faces the baseline, once.
-- **The size.** The project says how many scenes and repeats, and the page says beforehand what such
-  a set can show. With 40 scenes and one run each, an attempt has to win about seven scenes more than
-  it loses. A smaller gain exists and will read "not shown".
-- **A second reading.** Once a `decide_on` set has been read for a candidate it is spent. It becomes
-  a `choose_on` set, and the next candidate needs a new one. The page enforces this.
+It is applied on `decide_on`, to one candidate against the baseline.
+
+- **The runs.** Both play the same scenes at the same commit, with the same seeds and sensor draw,
+  each scene the same number of times. A repeat varies nothing but the simulator's own
+  non-determinism. An unsound run (a real-time factor under 0.95) is redone, on either side.
+- **The test.** The unit is the scene, the number is the difference in its share of passes, and the
+  statistic is the mean of those differences. The test flips signs, two-sided, at 0.05: exact when
+  25 or fewer scenes differ, otherwise sampled, with the number of flips and the seed recorded. With
+  one run per scene it is the exact sign test.
+- **How much is enough**, one run per scene, by the number of scenes where the two differ:
+
+  | Scenes that differ | 6 | 8 to 12 | 14 to 20 | 22 to 26 |
+  | --- | --- | --- | --- | --- |
+  | Wins needed over losses | 6 | 8 | 10 | 12 |
+
+- **What a set can show is said beforehand**, computed from the baseline's own pass shares. The
+  advisor's simulation for 40 scenes like the duck's, a chance of seeing a real gain:
+
+  | Runs per scene | about 3 more passes of 40 | about 6 more | about 8 more |
+  | --- | --- | --- | --- |
+  | 1 | 9 % | 29 % | 59 % |
+  | 3 | 30 % | 80 % | 99 % |
+  | 5 | 46 % | 95 % | 100 % |
+
+  It assumes independent repeats and an even gain, so these are upper bounds. **Three runs per scene
+  is the default.** At the duck's measured pace that is about 5.5 hours for a candidate and its
+  baseline.
+- **A set is spent once read.** A project may declare before the first reading that a set serves up
+  to k candidates, each then read at 0.05 / k, so that the baseline is played once. After that it is
+  a `choose_on` set and a new one is made.
+- **What the verdict is about** is this model, by its sha256. "The one change caused it" needs at
+  least two training seeds; with one, the page says "one seed".
+
+**Limits** are counts, not tests. On `must_hold` the candidate does no worse than the baseline over
+the same scenes and repeats, and has no collision (ADR-0028 decision 5). On the harder sets a
+contact limit is relative: no more than the baseline's over the same scenes and repeats, since the
+rules themselves had 1 contact in 51 runs. A goal that allows any drop on `must_hold` says how much,
+beforehand, and needs the operator's word, because it departs from ADR-0028.
+
+**A `decide_on` set** goes on the training pool's exclusion list when it is made. It never uses a
+sealed set of another purpose (challenges 29 to 31, seeds 501 to 508, are the navigator's). Scenes
+narrower than the stack's measured floor at that commit are reported apart: they test the geometry.
 
 ### 4.3 The order
 
 1. Curves show whether learning happened. They may shortlist checkpoints by a rule written first;
    `select_on` picks one. They never choose between attempts.
-2. An attempt that breaks a limit, or loses on `must_hold`, is out whatever its main score.
-3. The best on `choose_on` goes to `decide_on`.
-4. A reading says "better", "worse" or "not shown", with counts. "Not shown" is never "equal".
+2. An attempt over a limit is out, whatever its main score.
+3. `choose_on` **ranks** the attempts by their counts. It proves nothing, and the page says so.
+4. The best goes to `decide_on`, where the rule reads "better", "worse" or "not shown", with counts.
+   "Not shown" is never "equal".
 5. The operator concludes. An agent may draft it.
+
+A project's rule governs what the lab evaluates from here on. The duck's recorded history keeps the
+rule it was read by (robotics-evals, `docs/R5-PREREGISTRATION.md`).
 
 ## 5. Who owns what
 
@@ -116,28 +156,27 @@ from new seeds, so a `decide_on` set costs run time and does not take scenes fro
 | **Observatory** | training runs, evaluations and comparisons, read only | judge, or write to a project |
 | **Trainer service** | the job while it runs | know what a project is |
 
-This amends ADR-0028 decision 7 (the Workshop gains projects) and keeps ADR-0038.
-
-**Who may write.** Creating a project, adding an attempt and drafting a conclusion need nothing more
-than the Workshop's other writes do. Locking or amending a goal and concluding always need the
-Workshop's own token, on this machine too. That stops an accident and an agent that was not given the
-token. It does not stop a process running as the operator, the same limit as the import key
-(RFC-0057). A winner reaches a robot only through Mission Control's record under the operator's named
+**Who may write.** A project's writes carry the client's name, and each event is chained to the one
+before. Locking, amending and concluding ask for a confirmation on the page; from another machine
+they need the Workshop's token, as its other remote writes do. No new credential is added: a process
+running as the operator could read one, so it would promise more than it gives. What protects the
+robot is Mission Control: a winner reaches one only through its record under the operator's named
 token, whatever the Workshop says.
 
 **Agents.** The Workshop's MCP server stays read only (the operator, 2026-12-23) and gains reads of
-projects. An agent proposes through the page's API, marked as a proposal.
+projects.
 
 ## 6. Launching
 
 ### 6.1 The steps
 
-1. The attempt's page builds the job and records it with Mission Control as a request.
+1. The attempt's page builds the job, checks it with the lab's own rules (`learning`, which the
+   Workshop may not import today: a boundary change that needs the operator's go) and records it
+   with Mission Control as a request.
 2. **Launch opens Mission Control's approval screen.** It shows Mission Control's stored job, never
    the Workshop's text about it. The operator approves there and returns.
-3. The trainer service collects the approved job and runs it, contained.
-4. The project shows its state from Mission Control. When it is done, a second approval brings the
-   result back.
+3. The job runs, contained. The project shows its state from Mission Control.
+4. When it is done, a second approval fetches the result, and it is imported.
 
 ### 6.2 How the go reaches the trainer
 
@@ -150,10 +189,24 @@ Mission Control never calls the trainer service (RFC-0057 step 5).
 | B. The Workshop's server carries it | simple | the Workshop then holds the service's token and every go |
 | **C. The trainer service collects it** | no app gains a credential for a trainer; works for a machine nothing can connect to | Mission Control keeps an approval until it is collected; a new route |
 
-**Recommendation: C.** The service asks Mission Control for approved work for its own entries, over
-a route with its own token scope that can do nothing else. The approval stays what it is: signed, one
-use, for one job and one action, with an expiry. Mission Control deletes it when it is collected or
-expires. The service checks it exactly as now.
+**Recommendation: C, after the page has run once with the typed step** (P3a, then P3b in section 9).
+What C needs:
+
+- **Collected in two steps.** The service asks for approvals for its entries; each is marked as its
+  own, and stays until the service confirms it was spent or it expires (15 minutes by default, an
+  hour at most). A crash in between loses nothing, and the service's own record of spent approvals
+  still allows one use only.
+- **An expired approval is shown** as "the approval expired, approve again", never as waiting.
+- **Its own token**, made only on the host: it may call the two collecting routes and nothing else,
+  and names the trainer entries it collects for. Two tokens cannot name the same entry. Stolen, it
+  can hand an already approved job to a trainer; it can approve nothing and drive nothing.
+- **A cancel is collected too**, so the time between two asks is how long a stop can take. It is set
+  to 5 seconds and shown. The machine's own stop, and the job's time limit, stay.
+- **Input files.** Mission Control stores the job and not its files. They go in a store named by
+  their sha256, `<data>/inputs/`, filled by a command (`outpost-learn input add`); the service
+  builds the job from there. The Workshop names inputs and writes none.
+- **New exposure:** Mission Control holds a live approval until it is confirmed. Today it holds
+  none.
 
 ### 6.3 What Launch reaches
 
@@ -161,25 +214,30 @@ expires. The service checks it exactly as now.
 | --- | --- |
 | `local` | runs it; CPU only until GPU access is built |
 | `ssh` | the same, once the ssh adapter exists |
-| `manual` (the DGX today) | **records the request and shows what to give the machine's owner.** Nothing starts from the page, and the button says "Record request" |
+| `manual` (how the DGX is reached today; an `ssh` entry when its login exists) | **records the request and shows what to give the machine's owner.** Nothing starts from the page, and the button says "Record request" |
 
 ### 6.4 Import
 
-The import stays behind its own key. The second approval covers fetch only at first, and the page then
-shows the one command to run. Import from the page is question 1.
+The import stays behind its own key. The second approval covers fetch only at first, and the page
+then shows the one command to run. Import from the page is question 1.
 
 ### 6.5 The approval's safety
 
-All apps share one origin, so a script on any page can read what another page stores. Mission Control
-keeps the token it is given in the browser's storage today. Opening its own screen is therefore not
-enough alone:
+All apps share one origin, so a script on any page can read what another page stores. Mission
+Control keeps the token it is given in the browser's storage today. Opening its own screen is
+therefore not enough alone:
 
-- an **approver** token is never stored in the browser: it is asked for on the approval screen and
-  kept in that page's memory only;
-- project text is always written as text and never as markup, and the Workshop's pages get a content
-  security policy that allows no inline script;
-- the Observatory's `/control/` mount passes on `Origin` and `Sec-Fetch-Site`, which it drops today,
-  so that Mission Control's cross-site check works through it.
+- **An approver token is never stored in the browser.** The approval screen asks for it and keeps it
+  in the page's memory. Mission Control answers what scope a token has, the ordinary token box
+  refuses an approver one, and one already stored is removed on load. On a phone a password manager
+  fills it.
+- **Project text is written as text**, never as markup, with a test that holds it, and the
+  Workshop's pages get a content security policy that allows no inline script.
+- **The cross-site check works through the Observatory's mount.** `/control/` drops `Origin` and
+  `Sec-Fetch-Site` today. It passes them on, with the browser's own host in `X-Forwarded-Host` as
+  `/workshop/` does, and Mission Control compares with that. Passing `Origin` alone would refuse
+  every approval, since the forward changes the host. A test drives it with a matching and a foreign
+  origin.
 
 A script that already runs inside this origin can still act on an open approval screen. Only a
 separate origin for approvals would stop that; it is not proposed here.
@@ -187,27 +245,29 @@ separate origin for approvals would stop that; it is not proposed here.
 ## 7. Scoring a trained model
 
 `outpost-runner evaluation run` reaches a learned model through a stored profile version that names
-it. Four changes make that usable from a project:
+it. What a decision still needs:
 
-1. A dataset item can set `depth_impairment`, as the duck's tests did.
-2. The evaluation's private installation carries the model file as it carries the profile version.
+1. Each scene can be played several times. Today a challenge item plays each seed once.
+2. A dataset item can set `depth_impairment`, as the duck's tests did.
 3. `evaluation compare` names the model on each side.
 4. The duck's sets exist as runner datasets, and a new `decide_on` set is generated.
+5. The model file is found when the installation keeps its models outside the data folder. In the
+   default layout it is already found, by reading; the first run checks this.
 
-The test of section 4.2 is added to `evaluation compare`, in the standard library, and checked against
-results the evaluation project has already computed. **Who runs an evaluation:** the operator or an
-agent, by the runner's command under the simulator's lock; the project shows the exact command and
-links the result. A page that starts evaluations is not in this RFC.
+The rule of section 4.2 goes into `runfile.evaluation_pairs`, where the pairing already is, so the
+command line, the Observatory's comparison and the project page say the same thing by construction.
+The Workshop reads it from the Observatory's API and never recomputes it.
 
-**Vision.** The Workshop's Score is not a bench and promotes nothing (RFC-0056 section 3). A vision
-project can name a winner only on a frozen, blind-labelled `decide_on` set with its rule written
-first, which is the detection bench RFC-0056 leaves unbuilt.
+**Who runs an evaluation:** the operator or an agent, by the runner's command under the simulator's
+lock. The project shows the exact command and links the result. A page that starts evaluations is
+not in this RFC.
 
 ## 8. Storage and API
 
 `<state>/workshop/projects/<id>/events.jsonl`: one event per change, appended, each carrying the
 sha256 of the one before; the project is what they add up to. Routes: list, read, create, add an
 attempt, attach a reference, lock or amend the goal, draft, conclude.
+The goal's sha256 at the lock is kept in the event and in every request's note.
 
 ## 9. Build order
 
@@ -215,13 +275,17 @@ Each step is reviewed, green and on `main` before the next.
 
 | Step | What | Proof |
 | --- | --- | --- |
-| P1 | Projects and attempts: create, read, write, conclude; the page; the duck's history as the first project; links to Mission Control's requests | the seven attempts match the evaluation project's records; a new project is made from the page |
-| P2 | Scores: section 7, the roles and the decision rule on the page | one trained model scored against the rules from a project, at one commit |
-| P3 | Launch: section 6, on the `local` trainer | one job launched and brought back with no terminal but the import |
+| P1 | The record: projects, attempts, lock and amend, conclude; the page; the duck's history as the first project, entered with links | the seven attempts match the evaluation project's records; a new project is made from the page |
+| P2a | The runner: section 7's five points | one trained model and the rules scored at one commit, by command |
+| P2b | The decision rule in `runfile`, in the Observatory's comparison and on the project page | it agrees with the evaluation project's recorded p-values within 0.01 (its tool samples); a planted gain is found and a planted null is not |
+| P3a | Launch: the request from the page, Mission Control's approval screen, section 6.5; the go is still typed into `outpost-train` | one job launched from a project with one typed step to start it |
+| P3b | The trainer service collects (section 6.2) | one job launched from a phone; a lost collection, an expired approval and a cancel each tested |
 | P4 | The winner's record in Mission Control (PRD-005 FR6), and going back | a simulated robot runs a chosen model, then its earlier version |
-| P5 | Vision: Score (W1d), the frozen set, the detection bench | one vision project concluded |
 
-P2 comes before P3: launching more trainings is worth little until they can be compared.
+**Vision** uses the same projects from P1 on. Naming a vision winner needs the detection bench,
+which is RFC-0054's and not on `main`; the Workshop's Score promotes nothing (RFC-0056 section 3).
+It follows as its own RFC, after P4. A vision winner is then a proposed setting of the camera
+(PRD-007 FR11), and reaches a robot through its profile.
 
 ## 10. Not in this RFC
 
@@ -230,25 +294,38 @@ statistics stay there); the ssh adapter and GPU access, which are RFC-0057's.
 
 ## 11. Questions
 
-1. **Import from the page?** Recommendation: not until P3 has run for real. Then an approval for
+1. **Import from the page?** Recommendation: not until P3b has run for real. Then an approval for
    `import`, carried out by the host-side service, which can read the key.
-2. **The page's own origin for approvals?** Recommendation: not now (section 6.5).
+2. **A separate origin for approvals?** Recommendation: not now (section 6.5).
+
+**Where this sits in the Workshop's order** (the operator, 2026-12-22: the rebuild, then lessons,
+then sensor by sensor): before the sensor-by-sensor work, on the operator's word of 2026-12-27 to
+implement it once the reviews are done.
 
 ## 12. What the reviews changed
 
 | Finding | From | Change |
 | --- | --- | --- |
-| "Today's rules" is a dated baseline; scores do not survive a navigator change | lab | the baseline's commit (section 2) |
-| A target of "more than 23" would call luck a win | both | the decision rule (4.2) |
-| Two sets are not enough; the duck never had a deciding one | both | four roles (4.1) |
-| "Better training could not show its value" was too strong | both | section 1 |
-| The approver token on a Workshop page | both | Mission Control's screen and section 6.5 |
+| "Today's rules" is a dated baseline; scores do not survive a navigator change | lab | the baseline's commit (2) |
+| A target of "more than 23" would call luck a win | lab, reviewer | the decision rule (4.2) |
+| Two sets are not enough; the duck never had a deciding one | lab, reviewer | four roles (4.1) |
+| "Better training could not show its value" was too strong | lab, reviewer | section 1 |
+| The approver token on a Workshop page | lab, reviewer | Mission Control's screen (6.1, 6.5) |
 | Nothing carried the go to the trainer; the DGX cannot be launched | reviewer | 6.2, 6.3 |
 | Import cannot happen from the page | reviewer | 6.4 |
-| Agent write tools contradict a decision; a conclusion had no identity | reviewer | section 5 |
-| A trained model cannot be scored without changes | both | section 7 |
+| Agent write tools contradict a decision | reviewer | section 5 |
+| "About seven scenes" was wrong; it is 6 to 12 | lab, advisor | the table in 4.2 |
+| Zero contacts would throw out the baseline itself | lab | relative limits (4.2) |
+| One run per scene sees almost nothing; three is the default | advisor | 4.2 |
+| A corrected test on `choose_on` would block and prove nothing | advisor | it ranks (4.3) |
+| Passing `Origin` alone would refuse every approval | advisor | 6.5 |
+| Collecting could lose a go; input files had no route; the collector's token was undefined | advisor | 6.2 |
+| A Workshop token for concluding promises more than it gives | advisor | section 5 |
+| RFC-0057's "never submits" and PRD-007's camera settings were contradicted unnamed | advisor | the header, section 9 |
+| P2 and P3 were two steps each; vision depends on an RFC not on `main` | advisor | section 9 |
 
 ## 13. Not verified
 
-Nothing here has been run. The `/control/` finding and the scoring path are read from the code. The
-sign-flip test's agreement with the evaluation project's results is P2's first check.
+The power figures are a simulation, not a measurement, and rest on its stated assumptions. The
+mount's headers, the model's path in an evaluation and the scoring gaps are read from the code and
+not run. The pace of 5.5 hours is worked out from one earlier batch of 210 runs.
