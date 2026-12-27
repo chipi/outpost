@@ -79,9 +79,9 @@ class DiffDrive:
             st.turning, st.turn_started = False, None
         elif not st.turning and abs(err) > self.pivot_first_rad:
             st.turning, st.turn_started, st.check_t = True, now, None
+        vyaw = max(-self.yaw_max_rad_s, min(self.yaw_max_rad_s, self.yaw_gain * err))      # a turn on the spot slows down towards its heading as the walk's does: at full rate to the band's edge it coasted past the other side and swung back
         if st.turning:
-            return Twist(self.slowest_mps if not pivot_ok else self.pivot_vx, math.copysign(self.yaw_max_rad_s, err))
-        vyaw = max(-self.yaw_max_rad_s, min(self.yaw_max_rad_s, self.yaw_gain * err))
+            return Twist(self.slowest_mps if not pivot_ok else self.pivot_vx, vyaw)
         hard = abs(vyaw) >= self.yaw_max_rad_s / 2
         return Twist(self.slowest_mps if (near or close) and hard else self.cruise_mps, vyaw)
 

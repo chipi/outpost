@@ -37,9 +37,27 @@ of 0.15, for this robot in the simulator. **Better, by the rule:**
   chance.
 - Which of the three changes does it was not taken apart. Contacts were not checked.
 
+## The NXT, with the one-line change alone
+
+Challenges 1 to 5 and 14 to 18, seeds 1 to 5, three times a side, interleaved: 150 runs a side in
+MuJoCo (2742b734 against cb183b6c). The rule was fixed before the first run. **No worse:**
+
+| | Before | After |
+| --- | --- | --- |
+| Passed | 147 of 150 | 146 of 150 |
+| Runs with a contact | 0 | 0 |
+| Distance to the goal at the end, median | 12.1 cm | 11.9 cm |
+
+- All seven failures, on both sides, are "no path on the map".
+- One condition of the rule was dropped after nine runs of "before" (thrown away) and before any of
+  "after": the LEGO simulator reports no clock, so its real-time factor could not be checked. A
+  simulator that ran slow would not have been seen.
+- The plain EV3 and the Track3r were not run with it; the camera robot was, above, with the values.
+
 ## Not done
 
-- Nothing is on main. The one-line change is shared by every LEGO robot and waits for the NXT's own
-  test. The two values are the camera robot's in the simulator only; `test_kit_variants` holds its
-  profile equal to the plain EV3's, so they need the operator's go, or the plain EV3's own test.
+- **The one-line change is on main (2026-12-28)**, for every LEGO robot, after the NXT's own test,
+  below. The two values are not: they are the camera robot's in the simulator only, and
+  `test_kit_variants` holds its profile equal to the plain EV3's, so they need the operator's go, or
+  the plain EV3's own test.
 - A real EV3's lag is not measured. Nothing here goes into `real`.

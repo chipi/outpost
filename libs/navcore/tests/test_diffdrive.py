@@ -49,11 +49,12 @@ for tag, prof, cruise, slowest, yaw_max, radius in (("nxt", NXT, 0.3, 0.1, 1.85,
     st = FollowState()
     first, done = round(math.degrees(d.pivot_first_rad), 6), round(math.degrees(d.pivot_done_rad), 6)
     check(f"{tag}: the pivot band is the profile's: pivot_first_deg {first:g} over pivot_done_deg {done:g}", first > done > 0 and (first, done) == ((30.0, 15.0) if tag == "nxt" else (60.0, 30.0)), (first, done))
+    rate = lambda deg: min(yaw_max, d.yaw_gain * math.radians(deg))       # noqa: E731    the turn on the spot slows down towards its heading (2026-12-28: at full rate to the band's edge it passed it and swung back)
     tw = d.drive(math.radians(first + 15), 0.0, 5.0, st, False, True, False)
-    check(f"{tag}: past pivot_first_deg ({first:g}): a turn on the spot to the left at the full turn rate, no creep",
-          st.turning and tw == Twist(0.0, yaw_max) and st.turn_started == 5.0, (tw, st))
+    check(f"{tag}: past pivot_first_deg ({first:g}): a turn on the spot to the left at yaw_gain times the error, capped at the turn rate, no creep",
+          st.turning and tw.vx == 0.0 and math.isclose(tw.vyaw, rate(first + 15)) and st.turn_started == 5.0, (tw, st))
     tw = d.drive(math.radians(done + 5), 0.0, 5.1, st, False, True, False)
-    check(f"{tag}: it keeps turning until within pivot_done_deg ({done:g})", st.turning and tw.vx == 0.0 and tw.vyaw == yaw_max, (tw, st))
+    check(f"{tag}: it keeps turning until within pivot_done_deg ({done:g}), slower as it gets there", st.turning and tw.vx == 0.0 and math.isclose(tw.vyaw, rate(done + 5)) and tw.vyaw < yaw_max, (tw, st))
     tw = d.drive(math.radians(done - 1), 0.0, 5.2, st, False, True, False)
     check(f"{tag}: ... and then walks again", not st.turning and tw.vx == cruise and tw.vyaw > 0, (tw, st))
     st = FollowState()
