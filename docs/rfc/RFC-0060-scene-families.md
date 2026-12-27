@@ -1,0 +1,123 @@
+# RFC-0060: Scene families: driving and recognition, for more than one robot
+
+**Status:** Proposed, 2026-12-27. Nothing here is built. The operator asked for it on 2026-12-27:
+scenes that are not only about the duck, with a variety of types where visual recognition is used.
+**Reviews:** the robotics lab's session answered the first outline on 2026-12-27; section 7 says what
+it changed. This text has not been reviewed.
+**Builds on:** [RFC-0059](RFC-0059-training-projects.md) section 4 (the roles of a set and the
+decision rule), [RFC-0058](RFC-0058-go-to-object-by-perception.md),
+[RFC-0056](RFC-0056-the-workshops-dataset-and-score.md),
+[ADR-0022](../adr/ADR-0022-the-truth-rule.md).
+**Amends, once accepted:** RFC-0058 section 9 point 5, only as section 4 says.
+
+## Summary
+
+A training project needs scenes to score on. Today the lab's scored scenes ask one question, "does
+it get past the obstacle", and most were made with one robot in mind. This RFC adds two groups:
+
+- **Driving scenes** for every robot that can take them, sized to that robot.
+- **Recognition scenes,** where the right answer depends on what the robot sees. Most are scored on
+  still pictures. A few are driven.
+
+## 1. What exists
+
+| Part | Today |
+| --- | --- |
+| Driving scenes from a seed | the challenges, obstacles and doorways among them |
+| Several runs per scene, and pairing two sides | written, in review (RFC-0059 step P2a) |
+| Objects in a scene | coloured boxes with a known place, `objects` in the scene file |
+| Pictures with known answers | one set of 200 rendered pictures of cubes and boxes, `datasets/b2-vision-t1`, and the script that made it |
+| A robot that drives to what it saw | the EV3 with the camera kit, in the simulator: one live goal reached |
+| Judging that goal | a report of which object the robot ended at; it passes or fails nothing |
+
+## 2. Driving scenes
+
+- **Families:** obstacles in the open, obstacles in a passage, and doorways.
+- **Sized to the robot.** The narrowest passage comes from the robot's own profile, corrected to its
+  measured floor. No width is shared between robots. A robot whose profile names none gets no
+  doorway scenes until it is measured.
+- **Picked by geometry before any run.** Seeds are walked upward, and a scene is kept when its
+  tightest passage is at or above the floor. The file records the rule and each scene's clearance.
+- **The duck's deciding set** is obstacles and doorways, the operator's decision of 2026-12-27 in the
+  lab's session. It waits for the lab's correction of the duck's passage width.
+
+## 3. Recognition on still pictures
+
+A picture is rendered from a scene whose objects are known. The model is asked for one thing, and
+the answer is checked against the scene. No robot drives, so a set can hold hundreds of pictures.
+
+| Family | The question | A right answer |
+| --- | --- | --- |
+| The right one | "the red cube", with others beside it; colours first, then shapes and sizes | points at that object |
+| Hard to see | the same in dim light, far away, partly hidden, or in clutter | points at that object |
+| Not there | an object that is not in the picture | says it is not there |
+
+- **Four outcomes, counted apart:** right, the wrong object, missed, and "not there" said rightly or
+  wrongly. A single score would hide a model that always points at something.
+- **One hardness at a time.** Each picture records its light, distance, hidden share and number of
+  other objects, so a result can say where a model starts to fail.
+- **The unit is the scene.** Several pictures of one scene are not independent of each other.
+- **Any model can be asked:** a cloud model, one on the robot's own chip, or one the lab trained.
+- **Not proof about real rooms.** Rendered pictures compare models and find weaknesses. Real
+  pictures are labelled in the Workshop (RFC-0056) and stay a separate set.
+
+## 4. Driving to what was recognised
+
+Few scenes, each played several times, for what a still picture cannot show: finding the object from
+where the robot stands, reaching it, and stopping in the right place.
+
+**What must be settled first:**
+
+1. **When a run passes.** Proposed: the object nearest the robot at the end is the one asked for,
+   and the robot stands within a distance written down before the first run. For "not there": it
+   says "not found", and its record shows it looked.
+2. **When a run is unsound.** The LEGO robots' gate gives no simulator clock today, so a run on a
+   slow machine cannot be told from a good one.
+3. **The comparison rule.** RFC-0058 says a run that asks a live model is never compared until the
+   simulator waits for the answer. Proposed: allow it when both sides run at one commit, take
+   turns, use the same question, play each scene several times, and record every answer's delay.
+   The answer's delay is then part of what is measured.
+
+**Another room** (the object is out of sight at the start) is not a scene family yet. The robot looks
+from where it stands and does not search. Searching is a new ability with its own design.
+
+## 5. Which robots
+
+| Robot | Driving scenes | Recognition |
+| --- | --- | --- |
+| The duck | yes | not designed |
+| NXT, EV3 | obstacles; doorways once measured | no camera |
+| EV3 with the camera kit | not decided | first |
+
+The next robot with a camera is most cheaply the same kit on another LEGO body. Whether it fits has
+not been checked.
+
+## 6. Build order, and what each step costs
+
+| Step | What | Proof | Paid calls |
+| --- | --- | --- | --- |
+| S1 | Pictures: the three families with coloured boxes, the four outcomes, one set to choose on and one to decide on | a perfect stand-in scores full marks, and a stand-in with planted mistakes loses exactly those | none |
+| S2 | Two models compared on S1's pictures, as a training project | the comparison names both, with counts per family | yes: shown before the run, on the operator's go |
+| S3 | Shapes and light per scene | the picture shows them, and the truth matches | none |
+| S4 | Driving to it: section 4's three points, then the EV3 with the camera | the stand-in reaches the right object; a robot whose camera is off fails | none for the proof |
+
+The driving scenes of section 2 follow RFC-0059's own steps. One live goal cost $0.0214 for 9
+calls. At that rate 40 scenes, three runs and two sides cost about $5. One goal is not a
+measurement, so S2 and any driven comparison state their own estimate first.
+
+## 7. What the lab's answer changed
+
+- Recognition is split: most of it on still pictures, little of it driven.
+- "Another room" is an ability to build, not a kind of scene.
+- "Not there" needs proof that the robot looked, or a dead camera would pass.
+- Repeats can carry a comparison with a live model, but only after a slow run can be recognised.
+
+## 8. The operator decides
+
+1. Whether recognition starts on still pictures (S1), before any driving to objects.
+2. Later, before S4: the pass rule and the changed comparison rule of section 4.
+
+## 9. Not covered
+
+Searching a home, moving objects, people in pictures, grasping, and any real robot. Whether results
+on rendered pictures carry over to real ones is not known.
