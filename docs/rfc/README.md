@@ -173,5 +173,7 @@ the work was in use.
 - [RFC-0058 — Go to an object the robot has only seen](RFC-0058-go-to-object-by-perception.md)
   (Accepted, 2026-12-26: `go_to_object` with `via: "perception"` on a known wall map; amends RFC-0040
   section 3.3; not built)
+- [RFC-0059 — Training projects](RFC-0059-training-projects.md) (Proposed, 2026-12-27: a goal, its
+  attempts, their scores and a conclusion, owned by the Workshop; not built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).
