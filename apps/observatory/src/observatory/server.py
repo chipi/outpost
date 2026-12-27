@@ -115,7 +115,7 @@ CONTROL_FORWARD = ("Authorization", "Content-Type", "Accept", "If-None-Match", "
 CONTROL_MAX_BODY = 1_000_000        # Mission Control's own limit (MAX_BODY in its api.py)
 CONTROL_CONNECT_S = 5.0
 # what a call to the Workshop carries across: no Authorization (it has no tokens, and this origin's must not reach it), no cookie
-WORKSHOP_FORWARD = ("Content-Type", "Accept", "If-None-Match", "X-Workshop-Token")   # the token is the Workshop's own check of a remote POST (ADR-0042's amendment of 2026-12-23), never Mission Control's Authorization
+WORKSHOP_FORWARD = ("Content-Type", "Accept", "If-None-Match", "X-Workshop-Token", "X-Client")   # X-Client: a project write names who it is from (RFC-0059 section 5), and the Workshop refuses one without it. The token is the Workshop's own check of a remote POST (ADR-0042's amendment of 2026-12-23), never Mission Control's Authorization
 CONTROL_HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "date", "server"}
 # the pages load only from their own origin (the libraries are vendored in libs/web and served at /lib/, the fonts served, no CDN); inline scripts and
 # styles are the import map and the shell's own. 'unsafe-eval' was for deck.gl's shaders (removed, ADR-0032); the page tests' string predicates

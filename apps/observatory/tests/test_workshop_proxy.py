@@ -97,8 +97,9 @@ with tempfile.TemporaryDirectory() as tmp:
     # browser used (this forwarder's own request to it is always from loopback) and be given the token the page sent. The Host is this server's, never the client's word for it.
     os.environ["OBSERVATORY_HOSTS"] = "reader-page.example.net:8445"
     st, _, _ = call(port, "POST", "/workshop/api/v1/units", payload, {"Host": "reader-page.example.net:8445", "Content-Type": "application/json", "X-Workshop-Token": "example-token-bbbbbbbbbbbb",
-                                                                    "X-Forwarded-Host": f"127.0.0.1:{port}", "Authorization": "Bearer mc_secret"})
+                                                                    "X-Forwarded-Host": f"127.0.0.1:{port}", "Authorization": "Bearer mc_secret", "X-Client": "operator"})
     seen = SEEN[-1]
+    check("the page's X-Client is passed on: a project write names who it is from (RFC-0059 section 5)", seen["headers"].get("x-client") == "operator", seen["headers"])
     check("the Workshop is told the Host the browser used, X-Forwarded-Host", st == 201 and seen["headers"].get("x-forwarded-host") == "reader-page.example.net:8445", seen["headers"])
     check("must fail: a client's own X-Forwarded-Host (a loopback claim from a remote page) is replaced by the real Host, not passed", f"127.0.0.1:{port}" not in seen["headers"].get("x-forwarded-host", ""), seen["headers"])
     check("the page's X-Workshop-Token is passed on, and Mission Control's Authorization still is not", seen["headers"].get("x-workshop-token") == "example-token-bbbbbbbbbbbb" and "authorization" not in seen["headers"], seen["headers"])
