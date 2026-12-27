@@ -54,6 +54,14 @@ def load(variant: str | None, path):
     return profile
 
 
+def perception_refused(variant: str | None, path) -> str | None:
+    """Why this robot takes no `--perception` (contract 1.13), or None: its profile, in this variant, has no sensor of the kind `perception`."""
+    profile = load(variant, path)
+    if any((e.get("kind", i) if isinstance(e, dict) else i) == "perception" for i, e in (profile.get("sensors") or {}).items()):
+        return None
+    return f"--perception: the profile of {profile.get('id')} has no perception sensor in its {variant or 'real'} variant"
+
+
 class GoalRun(core.GoalRun):
     def new_runlog(self, name: str, out: Path, goal_run: dict):
         srv = self.server
@@ -109,8 +117,12 @@ def main() -> None:
     ap.add_argument("--profile", type=Path, required=True, help="the profile version to run (its runner's choice): a file, or a store folder")
     ap.add_argument("--depth-impairment", type=int, metavar="SEED", help="the simulated range sensor's impairments on, with this seed (the simulator only)")
     ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
+    ap.add_argument("--perception", type=Path, metavar="SOCK", help="the perception process's socket (contract 1.13): only for a robot whose profile has a perception sensor")
     args = ap.parse_args()
-    nav = NavServer({"robot": args.robot, "depth": args.depth}, args.data, args.out, args.scene, args.client, args.variant, args.profile,
+    if args.perception and (why := perception_refused(args.variant, args.profile)):
+        ap.error(why)
+    links = {"robot": args.robot, "depth": args.depth, **({"perception": args.perception} if args.perception else {})}
+    nav = NavServer(links, args.data, args.out, args.scene, args.client, args.variant, args.profile,
                     args.depth_impairment)
     core.serve(nav, args.bind)
 

@@ -119,7 +119,7 @@ read** in this plan; A1 reads them before anything is fetched.
   this page (the list "What you decide" at the top), and fixes: the arm in the core model; the
   profile's `manipulator` block and the `manipulation`
   plugin interface; the host's arm gate program; the arm's `arm.*` gate methods; goal kinds
-  `reach`, `pick`, `place`; contract 1.13; the objects' truth channel; the arm evaluator.
+  `reach`, `pick`, `place`; contract 1.14; the objects' truth channel; the arm evaluator.
 - **Needs first:** Q1, Q2, Q4, Q5 (the four that block this step). Amendments the RFC names, each
   its own small text: ADR-0035 (a manipulation core, `libs/armcore`, is a second core beside
   `navcore`), ADR-0040
@@ -131,7 +131,7 @@ read** in this plan; A1 reads them before anything is fetched.
   `navcore`), and an amendment to ADR-0042 decision 4 for the camera contract
   (`runfile.cameracontract`, `CAMERA_CONTRACT` 1 to 2, with its own schema: an image method
   returning an image and its depth, so a perception process can ask the camera server for a frame;
-  this is not the navigator contract's 1.13) and for the model call record's topic and schema in
+  this is not the navigator contract's 1.14) and for the model call record's topic and schema in
   `runfile.sensors`. AGENTS.md's core model is the operator's ground truth: the operator adds or
   approves
   one line there (Q1).
@@ -388,7 +388,7 @@ read** in this plan; A1 reads them before anything is fetched.
 - **Reviewer:** `scripts/check_boundaries.py`; the Makefile's sync targets; the dependency itself;
   the ADR-0035 amendment of A0.
 
-## A8. The goal kinds `reach`, `pick`, `place`, and contract 1.13
+## A8. The goal kinds `reach`, `pick`, `place`, and contract 1.14
 
 - **Built:** in `libs/missions/src/missions/goals.py`: `KINDS` gains the three; `_params` takes
   `reach {x, y, z, qw?, qx?, qy?, qz?, frame}` with `frame` `base` or `world`; `pick {point}`
@@ -401,9 +401,9 @@ read** in this plan; A1 reads them before anything is fetched.
   a closed tuple in three places that a test holds equal: `missions/guardrails.py`,
   `runfile/navcontract.py` `GUARDRAILS` and `TRUTH_GUARDRAILS`; and the goal kinds
   likewise, `missions` `KINDS` and `navcontract.GOAL_KINDS`.
-  The navigator contract goes to 1.13, additive: the new kinds in `hello.kinds`, and `goal.status`
-  gains `tool` and `grasp`; a new versioned schema file `navigator-api-1.13.json` beside
-  `navigator-api-1.12.json`. The end states stay: `reached` for
+  The navigator contract goes to 1.14, additive: the new kinds in `hello.kinds`, and `goal.status`
+  gains `tool` and `grasp`; a new versioned schema file `navigator-api-1.14.json` beside
+  `navigator-api-1.13.json`. The end states stay: `reached` for
   `reach`; `done` for `pick` and `place` with the result saying what was held or put. Seam 7's
   `camera.detect` result has exactly the keys `kind, x, y, radius, z0, z1, range_m, confidence,
   source` (`runfile.cameracontract`), a ground-plane shape: a pick by label needs that contract
@@ -414,11 +414,11 @@ read** in this plan; A1 reads them before anything is fetched.
 
 - **Files:** `libs/missions/src/missions/{goals.py,guardrails.py}`, `libs/runner/CONTRACT.md`,
   `libs/runfile/src/runfile/navcontract.py` (`GOAL_KINDS`, `GUARDRAILS` and
-  `TRUTH_GUARDRAILS`), `libs/runfile/src/runfile/schemas/navigator-api-1.12.json`
-  (a new `navigator-api-1.13.json`, `CONTRACT.md`), `apps/mission-control/CONTRACT.md`,
+  `TRUTH_GUARDRAILS`), `libs/runfile/src/runfile/schemas/navigator-api-1.13.json`
+  (a new `navigator-api-1.14.json`, `CONTRACT.md`), `apps/mission-control/CONTRACT.md`,
   `apps/mission-control/src/mission_control/goals.py`.
 - **Tests and gates:** `libs/missions` unit tests; the test that `navcontract.GOAL_KINDS` and
-  `GUARDRAILS` equal missions' lists; the schema test for 1.13; the contract test
+  `GUARDRAILS` equal missions' lists; the schema test for 1.14; the contract test
   (`robots/duck/tests/test_contract.py`) runs the same checks against every navigator, and the arm
   navigator joins it; `make test-libs`; the duck's, the NXT's and the EV3's navigators answer
   `hello` unchanged, and a before and after run on each (AGENTS.md rule 5) shows missions' change

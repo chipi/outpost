@@ -131,7 +131,8 @@ Only what a real robot with this stack has. **Given** (all proposed except where
   (`scenemode.hand_over`, built: `scenemode.py:84`), and the `start_pose` on it (built, contract
   1.10 and 1.11). The scene's `objects` are **not** in that map: `scenemap.py` does not mention
   them (a search for "object" in `libs/runfile/src/runfile/scenemap.py` finds nothing);
-- one socket, `--perception` (RFC-0053 3.4), serving `perception.detect` (3.2). Not built (a1, a2).
+- one socket, `--perception` (RFC-0053 3.4), serving `perception.detect` (3.2).
+  The option is built (a1); the socket is not (a2).
 
 **Not given**, and kept by the checks that exist: the truth pose, the host file, the installation,
 the scene file (`FORBIDDEN_MODULES`, `scripts/check_boundaries.py`; `truth_connections`, built),

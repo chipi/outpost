@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from navcore import payload as core, runlog
-from navcore.generic import CoreNavigator, kit, load
+from navcore.generic import CoreNavigator, kit, load, perception_refused
 from navcore.mapsource import PriorMap
 from navcore.universal import CELL
 from runfile.navcontract import MAP_SOURCES
@@ -95,11 +95,14 @@ def main() -> None:
     ap.add_argument("--nav-fix", help="refused: the core has none of the duck's fixes under test")
     ap.add_argument("--camera", type=Path, help="refused: this robot has no camera")
     ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
+    ap.add_argument("--perception", type=Path, metavar="SOCK", help="the perception process's socket (contract 1.13): only for a robot whose profile has a perception sensor")
     a = ap.parse_args()
     if a.camera:
         ap.error("this robot has no camera: --camera is the duck's")
     if a.nav_fix or a.recover_refusals:
         ap.error("--nav-fix and --recover-refusals are the duck's for now: this robot's navigator has none of them")
+    if a.perception and (why := perception_refused(a.variant, a.profile)):
+        ap.error(why)
     given = [a.map_file, a.map_sha256, a.map_source, a.start_pose]
     if any(v is not None for v in given) and not all(v is not None for v in given):
         ap.error("--map-file, --map-sha256, --map-source and --start-pose go together")
@@ -107,7 +110,7 @@ def main() -> None:
                                              "start": tuple(float(v) for v in a.start_pose.split(","))}
     if prior is not None and len(prior["start"]) != 3:
         ap.error("--start-pose is X,Y,YAW")
-    payload = Payload({"robot": a.robot, "depth": a.depth}, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
+    payload = Payload({"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {})}, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
                       depth_impairment=a.depth_impairment, prior=prior)
     core.serve(payload, a.bind, "navcore-payload")
 

@@ -103,6 +103,14 @@ def perception_failure(perception: dict | None) -> str | None:
     return None if perception.get("control") else "the perception process has no control address in the host service's row"
 
 
+def perception_socket(perception: dict | None) -> str | None:
+    """The Unix socket a navigator asks for detections (the perception seam, RFC-0053 3.2), handed to it as `--perception`: the row's `navigator_socket`, and never its `socket`, which is the image
+    socket the process alone holds (ADR-0022). None for a robot with no such process, an off or failed one, or one that serves no seam."""
+    if perception is None or perception_off(perception) or perception_failure(perception):
+        return None
+    return perception.get("navigator_socket") or None
+
+
 def perception_routes(perception: dict | None) -> tuple:
     """The perception process's TCP address (its control seam, loopback `host:port`) as `(host, port)`: the navigator reaches it through no path (ADR-0022), so its connections to it are counted
     with the truth's, expected 0. The image socket is a Unix socket and is not counted (RFC-0053 3.3). Nothing for a robot with none, or a failed one."""

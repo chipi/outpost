@@ -51,8 +51,9 @@ import outpost_host
 from outpost_host.service import is_loopback
 from outpost_runner import hostsession, perceptioncheck, robots, scenemode
 from outpost_runner.camera import CameraServer
-from outpost_runner.remote import (REPO, add_impairment_arg, evaluator_layout, impairment_in_force,
-                              evaluator_truth, models_options, navigator_env, truth_connections)
+from outpost_runner.remote import (REPO, add_impairment_arg, ended, evaluator_layout, evaluator_truth,
+                                  impairment_in_force, models_options, navigator_env, perception_options,
+                                  truth_connections)
 from outpost_runner.partrecord import CAP_S, PartRecording, PartRefused, rate_of
 from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
@@ -477,7 +478,7 @@ class NavRunner:
              "--variant", self.variant] + \
             (["--camera", str(self.camera_path)] if self.camera_path else []) + \
             ["--profile", str(self.profile_file)] + (["--depth-impairment", str(self.depth_impairment)] if self.depth_impairment is not None else []) + \
-            models_options(self.models_folder)
+            models_options(self.models_folder) + perception_options(hostsession.perception_socket(self.perception))
 
     def _start_navigator(self) -> None:
         """The navigator API as its own process, with only the robot's sockets and the camera's, and its `hello` checked (another major version of
@@ -504,8 +505,7 @@ class NavRunner:
         end = time.monotonic() + STARTED_S
         while True:
             if self.proc.poll() is not None:
-                raise RuntimeError(f"the navigator API ended before it answered (exit {self.proc.returncode}): "
-                                   f"see {self.out / 'navigator.log'}")
+                raise RuntimeError(ended("the navigator API", self.proc.returncode, self.out / "navigator.log", hostsession.perception_socket(self.perception)))
             try:
                 self.rpc = Rpc(self.sock, timeout=300.0)
                 return

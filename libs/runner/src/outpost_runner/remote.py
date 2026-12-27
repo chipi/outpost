@@ -90,6 +90,21 @@ def models_options(folder: Path | None) -> list:
     return ["--models", str(folder)] if folder else []
 
 
+def perception_options(socket: Path | str | None) -> list:
+    """`--perception SOCKET` (contract 1.13), the perception process's socket for the navigator; none when there is none, so the command is then what it was."""
+    return ["--perception", str(socket)] if socket else []
+
+
+def ended(what: str, code: int | None, log: Path, perception) -> str:
+    """Why a navigator that ended before it answered did: a navigator older than contract 1.13 dies of `--perception` in its parser, before its `hello` can say its version."""
+    try:
+        refused = perception and "unrecognized arguments: --perception" in Path(log).read_text(errors="replace")
+    except OSError:
+        refused = False
+    why = "it does not take --perception (navigator contract 1.13), which this robot's profile needs" if refused else f"exit {code}"
+    return f"{what} ended before it answered ({why}): see {log}"
+
+
 def impairment_seed(seed: int | None, i: int, probe: bool = False) -> int | None:
     """Run i's impairment seed from the option's: SEED + i in a batch, SEED itself for a probe (one fixed run)."""
     return None if seed is None else seed if probe else seed + i
@@ -212,7 +227,7 @@ class Remote:
                  copy: TruthCopy | None = None, run: dict | None = None, payload: list | None = None,
                  camera: Path | None = None, extra: list | None = None, robot: Path | None = None, client: str | None = None,
                  scene_file: Path | None = None, depth_impairment: int | None = None,
-                 recover_refusals: bool = False, nav_fixes: tuple = (), clearance_m: float | None = None, part=None):
+                 recover_refusals: bool = False, nav_fixes: tuple = (), clearance_m: float | None = None, part=None, perception: Path | None = None):
         """`copy`: an official run already being written (an evaluation's earlier goals), which this payload's run is copied
         on into (TruthCopy.next_source), else a new one; `run`: its run record's fields that are the runner's (`kind`);
         `camera`: the camera's socket the runner serves (outpost_runner.camera), handed to the payload as one of the robot's;
@@ -226,7 +241,7 @@ class Remote:
         (the payload's --nav-fix; `-fix-<name>` each, after those); `clearance_m`: every goal's own lethal ring (conditions.clearance_m;
         `-clearance-<m>` last); `part`: the reader's recording the course began (`outpost_runner.partrecord.begin`), given to the official run's copy this builds, before its first
         pump (only when `copy` is None: one recording per copy, RFC-0053 1.3a); a course whose runs share a copy hands it to each, and the one that finishes the copy
-        (`close(finish=True)`) stops it, before the copy's last pump. The run records its build (runfile.build), read here, at the run's start."""
+        (`close(finish=True)`) stops it, before the copy's last pump; `perception`: the perception process's socket for the navigator (`--perception`). The run records its build (runfile.build), read here, at the run's start."""
         if depth_impairment is not None and variant != "sim":
             raise ValueError(f"--depth-impairment is the simulator's: the {variant!r} robot's depth frames are not impaired")
         # the profile version this machine runs the robot on, resolved once before anything starts (a named one that does not exist
@@ -277,7 +292,8 @@ class Remote:
             (["--client", client] if client else []) + (["--profile", str(profile)] if profile else []) + \
             (["--depth-impairment", str(depth_impairment)] if depth_impairment is not None else []) + models_options(models) + \
             (["--recover-refusals"] if recover_refusals else []) + \
-            (["--nav-fix", ",".join(sorted(nav_fixes))] if nav_fixes else []) + list(extra or [])
+            (["--nav-fix", ",".join(sorted(nav_fixes))] if nav_fixes else []) + perception_options(perception) + list(extra or [])
+        self.perception = perception
         self.log = open(self.run_out / "payload.log", "a")       # an evaluation's payloads, one after another
         env = navigator_env(self.log)                             # only the listed names (runfile.childenv); the names left out go to payload.log
         self.proc = subprocess.Popen(cmd, stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
@@ -297,7 +313,7 @@ class Remote:
         end = time.monotonic() + STARTED_S
         while True:
             if self.proc.poll() is not None:
-                raise PayloadError(f"the payload ended before it answered (exit {self.proc.returncode}): see {self.run_out / 'payload.log'}")
+                raise PayloadError(ended("the payload", self.proc.returncode, self.run_out / "payload.log", self.perception))
             try:
                 self.rpc = Rpc(self.sock, timeout=300.0)
                 return
