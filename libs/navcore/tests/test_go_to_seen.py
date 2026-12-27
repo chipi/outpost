@@ -233,6 +233,30 @@ check("one seen only beyond the camera's range is a direction, not a place: not_
 got, rows, pose = run([("red_cube", 1.2, 0.0)], lambda world, n, seen: {"detections": []} if n % 5 == 0 else None)
 check("a model that says nothing one time in five does not cost the goal", got["state"] == "reached", (got["state"], got["reason"]))
 
+
+
+# the paid runs of 2026-12-27: the model said nothing of a cube in plain view, and the robot turned away for good
+def first_pass(says):
+    """Until the robot has looked at the cube and turned its back on it, answer k that would hold it is what `says(k)` allows; after that the model sees as well as any."""
+    span = {"n": 0, "over": False}
+
+    def script(world, n, seen):
+        x, y, yaw = world.truth()
+        _, cx, cy = world.cubes[0]
+        span["over"] = span["over"] or span["n"] > 0 and abs(math.remainder(math.atan2(cy - y, cx - x) - yaw, 2 * math.pi)) > math.radians(90)
+        if span["over"] or not seen:
+            return None
+        span["n"] += 1
+        return None if says(span["n"]) else {"detections": []}
+    return script
+
+
+got, rows, pose = run([("red_cube", -1.2, 0.3)], first_pass(lambda k: False))
+check("a cube the model missed on the first round is looked for once more and reached (blue-cube-2)", got["state"] == "reached" and off(pose, (-1.2, 0.3)) < STAND_M + 0.25, (got["state"], got["reason"]))
+got, rows, pose = run([("red_cube", -1.2, 0.3)], first_pass(lambda k: k in (1, 3)))
+again = [q for q in rows if q.get("event") == "look_again"]
+check("one seen twice and not confirmed is looked at again first of all, and reached (yellow-cube-2)", got["state"] == "reached" and len(again) == 1, (got["state"], got["reason"], again))
+
 # a model that stops
 got, rows, pose = run([("red_cube", 1.2, 0.0)], lambda world, n, seen: {**SILENT, "reason": "goal_cap", "final": True})
 check("the calls are spent and nothing is confirmed: failed, perception_over_budget", got["state"] == "failed" and got["reason"].startswith("perception_over_budget"), got)

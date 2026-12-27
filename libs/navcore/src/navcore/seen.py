@@ -88,24 +88,32 @@ class Seeker:
             time.sleep(POLL_S)
         return n
 
+    def glimpses(self, t_ns: int) -> list:
+        """The bearings on the map, from where the robot stands, of every sighting of the kind in the pictures taken after t_ns."""
+        x, y, _ = self.nav.loc.pose()
+        return [math.atan2(oy - y, ox - x) for a in self.since(t_ns) for k, ox, oy in a["at"] if k == self.kind]
+
     def look_round(self) -> tuple:
-        """(whether the kind is confirmed, why not): `steps` headings, a camera's field apart, each held until it is answered for."""
-        pose = self.nav.loc.pose()
-        first, unanswered = pose[2], 0
-        for k in range(self.steps):
-            if self.over():
-                break
-            if k and not self.face(wrap(first + 2 * math.pi * k / self.steps)):
-                return False, ("failed", "no room to turn and look round")
-            n = self.look_here()
-            unanswered += n == 0
-            here = self.nav.loc.pose()
-            self.explorer.note(event="look_round", step=k + 1, of=self.steps, heading_deg=round(math.degrees(here[2]), 1), answers=n, confirmed=bool(self.known()))
-            if self.known():
-                return True, None
-            if self.nav.intake.final:
-                break
-        return False, self.nothing(unanswered)
+        """(whether the kind is confirmed, why not): `steps` headings, a camera's field apart, each held until it is answered for. A round that confirms nothing is made once more, the headings
+        towards a sighting first (one made while turning counts as well): a model misses an object in plain view (2 of 8 paid goals, 2026-12-27), so one empty answer is not an empty heading."""
+        first, began_ns = self.nav.loc.pose()[2], self.now_ns()
+        looks = [{"step": k + 1, "heading": wrap(first + 2 * math.pi * k / self.steps), "answers": 0} for k in range(self.steps)]
+        for event in ("look_round", "look_again"):
+            if event == "look_again":
+                glimpses = self.glimpses(began_ns)
+                looks.sort(key=lambda q: -sum(abs(wrap(b - q["heading"])) <= math.pi / self.steps for b in glimpses))
+            for n, look in enumerate(looks):
+                if self.over() or self.nav.intake.final:
+                    break
+                if (n or event == "look_again") and not self.face(look["heading"]):
+                    return False, ("failed", "no room to turn and look round")
+                answers = self.look_here()
+                look["answers"] += answers
+                self.explorer.note(event=event, step=look["step"], of=self.steps, heading_deg=round(math.degrees(self.nav.loc.pose()[2]), 1), answers=answers,
+                                   confirmed=bool(self.known()))
+                if self.known():
+                    return True, None
+        return False, self.nothing(sum(q["answers"] == 0 for q in looks))
 
     def nothing(self, unanswered: int) -> tuple:
         """(state, reason) of a search that confirmed nothing."""
@@ -115,7 +123,7 @@ class Seeker:
         if unanswered and intake.counts["unavailable"] or not intake.counts["placed"]:
             return "failed", self.model_failed()
         far = any(k == self.kind for k in intake.far)
-        over = "the time is spent" if time.monotonic() >= self.end else "the robot looked all round from where it stood"
+        over = "the time is spent" if time.monotonic() >= self.end else "the robot looked all round twice from where it stood"
         return "not_found", f"no {self.name} found; {over}" + ("; one was seen, too far to say where" if far else "") + (f"; {unanswered} headings had no answer" if unanswered else "")
 
     def model_failed(self) -> str:
