@@ -159,11 +159,11 @@ class Environment:
 
 @dataclass(frozen=True)
 class Trainer:
-    """One place that can train (RFC-0057 section 3): `local` (this machine), `ssh` (a machine you can log in to, the DGX included) or `manual` (anywhere you carry a bundle)."""
+    """One place that can train (RFC-0057 section 3): `local` (this machine), `ssh` (a machine you can log in to, rented or your own) or `manual` (anywhere you carry a bundle)."""
     name: str
     kind: str
     accelerator: str                      # none | cuda: the owner's word, which the lab cannot prove
-    memory_gb: float                      # what a job may use (for the DGX the container's cap, not the pool the GPU shares with the CPU)
+    memory_gb: float                      # what a job may use (on a machine whose GPU shares its memory with the CPU: the container's cap, not the pool)
     owner: str | None = None              # informational text for the Inventory and a result's provenance; no rule depends on it
     rate_usd_per_h: float | None = None   # an estimate's rate, never a bill
     max_runtime: str | None = None        # the longest run it gives, one number and one unit (12h)

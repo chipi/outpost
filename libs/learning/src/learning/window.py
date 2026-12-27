@@ -2,7 +2,7 @@
 
     start + smoke + max_runtime + setup_min + teardown_min <= the entry's ends_before (of the start's own UTC day) and the job's own requirements.ends_before.
 
-The smoke is counted only when the job has the smoke gate. The numbers (for the DGX, 03:00 and 23:20 and 2 and 8 minutes) are entry data, never code. A span is
+The smoke is counted only when the job has the smoke gate. The numbers (a machine's hours, its set-up and tear-down minutes) are entry data, never code. A span is
 `HH:MM-HH:MM` UTC and may cross midnight; its end is outside it. An entry's `ends_before` is a time of day on the day the job starts, so a run that would cross
 midnight into it is refused. A start with no timezone is refused. Standard library only."""
 
