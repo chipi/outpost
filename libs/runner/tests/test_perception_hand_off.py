@@ -366,7 +366,7 @@ try:
     # itself before the recording starts and once after it, and the answer is placed and judged against the scene's objects. The sampler is stubbed (as the navigator is): none of its samples exists
     r, err = referee("stood", perception=row)
     r.has_truth = True
-    r.scene = dataclasses.replace(r.scene, raw={**r.scene.raw, "objects": [{"id": "cube-a", "kind": "red_cube", "label": "red cube", "colour": [0.8, 0.1, 0.1, 1.0], "pose": {"x": 0.25, "y": 0.0, "yaw": 0.0}, "size_m": [0.06, 0.06, 0.06]}]})
+    r.scene = dataclasses.replace(r.scene, raw={**r.scene.raw, "objects": [{"id": "cube-a", "kind": "red_cube", "label": "red cube", "colour": [0.8, 0.1, 0.1, 1.0], "pose": {"x": 0.63, "y": 0.19, "yaw": 0.0}, "size_m": [0.06, 0.06, 0.06]}]})
     r._stood = lambda: (time.time_ns(), [0.0, 0.0, 0.0], 0.0, [1.0, 0.0, 0.0, 0.0], None)
     r._free_box_refusal = lambda p: None        # this test is about the truth log, not the free box (RFC-0038 D19)
     real_sampler, navapi.Sampler = navapi.Sampler, lambda *a, **kw: None
