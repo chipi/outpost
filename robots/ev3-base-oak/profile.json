@@ -373,6 +373,34 @@
   ],
   "variants": {
     "sim": {
+      "footprint": {
+        "standoff_m": 0.35,
+        "provenance": {"standoff_m": "assumed"},
+        "measured": "not measured: chosen from the footprint (RFC-0058 D9, the operator's go of 2026-12-27): over lethal_m 0.15 from the object's side, with room to pivot, and past the gate's 15 cm stop",
+        "why": "where the robot stands to reach an object a remote model sees: this far from its outline. In the simulator's variant only, as the perception block is"
+      },
+      "locomotion": {
+        "step_over_m": 0.01,
+        "provenance": {"step_over_m": "assumed"},
+        "measured": "not measured: the duck's number (robots/duck/profile.json locomotion.step_over_m)",
+        "why": "an object's part lower than this is no obstacle; every kind of the vocabulary is 0.1 m high, so nothing it names is stepped over"
+      },
+      "looking": {
+        "forget": {
+          "vantage_m": 0.25,
+          "vantage_deg": 15.0,
+          "provenance": {"vantage_m": "assumed", "vantage_deg": "assumed"},
+          "measured": "not measured: the duck's numbers (robots/duck/profile.json looking.forget)",
+          "why": "the object map needs them to be built; a perceived object is never forgotten (RFC-0058 7.3), so nothing acts on them today"
+        }
+      },
+      "error_budget": {
+        "assoc_m": 0.15,
+        "unique_m": 0.15,
+        "provenance": {"assoc_m": "assumed", "unique_m": "assumed"},
+        "measured": "not measured: assoc_m is sensors.perception.assoc_m, the same question asked of one answer; the largest error of the paid run of 2026-12-27 was 0.1482 m. unique_m is the same: no kind of the vocabulary is one of a place",
+        "why": "a detection this close to a tracked object of its kind is that object, and an answer this close to the target after the arrival says it is still there"
+      },
       "sensors": {
         "perception": {
           "kind": "perception",
@@ -439,10 +467,10 @@
         {"name": "ev3-gate", "what": "the EV3 gate on a simulated brick (apps/ev3-gate/ev3_sim.py): the MuJoCo model's wheels, ultrasonic ray fan and gyro stand in for the brick; its deadman and 15 cm stop are the brick program's own", "check": {"kind": "none"}}
       ],
       "capabilities": {
-        "recognisers": [],
+        "recognisers": [{"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube", "blue_cube", "yellow_cube"], "frame": "robot"}],
         "guardrails": ["stuck", "time_limit", "max_speed"],
         "skills": [],
-        "navigator": {"goal_kinds": ["point"], "conditions": ["within_s"]},
+        "navigator": {"goal_kinds": ["point", "go_to_object"], "conditions": ["within_s"]},
         "description": "LEGO EV3 two-wheel base (MOC-155950) behind the EV3 gate on a simulated brick (apps/ev3-gate/ev3_sim.py; a world read from scene.json, on MuJoCo, RFC-0037; every number is an assumption); the range and the gyro are simulated (the gyro without drift or noise, the battery a fixed value). No map and no site pose; a point goal on a given map (or the scene's), through the core's navigator; it senses no drops. The gate's own lease, 0.6 s deadman, 15 cm stop and always-accepted STOP run in the simulation as on the brick"
       }
     },

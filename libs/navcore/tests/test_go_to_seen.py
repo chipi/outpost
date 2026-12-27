@@ -1,6 +1,6 @@
 """`go_to_object` with `via: "perception"` (RFC-0058 section 4, step a5; navcore.seen) through the navigator's own server (navcore.generic) on a known wall map: a kinematic stand-in for the robot and a
-scripted stand-in for the model, which answers with what stands in the camera's field at the capture, seconds-old in small. No process, no simulator, no model. The profile is ev3-base-oak's simulator
-variant with the object limits this step needs, written to a temporary file: the library's profile has none yet.
+scripted stand-in for the model, which answers with what stands in the camera's field at the capture, seconds-old in small. No process, no simulator, no model. The profile is ev3-base-oak's own,
+in the simulator's variant.
 Run: cd libs/navcore && uv run python tests/test_go_to_seen.py"""
 
 import json
@@ -25,14 +25,9 @@ STAND_M = 0.35
 
 def kit_profile(limits: bool = True) -> Path:
     p = json.loads((REPO / "robots" / "ev3-base-oak" / "profile.json").read_text())
-    if limits:
-        sim = p["variants"]["sim"]
-        def said(**numbers):
-            return {**numbers, "provenance": {k: "assumed" for k in numbers}, "measured": "not measured: this test's", "why": "this test's"}
-        sim["footprint"] = said(standoff_m=STAND_M)
-        sim["locomotion"] = said(step_over_m=0.01)
-        sim["looking"] = {"forget": said(vantage_m=0.25, vantage_deg=15.0)}
-        sim["error_budget"] = said(assoc_m=0.15, unique_m=0.15)
+    if not limits:
+        for block in ("footprint", "locomotion", "looking", "error_budget"):
+            del p["variants"]["sim"][block]
     path = tmp / f"profile-{limits}.json"
     path.write_text(json.dumps(p))
     return path

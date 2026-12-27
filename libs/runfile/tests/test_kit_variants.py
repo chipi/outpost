@@ -18,6 +18,11 @@ KIT_SENSORS = ("depth_camera", "lidar", "imu")
 # body -> its kit variants that are built (the others of RFC-0039's table are specified, not built)
 VARIANTS = {"ev3-base": ["ev3-base-oak"]}
 
+# what the sim variant of a kit with a perception block has besides, exactly (RFC-0058 D9's assumed values and its recogniser)
+SEES = {"footprint.standoff_m": 0.35, "locomotion.step_over_m": 0.01, "looking.forget.vantage_m": 0.25, "looking.forget.vantage_deg": 15.0,
+        "error_budget.assoc_m": 0.15, "error_budget.unique_m": 0.15}
+SEEN_BY = {"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube", "blue_cube", "yellow_cube"], "frame": "robot"}
+
 
 def body_inertia(xml) -> tuple:
     """(mass, (centre of mass x, its height over the floor), the drive wheels' x) of a body's MJCF, in the chassis frame: each body's `inertial` mass at its position (the bodies nest in the
@@ -52,6 +57,24 @@ def without_kit(raw):
     p["variants"]["sim"].get("sensors", {}).pop("perception", None)      # the one allowed difference in `variants`: the perception block of the c9 run (RFC-0053 c4; the operator's go of 2026-12-26)
     if not p["variants"]["sim"].get("sensors", True):
         del p["variants"]["sim"]["sensors"]
+    if "payload" in raw:           # and what a goal that finds its object by that block needs (RFC-0058 a4+; the operator's go of 2026-12-27): these values, no other
+        sim = p["variants"]["sim"]
+        for path, value in SEES.items():
+            *blocks, key = path.split(".")
+            at = sim
+            for b in blocks:
+                at = at[b]
+            if at.get(key) == value:
+                del at[key]
+                at.get("provenance", {}).pop(key, None)
+        for path in ("footprint", "locomotion", "looking.forget", "looking", "error_budget"):
+            *blocks, key = path.split(".")
+            at = sim[blocks[0]] if blocks else sim
+            if set(at.get(key, {})) <= {"provenance", "measured", "why"} and not at.get(key, {}).get("provenance"):
+                at.pop(key, None)
+        caps = sim["capabilities"]
+        caps["recognisers"] = [r for r in caps["recognisers"] if r != SEEN_BY]
+        caps["navigator"]["goal_kinds"] = [k for k in caps["navigator"]["goal_kinds"] if k != "go_to_object"]
     for k in ("height_m", "overhead_clear_m"):
         p["footprint"].pop(k)
         p["footprint"]["provenance"].pop(k)
@@ -61,8 +84,16 @@ def without_kit(raw):
 for body, variants in VARIANTS.items():
     for name in variants:
         raw, base = read(name), read(body)
-        check(f"{name}: its profile is {body}'s but for the id, the label, the kit's sensors, the payload, the footprint's two heights and the sim variant's perception block", without_kit(raw) == without_kit(base),
+        check(f"{name}: its profile is {body}'s but for the id, the label, the kit's sensors, the payload, the footprint's two heights, the sim variant's perception block and what a goal by perception needs", without_kit(raw) == without_kit(base),
               [k for k in raw if without_kit(raw).get(k) != without_kit(base).get(k)])
+        sim = profile.load_profile(ROBOTS / name / "profile.json", "sim")
+        check(f"{name}: the kinds its perception recogniser names are its vocabulary's, in the simulator only", [set(r["kinds"]) for r in sim.get("capabilities")["recognisers"] if r.get("interface") == "perception"]
+              == [set(sim.get("sensors.perception.vocabulary"))] and profile.load_profile(ROBOTS / name / "profile.json", "real").get("capabilities")["recognisers"] == [])
+        for what, change in (("another stand distance", lambda q: q["footprint"].update(standoff_m=0.2)), ("one more goal kind", lambda q: q["capabilities"]["navigator"]["goal_kinds"].append("explore")),
+                             ("one more recognised kind", lambda q: q["capabilities"]["recognisers"][0]["kinds"].append("sofa")), ("a speed of its own", lambda q: q["locomotion"].update(cruise_mps=0.1))):
+            other = copy.deepcopy(raw)
+            change(other["variants"]["sim"])
+            check(f"{name}: {what} in the sim variant is still a difference this test refuses", without_kit(other) != without_kit(base))
         check(f"{name}: it names itself (id and label), not the body", raw["id"] == name and raw["label"] != base["label"], (raw["id"], raw["label"]))
         check(f"{name}: robot.xml is a symlink to the body's model (so a model change is the body's alone)",
               (ROBOTS / name / "robot.xml").is_symlink() and (ROBOTS / name / "robot.xml").resolve() == (ROBOTS / body / "robot.xml").resolve())

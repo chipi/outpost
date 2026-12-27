@@ -195,8 +195,13 @@ building it:
 - The one retry (D6) also follows an approach that failed, and takes only an object already
   confirmed: the robot does not look round a second time.
 
-**Not built or run:** the profile's values and recogniser entry (a4+: no library profile can start
-this goal yet), `goal_check` (a5++), and any run in MuJoCo.
+**The profile (a4+, 2026-12-27, the operator's go):** `ev3-base-oak`'s `sim` variant lists the
+goal, the recogniser with the vocabulary's four kinds, and D9's values, all `assumed`:
+`footprint.standoff_m` 0.35, `error_budget.assoc_m` and `unique_m` 0.15, and the duck's
+`locomotion.step_over_m` 0.01 and `looking.forget` 0.25 m and 15 degrees. `test_kit_variants` allows
+exactly these. The `real` variant has none.
+
+**Not built or run:** `goal_check` (a5++), and any run in MuJoCo.
 
 ## 5. Staleness
 
@@ -368,10 +373,8 @@ All the codes this design adds or changes, with where each is raised.
 decides verdicts, so a change to it is a change to a gate (Q39's option C, not chosen).
 
 **Built (a4, 2026-12-27):** the `via` parameter and its `bad_goal`, and Mission Control's gate with
-the lifted map refusal (D1). A goal through perception with no `area` needs no site. **Not turned
-on:** no profile lists a perception recogniser or `go_to_object` for a LEGO robot, so every such
-goal is still refused. The entry goes into `ev3-base-oak`'s profile with step a5, when its navigator
-can run the goal; so do the object limits `enable_perception` needs.
+the lifted map refusal (D1). A goal through perception with no `area` needs no site. **Turned
+on** for `ev3-base-oak` in the simulator with step a4+ (section 4); every other robot refuses it.
 
 ## 9. How a run is judged by the truth afterwards
 
