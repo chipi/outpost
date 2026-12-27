@@ -5201,7 +5201,7 @@ def palette_lesson_checks(browser, base):
     ctx.close()
     for scheme in ("dark", "light"):
         ctx, page, problems = open_page(browser, base + "/learn", scheme, width=390)
-        page.wait_for_selector("article.lesson .les-content")
+        page.wait_for_selector("#lessons [data-item]")
         settle(page)
         pal_open(page)
         settle(page)
