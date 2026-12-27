@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 # version -> what takes a store of that version to the next.
 MIGRATIONS = {
@@ -58,6 +58,10 @@ MIGRATIONS = {
     # to 12 (RFC-0057 step 5's review, M4): the validated canonical job a request was made from, so the press can show what it approves (repo, entry, arguments, inputs, out_dir) and
     # the go can check it again. Null for a request made before this, which cannot be approved until its job is recorded again
     11: "ALTER TABLE training_requests ADD COLUMN job_json TEXT;",
+    # to 13 (RFC-0061 S2): a task, one sentence worked through as goal runs: its plan with every version of it is `doc`, what its first step runs with is `run`
+    12: """CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, robot TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL, doc TEXT NOT NULL, run TEXT NOT NULL,
+  client TEXT, created_at REAL NOT NULL, ended_at REAL);""",
 }
 
 SCHEMA = """
@@ -96,6 +100,9 @@ CREATE TABLE goal_runs (
 CREATE TABLE tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT, client TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
   created_at REAL NOT NULL, revoked_at REAL, scope TEXT);
+CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, robot TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL, doc TEXT NOT NULL, run TEXT NOT NULL,
+  client TEXT, created_at REAL NOT NULL, ended_at REAL);
 CREATE TABLE decisions (
   run_id INTEGER NOT NULL REFERENCES goal_runs(id), n INTEGER NOT NULL, at REAL NOT NULL,
   text TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, n));

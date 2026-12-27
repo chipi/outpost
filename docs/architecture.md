@@ -626,7 +626,7 @@ The image face is a hard dependency of a robot's `up` (decided, RFC-0053 4.4).
 | Sealed cache | a library class; where it is kept is open (RFC-0052 section 4) | the caller | the gateway's replay | Library only |
 | Key files | the installation's `gateway.key_file`, the proxy's `key_file` and `token_file`, `import_key_file`, `approval_key_file`, each trainer's key | the operator | the one program that needs it, mode 0600 | Built, except the trainer keys |
 | Profile store | `<state>/profiles` | Mission Control (a version), `outpost-runner profile candidate` (a candidate) | the runner, Mission Control | Built |
-| Mission Control's ledger | its own store, schema 12 | Mission Control | Mission Control | Built (`4fea131f`); not deployed |
+| Mission Control's ledger | its own store, schema 13 | Mission Control | Mission Control | Built (`4fea131f`); not deployed |
 | Trainer service state | `<state>/train/<job id>` | the trainer service | the trainer service | Built (step 5), not deployed |
 
 ### Use case 1: Compare and Find in 3D in the Workshop

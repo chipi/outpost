@@ -1,6 +1,6 @@
 # RFC-0061: Say it, and the robot works it out: a small agent harness over the robot's own tools
 
-**Status:** Proposed, 2026-12-27. Nothing here is built unless a line says so.
+**Status:** Proposed, 2026-12-27. S1 and S2 are built (section 9); the rest is not.
 **From:** the operator, 2026-12-27: "you put a yellow cube in some room and we use the navigator
 and AI vision to find it"; "some sort of parser for the goal, then map to the tools we have, like a
 mini agentic harness"; "think big from the start"; "make a plan, plan execution, and update as we
@@ -51,11 +51,11 @@ still between steps, and each step is an ordinary goal with the ordinary guardra
 | `go_to_area` | area | reached, or why not | built |
 | `go_to` | an object already found, or a point | reached, distance | built |
 | `look` | none | what is seen from here, and how much floor that covers | the look round is built inside `go_to_object`; not a tool of its own |
-| `find` | what; optional areas, in order | where it is and which room; or not found, with the share of the floor seen | **new** (section 4) |
+| `find` | what; optional area | where it is and which room; or not found, with the share of the floor seen | built (section 4; one area, not an order of them) |
 | `inventory` | areas | objects and their rooms | built for the duck; not by AI vision |
 | `explore` | area or site | a map | built, for a robot with a live map |
-| `ask` | one question | the operator's answer | new, small |
-| `report` | the answer, in words | ends the task | new, small |
+| `ask` | one question | the operator's answer | not built: with S3, which needs it |
+| `report` | the answer, in words | ends the task | built |
 
 The list the planner is given is made from the robot's own profile and capabilities, so a robot
 without a camera is never offered `find`. An unknown tool or field is refused, and the refusal is
@@ -146,7 +146,8 @@ The present form stays, folded, for a goal by hand. A mockup comes before any pa
 
 ## 7. How we know it works
 
-Twenty sentences, written down with their right answers **before** the harness exists: finds in each
+Twenty sentences with their right answers, in [TASK-SENTENCES](../wip/TASK-SENTENCES.md), written
+before any of them was run on a simulated robot: finds in each
 room, an object that isn't there, a question, a two-part task, one impossible, one unclear (it must
 ask). Cubes are moved between runs. Scored by the simulator's truth: right answer, right object,
 time, calls, contacts. Free stand-ins first; the paid models on a part of it, with the operator's go.
@@ -155,7 +156,7 @@ time, calls, contacts. Free stand-ins first; the paid models on a part of it, wi
 
 | | Question | Recommendation |
 | --- | --- | --- |
-| Q1 | A task in the simulator runs to its end after one Start, or asks at each step? | One Start, in the simulator only; a real robot asks at each step (RFC-0030's rule) |
+| Q1 | A task in the simulator runs to its end after one Start, or asks at each step? | **Decided, 2026-12-27:** one Start, in the simulator only; a real robot asks at each step (RFC-0030's rule) |
 | Q2 | Which model plans? | The language model already behind the proxy's `goals` alias; any other is a setting |
 | Q3 | Vision calls allowed for one search | Decide from the free runs' count; no change before that |
 | Q4 | Objects beyond the four cubes | After S3: any words the vision model knows, with sizes unknown and said so |
@@ -170,6 +171,15 @@ time, calls, contacts. Free stand-ins first; the paid models on a part of it, wi
 | S4 | The page: the box, the living plan, the map filling in (mockup first) | type it in Mission Control |
 | S5 | Any object, by its words | "find my shoe" |
 | S6 | A real robot, confirming each step | the operator's, in the room |
+
+**S1, built 2026-12-27.** `find` goes from room to room (`navcore.viewpoints`, `navcore.seen`).
+Eight searches in the apartment with a free stand-in for the vision model: 6 of 8 cubes reached,
+with 19 to 46 of the 50 calls. The two misses: a timer stopped a legitimate detour, and position
+drift put sensor echoes in a doorway. No search has run with the paid model.
+
+**S2, built 2026-12-27.** The plan and its rules (`missions.tasks`), the runner and API in Mission
+Control, and `outpost-do`. Tested on the fake robot only; a run in the simulator is next. Not in it:
+`look` and `ask` as tools, a language-model planner, a budget of vision calls per task.
 
 ## 10. Not covered
 

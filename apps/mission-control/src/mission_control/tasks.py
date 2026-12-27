@@ -1,0 +1,230 @@
+"""Tasks: one sentence, worked through as goal runs (RFC-0061 S2). The plan and its rules are the library's (missions.tasks, through planning.py); here is
+what they need from Mission Control: the sentence read against the site's words, each step started through the same entry as a goal made by hand, its
+result turned into facts, the record in the store, and the STOP latch.
+
+- **One Start** runs the whole plan on a simulated robot. A robot that runs real waits for a yes before every step, and no field of the API says otherwise.
+- **A step after the first carries on** from where the robot believes it is (the last step's `progress.pose`): it is not placed again.
+- **A STOP, a cancelled step or a restart of Mission Control ends the task.** Nothing resumes one."""
+
+import threading
+
+from . import planning, robotscene
+from .errors import ApiError, conflict, invalid, not_found
+from .geometry import point_in_polygon
+from .goals import TERMINAL, map_request, start_pose
+from .store import dumps, loads
+
+FIELDS = {"text", "robot", "start_pose", "map_mode", "map", "site", "target", "client"}
+SAID_KEPT = 5       # the latest decisions of the step that runs, for a reader
+
+
+class Held:
+    """A task a robot has now. `halt` is set by a STOP before anything else: no lock is waited for."""
+
+    def __init__(self, tid: int, task, body: dict, rooms: list, client, sim_only: bool):
+        self.id, self.task, self.body, self.rooms, self.client, self.sim_only = tid, task, body, rooms, client, sim_only
+        self.halt: str | None = None
+
+
+class Tasks:
+    def __init__(self, mc):
+        self.mc = mc
+        self.held: dict = {}        # robot id -> Held, the task it works on or was last proposed
+        self._create = threading.Lock()
+        for row in mc.store.all("SELECT id, doc FROM tasks WHERE ended_at IS NULL"):
+            doc = loads(row["doc"])
+            doc.update(state="stopped", answer="Stopped: Mission Control restarted, and a task is not resumed by itself.", ended_at=mc.wall())
+            for s in doc["steps"]:
+                if s["state"] in ("now", "next"):
+                    s["state"] = "failed" if "run" in s else "dropped"
+            self._write(row["id"], doc)
+
+    # --- the operator's calls ------------------------------------------------------------------------------------------------
+    def create(self, body, client: str | None, sim_only: bool) -> dict:
+        """The sentence as a plan, nothing moved: the task is `proposed`, or `impossible` with what is in the way."""
+        if not isinstance(body, dict) or set(body) - FIELDS or not isinstance(body.get("text"), str) or not body["text"].strip():
+            raise invalid("body is {text, robot, start_pose?, map_mode?, map?, site?, target?}")
+        mc, rt = self.mc, self.mc.robot(body.get("robot"))
+        target = body.get("target", "real" if rt.cfg.runs_real else "sim")
+        if target not in ("sim", "real"):
+            raise invalid("target is 'sim' or 'real'")
+        mc._sim_only([rt], target, sim_only)
+        if rt.navigator is None:
+            raise conflict("no_navigator", f"{rt.cfg.id} has no navigator: it cannot take a task", robot=rt.cfg.id)
+        site = mc._site_of(body, rt)
+        real = mc._real(rt, target) or rt.cfg.runs_real
+        ctx = mc.plan_context(rt, site)
+        seen = {k for r in rt.cfg.capabilities.get("recognisers", []) if r.get("interface") == "perception" for k in r.get("kinds", [])}
+        run = {"target": target, **({"site": site} if site else {}), **self._where(rt, body, real, bool(seen))}
+        home = run.get("start_pose") or ((rt.status or {}).get("pose") if ((rt.status or {}).get("pose") or {}).get("frame") == "site" else None)
+        steps, must_not, why_not = planning.parse_task(body["text"], ctx, home=home)
+        task = planning.Task(body["text"], planning.rules(steps, why_not), planning.tools_of(rt.cfg.capabilities["navigator"].get("goal_kinds", [])), now=mc.wall(),
+                             confirm_each=real, seen_kinds=seen, must_not=must_not)
+        task.propose(mc.wall())
+        rooms = self._rooms(rt, site)
+        with self._create, rt.mutex:
+            now = self.held.get(rt.cfg.id)
+            if now is not None and now.task.state in ("running", "waiting"):
+                raise conflict("robot_busy", f"task {now.id} holds {rt.cfg.id}", task=now.id)
+            if now is not None and now.task.state == "proposed":
+                now.task.stop("another task was asked for before this one was started", mc.wall())
+                self._save(now)
+            tid = mc.store.execute("INSERT INTO tasks (robot, text, state, doc, run, client, created_at, ended_at) VALUES (?,?,?,?,?,?,?,?)",
+                                   (rt.cfg.id, task.text, task.state, dumps(task.to_json()), dumps(run), client, task.created, task.ended))
+            self.held[rt.cfg.id] = Held(tid, task, run, rooms, client, sim_only)
+        self._say(tid, rt.cfg.id, task.state)
+        return self.get(tid)
+
+    def start(self, tid: int, sim_only: bool) -> dict:
+        """Start, and for a robot that runs real the yes to the step that waits."""
+        held, rt = self._live(tid)
+        self.mc._sim_only([rt], held.body["target"], sim_only)
+        if not rt.online():
+            raise ApiError(503, "robot_offline", f"{rt.cfg.id} is offline: nothing was started", robot=rt.cfg.id)
+        with rt.mutex:
+            if rt.active:
+                raise conflict("robot_busy", f"goal run {rt.active.id} holds {rt.cfg.id}", goal_run=rt.active.id)
+            planning.task_start(held.task, self.mc.wall())
+            self._save(held)
+        return self.get(tid)
+
+    def stop(self, tid: int, client: str) -> dict:
+        """The robot is stopped, not only the task: the same STOP as the robot's."""
+        held, rt = self._live(tid)
+        if held.task.state == "proposed":
+            with rt.mutex:
+                held.task.stop("it was not started", self.mc.wall())
+                self._save(held)
+            return {"task": self.get(tid), "stop": None}
+        answer = self.mc.stop(rt.cfg.id, client)
+        return {"task": self.get(tid), "stop": answer}
+
+    def get(self, tid: int) -> dict:
+        row = self.mc.store.one("SELECT * FROM tasks WHERE id = ?", (tid,))
+        if row is None:
+            raise not_found("task", tid)
+        return self._view(row)
+
+    def list(self, robot: str | None, limit: int) -> list:
+        where, args = ("WHERE robot = ?", (robot,)) if robot else ("", ())
+        return [self._view(r) for r in self.mc.store.all(f"SELECT * FROM tasks {where} ORDER BY id DESC LIMIT ?", (*args, limit))]
+
+    # --- the robot's loop, and STOP ------------------------------------------------------------------------------------------
+    def holds(self, rid: str) -> int | None:
+        """The task that has this robot between its steps as well as in them."""
+        held = self.held.get(rid)
+        return held.id if held is not None and held.task.state in ("running", "waiting") else None
+
+    def halt(self, rid: str, why: str) -> None:
+        """Before the STOP goes out: from here no step is started. Takes no lock."""
+        held = self.held.get(rid)
+        if held is not None and held.task.state in ("running", "waiting"):
+            held.halt = why
+
+    def step(self, rt) -> None:
+        """One tick, with the robot's lock held: end the task a STOP latched, take in the result of a step that ended, start the one that is ready."""
+        held = self.held.get(rt.cfg.id)
+        if held is None or held.task.state not in ("running", "waiting"):
+            return
+        task = held.task
+        if held.halt:
+            task.stop(held.halt, self.mc.wall())
+            self._save(held)
+            return
+        step = task.current()
+        if step is not None and "run" in step:
+            run = self.mc.get_run(step["run"])
+            if run["state"] in TERMINAL:
+                task.finished(self._facts(held, rt, run), self.mc.wall())
+                self._save(held)
+            return
+        if task.ready() and rt.active is None:
+            self._launch(held, rt)
+
+    def _launch(self, held: Held, rt) -> None:
+        body, last = dict(held.body), self._last_pose(held.task)
+        if last and "start_pose" in body:
+            body["start_pose"] = last
+        try:
+            run = self.mc._start_run(held.task.goal(), {**body, "robots": [rt.cfg.id]}, None, held.client, held.sim_only, task=held.id, carry_on=last is not None)
+        except ApiError as exc:
+            if exc.code == "robot_offline":         # a link that blinks between two steps: the next tick asks again, and the time budget is the limit
+                left = held.task.left(self.mc.wall())["minutes"]
+                if left > 0:
+                    return
+            held.task.current()["run"] = None
+            held.task.finished({"state": "failed", "reason": str(exc)}, self.mc.wall())
+        else:
+            held.task.launched(run["id"])
+        self._save(held)
+
+    # --- inside ----------------------------------------------------------------------------------------------------------------
+    def _live(self, tid: int) -> tuple:
+        row = self.get(tid)
+        held = self.held.get(row["robot"])
+        if held is None or held.id != tid or held.task.ended is not None:
+            raise conflict("task_ended", f"task {tid} already ended {row['state']}")
+        return held, self.mc.robot(row["robot"])
+
+    def _where(self, rt, body: dict, real: bool, needs_map: bool) -> dict:
+        """The map and the start pose of the first step: what the caller says, else for a robot that finds things by perception the map its goal panel takes first,
+        and in a simulator the place its world starts it at. A real robot's place is only ever the operator's word."""
+        mode, ref = map_request(body)
+        pose = start_pose(body.get("start_pose"))
+        if mode is None and needs_map:
+            choices = self.mc.map_choices(rt.cfg.id)
+            pick = next((c for c in choices["choices"] if c["key"] == choices["default"]), None)
+            if pick is None or pick["mode"] == "live":
+                pick = next((c for c in choices["choices"] if c["mode"] != "live"), None)
+            if pick is None:
+                raise invalid(f"{rt.cfg.id} finds things on a map it is given, and there is none for it here: import one into its site", "no_map")
+            mode, ref = pick["mode"], pick.get("map")
+        if mode in ("scene", "prior") and pose is None:
+            spawn = None if real else robotscene.of_robot(self.mc, rt.cfg.id)["spawn"]
+            if spawn is None:
+                raise invalid("say where the robot stands: a start_pose {x, y, yaw}", "no_start_pose")
+            pose = start_pose(dict(zip(("x", "y", "yaw"), spawn)) if isinstance(spawn, (list, tuple)) else {k: spawn[k] for k in ("x", "y", "yaw")})
+        return {**({"map_mode": mode} if mode else {}), **({"map": ref} if ref else {}), **({"start_pose": pose} if pose else {})}
+
+    def _rooms(self, rt, site) -> list:
+        """(name, outline) to say a place by: the site's areas, else the rooms of the world the robot is up in. For the answer's words only."""
+        if site and self.mc.sites.areas(site):
+            return [(a["name"], a["outline"]) for a in self.mc.sites.areas(site)]
+        rooms = ((robotscene.of_robot(self.mc, rt.cfg.id).get("scene") or {}).get("rooms") or []) if self.mc.environments is not None else []
+        return [(r["name"], [[r["x0"], r["y0"]], [r["x1"], r["y0"]], [r["x1"], r["y1"]], [r["x0"], r["y1"]]]) for r in rooms if isinstance(r, dict) and {"name", "x0", "x1", "y0", "y1"} <= set(r)]
+
+    def _facts(self, held: Held, rt, run: dict) -> dict:
+        """A run's end as a step's result: what the robot reported, never the simulator's truth."""
+        out = {"state": run["state"], **({"reason": run["reason"]} if run["reason"] else {})}
+        obj = (run["result"] or {}).get("object")
+        if obj:
+            out["object"] = {k: obj[k] for k in ("id", "kind", "x", "y") if k in obj}
+            hit = [(name, o) for name, o in held.rooms if point_in_polygon([obj["x"], obj["y"]], o)]
+            if hit:
+                out["area"] = hit[0][0]
+        pose = (run["progress"] or {}).get("pose")
+        if pose:
+            out["pose"] = {k: pose[k] for k in ("x", "y", "yaw")}
+        return out
+
+    @staticmethod
+    def _last_pose(task) -> dict | None:
+        return next((s["result"]["pose"] for s in reversed(task.steps) if s.get("result", {}).get("pose")), None)
+
+    def _save(self, held: Held) -> None:
+        self._write(held.id, held.task.to_json())
+        self._say(held.id, self.mc.store.one("SELECT robot FROM tasks WHERE id = ?", (held.id,))["robot"], held.task.state)
+
+    def _write(self, tid: int, doc: dict) -> None:
+        self.mc.store.execute("UPDATE tasks SET state = ?, doc = ?, ended_at = ? WHERE id = ?", (doc["state"], dumps(doc), doc["ended_at"], tid))
+
+    def _say(self, tid: int, rid: str, state: str) -> None:
+        self.mc.bus.emit("task", robot=rid, task=tid, state=state)
+
+    def _view(self, row: dict) -> dict:
+        doc = {"id": row["id"], "robot": row["robot"], "client": row["client"], "run": loads(row["run"]), **loads(row["doc"])}
+        step = next((s for s in doc["steps"] if s["state"] == "now" and s.get("run")), None)
+        if step is not None:
+            said = self.mc.store.all("SELECT n, at, text FROM decisions WHERE run_id = ? ORDER BY n DESC LIMIT ?", (step["run"], SAID_KEPT))
+            step["said"] = [{"n": d["n"], "at": d["at"], "text": d["text"]} for d in reversed(said)]
+        return doc

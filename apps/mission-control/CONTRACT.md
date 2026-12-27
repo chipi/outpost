@@ -152,6 +152,10 @@ field or kind is a 422.
 | `GET /goal-runs/{id}[?decisions_since=K]` | one run, with its `decisions` and `anomalies`; a group with its `children`. `decisions_since=K` (a whole number from 0): only the decisions whose `n` is above K, plus `decisions_n` (how many it has; only given with `decisions_since`), so a poller starts with 0 and then passes the `decisions_n` it last saw |
 | `POST /goal-runs/{id}/cancel` | the navigator is sent `goal.cancel` and the answer comes as soon as it has taken it, not when the run has ended (the answer never waits on the navigator's timing): the run in the answer is `cancelled` when the navigator had ended it already, else still `running` with `cancel_requested_at` (wall time; "cancelling"), and its end follows by the tick and the event stream; a group's children are all cancelled. `503 cancel_not_sent` when the navigator did not take it (never a 200 with no cancel sent). A STOP ends the robot's run too, a run whose start was in flight when the STOP came included |
 | `POST /plan` | `{text, robot?, site?}`: words in, goals out, nothing run (below) |
+| `POST /tasks` | `{text, robot, start_pose?, map_mode?, map?, site?, target?}`: a sentence as a plan, nothing moved: 201 `{task}` ("Tasks" below) |
+| `GET /tasks?robot=&limit=`, `GET /tasks/{id}` | the tasks, newest first (`limit` 1 to 200, default 20); one |
+| `POST /tasks/{id}/start` | Start; for a robot that runs real, also the yes to each next step |
+| `POST /tasks/{id}/stop` | the robot's STOP, and the task is over: `{task, stop}` (`stop` as `POST /robots/{id}/stop` gives it, null for a task that was not started) |
 
 `robots` names one robot, or several, or `team` names a team (the robots whose files list it in
 `teams`); `share` (below) applies to several. `site` defaults to the robot's site. A `target` of
@@ -265,6 +269,48 @@ the robot ids.
   `result` is `{robot: {state, reason, result, run}}`. `any`: the winner's state, `result` is
   `{winner, result, robots}`; when no robot reaches it, as for `each`.
 - STOP of one robot ends its child `cancelled` and the group goes on with the others.
+
+### Tasks
+
+A task is one sentence worked through as goal runs (RFC-0061 S2, built 2026-12-27; rules in
+`missions.tasks`, the runner in `tasks.py`). `POST /tasks` reads the sentence and answers the plan;
+nothing moves until `POST /tasks/{id}/start`. Then each step is started through the same entry as a
+goal made by hand, with every check that has, and its result decides what comes next.
+
+`task` is `{id, robot, client, text, state, answer, confirm_each, steps, versions, tools, budget,
+run, created_at, started_at, ended_at}`:
+
+- `state`: `proposed`, `running`, `waiting` (the next step wants a yes), then one of `done`,
+  `not_found`, `impossible`, `stopped`, `failed`. `answer` is the end in words, from what the robot
+  reported, never the simulator's truth.
+- `steps`: `[{id, tool, inputs, say, state, why?, run?, result?, said?}]`, `state` one of `done`,
+  `now`, `next`, `dropped`, `failed`; `run` is the goal run; `said` the last five decisions of the
+  one that runs. A search that found nothing is `done`: its `result.state` is `not_found`.
+- `versions`: `[{n, at, why, steps}]`, the plan each time it changed.
+- `run`: the target, site, map and start pose the first step runs with. A robot that finds things by
+  perception and is told no map takes the one its Goal panel takes first; in a simulator with no
+  `start_pose` it is placed at its world's start, and `422 no_start_pose` asks for one otherwise.
+
+The phrases: those of `POST /plan`, and "find / look for / where is / which room is / is there X",
+"... in the kitchen" (an area of the site), "come back here", several joined by commas, "and" or
+"then". A part that is not understood, or an object the robot cannot recognise, makes the whole task
+`impossible` with the reason; no part is left out in silence. No language model plans yet (S3).
+
+- **One Start runs the whole plan on a simulated robot; one that runs real waits before every step**
+  (the operator, 2026-12-27). No field turns that off. The simulator-first rule holds for each step.
+- **Placed once.** A later step starts from where the robot believes it is (the last run's
+  `progress.pose`), given to the navigator as `start_pose` with no `runner.place`.
+- **STOP latches**: any STOP, a cancel of the step's run, or a restart of Mission Control ends the
+  task `stopped`; `409 task_ended` answers a start after it.
+- While a task runs or waits, any other goal or task on that robot is `409 robot_busy` with `task`.
+- Budget: 12 steps and 30 minutes, checked between steps. The calls of the vision model are capped
+  per goal by the robot's profile, not per task.
+
+**`outpost-do "find the yellow cube"`** is the command line of this API (`do.py`): `--robot`,
+`--start X,Y,YAW`, `--plan` (show it, move nothing), `--yes` (no question at Start; a real robot
+still asks before each step), `--json`, `--url`. Exit codes: 0 done, 1 not found or impossible, 2
+stopped, 3 failed, 4 it could not be used. Ctrl-C sends the robot's STOP and waits for its
+confirmation.
 
 ### Goals in words
 
@@ -607,6 +653,7 @@ JSON `{seq, t, kind, robot, ...}`. Query:
 | `robot-online`, `robot-offline` | a change, with the error |
 | `lock` | the gate's log: `event` is `acquired`, `refused`, `released`, `expired`, `taken_over`, `lease_ended`, `stop`, `stop_failed`, `not_watched`, `disconnected` (a holder dropped), and `holder` (a remote gate's poll: who holds it now, none included) |
 | `stop`, `stop-all` | every STOP, with the client's name |
+| `task` | a task's plan or state changed: `task` (its id) and `state` |
 | `goal-run` | a state change or progress, with `goal_run`; a run `queued` for its placement repeats `queued` with its `placement` each time it changes |
 | `decision` | the navigator's decisions with their reasons, with `goal_run` |
 | `anomaly` | an anomaly the navigator raised (`anomaly`: RFC-0019's record, its `t` the run's clock), with `goal_run` and `watch` (the Observatory's page for the run at `#t=`); the kinds the runner and the robot's own guards add are below |
@@ -751,7 +798,9 @@ accepted). The same confirm again is the row that is there; other hashes for a r
 one: `409 import_already_confirmed`. Mission Control imports `learning` for the job's rules only;
 it never runs an import and holds no import key.
 
-**The store** is at schema version 12. Migration 10 to 11 adds three tables and changes nothing that
+**The store** is at schema version 13
+(12 to 13 adds the table `tasks`, "Tasks"). Migration 10 to 11 adds three tables and changes
+nothing that
 was there; migration 11 to 12 adds one nullable column, `job_json`, to `training_requests` (a store
 at 10 goes straight to 12, and every request it had keeps its rows, with `job_json` null):
 
@@ -762,7 +811,7 @@ at 10 goes straight to 12, and every request it had keeps its rows, with `job_js
 | `training_imports` | `request_id` (one row per request), `bundle_sha256`, `model_sha256`, `at`, `client` |
 
 **Deploying this build runs a production migration (to 12; from 10 it runs 10 to 11 and 11 to 12)
-on the operator's store, and an older build refuses a version 12 store** (`schema version 12, this
+on the operator's store, and an older build refuses a version 13 store** (`schema version 13, this
 build knows 11`, or 10). Back the store up
 first, with Mission Control stopped: `cp -a <state folder>/mission-control.sqlite* <a folder of your
 own>/`. To go back, stop it, restore that copy and start the previous image. The image now carries

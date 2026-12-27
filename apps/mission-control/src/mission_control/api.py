@@ -489,6 +489,34 @@ def plan(c: Ctx):
     return {"ok": True, "plan": c.mc.plan(c.body.get("text"), c.body.get("robot"), _site(c.body))}
 
 
+# --- tasks: one sentence worked through (RFC-0061) ----------------------------------------------------
+
+@route("POST", "/tasks")
+def task_create(c: Ctx):
+    _site(c.body)
+    return 201, {"ok": True, "task": c.mc.tasks.create(c.body, c.client(), c.sim_only())}
+
+
+@route("GET", "/tasks")
+def task_list(c: Ctx):
+    return {"ok": True, "tasks": c.mc.tasks.list(c.q("robot"), _whole(c.q("limit", "20"), "limit", 1, 200))}
+
+
+@route("GET", "/tasks/{id}")
+def task_get(c: Ctx):
+    return {"ok": True, "task": c.mc.tasks.get(_int(c.args["id"], "task"))}
+
+
+@route("POST", "/tasks/{id}/start")
+def task_start(c: Ctx):
+    return {"ok": True, "task": c.mc.tasks.start(_int(c.args["id"], "task"), c.sim_only())}
+
+
+@route("POST", "/tasks/{id}/stop")
+def task_stop(c: Ctx):
+    return {"ok": True, **c.mc.tasks.stop(_int(c.args["id"], "task"), c.client())}
+
+
 # --- sites, areas, objects ---------------------------------------------------------------------------
 
 @route("GET", "/sites")

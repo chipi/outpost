@@ -1,0 +1,294 @@
+"""A task: one sentence, worked through step by step (RFC-0061). A planner names the next tool, the caller runs it as one ordinary goal, the
+result goes back, and the plan is updated until the task is answered. Pure rules: no robot, no thread, no clock of its own.
+
+- **The planner** is a function `(view) -> {plan, next, why}`. It sees the sentence, the tools, the steps with their results and what is left of the
+  budget. It says what comes next; what happened is this module's to say, so it cannot rewrite a step that ended.
+- **`next`** is `{tool, inputs}` of TOOLS, or `{report: outcome, answer}`, which ends the task. An unknown tool or a bad input is that step's result,
+  `refused`, and the planner may do better: REFUSALS in a row end the task.
+- **A step a STOP ended ends the task**, whatever the planner would say, and nothing starts it again.
+- **Every version of the plan is kept** with its reason."""
+
+import re
+
+from . import goals
+from .errors import PlanError, invalid
+from .planner import CONTACT_WORDS, match
+
+OPEN = ("proposed", "running", "waiting")               # waiting: the next step wants the operator's yes
+ENDS = ("done", "not_found", "impossible", "stopped", "failed")
+STEP_STATES = ("done", "now", "next", "dropped", "failed")
+BUDGET = {"steps": 12, "minutes": 30.0}
+REFUSALS = 3
+DRIVE_S = 300.0         # a step crosses rooms: longer than a hand-made point goal's 60 s
+
+FIND = r"(?:find|look for|search for|locate|where(?:'s| is| are)|which room is|is there|do you see|can you find)"
+
+
+def _words(kind: str) -> str:
+    return kind.replace("_", " ")
+
+
+def _find(i: dict, seen: bool) -> dict:
+    p = {"kind": i["what"], **({"via": "perception", "search": True} if seen else {}), **({"area": i["area"]} if i.get("area") else {})}
+    return {"kind": "go_to_object", "params": p, "budget": {"minutes": 8.0}, "done_when": {"within_s": 480.0}}
+
+
+# tool -> (its inputs: name -> required, the goal it is)
+TOOLS = {
+    "find": ({"what": True, "area": False}, None),
+    "go_to_area": ({"area": True}, lambda i: {"kind": "go_to_area", "params": {"area": i["area"]}}),
+    "go_to": ({"x": True, "y": True}, lambda i: {"kind": "point", "params": {"x": i["x"], "y": i["y"]}, "done_when": {"within_s": DRIVE_S}}),
+    "go_to_object": ({"label": True}, lambda i: {"kind": "go_to_object", "params": {"label": i["label"]}}),
+    "explore": ({"area": False}, lambda i: {"kind": "explore", "params": {"area": i["area"]} if i.get("area") else {"site": True}}),
+    "inventory": ({"areas": False}, lambda i: {"kind": "inventory", "params": {"areas": i.get("areas") or []}}),
+}
+
+
+def tools_of(goal_kinds) -> list:
+    """The tools a robot has, from the goal kinds its navigator takes: one that cannot be run is never offered."""
+    need = {"find": "go_to_object", "go_to_object": "go_to_object", "go_to_area": "go_to_area", "go_to": "point", "explore": "explore", "inventory": "inventory"}
+    return [t for t in TOOLS if need[t] in set(goal_kinds)]
+
+
+def goal_of(tool, inputs, tools, *, seen_kinds=(), must_not=(), name: str | None = None) -> dict:
+    """The validated goal a tool call is. PlanError when the tool is not this robot's or an input is not what it says."""
+    if tool not in tools:
+        raise PlanError("bad_tool", f"this robot has no tool {tool!r}; it has {', '.join(tools) or 'none'}")
+    fields, make = TOOLS[tool]
+    if not isinstance(inputs, dict) or set(inputs) - set(fields) or [f for f, needed in fields.items() if needed and f not in inputs]:
+        raise PlanError("bad_inputs", f"{tool} takes {{{', '.join(f if n else f + '?' for f, n in fields.items())}}}, not {inputs!r}")
+    spec = _find(inputs, inputs["what"] in seen_kinds) if tool == "find" else make(inputs)
+    return goals.validate({**spec, "name": name or tool, "must_not": list(must_not)})
+
+
+class Task:
+    """One sentence's work. The caller: `propose()`, then `start()`, then `goal()` when `ready()`, `launched(run)`, `finished(result)`, until `state` is in ENDS."""
+
+    def __init__(self, text: str, planner, tools: list, *, now: float, confirm_each: bool = False, budget: dict | None = None, seen_kinds=(), must_not=()):
+        if not isinstance(text, str) or not text.strip():
+            raise invalid("text is the task in words")
+        self.text, self.planner, self.tools = text.strip(), planner, list(tools)
+        self.confirm_each, self.seen_kinds, self.must_not = confirm_each, frozenset(seen_kinds), list(must_not)
+        self.budget = {**BUDGET, **(budget or {})}
+        self.created, self.began, self.ended = now, None, None
+        self.state, self.answer = "proposed", None
+        self.steps: list = []           # {id, tool, inputs, say, state, why?, run?, result?}
+        self.versions: list = []        # {n, at, why, steps: [{id, say, state}]}
+        self.refusals = 0
+
+    # ---- what others read ------------------------------------------------------------------------------------------------
+    def current(self) -> dict | None:
+        return next((s for s in self.steps if s["state"] == "now"), None)
+
+    def ready(self) -> bool:
+        """Whether a step waits to be started."""
+        step = self.current()
+        return self.state == "running" and step is not None and "run" not in step
+
+    def left(self, now: float) -> dict:
+        used = sum(1 for s in self.steps if "result" in s)
+        spent = (now - self.began) / 60.0 if self.began is not None else 0.0
+        return {"steps": self.budget["steps"] - used, "minutes": round(max(self.budget["minutes"] - spent, 0.0), 1)}
+
+    def view(self, now: float) -> dict:
+        """What the planner sees."""
+        return {"text": self.text, "tools": self.tools, "steps": [dict(s) for s in self.steps], "left": self.left(now)}
+
+    def to_json(self) -> dict:
+        return {"text": self.text, "state": self.state, "answer": self.answer, "confirm_each": self.confirm_each, "budget": self.budget, "tools": self.tools,
+                "steps": [dict(s) for s in self.steps], "versions": list(self.versions), "created_at": self.created, "started_at": self.began, "ended_at": self.ended}
+
+    # ---- the loop ----------------------------------------------------------------------------------------------------------
+    def propose(self, now: float) -> None:
+        self._round(now)
+
+    def start(self, now: float) -> None:
+        """The operator's Start, and with `confirm_each` their yes to the step that waits."""
+        if self.state not in ("proposed", "waiting"):
+            raise PlanError("not_waiting", f"the task is {self.state}: there is nothing to start")
+        self.state, self.began = "running", self.began if self.began is not None else now
+
+    def goal(self) -> dict:
+        step = self.current()
+        return goal_of(step["tool"], step["inputs"], self.tools, seen_kinds=self.seen_kinds, must_not=self.must_not, name=step["say"])
+
+    def launched(self, run: int) -> None:
+        self.current()["run"] = run
+
+    def finished(self, result: dict, now: float) -> None:
+        """`result`: {state, reason?, ...facts}: how the step's goal ended, in the navigator contract's words."""
+        if self.state not in OPEN:
+            return
+        step = self.current()
+        step["result"] = result
+        step["state"] = "done" if result["state"] in ("reached", "done", "not_found") else "failed"      # looked and did not find: the step did its work
+        if result["state"] == "cancelled":
+            self.stop("the robot was stopped: " + (result.get("reason") or "the step was cancelled"), now)
+            return
+        left = self.left(now)
+        if left["steps"] <= 0 or left["minutes"] <= 0:
+            self._end("failed", f"I ran out of {'steps' if left['steps'] <= 0 else 'time'} before I could finish.", now)
+            return
+        self._round(now)
+        if self.state == "running" and self.confirm_each:
+            self.state = "waiting"
+
+    def stop(self, why: str, now: float) -> None:
+        """A STOP latches: the task is over, and nothing resumes it."""
+        if self.state in OPEN:
+            step = self.current()
+            if step is not None:
+                step["state"] = "failed" if "run" in step else "dropped"
+                step.setdefault("why", why)
+            self._end("stopped", f"Stopped: {why}.", now)
+
+    # ---- inside ------------------------------------------------------------------------------------------------------------
+    def _round(self, now: float) -> None:
+        while self.state in OPEN:
+            try:
+                out = self.planner(self.view(now))
+                nxt, plan, why = out["next"], out.get("plan") or [], str(out.get("why") or "")
+            except PlanError as exc:
+                self._end("failed", f"I could not plan the next step: {exc}.", now)
+                return
+            if "report" in nxt:
+                ended = nxt["report"] if nxt["report"] in ("done", "not_found", "impossible", "failed") else "failed"
+                self._merge(plan, None, why, now)
+                self._end(ended, str(nxt.get("answer") or ""), now)
+                return
+            step = {"id": len(self.steps) + 1, "tool": nxt.get("tool"), "inputs": nxt.get("inputs"), "say": str(nxt.get("say") or nxt.get("tool")), "state": "now",
+                    **({"why": why} if why else {})}
+            try:
+                goal_of(step["tool"], step["inputs"], self.tools, seen_kinds=self.seen_kinds, must_not=self.must_not, name=step["say"])
+            except PlanError as exc:
+                self.refusals += 1
+                step.update(state="failed", result={"state": "refused", "reason": str(exc)})
+                self._merge(plan, step, why, now)
+                if self.refusals >= REFUSALS:
+                    self._end("failed", f"I could not find a step this robot can do: {exc}.", now)
+                    return
+                continue
+            self.refusals = 0
+            self._merge(plan, step, why, now)
+            return
+
+    def _merge(self, plan: list, step: dict | None, why: str, now: float) -> None:
+        """The steps that ended stay as they are, then the new one, then what the planner expects after it."""
+        kept = [s for s in self.steps if s["state"] in ("done", "failed")]
+        ahead = [p for p in plan if isinstance(p, dict) and p.get("state", "next") in ("next", "dropped") and p.get("say")]
+        steps = kept + ([step] if step else [])
+        if step:
+            step["id"] = len(kept) + 1
+        for p in ahead:
+            steps.append({"id": len(steps) + 1, "tool": p.get("tool"), "inputs": p.get("inputs"), "say": str(p["say"]), "state": p.get("state", "next"),
+                          **({"why": str(p["why"])} if p.get("why") else {})})
+        self.steps = steps
+        self.versions.append({"n": len(self.versions) + 1, "at": now, "why": why, "steps": [{k: s[k] for k in ("id", "say", "state")} for s in steps]})
+
+    def _end(self, state: str, answer: str, now: float) -> None:
+        self.state, self.answer, self.ended = state, answer, now
+        for s in self.steps:
+            if s["state"] in ("next", "now"):
+                s["state"] = "dropped"
+
+
+# --- the planner that needs no model -----------------------------------------------------------------------------------------
+
+def parse(text: str, ctx, *, home: dict | None = None) -> tuple:
+    """(steps, guardrails, why not) of a sentence the phrases cover: its parts, split at "then", "and" and commas, each one tool call. All of it or
+    nothing: a part that is not understood is said, never left out."""
+    low = text.strip().lower().rstrip("?!. ")
+    must_not = ["contact"] if re.search(CONTACT_WORDS, low) else []
+    low = re.sub(CONTACT_WORDS, " ", low).strip(" ,.;")
+    steps = []
+    for part in [p.strip(" ,.;") for p in re.split(r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\band then\b|\bthen\b|\band\b|;)\s*", low) if p and p.strip(" ,.;")]:
+        step, why = _part(part, ctx, home, steps)
+        if why:
+            return [], must_not, why
+        steps.append(step)
+    return steps, must_not, None if steps else "there is nothing to do in it"
+
+
+def _part(part: str, ctx, home, before: list) -> tuple:
+    m = re.fullmatch(rf"(?:please\s+)?(?P<ask>{FIND})\s+(?P<what>.+?)(?:\s+in(?:side)?\s+(?P<area>.+))?", part)
+    if m:
+        what, area = re.sub(r"\s+(?:in|here|anywhere|somewhere)$", "", m["what"]), None
+        if m["area"] and not re.fullmatch(r"(?:the\s+)?(?:apartment|flat|house|site|room)|here", m["area"]):
+            area = ctx.area(m["area"])
+            if area is None:
+                return None, f"I don't know a place called {m['area']!r}"
+        found = ctx.object(re.sub(r"^(?:any|some)\s+", "", what))
+        name = re.sub(r"^(?:the|a|an|any|some|my)\s+", "", what)
+        if found is None:
+            return None, f"this robot cannot recognise {name!r}; it knows {', '.join(sorted(_words(k) for k in ctx.kinds)) or 'nothing by sight'}"
+        if "label" in found:
+            return {"tool": "go_to_object", "inputs": {"label": found["label"]}, "say": f"go to {found['label']}"}, None
+        return {"tool": "find", "inputs": {"what": found["kind"], **({"area": area["id"]} if area else {})},
+                "say": f"find the {_words(found['kind'])}" + (f" in the {area['name']}" if area else "")}, None
+    if re.fullmatch(r"(?:please\s+)?(?:come|go|drive|return|get)\s+(?:back|home)(?:\s+(?:here|to\s+(?:me|here|where you (?:are|were|started)|the start)))?", part):
+        if home is None:
+            return None, "I don't know where the robot stands, so I can't come back to it"
+        return {"tool": "go_to", "inputs": {"x": home["x"], "y": home["y"]}, "say": "come back to where I started"}, None
+    if re.fullmatch(r"(?:go|drive|walk)\s+(?:up\s+)?to\s+it|say where it is|tell me where it is", part) and before and before[-1]["tool"] == "find":
+        return {**before.pop()}, None       # a find already ends in front of the object, and says where it is
+    goal = next(iter(match(part, ctx)), None)
+    if goal is None:
+        return None, f"I don't understand {part!r}"
+    p, say = goal["params"], goal["name"]
+    if goal["kind"] == "go_to_object":
+        return ({"tool": "go_to_object", "inputs": {"label": p["label"]}, "say": say} if "label" in p else {"tool": "find", "inputs": {"what": p["kind"]}, "say": say}), None
+    return {"tool": {"point": "go_to"}.get(goal["kind"], goal["kind"]), "inputs": {k: v for k, v in p.items() if k != "site"}, "say": say}, None
+
+
+def rules(steps: list, why_not: str | None = None):
+    """The planner made of a parsed sentence: its steps in order. One not found goes on to the next; one that failed ends the task and drops the rest."""
+
+    def planner(view: dict) -> dict:
+        if why_not:
+            return {"plan": [], "next": {"report": "impossible", "answer": why_not[0].upper() + why_not[1:] + "."}, "why": why_not}
+        ended = [s for s in view["steps"] if s["state"] in ("done", "failed")]
+        rest = steps[len(ended):]
+        last = ended[-1] if ended else None
+        if last and last["state"] == "failed":
+            why = last["result"].get("reason") or last["result"]["state"]
+            said = say_all(ended)
+            return {"plan": [{**s, "state": "dropped"} for s in rest], "next": {"report": "failed", "answer": said}, "why": f"'{last['say']}' failed: {why}"}
+        if rest:
+            why = "the plan as it was read from your words" if last is None else f"'{last['say']}': {short(last)}"
+            return {"plan": [{**s, "state": "next"} for s in rest[1:]], "next": rest[0], "why": why}
+        missed = any(s["result"]["state"] == "not_found" for s in ended)
+        return {"plan": [], "next": {"report": "not_found" if missed else "done", "answer": say_all(ended)}, "why": "every step has ended"}
+
+    return planner
+
+
+def short(step: dict) -> str:
+    """How a step ended, in a few words."""
+    r = step["result"]
+    if r["state"] == "not_found":
+        return r.get("reason") or "not found"
+    if step["state"] == "failed":
+        return "failed" + (f": {r['reason']}" if r.get("reason") else f" ({r['state']})")
+    obj = r.get("object")
+    return f"found {where(r)}" if obj else "done"
+
+
+def where(result: dict) -> str:
+    obj = result["object"]
+    return (f"in the {result['area']}, " if result.get("area") else "") + f"at ({obj['x']:.1f}, {obj['y']:.1f})"
+
+
+def say_all(ended: list) -> str:
+    """The answer to the task: what each step found, in words, from its result alone."""
+    out = []
+    for s in ended:
+        r = s["result"]
+        if r["state"] == "not_found":
+            out.append(f"I did not find it ({s['say']}): {r.get('reason') or 'no more is known'}.")
+        elif s["state"] == "failed":
+            out.append(f"I could not {s['say']}: {r.get('reason') or r['state']}.")
+        elif r.get("object"):
+            out.append(f"The {_words(r['object']['kind'])} is {where(r)}. I went up to it.")
+        else:
+            out.append(f"Done: {s['say']}.")
+    return " ".join(out)

@@ -819,14 +819,15 @@ with tempfile.TemporaryDirectory() as tmp:
     db.execute("ALTER TABLE goal_runs DROP COLUMN prompt_sha256")
     for t in ("training_events", "training_imports", "training_requests"):      # version 11's
         db.execute(f"DROP TABLE {t}")
+    db.execute("DROP TABLE tasks")      # version 13's
     db.execute("PRAGMA user_version = 4")
     db.commit()
     db.close()
     s = Store(path)
     columns = [c["name"] for c in s.all("PRAGMA table_info(goal_runs)")]
-    check("a store of version 4 is brought up through 5 to 12: the facts, placement, planner hash and token scope columns, the site_maps, robot_environments and training tables are there and the version is current",
-          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 12 and "facts" in columns and "placement" in columns and {"request_sha256", "prompt_sha256"} <= set(columns) and "scope" in [c["name"] for c in s.all("PRAGMA table_info(tokens)")]
-          and s.all("SELECT * FROM site_maps") == [] and s.all("SELECT * FROM robot_environments") == [] and s.all("SELECT * FROM training_requests") == [])
+    check("a store of version 4 is brought up through 5 to 13: the facts, placement, planner hash and token scope columns, the site_maps, robot_environments and training tables are there and the version is current",
+          s.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 13 and "facts" in columns and "placement" in columns and {"request_sha256", "prompt_sha256"} <= set(columns) and "scope" in [c["name"] for c in s.all("PRAGMA table_info(tokens)")]
+          and s.all("SELECT * FROM site_maps") == [] and s.all("SELECT * FROM robot_environments") == [] and s.all("SELECT * FROM training_requests") == [] and s.all("SELECT * FROM tasks") == [])
     s.close()
 
 # --- persistence: the library, the runs, the sites and the gate's log survive a restart -----------------

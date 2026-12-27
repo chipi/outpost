@@ -26,6 +26,7 @@ outpost-learning = { path = "../../libs/learning", editable = true }
 
 [project.scripts]
 mission-control = "mission_control.cli:main"
+outpost-do = "mission_control.do:main"
 
 [build-system]
 requires = ["hatchling"]

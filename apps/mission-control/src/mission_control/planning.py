@@ -7,14 +7,16 @@ import functools
 from missions import goals as _goals
 from missions import guardrails as _guardrails
 from missions import planner as _planner
+from missions import tasks as _tasks
 from missions.errors import PlanError
 from missions.goals import version
 from missions.guardrails import LEVELS, NAMES, merge
 from missions.planner import Context, LlmPlanner, load_planner, match, read_back
+from missions.tasks import rules, tools_of
 
 from .errors import ApiError
 
-STATUS = {"planner_failed": 502}
+STATUS = {"planner_failed": 502, "not_waiting": 409}
 
 
 def _wrapped(fn):
@@ -32,6 +34,9 @@ normalise_folder = _wrapped(_goals.normalise_folder)
 normalise = _wrapped(_guardrails.normalise)
 normalise_list = _wrapped(_guardrails.normalise_list)
 plan = _wrapped(_planner.plan)
+Task = _wrapped(_tasks.Task)
+parse_task = _wrapped(_tasks.parse)
+task_start = _wrapped(_tasks.Task.start)
 
-__all__ = ["Context", "LEVELS", "LlmPlanner", "NAMES", "load_planner", "match", "merge", "normalise", "normalise_folder", "normalise_list", "plan",
-           "read_back", "validate", "version"]
+__all__ = ["Context", "LEVELS", "LlmPlanner", "NAMES", "Task", "load_planner", "match", "merge", "normalise", "normalise_folder", "normalise_list", "parse_task", "plan",
+           "read_back", "rules", "task_start", "tools_of", "validate", "version"]

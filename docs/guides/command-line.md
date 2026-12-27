@@ -114,6 +114,20 @@ never wrap a `make sim-*` target in `flock` (they take the lock themselves), and
 only `duck-sim up, down, drive, status, ctl, stand`. The other `duck-sim` commands ask for sudo,
 and with no terminal that locks sudo out (the story is in `docs/wip/DUCK-SIM-FOR-AGENTS.md`).
 
+## Say what the robot should do
+
+With Mission Control running and the robot up, one sentence is a task: a plan, then its steps, then
+the answer. It runs from `apps/mission-control`:
+
+```bash
+uv run outpost-do "find the yellow cube"
+uv run outpost-do "go to the kitchen, look for the green cube and come back here" --plan
+```
+
+It shows the plan and asks before it starts. `--plan` moves nothing, `--yes` skips the question for
+a simulated robot, `--robot` names one when several are online. Ctrl-C stops the robot. What it
+understands, and its exit codes: `apps/mission-control/CONTRACT.md`, "Tasks".
+
 ## 2. Running a navigator once
 
 **Purpose.** The navigator is the robot's own program; the *runner* (`outpost_runner`) starts it

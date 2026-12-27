@@ -24,6 +24,7 @@ from .sites import UNPLACED, Sites
 from .training import Training
 from .telemetry import adapter_key, make as make_telemetry_hook
 from .store import Store, dumps, loads
+from .tasks import Tasks
 
 TICK_S = 0.1
 PROGRESS_EVERY_S = 1.0
@@ -117,6 +118,7 @@ class MissionControl:
         self._cancelling: set = set()
         self._forming: set = set()      # groups whose children are still being created: not ended until all exist
         self._interrupt_leftovers()
+        self.tasks = Tasks(self)
 
     def _restore_environments(self, robot_configs: list) -> None:
         """The environment the operator chose for each robot, as the store kept it: the choice is followed (and the robot's configuration read again, its variant
@@ -174,13 +176,14 @@ class MissionControl:
     def _drive_robot(self, rt: RobotRuntime) -> None:
         with rt.mutex:
             act, nav = rt.active, rt.navigator
-            if nav is None or act is None:
+            if nav is None:
                 return
-            if act.pending is not None:
+            if act is not None and act.pending is not None:
                 self._place_step(rt, act)
-                return
-            nav.step()
-            self._sync(rt, act)
+            elif act is not None:
+                nav.step()
+                self._sync(rt, act)
+            self.tasks.step(rt)
 
     def start(self) -> None:
         """Two threads per robot: one reads it, one drives its run. A run's record is written, with the robot's lock held, by the second
@@ -371,6 +374,7 @@ class MissionControl:
 
     def stop(self, rid: str, client: str = "api") -> dict:
         rt = self.robot(rid)
+        self.tasks.halt(rid, "STOP")
         result = rt.stop(client)
         self._after_stop(rt)
         return result
@@ -378,6 +382,9 @@ class MissionControl:
     def stop_all(self, client: str = "api") -> dict:
         """Every robot at once (§3.8): a failing or silent robot is reported and the others still stop."""
         results: dict = {}
+
+        for rid in self.robots:
+            self.tasks.halt(rid, "STOP")
 
         def one(rt):
             try:
@@ -405,6 +412,7 @@ class MissionControl:
         """A STOP latches (RFC-0017 §3.4): the run's lease is gone, so it ends `cancelled` now, not at the
         next tick."""
         with rt.mutex:
+            self.tasks.step(rt)            # a task the STOP latched ends here, before its step's run does
             if rt.active and rt.active.pending is not None:
                 self._end_unplaced(rt, rt.active, "cancelled", "STOP: the robot was not placed yet, the goal never started")
                 return
@@ -518,7 +526,8 @@ class MissionControl:
             p["areas"] = [self._area_id(site_id, a) for a in p["areas"]]
         return p
 
-    def _start_run(self, goal_spec, body, goal_id, client: str | None = None, sim_only: bool = False) -> dict:
+    def _start_run(self, goal_spec, body, goal_id, client: str | None = None, sim_only: bool = False, task: int | None = None, carry_on: bool = False) -> dict:
+        """`task`: the task this goal is a step of (tasks.py). `carry_on`: the start pose is where the robot already is, so it is not placed."""
         if not isinstance(body, dict):
             raise invalid("body is {robots, target, site?}")
         if body.get("team") is not None or (isinstance(body.get("robots"), list) and len(body["robots"]) > 1):
@@ -550,7 +559,9 @@ class MissionControl:
         with rt.mutex:
             if rt.active:
                 raise conflict("robot_busy", f"goal run {rt.active.id} holds {rt.cfg.id}", goal_run=rt.active.id)
-            return self._create_and_start(rt, goal, goal_id, site_id, target, None, client, start_pose, chosen)
+            if self.tasks.holds(rt.cfg.id) not in (None, task):
+                raise conflict("robot_busy", f"task {self.tasks.holds(rt.cfg.id)} holds {rt.cfg.id}: stop it first", task=self.tasks.holds(rt.cfg.id))
+            return self._create_and_start(rt, goal, goal_id, site_id, target, None, client, start_pose, chosen, carry_on)
 
     def _map_choice(self, rt: RobotRuntime, mode, ref, site_id, target: str) -> dict | None:
         """The map a run names, checked (RFC-0040 section 3.1): None when it names none, else `{mode, id?, map?}` with `map` what the navigator is
@@ -725,6 +736,9 @@ class MissionControl:
                     if rt.active:
                         self._refuse_child(rt, goal, goal_id, parent_id, site_id, target, f"goal run {rt.active.id} holds {rt.cfg.id}: left out", client)
                         continue
+                    if self.tasks.holds(rt.cfg.id) is not None:
+                        self._refuse_child(rt, goal, goal_id, parent_id, site_id, target, f"task {self.tasks.holds(rt.cfg.id)} holds {rt.cfg.id}: left out", client)
+                        continue
                     child = self._create_and_start(rt, goal, goal_id, site_id, target, parent_id, client)
                 if child["state"] == "refused" and str(child["reason"]).startswith("driven by"):
                     held = (rt.cfg.id, child["reason"])
@@ -811,7 +825,7 @@ class MissionControl:
             pass                                   # it ended by itself in the meantime
 
     def _create_and_start(self, rt: RobotRuntime, goal: dict, goal_id, site_id, target, parent_id=None, client=None,
-                          start_pose: dict | None = None, chosen: dict | None = None) -> dict:
+                          start_pose: dict | None = None, chosen: dict | None = None, carry_on: bool = False) -> dict:
         reason = None
         goal_guards = []
         for g in goal["must_not"]:
@@ -864,7 +878,7 @@ class MissionControl:
         rt.active = ActiveRun(run_id, goal, site_id)
         spec = goalspec.start_spec(goal, params, merged, seed, goalspec.goal_run_ref(run_id, goal, rt.cfg.id, site_id), start_pose=start_pose,
                                    map_mode=chosen["mode"] if chosen else None, map=chosen.get("map") if chosen else None)
-        if start_pose and callable(getattr(rt.navigator, "place", None)):
+        if start_pose and not carry_on and callable(getattr(rt.navigator, "place", None)):
             # ADR-0040 decision 3: the run waits `queued` while its navigator server puts the robot at the start (a simulator restart: 15 to 60 s,
             # far over any call here); the step loop places it, polls, and sends goal.start when it is placed. 201 either way.
             rt.active.pending = Pending(spec, start_pose, target, self.clock())
@@ -1185,16 +1199,18 @@ class MissionControl:
                           f"navigator's cancel, {time.monotonic() - t2:.2f} s after", file=sys.stderr, flush=True)
         return self.get_run(run_id)
 
+    def plan_context(self, rt: RobotRuntime | None, site: str | None):
+        """The words a sentence is read against: the site's areas and objects, and the kinds the robot (or any robot) can recognise."""
+        kinds = {k for r in ([rt] if rt else self.robots.values()) for rec in r.cfg.capabilities.get("recognisers", []) for k in rec.get("kinds", [])}
+        return planning.Context(self.sites.areas(site) if site else [], self.sites.objects(site) if site else [], kinds, site)
+
     def plan(self, text, robot: str | None = None, site: str | None = None) -> dict:
         """Words in, goals out (§3.4.5): proposals read back for the operator to confirm. Nothing runs, and no robot is touched."""
         rt = self.robot(robot) if robot else None
         site = site or (self.sites.robot_site(rt.cfg.id) if rt else None)
         if site is None and len(self.sites.list()) == 1:
             site = self.sites.list()[0]["id"]
-        areas = self.sites.areas(site) if site else []
-        objects = self.sites.objects(site) if site else []
-        kinds = {k for r in ([rt] if rt else self.robots.values()) for rec in r.cfg.capabilities.get("recognisers", []) for k in rec.get("kinds", [])}
-        out = planning.plan(text, planning.Context(areas, objects, kinds, site), self.planner)
+        out = planning.plan(text, self.plan_context(rt, site), self.planner)
         out["site"] = site
         if self.planner is None and self.planner_refused:
             out["planner_refused"] = self.planner_refused
