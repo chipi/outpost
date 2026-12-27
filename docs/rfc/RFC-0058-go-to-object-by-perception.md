@@ -349,6 +349,12 @@ All the codes this design adds or changes, with where each is raised.
 `NO_VERDICT_ANOMALIES` (`apps/mission-control/src/mission_control/goals.py:19`) is not touched: it
 decides verdicts, so a change to it is a change to a gate (Q39's option C, not chosen).
 
+**Built (a4, 2026-12-27):** the `via` parameter and its `bad_goal`, and Mission Control's gate with
+the lifted map refusal (D1). A goal through perception with no `area` needs no site. **Not turned
+on:** no profile lists a perception recogniser or `go_to_object` for a LEGO robot, so every such
+goal is still refused. The entry goes into `ev3-base-oak`'s profile with step a5, when its navigator
+can run the goal; so do the object limits `enable_perception` needs.
+
 ## 9. How a run is judged by the truth afterwards
 
 **Built:** the referee's check of the perception recording (`perceptioncheck.check`,

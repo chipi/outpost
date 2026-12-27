@@ -48,6 +48,21 @@ check("localised in the site frame is enough for an object goal without a recogn
       goals.capability_refusal(caps(recognisers=[]), goal("go_to_object", kind="fridge"), [], has_site=True) is None)
 check("a recogniser is enough without the site frame",
       goals.capability_refusal(caps(localisation={"frame": "run", "how": "dock"}), goal("go_to_object", kind="fridge"), [], has_site=True) is None)
+# an object found through perception (RFC-0053 3.10, RFC-0058 D1): the robot's recogniser must name it, and then a given map is no obstacle
+SEES = caps(recognisers=[{"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube"], "frame": "robot"}], map=None)
+red = goal("go_to_object", kind="Red cube", via="perception")
+r = goals.capability_refusal(SEES, goal("go_to_object", kind="blue cube", via="perception"), [], has_site=True)
+check("a kind no perception recogniser names is refused, naming it", r == "this goal looks for an object through perception and this robot has no perception recogniser naming blue cube", r)
+r = goals.capability_refusal(caps(recognisers=[{"name": "sim-camera", "kinds": ["red_cube"], "frame": "site"}]), red, [], has_site=True)
+check("... another recogniser that lists the kind is not perception", r is not None and "no perception recogniser" in r, r)
+check("a listed kind is taken, as the model's words or the kind's name, on a given map with the robot placed on it",
+      all(goals.capability_refusal(SEES, g, [], has_site=False, map_mode=m, placed=True) is None for m in ("scene", "prior") for g in (red, goal("go_to_object", kind="red_cube", via="perception"))))
+r = goals.capability_refusal(SEES, red, [], has_site=False, map_mode="scene", placed=False)
+check("... and not without its start pose", r is not None and "start pose" in r, r)
+r = goals.capability_refusal(SEES, goal("go_to_object", kind="red_cube"), [], has_site=True, map_mode="scene", placed=True)
+check("the same goal without `via` is still refused on a given map", r is not None and "map that grows" in r, r)
+r = goals.capability_refusal(SEES, goal("go_to_object", kind="red_cube", via="perception", area="kitchen"), [], has_site=False)
+check("one limited to an area still needs the site the area is of", r is not None and "about a site" in r, r)
 check("inventory needs a recogniser", goals.capability_refusal(caps(recognisers=[]), goal("inventory", areas=[]), [], has_site=True)
       == "inventory needs a recogniser")
 check("explore needs a map", goals.capability_refusal(caps(map=None), goal("explore", site=True), [], has_site=True) == "explore needs a robot with a map")

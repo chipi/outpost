@@ -78,6 +78,13 @@ check("an unknown field is refused", refusal(goals.validate, {"name": "x", "kind
 check("a point needs both coordinates", refusal(goals.validate, {"name": "x", "kind": "point", "params": {"x": 0}}) is not None)
 check("a point's x is a number", refusal(goals.validate, {"name": "x", "kind": "point", "params": {"x": "a", "y": 0}}) is not None)
 check("a bad frame is refused", refusal(goals.validate, {"name": "x", "kind": "point", "params": {"x": 0, "y": 0, "frame": "world"}}) is not None)
+seen = goals.validate({"name": "x", "kind": "go_to_object", "params": {"kind": "red cube", "via": "perception"}})
+check("go_to_object by perception (RFC-0058): `via` is kept beside the kind", seen["params"] == {"kind": "red cube", "via": "perception"}, seen["params"])
+check("... an operator's id or label is not something a model sees, and `via` has one value",
+      all("via" in str(refusal(goals.validate, {"name": "x", "kind": "go_to_object", "params": p}) or "") for p in
+          ({"label": "mine", "via": "perception"}, {"id": "cube_1", "via": "perception"}, {"kind": "red cube", "via": "magic"}, {"kind": "red cube", "via": None})))
+check("... and it is another goal than the same kind without it: a rehearsal of one is not the other's",
+      goals.version(seen) != goals.version(goals.validate({"name": "x", "kind": "go_to_object", "params": {"kind": "red cube"}})))
 check("go_to_object takes exactly one of kind, id, label",
       refusal(goals.validate, {"name": "x", "kind": "go_to_object", "params": {"kind": "fridge", "label": "mine"}}) is not None
       and refusal(goals.validate, {"name": "x", "kind": "go_to_object", "params": {}}) is not None)

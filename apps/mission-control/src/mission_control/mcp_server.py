@@ -312,7 +312,7 @@ def build_server(base_url: str | None = None, client: str | None = None, allow_r
     @mcp.tool()
     def create_goal(goal: dict) -> dict:
         """Define a goal in the library: {name, folder?, kind, params, done_when?, must_not?, expect?, budget?}. Kinds: point
-        {x, y}; go_to_object {kind | label | id, area?}; go_to_area {area}; explore {area} or {site: true}; inventory {areas?}.
+        {x, y}; go_to_object {kind | label | id, area?, via?: "perception" with a kind}; go_to_area {area}; explore {area} or {site: true}; inventory {areas?}.
         must_not lists guardrails (contact, fall or drop, stuck or stall, time_limit {seconds}, max_speed {mps}, drop_clearance {m},
         no_go_area {area}); a goal adds to the robot's and the site's and never loosens them. `scene` names a simulator scene;
         `sim_first` may only be true here."""

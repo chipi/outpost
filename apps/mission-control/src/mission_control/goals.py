@@ -24,6 +24,12 @@ NO_VERDICT_ANOMALIES = ("rtf_low",)
 REHEARSAL_MAX_AGE_S = 24 * 3600.0
 
 
+def perceives(caps: dict, kind: str) -> bool:
+    """Whether a recogniser of this robot with `interface: "perception"` (a remote model behind the perception seam, RFC-0053 3.10) names the kind; `red cube` is `red_cube`, as the model's words are."""
+    name = "_".join(kind.strip().lower().split())
+    return any(r.get("interface") == "perception" and name in r.get("kinds", []) for r in caps.get("recognisers") or [])
+
+
 def capability_refusal(caps: dict, goal: dict, merged: list, *, has_site: bool, map_mode: str | None = None, placed: bool = False) -> str | None:
     """Why this robot cannot take the goal, or None (RFC-0014 §3.3.2 and §3.4.8). The reason is a
     field a client can show."""
@@ -33,9 +39,12 @@ def capability_refusal(caps: dict, goal: dict, merged: list, *, has_site: bool, 
     if goal["kind"] not in nav.get("goal_kinds", []):
         return f"this robot's navigator does not list the goal kind {goal['kind']}"
     kind = goal["kind"]
+    seen = kind == "go_to_object" and goal["params"].get("via") == "perception"
+    if seen and not perceives(caps, goal["params"]["kind"]):
+        return f"this goal looks for an object through perception and this robot has no perception recogniser naming {goal['params']['kind']}"
     if map_mode in ("prior", "scene"):
         # RFC-0040 3.1 and 3.3: no prior plus live map in v1, and a given map is in the site frame, so the robot must be placed on it
-        if kind in ("explore", "inventory", "go_to_object"):
+        if kind in ("explore", "inventory", "go_to_object") and not seen:       # a perceived object needs no growing map: the walls are the given map's (RFC-0058 D1)
             return f"a {kind} goal needs a map that grows while the robot moves: it cannot take a {map_mode} map (RFC-0040 section 3.3)"
         if not placed:
             return f"a {map_mode} map needs the robot placed on it: say where it stands (a start pose)"
@@ -49,6 +58,8 @@ def capability_refusal(caps: dict, goal: dict, merged: list, *, has_site: bool, 
         return "inventory needs a recogniser"
     if kind == "explore" and not caps.get("map"):
         return "explore needs a robot with a map"
+    if seen and "area" not in goal["params"]:
+        names_a_place = False           # found by looking, not by where the site says it is
     if (names_a_place or kind in ("explore", "inventory")) and not has_site:
         return "this goal is about a site and the run has none: assign the robot a site or name one"
     can = set(caps.get("guardrails", []))

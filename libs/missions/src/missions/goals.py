@@ -52,9 +52,13 @@ def _params(kind: str, p) -> dict:
         return {"x": _num(p["x"], "x", positive=False), "y": _num(p["y"], "y", positive=False), "frame": frame}
     if kind == "go_to_object":
         keys = [k for k in ("kind", "id", "label") if k in p]
-        if len(keys) != 1 or set(p) - {"kind", "id", "label", "area"}:
-            raise invalid("go_to_object params are exactly one of kind, id, label, and an optional area", "bad_goal")
+        if len(keys) != 1 or set(p) - {"kind", "id", "label", "area", "via"}:
+            raise invalid("go_to_object params are exactly one of kind, id, label, and an optional area and via", "bad_goal")
+        if "via" in p and (p["via"] != "perception" or keys[0] != "kind"):      # an id and a label are the operator's own names, which no model sees (RFC-0058 7.1)
+            raise invalid("go_to_object's via is 'perception', with a kind (never an id or a label)", "bad_goal")
         out = {keys[0]: _text(p[keys[0]], keys[0])}
+        if "via" in p:
+            out["via"] = "perception"
         if "area" in p:
             out["area"] = _text(p["area"], "area")
         return out
