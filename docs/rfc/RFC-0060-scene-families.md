@@ -3,7 +3,8 @@
 **Status:** Proposed, 2026-12-27. Nothing here is built. The operator asked for it on 2026-12-27:
 scenes that are not only about the duck, with a variety of types where visual recognition is used.
 **Reviews:** the robotics lab's session answered the first outline on 2026-12-27; section 7 says what
-it changed. This text has not been reviewed.
+it changed. It then reviewed this text and agreed, with three edits,
+which are in.
 **Builds on:** [RFC-0059](RFC-0059-training-projects.md) section 4 (the roles of a set and the
 decision rule), [RFC-0058](RFC-0058-go-to-object-by-perception.md),
 [RFC-0056](RFC-0056-the-workshops-dataset-and-score.md),
@@ -52,8 +53,18 @@ the answer is checked against the scene. No robot drives, so a set can hold hund
 | Hard to see | the same in dim light, far away, partly hidden, or in clutter | points at that object |
 | Not there | an object that is not in the picture | says it is not there |
 
+- **"Points at" means** the point falls on the asked object's own visible pixels, known from a second
+  render that colours each object apart, or within a margin of them written down beforehand. A box
+  around the object would also accept a point on the thing that hides it.
+- **Partly hidden** has a lower limit, written down beforehand. Under it the picture is left out,
+  because "not there" would be a fair answer. The script that made `datasets/b2-vision-t1` leaves
+  out anything less than half visible, so this family needs its own limit.
 - **Four outcomes, counted apart:** right, the wrong object, missed, and "not there" said rightly or
   wrongly. A single score would hide a model that always points at something.
+- **"Not there" is a fixed share of a set,** and that share is printed beside the result: a model that
+  always says "not there" scores exactly that.
+- **The sets have roles,** as in RFC-0059 section 4: one to choose on, and one to decide on that is
+  spent once it is read. `datasets/b2-vision-t1` has been read, so it can never decide.
 - **One hardness at a time.** Each picture records its light, distance, hidden share and number of
   other objects, so a result can say where a model starts to fail.
 - **The unit is the scene.** Several pictures of one scene are not independent of each other.
@@ -69,8 +80,9 @@ where the robot stands, reaching it, and stopping in the right place.
 **What must be settled first:**
 
 1. **When a run passes.** Proposed: the object nearest the robot at the end is the one asked for,
-   and the robot stands within a distance written down before the first run. For "not there": it
-   says "not found", and its record shows it looked.
+   and the robot stands within a distance written down before the first run, which says whether it
+   is to the object's centre or its side. The goal's own numbers are 0.35 m and 45 degrees. For
+   "not there": it says "not found", and its record shows it looked.
 2. **When a run is unsound.** The LEGO robots' gate gives no simulator clock today, so a run on a
    slow machine cannot be told from a good one.
 3. **The comparison rule.** RFC-0058 says a run that asks a live model is never compared until the
