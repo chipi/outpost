@@ -49,9 +49,9 @@ export const points = (c) => (Array.isArray(c) && c.length > 0 && c.every((p) =>
 // the bar: the sections as a menu, as the Workshop has them, and Commands (verbs.js, loaded on the first ask)
 const SECTIONS = [{ label: 'Training', href: '../../training' }, { label: 'Evaluations', href: '../../evaluations' }, { label: 'Scenes', href: '../three/#scenes' }];
 // `specs()` gives the page's own verbs; the sections and the theme are added here
-export function mountPage(path, specs = () => []) {
+export function mountPage(path, specs = () => [], here = 'Training') {
   document.documentElement.dataset.density = matchMedia('(max-width: 720px)').matches ? 'regular' : 'compact';
-  const bar = mount({ section: { label: 'Training', items: SECTIONS.map((s) => ({ ...s, current: s.label === 'Training' })) }, path }, [], true);
+  const bar = mount({ section: { label: here, items: SECTIONS.map((s) => ({ ...s, current: s.label === here })) }, path }, [], true);
   bar.commands.id = 'paletteBtn';
   const say = (m) => { const p = el('p', 'tr-say', m); p.setAttribute('role', 'alert'); document.body.append(p); setTimeout(() => p.remove(), 7000); };
   const all = () => [...specs(), ...SECTIONS.map((s) => ({ id: `go.${s.label}`, title: `Go to ${s.label}`, section: 'Go to', run: () => { location.href = new URL(s.href, document.baseURI).href; } })),

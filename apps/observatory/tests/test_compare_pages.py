@@ -160,14 +160,20 @@ with tempfile.TemporaryDirectory() as tmp:
                     page.on("requestfailed", lambda r: errs.append("failed " + r.url))
                     page.goto(f"{base}/evaluations")
                     page.wait_for_function("window.__evaluations && window.__evaluations.ready", timeout=60000)
-                    st = page.evaluate("""() => ({ rows: [...document.querySelectorAll('.cp-pickrow')].map((tr) => tr.dataset.id), h: document.getElementById('headline').textContent,
+                    st = page.evaluate("""() => ({ rows: [...document.querySelectorAll('.ev-item')].map((a) => a.dataset.id), table: [...document.querySelectorAll('#numbers tbody tr')].map((tr) => tr.dataset.id), section: [...document.querySelectorAll('#topbar .ui-crumbs-section li a')].map((a) => [a.textContent, a.getAttribute('aria-current')]),
+                        tiles: [...document.querySelectorAll('.ev-item')].map((a) => ({ lines: [...a.querySelectorAll('.rl-line')].map((l) => l.textContent), forms: [...a.querySelectorAll('.ev-dots i')].map((i) => i.dataset.form), said: a.querySelector('.ev-dots').getAttribute('aria-label') })), h: document.getElementById('headline').textContent,
                         bad: [...document.querySelectorAll('#bad li')].map((li) => li.textContent), prov: document.getElementById('prov').textContent,
                         hscroll: document.documentElement.scrollWidth > innerWidth, bar: document.getElementById('topbar').getBoundingClientRect().height,
                         go: document.getElementById('compareGo').getAttribute('aria-disabled'), hfont: getComputedStyle(document.getElementById('headline')).fontFamily,
                         bg: getComputedStyle(document.body).backgroundColor, surface0: getComputedStyle(document.documentElement).getPropertyValue('--surface-0').trim() })""")
                     check(f"{tag}: no console error, page error or failed request", errs == [], errs[:3])
                     check(f"{tag}: the evaluations newest first, the API's order; the folder that is not one is listed apart",
-                          st["rows"] == [e["id"] for e in listing] and any(u.startswith("junk") for u in st["bad"]) and st["h"] == f"{len(listing)} evaluations in the data folder", (st["rows"], st["bad"]))
+                          st["rows"] == [e["id"] for e in listing] and any(u.startswith("junk") for u in st["bad"]) and st["h"] == f"{len(listing)} evaluations" and st["table"] == st["rows"], (st["rows"], st["bad"], st["h"]))
+                    form = {"pass": "all", "fail": "none", "refused": "none"}
+                    check(f"{tag}: a tile says how many tries passed and draws one dot a try, from the API's verdicts",
+                          all(t["forms"] == [form.get(v, "unjudged") for p in e["played"] for v in p["verdicts"]] and t["lines"][0].startswith(f"{e['counts']['pass']} of {e['runs']} passed")
+                              and t["said"].endswith(f"{e['counts']['pass']} of {e['runs']} passed") for t, e in zip(st["tiles"], listing)) and any("unjudged" in t["forms"] for t in st["tiles"]), st["tiles"])
+                    check(f"{tag}: the bar's section menu marks Evaluations", st["section"] == [["Training", None], ["Evaluations", "page"], ["Scenes", None]], st["section"])
                     check(f"{tag}: Compare is disabled until two are picked; the footer says Real, Derived, Not shown",
                           st["go"] == "true" and all(wd in st["prov"] for wd in ("Real", "Derived", "Not shown")), (st["go"], st["prov"][:100]))
                     check(f"{tag}: the body is the theme's own --surface-0 and the headline Sans", st["bg"] == rgb(st["surface0"]) and "IBM Plex Sans" in st["hfont"], (st["bg"], st["surface0"]))
@@ -175,7 +181,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     page.evaluate("window.__evaluations.pick('after')")
                     page.evaluate("window.__evaluations.pick('before')")
                     got = page.evaluate("""() => ({ s: window.__evaluations.state(), href: document.getElementById('compareGo').getAttribute('href'), dis: document.getElementById('compareGo').getAttribute('aria-disabled'),
-                        checked: [...document.querySelectorAll('.cp-pickrow input')].filter((i) => i.checked).length, notes: [...document.querySelectorAll('#go .cp-note')].length })""")
+                        checked: [...document.querySelectorAll('.ev-item input')].filter((i) => i.checked).length, notes: [...document.querySelectorAll('#go .cp-note')].length })""")
                     check(f"{tag}: two picked, the earlier is A: the link is /compare/before/after", got["s"]["ordered"] == ["before", "after"] and got["href"] == "../../compare/before/after" and got["dis"] is None
                           and got["checked"] == 2 and got["notes"] == 0, got)
                     page.click("#swapBtn")
@@ -185,6 +191,21 @@ with tempfile.TemporaryDirectory() as tmp:
                     got = page.evaluate("({ s: window.__evaluations.state(), notes: [...document.querySelectorAll('#go .cp-note')].map((n) => n.textContent) })")
                     check(f"{tag}: a third pick drops the first picked (after), and two datasets are said to compare on the items they share",
                           got["s"]["picked"] == ["before", "elsewhere"] and any("Different datasets" in n for n in got["notes"]), got)
+                    page.click("[data-view=list]")
+                    rows = page.evaluate("[...document.querySelectorAll('.rl-item--row')].map((a) => [a.dataset.id, a.querySelector('input').checked])")
+                    check(f"{tag}: the list has the same evaluations, still picked", rows == [[e["id"], e["id"] in ("before", "elsewhere")] for e in listing], rows)
+                    page.fill("#q", "no such thing")
+                    none = page.evaluate("({ n: document.querySelectorAll('.ev-item').length, t: document.querySelector('.rl-empty b')?.textContent, u: location.search })")
+                    page.click(".rl-empty button")
+                    check(f"{tag}: a search with no match says so and gives the way back; the address keeps the search",
+                          none == {"n": 0, "t": "Nothing matches", "u": "?q=no+such+thing"} and page.evaluate("document.querySelectorAll('.ev-item').length") == len(listing), none)
+                    page.click("#numbers > summary")
+                    cells = page.evaluate("[...document.querySelector('#numbers tr[data-id=after]').cells].map((c) => c.textContent)")
+                    after = next(e for e in listing if e["id"] == "after")
+                    check(f"{tag}: Every number has the record's own: dataset, version, files changed, state, counts, load",
+                          cells[1] == "profile-check rev 2" and "2 files changed since" in cells[2] and cells[4] == "complete" and cells[5:] == [num(v) for v in (after["items"], after["runs"], after["counts"]["pass"], after["counts"]["fail"],
+                              after["counts"]["refused"], after["counts"]["no_verdict"] + after["counts"]["missing"], after["load"]["start"])], cells)
+                    check(f"{tag}: still no sideways scroll with the table open", page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                     if w == 1440 and scheme == "dark":
                         page.click("#compareGo")
                         page.wait_for_function("window.__compare && window.__compare.ready", timeout=120000)

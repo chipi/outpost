@@ -59,7 +59,9 @@ def describe(doc: dict) -> dict:
     return {"id": doc.get("id"), "label": doc.get("label"), "state": doc.get("state"), "started": doc.get("started"),
             "dataset": {k: (doc.get("dataset") or {}).get(k) for k in ("name", "rev", "sha256")},
             "arm": {"commit": a.get("commit"), "branch": a.get("branch"), "dirty": bool(a.get("dirty")), "changed_count": a.get("changed_count")},
-            "load": {"start": load.get("start"), "limit": load.get("limit")}, "items": len(doc["items"]), "runs": sum(counts.values()), "counts": counts}
+            "load": {"start": load.get("start"), "limit": load.get("limit")}, "items": len(doc["items"]), "runs": sum(counts.values()), "counts": counts,
+            "robots": sorted({i["robot"] for i in doc["items"] if isinstance(i.get("robot"), str)}),
+            "played": [{"item": i["id"], "verdicts": [r.get("verdict") for r in i.get("runs", [])]} for i in doc["items"]]}
 
 
 def listing(data: Path) -> dict:
