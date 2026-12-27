@@ -44,9 +44,9 @@ what it needs, and make that work.
 5. **It holds where the lab starts the job:** the `local` trainer now, and the `ssh` trainer when it
    is built. A `manual` trainer (a notebook, a friend's machine, a cluster its owner runs) starts
    the job itself: the lab cannot enforce this there, and checks only the result it imports.
-6. **The DGX is the homelab's.** It starts the runs there, in its own container, on the operator's go
-   for each run. This list is the standard for those runs too, but this repository cannot enforce it
-   there. Whether that container meets it has not been checked; that is for the homelab to answer.
+6. **The DGX is the homelab's.** It starts the runs there, in its own containers, on the operator's
+   go for each run. This list is the standard for those runs too, and the homelab keeps it, in its own
+   repository: this one cannot enforce it there.
 
 ## Consequences
 
@@ -77,3 +77,8 @@ what it needs, and make that work.
 2026-12-27: the user, its folders and the `sudo` rule
 (`libs/trainhost/setup/make-user.sh`), run once on a real machine. Not built: the sandbox, its
 test, a GPU, the `ssh` trainer. No training job has run as this user yet.
+
+On the DGX, 2026-12-27, reported by the homelab (`agentic-ai-homelab` f3f98824): downloads run first
+in a container of their own; training then has no network, read-only code and packages, its own
+results and cache, no extra rights and a user made only for it. **Changed, not proven:** no run has
+used it, so whether CUDA starts under those limits is unknown.
