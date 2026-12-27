@@ -159,6 +159,7 @@ nav:
     - "RFC-0057 — Where training runs: trainers as plug-ins": rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md
     - "RFC-0058 — Go to an object by perception": rfc/RFC-0058-go-to-object-by-perception.md
     - "RFC-0059 — Training projects": rfc/RFC-0059-training-projects.md
+    - "RFC-0061 — Say it, and the robot works it out": rfc/RFC-0061-say-it-and-the-robot-works-it-out.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md
