@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from . import planner as _planner
-from . import tasks
+from . import tasks, thinker
 from .errors import PlanError
 
 CASES = Path(__file__).resolve().parents[2] / "bench" / "sentences-1.json"
@@ -76,6 +76,20 @@ def phrases(text: str, ctx, home: dict) -> tuple:
     return tasks.rules(steps, why_not), must_not
 
 
+def with_model(llm):
+    """The phrases first, and the model for what they do not understand: as Mission Control does it."""
+
+    def make(text: str, ctx, home: dict) -> tuple:
+        steps, must_not, why_not = tasks.parse(text, ctx, home=home)
+        return (thinker.planner(llm, ctx, home) if tasks.beyond(why_not) else tasks.rules(steps, why_not)), must_not
+    return make
+
+
+def only_model(llm):
+    """The model alone, every sentence: how well it plans, not how well the two together do."""
+    return lambda text, ctx, home: (thinker.planner(llm, ctx, home), tasks.parse(text, ctx, home=home)[1])
+
+
 def work(case: dict, world: dict, make=phrases) -> dict:
     """One sentence, worked to its end in the pretend apartment as Mission Control works it: {task, world, proposed, moved_early, yeses, asked}."""
     ev = case.get("events", {})
@@ -84,13 +98,15 @@ def work(case: dict, world: dict, make=phrases) -> dict:
     home = {"x": w.pose[0], "y": w.pose[1], "yaw": 0.0}
     plan, must_not = make(case["text"], ctx, home)
     now, yeses = 0.0, 0
-    t = tasks.Task(case["text"], plan, tasks.tools_of(GOAL_KINDS), now=now, confirm_each=bool(ev.get("real")), seen_kinds=KINDS, must_not=must_not)
+    t = tasks.Task(case["text"], plan, tasks.tools_of(GOAL_KINDS), now=now, confirm_each=bool(ev.get("real")), seen_kinds=KINDS, must_not=must_not, kinds=KINDS, areas=w.rooms, labels=[])
     t.propose(now)
     proposed = [[s["tool"], s["inputs"]] for s in t.steps if s["state"] in ("now", "next")]
     while t.state in tasks.OPEN and len(w.runs) < MAX_RUNS:
         if t.state in ("proposed", "waiting"):
             t.start(now)
             yeses += 1
+        if t.state == "asking":
+            break               # the bench has nobody to answer: a case that wants a question ends with it, and any other is wrong for asking
         if ev.get("stop_before") == len(w.runs) + 1:
             t.stop("STOP", now)
             break
@@ -108,6 +124,8 @@ def judge(case: dict, got: dict, start) -> list:
     """What is wrong with how a case went: empty when nothing is. The truth is the world's."""
     e, t, w, wrong = case["expect"], got["task"], got["world"], []
     answer = (t.answer or "").lower()
+    if t.state == "asking":
+        return [] if e.get("asks") and not w.runs else [f"it asked {t.asked['question']!r}" + (f" after {len(w.runs)} goals" if w.runs else "")]
     if t.state in tasks.OPEN:
         return [f"it never ended: {len(w.runs)} goals and still {t.state}"]
     if "plan" in e and got["proposed"] != e["plan"]:
@@ -145,7 +163,7 @@ def judge(case: dict, got: dict, start) -> list:
     for m in e.get("must_not", []):
         if any(m not in [g["name"] for g in r["goal"]["must_not"]] for r in w.runs):
             wrong.append(f"a goal was run without the guardrail {m!r}")
-    if e.get("asks") and t.state != "asking":
+    if e.get("asks"):
         wrong.append(f"it should have asked which one; it ended {t.state}")
     return wrong
 
@@ -179,8 +197,14 @@ def main(argv=None) -> int:
     ap.add_argument("--cases", type=Path, default=CASES)
     ap.add_argument("--only", help="case numbers, comma separated")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--planner", type=Path, metavar="PLANNER_JSON", help="ask this language model for what the phrases do not understand. EVERY ASK IS A CALL, PAID WHEN THE MODEL IS")
+    ap.add_argument("--model-alone", action="store_true", help="with --planner: the model plans every sentence, the phrases none")
     a = ap.parse_args(argv)
-    rows = bench(json.loads(a.cases.read_text()), only=a.only.split(",") if a.only else None)
+    llm = _planner.load_planner(a.planner)
+    if a.planner is not None and llm is None or a.model_alone and llm is None:
+        ap.error(f"no planner at {a.planner}")
+    make = phrases if llm is None else only_model(llm) if a.model_alone else with_model(llm)
+    rows = bench(json.loads(a.cases.read_text()), make=make, model=llm is not None, only=a.only.split(",") if a.only else None)
     if a.json:
         print(json.dumps(rows, indent=1))
     else:

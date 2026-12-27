@@ -155,6 +155,7 @@ field or kind is a 422.
 | `POST /tasks` | `{text, robot, start_pose?, map_mode?, map?, site?, target?}`: a sentence as a plan, nothing moved: 201 `{task}` ("Tasks" below) |
 | `GET /tasks?robot=&limit=`, `GET /tasks/{id}` | the tasks, newest first (`limit` 1 to 200, default 20); one |
 | `POST /tasks/{id}/start` | Start; for a robot that runs real, also the yes to each next step |
+| `POST /tasks/{id}/answer` | `{answer}`: the answer to the question of a task that is `asking`; 409 `not_waiting` when it asked nothing |
 | `POST /tasks/{id}/stop` | the robot's STOP, and the task is over: `{task, stop}` (`stop` as `POST /robots/{id}/stop` gives it, null for a task that was not started) |
 
 `robots` names one robot, or several, or `team` names a team (the robots whose files list it in
@@ -273,14 +274,16 @@ the robot ids.
 ### Tasks
 
 A task is one sentence worked through as goal runs (RFC-0061 S2, built 2026-12-27; rules in
-`missions.tasks`, the runner in `tasks.py`). `POST /tasks` reads the sentence and answers the plan;
-nothing moves until `POST /tasks/{id}/start`. Then each step is started through the same entry as a
-goal made by hand, with every check that has, and its result decides what comes next.
+`missions.tasks`, the runner in `tasks.py`; S3, 2026-12-28). `POST /tasks` reads the sentence and
+answers the plan; nothing moves until `POST /tasks/{id}/start`. Then each step is started through
+the same entry as a goal made by hand, with every check that has, and its result decides what comes
+next.
 
 `task` is `{id, robot, client, text, state, answer, confirm_each, steps, versions, tools, budget,
-run, created_at, started_at, ended_at}`:
+run, planner, thinking, thoughts, asked, questions, created_at, started_at, ended_at}`:
 
-- `state`: `proposed`, `running`, `waiting` (the next step wants a yes), then one of `done`,
+- `state`: `proposed`, `running`, `waiting` (the next step wants a yes), `asking` (`asked`
+  `{question, options}` wants `POST /tasks/{id}/answer`), then one of `done`,
   `not_found`, `impossible`, `stopped`, `failed`. `answer` is the end in words, from what the robot
   reported, never the simulator's truth.
 - `steps`: `[{id, tool, inputs, say, state, why?, run?, result?, said?}]`, `state` one of `done`,
@@ -294,7 +297,14 @@ run, created_at, started_at, ended_at}`:
 The phrases: those of `POST /plan`, and "find / look for / where is / which room is / is there X",
 "... in the kitchen" (an area of the site), "come back here", several joined by commas, "and" or
 "then". A part that is not understood, or an object the robot cannot recognise, makes the whole task
-`impossible` with the reason; no part is left out in silence. No language model plans yet (S3).
+`impossible` with the reason; no part is left out in silence.
+
+**A sentence the phrases do not understand goes to the language model** of `planner.json`, when
+there is one (`missions.thinker`); `planner` is its name, else `phrases`. `thoughts` counts its
+answers (20 at most), `thinking` is true while one is awaited, `questions` keeps what it asked and
+was told (3 at most). `POST /tasks` and an answer given before Start return when the plan or the
+question is there, which takes as long as the model does. A started task keeps the robot while it
+thinks or asks, until its 30 minutes are over.
 
 - **One Start runs the whole plan on a simulated robot; one that runs real waits before every step**
   (the operator, 2026-12-27). No field turns that off. The simulator-first rule holds for each step.

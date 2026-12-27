@@ -19,6 +19,7 @@ MARK = {"done": "[x]", "now": "[>]", "next": "[ ]", "dropped": "[-]", "failed": 
 POLL_S = 1.0
 LOST_S = 20.0           # Mission Control silent this long while a task runs: the robot is told to stop and this says so
 STOP_TRIES = 5
+THINK_S = 180.0         # a plan by a language model, made before anything is shown, may take a few of its answers
 
 
 class Refused(Exception):
@@ -114,6 +115,22 @@ def yes(question: str) -> bool:
         return False
 
 
+def reply(api: Api, task: dict) -> dict | None:
+    """Put the task's question to the person and send the answer: the task after it, or None when there was none."""
+    asked = task["asked"]
+    for n, option in enumerate(asked["options"], 1):
+        print(f"  {n}. {option}")
+    try:
+        said = input(f"{asked['question']} ").strip()
+    except EOFError:
+        said = ""
+    if not said:
+        return None
+    if said.isdigit() and 1 <= int(said) <= len(asked["options"]):
+        said = asked["options"][int(said) - 1]
+    return api("POST", f"/tasks/{task['id']}/answer", {"answer": said}, timeout=THINK_S)["task"]
+
+
 def follow(api: Api, task: dict, robot: str) -> dict:
     screen, heard = Screen(), time.monotonic()
     while True:
@@ -128,6 +145,11 @@ def follow(api: Api, task: dict, robot: str) -> dict:
         screen.show(["", *lines(task), ""] if screen.live else lines(task))
         if task["ended_at"] is not None:
             return task
+        if task["state"] == "asking":
+            if reply(api, task) is None:
+                stop(api, robot)
+                continue
+            screen.height = 0
         if task["state"] == "waiting":
             step = next(s for s in task["steps"] if s["state"] == "now")
             if not yes(f"The robot is real. Do this next: {step['say']}?"):
@@ -160,7 +182,14 @@ def main(argv=None) -> int:
                 p.error("--start is X,Y,YAW: three numbers")
             body["start_pose"] = {"x": x, "y": y, "yaw": yaw}
         robot = pick_robot(api, a.robot)["id"]
-        task = api("POST", "/tasks", {**body, "robot": robot})["task"]
+        task = api("POST", "/tasks", {**body, "robot": robot}, timeout=THINK_S)["task"]
+        while task["state"] == "asking":
+            answered = reply(api, task)
+            if answered is None:
+                api("POST", f"/tasks/{task['id']}/stop", {})
+                print("Nothing was started.")
+                return EXIT["stopped"]
+            task = answered
         print(f"Robot: {robot}{' (real)' if task['confirm_each'] else ' (simulated)'}\n")
         if task["ended_at"] is None:
             print("\n".join(["The plan:", *(f"  {n}. {s['say']}" for n, s in enumerate(task["steps"], 1)), ""]), flush=True)

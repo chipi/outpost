@@ -215,6 +215,104 @@ do.follow = real_follow
 last = mc.tasks.list("fake-1", 1)[0]
 check("Ctrl-C stops the robot, waits for its word, and the task is over", code == 2 and "confirmed the stop" in out and last["state"] == "stopped", (code, out, last["state"]))
 
+# --- a language model plans what the phrases do not understand (S3), with one written here: no call leaves this process ----------
+ODD = "I have lost my plant, help"
+
+
+class Model:
+    """Finds the plant and says where it is. `gate`: closed, it does not answer until it is opened."""
+
+    model = "a-test-model"
+
+    def __init__(self, ask=False):
+        self.ask, self.gate, self.calls = ask, threading.Event(), []
+        self.gate.set()
+
+    def chat(self, system, user):
+        self.calls.append(user)
+        self.gate.wait(20)
+        if self.ask and not user["questions"]:
+            nxt = {"ask": "Which plant?", "options": ["the tall one", "any plant"]}
+        elif not user["steps"]:
+            nxt = {"tool": "find", "inputs": {"what": "plant"}, "say": "look for the plant"}
+        else:
+            nxt = {"report": "done", "answer": "There it is: I am in front of the plant."}
+        return json.dumps({"why": "a test", "next": nxt, "plan": []}), {"model": self.model}
+
+
+def soon(cond, seconds=20.0):
+    end = time.monotonic() + seconds
+    while not cond() and time.monotonic() < end:
+        time.sleep(0.01)
+    return cond()
+
+
+mc.planner = model = Model()
+code, out, err = cli("find the plant", "--yes")
+check("a sentence the phrases understand never reaches the model", code == 0 and model.calls == [], (code, out, err))
+code, out, err = cli(ODD, "--yes")
+last = mc.tasks.list("fake-1", 1)[0]
+check("one they do not is planned by it, run, and answered", code == 0 and "[x] look for the plant" in out and "in front of the plant" in out and len(model.calls) == 2, (code, out, err))
+check("the record says who planned it", last["planner"] == "a-test-model" and last["thoughts"] == 2 and last["thinking"] is False, last)
+mc.planner = model = Model(ask=True)
+said = iter(["2"])
+do.input = lambda q="": next(said)
+code, out, err = cli(ODD, "--yes")
+check("its question is put to the person, and an option may be taken by its number", code == 0 and "2. any plant" in out and model.calls[1]["questions"] == [{"question": "Which plant?", "answer": "any plant"}], (code, out, err))
+n = len(mc.list_runs())
+do.input = lambda q="": ""
+code, out, err = cli(ODD, "--yes")
+check("no answer moves nothing", code == 2 and len(mc.list_runs()) == n and mc.tasks.list("fake-1", 1)[0]["state"] == "stopped", (code, out))
+t = new(mc, ODD)
+check("a task that asks cannot be started, and an answer is text", t["state"] == "asking" and refusal(mc.tasks.start, t["id"], False) == "not_waiting" and refusal(mc.tasks.answer, t["id"], {"answer": 7}) is not None, t["state"])
+check("it does not hold the robot before its Start", mc.tasks.holds("fake-1") is None)
+mc.tasks.stop(t["id"], "tester")
+
+mc.planner = model = Model()
+t = new(mc, ODD)
+model.gate.clear()
+mc.tasks.start(t["id"], False)
+thinking = soon(lambda: mc.tasks.get(t["id"])["thinking"] and len(model.calls) == 2)
+check("while it thinks between two steps the task says so and keeps the robot", thinking and mc.tasks.holds("fake-1") == t["id"], mc.tasks.get(t["id"]))
+t0 = time.monotonic()
+mc.stop("fake-1", "tester")
+stopped = soon(lambda: mc.tasks.get(t["id"])["state"] == "stopped", 5.0)
+check("a STOP waits for no model", stopped and time.monotonic() - t0 < 5.0, time.monotonic() - t0)
+runs = len(mc.list_runs())
+model.gate.set()
+time.sleep(0.3)
+check("and what the model says after it starts nothing", mc.tasks.get(t["id"])["state"] == "stopped" and len(mc.list_runs()) == runs and mc.tasks.holds("fake-1") is None)
+mc.planner = None
+t = new(mc, "find the plant")
+held = mc.tasks.held["fake-1"]
+rt = mc.robot("fake-1")
+
+
+class Meets:
+    """The robot's lock, taken by a stop just after another client's Start had it."""
+
+    def __init__(self, lock):
+        self.lock, self.done = lock, False
+
+    def __enter__(self):
+        if threading.current_thread() is threading.main_thread() and not self.done:
+            self.done = True
+            with self.lock:
+                held.task.start(mc.wall())
+        return self.lock.__enter__()
+
+    def __exit__(self, *a):
+        return self.lock.__exit__(*a)
+
+
+lock = rt.mutex
+rt.mutex = Meets(lock)
+out = mc.tasks.stop(t["id"], "tester")
+rt.mutex = lock
+check("a stop that meets a Start stops the robot, not only the task", out["stop"] is not None, out)
+soon(lambda: mc.tasks.get(t["id"])["ended_at"] is not None)
+check("with no model configured such a sentence is said not to be understood", new(mc, ODD)["state"] == "impossible")
+
 going.clear()
 ticker.join(5)
 srv.shutdown()

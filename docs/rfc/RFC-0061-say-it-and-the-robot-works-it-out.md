@@ -1,6 +1,7 @@
 # RFC-0061: Say it, and the robot works it out: a small agent harness over the robot's own tools
 
-**Status:** Proposed, 2026-12-27. S1 and S2 are built (section 9); the rest is not.
+**Status:** Proposed, 2026-12-27. S1, S2 and S3 are built (section 9), S3 tried with no real model yet;
+the page (S4) is not.
 **From:** the operator, 2026-12-27: "you put a yellow cube in some room and we use the navigator
 and AI vision to find it"; "some sort of parser for the goal, then map to the tools we have, like a
 mini agentic harness"; "think big from the start"; "make a plan, plan execution, and update as we
@@ -54,7 +55,7 @@ still between steps, and each step is an ordinary goal with the ordinary guardra
 | `find` | what; optional area | where it is and which room; or not found, with the share of the floor seen | built (section 4; one area, not an order of them) |
 | `inventory` | areas | objects and their rooms | built for the duck; not by AI vision |
 | `explore` | area or site | a map | built, for a robot with a live map |
-| `ask` | one question | the operator's answer | not built: with S3, which needs it |
+| `ask` | one question | the operator's answer | built with S3 |
 | `report` | the answer, in words | ends the task | built |
 
 The list the planner is given is made from the robot's own profile and capabilities, so a robot
@@ -183,6 +184,16 @@ drift put sensor echoes in a doorway. No search has run with the paid model.
 **S2, built 2026-12-27.** The plan and its rules (`missions.tasks`), the runner and API in Mission
 Control, and `outpost-do`. Tested on the fake robot only; a run in the simulator is next. Not in it:
 `look` and `ask` as tools, a language-model planner, a budget of vision calls per task.
+
+**S3, built 2026-12-28, tried only with models written in the tests.** The phrases still go first;
+a sentence they do not understand goes to the language model of `planner.json` (off without one),
+one step at a time (`missions.thinker`). It is asked between steps with no lock held, so a STOP
+never waits for it and what it says after a STOP is not used. What it may not do is refused in
+code: a tool, room or object the robot does not have, more than 3 refusals in a row, 3 questions or
+20 thoughts. A report that claims an object, a room or a share of the floor that no step found, or
+"done" when no step was, is replaced by what the steps found; other wrong words (a count, a
+comparison) are not caught here, only by the bench. Open: the twenty sentences with a real model
+(`task-bench --planner`, paid).
 
 ## 10. Not covered
 

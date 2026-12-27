@@ -119,9 +119,18 @@ class LlmPlanner:
     def plan(self, text: str, ctx: Context) -> tuple:
         """(the goal specs, the call's provenance {model, request_sha256, prompt_sha256}). The two hashes are the proxy's headers on its 200, None
         from an endpoint that sends none."""
+        said, call = self.chat(self.SYSTEM, {"request": text, "context": ctx.to_json()})
+        try:
+            got = json_in(said)
+            specs = got["goals"] if got is not None else []
+        except (ValueError, KeyError, TypeError):
+            raise PlanError("planner_failed", "the planner's answer is not the goals JSON") from None
+        return (specs if isinstance(specs, list) else []), call
+
+    def chat(self, system: str, user: dict) -> tuple:
+        """(what the model answered, its text; the call's provenance)."""
         body = {"model": self.model, "temperature": 0,
-                "messages": [{"role": "system", "content": self.SYSTEM},
-                             {"role": "user", "content": json.dumps({"request": text, "context": ctx.to_json()})}]}
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(user)}]}
         headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {self.token}"} if self.token else {})}
         req = urllib.request.Request(self.base_url + "/chat/completions", data=json.dumps(body).encode(), headers=headers, method="POST")
         try:
@@ -132,14 +141,15 @@ class LlmPlanner:
         except urllib.error.HTTPError as exc:
             kind = _error_type(exc)
             raise PlanError("planner_failed", f"the planner did not answer: {type(exc).__name__}: {exc}" + (f" (error.type {kind})" if kind else "")) from None
-        except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError) as exc:
+        except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError, TypeError) as exc:
             raise PlanError("planner_failed", f"the planner did not answer: {type(exc).__name__}: {exc}") from None
-        found = re.search(r"\{.*\}", content, re.S)
-        try:
-            specs = json.loads(found.group(0))["goals"] if found else []
-        except (ValueError, KeyError, TypeError):
-            raise PlanError("planner_failed", "the planner's answer is not the goals JSON") from None
-        return (specs if isinstance(specs, list) else []), {"model": self.model, **sha}
+        return (content if isinstance(content, str) else ""), {"model": self.model, **sha}
+
+
+def json_in(said: str):
+    """The JSON object in a model's answer, whatever it wrote around it; None when there is none, ValueError when it is broken."""
+    found = re.search(r"\{.*\}", said, re.S)
+    return json.loads(found.group(0)) if found else None
 
 
 def _error_type(exc: urllib.error.HTTPError) -> str | None:

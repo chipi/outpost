@@ -512,6 +512,11 @@ def task_start(c: Ctx):
     return {"ok": True, "task": c.mc.tasks.start(_int(c.args["id"], "task"), c.sim_only())}
 
 
+@route("POST", "/tasks/{id}/answer")
+def task_answer(c: Ctx):
+    return {"ok": True, "task": c.mc.tasks.answer(_int(c.args["id"], "task"), c.body)}
+
+
 @route("POST", "/tasks/{id}/stop")
 def task_stop(c: Ctx):
     return {"ok": True, **c.mc.tasks.stop(_int(c.args["id"], "task"), c.client())}

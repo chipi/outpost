@@ -31,6 +31,10 @@ otherwise. "Cube moved" means the named cube stands in that room and the others 
 | 19 | find the cube | four | it asks which (needs S3) |
 | 20 | bring me the red cube | in the kitchen | it cannot carry things, said before moving |
 
+**In the simulator:** `scripts/task_bench_sim.py OUT`, the same sentences and judge with the real
+navigator and the image-reading stand-in; not run yet. **With a language model:** `task-bench
+--planner PLANNER_JSON`, where every ask is a call, paid when the model is; not run yet.
+
 **Run them (2026-12-28):** `task-bench` (`cd libs/missions && uv run task-bench`) works every sentence
 through the harness in a pretend apartment and judges it against that apartment's truth: no page, no
 simulator, no model, a second. The cases are `libs/missions/bench/sentences-1.json`, with ten troubles

@@ -2,10 +2,13 @@
 what they need from Mission Control: the sentence read against the site's words, each step started through the same entry as a goal made by hand, its
 result turned into facts, the record in the store, and the STOP latch.
 
+- **The phrases plan first; a language model** (planner.json, off without it) plans only the sentences they do not understand. It is asked between the steps, on a
+  thread of its own, so nothing waits for it, a STOP least of all.
 - **One Start** runs the whole plan on a simulated robot. A robot that runs real waits for a yes before every step, and no field of the API says otherwise.
 - **A step after the first carries on** from where the robot believes it is (the last step's `progress.pose`): it is not placed again.
 - **A STOP, a cancelled step or a restart of Mission Control ends the task.** Nothing resumes one."""
 
+import contextlib
 import threading
 
 from . import planning, robotscene
@@ -24,6 +27,7 @@ class Held:
     def __init__(self, tid: int, task, body: dict, rooms: list, client, sim_only: bool):
         self.id, self.task, self.body, self.rooms, self.client, self.sim_only = tid, task, body, rooms, client, sim_only
         self.halt: str | None = None
+        self.thinking = False       # the planner is being asked now, on a thread of its own
 
 
 class Tasks:
@@ -58,15 +62,18 @@ class Tasks:
         run = {"target": target, **({"site": site} if site else {}), **self._where(rt, body, real, bool(seen))}
         home = run.get("start_pose") or ((rt.status or {}).get("pose") if ((rt.status or {}).get("pose") or {}).get("frame") == "site" else None)
         steps, must_not, why_not = planning.parse_task(body["text"], ctx, home=home)
-        task = planning.Task(body["text"], planning.rules(steps, why_not), planning.tools_of(rt.cfg.capabilities["navigator"].get("goal_kinds", [])), now=mc.wall(),
-                             confirm_each=real, seen_kinds=seen, must_not=must_not)
+        llm = mc.planner if planning.beyond(why_not) else None      # the phrases first; the model only for a sentence they do not understand
+        task = planning.Task(body["text"], planning.thinker(llm, ctx, home, seen) if llm else planning.rules(steps, why_not), planning.tools_of(rt.cfg.capabilities["navigator"].get("goal_kinds", [])), now=mc.wall(),
+                             confirm_each=real, seen_kinds=seen, must_not=must_not, kinds=ctx.kinds, areas=[a["id"] for a in ctx.areas],
+                             labels=[o["label"] for o in ctx.objects if o.get("label")], later=llm is not None, by=llm.model if llm else "phrases")
         task.propose(mc.wall())
+        self._think_out(task)
         rooms = self._rooms(rt, site)
         with self._create, rt.mutex:
             now = self.held.get(rt.cfg.id)
-            if now is not None and now.task.state in ("running", "waiting"):
+            if now is not None and now.task.busy():
                 raise conflict("robot_busy", f"task {now.id} holds {rt.cfg.id}", task=now.id)
-            if now is not None and now.task.state == "proposed":
+            if now is not None and now.task.ended is None:
                 now.task.stop("another task was asked for before this one was started", mc.wall())
                 self._save(now)
             tid = mc.store.execute("INSERT INTO tasks (robot, text, state, doc, run, client, created_at, ended_at) VALUES (?,?,?,?,?,?,?,?)",
@@ -88,14 +95,28 @@ class Tasks:
             self._save(held)
         return self.get(tid)
 
+    def answer(self, tid: int, body) -> dict:
+        """The operator's answer to the task's question. Before Start the plan is made while the caller waits; after it, on the robot's next tick."""
+        if not isinstance(body, dict) or set(body) != {"answer"}:
+            raise invalid("body is {answer}")
+        held, rt = self._live(tid)
+        with rt.mutex:
+            planning.task_reply(held.task, body["answer"], self.mc.wall())
+            self._save(held)
+        if not held.task.busy():
+            self._think_out(held.task, rt.mutex)
+            with rt.mutex:
+                self._save(held)
+        return self.get(tid)
+
     def stop(self, tid: int, client: str) -> dict:
         """The robot is stopped, not only the task: the same STOP as the robot's."""
         held, rt = self._live(tid)
-        if held.task.state == "proposed":
-            with rt.mutex:
+        with rt.mutex:          # asked again under the lock: a Start that came between is a robot that drives, and that is stopped below
+            if not held.task.busy():
                 held.task.stop("it was not started", self.mc.wall())
                 self._save(held)
-            return {"task": self.get(tid), "stop": None}
+                return {"task": self.get(tid), "stop": None}
         answer = self.mc.stop(rt.cfg.id, client)
         return {"task": self.get(tid), "stop": answer}
 
@@ -113,23 +134,31 @@ class Tasks:
     def holds(self, rid: str) -> int | None:
         """The task that has this robot between its steps as well as in them."""
         held = self.held.get(rid)
-        return held.id if held is not None and held.task.state in ("running", "waiting") else None
+        return held.id if held is not None and held.task.busy() else None
 
     def halt(self, rid: str, why: str) -> None:
         """Before the STOP goes out: from here no step is started. Takes no lock."""
         held = self.held.get(rid)
-        if held is not None and held.task.state in ("running", "waiting"):
+        if held is not None and held.task.busy():
             held.halt = why
 
     def step(self, rt) -> None:
         """One tick, with the robot's lock held: end the task a STOP latched, take in the result of a step that ended, start the one that is ready."""
         held = self.held.get(rt.cfg.id)
-        if held is None or held.task.state not in ("running", "waiting"):
+        if held is None or not held.task.busy():
             return
         task = held.task
         if held.halt:
             task.stop(held.halt, self.mc.wall())
             self._save(held)
+            return
+        if task.overdue(self.mc.wall()):
+            self._save(held)
+            return
+        if task.wants:
+            if not held.thinking:
+                held.thinking = True
+                threading.Thread(target=self._think, args=(held, rt, task.view(self.mc.wall())), name=f"task-{held.id}-plan", daemon=True).start()
             return
         step = task.current()
         if step is not None and "run" in step:
@@ -140,6 +169,23 @@ class Tasks:
             return
         if task.ready() and rt.active is None:
             self._launch(held, rt)
+
+    def _think_out(self, task, lock=None) -> None:
+        """Ask the planner until a task that is not started has a step, a question or an end. Only the taking-in is under the lock."""
+        while task.wants:
+            out = task.think(task.view(self.mc.wall()))
+            with lock or contextlib.nullcontext():
+                task.take(out, self.mc.wall())
+
+    def _think(self, held: Held, rt, view: dict) -> None:
+        """One question to the planner for a task that runs, with no lock held: the robot's ticks and a STOP go on, and what comes back after a STOP is not used."""
+        out = held.task.think(view)
+        with rt.mutex:
+            held.thinking = False
+            if held.halt or held.task.ended is not None:
+                return
+            held.task.take(out, self.mc.wall())
+            self._save(held)
 
     def _launch(self, held: Held, rt) -> None:
         body, last = dict(held.body), self._last_pose(held.task)
