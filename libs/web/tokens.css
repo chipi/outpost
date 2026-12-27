@@ -78,6 +78,9 @@
   /* what a thing measures or is about (UXS-003): never a status, never alone (its word or icon stands beside it); test_kinds.py keeps them clear of the others */
   --kind-depth: #19bcd1; --kind-picture: #e79c79; --kind-detect: #a87afe; --kind-range: #4d78fd;
   --kind-light: #a8d65a; --kind-motion: #d4c984; --kind-touch: #f472b6; --kind-robot: #58d9ce;
+  /* a chart's series, in this order, side by side safe for a colour-blind reader (UXS-003); blue is also what earned, coral what cost. Always with the series' word. -fill, -edge and -strip are strengths (numbers): at night a chart is thin lines over a faint ground, never a solid block */
+  --chart-1: #7cc4ff; --chart-2: #ffaa8d; --chart-3: #bba3e8; --chart-4: #ecd06a; --chart-5: #57d3b4; --chart-other: #7f95b0;
+  --chart-fill: .13; --chart-edge: 1; --chart-strip: .62;
   /* on a photo, the same in both themes: the ground of a dark photo, the veil and the ink of a word on it, and a state's glyph there */
   --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
   --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;
@@ -132,6 +135,8 @@
   --ramp-cat-5: #647ee0; --ramp-cat-6: #006470; --ramp-cat-7: #b5462b; --ramp-cat-8: #bf6971;
   --kind-depth: #2d88b3; --kind-picture: #bc6960; --kind-detect: #7050e5; --kind-range: #2b53d4;
   --kind-light: #457500; --kind-motion: #925c34; --kind-touch: #c2337e; --kind-robot: #148f80;
+  --chart-1: #2f74d0; --chart-2: #d2544a; --chart-3: #7a63d2; --chart-4: #a87a12; --chart-5: #16897f; --chart-other: #727b8b;
+  --chart-fill: .82; --chart-edge: 0; --chart-strip: 1;
   --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
   --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;
   --control-track: #c9cfd8; --control-knob: #6b7485; --control-border: #727b8b;
@@ -185,6 +190,8 @@
     --ramp-cat-5: #647ee0; --ramp-cat-6: #006470; --ramp-cat-7: #b5462b; --ramp-cat-8: #bf6971;
     --kind-depth: #2d88b3; --kind-picture: #bc6960; --kind-detect: #7050e5; --kind-range: #2b53d4;
     --kind-light: #457500; --kind-motion: #925c34; --kind-touch: #c2337e; --kind-robot: #148f80;
+    --chart-1: #2f74d0; --chart-2: #d2544a; --chart-3: #7a63d2; --chart-4: #a87a12; --chart-5: #16897f; --chart-other: #727b8b;
+    --chart-fill: .82; --chart-edge: 0; --chart-strip: 1;
     --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
     --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;
     --control-track: #c9cfd8; --control-knob: #6b7485; --control-border: #727b8b;

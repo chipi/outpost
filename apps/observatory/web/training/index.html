@@ -20,17 +20,13 @@
   <nav data-slot="nav" aria-label="Pages"></nav>
   <span class="cp-pills" id="pills"></span>
   <span class="cp-grow"></span>
+  <span data-slot="commands"></span>
   <span data-slot="theme"><button class="ui-btn ui-btn--icon" id="themeBtn" type="button"></button></span>
 </header>
-<main class="cp" id="cp" aria-busy="true">
-  <section class="cp-top" aria-labelledby="headline">
-    <h1 class="cp-headline" id="headline">Reading the training runs</h1>
-    <p class="cp-sub" id="sub"></p>
-  </section>
-  <section class="cp-sec" aria-labelledby="listh">
-    <h2 class="cp-h" id="listh">The training runs, newest import first</h2>
-    <div class="cp-scroll"><table class="cp-table" id="list"></table></div>
-  </section>
+<main class="cp tr-page" id="cp" aria-busy="true">
+  <header class="rl-head"><div><h1 id="headline">Reading the trainings</h1><p id="sub"></p></div></header>
+  <div class="rl-tools" id="tools" hidden></div>
+  <div id="list"></div>
 </main>
 <footer class="ui-prov cp-prov" id="prov"></footer>
 <script type="module" src="list.js"></script>

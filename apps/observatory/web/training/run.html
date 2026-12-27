@@ -20,32 +20,21 @@
   <nav data-slot="nav" aria-label="Pages"></nav>
   <span class="cp-pills" id="pills"></span>
   <span class="cp-grow"></span>
+  <span data-slot="commands"></span>
   <span data-slot="theme"><button class="ui-btn ui-btn--icon" id="themeBtn" type="button"></button></span>
 </header>
-<main class="cp" id="cp" aria-busy="true">
-  <section class="cp-top" aria-labelledby="headline">
-    <h1 class="cp-headline" id="headline">Reading the training run</h1>
-    <p class="cp-sub" id="sub"></p>
-  </section>
+<main class="cp tr-page" id="cp" aria-busy="true">
+  <header class="rl-head"><div><h1 id="headline">Reading the training</h1><p class="tr-sub" id="sub"></p></div></header>
   <div id="body" hidden>
-    <section class="cp-sec" aria-labelledby="sumh">
-      <h2 class="cp-h" id="sumh">The run</h2>
-      <dl class="cp-kv" id="summary"></dl>
-    </section>
-    <section class="cp-sec" aria-labelledby="curvesh">
-      <h2 class="cp-h" id="curvesh">Curves</h2>
-      <p class="cp-hint" id="curvehint"></p>
-      <div class="tr-curves" id="curves"></div>
-    </section>
-    <section class="cp-sec" id="wordssec" aria-labelledby="wordsh">
-      <h2 class="cp-h" id="wordsh">The trainer's words</h2>
-      <p class="cp-note tr-label" id="wordslabel"></p>
-      <dl class="cp-kv" id="words"></dl>
-    </section>
-    <section class="cp-sec" aria-labelledby="recipeh">
-      <h2 class="cp-h" id="recipeh">The recipe as submitted</h2>
-      <pre class="tr-pre" id="recipe" tabindex="0"></pre>
-    </section>
+    <div class="tr-two">
+      <section class="tr-front" id="front" aria-label="How the training went">
+        <div class="tr-chart" id="chart"></div>
+        <div class="tr-curves" id="picks"></div>
+        <div class="tr-panels" id="panels"></div>
+      </section>
+      <aside class="tr-card" id="card"><dl id="facts"></dl></aside>
+    </div>
+    <div class="rl-folds" id="folds"></div>
   </div>
 </main>
 <footer class="ui-prov cp-prov" id="prov"></footer>

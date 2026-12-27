@@ -48,5 +48,13 @@ for th, t in themes.items():
     low = {k: round(min(contrast(c[k], parse(t[f"--surface-{i}"])[:3]) for i in range(4)), 2) for k in KINDS}
     check(f"{th}: every kind, a dot or a line, reaches 3:1 on surface-0..3", min(low.values()) >= 3, low)
 
+# a chart's colours (--chart-*): neighbours in a stack or a list, in their order, told apart also by a colour-blind reader, and every one a line on a panel
+for th, t in themes.items():
+    c = [parse(t[f"--chart-{i}"])[:3] for i in range(1, 6)]
+    pairs = list(zip(c, c[1:]))
+    check(f"{th}: neighbouring chart colours are 0.15 apart", all(delta_e(a, b) >= 0.15 for a, b in pairs), [round(delta_e(a, b), 3) for a, b in pairs])
+    low = [round(min(contrast(x, parse(t[f"--surface-{i}"])[:3]) for i in (0, 1)), 2) for x in c]
+    check(f"{th}: every chart colour reaches 3:1 on the page and on a panel", min(low) >= 3, low)
+
 print("WEB KINDS", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

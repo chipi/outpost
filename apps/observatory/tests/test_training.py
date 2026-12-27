@@ -88,7 +88,8 @@ with tempfile.TemporaryDirectory() as tmp:
               [(r["job_id"][:6], r.get("imported_at")) for r in lst["training"]])
         check("a row has job_id, state, late, trainer name and kind, owner, imported_at, model_sha256, robot and layer",
               rows[a] == {"job_id": a, "damaged": False, "state": "done", "late": False, "trainer": {"name": "this-laptop", "kind": "local"}, "owner": "the-operator",
-                          "imported_at": "2026-12-26T12:00:00Z", "model_sha256": hashlib.sha256(b"model-1").hexdigest(), "robot": "duck", "layer": "local_controller", "model_stored": True}, rows[a])
+                          "imported_at": "2026-12-26T12:00:00Z", "model_sha256": hashlib.sha256(b"model-1").hexdigest(), "robot": "duck", "layer": "local_controller", "model_stored": True,
+                          "preview": {"name": "Train/mean_reward", "count": 3, "points": [[0, -37.3], [100, -5.2], [199, 12.5]]}}, rows[a])
         check("a late run says so, a trainer with no owner has none, the robot and layer are the receipt's",
               rows[b]["late"] is True and rows[b]["owner"] is None and rows[b]["state"] == "stopped_with_checkpoint" and rows[b]["trainer"] == {"name": "rented-box", "kind": "ssh"}
               and (rows[c]["robot"], rows[c]["layer"]) == ("ev3", "navigator"), (rows[b], rows[c]))

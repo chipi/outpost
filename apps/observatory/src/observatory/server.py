@@ -38,13 +38,14 @@
     GET /api/v1/compare/{a}/{b}                       two evaluations compared claim by claim, pair by pair (RFC-0051 section 3.5): {a, b, headline, arm_diff,
                                                       verdicts, rules, facts, excluded, only_a, only_b, how}; reads every pair's two runs, kept after the first ask
     GET /api/v1/training                              the imported training runs under <data>/training, newest import first (RFC-0057 step 3): {training: [{job_id,
-                                                      damaged, state, late, trainer: {name, kind}, owner, imported_at, model_sha256, robot, layer} | {job_id, damaged: true,
+                                                      damaged, state, late, trainer: {name, kind}, owner, imported_at, model_sha256, robot, layer, model_stored, preview: {name, count, points}} | {job_id, damaged: true,
                                                       code, why}]}; read only: receipt.json, result.json and curves.json, never a .pt or a tfevents file
     GET /api/v1/training/{job id}                     one run: {job_id, receipt, result, recipe, lock_sha256, curves, trainer_metrics, reported_hardware}, the last two
                                                       as {label, by, value} (the trainer's own words); 400 for an id that is not 64 hex, 404 for none, 409 {error, code} for a damaged folder
     GET /api/v1/robots                                the robots with a description, and what each has (RFC-0011 §3.4)
     GET /api/v1/robots/{robot}                        its description: links, visuals (mesh URLs), joints from the root out
         .../meshes/{file}.stl                         a mesh of the description
+        .../picture                                   the picture its registration names (a PNG), 404 when there is none
     GET /web/...                                      the page (three.js), the shell
     GET /lib/...                                      the shared web library (libs/web): the design tokens, three.js, the robot body
     GET /watch/{robot}/{scene}/{run|latest}           the watch page (RFC-0013): one run, the robot's eye, live while written
@@ -979,6 +980,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if desc is None:
                 raise HttpError(404, f"no robot {parts[1]!r}")
             return self._json(desc)
+        if len(parts) == 3 and parts[0] == "robots" and parts[2] == "picture":
+            p = robots.picture(parts[1])
+            if p is None:
+                raise HttpError(404, f"no picture of a robot {parts[1]!r}")
+            return self._file(p, "image/png")
         if len(parts) > 2 and parts[0] == "robots":
             p = robots.mesh(parts[1], parts[2:], detail=q.get("detail", "display"))
             if p is None:

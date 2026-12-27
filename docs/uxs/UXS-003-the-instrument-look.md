@@ -66,6 +66,12 @@ chose it on 2026-12-21 ("yes on one base").
   the accent, `--now` and the map's data colours, all but `--data-free`: that one is a fill
   under the other marks, never a mark to tell apart. The `--ramp-cat-*` colours do not serve: they
   are told apart from each other only, and two of them sit on the live yellow and the error red.
+- `--chart-1` to `-5`, `--chart-other`, `--chart-fill`, `-edge`, `-strip` (2026-12-27): a chart's
+  series and how strong its ground is. A chart answers one question in the form that fits it: a
+  share is stacked, an amount is a column, a sum with a sign is a bar from zero. Night and day
+  differ in more than colour: at night the ground is faint and the line carries the value.
+  Charts on one page that share an axis stand at the same point of it. `test_kinds.py` keeps
+  neighbours apart.
 - `--photo-ground`, `--photo-veil`, `--photo-ink` and `--photo-ok`, `-info`, `-warn`, `-error`,
   `-live` (2026-12-27): a word on a photo and its glyph. The same in both themes, because the
   photo is.

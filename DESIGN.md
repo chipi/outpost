@@ -208,6 +208,11 @@ Mapping tables are in `status.js` (`verdict`, `goal_state`, `severity`, `event`,
   `-seen`, `-wedge`, `-area`) is the same in both themes. Axes: `--axis-x`, `-y`, `-z`.
 - **Ramps** (`--ramp-seq-1..9`, `--ramp-div-1..9`, `--ramp-cat-1..8`): measured for OKLab uniformity
   and colour-blind separation.
+- **Chart series** (`--chart-1..5`, `--chart-other`; 2026-12-27): in that order, neighbours told
+  apart by a colour-blind reader. The first is also what earned, the second what cost; a colour
+  belongs to the thing, not to its place, and its word stands beside it. At night a chart is
+  thin bright lines over a faint ground, never a solid block: `--chart-fill`, `--chart-edge` and
+  `--chart-strip` are the theme's strengths.
 - **HUD** (`--hud-*`) and **3D scene** (`--scene-bg`, `-sky`, `-sun`...): the robot's-eye HUD is the
   same in both themes.
 

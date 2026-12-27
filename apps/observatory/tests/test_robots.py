@@ -33,6 +33,13 @@ arm = TMP / "robots" / "arm"
 (arm / "meshes" / "base.stl").write_bytes(b"solid base\nendsolid base\n")      # upper.stl left out: a missing mesh
 (TMP / "robots" / "notarobot").mkdir()                                          # a folder with no description
 (TMP / "secret.stl").write_bytes(b"outside")
+PNG = b"\x89PNG\r\n\x1a\n picture"
+(arm / "registration.json").write_text(json.dumps({"image": "image.png"}))
+(arm / "image.png").write_bytes(PNG)
+(TMP / "secret.png").write_bytes(b"outside")
+for name, image in (("outside", "../../secret.png"), ("nofile", "image.png"), ("notpng", "registration.json")):
+    (TMP / "robots" / name).mkdir()
+    (TMP / "robots" / name / "registration.json").write_text(json.dumps({"image": image}))
 
 check("the robots root is the environment's", robots.ROOT == TMP / "robots", robots.ROOT)
 
@@ -55,6 +62,9 @@ try:
     code, _, _ = get(base, "/api/v1/" + vis["base"]["url"], headers={"If-None-Match": hdrs["ETag"]})
     check("the client's copy: 304", code == 304, code)
 
+    check("a robot's picture is the PNG its registration names", robots.picture("arm") == (arm / "image.png").resolve() and get(base, "/api/v1/robots/arm/picture")[0] == 200)
+    none = {n: get(base, f"/api/v1/robots/{n}/picture")[0] for n in ("nope", "notarobot", "outside", "nofile", "notpng", "..%2Farm")}
+    check("no registration, no file, a file out of the folder, a file that is not a PNG, an unknown robot: 404", set(none.values()) == {404}, none)
     refused = {p: get(base, p)[0] for p in ("/api/v1/robots/nope", "/api/v1/robots/notarobot", "/api/v1/robots/arm/meshes/upper.stl",
                                              "/api/v1/robots/arm/robot.urdf", "/api/v1/robots/arm/..%2F..%2Fsecret.stl",
                                              "/api/v1/robots/arm/meshes/..%2F..%2F..%2Fsecret.stl")}

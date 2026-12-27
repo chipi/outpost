@@ -134,12 +134,28 @@ def detail_note(receipt: dict):
     return NOT_STORED if stored is False else NOT_STATED if stored is None else None
 
 
+PREVIEW = "Train/mean_reward"
+PREVIEW_POINTS = 60
+
+
+def preview(curves: dict):
+    """The curve a list draws small: the run's mean reward, else its first curve that is pairs, thinned to about PREVIEW_POINTS with its last point kept. {name, count, points} or None."""
+    ok = lambda c: isinstance(c, list) and c and all(isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p) for p in c)
+    name = PREVIEW if ok(curves.get(PREVIEW)) else next((k for k, c in curves.items() if ok(c)), None)
+    if name is None:
+        return None
+    c = curves[name]
+    step = -(-len(c) // PREVIEW_POINTS)
+    points = c[::step] + ([c[-1]] if (len(c) - 1) % step else [])
+    return {"name": name, "count": len(c), "points": points}
+
+
 def row(run: dict) -> dict:
     result, receipt = run["result"], run["receipt"]
     return {"job_id": run["job_id"], "damaged": False, "state": result["state"], "late": result["late"],
             "trainer": {"name": result["trainer"]["name"], "kind": result["trainer"]["kind"]}, "owner": result["trainer"].get("owner"),
             "imported_at": receipt["imported_at"], "model_sha256": receipt["model_sha256"], "robot": receipt.get("robot"), "layer": receipt.get("layer"),
-            "model_stored": model_stored(receipt)}
+            "model_stored": model_stored(receipt), "preview": preview(run["curves"])}
 
 
 def listing(data: Path) -> dict:

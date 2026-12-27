@@ -77,6 +77,21 @@ def description(name: str, root: Path = ROOT) -> dict | None:
     return desc
 
 
+def picture(name: str, root: Path = ROOT) -> Path | None:
+    """The picture the robot's registration names (`image`, a PNG beside it: what it looks like), or None: no such robot, none named, or a file that is not in its folder."""
+    if not name or "/" in name or name.startswith(".") or not (root / name).is_dir():
+        return None
+    folder = (root / name).resolve()
+    try:
+        image = json.loads((folder / "registration.json").read_text()).get("image")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(image, str) or not image.lower().endswith(".png"):
+        return None
+    p = (folder / image).resolve()
+    return p if folder in p.parents and p.is_file() else None
+
+
 def mesh(name: str, rel: list, root: Path = ROOT, detail: str = "display") -> Path | None:
     """A mesh file of the robot's description, never a path outside its folder. When robot.json names a `display_meshes` folder (a lighter set
     of the same files, for the pages), that file is the answer unless `detail` is "full" or the set lacks the file."""
