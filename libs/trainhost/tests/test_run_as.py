@@ -15,9 +15,16 @@ from types import SimpleNamespace
 
 import outpost_train
 from helpers import Checks, Lab, LAPTOP, code
-from outpost_train import cli, launcher as L, service as svc_module
+from outpost_train import cli, launcher as L, sandbox as S, service as svc_module
 
 check = Checks("RUN AS")
+
+
+class NoBox(L.SudoLauncher):
+    """These tests are of the sudo wiring and the probes' parsing: the sandbox's own probe is tests/test_sandbox.py's."""
+
+    def containment(self):
+        return []
 lab = Lab("trainhost-runas-")
 tmp = lab.tmp
 FAKE = tmp / "fake-sudo"
@@ -83,7 +90,7 @@ check("parse_uid: digits only", [L.parse_uid(x) for x in ("1001\n", "0", " 42 ",
 # the argv built ------------------------------------------------------------------------------------------------------------------------------------
 os.chmod(lab.work, 0o3770)
 passwd = lambda name: SimpleNamespace(pw_dir=str(lab.work))      # noqa: E731  (the user's home is the work folder; there is no real user here)
-sl = L.SudoLauncher(entry, sudo=str(FAKE), passwd=passwd)
+sl = NoBox(entry, sudo=str(FAKE), passwd=passwd)
 cmd = sl.user_command("/w/j/src", "/w/j/home", "/py/bin/python", "train.py", ["--seed", "7"])
 check("the user's command: cd into src, then env -i PATH HOME, then python, the entry and the arguments", cmd[:3] == ["/bin/sh", "-c", L.RUN] and cmd[3] == "/w/j/src" and cmd[5] == "/w/j/home"
       and cmd[6:] == ["/py/bin/python", "train.py", "--seed", "7"] and "env -i" in L.RUN, cmd)
@@ -104,9 +111,9 @@ check("probe: a sudo that wants a password is refused, naming the sudoers rule",
 (tmp / "no-sudo").unlink()
 set_uid(ok_uid)
 bad = SimpleNamespace(**{**entry.__dict__, "python": "/nonexistent/python"})
-check("probe: a python that does not run", any("does not run" in p for p in L.SudoLauncher(bad, sudo=str(FAKE), passwd=passwd).probe()))
+check("probe: a python that does not run", any("does not run" in p for p in NoBox(bad, sudo=str(FAKE), passwd=passwd).probe()))
 bad = SimpleNamespace(**{**entry.__dict__, "work": str(tmp / "no-such-work")})
-check("probe: a work folder that is not there", any("work folder" in p for p in L.SudoLauncher(bad, sudo=str(FAKE), passwd=passwd).probe()))
+check("probe: a work folder that is not there", any("work folder" in p for p in NoBox(bad, sudo=str(FAKE), passwd=passwd).probe()))
 (tmp / "no-kill").write_text("")
 check("probe: /bin/kill not allowed", any("kill" in p for p in sl.probe()), sl.probe())
 (tmp / "no-kill").unlink()
@@ -118,14 +125,14 @@ for mode, ok in ((0o3770, True), (0o2770, False), (0o770, False), (0o3777, False
     problems = sl.probe()
     check(f"probe: a work folder of mode {mode:04o} is {'accepted' if ok else 'refused, saying it must be 3770'}", (problems == []) if ok else any("3770" in p for p in problems), problems)
 os.chmod(lab.work, 0o3770)
-other_home = L.SudoLauncher(entry, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir="/home/somebody"))
+other_home = NoBox(entry, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir="/home/somebody"))
 check("probe: a user whose home is not the work folder (nobody, a person's login) is refused, saying so", any("home" in p and "/home/somebody" in p for p in other_home.probe()), other_home.probe())
 def _nobody(n):
     raise KeyError(n)
-check("probe: a user that does not exist is refused", any("no user" in p for p in L.SudoLauncher(entry, sudo=str(FAKE), passwd=_nobody).probe()))
+check("probe: a user that does not exist is refused", any("no user" in p for p in NoBox(entry, sudo=str(FAKE), passwd=_nobody).probe()))
 via_link = tmp / "work-link"
 os.symlink(lab.work, via_link)
-check("probe: a home that is the work folder by another path (a link) is the same folder", L.SudoLauncher(entry, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(via_link))).probe() == [])
+check("probe: a home that is the work folder by another path (a link) is the same folder", NoBox(entry, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(via_link))).probe() == [])
 
 # the uid is asked again where it matters (M-A)
 set_uid(ok_uid)
@@ -138,7 +145,7 @@ set_uid(ok_uid)
 # a kill that did not take is retried and then said (M-D)
 (tmp / "alive").write_text("")
 LOGF.write_text("")
-fast = L.SudoLauncher(entry, sudo=str(FAKE), passwd=passwd)
+fast = NoBox(entry, sudo=str(FAKE), passwd=passwd)
 fast.settle_s = 0.01
 check("kill_all: processes still there after the KILL: it is sent again, then False (never a clean answer)", fast.kill_all() is False and logged().count("-KILL -- -1") >= 3, logged().count("-KILL -- -1"))
 (tmp / "alive").unlink()
@@ -147,7 +154,7 @@ check("kill_all: nothing left afterwards: True", fast.kill_all() is True)
 # a probe the service itself is running as that user is not "something left" (the kill check and the probes take turns)
 import threading
 set_uid(ok_uid)
-racer = L.SudoLauncher(entry, sudo=str(FAKE), passwd=passwd)
+racer = NoBox(entry, sudo=str(FAKE), passwd=passwd)
 racer.settle_s = 0.0
 answer = []
 (tmp / "overlap.log").unlink(missing_ok=True)
@@ -183,7 +190,25 @@ check("term: with the service's own uid it builds nothing and never calls kill",
 set_uid(ok_uid)
 
 # the wiring through the service, with the fake sudo ---------------------------------------------------------------------------------------
-wired = Lab("trainhost-wired-", launcher=lambda e: L.SudoLauncher(e, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(wired.work))))
+FAKE_BWRAP = tmp / "fake-bwrap"      # wiring only: it logs and runs what comes after `--` as the caller; the real sandbox is tests/test_sandbox.py and `make test-trainhost-user`
+FAKE_BWRAP.write_text(f"""#!/bin/sh
+echo "$*" >> {tmp}/fake-bwrap.log
+while [ "$1" != "--" ]; do shift; done
+shift
+[ "$1" = /usr/bin/env ] && [ "$2" = --default-signal=TERM ] && shift 2
+exec "$@"
+""")
+os.chmod(FAKE_BWRAP, 0o755)
+
+
+def wired_launcher(e):
+    one = L.SudoLauncher(e, sudo=str(FAKE), passwd=lambda n: SimpleNamespace(pw_dir=str(wired.work)), bwrap=str(FAKE_BWRAP), host=S.Host())
+    one._trees = ()
+    one.containment = lambda: []      # the containment probe has its own test (tests/test_sandbox.py); the fake bwrap here contains nothing
+    return one
+
+
+wired = Lab("trainhost-wired-", launcher=wired_launcher)
 os.chmod(wired.work, 0o3770)
 LOGF.write_text("")
 set_uid(ok_uid)
@@ -208,6 +233,11 @@ check("... every command of it went through `sudo -n -u outpost-train --` (the c
 check("... the checkout was made with git's prompts and ssh off: GIT_TERMINAL_PROMPT=0 and GIT_ALLOW_PROTOCOL=file:https", any("git clone" in line and "GIT_TERMINAL_PROMPT=0" in line
       and "GIT_ALLOW_PROTOCOL=file:https" in line and "ssh" not in line.split("GIT_ALLOW_PROTOCOL=")[1].split()[0] for line in log))
 check("... the user-wide kill ran before the spawn and again at the end of the phase", len(kills) >= 2 and kills[0] < runs[0] < kills[-1], (kills, runs))
+bw = (tmp / "fake-bwrap.log").read_text().splitlines()
+check("... the clone, the checkout, the head and the recipe each ran in the sandbox (the checkout view has a network, the recipe view none)", len(bw) >= 4 and sum("--unshare-net" in x for x in bw) == 1
+      and all("--unshare-user" in x and "--new-session" in x and "--die-with-parent" not in x for x in bw), bw[:2])
+check("... the repository the checkout needs is bound read-only, and git is told to trust exactly it and the checkout (safe.directory), no wildcard", str(wired.repo) in bw[0] and "safe.directory" in logged()
+      and "safe.directory=*" not in logged())
 check("... the exit code is the operator's own file, written outside the sudo (the recipe cannot forge it): <state>/train/<job>/train.exit holds 0",
       (wired.svc.root / job.id / "train.exit").read_text().strip() == "0")
 check("... and the recipe saw only PATH and HOME", sorted(__import__("json").loads((wired.work / job.id / "src" / "out" / "env.json").read_text())) in (["HOME", "PATH"], ["HOME", "LC_CTYPE", "PATH"]))

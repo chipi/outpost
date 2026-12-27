@@ -31,7 +31,7 @@ from pathlib import Path
 from learning import states
 from learning.job import duration_s, parse_time
 
-from . import launcher, safe
+from . import launcher, safe, sandbox
 
 FIELDS = ("checkpoint_interval", "seed", "max_runtime", "out_dir", "attempt", "resume_from")
 CLONE_TIMEOUT_S = 600
@@ -78,6 +78,9 @@ def refuse_at_submit(job):
         return "image_not_supported", "the local adapter runs a recipe from a lock file, never an image: use environment.lock_sha256 (an image is for a remote trainer)"
     if r["repo"].startswith("-"):
         return "bad_repo", "the recipe's repo must be a URL or a path, not an option"
+    path = sandbox.repo_path(r["repo"])
+    if not (path or r["repo"].startswith("https://")) or (path and (path != os.path.normpath(path) or not os.path.isabs(path))):
+        return "bad_repo", "the recipe's repo must be an https:// URL or the absolute path of a repository on this machine (the checkout sees nothing else)"
     for key in ("entry", "smoke_entry"):
         e = r.get(key)
         if e is not None and (e.startswith("-") or os.path.isabs(e) or ".." in Path(e).parts or "\\" in e):
@@ -284,10 +287,10 @@ class LocalRunner:
         if cancel.is_set():
             raise _Cancelled()
 
-    def _as_user(self, entry, home, *cmd, **kw):
-        """`cmd` as the entry's user with a clean environment (PATH, HOME, and what git needs to never ask a question); output to logs.txt unless captured."""
-        env = [launcher.ENV, "-i", f"PATH={os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin')}", f"HOME={home}", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=file:https"]
-        return self.launcher(entry).wrap([*env, *cmd])
+    def _as_user(self, entry, jobdir, *cmd, repo=None):
+        """`cmd` as the entry's user, in the checkout view of the job's folder (sandbox.py), with a clean environment (PATH, HOME, and what git needs to never ask a question)."""
+        env = [launcher.ENV, "-i", f"PATH={self.launcher(entry).path}", f"HOME={jobdir}/home", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=file:https"]
+        return self.launcher(entry).contain([*env, *cmd], sandbox.CHECKOUT, jobdir, repo)
 
     def _prepare(self, jid, job, entry, cancel) -> str | None:
         """The work folder, the checkout (made by the run-as user), the lock, the entry and the inputs; None when ready, else why not. A cancel is seen between the steps."""
@@ -305,19 +308,29 @@ class LocalRunner:
         except OSError as e:
             return f"could not make the work folder {jobdir}: {e.strerror}"
         r = job.recipe
-        for cmd, what in (([ "git", "clone", "--no-checkout", "--", r["repo"], str(src)], "clone the repository"),
-                          (["git", "-C", str(src), "-c", "advice.detachedHead=false", "checkout", "--detach", r["commit"]], f"check out commit {r['commit'][:12]}")):
-            with open(self.store.log_path(jid), "ab") as log:
-                try:
-                    done = subprocess.run(self._as_user(entry, home, *cmd), cwd=jobdir, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=CLONE_TIMEOUT_S,
-                                          env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")})
-                except (OSError, subprocess.SubprocessError) as e:
-                    return f"could not {what}: {type(e).__name__}: {e}"
-            self._step(what, cancel)
-            if done.returncode != 0:
-                return f"could not {what} (git exit {done.returncode}; see the logs): the commit must exist in the repository"
-        head = subprocess.run(self._as_user(entry, home, "git", "-C", str(src), "rev-parse", "HEAD"), cwd=jobdir, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                              env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")}).stdout.strip()
+        repo = sandbox.repo_path(r["repo"])
+        trust = lambda *paths: [x for p in paths for x in ("-c", f"safe.directory={p}")]      # noqa: E731  (git's ownership check: the operator owns these, the run-as user does not; only these paths)
+        try:
+            src.mkdir()
+            os.chmod(src, 0o2770)
+            steps = (([ "git", *(trust(repo, f"{repo}/.git") if repo else []), "clone", "--no-checkout", "--", r["repo"], str(src)], "clone the repository"),
+                     (["git", *trust(src, f"{src}/.git"), "-C", str(src), "-c", "advice.detachedHead=false", "checkout", "--detach", r["commit"]], f"check out commit {r['commit'][:12]}"))
+            for cmd, what in steps:
+                with open(self.store.log_path(jid), "ab") as log:
+                    try:
+                        done = subprocess.run(self._as_user(entry, jobdir, *cmd, repo=repo), cwd=jobdir, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=CLONE_TIMEOUT_S,
+                                              env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")})
+                    except (OSError, subprocess.SubprocessError) as e:
+                        return f"could not {what}: {type(e).__name__}: {e}"
+                self._step(what, cancel)
+                if done.returncode != 0:
+                    return f"could not {what} (git exit {done.returncode}; see the logs): the commit must exist in the repository"
+            head = subprocess.run(self._as_user(entry, jobdir, "git", *trust(src, f"{src}/.git"), "-C", str(src), "rev-parse", "HEAD"), cwd=jobdir, capture_output=True, text=True,
+                                  stdin=subprocess.DEVNULL, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")}).stdout.strip()
+        except sandbox.Refused as e:
+            return f"the sandbox refuses this entry: {e}"
+        except OSError as e:
+            return f"could not make the checkout folder {src}: {e.strerror}"
         if head != r["commit"]:
             return f"the checkout is at {head[:12]}, not the job's commit {r['commit'][:12]}"
         try:
@@ -377,8 +390,12 @@ class LocalRunner:
         if not self._reap(entry):
             raise _NotStarted(f"the processes of {entry.run_as} from before could not be stopped, so {phase} was not started")
         user_cmd = self.launcher(entry).user_command(jobdir / "src", jobdir / "home", entry.python, script, arguments(job))
+        try:
+            confined = self.launcher(entry).contain(user_cmd, sandbox.RECIPE, jobdir)
+        except sandbox.Refused as e:
+            raise _NotStarted(f"the sandbox refuses this entry, so {phase} was not started: {e}")
         # the exit code is written by the operator's own sh, outside sudo: the recipe cannot forge it
-        cmd = ["/bin/sh", "-c", '"$@"; rc=$?; echo "$rc" > "$0"; exit "$rc"', str(d / exit_file), *self.launcher(entry).wrap(user_cmd)]
+        cmd = ["/bin/sh", "-c", '"$@"; rc=$?; echo "$rc" > "$0"; exit "$rc"', str(d / exit_file), *confined]
         self.store.note(jid, f"{phase} started: {script}")
         with open(self.store.log_path(jid), "ab") as log:
             popen = subprocess.Popen(cmd, cwd=jobdir, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")}, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,

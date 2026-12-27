@@ -194,7 +194,7 @@ class Lab:
         self.ipath = self.tmp / "installation.json"
         self.ipath.write_text(json.dumps(doc))
         self.inst = installation.load(self.ipath)
-        self.svc_args = dict(bind=bind, token=token, clock=lambda: clock, poll_s=0.05, grace_s=1.0, say=lambda m: None, **svc)
+        self.svc_args = {"bind": bind, "token": token, "clock": lambda: clock, "poll_s": 0.05, "grace_s": 1.0, "say": lambda m: None, **svc}
         self.services = []
         self.jobs = 0
         self.start()
