@@ -219,6 +219,7 @@ nav:
     - ADR-0042 — One sensor viewer: adr/ADR-0042-one-sensor-viewer.md
     - ADR-0043 — Where the lab keeps its files: adr/ADR-0043-where-the-lab-keeps-its-files.md
     - ADR-0044 — One model gateway, segmented by capability: adr/ADR-0044-one-model-gateway-segmented-by-capability.md
+    - ADR-0045 — Training code runs contained: adr/ADR-0045-training-runs-contained.md
   - In progress:
     - Overview: wip/README.md
     - "Arms in the lab: the plan": wip/ARM-PLAN.md
