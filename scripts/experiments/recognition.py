@@ -113,9 +113,9 @@ def draw_lookalikes(look, rng, present):
     else:
         way, middle = float(rng.choice((-1, 1))), float(rng.uniform(-3, 3))                  # a bearing above 0 is to the left
         gap = lambda: float(rng.uniform(8, 13))                                              # noqa: E731
-        put(c, s, near(), middle + (way if present else -way) * gap())
-        if present:
-            put(c, s, near(), middle - way * gap())
+        # always two of them: with one only, a missing thing would show by the number of objects. Not there: both are on the other side, one further out
+        put(c, s, near(), middle + (way * gap() if present else -way * float(rng.uniform(7, 9))))
+        put(c, s, near(), middle - way * (gap() if present else float(rng.uniform(15, 17))))
         put(c2, s2, near(), middle)
         asked = f"{c} {s} to the {'left' if way > 0 else 'right'} of the {c2} {s2}"
     light = {"ambient": round(float(rng.uniform(0.40, 0.55)), 3), "room": round(float(rng.uniform(0.35, 0.50)), 3)}
