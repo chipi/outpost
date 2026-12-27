@@ -1173,12 +1173,16 @@ status in the page with the choice in the address, and the form that makes one b
 one of them did in each, one room large, and a strip of what is used today and every attempt;
 `?set=&who=&cmp=&room=` keep what is chosen; the goal, the attempts, what was learned and the rest are
 folds, with a form for every write)
-draw the API's answer. The page works out one thing: which rooms differ between two of them. It gives
-no verdict. A score without `by_scene` shows its totals only; what a person typed is written with
+draw the API's answer. The page works out one thing: which rooms differ between two of them. A
+project with a `decide_on` set also shows "Is it better?", the API's `decisions`: `[{set, attempt,
+verdict (better, worse, not_shown, or null), words, p, level, up, down, level_scenes}]`, RFC-0059
+section 4.2's rule (`runfile.decision`) on the passes of each scene, against what is used today. The
+first `candidates_per_set` attempts read on the set, each by its first score; no verdict when the
+goal was not locked before or was changed after, or when the commit, the scenes or the number of runs
+differ. A score without `by_scene` shows its totals only; what a person typed is written with
 `textContent`. Both
 work at 390 px, in both themes, and
-behind the `/workshop/` mount. **Not built (P2 and later):** launching, a job's state, the decision
-rule and its verdict, and a link to
+behind the `/workshop/` mount. **Not built (P2 and later):** launching, a job's state, and a link to
 Mission Control. An agent reads projects through the MCP server below and cannot change them there.
 
 ## Not covered

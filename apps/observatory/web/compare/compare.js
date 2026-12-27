@@ -63,11 +63,10 @@ function renderDecision(d) {
   const [st, word] = DECIDED[c.verdict] || ['neutral', 'no verdict'];
   const line = el('p', 'cp-words'); line.append(withNumbers(c.words));
   box.append(badge(st, word), line);
-  const redone = c.redone.baseline + c.redone.candidate, old = c.rtf_not_recorded.baseline + c.rtf_not_recorded.candidate;
+  const redone = c.redone.baseline + c.redone.candidate;
   const say = [];
   if (c.p != null) say.push(`${pText(c.p, true)}, called a difference at ${num(c.level)} or less, over ${c.scenes} scenes played ${c.runs_per_scene === 1 ? 'once' : `${c.runs_per_scene} times`} each.`);
   if (redone) say.push(`Played again because the simulator ran too slowly: ${c.redone.baseline} in A, ${c.redone.candidate} in B.`);
-  if (old && c.verdict) say.push(`The simulator's speed is not recorded for ${old} runs, so whether they are sound is not known.`);
   say.push('It settles something only on a set kept for deciding and read for the first time. On any other set it helps to choose what to try next.');
   box.append(el('p', 'cp-hint', say.join(' ')));
   if (c.open.length) {

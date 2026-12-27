@@ -1,5 +1,5 @@
 """The Workshop's training projects (RFC-0059 sections 2, 3, 4.1, 4.3, 5 and 8; build step P1): what is wrong, what would prove it better, every attempt with its one change and its
-counts, and how the project ended. The record only: nothing here launches, scores, decides or calls another app.
+counts, and how the project ended. The record only: nothing here launches, scores or calls another app. On a `decide_on` set the decision rule is read from the counts (`decisions`).
 
 Where: `<state>/projects/<id>/events.jsonl`, one JSON event a line, appended, never rewritten. An event is `{n, prev, time, client, kind, ...}`: `n` counts from 1, `prev` is the sha256 of the
 previous line's bytes (null for the first), and the first event, `create`, names the format's version. The project is what its events add up to (`fold`), so a history can be read, and a
@@ -27,6 +27,8 @@ import threading
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
+
+from runfile import decision
 
 FORMAT = 1
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[0-9]{1,2})?")   # a slug of the title, the date, and a number only when the id was taken
@@ -488,9 +490,59 @@ def present(p: dict, pid: str, chain: dict) -> dict:
         for sc in [*p["baseline_scores"], *(s for a in p["attempts"] for s in a["scores"])]:
             sc["comparable"] = same_commit(sc["commit"], base)
         out["sets"] = [{**s, "role_text": ROLES[s["role"]]} for s in p["sets"]]
+        out["decisions"] = decisions(p)
         out["goal_sha256"] = goal_sha256(p["goal"])
         out["goal_state"] = ("amended" if p["amendments"] else "locked") if p["lock"] else "open"
     return out
+
+
+def decisions(p: dict) -> list:
+    """Section 4.2's rule on each `decide_on` set (runfile.decision, the comparison's own): every attempt scored there against what is used today, in the order they were read, the first
+    `candidates_per_set` of them. {set, attempt, verdict: better | worse | not_shown | None, words, p, level, up, down, level_scenes}. Each side's first score on the set counts: a set is
+    spent once read. The counts do not say whether every run was judged and at full speed, so the words do. Whoever reads this, the operator concludes."""
+    out = []
+    if not p["goal"]:
+        return out
+    rule = p["goal"]["decision_rule"]
+    for s in (s for s in p["sets"] if s["role"] == "decide_on"):
+        first = lambda scores: next((sc for sc in scores if sc["set"] == s["name"]), None)      # noqa: E731
+        base = first(p["baseline_scores"])
+        read = sorted(((sc["at"], i, a, sc) for i, a in enumerate(p["attempts"]) if (sc := first(a["scores"]))), key=lambda x: x[:2])
+        for n, (_, _, a, sc) in enumerate(read, 1):
+            row = {"set": s["name"], "attempt": a["id"], "verdict": None, "words": None, "p": None, "level": None, "up": None, "down": None, "level_scenes": None}
+            why = _no_decision(p, rule, base, sc, n)
+            if why:
+                out.append({**row, "words": f"No verdict: {why}."})
+                continue
+            was = {x["scene"]: x["passes"] for x in base["by_scene"]}
+            j = decision.judge([x["passes"] - was[x["scene"]] for x in sc["by_scene"]], rule["candidates_per_set"], rule["alpha"])
+            what = {"better": "Better than what is used today", "worse": "Worse than what is used today", "not_shown": "No difference is shown, which is not the same as equal"}[j["verdict"]]
+            of = sc["scenes"] * sc["runs_per_scene"]
+            out.append({**row, **j, "words": f"{what}: {sc['passes']} of {of} against {base['passes']}; it did better in {j['up']} of {sc['scenes']} scenes, worse in {j['down']}. "
+                        "These counts do not say whether every run was judged and played at full speed; the evaluation does."})
+    return out
+
+
+def _no_decision(p: dict, rule: dict, base: dict | None, sc: dict, n: int) -> str | None:
+    if p["goal"]["direction"] != "higher":
+        return "the goal is a measure to lower, and the rule here compares passes"
+    if not p["lock"] or sc["at"] < p["lock"]["at"]:
+        return "the goal was not locked before the set was read"
+    if any(am["at"] > sc["at"] for am in p["amendments"]):
+        return "the goal was changed after the set was read"
+    if n > rule["candidates_per_set"]:
+        return f"the set was kept for {rule['candidates_per_set']} and this is number {n} to read it, so it needs a new set"
+    if base is None:
+        return "what is used today has no score on this set"
+    if not same_commit(sc["commit"], base["commit"]):
+        return "the two were played at different commits"
+    if sc["runs_per_scene"] != base["runs_per_scene"] or sc["runs_per_scene"] != rule["runs_per_scene"]:
+        return f"each scene must be played {rule['runs_per_scene']} times by both"
+    if not sc["by_scene"] or not base["by_scene"]:
+        return "a score has no result for each scene"
+    if {x["scene"] for x in sc["by_scene"]} != {x["scene"] for x in base["by_scene"]}:
+        return "the two did not play the same scenes"
+    return None
 
 
 def summary(p: dict, pid: str, chain: dict) -> dict:

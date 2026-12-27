@@ -6225,7 +6225,7 @@ def projects_checks(browser, base, scratch):
           and page.locator("main img, main script, main b:has-text('obstacles')").count() == 0 and page.evaluate("window.pwned") is None and page.locator("#problem").inner_text().count("<script>") == 1,
           [page.inner_text("#project-title"), page.evaluate("window.pwned")])
     check("projects: the problem keeps its own line break", "doorways.\nSecond line" in page.locator("#problem .ptext").inner_text() or page.evaluate("getComputedStyle(document.querySelector('#problem .ptext')).whiteSpace") == "pre-wrap")
-    check("projects: the page says that launching and a verdict are not built, and draws no verdict", "not built yet" in page.inner_text("#not-built") and page.locator("main :text-matches('better than|p-value|p =', 'i')").count() == 0)
+    check("projects: the page says that launching is not built, and with no set kept for deciding it draws no verdict", "not built yet" in page.inner_text("#not-built") and page.locator("main :text-matches('better than|p-value|p =', 'i')").count() == 0)
     check("projects: a new project's goal is open (not locked), says so, and its sets are listed with their role in plain words",
           page.get_attribute("#lock-state", "data-lock") == "open" and page.locator("#sets tr[data-set]").count() == 2 and "ranks the attempts" in page.inner_text("#sets") and "still works" in page.inner_text("#sets"), page.inner_text("#sets"))
     check("projects: the baseline's commit is shown, and the project's id is its title's slug and the date", page.get_attribute("#baseline-commit", "title") == base_commit and re.fullmatch(r"duck-img-src-x-onerror-window-pwned-1-p[a-z-]*-\d{4}-\d{2}-\d{2}", pid) is not None, pid)
@@ -6415,6 +6415,23 @@ def projects_checks(browser, base, scratch):
     rooms("baseline", "yy-h-y")
     rooms("a1", "-yyy--")
     post(f"/{many}/rooms", {"set": "rooms", "rooms": [{"id": r["scene"], "family": "Doors" if n < 3 else "Open floor", "start": [0, 0], "goal": [2, 0.5], "boxes": [["room_n", 1, 1.2, 1.5, 0.02, 0], ["box", 1, 0, 0.2, 0.2, 0.3]]} for n, r in enumerate(each("------"))]})
+    # a set kept for deciding: the rule's sentence is the API's, in its own fold, with its word
+    chosen = post("", {"title": "One set decides", "problem": "p", "kind": "vision", "baseline": {"used": "the rules", "commit": base_commit}, "goal": {"measure": "m", "direction": "higher", "decision_rule": {"runs_per_scene": 1}},
+                       "sets": [{"name": "new", "role": "decide_on"}]})["id"]
+    post(f"/{chosen}/attempts", {"label": "The one", "change": "c", "expected": "e"})
+    one = lambda target, k: post(f"/{chosen}/scores", {"target": target, "set": "new", "passes": 8 * k, "scenes": 8, "runs_per_scene": 1, "contacts": 0, "commit": base_commit, "source": {"type": "evaluation", "id": "ev"},
+                                                       "by_scene": [{"scene": f"s{i}", "passes": k, "contacts": 0} for i in range(8)]})
+    one("baseline", 0)
+    post(f"/{chosen}/lock", {"confirm": True})
+    says = one("a1", 1)["decisions"]
+    for width in (1100, 390):
+        ctx, page, problems = open_page(browser, base + "/projects/" + chosen, "dark", width=width)
+        page.wait_for_selector("#decision")
+        unfold(page)
+        check(f"projects decision {width}: the rule's sentence is the API's, with its word and its p, and it says who concludes", [d["verdict"] for d in says] == ["better"] and says[0]["words"] in page.inner_text("#decision")
+              and page.get_attribute(".pdecision", "data-verdict") == "better" and "p = 0.0078" in page.inner_text("#decision") and "You conclude" in page.inner_text("#decision"), page.inner_text("#decision"))
+        check(f"projects decision {width}: no sideways scroll and no console error", page.evaluate("document.documentElement.scrollWidth <= innerWidth") and not problems, problems)
+        ctx.close()
     for width in (1100, 390):
         ctx, page, problems = open_page(browser, base + "/projects/" + many + "?set=hard", "light", width=width)
         page.wait_for_selector("#pw-dock")

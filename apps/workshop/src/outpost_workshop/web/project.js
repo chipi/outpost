@@ -9,7 +9,7 @@ import { area, CONCLUSION, concluded, day, field, form, num, orNull, outcomeBadg
 const main = shell('Projects', null, {
   real: 'the project as its event file says. The names, the counts and their commits are as people or agents typed them: they are not read from the runs',
   derived: 'the goal\'s hash, whether a score was played at the baseline\'s commit, the counts: the API\'s',
-  notShown: 'a job\'s state, a verdict, a p-value or a launch: not built yet, so the page shows counts only',
+  notShown: 'a job\'s state or a launch: not built yet; whether every run behind a count was judged and at full speed',
 });
 const pid = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
 let P = null;
@@ -177,6 +177,20 @@ function conclusionForms() {
   return h('div', { class: 'pforms' }, mk('draft-conclusion', 'Draft a conclusion', false), mk('conclude', 'Conclude the project', true));
 }
 
+// the decision rule's answer on each set kept for deciding, the API's own sentence: shown only when there is such a set
+const DECIDED = { better: ['ok', 'better'], worse: ['warn', 'worse'], not_shown: ['neutral', 'not shown'] };
+function decisionView() {
+  if (!P.sets.some((s) => s.role === 'decide_on')) return null;
+  const name = (id) => P.attempts.find((a) => a.id === id)?.label ?? id;
+  const rows = P.decisions ?? [];
+  return kept('decision', 'Is it better?', rows.length ? `${name(rows[0].attempt)}: ${DECIDED[rows[0].verdict]?.[1] ?? 'no verdict'}` : 'not read yet', [
+    rows.length ? rows.map((d) => h('div', { class: 'pdecision', 'data-attempt': d.attempt, 'data-verdict': d.verdict ?? 'none' },
+      h('p', null, badge(...(DECIDED[d.verdict] ?? ['neutral', 'no verdict'])), ' ', h('b', null, name(d.attempt)), h('span', { class: 'muted' }, ` on ${d.set}`)),
+      h('p', null, d.words), d.p == null ? null : h('p', { class: 'why' }, `p = ${Number(d.p.toPrecision(2))}, called a difference at ${Number(d.level.toPrecision(2))} or less.`)))
+      : h('p', { class: 'muted' }, 'No attempt has been scored on the set kept for deciding.'),
+    h('p', { class: 'why' }, 'It is about this one trained model. You conclude, in "What we learned".')]);
+}
+
 function conclusionView() {
   const c = P.conclusion, d = P.draft;
   const body = (x) => [dl([['Reason', para(x.reason)], ['What was learned', para(x.learned)], x.winner ? ['Winner', `${x.winner} (${P.attempts.find((a) => a.id === x.winner)?.label ?? ''})`] : null, ['By', `${x.by}, ${day(x.at)}`]])];
@@ -205,6 +219,7 @@ function draw() {
     h('div', { class: 'rl-folds' },
       kept('goal', 'Why this project, and what counts as better', changed, [h('div', { id: 'problem' }, para(P.problem)), goalView(P.goal), lockView(), can && !P.lock ? [goalEdit(), goalLock()] : null, can && P.lock ? goalAmend() : null]),
       kept('attempts', 'Attempts', plural(P.attempts.length, 'attempt'), [P.attempts.length ? P.attempts.map(attemptView) : h('p', { class: 'muted', id: 'no-attempts' }, 'No attempts yet.'), can ? attemptForm() : null]),
+      decisionView(),
       conclusionView(),
       kept('baseline', 'What is used today', P.baseline.used, [dl([['Used today', P.baseline.used], ['Scored at commit', h('span', { class: 'mono', id: 'baseline-commit', title: P.baseline.commit }, short(P.baseline.commit))],
         P.baseline.model_sha256 ? ['Model', h('span', { class: 'mono', title: P.baseline.model_sha256 }, short(P.baseline.model_sha256))] : null, P.baseline.note ? ['Note', P.baseline.note] : null]),
@@ -213,7 +228,7 @@ function draw() {
       kept('refs', 'References', P.refs.length ? String(P.refs.length) : 'none', [refList(P.refs) || h('p', { class: 'muted' }, 'None yet.'), can ? projectRefForm() : null]),
       kept('setup', 'Setup and history', [P.robot, P.environment].filter(Boolean).join(', ') || 'vision', [
         h('p', { id: 'project-meta' }, [P.kind === 'policy' ? 'Robot policy' : 'Vision model', P.robot, P.environment].filter(Boolean).join(' · '), ` · made ${day(P.created_at)} by ${P.created_by} · `, h('span', { class: 'mono' }, P.id)),
-        h('p', { class: 'why', id: 'not-built' }, 'Starting a training from here and deciding which is better are not built yet. This page records the plan, the attempts and their counts.'),
+        h('p', { class: 'why', id: 'not-built' }, 'Starting a training from here is not built yet. This page records the plan, the attempts and their counts.'),
         h('p', { class: 'why', id: 'history' }, `History: ${plural(P.chain.events, 'event')}, each carrying the sha256 of the one before. Last: `, h('span', { class: 'mono' }, P.chain.head ? short(P.chain.head) : 'none'))])), front?.dock ?? null);
 }
 

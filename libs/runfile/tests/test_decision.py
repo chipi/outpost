@@ -20,7 +20,7 @@ DS = {"name": "rooms", "rev": 1, "sha256": "a" * 64}
 def ev(shares, n=1, dataset=DS, **run):
     """An evaluation of one test: shares[i] of scene i's n runs passed."""
     rows = [{"seed": s, "verdict": "pass" if k <= got else "fail", "rtf": 1.0, **({"repeat": k} if n > 1 else {}), **run} for s, got in enumerate(shares) for k in range(1, n + 1)]
-    return {"dataset": dataset, "items": [{"id": "t", "robot": "duck", "seeds": list(range(len(shares))), "band": 0, "runs": rows, **({"runs_per_seed": n} if n > 1 else {})}]}
+    return {"state": "complete", "dataset": dataset, "items": [{"id": "t", "robot": "duck", "seeds": list(range(len(shares))), "band": 0, "runs": rows, **({"runs_per_seed": n} if n > 1 else {})}]}
 
 
 def brute(diffs):
@@ -84,4 +84,24 @@ robot["items"][0]["robot"] = "ev3"
 for what, other in (("another robot", robot), ("another set", ev([1] * 8, dataset={**DS, "sha256": "b" * 64})), ("another test", fewer), ("the noise on in one", noisy), ("more runs a scene in one", ev([1] * 8, 3))):
     r = decision.decide(ev([0] * 8), other)
     check(f"{what}: no verdict, and why", r["verdict"] is None and r["why"] and r["p"] is None, r["why"])
+for state in ("running", "interrupted", None):
+    part = {**ev([1] * 8), "state": state}
+    r = decision.decide({**ev([0] * 8), "state": state}, part)
+    check(f"an evaluation that is {state or 'not marked as complete'} gets no verdict: its record holds only the tests played so far", r["verdict"] is None and "the candidate is" in r["why"], r["why"])
+for sel in ({"only": ["t"], "seeds": None}, {"only": [], "seeds": 3}):
+    r = decision.decide({**ev([0] * 8), "selection": sel}, {**ev([1] * 8), "selection": sel})
+    check(f"a part of the set gets no verdict ({sel})", r["verdict"] is None and "only a part" in r["why"], r["why"])
+check("a whole set is judged", decision.decide({**ev([0] * 8), "selection": {"only": [], "seeds": None}}, ev([1] * 8))["verdict"] == "better")
+check("a project's own level is used", decision.judge([1] * 6, 1, 0.01)["verdict"] == "not_shown" and decision.judge([1] * 6)["verdict"] == "better")
+for field, value in (("env", "x"), ("challenge", 3)):
+    other = ev([1] * 8)
+    other["items"][0][field] = value
+    check(f"another {field} under the same name is not played alike", decision.decide(ev([0] * 8), other)["verdict"] is None)
+twice, none = [ev([0] * 6), ev([1] * 6)], [ev([]), ev([])]
+for e in twice:
+    e["items"][0]["seeds"] = [0] * 6
+check("a scene listed twice, or no scene, gives no verdict", all(decision.decide(*x)["verdict"] is None for x in (twice, none)))
+for odd in ("0.5", float("nan"), True):
+    r = decision.decide(ev([0] * 8, rtf=odd), ev([1] * 8))
+    check(f"a real-time factor of {odd!r} is not read as sound", r["verdict"] is None and len(r["open"]) == 8, r["why"])
 check.done()

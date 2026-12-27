@@ -160,12 +160,14 @@ def decided(a: dict, b: dict) -> dict:
     deciding, which no record says: `kept_for_deciding` is None here, and the page says what that means."""
     d = decision.decide(a, b)
     if d["verdict"] is None:
-        words = f"No verdict: {d['why']}."
+        words = f"No verdict: {d['why']}.".replace("the baseline", "A").replace("the candidate", "B")
     else:
         of, ps = d["passes"]["of"], d["passes"]
         what = {"better": "B is better than A", "worse": "B is worse than A", "not_shown": "No difference is shown, which is not the same as equal"}[d["verdict"]]
         words = (f"{what}: B passed {ps['candidate']} of {of} and A {ps['baseline']}; B did better in {plural(d['up'], 'scene', 'scenes')}, worse in {d['down']}, "
                  f"the same in {d['level_scenes']}.")
+        if old := sum(d["rtf_not_recorded"].values()):
+            words += f" Whether {plural(old, 'run was', 'runs were')} played at full speed is not recorded."
     return {**d, "words": words, "kept_for_deciding": None}
 
 

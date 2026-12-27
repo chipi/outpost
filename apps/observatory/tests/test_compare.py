@@ -96,7 +96,7 @@ check("an evaluation compared with itself: no pair weaker or stronger in any row
       all(r["weaker"] == r["stronger"] == 0 and r["p"] is None and not r["changed_pairs"] for r in me["rules"] + [me["verdicts"]]) and me["rules"]
       and all(f["a"] == f["b"] for f in me["facts"]) and me["facts"] and me["arm_diff"] == [], [(r["rule"], r["weaker"], r["stronger"]) for r in me["rules"]])
 check("two evaluations that did not play the same tests get no verdict and no p, and the reason in the sentence", out["decision"]["verdict"] is None and out["decision"]["p"] is None
-      and out["decision"]["words"] == f"No verdict: {out['decision']['why']}." and "same tests" in out["decision"]["why"], out["decision"])
+      and out["decision"]["words"] == f"No verdict: {out['decision']['why']}." and out["decision"]["why"] and "same tests" in out["decision"]["why"], out["decision"])
 check("... and its headline says nothing changed", "0 no longer passed" in me["headline"]["words"] or "none no longer passed" in me["headline"]["words"], me["headline"])
 
 # ---- scenes played several times (RFC-0059 section 4.2): repeat against repeat, and no p-value, for runs of one scene are not independent ----

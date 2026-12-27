@@ -315,6 +315,51 @@ class Store(StoreCase):
             with self.assertRaises(pr.ProjectError):
                 self.store.write(pid, "record_scores", score(**three, by_scene=rows), "operator")
 
+    def decided(self, was=0, got=3, scenes=12, lock=True, candidates=1, runs=3, **over):
+        """A project whose set decides: what is used today passes `was` of each scene's runs, the attempt `got`."""
+        def each(k):
+            rows = [{"scene": f"s{i}", "passes": k, "contacts": 0} for i in range(scenes)]
+            return {"set": "new", "scenes": scenes, "runs_per_scene": runs, "passes": k * scenes, "contacts": 0, "by_scene": rows}
+        pid = self.new(sets=[{"name": "new", "role": "decide_on"}, {"name": "v2", "role": "choose_on"}], goal=goal(decision_rule={"runs_per_scene": 3, "candidates_per_set": candidates}))
+        self.w(pid, "add_attempt", attempt())
+        self.w(pid, "record_scores", score(**{**each(was), "target": "baseline"}))
+        if lock:
+            self.w(pid, "lock_goal", {"confirm": True})
+        return pid, self.w(pid, "record_scores", score(**{**each(got), **over})), each
+
+    def test_a_set_kept_for_deciding_is_read_by_the_rule(self):
+        d = self.decided()[1]["decisions"]
+        self.assertEqual([(x["set"], x["attempt"], x["verdict"], x["up"], x["down"]) for x in d], [("new", "a1", "better", 12, 0)])
+        self.assertIn("36 of 36 against 0", d[0]["words"])
+        self.assertIn("full speed", d[0]["words"])
+        self.assertEqual(self.decided(was=3, got=0)[1]["decisions"][0]["verdict"], "worse")
+        same = self.decided(was=2, got=2)[1]["decisions"][0]
+        self.assertEqual((same["verdict"], same["p"]), ("not_shown", 1.0))
+        self.assertIn("not the same as equal", same["words"])
+        self.assertEqual(self.decided(scenes=6)[1]["decisions"][0]["verdict"], "better")                       # p 0.03125, one candidate at 0.05
+        self.assertEqual(self.decided(scenes=6, candidates=2)[1]["decisions"][0]["verdict"], "not_shown")      # two candidates, each at 0.025
+
+    def test_the_rule_gives_no_verdict_when_its_conditions_are_not_met(self):
+        for why, kw in (("not locked", {"lock": False}), ("different commits", {"commit": OTHER}), ("3 times", {"runs": 2, "got": 2}), ("for each scene", {"by_scene": None})):
+            d = self.decided(**kw)[1]["decisions"][0]
+            self.assertIsNone(d["verdict"], why)
+            self.assertIsNone(d["p"], why)
+            self.assertIn(why, d["words"])
+
+    def test_a_set_is_spent_once_read(self):
+        pid, _, each = self.decided(was=1, got=1)
+        p = self.w(pid, "record_scores", score(**each(3)))                                                      # the same attempt read again: its first reading stands
+        self.assertEqual([x["verdict"] for x in p["decisions"]], ["not_shown"])
+        self.w(pid, "add_attempt", attempt(label="next"))
+        p = self.w(pid, "record_scores", score(**{**each(3), "target": "a2"}))
+        self.assertEqual([(x["attempt"], x["verdict"]) for x in p["decisions"]], [("a1", "not_shown"), ("a2", None)])
+        self.assertIn("needs a new set", p["decisions"][1]["words"])
+
+    def test_a_project_with_no_set_for_deciding_has_no_verdict(self):
+        pid = self.new()
+        self.w(pid, "add_attempt", attempt())
+        self.assertEqual(self.w(pid, "record_scores", score())["decisions"], [])
+
     def test_a_sets_rooms_are_kept_to_draw_and_the_newest_is_shown(self):
         pid = self.new()
         room = {"id": "door-s1", "family": "Narrow doorways", "start": [0, 0], "goal": [2.3, 0.5], "boxes": [["wall", 1.1, -1.5, 1.7, 0.02, 0.1]]}
