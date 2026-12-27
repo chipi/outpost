@@ -195,7 +195,7 @@ class S(socketserver.ThreadingTCPServer):
 srv = S(("127.0.0.1", 0), H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 tmp = Path(opt["--address-file"] + ".tmp")
-tmp.write_text(json.dumps({"name": opt["--name"], "pid": os.getpid(), "control": f"127.0.0.1:{srv.server_address[1]}", "contract": 1, "image": opt["--image-socket"],
+tmp.write_text(json.dumps({"name": opt["--name"], "pid": os.getpid(), "control": f"127.0.0.1:{srv.server_address[1]}", "contract": 1, "image": opt["--image-socket"], "navigator_socket": opt["--navigator-socket"],
                            "recordings_dir": str(Path(opt["--state"]) / "recordings")}))
 tmp.replace(opt["--address-file"])
 threading.Event().wait()
@@ -294,12 +294,14 @@ r = row(url, "p1")
 per = r.get("perception")
 check("/environments gives it under its own key: the image socket the host names, its control seam, its recordings folder, its pid", per is not None and per["socket"] == str(image_socket("p1"))
       and per["control"].startswith("127.0.0.1:") and per["recordings_dir"] == str(folder("p1") / "perception" / "recordings") and per["pid"] == pid_of("p1"), r)
+check("... and the socket it serves the navigator, beside the image socket and never the same one (RFC-0058 a2)", per is not None and per.get("navigator_socket") == str(image_socket("p1").with_name("p1-perception.sock"))
+      and per["navigator_socket"] != per["socket"], per)
 check("... the referee, started after it, reads that row and finds its control seam answering", ref.seen.get("p1") == (per, True), ref.seen)
 check("... the row has no `sensors` for it: the one reader's key is the reader's", "sensors" not in r and "perception" not in call(url + "/status")["robots"]["p1"], r)
 pid = pid_of("p1")
 args = json.loads((folder("p1") / "perception" / "argv.json").read_text())
 check("it is given its profile, the image socket and the gateway block's three values as arguments, no installation: `serve --profile P --image-socket S --state D --address-file F --name N --gateway-base U --model A --coords C`",
-      args[0] == "serve" and set(args[1::2]) == {"--profile", "--image-socket", "--state", "--address-file", "--name", "--gateway-base", "--model", "--coords"} and args[args.index("--image-socket") + 1] == str(image_socket("p1"))
+      args[0] == "serve" and set(args[1::2]) == {"--profile", "--image-socket", "--navigator-socket", "--state", "--address-file", "--name", "--gateway-base", "--model", "--coords"} and args[args.index("--image-socket") + 1] == str(image_socket("p1"))
       and args[args.index("--profile") + 1].endswith("p1/profile.json") and not any("installation" in x for x in args), args)
 check("... the base is the block's, the model the alias the profile names (`robot-er2`, the block's second) with that alias's convention, never the first alias", args[args.index("--gateway-base") + 1] == GATEWAY["base_url"]
       and args[args.index("--model") + 1] == "robot-er2" and args[args.index("--coords") + 1] == "yx1000", args)

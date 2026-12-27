@@ -83,6 +83,14 @@ class Asker:
             self.recording.write_answer({**{k: v for k, v in res.items() if k != "wall_ns"}, "frame_id": frame_id, "request_sha256": sha})
             return res
 
+    def served(self) -> dict:
+        """`latest` as the seam's socket gives it now (3.2), with this request's own clock. After the goal's end it is `starting` again: an answer belongs to its goal, and the next goal's navigator
+        may ask before its `record.start`."""
+        with self._lock:
+            if self._closed:
+                return {**self.result("unavailable", "starting"), "seq": 0}
+            return {**self.latest, "wall_ns": self._clock()}
+
     # ---- one ask --------------------------------------------------------------------------------------------------------------------------------
 
     def ask_once(self) -> dict | None:

@@ -2,7 +2,7 @@
 host service gives it a replaced environment, `runfile.childenv.perception_env`), it checks that the profile fits the model and that the image socket answers, binds its control seam on a loopback
 port, writes its address file (the host service waits for it, as for a reader), and waits. It asks a model only between a controller's `record.start` and `record.stop`.
 
-    outpost-perception serve --profile P --image-socket S --state DIR --address-file F --gateway-base URL --model ALIAS --coords CONVENTION [--keep-frames DIR] [--name N] [--ready-s 30]
+    outpost-perception serve --profile P --image-socket S --state DIR --address-file F --gateway-base URL --model ALIAS --coords CONVENTION [--navigator-socket N] [--keep-frames DIR] [--name N] [--ready-s 30]
 
 The gateway is the installation's `gateway` block, which the host service reads and hands over: the base, the segment's alias and its coordinate convention as arguments, the key file's path in
 `OUTPOST_MODELGATE_KEY_FILE_VISION`.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 from outpost_modelgate.keyfile import KeyFileError
 
-from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, gatewayconf, imageclient, record
+from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, gatewayconf, imageclient, record, seam
 
 READY_S = 30.0      # chosen, as the reader's and the face's: the face binds its socket after the host service started the robot
 
@@ -81,10 +81,15 @@ def serve(args, registry=None, key=None, gateway=None) -> None:
     wait_for_image(args.image_socket, args.ready_s)
     server = control.Server(ctl)
     threading.Thread(target=server.serve_forever, name="perception-control", daemon=True).start()
+    try:
+        navigator = seam.Server(args.navigator_socket, cfg, asker).start() if args.navigator_socket else None
+    except OSError as exc:
+        die(f"the navigator's socket {args.navigator_socket}: {exc}")
     address = Path(args.address_file)
     tmp = address.with_name(address.name + ".tmp")
     tmp.write_text(json.dumps({"name": args.name, "pid": os.getpid(), "control": server.address, "contract": CONTROL_CONTRACT, "image": str(args.image_socket),
-                               "recordings_dir": str(Path(args.state) / "recordings"), "labels": cfg.labels, "segment": cfg.segment}))
+                               "recordings_dir": str(Path(args.state) / "recordings"), "labels": cfg.labels, "segment": cfg.segment,
+                               **({"navigator_socket": str(args.navigator_socket)} if navigator else {})}))
     tmp.replace(address)        # whole or not at all: the host service reads it as soon as it exists
     print(f"{PROTOCOL}: control {server.address}, image socket {args.image_socket}, segment {cfg.segment}", file=sys.stderr, flush=True)
     stopped = threading.Event()
@@ -96,6 +101,8 @@ def serve(args, registry=None, key=None, gateway=None) -> None:
     finally:
         ctl.stop()
         server.shutdown()
+        if navigator:
+            navigator.stop()
         address.unlink(missing_ok=True)
 
 
@@ -105,6 +112,7 @@ def main(argv=None) -> None:
     s = sub.add_parser("serve", help="serve the control seam and ask a model between a controller's record.start and record.stop")
     s.add_argument("--profile", required=True, type=Path, help="the robot's profile file: its sim variant's perception and depth_image sensors")
     s.add_argument("--image-socket", required=True, type=Path, help="the face's image socket (RFC-0053 4.3), which this process alone holds")
+    s.add_argument("--navigator-socket", type=Path, help="serve the perception seam (RFC-0053 3.2) on this Unix socket, for the robot's navigator (its `--perception`); none: no seam")
     s.add_argument("--state", required=True, type=Path, help="the folder of this process's recordings (state/recordings)")
     s.add_argument("--address-file", required=True, type=Path, help="where the control address is written, whole, when the process is ready")
     s.add_argument("--gateway-base", help="the installation's gateway.base_url")

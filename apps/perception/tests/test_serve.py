@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from rig import PROFILE, REPO, Checks, Face, fakes, points, scratch
-from runfile import childenv, mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg, sensors
+from runfile import childenv, jsonrpc, mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg, sensors
 
 check = Checks("PERCEPTION SERVE")
 tmp = scratch("ps-")
@@ -35,7 +35,7 @@ key_file.chmod(0o600)
 face = Face(tmp / "i.sock")
 
 
-def start(name, image=None, profile_path=None, key=None, ready_s=5.0, gateway=None):
+def start(name, image=None, profile_path=None, key=None, ready_s=5.0, gateway=None, seam=False):
     """`gateway`: the three values the host service takes from the installation's block (RFC-0055 section 1), default the fake provider's base and ER 2's alias; `{}` gives none."""
     state = tmp / name
     state.mkdir()
@@ -43,7 +43,7 @@ def start(name, image=None, profile_path=None, key=None, ready_s=5.0, gateway=No
     env = childenv.perception_env(environ)
     gw = {"--gateway-base": provider.url, "--model": "robot-er2", "--coords": "yx1000"} if gateway is None else gateway
     p = subprocess.Popen([str(PROGRAM), "serve", "--profile", str(profile_path or profile), "--image-socket", str(image or tmp / "i.sock"), "--state", str(state),
-                          "--address-file", str(state / "address.json"), "--ready-s", str(ready_s), *[x for kv in gw.items() for x in kv]], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                          "--address-file", str(state / "address.json"), *(["--navigator-socket", str(state / "p.sock")] if seam else []), "--ready-s", str(ready_s), *[x for kv in gw.items() for x in kv]], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     procs.append(p)
     return p, state
 
@@ -83,8 +83,11 @@ def read(path):
 
 
 try:
-    p, state = start("a")
+    p, state = start("a", seam=True)
     addr = address(state, p)
+    nav = jsonrpc.Client(state / "p.sock")
+    check("given --navigator-socket it serves the perception seam there and its address file says so (RFC-0058 a2)", addr is not None and addr.get("navigator_socket") == str(state / "p.sock")
+          and pc.check_perception(nav.call) == [], addr)
     check("the program starts, binds its control seam on loopback and writes its address file whole", addr is not None and addr["control"].startswith("127.0.0.1:") and addr["pid"] == p.pid
           and addr["contract"] == 1 and addr["labels"] == ["red cube", "blue ball"], addr)
     env = dict(line.split("=", 1) for line in (Path("/proc") / str(p.pid) / "environ").read_text().split("\0") if "=" in line)
@@ -104,7 +107,10 @@ try:
 
     started = a("record.start", streams=["answers", "calls"], max_s=2.0)["result"]
     check("record.start gives the file, the streams and the time", Path(started["path"]).exists() and started["streams"] == ["answers", "calls"] and started["max_s"] == 2.0, started)
-    time.sleep(2.2)
+    time.sleep(1.0)
+    live = nav.call("perception.detect")
+    check("a navigator asks the seam while the goal runs and gets the latest answer", live["seq"] >= 1 and live["status"] == "answer" and live["detections"][0]["kind"] == "red_cube", live)
+    time.sleep(1.2)
     check("the asks began at record.start and made as many as the cap allows: 2 s over 0.3 s is 6", len(provider.requests) == 6, len(provider.requests))
     stopped = a("record.stop")["result"]
     calls, answers = read(stopped["path"])

@@ -594,9 +594,10 @@ other. The duck's navigator does not take it.
 `hello` cannot gate a launch argument: a navigator older than 1.13 ends in its parser before it
 answers. The runner then says that it does not take `--perception`, and names the log.
 
-**Built:** the option on both sides. **Not built:** the seam itself (no host service writes
-`navigator_socket` yet, RFC-0058 step a2), and the navigator's reading of it (step a3): it is handed
-the socket and does nothing with it. The batch courses pass no socket.
+**Built:** the option on both sides, and the seam (`outpost_perception.seam`, RFC-0058 step a2):
+the host service has the process serve it on `<robot>-perception.sock`, beside the image socket,
+readable by its owner only. **Not built:** the navigator's reading of it (step a3): it is handed the
+socket and does nothing with it. The batch courses pass no socket.
 
 ## 1.12: `progress.plan` (acceptance D1)
 

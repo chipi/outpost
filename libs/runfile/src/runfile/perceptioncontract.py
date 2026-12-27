@@ -6,7 +6,7 @@ detections, dropped}`. In stage (c) the process records it, one message per fini
 stage (a) serves, and `check_result` holds both.
 
 `check_perception(call)` takes a seam's `call(method, params) -> result` and returns the problems it found, empty when it conforms, as `cameracontract.check_face` does for
-seam 7. Nothing is built against the socket yet (stage (a), 3.5 step a2): the fields are part of 1, and a later change is 2 (Q31).
+seam 7. The socket is `outpost_perception.seam`'s (RFC-0058 step a2): the contract is frozen at 1, and a later change is 2 (Q31).
 
 Standard library only and importing nothing of the repository's but the camera contract's nine detection keys, which a perception detection carries with an optional
 `evidence` object beside them (`cameracontract._check_detection` requires exactly the nine, so the seam has its own check).

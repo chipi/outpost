@@ -83,8 +83,10 @@ def _read_address(job) -> dict | None:
 
 def _row(job, doc: dict) -> dict:
     """What the row and up.json's adopter need: the image socket the process holds, its control seam (a reader's commands, loopback TCP), where its recordings are written (what the run's merge reads
-    a part from: the service and the runner are on one machine) and its pid (the runner counts its connections to the truth, RFC-0053 3.3)."""
-    return {"name": doc.get("name", job.robot), "socket": doc["image"], "control": doc["control"], "recordings_dir": doc["recordings_dir"], "pid": doc["pid"], "contract": doc["contract"]}
+    a part from: the service and the runner are on one machine), its pid (the runner counts its connections to the truth, RFC-0053 3.3) and the socket it serves the navigator (`navigator_socket`,
+    RFC-0058 a2: the referee hands it on as `--perception`; `socket` is the image's and is never handed on)."""
+    return {"name": doc.get("name", job.robot), "socket": doc["image"], "control": doc["control"], "recordings_dir": doc["recordings_dir"], "pid": doc["pid"], "contract": doc["contract"],
+            **({"navigator_socket": doc["navigator_socket"]} if doc.get("navigator_socket") else {})}
 
 
 def _hello(address: str) -> bool:
@@ -138,7 +140,7 @@ class Perception:
         address = address_file(job)
         state = job.state / STATE
         state.mkdir(parents=True, exist_ok=True)
-        argv = [str(program), "serve", "--profile", str(_profile(job)), "--image-socket", str(image), "--state", str(state), "--address-file", str(address), "--name", job.robot,
+        argv = [str(program), "serve", "--profile", str(_profile(job)), "--image-socket", str(image), "--navigator-socket", str(image.with_name(f"{job.robot}-perception.sock")), "--state", str(state), "--address-file", str(address), "--name", job.robot,
                 "--gateway-base", gateway.base_url, "--model", alias, "--coords", coords,
                 *(["--stand-in"] if gateway.stand_in else []), *(["--keep-frames", str(state / "frames")] if self.keep_frames else [])]
         environ = {**(self.environ if self.environ is not None else os.environ), childenv.VISION_KEY_FILE: str(gateway.key_file)}
