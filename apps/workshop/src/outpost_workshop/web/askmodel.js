@@ -3,6 +3,7 @@
 // the server holds the frame, calls the model, and computes the agreement with the camera's own boxes; this page draws what it is told (ADR-0005): the held picture, the camera's boxes solid, the model's answer dashed, the sentence for a no-answer from its reason, the calls and a
 // call's record. The only arithmetic here is placing a box as a share of the picture's own size. Find in 3D uploads the live view's depth image beside the colour picture; the server reads the depth under
 // the model's point and projects it (the median, the hole, the position and the difference from the camera's own are all the server's); this page writes down what it is told.
+import { closestPair } from './framepair.js';
 import { api, badge, h, post, put } from './common.js';
 
 const STORE = 'rl.workshop.askModel';
@@ -293,13 +294,21 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     const v = viewer();
     const canvas = v && typeof v.colourCanvas === 'function' ? v.colourCanvas() : null;
     if (!canvas || !canvas.width) throw Object.assign(new Error('The live view has no colour picture drawn yet. Switch the Colour stream on, show the Colour view, then hold a frame.'), { noPicture: true });
-    const colourT = typeof v.colourDeviceTime === 'function' ? v.colourDeviceTime() : null, z = has3d && typeof v.depthImage === 'function' ? v.depthImage() : null;   // both read in the same tick as the canvas is copied
-    const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
+    const time = () => (typeof v.colourDeviceTime === 'function' ? v.colourDeviceTime() : null), depthOf = () => (has3d && typeof v.depthImage === 'function' ? v.depthImage() : null);
+    const { picture, colourT, z } = await closestPair(() => {
+      const colourT = time(), z = depthOf();
+      return { colour: colourT, depth: z ? z.device_s ?? null : null, keep: () => {   // copied in the tick the two times were read
+        const picture = h('canvas', { width: canvas.width, height: canvas.height });
+        picture.getContext('2d').drawImage(canvas, 0, 0);
+        return { picture, colourT, z };
+      } };
+    });
+    const blob = await new Promise((done) => picture.toBlob(done, 'image/jpeg', 0.92));
     if (!blob) throw new Error('The colour picture could not be copied from the live view.');
     const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(r.error); r.readAsDataURL(blob); });
     const d = tools.camera_detector && typeof v.detections === 'function' ? v.detections() : null;
     // the depth image as the live view has it (millimetres, 16UC1, little-endian as the browser holds it): a copy, sent as it is
-    return { url, body: { encoding: 'jpeg', width: canvas.width, height: canvas.height, data: url.slice(url.indexOf(',') + 1), captured_at_ns: Date.now() * 1e6,
+    return { url, body: { encoding: 'jpeg', width: picture.width, height: picture.height, data: url.slice(url.indexOf(',') + 1), captured_at_ns: Date.now() * 1e6,
       camera_boxes: d && d.seen ? d.boxes : null, camera_model_sha256: d && d.seen ? (d.modelSha256 || null) : null, color_device_ns: ns(colourT),
       depth: z ? { encoding: '16UC1', width: z.width, height: z.height, device_ns: ns(z.device_s), data: base64(new Uint8Array(z.u16.buffer, z.u16.byteOffset, z.u16.byteLength)) } : null } };
   }
