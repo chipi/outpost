@@ -71,8 +71,8 @@ class Explorer:
         s = self.nav.state.latest
         return s["odom"]["yaw"] if s else 0.0
 
-    def turn(self, angle: float) -> bool:
-        """Turn on the spot by about angle (odometry yaw), unless a remembered drop is too close."""
+    def room_to_turn(self) -> bool:
+        """Is there room to turn on the spot here: no remembered drop and no obstacle within the turn's clearance (noted when there is)."""
         pose = self.nav.loc.pose()
         if pose and any(math.dist(pose[:2], d) < self.nav.pivot_drop_m for d in self.nav.drops):
             self.note(event="no_survey_turn", why="drop within turn clearance",
@@ -89,6 +89,12 @@ class Explorer:
                           decision=decision("no_survey_turn", "an obstacle within turn clearance", room_m=round(room, 3),
                                             min_room_m=self.nav.pivot_obstacle_m))
                 return False
+        return True
+
+    def turn(self, angle: float) -> bool:
+        """Turn on the spot by about angle (odometry yaw), unless a remembered drop is too close."""
+        if not self.room_to_turn():
+            return False
         start, began = self.yaw(), time.monotonic()
         while time.monotonic() - began < 8.0:
             done = wrap(self.yaw() - start)
@@ -100,9 +106,9 @@ class Explorer:
         self.nav.move(Twist())
         return True
 
-    def go_to_object(self, obj, pose: tuple, costs, timeout_s: float = GO_TIMEOUT_S) -> dict:
+    def go_to_object(self, obj, pose: tuple, costs, timeout_s: float = GO_TIMEOUT_S, face=None) -> dict:
         """Go and stand in front of a found object: the approach point (semantic_map.approach, on cells the cost map
-        does not block), then turn to face it. A "found" event with the outcome (its truth is the evaluator's)."""
+        does not block), then turn to face it (`face(heading)` when given, else `turn`). A "found" event with the outcome (its truth is the evaluator's)."""
         def free(p):     # not lethal, and room to turn there (the hold-off lesson: a stand with no room is a trap)
             c = costs.cell(*p)
             return (not costs.inside(*c) or costs.at(*c) < LETHAL_COST) and \
@@ -121,7 +127,9 @@ class Explorer:
         out = self.nav.go_to(stand[:2], timeout_s)
         if out["status"] == "reached":
             now = self.nav.loc.pose()
-            if now is not None:
+            if face is not None:
+                face(math.atan2(obj.y - now[1], obj.x - now[0]) if now is not None else stand[2])
+            elif now is not None:
                 self.turn(wrap(stand[2] - now[2]))
         self.note(event="found", kind=obj.kind, object=summary, stand=[round(v, 3) for v in stand],
                   status=out["status"], why=out.get("why"),

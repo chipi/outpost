@@ -60,7 +60,8 @@ def check(goal: dict, state: str | None, result: dict | None, truth, objects: li
     if isinstance(stand.get("x"), (int, float)) and isinstance(stand.get("y"), (int, float)):
         out["stand_error_m"] = round(math.hypot(stand["x"] - pose[0], stand["y"] - pose[1]), 3)
     camera = _camera(profile_data)
-    if camera is not None:          # occlusion is not modelled: the earliest it can have been seen
+    if camera is not None:          # occlusion is not modelled: the earliest it can have been seen; the depth's shortest range is no limit of the colour image
+        camera = {**camera, "range_min": 0.0}
         first = next((s["wall_ns"] for s in truth.samples if any(_in_field(camera, s["pose"], o) for o in of_kind)), None)
         out["in_view_after_s"] = None if first is None else round((first - truth.ns[0]) / 1e9, 1)
     return {"state": "checked", **out}

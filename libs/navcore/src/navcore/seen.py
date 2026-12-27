@@ -9,12 +9,14 @@ import time
 
 from navcore.decision import decision
 from navcore.explorer import Explorer, wrap
+from navcore.follow import FollowState, Twist
 from navcore.grid import EmptyMap
 from worldmodel.site import inside
 
 ARRIVAL_ANSWERS = 2     # RFC-0058 D6: a model answers nothing one time in five, so one empty answer after the arrival is not enough to call the target gone
 TARGETS = 2             # D6: the target, and once another of its kind when the first fails
 POLL_S = 0.05
+TURN_S, TURN_TRIES = 8.0, 3     # one turn takes at most this long (explorer.turn's), and is corrected from rest this many times at most
 
 
 class Seeker:
@@ -26,6 +28,7 @@ class Seeker:
         info = nav.perception_info
         self.wait_s = float(info["period_s"]) + float(info["max_answer_age_s"])     # a picture is taken within a period and its answer is of use for this long
         self.steps = math.ceil(360.0 / nav.perception_hfov_deg)
+        self.face_tol = math.radians(nav.perception_hfov_deg - 360.0 / self.steps) / 2     # two neighbouring looks, each this far off, still leave no gap between their fields
         self.failed = set()
 
     # ---- what is known ---------------------------------------------------------------------------------------------------
@@ -45,6 +48,27 @@ class Seeker:
         with self.nav._sem_lock:
             found = [o for o in self.nav.semantic.confirmed() if o.kind == self.kind and o.oid not in self.failed and (self.within is None or inside((o.x, o.y), self.within))]
         return sorted(found, key=lambda o: math.dist((o.x, o.y), pose[:2])) if pose else found
+
+    # ---- turning ---------------------------------------------------------------------------------------------------------
+    def face(self, heading: float) -> bool:
+        """Turn on the spot to a heading of the map, slowing down before it (the locomotion plugin's own steering), come to rest and correct what the robot coasted: a look counts for the field the
+        camera really has. `explorer.turn` stops the command near the angle and coasts on, which a survey can take and a look cannot. False with no room to turn."""
+        if not self.explorer.room_to_turn():
+            return False
+        nav = self.nav
+        for _ in range(TURN_TRIES):
+            follow, began = FollowState(), time.monotonic()
+            while not self.over() and time.monotonic() - began < TURN_S:
+                yaw = nav.loc.pose()[2]
+                err = wrap(heading - yaw)
+                if abs(err) <= self.face_tol:
+                    break
+                nav.move(Twist(0.0, nav.locomotion.drive(err, yaw, time.monotonic(), follow, False, True, False).vyaw))
+                time.sleep(2 * POLL_S)
+            nav.come_to_rest()
+            if self.over() or abs(wrap(heading - nav.loc.pose()[2])) <= self.face_tol:
+                break
+        return True
 
     # ---- looking ---------------------------------------------------------------------------------------------------------
     def look_here(self) -> int:
@@ -71,7 +95,7 @@ class Seeker:
         for k in range(self.steps):
             if self.over():
                 break
-            if k and not self.explorer.turn(wrap(first + 2 * math.pi * k / self.steps - self.nav.loc.pose()[2])):
+            if k and not self.face(wrap(first + 2 * math.pi * k / self.steps)):
                 return False, ("failed", "no room to turn and look round")
             n = self.look_here()
             unanswered += n == 0
@@ -110,7 +134,7 @@ class Seeker:
             costs = nav.grid().with_points(nav.blocked + nav.semantic_points())
         except EmptyMap:
             return {"status": "refused", "why": "the map is empty"}
-        return self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0))
+        return self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0), face=self.face)
 
     def still_there(self, obj) -> str | None:
         """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked; else why not."""

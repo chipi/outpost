@@ -49,6 +49,7 @@ class World:
     def __init__(self):
         self.lock, self.stop = threading.RLock(), threading.Event()
         self.calls, self.cubes, self.script, self.links = [], [], None, 0
+        self.lag_s = 0.0        # how slowly the turn follows the command: the simulated EV3 coasted 33 degrees after a stop from 4.2 rad/s
         self.reset((0.0, 0.0, 0.0))
         w = self
 
@@ -93,7 +94,7 @@ class World:
         """A goal's robot stands at `start` of the map; its odometry begins at zero there."""
         with self.lock:
             self.start, self.x, self.y, self.yaw = start, 0.0, 0.0, 0.0
-            self.cmd, self.cmd_at, self.last = (0.0, 0.0), 0.0, time.monotonic()
+            self.cmd, self.cmd_at, self.last, self.spin = (0.0, 0.0), 0.0, time.monotonic(), 0.0
             self.n, self.moved = 0, 0
             self.now = {"seq": 0, "status": "unavailable", "reason": "starting", "final": False, "captured_at_ns": None, "answered_at_ns": None, "detections": [], "dropped": []}
 
@@ -101,7 +102,9 @@ class World:
         now = time.monotonic()
         vx, vyaw = self.cmd if now - self.cmd_at < 0.6 else (0.0, 0.0)
         dt, self.last = now - self.last, now
-        self.yaw += vyaw * dt
+        left = math.exp(-dt / self.lag_s) if self.lag_s else 0.0
+        self.yaw += vyaw * dt + (self.spin - vyaw) * self.lag_s * (1 - left)
+        self.spin = vyaw + (self.spin - vyaw) * left
         self.x, self.y = self.x + vx * math.cos(self.yaw) * dt, self.y + vx * math.sin(self.yaw) * dt
 
     def state(self) -> dict:
@@ -203,6 +206,16 @@ check("... and really stands there, a stand's distance from its side and facing 
 looks = [q for q in rows if q.get("event") == "look_round"]
 check("each heading it looked along is in the run, and it stopped looking once the cube was confirmed", 2 <= len(looks) < 6 and all("heading_deg" in q for q in looks), looks)
 check("the result says the cube was seen again after the robot arrived, and no other of its kind was known", r.get("seen_on_arrival") is True and r.get("candidates") == [], r)
+
+# the first run in the simulator (2026-12-27): the turn that ends the approach coasted past the cube, out of the camera's field, and a cube 0.4 m away was reported gone
+w.lag_s = 0.14
+got, rows, pose = run([("red_cube", 0.8, -0.3)])
+bearing = math.remainder(math.atan2(-0.3 - pose[1], 0.8 - pose[0]) - pose[2], 2 * math.pi)
+check("a robot that coasts after a turn still ends facing the cube, well inside the camera's field, and sees it there", got["state"] == "reached" and abs(bearing) < math.radians(15), (got["state"], got["reason"], round(math.degrees(bearing), 1)))
+got, rows, pose = run([("green_cube", 1.2, 0.0)])
+looks = [q["heading_deg"] for q in rows if q.get("event") == "look_round"]
+check("... and its look round leaves no gap: each heading within 10 degrees of a camera's field from the last", len(looks) == 6 and all(abs((b - a + 180) % 360 - 180 - 60) <= 10 for a, b in zip(looks, looks[1:])), looks)
+w.lag_s = 0.0
 
 # two red cubes: the nearest when the target is chosen, kept to the end, the other named
 got, rows, pose = run([("red_cube", 1.0, 0.25), ("red_cube", 2.0, -0.5)])
