@@ -171,8 +171,8 @@ stated reasons, OPEN-ITEMS W7).
   scene's noise has the scene's own seed, the same in every repeat and in both evaluations.
 
 An item with neither key is played by the same commands and gives the same record as before they
-existed. The duck's four avoidance sets are `datasets/duck-avoidance-select`, `-choose`, `-hold` and
-`-decide`; the last is spent once it has been read.
+existed. The duck's avoidance sets are `datasets/duck-avoidance-select`, `-choose` and `-hold`; the
+one that decides is not made yet (RFC-0059 section 4.1).
 
 **A goal item** (Amendment 2) is one goal from a placed start, `repeats` times, for a robot in
 MuJoCo; its seeds are 1 to `repeats` and it has no `challenge` or `seeds`:
@@ -255,7 +255,7 @@ field a goal of Mission Control has. An evaluation's runs are `evaluation:<evalu
  evaluations. A seed set aside for load in either evaluation cannot be compared: the band is checked
  over the seeds both evaluations have a verdict for, and the row says which were left out (an item
  with none left is "cannot be compared", outside). Exit 0 when every item is within its band, 1 when
- one is outside it (or the seeds or the runs per seed differ), 2 when refused (not an evaluation,
+ one is outside it (or the seeds or the runs per seed or the noise differ), 2 when refused (not an evaluation,
  or two datasets). The pairing and the band are `runfile.evaluation_pairs`, which the Observatory's
  comparison page reads too (RFC-0051): with `--observatory URL` a last line `PAGE: <URL>/compare/<A
  id>/<B id>` names that page; the Markdown and the exit status are the same either way.

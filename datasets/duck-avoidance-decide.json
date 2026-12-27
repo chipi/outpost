@@ -1,8 +1,0 @@
-{"dataset": "duck-avoidance-decide", "rev": 1, "about": "decide_on for the duck's avoidance (RFC-0059 section 4.1): is the chosen model better than what the robot uses today. 40 new scenes, seeds 601 to 608, each three times. No run folder on this machine had these seeds when the file was written (2026-12-27). SPENT ONCE READ: nothing is tuned, checked or smoke-tested on it, no training scene may be one of these, and it is played only for a decision written down beforehand. The depth sensor's noise is on, each scene's with the scene's own seed. The band is `evaluation compare`'s and decides nothing here; the rule is RFC-0059 section 4.2.",
- "items": [
-   {"id": "duck-ch24", "robot": "duck", "env": "pollen", "challenge": 24, "seeds": [601, 602, 603, 604, 605, 606, 607, 608], "runs_per_seed": 3, "depth_impairment": true, "band": 1},
-   {"id": "duck-ch25", "robot": "duck", "env": "pollen", "challenge": 25, "seeds": [601, 602, 603, 604, 605, 606, 607, 608], "runs_per_seed": 3, "depth_impairment": true, "band": 1},
-   {"id": "duck-ch26", "robot": "duck", "env": "pollen", "challenge": 26, "seeds": [601, 602, 603, 604, 605, 606, 607, 608], "runs_per_seed": 3, "depth_impairment": true, "band": 1},
-   {"id": "duck-ch27", "robot": "duck", "env": "pollen", "challenge": 27, "seeds": [601, 602, 603, 604, 605, 606, 607, 608], "runs_per_seed": 3, "depth_impairment": true, "band": 1},
-   {"id": "duck-ch28", "robot": "duck", "env": "pollen", "challenge": 28, "seeds": [601, 602, 603, 604, 605, 606, 607, 608], "runs_per_seed": 3, "depth_impairment": true, "band": 1}
- ]}

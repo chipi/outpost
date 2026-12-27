@@ -76,7 +76,7 @@ function renderBands(d) {
   const body = el('tbody'); t.append(body);
   for (const i of d.verdicts.items) {
     const tr = el('tr'); tr.dataset.item = i.item;
-    const within = !i.same_seeds ? badge('neutral', 'seeds differ: no band') : i.within ? badge('ok', 'within') : badge('warn', i.compared ? 'outside' : 'none compared');
+    const within = !i.same_seeds ? badge('neutral', 'not played alike: no band') : i.within ? badge('ok', 'within') : badge('warn', i.compared ? 'outside' : 'none compared');
     tr.append(td('cp-id', mono(i.item)), td(null, i.robot), td('n', mono(i.band)), td('n', mono(`${i.passed_a} of ${i.n_a}`)), td('n', mono(`${i.passed_b} of ${i.n_b}`)),
       td('n', mono(i.diff ?? '—')), td(null, within));
     if (i.set_aside.length) tr.lastChild.append(el('span', 'cp-why', `seeds ${i.set_aside.join(', ')} set aside for load`));

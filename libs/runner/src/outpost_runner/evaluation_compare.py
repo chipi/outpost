@@ -24,7 +24,7 @@ from urllib.parse import quote
 
 from runfile import evaluation_pairs
 from runfile.catalog import default_data, evaluations_folder
-from runfile.evaluation_pairs import Refused, band, by_run, named, tally
+from runfile.evaluation_pairs import Refused, band, by_run, named, same_conditions, tally
 
 
 def evaluation_path(arg) -> Path:
@@ -90,8 +90,9 @@ def compare(a: dict, b: dict) -> tuple:
                 continue
             x, y = ia[iid], ib[iid]
             ta, tb = tally(x), tally(y)
-            if x["seeds"] != y["seeds"] or x.get("runs_per_seed") != y.get("runs_per_seed"):
-                out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | | | | | | | | seeds differ: no band applies |")
+            if not same_conditions(x, y):
+                what = "seeds" if x["seeds"] != y["seeds"] else "runs per seed" if x.get("runs_per_seed") != y.get("runs_per_seed") else "the sensor's noise"
+                out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | | | | | | | | {what} differ{'s' if what.endswith('noise') else ''}: no band applies |")
                 ok = False
                 continue
             sa, sb = by_run(x), by_run(y)
@@ -107,6 +108,9 @@ def compare(a: dict, b: dict) -> tuple:
                 note += f" (no verdict or missing: {ta['no_verdict'] + ta['missing']} / {tb['no_verdict'] + tb['missing']})"
             out.append(f"| {iid} | {x['band']} | {ta['pass']} of {ta['n']} | {tb['pass']} of {tb['n']} | {diff} | {ta['fail']} / {tb['fail']} | {ta['refused']} / {tb['refused']} | {ta['no_verdict']} / {tb['no_verdict']} | "
                        f"{m(ta['median'])} / {m(tb['median'])} | {m(ta['max'])} / {m(tb['max'])} | {peak(x)} / {peak(y)} | {note} |")
+            ra, rb = (sum(len(r.get("redone") or []) for r in i["runs"]) for i in (x, y))
+            if ra or rb:
+                notes.append(f"- {iid}: played again for a slow simulator: {ra} in A, {rb} in B")
             if x.get("kind") == "goal":
                 g = x["goal"]
                 notes.append(f"- {iid}: a goal item: to ({g['x']:.1f}, {g['y']:.1f}) in {g['within_s']:g} s from ({x['start'][0]:.1f}, {x['start'][1]:.1f}), {x['map']} map, "

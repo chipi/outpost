@@ -138,6 +138,14 @@ cand = play("cand", {1: ["fail", "fail", "pass"]}, runs_per_seed=3)
 b = evaluation_pairs.band(base, cand)
 check("the pairing is repeat with repeat: two of nine differ, not the last one alone", b["diff"] == 2 and not b["within"] and [(s, x["repeat"]) for s, x, _ in b["differs"]] == [(1, 1), (1, 2)], b)
 check("... and says how many pairs it read", len(b["pairs"]) == 9 and b["seeds"] == [1, 2, 5], b)
+quiet = {k: v for k, v in base.items() if k != "depth_impairment"}
+noisy = {**base, "depth_impairment": True}
+b = evaluation_pairs.band(quiet, noisy)
+check("the noise on against the noise off is no comparison: no band applies", not b["same_seeds"] and not b["within"] and b["pairs"] == [] and evaluation_pairs.band(noisy, noisy)["within"], b)
+text, ok = evaluation_compare.compare(doc("A", quiet), doc("B", noisy))
+check("... and the command says why and does not pass", not ok and "no band applies" in text and "noise" in text, text)
+text, ok = evaluation_compare.compare(doc("A", redo), doc("B", {**redo, "runs": [{k: v for k, v in x.items() if k != "redone"} for x in redo["runs"]]}))
+check("the runs played again are counted for each side", "played again for a slow simulator: 1 in A, 0 in B" in text, text)
 check("a record with a repeat missing is refused as not whole", "repeat" in (evaluation_pairs.shape(doc("x", {**base, "runs": base["runs"][:-1]})) or ""))
 check("a record with a repeat twice is refused", "twice" in (evaluation_pairs.shape(doc("x", {**base, "runs": [*base["runs"], base["runs"][0]]})) or ""))
 text, ok = evaluation_compare.compare(doc("A", base), doc("B", cand, "9" * 64))
@@ -157,14 +165,14 @@ check("an evaluation's installation names the machine's models folder when that 
 check("... and no key when it is the default", "models" not in privatehost.installation_for(REPO, [("nxt-shooterbot", "mujoco")], URL, tmp / "w", tmp / "data"))
 
 # ---- the duck's sets -----------------------------------------------------------------------------------------------------------------------------------
-sets = {n: dataset.load(REPO / "datasets" / f"{n}.json", REPO) for n in ("duck-avoidance-select", "duck-avoidance-choose", "duck-avoidance-hold", "duck-avoidance-decide")}
+sets = {n: dataset.load(REPO / "datasets" / f"{n}.json", REPO) for n in ("duck-avoidance-select", "duck-avoidance-choose", "duck-avoidance-hold")}
 scenes = {n: {(i.challenge, s) for i in d.items for s in i.seeds} for n, d in sets.items()}
-check("the four sets have 33, 40, 30 and 40 scenes", [len(v) for v in scenes.values()] == [33, 40, 30, 40], {n: len(v) for n, v in scenes.items()})
+check("the three sets have 33, 40 and 30 scenes", [len(v) for v in scenes.values()] == [33, 40, 30], {n: len(v) for n, v in scenes.items()})
 sealed = {(i.challenge, s) for n in ("milestone-a-sealed", "milestone-a-sealed-2") for i in dataset.load(REPO / "datasets" / f"{n}.json", REPO).items for s in i.seeds}
 names = list(scenes)
 check("no two share a scene, and none has a sealed one", all(not scenes[a] & scenes[b] for i, a in enumerate(names) for b in names[i + 1:]) and all(not v & sealed for v in scenes.values()))
-check("every item is the duck's with the noise on; hold and decide play each scene three times", all(i.robot == "duck" and i.depth_impairment for d in sets.values() for i in d.items)
-      and all(i.runs_per_seed == 3 for n in names[2:] for i in sets[n].items))
+check("every item is the duck's with the noise on; hold plays each scene three times", all(i.robot == "duck" and i.depth_impairment for d in sets.values() for i in d.items)
+      and all(i.runs_per_seed == 3 for i in sets["duck-avoidance-hold"].items))
 
 print("test_evaluation_repeats FAIL" if failures else "test_evaluation_repeats PASS")
 raise SystemExit(1 if failures else 0)
