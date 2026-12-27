@@ -2,6 +2,9 @@
 
 import sys
 
+import json
+from pathlib import Path
+
 from navcore.goals import NO_PROGRESS_S, PROGRESS_M, STALLED_WHY, Progress
 
 failures = []
@@ -32,6 +35,23 @@ def detour(rerouted):
     return None
 
 
+# three legs of the floor baseline of 2026-12-27 (664076b9), from their recordings: [t, the path left, a new route?] at each plan or kept plan, and the looks' pauses. Each duck
+# was walking a longer way round (2.92, 3.02 and 3.22 m) against the old route's best (2.27, 2.16 and 2.24 m) when the leg ended. Whether it would have arrived is not in them
+def recorded(leg, counted):
+    p, looks = Progress(0.0), list(leg["pauses"])
+    for t, left, new in leg["rows"]:
+        while looks and looks[0][0] <= t:
+            p.pause(looks.pop(0)[1])
+        if p.update(left, t, 0, rerouted=counted and new):
+            return t
+    return None
+
+
+LEGS = json.loads((Path(__file__).parent / "fixtures" / "stalled_on_a_detour.json").read_text())
+for scene, leg in LEGS.items():
+    at = recorded(leg, False)
+    check(f"{scene}, the reroute not counted: the replay stalls when the recorded leg did", at is not None and abs(at - leg["stalled"][0]) < 0.05, (at, leg["stalled"]))
+    check(f"{scene}, the reroute counted: no stall by the recording's end", recorded(leg, True) is None, recorded(leg, True))
 check("a detour, the reroute not counted (the default): stalled while walking it, as ch28-s6 ended", detour(False) is not None, detour(False))
 check("a detour, the reroute counted: the leg walks it, no stall", detour(True) is None, detour(True))
 p = Progress(0.0)

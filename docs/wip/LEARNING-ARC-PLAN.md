@@ -232,7 +232,29 @@ against 0.221 and 0.239 m on 2026-12-19.
 | ch26-s2, repeat 2 | stalled |
 | ch25-s2, repeat 2 | stalled (the truth sampler paused 1.1 s in this run; sound by the rules) |
 
-**Not covered:** the causes of these four runs; the floor does not contain what the depth sensor
+**Why the three stalled (read from their recordings, 2026-12-27).** Each duck was walking a longer way
+round when the 15 s rule ended it: the rule compares the path left with the best of the old, shorter
+route. New routes of 2.92, 3.02 and 3.22 m stood against bests of 2.27, 2.16 and 2.24 m. The rule
+replayed on the recorded legs stalls within 0.05 s of when they did, and not at all with
+`--nav-fix detour` (`robots/duck/tests/test_progress.py`). Whether the ducks would have arrived is
+not in the recordings.
+
+**The `detour` comparison, its rule fixed before any run (the operator's go, 2026-12-27).** The A/B
+of 2026-12-20 said do not keep it (141 of 144 against 137, p 0.1675, the rule asked for p under
+0.05). It is now treated as a bug fix, so the comparison asks for no harm, not for a proven gain:
+
+- **Runs:** v2's 17 scenes, six repeats, off against `--nav-fix detour`, interleaved, 204 runs, both
+  arms on 664076b9 (no navigator or duck code changed from there to 6d359b85). Load under 8 at each
+  start, the machine to the lab alone.
+- **Unsound runs** (no verdict, rtf under 0.95, unpaired truth, no result) are rerun before anything
+  is compared. No reading of the arms before all 204 are sound; no early stop, no added repeats.
+- **Kept, and on by default, only if all four hold for `detour` against off:** fewer stalled runs; at
+  least as many passes; no more runs with a contact; no more refusals and timeouts together.
+- **Not covered:** v1 and challenges 29 to 31 are not run again; a proof that it helps; a duck that
+  goes back and forth between two routes, where each new route restarts the clock: it would end as
+  a timeout, which the fourth condition counts.
+
+**Not covered:** the cause of ch26-s3's contact; the floor does not contain what the depth sensor
 cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the
 profile's `plan_loss_m` and `min_passage_width_m` still hold the old values and change with the
 redraw of challenges 29 to 31; the interval is about the scenes drawn, not other builds.
