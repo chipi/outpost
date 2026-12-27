@@ -349,18 +349,19 @@ with no block or another alias the camera AI is `off` and says so.
 0 only for a scored run: 3 the camera AI was not on (no goal sent), 1 the robot or the goal did not
 come to an end, 4 no score, 5 a stand-in run not labelled `stand-in`.
 
-**What was built and what was run (2026-12-26).** The Observatory's route, the debrief pane, Mission
-Control's card row and runs line, and the "still being written" state are built (contracts:
-`apps/mission-control/CONTRACT.md` "The camera AI", `apps/observatory/CONTRACT.md` `.../perception`).
-The API tests ran: `apps/observatory/tests/test_camera_ai_route.py`,
-`apps/mission-control/tests/test_camera_ai.py`. The two page tests and `slow_loop_mc.py` itself
-(beyond `--help` and `--dry-run`, which wrote an installation file the loader accepts) were not run:
-no simulator, no browser, no start of any service.
+**What has been run.** 2026-12-27, `--prove` with the stand-in, on 6f6891c6 and this branch: exit 0.
+Mission Control brought `ev3-base-oak` up in `apartment-objects`, the camera AI was on, the robot went
+from (0, 2.3) to (0.2, -0.4), and the same score came back from the Observatory and from Mission
+Control's runs list: 5 asks, 5 answered, 7 found, 7 matched, 0 wrong, 1 missed, median error 0.01 m,
+largest 0.15 m, answered by the stand-in. It stopped everything it had started. Contracts:
+`apps/mission-control/CONTRACT.md` "The camera AI", `apps/observatory/CONTRACT.md` `.../perception`.
 
 **What is missing, true today.**
 
-- **Nothing here has been run end to end.** The script's start-up, the bring-up through the page,
-  the goal and the score on the page are unproven until `--prove` and a person have run them.
+- **No real model has answered through this path yet.** The stand-in reads the cubes from the picture
+  by colour, so a good score here says the geometry, the timing and the plumbing are right, not that
+  a model sees well.
+- **No person has walked through the page's steps yet**; `--prove` uses the same API the page does.
 - **The score arrives a moment after the run.** The referee writes `runner.json` beside `run.mcap`
   (6f6891c6) a moment after the file closes; older runs, runs the referee could not copy and batch
   courses never get one and read "no score: ... no runner.json beside the run". A rehearsal's
