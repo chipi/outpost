@@ -56,7 +56,10 @@ q { quotes: "\201C" "\201D"; }
 /* a phone: a table's rows become cards, each cell labelled by its column, so nothing scrolls sideways */
 @media (max-width: 700px) {
   /* the pills (live, rate, dropped) are a row of their own under the bar's title, not left out */
-  .top { flex-wrap: wrap; }
+  .top { flex-wrap: wrap; row-gap: 0; padding-block: 2px; }
+  .top [data-slot="crumbs"] { flex: 1 1 0; overflow: hidden; }   /* one row: a long name is cut short, the page's own heading has all of it */
+  .top:has([aria-expanded="true"]) [data-slot="crumbs"] { overflow: visible; }
+  .top .ui-btn--icon svg { width: 20px; height: 20px; }
   .top [data-slot="pills"] { order: 9; flex: 1 0 100%; flex-wrap: wrap; padding-bottom: var(--sp-2); }
   .top [data-slot="pills"]:empty { display: none; }
   .top [data-slot="theme"] { margin-left: auto; }
@@ -225,16 +228,6 @@ table.mod td.c-kind, table.mod td.c-maker { white-space: normal; padding-block: 
 #models-pane .rl-filters { flex: 1 1 100%; }
 #models-pane > #refused:empty { display: none; }
 
-.sensor-head { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
-.sensor-id { display: grid; gap: var(--sp-2); min-width: 0; }
-.picture { margin: 0; display: grid; gap: var(--sp-1); width: 14rem; }
-.picture .frame { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing: border-box; height: 10rem; padding: var(--sp-2); border-radius: var(--radius-2); background: var(--surface-paper); overflow: hidden; }
-.picture img { width: 100%; height: 100%; object-fit: contain; }   /* a percentage max-height does not resolve in an auto grid row: the frame's one track is sized, the picture fills it and keeps its shape */
-.picture figcaption { overflow-wrap: anywhere; }
-.picture .views { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
-.fact-evidence > summary { font-size: var(--fs-2); }
-.fact-evidence > :not(summary) { margin-top: var(--sp-1); }
-.fact-evidence > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 
 @media (max-width: 719.98px) {
   table.list.mod thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -247,8 +240,6 @@ table.mod td.c-kind, table.mod td.c-maker { white-space: normal; padding-block: 
   table.list.mod .c-kind { order: 3; flex: 1 0 100%; }
   table.list.mod .c-catalog, table.list.mod .c-units, table.list.mod .c-driver { order: 4; color: var(--text-2); }
   table.list.mod .c-maker { display: none; }
-  .sensor-head { grid-template-columns: minmax(0, 1fr); }
-  .picture { width: 100%; }
   .tabs button { min-height: 44px; }
 }
 .catalog-tag { min-width: 0; max-width: 100%; }
@@ -581,6 +572,7 @@ a.ui-btn { text-decoration: none; }
   .why-line .what { white-space: normal; overflow: visible; }
   .top .ui-crumbs { white-space: normal; }
   .top .ui-crumbs b { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  body:has(.rl-head h1) .top .ui-crumbs > :is(b, .ui-crumbs-sep:has(+ b)) { display: none; }      /* one row: the name is the page's own heading, right under the bar */
   #viewer .vw-btn, #viewer .vw-num, #viewer input[type="range"], .viewtools .vw-btn { min-height: var(--tap-min); }
   #viewer .vw-pop label { min-height: var(--tap-min); }
   #fit { min-width: var(--tap-min); min-height: var(--tap-min); }
@@ -627,15 +619,10 @@ table.kinds tbody tr:not(.kind-more):hover td { background: var(--surface-hover)
 }
 
 /* A sensor page (UXS-003): the header says what and where, then stops: the title line, the kinds, the status sentence and a grid of the page's identity; the tabs carry their summaries */
-.sensor-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
-.sensor-title .grow { flex: 1 1 0; }
-.sensor-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
-.sensor-kinds .kind-tag { margin: 0; }
 dl.kvgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(3, auto); gap: var(--sp-1) var(--sp-5); margin: 0; }
 .kvgrid > div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
 .kvgrid dt { color: var(--text-2); }
 .kvgrid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.sensor-head .sensor-id { align-content: start; }
 .tabs button.warn { color: var(--status-warn-on); }
 .tabs button.warn small { color: var(--status-warn-on); }
 .tabs button.warn[aria-selected="true"] { border-bottom-color: var(--status-warn); }
@@ -644,7 +631,7 @@ dl.kvgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gri
 @media (max-width: 719.98px) {
   dl.kvgrid { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
 }
-#all-kinds[hidden], .sensor-head ~ section[hidden] { display: none; }  /* a card's display would otherwise show it */
+#all-kinds[hidden] { display: none; }  /* a card's display would otherwise show it */
 
 
 /* Lessons (RFC-0049 section 3.4, UXS-003): the Learn page, and "How it works" on a sensor page and a unit page. The lesson's words in a reading measure, a number in its prose marked by what it is
@@ -967,3 +954,26 @@ input[type="file"].ui-input::file-selector-button { height: 24px; margin-right: 
 @media (max-width: 899.98px) { .pa-two { grid-template-columns: minmax(0, 1fr); } }
 .pl-form .pfield textarea.ui-input.pl-commit { min-height: var(--ctl-h); field-sizing: content; resize: none; overflow-wrap: anywhere; }
 @media (max-width: 719.98px) { .pl-form .pfield textarea.ui-input.pl-commit { min-height: var(--tap-min); } }   /* one line on a desk, two on a phone: all 40 characters are read */
+
+/* one sensor (sensor.js): its picture and what it sees side by side, its lessons, and the rest in folds */
+.rl-fold { scroll-margin-top: 56px; }
+.looks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.looks[data-one] { grid-template-columns: minmax(0, 44rem); }
+.look { margin: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-3); overflow: hidden; background: var(--surface-1); }
+.look figcaption { display: grid; align-content: start; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.look figcaption > b { font-size: var(--fs-3); font-weight: 600; }
+.look .views { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.look .rl-pic[data-ground="art"] > svg.sees { background: var(--surface-1); }
+.sees-ring { fill: none; stroke: var(--text-2); stroke-opacity: .55; stroke-dasharray: 2 5; }
+.sees-word { fill: var(--text-2); font-size: 14px; font-family: var(--font-ui); }
+.sees-body { fill: var(--text-1); }
+.factgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 var(--sp-6); align-items: start; }
+.fact-one { min-width: 0; border-bottom: 1px solid var(--line-subtle); }
+.fact-one > summary { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 7px 0; list-style: none; color: var(--text-2); }
+.fact-one > summary::-webkit-details-marker { display: none; }
+.fact-one > summary:hover { color: var(--text-1); }
+.fact-one > summary > * { min-width: 0; overflow-wrap: break-word; }
+.fact-one > summary > span { flex: 0 1 auto; min-width: min-content; }
+.fact-one > summary > b { color: var(--text-1); font-weight: 500; text-align: right; }
+.fact-one > div { display: grid; gap: 2px; padding-bottom: var(--sp-2); }
+@media (max-width: 719.98px) { .looks { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } .fact-one > summary { align-items: center; } }

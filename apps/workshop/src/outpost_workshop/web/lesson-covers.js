@@ -1,5 +1,7 @@
 // The lessons' covers: what each one is about in a line, the kind its colour and word come from, and a drawing of its idea on the tokens' colours (`--rl-kind` is the
 // kind's). A lesson with no cover here still shows, by its title and its first sensor's kind (learn.js).
+import { kindLook } from './common.js';
+
 export const COVERS = {
   'stereo-depth': { line: 'How two cameras measure distance', kind: 'depth_image', says: 'Two cameras look at one cube',
     art: '<path d="M110 146L160 52" stroke="var(--kind-picture)" stroke-width="3"/><path d="M210 146L160 52" stroke="var(--kind-depth)" stroke-width="3"/><path d="M110 146L160 52L210 146z" fill="var(--rl-kind)" opacity=".16"/><path d="M141 36l19 -6.333333333333333 19 6.333333333333333 -19 6.333333333333333z" fill="var(--kind-detect)"/><path d="M141 36v19l19 6.333333333333333v-19z" fill="var(--kind-detect)" opacity=".78"/><path d="M179 36v19l-19 6.333333333333333v-19z" fill="var(--kind-detect)" opacity=".55"/><rect x="96" y="141" width="28" height="18" rx="4" fill="var(--text-1)"/><circle cx="110" cy="150" r="5" fill="var(--kind-picture)"/><rect x="196" y="141" width="28" height="18" rx="4" fill="var(--text-1)"/><circle cx="210" cy="150" r="5" fill="var(--kind-picture)"/>' },
@@ -22,3 +24,12 @@ export const COVERS = {
   'touch': { line: 'A switch, and why one press can look like three', kind: 'touch', says: 'One press bounces before it settles',
     art: '<path d="M34 122H104V58H112V122H121V58H127V122H137V58H226V122H286" fill="none" stroke="var(--rl-kind)" stroke-width="4" stroke-linejoin="round"/><rect x="98" y="46" width="45" height="88" rx="6" fill="var(--rl-kind)" opacity=".16"/><circle cx="48" cy="150" r="3.5" fill="var(--text-2)"/><circle cx="84" cy="150" r="3.5" fill="var(--text-2)"/><circle cx="120" cy="150" r="3.5" fill="var(--text-2)"/><circle cx="156" cy="150" r="3.5" fill="var(--text-2)"/><circle cx="192" cy="150" r="3.5" fill="var(--text-2)"/><circle cx="228" cy="150" r="3.5" fill="var(--text-2)"/><circle cx="264" cy="150" r="3.5" fill="var(--text-2)"/>' },
 };
+
+// a lesson as a small tile or a drawing shows it: its short name, its line, its kind's colour, what the drawing says and the drawing itself; null where it has no cover
+export function coverOf(lz) {
+  const c = COVERS[lz.id];
+  if (!c) return null;
+  const art = document.importNode(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">${c.art}</svg>`, 'image/svg+xml').documentElement, true);
+  art.setAttribute('aria-hidden', 'true');
+  return { name: lz.title.split(': ')[0], line: c.line, kind: kindLook(c.kind).kind, says: c.says, art };
+}

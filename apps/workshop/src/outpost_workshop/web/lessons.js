@@ -256,5 +256,5 @@ export function howItWorks(sensorId, listed) {
     if (shown === id) put(slot, cache.get(id));
   }
   let started = false;
-  return { el, current: () => chosen, load() { if (!started) { started = true; show(shown); } } };
+  return { el, current: () => chosen, choose(id) { chosen = id; started = true; return show(id); }, load() { if (started) return null; started = true; return show(shown); } };
 }

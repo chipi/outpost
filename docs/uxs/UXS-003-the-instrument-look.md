@@ -231,10 +231,10 @@ And with them:
   order, each with an anchor of its
   own, its sensors as links, a button for each sensor it covers (the numbers in its words are that
   sensor's), its sections one at a time, its numbers, its checks and its credits, all from
-  `/lessons/{id}`; "How it works" is a tab of a sensor page and of a unit page (a unit with no reader
-  has the tab row with that one tab) for the lessons that cover the model, drawn for that sensor with
-  a link to the lesson on Learn, and is absent when no lesson covers the model. It fits the unit
-  page's one screen: the panel scrolls inside itself.
+  `/lessons/{id}`; "How it works" is a fold of a sensor page and a tab of a unit page (a unit with
+  no reader has the tab row with that one tab) for the lessons that cover the model, drawn for that
+  sensor with a link to the lesson on Learn, and is absent when no lesson covers the model. It fits
+  the unit page's one screen: the panel scrolls inside itself.
   **The unit page fits one screen (built 2026-12-22, steps 11 and
   12):** at 1440 x 900 the page does not scroll (the bar, three columns, the strip at 168 px and the
   footer have their heights, and a column that holds more scrolls inside itself), the centre shows

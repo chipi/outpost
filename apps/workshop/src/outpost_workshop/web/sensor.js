@@ -1,7 +1,11 @@
-// A sensor page (PRD-007 FR2, UXS-003): the page as the API validated it, `GET /sensors/{id}`, in tabs: Facts, Documents, Settings, Units (`GET /units?sensor=`) and Driver. Every
-// fact shows its value and unit, and its quote, source and locator when asked. The tab is kept in the address (history.replaceState).
-import { api, badge, catalogTag, click, fail, h, icon, link, plural, post, setThing, shell, table, unitHref, put } from './common.js';
+// A sensor's page (PRD-007 FR2, UXS-003): in front its picture, what it sees drawn from its own facts, and its lessons; behind folds everything else the API gives (`GET /sensors/{id}`): the
+// maker's facts with where each comes from, what was measured, your devices of this model (`GET /units?sensor=`), documents, driver, settings and, for a draft, Promote. The fold opened last is
+// kept in the address (`?tab=`).
+import { api, badge, catalogTag, click, drawing, fail, h, kindLook, link, plural, post, setThing, shell, table, unitHref, put } from './common.js';
+import { coverOf } from './lesson-covers.js';
 import { howItWorks } from './lessons.js';
+import { viewOf } from './sensor-view.js';
+import { fold, item, kindWords, pageHead, picture } from '../lib/parts/parts.js';
 
 const id = decodeURIComponent(location.pathname.split('/').pop());
 const main = shell('Sensors', id, {
@@ -11,21 +15,27 @@ const main = shell('Sensors', id, {
 });
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 
+// a fact's key in words (`depth_hfov_vga_deg` is "Depth hfov vga"; the key itself is its tooltip) and its value as a person writes it
+const UNIT_END = /_(m|cm|mm|nm|deg|dps|hz|khz|px|ms|pct|g|v|mm|gbps|mp|dpm|modules)$/;
+const LONG = { hfov: 'horizontal view', vfov: 'vertical view', dfov: 'diagonal view', fov: 'view', fps: 'pictures a second', res: 'resolution', imu: 'IMU', usb: 'USB', led: 'LED', ir: 'infrared', vga: 'VGA', adc: 'ADC', ai: 'AI', tops: 'TOPS', rvc2: 'RVC2', min: 'nearest', max: 'most' };
+const factWords = (k) => { const w = k.replace(UNIT_END, '').split('_').map((x) => LONG[x] ?? x).join(' ').replace('nearest z', 'nearest depth'); return w[0].toUpperCase() + w.slice(1); };
+const plainValue = (v) => (v === true ? 'yes' : v === false ? 'no' : Array.isArray(v) ? (v.length === 2 && v.every((x) => typeof x === 'number') ? `${v[0]} to ${v[1]}` : v.map(plainValue).join(', '))
+  : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k.replaceAll('_', ' ')}: ${plainValue(x)}`).join(', ') : String(v));
+const plainUnit = (u) => (!u || u === '1' ? '' : u === 'deg' ? '\u00b0' : u.startsWith('deg/') ? '\u00b0' + u.slice(3) : ' ' + u);
+
 // "N facts · N the device can be checked on": a fact that names a `term` is one Promote compares with the device; the numbers are the API's `counts`
 function drawFacts(facts, counts) {
   const rows = Object.entries(facts);
   if (!rows.length) return h('p', { class: 'muted' }, 'The page holds no fact.');
-  return h('div', { class: 'pane-stack' }, h('p', { class: 'muted', id: 'facts-summary' }, `${plural(counts.facts, 'fact')} \u00b7 ${counts.facts_checkable} the device can be checked on`), table(['Fact', 'Value', 'Read', 'Quote and source'], rows.map(([name, f]) => [
-    h('span', { class: 'mono' }, name),
-    h('span', { class: 'num' }, text(f.value), f.unit ? ' ' + f.unit : ''),
-    f.read_at,
-    h('details', { class: 'fact-evidence' }, h('summary', null, 'Quote and source'),
-      h('q', { class: 'fact-quote' }, f.quote),
-      h('div', null, link(new URL(f.source).host, f.source, true), f.locator ? h('div', { class: 'why' }, f.locator) : null, ' ', badge(f.official ? 'ok' : 'neutral', f.official ? 'official' : 'not official'))),
-  ])));
+  return h('div', { class: 'pane-stack' }, h('p', { class: 'muted' }, h('span', { id: 'facts-summary' }, `${plural(counts.facts, 'fact')} \u00b7 ${counts.facts_checkable} the device can be checked on`), '. Open one to see where it comes from.'),
+    h('div', { class: 'factgrid' }, rows.map(([name, f]) => h('details', { class: 'fact-one', 'data-fact': name },
+      h('summary', { title: name }, h('span', null, factWords(name)), h('b', null, /_px$/.test(name) && Array.isArray(f.value) ? f.value.join(' \u00d7 ') : plainValue(f.value), plainUnit(f.unit))),
+      h('div', null, h('q', { class: 'fact-quote' }, f.quote), f.locator ? h('span', { class: 'why' }, f.locator) : null,
+        h('span', { class: 'why' }, link(new URL(f.source).host, f.source, true), f.official ? ', the maker\u2019s own' : ', not the maker\u2019s own', `, read ${f.read_at}`))))));
 }
 
-// RFC-0046 amendment A4: what the status says, in words; a draft is never offered as known to work
+// RFC-0046 amendment A4: what the status says, in words; a draft is never offered as known to work. The short words stand in front, the whole of it is under "About this page"
+const statusSays = (p) => (p.status === 'verified' ? `Tried on a real one on ${p.verified.at}.` : p.status === 'retired' ? 'No longer made or used.' : 'From the maker\u2019s documents, not known to work yet.');
 function drawStatus(p) {
   if (p.status === 'verified') {
     const v = p.verified;
@@ -111,39 +121,50 @@ function drawSettings(settings) {
   return rows.length ? table(['Kind', 'Setting', 'Value', 'Evidence', 'Why'], rows) : h('p', { class: 'muted' }, 'The page holds no setting yet.');
 }
 
-// the tabs, each with the summary the API's counts give (UXS-003): the Promote tab is a draft's alone, the thing that clears the draft
-const tabsOf = (p, lessons, measured) => [['facts', 'Facts'], ...(measured.wanted.length ? [['measured', 'Measured']] : []), ['units', 'Units'], ['documents', 'Documents'], ['driver', 'Driver and match'], ['settings', 'Settings'], ...(lessons.length ? [['how', 'How it works']] : []),
-  ...(p.status === 'draft' ? [['promote', 'Promote']] : [])];
+// the folds under the page's front: [key, title, what it holds]; the one opened last is `?tab=KEY` in the address, so a link opens the page on it
 let tab = new URLSearchParams(location.search).get('tab');
-let TABS = [];
-let loadHow = () => {};
-let howNow = () => null;   // the lesson chosen on that tab, kept in the address   // asks for the lessons of this model the first time "How it works" is shown
+let howNow = () => null;   // the lesson chosen under "How it works", kept in the address
+let loadHow = () => {};    // asks for the lessons of this model the first time that fold is open
+const keepTab = (k) => { tab = k; history.replaceState(null, '', location.pathname + (k ? '?tab=' + k + (k === 'how' && howNow() ? '&lesson=' + encodeURIComponent(howNow()) : '') : '')); };
 
-function showTab(k) {
-  tab = k;
-  for (const [t] of TABS) {
-    document.getElementById('tab-' + t)?.setAttribute('aria-selected', String(t === k));
-    document.getElementById('tab-' + t)?.setAttribute('tabindex', t === k ? '0' : '-1');
-    const panel = document.getElementById(t);
-    if (panel) panel.hidden = t !== k;
-  }
-  if (k === 'how') loadHow();
-  history.replaceState(null, '', location.pathname + (k === 'facts' ? '' : '?tab=' + k + (k === 'how' && howNow() ? '&lesson=' + encodeURIComponent(howNow()) : '')));
+// brings a fold to the top; what it loads can make a short page longer, so it is brought there again once that is in, unless the person has moved on
+function land(k, loading) {
+  const el = document.getElementById('fold-' + k), go = () => el.scrollIntoView({ block: 'start' });
+  go();
+  const at = scrollY;
+  if (loading) loading.then(() => { if (Math.abs(scrollY - at) < 2) go(); });
 }
 
-// the maker's own product picture, credited in the page (`pictures[].credit`): the credit is under it and its tooltip; more than one, a button each
-function drawPicture(p, urls) {
-  if (!urls.length) return null;
-  const img = h('img', { src: urls[0], alt: `${p.name}, ${p.pictures[0].view} view`, title: p.pictures[0].credit, decoding: 'async' });
-  const credit = h('figcaption', { class: 'why' }, p.pictures[0].credit);
-  const pick = (i) => {
-    img.setAttribute('src', urls[i]);
-    img.setAttribute('alt', `${p.name}, ${p.pictures[i].view} view`);
-    img.setAttribute('title', p.pictures[i].credit);
-    credit.textContent = p.pictures[i].credit;
-  };
-  return h('figure', { class: 'picture', id: 'picture' }, h('div', { class: 'frame' }, img),
-    urls.length > 1 ? h('div', { class: 'views' }, p.pictures.map((x, i) => click(h('button', { type: 'button', class: 'fchip', 'data-view': x.view }, x.view), () => pick(i)))) : null, credit);
+function section(k, title, hint, body, status = null) {
+  const el = fold(title, hint, h('div', { id: k, class: 'pane-stack' }, body), { id: 'fold-' + k, open: k === tab, status });
+  el.querySelector('summary').id = 'tab-' + k;
+  el.addEventListener('toggle', () => {
+    if (el.open) { if (k === 'how') loadHow(); keepTab(k); } else if (tab === k) keepTab(null);
+  });
+  return el;
+}
+
+// the maker's own product picture on its kind's colour, with its credit (`pictures[].credit`); more than one, a button each. A model with none shows its kind's drawing
+function drawPicture(p, r) {
+  const look = kindLook(r.kinds[0], r.kind_words);
+  const own = p.pictures ?? [];
+  const pic = picture({ kind: look.kind, picture: r.pictures.length ? { src: r.pictures[0], alt: `${p.name}, ${own[0].view} view`, ground: r.picture_ground } : r.kind_words[r.kinds[0]] ? drawing(r.kind_words[r.kinds[0]].icon) : null });
+  const img = pic.querySelector('img'), credit = h('span', { class: 'why', id: 'credit' }, r.pictures.length ? own[0].credit : 'No picture of it yet.');
+  if (img) { img.setAttribute('loading', 'eager'); img.title = own[0].credit; }
+  const views = r.pictures.length > 1 ? h('div', { class: 'views' }, own.map((x, i) => click(h('button', { type: 'button', class: 'fchip', 'data-view': x.view, 'aria-pressed': String(i === 0) }, x.view), (e) => {
+    img.src = r.pictures[i]; img.alt = `${p.name}, ${x.view} view`; img.title = x.credit; credit.textContent = x.credit;
+    for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+  }))) : null;
+  return h('figure', { class: 'look', id: 'picture' }, pic, h('figcaption', null, kindWords(r.kinds.map((k) => kindLook(k, r.kind_words))), views, credit));
+}
+
+// what it sees, from its facts; a model whose facts do not say has the picture of its first lesson, and one with neither has its picture alone
+function drawView(p, r) {
+  const v = viewOf(p.facts), lz = r.lessons?.[0];
+  if (!v && !lz) return null;
+  const cover = v ? null : coverOf(lz);
+  if (!v && !cover) return null;
+  return h('figure', { class: 'look', id: 'sees', 'data-of': v ? 'facts' : 'lesson' }, picture({ kind: cover ? cover.kind : null, picture: { art: v ? v.art : cover.art } }), h('figcaption', null, h('b', null, v ? v.title : cover.name), h('span', { class: 'why' }, v ? v.line : cover.line + '.')));
 }
 
 // the units of this model, as the Inventory lists them (`GET /units?sensor=`): the place and the status each has
@@ -168,57 +189,59 @@ async function load(notice) {
     const p = r.sensor, c = r.counts;
     document.title = `${p.name} · Workshop`;
     setThing('Sensors', p.name);
+    main.classList.add('wide', 'shelf');
     const lessons = r.lessons || [];   // the lessons that cover this model (RFC-0049); none, and the page has no "How it works"
     const how = lessons.length ? howItWorks(p.id, lessons) : null;
     loadHow = how ? how.load : () => {};
     howNow = how ? how.current : () => null;
-    TABS = tabsOf(p, lessons, measured);
-    if (!TABS.some(([k]) => k === tab)) tab = 'facts';  // an address naming a tab this page has not (Promote on a verified page) opens on Facts
-    const ok = !(owned instanceof Error);
+    const ok = !(owned instanceof Error), units = ok ? owned.units : [];
     const stale = ok ? owned.facets_matching.live?.stale ?? 0 : 0;
-    const unitsSum = !ok ? '–' : owned.matched ? `${owned.matched}${stale ? ` · ${stale} stale` : ''}` : 'none';
+    const unitsSum = !ok ? 'could not load' : owned.matched ? `${owned.matched}${stale ? `, ${stale} stale` : ''}` : 'none yet';
     const match = p.match ? `${p.match.model}${p.match.usb ? ' · USB ' + Object.entries(p.match.usb).map(([k, v]) => `${k} ${v}`).join(', ') : ''}` : 'none';
-    const summary = {
-      facts: String(c.facts), units: unitsSum, documents: String(c.documents), driver: p.driver || 'none',
-      settings: c.settings ? `${c.settings_set} of ${c.settings} set` : 'none', measured: `${measured.wanted.filter((w) => w.measured).length} of ${measured.wanted.length}`, how: plural(lessons.length, 'lesson'), promote: 'draft',
-    };
-    const panel = (k, ...kids) => h('section', { class: 'card', id: k, role: 'tabpanel', 'aria-labelledby': 'tab-' + k, hidden: k !== tab }, kids);
-    const tabBtn = ([k, t], i) => click(h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'aria-controls': k, 'aria-selected': String(k === tab), tabindex: k === tab ? '0' : '-1', 'data-tab': k, class: k === 'promote' ? 'warn' : null },
-      t, ' ', h('small', null, summary[k])), () => showTab(k));
     const promote = p.status !== 'draft' ? null
-      : !r.catalog.startsWith('other:') ? panel('promote', drawPromote(p, r.catalog, (n) => load(n)))
-        : panel('promote', h('p', { class: 'muted' }, `This page is in ${r.catalog}, someone else's catalog, which the Workshop only reads: take a copy into your own catalog to promote it.`));
-    const tablist = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'The page' }, TABS.map(tabBtn));
-    tablist.addEventListener('keydown', (e) => {  // the arrow keys move between the tabs, as a tab strip does
-      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (!d) return;
-      const n = TABS[(TABS.findIndex(([k]) => k === tab) + d + TABS.length) % TABS.length][0];
-      showTab(n);
-      document.getElementById('tab-' + n).focus();
-      e.preventDefault();
+      : !r.catalog.startsWith('other:') ? drawPromote(p, r.catalog, (n) => load(n))
+        : h('p', { class: 'muted' }, `This page is in ${r.catalog}, someone else's catalog, which the Workshop only reads: take a copy into your own catalog to promote it.`);
+    const view = drawView(p, r), openLesson = (lid) => {
+      const f = document.getElementById('fold-how');
+      const loading = how.choose(lid);
+      f.open = true;
+      keepTab('how');
+      land('how', loading);
+    };
+    const minis = lessons.map((lz) => {
+      const cv = coverOf(lz);
+      const a = item({ href: `${location.pathname}?tab=how&lesson=${encodeURIComponent(lz.id)}`, id: lz.id, name: cv?.name ?? lz.title, kinds: cv ? [{ kind: cv.kind, word: '' }] : [], picture: cv ? { art: cv.art } : null }, 'mini');
+      return click(a, (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        openLesson(lz.id);
+      });
     });
+    // a single lesson whose drawing stands in front already is opened from there, not shown twice
+    const once = view?.dataset.of === 'lesson' && lessons.length === 1;
+    if (once) view.querySelector('figcaption').append(h('div', null, click(h('button', { type: 'button', class: 'ui-btn', 'data-lesson': lessons[0].id }, 'Open the lesson'), () => openLesson(lessons[0].id))));
     put(main,
-      h('header', { class: 'card sensor-head' }, drawPicture(p, r.pictures),
-        h('div', { class: 'sensor-id' },
-          h('div', { class: 'sensor-title' }, h('h1', null, p.name), h('span', { class: 'muted' }, p.maker), h('span', { class: 'grow' }), h('span', { id: 'status' }, badge(r.badge, r.status)), catalogTag(r.catalog)),
-          h('div', { class: 'sensor-kinds', 'aria-label': 'Kinds' }, r.kinds.map((k) => h('span', { class: 'kind-tag', title: k, 'data-kind': k }, r.kind_words[k] ? icon(r.kind_words[k].icon, 12) : null, r.kind_words[k]?.short ?? k))),
-          drawStatus(p),
-          h('dl', { class: 'kvgrid', id: 'sensor-details' },
-            kv('Id', p.id, { mono: true }), kv('Driver', p.driver || 'none named', { mono: !!p.driver }), kv('Stage', `${r.stage.n} of ${r.stage.of}: ${r.stage.name}`, { title: 'The furthest of eight onboarding stages (RFC-0042), computed, never stored' }),
-            kv('Revision', String(p.revision)), kv('Match', match, { mono: !!p.match }), kv('Units', unitsSum === 'none' ? 'none yet' : unitsSum),
-            kv('Maker', p.maker), kv('Catalog', r.catalog), kv('Documents', String(c.documents))))),
+      pageHead(p.name, [p.maker, ' \u00b7 ', h('span', { id: 'status' }, badge(r.badge, r.status)), ' ', h('span', { id: 'status-say' }, statusSays(p))],
+        [units.length ? h('a', { class: 'ui-btn ui-btn--primary', href: units.length === 1 ? unitHref(units[0].label) : './?sensor=' + encodeURIComponent(id) }, units.length === 1 ? `Open your ${units[0].label}` : `Your ${owned.matched} of them`)
+          : h('a', { class: 'ui-btn ui-btn--primary', href: 'discover' }, 'Find devices')]),
       notice,
-      tablist,
-      panel('facts', drawFacts(p.facts, c)),
-      measured.wanted.length ? panel('measured', drawMeasured(measured)) : null,
-      panel('units', owned instanceof Error ? h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', owned.message) : drawUnits(p.id, owned.units)),
-      panel('documents', p.documents.length
-        ? table(['Title', 'Kind', 'Read', 'Archived'], p.documents.map((d) => [link(d.title, d.url, true), d.kind, d.read_at, d.archive ? 'yes' : 'no'])) : h('p', { class: 'muted' }, 'None listed.')),
-      panel('driver', drawDriver(p)),
-      panel('settings', drawSettings(p.settings)),
-      promote,
-      how ? panel('how', how.el) : null);
-    if (tab === 'how') loadHow();
+      h('div', { class: 'looks', 'data-one': !view }, drawPicture(p, r), view),
+      lessons.length && !once ? h('section', { class: 'shelf-sec', id: 'sensor-lessons' }, h('h2', null, 'Learn how it works'), h('div', { class: 'rl-minis' }, minis)) : null,
+      h('div', { class: 'folds' },
+        section('facts', 'Everything the maker says', plural(c.facts, 'fact'), drawFacts(p.facts, c)),
+        how ? section('how', 'How it works', plural(lessons.length, 'lesson'), how.el) : null,
+        measured.wanted.length ? section('measured', 'Measured on a real one', `${measured.wanted.filter((w) => w.measured).length} of ${measured.wanted.length}`, drawMeasured(measured)) : null,
+        section('units', 'Your devices', unitsSum, ok ? drawUnits(p.id, units) : h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', owned.message), stale ? 'warn' : null),
+        section('driver', 'Driver', p.driver || 'none yet', drawDriver(p)),
+        section('settings', 'Settings', c.settings ? `${c.settings_set} of ${c.settings} set` : 'none', drawSettings(p.settings)),
+        section('documents', 'Documents', String(c.documents), p.documents.length
+          ? table(['Title', 'Kind', 'Read', 'Archived'], p.documents.map((d) => [link(d.title, d.url, true), d.kind, d.read_at, d.archive ? 'yes' : 'no'])) : h('p', { class: 'muted' }, 'None listed.')),
+        promote ? section('promote', 'Mark it as working', 'after a real one passed its check', promote) : null,
+        section('about', 'About this page', `${r.status}, ${r.catalog}`, [drawStatus(p), h('dl', { class: 'kvgrid', id: 'sensor-details' },
+          kv('Id', p.id, { mono: true }), kv('Kinds', r.kinds.join(', '), { mono: true }), kv('Driver', p.driver || 'none named', { mono: !!p.driver }), kv('Stage', `${r.stage.n} of ${r.stage.of}: ${r.stage.name}`, { title: 'The furthest of eight onboarding stages (RFC-0042), computed, never stored' }),
+          kv('Revision', String(p.revision)), kv('Match', match, { mono: !!p.match }), kv('Units', unitsSum), kv('Maker', p.maker), kv('Catalog', catalogTag(r.catalog)), kv('Documents', String(c.documents)))])));
+    if (tab && !document.getElementById('fold-' + tab)) keepTab(null);   // an address naming a fold this page has not (Promote on a verified page) opens on the page itself
+    else if (tab) land(tab, tab === 'how' ? loadHow() : null);
   } catch (e) { fail(main, e); }
 }
 load(null);

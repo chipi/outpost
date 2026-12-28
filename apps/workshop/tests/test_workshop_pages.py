@@ -142,6 +142,19 @@ def tab(page, name):
     page.wait_for_selector(f"#panel-{name}:not([hidden])")
 
 
+def open_fold(page, name):
+    """The sensor page keeps everything under its two pictures in folds, closed until one is asked for: opens the one named (an open one is left as it is)."""
+    page.wait_for_selector(f"#tab-{name}")
+    if not page.evaluate("(id) => document.getElementById(id).open", f"fold-{name}"):
+        page.click(f"#tab-{name}")
+        page.wait_for_function("(k) => new URLSearchParams(location.search).get('tab') === k", arg=name)      # a fold's `toggle` comes after the click
+    page.wait_for_selector(f"#{name}")
+
+
+def open_folds(page):
+    return page.evaluate("[...document.querySelectorAll('.folds > details')].filter(d => d.open).map(d => d.id.replace('fold-', ''))")
+
+
 def open_depth_controls(page):
     """The depth range and the region form are in the viewer's Depth controls popover on the unit page (chrome: false), not stacked under the frame."""
     if page.get_attribute(".vw-fold-btn", "aria-expanded") != "true":
@@ -1176,27 +1189,32 @@ def checks(browser, base):
     check("Sensors has no console error or failed request", not problems, problems)
     ctx.close()
 
-    # ---- a sensor page: Facts, Documents, Settings, Units and Driver are its tabs; a fact's quote and source open on demand
+    # ---- a sensor page: what the maker says, the documents, the settings, the devices and the driver are its folds; a fact's quote and source open on demand
     d435 = get_json(base, "/sensors/d435")["sensor"]
     ctx, page, problems = open_page(browser, base + "/sensors/d435", "light")
-    page.wait_for_selector("#facts table.list tbody tr")
-    check("a sensor page draws every fact the API holds", page.evaluate("document.querySelectorAll('#facts tbody tr').length") == len(d435["facts"]), len(d435["facts"]))
+    page.wait_for_selector("#picture")
+    check("a sensor page opens on its pictures, every fold closed", open_folds(page) == [], open_folds(page))
+    open_fold(page, "facts")
+    check("a sensor page draws every fact the API holds, by name", page.evaluate("[...document.querySelectorAll('#facts [data-fact]')].map(e => e.dataset.fact)") == list(d435["facts"]), len(d435["facts"]))
     name, fact = next(iter(d435["facts"].items()))
-    row = page.inner_text("#facts tbody tr:first-child")
-    check("a fact shows its name, value and unit, and keeps its quote and source closed", name in row and str(fact["value"]) in row and (fact["unit"] or "") in row and fact["quote"] not in row
-          and not page.evaluate("document.querySelector('#facts tbody tr:first-child details').open"), row)
-    page.click("#facts tbody tr:first-child summary")
-    row = page.inner_text("#facts tbody tr:first-child")
+    one = f"#facts [data-fact={name}]"
+    row = page.inner_text(one)
+    check("a fact shows its value, has its key as the tooltip, and keeps its quote and source closed", page.get_attribute(f"{one} summary", "title") == name and str(fact["value"]) in row and fact["quote"] not in row
+          and not page.evaluate("(q) => document.querySelector(q).open", one), row)
+    page.click(f"{one} summary")
+    row = page.inner_text(one)
     check("a fact's quote, source and locator show on demand", fact["quote"] in row and fact.get("locator", "") in row, row)
-    check("a fact's source is a link to the maker's page", page.get_attribute("#facts tbody tr:first-child a", "href") == fact["source"])
+    check("a fact's source is a link to the maker's page", page.get_attribute(f"{one} a", "href") == fact["source"])
     page.click("#tab-driver")
     drv = page.inner_text("#driver")
     check("the driver and the match are the page's own", d435["driver"] in drv and d435["match"]["model"] in drv and d435["match"]["usb"]["pid"] in drv, drv)
     page.click("#tab-units")
     check("the sensor page lists its unit", page.inner_text("#units") .find("D435F-1") >= 0)
     check("the sensor page says 'draft' in the unknown badge and says in words that nothing is known to work yet",
-          page.inner_text("#status") .strip().endswith("draft") and page.get_attribute("#status .ui-badge", "data-status") == "unknown" and "known to work" in page.inner_text("#status-note"),
-          [page.inner_text("#status"), page.inner_text("#status-note")])
+          page.inner_text("#status") .strip().endswith("draft") and page.get_attribute("#status .ui-badge", "data-status") == "unknown" and "not known to work yet" in page.inner_text("#status-say"),
+          [page.inner_text("#status"), page.inner_text("#status-say")])
+    open_fold(page, "about")
+    check("... and the whole of it under 'About this page'", "known to work" in page.inner_text("#status-note"), page.inner_text("#status-note"))
     check("a sensor page has no console error or failed request", not problems, problems)
     ctx.close()
 
@@ -1438,42 +1456,48 @@ def sensors_checks(browser, scratch):
             page2.evaluate("""(() => { const i = document.querySelector('#picture img');
                 i.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800"><rect width="1000" height="800" fill="#888"/></svg>'); })()""")
             page2.wait_for_function("(() => { const i = document.querySelector('#picture img'); return i.complete && i.naturalHeight === 800; })()")
-            box = page2.evaluate("""(() => { const f = document.querySelector('#picture .frame').getBoundingClientRect(), i = document.querySelector('#picture img').getBoundingClientRect(),
+            box = page2.evaluate("""(() => { const f = document.querySelector('#picture .rl-pic').getBoundingClientRect(), i = document.querySelector('#picture img').getBoundingClientRect(),
                 c = document.querySelector('#picture figcaption').getBoundingClientRect();
                 return { inside: i.top >= f.top - 0.5 && i.bottom <= f.bottom + 0.5 && i.left >= f.left - 0.5 && i.right <= f.right + 0.5, below: c.top >= f.bottom - 0.5, f: [f.top, f.bottom], i: [i.top, i.bottom] }; })()""")
             check(f"{width} px: the sensor page's picture stays inside its frame and the credit is under the frame", box["inside"] and box["below"], box)
             ctx2.close()
         for scheme in ("dark", "light"):
             ctx, page, problems = open_page(browser, base + "/sensors/d435", scheme)
-            page.wait_for_selector("#facts table.list tbody tr")
+            page.wait_for_selector("#picture")
             # the picture loads on its own after the facts: wait until it has (complete, with a width), as the inventory's thumbnail check does
             page.wait_for_function("(() => { const i = document.querySelector('#picture img'); return i && i.complete && i.naturalWidth > 0; })()")
             check(f"{scheme}: the sensor page has the picture the page names, served by the picture route, with its credit under it and as the tooltip",
                   page.get_attribute("#picture img", "src") == d435["pictures"][0] and pic["credit"] in page.inner_text("#picture figcaption") and page.get_attribute("#picture img", "title") == pic["credit"]
                   and page.evaluate("document.querySelector('#picture img').naturalWidth") > 0, page.inner_text("#picture"))
-            tabs = page.evaluate("[...document.querySelectorAll('[role=tab]')].map(b => [b.textContent.replace(/\\s+/g, ' ').trim(), b.getAttribute('aria-selected')])")
+            folds = page.evaluate("[...document.querySelectorAll('.folds > details > summary')].map(b => b.textContent.replace(/\\s+/g, ' ').trim())")
             c = d435["counts"]
-            check(f"{scheme}: seven tabs on a draft, Facts first and selected, each with the API's count: Facts, Units, Documents, Driver and match, Settings, How it works, Promote draft",
-                  tabs == [[f"Facts {c['facts']}", "true"], ["Units 3", "false"], [f"Documents {c['documents']}", "false"], [f"Driver and match {d435['sensor']['driver']}", "false"],
-                           [f"Settings {c['settings_set']} of {c['settings']} set" if c["settings"] else "Settings none", "false"], [f"How it works {len(d435['lessons'])} lessons", "false"], ["Promote draft", "false"]], tabs)
-            check(f"{scheme}: the facts tab says 'N facts · N the device can be checked on', the API's counts, and the counts are the pages' own terms",
+            want = [("facts", f"{c['facts']} facts"), ("how", f"{len(d435['lessons'])} lessons"), ("units", "3"), ("driver", d435["sensor"]["driver"]), ("settings", f"{c['settings_set']} of {c['settings']} set" if c["settings"] else "none"),
+                    ("documents", str(c["documents"])), ("promote", ""), ("about", "draft")]
+            ids = page.evaluate("[...document.querySelectorAll('.folds > details')].map(d => d.id)")
+            check(f"{scheme}: a draft's folds, in order, each saying what it holds with the API's count: the facts, the lessons, your devices, the driver, the settings, the documents, marking it as working, and the page itself",
+                  ids == ["fold-" + k for k, _ in want] and all(w in t for (_, w), t in zip(want, folds)), [ids, folds])
+            check(f"{scheme}: every fold is closed until one is asked for", open_folds(page) == [], open_folds(page))
+            open_fold(page, "facts")
+            check(f"{scheme}: the facts say 'N facts · N the device can be checked on', the API's counts, and the counts are the pages' own terms",
                   page.inner_text("#facts-summary") == f"{c['facts']} facts \u00b7 {c['facts_checkable']} the device can be checked on"
                   and c["facts_checkable"] == sum(1 for f in d435["sensor"]["facts"].values() if "term" in f), page.inner_text("#facts-summary"))
+            open_fold(page, "about")
             grid = page.evaluate("[...document.querySelectorAll('#sensor-details > div')].map(d => [d.children[0].textContent, d.children[1].textContent])")
-            check(f"{scheme}: a grid under the header: Id, Driver, Stage, Revision, Match, Units, Maker, Catalog, Documents",
-                  [g[0] for g in grid] == ["Id", "Driver", "Stage", "Revision", "Match", "Units", "Maker", "Catalog", "Documents"]
+            check(f"{scheme}: 'About this page' has Id, Kinds, Driver, Stage, Revision, Match, Units, Maker, Catalog, Documents",
+                  [g[0] for g in grid] == ["Id", "Kinds", "Driver", "Stage", "Revision", "Match", "Units", "Maker", "Catalog", "Documents"]
                   and dict(grid)["Id"] == "d435" and dict(grid)["Driver"] == d435["sensor"]["driver"] and dict(grid)["Stage"] == "1 of 8: listed" and dict(grid)["Units"] == "3"
-                  and dict(grid)["Documents"] == str(c["documents"]) and dict(grid)["Catalog"] == "shared" and d435["sensor"]["match"]["model"] in dict(grid)["Match"], grid)
-            check(f"{scheme}: the kinds are tags with an icon and the short word, the id as the tooltip",
-                  page.evaluate("[...document.querySelectorAll('.sensor-kinds .kind-tag')].map(t => [t.title, t.textContent.trim(), !!t.querySelector('svg path[d]')])") == [[k, d435["kind_words"][k]["short"], True] for k in d435["kinds"]])
-            check(f"{scheme}: Promote is a tab of a draft, not a card above the tabs", page.locator("#tab-promote").count() == 1 and page.evaluate("document.querySelector('#promote').closest('.tabs') === null && document.querySelector('#promote').compareDocumentPosition(document.querySelector('.tabs')) & Node.DOCUMENT_POSITION_PRECEDING") != 0
-                  and not page.is_visible("#promote"))
+                  and dict(grid)["Documents"] == str(c["documents"]) and dict(grid)["Catalog"].endswith("shared") and dict(grid)["Kinds"] == ", ".join(d435["kinds"]) and d435["sensor"]["match"]["model"] in dict(grid)["Match"], grid)
+            check(f"{scheme}: the picture names each kind of data it gives, with its colour's dot", page.locator("#picture .rl-kinds > span[data-rl-kind] > i").count() == len(d435["kinds"]), page.inner_text("#picture figcaption"))
+            check(f"{scheme}: beside it stands what the sensor sees or its first lesson, with words of its own", page.locator("#sees .rl-pic svg").count() == 1 and page.inner_text("#sees figcaption").strip() != "", page.locator("#sees").count())
+            minis = page.evaluate("[...document.querySelectorAll('#sensor-lessons .rl-item')].map(a => a.getAttribute('href'))")
+            check(f"{scheme}: a tile for each lesson the API lists, each with its own address", minis == [f"/sensors/d435?tab=how&lesson={x['id']}" for x in d435["lessons"]], minis)
+            open_fold(page, "promote")
+            check(f"{scheme}: 'Mark it as working' opens the report form and is the address's", page.is_visible("#promote-compare") and "tab=promote" in page.evaluate("location.search"))
             page.click("#tab-promote")
-            check(f"{scheme}: the Promote tab opens the report form", page.is_visible("#promote-compare") and page.is_visible("#promote") and "tab=promote" in page.evaluate("location.search"))
-            page.click("#tab-facts")
-            check(f"{scheme}: only the selected tab's panel is shown", [page.is_visible(f"#{n}") for n in ("facts", "documents", "settings", "units", "driver", "promote", "how")] == [True, False, False, False, False, False, False])
-            page.click("#tab-documents")
-            check(f"{scheme}: Documents lists the page's documents with links out", page.is_visible("#documents") and not page.is_visible("#facts")
+            page.wait_for_function("!location.search.includes('tab')")
+            check(f"{scheme}: closing the fold opened last takes it out of the address", "tab" not in page.evaluate("location.search") and not page.is_visible("#promote-compare"), page.evaluate("location.search"))
+            open_fold(page, "documents")
+            check(f"{scheme}: Documents lists the page's documents with links out", page.is_visible("#documents")
                   and page.locator("#documents tbody tr").count() == len(d435["sensor"]["documents"]) and "tab=documents" in page.evaluate("location.search"), page.evaluate("location.search"))
             page.click("#tab-settings")
             check(f"{scheme}: Settings is its tab", page.is_visible("#settings"))
@@ -1486,18 +1510,15 @@ def sensors_checks(browser, scratch):
             check(f"{scheme}: Units links to Inventory for the model, relative", page.get_attribute("#units a[data-inventory]", "href") == "./?sensor=d435")
             page.click("#tab-driver")
             check(f"{scheme}: Driver is its tab", page.is_visible("#driver") and "realsense" in page.inner_text("#driver"))
-            n_lessons = len(get_json(base, "/sensors/d435")["lessons"])
-            how = page.evaluate("(() => { const t = document.getElementById('tab-how'), e = document.getElementById('how'); return t && e && [t.textContent.replace(/\\s+/g, ' ').trim(), e.getAttribute('role'), e.hidden, e.getClientRects().length]; })()")
-            check(f"{scheme}: 'How it works' is a tab with the number of lessons the API lists for the model, its panel closed until asked for", n_lessons > 0 and how == [f"How it works {n_lessons} lessons", "tabpanel", True, 0], [how, n_lessons])
             page.goto(base + "/sensors/d435?tab=units")
             page.wait_for_selector("#units tbody tr")
-            check(f"{scheme}: a tab in the address opens on it", page.get_attribute("#tab-units", "aria-selected") == "true" and page.is_visible("#units"))
+            check(f"{scheme}: a fold in the address opens on it, and on it alone", open_folds(page) == ["units"] and page.is_visible("#units"), open_folds(page))
             check(f"{scheme}: the sensor page has no console error or failed request", not problems, problems)
             ctx.close()
 
         ctx, page, problems = open_page(browser, base + "/sensors/ver-cam", "dark")
-        page.wait_for_selector("#status-note")
-        check("a verified page has no picture and says so quietly, and no Promote", page.locator("#picture img").count() == 0 and page.locator("#promote").count() == 0 and page.locator("#tab-promote").count() == 0 and "Verified on 2026-12-20 by Test Person" in page.inner_text("#status-note"), page.inner_text("#status-note"))
+        open_fold(page, "about")
+        check("a verified page has no picture and says so quietly, and no Promote", page.locator("#picture img").count() == 0 and page.locator("#promote").count() == 0 and page.locator("#tab-promote").count() == 0 and "Tried on a real one on 2026-12-20" in page.inner_text("#status-say") and "Verified on 2026-12-20 by Test Person" in page.inner_text("#status-note"), page.inner_text("#status-note"))
         ctx.close()
         ctx, page, problems = open_page(browser, base + "/sensors/their-range", "dark")
         page.click("#tab-promote")
@@ -1575,6 +1596,7 @@ def promote_checks(browser, base, scratch, private):
     page.wait_for_selector("#promote-done")
     check("Promote says where to commit and that it ran no git", f"commit this change in {private}" in page.inner_text("#promote-done") and "runs no git" in page.inner_text("#promote-done"), page.inner_text("#promote-done"))
     page.wait_for_function("document.querySelector('#status .ui-badge').dataset.status === 'ok'")
+    open_fold(page, "about")
     check("the page now shows verified in the ok badge, who and when, the check file and the difference",
           page.inner_text("#status").strip().endswith("verified") and f"Verified on {date} by Test Person" in page.inner_text("#status-note") and f"check-{date}.json" in page.inner_text("#status-note")
           and "colour_focus as fixed" in page.inner_text("#verified-differences") and page.locator("#promote-compare").count() == 0, page.inner_text("#status-note"))
@@ -1586,7 +1608,7 @@ def promote_checks(browser, base, scratch, private):
     check("Promote raised no script error", not [p for p in problems if p.startswith("pageerror")], problems)
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/sensors/private-cam", "light", width=390)
-    page.wait_for_selector("#status-note")
+    open_fold(page, "about")
     settle(page)
     w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
     check("phone width: a verified page does not scroll sideways", w[0] <= w[1] and not problems, [w, problems])
@@ -3125,9 +3147,9 @@ def phone_view_checks(browser, base):
                   and "measured" in rows["main_camera_hfov_deg"][1], rows)
             check(f"{tag}: each row says what the maker says (the page states none) and how it is found", "states no" in rows["lidar_range_m"][0] and "bench" in rows["lidar_range_m"][0] and "ruler" in rows["main_camera_hfov_deg"][0], rows["lidar_range_m"])
             check(f"{tag}: the tab says a measured fact is never mixed into the maker's", "never mixed" in page.inner_text("#measured"))
+            open_fold(page, "facts")
+            check(f"{tag}: the maker's facts are the page's own and nothing measured is among them", page.evaluate("[...document.querySelectorAll('#facts [data-fact]')].map(e => e.dataset.fact)") == list(page_facts))
             page.click("#tab-facts")
-            check(f"{tag}: the Facts tab still has the page's own facts and nothing measured among them", page.locator("#facts [data-fact], #facts .mono").count() >= len(page_facts) and "lidar_depth_rate_hz" not in page.inner_text("#facts"))
-            page.click("#tab-measured")
             shot_sensor(page, "iphone-measured", scheme, w)
             if w == 390:
                 phone_audit(page, f"phone {tag}")
@@ -3890,7 +3912,7 @@ def prefix_checks(browser, base):
         settle(page)
         check("behind /workshop/: a unit link from the Inventory stays under the prefix", page.url == root + "/units/OAK-1", page.url)
         page.click("#details a:has-text('Luxonis')")
-        page.wait_for_selector("#facts table.list tbody tr")
+        page.wait_for_selector("#picture")
         settle(page)
         check("behind /workshop/: the unit's sensor link goes to the sensor page under the prefix", page.url == root + "/sensors/oak", page.url)
         for name, path, wait in (("Sensors", "/sensors", "table.mod tbody tr"), ("Find devices", "/discover", "[data-offer]"), ("Drivers", "/drivers", "section[data-reader]"),
@@ -3902,7 +3924,7 @@ def prefix_checks(browser, base):
             settle(page)  # a font still loading when the page is left is a request that fails with the navigation
             check(f"behind /workshop/: the section menu's {name} link, from a page two levels down or one, goes to {path} under the prefix", page.url == root + path, page.url)
         page.wait_for_selector("table.list tbody tr")
-        for path, wait in (("/sensors", "table.mod tbody tr"), ("/drivers", "section[data-reader]"), ("/discover", "[data-offer]"), ("/sensors/d435", "#facts tbody tr"), ("/units/OAK-1", "#details")):
+        for path, wait in (("/sensors", "table.mod tbody tr"), ("/drivers", "section[data-reader]"), ("/discover", "[data-offer]"), ("/sensors/d435", "#picture"), ("/units/OAK-1", "#details")):
             page.goto(root + path)
             page.wait_for_selector(wait)
             page.wait_for_function("!document.querySelector('main').textContent.includes('Loading')")
@@ -4849,7 +4871,7 @@ def sensor_how_checks(browser, base):
                 ctx, page, problems = open_page(browser, base + f"/sensors/{sid}", scheme, width=width)
                 page.wait_for_selector("#tab-how")
                 settle(page)
-                check(f"{tag}: the tab says how many lessons, the API's, and its panel is closed", re.sub(r"\s+", " ", page.inner_text("#tab-how")) == f"How it works {len(listed)} {'lesson' if len(listed) == 1 else 'lessons'}" and not page.is_visible("#how"), page.inner_text("#tab-how"))
+                check(f"{tag}: the fold says how many lessons, the API's, and is closed", re.sub(r"\s+", " ", page.inner_text("#tab-how")) == f"How it works {len(listed)} {'lesson' if len(listed) == 1 else 'lessons'}" and not page.is_visible("#how"), page.inner_text("#tab-how"))
                 page.click("#tab-how")
                 page.wait_for_selector("#how article.lesson .les-content", timeout=20000)
                 settle(page)
@@ -4903,16 +4925,24 @@ def sensor_how_checks(browser, base):
     print("HOW IT WORKS TAB HEIGHTS (px, 1440, sources closed):", {f"{k[0]}/{k[1]}/{k[2]}": v for k, v in heights.items()})
     ctx, page, problems = open_page(browser, base + "/sensors/oak?tab=how&lesson=detections", "dark", width=1440)
     page.wait_for_selector("#how article.lesson .les-content")
-    check("sensor: ?tab=how&lesson=ID opens that lesson", page.get_attribute("#tab-how", "aria-selected") == "true" and page.evaluate("document.querySelector('#how article.lesson').id") == "detections"
+    check("sensor: ?tab=how&lesson=ID opens that lesson", open_folds(page) == ["how"] and page.evaluate("document.querySelector('#how article.lesson').id") == "detections"
           and page.evaluate("document.querySelector('#how .les-chips a[aria-current=true]').dataset.lesson") == "detections")
-    page.click("#tab-facts")
+    land = "[document.getElementById('fold-how').getBoundingClientRect().top, document.querySelector('header.top').getBoundingClientRect().bottom, innerHeight]"
+    page.wait_for_function(f"(() => {{ const [t, bar] = {land}; return t >= bar && t < bar + 60; }})()")
+    check("sensor: an address naming a fold lands on its title, under the bar and not behind it", True, page.evaluate(land))
     page.click("#tab-how")
-    check("sensor: leaving the tab and coming back keeps the chosen lesson in the address", page.evaluate("location.search") == "?tab=how&lesson=detections", page.evaluate("location.search"))
-    check("sensor: the tab order puts How it works after the page's own tabs", re.sub(r"\s+", " ", page.inner_text(".tabs")).startswith("Facts"), page.inner_text(".tabs"))
+    page.wait_for_function("!location.search.includes('tab')")
+    page.click("#tab-how")
+    page.wait_for_function("location.search.includes('tab')")
+    check("sensor: closing the fold and opening it again keeps the chosen lesson in the address", page.evaluate("location.search") == "?tab=how&lesson=detections", page.evaluate("location.search"))
+    page.click("#sensor-lessons .rl-item[data-item=stereo-depth]")
+    page.wait_for_selector("#how article.lesson#stereo-depth .les-content", timeout=20000)
+    check("sensor: a lesson's tile opens that lesson on the page, and the address is its own", page.evaluate("location.search") == "?tab=how&lesson=stereo-depth" and open_folds(page) == ["how"], page.evaluate("location.search"))
+    check("sensor: ... with no error", not problems, problems)
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/sensors/third-range", "dark", width=1440)
     page.wait_for_selector("#tab-facts")
-    check("a model no lesson covers has no How it works tab and no panel", page.locator("#tab-how").count() == 0 and page.locator("#how").count() == 0 and not problems, problems)
+    check("a model no lesson covers has no How it works fold", page.locator("#tab-how").count() == 0 and page.locator("#how").count() == 0 and not problems, problems)
     ctx.close()
 
 
