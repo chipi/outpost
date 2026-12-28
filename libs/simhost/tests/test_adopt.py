@@ -55,6 +55,9 @@ def program(folder: Path, pid_file: str, name: str) -> subprocess.Popen:
     folder.mkdir(parents=True, exist_ok=True)
     p = subprocess.Popen(["bash", "-c", f"exec -a '{name}' sleep 300"], start_new_session=True)
     spawned.append(p)
+    end = time.monotonic() + 30             # while bash becomes the program its command line reads without the name (400 of 400 starts, 2026-12-28), which is "gone" to the service
+    while p.poll() is None and not (command_of(p.pid) or "").startswith(name) and time.monotonic() < end:
+        time.sleep(0.005)
     (folder / pid_file).write_text(str(p.pid))
     return p
 

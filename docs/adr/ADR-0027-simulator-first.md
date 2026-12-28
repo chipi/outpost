@@ -29,6 +29,10 @@ clocks, reset differently, and can run slower than real time.
 4. **The platform keeps wall time.** Simulator time is recorded beside it; the connector is where
    the two clocks meet. A run whose real-time factor falls below the threshold is the anomaly
    `rtf_low` and gets no verdict.
+   *Amended 2026-12-28 (the operator, [RFC-0062](../rfc/RFC-0062-one-simulated-clock.md)):* a
+   simulated run may ask for stepped time, where the simulated world's clock is everyone's. The run
+   says so, it is never compared with a run in real time without saying it, and a goal on a real
+   robot still needs a passing run in real time. Not built for any robot yet.
 5. **A goal on a real robot runs only after a passing simulator run of the same goal**; a goal can
    opt out only explicitly, and the MCP server refuses real runs unless started for them.
 

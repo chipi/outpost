@@ -1,7 +1,7 @@
 # RFC-0062: One simulated clock for the LEGO robots
 
-**Status:** Proposed, nothing built. Asks to amend
-[ADR-0027](../adr/ADR-0027-simulator-first.md) decision 4 for one kind of run.
+**Status:** Accepted 2026-12-28 (the operator), for the NXT, with the amendment of section 6.
+Step 1 is built (`navcore.clock`); nothing runs on stepped time yet.
 **Date:** 2026-12-28
 
 ## 1. The problem
@@ -78,9 +78,10 @@ profile, never zero.
 **If step 2 does not give one trace, this stops there**, and what is lost is steps 1 and 2. How long
 the steps take is not estimated here.
 
-## 6. The amendment asked for
+## 6. The amendment
 
-ADR-0027 decision 4 says the platform keeps wall time. It would add: *a simulated run may ask for
+[ADR-0027](../adr/ADR-0027-simulator-first.md) decision 4 says the platform keeps wall time. It now
+adds: *a simulated run may ask for
 stepped time; the run says so; it is never compared with a run in real time without saying it; a
 goal on a real robot still needs a passing run in real time.*
 
@@ -92,9 +93,9 @@ goal on a real robot still needs a passing run in real time.*
 - MuJoCo giving the same numbers on another machine or version: one trace is claimed for one
   machine.
 
-## 8. For the operator
+## 8. Decided by the operator, 2026-12-28
 
-1. Build it, NXT first, stopping after step 2 if one trace is not reached?
-2. The amendment of section 6?
-3. Accept that thinking is free in a stepped run, with the real time recorded and a real-time pass
-   still needed before a real robot?
+1. It is built, NXT first, and stops after step 2 if one trace is not reached.
+2. The amendment of section 6 is made.
+3. Thinking is free in a stepped run; the real time is recorded, and a real-time pass is still needed
+   before a real robot.

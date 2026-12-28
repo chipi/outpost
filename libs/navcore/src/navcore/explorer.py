@@ -5,9 +5,9 @@ its runner is `outpost-runner explore` (outpost_runner.explore_run, RFC-0022), w
 
 import json
 import math
-import time
 from pathlib import Path
 
+from navcore.clock import time
 from navcore.explore import STANDOFF_M, frontiers, pick, rim_unseen, without_retired
 from navcore.follow import Twist
 from navcore.frames import move_xy

@@ -22,11 +22,11 @@ import json
 import math
 import sys
 import threading
-import time
 from pathlib import Path
 
 from navcore import anomaly as anom, body, capture, guards, memory, pace as pacing, perception, pivot, rest, universal
 from navcore.client import LeaseLost, Rpc, StateStream, odom_pose
+from navcore.clock import current, time, wait
 from navcore.decision import decision
 from navcore.follow import FollowState, Twist, step, wrap
 from navcore.frames import compose, move_xy
@@ -607,7 +607,7 @@ class Navigator:
         """thread_failed: the state and depth streams run in threads that end silently (an exception in a callback leaves a line on
         stderr and nothing in the run), so each is said when it has been quiet past its limit (the profile's anomalies.state_stale_s,
         depth_stale_s) and has not spoken since."""
-        while not self._closing.wait(WATCHDOG_S):
+        while not wait(self._closing, WATCHDOG_S):
             now = time.monotonic()
             for name, stream in (("state", self.state), ("depth", self.range)):
                 if name not in self._beat:
@@ -658,7 +658,7 @@ class Navigator:
                 if not said:
                     said = True
                     self.record(event="robot_health", healthy=None, degraded=None, reason=f"not asked: {type(e).__name__}: {e}")
-            if self._closing.wait(HEALTH_S):
+            if wait(self._closing, HEALTH_S):
                 break
         if rpc is not None:
             rpc.close()
@@ -799,7 +799,7 @@ class Navigator:
         still, locomotion.rest, at most its max_s; a robot that stops differently says so there). The `rest` event says how long it held, whether it
         got still and how far the raw odometry moved meanwhile; a robot with no odometry to read is not held and records nothing."""
         out = self.locomotion.come_to_rest(lambda: self.move(Twist()), lambda: getattr(getattr(self, "state", None), "latest", None),
-                                           time, TICK_S, self.rest_limits)
+                                           current(time), TICK_S, self.rest_limits)
         if "held_s" in out:
             self.record(event="rest", **out)
         return out
@@ -1810,7 +1810,7 @@ class Navigator:
 
         def watch():
             said = set()
-            while not self._closing.wait(period):
+            while not wait(self._closing, period):
                 try:
                     look()
                 except Exception as e:  # noqa: BLE001 - the camera must not stop the run, nor stop looking; each failure said once

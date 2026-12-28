@@ -10,10 +10,10 @@ it, as a goal's `map` and `start_pose` do for the navigator API (RFC-0040 S1, `n
 (ADR-0022). The payload, its methods and its goal kinds are `navcore.payload`'s; the run it writes is `navcore.generic`'s."""
 
 import argparse
-import time
 from pathlib import Path
 
 from navcore import payload as core, runlog
+from navcore.clock import time
 from navcore.generic import CoreNavigator, kit, load, perception_refused
 from navcore.mapsource import PriorMap
 from navcore.universal import CELL

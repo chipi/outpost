@@ -52,12 +52,12 @@ import math
 import re
 import socketserver
 import threading
-import time
 from pathlib import Path
 
 from navcore import contract
 from navcore.camera import CameraClient
 from navcore.client import LeaseLost, Rpc
+from navcore.clock import time
 from navcore.decision import decision
 from navcore.explorer import Explorer
 from navcore.frames import compose, move_grid

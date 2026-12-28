@@ -5,8 +5,8 @@ Every wait counts answers by when their picture was taken, on the clock of the r
 never ends the search and no answer is never an empty room: a round with a heading nobody answered for is not `not_found`."""
 
 import math
-import time
 
+from navcore.clock import time
 from navcore.decision import decision
 from navcore.explorer import Explorer, wrap
 from navcore.follow import FollowState, Twist

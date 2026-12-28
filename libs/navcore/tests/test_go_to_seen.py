@@ -340,9 +340,9 @@ check("a cube seen outside the area to be searched does not hold the robot: no h
 got, rows, pose = in_area([[0.5, -2.9], [2.9, -2.9], [2.9, 2.9], [0.5, 2.9]], cubes=[("red_cube", 1.2, 0.0)])
 check("... and one inside it is found and reached as ever", got["state"] == "reached", (got["state"], got["reason"]))
 
-# the calls run out on the way
+# the calls run out on the way: once the robot has left the place it started from (by a count of answers, a slow machine spent them before it had)
 w.walls = (rooms, (-3.0, -1.5))
-got, rows, pose = run([("green_cube", 2.2, -0.9)], lambda world, n, seen: {**SILENT, "reason": "goal_cap", "final": True} if n > 45 else None, map=ROOMS, minutes=2.0, seconds=130.0, search=True)
+got, rows, pose = run([("green_cube", 2.2, -0.9)], lambda world, n, seen: {**SILENT, "reason": "goal_cap", "final": True} if math.hypot(world.x, world.y) > 0.5 else None, map=ROOMS, minutes=2.0, seconds=130.0, search=True)
 check("a search whose calls are spent failed, and says from how many places it looked and how much floor it saw", got["state"] == "failed" and got["reason"].startswith("perception_over_budget")
       and "% of the floor" in got["reason"], (got["state"], got["reason"]))
 w.walls = None

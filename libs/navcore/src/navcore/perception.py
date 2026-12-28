@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import collections
 import math
-import time
 from pathlib import Path
 
 from navcore import capture
 from navcore.client import Rpc
+from navcore.clock import time, wait
 from runfile.perceptioncontract import PERCEPTION_CONTRACT, check_result
 from worldmodel.semantic_map import Detection
 
@@ -171,10 +171,10 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     return got
 
 
-def watch(nav, client, intake: Intake, hfov_deg: float, lost_after_s: float, poll_s: float = POLL_S, clock=time.monotonic) -> None:
+def watch(nav, client, intake: Intake, hfov_deg: float, lost_after_s: float, poll_s: float = POLL_S, clock=lambda: time.monotonic()) -> None:
     """Asks until the navigator closes. A failure is said once each and never stops the run or the asking; a model silent for `lost_after_s` is `perception_lost`, once per silence."""
     said, heard, lost, told = set(), clock(), False, False
-    while not nav._closing.wait(poll_s):
+    while not wait(nav._closing, poll_s):
         try:
             if intake.moving != told:
                 moving = intake.moving

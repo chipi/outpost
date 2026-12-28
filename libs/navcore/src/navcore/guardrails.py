@@ -29,10 +29,10 @@ run sets `nav.abort` (every loop of the navigator and the explorer ends at its n
 
 import math
 import threading
-import time
 
 from runfile.navcontract import GUARDRAILS
 from worldmodel.site import inside
+from navcore.clock import time, wait
 
 WATCH_S = 0.05
 KEEPOUT_SPACING_M = 0.05
@@ -133,7 +133,7 @@ class Guard:
         self._stop.set()
 
     def _watch(self) -> None:
-        while not self._stop.wait(WATCH_S):
+        while not wait(self._stop, WATCH_S):
             try:
                 broken = self.check()
             except Exception:                                    # noqa: BLE001 - a failing check must not end the run

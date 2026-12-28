@@ -22,7 +22,6 @@ import itertools
 import math
 import sys
 import threading
-import time
 from pathlib import Path
 
 from runfile import keys
@@ -30,6 +29,7 @@ from runfile.adapters.duck import DuckLog
 from runfile.mcapio import Recorder, new_run
 
 from navcore import body
+from navcore.clock import time
 
 # A navigator row reaches the writer up to 1.65 s after a depth frame or signals record with a later time (730 runs,
 # docs/wip/STABILIZE-C.md, C2); written as they came, the row took the later time. Each record waits this long on the
