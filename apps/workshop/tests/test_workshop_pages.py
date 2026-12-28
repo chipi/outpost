@@ -5700,7 +5700,9 @@ def ask_model_checks(browser, scratch):
             litellm.mode, before = "answer", len(litellm.requests)
             ctx, page, problems = open_page(browser, base + "/units/OAK-D", scheme, width=1440, init_script="try { if (!sessionStorage.getItem('seen')) { localStorage.removeItem('rl.workshop.askModel'); sessionStorage.setItem('seen', '1'); } } catch (e) {}")
             reloading, after_reload, aborted = [False], set(), []   # the test's own reload aborts what the live view had in flight (its reader RPCs); see below
-            page.on("request", lambda r: after_reload.add(r) if reloading[0] else None)
+            replaced = [False]   # the reload's new document has taken over: until then the old page can still send a request, and the reload aborts that one too
+            page.on("framenavigated", lambda f: replaced.__setitem__(0, True) if reloading[0] and f == page.main_frame else None)
+            page.on("request", lambda r: after_reload.add(r) if replaced[0] else None)
             page.on("requestfailed", lambda r: aborted.append(f"failed: {r.url}") if reloading[0] and r not in after_reload and "ERR_ABORTED" in (r.failure or "") else None)
             page.wait_for_selector("#ask-open", timeout=30000)
             page.wait_for_selector("#viewer .vw", timeout=30000)
@@ -5760,8 +5762,8 @@ def ask_model_checks(browser, scratch):
             check(f"{tag}: Escape closes the drawer, the choice is remembered, and focus returns to the button",
                   not page.is_visible("#ask-drawer") and page.evaluate("localStorage.getItem('rl.workshop.askModel')") == "closed" and page.evaluate("document.activeElement.id") == "ask-open")
             page.click("#ask-open")
-            # the test's own reload aborts the requests the live view had in flight (its reader RPCs): those, and only those, ended ERR_ABORTED after the reload began and started before it, are not
-            # the page's failures; a request the page makes after the reload, or any other failure, still counts
+            # the test's own reload aborts the requests the live view had in flight (its reader RPCs): those, and only those, that ended ERR_ABORTED after the reload began and that the old page sent, are not
+            # the page's failures; a request the new page makes, or any other failure, still counts
             reloading[0] = True
             page.reload()
             page.wait_for_selector("#ask-stage img", timeout=30000)

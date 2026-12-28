@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     before = dump(path)
 
     store = Store(path)
-    check("opened by this build the store is at the current version, 13", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 13)
+    check("opened by this build the store is at the current version, 14", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 14)
     check("the site_maps table is there and empty", store.all("SELECT * FROM site_maps") == [])
     check("every row of every older table is as it was: no site, area, object, run or token dropped or changed", dump(path) == before,
           [t for t in V5_TABLES if dump(path)[t] != before[t]])
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory() as tmp:
     db.close()
     before = dump10(path)
     store = Store(path)
-    check("a version 10 store opened by this build goes straight to version 13", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 13)
+    check("a version 10 store opened by this build goes straight to version 14", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 14)
     check("every row of every older table is as it was: the site, the run, the tokens and their scopes, the robot's environment", dump10(path) == before and before["tokens"][1][3:] == (5.0, None, "no-real"), [t for t in V10_TABLES if dump10(path)[t] != before[t]])
     check("the three training tables are there and empty", all(store.all(f"SELECT * FROM {t}") == [] for t in NEW))
     fresh = {n: sql_of(Store(None).all, n) for n in (*NEW, "training_events_no_update", "training_events_no_delete")}
@@ -165,7 +165,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("an event of a request that does not exist is refused (the foreign key)", not orphan)
     store.close()
     again = Store(path)
-    check("a second open converts nothing: the same version, the older rows, and the request that was added", again.one("PRAGMA user_version")["user_version"] == 13 and dump10(path) == before
+    check("a second open converts nothing: the same version, the older rows, and the request that was added", again.one("PRAGMA user_version")["user_version"] == 14 and dump10(path) == before
           and again.one("SELECT COUNT(*) AS n FROM training_requests")["n"] == 1)
     again.close()
 
@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory() as tmp:
     db.close()
     before = dump_training(path)
     store = Store(path)
-    check("opened by this build it is at version 13", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 13)
+    check("opened by this build it is at version 14", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 14)
     after = dump_training(path)
     check("every request, event and import is as it was, with job_json NULL on the requests (a request from before has no stored job)",
           [r[:13] for r in after["training_requests"]] == [r[:13] for r in before["training_requests"]] and all(r[13] is None for r in after["training_requests"])
@@ -205,7 +205,7 @@ with tempfile.TemporaryDirectory() as tmp:
           == [c["name"] for c in Store(None).all("PRAGMA table_info(training_requests)")] and "job_json" in fresh, fresh)
     store.close()
     again = Store(path)
-    check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 13 and dump_training(path) == after)
+    check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 14 and dump_training(path) == after)
     again.close()
 
 # --- version 13 to 14 (RFC-0059 step P4): the promotions table and its two append-only triggers; nothing that was there changes ------------------------------
