@@ -1,0 +1,51 @@
+"""The things a world is furnished with: each a real size, made of simple shapes. A part is (dx, dy, width, depth, height, from the floor, colour[, "round"]), in metres, in the thing's own
+frame: its back is at +y. `kind` is the name libs/worldmodel has for it, where it has one. `surprise`: it is not on the robot's map unless a step says so."""
+
+COLOURS = {"wall": (0.80, 0.80, 0.77), "wood": (0.65, 0.45, 0.28), "dark": (0.25, 0.22, 0.20), "white": (0.93, 0.93, 0.93), "steel": (0.65, 0.70, 0.77), "blue": (0.20, 0.42, 0.80),
+           "red": (0.80, 0.22, 0.20), "yellow": (0.90, 0.75, 0.15), "green": (0.20, 0.50, 0.25), "soft": (0.85, 0.75, 0.58), "sofa": (0.27, 0.45, 0.60), "stone": (0.55, 0.55, 0.53),
+           "grass": (0.25, 0.52, 0.24), "grass2": (0.29, 0.58, 0.28), "sand": (0.86, 0.76, 0.50), "black": (0.08, 0.08, 0.09), "orange": (0.92, 0.50, 0.15)}
+
+
+def _on_legs(w, d, h, c, leg=0.05, top=0.04):
+    return [(0, 0, w, d, top, h - top, c)] + [(sx * (w - leg) / 2, sy * (d - leg) / 2, leg, leg, h - top, 0, c) for sx in (1, -1) for sy in (1, -1)]
+
+
+def _thing(parts, kind=None, surprise=False):
+    return {"parts": parts, "kind": kind, "surprise": surprise}
+
+
+THINGS = {
+    "sofa": _thing([(0, -0.1, 2.0, 0.65, 0.42, 0, "sofa"), (0, 0.325, 2.0, 0.2, 0.8, 0, "sofa")], "sofa"),
+    "bed": _thing([(0, 0, 1.5, 2.0, 0.45, 0, "soft"), (0, 0.8, 1.3, 0.35, 0.12, 0.45, "white")], "bed"),
+    "child bed": _thing([(0, 0, 0.9, 1.9, 0.45, 0, "blue")], "bed"),
+    "table": _thing(_on_legs(1.3, 0.8, 0.74, "wood")),
+    "round table": _thing([(0, 0, 0.8, 0.8, 0.04, 0.70, "wood", "round"), (0, 0, 0.1, 0.1, 0.70, 0, "dark", "round")]),
+    "low table": _thing(_on_legs(1.0, 0.6, 0.38, "wood"), "coffee_table"),
+    "chair": _thing(_on_legs(0.42, 0.42, 0.45, "dark", 0.04) + [(0, 0.19, 0.42, 0.04, 0.45, 0.45, "dark")], "chair"),
+    "desk": _thing(_on_legs(1.3, 0.65, 0.74, "wood"), "desk"),
+    "wardrobe": _thing([(0, 0, 1.4, 0.55, 1.8, 0, "wood")], "wardrobe"),
+    "shelf": _thing([(0, 0, 0.9, 0.3, 1.8, 0, "wood")], "shelf"),
+    "counter": _thing([(0, 0, 3.0, 0.6, 0.9, 0, "white")], "counter"),
+    "fridge": _thing([(0, 0, 0.65, 0.65, 1.7, 0, "steel")], "fridge"),
+    "bath": _thing([(0, 0, 1.7, 0.7, 0.55, 0, "white")], "bathtub"),
+    "basin": _thing([(0, 0, 0.5, 0.45, 0.85, 0, "white")], "vanity"),
+    "toilet": _thing([(0, 0, 0.38, 0.65, 0.42, 0, "white")], "toilet"),
+    "tv bench": _thing([(0, 0, 1.5, 0.35, 0.45, 0, "dark"), (0, 0, 1.2, 0.06, 0.65, 0.45, "black")], "tv_stand"),
+    "plant": _thing([(0, 0, 0.3, 0.3, 0.35, 0, "red", "round"), (0, 0, 0.5, 0.5, 0.6, 0.35, "green", "round")], "plant"),
+    "tree": _thing([(0, 0, 0.3, 0.3, 1.8, 0, "wood", "round"), (0, 0, 2.2, 2.2, 1.6, 1.8, "green", "round")]),
+    "bush": _thing([(0, 0, 0.9, 0.9, 0.8, 0, "green", "round")]),
+    "bench": _thing([(0, 0, 1.6, 0.45, 0.45, 0, "wood")]),
+    "rock": _thing([(0, 0, 0.5, 0.4, 0.25, 0, "stone")]),
+    "pillar": _thing([(0, 0, 0.4, 0.4, 2.5, 0, "stone", "round")]),
+    "light mast": _thing([(0, 0, 0.8, 0.8, 34.0, 0, "steel", "round"), (0, 0, 6.0, 0.6, 3.0, 34.0, "white")]),
+    "goal": _thing([(-3.66, 0, 0.12, 0.12, 2.44, 0, "white"), (3.66, 0, 0.12, 0.12, 2.44, 0, "white"), (0, 0, 7.44, 0.12, 0.12, 2.44, "white")]),
+    "rack": _thing([(-1.31, 0, 0.08, 1.0, 2.6, 0, "blue"), (1.31, 0, 0.08, 1.0, 2.6, 0, "blue")]
+                   + [(0, 0, 2.54, 1.0, 0.06, 0.10 + k * 0.85, "yellow") for k in range(3)] + [(0, 0, 1.7, 0.8, 0.45, 0.16 + k * 0.85, "wood") for k in range(3)], "shelf"),
+    "pallet": _thing([(0, 0, 1.2, 0.8, 0.14, 0, "wood"), (0, 0, 1.0, 0.7, 0.6, 0.14, "soft")]),
+    "toy": _thing([(0, 0, 0.09, 0.09, 0.09, 0, "yellow")], surprise=True),
+    "book": _thing([(0, 0, 0.2, 0.14, 0.03, 0, "red")], surprise=True),
+    "ball": _thing([(0, 0, 0.16, 0.16, 0.16, 0, "blue")], surprise=True),
+    "shoe": _thing([(0, 0, 0.27, 0.1, 0.09, 0, "dark")], "shoes", surprise=True),
+    "box": _thing([(0, 0, 0.4, 0.3, 0.3, 0, "wood")], surprise=True),
+    "cat": _thing([(0, 0, 0.18, 0.42, 0.26, 0, "orange")], surprise=True),
+}

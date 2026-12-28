@@ -170,6 +170,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | `libs/gateserver/`, `libs/mujoco/` | the gate programs' one server (`outpost_gate`), the LEGO robots' MuJoCo world (`outpost_mujoco`) |
 | `libs/missions/`, `libs/worldmodel/`, `libs/web/` | goals and planning, geometry, the shared web pieces |
 | `robots/<robot>/` | the robot library: profile, registration, meshes, models; the duck's own code |
+| `libs/worlds/` | the world builder (RFC-0063): building steps to a world file, and what a robot can reach in it; no page and no language model yet |
 | `scenes/` | simulated worlds |
 | `scripts/` | checks (`check_boundaries.py`), host setup and check |
 

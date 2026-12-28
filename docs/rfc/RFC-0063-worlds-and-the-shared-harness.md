@@ -217,7 +217,8 @@ Control may not open the data folder: it reads the world from the Observatory's 
 content. The world is saved under that same checksum name, so the list, the map and the run agree on
 which world it is, and the page shows the person's name for it.
 
-`check_boundaries.py` gains rows for the two libraries, and that needs the operator's go.
+`check_boundaries.py` gains a row for each library (the operator's go, 2026-12-28): `worlds` has its
+row, `harness` gets it in step W1.
 
 ## 10. Steps: each ends in something to try
 
@@ -255,3 +256,33 @@ which world it is, and the page shows the person's name for it.
 One caution from the same review: the failed camera searches of 2026-12-28 failed below the
 harness, so testing it alone would not have shown them. The twenty sentences on a simulated robot
 stay.
+
+## 13. What is built (W2, 2026-12-28)
+
+`libs/worlds` has the steps of section 3 except `ramp`, the catalogue, the checks that need no
+simulator, and the ten worlds of section 6. `outpost-world build` writes the world file, its steps
+and a floor plan. With the NXT's clearances:
+
+| World | Shapes | Of the free floor, the robot reaches | With the things not on its map |
+| --- | --- | --- | --- |
+| Family flat | 68 | 100 % | 84 % |
+| A child's room nobody has tidied | 64 | 100 % | 20 % |
+| Two-storey house | 35 | 100 % (ground floor) | |
+| Open office | 245 | 100 % | |
+| Warehouse | 346 | 100 % | |
+| Football stadium | 1,489 | not worked out: 9.2 million map cells, the limit is 0.5 million | |
+| Park | 44 | 100 % | |
+| Hilly field | 0 | not worked out: the map is flat | |
+| Maze | 85 | 100 % | |
+| Two rooms, no door | 14 | 54 % | |
+
+Four things to know:
+
+- **No world here has run in a simulator from this library yet.** That is W5. Until then a world is
+  at most "not tried in the simulator yet", never "ready".
+- **Colours, round shapes and markings are in the world file, and nothing draws them yet.** Today's
+  readers see a round thing as the box around it, and leave markings out.
+- **A world with hills says `scene_version: 2`,** so today's reader refuses it instead of driving a
+  robot on a flat floor that is not there.
+- **A thing of parts that stand apart cannot be a surprise yet** (a table is four legs and a top): a
+  surprise is one box in the world file.

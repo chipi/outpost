@@ -1,0 +1,14 @@
+{
+ "world": 1,
+ "name": "Park",
+ "kind": "outdoors",
+ "steps": [
+  {"do": "site", "size": [30, 20], "start": [2, 10, 0], "ground": "grass"},
+  {"do": "paint", "colour": "soft", "rect": [0, 30, 9.2, 10.8]},
+  {"do": "paint", "colour": "sand", "rect": [20, 24, 13.5, 16.5]},
+  {"do": "put", "thing": "bench", "at": [9, 11.4]},
+  {"do": "put", "thing": "bench", "at": [18, 11.4]},
+  {"do": "scatter", "name": "trees", "things": ["tree"], "count": 12, "in": [1.5, 28.5, 1.5, 7.8], "seed": 3, "apart": 2.4},
+  {"do": "scatter", "name": "more trees", "things": ["tree"], "count": 8, "in": [1.5, 18, 12.8, 18.5], "seed": 5, "apart": 2.4}
+ ]
+}

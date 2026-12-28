@@ -1,0 +1,12 @@
+{
+ "world": 1,
+ "name": "Two rooms, no door",
+ "kind": "test",
+ "steps": [
+  {"do": "site", "size": [8, 4], "start": [2, 2, 0]},
+  {"do": "room", "name": "Left room", "rect": [0, 4, 0, 4]},
+  {"do": "room", "name": "Right room", "rect": [4, 8, 0, 4], "open": ["west"]},
+  {"do": "put", "thing": "table", "at": [2.8, 3]},
+  {"do": "put", "thing": "sofa", "at": [6, 3.4]}
+ ]
+}

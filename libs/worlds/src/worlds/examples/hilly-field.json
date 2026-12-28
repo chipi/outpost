@@ -1,0 +1,9 @@
+{
+ "world": 1,
+ "name": "Hilly field",
+ "kind": "outdoors",
+ "steps": [
+  {"do": "site", "size": [20, 20], "start": [10, 10, 0], "ground": "grass"},
+  {"do": "hills", "high": 0.5, "wide": 4, "rough": 0.02, "seed": 6}
+ ]
+}

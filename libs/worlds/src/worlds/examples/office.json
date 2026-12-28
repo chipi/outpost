@@ -1,0 +1,19 @@
+{
+ "world": 1,
+ "name": "Open office",
+ "kind": "work",
+ "steps": [
+  {"do": "site", "size": [24, 14], "start": [12, 8.4, 0]},
+  {"do": "room", "name": "Office", "rect": [0, 24, 0, 14], "high": 1.2},
+  {"do": "room", "name": "Meeting room 1", "rect": [0, 4, 10, 14], "open": ["north", "west"], "high": 1.2, "doors": {"south": [[2, 0.9]]}},
+  {"do": "room", "name": "Meeting room 2", "rect": [4, 8, 10, 14], "open": ["north", "west"], "high": 1.2, "doors": {"south": [[2, 0.9]]}},
+  {"do": "room", "name": "Meeting room 3", "rect": [8, 12, 10, 14], "open": ["north", "west"], "high": 1.2, "doors": {"south": [[2, 0.9]]}},
+  {"do": "room", "name": "Meeting room 4", "rect": [12, 16, 10, 14], "open": ["north", "west"], "high": 1.2, "doors": {"south": [[2, 0.9]]}},
+  {"do": "room", "name": "Meeting room 5", "rect": [16, 20, 10, 14], "open": ["north", "west"], "high": 1.2, "doors": {"south": [[2, 0.9]]}},
+  {"do": "room", "name": "Meeting room 6", "rect": [20, 24, 10, 14], "open": ["north", "west", "east"], "high": 1.2, "doors": {"south": [[2, 0.9]]}},
+  {"do": "grid", "name": "desk", "thing": "desk", "from": [3, 2.5], "step": [2.6, 3], "count": [8, 2]},
+  {"do": "grid", "name": "desk chair", "thing": "chair", "from": [3, 1.8], "step": [2.6, 3], "count": [8, 2], "turn": 180},
+  {"do": "grid", "name": "meeting table", "thing": "table", "from": [2, 12.4], "step": [4, 0], "count": [6, 1]},
+  {"do": "scatter", "name": "plants", "things": ["plant"], "count": 9, "in": [1, 23, 7.3, 9.2], "seed": 2, "apart": 1.5}
+ ]
+}

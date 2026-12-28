@@ -1,0 +1,11 @@
+{
+ "world": 1,
+ "name": "Warehouse",
+ "kind": "work",
+ "steps": [
+  {"do": "site", "size": [30, 20], "start": [1.5, 1.2, 0], "ground": "concrete"},
+  {"do": "room", "name": "Warehouse", "rect": [0, 30, 0, 20], "high": 3, "doors": {"west": [[10, 3]]}},
+  {"do": "grid", "thing": "rack", "from": [4, 3], "step": [2.8, 3.5], "count": [8, 5]},
+  {"do": "scatter", "name": "pallets", "things": ["pallet"], "count": 10, "in": [2, 28, 18.4, 19.1], "seed": 1, "apart": 1.8}
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "world": 1,
+ "name": "Maze",
+ "kind": "test",
+ "steps": [
+  {"do": "site", "size": [8, 8], "start": [0.4, 0.4, 0]},
+  {"do": "room", "name": "Maze", "rect": [0, 8, 0, 8], "high": 0.5},
+  {"do": "maze", "cells": [10, 10], "cell": 0.8, "seed": 11}
+ ]
+}

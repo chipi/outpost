@@ -311,6 +311,26 @@ BATCH-SCORES PASS
 (From the earlier R5 rules-controller batch on disk.) An evaluation rate over fewer than about ten scenarios
 is a rate, not a comparison; the skill's "Never" list is the rule for what you may claim.
 
+## Building a world
+
+A world can be written as a short list of steps (a room, a table, a scatter of toys, the stands of a
+stadium) and built from it
+([RFC-0063](../rfc/RFC-0063-worlds-and-the-shared-harness.md)). No simulator runs.
+
+```bash
+cd libs/worlds
+uv run outpost-world list             # the ten example worlds
+uv run outpost-world build family-flat --out ~/worlds/family-flat
+```
+
+`build` takes an example's name or your own file, and prints how much of the floor the robot can
+reach from its start and what stands in its way. `--robot` names another robot's `profile.json`; the
+default is the NXT's. `--out` writes `scene.json` (the world file), `world.json` (its steps) and
+`plan.svg` (the floor plan).
+
+Not built yet: bringing a robot up in such a world from Mission Control, and describing a world in
+words.
+
 ## 4. Scenario sets
 
 **Purpose.** A scenario set is a list of challenge scenes written as plain files: one canonical

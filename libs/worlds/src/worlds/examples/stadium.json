@@ -1,0 +1,32 @@
+{
+ "world": 1,
+ "name": "Football stadium",
+ "kind": "outdoors",
+ "steps": [
+  {"do": "site", "size": [172, 134], "start": [5, 3, 0], "from": [-86, -67], "ground": "concrete"},
+  {"do": "paint", "colour": "grass", "rect": [-52.5, 52.5, -34, 34]},
+  {"do": "paint", "colour": "grass2", "rect": [-52.5, -45, -34, 34]},
+  {"do": "paint", "colour": "grass2", "rect": [-37.5, -30, -34, 34]},
+  {"do": "paint", "colour": "grass2", "rect": [-22.5, -15, -34, 34]},
+  {"do": "paint", "colour": "grass2", "rect": [-7.5, 0, -34, 34]},
+  {"do": "paint", "colour": "grass2", "rect": [7.5, 15, -34, 34]},
+  {"do": "paint", "colour": "grass2", "rect": [22.5, 30, -34, 34]},
+  {"do": "paint", "colour": "grass2", "rect": [37.5, 45, -34, 34]},
+  {"do": "paint", "colour": "white", "line": [-52.5, 34, 52.5, 34]},
+  {"do": "paint", "colour": "white", "line": [-52.5, -34, 52.5, -34]},
+  {"do": "paint", "colour": "white", "line": [52.5, -34, 52.5, 34]},
+  {"do": "paint", "colour": "white", "line": [-52.5, -34, -52.5, 34]},
+  {"do": "paint", "colour": "white", "line": [0, -34, 0, 34]},
+  {"do": "paint", "colour": "white", "line": [36, -20.1, 36, 20.1]},
+  {"do": "paint", "colour": "white", "line": [-36, -20.1, -36, 20.1]},
+  {"do": "paint", "colour": "white", "line": [36, 20.1, 52.5, 20.1]},
+  {"do": "paint", "colour": "white", "line": [36, -20.1, 52.5, -20.1]},
+  {"do": "paint", "colour": "white", "line": [-36, 20.1, -52.5, 20.1]},
+  {"do": "paint", "colour": "white", "line": [-36, -20.1, -52.5, -20.1]},
+  {"do": "paint", "colour": "white", "circle": [0, 0, 9.15]},
+  {"do": "put", "thing": "goal", "at": [52.6, 0], "turn": 90},
+  {"do": "put", "thing": "goal", "at": [-52.6, 0], "turn": 90},
+  {"do": "ring", "name": "stands", "radius": [64, 45], "rows": 22, "blocks": 72, "gangway_every": 9, "colours": ["blue", "red"]},
+  {"do": "grid", "name": "mast", "thing": "light mast", "from": [-80, -61], "step": [160, 122], "count": [2, 2]}
+ ]
+}

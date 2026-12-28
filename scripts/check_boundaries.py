@@ -78,6 +78,7 @@ MODULES = {
     "outpost_perception": "outpost_perception",
     "learning": "learning",
     "outpost_train": "outpost_train",
+    "worlds": "worlds",
 }
 
 # who may import whom, in a project's source: libraries import only libraries, apps never import apps, robots never apps;
@@ -131,6 +132,9 @@ ALLOWED = {
     # the trainer service (RFC-0057 section 4, step 5, the operator's go 2026-12-26): the installation and its folders from runfile, the approval token, the job, its window and the
     # bundle from learning, the key-file reader through learning's own import of the gateway library; no one imports it, and it never imports the runner, the host library or Mission Control
     "outpost_train": {"runfile", "outpost_modelgate", "learning"},
+    # the world builder (RFC-0063, the operator's go 2026-12-28): building steps to a world file, and what a robot can reach in it on the navigator's own map (navcore.grid, with
+    # runfile's profile and map converter). No robot, no simulator, no model; no one imports it yet, and a navigator never may: a world's steps say what is a surprise (ADR-0022)
+    "worlds": {"runfile", "navcore"},
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
 }
 
