@@ -415,6 +415,12 @@ a.mo:hover { border-color: var(--line-strong); }
 #viewer .vw-panels > .vw-compose[data-mode="sbs"] { max-width: calc(var(--view-h) * var(--frame-ar, 1.3333) * 2 + var(--sp-2)); }
 /* the frame's box has the stream's own shape before its first picture comes (a canvas is 2:1 until then) */
 #viewer .vw-canvas:not(.vw-scan):not(.vw-plot) { aspect-ratio: var(--frame-ar, auto); }
+/* a device that sends motion, a position or its own state beside a picture (a phone, a D435i): the picture keeps the whole width, and the rest is under it, scrolled in the picture's own place; the top of the
+   next one shows that there is more */
+@media (min-width: 1001px) {
+  #viewer .vw-panels:has(> .vw-panel:is([data-rank="0"], [data-rank="1"], [data-rank="2"], [data-rank="3"])):has(> .vw-panel:is([data-rank="4"], [data-rank="5"], [data-rank="6"], [data-rank="7"])) { max-height: calc(var(--view-h) - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  #viewer .vw-panels:has(> .vw-panel:is([data-rank="4"], [data-rank="5"], [data-rank="6"], [data-rank="7"])) > .vw-panel:is([data-rank="0"], [data-rank="1"], [data-rank="2"], [data-rank="3"]) { grid-column: 1 / -1; max-width: calc((var(--view-h) - 80px) * var(--frame-ar, 1.3333)); }
+}
 .u-centre:fullscreen, .u-centre.fit { background: var(--surface-1); }
 .u-centre.fit { position: fixed; inset: 0; z-index: var(--z-modal, 50); height: auto; }
 @media (max-width: 1000px) {

@@ -1283,7 +1283,9 @@ async function liveView(view, parts, lv, unit) {
   }
   rulerMm.addEventListener('input', rulerCompute);
   rulerDist.addEventListener('input', rulerCompute);
-  rulerColour.addEventListener('click', () => viewer.setView('colour'));
+  // the ruler is far under the picture it is clicked on: its button goes up to the picture, and the second click comes back to the result
+  let sentUp = false;
+  rulerColour.addEventListener('click', () => { viewer.setView('colour'); sentUp = true; (view.querySelector('.vw-panel[data-rank="1"]') || view).scrollIntoView({ block: 'center' }); });
   rulerKeep.addEventListener('click', async () => {
     try {
       const body = { from: 'ruler', ruler_mm: +rulerMm.value, distance_mm: +rulerDist.value, ...rulerPts, conditions: `a ${rulerMm.value} mm ruler at ${rulerDist.value} mm` };
@@ -1337,7 +1339,7 @@ async function liveView(view, parts, lv, unit) {
     nowBox.hidden = false;
     nowKept();
     nowTick();
-    viewer.setRuler({ onPoints: (p) => { rulerPts = p; rulerPoints.textContent = `Points marked on the ${p.width} × ${p.height} px image: (${p.x1.toFixed(0)}, ${p.y1.toFixed(0)}) and (${p.x2.toFixed(0)}, ${p.y2.toFixed(0)}) px, ${Math.hypot(p.x2 - p.x1, p.y2 - p.y1).toFixed(0)} px apart.`; rulerCompute(); } });
+    viewer.setRuler({ onPoints: (p) => { rulerPts = p; rulerPoints.textContent = `Points marked on the ${p.width} × ${p.height} px image: (${p.x1.toFixed(0)}, ${p.y1.toFixed(0)}) and (${p.x2.toFixed(0)}, ${p.y2.toFixed(0)}) px, ${Math.hypot(p.x2 - p.x1, p.y2 - p.y1).toFixed(0)} px apart.`; rulerCompute(); if (sentUp) { sentUp = false; rulerPoints.scrollIntoView({ block: 'center' }); } } });
   }
 
   try { vocabulary = await rpc('vocabulary.terms'); } catch (e) { /* a reader without the method: the controls say the meaning is not given */ }

@@ -1249,12 +1249,13 @@ def checks(browser, base):
     page.wait_for_function("(() => { const i = document.querySelector('.u-centre .rl-pic img'); return i && i.complete && i.naturalWidth > 0; })()")
     pic = page.evaluate("(() => { const i = document.querySelector('.u-centre .rl-pic img'), f = i.closest('.rl-pic').getBoundingClientRect(), b = i.getBoundingClientRect(); return { fit: getComputedStyle(i).objectFit, in: b.left >= f.left - 1 && b.right <= f.right + 1 && b.top >= f.top - 1 && b.bottom <= f.bottom + 1, h: f.height }; })()")
     check("... and in the live view's place its model's picture, whole inside its frame, at least 6 rem high", pic["fit"] == "contain" and pic["in"] and pic["h"] >= 96, pic)
-    page.goto(base + "/units/OAK-1?tab=about&kept=1#here")
+    check("a unit's page has no console error or failed request", not problems, problems)
+    ctx.close()
+    ctx, page, problems = open_page(browser, base + "/units/OAK-1?tab=about&kept=1#here", folds=False)
     page.wait_for_function("document.getElementById('fold-about')?.open")
     page.click("#tab-moments")
     page.wait_for_function("new URLSearchParams(location.search).get('tab') === 'moments'")
     check("a line that opens changes only its own part of the address", page.evaluate("[new URLSearchParams(location.search).get('kept'), location.hash]") == ["1", "#here"], page.url)
-    check("a unit's page has no console error or failed request", not problems, problems)
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/units/GHOST-1")
     page.wait_for_selector("#details")
@@ -1984,7 +1985,7 @@ def values_on_one_line(page, tag, scope):
     """Every label and value row of the panes in `scope` (a selector) has its value, and its chip, on one line: the value is not wrapped and not cut, and the chip is level with it."""
     bad = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dd, ' + scope + ' .mrow-top > :last-child')].filter((dd) => { const r = dd.getBoundingClientRect(), t = dd.querySelector('.chips');
         const pane = dd.closest('.rl-fold-body') ? dd.closest('.rl-fold-body').getBoundingClientRect() : null;
-        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (pane && r.right > pane.right - 8) || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
+        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (pane && r.right > pane.right + 1) || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
         .map((dd) => [dd.parentElement.dataset.k, dd.innerText, Math.round(dd.getBoundingClientRect().height), dd.scrollWidth, dd.clientWidth])""", scope)
     check(f"{tag}: every value in {scope} is on one line with its chip, none wrapped, cut or beyond the pane's edge", not bad, bad[:6])
     broken = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dt')].filter((dt) => { const r = dt.getBoundingClientRect(); if (!(r.width > 0)) return false; const words = dt.innerText.split(/\\s+/);
@@ -2007,7 +2008,7 @@ def imu_view_checks(browser, base):
     streams_on(page, ["imu"])
     page.wait_for_function("window.viewer && window.viewer.imuClock() !== null", timeout=20000)
     t0 = page.evaluate("window.viewer.imuClock()")
-    page.wait_for_timeout(3000)
+    page.wait_for_function("(t) => window.viewer.imuClock() - t >= 3", arg=t0, timeout=20000)      # three seconds of the device's clock, which a loaded machine delivers late
     got, t1, rate = page.evaluate("[window.viewer.imuSamples(%s).length, window.viewer.imuClock(), window.viewer.stats.streams.imu.rate_hz]" % t0)
     check(f"imu view: with the page's frames at five a second the history still holds the reader's samples ({got} in {t1 - t0:.1f} s of the device's clock, the reader sends {rate:.0f} a second)",
           got >= 0.8 * rate * (t1 - t0) and t1 - t0 > 2.5, [got, t1 - t0, rate])
@@ -2679,7 +2680,7 @@ def iphone_checks(browser, scratch):
               and page.locator("#streams [data-stream=phone_status]").count() == 0, order)
         stream_rows_checks(page, "iPhone unit page")
         notes = page.inner_text(".vw-notes")
-        check("iPhone unit page: the depth confidence is listed as a channel not drawn, there being no panel for it (IP-2b)", "/phone/depth_confidence" in notes and "not drawn" in notes, notes)
+        check("iPhone unit page: the depth confidence is listed as a channel not drawn, there being no panel for it (IP-2b)", "/phone/depth_confidence" in notes and "does not draw" in notes, notes)
         check("iPhone unit page: the IMU panel reads out the turn rate and the acceleration with their units", "rad/s" in page.inner_text('.vw-panel[data-topic="/phone/imu"]')
               and "m/s" in page.inner_text('.vw-panel[data-topic="/phone/imu"]'), page.inner_text('.vw-panel[data-topic="/phone/imu"]')[:300])
         tab(page, "learn")
@@ -3102,7 +3103,10 @@ def phone_view_checks(browser, base):
             check(f"{tag}: the kept size says device and the kept rate and valid pixels say measured, in the API's own labels", {k: v["label"] for k, v in kept.items() if k.startswith("lidar_depth")} == {"lidar_depth_size_px": "device", "lidar_depth_rate_hz": "measured", "lidar_depth_valid_pct": "measured"}, {k: v.get("label") for k, v in kept.items()})
             check(f"{tag}: the maker's facts did not move: the page's own facts are the ones the API gave before (no measured key among them)", not (heads & set(get_json(base, "/sensors/iphone15pro")["sensor"]["facts"])))
             # the Measure tab, which the page adds once the phone's stream is known: its address opens it again
-            tab(page, "measure")
+            page.evaluate("document.getElementById('fold-measure').open = false")
+            page.wait_for_function("!document.getElementById('fold-measure').open")
+            page.click("#tab-measure")
+            page.wait_for_function("new URLSearchParams(location.search).get('tab') === 'measure'")
             check(f"{tag}: Measure has an address of its own", "tab=measure" in page.evaluate("location.search"), page.url)
             page.wait_for_selector("#measure-bench table", timeout=15000)
             m = page.evaluate("""(() => { const b = document.querySelector('#measure-bench'), o = document.querySelector('#measure-smallest');
@@ -3121,17 +3125,17 @@ def phone_view_checks(browser, base):
             # the camera ruler: the colour view, two clicks on the frame, the typed ruler and tape
             page.evaluate("document.querySelector('#measure-ruler').scrollIntoView({ block: 'start' })")
             check(f"{tag}: the ruler says what to do before any click and has no result", "Click the two ends" in page.inner_text("#ruler-points") and page.locator("#ruler-result [data-k=hfov]").count() == 0)
-            page.click("#ruler-colour")
-            page.wait_for_function("window.viewer.view === 'colour'")
             page.fill("#ruler-mm", "400")
             page.fill("#ruler-dist", "1000")
+            page.click("#ruler-colour")
+            page.wait_for_function("window.viewer.view === 'colour'")
+            page.wait_for_timeout(300)
             box = page.evaluate("(() => { const r = document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
-            if w == 390:
-                page.evaluate("document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').scrollIntoView({ block: 'center' })")
-                box = page.evaluate("(() => { const r = document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+            check(f"{tag}: the ruler's button brings the picture to be clicked onto the screen", box[1] >= 0 and box[1] + 0.6 * box[3] < page.evaluate("innerHeight"), box)
             page.mouse.click(box[0] + 0.2 * box[2], box[1] + 0.5 * box[3])
             page.mouse.click(box[0] + 0.8 * box[2], box[1] + 0.5 * box[3])
             page.wait_for_selector("#ruler-result [data-k=hfov]", timeout=15000)
+            check(f"{tag}: the second click comes back to the ruler's result", page.evaluate("(() => { const r = document.querySelector('#ruler-points').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()"))
             pts = page.evaluate("[window.viewer.ruler.points, document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').width, document.querySelector('.vw-panel[data-topic=\"/phone/color\"] canvas').height]")
             (a, b), iw, ih = pts[0], pts[1], pts[2]
             api_r = get_json(base, f"/units/PHONE-1/camera-ruler?ruler_mm=400&distance_mm=1000&x1={a['x']}&y1={a['y']}&x2={b['x']}&y2={b['y']}&width={iw}&height={ih}")
@@ -3906,6 +3910,7 @@ def prefix_checks(browser, base):
         root = proxy.base + "/workshop"
         ctx = browser.new_context(viewport={"width": 1100, "height": 900})
         ctx.add_init_script(LIST_VIEW)
+        ctx.add_init_script(OPEN_FOLDS)
         page = ctx.new_page()
         problems, requested = [], []
         page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))

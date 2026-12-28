@@ -21,6 +21,7 @@
 @media (min-width: 1440px) {
   .bench-front[data-ask-open] { grid-template-columns: minmax(0, 1fr) clamp(420px, 34vw, 600px); }
   .bench-front[data-ask-open] > .u-side { grid-column: 1 / -1; order: 1; }
+  .bench-front[data-ask-open] > .u-centre:not(.fit) { position: relative; top: auto; }      /* what stood beside it is now under it: a picture that stays in sight would lie over that */
 }
 @media (min-width: 1100px) and (max-width: 1439.98px) {
   .ask-drawer:not([hidden]) { position: fixed; top: var(--ask-top, 48px); right: 0; bottom: 0; width: 480px; z-index: var(--z-drawer); border-radius: 0; box-shadow: var(--elev-3); }

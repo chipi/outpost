@@ -1423,7 +1423,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
             if (!cloud && !cloudLoading && calibrations.has(frameOf(m))) makeCloud().catch((e) => { notes.set('points', e.message); paintNotes(); });
             updateCloud(p);
           }
-        } else if (!notes.has(topic)) { notes.set(topic, `image encoding ${m.encoding} is not drawn (colour is a CompressedImage)`); paintNotes(); }
+        } else if (!notes.has(topic)) { notes.set(topic, `arrives, but this page does not draw ${m.encoding} pictures`); paintNotes(); }
         break;
       }
       case 'foxglove.CompressedImage': {
