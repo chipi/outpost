@@ -135,9 +135,9 @@ was right broke.
 - **9** says "not found" with 28 pictures, where it ran out of them before. Still wrong: it
   stopped at 71 % of the floor. Why it stops there is not looked into.
 - **8 and 13** still run out of pictures, at 82 % and 85 % of the floor (one run each, 297 s).
-- **14** has the tool now and is refused, "no path on the map": `go_to_area` aims at the middle
-  of the room, here 5 cm from the kitchen island. It has to aim at a place the robot can stand.
-  Open.
+- **14** has the tool now and was refused, "no path on the map": `go_to_area` aimed at the middle of
+  the room, here 5 cm from the kitchen island. Fixed after the pass: it aims at the nearest place to
+  the middle that the robot can stand in, turn in and reach (`navcore.server.place_in`).
 - **16** as before: this robot has no touch sensor.
 
 The LEGO simulator did not report its own time in this pass, so a stall that cost simulated time

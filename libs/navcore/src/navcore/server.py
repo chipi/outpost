@@ -61,6 +61,7 @@ from navcore.client import LeaseLost, Rpc
 from navcore.decision import decision
 from navcore.explorer import Explorer
 from navcore.frames import compose, move_grid
+from navcore.grid import LETHAL_COST, EmptyMap, clearance, plan
 from navcore.guardrails import ROBOT_SIDE, Guard, RobotSide
 from navcore.mapsource import PriorMap, anchor_of
 from navcore.navigator import NO_MAP
@@ -153,6 +154,30 @@ def interior_point(polygon: list) -> tuple:
             if xs[j + 1] - xs[j] > best_len:
                 best_len, best = xs[j + 1] - xs[j], ((xs[j] + xs[j + 1]) / 2, y)
     return best
+
+
+AREA_STEP_M = 0.1        # the lattice a place in a room is looked for on
+AREA_TRIED_M = 0.3       # a place this near one the planner did not reach is not tried
+
+
+def place_in(polygon: list, costs, start: tuple, room_m: float) -> tuple:
+    """Where a goal for the whole area goes: its middle when the planner reaches it from `start`, else the nearest place to the middle that is inside, not
+    blocked, has `room_m` to turn in and is reached (the middle of a room is often furniture). The middle again when there is none: the refusal is then the leg's."""
+    middle = interior_point(polygon)
+    costs = costs.covering(polygon)
+    if plan(costs, start[:2], middle) is not None:
+        return middle
+    xs, ys = [p[0] for p in polygon], [p[1] for p in polygon]
+    spots = ((min(xs) + i * AREA_STEP_M, min(ys) + j * AREA_STEP_M) for i in range(int((max(xs) - min(xs)) / AREA_STEP_M) + 1)
+             for j in range(int((max(ys) - min(ys)) / AREA_STEP_M) + 1))
+    lost = []
+    for p in sorted((p for p in spots if inside(p, polygon)), key=lambda p: math.dist(p, middle)):
+        if costs.at(*costs.cell(*p)) >= LETHAL_COST or clearance(costs, p, room_m) < room_m or any(math.dist(p, q) < AREA_TRIED_M for q in lost):
+            continue
+        if plan(costs, start[:2], p) is not None:
+            return p
+        lost.append(p)
+    return middle
 
 
 class SeededMap(SemanticMap):
@@ -521,7 +546,11 @@ class GoalRun:
         area = next((a for a in self.areas if a.aid == self.params["area"]), None)
         if area is None:
             return "refused", f"no area {self.params['area']!r} in the seed", None
-        self.target = interior_point(area.polygon)
+        here = self.nav.loc.pose()
+        try:
+            self.target = interior_point(area.polygon) if here is None else place_in(area.polygon, self.nav.costs_here(here), here, self.nav.pivot_obstacle_m)
+        except EmptyMap:
+            self.target = interior_point(area.polygon)
         out = self.nav.go_to(self.target, self._within_s(300.0), contract.clearance_m(self.spec))
         state, reason, result = self._outcome(out)
         pose = self.nav.loc.pose()
