@@ -131,7 +131,7 @@ with tempfile.TemporaryDirectory() as tmp:
         marks = (pg.evaluate("window.miniview.internals.adapter.problems()") or {}).get("contacts") or []
         check(f"must fail: {name}: the map has the touch's X where it was deepest (deep_pos)",
               len(marks) == 1 and marks[0]["from"] == "pos" and close(marks[0]["at"], ex[0]["deep_pos"][:2], 1e-9), marks)
-        pg.wait_for_selector("#inspBody [data-sec='ix'] .kv", timeout=30000)
+        pg.wait_for_function("(() => { const r = [...document.querySelectorAll('#inspBody [data-sec=\"ix\"] .kv')]; return r.length > 0 && !r.some((x) => x.textContent.includes('not loaded yet')); })()", timeout=30000)
         plan = pg.evaluate("[...document.querySelectorAll('#inspBody [data-sec=\"ix\"] .kv.na')].map((r) => r.textContent)")
         check(f"must fail: {name}: no plan in force at its tightest point: said so, for the plan's clearance and the cross-track error (not a 0)",
               sum("no plan in force there" in r for r in plan) == 2, plan)
