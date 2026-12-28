@@ -208,4 +208,44 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 13 and dump_training(path) == after)
     again.close()
 
+# --- version 13 to 14 (RFC-0059 step P4): the promotions table and its two append-only triggers; nothing that was there changes ------------------------------
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "mission-control.sqlite"
+    seed = Store(path)
+    seed.execute("INSERT INTO tokens (client, hash, created_at, scope) VALUES ('operator', 'h1', 1.0, 'approver')")
+    seed.execute("INSERT INTO tasks (robot, text, state, doc, run, created_at) VALUES ('duck', 'go to the kitchen', 'done', '{}', '{}', 2.0)")
+    want = {t: sql_of(seed.all, t) for t in ("promotions", "promotions_no_update", "promotions_no_delete")}
+    seed.close()
+    db = sqlite3.connect(path)
+    db.executescript("DROP TRIGGER promotions_no_update; DROP TRIGGER promotions_no_delete; DROP TABLE promotions; PRAGMA user_version = 13;")
+    db.commit()
+    old_rows = {t: db.execute(f"SELECT * FROM {t}").fetchall() for t in ("tokens", "tasks")}
+    check("the version 13 store (this build's schema without the promotions table) has a token and a task and no promotions",
+          db.execute("PRAGMA user_version").fetchone()[0] == 13 and len(old_rows["tokens"]) == len(old_rows["tasks"]) == 1
+          and not db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'promotions%'").fetchall())
+    db.close()
+    store = Store(path)
+    check("opened by this build it is at version 14", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 14)
+    check("the promotions table is there and empty, and the migration and the schema say the same of it and of its two triggers",
+          store.all("SELECT * FROM promotions") == [] and {t: sql_of(store.all, t) for t in want} == want, {t: sql_of(store.all, t) for t in want})
+    check("every row of the older tables is as it was", {t: [tuple(r.values()) for r in store.all(f"SELECT * FROM {t}")] for t in old_rows} == old_rows)
+    store.execute("INSERT INTO promotions (at, robot, kind, version, from_version, model_sha256, client, reason) VALUES (1.0, 'duck', 'promote', 3, 2, ?, 'operator', 'why')", ("a" * 64,))
+    for sql in ("UPDATE promotions SET reason = 'x'", "DELETE FROM promotions"):
+        try:
+            store.execute(sql)
+            refused = False
+        except sqlite3.DatabaseError as exc:
+            refused = "append-only" in str(exc)
+        check(f"must fail: {sql.split()[0]} on a migrated store's promotions is refused", refused)
+    try:
+        store.execute("INSERT INTO promotions (at, robot, kind, version, from_version, client, reason) VALUES (1.0, 'duck', 'sideways', 3, 2, 'operator', 'why')")
+        refused = False
+    except sqlite3.DatabaseError:
+        refused = True
+    check("must fail: a kind other than promote or back is refused", refused and len(store.all("SELECT * FROM promotions")) == 1)
+    store.close()
+    again = Store(path)
+    check("a second open converts nothing: version 14, the one row", again.one("PRAGMA user_version")["user_version"] == 14 and len(again.all("SELECT * FROM promotions")) == 1)
+    again.close()
+
 finish("SITE MAPS MIGRATION")

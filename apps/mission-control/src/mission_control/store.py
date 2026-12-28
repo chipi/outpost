@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 # version -> what takes a store of that version to the next.
 MIGRATIONS = {
@@ -62,6 +62,15 @@ MIGRATIONS = {
     12: """CREATE TABLE tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT, robot TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL, doc TEXT NOT NULL, run TEXT NOT NULL,
   client TEXT, created_at REAL NOT NULL, ended_at REAL);""",
+    # to 14 (RFC-0059 step P4, PRD-005 FR6): the record that the operator put a trained model on a simulated robot, and that they went back: append-only, one row each.
+    # New table only: nothing that was there changes. `model_sha256` is null for a going back to the rules
+    13: """CREATE TABLE promotions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, robot TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('promote', 'back')),
+  version INTEGER NOT NULL, from_version INTEGER NOT NULL, model_sha256 TEXT, client TEXT NOT NULL, reason TEXT NOT NULL,
+  project TEXT, attempt TEXT, comparison TEXT);
+CREATE TRIGGER promotions_no_update BEFORE UPDATE ON promotions BEGIN SELECT RAISE(ABORT, 'promotions is append-only'); END;
+CREATE TRIGGER promotions_no_delete BEFORE DELETE ON promotions BEGIN SELECT RAISE(ABORT, 'promotions is append-only'); END;
+""",
 }
 
 SCHEMA = """
@@ -119,6 +128,12 @@ CREATE TRIGGER training_events_no_update BEFORE UPDATE ON training_events BEGIN 
 CREATE TRIGGER training_events_no_delete BEFORE DELETE ON training_events BEGIN SELECT RAISE(ABORT, 'training_events is append-only'); END;
 CREATE TABLE training_imports (
   request_id INTEGER PRIMARY KEY REFERENCES training_requests(id), bundle_sha256 TEXT NOT NULL, model_sha256 TEXT NOT NULL, at REAL NOT NULL, client TEXT NOT NULL);
+CREATE TABLE promotions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, robot TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('promote', 'back')),
+  version INTEGER NOT NULL, from_version INTEGER NOT NULL, model_sha256 TEXT, client TEXT NOT NULL, reason TEXT NOT NULL,
+  project TEXT, attempt TEXT, comparison TEXT);
+CREATE TRIGGER promotions_no_update BEFORE UPDATE ON promotions BEGIN SELECT RAISE(ABORT, 'promotions is append-only'); END;
+CREATE TRIGGER promotions_no_delete BEFORE DELETE ON promotions BEGIN SELECT RAISE(ABORT, 'promotions is append-only'); END;
 """
 
 

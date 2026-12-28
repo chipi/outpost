@@ -350,12 +350,12 @@ def profile_view(c: Ctx):
 
 @route("POST", "/robots/{id}/profile")
 def profile_save(c: Ctx):
-    return 201, {"ok": True, "saved": profiles.save(c.mc.robot(c.args["id"]), c.body.get("profile"))}
+    return 201, {"ok": True, "saved": profiles.save(c.mc.robot(c.args["id"]), c.body.get("profile"), c.mc.promotions, c.client())}
 
 
 @route("PUT", "/robots/{id}/profile/current")
 def profile_use(c: Ctx):
-    return {"ok": True, "profile": profiles.use(c.mc.robot(c.args["id"]), c.body.get("version"))}
+    return {"ok": True, "profile": profiles.use(c.mc.robot(c.args["id"]), c.body.get("version"), c.mc.promotions, c.client())}
 
 
 @route("GET", "/robots/{id}/profile/export")
@@ -366,7 +366,28 @@ def profile_export(c: Ctx):
 
 @route("POST", "/robots/{id}/profile/import")
 def profile_import(c: Ctx):
-    return {"ok": True, "imported": profiles.import_(c.mc.robot(c.args["id"]), c.body.get("export"))}
+    return {"ok": True, "imported": profiles.import_(c.mc.robot(c.args["id"]), c.body.get("export"), c.mc.promotions, c.client())}
+
+
+@route("GET", "/robots/{id}/promotions")
+def promotion_view(c: Ctx):
+    return {"ok": True, **profiles.promotion_list(c.mc.robot(c.args["id"]), c.mc.promotions)}
+
+
+@route("POST", "/robots/{id}/promotions")
+def promotion_make(c: Ctx):
+    """`{version, reason, project, attempt, comparison}`: the operator's promotion of a trained model to a simulated robot (RFC-0059 step P4; PRD-005 FR6). The saved `version`
+    that names the model is made current and a row records who, why and the comparison shown. It needs an approver token, as the go for a training job does, and no MCP tool may
+    call it."""
+    operator_only(c, *PROMOTION)
+    return 201, {"ok": True, "promotion": profiles.promote(c.mc.robot(c.args["id"]), c.mc.promotions, c.identity, c.body)}
+
+
+@route("POST", "/robots/{id}/promotions/back")
+def promotion_back(c: Ctx):
+    """`{reason}`: the version that was current before the model now on the robot was put there is current again, and the row says who asked. Open to every client: going back takes a
+    model off. 409 when no promoted model is on the robot."""
+    return 201, {"ok": True, "promotion": profiles.back(c.mc.robot(c.args["id"]), c.mc.promotions, c.client(), c.body)}
 
 
 @route("GET", "/robots/{id}/profile/diff")
@@ -728,26 +749,36 @@ def training_confirm_import(c: Ctx):
     return {"ok": True, "request": req}
 
 
-@route("POST", "/training-requests/{id}/approve")
-def training_approve(c: Ctx):
-    """`{action: submit|cancel|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (RFC-0057 step 5). Answers once with the approval token, for the trainer
-    service; the ledger keeps an event that names the nonce and never the token. A `no-real` token cannot give it, and no MCP tool may call it."""
-    if c.identity is None:      # whatever `--require-tokens` says: this call makes a credential, so it is never open
-        raise unauthorized("the go needs a Mission Control token: Authorization: Bearer mc_... (make one with `mission-control token create`)")
+# What an operator-only call is for, in the words of each refusal: (the act, what needs the approver scope, the verb a `no-real` token may not do).
+GO = ("the go", "the go for a training job", "give the go for a training job")
+PROMOTION = ("a promotion", "a promotion", "make a promotion")
+
+
+def operator_only(c: Ctx, act: str, what: str, verb: str) -> None:
+    """The checks of a call only the operator makes: a Mission Control token whatever `--require-tokens` says, with the approver scope, a JSON body and the page's own origin."""
+    if c.identity is None:      # whatever `--require-tokens` says: this call makes a credential or a record of who put a model on a robot, so it is never open
+        raise unauthorized(f"{act} needs a Mission Control token: Authorization: Bearer mc_... (make one with `mission-control token create`)")
     if c.scope == NO_REAL:
-        raise scope_forbids_approval()
+        raise scope_forbids_approval(verb)
     if c.scope != APPROVER:       # a plain token, and any token a POST /tokens made, is refused: the scope is the host's to grant
-        raise approver_required()
+        raise approver_required(what)
     if c.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
-        raise ApiError(415, "unsupported_media_type", "the go is a JSON body: Content-Type: application/json")
+        raise ApiError(415, "unsupported_media_type", f"{act} is a JSON body: Content-Type: application/json")
     forwarded = c.headers.get_all("X-Forwarded-Host") or []
     if len(forwarded) > 1:
         raise ApiError(400, "bad_forwarded_host", "X-Forwarded-Host is given once: the Observatory's mount sets it, and a second one is not a mount's")
     origin = c.headers.get("Origin")      # the browser's own host is the mount's X-Forwarded-Host when the call came through the Observatory's /control/, else the Host
     if origin and urlsplit(origin).netloc != (forwarded[0].strip() if forwarded else c.headers.get("Host")):
-        raise ApiError(403, "cross_site", f"the go is given from this server's own page or by a client with no Origin, not from {origin}")
+        raise ApiError(403, "cross_site", f"{act} is given from this server's own page or by a client with no Origin, not from {origin}")
     if c.headers.get("Sec-Fetch-Site") == "cross-site":
-        raise ApiError(403, "cross_site", "the go is not given from another site's page")
+        raise ApiError(403, "cross_site", f"{act} is not given from another site's page")
+
+
+@route("POST", "/training-requests/{id}/approve")
+def training_approve(c: Ctx):
+    """`{action: submit|cancel|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (RFC-0057 step 5). Answers once with the approval token, for the trainer
+    service; the ledger keeps an event that names the nonce and never the token. A `no-real` token cannot give it, and no MCP tool may call it."""
+    operator_only(c, *GO)
     out = c.mc.training.approve(_int(c.args["id"], "training request"), c.body, c.client())
     return {"ok": True, **out}
 

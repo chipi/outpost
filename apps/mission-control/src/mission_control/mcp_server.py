@@ -25,6 +25,8 @@ start_calibration, cancel_calibration, keep_calibration).
 - **No profile writes** (a profile carries the robot's limits, which a goal may only add to): an agent reads versions and
   diffs them, and chooses among the ones the operator saved; it saves and imports none. A calibration's keep writes only
   the value its procedure measured, inside the procedure's bounds; the operator's tape (`reference`) is not a tool.
+- **No promotion** (PRD-005 FR6.3): putting a trained model on a robot, and going back from one, are the operator's own calls in Mission Control; no tool and no allowed route makes
+  or reads them, and a choice of version that changes the robot's local controller, either way, is refused here.
 - **No real robots by default** (§3.8, RFC-0002 §3.5: a real run needs the operator in the room): unless the operator
   started this server with MISSION_CONTROL_MCP_ALLOW_REAL=1, `target` is `sim`, and every tool that moves or reconfigures a robot (a
   goal, driving, a calibration, which walks with no wall or cliff check, the choice of a profile version) is refused for a
@@ -43,6 +45,8 @@ from urllib.parse import quote
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+
+from .promotions import sim_controller
 
 def q(value) -> str:
     """A value as one path segment: a slash in an id cannot make another route."""
@@ -229,8 +233,14 @@ def build_server(base_url: str | None = None, client: str | None = None, allow_r
     @mcp.tool()
     def use_profile_version(robot_id: str, version: int) -> dict:
         """Make a version the operator or a calibration saved the current one again; it runs from the next goal. Not for a real
-        robot unless the operator allowed real runs. An agent cannot write a profile."""
+        robot unless the operator allowed real runs. An agent cannot write a profile, and cannot change the robot's local controller: a switch to or from a trained model is
+        the operator's, in Mission Control (PRD-005 FR6.3)."""
         api.sim_robot(robot_id)
+        running = api.call("GET", f"/robots/{q(robot_id)}/profile")["profile"]["profile"]
+        wanted = api.call("GET", f"/robots/{q(robot_id)}/profile/export", query={"version": version})["export"]["profile"]
+        if sim_controller(running) != sim_controller(wanted):
+            raise Refused(f"refused: version {version} changes the local controller ({sim_controller(running)} to {sim_controller(wanted)}): putting a trained model on a robot or taking it off "
+                          f"is the operator's, in Mission Control; an agent may propose it in words")
         return api.call("PUT", f"/robots/{q(robot_id)}/profile/current", {"version": version})
 
     # --- calibration ---------------------------------------------------------------------------------------------

@@ -27,7 +27,7 @@ is `{"ok": false, "error": {"code", "message", ...data}}` with an honest status 
 | 401 | `unauthorized` (tokens are required and the call has none, or one that is not valid) |
 | 404 | `not_found` (`what`, `id`), `no_route`, `no_map`, `no_recogniser`, `no_sighting` (the duck's camera runs with a goal), `no_profile` (the robot's file holds the robot itself: no versions), `no_calibration` (the navigator does not calibrate), `no_calibration_run`, `no_facts` and `no_actions` (RFC-0032: the robot's adapter reads no facts, or it reports no actions and its robot file names none) |
 | 405 | `method_not_allowed` |
-| 409 | `held` (`holder`, `since`), `lease_ended` (`reason`), `no_lease`, `not_holder`, `unknown_connection` (the gate's: that connection is closed), `robot_busy`, `no_drive` (`robot`: a goal run, alone or in a group, on a robot whose profile declares `body.drive` "none", the bench rig; refused before `robot_offline`, nothing is queued; a hand drive on it is refused `no_drive` too), `run_ended`, `goal_running`, `name_taken`, `label_taken`, `site_in_use`, `area_in_use`, `map_in_use` (`runs`: the ids of the queued or running goal runs that name the map), `map_retired` (`site`, `map`: a run names a retired map), `map_files_damaged` (`sha256`: a map's stored files are no longer the map they were kept as), `already_revoked` (a token), `real_runs_not_allowed` (a drive or a calibration on a real robot whose file lacks `allow_real_runs`; a goal run is `refused` instead); the profile versions: `installation` (the installation file is wrong), `no_store` (no version store on this machine; also a map import when Mission Control has no state folder to keep the file in), `profile` (the stored profile cannot be read), `profile_not_writable`; a calibration: `calibration_running`, `not_done`, `reference_by_truth`, `already_kept`, `no_value`, `implausible` (`value`), and the navigator's own refusal under its own code (`refused` when it gives none; `holder`) |
+| 409 | `held` (`holder`, `since`), `lease_ended` (`reason`), `no_lease`, `not_holder`, `unknown_connection` (the gate's: that connection is closed), `robot_busy`, `no_drive` (`robot`: a goal run, alone or in a group, on a robot whose profile declares `body.drive` "none", the bench rig; refused before `robot_offline`, nothing is queued; a hand drive on it is refused `no_drive` too), `run_ended`, `goal_running`, `name_taken`, `label_taken`, `site_in_use`, `area_in_use`, `map_in_use` (`runs`: the ids of the queued or running goal runs that name the map), `map_retired` (`site`, `map`: a run names a retired map), `map_files_damaged` (`sha256`: a map's stored files are no longer the map they were kept as), `already_revoked` (a token), `real_runs_not_allowed` (a drive or a calibration on a real robot whose file lacks `allow_real_runs`; a goal run is `refused` instead); the profile versions: `installation` (the installation file is wrong), `no_store` (no version store on this machine; also a map import when Mission Control has no state folder to keep the file in), `profile` (the stored profile cannot be read), `profile_not_writable`, `promotion_required` and the promotion's own codes (`POST /robots/{id}/promotions`); a calibration: `calibration_running`, `not_done`, `reference_by_truth`, `already_kept`, `no_value`, `implausible` (`value`), and the navigator's own refusal under its own code (`refused` when it gives none; `holder`) |
 | 413 | `too_large` (a body over 1 MB; the one call that takes a map file, `POST /sites/{s}/maps`, takes 16 MB) |
 | 422 | `bad_scope` (a token scope that does not exist), `invalid` (also a drive `vx`/`vyaw` that is null or not finite, and a `site` that is not text), `stand_turn_below_floor` (a hand drive, `min_rad_s`), `bad_goal`, `unknown_kind`, `bad_guardrail`, `bad_outline`, `bad_bundle`, `bad_map` (a map import the reader refuses: its message names the file and the rule), `bad_anchor`, `bad_start_pose`, `bad_map_mode` (a run's `map_mode` or `map`; also `bad_map` for a map of another site), `scene_needs_sim`, `map_needs_site`, `no_default_map` (a run's map: "Goals"), `bad_params` (a calibration's), `profile` (a profile that does not validate) |
 | 500 | `internal` (a bug: the server's stderr has the line) |
@@ -62,11 +62,14 @@ A command to an offline robot is an error and nothing is queued. A goal that a r
 | `GET /api/v1/robots/{id}/facts[?refresh=1]` | what the robot is and runs (RFC-0032 section 3.1), read only, no lease: `{facts}` with `read_at` (wall clock, when it was read), `identity`, `software [{name, running, installed}]`, `interface`, `behaviours [{slot, artefact, ...}]`, `update`, `battery` where the robot gives them (a part it does not give is left out, never made up), `absent [{method or part, service?, reason}]` (what it could not be asked, with why) and, for the duck, `raw` (robotd's own replies, nothing lost). Read when the robot comes online, kept, and read again with `refresh=1` (`503 facts_unavailable` when that fails: the older facts stay). The NXT's `interface` is `fake` (true) for nxt-web `--fake`, and for `--sim` (additive) `simulated` (true) and `engine` (`mujoco`, as nxt-web's status `simulator.engine` says; a connector older than ADR-0039 may say `kinematic`, which is shown as it is) instead of `fake`, and its `identity.name` is `sim` for the simulated brick. The EV3's is the same under the gate on a simulated brick, `ev3_sim.py` (its `robot.state` carries `simulated` and `simulator {engine}`; `link_detail` says `mujoco simulator`, not "on the brick"): `simulated` true and `engine` `mujoco` instead of `fake`; the brick's own `interface` is unchanged. A run records the facts as read when it started (`facts` of a goal run). `404 no_facts` for a robot whose adapter reads none |
 | `GET /api/v1/robots/{id}/actions[?refresh=1]` | the action catalogue (RFC-0032 section 3.3), read only: `{robot, read_at, error, actions}`; an action is `{actionType, kind (motion, expression or effector, null when unknown), blockingTypes, actionScopes, pauseAllowed, cancelAllowed (VDA 5050's names), irreversible, duration_s, params, backed_by, source}`, `source` `robot` (it reported it) or `file` (only the robot file names it: `factsheet.protocolFeatures.mobileRobotActions` and `capabilities.skills`); the robot's fields win, the file fills what it cannot tell. `error` says why the robot's own report could not be read (the file's part is still there). Nothing here runs an action: running one is phase 2, through the gate. `404 no_actions` for a robot that reports none and whose file names none |
 | `GET /api/v1/robots/{id}/profile` | the robot's profile on this machine (phase 5 step 1, `profiles.py`): `running {path, checksum}` (the file a goal started now runs), `current`, `versions [{version, checksum, current}]`, `writable` and `why_not`, `profile` (the running file, whole); `404 no_profile` for a robot file that holds the robot itself |
-| `POST /api/v1/robots/{id}/profile` | `{profile}`, the whole profile: validated, saved as the next version of the store under the installation's `state` folder and made current (the store seeded with the robot's own file first when empty); `201 {saved {version, checksum, applies}}`. It runs from the next goal. `409 profile_not_writable` when the installation would not run it (no `state`, or `robots.<robot>.profile` is not the store's folder for the robot), saying what to set; nothing is written. `422 profile`: invalid, or the same as the current version |
-| `PUT /api/v1/robots/{id}/profile/current` | `{version}`: an existing version made current again (going back), from the next goal |
+| `POST /api/v1/robots/{id}/profile` | `{profile}`, the whole profile: validated, saved as the next version of the store under the installation's `state` folder and made current (the store seeded with the robot's own file first when empty); `201 {saved {version, checksum, applies}}`. It runs from the next goal. `409 profile_not_writable` when the installation would not run it (no `state`, or `robots.<robot>.profile` is not the store's folder for the robot), saying what to set; nothing is written. `422 profile`: invalid (a `real` variant that names a learned controller is invalid), or the same as the current version. `409 promotion_required`: the profile's simulator variant names a learned controller other than the one on the robot now; a model reaches a robot by a promotion only. A profile that names the rules while a promoted model is on the robot is saved, and that is recorded as a going back |
+| `PUT /api/v1/robots/{id}/profile/current` | `{version}`: an existing version made current again (going back), from the next goal. `409 promotion_required` for a version whose simulator variant names a learned controller other than the one on the robot now (a version naming the one that is on it is allowed). A version that names the rules while a promoted model is on the robot is made current and recorded as a going back, by the caller; if the row cannot be written the earlier version is current again |
 | `GET /api/v1/robots/{id}/profile/export?version=` | one version (default the current) as `{export, robot, version, checksum, profile_version, profile}`, to import on another machine; the checksum is over the profile as stored (validated, not migrated), its notes included, `profile_version` the schema version it was taken in |
-| `POST /api/v1/robots/{id}/profile/import` | `{export}`: the checksum checked against the profile (`422 profile` when it does not match, nothing written), saved as the next version and made current; one with a checksum already in the store is not saved twice |
+| `POST /api/v1/robots/{id}/profile/import` | `{export}`: the checksum checked against the profile (`422 profile` when it does not match, nothing written), saved as the next version and made current; one with a checksum already in the store is not saved twice. `409 promotion_required` as for a save |
 | `GET /api/v1/robots/{id}/profile/diff?a=&b=[&notes=1]` | `{changes [{path, a, b}], notes_changed, only_notes}`, leaf by leaf; `measured` and `why` only with `notes`; `notes_changed` counts the notes that differ, and `only_notes` is true when nothing but notes does (two checksums, no value changed) |
+| `GET /api/v1/robots/{id}/promotions` | `{robot, promotions, on}` (RFC-0059 step P4, `profiles.py`, `promotions.py`; PRD-005 FR6): the robot's promotion records, newest first, and `on`, the 'promote' record whose model is on the robot now (its current version's learned controller), else null. `404 no_profile` for a robot file that holds the robot itself. Not in the MCP allow-list |
+| `POST /api/v1/robots/{id}/promotions` | `{version, reason, project, attempt, comparison}`: the operator puts a trained model on a simulated robot. The operator's own call: a token with the approver scope, `Content-Type: application/json` and the page's own origin, the checks of `approve` below (`401 unauthorized`, `403 approver_required`, `403 scope_forbids_approval`, `415`, `403 cross_site`), whatever `--require-tokens` says. `201 {promotion}`: the saved `version` is made current and a row is written; if the row cannot be written the earlier version is current again. Refused before anything changes: `409 not_simulated` (the robot's variant is not `sim`), `422 profile` (no such version, or a profile that does not validate, which includes a `real` variant naming a learned controller), `409 no_model` (the version names the rules), `409 model_missing`, `409 model_checksum` (the file's checksum is not its name), `409 model_record` (no record, or a bare sidecar), `409 model_mismatch` (the record is for another robot or layer, another observation layout, or says the profile is not what the model trained on), `409 models_not_named`, `409 already_current`, `409 no_way_back` (no current version to go back to), `422 invalid` (`reason`: text of 1 to 2000 characters; `project`: text; `attempt`: its name in the project, `a1`, `a2`…; `comparison`: an object of exactly `set` (text), `passes`, `scenes`, `contacts`, `baseline_passes`, `baseline_contacts` (whole numbers from 0), `p_value` (0 to 1), `interval` (null or two numbers), `source` (text: a link or a path)). No MCP tool and no allowed route makes it |
+| `POST /api/v1/robots/{id}/promotions/back` | `{reason}`: makes current the version that was current before the model now on the robot was put there, and records a 'back'. Safe to ask of anyone, so no approver scope: the record names the caller (the token's client, else the body's, else `X-Client`, else `api`). `201 {promotion}`; `409 nothing_promoted` when no promoted model is on the robot; `422 invalid` for no reason. Not in the MCP allow-list |
 | `GET /api/v1/robots/{id}/calibration` | the robot's calibration (phase 5 item 4a unit A3, `calibration.py`, navigator contract 1.3): `{robot, variant, procedures, run, writable, why_not}`. A procedure is `{id, title, what, sets, current, bounds, steps [{id, who, text}], available, why_not, params}`: `sets` the profile path a kept value goes to, `current` its value now (the running variant's), `available` whether the robot's navigator drives it (a navigator below 1.3 drives none; one that speaks 1.3 or later may list none, as the NXT's core does), `why_not` when it does not, said from what the navigator reported: the contract its `hello` named, and whether it listed the procedure (never a version guessed), `params` the navigator's defaults. `run` is the latest run or null, read from the navigator when asked; `404 no_profile` for a robot file that holds the robot itself, `404 no_calibration` for a robot whose navigator does not calibrate, `503 navigator_unreachable` |
 | `POST /api/v1/robots/{id}/calibration` | `{procedure, params?}`: starts a run, `201 {run}`; the navigator holds the robot while it walks and STOP ends it. `409`: `calibration_running`, `robot_busy` (a goal run holds it), `busy`, `held` (+ `holder`); `422 bad_params`; `404 not_found` for a procedure Mission Control does not have |
 | `POST /api/v1/robots/{id}/calibration/cancel` | the robot stands and the run ends `cancelled`: `{run}` |
@@ -827,9 +830,9 @@ accepted). The same confirm again is the row that is there; other hashes for a r
 one: `409 import_already_confirmed`. Mission Control imports `learning` for the job's rules only;
 it never runs an import and holds no import key.
 
-**The store** is at schema version 13
-(12 to 13 adds the table `tasks`, "Tasks"). Migration 10 to 11 adds three tables and changes
-nothing that
+**The store** is at schema version 14
+(13 to 14 adds the table `promotions`, "Promotions"; 12 to 13 adds the table `tasks`, "Tasks").
+Migration 10 to 11 adds three tables and changes nothing that
 was there; migration 11 to 12 adds one nullable column, `job_json`, to `training_requests` (a store
 at 10 goes straight to 12, and every request it had keeps its rows, with `job_json` null):
 
@@ -840,7 +843,7 @@ at 10 goes straight to 12, and every request it had keeps its rows, with `job_js
 | `training_imports` | `request_id` (one row per request), `bundle_sha256`, `model_sha256`, `at`, `client` |
 
 **Deploying this build runs a production migration (to 12; from 10 it runs 10 to 11 and 11 to 12)
-on the operator's store, and an older build refuses a version 13 store** (`schema version 13, this
+on the operator's store, and an older build refuses a version 14 store** (`schema version 14, this
 build knows 11`, or 10). Back the store up
 first, with Mission Control stopped: `cp -a <state folder>/mission-control.sqlite* <a folder of your
 own>/`. To go back, stop it, restore that copy and start the previous image. The image now carries
@@ -870,6 +873,41 @@ would stop that (RFC-0059 section 6.5).
 because the job's document is not kept (only the columns above); the trainer's own `check`, the
 approval token and any contact with a trainer are step 5; a request's job bundle is not stored here.
 
+## Promotions (RFC-0059, step P4)
+
+The record that the operator put a trained model on a simulated robot, and that they went back
+(PRD-005 FR6.1 to FR6.6; RFC-0031 sections 7.1 and 7.3). **Built: the server side only. The page
+that shows the record and asks for the promotion is not built.**
+
+A trained model reaches a robot as a saved profile version made current (FR6.5); the profile
+store holds what is current, and the table says who put a model there, why, and which version is
+the way back. A version that names a model is made by `outpost-runner profile candidate` and is
+not current until a promotion makes it so: saving, importing or choosing a version whose simulator
+variant names a learned controller other than the one on the robot is `409 promotion_required`.
+Choosing a version that names the rules stays open, and when it takes a promoted model off it is
+recorded as a going back, by the caller.
+
+| Table | Columns |
+| --- | --- |
+| `promotions` | `id`, `at`, `robot` (the registered name, the store's key), `kind` (`promote` or `back`), `version` (the version made current), `from_version` (the one that was current), `model_sha256` (null for a going back to the rules), `client`, `reason`, `project`, `attempt`, `comparison` (JSON, as sent); append-only (two triggers refuse an update and a delete) |
+
+**What a promotion checks**, all before anything changes: the robot runs in `sim`; the version
+validates (a `real` variant that names a learned controller does not, FR6.4); its simulator
+variant names `learned@<8 hex>` with `models.local_controller.sha256`; that model is in the
+installation's models folder, its file's checksum is its name, and its record (`modelrecord`) is
+for this robot and layer, has the observation layout the controller builds, and its `trained_on`
+values equal the profile's. **The record carries no walker** (RFC-0031 section 6.3 lists one for
+its `body`; `modelrecord` has none), so none is compared. The model's options (`lateral`,
+`floor`, `pivot`) are not part of what is compared: the model is.
+
+**The way back** is the promotion's `from_version`. Two models promoted one after the other are a
+stack: going back from the second makes the first's version current, and going back again makes
+the version before the first current. `on` is the newest promotion of the model that is on the
+robot now.
+
+**The comparison** is stored as sent, with exactly the numbers FR6.6 names and a link or path to
+where they are from. Nothing here recomputes it or checks it against the Observatory.
+
 ## The MCP server
 
 `mission-control mcp [--url http://127.0.0.1:8060]` (stdio; env `MISSION_CONTROL_URL`) is the way in
@@ -895,7 +933,7 @@ of this API against the tools, with the reason for each one that is not a tool.
 | `list_sites`, `get_site`, `list_areas`, `get_area`, `area_at`, `list_objects`, `get_inventory`, `get_site_guardrails`, `export_site` | the sites, read only |
 | `label_object` | name an object (RFC-0014 §3.5.2) |
 | `get_profile`, `get_profile_version`, `diff_profile_versions` | the robot's profile versions, read |
-| `use_profile_version` | make a saved version current again (`PUT .../profile/current`); a real robot only with the operator's switch |
+| `use_profile_version` | make a saved version current again (`PUT .../profile/current`); a real robot only with the operator's switch; refused when the version's local controller is not the robot's (a trained model on or off a robot is the operator's, PRD-005 FR6.3) |
 | `get_calibration` | the procedures and the latest run, read |
 | `start_calibration`, `cancel_calibration`, `keep_calibration` | start, end and keep a run (`odometry_scale`); start and keep a real robot's only with the operator's switch |
 
@@ -911,6 +949,9 @@ may not do, and how:
   A held robot is refused to the agent, naming the holder.
 - **Draw, change or delete areas, make or delete sites, import a site, set a site's guardrails,
   assign a robot to a site** (RFC-0014 §3.5.3: the operator's): not tools, not allowed routes.
+- **Promote a model, or go back from one** (PRD-005 FR6.3): no tool and no allowed route makes
+  or reads a promotion, and `use_profile_version` is refused for a version that changes the
+  robot's local controller, either way. An agent may say in words what it would promote.
 - **Write a profile** (save, import): a profile carries the robot's limits, which a goal may only
   add
   to. Not tools, not allowed routes; an agent reads versions, diffs them, chooses among the saved

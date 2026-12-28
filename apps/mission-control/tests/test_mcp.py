@@ -26,8 +26,10 @@ from mission_control.api import serve
 from mission_control.core import MissionControl
 from mission_control import mcp_server
 from mission_control.mcp_server import ALLOWED, Api, Refused, build_server
+from mission_control.promotions import sim_controller
 from mission_control.robots import RobotConfig
 from runfile import installation
+from runfile.profile import merge_variant
 from runfile.profilestore import Store
 
 fs = copy.deepcopy(FAKE_FILE["factsheet"])
@@ -320,6 +322,27 @@ async def wrap_up(c):
     err, j = await tool(c, "use_profile_version", robot_id="duck-real", version=2)
     check("must fail: choosing the profile a real robot runs is refused without MISSION_CONTROL_MCP_ALLOW_REAL, before it leaves the process",
           err and "refused" in j and "real" in j and http("GET", "/robots/duck-real/profile")["profile"]["current"] == 1, j)
+    # PRD-005 FR6.3: a switch that changes the robot's local controller, either way, is the operator's; no tool promotes
+    ps = Store(INST_STATE / "profiles")
+    sha = "ab" * 32
+    plugins = {**merge_variant(repo, "sim")["plugins"], "local_controller": f"learned@{sha[:8]}"}
+    learned = {**repo, "variants": {**repo["variants"], "sim": {**repo["variants"]["sim"], "plugins": plugins, "models": {"local_controller": {"sha256": sha, "options": {}}}}}}
+    n_model = ps.save_candidate("duck", learned, {"candidate": 1})
+    check("(a version naming a trained model is in the store as a candidate, current is still 1)", sim_controller(learned) == f"learned@{sha[:8]}" and sim_controller(repo) == "rules@1" and ps.current("duck") == 1)
+    err, j = await tool(c, "use_profile_version", robot_id="duck-1", version=n_model)
+    check("must fail: choosing a version that puts a trained model on the robot is refused, saying it is the operator's, in Mission Control; current unchanged",
+          err and "refused" in j and "local controller" in j and "operator" in j and ps.current("duck") == 1, j)
+    ps.use("duck", n_model)           # as if the operator had promoted it
+    err, j = await tool(c, "use_profile_version", robot_id="duck-1", version=1)
+    check("must fail: ... and so is choosing one that takes the model off; current unchanged", err and "refused" in j and "local controller" in j and ps.current("duck") == n_model, j)
+    ps.use("duck", 1)
+    err, j = await tool(c, "use_profile_version", robot_id="duck-1", version=2)
+    check("a switch between versions of the same local controller is still the agent's", not err and ps.current("duck") == 2, j)
+    ps.use("duck", 1)
+    err, j = await tool(c, "promote", robot_id="duck-1", version=n_model)
+    check("must fail: there is no tool that promotes", err and "Unknown tool" in str(j), j)
+    ps.path("duck", n_model).unlink()           # the calibration below keeps its value as the next version, as it did before this candidate
+    ps.candidate_path("duck", n_model).unlink()
     for bad in ("save_profile", "import_profile", "update_profile"):
         err, msg = await tool(c, bad)
         check(f"must fail: '{bad}' is not a tool (a profile carries the robot's limits: the operator writes it)", err and "Unknown tool" in str(msg), msg)
@@ -531,6 +554,7 @@ for method, path in (("GET", "/training-requests"), ("POST", "/training-requests
         check(f"the guard refuses {method} {path}", False)
     except Refused as exc:
         check(f"the guard refuses {method} {path}", "refused" in str(exc))
+check("no allowed route names a promotion: the operator's own call, in Mission Control", not any("promotion" in rx.pattern for m, rx in ALLOWED), [rx.pattern for m, rx in ALLOWED if "promotion" in rx.pattern])
 check("no allowed route names the training ledger", not any("training" in rx.pattern for m, rx in ALLOWED), [rx.pattern for m, rx in ALLOWED if "training" in rx.pattern])
 check("every allowed route is one a tool uses: 42 routes, none a write on areas, sites, imports, takeovers, fire, tokens or a profile save", len(ALLOWED) == 42
       and not any(("area" in rx.pattern and m != "GET") or "takeover" in rx.pattern or "fire" in rx.pattern or "import" in rx.pattern or "tokens" in rx.pattern for m, rx in ALLOWED) and not any(m == "POST" and re.search(r"profile$|profile/import|reference", rx.pattern) for m, rx in ALLOWED), len(ALLOWED))

@@ -21,6 +21,7 @@ from .events import EventBus
 from .environments import HostRefused
 from .robots import ConfigError, RobotRuntime, make_adapter, unreadable_config
 from .sites import UNPLACED, Sites
+from .promotions import Promotions
 from .training import Training
 from .telemetry import adapter_key, make as make_telemetry_hook
 from .store import Store, dumps, loads
@@ -92,6 +93,7 @@ class MissionControl:
                            budget_of=lambda rid: self.robots[rid].cfg.error_budget if rid in self.robots else None)
         self.tokens = Tokens(self.store, wall)
         self.training = Training(self.store, wall)
+        self.promotions = Promotions(self.store, wall)
         self._planned: dict = {}               # a goal the model planned (its JSON) -> (request_sha256, prompt_sha256), the last PLANNED_KEEP (memory only: a restart forgets them)
         self._cancel_requested: dict = {}      # run id -> wall time the navigator took its cancel, until the run ends (memory only: a restart ends the run)
         self.robots: dict = {}

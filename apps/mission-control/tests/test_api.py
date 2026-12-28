@@ -956,6 +956,27 @@ st, b = tcall("POST", "/training-requests", {"job": job_doc(attempt=20), "client
 check("with a token the request is the token's client's, whatever the body says", st == 201 and b["request"]["client"] == "operator" and b["request"]["events"][0]["client"] == "operator", (st, b))
 st, b = tcall("POST", f"/training-requests/{b['request']['id']}/state", {"state": "window_given", "client": "someone-else"}, T_NOREAL)
 check("a no-real token may keep the ledger (it moves no robot), under its own name", st == 200 and b["request"]["events"][-1]["client"] == "planner", (st, b))
+_, T_APPROVER = mc.tokens.create_approver("operator-host")
+st, b = tcall("POST", "/robots/fake-1/promotions", {}, T_OP)
+check("a promotion needs the approver scope, like the go for a training job: a plain token is 403 approver_required, naming the promotion", st == 403 and b["error"]["code"] == "approver_required"
+      and b["error"]["message"].startswith("a promotion needs a token with the approver scope"), (st, b))
+st, b = tcall("POST", "/robots/fake-1/promotions", {}, T_NOREAL)
+check("... a no-real token is 403 scope_forbids_approval", st == 403 and b["error"]["code"] == "scope_forbids_approval" and "make a promotion" in b["error"]["message"], (st, b))
+st, b = tcall("POST", "/robots/fake-1/promotions", {})
+check("... and with no token 401", st == 401, (st, b))
+st, b = tcall("POST", "/robots/fake-1/promotions", {}, T_APPROVER)
+check("an approver token reaches the robot, whose file holds the robot itself and so has no versions: 404 no_profile, nothing written", st == 404 and b["error"]["code"] == "no_profile"
+      and mc.store.one("SELECT COUNT(*) AS n FROM promotions")["n"] == 0, (st, b))
+st, b = tcall("POST", "/robots/fake-1/promotions/back", {"reason": "x"}, T_OP)
+check("going back needs no approver scope: a plain token reaches the robot (404 no_profile), and with tokens required a call with none is 401", st == 404 and b["error"]["code"] == "no_profile"
+      and tcall("POST", "/robots/fake-1/promotions/back", {"reason": "x"})[0] == 401, (st, b))
+st, b = tcall("POST", "/training-requests/1/approve", {"action": "submit"}, T_OP)
+check("the go for a training job says what it did before the promotion shared its checks", st == 403 and b["error"]["code"] == "approver_required"
+      and b["error"]["message"].startswith("the go for a training job needs a token with the approver scope"), (st, b))
+st, b = tcall("POST", "/training-requests/1/approve", {"action": "submit"}, T_NOREAL)
+check("... and a no-real token's refusal", st == 403 and b["error"]["code"] == "scope_forbids_approval" and "cannot give the go for a training job (that is the operator's own action)" in b["error"]["message"], (st, b))
+st, b = tcall("POST", "/training-requests/1/approve", {"action": "submit"})
+check("... and with no token", st == 401, (st, b))
 tsrv.shutdown()
 tsrv.server_close()
 _lsrv.shutdown()

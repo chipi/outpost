@@ -89,12 +89,12 @@ def unauthorized(message: str = "this call needs a token: Authorization: Bearer 
     return ApiError(401, "unauthorized", message)
 
 
-def scope_forbids_approval() -> ApiError:
-    return ApiError(403, "scope_forbids_approval", f"this token's scope is {NO_REAL}: it cannot give the go for a training job (that is the operator's own action)", scope=NO_REAL)
+def scope_forbids_approval(verb: str = "give the go for a training job") -> ApiError:
+    return ApiError(403, "scope_forbids_approval", f"this token's scope is {NO_REAL}: it cannot {verb} (that is the operator's own action)", scope=NO_REAL)
 
 
-def approver_required() -> ApiError:
-    return ApiError(403, "approver_required", "the go for a training job needs a token with the approver scope, which only the host can make: "
+def approver_required(what: str = "the go for a training job") -> ApiError:
+    return ApiError(403, "approver_required", f"{what} needs a token with the approver scope, which only the host can make: "
                     "mission-control token create --client NAME --approver --out FILE (a process running as the operator can run it)", scope=APPROVER)
 
 
