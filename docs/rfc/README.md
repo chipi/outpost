@@ -182,7 +182,9 @@ the work was in use.
   the page; not built)
 - [RFC-0062 — One simulated clock for the LEGO robots](RFC-0062-one-simulated-clock.md)
   (Accepted 2026-12-28 for the NXT; step 1 of 5 built)
-- [RFC-0063 — Say what world you want](RFC-0063-worlds-and-the-shared-harness.md) (Proposed,
-  2026-12-28: a world designer, and the agent harness as a library of its own; not built)
+- [RFC-0063 — Say what world you want](RFC-0063-worlds-and-the-shared-harness.md) (Accepted,
+  2026-12-28; not built)
+- [RFC-0064 — The harness: one way to give an AI a job, its tools and its limits](RFC-0064-the-harness.md)
+  (Proposed, 2026-12-28)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

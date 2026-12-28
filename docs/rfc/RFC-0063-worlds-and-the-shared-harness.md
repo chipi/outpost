@@ -1,6 +1,6 @@
 # RFC-0063: Say what world you want: a world designer, and the harness as a library of its own
 
-**Status:** Accepted by the operator, 2026-12-28, with section 2.1 and the use of made worlds for
+**Status:** Accepted by the operator, 2026-12-28, with the use of made worlds for
 missions (section 9) added on their word. Nothing here is built yet. The measurements in section 6
 are from throwaway code that is not in the repository. The robotics lab session reviewed it the
 same day; section 12 lists what that changed. **From:** the operator, 2026-12-28: "we have a
@@ -32,69 +32,17 @@ Two things are proposed:
 files or lists of coordinates for a thousand seats. It says "terraces round the pitch, 22 rows,
 a gangway every 9 blocks", and code places them, refuses what cannot be, and says why.
 
-## 2. The harness, alone: `libs/harness`
+## 2. The harness
 
-A library, standard library only, importing nothing of the lab. It is not a service: each program
-that uses it runs it in its own process, so there is no second server to keep up. If a third user
-ever needs it over the network, a service can wrap it without changing it.
-
-| It holds | It does not hold |
-| --- | --- |
-| the loop: ask the model, check the answer, name the next step, take its result | any tool, or the running of one: the program that uses the harness runs the step and hands back the result |
-| the tool contract: a name, its fields, a check, what it does | what a robot, a room or a goal is |
-| budgets (steps, minutes, thoughts), refusals, questions, STOP | how a tool's result is judged true |
-| asking a slow model without holding anything up; an answer that comes after a STOP changes nothing | |
-| ending a task whose time ran out; a yes before each step, where asked for | |
-| its own plan, with the reason for each change, and the record | the versions of what is being made; where records are kept |
-| the model client (the lab's proxy; the key stays with the proxy) | a prompt for a domain |
-| the bench: cases, a pretend world, a judge | the cases |
-
-Today these parts are in `libs/missions` (`tasks.py`, `thinker.py`, `planner.py`, `bench.py`),
-mixed with the robot's own: `find`, kinds, areas, labels, what a robot must not do, and which goal
-results count as done. Those stay in `missions`, as its tool set's check and outcome functions.
-
-**The world designer needs no change to the loop**, so the first step is a pure move:
+The harness has its own document, [RFC-0064](RFC-0064-the-harness.md): a library with two users, the
+robot planner and the world designer, and the same controls in Mission Control and the Workshop. For
+worlds it means:
 
 - **Many steps in one answer:** one tool, `build`, takes a list of building steps. All of them are
   applied or none, and the first one refused is named. The robot still does one step at a time.
-- **Going on after "done":** "make the doors wider" is a new task on the same world. A task's end,
-  and a STOP, stay final.
+- **Going on after "done":** "make the doors wider" is a new task in the same conversation, on the
+  same world. A task's end, and a STOP, stay final.
 - **Going back a version:** the versions are the world's, and `libs/worlds` keeps them.
-- **Pictures in the request:** an addition to the model client only.
-
-One addition comes after the move, not with it: a budget for each tool (pictures, model cost), shown
-to the planner so that it can stop early.
-
-**Tested alone:** its tests use a made-up tool set (a list of numbers), a scripted model that
-answers well, badly, late and never, and no robot, simulator, network or key. The twenty sentences
-of RFC-0061 must give the same answers before and after the move.
-
-### 2.1 The same harness, and the same controls, in both places
-
-The operator, 2026-12-28: "check that Mission Control and Workshop use the harness in the same way";
-"a clear indication of available tools, which model it is running, and we should be able to set it
-up", with Open WebUI as a small inspiration.
-
-Today Mission Control has one planner model, set in a file, and its page shows neither the tools nor
-the model's name before a task starts. Both pages get one shared part (`libs/web`), a line under the
-text box:
-
-- **The model**, by name, with whether it is paid. A tap opens the list to choose from. The list is
-  the lab's own setting, never a free address, and the proxy keeps the key.
-- **The tools**, as a number. A tap shows each with one plain sentence, and a switch. A tool that
-  this robot or world cannot use is shown as not available, with the reason.
-- **Set up**, one layer deeper: the default model, and the limits (steps, minutes, model cost).
-
-| Rule | Why |
-| --- | --- |
-| Switching a tool off takes it from the list the model is given, and the harness refuses it | a switch that is only on the page would be no switch |
-| Nobody can switch on what the robot's profile does not have | the profile is the only source of what a robot can do |
-| STOP, `ask` and `report` have no switch | a task must always be able to stop, ask and end |
-| A choice holds from the next task; one that runs keeps its own | a run's record says which model and tools it had |
-| The model, the tools and the limits are in every task's record | two runs can be compared |
-
-The page asks each program for this in the same words: `GET /api/v1/harness` gives the models, the
-tools and the limits; starting a task takes an optional `model` and `tools_off`.
 
 ## 3. The building tools
 
@@ -275,7 +223,7 @@ which world it is, and the page shows the person's name for it.
 
 | Step | What | Try it |
 | --- | --- | --- |
-| W1 | The harness as its own library; the robot planner on it | the twenty sentences give the same answers |
+| W1 | The harness as its own library (RFC-0064, H1) | the twenty sentences give the same answers |
 | W2 | The builder, the catalogue, the cheap checks; the ten hand-written worlds as its tests; the reach check on the navigator's map | `outpost-world build stadium` gives a world file and a picture |
 | W3 | The designer with a model: free stand-ins first, then the seventeen briefs with a cost limit | `outpost-world make "a small café with six tables"` |
 | W4 | The Worlds page: library, prompt, versions, plan and 3D; the line with model and tools, here and in Mission Control | make one in the browser; switch a tool off in either |
@@ -287,7 +235,7 @@ which world it is, and the page shows the person's name for it.
 
 | | Question | Recommendation |
 | --- | --- | --- |
-| Q1 | Harness: a library or a service? | A library, in its own folder (section 2) |
+| Q1 | Harness: a library or a service? | A library, in its own folder (RFC-0064) |
 | Q2 | Is a made world private to this lab, or can it go to the repository? | Private in the data folder; "add to the repository" is a separate act |
 | Q3 | Very large, two-storey and hilly worlds in the first version? | Can be made and looked at, marked "not for missions yet" |
 | Q4 | Who builds what? | The robotics lab session moves the harness (W1), because the code is its own, once the operator says so there. The Workshop session builds the rest |
