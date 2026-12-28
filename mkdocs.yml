@@ -249,6 +249,7 @@ nav:
     - "Twenty sentences (RFC-0061)": wip/TASK-SENTENCES.md
     - "Finding a cube: the runs": wip/FIND-CUBES-RUNS.md
     - "Why the EV3 loses its place": wip/EV3-DRIFT.md
+    - "Why the EV3 swings": wip/EV3-STEERING.md
     - "The core path: the plan": wip/CORE-PATH-PLAN.md
     - "The target architecture: a proposal": wip/TARGET-ARCHITECTURE.md
     - "Consolidation: the inventory": wip/CONSOLIDATION-INVENTORY.md
