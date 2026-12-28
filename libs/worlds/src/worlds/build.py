@@ -186,6 +186,35 @@ class _World:
         return [as_box(o) for o in self.objects]
 
 
+def _to_start(w) -> None:
+    """The world moved so that the robot starts at the origin, facing along x. A robot that its simulator can only stand at the origin (the duck, in Pollen's) can then start in any world, and
+    the map, the truth and the replay share one frame. A quarter turn at a time: a box keeps its own turn and swaps its sides, so rooms and bounds stay along the axes."""
+    sx, sy, yaw = w.start
+    quarter = round(yaw / (math.pi / 2)) % 4
+    r = lambda v: round(v, 4) + 0.0         # + 0.0: no -0.0 in the file
+
+    def at(x, y):
+        x, y = x - sx, y - sy
+        for _ in range(quarter):
+            x, y = y, -x
+        return r(x), r(y)
+
+    def rect(x0, x1, y0, y1):
+        (ax, ay), (bx, by) = at(x0, y0), at(x1, y1)
+        return min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)
+
+    for b in (*w.boxes, *w.markings):
+        b["cx"], b["cy"] = at(b["cx"], b["cy"])
+        if quarter % 2:
+            b["hx"], b["hy"] = b["hy"], b["hx"]
+    for o in w.objects:
+        o["pose"]["x"], o["pose"]["y"] = at(o["pose"]["x"], o["pose"]["y"])
+        o["pose"]["yaw"] = round(math.remainder(o["pose"]["yaw"] - quarter * math.pi / 2, 2 * math.pi), 6)
+    for q in w.rooms:
+        q["x0"], q["x1"], q["y0"], q["y1"] = rect(q["x0"], q["x1"], q["y0"], q["y1"])
+    w.bounds, w.start = list(rect(*w.bounds)), [0.0, 0.0, 0.0]
+
+
 def as_box(o: dict) -> dict:
     """A surprise as the box it is in the simulator."""
     return {"name": o["label"], "cx": o["pose"]["x"], "cy": o["pose"]["y"], "z0": 0.0, "z1": o["size_m"][2], "hx": o["size_m"][0] / 2, "hy": o["size_m"][1] / 2, "yaw": o["pose"]["yaw"],
@@ -204,6 +233,8 @@ def _site(w, name, s):
     x, y, turn = _nums(s.get("start", [x0 + wide / 2, y0 + deep / 2, 0]), 3, "start [x, y, turn]")
     if not (x0 < x < x0 + wide and y0 < y < y0 + deep):
         raise _No(f"the robot would start outside the world, at ({x:g}, {y:g})")
+    if turn % 90:
+        raise _No(f"the robot starts facing 0, 90, 180 or 270 degrees, not {turn:g}: the world is turned so that it starts at 0, and its rooms stay straight")
     w.start = [x, y, round(math.radians(turn), 6)]
 
 
@@ -405,6 +436,8 @@ def build(description: dict) -> dict:
         name = s.get("name", "site")
         if not isinstance(name, str) or not re.fullmatch(r"[^/\n]{1,60}", name) or name in w.names:
             raise StepError(n, s, f"the name {name!r} is used already" if name in w.names else "a name is a short text with no slash")
+        if name == "floor" or name.startswith("floor_"):
+            raise StepError(n, s, "the world's own ground is called floor: give this another name")
         if "known" in s and not isinstance(s["known"], bool):
             raise StepError(n, s, "known is true or false")
         w.names.add(name)
@@ -412,8 +445,9 @@ def build(description: dict) -> dict:
             MAKE[s["do"]](w, name, s)
         except _No as exc:
             raise StepError(n, s, str(exc)) from None
+    _to_start(w)
     return {"id": re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "world", "name": title.strip(), "kind": str(description.get("kind") or "made"), "frame": "world",
-            "bounds": w.bounds, "starts": {"default": w.start}, "ground": w.ground, "boxes": w.boxes, "hazards": [], "rooms": w.rooms,
+            "bounds": w.bounds, "starts": {"default": w.start}, "ground": {"kind": w.ground, "colour": _colour(GROUNDS[w.ground])}, "boxes": w.boxes, "hazards": [], "rooms": w.rooms,
             **({"objects": w.objects} if w.objects else {}), **({"markings": w.markings} if w.markings else {}),
             # today's readers know flat ground only, and must refuse this one: version 2
             **({"scene_version": 2, "terrain": w.terrain} if w.terrain else {})}

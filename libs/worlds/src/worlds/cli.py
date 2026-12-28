@@ -11,7 +11,6 @@ from html import escape
 from pathlib import Path
 
 from . import build, check
-from .catalogue import COLOURS
 
 EXAMPLES = Path(__file__).parent / "examples"
 PROFILE = Path(__file__).resolve().parents[4] / "robots" / "nxt-shooterbot" / "profile.json"
@@ -36,7 +35,7 @@ def plan_svg(scene: dict) -> str:
     body = [shape(m) for m in scene.get("markings", [])] + [shape(b) for b in sorted(scene["boxes"], key=lambda b: b["z1"])] + [shape(build.as_box(o), ring) for o in scene.get("objects", [])]
     r = max(0.1, (x1 - x0) / 150)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0 - 0.3} {-y1 - 0.3} {x1 - x0 + 0.6} {y1 - y0 + 0.6}"><title>{escape(scene["name"])}</title>'
-            f'<rect x="{x0}" y="{-y1}" width="{x1 - x0}" height="{y1 - y0}" fill="{hexa(COLOURS[build.GROUNDS[scene["ground"]]])}"/>{"".join(body)}'
+            f'<rect x="{x0}" y="{-y1}" width="{x1 - x0}" height="{y1 - y0}" fill="{hexa(scene["ground"]["colour"])}"/>{"".join(body)}'
             f'<circle cx="{sx}" cy="{-sy}" r="{r}" fill="#f59632"/><line x1="{sx}" y1="{-sy}" x2="{sx + 2 * r * math.cos(turn)}" y2="{-sy - 2 * r * math.sin(turn)}" stroke="#f59632" stroke-width="{r / 2}"/></svg>')
 
 

@@ -31,6 +31,7 @@ from scipy.spatial import ConvexHull
 
 PROFILE = Path(__file__).resolve().parents[1] / "profile.json"
 NEAR_M = 0.30            # obstacles farther than this from the trunk are not measured (the gap is only wanted near one)
+SOLID = (mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_CYLINDER)      # what a world is built of; paint (no contact bits) is not solid
 REACH_M = 0.15           # a sample with the trunk farther than this from every obstacle is not posed: the body reached 0.1175 m
                          # from the trunk at most over a walking run's 1262 samples (the advisor's measure, ch24-s2, 2026-12-02)
 
@@ -52,7 +53,7 @@ def parts(m: mujoco.MjModel, obstacles: set | None = None) -> tuple:
     """(duck geoms that collide with a world box, obstacle geoms). The obstacles are the scene's own names when given (a raised
     floor slab is not one); without them, world boxes whose top is above z 0, which takes a raised slab for an obstacle."""
     duck = [g for g in range(m.ngeom) if m.geom_bodyid[g] != 0 and (m.geom_contype[g] & 1 or m.geom_conaffinity[g] & 1)]
-    world = [g for g in range(m.ngeom) if m.geom_bodyid[g] == 0 and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX]
+    world = [g for g in range(m.ngeom) if m.geom_bodyid[g] == 0 and m.geom_type[g] in SOLID and (m.geom_contype[g] | m.geom_conaffinity[g])]
     if obstacles is not None:
         obst = [g for g in world if mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) in obstacles]
         missing = obstacles - {mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) for g in obst}
@@ -62,12 +63,12 @@ def parts(m: mujoco.MjModel, obstacles: set | None = None) -> tuple:
     return duck, [g for g in world if m.geom_pos[g][2] + m.geom_size[g][2] > 1e-3]
 
 
-def point_gap(verts: np.ndarray, pos: np.ndarray, rot: np.ndarray, half: np.ndarray) -> float:
-    """The smallest signed distance from the duck's posed vertices to the box: negative inside it (by the depth). Vertices only:
+def point_gap(verts: np.ndarray, pos: np.ndarray, rot: np.ndarray, half: np.ndarray, cylinder: bool = False) -> float:
+    """The smallest signed distance from the duck's posed vertices to the box, or to the upright cylinder (`half` is then its radius and half its height): negative inside it (by the depth). Vertices only:
     a box edge into a mesh face between vertices is not seen (the walls' edges are vertical, the meshes dense). Not
     mj_geomDistance: MuJoCo 3.10 answers 0.0 for a mesh and a box within distmax whatever the gap (2026-12-02, ch24-s2)."""
     local = (verts - pos) @ rot
-    q = np.abs(local) - half
+    q = np.stack([np.hypot(local[:, 0], local[:, 1]) - half[0], np.abs(local[:, 2]) - half[1]], axis=1) if cylinder else np.abs(local) - half
     outside = np.linalg.norm(np.maximum(q, 0.0), axis=1)
     inside = np.minimum(q.max(axis=1), 0.0)
     return float((outside + inside).min())
@@ -114,7 +115,7 @@ def check(run: Path, key: str | None, scene: Path | None, obstacles: set | None 
     duck_set, obst_set = set(duck), set(obst)
     hull = hulls(m, duck)
     mujoco.mj_kinematics(m, d)                      # the world boxes' frames: fixed, read once
-    frames = {og: (d.geom_xpos[og].copy(), d.geom_xmat[og].reshape(3, 3).copy(), m.geom_size[og].copy()) for og in obst}
+    frames = {og: (d.geom_xpos[og].copy(), d.geom_xmat[og].reshape(3, 3).copy(), m.geom_size[og].copy(), m.geom_type[og] == mujoco.mjtGeom.mjGEOM_CYLINDER) for og in obst}
     rows = [json.loads(x) for x in (run / "truth.jsonl").read_text().splitlines() if x.strip()]
     t0 = rows[0]["wall_ns"] if rows else 0
     out = {"run": str(run), "samples": len(rows), "posed": 0, "joints": "recorded", "contacts": [], "gaps": {}, "pairs": []}

@@ -256,11 +256,16 @@ def _duck_scene(path: Path):
     with none (scenes/<id>/scene.json, an installation entry's `scene`) gets the floor its description says: the bounds less each drop (_floors_of), which for the
     apartment is Pollen's own apartment floor. Pollen's simulator has no floor of its own once its plane is replaced, so a scene with neither is refused."""
     from types import SimpleNamespace
+
+    from runfile import scenefile
     try:
         raw = json.loads(path.read_text())
-        piece = lambda d: SimpleNamespace(name=d["name"], cx=d["cx"], cy=d["cy"], hx=d["hx"], hy=d["hy"], z0=d["z0"], z1=d["z1"], yaw=d.get("yaw", 0.0))   # noqa: E731
+        scenefile.carried(raw, str(path))
+        piece = lambda d: SimpleNamespace(name=d["name"], cx=d["cx"], cy=d["cy"], hx=d["hx"], hy=d["hy"], z0=d["z0"], z1=d["z1"], yaw=d.get("yaw", 0.0),   # noqa: E731
+                                          colour=d.get("colour"), shape=d.get("shape", "box"))
         floors = raw.get("floors") or _floors_of(path, raw)
-        return SimpleNamespace(id=raw["id"], boxes=[piece(b) for b in raw["boxes"]], floors=[piece(f) for f in floors])
+        return SimpleNamespace(id=raw["id"], boxes=[piece(b) for b in raw["boxes"]], floors=[piece(f) for f in floors],
+                               objects=raw.get("objects") or [], markings=raw.get("markings") or [], ground=raw.get("ground"))
     except (OSError, ValueError, KeyError) as exc:
         raise Refused(422, "bad_scene", f"{path}: {type(exc).__name__}: {exc}") from None
 

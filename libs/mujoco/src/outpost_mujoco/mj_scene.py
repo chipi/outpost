@@ -11,11 +11,16 @@ import math
 
 import mujoco
 
+from runfile.scenefile import mark_top
 
-def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None, objects: list | tuple = ()) -> None:
+GREY = [0.55, 0.55, 0.6, 1.0]
+
+
+def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None, objects: list | tuple = (), markings: list | tuple = (), ground: dict | None = None) -> None:
     """The floor and every box as static geoms of the spec's world body. Default contact bits (1 and 1): the robot's geoms (contype 2)
     collide with these and not with each other. `objects` are the scene file's (runfile.scenefile.objects_of): each a coloured box geom named `obj/<id>`, `size_m` its x, y and z,
-    standing on the floor at its pose (its yaw about z), in its own `colour`; nothing reads an object's identity from the name (the scene's own list is the truth)."""
+    standing on the floor at its pose (its yaw about z), in its own `colour`; nothing reads an object's identity from the name (the scene's own list is the truth).
+    `markings` are paint, `mark/<i>`: drawn, and touched by nothing. `ground` gives the floor its colour."""
     if bounds is not None:
         x0, x1, y0, y1 = bounds
         centre, half = [(x0 + x1) / 2, (y0 + y1) / 2, 0.0], [(x1 - x0) / 2, (y1 - y0) / 2, 0.1]
@@ -29,22 +34,27 @@ def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None, ob
     spec.worldbody.add_light(name="room", type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL, pos=[centre[0], centre[1], 3.0], dir=[0.3, 0.2, -1.0],
                              diffuse=[0.45, 0.45, 0.45], specular=[0.0, 0.0, 0.0], castshadow=False)
     # a plane collides everywhere; its size is only what a renderer draws
-    spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, pos=centre, size=half, rgba=[0.85, 0.85, 0.82, 1.0])
+    spec.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, pos=centre, size=half, rgba=list(ground["colour"]) if ground else [0.85, 0.85, 0.82, 1.0])
     for b in boxes:
-        spec.worldbody.add_geom(name=b.name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=[b.cx, b.cy, (b.z0 + b.z1) / 2],
-                                size=[b.hx, b.hy, (b.z1 - b.z0) / 2], quat=[math.cos(b.yaw / 2), 0.0, 0.0, math.sin(b.yaw / 2)],
-                                rgba=[0.55, 0.55, 0.6, 1.0])
+        round_, half_z = b.shape == "cylinder", (b.z1 - b.z0) / 2
+        spec.worldbody.add_geom(name=b.name, type=mujoco.mjtGeom.mjGEOM_CYLINDER if round_ else mujoco.mjtGeom.mjGEOM_BOX, pos=[b.cx, b.cy, (b.z0 + b.z1) / 2],
+                                size=[b.hx, half_z, 0.0] if round_ else [b.hx, b.hy, half_z], quat=[math.cos(b.yaw / 2), 0.0, 0.0, math.sin(b.yaw / 2)],
+                                rgba=list(b.colour or GREY))
     for o in objects:
         p, size = o["pose"], o["size_m"]
         spec.worldbody.add_geom(name=f"obj/{o['id']}", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[p["x"], p["y"], size[2] / 2], size=[v / 2 for v in size],
                                 quat=[math.cos(p["yaw"] / 2), 0.0, 0.0, math.sin(p["yaw"] / 2)], rgba=list(o["colour"]))
+    for i, k in enumerate(markings):
+        top = mark_top(i, len(markings))
+        spec.worldbody.add_geom(name=f"mark/{i}", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[k["cx"], k["cy"], top / 2], size=[k["hx"], k["hy"], top / 2],
+                                quat=[math.cos(k["yaw"] / 2), 0.0, 0.0, math.sin(k["yaw"] / 2)], rgba=list(k["colour"]), contype=0, conaffinity=0)
 
 
-def scene_spec(boxes: list, bounds: list | None = None, objects: list | tuple = ()) -> "mujoco.MjSpec":
+def scene_spec(boxes: list, bounds: list | None = None, objects: list | tuple = (), markings: list | tuple = (), ground: dict | None = None) -> "mujoco.MjSpec":
     spec = mujoco.MjSpec()
-    add_scene(spec, boxes, bounds, objects)
+    add_scene(spec, boxes, bounds, objects, markings, ground)
     return spec
 
 
-def scene_mjcf(boxes: list, bounds: list | None = None, objects: list | tuple = ()) -> str:
-    return scene_spec(boxes, bounds, objects).to_xml()
+def scene_mjcf(boxes: list, bounds: list | None = None, objects: list | tuple = (), markings: list | tuple = (), ground: dict | None = None) -> str:
+    return scene_spec(boxes, bounds, objects, markings, ground).to_xml()

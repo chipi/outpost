@@ -51,7 +51,7 @@ class MjWorld:
 
     def __init__(self, boxes: list, bounds: list | None, params: WorldParams | None = None, start: tuple = (0.0, 0.0, 0.0),
                  scene_id: str = "", scene_sha256: str = "", scene_path: str = "", scene_checksum: str = "",
-                 robot: Path | str | None = None, objects: list | tuple = ()):
+                 robot: Path | str | None = None, objects: list | tuple = (), markings: list | tuple = (), ground: dict | None = None):
         self.params = params or WorldParams()
         self.params.validate()
         self.scene_id, self.scene_sha256 = scene_id, scene_sha256
@@ -64,7 +64,7 @@ class MjWorld:
         self._boxes = boxes
         check_start(boxes, bounds, self.params, start)
         spec = mujoco.MjSpec.from_file(str(robot))
-        mj_scene.add_scene(spec, boxes, bounds, objects)
+        mj_scene.add_scene(spec, boxes, bounds, objects, markings, ground)
         self._add_ultrasonic(spec)
         self._kit_sites = self._add_kit(spec)
         self.model = spec.compile()

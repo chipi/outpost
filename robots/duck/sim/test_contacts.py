@@ -38,9 +38,12 @@ names = json.loads(contacts.PROFILE.read_text())["joints"]["names"]
 wire = [float(key[stand.jnt_qposadr[j]]) if (j := mujoco.mj_name2id(stand, mujoco.mjtObj.mjOBJ_JOINT, n)) >= 0 else 0.0 for n in names]
 
 
-def run_with_wall(face_x: float, joints: bool, obstacles: set | None = None) -> dict:
+def run_with_wall(face_x: float, joints: bool, obstacles: set | None = None, pillar: bool = False) -> dict:
     d = Path(tempfile.mkdtemp(prefix="test-contacts-"))
     wall = f'<geom name="wall" type="box" size="0.02 0.5 0.25" pos="{face_x + 0.02} 0 0.25"/>'
+    if pillar:
+        wall = f'<geom name="wall" type="cylinder" size="0.2 0.25" pos="{face_x + 0.2} 0 0.25"/>'
+    wall += '<geom name="paint" type="box" size="0.5 0.5 0.0004" pos="0 0 0.0004" contype="0" conaffinity="0"/>'
     floor = '<geom name="floor" type="box" size="1 1 0.025" pos="0 0 -0.025"/>'
     floor += '<geom name="raised" type="box" size="0.2 0.2 0.025" pos="-0.35 0 0.025"/>'   # a slab 5 cm up, its edge 0.15 m behind the trunk
     text = source.replace(INCLUDE, f'<include file="{ROBOT / "robot_allcollisions_backlash.xml"}" />').replace(FLOOR, floor + wall)
@@ -77,6 +80,11 @@ try:
     check("an obstacle name the scene file lacks is refused", False)
 except SystemExit as e:
     check("an obstacle name the scene file lacks is refused", "sofa" in str(e), e)
+round_far, round_near = run_with_wall(0.10, joints=True, obstacles={"wall"}, pillar=True), run_with_wall(0.06, joints=True, obstacles={"wall"}, pillar=True)
+check("a round pillar with its nearest point 0.10 m ahead: no contact, and a gap as the flat wall's or a little more", round_far["contacts"] == [] and gap - 1e-3 <= round_far["gaps"]["wall"]["gap_m"] <= gap + 0.02,
+      (round_far["gaps"], gap))
+check("... and 0.06 m ahead: a contact and a negative gap", bool(round_near["contacts"]) and round_near["gaps"]["wall"]["gap_m"] < 0, round_near["gaps"])
+check("paint on the floor is no obstacle", "paint" not in far["gaps"] and not any(c["obstacle"] == "paint" for c in near["contacts"]), sorted(far["gaps"]))
 p = far["pairs"][0] if far["pairs"] else {}
 check("each posed sample gives the trunk's distance beside the body's gap: the trunk 0.10 m from the wall, the body about 25 mm",
       len(far["pairs"]) == 1 and abs(p["trunk_m"] - 0.10) < 0.002 and abs(p["body_m"] - gap) < 1e-3, far["pairs"])

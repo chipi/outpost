@@ -125,6 +125,22 @@ ok("a door between the two rooms, and the robot reaches all of it", check.check(
 narrow = check.check(build.apply(cli.read("shut-in-room"), [{"do": "change", "name": "Left room", "set": {"doors": {"east": [[1, 0.25]]}}}]), ROBOT)
 ok("a doorway the robot cannot take is said", any("too narrow" in n for n in narrow["notes"]) and narrow["reach"] < 0.6, narrow["notes"])
 
+# --- a world is written around the robot's start --------------------------------------------------------------------------------
+turned = {t: build.build({"world": 1, "name": "T", "steps": [{"do": "site", "size": [6, 5], "start": [1, 2, t]}, {"do": "room", "name": "Den", "rect": [0, 2.5, 0, 5]}, {"do": "put", "thing": "sofa", "at": [4, 2]},
+                                                              {"do": "put", "thing": "toy", "at": [1, 4]}, {"do": "paint", "colour": "red", "rect": [4, 6, 3, 5]}]}) for t in (0, 90, 180, 270)}
+front = {t: next((b["cx"], b["cy"]) for b in w["boxes"] if b["name"].startswith("sofa")) for t, w in turned.items()}
+ok("the sofa 3 m to the east is ahead, right, behind, left as the robot starts facing 0, 90, 180, 270", all(
+    math.dist(front[t], front[0]) == 0 if t == 0 else math.dist(front[t], (front[0][0] * math.cos(-math.radians(t)) - front[0][1] * math.sin(-math.radians(t)), front[0][0] * math.sin(-math.radians(t)) + front[0][1] * math.cos(-math.radians(t)))) < 1e-3
+    for t in front), front)
+for t, w in turned.items():
+    s_ = scenefile.from_dict(w)
+    b = w["bounds"]
+    ok(f"facing {t}: rooms, bounds and things stay together", s_.room_area("Den") == 12.5 and round((b[1] - b[0]) * (b[3] - b[2]), 6) == 30 and s_.room_of((0, 0)) == "Den" and
+       s_.room_of((w["objects"][0]["pose"]["x"], w["objects"][0]["pose"]["y"])) == "Den" and round(math.hypot(w["objects"][0]["pose"]["x"], w["objects"][0]["pose"]["y"]), 3) == 2.0)
+ok("the reach is the same whichever way it starts", len({check.check({"world": 1, "name": "T", "steps": [{"do": "site", "size": [6, 5], "start": [1, 2, t]}, {"do": "room", "rect": [0, 6, 0, 5]}]}, ROBOT)["missions"] for t in (0, 90, 180, 270)}) == 1)
+refused("a start at a slant would put every room at a slant", [{"do": "change", "name": "site", "set": {"start": [1, 1, 45]}}], "0, 90, 180 or 270")
+refused("a step cannot be called what the ground is called", [{"do": "put", "thing": "plant", "at": [5, 4], "name": "floor"}], "another name")
+
 # --- known, surprises, markings ---------------------------------------------------------------------------------------------
 s = build.build(build.apply(ROOM, [{"do": "put", "thing": "toy", "at": [1, 4]}, {"do": "put", "thing": "toy", "at": [2, 4], "known": True}, {"do": "paint", "colour": "red", "rect": [0, 6, 0, 5]}]))
 ok("a toy is a surprise unless the step says it is known", [o["label"] for o in s["objects"]] == ["toy 1"] and any(b["name"].startswith("toy 2/") for b in s["boxes"]))

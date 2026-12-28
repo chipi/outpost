@@ -12,6 +12,10 @@ pose {x, y, yaw}, size_m [x, y, z]}` in the world frame (agreed with the compute
 named `obj/<id>` standing on the floor; the runner's perception check reads the same list as its only truth source (`objects_of` here is the one reader that checks the shape).
 A drop is the scene's own (`hazards` of kind `drop`): a scene with none has none, nothing is added.
 
+What a world looks like, all optional (RFC-0063): a box's `colour` [r, g, b, a] and `shape` "cylinder" (upright, `hx` its radius; maps and distances take it as its box, which holds it),
+`markings` (flat paint {name, cx, cy, hx, hy, yaw, colour}, never an obstacle) and `ground` {kind, colour}. `carried` is what a simulator's converter calls first: it refuses a scene that
+holds anything the converters do not know, so that nothing of a world is left out without a word.
+
 Where a robot starts in the world is the world's (RFC-0048 point 2): `starts`, optional, maps a robot's id, or `default`, to
 [x, y, yaw] in the scene's frame. A content scene's older single `start` reads as every robot's (kept one release)."""
 
@@ -29,6 +33,9 @@ REPOSITORY = Path(__file__).resolve().parents[4] / "scenes"     # libs/runfile/s
 HAZARD_KINDS = ("drop",)
 FIELDS = ("id", "name", "kind", "frame", "bounds", "boxes", "hazards", "rooms")
 DEFAULT_START = "default"
+CARRIED_FIELDS = (*FIELDS, "starts", "start", "objects", "markings", "ground", "floors", "scene_version")
+BOX_FIELDS = ("name", "cx", "cy", "z0", "z1", "hx", "hy")
+MARKING_FIELDS = ("name", "cx", "cy", "hx", "hy", "yaw", "colour")
 OBJECT_FIELDS = ("id", "kind", "label", "colour", "pose", "size_m")
 
 
@@ -138,6 +145,55 @@ def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
+def _colour(who: str, c) -> None:
+    """A distance sensor's rays pass through a thing that is fully clear, and the body does not: so none is."""
+    if not (isinstance(c, list) and len(c) == 4 and all(_number(v) and 0 <= v <= 1 for v in c)):
+        raise SceneError(f"{who}: colour is [r, g, b, a], each 0 to 1, not {c!r}")
+    if c[3] == 0:
+        raise SceneError(f"{who}: a colour with no opacity (its last number is 0) is one no sensor would see")
+
+
+def carried(raw: dict, where: str = "the scene") -> None:
+    """SceneError, naming it, for anything in the scene that a simulator's converter would leave out: a field nobody knows, a shape, a marking or a ground that is not one. `floors` (slabs)
+    and `hazards` are the duck's converter's; the LEGO robots' ground is one plane, and a drop in it is the evaluator's, not the simulator's."""
+    check_version(raw, where)
+    unknown = sorted(set(raw) - set(CARRIED_FIELDS))
+    if unknown:
+        raise SceneError(f"{where}: no simulator here can carry {', '.join(unknown)}")
+    objects_of(raw, where)
+    for b in raw.get("boxes") or []:
+        who = f"{where}: box {b.get('name')!r}"
+        extra, missing = sorted(set(b) - {*BOX_FIELDS, "yaw", "colour", "shape"}), [k for k in BOX_FIELDS if k not in b]
+        if extra or missing:
+            raise SceneError(f"{who}: " + (f"no simulator here can carry {', '.join(extra)}" if extra else f"no {', '.join(missing)}"))
+        if "colour" in b:
+            _colour(who, b["colour"])
+        if b.get("shape", "box") not in ("box", "cylinder"):
+            raise SceneError(f"{who}: a shape is box or cylinder, not {b['shape']!r}")
+        if b.get("shape") == "cylinder" and abs(b["hx"] - b["hy"]) > 1e-6:
+            raise SceneError(f"{who}: a cylinder is round, and this one is {2 * b['hx']:g} by {2 * b['hy']:g} m")
+    marks = raw.get("markings", [])
+    if not isinstance(marks, list):
+        raise SceneError(f"{where}: markings is a list, not {marks!r}")
+    for k in marks:
+        if not isinstance(k, dict) or set(k) != set(MARKING_FIELDS) or not all(_number(k[f]) for f in ("cx", "cy", "hx", "hy", "yaw")):
+            raise SceneError(f"{where}: a marking has exactly {list(MARKING_FIELDS)}, not {k!r}")
+        _colour(f"{where}: marking {k['name']!r}", k["colour"])
+    g = raw.get("ground")
+    if g is not None:
+        if not isinstance(g, dict) or set(g) != {"kind", "colour"}:
+            raise SceneError(f"{where}: ground is {{kind, colour}}, not {g!r}")
+        _colour(f"{where}: ground", g["colour"])
+
+
+MARK_LOW, MARK_HIGH = 0.0002, 0.0008      # m: paint has a thickness so that a camera sees it; a later marking lies over an earlier one
+
+
+def mark_top(i: int, n: int) -> float:
+    """How high marking `i` of `n` reaches, under a millimetre."""
+    return MARK_LOW + (MARK_HIGH - MARK_LOW) * (i + 1) / n
+
+
 def objects_of(raw: dict, where: str = "the scene") -> list:
     """The scene's `objects` as given (a list of dicts), checked: each with exactly OBJECT_FIELDS, a text `id` (unique), `kind` and `label`, a `colour` of four numbers in 0 to 1, a `pose` with
     numeric `x`, `y` and `yaw`, and a `size_m` of three numbers above 0. [] for a scene with none; SceneError naming the object for a shape that is not that."""
@@ -157,9 +213,7 @@ def objects_of(raw: dict, where: str = "the scene") -> list:
         if o["id"] in seen or "/" in o["id"]:
             raise SceneError(f"{who}: an id is used once, and has no slash (the geom is `obj/<id>`)")
         seen.add(o["id"])
-        c = o["colour"]
-        if not (isinstance(c, list) and len(c) == 4 and all(_number(v) and 0 <= v <= 1 for v in c)):
-            raise SceneError(f"{who}: colour is [r, g, b, a], each 0 to 1, not {c!r}")
+        _colour(who, o["colour"])
         pose = o["pose"]
         if not (isinstance(pose, dict) and set(pose) == {"x", "y", "yaw"} and all(_number(v) for v in pose.values())):
             raise SceneError(f"{who}: pose is {{x, y, yaw}} in metres and radians, not {pose!r}")

@@ -303,7 +303,17 @@ example worlds of section 6, with nothing driven:
 | Start | anywhere | only at the origin, where none of the ten starts |
 
 **The rule from now on: a converter carries everything, or it refuses and names what it cannot.**
-One test puts every example world through every converter.
+One test puts every example world through every converter. Both converters keep it since 2026-12-28:
+nine of the ten worlds arrive whole in both, and both refuse the hilly field
+(`scripts/test_converters.py`). The files of the worlds from before are unchanged, except
+that the duck's now have the loose things they used to lose.
+
+**A world is written around the robot's start:** the builder moves and turns it so that the robot
+starts at [0, 0, 0], because Pollen's simulator can stand the duck only there. The map, the truth and
+the replay then share one frame. The start faces a quarter turn, so rooms stay straight.
+
+**Loose things are solid, and are not on the robot's map.** Its sensors have to find them. Paint is
+drawn and never touched.
 
 **Other simulators (Gazebo, Isaac Sim) are version 2** (the operator, 2026-12-28). Nothing is built
 for them now; the world file and the rule above are what keeps the way open.
