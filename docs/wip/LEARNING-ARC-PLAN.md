@@ -271,6 +271,25 @@ One of the four conditions holds, three do not:
 - The off arm's seven failures are the rules' own: three stalls by the 15 s rule, one duck stuck
   walking, two refusals to turn and one fall (ch27-s5).
 
+**The `layer_m` comparison, its rule fixed before any run (2026-12-28; the operator's order of the
+work: `layer_m` 1.0 alone first).** How near a return must be to join the obstacle memory: 0.6 m now,
+1.0 m tried. In the final round it changed together with the ring, the odometry patch and three
+fixes: it is the likely reason thin chair legs were remembered (ch26-s3) and a suspect in the narrow
+doors that failed (ch3-s4). Here it is the only change.
+
+- **Runs:** v2's 17 scenes, four repeats, and v1's 30 scenes, one repeat, on both sides, interleaved:
+  196 runs. Both sides on 23b9855a, rules only, no navigation fix on; the second has `layer_m` 1.0 in
+  the simulator's variant and nothing else. Load under 8 at each start, the machine to the lab alone.
+- **Unsound runs** (no verdict, rtf under 0.95, unpaired truth, no result) are rerun before anything
+  is compared. No reading of the sides before all 196 are sound; no early stop, no added repeats.
+- **Kept for the next final round's candidate only if all four hold for 1.0 against 0.6:** at least
+  three more passes of v2's 68; no more runs with a contact, v1 and v2 together; on v1's gating scenes
+  (without ch2-s2, ch2-s5, ch3-s4 and ch3-s5, under the floor) at most one pass fewer; no v2 scene
+  passed four of four at 0.6 and failed four of four at 1.0.
+- **What it cannot say:** three more of 68 is a bar against chance, not a proof. If 0.6 passes 66 or
+  more, 1.0 cannot win, and the value stays. The real duck keeps 0.6 either way: its floor noise at
+  that range is not measured.
+
 **Not covered:** the cause of ch26-s3's contact; the floor does not contain what the depth sensor
 cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the
 interval is about the scenes drawn, not other builds.
