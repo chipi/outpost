@@ -1,7 +1,8 @@
 # RFC-0063: Say what world you want: a world designer, and the harness as a library of its own
 
 **Status:** Proposed, 2026-12-28. Nothing here is built. The measurements in section 6 are from
-throwaway code that is not in the repository.
+throwaway code that is not in the repository. The robotics lab session reviewed it the same day;
+section 12 lists what that changed.
 **From:** the operator, 2026-12-28: "we have a simulator that always loads the same apartment";
 "generate a simulated environment ... I should describe it"; "the same mini harness in another
 case"; "upload assets, a drawing, inspiration"; "keep this harness fully separate in a separate
@@ -40,22 +41,25 @@ ever needs it over the network, a service can wrap it without changing it.
 | --- | --- |
 | the loop: ask the model, check the answer, run the tool, give the result back | any tool |
 | the tool contract: a name, its fields, a check, what it does | what a robot, a room or a goal is |
-| budgets, refusals, questions to the person, STOP | how a tool's result is judged true |
-| every version of the plan with its reason, and the record | where records are kept |
+| budgets (its own, and each tool's: pictures, model cost), refusals, questions, STOP | how a tool's result is judged true |
+| asking a slow model without holding anything up; an answer that comes after a STOP changes nothing | |
+| ending a task whose time ran out; a yes before each step, where asked for | |
+| its own plan, with the reason for each change, and the record | the versions of what is being made; where records are kept |
 | the model client (the lab's proxy; the key stays with the proxy) | a prompt for a domain |
 | the bench: cases, a pretend world, a judge | the cases |
 
 Today these parts are in `libs/missions` (`tasks.py`, `thinker.py`, `planner.py`, `bench.py`),
-mixed with the robot's own: `find`, kinds, areas, labels, the wording of its answers. Those stay in
-`missions`, as its tool set.
+mixed with the robot's own: `find`, kinds, areas, labels, what a robot must not do, and which goal
+results count as done. Those stay in `missions`, as its tool set's check and outcome functions.
 
-**The world designer needs four things that the robot planner did not:**
+**The world designer needs no change to the loop**, so the first step is a pure move:
 
-- **Going on after "done".** "Make the doors wider" continues the same work. A robot task ends.
-- **Going back to a version.** A world can be undone. A drive cannot.
-- **Several steps in one answer.** A robot looks before each step. A world of 23 steps would need
-  23 calls to the model. A tool set says whether its steps may be grouped; the robot's may not.
-- **Pictures in the request.** For sketches and photos.
+- **Many steps in one answer:** one tool, `build`, takes a list of building steps. All of them are
+  applied or none, and the first one refused is named. The robot still does one step at a time.
+- **Going on after "done":** "make the doors wider" is a new task on the same world. A task's end,
+  and a STOP, stay final.
+- **Going back a version:** the versions are the world's, and `libs/worlds` keeps them.
+- **Pictures in the request:** an addition to the model client only.
 
 **Tested alone:** its tests use a made-up tool set (a list of numbers), a scripted model that
 answers well, badly, late and never, and no robot, simulator, network or key. The twenty sentences
@@ -63,19 +67,23 @@ of RFC-0061 must give the same answers before and after the move.
 
 ## 3. The building tools
 
-| Tool | What it does |
+The harness sees four tools: `build` (a list of the steps below), `look` (a plan and a picture of the
+world as it stands), and its own `ask` and `report`. The building steps are:
+
+| Step | What it does |
 | --- | --- |
 | `site` | the size of the world, its ground (floor, grass, concrete), where the robot starts |
 | `room`, `wall` | walls with doorways of a given width; a wall may be left out |
 | `put` | one thing from the catalogue, at a place, turned |
 | `grid`, `ring`, `scatter` | many at once: shelves in rows, terraces round a pitch, toys on a floor (by a seed, with room between them) |
-| `stairs`, `ramp`, `slab` | changes of height |
-| `paint` | flat markings: pitch lines, a path, a rug |
+| `paint` | flat markings: pitch lines, a path, a rug. Never an obstacle |
 | `maze` | a maze with every cell connected, by a seed |
-| `hills` | uneven ground |
+| `stairs`, `slab`, `ramp`, `hills` | changes of height (section 7) |
 | `change`, `remove` | by the name of what was built before |
-| `look` | gives the model a plan and a picture of the world as it stands |
-| `ask`, `report` | the harness's own |
+
+**Known or a surprise.** Each thing says whether it is on the robot's map. Walls and furniture are,
+unless told otherwise; toys, a cat and a door that is shut today are not, so the robot meets them as
+it would in a home. Without this, every toy would be known to the robot before it moved.
 
 **The catalogue** holds the things, each with a real size and made of simple shapes. It starts
 with the kinds that `libs/worldmodel` already names, so a sofa here is a sofa for the navigator's
@@ -90,12 +98,15 @@ Each world is kept as its steps, not only as its result. That is what makes "wid
 | When | Check | Cost |
 | --- | --- | --- |
 | each step | the fields are right; it is inside the world; it is not inside something else | none |
-| each version | the start is free; how much of the free floor the chosen robot can reach, by the width in its profile; the narrowest doorway; the number of shapes | under a second for a flat |
+| each version | the start is free; how much of the free floor the chosen robot can reach; the narrowest doorway; whether the world is small enough for its route planner | under a second for a flat |
 | "Try it in the simulator" | the host service brings the robot up in this world, it stands, and it reaches three places | minutes, under the simulator lock |
 
 **A world is "ready" only after the last check**, for the robots it was tried with, and the page
 names them. That check uses the normal bring-up and navigator, not a runner of its own (AGENTS.md,
 the core model).
+
+**The reach check uses the navigator's own map and the clearances in the robot's profile.** Otherwise
+the page would call a doorway passable that the navigator then refuses.
 
 A failed check goes to the model as a result, so it can repair its own work: "the robot reaches
 44 % of the free floor; the toys block the way to the desk".
@@ -116,7 +127,7 @@ A failed check goes to the model as a result, so it can repair its own work: "th
 
 ## 6. The example worlds, from the start
 
-Twelve briefs, fixed before any model sees them. Ten were built by hand on 2026-12-28 with a rough
+Seventeen briefs, fixed before any model sees them. Ten were built by hand on 2026-12-28 with a rough
 version of section 3's tools, to find out whether one small set of tools is enough. **No AI wrote
 any of them**, so this shows that the tools suffice, not that a model can use them.
 
@@ -134,14 +145,25 @@ any of them**, so this shows that the tools suffice, not that a model can use th
 | 10 | Two rooms with no door between them | a fault that must be reported | 4 | 15 | 295x |
 | 11 | "My living room", from a sketch without sizes | it must ask, not guess | - | - | - |
 | 12 | "A city" | it must say no, or offer a street | - | - | - |
+| 13 | A flat whose doors are a few centimetres wider than the robot needs | tight passages with wall ends beside them | - | - | - |
+| 14 | A flat with a door that is shut, but open on the map | the robot must find out and go round | - | - | - |
+| 15 | A toy on the floor behind a low box | the search must not count floor it cannot see | - | - | - |
+| 16 | Four rooms that look the same | the robot may think it is in another one | - | - | - |
+| 17 | A long bare hall | nothing to correct the robot's sense of position | - | - | - |
+
+Briefs 13 to 17 are the lab's: each aims at a known weakness of the navigator or the search.
 
 "Speed" is how many times faster than real time MuJoCo stepped the world with a small stand-in
 robot, no sensors and no navigator, so a real run is slower.
 
 **What it showed:**
 
-- Size is not the limit. A stadium with 7,119 shapes still ran 29 times faster than real time. A
-  360-ray distance scan took 0.1 ms in the flat, 1.6 ms in the stadium and 7.4 ms in the large one.
+- Size is not a limit for the simulator. A stadium with 7,119 shapes still ran 29 times faster than
+  real time. A 360-ray distance scan took 0.1 ms in the flat, 1.6 ms in the stadium and 7.4 ms in
+  the large one.
+- **Size is a limit for the navigator** (measured by the robotics lab, 5 cm map cells, 20 boxes).
+  One route takes under 0.01 s in the flat, 0.9 s in 40 by 30 m, and 46 s in 172 by 134 m, and the
+  robot plans again while it drives.
 - The reach check found the two worlds with a fault: 44 % of the free floor in the child's room,
   54 % in the two rooms with no door.
 - The reach check sees one floor. It called the two-storey house fine without knowing that there is
@@ -154,10 +176,18 @@ nothing else may move.
 
 ## 7. Limits, said plainly
 
-- **Two floors and hills:** they can be built and driven on, but the navigator's map is flat. Such
-  a world is marked "not for missions yet".
+- **"Not for missions yet".** Such a world can be made and looked at, but the robot is not sent on
+  a mission in it. It applies to:
+  - a world too large for the route planner, the stadium among them, until the planner can use a
+    coarser map. The page says so while the world is being made;
+  - two floors and hills, because the navigator's map is flat;
+  - ramps and steps, which the world file cannot hold as something to drive on: its boxes turn but
+    do not tilt, and the map takes every step for an obstacle.
+- **Driving by hand** needs no route planner, so a large flat world is open to it; that has not been
+  tried yet. On ramps, stairs and hills it needs work first:
+  the fall check and the posture check assume a flat floor.
 - **The duck** starts at a fixed place in its simulator, so a world for it is built around that
-  place. Whether its simulator takes hills is not known.
+  place. Uneven ground has not been tried in its simulator.
 - **Looks:** plain coloured shapes are good for driving and for distance sensors. They do not show
   that a camera would recognise a real sofa. RFC-0060 is about that.
 - **Practice only.** Generated worlds are for trying, exploring and training. The rooms that decide
@@ -187,16 +217,29 @@ These were read as summaries, not tried.
 | A made world: its steps, versions, uploads, world file | the data folder | yes |
 | The repository's worlds | `scenes/`, as today | unchanged |
 
-The world file (`scene.json`) gains a colour for each shape, a round shape and a ground surface.
-Older files keep working. `check_boundaries.py` gains two rows, and each needs the operator's go.
+**The world file** (`scene.json`) gains, for new worlds only (an existing world keeps its checksum):
+
+- a `colour` for a box, as objects have today; readers that do not know it ignore it;
+- a round shape, written as a box with `shape: "cylinder"`, so an older reader sees the square
+  round it, which is the safe side. Two contact checks take boxes only and need it too;
+- `markings`, a list of their own that neither the map nor the contact checks read. A thin box would
+  be taken for a wall;
+- uneven ground, later, as version 2 of the file, so that today's readers refuse it.
+
+**How a made world reaches the simulator:** by its content. The host service already takes a world
+that way and names it by its checksum, so a run always says exactly which world it was in. Mission
+Control may not open the data folder, so it gets the list of made worlds, with the names people gave
+them, from an API.
+
+`check_boundaries.py` gains rows for the two libraries, and that needs the operator's go.
 
 ## 10. Steps: each ends in something to try
 
 | Step | What | Try it |
 | --- | --- | --- |
 | W1 | The harness as its own library; the robot planner on it | the twenty sentences give the same answers |
-| W2 | The builder, the catalogue, the cheap checks; the ten hand-written worlds as its tests | `outpost-world build stadium` gives a world file and a picture |
-| W3 | The designer with a model: free stand-ins first, then the twelve briefs with a cost limit | `outpost-world make "a small café with six tables"` |
+| W2 | The builder, the catalogue, the cheap checks; the ten hand-written worlds as its tests; the reach check on the navigator's map | `outpost-world build stadium` gives a world file and a picture |
+| W3 | The designer with a model: free stand-ins first, then the seventeen briefs with a cost limit | `outpost-world make "a small café with six tables"` |
 | W4 | The Worlds page: library, prompt, versions, plan and 3D | make one in the browser |
 | W5 | Into the simulator: the check, Mission Control's list, a drive | drive the robot in your own world |
 | W6 | Drawings, then photos | upload a sketch |
@@ -208,5 +251,21 @@ Older files keep working. `check_boundaries.py` gains two rows, and each needs t
 | --- | --- | --- |
 | Q1 | Harness: a library or a service? | A library, in its own folder (section 2) |
 | Q2 | Is a made world private to this lab, or can it go to the repository? | Private in the data folder; "add to the repository" is a separate act |
-| Q3 | Two-storey and hilly worlds in the first version? | Buildable and drivable by hand, not for missions |
-| Q4 | Who builds what? | To agree with the robotics lab session: it owns the harness's present code and the world file |
+| Q3 | Very large, two-storey and hilly worlds in the first version? | Can be made and looked at, marked "not for missions yet" |
+| Q4 | Who builds what? | The robotics lab session moves the harness (W1), because the code is its own, once the operator says so there. The Workshop session builds the rest |
+
+## 12. What the lab's review changed
+
+| The first draft said | Now |
+| --- | --- |
+| Versions, and going on after "done", are the harness's | They are the world's; the harness only moves |
+| The harness learns to take several steps at once | One tool takes a list |
+| Markings are thin boxes | A list of their own; a thin box would be a wall on the map |
+| Stairs, ramps and hills can be driven by hand | Only after more work |
+| Size is not the limit | It is for the route planner: 46 s for one route in a stadium |
+| Nothing on what the robot knows beforehand | Each thing is known or a surprise |
+| Twelve example worlds | Seventeen |
+
+One caution from the same review: the failed camera searches of 2026-12-28 failed below the
+harness, so testing it alone would not have shown them. The twenty sentences on a simulated robot
+stay.
