@@ -184,7 +184,8 @@ try:
     check("the official run records the evaluator's profile, a copy of it (as saved, its checksum the recorded one, its variant) and the scene file "
           "it evaluates in beside the runner's own fields",
           {k: v for k, v in (seen.get("run") or {}).items() if k != "build"} == {"kind": "go-to", "evaluator_profile": evaluated.meta, "evaluator_profile_copy": evaluated.copy, "evaluator_scene": apartment,
-                                       "evaluator_truth": {"available": True, "reason": None, "unenforced": []}}
+                                       "evaluator_truth": {"available": True, "reason": None, "unenforced": []},
+                                       "sensor_noise": {"applied": False, "seed": None, "source": None}}
           and seen["run"]["build"]["id"].startswith("brain@"), seen.get("run"))
 
     # outpost-runner referee runs many goals: it reads the profile again at each goal.start
