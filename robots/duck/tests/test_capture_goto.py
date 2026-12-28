@@ -76,6 +76,18 @@ stops = [r for r in rows if r.get("event") == "reflex_stop"]
 check("go_to's reflex with a waiting newest frame: it stops on the waiting frame's block (0.2 m) and remembers the newest placed frame's geometry (the point 0.6 m ahead of its pose), not a guess straight ahead",
       stops and stops[0]["block_m"] == 0.2 and any(abs(p[0] - 1.6) < 0.01 and abs(p[1] - 1.0) < 0.01 for p in nav.blocked), (len(stops), nav.blocked[:3]))
 
+
+
+def with_silence(nav):
+    """After a stall (run-20261228-162618: the state stream was silent for 2.2 s) no frame is placed and nothing straight ahead has a valid return, though the newest frame's block stops it."""
+    nav._fv = stub(block=0.2)
+
+
+nav, rows = drive(with_silence, nearest_mm=None)
+stops = [r for r in rows if r.get("event") == "reflex_stop"]
+check("go_to's reflex with no placed frame and no return straight ahead: it stops, and remembers the block it stopped for, 0.2 m ahead",
+      stops and any(abs(p[0] - 1.2) < 0.01 and abs(p[1] - 1.0) < 0.01 for p in nav.blocked), (len(stops), nav.blocked[:3]))
+
 # ---- the drain -----------------------------------------------------------------------------------------------------------------
 R = stub(placed=True, pose=(1.1, 1.0, 0.0), obstacle=True)
 

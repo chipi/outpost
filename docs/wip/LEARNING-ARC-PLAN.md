@@ -294,6 +294,20 @@ doors that failed (ch3-s4). Here it is the only change.
 - **What it cannot say:** three more of 68 is a bar against chance, not a proof. If 0.6 passes 66 or
   more, 1.0 cannot win, and the value stays. The real duck keeps 0.6 either way: its floor noise at
   that range is not measured.
+- **Result, 2026-12-28, all 196 runs sound: all four hold, `layer_m` 1.0 is kept for the next final
+  round's candidate.** v2: 66 of 68 at 1.0 against 61 of 68 at 0.6. v1's gating scenes: 26 of 26
+  against 25 of 26. No contact on either side. No v2 scene went from four to none.
+- **Where they differ** (passes at 0.6, then at 1.0): ch26-s2 1 and 4 of 4, ch26-s3 2 and 4,
+  ch25-s2 3 and 4, ch27-s4 3 and 4; the other way ch26-s1 4 and 3, ch27-s2 4 and 3. At 0.6 the duck
+  stalls or finds no room to turn (six runs); at 1.0 it does neither. ch26-s3, whose thin chair legs
+  were the suspicion against 1.0, is better with it.
+- **Falls: two at 1.0, one at 0.6.** Too few to say anything; the next round has to watch them.
+- **One failure at 0.6 is a program error, not a drive** (ch14-s1, v1): after the machine stood still
+  for 2.2 s the reflex stopped the duck with no return straight ahead and divided a missing number.
+  Fixed with its test (`test_capture_goto.py`). Without that run v1's gating scenes are level; the
+  verdict is the same.
+- **Not changed:** the profile. The simulator's value waits for the final round, the real duck's for
+  a measurement of its floor noise.
 
 **Not covered:** the cause of ch26-s3's contact; the floor does not contain what the depth sensor
 cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the

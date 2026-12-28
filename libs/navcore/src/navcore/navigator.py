@@ -1742,7 +1742,7 @@ class Navigator:
                 seen = self.range.obstacle_points(gv.frame, gv.state) if gv is not None and gv.ok and self._is_placed(gv) else []
                 self._remember(seen, (gv.pose or pose) if seen else pose)       # placed with the frame's pose; with no placed frame at all the pose-free branch below
                 if not seen:   # no geometry (no state yet): the nearest return straight ahead
-                    ahead = near / 1000.0
+                    ahead = near / 1000.0 if near is not None else self._block      # one of the two made the stop
                     self.blocked.append((pose[0] + ahead * math.cos(pose[2]), pose[1] + ahead * math.sin(pose[2])))
                 self.record(event="reflex_stop", nearest_mm=near, block_m=self._block, pose=pose, decision=reflex)
                 self.survey()
