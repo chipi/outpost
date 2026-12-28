@@ -345,3 +345,14 @@ lab's proxy (`--planner`) or a list of answers in its place (`--script`, free).
   says nothing about its loose things, and none is to be reported without saying so.
 - A world file's id changes with its version. The same id means the same file; two ids do not
   mean two different sets of rooms.
+
+**How the open one is to be built** (agreed with the Robotics lab, 2026-12-28; not built):
+
+- It changes what counts as a contact, so it is a change of a scoring rule: the operator's own yes,
+  for that. It waits until the lab's change of the same lines in `challenge.py` is on main.
+- A scene with no `objects` gives the same obstacles and the same verdicts as today, kept by a test:
+  milestone A's results rest on it.
+- The contact guard of Mission Control's own goals (`navapi.py`) is read, and changed if it needs it,
+  in the same change. Nobody has traced it yet.
+- Proposed: a robot that touches the thing it was sent to find has made a contact too, reported by
+  that thing's name.
