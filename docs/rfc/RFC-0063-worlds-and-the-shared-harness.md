@@ -1,15 +1,16 @@
 # RFC-0063: Say what world you want: a world designer, and the harness as a library of its own
 
-**Status:** Proposed, 2026-12-28. Nothing here is built. The measurements in section 6 are from
-throwaway code that is not in the repository. The robotics lab session reviewed it the same day;
-section 12 lists what that changed.
-**From:** the operator, 2026-12-28: "we have a simulator that always loads the same apartment";
-"generate a simulated environment ... I should describe it"; "the same mini harness in another
-case"; "upload assets, a drawing, inspiration"; "keep this harness fully separate in a separate
-folder ... test it in isolation"; "a football stadium", as the example of thinking big; "few
-examples of the worlds we would like to build and include them from the start".
-**Builds on:** [RFC-0061](RFC-0061-say-it-and-the-robot-works-it-out.md) (the harness, its first
-use), [RFC-0048](RFC-0048-one-map-and-the-world-at-bring-up.md) (a world is chosen at bring-up),
+**Status:** Accepted by the operator, 2026-12-28, with section 2.1 and the use of made worlds for
+missions (section 9) added on their word. Nothing here is built yet. The measurements in section 6
+are from throwaway code that is not in the repository. The robotics lab session reviewed it the
+same day; section 12 lists what that changed. **From:** the operator, 2026-12-28: "we have a
+simulator that always loads the same apartment"; "generate a simulated environment ... I should
+describe it"; "the same mini harness in another case"; "upload assets, a drawing, inspiration";
+"keep this harness fully separate in a separate folder ... test it in isolation"; "a football
+stadium", as the example of thinking big; "few examples of the worlds we would like to build and
+include them from the start". **Builds on:**
+[RFC-0061](RFC-0061-say-it-and-the-robot-works-it-out.md) (the harness, its first use),
+[RFC-0048](RFC-0048-one-map-and-the-world-at-bring-up.md) (a world is chosen at bring-up),
 [ADR-0022](../adr/ADR-0022-the-truth-rule.md) (the world reaches the simulator, never the
 navigator), [ADR-0039](../adr/ADR-0039-lego-simulated-in-mujoco-only.md).
 
@@ -67,6 +68,33 @@ to the planner so that it can stop early.
 **Tested alone:** its tests use a made-up tool set (a list of numbers), a scripted model that
 answers well, badly, late and never, and no robot, simulator, network or key. The twenty sentences
 of RFC-0061 must give the same answers before and after the move.
+
+### 2.1 The same harness, and the same controls, in both places
+
+The operator, 2026-12-28: "check that Mission Control and Workshop use the harness in the same way";
+"a clear indication of available tools, which model it is running, and we should be able to set it
+up", with Open WebUI as a small inspiration.
+
+Today Mission Control has one planner model, set in a file, and its page shows neither the tools nor
+the model's name before a task starts. Both pages get one shared part (`libs/web`), a line under the
+text box:
+
+- **The model**, by name, with whether it is paid. A tap opens the list to choose from. The list is
+  the lab's own setting, never a free address, and the proxy keeps the key.
+- **The tools**, as a number. A tap shows each with one plain sentence, and a switch. A tool that
+  this robot or world cannot use is shown as not available, with the reason.
+- **Set up**, one layer deeper: the default model, and the limits (steps, minutes, model cost).
+
+| Rule | Why |
+| --- | --- |
+| Switching a tool off takes it from the list the model is given, and the harness refuses it | a switch that is only on the page would be no switch |
+| Nobody can switch on what the robot's profile does not have | the profile is the only source of what a robot can do |
+| STOP, `ask` and `report` have no switch | a task must always be able to stop, ask and end |
+| A choice holds from the next task; one that runs keeps its own | a run's record says which model and tools it had |
+| The model, the tools and the limits are in every task's record | two runs can be compared |
+
+The page asks each program for this in the same words: `GET /api/v1/harness` gives the models, the
+tools and the limits; starting a task takes an optional `model` and `tools_off`.
 
 ## 3. The building tools
 
@@ -229,10 +257,17 @@ These were read as summaries, not tried.
   be taken for a wall;
 - uneven ground, later, as version 2 of the file, so that today's readers refuse it.
 
+**The same worlds for missions.** A finished world is put with the Observatory's scenes, in the data
+folder. Mission Control's list of worlds already comes from the Observatory (RFC-0048), so the world
+appears there next to the apartment, under the name the person gave it, and is used for real
+missions: goals, tasks in words, rooms by name, the map, replay. What is missing today is one step:
+the host service finds a world by its id in the repository only.
+
 **How a made world reaches the simulator:** by its content. The host service already takes a world
 that way and names it by its checksum, so a run always says exactly which world it was in. Mission
-Control may not open the data folder, so it gets the list of made worlds, with the names people gave
-them, from an API.
+Control may not open the data folder: it reads the world from the Observatory's API and sends the
+content. The world is saved under that same checksum name, so the list, the map and the run agree on
+which world it is, and the page shows the person's name for it.
 
 `check_boundaries.py` gains rows for the two libraries, and that needs the operator's go.
 
@@ -243,8 +278,8 @@ them, from an API.
 | W1 | The harness as its own library; the robot planner on it | the twenty sentences give the same answers |
 | W2 | The builder, the catalogue, the cheap checks; the ten hand-written worlds as its tests; the reach check on the navigator's map | `outpost-world build stadium` gives a world file and a picture |
 | W3 | The designer with a model: free stand-ins first, then the seventeen briefs with a cost limit | `outpost-world make "a small café with six tables"` |
-| W4 | The Worlds page: library, prompt, versions, plan and 3D | make one in the browser |
-| W5 | Into the simulator: the check, Mission Control's list, a drive | drive the robot in your own world |
+| W4 | The Worlds page: library, prompt, versions, plan and 3D; the line with model and tools, here and in Mission Control | make one in the browser; switch a tool off in either |
+| W5 | Into the simulator: the check, Mission Control's list, a mission | choose your own world in Mission Control and send the robot to a room in it |
 | W6 | Drawings, then photos | upload a sketch |
 | W7 | "Twenty like this": variations by a seed | a set of practice rooms for training |
 
