@@ -3,7 +3,7 @@
 import { api, badge, click, fail, h, pills, plural, put, setThing, shell } from './common.js';
 import { fold, pageHead, stateMark } from '../lib/parts/parts.js';
 import { goalFields, setsFields } from './projectgoal.js';
-import { askControl, asked, launchView } from './projectlaunch.js';
+import { askControl, asked, launchView, promoteHref } from './projectlaunch.js';
 import { headline, wall } from './projectwall.js';
 import { area, CONCLUSION, concluded, day, field, form, num, orNull, outcomeBadge, pick, refFields, refView, short, text, val } from './projectkit.js';
 
@@ -196,11 +196,18 @@ function decisionView() {
     h('p', { class: 'why' }, 'It is about this one trained model. You conclude, in "What we learned".')]);
 }
 
+// a driving model that won goes on a simulated robot in Mission Control, by the operator's own press there (RFC-0059 step P4)
+function useWinner(c) {
+  if (c.outcome !== 'winner' || P.kind !== 'policy') return null;
+  const href = promoteHref(pid, c.winner);
+  return h('p', { id: 'use-winner' }, href ? h('a', { class: 'ui-btn ui-btn--primary', href, 'data-use-winner': c.winner }, 'Put it on the simulated robot') : h('span', { class: 'why' }, 'Open the Workshop through the Observatory to put it on the simulated robot.'));
+}
+
 function conclusionView() {
   const c = P.conclusion, d = P.draft;
   const body = (x) => [dl([['Reason', para(x.reason)], ['What was learned', para(x.learned)], x.winner ? ['Winner', `${x.winner} (${P.attempts.find((a) => a.id === x.winner)?.label ?? ''})`] : null, ['By', `${x.by}, ${day(x.at)}`]])];
   return kept('conclusion', 'What we learned', c ? CONCLUSION[c.outcome]?.[1] ?? c.outcome : d ? 'a draft' : 'not finished', [
-    c ? [h('p', { id: 'conclusion-state' }, concluded(c.outcome), ' This project is concluded and takes no more writes.'), body(c)]
+    c ? [h('p', { id: 'conclusion-state' }, concluded(c.outcome), ' This project is concluded and takes no more writes.'), body(c), useWinner(c)]
       : [h('p', { id: 'conclusion-state' }, badge('info', 'open'), ' Not concluded. A conclusion is a winner, none good enough, or stopped, with the reason and what was learned.'),
         d ? h('div', { id: 'draft', class: 'amend' }, h('p', null, h('b', null, 'Draft'), ' ', concluded(d.outcome), ' (a proposal, by ', d.by, ')'), body(d)) : null],
     canWrite() ? conclusionForms() : null]);

@@ -1208,7 +1208,7 @@ function paintFoldSums() {
   set("areas-sum", `${plural((S.areas || []).length, "area")} · ${plural((S.objects || []).length, "object")}`);
   set("log-sum", plural($("event-log") ? $("event-log").children.length : 0, "event"));
 }
-const HOME_FOLDS = ["library", "training", "areas", "log"];
+const HOME_FOLDS = ["library", "winners", "training", "areas", "log"];
 function restoreHomeFolds() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("rl.mc.folds") || "{}"); } catch (e) { saved = {}; }
@@ -2203,7 +2203,7 @@ document.addEventListener("visibilitychange", () => {
 function renderAll() { renderRobots(); renderSites(); Maps.render(); renderAreas(); renderGoalFields(); renderLibrary(); renderRuns(); renderRunDetail(); renderHint(); requestDraw(); }
 
 async function loadAll() {
-  await Promise.all([loadRobots(), loadSites(), loadGoals(), loadTraining()]);
+  await Promise.all([loadRobots().then(loadWinners), loadSites(), loadGoals(), loadTraining()]);
   await Promise.all([loadSite(), loadRuns(), loadTask()]);
   renderAll();
 }

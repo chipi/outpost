@@ -305,7 +305,16 @@ def back(rt, led, client: str, body: dict) -> dict:
 
 
 def promotion_list(rt, led) -> dict:
-    """The robot's promotions, newest first, and `on`: the one whose model is on the robot now, else None."""
+    """The robot's promotions, newest first; `on`: the one whose model is on the robot now, else None; `models`: the stored versions that name a trained model, newest first, which are
+    what a promotion can choose from."""
     robot = _robot(rt)
     store, _ = _store(robot)
-    return {"robot": robot, "promotions": led.list(robot), "on": led.on(robot, _model_now(store, robot), _call(store.current, robot)) if store is not None else None}
+    models = []
+    for n in sorted(store.versions(robot), reverse=True) if store is not None else []:
+        try:
+            sha = promotions.sim_model(store.read(robot, n))
+        except StoreError:
+            continue        # a version that does not read is the Settings tab's to say; it cannot be promoted either
+        if sha is not None:
+            models.append({"version": n, "model_sha256": sha})
+    return {"robot": robot, "current": _call(store.current, robot) if store is not None else None, "models": models, "promotions": led.list(robot), "on": led.on(robot, _model_now(store, robot), _call(store.current, robot)) if store is not None else None}

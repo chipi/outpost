@@ -197,7 +197,7 @@ def rows():
     return mc.store.one("SELECT COUNT(*) AS n FROM promotions")["n"]
 
 
-COMPARISON = {"set": "avoidance_v2", "passes": 24, "scenes": 30, "contacts": 0, "baseline_passes": 18, "baseline_contacts": 2, "p_value": 0.012, "interval": [0.05, 0.31],
+COMPARISON = {"set": "avoidance_v2", "passes": 24, "scenes": 30, "runs_per_scene": 1, "contacts": 0, "baseline_passes": 18, "baseline_contacts": 2, "p_value": 0.012, "interval": [0.05, 0.31],
               "source": "http://observatory.example/compare?a=1&b=2"}
 SHA = model(b"the trained model")
 good = {"version": stored(naming(SHA)), "reason": "beats the rules on avoidance_v2 with no contact", "project": "duck-avoidance", "attempt": "a3", "comparison": COMPARISON}
@@ -223,7 +223,8 @@ check("must fail: a robot that is not in the simulator is refused 409 not_simula
 
 bad_bodies = [({**good, "version": "3"}, "a version that is text"), ({**good, "version": True}, "a version that is true"), ({k: v for k, v in good.items() if k != "reason"}, "no reason"),
               ({**good, "reason": "  "}, "a blank reason"), ({**good, "reason": "x" * 2001}, "a reason over the limit"), ({**good, "project": ""}, "no project"), ({**good, "attempt": "a0"}, "attempt a0"),
-              ({**good, "attempt": 3}, "an attempt that is not a project's name for one (a1, a2)"), ({**good, "comparison": "better"}, "a comparison that is a sentence"),
+              ({**good, "attempt": 3}, "an attempt that is not a project's name for one (a1, a2)"), ({**good, "comparison": "better"}, "a comparison that is a sentence"), ({**good, "comparison": {**COMPARISON, "passes": 31}}, "more passes than runs"),
+              ({**good, "comparison": {**COMPARISON, "interval": [0.3, 0.1]}}, "an interval the wrong way round"),
               ({**good, "comparison": {**COMPARISON, "extra": 1}}, "a comparison with a key of its own"), ({**good, "comparison": {k: v for k, v in COMPARISON.items() if k != "source"}}, "a comparison with no source"),
               ({**good, "comparison": {**COMPARISON, "passes": -1}}, "negative passes"), ({**good, "comparison": {**COMPARISON, "contacts": 1.5}}, "contacts that are not whole"),
               ({**good, "comparison": {**COMPARISON, "scenes": True}}, "scenes that are a boolean"), ({**good, "comparison": {**COMPARISON, "p_value": 1.5}}, "a p-value over 1"),
@@ -315,6 +316,10 @@ tcall("POST", "/robots/duck-1/promotions", good, T_OP)
 tcall("POST", "/robots/duck-1/promotions", {**good, "version": again}, T_OP)
 steps = [(tcall("POST", "/robots/duck-1/promotions/back", {"reason": "a step back"})[0], state()[0]) for _ in range(2)]
 check("the same model promoted twice with other options: back to the first of the two, then to the version before both", steps == [(201, good["version"]), (201, 2)], (again, steps))
+
+listed = tcall("GET", "/robots/duck-1/promotions")[1]
+check("the list names the stored versions a promotion can choose from, newest first, and the current one", {"version": good["version"], "model_sha256": SHA} in listed["models"]
+      and [m["version"] for m in listed["models"]] == sorted((m["version"] for m in listed["models"]), reverse=True) and not {1, 2} & {m["version"] for m in listed["models"]} and listed["current"] == 2, listed["models"])
 
 # a version that names the rules, made current while a model is on the robot, is a going back too
 tcall("POST", "/robots/duck-1/promotions", good, T_OP)

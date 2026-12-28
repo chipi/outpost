@@ -6755,6 +6755,25 @@ def launch_checks(browser, sensors, scratch):
                 page.screenshot(path=str(SHOTS / f"project-launch-{scheme}-390.png"), full_page=True)
             check(f"launch, {scheme}: no console error or failed request at 390 px", not problems, problems)
             ctx.close()
+
+        # the winner's own button (RFC-0059 step P4): a driving model that won goes to Mission Control's screen for it, and nothing here puts it on a robot
+        won = post("", {"title": "Won", "problem": "p", "kind": "policy", "robot": "duck", "environment": "pollen", "baseline": {"used": "the rules", "commit": "c" * 40}, "goal": {"measure": "m", "direction": "higher"}})["id"]
+        post(f"/{won}/attempts", {"label": "First", "change": "c", "expected": "e"})
+        post(f"/{won}/outcome", {"attempt": "a1", "state": "done", "reason": "it finished"})
+        post(f"/{won}/conclude", {"outcome": "winner", "winner": "a1", "reason": "r", "learned": "l", "confirm": True})
+        pid = won
+        ctx, page, problems = visit()
+        page.goto(f"{base}/projects/{won}")
+        page.wait_for_selector("#use-winner", state="attached")
+        check("winner: on the Workshop's own address there is no link, and it says where to open it", page.locator("[data-use-winner]").count() == 0 and "through the Observatory" in page.text_content("#use-winner"), page.text_content("#use-winner"))
+        page.goto(f"{proxy.base}/workshop/projects/{won}")
+        page.wait_for_selector("#use-winner", state="attached")
+        if not page.is_visible("#use-winner"):
+            page.click("#conclusion > summary")
+        page.click("[data-use-winner=a1]")
+        page.wait_for_url("**/control/**")
+        check("winner: the button opens Mission Control's screen for this project's winner", page.url == f"{proxy.base}/control/#model/{won}/a1" and not problems, [page.url, problems])
+        ctx.close()
     finally:
         proxy.shutdown()
         proxy.server_close()

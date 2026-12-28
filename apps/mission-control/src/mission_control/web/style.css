@@ -35,7 +35,7 @@ h3 { margin: 10px 0 var(--sp-1); font-size: var(--fs-3); font-weight: 600; }
 .page .panel > .panelhead[aria-expanded="true"] { margin-bottom: var(--sp-3); }
 .page .panel:has(> .panelhead[aria-expanded="false"]) { padding-bottom: 0; }
 .page .panel > h2 { margin: 0 calc(-1 * var(--sp-3)) var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface-section); border-bottom: 1px solid var(--line-subtle); }
-#alarms { order: 0; } #robots { order: 1; } #ask { order: 2; } #mapcard { order: 3; } #goal-panel { order: 3; } #robot-runs { order: 4; } #runs { order: 5; } #maps { order: 6; } #library { order: 7; } #areas { order: 8; } #log { order: 9; }
+#alarms { order: 0; } #robots { order: 1; } #ask { order: 2; } #mapcard { order: 3; } #goal-panel { order: 3; } #robot-runs { order: 4; } #runs { order: 5; } #maps { order: 6; } #library, #winners, #training { order: 7; } #areas { order: 8; } #log { order: 9; }
 #mapcard { background: var(--scene-bg); }
 @media (min-width: 900px) {
   .page { grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
@@ -683,15 +683,29 @@ footer.status { border-top: 1px solid var(--line); }
 .tr-made { display: grid; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--accent); border-radius: var(--radius-2); background: var(--surface-selected); }
 .tr-past { display: grid; gap: var(--sp-2); margin: 0; padding: 0 0 var(--sp-3) 20px; list-style: none; color: var(--text-2); font-size: var(--fs-2); } .tr-past b { color: var(--text-1); font-weight: 500; } .tr-past span { display: block; color: var(--text-3); overflow-wrap: anywhere; }
 #training > .foldbody { gap: var(--sp-3); } #training li .fold > summary { min-height: 32px; padding-block: var(--sp-1); }
-#training details.fold { border-top: 1px solid var(--line-subtle, var(--line)); }
-#training details.fold > summary { list-style: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; cursor: pointer; min-height: 36px; }
-#training details.fold > summary::-webkit-details-marker { display: none; }
-#training details.fold > summary .chev { flex: none; width: 12px; height: 12px; margin: 0; color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
-#training details.fold[open] > summary .chev { transform: rotate(90deg); }
-#training > .panelhead { background: none; border-bottom: 0; color: var(--text-1); font-size: var(--fs-base); font-weight: 500; letter-spacing: 0; text-transform: none; }
-#training > .panelhead:hover { background: var(--surface-section-hover); }
-#training > .panelhead .chev { color: var(--text-3); }
-#training > .panelhead .sum { color: var(--text-3); font-size: var(--fs-2); font-weight: 400; }
+#training details.fold, #winners details.fold { border-top: 1px solid var(--line-subtle, var(--line)); }
+#training details.fold > summary, #winners details.fold > summary { list-style: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; cursor: pointer; min-height: 36px; }
+#training details.fold > summary::-webkit-details-marker, #winners details.fold > summary::-webkit-details-marker { display: none; }
+#training details.fold > summary .chev, #winners details.fold > summary .chev { flex: none; width: 12px; height: 12px; margin: 0; color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
+#training details.fold[open] > summary .chev, #winners details.fold[open] > summary .chev { transform: rotate(90deg); }
+#training > .panelhead, #winners > .panelhead { background: none; border-bottom: 0; color: var(--text-1); font-size: var(--fs-base); font-weight: 500; letter-spacing: 0; text-transform: none; }
+#training > .panelhead:hover, #winners > .panelhead:hover { background: var(--surface-section-hover); }
+#training > .panelhead .chev, #winners > .panelhead .chev { color: var(--text-3); }
+#training > .panelhead .sum, #winners > .panelhead .sum { color: var(--text-3); font-size: var(--fs-2); font-weight: 400; }
+
+/* the Trained models panel (RFC-0059 P4): the winner a project's link brings, then each simulated robot and what it runs */
+#winners-body, #winners-list { display: grid; gap: var(--sp-3); }
+#winners-list { max-width: 760px; } .wn-put .tr-held .btn { justify-self: start; }
+.wn-card { display: grid; gap: var(--sp-3); min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface-1); }
+.wn-offer { border-color: var(--accent); } .wn-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wn-compare { display: grid; gap: var(--sp-3); }
+.wn-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+.wn-side > span:first-child { color: var(--text-2); overflow-wrap: anywhere; } .wn-side b { font-size: var(--fs-4); font-weight: 600; } .wn-side small { color: var(--text-3); font-size: var(--fs-2); font-weight: 400; }
+.wn-side > span:last-child { grid-column: 1 / -1; color: var(--text-3); font-size: var(--fs-2); } .wn-side > .wn-touch:last-child { color: var(--status-warn-on); }
+.wn-bar { grid-column: 1 / -1; height: 8px; border-radius: var(--radius-1); background: var(--line-subtle); overflow: hidden; } .wn-bar > i { display: block; height: 100%; background: var(--text-3); } .wn-new .wn-bar > i { background: var(--accent); }
+.wn-back { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); } .wn-put .btn.primary { width: 100%; justify-content: center; }
+.wn-need { display: grid; gap: var(--sp-2); justify-items: start; } .wn-need code { max-width: 100%; padding: var(--sp-2); border-radius: var(--radius-2); background: var(--surface-0); font-size: var(--fs-2); overflow-wrap: anywhere; }
+.wn-ok { color: var(--status-ok); }
 
 .rr-ai { display: flex; flex-wrap: wrap; gap: 2px var(--sp-2); padding: 0 var(--sp-2) var(--sp-1); font-size: var(--fs-1); color: var(--text-2); min-width: 0; }
 .rr-ai-k { color: var(--text-3); }

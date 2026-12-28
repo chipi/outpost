@@ -257,6 +257,14 @@
     <div id="library-body" class="foldbody" hidden><div id="goal-list"></div></div>
   </section>
 
+  <section id="winners" class="panel" aria-label="Trained models">
+    <button id="winners-head" class="shead panelhead" type="button" data-collapse="home-winners" aria-expanded="false" aria-controls="winners-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Trained models<span class="sp"></span><span id="winners-sum" class="sum"></span></button>
+    <div id="winners-body" class="foldbody" hidden>
+      <p class="tr-hint">Simulated robots only. A model is used from the robot's next goal.</p>
+      <div id="winners-list"></div>
+    </div>
+  </section>
+
   <section id="training" class="panel" aria-label="Training requests">
     <button id="training-head" class="shead panelhead" type="button" data-collapse="home-training" aria-expanded="false" aria-controls="training-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Training<span class="sp"></span><span id="training-sum" class="sum"></span></button>
     <div id="training-body" class="foldbody" hidden>
@@ -402,6 +410,7 @@
 <script src="web/settings.js"></script>
 <script src="web/maps.js"></script>
 <script src="web/training.js"></script>
+<script src="web/winners.js"></script>
 <script src="web/task.js"></script>
 <script src="web/app.js"></script>
 </body>

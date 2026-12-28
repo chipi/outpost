@@ -7,6 +7,7 @@ import { area, day, field, pick, send, short, text, val } from './projectkit.js'
 
 const CONTROL = hrefOf('control').split('/').at(-2) === 'control' ? hrefOf('control') : null;
 export const approvalHref = (id) => `${CONTROL}#training/${id}`;
+export const promoteHref = (pid, attempt) => (CONTROL ? `${CONTROL}#model/${pid}/${attempt}` : null);      // Mission Control's own screen puts a winner on a robot; nothing here does
 
 // what Mission Control says of a request, and what is next, in a person's words
 const STATE = {

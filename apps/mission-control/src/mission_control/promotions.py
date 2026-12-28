@@ -17,7 +17,7 @@ from .errors import invalid
 LAYER = "local_controller"
 ATTEMPT = re.compile(r"a[1-9][0-9]{0,3}")      # a project's name for an attempt (the Workshop's projects.py)
 REASON_MAX, NAME_MAX, SOURCE_MAX = 2000, 200, 500
-COMPARISON = ("set", "passes", "scenes", "contacts", "baseline_passes", "baseline_contacts", "p_value", "interval", "source")
+COMPARISON = ("set", "passes", "scenes", "runs_per_scene", "contacts", "baseline_passes", "baseline_contacts", "p_value", "interval", "source")
 COLUMNS = ("id", "at", "robot", "kind", "version", "from_version", "model_sha256", "client", "reason", "project", "attempt", "comparison")
 
 
@@ -76,8 +76,12 @@ def comparison_of(value) -> dict:
     p = _number(value["p_value"], "comparison.p_value")
     if not 0 <= p <= 1:
         raise invalid("comparison.p_value is a number from 0 to 1")
-    return {"set": _text(value["set"], "comparison.set", NAME_MAX), **{k: _whole(value[k], f"comparison.{k}") for k in ("passes", "scenes", "contacts", "baseline_passes", "baseline_contacts")},
-            "p_value": p, "interval": interval, "source": _text(value["source"], "comparison.source", SOURCE_MAX)}
+    n = {k: _whole(value[k], f"comparison.{k}", 1 if k in ("scenes", "runs_per_scene") else 0) for k in ("passes", "scenes", "runs_per_scene", "contacts", "baseline_passes", "baseline_contacts")}
+    if max(n["passes"], n["baseline_passes"]) > n["scenes"] * n["runs_per_scene"]:
+        raise invalid("comparison: more passes than runs (scenes times runs_per_scene)")
+    if interval is not None and interval[0] > interval[1]:
+        raise invalid("comparison.interval is the lower number, then the higher")
+    return {"set": _text(value["set"], "comparison.set", NAME_MAX), **n, "p_value": p, "interval": interval, "source": _text(value["source"], "comparison.source", SOURCE_MAX)}
 
 
 def project_of(body) -> tuple:

@@ -10,6 +10,7 @@ mount): a request outside /lab/ is a 404 the proxy lists, and none may be made. 
 Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
+import hashlib
 import json
 import os
 import shutil
@@ -31,7 +32,9 @@ from observatory.shots import launch
 from mission_control.api import serve
 from mission_control.core import MissionControl
 from mission_control.robots import RobotConfig
-from runfile import installation
+from runfile import installation, modelrecord
+from runfile.profile import merge_variant
+from runfile.profilestore import Store as ProfileStore
 from runfile.catalog import Catalog
 
 tmp = Path(tempfile.mkdtemp(prefix="mc-one-origin-"))
@@ -63,10 +66,14 @@ shutil.copy(DUCK_REGISTRATION.parent / "profile.json", reg / "profile.json")
 (reg / "robot.json").write_text('{"label": "Stand-in", "stand_z": 0.05}')
 (reg / "meshes" / "trunk.stl").write_bytes(box_stl(0.12, 0.12, 0.1))
 (reg / "meshes" / "thigh.stl").write_bytes(box_stl(0.03, 0.03, 0.15))
-os.environ[installation.ENV] = str(installation_file(tmp / "installation.json", {"duck": {"variant": "sim", "registration": str(reg / "registration.json")}}))
+os.environ[installation.ENV] = str(installation_file(tmp / "installation.json", {"duck": {"variant": "sim", "registration": str(reg / "registration.json"), "profile": str(tmp / "inst-state" / "profiles" / "duck")}}, state=str(tmp / "inst-state"), models=str(tmp / "models")))
+(tmp / "models").mkdir()
 
+STORE = ProfileStore(tmp / "inst-state" / "profiles")
+STORE.seed("duck", reg / "profile.json")
 mc = MissionControl([RobotConfig({"id": "duck-1", "robot": "duck", "variant": "sim", "adapter": {"type": "fake"}}), RobotConfig(FAKE_FILE)], state_dir=tmp / "state")
 _, TOKEN = mc.tokens.create("page")
+_, APPROVER = mc.tokens.create_approver("operator")
 control = serve(mc, "127.0.0.1", 0, require_tokens="actions")
 threading.Thread(target=control.serve_forever, daemon=True).start()
 mc.start()
@@ -100,6 +107,26 @@ raw("DELETE", "/control/api/v1/robots/fake-1/lock", {"session": b["lock"]["sessi
 check("STOP needs none", raw("POST", "/control/api/v1/stop")[0] == 200)
 check("the Observatory's own API stays its own: /api/v1/health there is the catalog's, /control/api/v1/health Mission Control's",
       "runs" in raw("GET", "/api/v1/health")[1] and raw("GET", "/control/api/v1/health")[1].get("service") == "mission-control")
+
+# a trained model for the duck, and the project whose winner it is, as the Workshop answers it (invented numbers)
+SHA = hashlib.sha256(b"a trained model").hexdigest()
+RULES = json.loads((reg / "profile.json").read_text())
+PROJECT = {"id": "p-duck", "title": "The duck finds a way round", "kind": "policy", "robot": "duck", "baseline": {"used": "Today's rules"}, "conclusion": {"outcome": "winner", "winner": "a2", "reason": "It passes more rooms and touches nothing."},
+           "attempts": [{"id": "a1", "label": "First", "refs": [], "scores": []}, {"id": "a2", "label": "Wider turns", "refs": [{"type": "model", "id": SHA}],
+                         "scores": [{"set": "rooms", "passes": 34, "scenes": 40, "runs_per_scene": 1, "contacts": 0}]}],
+           "baseline_scores": [{"set": "rooms", "passes": 22, "scenes": 40, "runs_per_scene": 1, "contacts": 3}],
+           "decisions": [{"set": "rooms", "attempt": "a2", "verdict": "better", "words": "Better than what is used today: 34 of 40 against 22.", "p": 0.002, "level": 0.05}]}
+
+
+def bring_model():
+    (tmp / "models" / f"{SHA}.onnx").write_bytes(b"a trained model")
+    modelrecord.record_path(tmp / "models", SHA).write_text(json.dumps(modelrecord.for_model(SHA, "duck", "local_controller", "Mjlab-Nav-MicroDuck", 0.02, 0.12)))
+    sim = {**RULES["variants"]["sim"], "plugins": {**merge_variant(RULES, "sim")["plugins"], "local_controller": f"learned@{SHA[:8]}"},
+           "models": {"local_controller": {"sha256": SHA, "options": {"lateral": False, "floor": False, "pivot": False}}}}
+    n = max(STORE.versions("duck")) + 1
+    STORE.path("duck", n).write_text(json.dumps({**RULES, "variants": {**RULES["variants"], "sim": sim}}))
+    return STORE, n
+
 
 errors, requests = [], []
 with sync_playwright() as p:
@@ -150,6 +177,85 @@ with sync_playwright() as p:
               page.locator("#rp-body canvas").count() == 1 and BASE + "/control/web/bodyview.js" in requests
               and any("/control/api/v1/robots/duck-1/meshes/" in u for u in requests), [u for u in requests if "mesh" in u or "bodyview" in u][:4])
         page.screenshot(path=str(SHOTS / "mc-one-origin-control.png"), full_page=True)
+
+        # --- a project's winner is put on the simulated duck, and taken off again (RFC-0059 step P4)
+        served = {"project": PROJECT}
+        OWN = f"http://127.0.0.1:{obs.server_address[1]}"      # the Observatory's own address: the press is taken from its page only, and the /lab/ proxy above rewrites the Host
+        page.route("**/workshop/api/v1/projects/*", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(served["project"])))
+        offer = lambda: page.inner_text("#winner-offer")      # noqa: E731
+        def opened(attempt="a2"):
+            page.goto("about:blank")
+            boot(page, OWN + f"/control/#model/p-duck/{attempt}", "window.__mc && window.__mc.ready")
+            wait("document.querySelector('#winner-offer .tr-top')")
+        opened()
+        check("a project's link opens the panel at its winner: the project, both results in words and numbers, and the Workshop's sentence", page.is_visible("#winners-body") and all(x in offer() for x in
+              (PROJECT["title"], "Wider turns", "34 of 40", "22 of 40", "touched nothing", "touched something 3 times", "Better than today", PROJECT["decisions"][0]["words"])), offer())
+        check("with the model not on this machine it says how to bring it in, and there is nothing to press", page.is_visible("[data-winner-need=duck-1]") and SHA in offer() and page.locator("[data-action=promote]").count() == 0, offer())
+        store, version = bring_model()
+        page.click("[data-action=winners-again]")
+        wait("document.querySelector('[data-winner-put=duck-1]')")
+        check("once it is there the same page offers the press, says what the duck runs now, and the reason is the project's", "runs its rules now" in offer() and page.input_value("#wnr-duck-1") == PROJECT["conclusion"]["reason"], offer())
+        page.screenshot(path=str(SHOTS / "mc-winner-offer-phone.png"), full_page=True)
+        errors[:] = []
+        page.click("[data-action=promote]")
+        check("with no approval token nothing is sent and the page asks for it", "Enter your approval token first" in offer() and store.current("duck") == 1 and errors == [], offer()[-200:])
+        page.fill("#wnk-duck-1", TOKEN)
+        page.click("[data-action=promote]")
+        wait("document.querySelector('[data-winner-refused]')?.textContent.includes('only an approval token')")
+        check("an ordinary token is refused in words, is not kept in the field, and the duck keeps its rules", page.input_value("#wnk-duck-1") == "" and store.current("duck") == 1, offer()[-200:])
+        errors[:] = [e for e in errors if "403" not in e]       # the refusal is what was asked for
+        page.fill("#wnr-duck-1", "It goes round what the rules stop at")
+        page.fill("#wnk-duck-1", APPROVER)
+        page.click("[data-action=promote]")
+        page.wait_for_function("document.querySelector('[data-winner-on=duck-1], [data-winner-refused]')")
+        check("the approval token is taken: nothing is refused", page.locator("[data-winner-refused]").count() == 0, page.locator("[data-winner-refused]").all_inner_texts())
+        wait("document.querySelector('[data-winner-on=duck-1]')")
+        rec = raw("GET", "/control/api/v1/robots/duck-1/promotions")[1]["promotions"][0]
+        check("the press puts it on: the version is current, and the record has the token's name, the reason as typed, the project, the attempt and the numbers shown", store.current("duck") == version and rec["client"] == "operator"
+              and rec["reason"] == "It goes round what the rules stop at" and (rec["project"], rec["attempt"]) == ("p-duck", "a2") and (rec["comparison"]["passes"], rec["comparison"]["baseline_passes"], rec["comparison"]["contacts"]) == (34, 22, 0), rec)
+        card = page.locator("[data-winner-robot=duck-1]")
+        check("the robot's own card says a trained model is on it, since when and why", "Trained model" in card.inner_text() and "It goes round" in card.inner_text(), card.inner_text())
+        check("the approver token is in no storage and no address", page.evaluate("(t) => !JSON.stringify([{...localStorage}, {...sessionStorage}]).includes(t)", APPROVER) and not any(APPROVER in u for u in requests) and APPROVER not in page.url)
+        wide = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+        check("nothing goes past the side on a phone", wide[0] <= wide[1], wide)
+        page.screenshot(path=str(SHOTS / "mc-winner-on-phone.png"), full_page=True)
+        page.click("[data-winner-back=duck-1] button")
+        check("going back needs a reason first", store.current("duck") == version and "Say why" in page.inner_text("#toast"), page.inner_text("#toast"))
+        page.fill("#wnb-duck-1", "It hesitates at doors")
+        page.click("[data-winner-back=duck-1] button")
+        page.wait_for_selector("#token", state="visible")
+        check("this server wants its access token for an action, so the page asks for it, and what was typed stays", store.current("duck") == version and page.input_value("#wnb-duck-1") == "It hesitates at doors", page.input_value("#wnb-duck-1"))
+        errors[:] = [e for e in errors if "401" not in e]
+        page.fill("#token", TOKEN)
+        page.click("#token-set")
+        page.wait_for_selector("#tokenbox", state="hidden")
+        page.click("[data-winner-back=duck-1] button")
+        wait("document.querySelector('[data-winner-robot=duck-1]')?.dataset.model === ''")
+        check("one press and the duck runs its rules again, with both steps in its history", store.current("duck") == 1 and [x["kind"] for x in raw("GET", "/control/api/v1/robots/duck-1/promotions")[1]["promotions"]] == ["back", "promote"], store.current("duck"))
+        page.click("[data-winner-history=duck-1] summary")
+        check("the history says who, why and the numbers", all(x in card.inner_text() for x in ("Went back", "It hesitates at doors", "34 of 40 passed on rooms, against 22")), card.inner_text())
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.screenshot(path=str(SHOTS / "mc-winner-desktop.png"), full_page=True)
+        page.set_viewport_size({"width": 390, "height": 800})
+        page.evaluate("location.hash = '#model/p-duck/a1'")
+        wait("document.querySelector('#winner-offer')?.dataset.attempt === 'a1' && !!document.querySelector('#winner-offer .tr-top')")
+        check("a link followed on the open page changes the card", "not a1" in offer(), offer())
+        for why, attempt, over in (("not the winner", "a1", {}), ("not finished", "a2", {"conclusion": None}), ("no deciding result", "a2", {"decisions": []}), ("no model named", "a2", {"attempts": [PROJECT["attempts"][0], {**PROJECT["attempts"][1], "refs": []}]})):
+            served["project"] = {**PROJECT, **over}
+            opened(attempt)
+            check(f"must fail: a link to an attempt that is {why} says why, and there is nothing to press", page.is_visible("#winner-offer [data-winner-why]") and page.locator("[data-action=promote]").count() == 0, offer())
+        served["project"] = PROJECT
+        page.goto("about:blank")
+        boot(page, BASE + "/control/#model/p-duck/a2", "window.__mc && window.__mc.ready")
+        wait("document.querySelector('[data-winner-put=duck-1]')")
+        errors[:] = []
+        page.fill("#wnk-duck-1", APPROVER)
+        page.click("[data-action=promote]")
+        wait("document.querySelector('[data-winner-refused]')")
+        said = page.inner_text("[data-winner-refused]")
+        check("must fail: from an address that is not the Observatory's own the press is refused in words that do not blame the token, and the duck keeps its rules", "own page" in said and "Enter it again" not in said and store.current("duck") == 1, said)
+        errors[:] = [e for e in errors if "403" not in e]
+        page.unroute("**/workshop/api/v1/projects/*")
 
         page.goto(BASE + "/web/three/")
         page.wait_for_load_state("networkidle")
