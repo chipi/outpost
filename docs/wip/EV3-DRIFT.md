@@ -34,8 +34,27 @@ separate distance term adds nothing (it moves the held-out median from 4.6 to 4.
 also a fixed offset of 9 to 10 mm between the chassis' origin and the point it turns about, known
 since 2026-12-24; it does not add up over a run and is left alone.
 
-These are replays of recorded runs: a corrected robot would have driven differently, so what it does
-to a search is not known yet.
+These are replays of recorded runs: a corrected robot would have driven differently. So it was
+driven.
+
+## Driven, before against after (2026-12-28)
+
+The eight searches across rooms, two runs a side, interleaved, the value and the rule fixed before
+the first run (311a020b against the same with 0.0138 for `ev3-base-oak` in the simulator). The
+image-reading stand-in, not a real model. **Better, by the rule:**
+
+| | Off | On |
+| --- | --- | --- |
+| Error at the end, median of 16 | 21.8 cm | 4.2 cm |
+| Error at the end, worst | 69 cm | 23 cm |
+| Cube reached | 12 of 16 | 13 of 16 |
+
+- `office-red` is what it wins: both times without it the robot gave the office up after two places,
+  both times with it the cube was reached.
+- One run is lost: `bedroom-blue`, once of two, "no path on the map" with the robot 2 cm off.
+- `bath-red` fails all four times, "15 s without getting closer", and with it on the robot is still
+  20 to 23 cm off there. Not looked into.
+- One more cube of 16 is no proof that it finds more; the smaller error is the result.
 
 ## What is built
 
@@ -48,9 +67,8 @@ profile names it, so no robot behaves differently.**
 1. **The value, for each body.** 0.0138 is `ev3-base-oak`'s, with its kit's weight. The plain EV3 has
    no recorded searches; its number may differ. `test_kit_variants` holds the two profiles equal
    but for a short list, so a value for the kit alone is a change of that check, the operator's.
-2. **A comparison before and after** (AGENTS.md rule 5): the eight searches across rooms, three
-   times a side, and the EV3's own suite. The robot drives closer to where it means to: a doorway it
-   passed by luck may go either way.
+2. **The EV3's own suite with it on**, not run yet (AGENTS.md rule 5). The searches are above, two
+   runs a side.
 3. **Never into `real` from here.** The slip is the simulated floor's and wheels'. A real EV3 has its
    own, measured on its own floor: turn it ten times on the spot and measure how far it moved.
 
