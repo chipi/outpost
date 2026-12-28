@@ -72,7 +72,7 @@ STEPPED_TRUTH_S = 60.0       # ... in a stepped run (RFC-0062): the clock's own 
 
 
 def _patience(host: MujocoHost) -> float:
-    return TRUTH_S if host.clock_socket is None else STEPPED_TRUTH_S
+    return TRUTH_S if getattr(host, "clock_socket", None) is None else STEPPED_TRUTH_S
 
 
 def _get(url: str, timeout: float = TRUTH_S, token: str | None = None) -> dict:
