@@ -4,6 +4,7 @@ Run: cd libs/worlds && uv run python tests/test_designer.py"""
 import json
 import re
 import sys
+from pathlib import Path
 
 from worlds import build, cli, designer
 from worlds.catalogue import COLOURS, THINGS
@@ -94,6 +95,13 @@ cut = json.dumps(steps(SITE, ROOM, name="Cafe"))[:-1]
 d, s = make("a cafe", cut, steps(SITE, ROOM, name="Cafe"), done("Made."))
 ok("an answer that lost its last bracket is told so, and what to send", d.state == "done" and "not valid JSON" in s.asked[1]["steps"][0]["result"]["reason"] and "every bracket closed" in s.asked[1]["steps"][0]["result"]["reason"], s.asked[1]["steps"])
 
+d, s = make("a cafe", {"why": "x", "tool": "build", "inputs": {"name": "Cafe", "steps": [SITE, ROOM]}, "say": "a cafe"}, {"report": "done", "answer": "Made."})
+ok("an answer with the wrapping left out is understood", d.state == "done" and d.built == 1, d.to_json())
+d, s = make("a small workshop with a store room", designer.EXAMPLE, done("A workshop with a store room beside it."))
+ok("the example in the prompt is a world that can be built, all of it reached", d.state == "done" and d.steps[0]["result"]["world"]["reach"] > 0.95 and d.steps[0]["result"]["world"]["rooms"] == ["Outside walls", "Workshop", "Store room"], d.to_json())
+said = [b["ask"] for b in json.loads((Path(__file__).resolve().parents[3] / "scripts/experiments/worlds_briefs.json").read_text())["briefs"]]
+ok("... and none of the seventeen briefs", all("workshop" not in q.lower() for q in said))
+
 shut = {"do": "room", "name": "Vault", "rect": [4.5, 7.5, 2.5, 5.5]}
 d, s = make("a cafe with a back room", steps(SITE, ROOM, {**shut, "rect": [1, 7, 2, 5.5]}, name="Cafe"), steps({"do": "change", "name": "Vault", "set": {"doors": {"south": [[3, 0.9]]}}}), done("With a back room."))
 r = [q["result"]["world"]["reach"] for q in d.steps if "world" in q["result"]]
@@ -102,7 +110,7 @@ ok("a room with no way in shows in the measure, so the model can repair it", len
 # --- the prompt says what the builder does ------------------------------------------------------------------------------------
 said = set(re.findall(r'"do": "(\w+)"', designer.SYSTEM))
 ok("the prompt names every building step and no other", said == set(build.STEPS) | set(build.EDITS), said ^ (set(build.STEPS) | set(build.EDITS)))
-for m in re.finditer(r'\{"do": "(\w+)"([^\n]*)', designer.SYSTEM):
+for m in re.finditer(r'\{"do": "(\w+)"([^\n]*)', designer.SYSTEM.replace(designer.EXAMPLE, "")):
     known = set.union(*map(set, {**build.STEPS, **build.EDITS}[m[1]])) | {"do"}
     fields = set(re.findall(r'"(\w+)"\??:', m[0].split("}   {")[0]))
     ok(f"... and the fields of {m[1]} are the builder's", fields - known <= {"south", "field"}, fields - known)

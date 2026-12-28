@@ -13,6 +13,16 @@ from harness.model import Model, json_in
 from . import build, check
 from .catalogue import COLOURS, THINGS
 
+EXAMPLE = json.dumps({"why": "two rooms with one wall between them", "next": {"tool": "build", "say": "a workshop and a store room", "inputs": {"name": "Workshop", "steps": [
+    {"do": "site", "size": [9, 5], "start": [2, 1, 0]},
+    {"do": "room", "name": "Outside walls", "rect": [0, 9, 0, 5], "doors": {"south": [[2, 1.0]]}},
+    {"do": "wall", "name": "store wall", "from": [6, 0], "to": [6, 5], "doors": [[2.5, 0.9]]},
+    {"do": "room", "name": "Workshop", "rect": [0, 6, 0, 5], "open": ["south", "north", "west", "east"]},
+    {"do": "room", "name": "Store room", "rect": [6, 9, 0, 5], "open": ["south", "north", "west", "east"]},
+    {"do": "grid", "thing": "desk", "from": [1.2, 4.6], "step": [1.8, 0], "count": [2, 1]},
+    {"do": "put", "thing": "shelf", "at": [8.8, 4], "turn": -90},
+    {"do": "scatter", "things": ["box", "shoe"], "count": 4, "in": [1, 5, 1.5, 3.5], "seed": 1}]}}})
+
 SYSTEM = """You design worlds for a robot simulator from what a person asks for. You never write files or code: you give building steps, a program builds them and tells you what stands there.
 Answer with one JSON object and nothing else:
 {"why": "one short sentence", "next": NEXT}
@@ -42,7 +52,13 @@ Rules:
 - After a build, "result" says what the program measured. If the robot reaches too little of the floor and nobody asked for that, repair it.
 - Change only what was asked. What the person did not mention stays.
 - What cannot be made of these steps, or is too large (400 m a side at most), is impossible: say so, and offer something near it.
-- Report as soon as the world is what was asked for."""
+- What the person left open (a size, a colour, where a thing stands) you choose yourself, as such places usually are. Do not ask about it, and never ask again what is in "questions".
+- Many things alike are one step: "grid" for rows, "scatter" for things lying about. Never write one step for each of more than ten.
+- Report as soon as the world is what was asked for.
+An example. For "a small workshop with a store room" the first answer is:
+""" + EXAMPLE + """
+and, when "steps" shows that it was built:
+{"why": "it stands as asked", "next": {"report": "done", "answer": "A workshop with a store room beside it."}}"""
 
 
 def _things() -> dict:
@@ -142,6 +158,8 @@ def planner(model):
             said = json_in(said)
         except ValueError as exc:
             return {"broken": f"the answer is not valid JSON ({exc}): send one whole object, every bracket closed"}
+        if isinstance(said, dict) and "next" not in said and len({"tool", "ask", "report"} & set(said)) == 1:
+            said = {"why": said.get("why") or "", "next": {k: v for k, v in said.items() if k != "why"}}        # the wrapping was left out; what is meant is not in doubt
         if not isinstance(said, dict) or not isinstance(said.get("next"), dict):
             return {"broken": 'the answer has no "next": send {"why": "...", "next": {...}}'}
         nxt = said["next"]
