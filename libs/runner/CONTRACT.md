@@ -174,10 +174,11 @@ stated reasons, OPEN-ITEMS W7).
 and in the evaluation's `runs[]`: `{applied, seed, source}`. `source` is `option` (the command's
 `--depth-impairment`), `profile` (the profile version's own setting) or null when `applied` is
 false. The run's copy of the profile is what the profile says, so it can say off for a run that had
-the noise on. A run without the field is not recorded, never off. An older run is read from the end
-of its `build` (`tof@<preset or off>-s<seed>`). Two evaluations whose paired runs differ in it are
-not alike: no band applies, and the decision rule gives no verdict. The rule gives none either when
-a judged run says neither.
+the noise on. The field is null when the profile could not be read: not known, never off. An older
+run has no field and is read from the end of its `build` (`tof@<preset or off>-s<seed>`); there an
+"off" can also mean that the profile could not be read, because the build never said so. Two
+evaluations whose paired runs differ in it are not alike: no band applies, and the decision rule
+gives no verdict. The rule gives none either when a judged run says neither.
 
 An item with neither key is played by the same commands and gives the same record as before they
 existed. The duck's avoidance sets are `datasets/duck-avoidance-select`, `-choose` and `-hold`; the

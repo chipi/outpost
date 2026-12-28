@@ -54,8 +54,8 @@ data/runs/<robot>/<scene>/<run>/source/                         an import's orig
   recorded, not refused. A part that could not be read is `unknown`, never a guess. A run written
   before it has no `build`, and every reader treats it as absent.
   `sensor_noise` (additive, 2026-12-28; the runner's) is the simulated sensor noise the run was
-  given: `{applied, seed, source (option, profile or null)}`. A run without it is not recorded,
-  never off (`libs/runner/CONTRACT.md`).
+  given: `{applied, seed, source (option, profile or null)}`, or null when it could not be told.
+  Neither null nor a run without the field means off (`libs/runner/CONTRACT.md`).
   `session` (additive, kind `bench` only; built 2026-12-22, RFC-0042's amendment of that
   day: `new_run(session=)`, `validate`, and `Store.apply` keeps it) is what produced a
   Workshop recording: its unit, preset, the reader's measured settings,

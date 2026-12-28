@@ -206,6 +206,9 @@ robots.profile = unreadable
 check("... a profile that has no such sensor is off; one that cannot be read is not recorded, never off", remote.sensor_noise("sim", None, types.SimpleNamespace())["applied"] is False
       and remote.sensor_noise("sim", None) is None)
 robots.profile = real_profile
+real_noise, remote.sensor_noise = remote.sensor_noise, lambda *a: None
+check("... and its record says so with a null, never by leaving the field out (the build says off for it)", "sensor_noise" in (r := start()["run"]) and r["sensor_noise"] is None and r["build"]["tof"] == "off")
+remote.sensor_noise = real_noise
 
 # ---- the command line ------------------------------------------------------------------------------------------------------------
 ap = argparse.ArgumentParser()

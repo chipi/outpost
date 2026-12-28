@@ -95,11 +95,12 @@ def named(seed, run: dict) -> str:
 
 
 def noise_of(run: dict) -> tuple | None:
-    """The sensor noise the run was given: (on, its seed when on), from its own `sensor_noise`, else from the end of its build's identity (runs before 2026-12-28).
-    None when neither says it: not recorded, never off."""
-    own = run.get("sensor_noise")
-    if isinstance(own, dict) and isinstance(own.get("applied"), bool):
-        return own["applied"], own.get("seed") if own["applied"] else None
+    """The sensor noise the run was given: (on, its seed when on), from its own `sensor_noise`, else, for a run without the field (before 2026-12-28), from the end of
+    its build's identity. None when it is not said: a null field is a run that could not tell, and its build is not asked, for the build says off then."""
+    if "sensor_noise" in run:
+        own = run["sensor_noise"]
+        ok = isinstance(own, dict) and isinstance(own.get("applied"), bool)
+        return (own["applied"], own.get("seed") if own["applied"] else None) if ok else None
     m = TOF.search(run["build"]) if isinstance(run.get("build"), str) else None
     return None if m is None or m[1] == "unknown" else (m[1] != "off", int(m[2]) if m[1] != "off" else None)
 

@@ -147,7 +147,7 @@ class GoalWatch:
                               run={"evaluator_profile": self.evaluator, **({"evaluator_profile_copy": self.evaluator_copy} if self.evaluator_copy else {}),
                                    "evaluator_scene": runner.evaluator_scene,
                                    "evaluator_truth": self.evaluator_truth, "build": self.build, **({"map": map_record} if map_record else {}),
-                                   **({"sensor_noise": self.sensor_noise} if self.sensor_noise else {}),
+                                   "sensor_noise": self.sensor_noise,
                                    **({"perception": self.perception_off} if self.perception_off else {}),
                                    **provenance_field(runner, evaluator),
                                    **({"evaluator_layout": layout} if (layout := evaluator_layout(runner.scene.path, runner.data)) else {})})

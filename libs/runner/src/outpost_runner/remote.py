@@ -270,8 +270,7 @@ class Remote:
                "evaluator_scene": evaluator_scene(scene, scene_file),
                "evaluator_truth": evaluator_truth(host), "build": self.build}
         self.sensor_noise = sensor_noise(variant, depth_impairment)
-        if self.sensor_noise:
-            run["sensor_noise"] = self.sensor_noise
+        run["sensor_noise"] = self.sensor_noise         # null when it could not be told: the build says off for that, so leaving it out would read as off
         layout = evaluator_layout(Path(run["evaluator_scene"]["path"]) if run["evaluator_scene"] else None, Path(data))
         if layout:
             run["evaluator_layout"] = layout
