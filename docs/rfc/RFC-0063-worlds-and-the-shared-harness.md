@@ -39,9 +39,9 @@ ever needs it over the network, a service can wrap it without changing it.
 
 | It holds | It does not hold |
 | --- | --- |
-| the loop: ask the model, check the answer, run the tool, give the result back | any tool |
+| the loop: ask the model, check the answer, name the next step, take its result | any tool, or the running of one: the program that uses the harness runs the step and hands back the result |
 | the tool contract: a name, its fields, a check, what it does | what a robot, a room or a goal is |
-| budgets (its own, and each tool's: pictures, model cost), refusals, questions, STOP | how a tool's result is judged true |
+| budgets (steps, minutes, thoughts), refusals, questions, STOP | how a tool's result is judged true |
 | asking a slow model without holding anything up; an answer that comes after a STOP changes nothing | |
 | ending a task whose time ran out; a yes before each step, where asked for | |
 | its own plan, with the reason for each change, and the record | the versions of what is being made; where records are kept |
@@ -60,6 +60,9 @@ results count as done. Those stay in `missions`, as its tool set's check and out
   and a STOP, stay final.
 - **Going back a version:** the versions are the world's, and `libs/worlds` keeps them.
 - **Pictures in the request:** an addition to the model client only.
+
+One addition comes after the move, not with it: a budget for each tool (pictures, model cost), shown
+to the planner so that it can stop early.
 
 **Tested alone:** its tests use a made-up tool set (a list of numbers), a scripted model that
 answers well, badly, late and never, and no robot, simulator, network or key. The twenty sentences
