@@ -33,7 +33,7 @@ REPOSITORY = Path(__file__).resolve().parents[4] / "scenes"     # libs/runfile/s
 HAZARD_KINDS = ("drop",)
 FIELDS = ("id", "name", "kind", "frame", "bounds", "boxes", "hazards", "rooms")
 DEFAULT_START = "default"
-CARRIED_FIELDS = (*FIELDS, "starts", "start", "objects", "markings", "ground", "floors", "scene_version")
+CARRIED_FIELDS = (*FIELDS, "starts", "start", "objects", "markings", "ground", "floors", "scene_version", "made")
 BOX_FIELDS = ("name", "cx", "cy", "z0", "z1", "hx", "hy")
 MARKING_FIELDS = ("name", "cx", "cy", "hx", "hy", "yaw", "colour")
 OBJECT_FIELDS = ("id", "kind", "label", "colour", "pose", "size_m")
@@ -102,6 +102,14 @@ def checksum(raw: dict) -> str:
 
 
 def content_id(raw: dict) -> str:
+    """A scene's id by its content. A world a person made (`made`: {world, version, site}, the world designer's, RFC-0063) is `world-` and 16 hex digits of all of it but its
+    id: it is stored, fetched and sent on under that id, so the id may not be part of what it is made from. Any other keeps the id it always had."""
+    if isinstance(raw.get("made"), dict):
+        return "world-" + checksum({k: v for k, v in raw.items() if k != "id"}).split(":", 1)[1][:16]
+    return _sent_id(raw)
+
+
+def _sent_id(raw: dict) -> str:
     """The id of a scene that is sent by content (the host service's `up` and `place`): `scene-` and 16 hex digits of its checksum, so the same content is the same
     scene wherever it is sent from, and two contents that the sender gave one name are two scenes (the Observatory keeps a copy by id, and leaves a copy that is there)."""
     return "scene-" + checksum(raw).split(":", 1)[1][:16]
