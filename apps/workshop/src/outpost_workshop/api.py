@@ -17,7 +17,7 @@ from pathlib import Path
 from runfile import keys, provenance
 
 from . import cameraview, catalogs as catalogs_mod, depthview, desk, detectionsview, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
-from . import launch as launch_mod, legoview, madeworlds, modelask, projects as projects_mod
+from . import launch as launch_mod, legoview, madeworlds, modelask, projects as projects_mod, worldasks
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -176,7 +176,8 @@ class Workshop:
         self._write_lock = threading.Lock()
         self.robot_pictures = dict(robot_pictures or {})  # a registered robot's name -> its picture (the registration's `image`): what a project about that robot shows
         self._trainers = trainers  # RFC-0059 section 6: a callable giving the installation's trainer entries, read at each call; None: no installation, and nothing can be launched
-        self._made_worlds = None
+        self._made_worlds = self._asks = None
+        self.designer = (None, "no model is set up for making worlds: start from an example")      # (the model, why there is none); the program sets it
         self.project_clock = None  # a test's clock for the projects' times and ids; None is the machine's
         # the Live column: the readers' last answer, kept by one background thread (start_live) so that a request never waits for a reader
         self.live_every = live_every  # seconds between two checks; None: none is made (a Workshop built by a test that counts the reader's calls)
@@ -1350,14 +1351,31 @@ class Workshop:
             self._made_worlds = madeworlds.Worlds(self.state / "worlds")
         return self._made_worlds
 
+    def world_asks(self) -> "worldasks.Asks":
+        worlds = self.made_worlds()
+        if self._asks is None:
+            self._asks = worldasks.Asks(worlds, self.state / "world-asks", *self.designer)
+        return self._asks
+
+    def world_plan(self, wid: str, version: str | None) -> bytes:
+        """GET /api/v1/worlds/{id}/plan.svg[?version=]: the world from straight above."""
+        try:
+            return self.made_worlds().plan(wid, version).encode()
+        except madeworlds.Refusal as e:
+            raise ApiError(e.status, e.code, e.message) from None
+
     def worlds_get(self, rest: list, query: dict) -> dict:
-        """GET /api/v1/worlds[?robot=], /worlds/examples, /worlds/scenes/{the world file's id} and /worlds/{id}[?version=&robot=]."""
+        """GET /api/v1/worlds[?robot=], /worlds/asks[?world=], /worlds/asks/{id}, /worlds/examples, /worlds/scenes/{the world file's id} and /worlds/{id}[?version=&robot=]."""
         w = self.made_worlds()
         try:
             if rest == []:
                 return w.list(query.get("robot"))
             if rest == ["examples"]:
                 return w.examples()
+            if rest == ["asks"]:
+                return self.world_asks().list(query.get("world"))
+            if len(rest) == 2 and rest[0] == "asks":
+                return self.world_asks().read(rest[1])
             if len(rest) == 2 and rest[0] == "scenes":
                 return w.by_scene(rest[1])
             if len(rest) == 1:
@@ -1371,6 +1389,12 @@ class Workshop:
         if len(clients) > 1 or (clients and not projects_mod.CLIENT.fullmatch(clients[0])):
             raise ApiError(400, "bad_request", "X-Client names who a write is from, once, in 1 to 40 letters, digits and . _ -")
         try:
+            if rest == ["asks"]:
+                return 202, self.world_asks().start(body, clients[0] if clients else "")
+            if len(rest) == 3 and rest[0] == "asks" and rest[2] == "reply":
+                return 200, self.world_asks().reply(rest[1], body)
+            if len(rest) == 3 and rest[0] == "asks" and rest[2] == "stop":
+                return 200, self.world_asks().stop(rest[1])
             return self.made_worlds().write(rest, body, clients[0] if clients else None)
         except madeworlds.Refusal as e:
             raise ApiError(e.status, e.code, e.message) from None

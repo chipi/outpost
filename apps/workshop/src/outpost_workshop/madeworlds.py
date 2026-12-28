@@ -89,6 +89,14 @@ class Worlds:
     def examples(self) -> dict:
         return {"examples": [{"id": p.stem, "name": cli.read(p.stem)["name"]} for p in sorted(cli.EXAMPLES.glob("*.json"))]}
 
+    def plan(self, wid: str, version: str | None = None) -> str:
+        """The floor plan of a saved world, or of an example (`example:NAME`)."""
+        if wid.startswith("example:"):
+            if wid[8:] not in {e["id"] for e in self.examples()["examples"]}:
+                raise Refusal(404, "not_found", f"there is no example {wid[8:]!r}")
+            return self._said(lambda: cli.plan_svg(build.build(cli.read(wid[8:]))))
+        return self._said(lambda: cli.plan_svg(self.store.scene(wid, int(version) if version is not None else None)))
+
     FIELDS = {"": {"description", "said", "example", "copy", "name"}, "steps": {"base", "steps", "said"}, "back": {"base", "to"}, "name": {"name"}, "away": {"away"}}
 
     def write(self, rest: list, body, client: str | None) -> tuple:

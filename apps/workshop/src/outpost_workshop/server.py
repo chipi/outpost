@@ -203,6 +203,8 @@ class Handler(BaseHTTPRequestHandler):
                     return None
                 status, value = self._post(segs[2:], self._body(modelask.FRAME_BODY_MAX if len(segs) == 6 and segs[4:] == ["model", "frames"] else MAX_BODY))
                 return self._json(status, value)
+            if len(segs) == 5 and segs[:3] == ["api", "v1", "worlds"] and segs[4] == "plan.svg":
+                return self._send(200, self.server.workshop.world_plan(segs[3], query.get("version")), "image/svg+xml", {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
             if len(segs) == 6 and segs[:2] == ["api", "v1"] and segs[2] == "sensors" and segs[4] == "pictures":
                 return self._file(self.server.workshop.picture(segs[3], segs[5]))
             if len(segs) == 5 and segs[:3] == ["api", "v1", "robots"] and segs[4] == "picture":

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from runfile import installation, layout, registry
+from worlds import designer
 
 from . import api, catalogs, modelask, seam
 from . import datasets as datasets_mod
@@ -31,6 +32,7 @@ def main(argv=None) -> int:
     serve.add_argument("--lessons", type=Path, default=DEFAULT_LESSONS, help="the lessons folder (RFC-0049; default: the repository's lessons/): a folder per lesson and constants.json. Held for the lesson routes of step L-2; nothing serves it yet")
     serve.add_argument("--catalog", type=Path, help="the private catalog's folder for this run, over the installation's `catalog`; with neither, the default folder in your documents (created when the Workshop starts); a folder that is set and missing is reported, never created")
     serve.add_argument("--state", type=Path, help="the Workshop's state folder, where presets are kept as presets/<sha256>.json; default <data>/state/workshop")
+    serve.add_argument("--designer", type=Path, help="the model that makes worlds from words: a planner.json (base_url, model, token_file, timeout_s); default <state>/designer.json; with neither, worlds start from an example")
     serve.add_argument("--installation", type=Path, help=f"the lab's installation file (runfile.installation; default ${installation.ENV}, else {installation.DEFAULT}): its `observatory` (the URL the unit page reads a unit's runs from), its `gateway` (the model tools' LiteLLM base, key file and models; RFC-0055), its `readers` "
                        '({NAME: {"host"?, "control", "ws"?, "recordings"?}}, loopback only), `units`, `catalog` and `catalogs`. '
                        "Without a file no reader is configured")
@@ -74,6 +76,11 @@ def main(argv=None) -> int:
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
         workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S, ws_public=ws_public, recordings_public=recordings_public, models=desk, robot_pictures=robot_pictures(inst),
                                 trainers=None if inst is None else lambda: installation.load(args.installation).trainers)
+        asked = designer.load(args.designer or state / "designer.json")
+        if asked is not None:
+            workshop.designer = (asked, "")
+        elif args.designer:
+            raise ValueError(f"--designer {args.designer} is not a file")
         server = WorkshopServer(args.port, workshop, args.host, server_mod.read_token())
         # last, so a refused start leaves nothing behind: the default private folder and the default units file are made once the Workshop is going to run
         if cats.ensure_default():

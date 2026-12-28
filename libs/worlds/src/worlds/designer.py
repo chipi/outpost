@@ -8,7 +8,7 @@ import re
 
 from harness.errors import PlanError
 from harness.loop import Loop
-from harness.model import Model, json_in
+from harness.model import Model, json_in, load as _load
 
 from . import build, check
 from .catalogue import COLOURS, THINGS
@@ -145,6 +145,11 @@ class Designer(Loop):
 
 class JsonModel(Model):
     JSON_ONLY = True
+
+
+def load(path):
+    """The model a planner.json names, or None when there is no such file."""
+    return _load(path, make=JsonModel)
 
 
 def planner(model):

@@ -95,12 +95,11 @@ def make(a) -> int:
     """A world from words, each step said as it is built. 0: made; 1: not made, with the reason; 2: it could not be tried."""
     import time
 
-    from harness.model import load
     from runfile.profile import load_profile
 
     from . import designer
     try:
-        model = designer.Script(json.loads(a.script.read_text())) if a.script else load(a.planner, make=designer.JsonModel)
+        model = designer.Script(json.loads(a.script.read_text())) if a.script else designer.load(a.planner)
         if model is None:
             raise ValueError(f"there is no {a.planner}")
         robot = check.robot_of(load_profile(a.robot, "sim"))
