@@ -165,6 +165,19 @@ switched on. That is a record of that day; CI does not run it. The schema rules 
 reader imposes (no untyped arrays, no arrays of arrays) stay a unit test of our own schemas
 (`test_mcapio.py`), which runs no Lichtblick.
 
+## Amendment, 2026-12-28: a program that drives writes behind
+
+Reader check 6 (one flush per tick, a crash loses at most the tick being written) holds for every
+writer but one that drives a robot. A navigator's recording (`Recorder(..., behind=True)`) and its
+`ticks.jsonl`, and the runner's `truth.jsonl`, are handed to a thread that writes them
+(`runfile.behind`). Why: a write to a busy disk stood still for 1.2 to 4 s, the navigator and the
+runner in it, while the simulated duck walked on with nobody steering.
+
+What changes: a killed process loses what still waited, which is as much as the disk was behind (at
+most 64 MB, then the recording ends with an error that is said). A reader of a live run sees it as
+late. The order and the content of the file are the same, and the log is whole before a goal is
+said to have ended.
+
 ## Alternatives considered
 
 - **Chunked while live.** A reader sees a chunk only when it closes, so live latency would depend

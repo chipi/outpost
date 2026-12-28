@@ -89,7 +89,7 @@ def main() -> None:
     extra = (["--sites", str(args.sites)] if args.sites else []) + (["--no-fix-gate"] if args.no_fix_gate else []) + \
         (["--no-frames"] if args.no_frames else []) + (["--fix-fault", args.fix_fault] if args.fix_fault else []) + \
         (["--frame-fault", args.frame_fault] if args.frame_fault else [])
-    truth_log = TruthLog(args.out / "truth.jsonl")
+    truth_log = TruthLog(args.out / "truth.jsonl", behind=True)
     camera = sampler = nav = served = part = None
     route = {"checks": 0, "max": None}
     try:

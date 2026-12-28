@@ -52,7 +52,7 @@ def main() -> None:
     key = keys.make_key(robots.get().NAME, args.scene, name)
     if keys.run_dir(Path(data), key).exists():
         sys.exit(f"outpost-runner go: the run {key} exists in {data}: give another --run")
-    truth_log = TruthLog(out / "truth.jsonl")
+    truth_log = TruthLog(out / "truth.jsonl", behind=True)
     sampler = nav = part = None
     code = 0
     try:

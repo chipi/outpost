@@ -313,8 +313,17 @@ doors that failed (ch3-s4). Here it is the only change.
 baseline, the `detour` and the `layer_m` comparisons, the duck fell four times, twice at each
 `layer_m`. Each time it stood upright (3 degrees or less), then no true position was read for 1.2
 to 2.3 s, and the next reading had it down; the simulator's clock went on meanwhile. 29 of the 558
-runs have a pause over 1 s, and none of the other 529 has a fall. Which program stands still, and
-why, is not known.
+runs have a pause over 1 s, and none of the other 529 has a fall.
+
+**The pauses are the disk (2026-12-28, found the same evening).** A read-only watcher of every
+thread, five times a second, beside the 0.14 m comparison: in the pauses it saw from both sides, the
+navigator and the runner stood in the kernel waiting for the disk (`folio_wait_bit_common`), while
+the body server went on. Both wrote their logs in the loop that drives or samples. They now write
+behind it (`runfile.behind`, ADR-0007's amendment of this day); the comparison under way runs on
+the code before that, under the pause rule. Not shown: that a stalled navigator is what made the
+duck fall. Open: Pollen's `robotd` stood in the same wait in those pauses, up to 2.6 s; the one file
+it writes is its own text log (`duck-a.log`), and whether its control loop waits for it is not
+known.
 
 **The pause rule (the operator, 2026-12-28), for every run of milestone A from here on.** A run with
 more than 1.0 s of real time between two true positions has no result and is run again, passed or

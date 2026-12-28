@@ -99,7 +99,7 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
     key = keys.make_key(robots.get().NAME, scene.id, name)
     obstacles, floors = {b.name for b in scene.boxes}, {f.name for f in scene.floors}
     trail = explore.Trail(scene)
-    truth_log = TruthLog(run_out / "truth.jsonl")
+    truth_log = TruthLog(run_out / "truth.jsonl", behind=True)
     nav = sampler = stopped = lag = part = None
     socket = getattr(host, "clock_socket", None)        # a robot that is up stepped (RFC-0062) says where its clock is
     clock = steppedclock.Remote(socket) if socket else time
@@ -156,6 +156,7 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
             out_ = nav.go_to(compose(map_from_world, (scene.goal[0], scene.goal[1], 0.0))[:2], scene.time_s)
             decide = lambda: evaluator.verdict(out_, truth())  # noqa: E731
         sampler.stop()        # the truth log and the evaluator end where the course did: the checker below (about 1 s) reads a log no longer written
+        truth_log.flush()
         evaluator.end()
         if episodes is not None:
             episodes.end()

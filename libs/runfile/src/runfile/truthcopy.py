@@ -28,6 +28,7 @@ import uuid
 from pathlib import Path
 
 from runfile import sensors
+from runfile.behind import Behind
 from runfile.mcapio import Follower, PartFollower, Recorder
 from runfile.se2 import compose, inverse
 
@@ -38,9 +39,11 @@ PART_LAG_S = 1.0               # with a reader's part, the payload's records are
 class TruthLog:
     """The truth samples, (wall_ns, pose [x, y, yaw], z, quat [w, x, y, z]) in wall-clock order, looked up by nearest."""
 
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, behind: bool = False):
+        """`behind`: for a program that drives (runfile.behind): a sample is in the file after `flush` or `close`, not at once."""
         self.ns, self.samples = [], []
-        self._fh = open(path, "a") if path else None      # every sample also as a line of JSON: the audit trail, the offline input
+        self._behind = behind
+        self._fh = (Behind(open(path, "a")) if behind else open(path, "a")) if path else None      # every sample also as a line of JSON: the audit trail, the offline input
 
     def add(self, wall_ns: int, pose, z: float | None = None, quat=None, sim_time: float | None = None, joints=None,
             touches=None, t: float | None = None) -> None:
@@ -60,7 +63,8 @@ class TruthLog:
         self.samples.append(s)
         if self._fh:
             self._fh.write(json.dumps(s) + "\n")
-            self._fh.flush()
+            if not self._behind:
+                self._fh.flush()
 
     @property
     def last_ns(self) -> int | None:
@@ -93,6 +97,11 @@ class TruthLog:
             return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), math.remainder(a[2] + f * turn, math.tau)], "interpolated"
         near = self.nearest(wall_ns, max_gap_ns)
         return None if near is None else (near["pose"], "nearest")
+
+    def flush(self) -> None:
+        """Every sample so far is in the file: before a checker reads it."""
+        if self._fh:
+            self._fh.flush()
 
     def close(self) -> None:
         if self._fh:

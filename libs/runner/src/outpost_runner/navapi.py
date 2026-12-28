@@ -144,7 +144,7 @@ class GoalWatch:
                                 sim_checkout=outpost_host.checkout(runner.host) if runner.variant == "sim" else None)
         if clock is not time:
             self.build = {**self.build, "clock": "stepped"}        # the run says it: no real-time factor and no delay of the machine is in it
-        self.truth_log = TruthLog(self.dir / "truth.jsonl") if runner.has_truth else None
+        self.truth_log = TruthLog(self.dir / "truth.jsonl", behind=True) if runner.has_truth else None
         for each in (stood or ()) if self.truth_log else ():
             self.truth_log.add(*each)
         self.copy = TruthCopy(keys.run_dir(runner.payload_data, key), keys.run_dir(runner.data, key), key,

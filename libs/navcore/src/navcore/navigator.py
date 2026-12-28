@@ -39,6 +39,7 @@ from navcore.plugins import perception_sensor
 from navcore.side_drops import SuspectMemory, continuation, continues, edge_from_glance, in_the_way, look_targets
 from navcore.stuck import StuckWatch
 from navcore.sweep import sweep_hit
+from runfile.behind import Behind
 from runfile.navcontract import TICKS_VERSION
 from worldmodel.objects import Limits
 from worldmodel.relocalise import Relocaliser
@@ -243,7 +244,7 @@ class Navigator:
         self.localisation.bind(self.mapd)
         self.state = StateStream(self.robot_sock, hz=20, on_state=self._on_state, client=client)
 
-        self._log = open(log, "a") if log else None
+        self._log = Behind(open(log, "a")) if log else None      # written behind: a tick does not wait for the disk
         self.blocked = []    # what the depth sensor saw as obstacles, in map metres
         self._seen = set()   # the memory's points, on a LAYER_SPACING_M grid (no duplicates)
         self._low = {}       # low-band cells (LOW_CELL_M) -> the frames that saw them, until LOW_FRAMES remember them
@@ -293,6 +294,7 @@ class Navigator:
         self._record_calibration()
         if self._body:
             self.record(event="body_watch", **self._body.checked())     # the body's limits in force, and what is not checked
+        self.log_written()             # what the run ran on is on the disk before the robot moves
         self._start_health()           # after the calibration event: a run's first event says what it ran on
 
     def _record_calibration(self) -> None:
@@ -1372,7 +1374,6 @@ class Navigator:
                     row["odom_raw_t_ns"] = st.get("t_ns")
             if self._log:
                 self._log.write(json.dumps(row) + "\n")
-                self._log.flush()
             if self.runlog:
                 self.runlog.row(self._sid, row)
             if self.on_anomaly is not None and row.get("event") == "anomaly":
@@ -1931,6 +1932,11 @@ class Navigator:
         with self._sem_lock:
             return list(self.keepout) + self.semantic.blocking_points(seen=seen)     # only where the depth sensor has no points
 
+    def log_written(self) -> None:
+        """Every row so far is in ticks.jsonl: at a goal's end, before its runner reads it. Never while driving."""
+        if self._log:
+            self._log.flush()
+
     def close(self) -> None:
         if self._real_ms:
             took = sorted(self._real_ms)
@@ -1949,3 +1955,7 @@ class Navigator:
                 pass
         self.state.close()
         self.range.close()
+        try:
+            self.log_written()
+        except OSError as e:
+            print(f"the navigator's log was not written to its end: {e}", file=sys.stderr)

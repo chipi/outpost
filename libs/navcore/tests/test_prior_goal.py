@@ -9,6 +9,7 @@ Run: make test-robot ROBOT=nxt-shooterbot, or `uv run python tests/test_prior_go
 
 import json
 import math
+import os
 import shutil
 import socketserver
 import sys
@@ -365,6 +366,25 @@ try:
         check(f"a goal of kind {kind} with a prior map is refused: it needs a map that grows", err["code"] == "bad_map" and kind in err["message"], err)
     del srv.links["camera"]
     check("none of those refusals touched the robot: no lease, no move", "gate.acquire" not in stub.calls and "robot.move" not in stub.calls, stub.calls)
+
+    # the navigator's log on a disk that stands still (2026-12-28: the duck walked on with nobody steering): a pipe nobody reads, full after 64 KB, holds up a write as a busy disk does
+    os.mkfifo(tmp / "stuck.jsonl")
+    reader = os.open(tmp / "stuck.jsonl", os.O_RDONLY | os.O_NONBLOCK)
+    nav = Core({"robot": stub.robot_path, "depth": stub.depth_path}, lambda: prof, log=tmp / "stuck.jsonl", client="stuck-disk")
+    rows = threading.Thread(target=lambda: [nav.record(event="note", i=i, text="x" * 200) for i in range(2000)], daemon=True)
+    rows.start()
+    rows.join(5.0)
+    check("a disk that stands still does not hold up the navigator's loop", not rows.is_alive())
+    os.set_blocking(reader, True)
+    got = []
+    drain = threading.Thread(target=lambda: [got.append(part) for part in iter(lambda: os.read(reader, 1 << 16), b"")], daemon=True)
+    drain.start()
+    nav.log_written()
+    nav.close()
+    del nav
+    drain.join(2.0)
+    kept = [r["i"] for r in map(json.loads, b"".join(got).decode().splitlines()) if r.get("event") == "note"]
+    check("... and every row is there, in order, once it goes on", kept == list(range(2000)), len(kept))
 finally:
     time.sleep(0.2)
     stub.close()

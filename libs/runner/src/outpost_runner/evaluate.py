@@ -94,7 +94,7 @@ def main() -> None:
     key = keys.make_key(robots.get().NAME, args.scene, name)
     if keys.run_dir(Path(data), key).exists():
         raise SystemExit(f"cannot write the Observatory run: {key} exists")
-    truth_log = TruthLog(args.out / "truth.jsonl")
+    truth_log = TruthLog(args.out / "truth.jsonl", behind=True)
     results = []
     nav = sampler = copy = part = None
     samples = []

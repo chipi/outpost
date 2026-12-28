@@ -205,6 +205,7 @@ for robot, speed in (("nxt", 0.3), ("ev3", 0.497)):
             with stub.lock:
                 stub.advance()
                 at = (stub.x, stub.y)
+            nav.log_written()
             maps = [r for r in map(json.loads, log.read_text().splitlines()) if r.get("event") == "map"]
             check(f"{tag}: the run records its map once, as free_box with the extent round the start pose, which is not the scene's bounds",
                   len(maps) == 1 and maps[0]["mode"] == "free_box" and maps[0]["source"] == "free_box@1"
@@ -253,6 +254,7 @@ try:
     while nav.state.latest is None and time.monotonic() < deadline:
         time.sleep(0.05)
     nav.go_to((1.0, 0.0), 3.0)
+    nav.log_written()
     rows = [json.loads(line) for line in log.read_text().splitlines()]
     first = next((r for r in rows if r.get("event") == "plan"), None)
     told = [r for r in rows if r.get("event") == "map"]

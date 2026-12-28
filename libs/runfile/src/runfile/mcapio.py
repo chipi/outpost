@@ -25,6 +25,7 @@ from mcap.stream_reader import StreamReader
 from mcap.writer import CompressionType, Writer
 
 from runfile import keys, schemas, sensors, wire
+from runfile.behind import Behind
 
 FORMAT = 2
 LIVE, FINAL, LOCK = "run.live.mcap", "run.mcap", "writer.lock"
@@ -114,7 +115,9 @@ def lock_is_foreign(run_dir: Path) -> bool:
 
 
 class Recorder:
-    def __init__(self, run_dir: Path, run: dict):
+    def __init__(self, run_dir: Path, run: dict, behind: bool = False):
+        """`behind`: for a program that drives: a record is handed to a thread that writes it (runfile.behind), so a disk that stands still does not hold the robot's loop. The live file
+        is then a little behind what was added; `flush` and `close` wait for it."""
         self.dir = Path(run_dir)
         key = run["key"]
         if self.dir.parts[-3:] != tuple(keys.split_key(key)):
@@ -133,6 +136,9 @@ class Recorder:
         except FileExistsError:
             (self.dir / LOCK).unlink()
             raise WriterBusy(f"{key} has a live file ({self.dir / LIVE})") from None
+        self._behind = behind
+        if behind:
+            self._fh = Behind(self._fh)
         self.base_ns = run["started_at_ns"]
         self._wrote = time.monotonic()    # when anything was last written: the heartbeat's clock
         self.last_t = 0.0
@@ -165,7 +171,7 @@ class Recorder:
             self._sensor(t, p)
         else:
             self._write(wire.to_messages(t, kind, p, self.base_ns, self.sigs))
-        self._fh.flush()
+        self._handed()
 
     def _sensor(self, t: float, p: dict) -> None:
         """A sensor's message, as given: its channel registers the schema the part carries (a part's own descriptor, not `schemas.schema_for`),
@@ -233,7 +239,11 @@ class Recorder:
             raise ValueError("end_tick without begin_tick")
         self._write([wire.tick_part("extra", tk["t"], raw or {}, self.base_ns, tk["src"])])
         self._tick = None
-        self._fh.flush()
+        self._handed()
+
+    def _handed(self) -> None:
+        if not self._behind:
+            self._fh.flush()
 
     def _check_open(self, t: float) -> None:
         if self.ended:

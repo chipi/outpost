@@ -89,7 +89,7 @@ class RunLog:
         self.key = key
         self.dir = keys.run_dir(Path(data), key)
         self.frame_kind = frame_kind
-        self._rec = Recorder(self.dir, run)
+        self._rec = Recorder(self.dir, run, behind=True)
         self._log = DuckLog(Path(out_dir) if out_dir else NOWHERE, scene)
         self._log.start, self._log.header, self._log.fresh = None, [], True      # this run's own start, from its first pose and truth
         self._log.reset_per_goal = evaluation

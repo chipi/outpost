@@ -172,6 +172,12 @@ class Payload:
             state, reason = contract.of_lease(exc)
         except Exception as e:      # noqa: BLE001 - a goal's failure is its outcome, said to the runner
             state, reason = "failed", f"{type(e).__name__}: {e}"
+        try:
+            written = getattr(self.nav, "log_written", None)        # a navigator that keeps no log of its own has none
+            if written is not None:
+                written()               # the runner reads the log once it sees the goal ended
+        except OSError as e:
+            state, reason = "failed", f"the navigator's log was not written: {e}"
         state, reason = contract.settle(state, reason, self.broken, self.cancelled)
         with self._lock:
             self.result, self.reason = result, reason
