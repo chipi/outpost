@@ -1057,14 +1057,13 @@ after the pose (the status is no switch) and the depth confidence under "not dra
 read with the `mcap` package (the five channels and `/phone/phone_status`), the stale
 check and Re-record, Promote in a temporary catalog, and a second phone whose tracking is `limited`.
 
-## Training projects (RFC-0059 step P1, built 2026-12-27)
+## Training projects (RFC-0059 steps P1, P2b and P3a, built 2026-12-27 and 2026-12-28)
 
 A project is the record of why a training was run: the problem, the goal, the baseline, the test
 sets,
-every attempt with its one change and its counts, and how it ended. **P1 is the record only.** The
-Workshop launches nothing, builds no job, calls neither Mission Control nor a trainer, computes no
-decision rule and no p-value, and draws no verdict: it shows counts. Where the page would show those
-it says in one line that they are not built yet.
+every attempt with its one change and its counts, and how it ended. The Workshop checks a job and
+keeps which request it became ("Launching" below). It starts nothing, calls neither Mission Control
+nor a trainer, gives no go, and holds no token of theirs.
 
 **Where.** `<state>/projects/<id>/events.jsonl` (`<state>` is `--state`, `layout.workshop`), made by
 `apps/workshop/src/outpost_workshop/projects.py`. Without `--state`, every route is
@@ -1095,6 +1094,7 @@ on a read.
 | `attach_ref` | `target` (`project` or an attempt), `ref` | |
 | `record_outcome` | `attempt`, `state` (`done`, `failed`, `stopped`), `reason` | a reason is required for `failed` and `stopped`; the latest event wins, the others stay in the file |
 | `record_scores` | `target` (`baseline` or an attempt), `set`, `passes`, `scenes`, `runs_per_scene`, `contacts`, `commit`, `source` (a reference) | `passes` is at most `scenes * runs_per_scene`; the set must be one of the project's |
+| `launch` | `attempt`, `request_id`, `job_id`, `trainer`, `trainer_kind`, `goal_sha256`, `changed` (the parts that differ from the parent's job, or `null`) | the attempt is still planned; the goal is the one in force; a job once a project; the first one locks the goal (`lock.launch` names the attempt) |
 | `draft_conclusion` | `outcome`, `winner?`, `reason`, `learned` | a proposal, replaced by the next; changes nothing else |
 | `conclude` | `outcome` (`winner`, `none_good_enough`, `stopped`), `winner`, `reason`, `learned` | a winner names an existing attempt recorded as `done`, and only with the outcome `winner`; after it every write is `409 concluded` |
 
@@ -1132,7 +1132,7 @@ of 2 MiB) it is slow, and nothing is cached.
 | Route | Answer |
 | --- | --- |
 | `GET /projects` | `{projects: [{id, title, kind, robot, environment, status, created_at, updated_at, attempts, locked, amended, outcome, chain}], problems: [{id, reason}], limits, roles, ref_types}`, newest first; `problems` holds a folder with no events |
-| `GET /projects/{id}` | `{id, title, problem, kind, robot, environment, baseline, baseline_scores, baseline_refs, refs, goal, goal_sha256, goal_state (open, locked, amended), lock {at, by, goal_sha256}, amendments, sets [{name, role, role_text, scenes, note}], attempts [{id, label, parent, change, expected, outcome {state, reason, at, by}, refs, scores [{set, passes, scenes, runs_per_scene, contacts, commit, source, comparable, at, by}]}], draft, conclusion, decisions [{set, attempt, verdict (better, worse, not_shown, null: no verdict, words say why), words, p, level, up, down, level_scenes}], status (open, concluded), events, chain {ok, events, head, torn_tail, error}, ref_types}`; `comparable` is false for a count at a commit other than the baseline's (a prefix of 7 or more digits matches) |
+| `GET /projects/{id}` | `{id, title, problem, kind, robot, environment, baseline, baseline_scores, baseline_refs, refs, goal, goal_sha256, goal_state (open, locked, amended), lock {at, by, goal_sha256}, amendments, sets [{name, role, role_text, scenes, note}], attempts [{id, label, parent, change, expected, outcome {state, reason, at, by}, refs, launches [{request_id, job_id, trainer, trainer_kind, goal_sha256, changed, at, by}], scores [{set, passes, scenes, runs_per_scene, contacts, commit, source, comparable, at, by}]}], draft, conclusion, decisions [{set, attempt, verdict (better, worse, not_shown, null: no verdict, words say why), words, p, level, up, down, level_scenes}], status (open, concluded), events, chain {ok, events, head, torn_tail, error}, ref_types}`; `comparable` is false for a count at a commit other than the baseline's (a prefix of 7 or more digits matches) |
 | `POST /projects` | a `create` body `{title, problem, kind, robot?, environment?, baseline, goal, sets?}`; `201` |
 | `POST /projects/{id}/attempts` | `{label?, parent?, change, expected}`; `201` |
 | `POST /projects/{id}/refs` | `{target, ref}` |
@@ -1142,6 +1142,8 @@ of 2 MiB) it is slow, and nothing is cached.
 | `POST /projects/{id}/goal` | `{problem?, baseline?, goal?, sets?}`; `409 goal_locked` after the lock |
 | `POST /projects/{id}/goal/lock` | `{confirm: true}` |
 | `POST /projects/{id}/goal/amend` | `{reason, goal?, sets?, confirm: true}`; `409 goal_not_locked` before the lock |
+| `POST /projects/{id}/launch/check` | `{attempt, job, parent_job?}`; writes nothing; the answer is under "Launching" |
+| `POST /projects/{id}/launch` | `{attempt, job, parent_job?, request_id, goal_sha256, confirm: true}` |
 | `POST /projects/{id}/draft` | `{outcome, winner?, reason, learned}` |
 | `POST /projects/{id}/conclude` | `{outcome, winner?, reason, learned, confirm: true}` |
 
@@ -1149,15 +1151,15 @@ of 2 MiB) it is slow, and nothing is cached.
 the reader's token for a POST from
 another machine). A project write needs one `X-Client` header, 1 to 40 characters of
 `[A-Za-z0-9._-]` (`400 client_required`); the page sends `operator`, an agent its own name. It is a
-record, not a proof, and is stored in each event. Lock, amend and conclude need `"confirm": true` in
-the body
+record, not a proof, and is stored in each event. Lock, amend, conclude and launch need
+`"confirm": true` in the body
 (`428 confirmation_required`). The Observatory's `/workshop/` mount passes `X-Client` on
 (`WORKSHOP_FORWARD`).
 
 **Limits** (`limits` in the list's answer): 500 projects; 1000 events and 2 MiB of file a project;
 64 KiB an event; 200 attempts;
 12 sets; 200 rooms a set and 80 boxes a room; 50 references on the project and on each
-attempt; 400 counts; 20 limits in a goal; title
+attempt; 20 launches an attempt; 400 counts; 20 limits in a goal; title
 120 characters, problem 4000, a text
 2000, a reason 1000, a line 200. A text over its size is `400 too_long`, a count over its limit `409
 limit` (or `400 too_many` for a goal's limits and sets), an event over its size `413 too_large`.
@@ -1165,7 +1167,41 @@ Text has no control character (a new line only where a field is a paragraph).
 
 **Errors** beyond the usual: `404 no_such_attempt`, `422 no_such_set`, `409 set_in_use`, `409
 winner_did_not_finish`, `409 unknown_format`,
-`409 bad_history`.
+`409 bad_history`, and for a launch `422 job_refused` (the lab's own words), `409 attempt_ended`,
+`409 goal_changed`, `409 already_launched`, `409 installation_unreadable`.
+
+**Launching** (RFC-0059 section 6, step P3a). The page does it in four steps:
+
+1. `launch/check` holds the job to `learning.job`, the lab's own rules, and to the installation's
+   `trainers`. It answers `{job, job_id, trainer, unchecked, differences [{part, word, was, now,
+   learns}], changes, goal_sha256, locks_goal, note}`. `differences` is against `parent_job` (`null`
+   without one); `changes` counts those that can change what is learned. More than one is warned of,
+   not refused.
+2. The page itself records the job with Mission Control: `POST training-requests {job, note}` on
+   this origin (`/control/`), with Mission Control's ordinary token when the browser has one. The
+   note holds ids and the goal's hash, no text a person typed.
+3. `launch` keeps the request's number. The Workshop checks the job again and works out its id
+   itself. The number is the page's word: the page shows a request whose job id is another as
+   unknown.
+4. The browser opens Mission Control's approval screen, which shows the job Mission Control stored.
+   The approval token is asked for there and never here.
+
+If the page stops between 2 and 3, Mission Control has a request the project does not name. The same
+job checked and launched again finds that request, since Mission Control keeps one a job.
+
+On a trainer of kind `manual` the page stays, and offers the job file to hand to the machine's
+owner. The state shown is Mission Control's, read when the page is opened or looked at again.
+`GET /trainers` answers `{trainers: [{name, kind, accelerator, memory_gb, max_runtime}]}`, never a
+host, a user, a key file or an owner. The page works only behind the Observatory, where Mission
+Control has the same origin; on the Workshop's own address it says so.
+
+**The pages' policy.** Every `.html` answer has a `Content-Security-Policy`: scripts are this app's
+files and the page file's own inline ones by hash, so markup in a project's text runs nothing. The
+unit page alone also has `'unsafe-eval'` (its message decoder needs it). *Not covered:* a script of
+another app on the same origin; an open approval screen shares its origin with every app.
+
+**An older Workshop** does not know `launch` and shows such a project as a broken chain. It repairs
+and writes nothing.
 
 **The pages** `/projects` (the projects as picture tiles or a list, searched and filtered by kind and
 status in the page with the choice in the address, and the form that makes one behind
@@ -1182,8 +1218,9 @@ goal was not locked before or was changed after, or when the commit, the scenes 
 differ. A score without `by_scene` shows its totals only; what a person typed is written with
 `textContent`. Both
 work at 390 px, in both themes, and
-behind the `/workshop/` mount. **Not built (P2 and later):** launching, a job's state, and a link to
-Mission Control. An agent reads projects through the MCP server below and cannot change them there.
+behind the `/workshop/` mount. **Not built (P3b):** the approval is not carried to the machine. After
+the go a person types one command on it. An agent reads projects through the MCP server below and
+cannot change them there.
 
 ## Not covered
 

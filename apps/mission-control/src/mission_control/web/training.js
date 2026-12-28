@@ -160,7 +160,7 @@ function trRequest(r) {
 }
 
 // #training/<request id> (the Workshop's Launch links here): the panel unfolds, that request's card is scrolled to and focused once per link; an id the ledger does not hold is said in the panel
-const trWanted = () => { const m = /^#training\/([^/]*)$/.exec(location.hash); return m ? decodeURIComponent(m[1]) : null; };
+const trWanted = () => { const m = /^#training\/([0-9A-Za-z_-]*)$/.exec(location.hash); return m ? m[1] : null; };
 
 function renderTraining() {
   const box = $("training-list"), live = TR.requests.filter((r) => r.next.length).length, want = TR.loaded ? trWanted() : null;

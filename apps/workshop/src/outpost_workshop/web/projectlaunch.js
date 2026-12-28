@@ -5,7 +5,7 @@ import { api, badge, click, h } from './common.js';
 import { hrefOf } from '../lib/brand.js';
 import { area, day, field, pick, send, short, text, val } from './projectkit.js';
 
-const CONTROL = hrefOf('control').endsWith('/control/') ? hrefOf('control') : null;
+const CONTROL = hrefOf('control').split('/').at(-2) === 'control' ? hrefOf('control') : null;
 export const approvalHref = (id) => `${CONTROL}#training/${id}`;
 
 // what Mission Control says of a request, and what is next, in a person's words

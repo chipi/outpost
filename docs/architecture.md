@@ -308,7 +308,7 @@ Which package may import which is checked on every `make lint` by `make check-bo
 | `mission_control` | `robotgate`, `runfile`, `missions`; its tests also `observatory` |
 | `outpost_brick` | `runfile`, `robotgate`, `outpost_mujoco`, `outpost_gate` |
 | `outpost_sensor` | `runfile`, `robotgate` (the lease check's protocol number) |
-| `outpost_workshop` | `runfile` (the installation file, since 2026-12-21), `outpost_modelgate` (the model tools) |
+| `outpost_workshop` | `runfile` (the installation file, since 2026-12-21), `outpost_modelgate` (the model tools), `learning` (a job's rules, since 2026-12-28) |
 | `outpost_modelgate_serve`, `outpost_perception`, `learning` | `runfile`, `outpost_modelgate` |
 | the duck's navigator (`duck.nav`, `duck.payload`, `duck.plugins`, `duck.profile`) | `runfile`, `robotgate`, `worldmodel`, `navcore` |
 | the duck's other code | also `outpost_host`, `outpost_runner` |
@@ -318,7 +318,8 @@ On top of the table, `FORBIDDEN_MODULES` names what an allowed unit may still no
 - Mission Control: `runfile.catalog`, `index`, `mcapio`, `store`, `truthcopy`, `signals`. It reads
   runs through the Observatory's API.
 - The Workshop: the same store modules (`catalog`, `index`, `mcapio`, `store`) and the truth's
-  (`truthcopy`, `scenefile`, `scenemap`).
+  (`truthcopy`, `scenefile`, `scenemap`); and `learning.approval` and `learning.importer`: it
+  checks a job, and gives no go and imports nothing.
 - The sensor reader: `truthcopy`, `scenefile`, `scenemap`.
 - The navigator's units: the installation, the registry, the provenance writer and the reader
   selection (see the rule above).

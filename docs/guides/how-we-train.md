@@ -33,7 +33,9 @@ training job, and what it makes is never imported.
 
 1. **Describe the job.** The recipe's repository and full commit, its inputs by checksum, its
    arguments, its limits and the trainer it is for.
-2. **Approve it.** Record it in Mission Control, read what it will run, and give the go.
+2. **Approve it.** Record it in Mission Control, read what it will run, and give the go. From a
+   [training project](../rfc/RFC-0059-training-projects.md) in the Workshop, "Train it" checks the
+   job, records it and opens that screen. The start is still one typed command.
 3. **Fetch, then train.** The code comes in with the network on. Training starts with it off.
 4. **Fetch the result.** The model, its record and its curves.
 5. **Import it.** First a check that writes nothing, then with `--confirm` and your import key.
