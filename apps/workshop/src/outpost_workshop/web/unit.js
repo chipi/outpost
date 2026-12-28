@@ -300,7 +300,8 @@ async function legoLive(view, parts, lv, unit, record) {
   streamCount.textContent = '1 on';
   put(side, parts.sees, h('div', { class: 'folds' }, section('streams', 'Streams', streamCount, streamsBox), section('settings', 'Settings', 'none', h('p', { class: 'muted', id: 'no-settings' }, 'No settings: nothing is written to the robot from here.')),
     section('now', 'Numbers now', setPills.hint, h('div', { class: 'u-nums' }, h('p', { class: 'why' }, 'As delivered through the gate.'), momentBox)), parts.checks));
-  put(below, section('moments', 'What happened', parts.happened, strip.el), parts.howFold(), parts.about);
+  const moreBox = h('div');
+  put(below, section('lego-more-fold', 'Worked out from the readings', 'and what the marks mean', moreBox), section('moments', 'What happened', parts.happened, strip.el), parts.howFold(), parts.about);
   parts.start();
   window.viewer = mount(viewerBox, { source: liveSource(reader.ws), chrome: false });
   const viewer = window.viewer;
@@ -309,6 +310,7 @@ async function legoLive(view, parts, lv, unit, record) {
   new MutationObserver(only).observe(viewerBox, { childList: true, subtree: true });
   const views = legoViews({ label: unit.label, spec, viewer, topic });
   body.append(views.el);
+  moreBox.append(views.more);
   const paint = () => {
     const m = viewer.stats, s = m && m.streams[stream], rs = viewer.readings(topic), r = rs[rs.length - 1];
     const dl = (k, v, id) => [h('dt', null, k), h('dd', { class: 'n', ...(id ? { 'data-k': id } : {}) }, v)];

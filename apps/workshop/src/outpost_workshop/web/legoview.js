@@ -37,7 +37,8 @@ const lastSecond = (rows, key) => {
 
 export function legoViews({ label, spec, viewer, topic }) {
   const view = spec.view;
-  const root = h('div', { class: 'legov', id: 'lego-view', 'data-view': view });
+  const root = h('div', { class: 'legov', id: 'lego-view', 'data-view': view });      // the reading and its picture: whole in the first screen
+  const more = h('div', { class: 'legov', id: 'lego-more', 'data-view': view });      // what is worked out from it, under the view
   const state = { options: {}, kept: {} };
   let last = null, stopped = false, busy = false;
   const f = spec.facts;
@@ -97,8 +98,8 @@ export function legoViews({ label, spec, viewer, topic }) {
         note('If the sensor does not correct for temperature, warm air makes it read short. ', t ? ['Whether it corrects: ', chip(t.corrects), ' ', t.corrects.why, '.'] : ''));
     };
     root.append(card('lv-p1', 'Where the receiver is sensitive', cone, lesson('echo-ranging', 'the 90° is a sensitivity width, up to 2 m wide at 1 m and 5 m at 2.5 m for the EV3; the usable cone is narrower.')),
-      h('div', { class: 'lv-two' }, card('lv-p2', 'Distance to the accuracy', display, lesson('echo-ranging', 'absolute readings are good to about 1 cm; the 0.1 step lets small changes show, but not accurately (LEGO gives no unit for the 0.1: cm is inferred).')),
-        card('lv-p3', 'Temperature', temp, lesson('echo-ranging', 'warm air moves the reading: 8.5 cm short at 2.5 m, 40 °C.'))));
+      card('lv-p2', 'Distance to the accuracy', display, lesson('echo-ranging', 'absolute readings are good to about 1 cm; the 0.1 step lets small changes show, but not accurately (LEGO gives no unit for the 0.1: cm is inferred).')));
+    more.append(card('lv-p3', 'Temperature', temp, lesson('echo-ranging', 'warm air moves the reading: 8.5 cm short at 2.5 m, 40 °C.')));
     return (o) => { paint(o); side(o); };
   };
 
@@ -127,8 +128,8 @@ export function legoViews({ label, spec, viewer, topic }) {
     };
     drawBench();
     root.append(card('lv-p1', 'A level, not a distance', level, lesson('ir-proximity', 'the proximity value is a level, not a distance, and 100 also means not detected.')),
-      card('lv-p2', 'Light and dark targets', bench, lesson('ir-proximity', 'the same wall reads differently by colour.', f.bench.measured)),
-      card('lv-p3', 'Reading rate', rate, lesson('ir-proximity', 'a new reading arrives every 50 ms, so an object moves 15 mm between two readings at an assumed 0.3 m/s.')));
+      card('lv-p2', 'Light and dark targets', bench, lesson('ir-proximity', 'the same wall reads differently by colour.', f.bench.measured)));
+    more.append(card('lv-p3', 'Reading rate', rate, lesson('ir-proximity', 'a new reading arrives every 50 ms, so an object moves 15 mm between two readings at an assumed 0.3 m/s.')));
     return side;
   };
 
@@ -140,7 +141,7 @@ export function legoViews({ label, spec, viewer, topic }) {
       const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'The share of the light that comes back against the height above the surface, the lesson\'s idealised model' });
       g.append(svg('line', { x1: 40, y1: H - 30, x2: W - 10, y2: H - 30, stroke: 'var(--line-strong)' }), svg('polyline', { fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2, 'stroke-dasharray': '5 4', points: hts.curve.map((p) => `${X(p.mm).toFixed(1)},${Y(p.share).toFixed(1)}`).join(' ') }));
       for (const [mm, s, id] of [[hts.a_mm.value, 100, 'a'], [hts.b_mm.value, hts.ideal_share.value, 'b']]) g.append(svg('circle', { cx: X(mm), cy: Y(s), r: 4, fill: 'var(--data-plan)', 'data-point': id }), svg('text', { x: X(mm), y: H - 12, class: 't1', 'text-anchor': 'middle' }, `${num(mm)} mm`));
-      g.append(svg('text', { x: 6, y: 14, class: 't1' }, 'share of the light back, %'));
+      g.append(svg('text', { x: 54, y: 18, class: 't1' }, 'share of the light back, %'));
       return g;
     };
     const side = (o) => {
@@ -168,8 +169,8 @@ export function legoViews({ label, spec, viewer, topic }) {
       paintKept();
     };
     const keepOutWrap = (name) => keptOut(name);
-    root.append(card('lv-p0', 'Reflected light', reflected), card('lv-p1', 'The same surface at two heights', heights, lesson('light-and-colour', 'three times the height is one part in nine of the light.')),
-      h('div', { class: 'lv-two' }, card('lv-p2', 'Lights on, lights off', lights, lesson('light-and-colour', 'LEGO\'s kit and help page disagree about the room\'s light.')),
+    root.append(card('lv-p0', 'Reflected light', reflected), card('lv-p1', 'The same surface at two heights', heights, lesson('light-and-colour', 'three times the height is one part in nine of the light.')));
+    more.append(h('div', { class: 'lv-two' }, card('lv-p2', 'Lights on, lights off', lights, lesson('light-and-colour', 'LEGO\'s kit and help page disagree about the room\'s light.')),
         card('lv-p3', 'Calibration', cal, lesson('light-and-colour', 'calibrating with a black and a white reference goes wrong when the light changes (50 becomes 65.6).'))));
     return side;
   };
@@ -203,13 +204,13 @@ export function legoViews({ label, spec, viewer, topic }) {
         note('A window trades delay for a clean edge: closings nearer than the window are one press.'));
     };
     root.append(card('lv-p1', 'The edges of a press', log, lesson('touch', 'LEGO gives no bounce time, debounce or sample rate, so any count of presses depends on both.', f.bounce)),
-      h('div', { class: 'lv-two' }, card('lv-p2', 'Pressed and Bumped against the edges', pb, lesson('touch', 'a press shorter than the program\'s loop is missed by Pressed and kept by Bumped.')),
-        card('lv-p3', 'Debounce window', deb, lesson('touch', 'a debounce window trades delay for a clean edge.'))));
+      card('lv-p2', 'Pressed and Bumped against the edges', pb, lesson('touch', 'a press shorter than the program\'s loop is missed by Pressed and kept by Bumped.')));
+    more.append(card('lv-p3', 'Debounce window', deb, lesson('touch', 'a debounce window trades delay for a clean edge.')));
     return side;
   };
 
   const paint = { echo, proximity, light, touch }[view]();
-  root.prepend(h('p', { class: 'lv-legend', id: 'lv-legend' }, Object.entries(MARKS).map(([k, w]) => [h('span', { class: 'mk', 'data-mark': k }, w), ` ${spec.marks[k]}; `]), `readings are ${spec.poll}.`));
+  more.append(h('p', { class: 'lv-legend', id: 'lv-legend' }, Object.entries(MARKS).map(([k, w]) => [h('span', { class: 'mk', 'data-mark': k }, w), ` ${spec.marks[k]}; `]), `readings are ${spec.poll}.`));
 
   async function refresh() {
     if (stopped || busy) return;
@@ -224,5 +225,5 @@ export function legoViews({ label, spec, viewer, topic }) {
   paint(null);
   const timer = setInterval(refresh, 500);
   refresh();
-  return { el: root, stop() { stopped = true; clearInterval(timer); }, get last() { return last; } };
+  return { el: root, more, stop() { stopped = true; clearInterval(timer); }, get last() { return last; } };
 }

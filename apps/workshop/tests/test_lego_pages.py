@@ -60,24 +60,25 @@ def seen_for_a_second(page, key, value, n=5):
 
 
 def marks_ok(page, tag):
-    got = page.evaluate("[...document.querySelectorAll('#lego-view .mk')].map(m => m.dataset.mark)")
+    got = page.evaluate("[...document.querySelectorAll('.legov .mk')].map(m => m.dataset.mark)")
     allowed = {"source", "assumed", "example", "measured", "derived", "not_measured"}
     check(f"{tag}: every number's mark is one of the six, and there are marks", bool(got) and set(got) <= allowed, sorted(set(got)))
-    dup = page.evaluate("[...document.querySelectorAll('#lego-view .lv-row, #lego-view .lv-note')].map(e => e.textContent.replace(/\\s+/g, ' ')).filter(t => /not measured\\s*not measured/.test(t))")
+    dup = page.evaluate("[...document.querySelectorAll('.legov .lv-row, .legov .lv-note')].map(e => e.textContent.replace(/\\s+/g, ' ')).filter(t => /not measured\\s*not measured/.test(t))")
     check(f"{tag}: a number nobody measured is its chip alone, never the words and the chip", not dup, dup[:3])
-    check(f"{tag}: the legend is inside the pane, wrapped, not clipped", page.evaluate("(() => { const l = document.querySelector('#lv-legend'), b = document.querySelector('.lv-body, .u-centre').getBoundingClientRect(), r = l.getBoundingClientRect(); return r.right <= b.right + 1 && r.left >= b.left - 1 && l.scrollWidth <= l.clientWidth + 1; })()"), text(page, "#lv-legend")[:80])
+    check(f"{tag}: the legend is inside the pane, wrapped, not clipped", page.evaluate("(() => { const l = document.querySelector('#lv-legend'), b = document.querySelector('#lego-more').getBoundingClientRect(), r = l.getBoundingClientRect(); return r.right <= b.right + 1 && r.left >= b.left - 1 && l.scrollWidth <= l.clientWidth + 1; })()"), text(page, "#lv-legend")[:80])
     labels = page.evaluate("[...document.querySelectorAll('#moment dt')].map(d => d.textContent.trim())")
     check(f"{tag}: the moment's labels start with a capital and it has no 'Reading: a reading' row", all(x[0].isupper() for x in labels) and "Reading" not in labels, labels)
     check(f"{tag}: the legend names the six marks and says the rate is as delivered through the gate", len(page.query_selector_all("#lv-legend .mk")) == 6 and "as delivered through the gate" in text(page, "#lv-legend"), text(page, "#lv-legend")[:200])
 
 
 def fits(page, tag):
-    d = page.evaluate("[document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]")
-    check(f"{tag}: at 1440 x 900 the page itself does not scroll", d[0] <= d[1] and d[2] <= d[3], d)
+    W.fits_screen(page, tag)      # the device page's rule since its redesign: the live view whole in the first screen, what is beside and under it scrolls
+    over = page.evaluate("(() => { const a = document.querySelector('#p-live').getBoundingClientRect(), b = document.querySelector('#lego-view').getBoundingClientRect(); return [Math.round(a.bottom), Math.round(b.top)]; })()")
+    check(f"{tag}: the Live mark stands over the view's words, not on them", over[0] <= over[1], over)
 
 
 def label_audit(page, tag):
-    bad = page.evaluate("""[...document.querySelectorAll('#lego-view .lv-k, #lego-view .lv-card h3')].filter(e => e.scrollWidth > e.clientWidth + 1 || /^\\S$/.test(e.textContent.trim())).map(e => e.textContent)""")
+    bad = page.evaluate("""[...document.querySelectorAll('.legov .lv-k, .legov .lv-card h3')].filter(e => e.scrollWidth > e.clientWidth + 1 || /^\\S$/.test(e.textContent.trim())).map(e => e.textContent)""")
     check(f"{tag}: no label is squeezed or cut", not bad, bad)
 
 
@@ -94,6 +95,11 @@ def snap(browser, base, label, name, act=None):
             settle(page)
             w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
             check(f"{name} {scheme} {width}: no sideways scroll, no console error or failed request", w[0] <= w[1] and not problems, [w, problems])
+            pale = page.evaluate("""(() => { const px = (c) => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
+                const lum = (c) => { const [r, g, b] = c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+                const ground = (e) => { for (; e; e = e.parentElement) { const c = px(getComputedStyle(e).backgroundColor); if (c[3] === 255) return c; } return [255, 255, 255, 255]; };
+                return [...document.querySelectorAll('.legov .mk')].map(m => { const a = lum(px(getComputedStyle(m).color).slice(0, 3)), b = lum(ground(m).slice(0, 3)); return [m.dataset.mark, +((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2)]; }).filter(([, r]) => r < 4.5); })()""")
+            check(f"{name} {scheme} {width}: every mark's word is readable on its ground, 4.5 to 1 or more", pale == [], pale[:4])
             if width == 390:
                 W.phone_audit(page, f"phone {name} {scheme}")
             if W.SHOTS:
@@ -106,7 +112,7 @@ def checks(browser, base, gate):
     # ---- the inventory's Live column and a unit with no reader for its port
     ctx, page, problems = open_page(browser, f"{base}/units/US-ELSEWHERE", "dark", width=1440)
     page.wait_for_selector("#live-empty")
-    check("a unit on a robot no reader is named for says no reader, and why: by its robot and port, since a LEGO sensor has no serial", "no reader" in text(page, "#live-empty") and "port '4'" in text(page, "#live-why"), text(page, "#live-why"))
+    check("a unit on a robot no reader is named for says no reader, and why: by its robot and port, since a LEGO sensor has no serial", "no reader" in text(page, "#live-empty").lower() and "port '4'" in text(page, "#live-why"), text(page, "#live-why"))
     check("... and draws no LEGO view", page.query_selector("#lego-view") is None and not problems, problems)
     ctx.close()
 
@@ -171,6 +177,9 @@ def checks(browser, base, gate):
     keep("black_again", 14)
     check("the black reference read again and moved by 6 beyond its spread is stale", until(page, lambda: text(page, "#lv-black-stale") == "stale"), text(page, "#lv-cal")[-200:])
     check("the ambient level is said to be not read", "not measured" in text(page, "#lv-reflected"), text(page, "#lv-reflected"))
+    touching = page.evaluate("""(() => { const s = document.querySelector('#lv-heights svg'), dots = [...s.querySelectorAll('circle')].map(c => c.getBoundingClientRect());
+        return [...s.querySelectorAll('text')].filter(t => { const b = t.getBoundingClientRect(); return dots.some(d => d.left < b.right && d.right > b.left && d.top < b.bottom && d.bottom > b.top); }).map(t => t.textContent); })()""")
+    check("the curve's words do not touch its dots", touching == [], touching)
     marks_ok(page, "light")
     fits(page, "light")
     label_audit(page, "light")
