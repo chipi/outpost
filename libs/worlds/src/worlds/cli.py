@@ -100,7 +100,7 @@ def make(a) -> int:
 
     from . import designer
     try:
-        model = designer.Script(json.loads(a.script.read_text())) if a.script else load(a.planner)
+        model = designer.Script(json.loads(a.script.read_text())) if a.script else load(a.planner, make=designer.JsonModel)
         if model is None:
             raise ValueError(f"there is no {a.planner}")
         robot = check.robot_of(load_profile(a.robot, "sim"))

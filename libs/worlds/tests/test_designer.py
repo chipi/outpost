@@ -90,6 +90,10 @@ for odd in ("no JSON here", "{broken", "[]", {"next": {"tool": "shell", "inputs"
     except Exception as exc:        # noqa: BLE001
         ok(f"an answer such as {str(odd)[:60]} ends in words, never in a crash", False, f"{type(exc).__name__}: {exc}")
 
+cut = json.dumps(steps(SITE, ROOM, name="Cafe"))[:-1]
+d, s = make("a cafe", cut, steps(SITE, ROOM, name="Cafe"), done("Made."))
+ok("an answer that lost its last bracket is told so, and what to send", d.state == "done" and "not valid JSON" in s.asked[1]["steps"][0]["result"]["reason"] and "every bracket closed" in s.asked[1]["steps"][0]["result"]["reason"], s.asked[1]["steps"])
+
 shut = {"do": "room", "name": "Vault", "rect": [4.5, 7.5, 2.5, 5.5]}
 d, s = make("a cafe with a back room", steps(SITE, ROOM, {**shut, "rect": [1, 7, 2, 5.5]}, name="Cafe"), steps({"do": "change", "name": "Vault", "set": {"doors": {"south": [[3, 0.9]]}}}), done("With a back room."))
 r = [q["result"]["world"]["reach"] for q in d.steps if "world" in q["result"]]

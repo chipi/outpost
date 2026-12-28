@@ -49,7 +49,7 @@ class Priced:
     def chat(self, system: str, user: dict) -> tuple:
         if self.spent + self.dearest > self.cap:
             raise Stopped(f"${self.spent:.4f} spent and the dearest call cost ${self.dearest:.4f}: one more could pass the ${self.cap:.2f} cap")
-        body = {"model": self.model, "temperature": 0, "max_tokens": MAX_TOKENS, "messages": [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(user, ensure_ascii=False)}]}
+        body = {"model": self.model, "temperature": 0, "max_tokens": MAX_TOKENS, "response_format": {"type": "json_object"}, "messages": [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(user, ensure_ascii=False)}]}
         req = urllib.request.Request(self.url, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
         t0, text, usage, cost, served, error, finish = time.monotonic(), "", {}, None, None, None, None
         try:

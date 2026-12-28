@@ -165,7 +165,7 @@ class Loop:
             return
         nxt = out.get("next") if isinstance(out, dict) else None
         if not isinstance(nxt, dict):
-            self._refuse("the planner named no next step", None, [], "", now)
+            self._refuse(str(isinstance(out, dict) and out.get("broken") or "the planner named no next step"), None, [], "", now)
             return
         plan, why = out.get("plan") if isinstance(out.get("plan"), list) else [], str(out.get("why") or "")
         if "report" in nxt:

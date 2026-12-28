@@ -16,12 +16,14 @@ SETTINGS = ("base_url", "model", "timeout_s", "token_file")
 class Model:
     """A client of the model proxy. Built only from a planner.json; nothing is called until `chat` is."""
 
+    JSON_ONLY = False       # True: the model is held to one JSON object (OpenAI's response_format), for answers long enough to lose a bracket
+
     def __init__(self, base_url: str, model: str, token: str | None, timeout_s: float = TIMEOUT_S):
         self.base_url, self.model, self.token, self.timeout_s = base_url.rstrip("/"), model, token, timeout_s
 
     def chat(self, system: str, user: dict) -> tuple:
         """(what the model answered, its text; the call's provenance)."""
-        body = {"model": self.model, "temperature": 0,
+        body = {"model": self.model, "temperature": 0, **({"response_format": {"type": "json_object"}} if self.JSON_ONLY else {}),
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(user)}]}
         headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {self.token}"} if self.token else {})}
         req = urllib.request.Request(self.base_url + "/chat/completions", data=json.dumps(body).encode(), headers=headers, method="POST")

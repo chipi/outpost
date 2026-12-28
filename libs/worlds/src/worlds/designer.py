@@ -8,7 +8,7 @@ import re
 
 from harness.errors import PlanError
 from harness.loop import Loop
-from harness.model import json_in
+from harness.model import Model, json_in
 
 from . import build, check
 from .catalogue import COLOURS, THINGS
@@ -127,6 +127,10 @@ class Designer(Loop):
         return in_words(last) if last else "Nothing was built."
 
 
+class JsonModel(Model):
+    JSON_ONLY = True
+
+
 def planner(model):
     """The planner function `Designer` takes, over `model.chat(system, user)`."""
 
@@ -136,12 +140,12 @@ def planner(model):
                                       "catalogue": CATALOGUE})
         try:
             said = json_in(said)
-        except ValueError:
-            said = None
-        if not isinstance(said, dict):
-            return {}
-        nxt = said.get("next")
-        return {**said, "next": checked(nxt, view)} if isinstance(nxt, dict) and "report" in nxt else said
+        except ValueError as exc:
+            return {"broken": f"the answer is not valid JSON ({exc}): send one whole object, every bracket closed"}
+        if not isinstance(said, dict) or not isinstance(said.get("next"), dict):
+            return {"broken": 'the answer has no "next": send {"why": "...", "next": {...}}'}
+        nxt = said["next"]
+        return {**said, "next": checked(nxt, view)} if "report" in nxt else said
 
     return think
 
