@@ -475,7 +475,8 @@ Rewritten in place on 2026-12-26, each with a dated line in its own header:
   included), **FR2.2** (import through the one token-gated route) and **FR2.3** (adapters sooner,
   no homelab condition), and goal 3.
 - **Still to do:** PRD-005 FR1.2's train spec gains the named fields and `gates`; RFC-0054 says
-  "on a trainer"; the `dgx-training-run` skill stays the by-hand guide until a DGX entry exists.
+  "on a trainer"; the `training-run` skill stays the by-hand guide for a machine
+  someone else looks after.
 
 ## 8. Not verified, and not covered
 

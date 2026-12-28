@@ -1,26 +1,28 @@
 #!/usr/bin/env python3
-"""Local preflight before asking the homelab session for a DGX training run. Read only: it touches no DGX, no docker, no network except
-`git ls-remote` (a read), and writes nothing. It checks what only the project's repo can tell, and prints the request to send.
+"""Local preflight before asking for a training run. Read only: it touches no training machine, no docker, no network except `git ls-remote`
+(a read), and writes nothing. It checks what the project's repo and the machine's own file can tell, and prints the request to send.
 
-    preflight.py /work/microduck-nav --task Mjlab-Nav-OneWall-MicroDuck --num-envs 4096 --max-runtime 30m \\
+    preflight.py /work/microduck-nav --machine dgx --task Mjlab-Nav-OneWall-MicroDuck --num-envs 4096 --max-runtime 30m \\
         --args="--agent.max-iterations 200 --agent.save-interval 50 --agent.logger tensorboard" [--start 2026-11-27T04:00Z]
 
 Checks, one line each (PASS / FAIL / WARN / INFO):
-  repo       the working tree is clean (untracked files count) and HEAD is on origin (git ls-remote), so the DGX can check out the commit
-  lock       uv.lock pins torch to a +cu129 build with a cp312 aarch64 wheel for linux-aarch64 (the GB10), and no +cpu torch resolves there
+  repo       the working tree is clean (untracked files count) and HEAD is on origin (git ls-remote), so the machine can check out the commit
+  lock       uv.lock pins torch to the build the machine needs, with a wheel for its processor, and no +cpu torch resolves there
   task       the task id is registered in the repo (a source file names it)
   walker     the walker policy file's sha256 is ce894d30...63e0a (policies v10), at $MICRODUCK_WALKER_ONNX or ~/.cache/duck-sim/policies/current
   args       --agent.save-interval (rsl_rl does not save on a stop) and --agent.logger tensorboard (mjlab's default, W&B, stops without a key)
   runtime    ROBOTICS_MAX_RUNTIME is one number and one unit (`210m`; GNU timeout refuses `3h30m`)
-  window     the run, with its swaps, ends before 23:20Z and starts at or after 03:00Z: the nightly window 23:45Z-03:00Z stays clear
+  window     the run, with the machine's swaps, starts and ends inside the hours its owner keeps for training
 
-Ends `DGX-PREFLIGHT READY` or `NOT READY` and, when ready, the request block. Exit 0 / 1. Python 3.11+ (tomllib)."""
+--machine names a file in references/machines/ (what is true of one machine only), or `none` for one with no file: then lock and window are
+said not to be checked, never skipped in silence. Ends `TRAINING-PREFLIGHT READY` or `NOT READY` and, when ready, the request block. Exit 0 / 1. Python 3.11+ (tomllib)."""
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -31,9 +33,7 @@ from pathlib import Path
 WALKER_SHA = "ce894d30b3343036d499bfac1102bdaa58d59a21c1b58401ecb70fb6a2f63e0a"
 WALKER_ENV = "MICRODUCK_WALKER_ONNX"
 WALKER_DEFAULT = "~/.cache/duck-sim/policies/current/velstand.onnx"
-BACK_BY = dt.time(23, 20)       # the operator's: prod back by 23:20Z (the recipe says 23:30Z; the earlier one holds)
-NIGHTLY_END = dt.time(3, 0)
-SWAP_IN_MIN, SWAP_OUT_MIN = 2, 8         # measured 2026-11-13: 1 min in, 6 m 18 s out; a margin on each
+MACHINES = Path(__file__).resolve().parent.parent / "references" / "machines"
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 results: list = []
@@ -57,7 +57,7 @@ def check_repo(repo: Path) -> str | None:
     _, porcelain, _ = git(repo, "status", "--porcelain")
     _, branch, _ = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if porcelain:
-        line("FAIL", "repo clean", f"{len(porcelain.splitlines())} changed or untracked paths (the DGX checks out a commit, not your tree): {porcelain.splitlines()[0]} ...")
+        line("FAIL", "repo clean", f"{len(porcelain.splitlines())} changed or untracked paths (the machine checks out a commit, not your tree): {porcelain.splitlines()[0]} ...")
         return None
     line("PASS", "repo clean", f"branch {branch}, HEAD {sha[:12]}")
     rc, out, err = git(repo, "ls-remote", "origin", f"refs/heads/{branch}")
@@ -78,7 +78,11 @@ def check_repo(repo: Path) -> str | None:
     return None
 
 
-def check_lock(repo: Path) -> None:
+def check_lock(repo: Path, want: dict | None) -> None:
+    if want is None:
+        line("WARN", "lock", "not checked: no machine file says which torch build it needs")
+        return
+    build, wheel, arch = want["build"], want["wheel"], want["arch"]
     lock = repo / "uv.lock"
     try:
         data = tomllib.loads(lock.read_text())
@@ -86,15 +90,15 @@ def check_lock(repo: Path) -> None:
         line("FAIL", "lock", f"{lock}: {exc}")
         return
     torch = [p for p in data.get("package", []) if p["name"] == "torch"]
-    cu = [p for p in torch if p["version"].endswith("+cu129")]
-    arm_wheels = [w["url"] for p in cu for w in p.get("wheels", []) if "aarch64" in w["url"] and "cp312" in w["url"]]
-    cpu_arm = [p["version"] for p in torch if p["version"].endswith("+cpu") and any("aarch64" in m for m in p.get("resolution-markers", []))]
+    cu = [p for p in torch if p["version"].endswith(build)]
+    arm_wheels = [w["url"] for p in cu for w in p.get("wheels", []) if arch in w["url"] and wheel in w["url"]]
+    cpu_arm = [p["version"] for p in torch if p["version"].endswith("+cpu") and any(arch in m for m in p.get("resolution-markers", []))]
     if not cu:
-        line("FAIL", "lock", f"no torch +cu129 in {lock.name} (versions: {[p['version'] for p in torch]}): the DGX would get a CPU torch (the recipe's troubleshooting)")
+        line("FAIL", "lock", f"no torch {build} in {lock.name} (versions: {[p['version'] for p in torch]}): the machine would get a CPU torch")
     elif not arm_wheels:
-        line("FAIL", "lock", f"torch {cu[0]['version']} has no cp312 aarch64 wheel in the lock")
+        line("FAIL", "lock", f"torch {cu[0]['version']} has no {wheel} {arch} wheel in the lock")
     elif cpu_arm:
-        line("FAIL", "lock", f"a +cpu torch resolves for aarch64: {cpu_arm}")
+        line("FAIL", "lock", f"a +cpu torch resolves for {arch}: {cpu_arm}")
     else:
         line("PASS", "lock", f"torch {cu[0]['version']} from {cu[0]['source']['registry']}, wheel {arm_wheels[0].rsplit('/', 1)[-1]}")
 
@@ -104,7 +108,7 @@ def check_task(repo: Path, task: str) -> None:
     line("PASS" if hits else "FAIL", "task", f"{task!r} " + (f"is named in {hits[0]}" if hits else "is named nowhere under src/: the trainer will not find it"))
 
 
-def check_walker() -> None:
+def check_walker(copy: str | None) -> None:
     path = Path(os.path.expanduser(os.environ.get(WALKER_ENV) or WALKER_DEFAULT))
     try:
         h = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -112,7 +116,7 @@ def check_walker() -> None:
         line("FAIL", "walker", f"{path}: {exc}")
         return
     line("PASS" if h == WALKER_SHA else "FAIL", "walker", f"{path} sha256 {h[:8]}...{h[-5:]} " + ("matches policies v10 (ce894d30...63e0a)" if h == WALKER_SHA else "is NOT ce894d30...63e0a"))
-    print("      the DGX's own copy (/opt/robotics/cache/assets/walker-seed-v10/velstand.onnx) is the homelab session's to check; we do not touch the DGX")
+    print(f"      the machine's own copy{f' ({copy})' if copy else ''} is its owner's to check")
 
 
 def check_args(args: str) -> None:
@@ -135,27 +139,32 @@ def parse_runtime(s: str) -> int | None:
     return int(m[1]) * UNITS[m[2]] if m else None
 
 
-def check_window(runtime: str, start: dt.datetime) -> None:
+def check_window(runtime: str, start: dt.datetime, m: dict | None) -> None:
     secs = parse_runtime(runtime)
     if secs is None:
         line("FAIL", "runtime", f"{runtime!r}: one number and one unit (210m), as GNU timeout reads it; `3h30m` failed the first swap on 2026-11-14")
         return
     line("PASS", "runtime", f"{runtime} = {secs // 60} min")
-    end = start + dt.timedelta(minutes=SWAP_IN_MIN + SWAP_OUT_MIN) + dt.timedelta(seconds=secs)
-    back = dt.datetime.combine(start.date(), BACK_BY, tzinfo=dt.timezone.utc)
-    open_at = dt.datetime.combine(start.date(), NIGHTLY_END, tzinfo=dt.timezone.utc)
-    when = f"start {start:%Y-%m-%d %H:%MZ}, runtime {runtime}, swaps +{SWAP_IN_MIN + SWAP_OUT_MIN} min: prod is back at {end:%Y-%m-%d %H:%MZ}"
+    if m is None:
+        line("WARN", "window", "not checked: no machine file says when it may train; ask its owner")
+        return
+    swaps, first, last = m["swap_in_min"] + m["swap_out_min"], dt.time.fromisoformat(m["earliest_start_utc"]), dt.time.fromisoformat(m["back_by_utc"])
+    end = start + dt.timedelta(minutes=swaps) + dt.timedelta(seconds=secs)
+    back = dt.datetime.combine(start.date(), last, tzinfo=dt.timezone.utc)
+    open_at = dt.datetime.combine(start.date(), first, tzinfo=dt.timezone.utc)
+    when = f"start {start:%Y-%m-%d %H:%MZ}, runtime {runtime}, swaps +{swaps} min: the machine is back at {end:%Y-%m-%d %H:%MZ}"
     if start < open_at:
-        line("FAIL", "window", f"{when}; the start is before 03:00Z, inside the nightly window (23:45Z-03:00Z)")
+        line("FAIL", "window", f"{when}; the start is before {first:%H:%M}Z (kept clear: {m['keep_clear']})")
     elif end > back:
-        line("FAIL", "window", f"{when}; that is after {BACK_BY:%H:%M}Z (the operator's deadline; the recipe says 23:30Z)")
+        line("FAIL", "window", f"{when}; that is after {last:%H:%M}Z, when it must be back")
     else:
-        line("PASS", "window", f"{when}, before {BACK_BY:%H:%M}Z; the operator still gives the window and the homelab checks prod is idle")
+        line("PASS", "window", f"{when}, before {last:%H:%M}Z; the operator still gives the window and the owner checks the machine is free")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("repo", type=Path)
+    ap.add_argument("--machine", required=True, choices=sorted(p.stem for p in MACHINES.glob("*.json")) + ["none"], help="a file in references/machines/, or none")
     ap.add_argument("--task", required=True)
     ap.add_argument("--entry", default="train")
     ap.add_argument("--num-envs", type=int, default=4096)
@@ -166,16 +175,17 @@ def main() -> int:
     start = dt.datetime.fromisoformat(a.start.replace("Z", "+00:00")) if a.start else dt.datetime.now(dt.timezone.utc)
     start = start.astimezone(dt.timezone.utc)
 
+    m = None if a.machine == "none" else json.loads((MACHINES / f"{a.machine}.json").read_text())
     sha = check_repo(a.repo)
-    check_lock(a.repo)
+    check_lock(a.repo, m and m["torch"])
     check_task(a.repo, a.task)
-    check_walker()
+    check_walker(m and m["walker_copy"])
     check_args(a.train_args)
-    check_window(a.max_runtime, start)
+    check_window(a.max_runtime, start, m)
     ok = "FAIL" not in results
-    print("DGX-PREFLIGHT " + ("READY" if ok else "NOT READY"))
+    print("TRAINING-PREFLIGHT " + ("READY" if ok else "NOT READY"))
     if ok:
-        print("REQUEST for the homelab session (it runs the swap, .env and prepare.sh; we run nothing on the DGX):")
+        print(f"REQUEST for {m['owner'] if m else 'the owner of the machine'}; we run nothing on it ourselves:")
         print(f"  project {a.repo.name}  commit {sha}")
         print(f"  entry {a.entry}  task {a.task}  num-envs {a.num_envs}  max runtime {a.max_runtime}")
         print(f"  args {a.train_args}")

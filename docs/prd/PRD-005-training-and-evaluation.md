@@ -143,7 +143,7 @@ Surfaces: CLI (the command line), MC (Mission Control), OBS (the Observatory).
 - **FR1.1** [Built] CLI. A preflight checks a request before a window is asked for (clean and
   pushed commit, lock, walker SHA-256, `--agent.save-interval`, logger, runtime syntax, window) and
   prints the request block:
-  `.claude/skills/dgx-training-run/scripts/preflight.py`.
+  `.claude/skills/training-run/scripts/preflight.py`.
 - **FR1.2** [Approved] CLI, MC. A train spec is a validated document (project and full commit,
   task, environments, trainer arguments, maximum runtime, pool manifest hash, walker SHA-256,
   GPU-hours ceiling), with the preflight's checks as rules. RFC-0031 section 6.1; step 2 of its

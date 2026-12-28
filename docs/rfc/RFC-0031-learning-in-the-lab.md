@@ -79,9 +79,9 @@ writing. Section 10.1 holds the record of each run. What exists, by piece:
 | --- | --- | --- |
 | M1 | The first DGX run: `Mjlab-Nav-OneWall-MicroDuck`, 4096 envs, 200 iterations, 15 min 42 s. Replay: 13 of 16 environments (81 %) stopped before the wall. Met, narrowly | `docs/training/running-and-results.md`, the M1 table; logs in `/work/microduck-nav-runs/m1/` |
 | M2a, M2b | The full task two ways: `Mjlab-Nav-MicroDuck` (NVIDIA's recipe, 50 Hz) and `Mjlab-Nav-Deploy-MicroDuck` (10 Hz, no lateral residual, matched to our navigator). In progress at writing; the operator kept the DGX in robotics mode for the whole series | `/work/microduck-nav/docs/M2.md`; section 10.1 |
-| The homelab's side | The homelab session runs `gpu-mode-swap.sh`, the stack's `.env` and `prepare.sh`. We send the commit, task, `--env.scene.num-envs`, trainer args and a maximum runtime; it answers when the trainer is up and when production is back. The homelab ran every swap of today's runs | `/work/agentic-ai-homelab/docs/recipes/robotics-training.md`; `.claude/skills/dgx-training-run/SKILL.md` |
-| The preflight | Checks the commit is clean and pushed, the lock, the walker's SHA-256, `--agent.save-interval` and `--agent.logger tensorboard`, the runtime syntax and the window; prints the request block | `.claude/skills/dgx-training-run/scripts/preflight.py` |
-| The checkpoint report | Reads curves from the copied-back logs, checks the ONNX shape `(1, 1343) -> (1, 3)`, and says INCONCLUSIVE under 8 points | `.claude/skills/dgx-training-run/scripts/checkpoint_report.py` |
+| The homelab's side | The homelab session runs `gpu-mode-swap.sh`, the stack's `.env` and `prepare.sh`. We send the commit, task, `--env.scene.num-envs`, trainer args and a maximum runtime; it answers when the trainer is up and when production is back. The homelab ran every swap of today's runs | `/work/agentic-ai-homelab/docs/recipes/robotics-training.md`; `.claude/skills/training-run/SKILL.md` |
+| The preflight | Checks the commit is clean and pushed, the lock, the walker's SHA-256, `--agent.save-interval` and `--agent.logger tensorboard`, the runtime syntax and the window; prints the request block | `.claude/skills/training-run/scripts/preflight.py` |
+| The checkpoint report | Reads curves from the copied-back logs, checks the ONNX shape `(1, 1343) -> (1, 3)`, and says INCONCLUSIVE under 8 points | `.claude/skills/training-run/scripts/checkpoint_report.py` |
 | The learned controller | `learned@<sha8>`: an ONNX residual on the follower's command, simulator only; a failing model brakes. Since 0a7c783 it runs at the rate the model was trained for (from the ONNX metadata, else a `<model>.onnx.json` sidecar, else `--model-rate 50\|10`) and refuses a model with none | `robots/duck/src/duck_lab/plugins/learned.py` (`model_spec`); RFC-0025 section 3.7 |
 | The build identity | One string written into every run: `brain@<commit>+ctrl@<controller>+walker@<sha8>+sim@<commit8>+tof@<preset>-s<seed>`; `ctrl` is `rules@1` or `learned@<8 of the model's sha256>` | `libs/runfile/src/runfile/build.py:3, :83` |
 | Scenario sets | `lab-scenarios export` freezes challenge scenarios as one JSON each plus a manifest; `lab-scenarios mine` turns failed runs into training scenarios (failure mining, R7c), excluding an evaluation set by manifest; `lab-scenarios pool` writes a training pool (one item per line) and its manifest, excluding evaluation sets. `pool` is in progress and uncommitted | `libs/runner/src/labrunner/scenarios.py:117, :277, :331-366` |
@@ -153,7 +153,7 @@ Where the mapping holds and where it does not, read from the code:
   has other states (6.1), so the first draft's "shares the run states" is withdrawn (review M5).
 - **STOP is different.** A robot's STOP is immediate and Mission Control may send it. A training
   run's stop is "after the next save": rsl_rl saves nothing when stopped, so a run stopped between
-  saves loses everything since the last one (`dgx-training-run` skill, "Always set
+  saves loses everything since the last one (`training-run` skill, "Always set
   `--agent.save-interval`"). Mission Control cannot perform it: the homelab's swap does, and its
   `timeout` is the bound (7.4). `core.stop_all` iterates robots only (`core.py:171-183`) and keeps
   doing so.
@@ -305,7 +305,7 @@ fetch(request_id) -> files          # logs, checkpoints, ONNX files with their S
 
 **Nothing here touches the DGX.** The homelab session runs the swaps, the stack's `.env` and
 `prepare.sh`; nobody else logs in, runs docker, runs `gpu-mode-swap.sh` or touches the Mac mini's
-production socket (the homelab recipe; the `dgx-training-run` skill, "The split"). In the first
+production socket (the homelab recipe; the `training-run` skill, "The split"). In the first
 version Mission Control records the request and the operator relays the message to the homelab
 session exactly as today. I found no machine interface to the homelab for swaps, so a call from
 Mission Control to the homelab is a thing to ask the homelab for, not to build around; the

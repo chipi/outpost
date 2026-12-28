@@ -2,8 +2,8 @@
 
 !!! abstract "By the end of this page"
     You know the ladder of runs (smoke, M1, M2, M3), what each proves and costs, how a run reaches
-    the DGX, how to read its TensorBoard curves, and how a checkpoint becomes a model in the
-    navigator and then a number in `robotics-evals`.
+    a shared GPU server, how to read its TensorBoard curves, and how a checkpoint becomes a model
+    in the navigator and then a number in `robotics-evals`.
 
 Two runs are measured: the smoke test and M1 (2026-11-26; M1 met its milestone, results below).
 The numbers marked "plan" are estimates from the R6 plan. M2a (NVIDIA's recipe) and M2b (the same,
@@ -48,7 +48,10 @@ M1's definition of done (`M1.md:101-123`): all three of
 Arrival is not part of M1, because the goal is 2.6 m ahead, behind a wall, and the walker is too
 slow to get there in 20 s: `goal_arrival` stays 0.
 
-## The DGX flow
+## A run on a shared GPU server
+
+The server of these runs was the operator's DGX. Another machine has other hours and settings; what
+stays the same is [How we train](../guides/how-we-train.md).
 
 !!! note "Changed on 2026-12-27"
     The homelab now fetches the packages in one container and trains in a second one with no

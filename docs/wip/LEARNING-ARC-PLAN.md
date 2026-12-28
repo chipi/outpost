@@ -324,7 +324,7 @@ contacts. The operator's words (2026-11-27, confirmed 2026-11-29):
 - **After every step**: this session's review, then the advisor's (Fable 5.1), then the operator,
   who decides the next step. Nothing in the next step starts before that.
 - **Nothing here touches the DGX**: the homelab session runs the swaps; we send a commit, a task,
-  the arguments and a window (`dgx-training-run` skill).
+  the arguments and a window (`training-run` skill).
   (Changed 2026-12-26 by [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md):
   the lab may reach a machine through a trainer entry its owner granted, the DGX included, once the
   homelab creates that login; the homelab still runs the swaps, on the operator's per-run go in its
@@ -384,7 +384,7 @@ The track's reads (S1, S2, "No room to turn, read" and what followed) are in
 | --- | --- | --- |
 | Pre-registration | robotics-evals, before any counted run | the design is fixed before the data |
 | Review chain | after every step | this session, the advisor, the operator |
-| DGX preflight | `.claude/skills/dgx-training-run/scripts/preflight.py` | clean and pushed commit, the cu129 lock, the task, the walker's hash, the save interval, the runtime, the window |
+| DGX preflight | `.claude/skills/training-run/scripts/preflight.py` | clean and pushed commit, the cu129 lock, the task, the walker's hash, the save interval, the runtime, the window |
 | Training accepted | `checkpoint_report.py`, the replay | exit 0; the ONNX `(1, 1343) -> (1, 3)` with the normaliser; curves, replay and ONNX agree |
 | Harness read | section 13 and 14's checks | the stand floor (reached 0, stand-still at least 95 %), one scene hash, `dirty: false`, the checkpoints' hashes |
 | Lab run sound | `sim-run` skill | the simulator lock, real-time factor at least 0.95, truth paired, no sudo prompt |

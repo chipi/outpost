@@ -14,7 +14,7 @@ Read the pages in order the first time. Each one starts with what you will know 
 | 2 | [PPO, step by step](ppo.md) | How the policy is actually updated, and every knob in our config |
 | 3 | [Our task](the-task.md) | What the network sees (1343 numbers), what it outputs, the world it trains in |
 | 4 | [Rewards](rewards.md) | Each reward term, reward hacking, how to tune |
-| 5 | [Running it and reading results](running-and-results.md) | M1, M2, M3, the DGX flow, TensorBoard, the replay check |
+| 5 | [Running it and reading results](running-and-results.md) | M1, M2, M3, a run on a shared GPU server, TensorBoard, the replay check |
 | 6 | [Opportunities](opportunities.md) | R7, R8, a better walker, recovery skills, higher-level learning |
 | 7 | [Glossary and where to continue](glossary-and-next.md) | Terms in one line; open questions |
 

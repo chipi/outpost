@@ -1,0 +1,11 @@
+{
+  "name": "the DGX",
+  "owner": "the homelab session (it runs the swap, the stack's .env and prepare.sh)",
+  "torch": {"build": "+cu129", "wheel": "cp312", "arch": "aarch64"},
+  "swap_in_min": 2,
+  "swap_out_min": 8,
+  "earliest_start_utc": "03:00",
+  "back_by_utc": "23:20",
+  "keep_clear": "the nightly, 23:45Z to 03:00Z",
+  "walker_copy": "/opt/robotics/cache/assets/walker-seed-v10/velstand.onnx"
+}

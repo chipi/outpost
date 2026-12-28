@@ -390,13 +390,14 @@ Observatory; the shapes are in `libs/runner/CONTRACT.md`.
 ## 5. Training
 
 Training a controller does not happen in this repository. [Training the controller](../training/index.md)
-teaches the task, the rewards and the DGX flow from zero; the code is in the public
+teaches the task, the rewards and how a run reaches a machine from zero; the code is in the public
 [chipi/microduck-nav](https://github.com/chipi/microduck-nav). What this repository gives it is
 the scenario pool (`outpost-runner scenarios pool`), the failures to learn from (`mine`), and the
 way to try
 the result: a candidate profile version naming it (`profile candidate`), run with
-`--profile-version` on a challenge. The `dgx-training-run`
-skill is the checklist for asking for a training run.
+`--profile-version` on a challenge. The `training-run`
+skill is the checklist for a machine someone else looks after;
+[How we train](how-we-train.md) is the rule for all of them.
 
 **The trainer service (built, RFC-0057 step 5).** `outpost-train serve [--bind 127.0.0.1:8090]
 [--installation FILE]` is the service in front of the installation's `trainers`: submit a job
@@ -429,7 +430,7 @@ list of signals that must agree, and a "Never" list:
 | `robotics-run-read` | say what happened in one run: verdict, build, stops, guards, belief against truth | no |
 | `sim-run` | run one job on the simulator under the lock, with the sudo rule and the success checks | yes |
 | `challenge-batch` | freeze a set, run one batch per arm, score and compare | yes (via `sim-run`) |
-| `dgx-training-run` | ask for a training run and check it afterwards | no |
+| `training-run` | ask for a training run and check it afterwards | no |
 
 `robotics-run-read` is also a plain script. On the run from section 2:
 

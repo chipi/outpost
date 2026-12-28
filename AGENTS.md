@@ -186,7 +186,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | The navigator and its contract | `libs/runner/CONTRACT.md`, RFC-0038 |
 | Running any training | [`docs/guides/how-we-train.md`](docs/guides/how-we-train.md), ADR-0045, RFC-0057 |
 | Learned controllers | ADR-0028, `docs/wip/LEARNING-ARC-PLAN.md` |
-| Running a simulator, a batch, reading a run | the skills in `.claude/skills/` (`sim-run`, `challenge-batch`, `robotics-run-read`, `dgx-training-run`) |
+| Running a simulator, a batch, reading a run | the skills in `.claude/skills/` (`sim-run`, `challenge-batch`, `robotics-run-read`, `training-run`) |
 | What every command does | [`docs/guides/command-line.md`](docs/guides/command-line.md) |
 | Which document holds what | [`docs/process.md`](docs/process.md) |
 

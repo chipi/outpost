@@ -1,4 +1,20 @@
-# Notes from the homelab recipe and M1
+# The DGX: what is true of this machine only
+
+One machine the operator can train on today. `dgx.json` beside this file is what the preflight reads.
+
+## Who does what
+
+**The homelab session runs the swaps (`gpu-mode-swap.sh`), the stack's `.env` and `prepare.sh`.** We
+send a request and read what comes back. We never log in, run docker or `gpu-mode-swap.sh`, edit
+`.env`, or touch the Mac mini's production Docker socket. A run is: swap in (about 1 min), the run,
+swap back (about 6 min). Prod is back by 23:20Z; 23:45Z to 03:00Z stays clear for the nightly.
+
+The homelab keeps ADR-0045's rule there (agentic-ai-homelab f3f98824 and b2c9c68b, 2026-12-27; **no
+run has used it yet**): `prepare` fetches the packages, then `train` runs with no network, the
+checkout and packages read-only, and only the project's `logs/`, its own HOME and `/tmp` writable.
+An obstacle pool is passed as `MICRODUCK_POOL`, a path under `/cache/assets`.
+
+A lock without a `+cu129` aarch64 wheel gives its GB10 a CPU torch, and the mode ends at once.
 
 Sources: `/work/agentic-ai-homelab/docs/recipes/robotics-training.md` (read 2026-11-26), `/work/microduck-nav/docs/M1.md`.
 
