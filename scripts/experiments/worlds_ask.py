@@ -27,7 +27,7 @@ from runfile.profile import load_profile  # noqa: E402
 from worlds import build, check, cli, designer  # noqa: E402
 
 BRIEFS = Path(__file__).with_name("worlds_briefs.json")
-MAX_TOKENS, TIMEOUT_S, THOUGHTS = 8000, 180, 6
+MAX_TOKENS, TIMEOUT_S, THOUGHTS = 8000, 600, 6
 FIRST_CALL_USD = 0.10       # what a call is taken to cost before one has been seen
 
 
