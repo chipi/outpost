@@ -67,6 +67,13 @@ answers given before moving (10, 17, 18, 19, 20).
   heads for is 0.15 m ahead (`lookahead_near_m`, assumed), and not at 0.30 m. The one-line change to
   the turn on the spot takes about a third of it away in the model, not all. Gentler values are to be
   compared in the simulator; nothing is changed yet.
+- **8, 9 and 13, where the pictures go.** One is taken every 3 s, standing or driving. In these three
+  33 to 37 of 49 were taken while driving, 12 to 16 standing; the search had seen 68 % of the floor.
+  Counting the floor in the driving pictures as looked at would add little (69 to 72 %, a replay).
+  One every 9 s while driving would make it about 28 pictures for the same search. **Proposed, not
+  built:** the perception socket is read only by decision (RFC-0053 3.2, contract 1 frozen, Q31), so
+  letting the navigator say "driving" or "looking" is contract 2, the operator's to decide. The other
+  way is a higher cap, a paid call each.
 - **Fixed after the pass:** a cube seen outside the area to be searched no longer holds the robot
   (`navcore/seen.py`, a failing test first), and a search whose pictures are spent says how much of
   the floor it saw. 15 has not been run again.
