@@ -19,6 +19,11 @@ wheels = [
 ]
 
 [[package]]
+name = "harness"
+version = "0.1.0"
+source = { editable = "../harness" }
+
+[[package]]
 name = "lz4"
 version = "4.4.5"
 source = { registry = "https://pypi.org/simple" }
@@ -154,12 +159,14 @@ name = "worlds"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "harness" },
     { name = "navcore" },
     { name = "runfile" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "harness", editable = "../harness" },
     { name = "navcore", editable = "../navcore" },
     { name = "runfile", editable = "../runfile" },
 ]

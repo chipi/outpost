@@ -1,7 +1,8 @@
-"""outpost-world: build a world from its steps, check it for a robot, draw its floor plan. No simulator, no model.
+"""outpost-world: make a world from words, build one from its steps, check it for a robot, draw its floor plan. No simulator. Only `make --planner` asks a model, and that may cost money.
 
     outpost-world list                                  the example worlds
-    outpost-world build NAME|FILE [--robot PROFILE] [--out FOLDER]"""
+    outpost-world build NAME|FILE [--robot PROFILE] [--out FOLDER]
+    outpost-world make "a small cafe with six tables" --planner planner.json | --script answers.json [--on NAME|FILE] [--out FOLDER]"""
 
 import argparse
 import json
@@ -47,7 +48,18 @@ def main(argv=None) -> int:
     b.add_argument("world")
     b.add_argument("--robot", type=Path, default=PROFILE, help="a robot's profile.json (its simulator values are used)")
     b.add_argument("--out", type=Path, help="write scene.json, world.json and plan.svg here")
+    m = sub.add_parser("make")
+    m.add_argument("text")
+    how = m.add_mutually_exclusive_group(required=True)
+    how.add_argument("--planner", type=Path, help="planner.json: the model proxy, the model's name and the file its token is in; its calls may cost money")
+    how.add_argument("--script", type=Path, help="a JSON list of answers in place of a model: free")
+    m.add_argument("--on", help="change this world (an example's name or a world.json) instead of making a new one")
+    m.add_argument("--robot", type=Path, default=PROFILE)
+    m.add_argument("--out", type=Path)
+    m.add_argument("--thoughts", type=int, default=6, help="how often the model may be asked at most (default 6)")
     a = ap.parse_args(argv)
+    if a.verb == "make":
+        return make(a)
     if a.verb == "list":
         for p in sorted(EXAMPLES.glob("*.json")):
             print(f"{p.stem:16} {json.loads(p.read_text())['name']}")
@@ -66,12 +78,58 @@ def main(argv=None) -> int:
         print("- " + n)
     print("for missions: " + ("not tried in the simulator yet" if facts["missions"] else "not yet"))
     if a.out:
-        a.out.mkdir(parents=True, exist_ok=True)
-        (a.out / "scene.json").write_text(build.canonical(scene))
-        (a.out / "world.json").write_text(json.dumps(d, indent=1, ensure_ascii=False) + "\n")
-        (a.out / "plan.svg").write_text(plan_svg(scene))
-        print(f"written to {a.out}")
+        write(d, a.out)
     return 0
+
+
+def write(description: dict, out: Path) -> None:
+    scene = build.build(description)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "scene.json").write_text(build.canonical(scene))
+    (out / "world.json").write_text(json.dumps(description, indent=1, ensure_ascii=False) + "\n")
+    (out / "plan.svg").write_text(plan_svg(scene))
+    print(f"written to {out}")
+
+
+def make(a) -> int:
+    """A world from words, each step said as it is built. 0: made; 1: not made, with the reason; 2: it could not be tried."""
+    import time
+
+    from harness.model import load
+    from runfile.profile import load_profile
+
+    from . import designer
+    try:
+        model = designer.Script(json.loads(a.script.read_text())) if a.script else load(a.planner)
+        if model is None:
+            raise ValueError(f"there is no {a.planner}")
+        robot = check.robot_of(load_profile(a.robot, "sim"))
+        d = designer.Designer(a.text, designer.planner(model), description=read(a.on) if a.on else None, robot=robot, now=time.time(), by=model.model, budget={"thoughts": a.thoughts})
+    except (OSError, ValueError) as exc:
+        print(f"outpost-world: {exc}", file=sys.stderr)
+        return 2
+    d.propose(time.time())
+    while True:
+        while d.state == "asking":
+            print("? " + d.asked["question"] + (f" ({' / '.join(d.asked['options'])})" if d.asked["options"] else ""))
+            try:
+                d.reply(input("> ") or "you choose", time.time())
+            except EOFError:
+                d.stop("nobody answered", time.time())
+        if d.state == "proposed":
+            d.start(time.time())
+        if not d.ready():
+            break
+        print(f"- {d.current()['say']}", flush=True)
+        d.work(time.time())
+    for s in d.steps:
+        if s.get("result", {}).get("state") == "refused":
+            print(f"  refused once: {s['result']['reason']}")
+    print(d.answer)
+    print(f"asked {d.by} {d.thoughts} time{'s' if d.thoughts != 1 else ''}")
+    if a.out and d.description is not None:
+        write(d.description, a.out)
+    return 0 if d.state == "done" else 1
 
 
 if __name__ == "__main__":

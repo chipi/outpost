@@ -453,6 +453,11 @@ def build(description: dict) -> dict:
             **({"scene_version": 2, "terrain": w.terrain} if w.terrain else {})}
 
 
+def size(description: dict) -> list:
+    """[wide, deep] as the person gave them. The world file's bounds are turned with the robot's start, so 8 by 6 can be 6 by 8 there."""
+    return [round(float(v), 3) for v in description["steps"][0]["size"]]
+
+
 def doors(description: dict) -> list:
     """The doorways of a description that builds: {wall, width, at}."""
     w = _World()

@@ -231,6 +231,11 @@ wheels = [
 ]
 
 [[package]]
+name = "harness"
+version = "0.1.0"
+source = { editable = "../../libs/harness" }
+
+[[package]]
 name = "httpcore2"
 version = "2.18.1"
 source = { registry = "https://pypi.org/simple" }
@@ -881,12 +886,14 @@ name = "worlds"
 version = "0.1.0"
 source = { editable = "../../libs/worlds" }
 dependencies = [
+    { name = "harness" },
     { name = "navcore" },
     { name = "runfile" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "harness", editable = "../../libs/harness" },
     { name = "navcore", editable = "../../libs/navcore" },
     { name = "runfile", editable = "../../libs/runfile" },
 ]

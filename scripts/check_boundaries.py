@@ -138,7 +138,8 @@ ALLOWED = {
     "outpost_train": {"runfile", "outpost_modelgate", "learning"},
     # the world builder (RFC-0063, the operator's go 2026-12-28): building steps to a world file, and what a robot can reach in it on the navigator's own map (navcore.grid, with
     # runfile's profile and map converter). No robot, no simulator, no model; the Workshop imports it, and a navigator never may: a world's steps say what is a surprise (ADR-0022)
-    "worlds": {"runfile", "navcore"},
+    # `harness` (RFC-0063 W3): the designer is the harness's second user; it reaches a model only through the harness's client
+    "worlds": {"runfile", "navcore", "harness"},
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
 }
 

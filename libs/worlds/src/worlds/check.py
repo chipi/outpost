@@ -47,7 +47,7 @@ def check(description: dict, robot: dict) -> dict:
     x0, x1, y0, y1 = scene["bounds"]
     cells = (x1 - x0) * (y1 - y0) / robot["cell_m"] ** 2
     widths = [d["width"] for d in build.doors(description)]
-    out = {"shapes": len(scene["boxes"]) + len(scene.get("objects", [])) + len(scene.get("markings", [])), "size_m": [round(x1 - x0, 3), round(y1 - y0, 3)], "start_free": None, "reach": None,
+    out = {"shapes": len(scene["boxes"]) + len(scene.get("objects", [])) + len(scene.get("markings", [])), "size_m": build.size(description), "start_free": None, "reach": None,
            "reach_with_surprises": None, "narrowest_door": min(widths) if widths else None, "notes": [], "missions": True}
 
     def note(text, stops=False):

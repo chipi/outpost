@@ -317,3 +317,17 @@ drawn and never touched.
 
 **Other simulators (Gazebo, Isaac Sim) are version 2** (the operator, 2026-12-28). Nothing is built
 for them now; the world file and the rule above are what keeps the way open.
+
+## 15. The designer, with a free stand-in (W3, first half, 2026-12-28)
+
+`worlds.designer` is the harness's second user: one tool, `build`, that takes a list of steps, all of
+them or none. `outpost-world make "a small cafe with six tables"` runs it, with a model through the
+lab's proxy (`--planner`) or a list of answers in its place (`--script`, free).
+
+- **The model never says what stands there.** The program measures each build and gives the measure
+  back; a finished answer ends with it, and an answer with a number nothing there measures is replaced
+  by it. Numbers written as words ("six") are not compared; the measure beside them is what holds.
+- **Not built yet:** `look` (a picture for the model), drawings and photos, a conversation over more
+  than one request, the cost of a call.
+- **No model has been asked yet.** The tests show what the program does with an answer, right, wrong
+  or broken. How well a model designs is what the seventeen briefs are for.

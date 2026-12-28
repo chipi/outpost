@@ -20,6 +20,8 @@ COPY libs/learning/pyproject.toml ./libs/learning/pyproject.toml
 COPY libs/learning/src ./libs/learning/src
 COPY libs/worlds/pyproject.toml ./libs/worlds/pyproject.toml
 COPY libs/worlds/src ./libs/worlds/src
+COPY libs/harness/pyproject.toml ./libs/harness/pyproject.toml
+COPY libs/harness/src ./libs/harness/src
 COPY libs/navcore/pyproject.toml ./libs/navcore/pyproject.toml
 COPY libs/navcore/src ./libs/navcore/src
 COPY libs/worldmodel/pyproject.toml ./libs/worldmodel/pyproject.toml
