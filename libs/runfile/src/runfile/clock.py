@@ -38,6 +38,11 @@ def stepped() -> bool:
     return _clock is not _wall
 
 
+def made() -> dict:
+    """What a run's record adds on a stepped clock, whose own date is a fixed one: when the run was really made. Nothing on real time."""
+    return {"real_started_at_ns": _wall.time_ns()} if stepped() else {}
+
+
 def thread(name: str, target, args: tuple = (), expected: bool = False):
     """A thread that waits on the clock, not started: counted when the clock in use is a stepped one."""
     return steppedclock.thread(_clock, name, target, args, expected)

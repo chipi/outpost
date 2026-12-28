@@ -131,6 +131,8 @@ def main() -> int:
             try:
                 first = goal(ask, host, data)
                 check("the goal is reached", first["state"] == "reached", (first["state"], first["reason"]))
+                record = next(m[2] for m in mcapio.read(keys.run_dir(data, first["key"])) if m[1] == "run")
+                check("the stored run says when it was really made", abs(record.get("real_started_at_ns", 0) - time.time_ns()) < 120e9, record.get("real_started_at_ns"))
                 check("the run says how much real time its navigator's ticks took", first["ticks"] > 20 and first["timed"] >= first["ticks"] - 2 and "median_ms" in str(first["real_time"]), (first["ticks"], first["timed"], first["real_time"]))
                 clock = first["summary"]["clock"] or {}
                 print(f"     {clock.get('sim_s')} s simulated in {first['summary'].get('real_s')} s, {len(first['truth'])} true poses, {len(first['messages'])} messages", flush=True)

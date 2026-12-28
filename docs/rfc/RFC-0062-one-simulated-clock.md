@@ -89,8 +89,9 @@ measure how much real time itself varies.
 and the run ends with their summary (event `real_time`: the median, the 95th percentile, the most,
 and how many took longer than a tick's 0.1 s, which on a robot would have come late).
 
-**Known gap.** The clock starts at a fixed date (14 November 2023), so that two runs have the same
-stamps, and a stepped run's record says it started then. The Observatory would list it by that date.
+**When a stepped run was made.** The clock starts at a fixed date (14 November 2023), so that two
+runs have the same stamps. The run's record also says when it was really made
+(`real_started_at_ns`), and the Observatory lists it by that.
 
 **If step 2 does not give one trace, this stops there**, and what is lost is steps 1 and 2. How long
 the steps take is not estimated here.

@@ -29,7 +29,7 @@ from runfile.adapters.duck import DuckLog
 from runfile.mcapio import Recorder, new_run
 
 from navcore import body
-from navcore.clock import time
+from navcore.clock import made, time
 
 # A navigator row reaches the writer up to 1.65 s after a depth frame or signals record with a later time (730 runs,
 # docs/wip/STABILIZE-C.md, C2); written as they came, the row took the later time. Each record waits this long on the
@@ -85,6 +85,7 @@ class RunLog:
         of the robot's sensor frames."""
         key = keys.make_key(robot["name"], scene, name)
         run = new_run(key, dict(robot), scene, kind, started_at_ns or time.time_ns(), "writer", signals=signals, writer=writer, goal_run=goal_run)
+        run.update(made())
         self.key = key
         self.dir = keys.run_dir(Path(data), key)
         self.frame_kind = frame_kind

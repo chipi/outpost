@@ -40,6 +40,12 @@ def run_of(name, events, **fields):
     return build(mcapio.read(mcapio.write(keys.run_dir(tmp, key), rec, events).parent)).run
 
 
+NOW = 1_798_000_000_000_000_000
+r = run_of("run-stepped", [], real_started_at_ns=NOW)
+check("a stepped run is listed by when it was made, and keeps its own clock's start (RFC-0062)", (r["started_at_ns"], r.get("clock_started_at_ns")) == (NOW, 1_000_000_000), r["started_at_ns"])
+check("a run on real time is listed by its own start", (run_of("run-real", [])["started_at_ns"], "clock_started_at_ns" in run_of("run-real2", [])) == (1_000_000_000, False))
+
+
 run = run_of("evaluated", [(3.0, "event", OTHER), (5.0, "event", INVARIANT), (9.0, "event", EVALUATED), (9.5, "end", {"verdict": "ended"})],
              evaluator_truth=TRUTH)
 by_kind = {e["kind"]: e for e in run["events"]}

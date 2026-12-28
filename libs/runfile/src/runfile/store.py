@@ -93,6 +93,8 @@ class RunData:
                                         "writer", "source", "signals", "odometry", "no_pose", "goal_run", "evaluator_scene", "evaluator_layout", "evaluator_profile", "evaluator_profile_copy",
                                         "evaluator_truth", "simulator", "parts", "session", "provenance", "perception", "sensor_noise") if k in p})
             r["id"] = p["key"].rsplit("/", 1)[-1]
+            if p.get("real_started_at_ns"):        # a stepped run (RFC-0062): its stamps are its own clock's, which starts at a fixed date; when it was made is this
+                r["clock_started_at_ns"], r["started_at_ns"] = r["started_at_ns"], p["real_started_at_ns"]
             for d in p.get("signals") or ():
                 self.sig_kinds[d["name"]] = d["kind"]
                 self.sig["v"][d["name"]] = []
