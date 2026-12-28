@@ -204,9 +204,8 @@ const READER_COMMAND = 'outpost-sensor serve --device DRIVER --name NAME --contr
 const READER_ENTRY = '{"readers": {"NAME": {"control": P, "ws": P, "recordings": P}}}';
 export function readerStart() {
   return h('div', { class: 'reader-start', 'data-reader-start': '' },
-    h('p', { class: 'why' }, 'Start a reader with the sensor plugged in; the driver, the name and the three free ports are yours to choose:'),
-    h('code', { class: 'mono cmd', 'data-cmd': 'start' }, READER_COMMAND),
-    h('p', { class: 'why' }, 'Then name it in the installation file the Workshop is started with (--installation), under "readers":'),
-    h('code', { class: 'mono cmd', 'data-cmd': 'entry' }, READER_ENTRY),
+    h('ol', { class: 'reader-steps' },
+      h('li', null, h('b', null, 'Plug the sensor in and start its reader'), h('p', { class: 'why' }, 'You choose the driver, the name and three free ports.'), h('code', { class: 'mono cmd', 'data-cmd': 'start' }, READER_COMMAND)),
+      h('li', null, h('b', null, 'Tell the Workshop about it'), h('p', { class: 'why' }, 'In the installation file the Workshop is started with (--installation), under "readers".'), h('code', { class: 'mono cmd', 'data-cmd': 'entry' }, READER_ENTRY))),
     h('p', { class: 'why' }, link('The command-line guide', 'https://chipi.github.io/outpost/guides/command-line/', true), ' (the lab\'s docs site) has every flag.'));
 }

@@ -4,6 +4,8 @@
    The kit styles no STOP: that button is the app's, static, in its own markup. */
 
 .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* the heaviest face the fonts have is 600: the browser's own bold (700) would be drawn, not designed */
+:where(b, strong, th, h1, h2, h3, h4, h5, h6) { font-weight: 600; }
 
 /* focus: a ring on every control, not colour alone (an outline) */
 .ui-btn:focus-visible, .ui-input:focus-visible, .ui-topbar [data-slot="nav"] a:focus-visible, .ui-brand:focus-visible, .ui-switcher a:focus-visible, .ui-switcher-toggle:focus-visible {

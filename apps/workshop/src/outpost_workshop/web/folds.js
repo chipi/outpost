@@ -3,10 +3,22 @@
 import { h } from './common.js';
 import { fold } from '../lib/parts/parts.js';
 
+const MOVED = { record: 'runs' };      // an address from when the page had tabs
+const TYPING = 'input, select, textarea, [role=dialog], .vw-pop, .vw-fold-pop';      // what takes Escape itself
+
 export function pageFolds({ opened = () => null, extra = () => '' } = {}) {
   let tab = new URLSearchParams(location.search).get('tab');
+  if (tab in MOVED) tab = MOVED[tab];
+  const asked = tab;
   const at = (k) => document.getElementById('fold-' + k);
-  const keep = (k) => { tab = k; history.replaceState(null, '', location.pathname + (k ? `?tab=${k}${extra(k)}` : '')); };
+  // only the fold's own words in the address change: whatever else it carries stays
+  const keep = (k) => {
+    tab = k;
+    const q = new URLSearchParams(location.search);
+    for (const own of ['tab', 'lesson']) q.delete(own);
+    const now = [k ? `tab=${k}${extra(k)}` : '', q.toString()].filter(Boolean).join('&');
+    history.replaceState(null, '', location.pathname + (now ? '?' + now : '') + location.hash);
+  };
 
   // brings a fold to the top; what it loads can make a short page longer, so it is brought there again once that is in, unless the person has moved on
   function land(k, loading) {
@@ -27,7 +39,7 @@ export function pageFolds({ opened = () => null, extra = () => '' } = {}) {
       if (el.dataset.quiet) { delete el.dataset.quiet; return; }      // opened by the page itself: the address stays the person's
       if (el.open) { opened(k); keep(k); } else if (tab === k) keep(null);
     });
-    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && el.open) { el.open = false; head.focus(); } });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && el.open && !e.target.closest(TYPING)) { el.open = false; head.focus(); } });
     return el;
   }
 
@@ -38,6 +50,6 @@ export function pageFolds({ opened = () => null, extra = () => '' } = {}) {
     // once the page is drawn: a fold the page has not (an old address) opens on the page itself
     start: () => { if (tab && !at(tab)) keep(null); else if (tab) land(tab, opened(tab)); },
     // a fold the page learns it needs after it opened, put before the one named
-    add: (k, title, hint, body, before) => { at(before).before(section(k, title, hint, body)); if (k === tab) land(k); },
+    add: (k, title, hint, body, before) => { if (k === asked && !tab) keep(k); at(before).before(section(k, title, hint, body)); if (k === tab) land(k); },
   };
 }

@@ -3,7 +3,7 @@
 // first it covers, or the one named in `?sensor=`). A lesson over several sensors has a button for each: the numbers in its words are that sensor's page's. The page draws what the API answers and computes
 // nothing (ADR-0005).
 import { api, badge, click, drawing, fail, h, kindLook, kindOrder, pills, plural, put, shell } from './common.js';
-import { COVERS } from './lesson-covers.js';
+import { COVERS, coverOf } from './lesson-covers.js';
 import { lessonView } from './lessons.js';
 import { empty, filterChip, item, pageHead, picture, viewSwitch } from '../lib/parts/parts.js';
 
@@ -25,11 +25,10 @@ const lookOf = (lz) => (kindOf(lz) ? kindLook(kindOf(lz), words) : { id: null, k
 
 // a lesson's drawing, or its kind's icon where it has none
 function cover(lz, { named = false } = {}) {
-  const c = COVERS[lz.id];
+  const c = coverOf(lz);
   if (!c) return words[kindOf(lz)] ? drawing(words[kindOf(lz)].icon) : null;
-  const svg = document.importNode(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">${c.art}</svg>`, 'image/svg+xml').documentElement, true);
-  if (named) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', c.says); } else svg.setAttribute('aria-hidden', 'true');
-  return { art: svg };
+  if (named) { c.art.removeAttribute('aria-hidden'); c.art.setAttribute('role', 'img'); c.art.setAttribute('aria-label', c.says); }
+  return { art: c.art };
 }
 
 const here = (id) => 'learn' + location.search + (id ? '#' + encodeURIComponent(id) : '');

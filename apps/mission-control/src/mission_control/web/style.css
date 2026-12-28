@@ -111,7 +111,7 @@ input.w { width: 100%; }
 .envrow .env-status.warn { color: var(--status-warn-on); }
 .offline-why { padding: 0 var(--sp-1); font-size: var(--fs-2); }
 .robotcard .robot { margin-bottom: 0; }
-.real-badge { display: inline-block; padding: 0 7px; border-radius: var(--radius-pill); background: var(--danger-solid); color: var(--text-on-solid); font-size: var(--fs-1); font-weight: 700; letter-spacing: .06em; vertical-align: middle; }
+.real-badge { display: inline-block; padding: 0 7px; border-radius: var(--radius-pill); background: var(--danger-solid); color: var(--text-on-solid); font-size: var(--fs-1); font-weight: 600; letter-spacing: .06em; vertical-align: middle; }
 /* an armed button (confirm.js) is --status-alert as confirm.css says, under the pointer too: --danger-solid is STOP's alone (UXS-003) */
 .btn[data-armed], .btn.primary[data-armed]:hover:not(:disabled), .btn.primary[data-armed]:active:not(:disabled) {
   background: var(--status-alert-soft); border-color: var(--status-alert); color: var(--status-alert-on); outline: 2px solid var(--status-alert); outline-offset: 1px; }
@@ -191,7 +191,7 @@ a.watch[aria-disabled="true"] { color: var(--text-3); pointer-events: none; text
 
 /* STOP: always on screen. In the header from 700 px; pinned to the bottom of a phone, 56 px tall (the robot's first, STOP ALL outlined) */
 .stops { display: flex; gap: var(--sp-2); align-items: center; position: relative; z-index: var(--z-stop); }   /* --z-stop is above --z-drawer (the scrim) and --z-toast: STOP is never under a layer */
-.stop { min-height: var(--stop-h); padding: 0 18px; font-weight: 700; letter-spacing: .04em; border-radius: var(--radius-3); border: 1px solid var(--danger-solid); background: var(--danger-solid); color: var(--text-on-solid); }
+.stop { min-height: var(--stop-h); padding: 0 18px; font-weight: 600; letter-spacing: .04em; border-radius: var(--radius-3); border: 1px solid var(--danger-solid); background: var(--danger-solid); color: var(--text-on-solid); }
 .stop.all { padding: 0 14px; font-weight: 600; background: transparent; color: var(--status-error-on); }
 .stop:hover:not(:disabled) { filter: brightness(1.1); }
 .stop[aria-busy="true"] { opacity: .7; cursor: progress; }
@@ -496,7 +496,7 @@ li[data-status="error"] .val { color: var(--status-error-on); }
 .ps-code { font: var(--fs-1) / 1 var(--font-mono); color: var(--text-3); }
 .ps-sp { flex: 1; }
 .ps-state { font: var(--fs-1) / 1 var(--font-mono); padding: 3px 7px; border-radius: var(--radius-2); color: var(--tone-on, var(--tone)); border: 1px solid var(--tone); }
-.ps-name { margin: 0; font-size: var(--fs-5); font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.ps-name { margin: 0; font-size: var(--fs-5); font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .ps-ident { margin: 4px 0 0; color: var(--text-2); overflow-wrap: anywhere; }
 .ps-big { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
 .ps-angle { font: 500 34px / 1 var(--font-mono); }

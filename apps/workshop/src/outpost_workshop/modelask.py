@@ -236,35 +236,38 @@ class CallsFile:
 
 
 class _Replays:
-    """The gateway's `cache`: the earliest live answer of a request key in the calls file (RFC-0052 section 4: the first answer is the one a replay gives)."""
+    """The gateway's `cache`: the earliest live answer of a request key in the calls file (RFC-0052 section 4: the first answer is the one a replay gives). A stand-in's answers
+    (`gateway.stand_in`) replay for a stand-in only: a fake's answer is never read back as a model's."""
 
-    def __init__(self, calls: CallsFile):
-        self.calls = calls
+    def __init__(self, calls: CallsFile, stand_in: bool = False):
+        self.calls, self.stand_in = calls, stand_in
+
+    def _first(self, sha: str):
+        for row in self.calls.lines():
+            rec = row.get("record") or {}
+            if rec.get("request_sha256") == sha and rec.get("mode") == "live" and rec.get("status") == "answer" and bool(row.get("stand_in")) == self.stand_in:
+                return rec
+        return None
 
     def lookup(self, sha: str):
-        for row in self.calls.lines():
-            rec = row.get("record") or {}
-            if rec.get("request_sha256") == sha and rec.get("mode") == "live" and rec.get("status") == "answer":
-                return {"items": rec["answer"]["items"]}
-        return None
+        rec = self._first(sha)
+        return {"items": rec["answer"]["items"]} if rec else None
 
     def original(self, sha: str):
-        for row in self.calls.lines():
-            rec = row.get("record") or {}
-            if rec.get("request_sha256") == sha and rec.get("mode") == "live" and rec.get("status") == "answer":
-                return {k: rec.get(k) for k in ("latency_ms", "tokens_in", "tokens_out", "cost_usd", "started_at_ns")}
-        return None
+        rec = self._first(sha)
+        return {k: rec.get(k) for k in ("latency_ms", "tokens_in", "tokens_out", "cost_usd", "started_at_ns")} if rec else None
 
 
 class ModelDesk:
-    def __init__(self, base_url: str, key_file, models: dict, state: Path, *, allow_test_frames: bool = False, clock_ns=time.time_ns, datasets: Path | None = None):
+    def __init__(self, base_url: str, key_file, models: dict, state: Path, *, allow_test_frames: bool = False, stand_in: bool = False, clock_ns=time.time_ns, datasets: Path | None = None):
         entries = [ModelEntry(alias=alias, provider_model_id=alias, adapter="openai", base_url=base_url, segments=tuple(SEGMENTS.values()), coords=coords,
                               max_side_px=LONGEST_SIDE_PX, timeout_s={"vision": VISION_TIMEOUT_S}) for alias, coords in models.items()]
         first = next(iter(models))
         self.models = dict(models)
         self.key_file = Path(key_file)
         self.calls = CallsFile(state)
-        self.replays = _Replays(self.calls)
+        self.stand_in = stand_in
+        self.replays = _Replays(self.calls, stand_in)
         self.gateway = Gateway(Registry(entries, {s: first for s in SEGMENTS.values()}), self.replays, clock_ns=clock_ns)
         self._clock_ns = clock_ns
         self.allow_test_frames = allow_test_frames
@@ -284,7 +287,7 @@ class ModelDesk:
         if why:
             return None, why
         try:
-            return cls(gw.base_url, gw.key_file, gw.aliases, state, allow_test_frames=gw.allow_test_frames, datasets=datasets), None
+            return cls(gw.base_url, gw.key_file, gw.aliases, state, allow_test_frames=gw.allow_test_frames, stand_in=gw.stand_in, datasets=datasets), None
         except ValueError as e:
             return None, str(e)
 
@@ -296,7 +299,7 @@ class ModelDesk:
         first = next(iter(self.models))
         return {"contract_version": 1, "tools": ["compare"] + (["find3d"] if "depth_image" in kinds else []) + (["label"] if self.datasets is not None else []), "timeout_s": VISION_TIMEOUT_S,
                 "models": [{"alias": a, "segments": list(SEGMENTS.values()), "default": a == first, "note": COORD_WORDS[c]} for a, c in self.models.items()],
-                "camera_detector": "detections" in kinds, "score": False, "spend": self._spend, "frame_upload_limit_bytes": FRAME_BODY_MAX}
+                "camera_detector": "detections" in kinds, "score": False, "stand_in": self.stand_in, "spend": self._spend, "frame_upload_limit_bytes": FRAME_BODY_MAX}
 
     # ---- hold ----
     def _sweep(self, now_ns: int) -> None:
@@ -439,7 +442,7 @@ class ModelDesk:
         call_id = f"{record['request_sha256']}-{record['started_at_ns']}"
         recorded, warning = True, None
         try:
-            self.calls.append({"id": call_id, "unit": label, "frame_id": body["frame"], "at_ns": self._clock_ns(), "asked": asked, "record": record}, secrets)
+            self.calls.append({"id": call_id, "unit": label, "frame_id": body["frame"], "at_ns": self._clock_ns(), "asked": asked, **({"stand_in": True} if self.stand_in else {}), "record": record}, secrets)
         except OSError as e:   # the call was made and paid for: the answer is still the person's, and they are told it was not written down
             recorded, warning = False, f"the call was made but its record could not be written ({e.strerror}); it will not be in the calls list"
         with self._lock:
@@ -544,12 +547,12 @@ class ModelDesk:
     # ---- the calls ----
     def calls_on(self, label: str, frame_id) -> dict:
         rows = [r for r in self.calls.lines() if r.get("unit") == label and r.get("frame_id") == frame_id]
-        return {"frame": frame_id, "calls": [{"id": r["id"], "at_ns": r["at_ns"], "model": r["record"]["model"], "asked": r["asked"], "mode": r["record"]["mode"],
+        return {"frame": frame_id, "calls": [{"id": r["id"], "at_ns": r["at_ns"], "model": r["record"]["model"], "asked": r["asked"], "mode": r["record"]["mode"], "stand_in": bool(r.get("stand_in")),
                                               "status": r["record"]["status"], "reason": r["record"]["reason"], "latency_ms": r["record"]["latency_ms"],
                                               "n_items": len((r["record"].get("answer") or {}).get("items") or []), "cost_usd": r["record"].get("cost_usd")} for r in rows]}
 
     def call(self, label: str, call_id: str) -> dict:
         for r in self.calls.lines():
             if r.get("unit") == label and r.get("id") == call_id:
-                return {"id": call_id, "unit": label, "frame_id": r["frame_id"], "asked": r["asked"], "record": r["record"]}
+                return {"id": call_id, "unit": label, "frame_id": r["frame_id"], "asked": r["asked"], "stand_in": bool(r.get("stand_in")), "record": r["record"]}
         raise DeskError(404, "no_such_call", f"no call {call_id!r} for {label} in the Workshop's calls file")

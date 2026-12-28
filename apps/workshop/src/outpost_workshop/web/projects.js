@@ -8,7 +8,7 @@ import { day, field, form, orNull, pick, text, area, val, CONCLUSION } from './p
 const main = shell('Projects', null, {
   real: 'your projects and their attempts',
   derived: 'the counts',
-  notShown: 'starting a training and deciding a winner: not built yet',
+  notShown: 'putting a winner on a robot: not built yet',
 });
 
 const KIND = { policy: { kind: 'robot', word: 'Robots' }, vision: { kind: 'detect', word: 'Seeing' } };

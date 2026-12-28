@@ -347,6 +347,20 @@ class Ask(Models):
         self.assertEqual((third["call"]["mode"], len(self.provider.requests)), ("live", 2), "'Ask live again' is a new call")
         self.assertEqual(len(self.j("/api/v1/units/C-1/model/calls?frame=" + f["frame"]["id"])[1]["calls"]), 3, "a replay is a call too")
 
+    def test_a_stand_ins_answer_is_marked_and_never_replayed_as_a_models(self):
+        self.add_camera()
+        f = self.hold()
+        self.desk.stand_in = self.desk.replays.stand_in = True
+        self.ask(f)
+        self.assertTrue(self.j("/api/v1/units/C-1")[1]["model_tools"]["stand_in"])
+        (call,) = self.j("/api/v1/units/C-1/model/calls?frame=" + f["frame"]["id"])[1]["calls"]
+        self.assertTrue(call["stand_in"])
+        self.assertEqual(self.ask(f, mode="replay")[1]["status"], "answer")
+        self.desk.stand_in = self.desk.replays.stand_in = False      # the same folder, a real gateway now
+        self.assertEqual(self.ask(f, mode="replay")[1]["reason"], "cache_miss")
+        self.ask(f)
+        self.assertEqual([c["stand_in"] for c in self.j("/api/v1/units/C-1/model/calls?frame=" + f["frame"]["id"])[1]["calls"]], [True, True, False, False])
+
     def test_a_replay_with_nothing_to_replay_is_a_cache_miss(self):
         self.add_camera()
         f = self.hold()

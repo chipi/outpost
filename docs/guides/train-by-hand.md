@@ -7,8 +7,9 @@ that reaches nothing it does not need.
 **Status: provisional.** Written on 2026-12-26 for [RFC-0057](../rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md)
 steps 1 and 2, from the code and its tests (`libs/learning`). The commands run against a synthetic
 result in the tests; nothing here has run against a real trainer, a real recipe or a real robot.
-The trainer service is not built. Mission Control's request ledger and the Observatory's training
-pages are (RFC-0057 steps 3 and 4), but nothing here has been run against them with a real trainer.
+The trainer service, Mission Control's request ledger and the Observatory's training pages are built
+([How we train](how-we-train.md) runs a job through them); this page is for a machine they do not
+reach.
 
 This is the manual path: the lab writes a job, you carry it to any machine you can train on (a
 Colab, a friend's GPU, a rented box, the DGX by hand), and you carry the result back. The lab

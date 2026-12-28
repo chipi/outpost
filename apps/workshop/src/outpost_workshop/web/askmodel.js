@@ -42,6 +42,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
   });
   const enc = encodeURIComponent(unit.label);
   const { labelTab } = tools.tools.includes('label') ? await import('./labeltab.js') : {};   // the Label tab's script is fetched only where the machine offers it
+  const LIVE = tools.stand_in ? 'a stand-in, no AI model' : 'live';      // what answers a call that is made (the installation's `gateway.stand_in`)
   const has3d = tools.tools.includes('find3d'), hasLabel = tools.tools.includes('label');
   const S = { tab: 'compare', fres: null, open: false, held: null, holding: false, holdError: null, res: null, err: null, busy: false, ticked: false, kind: 'point', model: (tools.models.find((m) => m.default) || tools.models[0]).alias,
     layers: { dev: true, mdl: true }, spend: tools.spend, calls: [], query: '' };
@@ -144,7 +145,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     const devLayer = h('div', { class: 'ask-layer', id: 'ask-layer-dev', hidden: !S.layers.dev }, dev);
     const mdlLayer = h('div', { class: 'ask-layer', id: 'ask-layer-mdl', hidden: !S.layers.mdl || !answered }, mdl);
     const pill = h('div', { class: 'ask-pill', id: 'ask-pill', hidden: !answered || !S.layers.mdl },
-      answered ? `model: ${res.model} · ${res.segment} · ${res.call.mode === 'replay' ? 'replayed' : 'live'}` : '');
+      answered ? `model: ${res.model} · ${res.segment} · ${res.call.mode === 'replay' ? 'replayed' : LIVE}` : '');
     const devBox = h('input', { type: 'checkbox', id: 'ask-t-dev', ...(S.layers.dev ? { checked: true } : {}) });
     const mdlBox = h('input', { type: 'checkbox', id: 'ask-t-mdl', ...(S.layers.mdl ? { checked: true } : {}), ...(answered ? {} : { disabled: true }) });
     devBox.addEventListener('change', () => { S.layers.dev = devBox.checked; devLayer.hidden = !devBox.checked; });
@@ -200,14 +201,14 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
         h('td', { 'data-label': it.box ? 'Box, px' : 'Point, px', class: 'n' }, it.box ? `${px(it.box.x0)}, ${px(it.box.y0)} to ${px(it.box.x1)}, ${px(it.box.y1)}` : `${px(it.x)}, ${px(it.y)}`),
         cmp ? h('td', { 'data-label': 'Camera', class: cmp.rows[i].camera ? '' : 'ask-none' }, cmp.rows[i].camera ? `matched: camera “${cmp.rows[i].camera.label}”${cmp.rows[i].camera.confidence === null ? '' : ` ${cmp.rows[i].camera.confidence.toFixed(2)}`} · model “${it.label}” · ${cmp.rows[i].same_label ? 'same label' : 'labels differ'}` : 'no camera box') : null)))) : null;
     return put(outcome, h('div', { class: 'ask-outcome', role: 'status', 'aria-live': 'polite', id: 'ask-answer' },
-      h('div', { class: 'ask-head' }, badge(replay ? 'info' : 'ok', replay ? 'replayed' : 'answer'), h('span', { class: 'ask-src' }, `model: ${r.model}`), replay ? null : h('span', { class: 'ask-reason' }, 'live')),
+      h('div', { class: 'ask-head' }, badge(replay ? 'info' : 'ok', replay ? 'replayed' : 'answer'), h('span', { class: 'ask-src' }, `model: ${r.model}`), replay ? null : h('span', { class: 'ask-reason' }, LIVE)),
       h('p', { class: 'ask-sentence' }, n ? `${r.model} gave ${n} ${unitWord(r.segment, n)} for “${asked}”.` : `${r.model} looked and found no “${asked}”. That is an answer, not a failure.`),
       replay ? h('p', { class: 'ask-sub' }, `No call was made: the same frame, question and model were asked${o ? ` at ${clock(o.started_at_ns)}` : ''}, and this is that answer read back. The numbers below are the original call's.`) : null,
       h('dl', { class: 'ask-nums' },
         h('div', null, h('dt', null, `Latency${replay ? ' (original)' : ''}`), h('dd', null, secs(lat))),
         h('div', null, h('dt', null, `Cost${replay ? ' (original)' : ''}`), h('dd', null, cost === null || cost === undefined ? h('small', null, 'not reported') : usd(cost))),
         h('div', null, h('dt', null, 'Tokens'), h('dd', null, tin === null ? 'not reported' : [`${tin.toLocaleString('en')} in`, h('br'), `${tout.toLocaleString('en')} out`])),
-        h('div', null, h('dt', null, 'Mode'), h('dd', null, replay ? 'replayed' : 'live'))),
+        h('div', null, h('dt', null, 'Mode'), h('dd', null, replay ? 'replayed' : LIVE))),
       cmp ? [h('p', { class: 'ask-agree', id: 'ask-agree' }, h('b', null, `${cmp.matched.length} matched`), ` · ${cmp.only_camera.length} only the camera · ${cmp.only_model.length} only the model`),
         h('p', { class: 'ask-sub' }, 'Matched: a model box that overlaps a camera box (IoU 0.5 or more), or a model point inside one. Camera boxes you did not ask about count as “only the camera”.')]
         : h('p', { class: 'ask-nodet', id: 'ask-nodet' }, tools.camera_detector ? 'The camera\'s own boxes were not seen for this frame, so nothing is compared: only the model\'s layer is drawn.' : 'This camera has no detector of its own, so there is nothing to compare with: only the model\'s layer is drawn.'),
@@ -224,7 +225,7 @@ export async function askModel({ unit, tools, main, toolbar, viewer }) {
     const replay = r.call.mode === 'replay', f = r.find3d, b = again(replay ? 'Ask live again' : 'Ask again');
     b.addEventListener('click', () => go(replay ? 'live' : 'replay'));
     const asked = r.what_was_sent.labels[0];
-    const head = h('div', { class: 'ask-head' }, badge(replay ? 'info' : 'ok', replay ? 'replayed' : 'answer'), h('span', { class: 'ask-src' }, `model: ${r.model}`), replay ? null : h('span', { class: 'ask-reason' }, 'live'));
+    const head = h('div', { class: 'ask-head' }, badge(replay ? 'info' : 'ok', replay ? 'replayed' : 'answer'), h('span', { class: 'ask-src' }, `model: ${r.model}`), replay ? null : h('span', { class: 'ask-reason' }, LIVE));
     const tail = [r.warning ? h('p', { class: 'ask-sub error', id: 'ask-warning', role: 'alert' }, r.warning) : null, h('div', { class: 'ask-row' }, recordLink, b)];
     if (f.state === 'nothing') {
       return put(outcome, h('div', { class: 'ask-outcome', role: 'status', 'aria-live': 'polite', id: 'ask-answer' }, head,

@@ -302,7 +302,7 @@ Each step is reviewed, green and on `main` before the next.
 | P2a | The runner: section 7's five points | one trained model and the rules scored at one commit, by command |
 | P2b | *(built 2026-12-28)* The decision rule in `runfile`, in the Observatory's comparison and on the project page | it agrees with the evaluation project's recorded p-values within 0.01 (its tool samples); a planted gain is found and a planted null is not |
 | P3a | *(built 2026-12-28)* Launch: the request from the page, Mission Control's approval screen, section 6.5; the go is still typed into `outpost-train` | one job launched from a project with one typed step to start it |
-| P3b | The trainer service collects (section 6.2) | one job launched from a phone; a lost collection, an expired approval and a cancel each tested |
+| P3b | *(on hold, 2026-12-28)* The trainer service collects (section 6.2). It would remove the one typed command P3a leaves; the operator tries launches with it first. Launching from a phone is not a goal | a lost collection, an expired approval and a cancel each tested |
 | P4 | The winner's record in Mission Control (PRD-005 FR6), and going back | a simulated robot runs a chosen model, then its earlier version |
 
 **Vision** uses the same projects from P1 on. Naming a vision winner needs the detection bench,

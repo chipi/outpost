@@ -139,7 +139,7 @@ async function load() {
     pills([[s.readers, s.readers === 1 ? 'reader' : 'readers']]);
     main.classList.add('wide', 'shelf');
     if (!r.configured) {
-      put(main, h('h1', { class: 'sr' }, 'Drivers'), empty('No reader is set up', 'A reader is the program that talks to a sensor. Its drivers show here once it runs.'), h('div', { class: 'card', id: 'no-reader' }, h('p', null, badge('neutral', 'no reader configured'), ' ', r.note), readerStart()));
+      put(main, h('h1', { class: 'sr' }, 'Drivers'), empty('No reader is set up', 'A reader is the program that talks to a sensor. Its drivers show here once it runs.'), h('div', { class: 'card first-steps', id: 'no-reader' }, readerStart()));
       return;
     }
     const all = everyDriver(r.readers, cat.sensors);

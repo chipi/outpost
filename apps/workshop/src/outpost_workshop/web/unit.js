@@ -205,7 +205,7 @@ async function load() {
   try {
     const q = encodeURIComponent(label);
     const [r, lv, all] = await Promise.all([api(`units/${q}`), api(`units/${q}/live`), api(`units?q=${q}&limit=100`)]);
-    const u = r.unit, rec = r.record, row = all.units.find((x) => x.label === u.label) || {};
+    const u = r.unit, rec = r.record;
     const page = u.sensor_name ? await api(`sensors/${encodeURIComponent(u.sensor)}`).catch(() => null) : null;   // a unit whose model has no page asks for none
     document.title = `${u.label} · Workshop`;
     const setPills = makePills();
@@ -245,7 +245,7 @@ async function load() {
 
     const view = h('section', { class: 'u-centre look', 'aria-label': `${u.label}'s live picture` });
     const side = h('aside', { class: 'u-side', 'aria-label': 'What it sees, its streams and settings' }), below = h('div', { class: 'folds' });
-    const actions = h('span', { class: 'u-actions' }), doing = h('div', { id: 'doing', 'aria-live': 'polite' });      // the buttons at the top, and a line that says what they did
+    const actions = h('span', { class: 'u-actions' }), doing = h('div', { id: 'doing' });      // the buttons at the top, and a line that says what they did
     const notice = takeNotice();
     main.classList.add('wide', 'shelf', 'unit');
     main.dataset.state = lv.state;
@@ -415,12 +415,17 @@ function runTables(unitLabel, explore, snaps) {
 }
 
 // Fit to screen (the mockup's): the centre, the view and its tools, takes the whole screen and the frame grows to it; the browser's full screen, or, where it refuses, a class that does the same
-function fitButton(view) {
+function fitButton(view, { actions, doing }) {
   const btn = h('button', { class: 'ui-btn ui-btn--icon', type: 'button', id: 'fit', 'aria-label': 'Fit to screen', title: 'Fit to screen', 'aria-pressed': 'false' });
   const svg = svgEl('svg', { viewBox: '0 0 16 16', width: '16', height: '16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.4', 'aria-hidden': 'true' });
   svg.append(svgEl('path', { d: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4' }));
   btn.append(svg);
-  const paint = () => btn.setAttribute('aria-pressed', String(document.fullscreenElement === view || view.classList.contains('fit')));
+  const home = actions.parentElement;
+  const paint = () => {
+    const on = document.fullscreenElement === view || view.classList.contains('fit');
+    btn.setAttribute('aria-pressed', String(on));
+    if (on) btn.after(actions, doing); else { home.append(actions); main.querySelector('.bench-front').before(doing); }      // a recording is stopped from here too
+  };
   document.addEventListener('fullscreenchange', paint);
   btn.addEventListener('click', async () => {
     if (document.fullscreenElement === view) { await document.exitFullscreen().catch(() => {}); return; }
@@ -446,7 +451,7 @@ async function remoteView(view, parts, lv, unit) {
   put(streamsBox, h('p', { class: 'muted' }, 'Stream switches are on the machine the reader runs on.'));
   // "How it works" is a read of the lessons (GETs), so it stays on a view-only page
   streamCount.textContent = 'on its own machine';
-  put(view, setPills.live, viewerBox, h('div', { class: 'view-head' }, caption(h('em', null, 'Live'), 'view only')), gate, sentence);
+  put(view, setPills.live, gate, viewerBox, h('div', { class: 'view-head' }, caption(h('em', null, 'Live'), 'view only')), sentence);
   put(side, parts.sees, h('div', { class: 'folds' }, section('streams', 'Streams', streamCount, streamsBox), section('settings', 'Settings', 'on its own machine', h('p', { class: 'muted', id: 'remote-no-settings' }, 'The settings are on the machine the reader runs on.')), parts.checks));
   put(below, section('runs', 'Recordings and runs', parts.runCount = parts.hint('run-count'), runsBox), section('moments', 'What happened', parts.happened, strip.el), parts.howFold(), parts.about);
   parts.start();
@@ -511,7 +516,7 @@ async function liveView(view, parts, lv, unit) {
   // the view's toolbar, under the frame: the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side) and Overlays button in the slot, and Snapshot
   const viewModes = h('span', { 'data-slot': 'view-modes' });
   put(capHead, caption('', ''));
-  put(view, faultNote, setPills.live, viewerBox, h('div', { class: 'viewtools' }, viewModes, fitButton(view)), capHead);
+  put(view, faultNote, setPills.live, viewerBox, h('div', { class: 'viewtools' }, viewModes, fitButton(view, parts)), capHead);
   // "Ask a model" (RFC-0055): only when the unit's answer says this machine offers it; the drawer and its stylesheet are loaded then and not otherwise
   if (parts.modelTools) import('./askmodel.js').then(({ askModel }) => askModel({ unit, tools: parts.modelTools, main: view.parentElement, toolbar: view.querySelector('.viewtools'), viewer: () => window.viewer })).catch((e) => console.error('askmodel', e));
   put(right, nowBox, h('section', { class: 'u-sec' }, momentBox), scanSide, spinBox);
@@ -545,6 +550,7 @@ async function liveView(view, parts, lv, unit) {
   let vocabulary = {};   // term -> [definition] from the reader's vocabulary.terms; empty when the reader cannot say
   let hasSettings = true;   // false for a device that declares none (the lidar): no preset can be saved, and the Presets section says so
   let appliedPreset = null;   // the sha256 of the preset the operator applied and has not changed since: a recording names it in its run
+  let askedStreams = false;      // the Streams fold was opened once for a device with nothing running
   let depthless = false;   // true for a device that offers no depth stream: Hold and the numbers compare a depth frame and a region of it
   let lastCaps = {}, lastSettings = [];   // what the device declared and its settings at the latest redraw, for the views that read the model and its threshold
   // an on-camera detector and a colour camera (the operator's answers 10 and 11 of 2026-12-23): the detections beside their model, the pixel footprint and the blur; each asks the API for every number
@@ -656,7 +662,8 @@ async function liveView(view, parts, lv, unit) {
     paintLive();
     hasSettings = settings.length > 0;
     settingCount.textContent = settings.length ? String(settings.length) : 'none';
-    if (!streams.active.length) folds.show('streams');      // nothing runs: the switches are what is needed
+    if (!streams.active.length && !askedStreams) folds.show('streams');      // nothing runs when the page opens: the switches are what is needed
+    askedStreams = true;
     depthless = !streams.offered.some((o) => o.kind === 'depth_image');
     if (depthless) {
       put(learnBox,
@@ -944,19 +951,20 @@ async function liveView(view, parts, lv, unit) {
     [['5', '5 a second (default)'], ['10', '10 a second'], ['2', '2 a second'], ['1', '1 a second'], ['0', 'every frame']].map(([v, t]) => h('option', { value: v }, t)));
   const startBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'rec-start' }, 'Record');
   const stopBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'rec-stop', disabled: true, hidden: true }, 'Stop');
-  const recStatus = h('p', { class: 'muted', id: 'rec-status', role: 'status' }, 'Not recording.');
+  const recStatus = h('p', { class: 'muted', id: 'rec-status', role: 'status' });      // said once something is done: a recording, a snapshot, or a reason it did not start
   const mb = (n) => (n === null || n === undefined ? '-' : `${(n / 1e6).toFixed(1)} MB`);
   const frames = (f) => Object.entries(f || {}).map(([k, v]) => `${k} ${v}`).join(', ') || 'no frames yet';
   put(recordBox, h('div', { class: 'toolbar' }, h('label', { for: 'rec-rate' }, 'Frames recorded', rate)));
   put(parts.actions, snapBtn, startBtn, stopBtn);
   put(parts.doing, recStatus);
-  parts.doing.hidden = true;      // said once something is done: a recording, a snapshot, or a reason it did not start
   let polling = null, replayer = null;
 
   let acted = false;
-  const sayRec = (msg, bad = false) => { recStatus.textContent = msg; recStatus.classList.toggle('error', bad); parts.doing.hidden = !(bad || acted); };
+  const sayRec = (msg, bad = false) => { recStatus.textContent = bad || acted ? msg : ''; recStatus.classList.toggle('error', bad); };
   const recording = (s) => {
+    const held = [startBtn, stopBtn].includes(document.activeElement);
     startBtn.disabled = startBtn.hidden = s.recording; snapBtn.disabled = false; stopBtn.disabled = stopBtn.hidden = !s.recording;
+    if (held) (s.recording ? stopBtn : startBtn).focus();      // the two take turns: the one that goes gives its place to the other
     if (s.recording) acted = true;
     rate.disabled = s.recording;
   };

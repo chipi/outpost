@@ -28,7 +28,7 @@ export function verbSpecs(app) {
   for (const l of known.lessons) add({ id: `open.lesson.${l.id}`, title: `Open lesson ${l.title}`, section: 'Lessons', keywords: [l.id, ...l.sensors.flatMap((s) => [s.id, s.name]).filter(Boolean)] }, () => location.assign(`learn#${l.id}`));
   for (const s of known.sensors) add({ id: `open.sensor.${s.id}`, title: `Open sensor ${s.name}`, section: 'Sensors', keywords: [s.id, s.maker].filter(Boolean) }, () => location.assign(sensorHref(s.id)));
 
-  // a unit's page: each stream's switch, Record and Stop, Snapshot, Fit, the tabs and Re-record, only while the page has the control and it is on
+  // a unit's page: each stream's switch, Record and Stop, Snapshot, Fit, each closed fold and Re-record, only while the page has the control and it is on
   for (const row of document.querySelectorAll('#streams .stream[data-stream]')) {
     const box = row.querySelector('input[role="switch"]'), name = row.querySelector('.nm');
     if (!box || box.disabled || !name) continue;
@@ -38,10 +38,6 @@ export function verbSpecs(app) {
   if (usable('rec-stop')) add({ id: 'rec.stop', title: 'Stop recording', section: 'Record', keywords: ['record', 'end'] }, () => press('rec-stop'));
   if (usable('snapshot')) add({ id: 'unit.snapshot', title: 'Take a snapshot', section: 'View', keywords: ['snapshot', 'picture', 'frame'] }, () => press('snapshot'));
   if (usable('fit')) add({ id: 'unit.fit', title: 'Fit to screen', section: 'View', keywords: ['full screen', 'fullscreen', 'enlarge'] }, () => press('fit'));
-  for (const t of document.querySelectorAll('[role="tab"][data-tab]')) {
-    if (t.getAttribute('aria-selected') === 'true') continue;
-    add({ id: `tab.${t.dataset.tab}`, title: `Open ${t.textContent} tab`, section: 'Tabs', keywords: ['panel'] }, () => t.click());
-  }
   for (const s of document.querySelectorAll('.rl-fold > summary[data-tab]')) {
     if (s.parentElement.open) continue;
     add({ id: `tab.${s.dataset.tab}`, title: `Open ${s.querySelector('b').textContent}`, section: 'On this page', keywords: ['section', 'panel'] }, () => { s.click(); s.scrollIntoView({ block: 'start' }); s.focus(); });

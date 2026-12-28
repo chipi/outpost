@@ -2,7 +2,7 @@
 // a new unit of a known model (a record filled from the device, to be given a label and a place), a unit the inventory knows (with its stale check), a model the catalog
 // lacks, and nothing seen. Each group's count is the API's `counts`. Accepting a new unit is one POST to /units: the Workshop writes the units file and, with it, the
 // factory calibration as a file beside it (the reader's file, named by its sha256); no offer touches a robot profile or a sensor page.
-import { api, badge, fail, h, kindLook, link, pills, plural, post, put, sensorHref, shell, table, unitHref } from './common.js';
+import { api, badge, fail, h, kindLook, link, pills, plural, post, put, readerStart, sensorHref, shell, table, unitHref } from './common.js';
 import { fold, pageHead, picture, stateMark } from '../lib/parts/parts.js';
 
 const main = shell('Find devices', null, {
@@ -120,6 +120,7 @@ function newModel(o) {
 }
 
 function nothing(o) {
+  if (!o.readers.length) return h('div', { class: 'card first-steps', id: 'how-to-start' }, h('p', null, 'The Workshop finds a device through a reader: the program that talks to the sensor.'), readerStart());
   return [
     o.readers.map((r) => h('p', { class: r.reachable ? 'muted' : 'why' }, `Reader ${r.name} (${r.address}): ${r.reachable ? 'reachable, no device' : r.why}`)),
     h('p', null, 'The Workshop does not look at USB itself: a reader that has the device does. These are the drivers each running reader has installed and the kinds they read: if none reads your sensor, it needs a driver (RFC-0046 section 3.3).'),
@@ -128,7 +129,7 @@ function nothing(o) {
       r.why ? h('p', { class: 'muted' }, r.why)
         : table(['Driver', 'Reads', 'Usable here', 'Kind of driver'], r.drivers.map((d) => [h('span', { class: 'mono' }, d.name), d.kinds.join(', '),
           d.status === 'ok' ? badge('ok', 'installed, its SDK is present') : badge('warn', d.status + (d.detail ? `: ${d.detail}` : '')), d.hardware ? 'a camera' : 'not a camera (a stand-in)'])))),
-    h('details', { id: 'how-to-start', open: !o.readers.length }, h('summary', null, 'How to start a reader'), h('p', { class: 'mono' }, o.how)),
+    h('details', { id: 'how-to-start' }, h('summary', null, 'How to start a reader'), readerStart()),
   ];
 }
 

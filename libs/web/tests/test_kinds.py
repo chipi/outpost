@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from colorlib import contrast, delta_e, parse  # noqa: E402
+from colorlib import DEUTAN, PROTAN, contrast, delta_e, parse, simulate  # noqa: E402
 
 CSS = re.sub(r"/\*.*?\*/", "", (Path(__file__).resolve().parents[1] / "tokens.css").read_text(), flags=re.S)
 KINDS = ["depth", "picture", "detect", "range", "light", "motion", "touch", "robot"]
@@ -53,6 +53,9 @@ for th, t in themes.items():
     c = [parse(t[f"--chart-{i}"])[:3] for i in range(1, 6)]
     pairs = list(zip(c, c[1:]))
     check(f"{th}: neighbouring chart colours are 0.15 apart", all(delta_e(a, b) >= 0.15 for a, b in pairs), [round(delta_e(a, b), 3) for a, b in pairs])
+    for who, m in (("deutan", DEUTAN), ("protan", PROTAN)):
+        apart = [round(delta_e(simulate(a, m), simulate(b, m)), 3) for a, b in pairs]
+        check(f"{th}: neighbouring chart colours are 0.08 apart for a {who} reader too", min(apart) >= 0.08, apart)
     low = [round(min(contrast(x, parse(t[f"--surface-{i}"])[:3]) for i in (0, 1)), 2) for x in c]
     check(f"{th}: every chart colour reaches 3:1 on the page and on a panel", min(low) >= 3, low)
 

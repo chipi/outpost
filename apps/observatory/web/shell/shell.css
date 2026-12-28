@@ -266,7 +266,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .slot .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .slot .cap, .pane-tag { position: absolute; left: 8px; font: var(--fs-1) var(--font-mono); color: var(--text-2); background: var(--veil-2); padding: 1px var(--sp-2); border-radius: var(--radius-2); pointer-events: none; z-index: 2; }
 .lbl { font: var(--fs-1) var(--font-mono); color: var(--scene-label); white-space: nowrap; pointer-events: none; }
-.lbl.ax { font-weight: 700; font-size: var(--fs-2); }
+.lbl.ax { font-weight: 600; font-size: var(--fs-2); }
 .pane-box { position: absolute; border: 1px solid var(--hairline-4); pointer-events: none; }
 #tags { position: absolute; inset: 0; pointer-events: none; }
 
@@ -334,7 +334,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .lane-l.hid { opacity: .55; }
 .lane-l.spark, .dl.spark { height: 44px; }
 .lane-m { height: 22px; padding: 0 var(--sp-2) 0 var(--sp-4); color: var(--text-1); font-style: italic; }
-.flag { margin-left: auto; flex: none; font-size: 10px; line-height: 1; font-style: normal; font-weight: 700; color: var(--text-2); }
+.flag { margin-left: auto; flex: none; font-size: 10px; line-height: 1; font-style: normal; font-weight: 600; color: var(--text-2); }
 .flag[data-status="warn"] { color: var(--status-warn); } .flag[data-status="alert"] { color: var(--status-alert); } .flag[data-status="error"] { color: var(--status-error); }
 .lane-s.hl, .lane-l.hl, .dl.hl { background: var(--accent-soft); color: var(--text-1); }
 .lane-s.rec, .lane-l.rec { opacity: .5; }
@@ -368,7 +368,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .alane { grid-row: 3; }
 .mk.al { top: 4px; width: 18px; height: 18px; margin-left: -9px; }
 .mk.al i { width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
-.mk.al .g { position: absolute; inset: 0; display: grid; place-items: center; font: 700 9px/1 var(--font-ui); color: var(--text-on-solid); pointer-events: none; }
+.mk.al .g { position: absolute; inset: 0; display: grid; place-items: center; font: 600 9px/1 var(--font-ui); color: var(--text-on-solid); pointer-events: none; }
 .mk.al.harness i { width: 11px; height: 11px; border-radius: 1px; transform: rotate(45deg); }
 /* the event the playhead is on (lanes.js): a ring round its mark, on both lanes */
 .mk.near::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 16px; transform: translateX(-50%); border: 1.5px solid var(--accent); border-radius: var(--radius-2); pointer-events: none; }
@@ -380,7 +380,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .flane { grid-row: 4; }
 .mk.fd { top: 4px; width: 18px; height: 18px; margin-left: -9px; z-index: 1; }
 .mk.fd i { width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 2px solid currentColor; background: var(--surface-2); }
-.mk.fd .g { position: absolute; inset: 0; display: grid; place-items: center; font: 700 8px/1 var(--font-ui); color: currentColor; pointer-events: none; }
+.mk.fd .g { position: absolute; inset: 0; display: grid; place-items: center; font: 600 8px/1 var(--font-ui); color: currentColor; pointer-events: none; }
 .mk.fd.critical, .mk.fd.major { color: var(--status-error); } .mk.fd.minor { color: var(--status-warn); } .mk.fd.info { color: var(--status-neutral); }
 .fd-span { position: absolute; top: 12px; height: 2px; border-radius: 1px; background: currentColor; opacity: .5; pointer-events: none; }
 .fd-span.critical, .fd-span.major { color: var(--status-error); } .fd-span.minor { color: var(--status-warn); } .fd-span.info { color: var(--status-neutral); }
@@ -403,7 +403,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .pb::after { content: ''; position: absolute; top: -3px; bottom: -3px; left: 50%; width: max(100%, 14px); transform: translateX(-50%); }
 .pb.contact { top: 18px; }
 .pb.alert { color: var(--status-warn); }
-.pb .g { margin-left: 2.5px; font: 700 9px/1 var(--font-ui); white-space: nowrap; pointer-events: none; }
+.pb .g { margin-left: 2.5px; font: 600 9px/1 var(--font-ui); white-space: nowrap; pointer-events: none; }
 .pb:hover { filter: brightness(1.35); }
 .plane .pnote { position: absolute; left: var(--sp-2); right: var(--sp-2); top: 9px; overflow: hidden; color: var(--text-2); font: var(--fs-1)/1.2 var(--font-ui); white-space: nowrap; text-overflow: ellipsis; }
 /* the clearance lane (the replay's stage 3): the clearance as a line over time, the alert distance (warn colour, dashed) and the radius (error colour, solid) as lines with their words, the minimum as a marker that seeks */
@@ -425,7 +425,7 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
   background: color-mix(in srgb, var(--surface-2) 80%, transparent); }
 .cl-tag.alert { left: var(--sp-1); color: var(--status-warn); }
 .cl-tag.radius { right: var(--sp-1); color: var(--status-error); }
-.cl-tag b { font: 700 9px/1 var(--font-ui); }
+.cl-tag b { font: 600 9px/1 var(--font-ui); }
 .cl-name { display: none; }
 .cmin { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; cursor: pointer; z-index: 3; }
 .cmin i { display: block; width: 7px; height: 7px; margin: 2px; background: var(--text-1); border: 1.5px solid var(--surface-2); transform: rotate(45deg); }

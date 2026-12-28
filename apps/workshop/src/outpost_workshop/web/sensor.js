@@ -31,7 +31,7 @@ function drawFacts(facts, counts) {
   return h('div', { class: 'pane-stack' }, h('p', { class: 'muted' }, h('span', { id: 'facts-summary' }, `${plural(counts.facts, 'fact')} \u00b7 ${counts.facts_checkable} the device can be checked on`), '. Open one to see where it comes from.'),
     h('div', { class: 'factgrid' }, rows.map(([name, f]) => h('details', { class: 'fact-one', 'data-fact': name },
       h('summary', { title: name }, h('span', null, factWords(name)), h('b', null, /_px$/.test(name) && Array.isArray(f.value) ? f.value.join(' \u00d7 ') : plainValue(f.value), plainUnit(f.unit))),
-      h('div', null, h('q', { class: 'fact-quote' }, f.quote), f.locator ? h('span', { class: 'why' }, f.locator) : null,
+      h('div', null, h('span', { class: 'mono why', 'data-fact-id': '' }, name), h('q', { class: 'fact-quote' }, f.quote), f.locator ? h('span', { class: 'why' }, f.locator) : null,
         h('span', { class: 'why' }, link(new URL(f.source).host, f.source, true), f.official ? ', the maker\u2019s own' : ', not the maker\u2019s own', `, read ${f.read_at}`))))));
 }
 

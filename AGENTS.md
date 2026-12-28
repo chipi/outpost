@@ -117,9 +117,10 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    method on a robot's gate port is a hole in the third: the EV3's `sim.truth` was one, moved to
    its own port (ADR-0040 decision 8).
 3. **Which package may import which is a rule, checked by `make check-boundaries`**
-   (`scripts/check_boundaries.py`). Mission Control imports only `robotgate`, `runfile` and
-   `missions`, and never opens the data folder or the index: it reads runs through the
-   Observatory's API. A gap the boundary exposes is closed by an interface, never by an exception.
+   (`scripts/check_boundaries.py`). Mission Control imports only `robotgate`, `runfile`,
+   `missions` and `learning` (a training job's rules), and never opens the data folder or the
+   index: it reads runs through the Observatory's API. A gap the boundary exposes is closed by an
+   interface, never by an exception.
 4. **Built and decided are kept apart.** A document says whether what it describes is built.
    Code that disagrees with an accepted document is a bug in one of them.
 5. **A change that can move a robot's behaviour is compared before and after**, the same runs on

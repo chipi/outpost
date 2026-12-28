@@ -516,8 +516,8 @@ def first_run_checks(browser, scratch, procs):
     snap(browser, base + "/", "first-run-inventory", act=lambda page: page.wait_for_selector("#get-started [data-step]"))
     ctx, page, problems = open_page(browser, base + "/drivers")
     page.wait_for_selector("#no-reader")
-    check("first run: Drivers with no reader says so with the API's note, the command and the entry, and has no list", "no reader configured" in page.inner_text("#no-reader")
-          and get_json(base, "/drivers")["note"] in page.inner_text("#no-reader") and "--device DRIVER" in page.inner_text("#no-reader [data-cmd=start]") and page.locator(".dr-split").count() == 0, page.inner_text("main")[:300])
+    check("first run: Drivers with no reader says so, as the API does, with the command and the entry, and has no list", "No reader is set up" in page.inner_text(".rl-empty")
+          and get_json(base, "/drivers")["note"].startswith("no reader configured") and page.locator("#no-reader .reader-steps > li").count() == 2 and "\"readers\"" in page.inner_text("#no-reader [data-cmd=entry]") and "--device DRIVER" in page.inner_text("#no-reader [data-cmd=start]") and page.locator(".dr-split").count() == 0, page.inner_text("main")[:300])
     ctx.close()
     snap(browser, base + "/drivers", "drivers-none")
     ctx, page, problems = open_page(browser, base + "/sensors")
@@ -534,8 +534,8 @@ def first_run_checks(browser, scratch, procs):
     page.wait_for_selector("[data-offer=nothing]")
     discover_groups(page, base, "no reader")
     how = get_json(base, "/discover")["offers"][0]["how"]
-    check("first run: Discover with no reader says nothing is seen and no reader is configured, with how to start one open and the API's words",
-          "no reader is configured" in page.inner_text("[data-group=nothing] h2") and page.get_attribute("#how-to-start", "open") is not None and how in page.inner_text("#how-to-start")
+    check("first run: Discover with no reader says nothing is seen and no reader is configured, with the two steps that start one in sight",
+          "no reader is configured" in page.inner_text("[data-group=nothing] h2") and page.is_visible("#how-to-start [data-cmd=start]") and "--device DRIVER" in page.inner_text("#how-to-start [data-cmd=start]") and page.is_visible("#how-to-start [data-cmd=entry]")
           and "--device DRIVER" in how and "No device found" in page.inner_text("main h1"), page.inner_text("main")[:400])
     check("first run: Discover has no console error or failed request", not problems, problems)
     ctx.close()
@@ -1208,11 +1208,11 @@ def checks(browser, base):
     name, fact = next(iter(d435["facts"].items()))
     one = f"#facts [data-fact={name}]"
     row = page.inner_text(one)
-    check("a fact shows its value, has its key as the tooltip, and keeps its quote and source closed", page.get_attribute(f"{one} summary", "title") == name and str(fact["value"]) in row and fact["quote"] not in row
+    check("a fact shows its value, has its key as the tooltip, and keeps its quote and source closed", page.get_attribute(f"{one} summary", "title") == name and str(fact["value"]) in row and {"deg": "\u00b0", "1": ""}.get(fact["unit"], fact["unit"] or "") in row and fact["quote"] not in row
           and not page.evaluate("(q) => document.querySelector(q).open", one), row)
     page.click(f"{one} summary")
     row = page.inner_text(one)
-    check("a fact's quote, source and locator show on demand", fact["quote"] in row and fact.get("locator", "") in row, row)
+    check("a fact's quote, source, locator and id show on demand, the id as text and not only a tooltip", page.inner_text(f"{one} [data-fact-id]") == name and fact["quote"] in row and fact.get("locator", "") in row, row)
     check("a fact's source is a link to the maker's page", page.get_attribute(f"{one} a", "href") == fact["source"])
     page.click("#tab-driver")
     drv = page.inner_text("#driver")
@@ -1246,6 +1246,14 @@ def checks(browser, base):
     t = page.inner_text("main")
     check("a unit no reader has shows its record, says why no reader has it and draws no viewer", "OAK-1" in t and "0000000000000000AA" in t
           and "No reader has a device with serial 0000000000000000AA" in page.inner_text("#live-why") and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
+    page.wait_for_function("(() => { const i = document.querySelector('.u-centre .rl-pic img'); return i && i.complete && i.naturalWidth > 0; })()")
+    pic = page.evaluate("(() => { const i = document.querySelector('.u-centre .rl-pic img'), f = i.closest('.rl-pic').getBoundingClientRect(), b = i.getBoundingClientRect(); return { fit: getComputedStyle(i).objectFit, in: b.left >= f.left - 1 && b.right <= f.right + 1 && b.top >= f.top - 1 && b.bottom <= f.bottom + 1, h: f.height }; })()")
+    check("... and in the live view's place its model's picture, whole inside its frame, at least 6 rem high", pic["fit"] == "contain" and pic["in"] and pic["h"] >= 96, pic)
+    page.goto(base + "/units/OAK-1?tab=about&kept=1#here")
+    page.wait_for_function("document.getElementById('fold-about')?.open")
+    page.click("#tab-moments")
+    page.wait_for_function("new URLSearchParams(location.search).get('tab') === 'moments'")
+    check("a line that opens changes only its own part of the address", page.evaluate("[new URLSearchParams(location.search).get('kept'), location.hash]") == ["1", "#here"], page.url)
     check("a unit's page has no console error or failed request", not problems, problems)
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/units/GHOST-1")
@@ -1497,6 +1505,10 @@ def sensors_checks(browser, scratch):
                   and dict(grid)["Id"] == "d435" and dict(grid)["Driver"] == d435["sensor"]["driver"] and dict(grid)["Stage"] == "1 of 8: listed" and dict(grid)["Units"] == "3"
                   and dict(grid)["Documents"] == str(c["documents"]) and dict(grid)["Catalog"].endswith("shared") and dict(grid)["Kinds"] == ", ".join(d435["kinds"]) and d435["sensor"]["match"]["model"] in dict(grid)["Match"], grid)
             check(f"{scheme}: the picture names each kind of data it gives, with its colour's dot", page.locator("#picture .rl-kinds > span[data-rl-kind] > i").count() == len(d435["kinds"]), page.inner_text("#picture figcaption"))
+            words = page.evaluate("[...document.querySelectorAll('#picture .rl-kinds > span')].map(x => x.innerText.trim())")
+            check(f"{scheme}: ... in the words the rest of the Workshop uses, never an id", len(set(words)) == len(d435["kinds"]) and all(w and "_" not in w and w[0].isupper() for w in words), words)
+            held = page.evaluate("(() => { const i = document.querySelector('#picture img'), f = i.closest('.rl-pic').getBoundingClientRect(), b = i.getBoundingClientRect(); return { fit: getComputedStyle(i).objectFit, in: b.left >= f.left - 1 && b.right <= f.right + 1 && b.top >= f.top - 1 && b.bottom <= f.bottom + 1, h: f.height }; })()")
+            check(f"{scheme}: the product picture is whole inside its frame, and the frame is at least 6 rem high", held["fit"] == "contain" and held["in"] and held["h"] >= 96, held)
             check(f"{scheme}: beside it stands what the sensor sees or its first lesson, with words of its own", page.locator("#sees .rl-pic svg").count() == 1 and page.inner_text("#sees figcaption").strip() != "", page.locator("#sees").count())
             minis = page.evaluate("[...document.querySelectorAll('#sensor-lessons .rl-item')].map(a => a.getAttribute('href'))")
             check(f"{scheme}: a tile for each lesson the API lists, each with its own address", minis == [f"/sensors/d435?tab=how&lesson={x['id']}" for x in d435["lessons"]], minis)
@@ -1744,7 +1756,7 @@ def lidar_checks(browser, scratch):
         ctx, page, problems = open_page(browser, base + "/units/LIDAR-1")
         page.wait_for_selector("#rerecord")
         check("C1 stale: a firmware that differs is stale with the reason, and the calibration is not named as a difference", "stale" in page.inner_text("#unit-chips") and len(page.locator("[data-stale-reason]").all()) == 1
-              and "firmware" in page.inner_text("[data-stale-reason]").lower(), page.inner_text("#unit-chips"))
+              and "The device's firmware is" in page.inner_text("[data-stale-reason]"), page.inner_text("#unit-chips"))
         page.click("#rerecord")
         page.wait_for_selector("#rerecord-done")
         check("C1 stale: Re-record writes the device's firmware and says only the firmware changed", json.loads(units_path.read_text())["LIDAR-1"]["firmware"] == firmware
@@ -1972,7 +1984,7 @@ def values_on_one_line(page, tag, scope):
     """Every label and value row of the panes in `scope` (a selector) has its value, and its chip, on one line: the value is not wrapped and not cut, and the chip is level with it."""
     bad = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dd, ' + scope + ' .mrow-top > :last-child')].filter((dd) => { const r = dd.getBoundingClientRect(), t = dd.querySelector('.chips');
         const pane = dd.closest('.rl-fold-body') ? dd.closest('.rl-fold-body').getBoundingClientRect() : null;
-        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (pane && r.right > pane.right + 1) || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
+        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (pane && r.right > pane.right - 8) || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
         .map((dd) => [dd.parentElement.dataset.k, dd.innerText, Math.round(dd.getBoundingClientRect().height), dd.scrollWidth, dd.clientWidth])""", scope)
     check(f"{tag}: every value in {scope} is on one line with its chip, none wrapped, cut or beyond the pane's edge", not bad, bad[:6])
     broken = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dt')].filter((dt) => { const r = dt.getBoundingClientRect(); if (!(r.width > 0)) return false; const words = dt.innerText.split(/\\s+/);
@@ -2722,7 +2734,7 @@ def iphone_checks(browser, scratch):
         ctx, page, problems = open_page(browser, base + "/units/PHONE-1")
         page.wait_for_selector("#rerecord")
         check("iPhone stale: an OS version that differs is stale with the reason, and the calibration is not named", "stale" in page.inner_text("#unit-chips") and len(page.locator("[data-stale-reason]").all()) == 1
-              and "firmware" in page.inner_text("[data-stale-reason]").lower(), page.inner_text("#unit-chips"))
+              and "The device's firmware is" in page.inner_text("[data-stale-reason]"), page.inner_text("#unit-chips"))
         page.click("#rerecord")
         page.wait_for_selector("#rerecord-done")
         check("iPhone stale: Re-record writes the phone's OS version and says only the firmware changed", json.loads(units_path.read_text())["PHONE-1"]["firmware"] == "18.2"
@@ -2921,6 +2933,7 @@ def record_checks(page, base, recordings, state, recordings_url):
     check("the unit has no run yet and the list says so; the Observatory is named by the installation", "No recordings of FAKE-1 yet" in page.inner_text("#recordings")
           and "No snapshots of FAKE-1 yet" in page.inner_text("#recordings") and LAB["observatory"] in page.inner_text("#recordings"),
           page.inner_text("#recordings"))
+    check("what a recording says is one status line, in the page from the start and empty until there is something to say", page.evaluate("(() => { const s = document.querySelector('#rec-status'); return s.getAttribute('role') === 'status' && !s.closest('[aria-live], [hidden]') && s.textContent === ''; })()"))
     tab(page, "record")
     check("Record is drawn with its choices: a rate (5 a second by default) and a note, Stop not yet available", page.input_value("#rec-rate") == "5"
           and page.is_disabled("#rec-stop") and page.is_enabled("#rec-start") and page.is_enabled("#snapshot"))
@@ -2932,6 +2945,7 @@ def record_checks(page, base, recordings, state, recordings_url):
     page.click("#rec-start")
     page.wait_for_function("document.querySelector('#rec-status').textContent.startsWith('Recording stand/unmapped/fake-1-')", timeout=15000)
     check("while recording: Record and the choices are off, Stop is on", page.is_disabled("#rec-start") and page.is_disabled("#rec-rate") and page.is_enabled("#rec-stop"))
+    check("... and Stop has the focus Record had, so a keyboard keeps its place", page.evaluate("document.activeElement.id") == "rec-stop", page.evaluate("document.activeElement.id"))
     page.wait_for_function("/ ([3-9]\\.[0-9]) s of at most 300 s/.test(document.querySelector('#rec-status').textContent)", timeout=15000)
     running = page.inner_text("#rec-status")
     check("the status shows the elapsed time against the cap, the rate and the frames of each stream", "of at most 300 s" in running and "2 a second" in running and "depth" in running and "color" in running, running)
@@ -3087,8 +3101,9 @@ def phone_view_checks(browser, base):
             check(f"{tag}: the row then says it was kept, with the date, and the kept rate is the one the page showed (to its one decimal)", f"{kept['lidar_depth_rate_hz']['value']:.1f}" in shown or abs(kept["lidar_depth_rate_hz"]["value"] - float(re.search(r"([\d.]+) Hz", now["rate"][0]).group(1))) < 3, [shown, kept["lidar_depth_rate_hz"]])
             check(f"{tag}: the kept size says device and the kept rate and valid pixels say measured, in the API's own labels", {k: v["label"] for k, v in kept.items() if k.startswith("lidar_depth")} == {"lidar_depth_size_px": "device", "lidar_depth_rate_hz": "measured", "lidar_depth_valid_pct": "measured"}, {k: v.get("label") for k, v in kept.items()})
             check(f"{tag}: the maker's facts did not move: the page's own facts are the ones the API gave before (no measured key among them)", not (heads & set(get_json(base, "/sensors/iphone15pro")["sensor"]["facts"])))
-            # the Measure tab
+            # the Measure tab, which the page adds once the phone's stream is known: its address opens it again
             tab(page, "measure")
+            check(f"{tag}: Measure has an address of its own", "tab=measure" in page.evaluate("location.search"), page.url)
             page.wait_for_selector("#measure-bench table", timeout=15000)
             m = page.evaluate("""(() => { const b = document.querySelector('#measure-bench'), o = document.querySelector('#measure-smallest');
                 return { rows: [...b.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.innerText.trim())), heads: [...b.querySelectorAll('thead th')].map(t => t.innerText.trim()), nm: b.querySelectorAll('tbody [data-tag=not-measured]').length,
@@ -3309,7 +3324,7 @@ def layout_checks(page, tag):
     f = page.evaluate(FRAME)
     fr, room = f["frame"], f["room"]
     check(f"{tag}: the frame has the stream's own aspect ratio (streams.list: width over height), not a fixed 4:3", f["ar"] > 0 and abs(fr["w"] / fr["h"] - f["ar"]) < 0.02, f)
-    check(f"{tag}: the frame takes its card's width or the height the screen leaves, whichever binds", (room["w"] - fr["w"] <= 2 or 900 - f["centre"]["b"] <= 40) and fr["w"] <= room["w"] + 1 and f["centre"]["b"] <= 900, f)
+    check(f"{tag}: the frame takes its card's width or the height the screen leaves, whichever binds", (room["w"] - fr["w"] <= 2 or page.viewport_size["height"] - f["centre"]["b"] <= 40) and fr["w"] <= room["w"] + 1 and f["centre"]["b"] <= page.viewport_size["height"], f)
     check(f"{tag}: the frame is at least {MIN_FRAME_W} px wide at 1440 x 900 (it was 530)", fr["w"] >= MIN_FRAME_W, f)
     want = {"u-side": ["Streams", "Settings", "Numbers now", "Checks"], "below": ["Recordings and runs", "Presets", "Learning the camera", "What happened", "About this device"]}
     folds = page.evaluate("""(() => { const l = (s) => [...document.querySelectorAll(s)].map(d => d.querySelector('summary > b').textContent); return { side: l('.u-side .rl-fold'), below: l('main > .folds > .rl-fold'),
@@ -3326,6 +3341,12 @@ def layout_checks(page, tag):
         page.focus(f"#tab-{name}")
         page.keyboard.press("Escape")
         page.wait_for_function("(k) => !document.getElementById('fold-' + k).open && !location.search", arg=name)
+    page.click("#tab-runs")
+    page.focus("#rec-rate")
+    page.keyboard.press("Escape")
+    check(f"{tag}: the frames recorded a second are chosen in Recordings and runs, and Escape in a field leaves its fold open", page.is_visible("#rec-rate") and page.is_enabled("#rec-rate") and page.evaluate("document.getElementById('fold-runs').open"))
+    page.click("#tab-runs")
+    page.wait_for_function("!document.getElementById('fold-runs').open && !location.search")
     page.evaluate("scrollTo(0, 0)")
     settle(page)
     shown = page.evaluate(FRAME)["frame"]
@@ -3393,10 +3414,13 @@ def tool_checks(page, tag):
     after = page.evaluate(FRAME)["frame"]
     check(f"{tag}: Fit to screen gives the centre the whole screen (full screen, or a class where the browser refuses it) and the frame is larger", (full["fs"] is not None and "u-centre" in full["fs"] or full["cls"])
           and full["centre"] >= full["vw"] - 2 and after["w"] > before["w"] + 20, [full, before, after])
+    seen = page.evaluate("""['snapshot', 'rec-start'].map(id => { const b = document.getElementById(id), q = b.getBoundingClientRect(), hit = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return [id, !!hit && b.contains(hit) || hit === b]; })""")
+    check(f"{tag}: Snapshot and Record are on the full screen too, not behind it", all(x[1] for x in seen), seen)
     page.click("#fit")
     page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'false'", timeout=5000)
     page.wait_for_function(f"(() => {{ const f = {FRAME}.frame; return Math.abs(f.w - {before['w']}) < 2; }})()", timeout=5000)
     back = page.evaluate(FRAME)["frame"]
+    check(f"{tag}: ... and Snapshot and Record are back at the top", page.locator(".rl-head #rec-start").count() == 1 and page.locator(".rl-head #snapshot").count() == 1)
     check(f"{tag}: a second press puts the centre back, the frame at its size", abs(back["w"] - before["w"]) < 2 and not page.evaluate("document.fullscreenElement"), [back, before])
 
 
@@ -3625,7 +3649,7 @@ def unit_page_checks(browser, base, scratch):
                         rerecord: !!document.querySelector('#checks #rerecord'), checksFirst: (() => { const c = document.querySelector('#fold-checks').getBoundingClientRect().top; return [...document.querySelectorAll('.u-side .rl-fold')].every(d => d.id === 'fold-checks' || d.getBoundingClientRect().top > c); })(),
                         viewer: document.querySelectorAll('#viewer .vw-panel').length }))()""")
                     check(f"{tag}: a stale record is drawn from the API's check: the badge, its reasons, a row for each check with the record's value and the device's, Re-record, and the view still live",
-                          d["state"] == "stale" and d["pill"] == "live" and d["badge"] and len(d["reasons"]) == 1 and "irmware is 1.0.0, the unit record says 0.9.0" in d["reasons"][0]
+                          d["state"] == "stale" and d["pill"] == "live" and d["badge"] and len(d["reasons"]) == 1 and "The device's firmware is 1.0.0, the unit record says 0.9.0" in d["reasons"][0]
                           and len(d["checks"]) == 2 and re.match(r"Firmware \S+ differs record 0.9.0 · device 1.0.0$", d["checks"][0]) and re.match(r"Calibration \S+ same record ", d["checks"][1]) and d["rerecord"] and d["viewer"] >= 2, d)
                     check(f"{tag}: the checks come first beside the picture when the record differs", d["checksFirst"], d)
                 check(f"{tag}: the page has no console error or failed request", not problems, problems)
@@ -4083,6 +4107,7 @@ def remote_checks(p, workshop, scratch, port, seen):
         page.wait_for_selector("#remote-token-form", timeout=20000)
         check("remote: at lab.test, with the reader's public base, the page asks for the token in a field of its own (a password field, not prompt())",
               page.get_attribute("#remote-token", "type") == "password" and page.locator("#remote-gap").count() == 0)
+        check("remote: ... and the field stands before the picture it opens", page.evaluate("document.querySelector('#remote-token-form').compareDocumentPosition(document.querySelector('#viewer')) & Node.DOCUMENT_POSITION_FOLLOWING") != 0)
         check("remote: ... says in a plain sentence that it is view only, with the place the controls are",
               "View only" in page.inner_text("#remote-view-only") and "settings" in page.inner_text("#remote-view-only") and "stream switches" in page.inner_text("#remote-view-only"), page.inner_text("#remote-view-only"))
         check("remote: ... no viewer, no settings, no stream switches, no record controls before the token", page.locator("#viewer .vw-panel").count() == 0 and page.locator("#controls").count() == 0
@@ -5458,7 +5483,7 @@ def desk_checks(browser, base, scratch, recordings_url):
         page2.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
         chips = page2.inner_text("#unit-chips")
         check("a firmware that differs from the unit record shows the unit stale as a status chip, with the reason open beside the picture",
-              page2.locator("#unit-chips .ui-badge[data-status=stale]").count() == 1 and "firmware is 1.0.0, the unit record says 0.9.0" in page2.inner_text("#checks").replace("Firmware is", "firmware is") and page2.is_visible("[data-stale-reason]"), [chips, page2.inner_text("#checks")])
+              page2.locator("#unit-chips .ui-badge[data-status=stale]").count() == 1 and "The device's firmware is 1.0.0, the unit record says 0.9.0" in page2.inner_text("#checks") and page2.is_visible("[data-stale-reason]"), [chips, page2.inner_text("#checks")])
         try:
             page2.wait_for_function("(n) => document.querySelectorAll('#controls [data-setting]').length === n", arg=len(declared), timeout=30000)
         except Exception:
@@ -5832,7 +5857,7 @@ def ask_model_checks(browser, scratch):
                     return { drawer: r('#ask-drawer'), centre: r('.u-centre'), right: r('.u-side'), pos: getComputedStyle(document.querySelector('#ask-drawer')).position, vw: innerWidth, vh: innerHeight,
                              scroll: [document.scrollingElement.scrollWidth, innerWidth], stage: r('#ask-stage'), over: [...document.querySelectorAll('#ask-drawer *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length }; })()""")
                 if where == "docked":
-                    ok = g["pos"] != "fixed" and g["drawer"]["l"] >= g["centre"]["r"] - 1 and g["right"]["t"] >= g["centre"]["b"] - 1 and g["drawer"]["w"] >= 420
+                    ok = g["pos"] != "fixed" and g["drawer"]["l"] >= g["centre"]["r"] - 1 and g["right"]["t"] >= max(g["centre"]["b"], g["drawer"]["b"]) - 1 and g["drawer"]["w"] >= 420
                 elif where == "over":
                     ok = g["pos"] == "fixed" and g["drawer"]["r"] >= g["vw"] - 1 and g["drawer"]["l"] >= g["centre"]["l"]
                 else:
