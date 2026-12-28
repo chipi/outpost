@@ -96,6 +96,32 @@ check("... then both are answered: the fetch 200 and the submit 202, and the use
 lab.call("POST", f"/jobs/{nb.id}/cancel", {"approval": lab.approve(nb, "cancel")})
 lab.wait(nb.id)
 
+# a stop in the moment between a job's record and its start waits for the start: it was spent and lost there, and the job ran on
+gate2, made = threading.Event(), threading.Event()
+real_launch = lab.svc.runner.launch
+
+
+def late_launch(jid, job, entry):
+    made.set()
+    gate2.wait(10)
+    return real_launch(jid, job, entry)
+
+
+lab.svc.runner.launch = late_launch
+q, fq = lab.bundle(extra=["--mode", "setsid"], max_runtime="60s")
+sub_q = threading.Thread(target=lambda: answers.update(q=lab.submit(q, fq)))
+sub_q.start()
+made.wait(10)
+stop_q = threading.Thread(target=lambda: answers.update(stop=lab.call("POST", f"/jobs/{q.id}/cancel", {"approval": lab.approve(q, "cancel")})))
+stop_q.start()
+time.sleep(0.5)
+gate2.set()
+sub_q.join(15)
+stop_q.join(15)
+lab.svc.runner.launch = real_launch
+end = lab.wait(q.id, timeout=20)
+check("a stop that arrives while its job is being started is not lost: it is taken and the job ends cancelled", answers["q"][0] == 202 and answers["stop"][0] == 202 and end["state"] == "cancelled", (answers["stop"], end["state"]))
+
 # M-A: the uid is asked again before the checkout and before each spawn
 Rec.seen = 0
 spec = lab.spec(gates=["smoke"], smoke_runtime="10s")

@@ -272,12 +272,13 @@ class Service:
 
     def cancel(self, jid: str, body: dict) -> tuple:
         _, _, claims = self._acted(jid, body, "cancel")
-        st = self.store.status(jid)
-        if st["state"] not in states.LIVE:      # nothing to stop: the go is not spent
-            return 200, {"job_id": jid, "state": st["state"], "cancelled": False}
-        self._spend(claims)
-        if not self.runner.cancel(jid):
-            return 200, {"job_id": jid, "state": st["state"], "cancelled": False}
+        with self._submit_lock:         # a job is recorded and started under this lock: a stop that comes between the two waits for the start, or it would be spent and stop nothing
+            st = self.store.status(jid)
+            if st["state"] not in states.LIVE:      # nothing to stop: the go is not spent
+                return 200, {"job_id": jid, "state": st["state"], "cancelled": False}
+            self._spend(claims)
+            if not self.runner.cancel(jid):
+                return 200, {"job_id": jid, "state": st["state"], "cancelled": False}
         return 202, {"job_id": jid, "state": st["state"], "cancelled": True}
 
     def fetch(self, jid: str, body: dict) -> tuple:
