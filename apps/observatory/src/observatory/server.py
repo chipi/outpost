@@ -112,7 +112,8 @@ PER_TICK = ("t", "belief", "truth", "truth_3d", "tilt", "cmd", "depth", "plan_at
 ONE_DAY = "public, max-age=86400"
 JOB_ID = re.compile(r"^[0-9a-f]{6,32}$")
 # what a call to Mission Control carries across, and nothing else (no cookie of this origin goes to another service)
-CONTROL_FORWARD = ("Authorization", "Content-Type", "Accept", "If-None-Match", "Last-Event-ID", "X-Client")
+# Origin and Sec-Fetch-Site go as the browser sent them: the approval's cross-site check reads them (RFC-0059 section 6.5)
+CONTROL_FORWARD = ("Authorization", "Content-Type", "Accept", "If-None-Match", "Last-Event-ID", "X-Client", "Origin", "Sec-Fetch-Site")
 CONTROL_MAX_BODY = 1_000_000        # Mission Control's own limit (MAX_BODY in its api.py)
 CONTROL_CONNECT_S = 5.0
 # what a call to the Workshop carries across: no Authorization (it has no tokens, and this origin's must not reach it), no cookie
@@ -1042,9 +1043,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _control(self) -> None:
         """/control/<path> goes to OBSERVATORY_CONTROL/<path>, whatever the method, and the answer comes back as it is, a stream a chunk at a time.
         This holds no token, makes no decision (Mission Control's tokens, STOP and lock are its own) and reads no run. A Mission Control that
-        does not answer is a 502 in its own error shape, so its page can say so."""
+        does not answer is a 502 in its own error shape, so its page can say so.
+        The browser's own Host goes as X-Forwarded-Host, set here and never the client's word (it is not forwarded), so that Mission Control's cross-site check of
+        the approval can compare it with the Origin. It is vouched for only when it is one of this server's own addresses: a rebound DNS name's page then has a
+        matching Origin and Host but no X-Forwarded-Host, and Mission Control compares its own Host and refuses. Every other call is passed as it was."""
+        host = self.headers.get("Host", "")
         self._forward("/control", env.get("CONTROL", ""), CONTROL_FORWARD,
-                      "no Mission Control behind this Observatory (OBSERVATORY_CONTROL names none)", "control_unreachable", "Mission Control")
+                      "no Mission Control behind this Observatory (OBSERVATORY_CONTROL names none)", "control_unreachable", "Mission Control",
+                      {"X-Forwarded-Host": host} if host in self._own_addresses() else None)
 
     # ---- the Workshop behind this origin (RFC-0042 section 3.1, ADR-0038 rule 5; integration step b) -------------------------------------
     def _workshop(self) -> None:

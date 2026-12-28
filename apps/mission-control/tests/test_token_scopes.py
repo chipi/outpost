@@ -140,4 +140,30 @@ check("... it can make one of its own scope", st == 201 and b["token"]["scope"] 
 check("GET /tokens lists each token's scope and never a token", [t["scope"] for t in call("GET", "/tokens", token=T_FULL)[1]["tokens"]][:2] == ["no-real", None]
       and "mc_" not in json.dumps(call("GET", "/tokens", token=T_FULL)[1]["tokens"]))
 
+# --- which scope a token has (RFC-0059 section 6.5): the page asks before it stores one ------------------------------------------------------
+_, T_APPROVER = mc.tokens.create_approver("operator")
+st, b = call("GET", "/tokens/self", token=T_APPROVER)
+check("GET /tokens/self answers the client and the scope of the token it is given", st == 200 and b == {"ok": True, "client": "operator", "scope": "approver"}, (st, b))
+st, b = call("GET", "/tokens/self", token=T_PLANNER)
+check("... a no-real token's", st == 200 and b["scope"] == "no-real" and b["client"] == "planner", (st, b))
+st, b = call("GET", "/tokens/self", token=T_FULL)
+check("... a token with no limit has scope null", st == 200 and b["scope"] is None, (st, b))
+check("... and never the token or its hash", all(t not in json.dumps(call("GET", "/tokens/self", token=t)[1]) for t in (T_APPROVER, T_PLANNER, T_FULL))
+      and "hash" not in call("GET", "/tokens/self", token=T_FULL)[1])
+st, b = call("GET", "/tokens/self")
+check("with no token it is 401, with a token that is not known 401", st == 401 and code(b) == "unauthorized" and call("GET", "/tokens/self", token="mc_nope")[0] == 401, (st, b))
+srv_open = serve(mc, "127.0.0.1", 0)
+threading.Thread(target=srv_open.serve_forever, daemon=True).start()
+req = urllib.request.Request(f"http://127.0.0.1:{srv_open.server_address[1]}/api/v1/tokens/self")
+try:
+    urllib.request.urlopen(req, timeout=15)
+    open_st = 200
+except urllib.error.HTTPError as exc:
+    open_st = exc.code
+check("... also on a server that asks for no tokens (an answer about a token needs one)", open_st == 401, open_st)
+srv_open.shutdown()
+srv_open.server_close()
+from mission_control import mcp_server as _mcp      # noqa: E402
+check("no MCP tool reaches it", not any("tokens" in rx.pattern for m, rx in _mcp.ALLOWED))
+
 finish("test_token_scopes")

@@ -116,6 +116,29 @@ with tempfile.TemporaryDirectory() as tmp:
     for method in ("PUT", "DELETE"):
         st, body, _ = call(base, method, "/control/api/v1/goals/3", b"{}" if method == "PUT" else None, {"Content-Type": "application/json"})
         check(f"a {method} goes across", st == 200 and SEEN[-1]["method"] == method and SEEN[-1]["path"] == "/api/v1/goals/3", (st, SEEN[-1]["method"]))
+    # the approval's cross-site check (RFC-0059 section 6.5): the mount passes the browser's Origin and Sec-Fetch-Site and says which Host the browser used
+    port = httpd.server_address[1]
+    own = f"127.0.0.1:{port}"
+    st, body, _ = call(base, "POST", "/control/api/v1/training-requests/1/approve", b"{}",
+                       {"Content-Type": "application/json", "Origin": f"http://{own}", "Sec-Fetch-Site": "same-origin", "X-Forwarded-Host": "evil.example"})
+    seen = SEEN[-1]["headers"]
+    check("a POST: Origin and Sec-Fetch-Site go across as the browser sent them", st == 201 and seen.get("origin") == f"http://{own}" and seen.get("sec-fetch-site") == "same-origin", seen)
+    check("... with the browser's own Host as X-Forwarded-Host, and the client's own X-Forwarded-Host replaced", seen.get("x-forwarded-host") == own, seen)
+    os.environ["OBSERVATORY_HOSTS"] = f"lab.local:{port}"
+    st, body, _ = call(base, "POST", "/control/api/v1/training-requests/1/approve", b"{}",
+                       {"Content-Type": "application/json", "Host": f"lab.local:{port}", "Origin": f"http://lab.local:{port}"})
+    check("... a Host named in OBSERVATORY_HOSTS is vouched for too", st == 201 and SEEN[-1]["headers"].get("x-forwarded-host") == f"lab.local:{port}", SEEN[-1]["headers"])
+    st, body, _ = call(base, "POST", "/control/api/v1/training-requests/1/approve", b"{}",
+                       {"Content-Type": "application/json", "Host": f"evil.example:{port}", "Origin": f"http://evil.example:{port}", "X-Forwarded-Host": f"evil.example:{port}"})
+    seen = SEEN[-1]["headers"]
+    check("a Host that is none of the Observatory's own (a rebound name) is not vouched for: no X-Forwarded-Host, so Mission Control compares its own Host and refuses",
+          st == 201 and "x-forwarded-host" not in seen and seen.get("origin") == f"http://evil.example:{port}", (st, seen))
+    st, body, _ = call(base, "GET", "/control/api/v1/echo", None, {"Host": f"evil.example:{port}", "Authorization": "Bearer mc_x"})
+    check("... and every other /control/ call under that Host goes across as it did (Mission Control's token is the check there)", st == 200 and SEEN[-1]["headers"].get("authorization") == "Bearer mc_x", st)
+    st, body, _ = call(base, "GET", "/control/api/v1/echo")
+    check("a call with no Origin sends none", "origin" not in SEEN[-1]["headers"] and "sec-fetch-site" not in SEEN[-1]["headers"], SEEN[-1]["headers"])
+    os.environ.pop("OBSERVATORY_HOSTS", None)
+
     st, body, _ = call(base, "GET", "/control/api/v1/locked")
     check("a 401 comes back as a 401, with Mission Control's own error", st == 401 and json.loads(body)["error"]["code"] == "unauthorized", (st, body))
     st, body, h = call(base, "GET", "/control/api/v1/cached", headers={"If-None-Match": '"abc"'})

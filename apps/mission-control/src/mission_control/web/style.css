@@ -676,7 +676,10 @@ footer.status { border-top: 1px solid var(--line); }
 .tr-go { display: grid; gap: var(--sp-3); } .tr-go h4 { margin: 0; font: 600 var(--fs-base) / var(--lh-tight) var(--font-ui); }
 .tr-job { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px var(--sp-4); margin: 0; font-size: var(--fs-2); }
 .tr-job dt { color: var(--text-3); } .tr-job dd { margin: 0; color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; } .tr-job dd[data-none] { color: var(--text-3); }
-.tr-hands { display: grid; gap: var(--sp-2); } .tr-go > .row { display: grid; gap: var(--sp-2); } .tr-go .btn { width: 100%; justify-content: center; }
+.tr-hands { display: grid; gap: var(--sp-2); } .tr-go .row { display: grid; gap: var(--sp-2); } .tr-go .btn { width: 100%; justify-content: center; }
+.tr-key { display: grid; gap: var(--sp-3); } .tr-key .fld input { min-height: 44px; } .tr-held { display: grid; gap: var(--sp-2); } .tr-go .tr-held .btn { width: auto; justify-self: start; }
+.tr-user { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+.tr-err { margin: 0; color: var(--status-error-on); overflow-wrap: anywhere; } .tr-list > li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tr-made { display: grid; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--accent); border-radius: var(--radius-2); background: var(--surface-selected); }
 .tr-past { display: grid; gap: var(--sp-2); margin: 0; padding: 0 0 var(--sp-3) 20px; list-style: none; color: var(--text-2); font-size: var(--fs-2); } .tr-past b { color: var(--text-1); font-weight: 500; } .tr-past span { display: block; color: var(--text-3); overflow-wrap: anywhere; }
 #training > .foldbody { gap: var(--sp-3); } #training li .fold > summary { min-height: 32px; padding-block: var(--sp-1); }

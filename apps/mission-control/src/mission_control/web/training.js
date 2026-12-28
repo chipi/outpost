@@ -4,7 +4,7 @@
    A confirm of an import records that they ran `outpost-runner model import --bundle DIR --confirm` themselves. Loaded before app.js; it uses app.js's h, api, guard,
    toast, plural and $ only when called. The list is read on load and after each action, never on a timer. */
 
-const TR = { requests: [], seq: 0, tokens: {} };      // tokens: request id -> the approval just made, shown once and dropped when the operator says they have it
+const TR = { requests: [], seq: 0, tokens: {}, errors: {}, loaded: false, linked: null };      // tokens: request id -> the approval just made, shown once and dropped when the operator says they have it
 const TR_STATE = { requested: ["info", "Waiting for your go"], window_given: ["ok", "Approved"], up: ["live", "Machine is up"], running: ["live", "Running"], done: ["ok", "Finished"],
   stopped_with_checkpoint: ["neutral", "Stopped on time"], interrupted: ["warn", "Interrupted"], failed: ["error", "Failed"], cancelled: ["neutral", "Cancelled"], expired: ["neutral", "Time passed"] };
 const trState = (s) => TR_STATE[s] || ["unknown", s];
@@ -24,7 +24,7 @@ async function loadTraining() {
     return;
   }
   if (seq !== TR.seq) return;
-  TR.requests = requests;
+  TR.requests = requests; TR.loaded = true;
   renderTraining();
 }
 
@@ -75,16 +75,49 @@ function trApprove(r) {
     h("dl", { class: "tr-job", "data-approve-job": r.id },
       h("dt", {}, "Machine"), h("dd", { "data-approve-details": r.id }, r.trainer), h("dt", {}, "Version"), h("dd", { class: "mono", "data-job-field": "commit" }, r.commit),
       trJobLines(r.job).flatMap(([k, v]) => [h("dt", { title: k }, TR_FIELD[k] || k), h("dd", { class: "mono", "data-job-field": k, "data-none": v === "none" }, v)])),
-    h("div", { class: "row" }, r.approve.map((action) => h("button", { class: "btn" + (action === "cancel" ? " danger" : made || r.state !== "requested" ? "" : " primary"), type: "button", "data-action": "approve", "data-approve": action,
-      onclick: guard(async () => {
-        if (!S.token) {      // the go makes a credential, so it is never open (even when this server asks for no tokens): say what to do, in the page
-          $("tokenbox").hidden = false;
-          throw new Error("The go needs an approver token. Paste one in the Access token box at the top (the host makes it: mission-control token create --client NAME --approver --out FILE), press Use, then press again.");
-        }
-        const j = await api("POST", `/training-requests/${r.id}/approve`, { action });
-        TR.tokens[r.id] = { action, token: j.token, nonce: j.nonce, expires_at: j.expires_at };
-        toast(`The go to ${action} is given. The approval is shown once.`); await loadTraining();
-      }) }, TR_GO[action] || action))));
+    trKeyForm(r, made));
+}
+
+// The approver token (RFC-0059 section 6.5) lives in this closure, in the page's memory, and nowhere else: not S.token, not a URL, not the event stream, not storage. It is sent
+// on the approve call alone, dropped when the page is left, when the operator says so, and when the server refuses it.
+const trKey = (() => { let held = null; return { get: () => held, set: (t) => { held = t; }, forget: () => { held = null; } }; })();
+window.addEventListener("pagehide", trKey.forget);
+const TR_REFUSED = { unauthorized: "The server does not know that token: it may have been revoked.", approver_required: "That token cannot give the go: only an approval token can.",
+  scope_forbids_approval: "That token is limited to simulators and cannot give the go." };
+
+async function trGive(ev, r) {
+  ev.preventDefault();
+  const action = ev.submitter && ev.submitter.dataset.approve, field = ev.currentTarget.elements.password;
+  if (!action) return;
+  const token = trKey.get() || (field ? field.value.trim() : "");
+  const say = (text) => { TR.errors[r.id] = text; renderTraining(); };
+  if (!token) { say("Enter your approval token first."); const again = document.getElementById("trk-" + r.id); if (again) again.focus(); return; }
+  let j;
+  try { j = await api("POST", `/training-requests/${r.id}/approve`, { action }, { token, quiet: true }); } catch (e) {
+    if (e.status !== 401 && e.status !== 403) throw e;
+    trKey.forget();
+    say((TR_REFUSED[e.code] || e.message) + " Enter it again.");
+    return;
+  }
+  trKey.set(token);
+  delete TR.errors[r.id];
+  TR.tokens[r.id] = { action, token: j.token, nonce: j.nonce, expires_at: j.expires_at };
+  toast(`The go to ${action} is given. The approval is shown once.`); await loadTraining();
+}
+
+// one form, so that a password manager fills the field; the buttons submit it
+function trKeyForm(r, made) {
+  const held = trKey.get() != null, err = TR.errors[r.id];
+  return h("form", { class: "tr-key", "data-approve-form": r.id, autocomplete: "on", onsubmit: guard((ev) => trGive(ev, r)) },
+    held ? h("div", { class: "tr-held", "data-approve-held": r.id }, h("p", { class: "tr-hint" }, "Your approval token is held in this page until you leave it."),
+      h("button", { class: "btn sm", type: "button", "data-action": "forget-key", onclick: () => { trKey.forget(); renderTraining(); } }, "Forget it"))
+      : [h("input", { class: "tr-user", type: "text", name: "username", autocomplete: "username", value: "Mission Control approval", tabindex: "-1", "aria-hidden": "true" }),
+        h("label", { class: "fld", for: "trk-" + r.id }, "Your approval token",
+          h("input", { class: "w mono", id: "trk-" + r.id, type: "password", name: "password", autocomplete: "current-password", "data-fk": "trk:" + r.id, "data-approve-key": r.id, spellcheck: "false" })),
+        h("p", { class: "tr-hint" }, "Made on the host: mission-control token create --approver. It stays in this page until you leave it.")],
+    err ? h("p", { class: "tr-err", role: "alert", "data-approve-error": r.id }, err) : null,
+    h("div", { class: "row" }, r.approve.map((action) => h("button", { class: "btn" + (action === "cancel" ? " danger" : made || r.state !== "requested" ? "" : " primary"), type: "submit", "data-action": "approve", "data-approve": action },
+      TR_GO[action] || action))));
 }
 
 function trConfirm(r) {
@@ -115,7 +148,7 @@ function trRequest(r) {
         await api("POST", `/training-requests/${r.id}/state`, { state: to, from: r.state, ...(note.value.trim() ? { note: note.value.trim() } : {}) });
         await loadTraining();
       }) }, TR_ACT[to] || to)))) : null, go = trApprove(r);
-  return h("li", { "data-training": r.id, "data-training-state": r.state, "data-live": !!r.next.length },
+  return h("li", { "data-training": r.id, tabindex: "-1", "data-training-state": r.state, "data-live": !!r.next.length },
     h("div", { class: "tr-top" }, h("b", { title: `Request ${r.id}, job ${r.job_id}` }, `${(TR_KIND[r.job && r.job.kind] || "training").replace(/^./, (c) => c.toUpperCase())} on ${r.trainer}`), badge(status, word, {}, { "data-role": "state" })),
     note0 ? h("p", { class: "tr-note" }, note0) : null,
     trLimits(r), r.approve && r.approve.length && !r.needs_job ? null : h("p", { class: "tr-hint mono", "data-training-version": r.id }, `version ${r.commit.slice(0, 12)} · job ${trShort(r.job_id)}`), go,
@@ -126,11 +159,25 @@ function trRequest(r) {
       h("ol", { class: "tr-past" }, r.events.map((e) => h("li", {}, h("b", {}, trState(e.to_state)[1]), ` by ${e.client}`, e.note ? h("span", {}, e.note) : null)))));
 }
 
+// #training/<request id> (the Workshop's Launch links here): the panel unfolds, that request's card is scrolled to and focused once per link; an id the ledger does not hold is said in the panel
+const trWanted = () => { const m = /^#training\/([^/]*)$/.exec(location.hash); return m ? decodeURIComponent(m[1]) : null; };
+
 function renderTraining() {
-  const box = $("training-list"), live = TR.requests.filter((r) => r.next.length).length;
+  const box = $("training-list"), live = TR.requests.filter((r) => r.next.length).length, want = TR.loaded ? trWanted() : null;
+  const missing = want != null && !TR.requests.some((r) => String(r.id) === want);
   $("training-sum").textContent = `${plural(TR.requests.length, "request")}${live ? `, ${live} open` : ""}`;
-  keepFocus(box, () => box.replaceChildren(...(TR.requests.length ? [h("ul", { class: "tr-list" }, TR.requests.map(trRequest))] : [h("div", { class: "dim" }, "No training request yet.")])));
+  keepFocus(box, () => box.replaceChildren(...(missing ? [h("p", { class: "tr-err", role: "alert", "data-training-unknown": want }, `There is no training request ${want} here.`)] : []),
+    ...(TR.requests.length ? [h("ul", { class: "tr-list" }, TR.requests.map(trRequest))] : [h("div", { class: "dim" }, "No training request yet.")])));
+  if (want != null && TR.linked !== location.hash) {
+    TR.linked = location.hash;
+    const head = $("training-head");
+    if (head.getAttribute("aria-expanded") !== "true") setOpen(head, true);      // not saved: a link is not the operator's choice of fold
+    const card = box.querySelector(`[data-training="${CSS.escape(want)}"]`);
+    if (card) { card.scrollIntoView({ block: "start" }); card.focus({ preventScroll: true }); }
+    else head.scrollIntoView({ block: "start" });
+  }
 }
+window.addEventListener("hashchange", () => { if (trWanted() == null) TR.linked = null; else if (TR.loaded) renderTraining(); });
 
 function wireTrainingForm() {
   $("training-record").addEventListener("click", guard(async () => {

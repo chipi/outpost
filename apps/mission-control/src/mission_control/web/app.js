@@ -65,15 +65,17 @@ function loadKit() {
 // A freshness check with the signature of libs/web/time/freshness.js (U6, built at the same time): replace this with an import of it.
 const freshness = (ageS, { staleAfterS = 5, offlineAfterS = 30 } = {}) => (ageS == null || ageS >= offlineAfterS ? "offline" : ageS >= staleAfterS ? "stale" : "fresh");
 
-async function api(method, path, body) {
-  const headers = { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(S.token ? { Authorization: "Bearer " + S.token } : {}) };
+// opts.token: a token for this one call instead of S.token (the approval's, held in training.js and never here); opts.quiet: a 401 does not open the token box
+async function api(method, path, body, opts = {}) {
+  const token = opts.token || S.token;
+  const headers = { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) };
   const res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   let j = null;
   try { j = await res.json(); } catch (e) { /* a proxy's error page or an empty reply is not JSON: say what came, below */ }
   if (!j || !j.ok) {
-    if (res.status === 401) $("tokenbox").hidden = false;          // this server wants a token (RFC-0014 section 3.9); STOP never does
+    if (res.status === 401 && !opts.quiet) $("tokenbox").hidden = false;          // this server wants a token (RFC-0014 section 3.9); STOP never does
     const err = (j && j.error) || { code: "http_" + res.status, message: `HTTP ${res.status}${res.statusText ? " " + res.statusText : ""}: the reply was not Mission Control's` };
-    const e = new Error(err.message); e.code = err.code; e.data = err; throw e;
+    const e = new Error(err.message); e.code = err.code; e.status = res.status; e.data = err; throw e;
   }
   return j;
 }
@@ -2218,8 +2220,28 @@ async function start() {
   try { await loadAll(); } catch (e) { toast(e.message, true); retryLoad(); }
   connect(); S.ready = true;
 }
+// RFC-0059 section 6.5: a token with the approver scope is never kept in the browser (every page of this origin can read its storage); the approval card asks for it.
+// What scope a token has is Mission Control's to say (GET /tokens/self): a check that cannot be answered stores nothing.
+async function tokenScope(token) {
+  try { return (await api("GET", "/tokens/self", undefined, { token, quiet: true })).scope; } catch (e) {
+    if (e.code === "unauthorized") throw new Error("That token is not known to this server, so it is not kept.");
+    throw new Error("Could not ask the server what this token may do, so it is not kept. Try again.");
+  }
+}
+const APPROVER_REFUSED = "That is an approval token. It is not kept in this page: it is asked for when you approve a training run.";
+async function dropStoredApprover() {
+  if (!S.token) return;
+  let scope;
+  try { scope = (await api("GET", "/tokens/self", undefined, { quiet: true })).scope; } catch (e) { return; }      // unanswered or refused: the page's own calls say so
+  if (scope !== "approver") return;
+  S.token = null;
+  try { localStorage.removeItem("mc-token"); } catch (e) { /* storage may be off */ }
+  toast("An approval token was stored in this browser. It has been removed: you are asked for it when you approve.", true);
+}
 $("token-set").addEventListener("click", guard(async () => {
-  S.token = $("token").value.trim();
+  const token = $("token").value.trim();
+  if (token && (await tokenScope(token)) === "approver") { $("token").value = ""; throw new Error(APPROVER_REFUSED); }
+  S.token = token;
   try { localStorage.setItem("mc-token", S.token); } catch (e) { /* storage may be off */ }
   $("tokenbox").hidden = true;
   if (S.es) S.es.close();
@@ -2232,5 +2254,5 @@ tkRead();
 restoreHomeFolds();
 paintFoldSums();
 renderRobotPage();
-guard(start)();
+guard(async () => { await dropStoredApprover(); await start(); })();
 loadKit();

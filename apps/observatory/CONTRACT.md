@@ -593,9 +593,16 @@ here goes through `Store`: the run's loaded records are not touched.
 stream a chunk at a time: `/control/` is its page, `/control/api/v1/...` its API,
 `/control/api/v1/events` its event stream. Forwarded: the method, the path and query, the body (at
 most 1 MB, else 413), and the headers `Authorization`, `Content-Type`, `Accept`, `If-None-Match`,
-`Last-Event-ID` and `X-Client`; nothing else of the request (no cookie). The Observatory holds no
+`Last-Event-ID`, `X-Client`, `Origin` and `Sec-Fetch-Site`; nothing else of the request (no
+cookie). The Observatory holds no
 token, makes no decision and reads nothing of Mission Control's: its tokens, STOP and lock stay its
-own. `/control` is a 301 to `control/` (a relative `Location`). A Mission Control that does not
+own. **Added 2026-12-28** (RFC-0059 section 6.5): the request also carries `X-Forwarded-Host`, the
+`Host` this server received, set here and replacing any the client sent, and only when that Host is
+one of this server's own addresses (as for the Workshop below); under any other Host (a rebound DNS
+name) it carries none, so Mission Control compares its own Host with the page's `Origin` and
+refuses the approval. Mission Control's approval reads `Origin`, `Sec-Fetch-Site` and
+`X-Forwarded-Host` and no other route does, so every other call goes across as it did.
+`/control` is a 301 to `control/` (a relative `Location`). A Mission Control that does not
 answer is a 502,
 `{"ok": false, "error": {"code": "control_unreachable", "message": ...}}`, in its own error shape.
 With no `OBSERVATORY_CONTROL` the path is a 404. The Observatory's own routes keep their rules:

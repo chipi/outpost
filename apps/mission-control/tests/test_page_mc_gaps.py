@@ -388,14 +388,30 @@ with sync_playwright() as p:
     pg.set_viewport_size({"width": 1280, "height": 900})
     check("T5: a request that has not been approved offers the submit go and no other", laptop.locator("[data-action=approve]").evaluate_all("els => els.map(e => e.dataset.approve)") == ["submit"])
     n_before = len(call("GET", "/training-requests")["requests"][0]["events"])
+    events_of = lambda: len(next(q for q in call("GET", "/training-requests")["requests"] if q["trainer"] == "laptop")["events"])      # noqa: E731
+    key_in = laptop.locator("[data-approve-key]")
     laptop.locator("[data-action=approve]").click()
-    wait(pg, "!document.getElementById('toast').hidden && document.getElementById('toast').classList.contains('err')")
-    check("T5: with no Mission Control token in the page the press says what to do (paste a token, press Use), shows the token box, and makes nothing",
-          "Access token" in pg.inner_text("#toast") and pg.is_visible("#token") and pg.locator("[data-approve-text]").count() == 0
-          and len(next(q for q in call("GET", "/training-requests")["requests"] if q["trainer"] == "laptop")["events"]) == n_before, pg.inner_text("#toast"))
+    wait(pg, "!!document.querySelector('[data-approve-error]')")
+    check("T5: pressed with no approval token in the card it says to enter one, in the card, and makes nothing (the Access token box stays shut)",
+          "approval token" in laptop.locator("[data-approve-error]").inner_text() and pg.is_hidden("#tokenbox") and events_of() == n_before and laptop.locator("[data-approve-text]").count() == 0)
+    attrs = pg.evaluate("""() => { const i = document.querySelector('[data-approve-key]'), l = document.querySelector('label[for="' + i.id + '"]');
+      return {type: i.type, ac: i.autocomplete, form: !!i.closest('form'), label: l && l.textContent.trim(), submit: i.form.querySelector('[data-action=approve]').type}; }""")
+    check("T5: the approval token is a password field in a real form, labelled 'Your approval token', for a password manager to fill",
+          attrs == {"type": "password", "ac": "current-password", "form": True, "label": "Your approval token", "submit": "submit"}, attrs)
+    pg.set_viewport_size({"width": 390, "height": 800})
+    pg.wait_for_timeout(200)
+    size = pg.evaluate("""() => { const d = document.documentElement; return {h: document.querySelector('[data-approve-key]').getBoundingClientRect().height, side: d.scrollWidth - d.clientWidth,
+      btn: document.querySelector('[data-action=approve]').getBoundingClientRect().height}; }""")
+    check("T5: at 390 px the field and the button are 44 px tall at least and nothing is sideways", size["h"] >= 44 and size["btn"] >= 44 and size["side"] <= 1, size)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    plain_token = mc.tokens.create("plain-page")[1]
+    key_in.fill(plain_token)
+    laptop.locator("[data-action=approve]").click()
+    wait(pg, "!!document.querySelector('[data-approve-error]') && document.querySelector('[data-approve-error]').textContent.includes('only an approval token')")
+    check("T5: a token that is not an approver one is refused in the card with the reason, the field is empty again, and nothing is made",
+          "only an approval token" in laptop.locator("[data-approve-error]").inner_text() and key_in.input_value() == "" and events_of() == n_before)
     operator_token = mc.tokens.create_approver("operator")[1]
-    pg.fill("#token", operator_token)
-    pg.click("#token-set")
+    key_in.fill(operator_token)
     laptop.locator("[data-action=approve]").click()
     wait(pg, "!!document.querySelector('[data-approve-text]')")
     shown = pg.input_value("[data-approve-text]")
@@ -403,6 +419,11 @@ with sync_playwright() as p:
     check("T5: the press makes the approval, shown once in the page; the request is window_given and its new event names the nonce, not the token",
           shown.startswith("ap1.") and row["state"] == "window_given" and len(row["events"]) == n_before + 1 and shown.split(".")[1] not in json.dumps(row["events"])
           and shown not in json.dumps(row["events"]), (shown[:20], row["state"]))
+    where = pg.evaluate("""(t) => ({s: window.__mc.S.token, local: JSON.stringify(Object.entries(localStorage)).includes(t), session: JSON.stringify(Object.entries(sessionStorage)).includes(t),
+      url: location.href.includes(t), cookie: document.cookie.includes(t), stored: localStorage.getItem('mc-token'), es: window.__mc.S.es ? window.__mc.S.es.url.includes(t) : false})""", operator_token)
+    check("T5: the approver token is in no S.token, no storage, no URL, no cookie and not in the event stream's address", where == {"s": None, "local": False, "session": False, "url": False, "cookie": False, "stored": None, "es": False}, where)
+    check("T5: once held, the card says so, offers 'Forget it' and no field", laptop.locator("[data-approve-held]").count() == 1 and laptop.locator("[data-approve-key]").count() == 0
+          and "Forget it" in laptop.locator("[data-approve-held]").inner_text())
     check("T5: the approval to copy stands before what it covers, and is said to work once", pg.evaluate("""() => { const t = document.querySelector('[data-approve-token]'), j = document.querySelector('[data-approve-job]');
       return t.getBoundingClientRect().bottom <= j.getBoundingClientRect().top && t.textContent.includes('works once'); }"""))
     pg.click("[data-action=approve-done]")
@@ -411,6 +432,84 @@ with sync_playwright() as p:
     wait(pg, "!!document.querySelector('#training-list [data-training]')")
     check("T5: after the reload the page offers the submit go again (a lost token is made again) and the cancel go, and no token", pg.locator("[data-approve-text]").count() == 0
           and pg.locator("#training-list [data-training]", has_text="laptop").locator("[data-action=approve]").evaluate_all("els => els.map(e => e.dataset.approve)") == ["submit", "cancel"])
+    laptop = pg.locator("#training-list [data-training]", has_text="laptop")
+    check("T5: after a reload the approver token is gone from the page: the field is back", laptop.locator("[data-approve-key]").count() == 1 and laptop.locator("[data-approve-held]").count() == 0)
+    laptop.locator("[data-approve-key]").fill(operator_token)
+    laptop.locator("[data-action=approve][data-approve=cancel]").click()
+    wait(pg, "!!document.querySelector('[data-approve-text]')")
+    pg.click("[data-action=approve-done]")
+    laptop.locator("[data-action=forget-key]").click()
+    check("T5: 'Forget it' drops it: the field is back and the next press needs it again", laptop.locator("[data-approve-key]").count() == 1 and laptop.locator("[data-approve-held]").count() == 0)
+    laptop.locator("[data-approve-key]").fill(operator_token)
+    laptop.locator("[data-action=approve][data-approve=submit]").click()
+    wait(pg, "!!document.querySelector('[data-approve-text]')")
+    pg.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))")
+    pg.click("[data-action=approve-done]")
+    check("T5: leaving the page (pagehide) forgets it too", laptop.locator("[data-approve-key]").count() == 1)
+    # a token revoked behind the page's back: the held one is refused and cleared
+    revoked = mc.tokens.create_approver("revoked-one")
+    laptop.locator("[data-approve-key]").fill(revoked[1])
+    laptop.locator("[data-action=approve][data-approve=submit]").click()
+    wait(pg, "!!document.querySelector('[data-approve-text]')")
+    pg.click("[data-action=approve-done]")
+    mc.tokens.revoke(revoked[0])
+    laptop.locator("[data-action=approve][data-approve=submit]").click()
+    wait(pg, "!!document.querySelector('[data-approve-error]')")
+    check("T5: a held token the server now refuses (401) is cleared, and the card says why", laptop.locator("[data-approve-key]").count() == 1 and "does not know that token" in laptop.locator("[data-approve-error]").inner_text())
+    # the ordinary token box
+    pg.evaluate("document.getElementById('tokenbox').hidden = false")
+    pg.fill("#token", operator_token)
+    pg.click("#token-set")
+    wait(pg, "!document.getElementById('toast').hidden && document.getElementById('toast').classList.contains('err')")
+    check("T5: the Access token box refuses an approver token with a plain sentence, stores nothing and holds no S.token",
+          "approval token" in pg.inner_text("#toast") and pg.evaluate("localStorage.getItem('mc-token')") is None and pg.evaluate("window.__mc.S.token") is None and pg.input_value("#token") == "")
+    pg.fill("#token", plain_token)
+    pg.click("#token-set")
+    wait(pg, "window.__mc.S.token !== null")
+    check("T5: ... and an ordinary token is kept as before", pg.evaluate("localStorage.getItem('mc-token')") == plain_token and pg.is_hidden("#tokenbox"))
+    pg.evaluate("document.getElementById('tokenbox').hidden = false")
+    pg.fill("#token", "mc_unknown_token_value")
+    pg.click("#token-set")
+    wait(pg, "document.getElementById('toast').textContent.includes('not known')")
+    check("T5: ... a token the server does not know is not kept either, and the one kept before stays", pg.evaluate("localStorage.getItem('mc-token')") == plain_token)
+    pg.route("**/api/v1/tokens/self", lambda route: route.abort())
+    pg.fill("#token", plain_token + "x")
+    pg.click("#token-set")
+    wait(pg, "document.getElementById('toast').textContent.includes('Could not ask')")
+    check("T5: ... and when the check cannot be answered (the network) nothing is stored", pg.evaluate("localStorage.getItem('mc-token')") == plain_token)
+    pg.unroute("**/api/v1/tokens/self")
+    pg.evaluate("t => localStorage.setItem('mc-token', t)", operator_token)
+    pg.reload()
+    wait(pg, "window.__mc && window.__mc.ready")
+    check("T5: an approver token already stored is removed on load, from storage and from S.token, and the page says so",
+          pg.evaluate("localStorage.getItem('mc-token')") is None and pg.evaluate("window.__mc.S.token") is None, pg.evaluate("localStorage.getItem('mc-token')"))
+    # the deep link
+    rid = next(q for q in call("GET", "/training-requests")["requests"] if q["trainer"] == "laptop")["id"]
+    close(pg)
+    pg = newpage()
+    go(pg, f"#training/{rid}")
+    wait(pg, "document.activeElement && document.activeElement.dataset && !!document.activeElement.dataset.training")
+    link = pg.evaluate("""() => { const r = document.activeElement.getBoundingClientRect(); return {open: document.getElementById('training-head').getAttribute('aria-expanded'), id: document.activeElement.dataset.training,
+      robot: document.getElementById('robot-page').hidden, folds: localStorage.getItem('rl.mc.folds'), top: r.top, vh: window.innerHeight}; }""")
+    check("T5: #training/<id> opens the home page with the Training panel unfolded and that request's card in focus",
+          link["open"] == "true" and link["id"] == str(rid) and link["robot"] and link["folds"] in (None, "{}") and -2 < link["top"] < link["vh"], link)
+    pg.evaluate("location.hash = '#training/99999'")
+    wait(pg, "!!document.querySelector('[data-training-unknown]')")
+    check("T5: an id the ledger does not hold is said in the panel, and the other requests are still listed", "99999" in pg.inner_text("[data-training-unknown]") and pg.locator("#training-list [data-training]").count() >= 2)
+    pg.evaluate("location.hash = '#robot/fake-1'")
+    wait(pg, "!document.getElementById('robot-page').hidden")
+    check("T5: the #robot/... route is as before", pg.evaluate("location.hash") == "#robot/fake-1" and pg.is_visible("#robot-page"))
+    # project text is text
+    MARK = "<img src=x onerror=window.__pwned=1><b>bold</b>"
+    made = call("POST", "/training-requests", {"job": {**TRAIN_JOB, "attempt": 5, "recipe": {**TRAIN_JOB["recipe"], "args": {"template": {}, "extra": [MARK]}}}, "note": MARK})
+    close(pg)
+    pg = newpage()
+    go(pg, "")
+    pg.click("#training-head")
+    wait(pg, f"!!document.querySelector('[data-training=\"{made['request']['id']}\"]')")
+    card = pg.locator(f"[data-training='{made['request']['id']}']")
+    check("T5: a note holding markup is shown as text: the characters are there, no element was made, nothing ran", MARK in card.locator(".tr-note").inner_text() and card.locator("img, b.x").count() == 0
+          and card.locator(".tr-note img, .tr-note b").count() == 0 and not pg.evaluate("() => !!window.__pwned"))
     close(pg)
     os.environ[installation.ENV] = was
 

@@ -194,6 +194,46 @@ check("a request from another site's page (Origin that is not this server's Host
 st, b = call2(path, {"action": "submit"}, token=T_FULL, origin=f"http://127.0.0.1:{srv2.server_address[1]}")
 check("the page's own origin with a token and JSON: 200, the go", st == 200 and b["token"].startswith("ap1.") and state_of()["state"] == "window_given", (st, b))
 
+# H2 (RFC-0059 section 6.5): behind the Observatory's /control/ the Host is the forwarder's, so the browser's own is X-Forwarded-Host, set by the mount
+import http.client      # noqa: E402
+
+
+def call3(headers, token=None, host=None):
+    """A POST of the go with exactly these headers (a header may be given twice as a list of values)."""
+    c = http.client.HTTPConnection("127.0.0.1", srv2.server_address[1], timeout=15)
+    c.putrequest("POST", f"/api/v1{path}", skip_host=host is not None)
+    if host is not None:
+        c.putheader("Host", host)
+    for k, v in {"Content-Type": "application/json", **({"Authorization": f"Bearer {token or T_FULL}"}), **headers}.items():
+        for one in v if isinstance(v, list) else [v]:
+            c.putheader(k, one)
+    body = json.dumps({"action": "submit"}).encode()
+    c.putheader("Content-Length", str(len(body)))
+    c.endheaders(body)
+    r = c.getresponse()
+    out = r.status, json.loads(r.read())
+    c.close()
+    return out
+
+
+own = f"127.0.0.1:{srv2.server_address[1]}"
+st, b = call3({"Origin": "http://lab.example:8070", "X-Forwarded-Host": "lab.example:8070"})
+check("through the mount: an Origin that is the forwarded Host is 200, though Mission Control's own Host is another", st == 200 and b["token"].startswith("ap1."), (st, b))
+st, b = call3({"Origin": "http://evil.example", "X-Forwarded-Host": "lab.example:8070"})
+check("... a foreign Origin against the forwarded Host is 403 cross_site", st == 403 and code(b) == "cross_site", (st, b))
+st, b = call3({"Origin": f"http://{own}", "X-Forwarded-Host": "lab.example:8070"})
+check("... the forwarded Host decides when there is one: an Origin equal to Mission Control's own Host is then 403", st == 403 and code(b) == "cross_site", (st, b))
+st, b = call3({"Origin": "http://lab.example:8070", "X-Forwarded-Host": ["lab.example:8070", "lab.example:8070"]})
+check("... a doubled X-Forwarded-Host is 400, nothing minted", st == 400 and code(b) == "bad_forwarded_host" and state_of()["state"] == "window_given", (st, b))
+st, b = call3({"Origin": "http://lab.example:8070", "X-Forwarded-Host": "lab.example:8070", "Sec-Fetch-Site": "cross-site"})
+check("... Sec-Fetch-Site cross-site is still 403, a matching Origin or not", st == 403 and code(b) == "cross_site", (st, b))
+st, b = call3({"Origin": "http://lab.example:8070", "Sec-Fetch-Site": "same-origin"})
+check("with no X-Forwarded-Host the Host is compared, as before (here an Origin that is not it: 403)", st == 403 and code(b) == "cross_site", (st, b))
+st, b = call3({"Origin": "http://lab.example:8070"}, host="lab.example:8070")
+check("... and one that is: 200", st == 200, (st, b))
+st, b = call3({})
+check("no Origin at all (a script) is still 200", st == 200, (st, b))
+
 # B1 (the demo h1_bypass.py): with tokens off, an anonymous POST /tokens makes a token; that token must not approve
 def anon_token(base, scope=None):
     req = urllib.request.Request(base + "/tokens", data=json.dumps({"client": "mallory", **({"scope": scope} if scope else {})}).encode(), method="POST", headers={"Content-Type": "application/json", "X-Client": "mallory"})

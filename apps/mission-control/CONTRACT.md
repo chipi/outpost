@@ -765,7 +765,8 @@ no request (FR1.5).
 | `POST /api/v1/training-requests` | `{job: <job.json>, note?}`: the job is read by `learning.job` and held to the installation's trainer entry (`validate`); kept under its job id (the sha256 of its canonical JSON). `201 {ok, request, created: true, unchecked}` for a new request; `200` and the same request, `created: false`, for a job already asked for. `unchecked` is what the lab cannot check offline (an image, a lock): said, not refused |
 | `POST /api/v1/training-requests/{id}/state` | `{state, from?, note?}`: the request in the state the operator gives it, if the machine allows it from where it is. `from`, when sent, is the state the caller saw |
 | `POST /api/v1/training-requests/{id}/confirm-import` | `{bundle_sha256, model_sha256}`: records that the operator ran `outpost-runner model import --bundle DIR --confirm` themselves (the CLI first, RFC-0057 section 5). It imports nothing |
-| `POST /api/v1/training-requests/{id}/approve` | `{action: submit\|cancel\|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (`local`, `ssh`; a `manual` entry is `409 no_adapter`). Answers `{token, nonce, expires_at, action, request}`: the token (`learning.approval`: HMAC-SHA256 over job id, trainer, commit, `usd_cap`, `gpu_hours_cap`, `ends_before`, the action, a nonce and an expiry, keyed by the installation's `approval_key_file`) is in this answer only, valid 15 minutes by default (`ttl_s` 1 to 3600), one use, for that action. A `submit` is allowed in `requested` and moves the request to `window_given`; a `cancel` in a live state after the submit; a `fetch` in a state that brought a result (otherwise `409 illegal_action`). The event it appends names the action and the nonce and never the token. The call is never open: it needs a token with the **approver** scope **even when `--require-tokens` is off** (`401 unauthorized` without a token, `403 approver_required` for any other, `403 scope_forbids_approval` for `no-real`). Only the host's `mission-control token create --client NAME --approver [--out FILE]` makes one (to a new 0600 file, or printed once); `POST /tokens` never grants the scope, whoever asks (`403 scope_not_grantable`). A process running as the operator can run that command, so the scope stops a script or an agent that is not the operator and not one that is. It needs also a `Content-Type: application/json` (`415 unsupported_media_type`), and no cross-site `Origin` or `Sec-Fetch-Site` (`403 cross_site`). A `no-real` scoped token is `403 scope_forbids_approval`. A `submit` is allowed again in `window_given` (a lost or expired token is made again, the state kept). No `approval_key_file`: `409 no_approval_key`; a key file that fails its checks: `409 approval_key_unreadable`. Not in the MCP allow-list |
+| `POST /api/v1/training-requests/{id}/approve` | `{action: submit\|cancel\|fetch, ttl_s?}`: the operator's go for a trainer that has an adapter (`local`, `ssh`; a `manual` entry is `409 no_adapter`). Answers `{token, nonce, expires_at, action, request}`: the token (`learning.approval`: HMAC-SHA256 over job id, trainer, commit, `usd_cap`, `gpu_hours_cap`, `ends_before`, the action, a nonce and an expiry, keyed by the installation's `approval_key_file`) is in this answer only, valid 15 minutes by default (`ttl_s` 1 to 3600), one use, for that action. A `submit` is allowed in `requested` and moves the request to `window_given`; a `cancel` in a live state after the submit; a `fetch` in a state that brought a result (otherwise `409 illegal_action`). The event it appends names the action and the nonce and never the token. The call is never open: it needs a token with the **approver** scope **even when `--require-tokens` is off** (`401 unauthorized` without a token, `403 approver_required` for any other, `403 scope_forbids_approval` for `no-real`). Only the host's `mission-control token create --client NAME --approver [--out FILE]` makes one (to a new 0600 file, or printed once); `POST /tokens` never grants the scope, whoever asks (`403 scope_not_grantable`). A process running as the operator can run that command, so the scope stops a script or an agent that is not the operator and not one that is. It needs also a `Content-Type: application/json` (`415 unsupported_media_type`), and no cross-site `Origin` or `Sec-Fetch-Site` (`403 cross_site`; the check is below). A `no-real` scoped token is `403 scope_forbids_approval`. A `submit` is allowed again in `window_given` (a lost or expired token is made again, the state kept). No `approval_key_file`: `409 no_approval_key`; a key file that fails its checks: `409 approval_key_unreadable`. Not in the MCP allow-list |
+| `GET /api/v1/tokens/self` | `{ok, client, scope}` of the token the call carries (`scope` is `no-real`, `approver` or null), so the page can refuse to keep an approver token. `401 unauthorized` with no token or an unknown one, whatever `--require-tokens` says. Never the token or its hash. Not in the MCP allow-list |
 
 A request: `{id, job_id, trainer, kind, state, commit, cap_usd, cap_gpu_h, window_end, created_at,
 updated_at, client, note, events, import, can_cancel, next, approve}`. `approve` is the actions the
@@ -776,6 +777,18 @@ history, each `{n, at, from_state, to_state, client, note}`; `import` is the con
 `{bundle_sha256, model_sha256, at, client}` or null; `next` is the states the machine allows now.
 `client` is the token's (never the body's) when tokens are on. A no-real token may keep the ledger:
 it moves no robot.
+
+**The approval's cross-site check (RFC-0059 section 6.5).** The Origin's host (its `netloc`) is
+compared with `X-Forwarded-Host` when the call has one, else with `Host`; a second
+`X-Forwarded-Host` is `400 bad_forwarded_host`; `Sec-Fetch-Site: cross-site` is refused. The
+Observatory's `/control/` mount sets `X-Forwarded-Host` to the browser's own Host, only when that
+Host is one of the Observatory's own addresses (`apps/observatory/CONTRACT.md`), and passes `Origin`
+and `Sec-Fetch-Site` on. What a client that sends its own `X-Forwarded-Host` gains: nothing a
+browser can use. A page of another site cannot set it (a custom header needs a preflight, which
+this server never answers) and cannot set `Origin`. A script can set both, but it needs an approver
+token to get that far, and a script that holds one could send no `Origin` at all: the check stops a
+page the operator has open, not a client. No other route reads `Origin` or `X-Forwarded-Host`, so
+the mount passing them changes none.
 
 **The states** (`libs/learning/src/learning/states.py`): `requested` to `window_given` (the go) to
 `up` to `running` to one of `done`, `stopped_with_checkpoint` (a timed run that kept a checkpoint:
@@ -838,7 +851,20 @@ limits (money, GPU time, the end), what an approval would cover (every line of t
 the button and in no fold), the history, and, for a request with a result, a form to record the
 import; and a form that takes a pasted `job.json`. The states the operator enters by hand are in
 front for a manual trainer, and in a fold for one that reports its own. It reads the list on load
-and after each action.
+and after each action. `#training/<request id>` opens the home page with the panel unfolded and
+that request's card scrolled to and focused (an id the ledger does not hold is said in the panel;
+the fold is not saved, and `#robot/...` is unchanged). Job and note text are text nodes, never
+markup (`tests/test_page_mc_gaps.py`).
+
+**The approver token is never kept in the browser** (RFC-0059 section 6.5). The approval card asks
+for it ("Your approval token", a password field in a form, so a password manager fills it). It is
+held in a variable of the page, sent on the approve call only, and dropped on `pagehide`, on
+"Forget it", and on a 401 or 403 (the card says why). It is never in `S.token`, a URL, the event
+stream or storage. The Access token box asks `GET /tokens/self` before it keeps a token: an approver
+one is refused with a sentence, and a token the server does not know, or a check that cannot be
+answered, keeps nothing. A stored `mc-token` that turns out to be an approver one is removed on
+load. Scripts already running in this origin can still act on an open card; only a separate origin
+would stop that (RFC-0059 section 6.5).
 
 **Not covered:** the window of FR1.4 (`learning.window_ok`) is not asked when a window is given,
 because the job's document is not kept (only the columns above); the trainer's own `check`, the
@@ -970,7 +996,8 @@ works and a client names itself in the body.
   list only by token. The run carries `client`; so do the `goal-run` and `stop` events.
 - **The MCP server** takes `--token` / `MISSION_CONTROL_TOKEN` and speaks as that client.
 - **The page** shows a token box when a call is answered 401, keeps the token in `localStorage`
-  (`mc-token`), and STOP and STOP ALL work before any token is entered.
+  (`mc-token`) unless it has the approver scope (`GET /tokens/self`), and STOP and STOP ALL work
+  before any token is entered.
 - Tokens are not encryption: over plain HTTP a token is as visible as the tailnet lets it be.
 
 ## The page
@@ -1423,4 +1450,5 @@ a late answer may still arrive, and the robot's deadman covers it.
 make a token without Mission Control. The token stops a process that cannot: a local script or an
 agent with no key. The Training panel's button shows the trainer, the full commit, the USD cap and
 the GPU-hours ceiling side by side and the window before the press, shows the token once in the
-page, and keeps it nowhere.
+page, and keeps it nowhere. The approver token that makes the press is asked for in the card
+and held in page memory only (the page section above).

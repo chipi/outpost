@@ -740,8 +740,11 @@ def training_approve(c: Ctx):
         raise approver_required()
     if c.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
         raise ApiError(415, "unsupported_media_type", "the go is a JSON body: Content-Type: application/json")
-    origin = c.headers.get("Origin")
-    if origin and urlsplit(origin).netloc != c.headers.get("Host"):
+    forwarded = c.headers.get_all("X-Forwarded-Host") or []
+    if len(forwarded) > 1:
+        raise ApiError(400, "bad_forwarded_host", "X-Forwarded-Host is given once: the Observatory's mount sets it, and a second one is not a mount's")
+    origin = c.headers.get("Origin")      # the browser's own host is the mount's X-Forwarded-Host when the call came through the Observatory's /control/, else the Host
+    if origin and urlsplit(origin).netloc != (forwarded[0].strip() if forwarded else c.headers.get("Host")):
         raise ApiError(403, "cross_site", f"the go is given from this server's own page or by a client with no Origin, not from {origin}")
     if c.headers.get("Sec-Fetch-Site") == "cross-site":
         raise ApiError(403, "cross_site", "the go is not given from another site's page")
@@ -755,6 +758,15 @@ def training_approve(c: Ctx):
 def tokens_list(c: Ctx):
     scope = c.server.require_tokens
     return {"ok": True, "tokens": c.mc.tokens.list(), "required": bool(scope), "scope": "actions" if scope == "actions" else "all" if scope else None}
+
+
+@route("GET", "/tokens/self")
+def tokens_self(c: Ctx):
+    """Which client and scope the token the caller presents has (RFC-0059 section 6.5): the page asks before it stores a token, so that an approver one is never kept.
+    Never the token or its hash; open to no one without a token, whatever `--require-tokens` says; no MCP tool."""
+    if c.identity is None:
+        raise unauthorized("this answers about the token it is given: Authorization: Bearer mc_...")
+    return {"ok": True, "client": c.identity, "scope": c.scope}
 
 
 def _forbidden_client(name: str, what: str) -> ApiError:
