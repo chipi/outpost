@@ -57,6 +57,9 @@ def goal_of(tool, inputs, tools, *, seen_kinds=(), must_not=(), name: str | None
 class Task(Loop):
     """One sentence's work for a robot. When `ready()`, `goal()` is the goal to run."""
 
+    WORKED = ("reached", *Loop.WORKED)
+    STOPPED, NO_STEP = "the robot was stopped", "a step this robot can do"
+
     def __init__(self, text: str, planner, tools: list, *, seen_kinds=(), must_not=(), kinds=None, areas=None, labels=None, **loop):
         """`kinds`, `areas`, `labels`: the only object kinds, area ids and names of known objects a step may name (None: not checked); a robot must not search for what it cannot recognise.
         The rest is the loop's."""

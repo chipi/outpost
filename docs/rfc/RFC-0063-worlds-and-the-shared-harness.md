@@ -331,3 +331,17 @@ lab's proxy (`--planner`) or a list of answers in its place (`--script`, free).
   than one request, the cost of a call.
 - **No model has been asked yet.** The tests show what the program does with an answer, right, wrong
   or broken. How well a model designs is what the seventeen briefs are for.
+
+## 16. After the Robotics lab's review of the saved worlds (2026-12-28)
+
+- **A room's area is followed by what was written, not by its name.** Mission Control remembers
+  what it last wrote for each room of a made world, and touches an area only while it is still
+  just that. One a person renamed, reshaped, merged or took away is theirs from then on. A room
+  renamed only in capitals keeps its area; before, it lost it.
+- **Two robots are not up in two versions of one world:** they share its rooms. The second is
+  refused and told which robot is in the other version.
+- **Open: a touch of a loose thing is not counted as a contact.** The challenges read contacts
+  from the world's fixed shapes only. Until that is built, a contact count from a made world
+  says nothing about its loose things, and none is to be reported without saying so.
+- A world file's id changes with its version. The same id means the same file; two ids do not
+  mean two different sets of rooms.

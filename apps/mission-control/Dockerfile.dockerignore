@@ -9,6 +9,8 @@
 !libs/web
 !libs/gate/pyproject.toml
 !libs/gate/src
+!libs/harness/pyproject.toml
+!libs/harness/src
 !libs/missions/pyproject.toml
 !libs/missions/src
 !libs/learning/pyproject.toml

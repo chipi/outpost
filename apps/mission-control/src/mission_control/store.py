@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 # version -> what takes a store of that version to the next.
 MIGRATIONS = {
@@ -71,6 +71,9 @@ MIGRATIONS = {
 CREATE TRIGGER promotions_no_update BEFORE UPDATE ON promotions BEGIN SELECT RAISE(ABORT, 'promotions is append-only'); END;
 CREATE TRIGGER promotions_no_delete BEFORE DELETE ON promotions BEGIN SELECT RAISE(ABORT, 'promotions is append-only'); END;
 """,
+    # to 15 (RFC-0063): what was last written into a site for each room of a made world, so a person's own change to an area is seen and left alone. New table only
+    14: """CREATE TABLE world_rooms (
+  site_id TEXT NOT NULL REFERENCES sites(id), room TEXT NOT NULL, area_id TEXT NOT NULL, name TEXT NOT NULL, outline TEXT NOT NULL, PRIMARY KEY (site_id, room));""",
 }
 
 SCHEMA = """
@@ -112,6 +115,9 @@ CREATE TABLE tokens (
 CREATE TABLE tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT, robot TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL, doc TEXT NOT NULL, run TEXT NOT NULL,
   client TEXT, created_at REAL NOT NULL, ended_at REAL);
+CREATE TABLE world_rooms (
+  site_id TEXT NOT NULL REFERENCES sites(id), room TEXT NOT NULL, area_id TEXT NOT NULL, name TEXT NOT NULL, outline TEXT NOT NULL,
+  PRIMARY KEY (site_id, room));
 CREATE TABLE decisions (
   run_id INTEGER NOT NULL REFERENCES goal_runs(id), n INTEGER NOT NULL, at REAL NOT NULL,
   text TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, n));

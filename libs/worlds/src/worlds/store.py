@@ -117,8 +117,7 @@ class WorldStore:
         return scene
 
     def by_scene(self, scene: str) -> dict:
-        """The version whose world file has this id, as a program that brings a robot up in it needs it: `{world, version, newest, name, site, scene, rooms_before}`; `rooms_before` are the rooms
-        other versions had and this one has not."""
+        """The version whose world file has this id, as a program that brings a robot up in it needs it: `{world, version, newest, name, site, scene}`."""
         for p in sorted(self.root.glob("*/events.jsonl")) if self.root.is_dir() else []:
             try:
                 w = self.read(p.parent.name)
@@ -126,9 +125,7 @@ class WorldStore:
                 if n is None:
                     continue
                 file = self.scene(w["id"], n)
-                rooms = {r["name"] for r in file["rooms"]}
-                before = {r["name"] for v in w["versions"] if v["version"] != n for r in json.loads((self.root / w["id"] / f"{v['version']}.json").read_text())["rooms"]}
-                return {"world": w["id"], "version": n, "newest": w["version"], "name": w["name"], "site": file["made"]["site"], "scene": file, "rooms_before": sorted(before - rooms)}
+                return {"world": w["id"], "version": n, "newest": w["version"], "name": w["name"], "site": file["made"]["site"], "scene": file}
             except WorldError as exc:
                 if exc.code == "broken" and scene in p.read_text(errors="replace"):
                     raise

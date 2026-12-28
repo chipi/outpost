@@ -23,9 +23,9 @@ class Loop:
 
     A user of the harness is a subclass: `check` says which steps may be taken, `say_all` puts what the steps found in words."""
 
-    WORKED = ("reached", "done", "not_found")       # how a step may end and have done its work: one that looked and did not find did
-    STOPPED = "the robot was stopped"
-    NO_STEP = "a step this robot can do"
+    WORKED = ("done", "not_found")       # how a step may end and have done its work: one that looked and did not find did
+    STOPPED = "it was stopped"
+    NO_STEP = "a step that can be done"
 
     def __init__(self, text: str, planner, tools: list, *, now: float, confirm_each: bool = False, budget: dict | None = None, later: bool = False, by: str = "phrases"):
         """`later`: the planner is slow (a language model). It is then never asked from inside a call: while `wants`, the caller runs `think()` where nothing waits for it and gives
@@ -109,7 +109,7 @@ class Loop:
         self._round(now)
 
     def reply(self, answer, now: float) -> None:
-        """The operator's answer to the open question. The robot stands still until it comes."""
+        """The operator's answer to the open question. Nothing is done until it comes."""
         if self.state != "asking":
             raise PlanError("not_waiting", f"the task is {self.state}: it asked nothing")
         if not isinstance(answer, str) or not answer.strip():
@@ -119,11 +119,11 @@ class Loop:
         self._round(now)
 
     def busy(self) -> bool:
-        """Whether the task has the robot: from its Start to its end, a wait for a yes, an answer or a thought included."""
+        """Whether the task holds what it works on: from its Start to its end, a wait for a yes, an answer or a thought included."""
         return self.began is not None and self.ended is None
 
     def overdue(self, now: float) -> bool:
-        """End a started task whose time ran out while it waited for an answer or for the planner: a robot is not held for ever by a question nobody reads."""
+        """End a started task whose time ran out while it waited for an answer or for the planner: what it works on (a robot) is not held for ever by a question nobody reads."""
         if not self.busy() or not (self.wants or self.state in ("asking", "waiting")) or self.left(now)["minutes"] > 0:
             return False
         self._end("failed", f"I ran out of time {'waiting for an answer' if self.state == 'asking' else 'waiting for a yes' if self.state == 'waiting' else 'planning the next step'}. "

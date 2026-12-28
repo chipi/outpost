@@ -35,6 +35,7 @@ def ask(method, url, body=None, headers=None):
         return exc.code, json.loads(exc.read())
 
 
+from mission_control import worlds as made_worlds  # noqa: E402
 from outpost_workshop import api  # noqa: E402
 from outpost_workshop.server import WorkshopServer  # noqa: E402
 
@@ -135,9 +136,40 @@ ROW.update(up=True, gate="127.0.0.1:9", referee="127.0.0.1:9", truth="127.0.0.1:
 st, b = ask("GET", M + "/scene")
 ok("its map is there before any run has left a copy in the Observatory, with the loose things on it", st == 200 and b["scene_id"] == made[0]["id"] and (b["scene"] or {}).get("rooms") == sent["rooms"]
    and b["scene"].get("objects") == sent.get("objects") and b["scene"].get("markings") == sent.get("markings"), (st, {k: v for k, v in b.items() if k != "scene"}))
+other = "spare"
+mc.robots[other] = mc.robots[ROBOT]
+mc.sites.assign_robot(other, site)
+real_listing = mc.environments.listing
+mc.environments.listing = lambda r, fresh=False: [{"environment": "mujoco", "up": True, "world": made[0]["id"]}] if r == other else real_listing(r, fresh)
+got = made_worlds.made_world(mc, ROBOT, made[0]["id"])
+ok("two robots may be in one version of a world", made_worlds.shared_by(mc, ROBOT, got, made[0]["id"]) is None)
+ok("... and not in two: they share its rooms", made_worlds.shared_by(mc, ROBOT, got, "world-0123456789abcdef") == other)
+mc.environments.listing = real_listing
+del mc.robots[other]
+mc.sites.assign_robot(other, None)
 STATUS.clear()
 ROW.clear()
 ROW["up"] = False
+
+# --- a version's rooms in the site: ours are moved, a person's are left ---------------------------------------------------------------
+box = lambda name, x0, x1=None: {"name": name, "x0": x0, "x1": (x0 + 1) if x1 is None else x1, "y0": 0, "y1": 1}
+sid = mc.sites.create("Follow test", "test")["id"]
+follow = lambda *rooms: made_worlds._rooms_follow(mc.sites, sid, list(rooms))
+names = lambda: {a["name"]: a["outline"][0][0] for a in mc.sites.areas(sid)}
+follow(box("kitchen", 0), box("Hall", 1), box("Bath", 2), box("Study", 3), box("Attic", 4))
+follow(box("Kitchen", 0), box("Hall", 1.5), box("Bath", 2), box("Study", 3), box("Attic", 4))
+ok("a room renamed only in capitals keeps its area, and one that moved is moved", names() == {"Kitchen": 0, "Hall": 1.5, "Bath": 2, "Study": 3, "Attic": 4}, names())
+mc.sites.update_area(sid, "Bath", {"name": "Spa"})
+mc.sites.update_area(sid, "Hall", {"outline": [[1.2, 0], [2, 0], [2, 1], [1.2, 1]]})
+mc.sites.merge_areas(sid, "Study", "Attic")
+mc.sites.create_area(sid, "Den", "room", [[8, 0], [9, 0], [9, 1], [8, 1]])
+was = {a["name"]: a["outline"] for a in mc.sites.areas(sid)}
+follow(box("Kitchen", 0), box("Hall", 1.5), box("Bath", 2), box("Study", 3), box("Attic", 4), box("Den", 6))
+ok("what a person renamed, reshaped, merged or drew is not set back and not made twice", {a["name"]: a["outline"] for a in mc.sites.areas(sid)} == was, names())
+follow(box("Kitchen", 0))
+ok("... and is not taken away with the room it was", set(names()) == {"Kitchen", "Spa", "Hall", "Study", "Den"}, names())
+follow(box("Cellar", 0))
+ok("a room that is gone from the world goes, and a new one comes", "Kitchen" not in names() and names()["Cellar"] == 0, names())
 
 st, two = ask("POST", f"{W}/worlds/{WID}/steps", {"base": 1, "steps": [rug], "said": "a red rug"})
 ok("a change is version 2", st == 201 and two["version"] == 2, (st, two))

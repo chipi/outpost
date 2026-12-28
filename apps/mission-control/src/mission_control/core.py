@@ -299,6 +299,9 @@ class MissionControl:
             raise ApiError(404, "no_such_environment", f"{rid} has no environment {environment!r} (it has: "
                            f"{', '.join(e.environment for e in self.environments.entries(rid))})", robot=rid)
         made = worlds.made_world(self, rid, world) if world is not None and bring_up and worlds.MADE.fullmatch(world) else None      # read before anything changes: a world that is gone changes nothing
+        other = worlds.shared_by(self, rid, made, world) if made else None
+        if other is not None:
+            raise conflict("world_in_use", f"{other} is in another version of this world, and both share its rooms: take it out first, or choose the version it is in", robot=other)
         with rt.mutex:
             if rt.active and environment != self.environments.chosen(rid):
                 raise conflict("robot_busy", f"goal run {rt.active.id} holds {rid}: another environment cannot be chosen now", goal_run=rt.active.id)

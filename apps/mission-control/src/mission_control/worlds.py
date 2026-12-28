@@ -79,7 +79,7 @@ def _made(mc, rid: str, base: str) -> tuple:
 
 
 def made_world(mc, rid: str, world: str) -> dict:
-    """The made world whose file is `world`, as the Workshop gives it: `{world, version, name, site, scene, rooms_before}`. The file is checked against its id, so what a robot is brought up in is
+    """The made world whose file is `world`, as the Workshop gives it: `{world, version, name, site, scene}`. The file is checked against its id, so what a robot is brought up in is
     what the person chose."""
     try:
         got = _get(_observatory(mc, rid), f"/workshop/api/v1/worlds/scenes/{world}")
@@ -108,23 +108,42 @@ def _outline(room: dict) -> list:
     return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
 
 
-def _rooms_follow(sites, sid: str, made: dict) -> None:
-    """A made world's rooms in its places, as this version has them: a room that moved is moved, a new one added, one that is gone taken out. What a person drew or named is left alone."""
-    have = {a["name"]: a for a in sites.areas(sid)}
-    for room in made["scene"]["rooms"]:
-        try:
-            if room["name"] not in have:
-                sites.create_area(sid, room["name"], "room", _outline(room))
-            elif have[room["name"]]["type"] == "room" and have[room["name"]]["outline"] != _outline(room):
-                sites.update_area(sid, room["name"], {"outline": _outline(room)})
-        except (KeyError, TypeError, ValueError, ApiError):
-            continue
-    for name in made["rooms_before"]:
-        if name in have and have[name]["type"] == "room":
+def _rooms_follow(sites, sid: str, rooms: list) -> None:
+    """A made world's rooms in its places, as this version has them. What was written for each room is remembered (`world_rooms`), and an area is touched only while it still is just that: one a person
+    renamed, reshaped, merged or took away is theirs from then on, and is neither set back nor made again."""
+    store, now = sites.store, {r["name"].lower(): r for r in rooms}
+    areas = {a["id"]: a for a in sites.areas(sid)}
+    wrote = {r["room"]: r for r in store.all("SELECT room, area_id, name, outline FROM world_rooms WHERE site_id = ?", (sid,))}
+    ours = lambda w: w["area_id"] in areas and areas[w["area_id"]]["name"] == w["name"] and areas[w["area_id"]]["outline"] == json.loads(w["outline"])
+    for key, w in wrote.items():            # before anything is added: a name a room had is free for the next one
+        if key not in now:
             try:
-                sites.delete_area(sid, name)
+                if ours(w):
+                    sites.delete_area(sid, w["area_id"])
             except ApiError:
                 continue        # a keep-out names it: that is the person's, and it stays until they take it away
+            store.execute("DELETE FROM world_rooms WHERE site_id = ? AND room = ?", (sid, key))
+    for key, room in now.items():
+        try:
+            w = wrote.get(key)
+            if w is None:
+                area = sites.create_area(sid, room["name"], "room", _outline(room))
+            elif ours(w) and (w["name"], json.loads(w["outline"])) != (room["name"], _outline(room)):
+                area = sites.update_area(sid, w["area_id"], {"name": room["name"], "outline": _outline(room)})
+            else:
+                continue
+            store.execute("INSERT OR REPLACE INTO world_rooms (site_id, room, area_id, name, outline) VALUES (?,?,?,?,?)", (sid, key, area["id"], area["name"], json.dumps(area["outline"])))
+        except (KeyError, TypeError, ValueError, ApiError):
+            continue        # a room the site cannot hold (a name a person's area has, a bad outline) is left out, not a failed bring-up
+
+
+def shared_by(mc, rid: str, made: dict, world: str) -> str | None:
+    """A robot that is up now in another version of this world: its rooms would move under it."""
+    site = next((s["id"] for s in mc.sites.list() if s.get("kind") == SITE_KIND.format(made["site"])), None)
+    for other in (mc.robots if site is not None else ()):
+        if other != rid and mc.sites.robot_site(other) == site and any(r["up"] and r.get("world") not in (None, world) for r in mc.environments.listing(other)):
+            return other
+    return None
 
 
 def site_of(mc, rid: str, world: str, made: dict | None = None) -> dict:
@@ -136,7 +155,7 @@ def site_of(mc, rid: str, world: str, made: dict | None = None) -> dict:
     have = next((s for s in sites.list() if s.get("kind") == kind), None)
     if have is not None:
         if made:
-            _rooms_follow(sites, have["id"], made)
+            _rooms_follow(sites, have["id"], made["scene"]["rooms"])
         return {"site": have["id"], "made": False}
     try:
         scene = made["scene"] if made else _get(_observatory(mc, rid), f"/api/v1/scenes/{urllib.parse.quote(world)}")
@@ -146,7 +165,9 @@ def site_of(mc, rid: str, world: str, made: dict | None = None) -> dict:
     if any(s.get("name") == name for s in sites.list()):
         name = f"{name} ({world})"
     site = sites.create(name, kind)
-    for room in scene.get("rooms") or []:
+    if made:
+        _rooms_follow(sites, site["id"], scene["rooms"])
+    for room in [] if made else scene.get("rooms") or []:
         try:
             sites.create_area(site["id"], room["name"], "room", _outline(room))
         except (KeyError, TypeError, ValueError, ApiError):
