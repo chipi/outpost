@@ -294,7 +294,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     if d.get("params") is not None:
         raise bad("'params' is gone: the simulated world's numbers (the ultrasonic's cone, range and mount, the body, the speed) are the robot's profile's "
                   "(sensors, footprint, locomotion), RFC-0044 step 4d")
-    only = {"nxt-web": ("page_port", "stepped"), "ev3-gate": ("model", "image", "profile")}      # the keys one gate program takes and the other does not
+    only = {"nxt-web": ("page_port", "stepped"), "ev3-gate": ("model", "image", "profile", "stepped")}      # the keys one gate program takes and the other does not
     for k in {k for ks in only.values() for k in ks} - set(only[program_name]):
         if d.get(k) is not None:
             raise bad(f"'{k}' is not a key of gate_program {program_name!r}")

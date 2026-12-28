@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+CLOCK_UP_S = 2.0             # as the NXT's: a stepped clock runs this long by itself, for the first samples, and then stands until a goal
 
 
 def load_gate(path=None):
@@ -108,8 +109,20 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8001, help="the gate's port")
     ap.add_argument("--truth-port", type=int, required=True, help="the truth's HTTP port")
     ap.add_argument("--takeover", action="append", default=[], metavar="NAME", help="a client name that may take the lease over (repeatable)")
+    ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run (RFC-0062): the simulated world's clock is everyone's, served on this Unix socket for the connector, "
+                    "the navigator and the referee; it stands still between goals")
     args = ap.parse_args(argv)
     gate = load_gate()
+    timing = {}
+    if args.clock:
+        from runfile import clock, steppedclock
+
+        clock.use(steppedclock.SteppedClock(idle_after_s=CLOCK_UP_S))
+        for name in (steppedclock.CONNECTOR, "gate-watchdog"):      # before the clock can be reached: time starts when both are there, not at a moment the machine chose
+            clock.current().expect(name)
+        steppedclock.serve(args.clock, clock.current())
+        timing = {"clock": clock.time.monotonic, "wall": clock.time.time, "wait": clock.time.sleep,
+                  "thread": lambda name, target, args: clock.thread(name, target, args, expected=True)}
     import ev3_sim_mujoco       # nxt-web's venv: MuJoCo and outpost_mujoco
 
     us_port = None
@@ -124,7 +137,7 @@ def main(argv=None):
     threading.Thread(target=server.serve_forever, name="truth", daemon=True).start()
     sys.stdout.write("ev3-sim truth on {}:{}\n".format(args.host, server.server_address[1]))
     sys.stdout.flush()
-    gate.serve(hardware, args.host, args.port, args.takeover, " (MuJoCo simulation)")
+    gate.serve(hardware, args.host, args.port, args.takeover, " (MuJoCo simulation)", **timing)
 
 
 if __name__ == "__main__":

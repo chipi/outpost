@@ -52,7 +52,7 @@ def parser() -> argparse.ArgumentParser:
     u.add_argument("robot")
     u.add_argument("environment")
     service(u)
-    u.add_argument("--stepped", action="store_true", help="a stepped run (RFC-0062): one simulated clock for every program, the same goal gives the same trace; the NXT in mujoco only")
+    u.add_argument("--stepped", action="store_true", help="a stepped run (RFC-0062): one simulated clock for every program, the same goal gives the same trace; the LEGO robots in mujoco only")
     u.add_argument("--scene", help="the world: a scene's id (scenes/<id>/scene.json) or a scene file; a simulator needs one (RFC-0048), the real robot none")
     u.add_argument("--no-referee", action="store_true", help="the simulator, the gate and the connector with no navigator of its own")
     u.add_argument("--no-wait", action="store_true", help="answer at once; poll `status`")

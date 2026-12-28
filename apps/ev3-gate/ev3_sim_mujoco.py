@@ -5,6 +5,7 @@ never imports this module (ev3_sim.py does), so the brick's file stays Python 3.
 
 The clock: the world advances in real time, lazily. Each call (the gate's watchdog reads every 50 ms) first steps the world up to now on the
 powers the motors had until now, then applies the call. A stalled process lags in sim time (at most MAX_STEP_S is made up in one go).
+On a stepped clock (ev3_sim.py --clock, RFC-0062) "now" is that clock's, which waits for everyone, so nothing is ever lost.
 
 What is read, and what it is not:
 - positions: the wheel joints' degrees, positive going forward (the tacho's degrees: the wheel sits on the motor's shaft).
@@ -27,12 +28,13 @@ import base64
 import math
 import queue
 import threading
-import time
 from pathlib import Path
 
 from outpost_mujoco.mj_world import MjWorld
 from outpost_mujoco.world import WorldParams
+from runfile import clock as run_clock
 from runfile import depthcamera
+from runfile.clock import time
 from runfile.profile import load_profile
 
 BATTERY_MV = 7400               # SIMULATED, a fixed value: six AA cells, fresh
@@ -174,9 +176,9 @@ class MujocoHardware(object):
     NoCamera = NoCamera
     RenderFailed = RenderFailed
 
-    def __init__(self, robot_xml, scene=None, start=(0.0, 0.0, 0.0), clock=time.monotonic, params=None, us_port=None):
+    def __init__(self, robot_xml, scene=None, start=(0.0, 0.0, 0.0), clock=None, params=None, us_port=None):
         robot_xml = Path(robot_xml)
-        self.clock = clock
+        self.clock = clock or (lambda: time.monotonic())        # asked each time: a stepped run's clock (RFC-0062) is in use by then
         self.lock = threading.RLock()
         # the world's cone, range and body are the robot's profile's, in the simulator's variant (RFC-0044 step 4d); the profile beside the model when none is given
         profile = load_profile(robot_xml.parent / "profile.json", "sim") if params is None else None
@@ -279,7 +281,7 @@ class MujocoHardware(object):
         k = depthcamera.intrinsics(self.world.params.depth_camera)
         with self._render_gate:
             wait = self._last_render + RENDER_GAP_S - self.clock()
-            if wait > 0:
+            if wait > 0 and not run_clock.stepped():      # the gap keeps the process free for the deadman, which on a stepped clock waits for it
                 time.sleep(wait)
             with self.lock:
                 self._advance()

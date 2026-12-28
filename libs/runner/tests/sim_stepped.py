@@ -1,7 +1,7 @@
-"""One trace on the core path (RFC-0062 step 3): the NXT brought up stepped in MuJoCo through a private host service, as Mission Control asks for it, and its goal given to its own
+"""One trace on the core path (RFC-0062 steps 3 and 5): a LEGO robot brought up stepped in MuJoCo through a private host service, as Mission Control asks for it, and its goal given to its own
 `outpost-runner referee`. NOT in CI: it needs the robot's meshes and the gate's and the connector's venvs.
 
-    cd libs/runner && uv run --frozen python tests/sim_stepped.py [--times N]
+    cd libs/runner && uv run --frozen python tests/sim_stepped.py [--robot ev3-base] [--times N]
 
 The same goal from the same placement gives the same run: every navigator tick and every true pose the referee logged, to the last digit; once more with each program stopped by
 the machine (SIGSTOP) for STOPPED_S in the middle. A goal that follows with no placement runs too, and a run says that it was stepped. Nothing here waits on real time for its result,
@@ -26,7 +26,7 @@ from runfile.navcontract import ENDS
 from runfile.scratch import scratch_root
 
 REPO = Path(__file__).resolve().parents[3]
-ROBOT, START, GOAL, STOPPED_S = "nxt-shooterbot", {"x": 0.0, "y": 2.3, "yaw": 1.5708}, {"x": 1.0, "y": 2.3}, 3.0
+START, GOAL, STOPPED_S = {"x": 0.0, "y": 2.3, "yaw": 1.5708}, {"x": 1.0, "y": 2.3}, 3.0
 PROGRAMS = {"gate": "outpost-gate", "connector": "outpost-connect", "navigator": None, "referee": " referee "}      # what each command line holds; the navigator's pid is the referee's to say
 failures = []
 
@@ -107,27 +107,29 @@ def differs(a: dict, b: dict) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--times", type=int, default=1, help="how often the goal is repeated undisturbed")
+    ap.add_argument("--robot", default="nxt-shooterbot", help="the robot, by its folder in robots/")
     a = ap.parse_args()
-    if not (REPO / "robots" / ROBOT / "meshes" / "chassis_collision.stl").is_file():
-        print(f"SKIP: no meshes in robots/{ROBOT}/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
+    robot = a.robot
+    if not (REPO / "robots" / robot / "meshes" / "chassis_collision.stl").is_file():
+        print(f"SKIP: no meshes in robots/{robot}/meshes (make ldraw-fetch build-robot ROBOT=lego builds them)")
         return 0
     tmp = Path(tempfile.mkdtemp(prefix="ss-", dir=scratch_root()))
     data = tmp / "data"
     data.mkdir()
     try:
-        with PrivateHost(REPO, [(ROBOT, "mujoco")], data) as host:
+        with PrivateHost(REPO, [(robot, "mujoco")], data) as host:
             svc = HostService(host.url, "")
-            svc.up(ROBOT, "mujoco", scene=up_scene(REPO, "mujoco"), stepped=True)
-            up = svc.wait(ROBOT, 120.0)
+            svc.up(robot, "mujoco", scene=up_scene(REPO, "mujoco"), stepped=True)
+            up = svc.wait(robot, 120.0)
             if up.get("state") != "up":
                 raise RuntimeError(f"not up: {up}; {host.log_tail(1500)}")
             try:
-                svc.up(ROBOT, "mujoco", scene=up_scene(REPO, "mujoco"))
+                svc.up(robot, "mujoco", scene=up_scene(REPO, "mujoco"))
                 other = ""
             except Refused as exc:
                 other = exc.code
             check("a robot that is up stepped is not given to a caller that asks for real time", other == "other_clock", other)
-            ask = Referee(next(e for e in svc.environments() if e["robot"] == ROBOT)["referee"])
+            ask = Referee(next(e for e in svc.environments() if e["robot"] == robot)["referee"])
             try:
                 first = goal(ask, host, data)
                 check("the goal is reached", first["state"] == "reached", (first["state"], first["reason"]))

@@ -692,18 +692,19 @@ class Gate(object):
 
 # --- the socket ---------------------------------------------------------------------------------------------------------------------------
 
-def watchdog(gate, stop):
+def watchdog(gate, stop, wait=None):
     while not stop.is_set():
         try:
             gate.tick()
         except Exception as exc:        # noqa - the watchdog must outlive any one bad tick
             sys.stderr.write("watchdog: {}: {}\n".format(type(exc).__name__, exc))
-        stop.wait(TICK_S)
+        (wait or stop.wait)(TICK_S)
 
 
-def serve(hardware, host, port, takeover=(), note=""):
-    """Run the gate on `hardware` until SIGTERM or Ctrl-C: the brick's own main, and what ev3_sim.py calls with a simulated hardware."""
-    gate = Gate(hardware, takeover)
+def serve(hardware, host, port, takeover=(), note="", clock=time.monotonic, wall=time.time, wait=None, thread=None):
+    """Run the gate on `hardware` until SIGTERM or Ctrl-C: the brick's own main, and what ev3_sim.py calls with a simulated hardware. The last four
+    are a simulator's: its clock, how the watchdog waits on it and what makes the watchdog's thread (name, target, args); the brick's are real time."""
+    gate = Gate(hardware, takeover, clock=clock, wall=wall)
     server = Server(host, port, gate)
     stop = threading.Event()
     # a killed program leaves run-direct motors running: SIGTERM ends serve_forever so the `finally` brakes them (SIGKILL cannot be caught)
@@ -712,7 +713,10 @@ def serve(hardware, host, port, takeover=(), note=""):
         gate.hw.brake()             # whatever the last program left running
     except Exception as exc:        # noqa
         sys.stderr.write("could not brake at start: {}: {}\n".format(type(exc).__name__, exc))
-    threading.Thread(target=watchdog, args=(gate, stop), name="watchdog", daemon=True).start()
+    if thread is None:
+        threading.Thread(target=watchdog, args=(gate, stop, wait), name="watchdog", daemon=True).start()
+    else:
+        thread("gate-watchdog", watchdog, (gate, stop, wait)).start()
     sys.stdout.write("{} listening on {}:{}{}\n".format(NAME, host, server.server_address[1], note))
     sys.stdout.flush()
     try:

@@ -56,7 +56,7 @@ def run_ev3(args, ap: argparse.ArgumentParser) -> None:
 
     profile = web.world_profile(args, ap)
     module.main(["--model", str(args.model), "--world", str(args.world), "--start", str(x), str(y), str(yaw), "--host", host, "--port", str(port),
-                 "--truth-port", str(args.truth_listen), "--profile", str(profile)] + [a for n in args.takeover for a in ("--takeover", n)])
+                 "--truth-port", str(args.truth_listen), "--profile", str(profile)] + (["--clock", str(args.clock)] if args.clock else []) + [a for n in args.takeover for a in ("--takeover", n)])
 
 
 def main(argv=None) -> None:
