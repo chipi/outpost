@@ -635,7 +635,7 @@ for why, d, says in [("a Pollen key on the nxt kind (a duck file copied over)", 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
 
 
-def stand_in(pose, connected=True, truth=True, z=0.052, rate=None):
+def stand_in(pose, connected=True, truth=True, z=0.052, rate=None, late_s=0.0):
     began = time.monotonic()
 
     class H(BaseHTTPRequestHandler):
@@ -646,6 +646,7 @@ def stand_in(pose, connected=True, truth=True, z=0.052, rate=None):
             if self.path == "/api/status":
                 body, code = {"connected": connected}, 200
             elif self.path == "/api/sim/truth" and truth:
+                time.sleep(late_s)
                 body, code = {"wall_ns": time.time_ns(), "pose": list(pose), **({"z": z} if z is not None else {}),
                               **({"sim_time": rate * (time.monotonic() - began)} if rate else {})}, 200
             else:
@@ -687,6 +688,17 @@ for rate, low in ((1.0, False), (0.5, True)):
     s._first = (s._first[0] - int(outpost_host.truth.RTF_MIN_WALL_S * 1e9), s._first[1] - rate * outpost_host.truth.RTF_MIN_WALL_S)       # as if the run were 5 s older, at the same rate
     check(f"a LEGO simulator that serves its own time at {rate} of the clock's: the rtf says it, and it is {'low: no verdict' if low else 'not low'}",
           s.rtf() is not None and abs(s.rtf() - rate) < 0.03 and (s.rtf_low() is not None) == low, s.clock())
+late = stand_in((1.0, 2.0, 0.5), late_s=2.5)
+answered = {}
+for stepped in (True, False):
+    d = {**NXT, "gate": f"127.0.0.1:{late.server_address[1] + 1}", "truth_port": late.server_address[1], **({"stepped": True} if stepped else {})}
+    try:
+        answered[stepped] = outpost_host.truth_reader(outpost_host.parse(d, tmp / "late.json")).read()[0]
+    except OSError as e:
+        answered[stepped] = type(e).__name__
+late.shutdown()
+check("a simulator the machine holds for 2.5 s: a stepped run waits for its truth, since no time of the run passes (RFC-0062); on real time the read is given up as before",
+      answered[True] == (1.0, 2.0, 0.5) and answered[False] == "TimeoutError", answered)
 noz = stand_in((1.0, 2.0, 0.5), z=None)
 blind = outpost_host.parse({**NXT, "gate": f"127.0.0.1:{noz.server_address[1] + 1}", "truth_port": noz.server_address[1]}, tmp / "noz.json")
 try:

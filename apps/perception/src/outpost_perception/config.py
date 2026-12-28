@@ -33,6 +33,7 @@ class Config:
     range_m: float
     range_min_m: float
     moving_period_s: float      # start to start while the navigator says the robot is driving; the profile's period_s when it names none
+    answer_delay_s: float | None = None      # how long an answer takes in a stepped run (RFC-0062), where the clock stands while the model works; None: such a run is refused
 
     @property
     def labels(self) -> list:
@@ -66,7 +67,7 @@ def from_profile(data: dict) -> Config:
     return Config(per["segment"], float(per["period_s"]), float(per["max_answer_age_s"]), float(per["lost_after_s"]), float(per["unscored_confidence"]),
                   int(per["max_calls_per_goal"]), float(per["assoc_m"]), {k: dict(v) for k, v in per["vocabulary"].items()}, cameras[0], mount,
                   int(cam["width_px"]), int(cam["height_px"]), float(cam["hfov_deg"]), float(cam["range_m"]), float(cam["range_min_m"]),
-                  float(per.get("moving_period_s", per["period_s"])))
+                  float(per.get("moving_period_s", per["period_s"])), float(per["answer_delay_s"]) if "answer_delay_s" in per else None)
 
 
 def load(path) -> Config:

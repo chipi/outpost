@@ -16,11 +16,13 @@ from pathlib import Path
 
 from outpost_modelgate import Gateway
 from runfile import perceptioncontract as pc
+from runfile import steppedclock
 
-from outpost_perception import convert, imageclient
+from outpost_perception import convert, imageclient, runclock
 from outpost_perception.config import Config
 
 BACKOFF_CAP = 10        # RFC-0053 3.2: after `unavailable`, the period doubled per failure in a row, at most 10 periods
+LOOK_S = 0.05           # how often a stepped run's loop looks at the pace and the goal's end while it waits for the next ask
 
 
 def depth_png(width: int, height: int, values: list) -> bytes:
@@ -34,7 +36,11 @@ def depth_png(width: int, height: int, values: list) -> bytes:
 
 
 class Asker:
-    def __init__(self, config: Config, image_path, gateway: Gateway, key: str, recording, clock_ns=time.time_ns, image=imageclient.image, say=lambda m: None, keep_frames=None, keep_depth=False):
+    def __init__(self, config: Config, image_path, gateway: Gateway, key: str, recording, clock_ns=time.time_ns, image=imageclient.image, say=lambda m: None, keep_frames=None, keep_depth=False,
+                 run_clock=None):
+        """`run_clock`: a stepped run's (`runclock.RunClock`), then `clock_ns` is its own; None on real time."""
+        self.run_clock = run_clock
+        clock_ns = clock_ns if run_clock is None else run_clock.time_ns
         self.cfg, self.image_path, self.gateway, self.key, self.recording = config, image_path, gateway, key, recording
         self._clock, self._image, self._say = clock_ns, image, say
         self.keep_frames = Path(keep_frames) if keep_frames else None      # a diagnostic, not a robot value: every frame sent is kept under its image_sha256
@@ -42,10 +48,12 @@ class Asker:
         self._lock = threading.Lock()
         self.moving = False             # what the navigator last said (`pace`); standing until it says otherwise
         self.paced = threading.Event()  # set by a change of pace: the loop's wait is worked out again
+        self._goal = 0                  # which goal an ask belongs to: one that comes back in the next goal is not its
         self.begin()
 
     def begin(self, max_s: float | None = None) -> None:
         """A goal's first moment: the counters are the goal's (Q21), the cap is the goal's own time over the period, never above the profile's ceiling (3.9.3)."""
+        self._goal += 1
         self.seq = 0
         self.final = None                   # the reason of the last result when it was final
         self.latest = self.result("unavailable", "starting")
@@ -67,10 +75,10 @@ class Asker:
             out["reason"] = reason
         return out
 
-    def _finish(self, status, reason, frame_id=None, sha=None, **kw) -> dict:
+    def _finish(self, status, reason, frame_id=None, sha=None, goal=None, **kw) -> dict:
         """The result of a finished ask, kept as `latest` and written to the recording with the ask's frame and request hash (3.8.6); None when the goal has ended under it."""
         with self._lock:
-            if self._closed:
+            if self._closed or goal not in (None, self._goal):
                 return None
             self.seq += 1
             final = kw.pop("final", False) or pc.is_final(reason, self.refused_in_a_row)
@@ -102,30 +110,38 @@ class Asker:
         if self.counts["asks"] >= self.cap:
             return self._finish("unavailable", "goal_cap", final=True)
         self.counts["asks"] += 1
+        goal = self._goal
         try:
             got = self._image(self.image_path)
         except imageclient.ImageError as exc:
             self._say(f"no frame: {exc}")
-            return self._finish("unavailable", "no_frame")
+            return self._finish("unavailable", "no_frame", goal=goal)
         if got["status"] == "unavailable":
-            return self._finish("unavailable", "no_camera" if got["reason"] == "no_camera" else "no_frame")
+            return self._finish("unavailable", "no_camera" if got["reason"] == "no_camera" else "no_frame", goal=goal)
         frame = got["frame"]
         captured = frame["captured_at_ns"]
         if frame["origin"] != "sim":      # ADR-0028 decision 6: a remote model is the simulator's; this process never sends another frame's origin
             self.refused_in_a_row += 1
-            return self._finish("unavailable", "refused", captured_at_ns=captured, frame_id=frame["id"])
+            return self._finish("unavailable", "refused", captured_at_ns=captured, frame_id=frame["id"], goal=goal)
         request = {"contract_version": 1, "segment": self.cfg.segment, "frame": frame, "query": {"labels": self.cfg.labels}}
         started = self._clock()
         with self._lock:
-            if self._closed:
+            if self._closed or goal != self._goal:
                 return None
             self._inflight = (request, started)
         meta = {}
+        began = time.monotonic()
         doc, record = self.gateway.call(request, key=self.key, meta=meta)
+        if self.run_clock is not None:      # the clock stood while the model worked: the answer arrives the stated delay later, and the record says so
+            took = time.monotonic() - began
+            self.run_clock.sleep(self.cfg.answer_delay_s)
+            record = {**record, "latency_ms": round(self.cfg.answer_delay_s * 1000)}
         with self._lock:
-            if self._closed:
+            if self._closed or goal != self._goal:
                 return None                 # the goal's recording ended while the call was out: `stop` wrote its `goal_ended`, and this answer is the goal's no more
             self._inflight = None
+        if self.run_clock is not None:
+            self.counts["real_call_s"] = round(self.counts.get("real_call_s", 0.0) + took, 3)
         self.counts["calls"] += 1
         self.counts["live_calls"] += record["mode"] == "live"
         self.counts["cost_usd"] += record.get("cost_usd") or 0.0
@@ -138,7 +154,7 @@ class Asker:
             reason = doc["reason"]
             self.refused_in_a_row = self.refused_in_a_row + 1 if reason == "refused" else 0
             self.unavailable_in_a_row = self.unavailable_in_a_row + 1 if reason == "unavailable" else 0
-            return self._finish("unavailable", reason, captured_at_ns=captured, frame_id=frame["id"], sha=sha)
+            return self._finish("unavailable", reason, captured_at_ns=captured, frame_id=frame["id"], sha=sha, goal=goal)
         self.refused_in_a_row = self.unavailable_in_a_row = 0
         depth = (got.get("depth") or {}).get("values")
         evidence = {"frame_id": frame["id"], "answer_seq": self.seq + 1, "captured_at_ns": captured, "request_sha256": sha}
@@ -147,7 +163,7 @@ class Asker:
         self.counts["unranged"] += unranged
         if unranged:
             self._say(f"{unranged} item(s) of {frame['id']} had no depth and no ground range: not detections")
-        return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha)
+        return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha, goal=goal)
 
     def _keep(self, frame: dict, record: dict, depth: dict | None = None) -> None:
         """The frame the call carried, byte for byte, as `<image_sha256>.<png|jpg>` in the folder `keep_frames` names, so an answer can be checked against what the model saw; with `keep_depth` and a depth, `<image_sha256>.depth.png` beside it (16-bit greyscale, the uint16 millimetres). A failure to write is said, never raised."""
@@ -192,12 +208,13 @@ class Loop:
     """The asks of one goal: started at `record.start`, stopped at `record.stop`. One ask at a time in one thread; the next starts `delay_s` after the last one started, or when it finishes."""
 
     def __init__(self, asker: Asker, mono=time.monotonic):
-        self.asker, self._mono = asker, mono
+        self.asker, self._clock = asker, asker.run_clock
+        self._mono = mono if self._clock is None else self._clock.monotonic
         self._done = threading.Event()
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        self._thread = threading.Thread(target=self._run, name="perception-asks", daemon=True)
+        self._thread = steppedclock.thread(time if self._clock is None else self._clock.fresh(), runclock.ASKS, self._run)
         self._thread.start()
 
     def _run(self) -> None:
@@ -221,7 +238,10 @@ class Loop:
             left = self.asker.delay_s() - (self._mono() - began)
             if left <= 0:
                 return False
-            self.asker.paced.wait(left)
+            if self._clock is None:
+                self.asker.paced.wait(left)
+            else:
+                self._clock.sleep(min(left, LOOK_S))
         return True
 
     def _gave_up(self) -> None:
@@ -235,6 +255,6 @@ class Loop:
         self._done.set()
         self.asker.paced.set()
         out = self.asker.stop()
-        if self._thread is not None and self._thread is not threading.current_thread():
+        if self._clock is None and self._thread is not None and self._thread is not threading.current_thread():      # a stepped run's thread ends at its next turn
             self._thread.join(timeout=0.3)      # a call in flight was written `goal_ended` and is abandoned (a daemon thread): its timeout is not waited for
         return out

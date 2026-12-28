@@ -36,7 +36,8 @@ class Refused(Exception):
 
 
 class Recording:
-    def __init__(self, folder, segment: str, clock_ns=time.time_ns, stand_in: bool = False):
+    def __init__(self, folder, segment: str, clock_ns=time.time_ns, stand_in: bool = False, stepped: bool = False):
+        self.stepped = stepped            # `clock_ns` is a stepped run's, which starts at one fixed date: the file is named by, and says, when it was really made
         self.stand_in = stand_in          # the gateway answers from a test's fake: the file says so, since a call record's `live` only says a call went out
         self.folder, self.segment, self._clock = Path(folder), segment, clock_ns
         self.path: Path | None = None
@@ -59,7 +60,8 @@ class Recording:
             stamp = datetime.fromtimestamp(now / 1e9, tz=timezone.utc)
             try:
                 self.folder.mkdir(parents=True, exist_ok=True)
-                self.path = self.folder / f"{stamp:%Y%m%dT%H%M%S}-{now % 1_000_000_000 // 1_000_000:03d}-{SENSOR}.mcap"
+                made = time.time_ns() if self.stepped else now
+                self.path = self.folder / f"{datetime.fromtimestamp(made / 1e9, tz=timezone.utc):%Y%m%dT%H%M%S}-{made % 1_000_000_000 // 1_000_000:03d}-{SENSOR}.mcap"
                 self._fh = open(self.path, "wb")
                 self._writer = Writer(self._fh, use_chunking=False)
                 self._writer.start()
@@ -80,7 +82,7 @@ class Recording:
         return {"kind": "record", "sensor": SENSOR, "created_utc": stamp.isoformat(timespec="milliseconds"), "streams": json.dumps(list(STREAMS)), "decimate_hz": "full",
                 "max_s": "" if max_s is None else str(max_s), "note": "", "reader.contract": str(CONTROL_CONTRACT), "reader.version": program_version(), "reader.program": PROTOCOL,
                 "compression": "none", "host.os": platform.platform(), "started_at_ns": str(now_ns), "perception.segment": self.segment,
-                **({"perception.stand_in": "true"} if self.stand_in else {})}
+                **({"perception.stand_in": "true"} if self.stand_in else {}), **({"real_started_at_ns": str(time.time_ns())} if self.stepped else {})}
 
     def _write(self, stream: str, topic_data: bytes, log_time: int) -> bool:
         with self._lock:

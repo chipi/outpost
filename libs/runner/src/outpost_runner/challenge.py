@@ -336,7 +336,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("runs/challenges"), help="per run: ticks.jsonl and result.json")
     ap.add_argument("--keep-up", action="store_true", help="leave the simulator running at the end")
     hostsession.add_args(ap)
-    ap.add_argument("--stepped", action="store_true", help="one simulated clock for every program (RFC-0062): the same seed gives the same run whatever else the machine does. The NXT in mujoco only")
+    ap.add_argument("--stepped", action="store_true", help="one simulated clock for every program (RFC-0062): the same seed gives the same run whatever else the machine does. The LEGO robots in mujoco only")
     ap.add_argument("--payload", help="the navigator to run, a command that keeps the payload contract (default: the robot's own)")
     ap.add_argument("--start", type=floats(3), help="x,y,yaw: a probe starts the duck here, named in the seed's world as a run of it "
                     "shows it (ticks, truth); every run then uses --seed itself")

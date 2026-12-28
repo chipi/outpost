@@ -332,7 +332,7 @@ class GoalWatch:
                     self.copy.truth_ended(self.truth_log.last_ns)
                 try:
                     # the navigator's own run ends `ended` whatever its goal came to; the runner saw the goal's state, so the official run's end says it
-                    until = time.time_ns() if any(p is not None and p.path is not None for p in (self.part, self.pcp)) else None     # the recording's stop: the part's last window runs to here (Q29)
+                    until = self.clock.time_ns() if any(p is not None and p.path is not None for p in (self.part, self.pcp)) else None     # the recording's stop: the part's last window runs to here (Q29)
                     more = {"part_until_ns": until} if until is not None else {}        # a goal with no reader finishes its copy as it always did
                     if self.pcp is not None and perceptioncheck.remote_of(self.pcp.path) == "live":
                         self.build = {**self.build, "remote": "live"}     # written only when a call reached a model (ADR-0028's amendment, rule 2); the run record has it from here, and runner.json
@@ -685,7 +685,7 @@ class NavRunner:
             except (PartRefused, ValueError) as exc:
                 return {"error": {"code": "reader_refused", "message": str(exc)}}
         if self.perception and self.has_truth:      # the robot stands until the goal starts, and the process captures its first frame when its recording starts, before the sampler's first sample: a read of
-            stood.append(self._stood())             # the truth before and one after place that frame (the referee's read; the navigator and the process are given nothing, ADR-0022)
+            stood.append(self._stood(clock))             # the truth before and one after place that frame (the referee's read; the navigator and the process are given nothing, ADR-0022)
         if self.perception:         # the second controller (RFC-0053 1.4, 3.3): its own seam, its own `held` refusal; the first is given back when this one refuses
             try:
                 pcp = PartRecording(self.perception["control"], what="perception process").start()
@@ -694,7 +694,7 @@ class NavRunner:
                     part.stop()
                 return {"error": {"code": "reader_refused", "message": str(exc)}}
             if self.has_truth:
-                stood.append(self._stood())
+                stood.append(self._stood(clock))
         # told to the navigator (contract 1.2), which raises one anomaly each; a 1.1 navigator ignores the field and raises none
         try:
             with steppedclock.lent(clock, steppedclock.NAV_REQUEST):       # the navigator waits for the robot's first state before it answers
@@ -753,7 +753,7 @@ class NavRunner:
         except (OSError, ValueError) as exc:
             return {"error": {"code": "truth_unreadable", "message": f"the truth cannot be read now: {exc}"}}
 
-    def _stood(self) -> tuple | None:
+    def _stood(self, clock=time) -> tuple | None:
         """One read of the truth for the log, `(wall_ns, pose, z, quat, sim_time)`, or None when it cannot be read (the sampler's samples are then all the log has)."""
         try:
             reader = outpost_host.truth_reader(self.host)
@@ -763,7 +763,7 @@ class NavRunner:
                 reader.close()
         except (OSError, ValueError):
             return None
-        return time.time_ns(), pose, z, quat, sim_time
+        return clock.time_ns(), pose, z, quat, sim_time
 
     def posture_now(self) -> dict:
         """`runner.posture`: the chassis's posture now, read by the referee like `runner.truth` (the token is its alone): the tilt, its peaks and each drive element's floor contact since the

@@ -247,7 +247,7 @@ SENSOR_KINDS = {
     # gateway's (`vision.point` or `vision.detect`); `model` is the gateway block's alias the process asks (the host service refuses an alias the block lacks); the times are seconds; `assoc_m` is how close two detections of a kind in one answer are one (the process merges its own duplicates,
     # 3.8.1); `standing_pitch_deg` and `standing_z_m`, both optional, are what the body's rest adds to the camera's mount (the mount's signs: a nose-up body is a negative pitch), read by the
     # conversion only, since a world builds the camera from the mount and tips the body itself; `vocabulary` is the kinds the model is asked for, each with its nominal size (a declared prior, never read from the scene) and, optionally, other names for it
-    "perception": {**SENSOR_ID, "segment": "str", "model": "alias", "period_s": "pos", "moving_period_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos", "max_calls_per_goal": "int",
+    "perception": {**SENSOR_ID, "segment": "str", "model": "alias", "period_s": "pos", "moving_period_s": "pos", "answer_delay_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos", "max_calls_per_goal": "int",
                    "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "vocabulary": "vocab"},
 }
 

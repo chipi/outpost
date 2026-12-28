@@ -1237,6 +1237,7 @@ Proposed block, `variants.sim.sensors.perception`:
 | `segment` | `"vision.point"` | (text, no provenance entry) | Q33 |
 | `period_s` | 3.0 | `chosen` | start-to-start spacing of asks; above the measured latency of a point call (about 2 s for ER 2) so asks do not queue; detect (2 to 5 s) needs 5 |
 | `moving_period_s` (contract 2) | 9.0 | `chosen` | the spacing while the navigator says the robot drives; never under `period_s`; absent: one pace |
+| `answer_delay_s` (RFC-0062) | 1.84 | `chosen` | how long an answer takes in a stepped run, where the clock stands while the model works: the median of 90 paid answers of 2026-12-28; read by no other run; absent: a stepped run is refused |
 | `max_answer_age_s` | 8.0 | `chosen` | the oldest capture accepted when the answer arrives; above the longest measured detect (5 s) with margin; sets the length of the pose trail (3.8.3) |
 | `lost_after_s` | 30.0 | `chosen` | no `answer` for this long raises `perception_lost` (stage (a)) |
 | `unscored_confidence` | 0.5 | `chosen` | Q34 |

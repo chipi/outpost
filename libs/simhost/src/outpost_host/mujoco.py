@@ -67,7 +67,15 @@ def _token(host: MujocoHost) -> str | None:
     return host.truth_token or os.environ.get(TOKEN_ENV) or None
 
 
-def _get(url: str, timeout: float = 2.0, token: str | None = None) -> dict:
+TRUTH_S = 2.0                # real seconds a read of the truth may take
+STEPPED_TRUTH_S = 60.0       # ... in a stepped run (RFC-0062): the clock's own limit, since the run stands still while the machine holds its simulator
+
+
+def _patience(host: MujocoHost) -> float:
+    return TRUTH_S if host.clock_socket is None else STEPPED_TRUTH_S
+
+
+def _get(url: str, timeout: float = TRUTH_S, token: str | None = None) -> dict:
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"} if token else {})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
@@ -79,7 +87,7 @@ def _truth_url(host: MujocoHost, path: str) -> str:
 
 def read_truth(host: MujocoHost) -> tuple:
     """(wall_ns, (x, y, yaw)) now, from the simulator's own clock and model (outpost_brick SimRobot.truth; ev3_sim_mujoco.MujocoHardware.sim_truth)."""
-    r = _get(_truth_url(host, "/api/sim/truth"), token=_token(host))
+    r = _get(_truth_url(host, "/api/sim/truth"), timeout=_patience(host), token=_token(host))
     return r["wall_ns"], tuple(r["pose"])
 
 
@@ -114,7 +122,7 @@ class Truth:
         self._host = host
 
     def read(self) -> tuple:
-        r = _get(_truth_url(self._host, "/api/sim/truth"), token=_token(self._host))
+        r = _get(_truth_url(self._host, "/api/sim/truth"), timeout=_patience(self._host), token=_token(self._host))
         pose = tuple(r["pose"])
         if "z" not in r:
             raise ValueError(f"the truth port at {self._host.gate.rpartition(':')[0]}:{self._host.truth_port} answered no `z`: a gate program from before the height was served")

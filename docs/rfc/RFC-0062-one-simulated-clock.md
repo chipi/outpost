@@ -1,10 +1,12 @@
 # RFC-0062: One simulated clock for the LEGO robots
 
-**Status:** Accepted 2026-12-28 (the operator), for the NXT, with the amendment of section 6.
+**Status:** Accepted 2026-12-28 (the operator), for the NXT, with the amendment of section 6; step 5
+(the EV3, then the camera robot) approved by the operator the same day.
 Steps 1 to 4 are built for the NXT (2026-12-28): `outpost-host up nxt-shooterbot mujoco --stepped`
 brings it up on one clock, the same goal gives the same run (`make test-stepped`), and
 `outpost-runner challenge N --robot nxt-shooterbot --stepped` runs a challenge on it. Mission Control
-does not offer it yet, and the EV3 and the duck are on real time.
+does not offer it yet. Step 5 is built (2026-12-28): `ev3-base`, `ev3-track3r` and the camera robot
+`ev3-base-oak` take `--stepped` too. The duck is on real time.
 **Date:** 2026-12-28
 
 ## 1. The problem
@@ -84,6 +86,27 @@ in real time, so no scene differs. The smallest clearance is 0.167 m on both; th
 by 0.0005 m in the median and 0.09 m at most (challenge 14, seed 5). What it does not show: these
 scenes all pass, so it says nothing about a scene near its limit, and one real run a scene does not
 measure how much real time itself varies.
+
+**Step 5, the EV3, measured 2026-12-28.** `sim_stepped.py`: one goal ten times over on `ev3-base`
+and three times on `ev3-track3r` gives one trace each, also with the gate, the connector, the
+navigator and the referee each stopped for 3 s. The first pass on the Track3r failed one of these:
+the referee gave up a reading of the true position after 2 s, so the record lost it, though the
+robot drove the same. In a stepped run it now waits as long as the clock does, and so do the
+connector and the picture's reader. Challenges 1 to 20, seeds 1 to 3, one build (69c283e6), the
+rule written first: 60 of 60 passed stepped and 60 of 60 in real time. The end error differs by
+0.0005 m in the median and 0.045 m at most, the smallest clearance by 0.042 m at most. It does not
+show more than step 4's did: every scene passes, and real time ran once a scene.
+
+**Step 5, the camera robot, measured 2026-12-28.** `ev3-base-oak` looks for the green cube, a
+stand-in for the vision model reading the pictures: the same goal three times gives one trace, and
+the same with each of the five programs stopped for 3 s, the vision program among them (42 s
+simulated in 6 s). The picture is taken and the model works while the clock stands; the answer
+arrives `answer_delay_s` later, 1.84 s in this robot's profile (the median of 90 paid answers), and
+the call's record gives that delay, not the real one, which is in the goal's counts. The numbers the
+camera gives its frames are left out of the comparison: they count over the camera's life, not the
+run's. Every answer takes the same time here, and on a robot one in ten took more than 3.4 s, so a
+stepped run says nothing about a slow answer. No paid model has run on this clock: its words vary
+from call to call, so the same goal need not give the same run.
 
 **What the thinking took.** Each navigator tick of a stepped run records its real time (`real_ms`),
 and the run ends with their summary (event `real_time`: the median, the 95th percentile, the most,

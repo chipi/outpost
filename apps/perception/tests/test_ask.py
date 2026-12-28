@@ -3,6 +3,7 @@ socket; each result conforms to the contract as recorded, `final` is as the tabl
 in flight at the goal's end is written `goal_ended` and abandoned. No real model, no render.
 Run: cd apps/perception && uv run python tests/test_ask.py"""
 
+import argparse
 import dataclasses
 import hashlib
 import json
@@ -14,9 +15,9 @@ import zlib
 from pathlib import Path
 
 from outpost_modelgate import Gateway
-from outpost_perception import ask, config, record
+from outpost_perception import ask, cli, config, gatewayconf, record, runclock
 from rig import HEIGHT, PROFILE, T0, WIDTH, Checks, Face, fakes, points, scratch
-from runfile import mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg
+from runfile import mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg, steppedclock
 
 check = Checks("PERCEPTION ASK")
 tmp = scratch("pa-")
@@ -34,16 +35,17 @@ def read(path):
 class Rig:
     """A provider (what it replies is `respond`), a face, a recording and an asker; `with` closes them."""
 
-    def __init__(self, name, respond, face_kw=None, config=cfg, timeout_s=None, gateway=None, keep_frames=None, keep_depth=False):
+    def __init__(self, name, respond, face_kw=None, config=cfg, timeout_s=None, gateway=None, keep_frames=None, keep_depth=False, run_clock=None):
         self.dir = tmp / name
         self.dir.mkdir()
         self.provider = fakes.FakeProvider(respond)
         self.face = Face(self.dir / "f.sock", **(face_kw or {}))
         reg = fakes.registry(self.provider.url, **({"timeout_s": {"vision": timeout_s}} if timeout_s else {}))
-        self.recording = record.Recording(self.dir / "rec", config.segment)
+        self.registry = reg
+        self.recording = record.Recording(self.dir / "rec", config.segment, **({"clock_ns": run_clock.time_ns, "stepped": True} if run_clock else {}))
         self.recording.start()
-        self.gateway = (gateway or Gateway)(reg) if gateway is None else gateway(reg)
-        self.asker = ask.Asker(config, self.dir / "f.sock", self.gateway, KEY, self.recording, keep_frames=keep_frames, keep_depth=keep_depth)
+        self.gateway = gatewayconf.gateway_for(reg, run_clock) if gateway is None else gateway(reg)
+        self.asker = ask.Asker(config, self.dir / "f.sock", self.gateway, KEY, self.recording, keep_frames=keep_frames, keep_depth=keep_depth, run_clock=run_clock)
 
     def close(self):
         self.recording.stop()
@@ -230,6 +232,69 @@ loop.stop()
 loop._thread.join(2)
 check("a goal that ends in the long wait ends at once", not loop._thread.is_alive() and time.monotonic() - t < 1.0)
 r.face.close(); r.provider.close()
+
+# an answer that comes back after its goal, when the next goal runs already (goals follow each other in seconds, a call may take a minute)
+r = Rig("late", lambda *a: fakes.reply(payload=fakes.chat(points(("red cube", 320, 240))), delay=1.0))
+first = ask.Loop(r.asker)
+first.start()
+time.sleep(0.3)
+first.stop()
+r.recording.start()
+r.asker.begin()
+first._thread.join(5)
+_, answers = r.messages()
+check("an answer that comes back when the next goal runs is not that goal's: no result, no record, no count", r.asker.served()["seq"] == 0 and answers == [] and r.asker.counts["calls"] == 0,
+      (r.asker.served(), len(answers), r.asker.counts))
+r.face.close(); r.provider.close()
+
+# a stepped run (RFC-0062): the clock stands while the model works, and its answer arrives the profile's delay later, however long the model really took
+def stepped(name, really_s, drive=None):
+    """Seven seconds of a goal on a served clock: the simulated second of each request, and of each answer as a navigator that looks every 0.1 s sees it."""
+    served = steppedclock.SteppedClock()
+    server = steppedclock.serve(tmp / f"{name}.sock", served)
+    clock, asked, seen = runclock.RunClock(tmp / f"{name}.sock"), [], []
+
+    def respond(*a):
+        asked.append(round(served.monotonic() - 1000.0, 3))
+        return fakes.reply(payload=fakes.chat(points(("red cube", 320, 240))), delay=really_s)
+
+    r = Rig(name, respond, config=dataclasses.replace(cfg, period_s=3.0, moving_period_s=9.0, answer_delay_s=1.84), run_clock=clock)
+    served.expect("navigator")
+    served.join("navigator")
+    loop = ask.Loop(r.asker)
+    loop.start()
+    for n in range(70):
+        served.sleep(0.1)
+        if (seq := r.asker.served()["seq"]) > len(seen):
+            seen.append(round(served.monotonic() - 1000.0, 3))
+        if drive and n in drive:
+            r.asker.pace(drive[n])
+    began = time.monotonic()
+    out = loop.stop()
+    took = time.monotonic() - began
+    served.sleep(2.0)
+    loop._thread.join(5)
+    served.leave()
+    calls, answers = r.messages()
+    ended = not loop._thread.is_alive()
+    r.face.close(); r.provider.close(); server.shutdown(); server.server_close()
+    return {"asked": asked, "seen": seen, "answers": [(a["seq"], a["answered_at_ns"]) for a in answers], "calls": [(c["started_at_ns"], c["latency_ms"], c.get("reason")) for c in calls]}, ended, took, out
+
+
+quickly, ended, took, out = stepped("st-quick", 0.0)
+slowly, ended2, _, out2 = stepped("st-slow", 0.7)
+check("stepped: asks at 0, 3 and 6 s of the clock, each answer 1.84 s after its ask, and the one still out at the goal's end is goal_ended", quickly["asked"] == [0.0, 3.0, 6.0] and quickly["seen"] == [1.9, 4.9]
+      and [c[1:] for c in quickly["calls"]] == [(1840, None), (1840, None), (1000, "goal_ended")], quickly)
+check("... and a model that really takes 0.7 s longer changes nothing of it", slowly == quickly and out2["perception"]["real_call_s"] > 1.2, (slowly, out2))
+check("... and the goal's end is not waited for, and its thread ends", ended and ended2 and took < 0.25, (ended, ended2, took))
+paced, _, _, _ = stepped("st-pace", 0.0, drive={5: True, 49: False})
+check("... driving, the next ask waits for the longer period; at a stand it is due at once", len(paced["asked"]) == 2 and paced["asked"][0] == 0.0 and 5.0 <= paced["asked"][1] <= 5.05, paced["asked"])
+try:
+    cli.build(argparse.Namespace(profile=PROFILE, clock=tmp / "none.sock", state=tmp, image_socket=tmp / "none", stand_in=True), Rig("st-none", good()).registry, KEY)
+    said = ""
+except config.ConfigError as exc:
+    said = str(exc)
+check("a stepped run of a profile that does not say how long an answer takes is refused", "answer_delay_s" in said, said)
 
 # a final result ends the loop by itself
 r = Rig("loopfinal", BUDGET, config=quick)

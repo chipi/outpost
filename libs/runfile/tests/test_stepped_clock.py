@@ -216,6 +216,14 @@ at = [float(x.split()[2]) for x in lines]
 check("three programs in processes of their own, one clock: every line in the order of its time", codes == [0, 0, 0] and len(lines) == 120 and at == sorted(at), (codes, len(lines)))
 check("... the same again, and with each of them stopped for a second by the machine", all(across(who) == (codes, lines) for who in ("nobody", "one", "two", "three")))
 
+clock = SteppedClock(limit_s=5)
+clock.expect("waits")
+clock.join("waits")
+began = clock.monotonic()
+clock.sleep(1e-14)
+check("a wait too short to change the clock's number still moves it: a loop that waits for what is left of a period would ask for it for ever", clock.monotonic() > began, clock.monotonic() - began)
+clock.leave()
+
 with tempfile.TemporaryDirectory(prefix="clk-") as d:
     clock = SteppedClock(limit_s=5)
     server = steppedclock.serve(Path(d) / "c.sock", clock)

@@ -33,5 +33,6 @@ def from_arguments(base_url: str | None, alias: str | None, coords: str | None, 
     return registry(base_url, alias, coords), read_key_file(path, var=KEY_VAR)
 
 
-def gateway_for(reg: Registry) -> Gateway:
-    return Gateway(reg)
+def gateway_for(reg: Registry, run_clock=None) -> Gateway:
+    """`run_clock`: a stepped run's, which its call records are stamped by."""
+    return Gateway(reg) if run_clock is None else Gateway(reg, clock_ns=run_clock.time_ns, monotonic_ns=run_clock.monotonic_ns)

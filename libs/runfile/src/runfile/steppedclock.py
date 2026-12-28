@@ -27,6 +27,9 @@ from pathlib import Path
 from . import jsonrpc
 
 
+LEAST_S = 1e-6          # the shortest wait: one the clock's number is too coarse for would leave the time as it was, and the loop that asked would ask for ever
+
+
 class Stalled(RuntimeError):
     """The clock stood for longer than its limit in real time."""
 
@@ -147,7 +150,7 @@ class SteppedClock:
             name = self._names.get(threading.get_ident())
             if name is None:
                 raise RuntimeError(f"thread {threading.current_thread().name!r} waits on the stepped clock and is not counted: `expect` and `join` it")
-            self._waits[name] = (self._now + max(0.0, seconds), event)
+            self._waits[name] = (self._now + (max(LEAST_S, seconds) if seconds > 0.0 else 0.0), event)
             self._turn()
             while self._go != name:
                 if self._broken:

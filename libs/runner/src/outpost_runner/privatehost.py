@@ -96,7 +96,9 @@ def processes_with(needle: str, ignore: tuple = ()) -> list:
 
 
 class PrivateHost:
-    def __init__(self, arm: Path, pairs: list, data: Path, prefix: str = "ps-", argv=service_argv, keep: bool = False, models: Path | None = None):
+    def __init__(self, arm: Path, pairs: list, data: Path, prefix: str = "ps-", argv=service_argv, keep: bool = False, models: Path | None = None, gateway: dict | None = None):
+        """`gateway`: the installation's block of that name, for a robot whose profile names a vision model; None: its perception process is off."""
+        self.gateway = gateway
         self.arm, self.pairs, self.data, self.prefix, self.argv, self.keep, self.models = Path(arm), list(pairs), Path(data), prefix, argv, keep, models
         self.tmp: Path | None = None
         self.url = ""
@@ -123,8 +125,8 @@ class PrivateHost:
             (self.tmp / "service-data").mkdir()
             (self.tmp / "gate-data").mkdir()
             self.installation = self.tmp / "installation.json"
-            self.installation.write_text(json.dumps(installation_for(self.arm, self.pairs, self.url, self.tmp, self.data,
-                                                                     pollen_settings() if any(e == "pollen" for _, e in self.pairs) else None, self.models), indent=1))
+            self.installation.write_text(json.dumps({**({"gateway": self.gateway} if self.gateway else {}), **installation_for(self.arm, self.pairs, self.url, self.tmp, self.data,
+                                                                     pollen_settings() if any(e == "pollen" for _, e in self.pairs) else None, self.models)}, indent=1))
             # nxt-web, a program the service starts, records into $OBSERVATORY_DATA and keeps its settings under $OUTPOST_GATE_DATA: in this folder, never the checkout's or the operator's
             log = open(self.tmp / "host.log", "w")
             env = dict(self.env(log), OBSERVATORY_DATA=str(self.tmp / "service-data"), OUTPOST_GATE_DATA=str(self.tmp / "gate-data"))

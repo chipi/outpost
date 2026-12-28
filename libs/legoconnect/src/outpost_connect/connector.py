@@ -28,6 +28,7 @@ NAME = "outpost-connector"
 POLL_HZ = 20.0
 RECONNECT_S = 0.5
 CALL_TIMEOUT_S = 5.0
+STEPPED_CALL_TIMEOUT_S = 60.0       # a stepped run (RFC-0062) stands still while the machine holds the gate: only the clock's own limit ends it
 PASSED = ("gate.who", "gate.acquire", "gate.takeover", "gate.keepalive", "gate.release", "robot.stop", "robot.health")
 
 
@@ -45,11 +46,11 @@ class Remote(Exception):
 class GateLink:
     """One connection to the gate's TCP socket: `hello {client}` answered and its protocol checked, then one request at a time."""
 
-    def __init__(self, address: tuple, client: str):
+    def __init__(self, address: tuple, client: str, timeout_s: float = CALL_TIMEOUT_S):
         self.address, self.client = address, client
         self._lock = threading.Lock()
         self._id = 0
-        self._sock = socket.create_connection(address, timeout=CALL_TIMEOUT_S)
+        self._sock = socket.create_connection(address, timeout=timeout_s)
         self._f = self._sock.makefile("rw")
         try:
             token = os.environ.get("OUTPOST_HOST_TOKEN")      # a gate beyond loopback asks for it in `hello` (ADR-0040 decision 11)
@@ -88,6 +89,7 @@ class Hub:
 
     def __init__(self, address: tuple, settings: Settings, poll_hz: float = POLL_HZ, clock=time):
         self.address, self.poll_s, self._clock = address, 1.0 / poll_hz, clock
+        self.call_timeout_s = CALL_TIMEOUT_S if clock is time else STEPPED_CALL_TIMEOUT_S
         self.confirmed: list = []        # the subscriptions of a stepped run (Confirmed), given each state in turn: robot states first, then the range
         self.builder = StateBuilder(settings)
         self.cond = threading.Condition()
@@ -130,7 +132,7 @@ class Hub:
         while not self._stop.is_set():
             try:
                 if link is None:
-                    link = GateLink(self.address, NAME)
+                    link = GateLink(self.address, NAME, self.call_timeout_s)
                     if seen:
                         self.builder.new_epoch()
                     seen = True
@@ -211,7 +213,7 @@ class _Client(socketserver.StreamRequestHandler):
 
     def link(self) -> GateLink:
         if self._link is None:
-            self._link = GateLink(self.server.address, self._name)
+            self._link = GateLink(self.server.address, self._name, self.server.hub.call_timeout_s)
         return self._link
 
     def gate(self, method: str, params: dict | None = None):

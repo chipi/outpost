@@ -576,10 +576,11 @@ test-evaluation: sync-libs $(if $(filter duck,$(ROBOT)),sync-robots,sync-gate) #
 	cd libs/runner && $(SIM_LOCK) -- uv run --frozen python tests/sim_evaluation.py --robot $(ROBOT) $(EVAL_ARGS)
 
 .PHONY: test-stepped
-test-stepped: sync-libs sync-gate ## NOT in CI (RFC-0062): one trace on the stepped clock. The NXT's gate program, connector and navigator as processes, then the core path of the NXT and of the EV3 through a private host service and its referee: the same goal gives the same run to the last digit, also with each program stopped by the machine for 3 s. Needs the robots' meshes; no lock around it (the host service takes it for each bring-up)
+test-stepped: sync-libs sync-gate sync-perception ## NOT in CI (RFC-0062): one trace on the stepped clock. The NXT's gate program, connector and navigator as processes, then the core path of the NXT, of the EV3 and of the camera robot (a stand-in answers for its model) through a private host service and its referee: the same goal gives the same run to the last digit, also with each program stopped by the machine for 3 s. Needs the robots' meshes; no lock around it (the host service takes it for each bring-up)
 	cd libs/navcore && uv run --frozen python tests/test_stepped_nxt.py
 	cd libs/runner && uv run --frozen python tests/sim_stepped.py $(STEPPED_ARGS)
 	cd libs/runner && uv run --frozen python tests/sim_stepped.py --robot ev3-base $(STEPPED_ARGS)
+	cd libs/runner && uv run --frozen python tests/sim_stepped.py --robot ev3-base-oak $(STEPPED_ARGS)
 
 .PHONY: test-bench-rig
 test-bench-rig: sync-libs sync-gate ## NOT in CI (RFC-0042's amendment of 2026-12-22): the bench rig in MuJoCo on a private host service: up through hostsession, the truth pose is the start, the gate's range_m against the truth at four distances, robot.move refused, down; then `outpost-runner bench run sensors/benches/range/ev3-us-distance.json`: the run exists, validates, is listed, its steps are within the rule; the simulator lock is taken here, as test-core-path takes it; `make test-core-path ROBOT=bench-rig` is refused (the rig has no navigator, no goal and no scenario suite)

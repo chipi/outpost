@@ -29,6 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CLOCK_UP_S = 2.0             # as the NXT's: a stepped clock runs this long by itself, for the first samples, and then stands until a goal
+CLOCK_LIMIT_S = 90.0         # real seconds without a turn that end a stepped run: over the 60 s a vision model may take for one answer
 
 
 def load_gate(path=None):
@@ -117,7 +118,7 @@ def main(argv=None):
     if args.clock:
         from runfile import clock, steppedclock
 
-        clock.use(steppedclock.SteppedClock(idle_after_s=CLOCK_UP_S))
+        clock.use(steppedclock.SteppedClock(idle_after_s=CLOCK_UP_S, limit_s=CLOCK_LIMIT_S))
         for name in (steppedclock.CONNECTOR, "gate-watchdog"):      # before the clock can be reached: time starts when both are there, not at a moment the machine chose
             clock.current().expect(name)
         steppedclock.serve(args.clock, clock.current())

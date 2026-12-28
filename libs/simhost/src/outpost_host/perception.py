@@ -116,7 +116,7 @@ class Perception:
         if image is None:       # a profile that names perception on a host that can give it no frames: said, never run without it
             return _failed(job, f"the profile names a perception sensor and a {host.kind} host with {'no truth' if not K.has_truth(host) else 'no image socket'} cannot give it frames")
         try:
-            return self._start(job, image)
+            return self._start(job, image, getattr(host, "clock_socket", None))
         except Exception as exc:        # a program that is not built, a key file that is not there, a face that does not answer: the robot stays up
             try:
                 self.stop(job)
@@ -124,7 +124,7 @@ class Perception:
                 pass
             return _failed(job, str(exc))
 
-    def _start(self, job, image: Path) -> dict:
+    def _start(self, job, image: Path, clock: Path | None = None) -> dict:
         program = Path(self.program) if self.program else _repo_path("apps", "perception", ".venv", "bin", PROGRAM)
         gateway = getattr(job.installation, "gateway", None)
         if gateway is None:
@@ -142,7 +142,7 @@ class Perception:
         state.mkdir(parents=True, exist_ok=True)
         argv = [str(program), "serve", "--profile", str(_profile(job)), "--image-socket", str(image), "--navigator-socket", str(image.with_name(f"{job.robot}-perception.sock")), "--state", str(state), "--address-file", str(address), "--name", job.robot,
                 "--gateway-base", gateway.base_url, "--model", alias, "--coords", coords,
-                *(["--stand-in"] if gateway.stand_in else []), *(["--keep-frames", str(state / "frames")] if self.keep_frames else [])]
+                *(["--clock", str(clock)] if clock else []), *(["--stand-in"] if gateway.stand_in else []), *(["--keep-frames", str(state / "frames")] if self.keep_frames else [])]
         environ = {**(self.environ if self.environ is not None else os.environ), childenv.VISION_KEY_FILE: str(gateway.key_file)}
         job.report("starting the perception process")
         proc = start_daemon(argv, job.state, _name(job), env=childenv.perception_env(environ), program=str(address), replace_env=True)

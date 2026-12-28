@@ -12,6 +12,7 @@ an image socket that does not answer. A failure here fails the perception row, n
 """
 
 import argparse
+import functools
 import json
 import os
 import signal
@@ -22,8 +23,9 @@ from pathlib import Path
 
 from outpost_modelgate.keyfile import KeyFileError
 
-from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, gatewayconf, imageclient, record, seam
+from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, gatewayconf, imageclient, record, runclock, seam
 
+STEPPED_IMAGE_S = 60.0      # a stepped run stands still while the machine holds the simulator: only the clock's own limit ends the wait for a picture
 READY_S = 30.0      # chosen, as the reader's and the face's: the face binds its socket after the host service started the robot
 
 
@@ -60,9 +62,14 @@ def build(args, registry, key, gateway=None):
     """The process's parts: (the control server, the asker's factory). `gateway`: a test's own; None builds the library's from `registry`."""
     cfg = config.load(args.profile)
     check_size(cfg, registry)
-    gw = gateway or gatewayconf.gateway_for(registry)
-    rec = record.Recording(Path(args.state) / "recordings", cfg.segment, stand_in=getattr(args, "stand_in", False))
-    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), keep_depth=True, say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
+    clock = runclock.RunClock(args.clock) if getattr(args, "clock", None) else None
+    if clock is not None and cfg.answer_delay_s is None:
+        raise config.ConfigError("the profile's perception sensor gives no answer_delay_s: a stepped run (RFC-0062) needs to know how long an answer takes")
+    gw = gateway or gatewayconf.gateway_for(registry, clock)
+    timing = {} if clock is None else {"clock_ns": clock.time_ns, "stepped": True}
+    rec = record.Recording(Path(args.state) / "recordings", cfg.segment, stand_in=getattr(args, "stand_in", False), **timing)
+    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), keep_depth=True, run_clock=clock,
+                      **({} if clock is None else {"image": functools.partial(imageclient.image, timeout=STEPPED_IMAGE_S)}), say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
 
     def make_loop(max_s):
         asker.begin(max_s)
@@ -120,6 +127,7 @@ def main(argv=None) -> None:
     s.add_argument("--coords", help="that alias's coordinate convention: pixels, xy1000 or yx1000")
     s.add_argument("--stand-in", action="store_true", help="the gateway is a test's fake (the installation's gateway.stand_in): every recording says so, and its run is never labelled live")
     s.add_argument("--keep-frames", type=Path, help="a diagnostic: keep every frame sent to the model in this folder, named by its image_sha256 (the call record's), with each frame's depth beside it as <image_sha256>.depth.png")
+    s.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: the asks and the answers follow it")
     s.add_argument("--name", default="perception")
     s.add_argument("--ready-s", type=float, default=READY_S, help="how long to wait for the image socket's hello")
     args = ap.parse_args(argv)
