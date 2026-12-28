@@ -749,7 +749,7 @@ sequenceDiagram
   R->>R: perception_check: place each detection with the truth pose at the capture, match it to the objects of the scene JSON (the process never reads them)
   rect rgba(128, 128, 128, 0.2)
     Note over P,N: Planned, stage (a), not built
-    P-->>N: the perception seam, --perception, PERCEPTION_CONTRACT 1
+    P-->>N: the perception seam, --perception, PERCEPTION_CONTRACT 2
     N->>N: detections into the semantic map, go_to_object
   end
 ```
@@ -1070,7 +1070,7 @@ speed in its real variant, so Mission Control refuses its real adapter until one
 | A model segment and its adapter | another model behind LiteLLM, or another route; no native adapter for Gemini Robotics-ER 2 is built | [RFC-0052](rfc/RFC-0052-the-model-gateway.md) |
 | The proxy's wire (`POST /v1/chat/completions`, the `X-Outpost-*` headers) | a second caller of the gateway over HTTP | [the proxy's contract](https://github.com/chipi/outpost/blob/main/libs/modelgate-serve/CONTRACT.md) |
 | The camera's image socket (`camera.image`, `CAMERA_CONTRACT` 2) | another renderer, or a real camera's image | [RFC-0053](rfc/RFC-0053-the-model-gateway-runner-and-host-side.md) 4.3 |
-| The perception seam (`PERCEPTION_CONTRACT` 1) | the navigator's side of a model's detections; the contract and the result are written, no socket serves it | RFC-0053 3.2 |
+| The perception seam (`PERCEPTION_CONTRACT` 2) | the navigator's side of a model's detections; `outpost_perception.seam` serves it, and takes from the navigator only whether the robot drives or stands to look | RFC-0053 3.2 |
 | A trainer entry (`local`, `ssh`, `manual`) | any machine you can train on; only `manual` works today | [RFC-0057](rfc/RFC-0057-where-training-runs-trainers-as-plug-ins.md) |
 | The result bundle and the import route | another trainer's output, checked and named by its hashes | [the learning contract](https://github.com/chipi/outpost/blob/main/libs/learning/CONTRACT.md) |
 

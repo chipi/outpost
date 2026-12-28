@@ -2,7 +2,7 @@
 
 `Asker.ask_once()` takes one frame from the image socket, asks the gateway for it (`vision.point` or `vision.detect`, the labels the profile's vocabulary names), converts the answer, and writes
 the call record and the result to the recording. Every failure is one state, never an exception: a result of status `unavailable` with a reason and no detection, which a consumer reads as no
-information and never as nothing there. `Loop` makes asks at `period_s` start to start, never two in flight, from the goal's first moment (`record.start`) to its end (`record.stop`, Q27).
+information and never as nothing there. `Loop` makes asks at `period_s` start to start (`moving_period_s` while the navigator says the robot is driving, `pace`), never two in flight, from the goal's first moment (`record.start`) to its end (`record.stop`, Q27).
 
 Nothing here reads the scene or the truth: the prompt is the vocabulary, the frame is the camera's, the numbers are the profile's.
 """
@@ -40,6 +40,8 @@ class Asker:
         self.keep_frames = Path(keep_frames) if keep_frames else None      # a diagnostic, not a robot value: every frame sent is kept under its image_sha256
         self.keep_depth = keep_depth      # with it, the frame's depth too, beside the frame (`_keep`)
         self._lock = threading.Lock()
+        self.moving = False             # what the navigator last said (`pace`); standing until it says otherwise
+        self.paced = threading.Event()  # set by a change of pace: the loop's wait is worked out again
         self.begin()
 
     def begin(self, max_s: float | None = None) -> None:
@@ -163,8 +165,14 @@ class Asker:
             self._say(f"could not keep frame {record['image_sha256'][:12]}: {exc}")
 
     def delay_s(self) -> float:
-        """The start-to-start spacing of the next ask: the period, doubled per `unavailable` in a row, at most 10 periods."""
-        return self.cfg.period_s * min(2 ** self.unavailable_in_a_row, BACKOFF_CAP)
+        """The start-to-start spacing of the next ask: the period (the longer one while the robot is driving), doubled per `unavailable` in a row, at most 10 periods."""
+        return (self.cfg.moving_period_s if self.moving else self.cfg.period_s) * min(2 ** self.unavailable_in_a_row, BACKOFF_CAP)
+
+    def pace(self, moving: bool) -> None:
+        """What the navigator says of the robot: driving, or standing to look. It moves the next ask and starts none by itself; the cap and the back-off are as they were."""
+        if moving != self.moving:
+            self.moving = moving
+            self.paced.set()
 
     # ---- the goal's end -------------------------------------------------------------------------------------------------------------------------
 
@@ -203,8 +211,18 @@ class Loop:
                 return
             if res is None or res["final"]:
                 return
-            if self._done.wait(max(self.asker.delay_s() - (self._mono() - began), 0.0)):
+            if self._wait(began):
                 return
+
+    def _wait(self, began: float) -> bool:
+        """Until the next ask is due, by the pace of now: a robot that comes to a stand is looked for at once when its last picture is a period old. True when the goal has ended."""
+        while not self._done.is_set():
+            self.asker.paced.clear()
+            left = self.asker.delay_s() - (self._mono() - began)
+            if left <= 0:
+                return False
+            self.asker.paced.wait(left)
+        return True
 
     def _gave_up(self) -> None:
         """The loop's end after a bug of its own, as a final no-answer: without it the last result would stand, and the goal would read as one whose model went quiet."""
@@ -215,6 +233,7 @@ class Loop:
 
     def stop(self) -> dict:
         self._done.set()
+        self.asker.paced.set()
         out = self.asker.stop()
         if self._thread is not None and self._thread is not threading.current_thread():
             self._thread.join(timeout=0.3)      # a call in flight was written `goal_ended` and is abandoned (a daemon thread): its timeout is not waited for

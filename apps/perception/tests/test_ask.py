@@ -209,6 +209,28 @@ check("a model slower than the period is never asked twice at once: the effectiv
 check("the loop's stop gives the file whole and what the goal did", Path(out["path"]).exists() and out["perception"]["answers"] == r.asker.counts["answers"] and out["perception"]["final"] is None, out)
 r.face.close(); r.provider.close()
 
+# the pace (contract 2): fewer asks while the robot drives, one at once when it comes to a stand, and the next goal starts as it was left
+r = Rig("paces", good(("red cube", 320, 240)), config=dataclasses.replace(cfg, period_s=0.3, moving_period_s=1.5))
+check("a loop nobody has told anything asks at period_s", r.asker.delay_s() == 0.3)
+r.asker.pace(True)
+check("... and at moving_period_s once told the robot drives", r.asker.delay_s() == 1.5)
+loop = ask.Loop(r.asker)
+loop.start()
+time.sleep(1.2)
+driving = r.asker.counts["asks"]
+r.asker.pace(False)
+time.sleep(0.2)
+stood = r.asker.counts["asks"]
+time.sleep(1.0)
+check("driving 1.2 s: one ask; the stand is looked from at once, not when the long wait is over; then the short period again", driving == 1 and stood == 2 and 4 <= r.asker.counts["asks"] <= 6,
+      (driving, stood, r.asker.counts["asks"]))
+r.asker.pace(True)
+t = time.monotonic()
+loop.stop()
+loop._thread.join(2)
+check("a goal that ends in the long wait ends at once", not loop._thread.is_alive() and time.monotonic() - t < 1.0)
+r.face.close(); r.provider.close()
+
 # a final result ends the loop by itself
 r = Rig("loopfinal", BUDGET, config=quick)
 loop = ask.Loop(r.asker)

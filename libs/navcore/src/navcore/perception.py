@@ -42,6 +42,10 @@ class PerceptionClient:
             raise ValueError(f"perception.detect breaks its contract: {'; '.join(problems)}")
         return result
 
+    def pace(self, moving: bool) -> None:
+        """Tells the process whether the robot is driving or stands to look (contract 2): it takes fewer pictures on the way, and no other word of the run goes to it."""
+        self._rpc.call("perception.pace", {"moving": moving})
+
     def close(self) -> None:
         self._rpc.close()
 
@@ -95,6 +99,7 @@ class Intake:
         self.why = None                     # the latest reason a result gave for having no answer
         self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame]}, oldest first (`look` adds them)
         self.looks = collections.deque(maxlen=PLACED_KEEP)      # where each placed answer looked, the camera's pose (x, y, yaw) in the map frame, oldest first (`look` adds them)
+        self.moving = False                 # what a goal that looks for something says of the robot (`Seeker`): driving, or standing to look; `watch` passes it on
         self.far = set()                    # the kinds seen as a bearing only
         self.final = None                   # the reason of the result that said no further ask will come in this goal
         self.counts = {"answers": 0, "placed": 0, "perception_late": 0, "perception_unplaced": 0, "bearings": 0, "unavailable": {}}
@@ -168,9 +173,13 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
 
 def watch(nav, client, intake: Intake, hfov_deg: float, lost_after_s: float, poll_s: float = POLL_S, clock=time.monotonic) -> None:
     """Asks until the navigator closes. A failure is said once each and never stops the run or the asking; a model silent for `lost_after_s` is `perception_lost`, once per silence."""
-    said, heard, lost = set(), clock(), False
+    said, heard, lost, told = set(), clock(), False, False
     while not nav._closing.wait(poll_s):
         try:
+            if intake.moving != told:
+                moving = intake.moving
+                client.pace(moving)
+                told = moving
             got = look(nav, client, intake, hfov_deg)
         except Exception as e:  # noqa: BLE001 - as the camera's look: it must not stop the run, nor stop looking
             got, why = None, f"the perception socket: {type(e).__name__}: {e}"

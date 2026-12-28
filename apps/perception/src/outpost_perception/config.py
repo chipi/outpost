@@ -32,6 +32,7 @@ class Config:
     hfov_deg: float
     range_m: float
     range_min_m: float
+    moving_period_s: float      # start to start while the navigator says the robot is driving; the profile's period_s when it names none
 
     @property
     def labels(self) -> list:
@@ -57,12 +58,15 @@ def from_profile(data: dict) -> Config:
         raise ConfigError(f"sensors.{perceiving[0]}.segment is {per['segment']!r}, not one of {list(SEGMENTS)}")
     if not 0 < per["unscored_confidence"] <= 1:
         raise ConfigError(f"sensors.{perceiving[0]}.unscored_confidence {per['unscored_confidence']!r} is outside 0 to 1")
+    if per.get("moving_period_s", per["period_s"]) < per["period_s"]:
+        raise ConfigError(f"sensors.{perceiving[0]}.moving_period_s {per['moving_period_s']!r} is under period_s {per['period_s']!r}: driving asks less often, never more")
     mount = {k: float((cam.get("mount") or {}).get(k, 0.0)) for k in MOUNT_KEYS}
     mount["pitch_deg"] += float(per.get("standing_pitch_deg", 0.0))      # where the camera is when the body stands: the kit's weight tips it, and the mount says where it was built
     mount["z_m"] += float(per.get("standing_z_m", 0.0))
     return Config(per["segment"], float(per["period_s"]), float(per["max_answer_age_s"]), float(per["lost_after_s"]), float(per["unscored_confidence"]),
                   int(per["max_calls_per_goal"]), float(per["assoc_m"]), {k: dict(v) for k, v in per["vocabulary"].items()}, cameras[0], mount,
-                  int(cam["width_px"]), int(cam["height_px"]), float(cam["hfov_deg"]), float(cam["range_m"]), float(cam["range_min_m"]))
+                  int(cam["width_px"]), int(cam["height_px"]), float(cam["hfov_deg"]), float(cam["range_m"]), float(cam["range_min_m"]),
+                  float(per.get("moving_period_s", per["period_s"])))
 
 
 def load(path) -> Config:

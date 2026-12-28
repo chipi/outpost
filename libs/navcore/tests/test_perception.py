@@ -90,7 +90,8 @@ check("the counters", i.counts == {"answers": 5, "placed": 3, "perception_late":
 # the navigator's own thread, on a stand-in seam
 class Seam:
     def __init__(self, name):
-        self.path, self.now, self.asked, self.contract = tmp / name, {**silent(0, "starting"), "answered_at_ns": None}, 0, 1
+        self.path, self.now, self.asked, self.contract = tmp / name, {**silent(0, "starting"), "answered_at_ns": None}, 0, pc.PERCEPTION_CONTRACT
+        self.paces = []
         seam = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -111,6 +112,9 @@ class Seam:
         if method == "perception.detect":
             self.asked += 1
             return self.now
+        if method == "perception.pace":
+            self.paces.append(params["moving"])
+            return {"moving": params["moving"]}
         raise jsonrpc.UnknownMethod(method)
 
 
@@ -172,7 +176,9 @@ check("... and the answer is taken once it has moved, not lost", look(nav, clien
 # the thread: a silent model, and a socket that goes
 nav = navigator()
 seam.now = silent(1, "timeout")
-t = threading.Thread(target=watch, args=(nav, client, Intake(INFO, straight), 69.0, 0.2, 0.02), daemon=True)
+paced = Intake(INFO, straight)
+seam.paces.clear()
+t = threading.Thread(target=watch, args=(nav, client, paced, 69.0, 0.2, 0.02), daemon=True)
 t.start()
 time.sleep(0.8)
 check("a model silent for lost_after_s is perception_lost, once", [k for k, _ in nav.said] == ["perception_lost"], nav.said)
@@ -182,21 +188,26 @@ check("an answer that breaks the contract is a failure said once, and the asking
 seam.now = answer(2, T0 + 11 * S, det(), age_s=1.0)
 time.sleep(0.3)
 check("... so the next good answer is taken", len(nav.semantic.objects) == 1)
+check("a goal that says nothing of driving tells the seam nothing", seam.paces == [], seam.paces)
+for moving in (True, False):
+    paced.moving = moving
+    time.sleep(0.2)
+check("the seam is told that the robot drives, then that it stands, once each", seam.paces == [True, False], seam.paces)
 nav._closing.set()
 t.join(2)
 check("the thread ends with the navigator", not t.is_alive())
 check("perception_lost is a known anomaly", "perception_lost" in anomaly.KINDS)
 client.close()
-seam.contract = 2
+seam.contract = 1
 try:
     PerceptionClient(seam.path)
     said = "taken"
 except ValueError as e:
     said = str(e)
-check("a seam of another contract is refused", "contract 2" in said, said)
+check("a seam of another contract is refused", "contract 1" in said, said)
 
 # the navigator's method: the profile's own numbers, and the trail its state stream feeds
-seam.contract = 1
+seam.contract = pc.PERCEPTION_CONTRACT
 seam.now = {**silent(0, "starting"), "answered_at_ns": None}
 nav = navigator()
 nav.semantic = None

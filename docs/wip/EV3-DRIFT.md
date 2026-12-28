@@ -59,14 +59,15 @@ image-reading stand-in, not a real model. **Better, by the rule:**
 ## What is built
 
 `localisation.odometry.turn_slip_m_per_rad` in the profile, which `outpost-connect` takes off the
-distance for each radian turned, only while a wheel turns, and only on a robot with a gyro. **No
-profile names it, so no robot behaves differently.**
+distance for each radian turned, only while a wheel turns, and only on a robot with a gyro. **The
+camera robot's simulator profile names it, 0.0138 (the operator's go of 2026-12-28); no other does.**
 
-## What it needs before a profile names it
+## What it needs before another profile names it
 
-1. **The value, for each body.** 0.0138 is `ev3-base-oak`'s, with its kit's weight. The plain EV3 has
-   no recorded searches; its number may differ. `test_kit_variants` holds the two profiles equal
-   but for a short list, so a value for the kit alone is a change of that check, the operator's.
+1. **The value, for each body.** 0.0138 is `ev3-base-oak`'s, with its kit's weight. The plain EV3
+   has no recorded searches; its number may differ. `test_kit_variants` holds the two profiles
+   equal but for a short list, which now holds this value for the kit, in the simulator (the
+   operator's go of 2026-12-28). Its kind is `chosen`: it has no calibration record.
 2. **The EV3's own suite with it on**, not run yet (AGENTS.md rule 5). The searches are above, two
    runs a side.
 3. **Never into `real` from here.** The slip is the simulated floor's and wheels'. A real EV3 has its

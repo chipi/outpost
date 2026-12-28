@@ -3,7 +3,9 @@ holds, and `check_perception` passes on every row the stand-in can be driven to.
 The model is the gateway's fake provider and the face a stand-in socket.
 Run: cd apps/perception && uv run python tests/test_seam.py"""
 
+import dataclasses
 import stat
+import time
 
 from outpost_modelgate import Gateway
 from rig import PROFILE, Checks, Face, fakes, points, scratch
@@ -13,7 +15,7 @@ from outpost_perception import ask, config, record, seam
 
 check = Checks("PERCEPTION SEAM")
 tmp = scratch("sm-")
-cfg = config.load(PROFILE)
+cfg = dataclasses.replace(config.load(PROFILE), moving_period_s=9.0)
 KEY = fakes.KEY
 
 
@@ -52,6 +54,27 @@ check("hello names the program, the contract and the vocabulary's kinds (what a 
 check("perception.info is the profile's four values, and no budget before a call has returned one", info == {"period_s": cfg.period_s, "range_m": cfg.range_m, "max_answer_age_s": cfg.max_answer_age_s,
       "segment": cfg.segment, "budget": None}, info)
 check("the socket is its owner's only", stat.S_IMODE(r.path.stat().st_mode) == 0o600, oct(r.path.stat().st_mode))
+r.client.call("perception.pace", {"moving": True})
+check("told that the robot drives, the process asks at the longer period", r.asker.moving is True and r.asker.delay_s() == cfg.moving_period_s > cfg.period_s, r.asker.delay_s())
+for bad in ({}, {"moving": 1}, {"moving": True, "period_s": 0.1}):
+    try:
+        got = r.client.call("perception.pace", bad)
+    except jsonrpc.RpcError as exc:
+        got = exc
+    check(f"perception.pace {bad} is refused, and changes nothing", isinstance(got, jsonrpc.RpcError) and r.asker.moving is True, got)
+other = jsonrpc.Client(r.path)
+other.call("hello")
+other.close()
+time.sleep(0.2)
+check("a connection that said nothing of the pace leaves it as it is", r.asker.moving is True)
+other = jsonrpc.Client(r.path)
+other.call("perception.pace", {"moving": True})
+other.close()
+del other           # the client's file object holds the connection open until it goes, as it does when a navigator's process ends
+end = time.monotonic() + 5
+while r.asker.moving and time.monotonic() < end:
+    time.sleep(0.02)
+check("a navigator that leaves while driving leaves the standing pace behind it", r.asker.moving is False)
 for method in ("camera.image", "camera.detect", "camera.info", "record.start"):
     try:
         got = r.client.call(method)

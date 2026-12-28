@@ -20,7 +20,10 @@ VARIANTS = {"ev3-base": ["ev3-base-oak"]}
 
 # what the sim variant of a kit with a perception block has besides, exactly (RFC-0058 D9's assumed values and its recogniser)
 SEES = {"footprint.standoff_m": 0.25, "locomotion.step_over_m": 0.01, "looking.forget.vantage_m": 0.25, "looking.forget.vantage_deg": 15.0,
-        "error_budget.assoc_m": 0.15, "error_budget.unique_m": 0.15}
+        "error_budget.assoc_m": 0.15, "error_budget.unique_m": 0.15,
+        # the operator's go of 2026-12-28, in the simulator only: its turn slip, and gentler steering
+        "localisation.odometry.turn_slip_m_per_rad": 0.0138, "locomotion.yaw_gain": 1.5, "locomotion.lookahead_near_m": 0.20}
+SEES_GOALS = ("go_to_object", "go_to_area")     # the second by the same go
 SEEN_BY = {"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube", "blue_cube", "yellow_cube"], "frame": "robot"}
 
 
@@ -67,14 +70,14 @@ def without_kit(raw):
             if at.get(key) == value:
                 del at[key]
                 at.get("provenance", {}).pop(key, None)
-        for path in ("footprint", "locomotion", "looking.forget", "looking", "error_budget"):
+        for path in ("footprint", "localisation.odometry", "localisation", "locomotion", "looking.forget", "looking", "error_budget"):
             *blocks, key = path.split(".")
             at = sim[blocks[0]] if blocks else sim
             if set(at.get(key, {})) <= {"provenance", "measured", "why"} and not at.get(key, {}).get("provenance"):
                 at.pop(key, None)
         caps = sim["capabilities"]
         caps["recognisers"] = [r for r in caps["recognisers"] if r != SEEN_BY]
-        caps["navigator"]["goal_kinds"] = [k for k in caps["navigator"]["goal_kinds"] if k != "go_to_object"]
+        caps["navigator"]["goal_kinds"] = [k for k in caps["navigator"]["goal_kinds"] if k not in SEES_GOALS]
     for k in ("height_m", "overhead_clear_m"):
         p["footprint"].pop(k)
         p["footprint"]["provenance"].pop(k)
@@ -90,7 +93,8 @@ for body, variants in VARIANTS.items():
         check(f"{name}: the kinds its perception recogniser names are its vocabulary's, in the simulator only", [set(r["kinds"]) for r in sim.get("capabilities")["recognisers"] if r.get("interface") == "perception"]
               == [set(sim.get("sensors.perception.vocabulary"))] and profile.load_profile(ROBOTS / name / "profile.json", "real").get("capabilities")["recognisers"] == [])
         for what, change in (("another stand distance", lambda q: q["footprint"].update(standoff_m=0.2)), ("one more goal kind", lambda q: q["capabilities"]["navigator"]["goal_kinds"].append("explore")),
-                             ("one more recognised kind", lambda q: q["capabilities"]["recognisers"][0]["kinds"].append("sofa")), ("a speed of its own", lambda q: q["locomotion"].update(cruise_mps=0.1))):
+                             ("one more recognised kind", lambda q: q["capabilities"]["recognisers"][0]["kinds"].append("sofa")), ("a speed of its own", lambda q: q["locomotion"].update(cruise_mps=0.1)),
+                             ("another turn slip", lambda q: q["localisation"]["odometry"].update(turn_slip_m_per_rad=0.02)), ("another steering gain", lambda q: q["locomotion"].update(yaw_gain=2.0))):
             other = copy.deepcopy(raw)
             change(other["variants"]["sim"])
             check(f"{name}: {what} in the sim variant is still a difference this test refuses", without_kit(other) != without_kit(base))

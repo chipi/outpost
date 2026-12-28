@@ -35,13 +35,14 @@ ROWS = {
 
 
 def seam(detect, **answers):
-    table = {"hello": {"name": "outpost-perception", "version": "0.1.0", "contract": 1, "labels": ["red_cube"]},
-             "perception.info": {"period_s": 3.0, "range_m": 3.0, "max_answer_age_s": 8.0, "segment": "vision.point", "budget": None}, "perception.detect": detect}
+    table = {"hello": {"name": "outpost-perception", "version": "0.1.0", "contract": 2, "labels": ["red_cube"]},
+             "perception.info": {"period_s": 3.0, "range_m": 3.0, "max_answer_age_s": 8.0, "segment": "vision.point", "budget": None}, "perception.detect": detect, "perception.pace": {"moving": False}}
     table.update(copy.deepcopy(answers))
     return lambda method, params: table[method]
 
 
-check("the contract is 1", pc.PERCEPTION_CONTRACT == 1)
+check("the contract is 2: a navigator may say whether the robot is driving", pc.PERCEPTION_CONTRACT == 2 and "perception.pace" in pc.METHODS)
+check("a seam that does not give the pace back is a problem", any("perception.pace" in p for p in pc.check_perception(seam(ROWS["answer"], **{"perception.pace": {}}))))
 check("every reason of 3.2's table is known, goal_ended is not one (a call record only, Q27)", set(pc.REASONS) == {"timeout", "over_budget", "parse_failure", "cache_miss", "refused", "unavailable",
                                                                                                                 "no_frame", "no_camera", "goal_cap", "starting"} and "goal_ended" not in pc.REASONS)
 for name, row in ROWS.items():
@@ -79,9 +80,9 @@ for name, (bad, word) in BAD.items():
     check(f"{name} is named", any(word in g for g in got), got)
 check("a recorded result with a wall_ns is refused", any("keys are" in g for g in pc.check_result({**ROWS["answer"], "frame_id": None, "request_sha256": None}, recorded=True)))
 check("a recorded result with no frame_id is refused", any("keys are" in g for g in pc.check_result({k: v for k, v in ROWS["answer"].items() if k != "wall_ns"}, recorded=True)))
-for name, change in {"hello: another contract": {"hello": {"name": "outpost-perception", "contract": 2, "labels": []}},
-                     "hello: another name": {"hello": {"name": "x", "contract": 1, "labels": []}},
-                     "hello: labels that are not names": {"hello": {"name": "outpost-perception", "contract": 1, "labels": [1]}},
+for name, change in {"hello: another contract": {"hello": {"name": "outpost-perception", "contract": 1, "labels": []}},
+                     "hello: another name": {"hello": {"name": "x", "contract": 2, "labels": []}},
+                     "hello: labels that are not names": {"hello": {"name": "outpost-perception", "contract": 2, "labels": [1]}},
                      "info: a key missing": {"perception.info": {"period_s": 3.0}},
                      "info: a period of 0": {"perception.info": {"period_s": 0, "range_m": 3.0, "max_answer_age_s": 8.0, "segment": "vision.point", "budget": None}},
                      "info: a budget of another shape": {"perception.info": {"period_s": 3.0, "range_m": 3.0, "max_answer_age_s": 8.0, "segment": "vision.point", "budget": {"spent_usd": 1}}}}.items():

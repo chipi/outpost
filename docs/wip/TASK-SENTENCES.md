@@ -74,11 +74,9 @@ answers given before moving (10, 17, 18, 19, 20).
   three
   33 to 37 of 49 were taken while driving, 12 to 16 standing; the search had seen 68 % of the floor.
   Counting the floor in the driving pictures as looked at would add little (69 to 72 %, a replay).
-  One every 9 s while driving would make it about 28 pictures for the same search. **Proposed, not
-  built:** the perception socket is read only by decision (RFC-0053 3.2, contract 1 frozen, Q31), so
-  letting the navigator say "driving" or "looking" is contract 2, the operator's to decide. The
-  other
-  way is a higher cap, a paid call each.
+  One every 9 s while driving would make it about 28 pictures for the same search. **Built
+  2026-12-28** (the operator's go; RFC-0053 3.2, contract 2): the navigator says "driving" or
+  "standing", and nothing else. Not driven yet.
 - **Fixed after the pass:** a cube seen outside the area to be searched no longer holds the robot
   (`navcore/seen.py`, a failing test first), and a search whose pictures are spent says how much of
   the floor it saw. 15 has not been run again.

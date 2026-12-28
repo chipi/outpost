@@ -6,7 +6,8 @@ detections, dropped}`. In stage (c) the process records it, one message per fini
 stage (a) serves, and `check_result` holds both.
 
 `check_perception(call)` takes a seam's `call(method, params) -> result` and returns the problems it found, empty when it conforms, as `cameracontract.check_face` does for
-seam 7. The socket is `outpost_perception.seam`'s (RFC-0058 step a2): the contract is frozen at 1, and a later change is 2 (Q31).
+seam 7. The socket is `outpost_perception.seam`'s (RFC-0058 step a2): contract 1 only served; 2 adds `perception.pace {moving}`
+-> `{moving}` (Q31): whether the robot is driving or stands to look, so that fewer pictures are taken on the way.
 
 Standard library only and importing nothing of the repository's but the camera contract's nine detection keys, which a perception detection carries with an optional
 `evidence` object beside them (`cameracontract._check_detection` requires exactly the nine, so the seam has its own check).
@@ -14,7 +15,7 @@ Standard library only and importing nothing of the repository's but the camera c
 
 from runfile.cameracontract import DETECTION_KEYS
 
-PERCEPTION_CONTRACT = 1
+PERCEPTION_CONTRACT = 2       # 2 (2026-12-28, the operator): `perception.pace`, the one thing a navigator tells the process
 STATUSES = ("answer", "unavailable")
 # the gateway's reasons for an ask (RFC-0052 section 1.1); `goal_ended` is in the call record only, never in a result: the goal is over when it occurs (Q27)
 GATEWAY_REASONS = ("timeout", "over_budget", "parse_failure", "cache_miss", "refused", "unavailable")
@@ -26,7 +27,7 @@ ALWAYS_FINAL = ("over_budget", "cache_miss", "no_camera", "goal_cap")
 REFUSED_FINAL_N = 3
 RESULT_KEYS = ("wall_ns", "seq", "status", "final", "captured_at_ns", "answered_at_ns", "detections", "dropped")
 RECORDED_KEYS = ("frame_id", "request_sha256")      # what the recording adds to the result: the ask's frame and its line in /perception/calls
-METHODS = ("hello", "perception.info", "perception.detect")
+METHODS = ("hello", "perception.info", "perception.detect", "perception.pace")
 INFO_KEYS = ("period_s", "range_m", "max_answer_age_s", "segment", "budget")
 
 
@@ -151,12 +152,14 @@ def _check_info(result) -> list:
 
 
 def check_perception(call) -> list:
-    """The problems found in a seam's answers to hello, perception.info and perception.detect; empty when it conforms. A call that raises is a problem, not a crash."""
+    """The problems found in a seam's answers to hello, perception.info, perception.detect and perception.pace; empty when it conforms. A call that raises is a problem, not a crash.
+    It leaves the pace at standing, which is what a seam starts with."""
     out = []
-    for method, check in (("hello", _check_hello), ("perception.info", _check_info),
-                          ("perception.detect", lambda r: [f"perception.detect: {p}" for p in check_result(r)])):
+    for method, params, check in (("hello", {}, _check_hello), ("perception.info", {}, _check_info),
+                                  ("perception.detect", {}, lambda r: [f"perception.detect: {p}" for p in check_result(r)]),
+                                  ("perception.pace", {"moving": False}, lambda r: [] if r == {"moving": False} else [f"perception.pace: {r!r}, not the pace it was given"])):
         try:
-            result = call(method, {})
+            result = call(method, params)
         except Exception as e:
             out.append(f"{method}: the call raised {type(e).__name__}: {e}")
             continue

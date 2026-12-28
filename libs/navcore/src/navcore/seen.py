@@ -83,6 +83,13 @@ class Seeker:
     def look_here(self) -> int:
         """Hold still until the kind is confirmed, or an answer to a picture taken here does not have it; a sighting holds the robot until it is confirmed, one miss allowed.
         Returns how many answers this heading had."""
+        self.nav.intake.moving = False
+        try:
+            return self.answered_here()
+        finally:
+            self.nav.intake.moving = True
+
+    def answered_here(self) -> int:
         t_ns, until = self.now_ns(), time.monotonic() + self.wait_s
         n = 0
         while not self.over() and time.monotonic() < until and not self.known():
@@ -217,6 +224,7 @@ class Seeker:
 
     def still_there(self, obj) -> str | None:
         """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked; else why not."""
+        self.nav.intake.moving = False
         t_ns, at, until = self.now_ns(), (obj.x, obj.y), time.monotonic() + self.wait_s * ARRIVAL_ANSWERS
         while not self.over() and time.monotonic() < until:
             got = self.since(t_ns)
@@ -230,7 +238,13 @@ class Seeker:
         return f"target_not_checked: the robot stands where the {self.name} was seen and no answer after its arrival says it is still there"
 
     def run(self) -> tuple:
-        """(state, reason, result) of the goal."""
+        """(state, reason, result) of the goal. While it runs the vision process is told when the robot drives and when it stands to look, so that few pictures are spent on the way."""
+        try:
+            return self.find()
+        finally:
+            self.nav.intake.moving = False
+
+    def find(self) -> tuple:
         ok, why = self.look_round()
         if not ok:
             return (*why, None)
@@ -243,6 +257,7 @@ class Seeker:
             self.on_target((obj.x, obj.y))
             self.explorer.note(event="target", object=obj.summary(), candidates=others,
                                decision=decision("target", f"the nearest {self.name} of {len(known)} confirmed", object=obj.oid, known=len(known)))
+            self.nav.intake.moving = True
             out = self.go(obj)
             if out["status"] == "reached":
                 last = self.still_there(obj)

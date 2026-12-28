@@ -1,9 +1,10 @@
-"""The perception seam: the socket a navigator asks for what the model saw (RFC-0053 3.2, `runfile.perceptioncontract`, contract 1). Newline JSON-RPC 2.0 on a Unix socket of its owner's, read
-only: it starts no ask, controls nothing and gives no picture.
+"""The perception seam: the socket a navigator asks for what the model saw (RFC-0053 3.2, `runfile.perceptioncontract`, contract 2). Newline JSON-RPC 2.0 on a Unix socket of its owner's: it
+starts no ask and gives no picture, and the one thing it takes is whether the robot is driving.
 
-    hello               {name: "outpost-perception", version, contract: 1, labels}     labels: the vocabulary's kinds, which a detection's `kind` is one of
+    hello               {name: "outpost-perception", version, contract: 2, labels}     labels: the vocabulary's kinds, which a detection's `kind` is one of
     perception.info     {period_s, range_m, max_answer_age_s, segment, budget}
     perception.detect   the latest finished ask of the goal that is running (`Asker.served`), the same result the recording holds
+    perception.pace     {moving} -> {moving}: driving (asks at the profile's moving_period_s) or standing (period_s). Standing until told, and again when the connection that said driving closes
 """
 
 import json
@@ -21,12 +22,22 @@ from outpost_perception.record import program_version
 
 class _Handler(socketserver.StreamRequestHandler):
     def handle(self) -> None:
+        said = []                   # a navigator that left while driving must not leave the next one at the driving pace
+
+        def call(method, params):
+            if method == "perception.pace":
+                said.append(True)
+            return self.server.call(method, params)
+
         try:
             for line in self.rfile:
-                self.wfile.write((json.dumps(jsonrpc.answer(line, self.server.call)) + "\n").encode())
+                self.wfile.write((json.dumps(jsonrpc.answer(line, call)) + "\n").encode())
                 self.wfile.flush()
         except OSError:
             pass                    # the navigator left
+        finally:
+            if said:
+                self.server.asker.pace(False)
 
 
 class Server(socketserver.ThreadingUnixStreamServer):
@@ -49,6 +60,11 @@ class Server(socketserver.ThreadingUnixStreamServer):
             return {"period_s": c.period_s, "range_m": c.range_m, "max_answer_age_s": c.max_answer_age_s, "segment": c.segment, "budget": self.asker.budget}
         if method == "perception.detect":
             return self.asker.served()
+        if method == "perception.pace":
+            if set(params) != {"moving"} or not isinstance(params["moving"], bool):
+                raise ValueError("perception.pace takes {moving: true or false}")
+            self.asker.pace(params["moving"])
+            return {"moving": params["moving"]}
         raise jsonrpc.UnknownMethod(method)
 
     def start(self) -> "Server":

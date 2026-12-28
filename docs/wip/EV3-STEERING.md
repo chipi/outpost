@@ -57,7 +57,6 @@ MuJoCo (2742b734 against cb183b6c). The rule was fixed before the first run. **N
 ## Not done
 
 - **The one-line change is on main (2026-12-28)**, for every LEGO robot, after the NXT's own test,
-  below. The two values are not: they are the camera robot's in the simulator only, and
-  `test_kit_variants` holds its profile equal to the plain EV3's, so they need the operator's go, or
-  the plain EV3's own test.
+  below. The two values are in the camera robot's simulator profile alone (the operator's go of
+  2026-12-28); `test_kit_variants` names them as its allowed differences.
 - A real EV3's lag is not measured. Nothing here goes into `real`.

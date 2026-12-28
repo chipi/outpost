@@ -1087,3 +1087,10 @@ When W2 to W10 are done (the operator, 2026-12-14): push everything as a check-i
 review on Fable 5.1 of all of phase C's scope, its findings applied. Then Gate C: every gate on HEAD
 in one run, C1 for the three robots, the before and after comparisons for the
 three robots, and the operator's goal per robot by hand from Mission Control's page.
+
+### Found in passing
+
+- **`runfile.jsonrpc.Client.close()` does not close the connection while the client is still
+  referenced** (2026-12-28): its file object keeps the socket open, so the other side sees no end until
+  the client is collected or the process ends. Found by the perception seam's test; every gate client
+  shares it, so it is not changed in passing.

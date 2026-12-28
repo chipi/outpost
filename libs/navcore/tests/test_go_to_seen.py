@@ -98,7 +98,7 @@ class World:
         with self.lock:
             self.start, self.x, self.y, self.yaw = start, 0.0, 0.0, 0.0
             self.cmd, self.cmd_at, self.last, self.spin = (0.0, 0.0), 0.0, time.monotonic(), 0.0
-            self.n, self.moved = 0, 0
+            self.n, self.moved, self.paces = 0, 0, []
             self.now = {"seq": 0, "status": "unavailable", "reason": "starting", "final": False, "captured_at_ns": None, "answered_at_ns": None, "detections": [], "dropped": []}
 
     def advance(self) -> None:
@@ -137,11 +137,14 @@ class World:
 
     def model(self, method: str, params: dict):
         if method == "hello":
-            return {"name": "outpost-perception", "version": "0", "contract": 1, "labels": ["red_cube", "green_cube"]}
+            return {"name": "outpost-perception", "version": "0", "contract": 2, "labels": ["red_cube", "green_cube"]}
         if method == "perception.info":
             return {"period_s": PERIOD_S, "range_m": 4.0, "max_answer_age_s": 2.0, "segment": "vision.point", "budget": None}
         if method == "perception.detect":
             return {**self.now, "wall_ns": time.time_ns()}
+        if method == "perception.pace":
+            self.paces.append((params["moving"], self.cmd != (0.0, 0.0)))
+            return {"moving": params["moving"]}
         raise jsonrpc.UnknownMethod(method)
 
     def hidden(self, a: tuple, b: tuple) -> bool:
@@ -214,6 +217,10 @@ check("the robot looks round, finds the red cube behind it and reaches it, not t
 check("... and really stands there, a stand's distance from its side and facing it", STAND_M - 0.1 < off(pose, (-1.2, 0.3)) < STAND_M + 0.25
       and abs(math.remainder(math.atan2(0.3 - pose[1], -1.2 - pose[0]) - pose[2], 2 * math.pi)) < math.radians(25), pose)
 looks = [q for q in rows if q.get("event") == "look_round"]
+told = [m for m, _ in w.paces]
+check("the vision process hears when it drives and when it stands to look, in turns, and at the end that it stands", told[:1] == [True] and told[-1:] == [False] and all(a != b for a, b in zip(told, told[1:]))
+      and len(told) >= 4, w.paces)
+check("... and never that it stands while it is told to move", all(not driving for moving, driving in w.paces if not moving), w.paces)
 check("each heading it looked along is in the run, and it stopped looking once the cube was confirmed", 2 <= len(looks) < 6 and all("heading_deg" in q for q in looks), looks)
 check("the result says the cube was seen again after the robot arrived, and no other of its kind was known", r.get("seen_on_arrival") is True and r.get("candidates") == [], r)
 

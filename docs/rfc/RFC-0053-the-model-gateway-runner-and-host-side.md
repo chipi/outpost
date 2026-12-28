@@ -605,6 +605,15 @@ change is 2 (Q31).
 | `perception.info` | none | `{period_s, range_m, max_answer_age_s, segment, budget}`: the first four are the profile's (3.9); `budget` is `{spent_usd, max_usd}` from the gateway's `meta` (`key_spend_usd` and `key_max_budget_usd`, `libs/modelgate/src/outpost_modelgate/gateway.py:55-58`, filled into the dict `Gateway.call` is given, `:69-72`), or `null` until the first call has returned |
 | `perception.detect` | none | `{wall_ns, seq, status, reason?, final, captured_at_ns, answered_at_ns, detections, dropped}` |
 
+**Contract 2 (2026-12-28, the operator).** One method is added, and the rest is as in 1:
+`perception.pace {moving: bool}` gives `{moving}` back. A navigator that looks for something says
+when the robot drives and when it stands to look. The process then asks at the profile's
+`moving_period_s` or at its `period_s`; a robot that comes to a stand is looked for at once if the
+last picture is a period old. Why: about three quarters of the pictures of the searches that ran
+out were taken on the way. It starts no ask, moves no cap and carries nothing else of the run. The
+pace is standing until told otherwise, and again when the connection that said "driving" closes. A
+profile without `moving_period_s` asks at one pace, as before.
+
 **One result, two carriers.** The result of `perception.detect` is the result of one finished ask.
 In stage (c) the process writes it to its recording, one message per finished ask (3.8.6); in
 stage (a) it also serves the latest one on the socket. Stage (c) therefore proves the object that
@@ -1227,6 +1236,7 @@ Proposed block, `variants.sim.sensors.perception`:
 | --- | --- | --- | --- |
 | `segment` | `"vision.point"` | (text, no provenance entry) | Q33 |
 | `period_s` | 3.0 | `chosen` | start-to-start spacing of asks; above the measured latency of a point call (about 2 s for ER 2) so asks do not queue; detect (2 to 5 s) needs 5 |
+| `moving_period_s` (contract 2) | 9.0 | `chosen` | the spacing while the navigator says the robot drives; never under `period_s`; absent: one pace |
 | `max_answer_age_s` | 8.0 | `chosen` | the oldest capture accepted when the answer arrives; above the longest measured detect (5 s) with margin; sets the length of the pose trail (3.8.3) |
 | `lost_after_s` | 30.0 | `chosen` | no `answer` for this long raises `perception_lost` (stage (a)) |
 | `unscored_confidence` | 0.5 | `chosen` | Q34 |
