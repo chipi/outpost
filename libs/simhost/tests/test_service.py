@@ -113,6 +113,29 @@ def state(url, robot="r1"):
     return call(url + "/status")[1]["robots"].get(robot, {})
 
 
+# ---- a stepped run (RFC-0062) is asked for at `up`, and refused where there is none ---------------------------------------------------------
+sdrv = FakeDriver()
+ssvc = service.Service(inst([E1, {**E2, "environment": "pollen"}]), {"mujoco": sdrv, "pollen": sdrv}, None, "127.0.0.1:0", None, lambda a: False, say=lambda m: None)
+threading.Thread(target=ssvc.serve, daemon=True).start()
+while ssvc.server is None:
+    time.sleep(0.01)
+surl = f"http://127.0.0.1:{ssvc.port}"
+UP = {"scene": WORLD, "robot": "r1", "environment": "mujoco"}
+st, body = call(surl + "/up", {**UP, "stepped": "yes"})
+check("an up whose `stepped` is not true or false is 400, nothing started", st == 400 and body["error"]["code"] == "bad_request" and sdrv.calls == [], (st, body))
+st, body = call(surl + "/up", {**UP, "robot": "r2", "environment": "pollen", "stepped": True})
+check("a stepped up in another simulator than MuJoCo is 422 not_supported, nothing started", st == 422 and body["error"]["code"] == "not_supported" and sdrv.calls == [], (st, body))
+for first, other in ((True, {}), (False, {"stepped": True})):
+    call(surl + "/up", {**UP, "stepped": first})
+    was_up = wait(lambda: state(surl).get("state") == "up")
+    st, body = call(surl + "/up", {**UP, **other})
+    check(f"a robot up {'stepped' if first else 'on real time'} is not handed to a caller who asked for the other clock: 409 other_clock, still up",
+          was_up and st == 409 and body["error"]["code"] == "other_clock" and state(surl)["state"] == "up", (st, body))
+    st, body = call(surl + "/up", {**UP, "stepped": first})
+    check("... and the same clock again is the robot that is up", st == 200 and body["state"] == "up", (st, body))
+    call(surl + "/down", {"robot": "r1"})
+    wait(lambda: state(surl).get("state") == "down")
+
 drv, ref = FakeDriver(delay=0.6), FakeReferee()
 svc, url = start(drv, ref)
 st, body = call(url + "/environments")

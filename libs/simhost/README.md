@@ -171,7 +171,7 @@ URL` names another); the token, when the service has one, is `$OUTPOST_HOST_TOKE
 | --- | --- |
 | `outpost-host serve [--bind HOST:PORT]` | the service |
 | `outpost-host environments` | each robot and environment of the machine, up or down, and where |
-| `outpost-host up ROBOT ENVIRONMENT [--scene FILE] [--no-referee]` | brings it up and waits |
+| `outpost-host up ROBOT ENVIRONMENT [--scene FILE] [--no-referee] [--stepped]` | brings it up and waits; `--stepped`: on one simulated clock (RFC-0062, the NXT in `mujoco` only) |
 | `outpost-host place ROBOT [--start x,y,yaw] [--scene FILE]` | restarts the simulator at a start pose |
 | `outpost-host down ROBOT [--force]` | takes it down |
 | `outpost-host status` | per robot its state, and who holds the lock |

@@ -9,12 +9,12 @@ import os
 import queue
 import re
 import threading
-import time
 from datetime import datetime
 from pathlib import Path
 
 from runfile import env, keys
 from runfile.adapters import nxt as nxt_run
+from runfile.clock import time
 from runfile.mcapio import FINAL, Recorder as RunWriter
 
 from outpost_brick import deadman

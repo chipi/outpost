@@ -57,7 +57,7 @@ from pathlib import Path
 from navcore import contract
 from navcore.camera import CameraClient
 from navcore.client import LeaseLost, Rpc
-from navcore.clock import time
+from navcore.clock import current, thread, time
 from navcore.decision import decision
 from navcore.explorer import Explorer
 from navcore.frames import compose, move_grid
@@ -70,7 +70,7 @@ from navcore.plugins import perception_sensor
 from navcore.seen import SURE, Seeker
 from navcore.universal import CELL
 from navcore.viewpoints import outline
-from runfile import gridfile, jsonrpc, parentwatch
+from runfile import gridfile, jsonrpc, parentwatch, steppedclock
 from runfile.jsonrpc import UnknownMethod
 from runfile.navcontract import CALIBRATION_METHODS, ENDS, GOAL_KINDS, HARNESS_ANOMALIES, LIVE_MAP_KINDS, MAP_SOURCES, by_perception
 from worldmodel.objects import load_kinds
@@ -281,7 +281,7 @@ class GoalRun:
             if name not in self.robot_side:
                 self.nav.anomaly("guardrail_unenforced", f"the runner cannot check {name}: it has no truth", values={"guardrail": str(name)})
         self.state = "running"
-        threading.Thread(target=self._work, name=f"goal-{label}", daemon=True).start()
+        thread("nav-goal", self._work).start()
         return self.run_key
 
     # --- what a robot gives (its subclass) --------------------------------------------------------
@@ -731,7 +731,8 @@ class NavServer:
         if method.startswith("calibration."):
             return self.calibrate(method, p)
         if method == "goal.start":
-            return self.start(p)
+            with steppedclock.counted(current(), steppedclock.NAV_REQUEST):        # it waits for the robot's first state: on a stepped clock its caller has lent it the turn
+                return self.start(p)
         run = self.run
         if method == "goal.status":
             if run is None:

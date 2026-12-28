@@ -67,9 +67,9 @@ class Client:
     def status(self) -> dict:
         return self._call("/status")
 
-    def up(self, robot: str, environment: str, scene=None, referee: bool = True, profile_version: int | None = None) -> dict:
+    def up(self, robot: str, environment: str, scene=None, referee: bool = True, profile_version: int | None = None, stepped: bool = False) -> dict:
         body = {"robot": robot, "environment": environment, **({"scene": scene} if scene is not None else {}), **({} if referee else {"referee": False}),
-                **({"profile_version": profile_version} if profile_version is not None else {})}
+                **({"profile_version": profile_version} if profile_version is not None else {}), **({"stepped": True} if stepped else {})}
         return self._call("/up", body)
 
     def down(self, robot: str, force: bool = False) -> dict:

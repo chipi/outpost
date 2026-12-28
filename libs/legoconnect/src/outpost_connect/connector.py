@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from robotgate import PROTOCOL, ProtocolError, check_protocol
-from runfile import jsonrpc
+from runfile import jsonrpc, steppedclock
 
 from .settings import Settings, to_tracks
 from .state import NoTachos, StateBuilder, range_frame
@@ -86,14 +86,15 @@ class Hub:
     """The gate's state, read on its own connection and turned into the connector's (state.py); the clients' subscriptions wait on it.
     A gate that goes away is reconnected to, and each return is a new epoch: its tachos start again."""
 
-    def __init__(self, address: tuple, settings: Settings, poll_hz: float = POLL_HZ, clock=time.time_ns):
+    def __init__(self, address: tuple, settings: Settings, poll_hz: float = POLL_HZ, clock=time):
         self.address, self.poll_s, self._clock = address, 1.0 / poll_hz, clock
+        self.confirmed: list = []        # the subscriptions of a stepped run (Confirmed), given each state in turn: robot states first, then the range
         self.builder = StateBuilder(settings)
         self.cond = threading.Condition()
         self.seq, self.latest, self.error = 0, None, None
         self.range_frame = None          # the newest range frame, published with the state of the same seq; None: no ranger on the gate
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="outpost-connector-state", daemon=True)
+        self._thread = steppedclock.thread(clock, steppedclock.CONNECTOR, self._run, expected=True)
 
     def start(self) -> "Hub":
         self._thread.start()
@@ -115,6 +116,14 @@ class Hub:
                 self.seq, self.latest = self.seq + 1, state
                 self.range_frame = range_frame(gate, state["t_ns"], self.seq) if gate is not None else None
             self.cond.notify_all()
+        if state is not None:
+            for c in sorted(self.confirmed, key=lambda c: c.ranges):
+                frame = self.range_frame if c.ranges else state
+                if frame is not None:
+                    c.deliver(frame, self._clock.monotonic())
+
+    def _wait(self, seconds: float) -> None:
+        self._stop.wait(seconds) if self._clock is time else self._clock.wait(self._stop, seconds)
 
     def _run(self) -> None:
         link, seen = None, False
@@ -129,7 +138,7 @@ class Hub:
                 if gate.get("connected") is False:
                     self._publish(None, f"the gate has no robot behind it: {gate.get('error')}")
                 else:
-                    self._publish(self.builder.build(gate, self._clock()), None, gate)
+                    self._publish(self.builder.build(gate, self._clock.time_ns()), None, gate)
             except NoTachos as exc:
                 self._publish(None, str(exc))
             except (OSError, ConnectionError, ValueError, Remote, ProtocolError) as exc:
@@ -137,9 +146,9 @@ class Hub:
                     link.close()
                 link = None
                 self._publish(None, f"{type(exc).__name__}: {exc}")
-                self._stop.wait(RECONNECT_S)
+                self._wait(RECONNECT_S)
                 continue
-            self._stop.wait(self.poll_s)
+            self._wait(self.poll_s)
         if link is not None:
             link.close()
 
@@ -156,6 +165,30 @@ class Hub:
             return (self.seq, self.range_frame) if self.seq > seq else (seq, None)
 
 
+class Confirmed:
+    """A subscription of a stepped run (RFC-0062): each message is sent and waited for until its reader says it has dealt with it (`stream.dealt`), so the clock, which this
+    thread is a member of, does not pass it. A reader that closed is not waited for."""
+
+    def __init__(self, send, closed: threading.Event, method: str, hz: float | None = None):
+        self.send, self.closed, self.method, self.ranges = send, closed, method, method == "range.frame"
+        self.gap_s, self.next_at, self._dealt = 1.0 / hz if hz else 0.0, 0.0, threading.Semaphore(0)
+
+    def dealt(self) -> None:
+        self._dealt.release()
+
+    def deliver(self, params: dict, now: float) -> None:
+        if self.closed.is_set() or now < self.next_at - 1e-6:
+            return
+        self.next_at = now + self.gap_s
+        try:
+            self.send({"jsonrpc": "2.0", "method": self.method, "params": params})
+        except OSError:
+            return
+        while not self._dealt.acquire(timeout=0.2):
+            if self.closed.is_set():
+                return
+
+
 class _Client(socketserver.StreamRequestHandler):
     """One client of the connector's socket: its own gate connection, opened by its first call that needs one."""
 
@@ -168,6 +201,7 @@ class _Client(socketserver.StreamRequestHandler):
         self._name = f"anonymous-{self.server.next_client()}"
         self._closed = threading.Event()
         self._starting = None        # the hz of a subscription just answered: its stream starts once the answer is sent
+        self._confirmed = None       # a stepped run's subscription, instead of a stream
 
     def send(self, msg: dict) -> None:
         data = (json.dumps(msg) + "\n").encode()
@@ -218,6 +252,9 @@ class _Client(socketserver.StreamRequestHandler):
                 line = line.strip()
                 if not line:
                     continue
+                if self._confirmed is not None and b'"stream.dealt"' in line:
+                    self._confirmed.dealt()
+                    continue
                 reply = jsonrpc.answer(line, self.subscribe_or_call)
                 if reply is not None:
                     self.send(reply)
@@ -228,6 +265,8 @@ class _Client(socketserver.StreamRequestHandler):
             pass
         finally:
             self._closed.set()
+            if self._confirmed is not None:
+                self.server.hub.confirmed.remove(self._confirmed)
             if self._link is not None:
                 self._link.close()      # the gate ends the client's lease, with a stop, when its connection closes
 
@@ -238,7 +277,11 @@ class _Client(socketserver.StreamRequestHandler):
         if isinstance(hz, bool) or not isinstance(hz, int) or hz < 1:
             raise Remote({"code": -32000, "message": "robot.subscribe hz must be a whole number, 1 or more",
                           "data": {"gate": "bad_hz", "protocol": PROTOCOL}})
-        self._starting = hz
+        if params.get("confirm"):
+            self._confirmed = Confirmed(self.send, self._closed, "robot.state", hz)
+            self.server.hub.confirmed.append(self._confirmed)
+        else:
+            self._starting = hz
         return {"ok": True}
 
     def _stream(self, hz: int) -> None:
@@ -301,13 +344,17 @@ class _RangeClient(socketserver.StreamRequestHandler):
                 except OSError:
                     return
 
-        starting = []
+        starting, confirmed = [], []
 
         def call(method: str, params: dict):
             if method == "hello":
                 return {"name": NAME, "version": "0.1.0", "protocol": PROTOCOL}
             if method == "range.stream":
-                starting.append(True)
+                if params.get("confirm"):
+                    confirmed.append(Confirmed(send, closed, "range.frame"))
+                    self.server.hub.confirmed.append(confirmed[-1])
+                else:
+                    starting.append(True)
                 return {"ok": True}
             raise jsonrpc.UnknownMethod(method)
 
@@ -315,6 +362,9 @@ class _RangeClient(socketserver.StreamRequestHandler):
             for line in self.rfile:
                 line = line.strip()
                 if not line:
+                    continue
+                if confirmed and b'"stream.dealt"' in line:
+                    confirmed[-1].dealt()
                     continue
                 reply = jsonrpc.answer(line, call)
                 if reply is not None:
@@ -326,6 +376,8 @@ class _RangeClient(socketserver.StreamRequestHandler):
             pass
         finally:
             closed.set()
+            for c in confirmed:
+                self.server.hub.confirmed.remove(c)
 
 
 class RangeServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
@@ -347,10 +399,10 @@ def serve_range(path: Path, hub: Hub) -> RangeServer:
     return server
 
 
-def serve(path: Path, address: tuple, settings: Settings, poll_hz: float = POLL_HZ) -> tuple:
+def serve(path: Path, address: tuple, settings: Settings, poll_hz: float = POLL_HZ, clock=time) -> tuple:
     """(server, hub), both running: the server's loop on a daemon thread. `server.shutdown()`, `server.server_close()` and
     `hub.close()` end them."""
-    hub = Hub(address, settings, poll_hz).start()
+    hub = Hub(address, settings, poll_hz, clock).start()
     server = Server(path, address, settings, hub)
     threading.Thread(target=server.serve_forever, name="outpost-connector", daemon=True).start()
     return server, hub

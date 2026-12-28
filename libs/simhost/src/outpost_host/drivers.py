@@ -187,6 +187,10 @@ class Mujoco:
         profile = _profile(job)
         if _has_drive(profile):
             d["connector"] = {"profile": str(profile)}       # a robot with no drive (`body.drive` none in its profile, the bench rig) has no connector: nothing moves it, so no `odom` to wait for
+        if job.stepped:
+            if d["gate_program"] != "nxt-web" or "connector" not in d:
+                raise Refused(422, "not_supported", f"{job.robot} has no stepped run yet: only the NXT's programs are on the stepped clock (RFC-0062)")
+            d["stepped"] = True
         if d["gate_program"] == "nxt-web":
             d["page_port"] = page
         elif (model := self._robot_dir(job) / "robot.xml").is_file():

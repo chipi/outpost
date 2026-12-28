@@ -6,6 +6,7 @@ Needs the meshes `make build-robot ROBOT=lego` builds (not committed): without t
 
 import json
 import math
+import random
 import shutil
 import sys
 import time
@@ -57,6 +58,28 @@ check("the pose is (x, y, yaw) of the chassis, three floats", len(w.pose()) == 3
 fall_z = json.loads((REPO / "robots" / "nxt-shooterbot" / "profile.json").read_text())["evaluator"]["fall_z_m"]
 check("the chassis's height is a float above the profile's fall height while it stands and drives (the truth port serves it, a fall is a height under it)",
       isinstance(w.height(), float) and fall_z < w.height() < 0.2, (w.height(), fall_z))
+
+
+def moments(seed):
+    """The physics steps done at each 0.05 s of a clock that reads about a thousand seconds. As a simulated robot does it, the world goes to each moment it is asked at in pieces of
+    20 ms and what is left; `seed`: somebody also asked in between, at whole milliseconds."""
+    rng, w, t, shared, out = random.Random(seed), wall_world(50.0), 1000.0, 1000.0, []
+    began = w.data.time
+    for _ in range(120):
+        shared += 0.05
+        for at in (sorted(shared - 0.05 + rng.randrange(50) / 1000 for _ in range(rng.randrange(4))) if seed else []) + [shared]:
+            while at - t > 1e-9:
+                dt = min(0.02, at - t)
+                t += dt
+                w.step(60, 40, dt)
+        out.append(round((w.data.time - began) / w.model.opt.timestep))
+    return out, w.pose()
+
+
+once = moments(None)
+cut = [moments(seed) for seed in range(1, 9)]
+check("the same time in other pieces is the same physics steps at every shared moment, and the same pose to the last digit", all(c == once for c in cut),
+      [sum(x != y for x, y in zip(once[0], c[0])) for c in cut])
 w = wall_world(50.0)
 run(w, -100, -100, 2.0)
 check("reverse is reverse", w.pose()[0] < -0.5, w.pose())

@@ -19,7 +19,6 @@ import os
 import queue
 import signal
 import threading
-import time
 import urllib.parse
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,7 +28,8 @@ from outpost_gate import GateError, Lease, Server
 from outpost_gate.args import parse_bind
 from outpost_gate.names import load_names
 from robotgate import PROTOCOL
-from runfile import lag
+from runfile import clock, lag, steppedclock
+from runfile.clock import time
 from runfile.adapters import nxt as nxt_run
 
 from outpost_brick import config as config_mod
@@ -47,6 +47,7 @@ INDEX_HTML = (Path(__file__).parent / "static" / "index.html").read_bytes()
 # The page resends the drive command every 200 ms while a button is held. If those stop
 # (button released without a stop, tab closed, wifi dropped), the watchdog stops the motors.
 WATCHDOG_SECONDS = 0.6
+CLOCK_UP_S = 2.0             # a stepped clock runs this long by itself, for the first samples, and then stands until a goal
 MAX_UPLOAD_BYTES = 256 * 1024
 EVENTS_FILE = "events.jsonl"  # the simulated brick logs to events-fake.jsonl instead
 # Commands that move the robot, start something that does, or change what is on the brick: they pass the exclusive
@@ -87,7 +88,7 @@ class Controller:
         # watchdog's stop 0.1 s after the deadman fires, and a poller at 2 Hz would miss it.
         self.stops = {"deadman_stop": False, "obstacle_stop": False}
         self.events_path = RUNS_DIR / ("events-sim.jsonl" if world else "events-fake.jsonl" if fake else EVENTS_FILE)
-        self.lock = Lease(self._stop_motors, takeover_names=takeover_names, event=self.event, no_lease_hint=NO_LEASE_HINT)
+        self.lock = Lease(self._stop_motors, clock=lambda: time.monotonic(), takeover_names=takeover_names, event=self.event, no_lease_hint=NO_LEASE_HINT)
 
     def note_stops(self, state: dict | None, how: str = "sample") -> None:
         """Latch what robotd-lite's answer says (`state` is deadman.parse_state). The brick's own flags are cleared by its next D or S, and
@@ -609,6 +610,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         "the gate socket and nothing else")
     parser.add_argument("--truth-port", dest="truth_listen", type=int, help="with --env mujoco: serve the simulator's truth (GET /api/sim/truth, /api/sim/geometry, "
                         "read-only, nothing else) on this port of its own, on the --bind host (0: any free port, printed at start); without it there is no truth")
+    parser.add_argument("--clock", type=Path, metavar="SOCK", help="with --env mujoco: a stepped run (RFC-0062): the simulated world's clock is everyone's, served on this Unix "
+                        "socket for the connector, the navigator and the referee; it stands still between goals")
     parser.add_argument("--world", type=Path, help="the scene for --env mujoco, e.g. scenes/apartment/scene.json")
     parser.add_argument("--start", type=float, nargs=3, metavar=("X", "Y", "YAW_DEG"), default=(0.0, 0.0, 0.0),
                         help="the simulated robot's start pose: metres, metres, degrees counter-clockwise (default 0 0 0)")
@@ -673,6 +676,8 @@ def serve(args, parser: argparse.ArgumentParser) -> None:
     sim = args.env == "mujoco"
     if sim and (args.fake or not args.world):
         parser.error("--env mujoco takes --world and is not combined with --fake")
+    if args.clock and not sim:
+        parser.error("--clock only goes with --env mujoco: a real robot's time is real")
     if args.world and not sim:
         parser.error("--world only goes with --env mujoco")
     if args.truth_listen is not None and not sim:
@@ -696,6 +701,11 @@ def serve(args, parser: argparse.ArgumentParser) -> None:
         except OSError as exc:
             parser.error(f"the truth port cannot listen on {gate_host}:{args.truth_listen}: {exc} (--truth-port)")
     world = None
+    if args.clock:
+        clock.use(steppedclock.SteppedClock(idle_after_s=CLOCK_UP_S))
+        for name in (steppedclock.CONNECTOR, "gate-watchdog", "gate-recorder"):       # before the clock can be reached: time starts when all three are there, or one would join at a moment
+            clock.current().expect(name)                                             # the machine chose
+        steppedclock.serve(args.clock, clock.current())
     if sim:
         params = world_params(args, parser)
         x, y, yaw_deg = args.start
@@ -720,8 +730,8 @@ def serve(args, parser: argparse.ArgumentParser) -> None:
         threading.Thread(target=truth.serve_forever, name="truth", daemon=True).start()
         print(f"sim truth: {gate_host}:{truth.server_address[1]}  read-only, no lease", flush=True)
     lag.watch("outpost-gate")        # a stall of this process is said, with its time: the logs of one run are compared by it (the load stalls)
-    threading.Thread(target=controller.watchdog, daemon=True).start()
-    threading.Thread(target=controller.recorder.run_forever, daemon=True).start()
+    clock.thread("gate-watchdog", controller.watchdog, expected=True).start()
+    clock.thread("gate-recorder", controller.recorder.run_forever, expected=True).start()
 
     # The NXT's stock firmware has no deadman: a motor keeps its last command after this process
     # dies. SIGTERM (kill, systemd, a test harness) must take the same stop-the-motors path as Ctrl-C.

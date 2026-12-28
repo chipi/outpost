@@ -59,11 +59,11 @@ from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
 from outpost_runner.placement import HostService, Refused as PlaceRefused
 from runfile import build as runbuild
-from runfile import gridfile, installation, jsonrpc, keys, lag, provenance, registry, scenefile
+from runfile import gridfile, installation, jsonrpc, keys, lag, provenance, registry, scenefile, steppedclock
 from runfile.catalog import default_data
 from runfile.navcontract import CALIBRATION_ENDS, ContractError, ENDS, check_hello, check_state, speaks
 from runfile.truthcopy import TruthCopy, TruthLog
-from outpost_host.truth import RTF_LOW, Sampler
+from outpost_host.truth import HZ, RTF_LOW, Sampler
 
 def say(text: str) -> None:
     """One line of the referee's log, with the wall-clock time it was said at (the gate's and the sampler's lines carry theirs: a stall is found by comparing them)."""
@@ -83,6 +83,8 @@ STARTED_S = 60.0         # the navigator API answers within this, or the runner 
 PLACE_STALL_S = outpost_host.RESTART_S + 60.0   # how long the host service may go without a step of its work: longer than one restart of the simulator, its longest step (the wait is per step, not for the whole)
 TRUTH_S = 10.0           # the truth answers within this once the restart has settled
 WATCH_S = 0.2            # how often a goal's run is copied and its state asked
+WATCHER, STARTER = "referee-watch", "referee-start"      # the referee's members of a stepped run's clock
+STEPPED_END_S = 10.0     # real seconds a reader of a stepped goal's end waits for the watch to finish it
 ROUTE_EVERY = 40         # truth samples between two looks at the navigator's connections (2 s at 20 Hz)
 READS = ("map", "state", "objects", "inventory", "site_pose")   # what the navigator sees: answered on a connection of their own
 
@@ -110,7 +112,7 @@ class GoalWatch:
     def __init__(self, runner: "NavRunner", key: str, guardrails: list, evaluator, navigator_profile: dict | None = None,
                  map_record: dict | None = None, part: PartRecording | None = None,
                  perception_part: PartRecording | None = None, perception: dict | None = None, stood: list | None = None,
-                 perception_off: str | None = None, spec: dict | None = None):
+                 perception_off: str | None = None, spec: dict | None = None, clock=time):
         """`evaluator`: the profile this goal is evaluated by (outpost_runner.robots.read_profile, read at its goal.start), recorded in the
         official run and runner.json beside what the navigator said it runs (`navigator_profile`). `map_record`: the map mode the runner
         handed the navigator (`scenemode.hand_over`), recorded as the official run's `map` and in runner.json; none for a goal that plans on
@@ -120,6 +122,7 @@ class GoalWatch:
         for the second count); `stood`: the truth the referee read of the robot standing, before the recording began and after (`NavRunner._stood`), the log's first samples, so a frame the process captured
         before the sampler's first sample is still placed; neither for a robot with no perception process (nothing is added then: such a run is as it was)."""
         self.runner, self.key, self.map_record = runner, key, map_record
+        self.clock, self._began = clock, time.monotonic()       # a stepped run's clock (RFC-0062), or the standard module; the real time it took is in runner.json
         self.spec = spec or {}          # the goal as it was asked: what the check after it is about
         self.part, self.part_refused = part, None
         self.pcp, self.perception = perception_part, perception
@@ -139,6 +142,8 @@ class GoalWatch:
         self.build = runbuild.of(REPO, runner.host, runner.variant, self.impairment,
                                 ctrl=runbuild.controller(evaluator),
                                 sim_checkout=outpost_host.checkout(runner.host) if runner.variant == "sim" else None)
+        if clock is not time:
+            self.build = {**self.build, "clock": "stepped"}        # the run says it: no real-time factor and no delay of the machine is in it
         self.truth_log = TruthLog(self.dir / "truth.jsonl") if runner.has_truth else None
         for each in (stood or ()) if self.truth_log else ():
             self.truth_log.add(*each)
@@ -163,12 +168,14 @@ class GoalWatch:
         self._lock = threading.Lock()          # the copy: the pump and the finish
         self._finish_lock = threading.Lock()   # one finish at a time: a second caller (the watch, a goal.status that saw the end, close) returns when the first is complete
         self._done = threading.Event()
-        self.sampler = Sampler(runner.host, on_sample=self._sample) if runner.has_truth else None
+        self.sampler = Sampler(runner.host, on_sample=self._sample, **({"clock": clock} if clock is not time else {})) if runner.has_truth else None
 
     def start(self) -> "GoalWatch":
         if self.sampler:
             self.sampler.start()
-        threading.Thread(target=self._watch, name=f"goal-watch-{self.key}", daemon=True).start()
+        if self.clock is not time:
+            self._member = self.clock.expect(WATCHER, free=True)
+        threading.Thread(target=self._watch if self.clock is time else self._stepped, name=f"goal-watch-{self.key}", daemon=True).start()
         return self
 
     def _sample(self, s) -> None:
@@ -212,26 +219,55 @@ class GoalWatch:
             self.perception_route["checks"] += 1
             self.perception_route["max"] = max(self.perception_route["max"] or 0, sum(counts))
 
+    def _stepped(self) -> None:
+        """A stepped run's sampler and watch are one member of its clock, in one order, and the clock goes on for as long as it is there: from the goal's start to its end."""
+        clock = self.clock
+        clock.join(self._member, drives=True)
+        try:
+            each, n = max(1, round(WATCH_S * HZ)), 0
+            while not self._done.is_set():
+                clock.sleep(1.0 / HZ)
+                n += 1
+                if self.sampler is not None and self.sampler.error is None:
+                    try:
+                        self.sampler.sample()
+                    except Exception as e:      # noqa: BLE001 - said once, and the sampler stops, as its own thread does
+                        self.sampler.error = f"{type(e).__name__}: {e}"
+                if n % each == 0:
+                    self._look(n // each)
+        except Exception as e:                  # noqa: BLE001 - the clock is gone with the simulator's program: the run ends here with what was copied
+            say(f"{self.key}: the stepped clock: {type(e).__name__}: {e}")
+            self.state = self.state or "failed"
+            self.finish()
+        finally:
+            try:
+                clock.leave()
+            except Exception:                   # noqa: BLE001 - gone, as above
+                pass
+
     def _watch(self) -> None:
         ticks = 0
         while not self._done.wait(WATCH_S):
             ticks += 1
-            if self.sampler is None and ticks % (ROUTE_EVERY // 2) == 1:
-                self._count_route()         # no sampler to count on (no truth read): the watch does
-            self.pump()
-            self.check_clock()
-            try:
-                st = self.runner.api("goal.status", {"decisions_since": 10 ** 9, "objects_since": self._objects_v})
-                self._objects_v = st.get("objects_v", -1)
-                state = check_state(st.get("state"))
-            except ContractError as e:  # a state the contract does not have: the navigator's failure, said
-                say(f"{self.key}: {e}")
-                state = "failed"
-            except Exception:           # noqa: BLE001 - the navigator API gone: the run ends here with what was copied
-                state = "failed"
-            if state in ENDS or state == "idle":
-                self.state = state
-                self.finish()
+            self._look(ticks)
+
+    def _look(self, ticks: int) -> None:
+        if self.sampler is None and ticks % (ROUTE_EVERY // 2) == 1:
+            self._count_route()         # no sampler to count on (no truth read): the watch does
+        self.pump()
+        self.check_clock()
+        try:
+            st = self.runner.api("goal.status", {"decisions_since": 10 ** 9, "objects_since": self._objects_v})
+            self._objects_v = st.get("objects_v", -1)
+            state = check_state(st.get("state"))
+        except ContractError as e:  # a state the contract does not have: the navigator's failure, said
+            say(f"{self.key}: {e}")
+            state = "failed"
+        except Exception:           # noqa: BLE001 - the navigator API gone: the run ends here with what was copied
+            state = "failed"
+        if state in ENDS or state == "idle":
+            self.state = state
+            self.finish()
 
     def check_clock(self) -> None:
         """The real-time factor against the threshold: the first time it is under, the navigator is told (once, kept in its run)."""
@@ -336,6 +372,8 @@ class GoalWatch:
         """A reader (Mission Control, through the referee) was told the goal ended in `state`: the goal's watch finds the end by polling, so it is finished here, before
         the reader's answer goes out. What the reader saw is then what the host service reads (`last_goal.state`), never `running` after it (a `down` or a `place`
         that follows at once was refused `goal_running` while the run was over: stage 5 of test-core-path, once)."""
+        if self.clock is not time and self._done.wait(STEPPED_END_S):
+            return                      # a stepped run is ended by its own watch, at the same moment of its clock whoever asks
         if not self._done.is_set():
             self.state = state
         self.finish()
@@ -343,6 +381,7 @@ class GoalWatch:
     def summary(self) -> dict:
         return {"key": self.key, "state": self.state, "broken": self.broken, "truth_checked": self.guard.checked if self.guard else [], "not_enforced": self.not_enforced,
                 "clock": self.sampler.clock() if self.sampler else None, "sampler": self.sampler.timing() if self.sampler else None,
+                **({"real_s": round(time.monotonic() - self._began, 3)} if self.clock is not time else {}),
                 "no_verdict": f"rtf_low: {self.rtf_low['rtf']} under {self.runner.rtf_low}" if self.rtf_low else None,
                 "truth_samples": self.sampler.samples if self.sampler else 0, "truth_error": self.sampler.error if self.sampler else None, "truth_copy": self.copy.stats(),
                 "truth_connections": dict(self.route), "evaluator_profile": self.evaluator, "navigator_profile": self.navigator_profile,
@@ -498,7 +537,8 @@ class NavRunner:
              "--variant", self.variant] + \
             (["--camera", str(self.camera_path)] if self.camera_path else []) + \
             ["--profile", str(self.profile_file)] + (["--depth-impairment", str(self.depth_impairment)] if self.depth_impairment is not None else []) + \
-            models_options(self.models_folder) + perception_options(hostsession.perception_socket(self.perception))
+            models_options(self.models_folder) + perception_options(hostsession.perception_socket(self.perception)) + \
+            (["--clock", str(self.clock_socket)] if self.clock_socket else [])
 
     def _start_navigator(self) -> None:
         """The navigator API as its own process, with only the robot's sockets and the camera's, and its `hello` checked (another major version of
@@ -595,6 +635,23 @@ class NavRunner:
             if method == "goal.status" and self.goal is not None and isinstance(reply, dict) and reply.get("state") in ENDS:
                 self.goal.saw_end(reply["state"])      # before the answer: whoever reads the end reads it ended here too
             return reply
+        if not self.clock_socket:
+            return self._start(p, time)
+        clock = steppedclock.Remote(self.clock_socket)      # one for each goal: a placement restarts the program that serves it
+        clock.expect(STARTER)
+        clock.join(STARTER, drives=True)
+        try:
+            return self._start(p, clock)
+        finally:
+            clock.leave()
+
+    @property
+    def clock_socket(self) -> Path | None:
+        """A stepped run's clock (RFC-0062), served by the simulator's gate program; None on real time."""
+        return getattr(getattr(self, "host", None), "clock_socket", None)
+
+    def _start(self, p: dict, clock) -> dict:
+        """`goal.start`. On a stepped clock this thread is a member that drives, so the clock goes on; the goal's watch takes over before it leaves."""
         refused = scenemode.refusal(p, self.has_truth)      # before the last goal is closed, a profile is read or a file written
         if refused:
             return {"error": refused}
@@ -640,7 +697,8 @@ class NavRunner:
                 stood.append(self._stood())
         # told to the navigator (contract 1.2), which raises one anomaly each; a 1.1 navigator ignores the field and raises none
         try:
-            reply = self.api("goal.start", {**p, "not_enforced": asked} if asked else p)
+            with steppedclock.lent(clock, steppedclock.NAV_REQUEST):       # the navigator waits for the robot's first state before it answers
+                reply = self.api("goal.start", {**p, "not_enforced": asked} if asked else p)
         except BaseException:
             for each in (part, pcp):
                 if each is not None:
@@ -658,7 +716,7 @@ class NavRunner:
                 self.goal = GoalWatch(self, reply["run_key"], guardrails, evaluator, theirs, **({"spec": p} if hostsession.needs_perception(p) else {}), **({"part": part} if part is not None else {}),
                                       **({"perception_part": pcp, "perception": self.perception, "stood": [s for s in stood if s]} if pcp is not None else {}),
                                       **({"perception_off": self.perception_off} if self.perception_off else {}),
-                                      **({"map_record": map_record} if map_record else {})).start()
+                                      **({"map_record": map_record} if map_record else {}), **({"clock": clock} if clock is not time else {})).start()
             except (Exception, SystemExit) as exc:      # SystemExit: robots.get() exits. A goal the navigator started must not run with no one watching it
                 for each in (part, pcp):
                     if each is not None:

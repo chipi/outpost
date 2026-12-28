@@ -20,9 +20,10 @@ from pathlib import Path
 from navcore import contract
 from navcore.camera import CameraClient
 from navcore.client import LeaseLost
+from navcore.clock import current, thread
 from navcore.decision import decision
 from navcore.explorer import ENDS, Explorer
-from runfile import jsonrpc, parentwatch
+from runfile import jsonrpc, parentwatch, steppedclock
 from runfile.jsonrpc import UnknownMethod
 from runfile.navcontract import ENDS as GOAL_ENDS
 from worldmodel.objects import load_kinds
@@ -70,7 +71,12 @@ class Payload:
     def call(self, method: str, p: dict):
         if method not in self.METHODS:
             raise UnknownMethod(method)
+        if method in self.WAITS:        # on a stepped clock (RFC-0062) the caller has lent this thread its turn
+            with steppedclock.counted(current(), steppedclock.NAV_REQUEST):
+                return getattr(self, self.METHODS[method])(p)
         return getattr(self, self.METHODS[method])(p)
+
+    WAITS = steppedclock.PAYLOAD_WAITS
 
     def _hello(self, _p: dict) -> dict:
         return contract.hello(self.name, self.version, self.kinds, self.camera is not None, contract.senses(self.nav.range), scale=self.nav.scale)
@@ -99,7 +105,7 @@ class Payload:
             self.state, self.reason, self.result, self.broken, self.cancelled = "running", None, None, None, None
         for name in spec.get("not_enforced") or []:
             self.nav.anomaly("guardrail_unenforced", f"the runner cannot check {name}: it has no truth", values={"guardrail": str(name)})
-        threading.Thread(target=self._work, args=(kind, spec), name=f"goal-{kind}", daemon=True).start()
+        thread(f"goal-{kind}", self._work, (kind, spec)).start()
         return {"run_key": self.runlog.key}
 
     def _status(self, _p: dict) -> dict:

@@ -5,7 +5,6 @@ import os
 import random
 import re
 import threading
-import time
 from typing import TYPE_CHECKING
 
 import nxt.error
@@ -13,6 +12,8 @@ import nxt.locator
 import nxt.motor
 import nxt.sensor
 import nxt.sensor.generic as generic
+
+from runfile.clock import time
 
 from outpost_brick import deadman
 from outpost_brick.config import MOTOR_PORTS, Config
@@ -447,8 +448,9 @@ class SimRobot(FakeRobot):
     link = "sim"
     link_detail = "mujoco simulator"
 
-    def __init__(self, config: Config, link: str = "auto", *, world: "MjWorld", clock=time.monotonic):
+    def __init__(self, config: Config, link: str = "auto", *, world: "MjWorld", clock=None):
         self.world = world
+        clock = clock or (lambda: time.monotonic())
         self._clock = clock
         self._sim_lock = threading.RLock()
         self._t = clock()

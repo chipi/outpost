@@ -91,11 +91,12 @@ class Body:
 
 
 class Sampler:
-    def __init__(self, host: Host, on_sample=None, hz: float = HZ, log=None):
+    def __init__(self, host: Host, on_sample=None, hz: float = HZ, log=None, clock=time):
         from outpost_host.kinds import has_truth     # kinds imports Body from here: read when a sampler is made, not at import
 
         if not has_truth(host):
             raise ValueError(f"{host.source}: this host has no truth")
+        self._clock = clock         # a stepped run's (RFC-0062): its owner samples it, on its own turns, and `start` makes no thread
         self.host, self.on_sample, self.period = host, on_sample, 1.0 / hz
         self.latest: Sample | None = None
         self.samples = 0
@@ -122,8 +123,10 @@ class Sampler:
 
     def start(self) -> "Sampler":
         self.probe()
-        self._t0 = time.monotonic()
+        self._t0 = self._clock.monotonic()
         self.sample()                # one at once: `latest` is set when start returns
+        if self._clock is not time:
+            return self
         self._thread = threading.Thread(target=self._loop, name="truth-sampler", daemon=True)
         self._thread.start()
         return self
@@ -149,7 +152,7 @@ class Sampler:
         if read > STALL_S:
             tm["read_over"] += 1
             self._say("a read (body server, touches) took", read)
-        s = Sample(time.time_ns(), round(time.monotonic() - self._t0, 3), pose, z, quat, sim_time, getattr(self._body, "joints", None),
+        s = Sample(self._clock.time_ns(), round(self._clock.monotonic() - self._t0, 3), pose, z, quat, sim_time, getattr(self._body, "joints", None),
                    touches)
         if self._first is None:
             self._first = (s.wall_ns, sim_time)

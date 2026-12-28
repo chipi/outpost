@@ -132,6 +132,7 @@ class Job:
     scene: Path | str | None = None     # the scene file (a path), or a simulator's own scene name
     spawn: tuple | None = None
     profile_version: int | None = None
+    stepped: bool = False               # a stepped run (RFC-0062): asked for at `up`, a simulator's only
     progress: object = field(default=None, repr=False, compare=False)       # set by the service: where a step of the work is told (`report`)
 
     def report(self, phase: str, n: int | None = None, of: int | None = None) -> None:
@@ -366,8 +367,15 @@ class Service:
         with_referee = body.get("referee", True)
         if not isinstance(with_referee, bool):
             raise Refused(400, "bad_request", "'referee' must be true or false")
+        stepped = body.get("stepped", False)
+        if not isinstance(stepped, bool):
+            raise Refused(400, "bad_request", "'stepped' must be true or false")
+        if stepped and env != "mujoco":
+            raise Refused(422, "not_supported", f"a stepped run is MuJoCo's only (RFC-0062): {robot} in {env} runs on real time")
         with self._mutex:
             slot = self.slots.setdefault(robot, Slot())
+            if slot.job is not None and slot.environment == env and (slot.op == "up" or slot.state == "up") and slot.job.stepped != stepped:
+                raise Refused(409, "other_clock", f"{robot} is up {'stepped' if slot.job.stepped else 'on real time'}: take it down first")
             if slot.op == "up" and slot.environment == env:
                 return 202, {"state": "starting"}
             if slot.op:
@@ -376,7 +384,7 @@ class Service:
                 return 200, {"state": "up"}
             if slot.state in ("up", "placing"):
                 raise Refused(409, "up_elsewhere", f"{robot} is up in {slot.environment!r}: take it down first")
-            job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, start, version)
+            job = Job(robot, env, entry, self.inst, self._state_dir(entry), scene, start, version, stepped)
             slot.state, slot.reason, slot.environment, slot.op, slot.job, slot.running, slot.referee = "starting", None, env, "up", job, None, None
             slot.cancel, slot.progress, slot.truth_claimed, job.progress = False, None, False, self._reporter(slot)
         self._spawn(self._do_up, slot, driver, job, with_referee and self.referee is not None)
@@ -481,7 +489,7 @@ class Service:
             job.state.mkdir(parents=True, exist_ok=True)
             (job.state / RECORD).write_text(json.dumps({"environment": slot.environment, "referee": slot.referee, "scene": None if scene is None else str(scene),
                                                         "start": None if job.spawn is None else list(job.spawn),
-                                                        "profile_version": job.profile_version,
+                                                        "profile_version": job.profile_version, **({"stepped": True} if job.stepped else {}),
                                                         **({"reader": self.reader.record(job, slot.sensors)} if slot.sensors and self.reader is not None else {}),      # the key only when one runs: no reader, the record is as it was
                                                         **({"face": slot.face} if slot.face and self.face is not None else {}),
                                                         **({"image": slot.image} if slot.image and self.image_face is not None else {}),
@@ -693,7 +701,7 @@ class Service:
             with self._mutex:
                 taken = self.slots.get(e.robot)
             if up and running is not None and (programs or sensors) and not gone and not (taken and taken.state != "down"):      # a real robot's reader is a program of the entry that no driver lists
-                job.scene, job.profile_version = up.get("scene"), up.get("profile_version")
+                job.scene, job.profile_version, job.stepped = up.get("scene"), up.get("profile_version"), bool(up.get("stepped"))
                 job.spawn = tuple(up["start"]) if up.get("start") else None
                 with self._mutex:
                     self.slots[e.robot] = slot = Slot("up", None, e.environment, None, job, running, up.get("referee"), truth_claimed=True, sensors=sensors, face=face, image=image, perception=perception)

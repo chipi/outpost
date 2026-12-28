@@ -8,6 +8,8 @@ from pathlib import Path
 from robotgate import GATE_LEASE_CODES, LeaseLost, check_protocol, lease_lost
 from runfile import jsonrpc
 
+from navcore.clock import stepped
+
 __all__ = ["GATE_LEASE_CODES", "LeaseLost", "Rpc", "StateStream", "odom_pose"]
 
 
@@ -23,7 +25,7 @@ class StateStream(jsonrpc.Stream):
     """robot.subscribe in a thread; keeps the latest robot.state and calls on_state for each."""
 
     def __init__(self, path: Path, hz: int = 20, on_state=None, client: str | None = None):
-        super().__init__(path, "robot.subscribe", {"hz": hz}, "robot.state", on_state, hello={"client": client} if client else None)
+        super().__init__(path, "robot.subscribe", {"hz": hz}, "robot.state", on_state, hello={"client": client} if client else None, confirm=stepped())
 
 
 def odom_pose(state: dict) -> tuple:

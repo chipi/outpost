@@ -26,7 +26,7 @@ from pathlib import Path
 
 from navcore import anomaly as anom, body, capture, guards, memory, pace as pacing, perception, pivot, rest, universal
 from navcore.client import LeaseLost, Rpc, StateStream, odom_pose
-from navcore.clock import current, time, wait
+from navcore.clock import current, stepped, thread, time, wait
 from navcore.decision import decision
 from navcore.follow import FollowState, Twist, step, wrap
 from navcore.frames import compose, move_xy
@@ -228,6 +228,7 @@ class Navigator:
         self._t0 = time.monotonic()
         self.runlog = runlog
         self._sid = runlog.new_session() if runlog else None
+        self._real_ms = []
         self._states = collections.deque(maxlen=STATE_KEEP)     # (t_ns, robot state), newest last: what a frame is paired with
         self._ranges = collections.deque(maxlen=RANGE_KEEP)     # (arrival time, depth frame), newest last: the local controller's history
         self._fv = None          # the newest depth frame, paired and derived (FrameView): the reflex and the drop guard read it, placed or not
@@ -600,7 +601,7 @@ class Navigator:
             return
         for beat in self._beat.values():
             beat.last = time.monotonic()         # the clock starts when the streams are open, not when the profile was read
-        self._watchdog_thread = threading.Thread(target=self._watchdog, daemon=True)
+        self._watchdog_thread = thread("nav-watchdog", self._watchdog)
         self._watchdog_thread.start()
 
     def _watchdog(self) -> None:
@@ -631,7 +632,7 @@ class Navigator:
         would record the robot unhealthy, and its signals are undeclared in that robot's run (RFC-0038 step 10)."""
         if self._body is None or not (self.runlog or self._stops) or HEALTH_S <= 0:
             return
-        self._health_thread = threading.Thread(target=self._health, daemon=True)
+        self._health_thread = thread("nav-health", self._health)
         self._health_thread.start()
 
     def _health(self) -> None:
@@ -1335,6 +1336,7 @@ class Navigator:
         self._low = memory.low_outside(self._low, pose[:2], radius_m)
         return gone
 
+    _real_ms: list = []         # a stepped run's: the real time each tick worked, in ms
     _rec_lock = threading.RLock()   # rows come from the main loop and the camera thread (RFC-0016); re-entered by watch
 
     def record(self, **row) -> None:
@@ -1353,6 +1355,9 @@ class Navigator:
             # simulator's truth) pairs its samples with these rows; `t` is this process's monotonic clock, which it cannot read
             row["wall_ns"] = time.time_ns()
             if "pose" in row and "event" not in row:
+                if stepped() and (worked := current().real_since_wait()) is not None:
+                    self._real_ms.append(round(worked * 1000.0, 1))
+                    row["real_ms"] = self._real_ms[-1]      # a stepped run's thinking takes none of its time: what it would have cost a real robot (RFC-0062 section 4)
                 # the longest the state stream was silent since the last tick row, the silence still going on included: a run's own lag, which the
                 # real-time factor does not show (a simulator that keeps its time while a stream falls behind); a silence that ended before this tick
                 # is in it too, so a stall the loop slept through is not read as the moment it woke; recorded only, nothing reads it back while driving
@@ -1913,7 +1918,7 @@ class Navigator:
         self._trail = perception.PoseTrail(client.info["max_answer_age_s"] + client.info["period_s"])
         self.perception_info, self.perception_hfov_deg = client.info, sensor.hfov_deg
         self.intake = perception.Intake(client.info, self._trail, sensor.latency_ms)
-        threading.Thread(target=perception.watch, args=(self, client, self.intake, sensor.hfov_deg, sensor.lost_after_s), name="perception", daemon=True).start()
+        thread("nav-perception", perception.watch, (self, client, self.intake, sensor.hfov_deg, sensor.lost_after_s)).start()
 
     object_costs = False
 
@@ -1927,6 +1932,11 @@ class Navigator:
             return list(self.keepout) + self.semantic.blocking_points(seen=seen)     # only where the depth sensor has no points
 
     def close(self) -> None:
+        if self._real_ms:
+            took = sorted(self._real_ms)
+            self.record(event="real_time", ticks=len(took), median_ms=took[len(took) // 2], p95_ms=took[min(len(took) - 1, int(0.95 * len(took)))], max_ms=took[-1],
+                        over_a_tick=sum(v > TICK_S * 1000.0 for v in took))      # how many would have come late on a real robot (RFC-0062 section 4)
+            self._real_ms = []
         self._closing.set()
         try:
             self.move(Twist())

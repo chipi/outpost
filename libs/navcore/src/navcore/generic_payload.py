@@ -13,10 +13,11 @@ import argparse
 from pathlib import Path
 
 from navcore import payload as core, runlog
-from navcore.clock import time
+from navcore.clock import current, time, use
 from navcore.generic import CoreNavigator, kit, load, perception_refused
 from navcore.mapsource import PriorMap
 from navcore.universal import CELL
+from runfile import steppedclock
 from runfile.navcontract import MAP_SOURCES
 
 NAME, VERSION = "navcore-payload", "0.1.0"
@@ -95,6 +96,7 @@ def main() -> None:
     ap.add_argument("--nav-fix", help="refused: the core has none of the duck's fixes under test")
     ap.add_argument("--camera", type=Path, help="refused: this robot has no camera")
     ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
+    ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: every wait is on it. In a simulator only")
     ap.add_argument("--perception", type=Path, metavar="SOCK", help="the perception process's socket (contract 1.13): only for a robot whose profile has a perception sensor")
     a = ap.parse_args()
     if a.camera:
@@ -110,8 +112,13 @@ def main() -> None:
                                              "start": tuple(float(v) for v in a.start_pose.split(","))}
     if prior is not None and len(prior["start"]) != 3:
         ap.error("--start-pose is X,Y,YAW")
-    payload = Payload({"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {})}, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
-                      depth_impairment=a.depth_impairment, prior=prior)
+    if a.clock:
+        if a.variant != "sim":
+            ap.error("--clock is a simulator's: a real robot's time is real")
+        use(steppedclock.Remote(a.clock))
+    with steppedclock.counted(current(), "nav-start", drives=True):        # it waits for the robot's first state
+        payload = Payload({"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {})}, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
+                          depth_impairment=a.depth_impairment, prior=prior)
     core.serve(payload, a.bind, "navcore-payload")
 
 

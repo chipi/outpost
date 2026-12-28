@@ -43,7 +43,7 @@ from outpost_runner.evaluator import Evaluator
 from outpost_runner.remote import (Remote, add_clearance_arg, add_impairment_arg, add_nav_fix_arg, add_recover_arg, impairment_seed)
 from outpost_runner.scene import START, miniview_scene, scene_content
 from outpost_runner.frames import compose, inverse
-from runfile import keys, scenefile
+from runfile import keys, scenefile, steppedclock
 from runfile.catalog import default_data
 from runfile.truthcopy import TruthLog
 import outpost_host
@@ -101,10 +101,12 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
     trail = explore.Trail(scene)
     truth_log = TruthLog(run_out / "truth.jsonl")
     nav = sampler = stopped = lag = part = None
+    clock = steppedclock.Remote(host.clock_socket) if session.stepped else time
+    joined = False
     t0 = time.monotonic()
     try:
         part = partrecord.begin(session)        # a reader's recording of this run (RFC-0053 1.3a): None for a robot with no reader
-        sampler = Sampler(host).probe()      # the sampler knows if the touches op is live, and has taken no sample: the first one is the watcher's
+        sampler = Sampler(host, clock=clock).probe()      # the sampler knows if the touches op is live, and has taken no sample: the first one is the watcher's
         source = outpost_host.contacts(host, sampler, obstacles, floors, contact.checker_script())
         evaluator = Evaluator(scene, contact_by="circle" if source and source.by == "circle" else "mujoco")
         nav = Remote(host, run_out, scene.id, name, data, key, truth_log, payload=payload, scene_file=sc, depth_impairment=depth_impairment,
@@ -131,6 +133,10 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
             trail.see(s.t, s.pose)
             evaluator.check(s.t, s.pose, s.z)
         sampler.on_sample = watch
+        if session.stepped:             # this thread is the course's member of the clock, and the clock goes on for as long as it is one (RFC-0062)
+            clock.expect(COURSE)
+            clock.join(COURSE, drives=True)
+            joined, nav.clock, nav.pace = True, clock, paced(clock, sampler)
         sampler.start()
         truth = lambda: sampler.latest.pose  # noqa: E731 - at most a sample period old: the duck stands at each use
         pose = nav.localise()
@@ -168,6 +174,8 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
         if nav is not None:
             nav.truth_ended(truth_log.last_ns)
             nav.close()
+        if joined:
+            clock.leave()
         if part is not None:
             part.stop()             # a Remote that was never built (or failed) left it held; after `close` this is a no-op
         truth_log.close()
@@ -176,10 +184,26 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
            "goal": list(scene.goal), "jitter": [round(v, 4) for v in scene.jitter], "notes": scene.notes, **verdict,
            "truth_hz": round(sampler.samples / max(stopped - t0, 1e-9), 1) if sampler and stopped else None,
            "rtf": sampler.rtf() if sampler else None, "clock": sampler.clock() if sampler else None, "lag": lag, "truth_copy": copy, "payload": "process",
+           **({"stepped": True, "real_s": round(time.monotonic() - t0, 2)} if session.stepped else {}),
            "build": nav.build if nav is not None else None, "sensor_noise": getattr(nav, "sensor_noise", None),
            "payload_truth_connections": route if nav is not None else None}
     (run_out / "result.json").write_text(json.dumps(row, indent=1))
     return row
+
+
+COURSE = "runner-course"
+
+
+def paced(clock, sampler):
+    """One wait of a stepped course: a sample period of the clock, then the truth's sample, on the one thread."""
+    def wait() -> None:
+        clock.sleep(sampler.period)
+        if sampler.error is None:
+            try:
+                sampler.sample()
+            except Exception as e:      # noqa: BLE001 - said in the verdict, as the sampler's own thread does
+                sampler.error = f"{type(e).__name__}: {e}"
+    return wait
 
 
 def guard(host) -> None:
@@ -311,6 +335,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("runs/challenges"), help="per run: ticks.jsonl and result.json")
     ap.add_argument("--keep-up", action="store_true", help="leave the simulator running at the end")
     hostsession.add_args(ap)
+    hostsession.add_stepped_arg(ap)
     ap.add_argument("--payload", help="the navigator to run, a command that keeps the payload contract (default: the robot's own)")
     ap.add_argument("--start", type=floats(3), help="x,y,yaw: a probe starts the duck here, named in the seed's world as a run of it "
                     "shows it (ticks, truth); every run then uses --seed itself")
@@ -330,7 +355,7 @@ def main() -> None:
     refuse_unsupported(args.challenge, args.depth_impairment, args.payload)
     if args.data is None:
         raise SystemExit("no miniview data folder (--data or OBSERVATORY_DATA): every challenge run is a miniview run")
-    session = hostsession.Session(robots.get().NAME, args.environment, args.host_service, profile_version=version)
+    session = hostsession.Session(robots.get().NAME, args.environment, args.host_service, profile_version=version, stepped=args.stepped)
     CHECKS.update(depth_impairment=args.depth_impairment)
     probe = args.start is not None or args.goal is not None
     rows = []

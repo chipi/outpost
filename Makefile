@@ -575,6 +575,11 @@ test-core-path: sync-mission-control sync-observatory sync-libs $(if $(filter du
 test-evaluation: sync-libs $(if $(filter duck,$(ROBOT)),sync-robots,sync-gate) ## NOT in CI (RFC-0045 Amendment 1): an evaluation of one seed of challenge 1 for ROBOT through `outpost-runner evaluation run` on a private host service started from this checkout, tagged, the run's record read, then compared with itself; EVAL_ARGS=--library-profile-version runs it on the library profile as a stored version 1 (--profile-version, RFC-0044 step 6b); no load limit, the load is recorded; ROBOT=nxt-shooterbot (MuJoCo, the default), ev3-base, or duck (Pollen's simulator: only when nobody else runs one)
 	cd libs/runner && $(SIM_LOCK) -- uv run --frozen python tests/sim_evaluation.py --robot $(ROBOT) $(EVAL_ARGS)
 
+.PHONY: test-stepped
+test-stepped: sync-libs sync-gate ## NOT in CI (RFC-0062): one trace on the stepped clock. The NXT's gate program, connector and navigator as processes, then the core path through a private host service and its referee: the same goal gives the same run to the last digit, also with each program stopped by the machine for 3 s. Needs the NXT's meshes; no lock around it (the host service takes it for each bring-up)
+	cd libs/navcore && uv run --frozen python tests/test_stepped_nxt.py
+	cd libs/runner && uv run --frozen python tests/sim_stepped.py $(STEPPED_ARGS)
+
 .PHONY: test-bench-rig
 test-bench-rig: sync-libs sync-gate ## NOT in CI (RFC-0042's amendment of 2026-12-22): the bench rig in MuJoCo on a private host service: up through hostsession, the truth pose is the start, the gate's range_m against the truth at four distances, robot.move refused, down; then `outpost-runner bench run sensors/benches/range/ev3-us-distance.json`: the run exists, validates, is listed, its steps are within the rule; the simulator lock is taken here, as test-core-path takes it; `make test-core-path ROBOT=bench-rig` is refused (the rig has no navigator, no goal and no scenario suite)
 	cd libs/runner && $(SIM_LOCK) -- uv run --frozen python tests/sim_bench_rig.py

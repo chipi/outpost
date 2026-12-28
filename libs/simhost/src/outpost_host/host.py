@@ -70,7 +70,7 @@ SOCKETS = {"robot": "{robot}.sock", "depth": "{robot}-tof.sock", "map": "{robot}
 SOCKET_NAMES = tuple(SOCKETS)
 KEYS = {"host", "kind", "robot", "pollen", "state", "truth_port", "cargo_bin", "sockets"}
 MUJOCO_KEYS = {"host", "kind", "robot", "state", "gate_program", "gate", "truth_port", "project", "program", "model", "scene", "start", "params",
-               "takeover_names", "page_port", "connector", "image", "profile"}
+               "takeover_names", "page_port", "connector", "image", "profile", "stepped"}
 GATE_PROGRAMS = ("nxt-web", "ev3-gate")
 REAL_GATE_PROGRAMS = GATE_PROGRAMS + ("robotd",)      # a real robot's `backend` (robot.json): the duck's robotd is no gate program on MuJoCo, and is the real duck's
 REAL_KEYS = {"host", "kind", "robot", "sockets"}
@@ -146,6 +146,7 @@ class MujocoHost:
     page_port: int | None = None            # nxt-web's own page and API (--port), where a caller wants them; None: a free port nobody here needs
     profile: Path | None = None             # the robot's profile, for a gate program that has no connector to take it from and a model that is not beside it (a kit variant's robot.xml, a symlink resolved to the body's folder); else None
     image: bool = False                     # the robot's profile declares a depth camera the gate renders (RFC-0039's revision of 2026-12-25, R5): the host then has an `image` socket, the image face's
+    stepped: bool = False                   # a stepped run (RFC-0062): the gate program's clock is every program's, served on `clock_socket`
     truth_token: str | None = field(default=None, repr=False, compare=False)    # the truth port's token (ADR-0022), made by the host service per `up`; never in as_json or a host file
 
     @property
@@ -155,6 +156,11 @@ class MujocoHost:
         if self.connector is None:
             return {}
         return {k: self.state / pattern.format(robot=self.robot) for k, pattern in CONNECTOR_SOCKETS.items()}
+
+    @property
+    def clock_socket(self) -> Path | None:
+        """The stepped clock's Unix socket (`<robot>-clock.sock` in the state folder), served by the gate program; None on real time."""
+        return self.state / f"{self.robot}-clock.sock" if self.stepped else None
 
     @property
     def image_socket(self) -> Path | None:
@@ -180,6 +186,8 @@ class MujocoHost:
             d["image"] = True
         if self.profile is not None:
             d["profile"] = str(self.profile)
+        if self.stepped:
+            d["stepped"] = True
         return d
 
 
@@ -286,7 +294,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     if d.get("params") is not None:
         raise bad("'params' is gone: the simulated world's numbers (the ultrasonic's cone, range and mount, the body, the speed) are the robot's profile's "
                   "(sensors, footprint, locomotion), RFC-0044 step 4d")
-    only = {"nxt-web": ("page_port",), "ev3-gate": ("model", "image", "profile")}      # the keys one gate program takes and the other does not
+    only = {"nxt-web": ("page_port", "stepped"), "ev3-gate": ("model", "image", "profile")}      # the keys one gate program takes and the other does not
     for k in {k for ks in only.values() for k in ks} - set(only[program_name]):
         if d.get(k) is not None:
             raise bad(f"'{k}' is not a key of gate_program {program_name!r}")
@@ -295,6 +303,8 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
             raise bad(f"'{k}' must be a path or null")
     if d.get("image") not in (None, True, False):
         raise bad(f"'image' must be true or false, not {d['image']!r}")
+    if d.get("stepped") not in (None, True, False):
+        raise bad(f"'stepped' must be true or false, not {d['stepped']!r}")
     page_port = d.get("page_port")
     if page_port is not None and (not isinstance(page_port, int) or isinstance(page_port, bool) or not 0 < page_port < 65536
                                   or page_port in (truth_port, int(gport))):
@@ -307,7 +317,7 @@ def parse_mujoco(d: dict, source: Path) -> MujocoHost:
     return MujocoHost(source, d["kind"], robot, _path(d["state"]), program_name, d["gate"], truth_port, project, program, _path(d["scene"]),
                       tuple(float(v) for v in start), model,
                       _path(d["takeover_names"]) if d.get("takeover_names") else None,
-                      _connector(d.get("connector"), project, bad, "nxt-shooterbot" if nxt else "ev3-base"), page_port, _path(d["profile"]) if d.get("profile") else None, bool(d.get("image")))
+                      _connector(d.get("connector"), project, bad, "nxt-shooterbot" if nxt else "ev3-base"), page_port, _path(d["profile"]) if d.get("profile") else None, bool(d.get("image")), bool(d.get("stepped")))
 
 
 def parse_duck(d: dict, source: Path) -> Host:

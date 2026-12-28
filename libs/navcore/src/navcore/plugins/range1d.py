@@ -24,6 +24,7 @@ Numbers: the profile's `sensors.<id>` of the one sensor of kind `range` (`mount`
 import math
 import threading
 
+from navcore.clock import stepped
 from navcore.interfaces import NO_DROPS
 from runfile import jsonrpc
 
@@ -114,7 +115,7 @@ class Range1d:
     # ---- the stream ----------------------------------------------------------------------------------------------------
     def open(self, path) -> None:
         """range.stream on the connector's depth socket, read on a thread: each range.frame is fed in."""
-        self._stream = jsonrpc.Stream(path, "range.stream", None, "range.frame", self.feed, hello={"client": "navigator"})
+        self._stream = jsonrpc.Stream(path, "range.stream", None, "range.frame", self.feed, hello={"client": "navigator"}, confirm=stepped())
 
     def feed(self, frame: dict) -> None:
         """One frame from the stream (or a test): keep it, its nearest return, and tell the navigator."""

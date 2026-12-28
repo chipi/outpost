@@ -354,7 +354,7 @@ class MjWorld:
         for side, power in zip(SIDES, (left, right)) if self.params.drive else ():
             self.data.ctrl[self._rows[side]] = max(-100.0, min(100.0, power)) / 100.0 * self._rad_s_at_100
         self._carry += dt
-        n = int(self._carry / self.model.opt.timestep + 1e-9)
+        n = int(self._carry / self.model.opt.timestep + 1e-6)      # 2 ns of slack: the same time in other pieces is the same steps, whatever the pieces' rounding (at 1e-9 it was not)
         self._carry -= n * self.model.opt.timestep
         # touching at any physics step of this one: a robot pushed against a wall hops by a millimetre and would flicker if only the last were read
         self.contact = False

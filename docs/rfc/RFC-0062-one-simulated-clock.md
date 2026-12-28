@@ -1,7 +1,10 @@
 # RFC-0062: One simulated clock for the LEGO robots
 
 **Status:** Accepted 2026-12-28 (the operator), for the NXT, with the amendment of section 6.
-Step 1 is built (`navcore.clock`); nothing runs on stepped time yet.
+Steps 1 to 4 are built for the NXT (2026-12-28): `outpost-host up nxt-shooterbot mujoco --stepped`
+brings it up on one clock, the same goal gives the same run (`make test-stepped`), and
+`outpost-runner challenge N --robot nxt-shooterbot --stepped` runs a challenge on it. Mission Control
+does not offer it yet, and the EV3 and the duck are on real time.
 **Date:** 2026-12-28
 
 ## 1. The problem
@@ -74,6 +77,20 @@ profile, never zero.
 | 3 | The clock across processes, asked for at bring-up through the host service | the same proof on the core path, not in a harness |
 | 4 | The NXT's challenges, stepped against real time, the same scenes | the pass counts agree, or the difference is explained; then the comparisons use it |
 | 5 | The EV3, then the camera robot with its vision delay | the same proofs |
+
+**Step 4, measured 2026-12-28.** Challenges 1 to 20, seeds 1 to 5, one build (dcf35924), each scene
+once on each clock, the rule written before the first run: 100 of 100 passed stepped and 100 of 100
+in real time, so no scene differs. The smallest clearance is 0.167 m on both; the end error differs
+by 0.0005 m in the median and 0.09 m at most (challenge 14, seed 5). What it does not show: these
+scenes all pass, so it says nothing about a scene near its limit, and one real run a scene does not
+measure how much real time itself varies.
+
+**What the thinking took.** Each navigator tick of a stepped run records its real time (`real_ms`),
+and the run ends with their summary (event `real_time`: the median, the 95th percentile, the most,
+and how many took longer than a tick's 0.1 s, which on a robot would have come late).
+
+**Known gap.** The clock starts at a fixed date (14 November 2023), so that two runs have the same
+stamps, and a stepped run's record says it started then. The Observatory would list it by that date.
 
 **If step 2 does not give one trace, this stops there**, and what is lost is steps 1 and 2. How long
 the steps take is not estimated here.

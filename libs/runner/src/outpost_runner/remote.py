@@ -23,7 +23,7 @@ from outpost_runner import geometry, robots
 from outpost_runner.partrecord import CAP_S
 from outpost_runner.rpc import Rpc
 from runfile import build as runbuild
-from runfile import childenv, keys, parentwatch, scenefile
+from runfile import childenv, keys, parentwatch, scenefile, steppedclock
 from runfile.navcontract import ContractError, ENDS, check_hello, check_state
 from runfile.profilestore import copy_of, describe
 from runfile.truthcopy import TruthCopy
@@ -266,6 +266,9 @@ class Remote:
                                 "".join(f"-fix-{f}" for f in sorted(nav_fixes)) + ("" if clearance_m is None else f"-clearance-{clearance_m:g}"),
                                 sim_checkout=outpost_host.checkout(host) if variant == "sim" else None)
         self.clearance_m = clearance_m
+        self.clock, self.pace = time, lambda: time.sleep(POLL_S)       # a stepped run's course sets both (RFC-0062): its clock, and one wait on it, which also samples the truth
+        if getattr(host, "clock_socket", None):
+            self.build = {**self.build, "clock": "stepped"}
         run = {**(run or {}), "evaluator_profile": describe(robots.profile_file()), "evaluator_profile_copy": copy_of(robots.profile_file(), variant),
                "evaluator_scene": evaluator_scene(scene, scene_file),
                "evaluator_truth": evaluator_truth(host), "build": self.build}
@@ -307,6 +310,7 @@ class Remote:
             (["--client", client] if client else []) + (["--profile", str(profile)] if profile else []) + \
             (["--depth-impairment", str(depth_impairment)] if depth_impairment is not None else []) + models_options(models) + \
             (["--recover-refusals"] if recover_refusals else []) + \
+            (["--clock", str(host.clock_socket)] if getattr(host, "clock_socket", None) else []) + \
             (["--nav-fix", ",".join(sorted(nav_fixes))] if nav_fixes else []) + perception_options(perception) + list(extra or [])
         self.perception = perception
         self.log = open(self.run_out / "payload.log", "a")       # an evaluation's payloads, one after another
@@ -341,6 +345,9 @@ class Remote:
         if self.proc.poll() is not None:
             raise PayloadError(f"the payload died (exit {self.proc.returncode}): see {self.run_out / 'payload.log'}")
         try:
+            if self.clock is not time and method in steppedclock.PAYLOAD_WAITS:
+                with steppedclock.lent(self.clock, steppedclock.NAV_REQUEST):
+                    return self.rpc.call(method, params)
             return self.rpc.call(method, params)
         except (OSError, json.JSONDecodeError) as e:
             raise PayloadError(f"{method}: the payload stopped answering ({type(e).__name__}: {e})") from None
@@ -441,7 +448,7 @@ class Remote:
                 raise PayloadError(str(e)) from None
             if state in ENDS:
                 return st
-            time.sleep(POLL_S)
+            self.pace()
 
     def go_to(self, goal, timeout_s: float) -> dict:
         """As Navigator.go_to: {status, why, ...} with the contract's end as `status`, the goal in the payload's map."""

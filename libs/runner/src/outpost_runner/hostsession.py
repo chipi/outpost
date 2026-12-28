@@ -144,9 +144,14 @@ def add_args(ap) -> None:
     ap.add_argument("--environment", help="the robot's environment (default: its only one)")
 
 
+def add_stepped_arg(ap) -> None:
+    ap.add_argument("--stepped", action="store_true", help="one simulated clock for every program (RFC-0062): the same seed gives the same run whatever else the machine does. The NXT in mujoco only")
+
+
 class Session:
-    def __init__(self, robot: str, environment: str | None = None, url: str | None = None, token: str | None = None, profile_version: int | None = None):
-        self.robot = robot
+    def __init__(self, robot: str, environment: str | None = None, url: str | None = None, token: str | None = None, profile_version: int | None = None,
+                 stepped: bool = False):
+        self.robot, self.stepped = robot, stepped
         self.profile_version = profile_version     # a stored version of the robot's profile the service brings it up on (the connector's; RFC-0044 step 6b), None: the installation's
         self.url = service_url(robot, environment, url).rstrip("/")
         self.svc = HostService(self.url, token)
@@ -170,6 +175,8 @@ class Session:
         why = version_mismatch(row, self.profile_version)
         if why:
             raise Refused("profile_version_mismatch", why)
+        if bool((row.get("host_json") or {}).get("stepped")) != self.stepped:
+            raise Refused("other_clock", f"{self.robot} is up {'on real time' if self.stepped else 'stepped'} and this course asked for the other: take it down first")
 
     def _claim(self) -> bool:
         """Ask the service for the truth port's token, the one reader's (ADR-0040 amendment 5): this course is the robot's referee. True when this session holds it, or when the
@@ -203,7 +210,8 @@ class Session:
             if self._claim():
                 return self.host()
             raise self._claimed()
-        self.svc.up(self.robot, self.environment, scene=scene, referee=False, **({"profile_version": self.profile_version} if self.profile_version is not None else {}))
+        self.svc.up(self.robot, self.environment, scene=scene, referee=False, **({"profile_version": self.profile_version} if self.profile_version is not None else {}),
+                    **({"stepped": True} if self.stepped else {}))
         self._wait(UP_S, "bring up")
         if not self._claim():
             raise self._claimed()

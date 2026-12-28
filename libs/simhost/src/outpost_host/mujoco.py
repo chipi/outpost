@@ -208,6 +208,8 @@ def _command(host: MujocoHost, scene) -> list:
         common += ["--profile", str(host.connector.profile)]
     elif host.profile is not None:          # no connector, a model not beside its robot's profile (a kit variant's, through a symlink): the file is named, never the body's by the model's folder
         common += ["--profile", str(host.profile)]
+    if host.clock_socket is not None:
+        common += ["--clock", str(host.clock_socket)]
     if host.gate_program == "nxt-web":
         ghost = host.gate.rpartition(":")[0]
         return common + (["--page", f"{ghost}:{host.page_port}"] if host.page_port else []) + \
@@ -229,7 +231,7 @@ def _connector_command(host: MujocoHost) -> list:
     c = host.connector
     socks = host.connector_sockets
     return [str(c.program), "--robot", host.robot, "--gate", host.gate, "--bind", str(socks["robot"]), "--depth-socket", str(socks["depth"]),
-            "--profile", str(c.profile)]
+            "--profile", str(c.profile), *(["--clock", str(host.clock_socket)] if host.clock_socket is not None else [])]
 
 
 def _ask(path: Path, method: str, params: dict | None = None):

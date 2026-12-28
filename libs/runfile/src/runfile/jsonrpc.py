@@ -90,6 +90,9 @@ class RpcError(RuntimeError):
         self.code, self.message, self.data = err.get("code"), err.get("message"), data if isinstance(data, dict) else {}
 
 
+CONFIRM_S = 30.0         # how long a confirmed subscription waits for its answer, real time
+
+
 class Client:
     """Request/response on one socket, one request and its reply at a time. Not for streams (`Stream`).
 
@@ -145,14 +148,20 @@ class Stream:
 
     `close()` is quiet: the thread ends without a traceback. Any other failure of the thread (a line that is not JSON, a socket that
     broke) is kept in `error` and raised on the thread as well, so `latest` going stale is not silent. The read is on the socket,
-    not a file made of it: a file object cannot be read again after its first timeout."""
+    not a file made of it: a file object cannot be read again after its first timeout.
+
+    `confirm` (a stepped run, RFC-0062): the subscription asks for it, is in place when this returns, and every message is confirmed with a `stream.dealt` once
+    `on_message` has returned, which is what its sender waits for before time goes on."""
 
     def __init__(self, path, method: str, params: dict | None, notification: str, on_message=None, hello: dict | None = None,
-                 timeout: float = 1.0):
+                 timeout: float = 1.0, confirm: bool = False):
         self.latest = None
         self.error = None
         self._notification, self._on_message = notification, on_message
         self._stop = threading.Event()
+        self._confirm, self._answered = confirm, threading.Event()
+        if confirm:
+            params = {**(params or {}), "confirm": True}
         self._sock = socket.socket(socket.AF_UNIX)
         self._sock.connect(str(path))
         self._sock.settimeout(timeout)
@@ -165,6 +174,9 @@ class Stream:
         lines.append(req)
         self._sock.sendall("".join(json.dumps(m) + "\n" for m in lines).encode())
         threading.Thread(target=self._run, daemon=True).start()
+        if confirm and not self._answered.wait(CONFIRM_S):
+            self.close()
+            raise ConnectionError(f"{method}: not answered in {CONFIRM_S:g} s")
 
     def _run(self) -> None:
         buf = b""
@@ -181,8 +193,14 @@ class Stream:
                     msg = json.loads(line)
                     if msg.get("method") == self._notification:
                         self.latest = msg["params"]
-                        if self._on_message:
-                            self._on_message(self.latest)
+                        try:
+                            if self._on_message:
+                                self._on_message(self.latest)
+                        finally:
+                            if self._confirm and not self._stop.is_set():
+                                self._sock.sendall(b'{"jsonrpc": "2.0", "method": "stream.dealt"}\n')
+                    elif msg.get("id") == 1:
+                        self._answered.set()
         except Exception as exc:                                    # noqa: BLE001 - kept in .error, and raised as it always was
             if self._stop.is_set() and isinstance(exc, (OSError, ValueError)):
                 return                                              # closed under the read

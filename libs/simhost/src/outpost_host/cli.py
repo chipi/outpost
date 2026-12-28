@@ -52,6 +52,7 @@ def parser() -> argparse.ArgumentParser:
     u.add_argument("robot")
     u.add_argument("environment")
     service(u)
+    u.add_argument("--stepped", action="store_true", help="a stepped run (RFC-0062): one simulated clock for every program, the same goal gives the same trace; the NXT in mujoco only")
     u.add_argument("--scene", help="the world: a scene's id (scenes/<id>/scene.json) or a scene file; a simulator needs one (RFC-0048), the real robot none")
     u.add_argument("--no-referee", action="store_true", help="the simulator, the gate and the connector with no navigator of its own")
     u.add_argument("--no-wait", action="store_true", help="answer at once; poll `status`")
@@ -131,7 +132,7 @@ def call(c: C.Client, a) -> int:
         return 0
     if a.cmd == "up":
         scene = a.scene if not a.scene or SCENE_ID.fullmatch(a.scene) else os.path.abspath(a.scene)      # an id as it is, a file by its full path
-        c.up(a.robot, a.environment, scene=scene, referee=not a.no_referee)
+        c.up(a.robot, a.environment, scene=scene, referee=not a.no_referee, stepped=a.stepped)
     elif a.cmd == "place":
         c.place(a.robot, a.start, os.path.abspath(a.scene) if a.scene else None, a.force)
     elif a.cmd == "down":

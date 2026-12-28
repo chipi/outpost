@@ -32,7 +32,7 @@ import threading
 
 from runfile.navcontract import GUARDRAILS
 from worldmodel.site import inside
-from navcore.clock import time, wait
+from navcore.clock import thread, time, wait
 
 WATCH_S = 0.05
 KEEPOUT_SPACING_M = 0.05
@@ -127,7 +127,7 @@ class Guard:
         for g in self.by_name.get("no_go_area", []):
             points.extend(keepout_points([tuple(p) for p in g["outline"]]))
         self.nav.keepout = points
-        threading.Thread(target=self._watch, name="guardrails", daemon=True).start()
+        thread("guardrails", self._watch).start()
 
     def stop(self) -> None:
         self._stop.set()

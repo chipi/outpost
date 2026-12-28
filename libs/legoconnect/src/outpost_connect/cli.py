@@ -10,9 +10,10 @@ import argparse
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 
-from runfile import registry
+from runfile import registry, steppedclock
 
 from . import connector, settings
 
@@ -36,6 +37,7 @@ def main(argv=None) -> int:
     ap.add_argument("--right")
     ap.add_argument("--invert-left", action="store_true", default=None)
     ap.add_argument("--invert-right", action="store_true", default=None)
+    ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: the states are stamped and paced on it")
     ap.add_argument("--poll-hz", type=float, default=connector.POLL_HZ)
     args = ap.parse_args(argv)
     host, _, port = args.gate.rpartition(":")
@@ -47,7 +49,7 @@ def main(argv=None) -> int:
     except (settings.SettingsError, LookupError) as exc:
         print(f"outpost-connect: {exc}", file=sys.stderr)
         return 2
-    server, hub = connector.serve(args.bind, (host, int(port)), robot, args.poll_hz)
+    server, hub = connector.serve(args.bind, (host, int(port)), robot, args.poll_hz, steppedclock.Remote(args.clock) if args.clock else time)
     ranged = connector.serve_range(args.depth_socket, hub) if args.depth_socket else None
     print(f"outpost-connect: {args.bind}{f' and {args.depth_socket}' if ranged else ''} -> {args.gate}", flush=True)
     done = threading.Event()
