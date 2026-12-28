@@ -254,6 +254,23 @@ of 2026-12-20 said do not keep it (141 of 144 against 137, p 0.1675, the rule as
   goes back and forth between two routes, where each new route restarts the clock: it would end as
   a timeout, which the fourth condition counts.
 
+**Result, 2026-12-28: do not keep `detour`; it stays off.** All 204 runs are sound (23:33 to 03:33).
+One of the four conditions holds, three do not:
+
+| Arm | Passed | Stalled | Runs with a contact | Refused or timed out |
+| --- | --- | --- | --- | --- |
+| off | 95 of 102 | 4 | 0 | 2 |
+| `detour` | 91 of 102 | 2 | 2 | 8 |
+
+- Nine cells passed only with it off, five only with it on. That is no proof that it harms; the rule
+  asked for no harm seen, and harm was seen.
+- All eight refusals with it on are "no room to turn", 0.13 to 0.17 m from an obstacle; both with it
+  off are the same refusal, on ch26-s3. Both contacts are on ch25-s2, a leg against a box.
+- Not looked into: whether the longer patience is what brings the duck into those places. The runs
+  are kept.
+- The off arm's seven failures are the rules' own: three stalls by the 15 s rule, one duck stuck
+  walking, two refusals to turn and one fall (ch27-s5).
+
 **Not covered:** the cause of ch26-s3's contact; the floor does not contain what the depth sensor
 cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the
 interval is about the scenes drawn, not other builds.
