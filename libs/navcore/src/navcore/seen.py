@@ -216,11 +216,14 @@ class Seeker:
     # ---- going -----------------------------------------------------------------------------------------------------------
     def go(self, obj) -> dict:
         nav = self.nav
-        try:
-            costs = nav.grid().with_points(nav.blocked + nav.semantic_points())
-        except EmptyMap:
-            return {"status": "refused", "why": "the map is empty"}
-        return self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0), face=self.face)
+        while True:
+            try:
+                costs = self.costs()
+            except EmptyMap:
+                return {"status": "refused", "why": "the map is empty"}
+            out = self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0), face=self.face)
+            if out["status"] != "refused" or self.over() or not nav.second_look(nav.loc.pose(), (obj.x, obj.y)):
+                return out
 
     def still_there(self, obj) -> str | None:
         """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked; else why not."""

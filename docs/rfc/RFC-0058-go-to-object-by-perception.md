@@ -380,6 +380,14 @@ there. It is the check's miss to count (`false_detections`), not the navigator's
 read in the live run (section 11, a7). A second look from another angle with depth changing the
 object's size (`detect`, a box) is the model's own improvement (RFC-0053 Q33), outside this design.
 
+**A way closed by remembered echoes alone is looked at once more (built 2026-12-28).** Before the
+navigator refuses a route that only remembered range echoes close, it goes on to read them again,
+once (`second_look`). Compared before and after on five of the bench's sentences, five times a side,
+with stand-in answers and no paid call: 13 of 25 before, 15 of 25 after, no contact. All of the gain
+is in one sentence (3, the green cube: 3 of 5, then 5 of 5); 5 and 15 passed every time on both sides,
+8 and 9 (nothing there to find) never. Five runs a sentence do not tell a real change from luck. The
+robot still can't say reliably that an object is not there.
+
 ### 7.3 A detection that moves
 
 Q35 (answered, A): one answer is one sighting; `forget` is not called. So an object that is moved

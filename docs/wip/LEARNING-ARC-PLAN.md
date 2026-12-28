@@ -346,6 +346,19 @@ not, the final round waits. The scenes are the same on both sides (compared befo
 challenges 29 to 31 are drawn at a width that follows the alert (0.41 m, or 0.43 m at 0.14 m), so
 both sides must be given one width.
 
+**Its result: 0.14 m is not kept (2026-12-28).** 98 sound runs a side. v2: 63 of 68 on both sides,
+where the rule asked 65. v1's gating scenes: 26 of 26 on both. No contact and no fall in a sound run.
+22 runs were thrown out for a pause over 1 s (10.1 % a side), 8 of them with a fall; each fall came
+as a pause ended or about 2 s after one. By the rule, the final round waits.
+
+**The six "no room to turn" refusals in it.** The duck's reach is at most 0.118 m from its middle and
+it had 0.147 to 0.196 m of true room each time; its pose was 0.03 to 0.06 m off. Two (0.14 m side,
+repeat 4, ch25-s2; other side, repeat 2, ch26-s3) came in the middle of a turn: the room went under
+the usual limit, over it for more than 0.5 s, and under it again, and the rule of one tight turn per
+spot took the rest for a second turn. A test reproduces it. The fix is on its own branch, not on
+main: it needs its own before and after. In the other four the believed room was at or under the
+0.15 m limit. That limit is assumed, not measured, and is not changed.
+
 **Not covered:** the cause of ch26-s3's contact; the floor does not contain what the depth sensor
 cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the
 interval is about the scenes drawn, not other builds.

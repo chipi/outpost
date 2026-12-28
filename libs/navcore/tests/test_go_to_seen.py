@@ -52,6 +52,7 @@ class World:
         self.lock, self.stop = threading.RLock(), threading.Event()
         self.calls, self.cubes, self.script, self.links = [], [], None, 0
         self.walls = None       # (rows from the lowest y, origin): what the model cannot see through
+        self.echo = None        # (true pose) -> what the range sensor reads, m or None
         self.lag_s = 0.0        # how slowly the turn follows the command: the simulated EV3 coasted 33 degrees after a stop from 4.2 rad/s
         self.reset((0.0, 0.0, 0.0))
         w = self
@@ -78,7 +79,7 @@ class World:
                     n = 0
                     while method == "range.stream" and ok and not w.stop.is_set():
                         n += 1
-                        ok = self.send({"jsonrpc": "2.0", "method": "range.frame", "params": {"t_ns": time.time_ns(), "range_m": None, "seq": n}})
+                        ok = self.send({"jsonrpc": "2.0", "method": "range.frame", "params": {"t_ns": time.time_ns(), "range_m": w.echo and w.echo(w.truth()), "seq": n}})
                         time.sleep(0.07)
 
         class Model(Lines):
@@ -355,6 +356,41 @@ v.seen |= v.view((0.0, 0.0)) | v.view((-2.0, 0.0)) | v.view((0.5, 1.0))
 before = v.share()
 v.next(free.with_points([(1.0, y / 10) for y in range(4, 15)]), (0.0, 0.0))
 check("a door that shuts during a search does not make the room behind it count as seen", before < 0.95 and v.share() <= before + 1e-9, (before, v.share()))
+
+# a narrow doorway, and an echo in it (sentences 8 and 9, 2026-12-28: one stray echo of the wall's end closed the office's open door, and the search gave the room up)
+narrow = [["#" if x in (0, 119) or y in (0, 59) or (x in (79, 80) and not 25 <= y < 36) else "." for x in range(120)] for y in range(60)]
+narrow = ["".join(r) for r in narrow]
+door = write_map(tmp / "narrow", narrow[::-1], 0.05, (-3.0, -1.5))
+NARROW = {"path": str(door), "sha256": gridfile.read(door).sha256, "source": "scene", "anchor": {"x": 0.0, "y": 0.0, "yaw": 0.0}}
+echoes = []
+
+
+def stray(pose: tuple) -> float | None:
+    """One echo from the middle of the open doorway, the first time the robot faces it from near."""
+    ahead = 1.0 - pose[0]
+    if echoes or not 0.4 < ahead < 0.6 or abs(pose[1] + math.tan(pose[2]) * ahead - 0.02) > 0.08 or abs(math.remainder(pose[2], math.tau)) > 0.3:
+        return None
+    echoes.append(pose)
+    return ahead
+
+
+def shut(pose: tuple) -> float | None:
+    """A door shut across the doorway, which the map does not have."""
+    ahead, yaw = 1.0 - pose[0], math.remainder(pose[2], math.tau)
+    return ahead / math.cos(yaw) if abs(yaw) < 1.2 and 0.0 < ahead and abs(pose[1] + math.tan(yaw) * ahead - 0.02) < 0.27 else None
+
+
+w.walls, w.echo = (narrow, (-3.0, -1.5)), stray
+got, rows, pose = run([("red_cube", 2.2, -0.9)], map=NARROW, minutes=2.0, seconds=130.0, search=True)
+again = [q for q in rows if q.get("event") == "second_look"]
+check("one stray echo in an open doorway does not cost the room behind it: the robot looks again, goes through and reaches the cube", got["state"] == "reached" and len(echoes) == 1 and len(again) == 1,
+      (got["state"], got["reason"], pose, echoes, len(again)))
+w.echo = shut
+got, rows, pose = run([("green_cube", 2.2, -0.9)], map=NARROW, minutes=2.0, seconds=130.0, search=True)
+again = [q for q in rows if q.get("event") == "second_look"]
+check("a door that is shut stays shut: the robot stops before it, looks again at most once, and gives the room up", got["state"] == "not_found" and pose[0] < 0.95 and len(again) <= 1,
+      (got["state"], got["reason"], pose, len(again)))
+w.walls = w.echo = None
 
 # out of the goal's hands
 w.cubes, w.script = [], None

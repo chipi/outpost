@@ -1331,12 +1331,40 @@ class Navigator:
     def forget_blocked_near(self, pose: tuple, radius_m: float) -> int:
         """Nav2's "clear around the robot" recovery, for the obstacle memory only: mapd's map stays, and
         drops are never forgotten (trial 3 fell when drop memory was switched off)."""
-        keep = [b for b in self.blocked if math.dist(b, pose[:2]) >= radius_m]
+        gone = self._keep_blocked([b for b in self.blocked if math.dist(b, pose[:2]) >= radius_m])
+        self._low = memory.low_outside(self._low, pose[:2], radius_m)
+        return gone
+
+    def _keep_blocked(self, keep: list) -> int:
         gone = len(self.blocked) - len(keep)
         self.blocked = keep
         self._seen = {(round(b[0] / LAYER_SPACING_M), round(b[1] / LAYER_SPACING_M)) for b in keep}
-        self._low = memory.low_outside(self._low, pose[:2], radius_m)
         return gone
+
+    _doubted: list = []         # remembered echoes that were in the only way and are looked at again, each place once: (place, how many moves of the memory it has had)
+
+    def second_look(self, pose: tuple, goal: tuple) -> bool:
+        """No way with the remembered echoes and one without them: forget the ones in it, so that the robot goes on and reads them again. True when it did. Only for a sensor with a
+        wide cone (range1d@1), whose echo is placed on the axis wherever in the cone it came from: a wall's end read in passing stood in the open door beside it (2026-12-28). What is
+        there comes back with the next echo, and a place doubted once is believed from then on. The reflex reads the sensor, not this memory: it stops the robot as ever."""
+        if getattr(self.range, "map_explains", None) is None or not self.blocked or self._map_raw is None:
+            return False
+        free = CostGrid.from_map_grid(self._map_raw, lethal_m=self.ring_m, inflate_m=self.fp.inflate_m).covering([pose[:2], goal])
+        free = free.with_blocked(self.drops, self.drop_lethal_m, self.drop_inflate_m).with_blocked(self.edges, self.edge_lethal_m, self.edge_inflate_m)
+        way = plan(free, pose[:2], goal)
+        echoes = in_the_way([pose[:2], *way], self.blocked, self.ring_m) if way else []
+        doubted = []
+        for place, had in self._doubted:
+            for d in self._moves[had:]:
+                place = move_xy(d, place)
+            doubted.append((place, len(self._moves)))
+        if not echoes or any(math.dist(e, place) <= self.ring_m for e in echoes for place, _ in doubted):
+            return False
+        self._doubted = doubted + [(e, len(self._moves)) for e in echoes]
+        self._keep_blocked([b for b in self.blocked if b not in echoes])
+        self.record(event="second_look", goal=list(goal[:2]), pose=pose, points=[[round(v, 3) for v in e] for e in echoes],
+                    decision=decision("second_look", "the only way is closed by remembered echoes alone: going on to read them again", echoes=len(echoes)))
+        return True
 
     _real_ms: list = []         # a stepped run's: the real time each tick worked, in ms
     _rec_lock = threading.RLock()   # rows come from the main loop and the camera thread (RFC-0016); re-entered by watch
@@ -1563,6 +1591,10 @@ class Navigator:
                         continue
                     if look:
                         raw = free
+                if raw is None and grid.at(*grid.cell(*pose[:2])) < LETHAL_COST and self.second_look(pose, goal):
+                    self.move(Twist())
+                    path = None
+                    continue
                 if raw is None:
                     self.move(Twist())
                     start_cost, goal_cost = grid.at(*grid.cell(*pose[:2])), grid.at(*grid.cell(*goal))
