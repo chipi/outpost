@@ -107,7 +107,8 @@ def read_posture(host: MujocoHost, timeout: float = 10.0) -> dict:
 
 class Truth:
     """The reader a Sampler uses (the duck's is truth.Body): the same `read()` and `close()`. The truth is a pose on the floor and the chassis's height (`z`: a
-    fall is a height under the profile's `evaluator.fall_z_m`), and the orientation is the yaw alone; it is read on the wall clock, so there is no sim_time."""
+    fall is a height under the profile's `evaluator.fall_z_m`), and the orientation is the yaw alone. `sim_time` is the world's own, so a run
+    on a simulator that lost time says so (`Sampler.rtf`); None from a gate program from before it was served."""
 
     def __init__(self, host: MujocoHost):
         self._host = host
@@ -118,7 +119,7 @@ class Truth:
         if "z" not in r:
             raise ValueError(f"the truth port at {self._host.gate.rpartition(':')[0]}:{self._host.truth_port} answered no `z`: a gate program from before the height was served")
         half = pose[2] / 2
-        return pose, float(r["z"]), (math.cos(half), 0.0, 0.0, math.sin(half)), None
+        return pose, float(r["z"]), (math.cos(half), 0.0, 0.0, math.sin(half)), r.get("sim_time")
 
     def close(self) -> None:
         pass

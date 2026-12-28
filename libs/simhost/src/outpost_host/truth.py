@@ -187,7 +187,7 @@ class Sampler:
 
     def clock(self) -> dict | None:
         """The simulator's time beside the wall clock since the first sample, as a run records it: {sim_s, wall_s, rtf}, or None when
-        the host has no simulated time (the NXT's runs on the wall clock)."""
+        the host serves no simulated time."""
         r = self.rtf()
         if r is None:
             return None

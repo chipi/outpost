@@ -248,6 +248,17 @@ check("a forward move close to the wall is refused by the move itself: the stop 
 gate.call(conn, "robot.move", {"left": -30, "right": -30})
 check("reversing from it is allowed", hw.duty == [-30, -30] and gate.stops["obstacle_stop"] is False, (hw.duty, gate.stops))
 
+# --- the world's own time, beside the clock's (ADR-0027 decision 4: a run on a simulator that lost time has no verdict) ---------------
+clock, hw, gate, conn = virtual_gate(0.0)
+first = hw.sim_truth()["sim_time"]
+for _ in range(20):
+    clock.now += 0.05
+    hw.read()
+even = hw.sim_truth()["sim_time"] - first
+check("the truth carries the world's own time: 1 s of the clock in 0.05 s steps is 1 s of it, within a physics step", abs(even - 1.0) < 0.006, even)
+clock.now += 3.0
+lost = hw.sim_truth()["sim_time"] - first - even
+check("a process that stalls for 3 s makes up MAX_STEP_S of them, and the time says so: the rest is lost, not hidden", abs(lost - ev3_sim_mujoco.MAX_STEP_S) < 0.006, lost)
 clock, hw, gate, conn = virtual_gate(2.5)               # 35 cm to go: about 0.45 s at full power, less than the deadman's 0.6 s
 gate.call(conn, "robot.move", {"left": 100, "right": 100})
 clock.run(gate, 0.55)

@@ -32,7 +32,8 @@ robots/nxt-shooterbot/.venv/bin/outpost-gate --robot ev3-base --env mujoco --mod
 The world's truth is not on the gate's port (ADR-0040 decision 8): the wrapper serves it over HTTP
 on `--truth-port`, read-only and with no lease, as `outpost-gate --env mujoco` serves the NXT's.
 `GET /api/sim/truth`
-answers `{wall_ns, pose: [x, y, yaw]}` (the chassis from the world) and `GET /api/sim/geometry` the
+answers `{wall_ns, pose: [x, y, yaw], z, sim_time}` (the chassis from the world, and the world's own
+time: a run whose simulator lost time has no verdict) and `GET /api/sim/geometry` the
 wheel diameter and the effective track width the model's own odometry needs (measured by a turn on
 the spot, a few seconds). `robot.state` says `simulated: true` and `fake: false`.
 

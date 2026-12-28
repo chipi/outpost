@@ -280,6 +280,11 @@ doors that failed (ch3-s4). Here it is the only change.
 - **Runs:** v2's 17 scenes, four repeats, and v1's 30 scenes, one repeat, on both sides, interleaved:
   196 runs. Both sides on 23b9855a, rules only, no navigation fix on; the second has `layer_m` 1.0 in
   the simulator's variant and nothing else. Load under 8 at each start, the machine to the lab alone.
+- **Changed after 15 runs, 2026-12-28 (the operator), nothing compared yet:** the machine is shared,
+  so the start gate and "to the lab alone" go. A run starts when programs wait little (Linux's
+  pressure figures over 10 s: CPU `some` under 10 %, memory `full` under 1 %, disk `full` under 5 %),
+  and the camera robot's tests may run beside it. The three limits are guesses; each run records its
+  figures. Kept: the 14 sound runs before, the soundness checks, the order, the four conditions.
 - **Unsound runs** (no verdict, rtf under 0.95, unpaired truth, no result) are rerun before anything
   is compared. No reading of the sides before all 196 are sound; no early stop, no added repeats.
 - **Kept for the next final round's candidate only if all four hold for 1.0 against 0.6:** at least

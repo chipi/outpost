@@ -472,11 +472,11 @@ class SimRobot(FakeRobot):
             return time.time_ns(), self.world.pose()
 
     def sim_truth(self) -> dict:
-        """What the truth port answers: `truth()` as JSON, and the chassis's height `z` (a fall is a height under the profile's `evaluator.fall_z_m`)."""
+        """What the truth port answers: `truth()` as JSON, the chassis's height `z` (a fall is a height under the profile's `evaluator.fall_z_m`) and the world's own time, `sim_time`, seconds."""
         with self._sim_lock:
             self._advance()
-            wall_ns, pose, z = time.time_ns(), self.world.pose(), self.world.height()
-        return {"wall_ns": wall_ns, "pose": list(pose), "z": round(z, 5)}
+            wall_ns, pose, z, sim_time = time.time_ns(), self.world.pose(), self.world.height(), float(self.world.data.time)
+        return {"wall_ns": wall_ns, "pose": list(pose), "z": round(z, 5), "sim_time": round(sim_time, 4)}
 
     def sim_geometry(self) -> dict:
         """The wheel geometry this model's tachos imply (MjWorld.track_geometry, measured on first use: a few seconds, in a copy of the world)."""

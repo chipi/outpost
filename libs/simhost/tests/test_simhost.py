@@ -635,7 +635,9 @@ for why, d, says in [("a Pollen key on the nxt kind (a duck file copied over)", 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
 
 
-def stand_in(pose, connected=True, truth=True, z=0.052):
+def stand_in(pose, connected=True, truth=True, z=0.052, rate=None):
+    began = time.monotonic()
+
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -644,7 +646,8 @@ def stand_in(pose, connected=True, truth=True, z=0.052):
             if self.path == "/api/status":
                 body, code = {"connected": connected}, 200
             elif self.path == "/api/sim/truth" and truth:
-                body, code = {"wall_ns": time.time_ns(), "pose": list(pose), **({"z": z} if z is not None else {})}, 200
+                body, code = {"wall_ns": time.time_ns(), "pose": list(pose), **({"z": z} if z is not None else {}),
+                              **({"sim_time": rate * (time.monotonic() - began)} if rate else {})}, 200
             else:
                 body, code = {"ok": False}, 404
             data = json.dumps(body).encode()
@@ -666,7 +669,7 @@ nsampler = Sampler(live, on_sample=got.append, hz=50).start()
 first = nsampler.latest
 time.sleep(0.2)
 nsampler.stop()
-check("a Sampler works on an nxt host: z is the chassis's height the truth port gave, the quaternion is the yaw alone, there is no sim_time and so no rtf",
+check("a Sampler works on an nxt host: z is the chassis's height the truth port gave, the quaternion is the yaw alone, a gate program from before the time was served has no sim_time and so no rtf",
       first.pose == (1.0, 2.0, 0.5) and first.z == 0.052 and first.sim_time is None and nsampler.rtf() is None and first.joints is None
       and abs(first.quat[0] - math.cos(0.25)) < 1e-12 and abs(first.quat[3] - math.sin(0.25)) < 1e-12 and first.quat[1] == first.quat[2] == 0.0
       and len(got) >= 3, first)
@@ -675,6 +678,15 @@ reader = outpost_host.truth_reader(live)
 r = reader.read()
 reader.close()
 check("the nxt kind's reader: read() gives (pose, z, quat, sim_time) and close() is safe", r[0] == (1.0, 2.0, 0.5) and r[1] == 0.052 and len(r[2]) == 4 and r[3] is None, r)
+for rate, low in ((1.0, False), (0.5, True)):
+    timed = stand_in((1.0, 2.0, 0.5), rate=rate)
+    s = Sampler(outpost_host.parse({**NXT, "gate": f"127.0.0.1:{timed.server_address[1] + 1}", "truth_port": timed.server_address[1]}, tmp / "timed.json"), hz=50).start()
+    time.sleep(0.6)
+    s.stop()
+    timed.shutdown()
+    s._first = (s._first[0] - int(outpost_host.truth.RTF_MIN_WALL_S * 1e9), s._first[1] - rate * outpost_host.truth.RTF_MIN_WALL_S)       # as if the run were 5 s older, at the same rate
+    check(f"a LEGO simulator that serves its own time at {rate} of the clock's: the rtf says it, and it is {'low: no verdict' if low else 'not low'}",
+          s.rtf() is not None and abs(s.rtf() - rate) < 0.03 and (s.rtf_low() is not None) == low, s.clock())
 noz = stand_in((1.0, 2.0, 0.5), z=None)
 blind = outpost_host.parse({**NXT, "gate": f"127.0.0.1:{noz.server_address[1] + 1}", "truth_port": noz.server_address[1]}, tmp / "noz.json")
 try:

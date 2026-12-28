@@ -284,5 +284,15 @@ finally:
         proc.kill()
     shutil.rmtree(tmp, ignore_errors=True)
 
+# the world's own time in the truth (ADR-0027 decision 4): this program makes up the whole of a stall, so none of it is lost
+clock = Clock()
+timed = sim(wall_world(1.0), clock)
+t0 = timed.sim_truth()["sim_time"]
+clock.t += 1.0
+t1 = timed.sim_truth()["sim_time"]
+clock.t += 3.0
+t2 = timed.sim_truth()["sim_time"]
+check("the truth carries the world's own time: a second of the clock is a second of it, and so are the 3 s of a stall", abs(t1 - t0 - 1.0) < 0.006 and abs(t2 - t1 - 3.0) < 0.006, (t0, t1, t2))
+
 print("SIM MUJOCO", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

@@ -101,8 +101,8 @@ def stage_scene(s: Stack, goal: dict) -> None:
           f"{GOAL}; the host service's truth address now says the same",
           len(samples) >= 20 and end_pose is not None and math.dist(end_pose[:2], GOAL) <= m and math.dist(final[:2], GOAL) <= m, (len(samples), end_pose, final))
     check(f"4. the run's own record is the referee's: its truth samples were taken and copied (truth_samples {runner_json.get('truth_samples')}), and the clock rule has nothing "
-          f"to say on a host with no simulated time (no_verdict {runner_json.get('no_verdict')})",
-          runner_json.get("truth_samples") == len(samples) and runner_json.get("no_verdict") is None and (runner_json.get("evaluator_truth") or {}).get("available") is True,
+          f"to say: the simulator kept its time (clock {runner_json.get('clock')}, no_verdict {runner_json.get('no_verdict')})",
+          runner_json.get("truth_samples") == len(samples) and runner_json.get("no_verdict") is None and (runner_json.get("clock") or {}).get("rtf", 0) >= 0.95 and (runner_json.get("evaluator_truth") or {}).get("available") is True,
           runner_json.get("truth_samples"))
 
     wait_for(lambda: s.observatory(f"/runs/{key}")[1].get("status") == "ended", 30, 1.0)       # the Observatory closes the run a moment after the goal ends

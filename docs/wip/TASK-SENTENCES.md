@@ -76,7 +76,7 @@ answers given before moving (10, 17, 18, 19, 20).
   Counting the floor in the driving pictures as looked at would add little (69 to 72 %, a replay).
   One every 9 s while driving would make it about 28 pictures for the same search. **Built
   2026-12-28** (the operator's go; RFC-0053 3.2, contract 2): the navigator says "driving" or
-  "standing", and nothing else. Not driven yet.
+  "standing", and nothing else. The third pass, below, drove it.
 - **Fixed after the pass:** a cube seen outside the area to be searched no longer holds the robot
   (`navcore/seen.py`, a failing test first), and a search whose pictures are spent says how much of
   the floor it saw. 15 has not been run again.
@@ -123,3 +123,22 @@ says nothing about seeing or driving: that is the pass in the simulator.
 
 What the phrases alone should get right: 1 to 16 and 20. With no language model, 17 to 19 must be
 answered "I don't understand", never with a guess.
+
+## Third pass, 2026-12-28: 15 of 20
+
+b7bf7151, the four changes as they go on main: the drift correction, the gentler steering,
+`go_to_area` in the profile, and a picture every 9 s on the way. Same worlds, judge and
+stand-in, one run each, on a busy machine (load 15 to 35). The second pass had 14; nothing that
+was right broke.
+
+- **3** is right now.
+- **9** says "not found" with 28 pictures, where it ran out of them before. Still wrong: it
+  stopped at 71 % of the floor. Why it stops there is not looked into.
+- **8 and 13** still run out of pictures, at 82 % and 85 % of the floor (one run each, 297 s).
+- **14** has the tool now and is refused, "no path on the map": `go_to_area` aims at the middle
+  of the room, here 5 cm from the kitchen island. It has to aim at a place the robot can stand.
+  Open.
+- **16** as before: this robot has no touch sensor.
+
+The LEGO simulator did not report its own time in this pass, so a stall that cost simulated time
+would not show in it.

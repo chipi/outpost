@@ -260,10 +260,10 @@ class MujocoHardware(object):
                     "range_cm": None if nothing else float(cm), "has_range": True, "sensors": sensors, "battery_mv": BATTERY_MV}
 
     def sim_truth(self):
-        """The chassis pose now, and its height `z`, from the world itself: read-only, no command, no lease."""
+        """The chassis pose now, its height `z` and the world's own time (`sim_time`, seconds: what a stall lost is missing from it), from the world itself: read-only, no command, no lease."""
         with self.lock:
             self._advance()
-            return {"wall_ns": time.time_ns(), "pose": [round(v, 5) for v in self.world.pose()], "z": round(self.world.height(), 5)}
+            return {"wall_ns": time.time_ns(), "pose": [round(v, 5) for v in self.world.pose()], "z": round(self.world.height(), 5), "sim_time": round(float(self.world.data.time), 4)}
 
     def sim_render(self):
         """The depth camera's RGB and depth now, with the chassis pose of the same instant: `{wall_ns, pose, z, width, height, rgb, depth, camera}`. `rgb` is the base64 of the
