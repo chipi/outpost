@@ -936,6 +936,9 @@ class Imports(unittest.TestCase):
         for f in sorted((HERE.parent / "src" / "outpost_workshop").glob("*.py")):
             for node in ast.walk(ast.parse(f.read_text())):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and node.level == 0 else []
+                # learning: a job's rules and its refusals (RFC-0059 section 6; the operator's yes, 2026-12-28), in launch.py alone; never the approval or the import
+                if f.name == "launch.py" and isinstance(node, ast.ImportFrom) and (node.module, [a.name for a in node.names]) in (("learning", ["job"]), ("learning.errors", ["Refused"])):
+                    continue
                 for n in names:
                     # mcp: the read-only MCP server's SDK (the operator's decision of 2026-12-23), in its one file and imported by no other
                     self.assertIn(n.split(".")[0], std | ({"mcp"} if f.name == "mcp_server.py" else set()), f"{f.name} imports {n}")

@@ -36,6 +36,7 @@ export async function askControl() {
   } catch (e) { asked.requests = new Map(); asked.why = `Mission Control did not answer: ${e.message}`; }
   asked.at = Date.now();
 }
+const answered = async () => { for (let i = 0; i < 40 && CONTROL && !asked.at; i += 1) await new Promise((go) => setTimeout(go, 100)); };      // the form starts from the jobs Mission Control has
 
 const say = (cls, words) => h('p', { class: cls, role: cls === 'error' ? 'alert' : null }, words);
 const cmd = (words) => h('code', { class: 'mono cmd' }, words);
@@ -147,7 +148,7 @@ function jobForm(P, a, done) {
       out.scrollIntoView({ block: 'nearest' });
       checkButton.classList.remove('ui-btn--primary');      // one main button at a time: it is Launch now
       out.querySelector('h4').focus({ preventScroll: true });
-    } catch (err) { out.replaceChildren(say('error', err.message.replace(/^job_refused: /, ''))); }
+    } catch (err) { out.replaceChildren(say('error', err.message.replace(/^(job_refused|already_launched): /, ''))); }
     checkButton.disabled = false;
   });
   api('trainers').then(({ trainers }) => {
@@ -203,7 +204,7 @@ export function launchView(P, a, can, done) {
   const again = a.launches.length > 0, key = `${P.id}/${a.id}`;
   const slot = h('div');
   const open = () => { opened.add(key); slot.replaceChildren(jobForm(P, a, (p) => { opened.delete(key); done(p); })); button.hidden = true; };
-  const button = click(h('button', { class: 'ui-btn' + (again ? '' : ' ui-btn--primary'), type: 'button', id: `${a.id}-train` }, again ? 'Train again' : 'Train it'), () => { open(); slot.querySelector('select, input')?.focus(); });
+  const button = click(h('button', { class: 'ui-btn' + (again ? '' : ' ui-btn--primary'), type: 'button', id: `${a.id}-train` }, again ? 'Train again' : 'Train it'), async () => { button.disabled = true; if (P.attempts.some((x) => x.launches.length)) await answered(); button.disabled = false; open(); slot.querySelector('select, input')?.focus(); });
   if (may && opened.has(key)) open();
   return h('div', { class: 'pl', 'data-training': a.id }, a.launches.map(launched).reverse(), may ? [button, slot] : null);
 }

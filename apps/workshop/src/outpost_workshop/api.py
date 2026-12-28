@@ -1381,8 +1381,9 @@ class Workshop:
         """The places that can train, as the installation names them now."""
         try:
             return tuple(self._trainers()) if self._trainers is not None else ()
-        except ValueError as e:      # InstallationError is one
-            raise ApiError(409, "installation_unreadable", f"the installation file cannot be read, so the machines that can train are not known: {e}") from None
+        except ValueError as e:      # InstallationError is one; its words can hold a host or a login name, so they go to the log and not to a page
+            log.warning("the installation file cannot be read for its trainers: %s", e)
+            raise ApiError(409, "installation_unreadable", "the installation file cannot be read, so the machines that can train are not known: the Workshop's log on the host says why") from None
 
     def trainers_list(self) -> dict:
         """GET /api/v1/trainers: a name, a kind and what it has. Never a host, a user, a key file or an owner."""

@@ -4564,7 +4564,7 @@ def learn_checks(browser, base):
             idx = page.evaluate("[...document.querySelectorAll('#lessons .rl-item')].map(a => [a.dataset.item, a.querySelector('b').textContent, a.getAttribute('href'), !!a.querySelector('.rl-pic svg'), a.querySelector('.rl-line').textContent.length > 8, a.querySelector('.rl-kinds').textContent.length > 2])")
             check(f"{tag}: a tile for each lesson, in order: its name, a line, its kind and a drawing, linking to its anchor (relative); no lesson is open", idx == [[lz["id"], lz["title"].split(": ")[0], f"learn#{lz['id']}", True, True, True] for lz in lessons]
                   and page.locator("article.lesson:visible").count() == 0, idx[:2])
-            arts = page.evaluate("(js) => [...document.querySelectorAll('main article.lesson')].map(a => eval(js)(a))", LESSON_ART)
+            arts = page.evaluate("[...document.querySelectorAll('main article.lesson')].map(" + LESSON_ART + ")")
             covers_ok = all(a["title"] == lz["title"] and a["covers"] == [[s["name"] or s["id"], s["href"]] for s in lz["sensors"] if s["href"]] for a, lz in zip(arts, lessons))
             check(f"{tag}: each lesson's title is the API's and it links to the sensors it covers, by their page names and routes (relative)", covers_ok
                   and all(not h[1].startswith("/") for a in arts for h in a["covers"]), [a["covers"] for a in arts][:2])

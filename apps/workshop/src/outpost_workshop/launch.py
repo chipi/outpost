@@ -62,6 +62,8 @@ def check(project: dict, attempt: str, doc, parent_doc, trainers) -> dict:
     report = J.validate(job, trainers)
     if not report.ok:
         raise _refused("; ".join(str(r) for r in report.refusals))
+    if any(x["job_id"] == job.id for a in project["attempts"] for x in a["launches"]):      # the same words a second launch would get, before anything is recorded
+        raise ProjectError(409, "already_launched", "this exact job was launched from this project already. Change something, or raise its `attempt` number to run it once more.")
     clean = job.to_doc()
     diff = None if parent_doc is None else differences(clean, _job(parent_doc, "the parent's job").to_doc())
     entry = next(t for t in trainers if t.name == job.trainer)

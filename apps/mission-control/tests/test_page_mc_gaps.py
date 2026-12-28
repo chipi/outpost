@@ -435,6 +435,10 @@ with sync_playwright() as p:
     laptop = pg.locator("#training-list [data-training]", has_text="laptop")
     check("T5: after a reload the approver token is gone from the page: the field is back", laptop.locator("[data-approve-key]").count() == 1 and laptop.locator("[data-approve-held]").count() == 0)
     laptop.locator("[data-approve-key]").fill(operator_token)
+    pg.evaluate("renderTraining()")
+    check("T5: a repaint while the field is being filled does not empty it", laptop.locator("[data-approve-key]").input_value() == operator_token)
+    check("T5: Enter in the field can give only the go to start: a stop is a button of its own, never the form's submit",
+          laptop.locator("[data-action=approve]").evaluate_all("els => els.map(e => [e.dataset.approve, e.type])") == [["submit", "submit"], ["cancel", "button"]])
     laptop.locator("[data-action=approve][data-approve=cancel]").click()
     wait(pg, "!!document.querySelector('[data-approve-text]')")
     pg.click("[data-action=approve-done]")

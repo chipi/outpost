@@ -85,9 +85,9 @@ window.addEventListener("pagehide", trKey.forget);
 const TR_REFUSED = { unauthorized: "The server does not know that token: it may have been revoked.", approver_required: "That token cannot give the go: only an approval token can.",
   scope_forbids_approval: "That token is limited to simulators and cannot give the go." };
 
-async function trGive(ev, r) {
+async function trGive(ev, r, pressed) {
   ev.preventDefault();
-  const action = ev.submitter && ev.submitter.dataset.approve, field = ev.currentTarget.elements.password;
+  const action = pressed || (ev.submitter && ev.submitter.dataset.approve), field = document.getElementById("trk-" + r.id);
   if (!action) return;
   const token = trKey.get() || (field ? field.value.trim() : "");
   const say = (text) => { TR.errors[r.id] = text; renderTraining(); };
@@ -96,6 +96,7 @@ async function trGive(ev, r) {
   try { j = await api("POST", `/training-requests/${r.id}/approve`, { action }, { token, quiet: true }); } catch (e) {
     if (e.status !== 401 && e.status !== 403) throw e;
     trKey.forget();
+    const now = document.getElementById("trk-" + r.id); if (now) now.value = "";      // a refused token is not kept, on the page either
     say((TR_REFUSED[e.code] || e.message) + " Enter it again.");
     return;
   }
@@ -116,7 +117,8 @@ function trKeyForm(r, made) {
           h("input", { class: "w mono", id: "trk-" + r.id, type: "password", name: "password", autocomplete: "current-password", "data-fk": "trk:" + r.id, "data-approve-key": r.id, spellcheck: "false" })),
         h("p", { class: "tr-hint" }, "Made on the host: mission-control token create --approver. It stays in this page until you leave it.")],
     err ? h("p", { class: "tr-err", role: "alert", "data-approve-error": r.id }, err) : null,
-    h("div", { class: "row" }, r.approve.map((action) => h("button", { class: "btn" + (action === "cancel" ? " danger" : made || r.state !== "requested" ? "" : " primary"), type: "submit", "data-action": "approve", "data-approve": action },
+    h("div", { class: "row" }, r.approve.map((action) => h("button", { class: "btn" + (action === "cancel" ? " danger" : made || r.state !== "requested" ? "" : " primary"), type: action === "submit" ? "submit" : "button", "data-action": "approve", "data-approve": action,
+      onclick: action === "submit" ? null : guard((ev) => trGive(ev, r, action)) },      // Enter in the field gives the go to start and no other: a stop or an import is pressed
       TR_GO[action] || action))));
 }
 
@@ -164,10 +166,12 @@ const trWanted = () => { const m = /^#training\/([0-9A-Za-z_-]*)$/.exec(location
 
 function renderTraining() {
   const box = $("training-list"), live = TR.requests.filter((r) => r.next.length).length, want = TR.loaded ? trWanted() : null;
+  const typed = [...box.querySelectorAll("[data-approve-key]")].filter((e) => e.value).map((e) => [e.id, e.value]);      // a repaint does not empty a field someone is filling
   const missing = want != null && !TR.requests.some((r) => String(r.id) === want);
   $("training-sum").textContent = `${plural(TR.requests.length, "request")}${live ? `, ${live} open` : ""}`;
   keepFocus(box, () => box.replaceChildren(...(missing ? [h("p", { class: "tr-err", role: "alert", "data-training-unknown": want }, `There is no training request ${want} here.`)] : []),
     ...(TR.requests.length ? [h("ul", { class: "tr-list" }, TR.requests.map(trRequest))] : [h("div", { class: "dim" }, "No training request yet.")])));
+  for (const [id, value] of typed) { const again = document.getElementById(id); if (again) again.value = value; }
   if (want != null && TR.linked !== location.hash) {
     TR.linked = location.hash;
     const head = $("training-head");

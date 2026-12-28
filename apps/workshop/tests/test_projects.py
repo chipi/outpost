@@ -683,7 +683,9 @@ class Http(unittest.TestCase):
         self.assertEqual(self.launch(P, job(), request_id=0)[0], 400)
         self.assertEqual(self.launch(P, job(), job_id=SHA)[0], 400)      # the job's id is never the page's to say
         self.assertEqual(self.launch(P, job())[0], 200)
-        self.assertEqual(self.launch(P, job(), request_id=9)[1]["error"]["code"], "already_launched")
+        goal = self.send("GET", P)[1]["goal_sha256"]
+        self.assertEqual(self.post(P + "/launch", {"attempt": "a1", "job": job(), "request_id": 9, "goal_sha256": goal, "confirm": True})[1]["error"]["code"], "already_launched")
+        self.assertEqual(self.post(P + "/launch/check", {"attempt": "a1", "job": job()})[1]["error"]["code"], "already_launched")      # said before anything is recorded
         self.assertEqual(self.post(P + "/launch", {"attempt": "a1", "job": job()}, client=None)[0], 400)
 
     def test_an_attempt_that_ended_or_a_project_that_did_takes_no_launch(self):
@@ -718,9 +720,14 @@ class Http(unittest.TestCase):
         self.assertEqual(self.post("/trainers", {})[0], 405)
 
         def broken():
-            raise installation.InstallationError("not JSON")
+            raise installation.InstallationError("/home/x/inst.json: trainers[0].host must be a host name, not 'secret-host'")
         self.server.workshop._trainers = broken
-        self.assertEqual(self.send("GET", "/trainers")[1]["error"]["code"], "installation_unreadable")
+        with self.assertLogs("outpost_workshop", "WARNING") as logged:
+            refused = self.send("GET", "/trainers")[1]["error"]
+        self.assertEqual(refused["code"], "installation_unreadable")
+        self.assertNotIn("secret-host", refused["message"])      # the file's own words are the log's, not a page's
+        self.assertNotIn("inst.json", refused["message"])
+        self.assertIn("secret-host", logged.output[0])
 
     def test_every_page_runs_only_the_scripts_it_was_written_with(self):
         for path in ("/", "/sensors", "/sensors/x", "/drivers", "/discover", "/learn", "/projects", "/projects/some-project-2026-12-27", "/units/x"):

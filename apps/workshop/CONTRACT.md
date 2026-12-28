@@ -1062,8 +1062,8 @@ check and Re-record, Promote in a temporary catalog, and a second phone whose tr
 A project is the record of why a training was run: the problem, the goal, the baseline, the test
 sets,
 every attempt with its one change and its counts, and how it ended. The Workshop checks a job and
-keeps which request it became ("Launching" below). It starts nothing, calls neither Mission Control
-nor a trainer, gives no go, and holds no token of theirs.
+keeps which request it became ("Launching" below). Its server starts nothing, calls neither Mission
+Control nor a trainer, gives no go, and holds no token of theirs; its page calls Mission Control.
 
 **Where.** `<state>/projects/<id>/events.jsonl` (`<state>` is `--state`, `layout.workshop`), made by
 `apps/workshop/src/outpost_workshop/projects.py`. Without `--state`, every route is
@@ -1094,7 +1094,7 @@ on a read.
 | `attach_ref` | `target` (`project` or an attempt), `ref` | |
 | `record_outcome` | `attempt`, `state` (`done`, `failed`, `stopped`), `reason` | a reason is required for `failed` and `stopped`; the latest event wins, the others stay in the file |
 | `record_scores` | `target` (`baseline` or an attempt), `set`, `passes`, `scenes`, `runs_per_scene`, `contacts`, `commit`, `source` (a reference) | `passes` is at most `scenes * runs_per_scene`; the set must be one of the project's |
-| `launch` | `attempt`, `request_id`, `job_id`, `trainer`, `trainer_kind`, `goal_sha256`, `changed` (the parts that differ from the parent's job, or `null`) | the attempt is still planned; the goal is the one in force; a job once a project; the first one locks the goal (`lock.launch` names the attempt) |
+| `launch` | `attempt`, `request_id`, `job_id`, `trainer`, `trainer_kind`, `goal_sha256`, `changed` (the parts that differ from the parent's job, or `null`) | the attempt is still planned; the goal is the one in force; a project takes the same job once; the first one locks the goal (`lock.launch` names the attempt); `changed` is against the parent's job as the page gave it |
 | `draft_conclusion` | `outcome`, `winner?`, `reason`, `learned` | a proposal, replaced by the next; changes nothing else |
 | `conclude` | `outcome` (`winner`, `none_good_enough`, `stopped`), `winner`, `reason`, `learned` | a winner names an existing attempt recorded as `done`, and only with the outcome `winner`; after it every write is `409 concluded` |
 
@@ -1181,8 +1181,8 @@ winner_did_not_finish`, `409 unknown_format`,
    this origin (`/control/`), with Mission Control's ordinary token when the browser has one. The
    note holds ids and the goal's hash, no text a person typed.
 3. `launch` keeps the request's number. The Workshop checks the job again and works out its id
-   itself. The number is the page's word: the page shows a request whose job id is another as
-   unknown.
+   itself. The number is the page's word, never checked by the Workshop: the page shows a request
+   whose job id is another as unknown.
 4. The browser opens Mission Control's approval screen, which shows the job Mission Control stored.
    The approval token is asked for there and never here.
 
