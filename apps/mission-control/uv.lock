@@ -448,6 +448,11 @@ wheels = [
 ]
 
 [[package]]
+name = "harness"
+version = "0.1.0"
+source = { editable = "../../libs/harness" }
+
+[[package]]
 name = "httpcore2"
 version = "2.14.0"
 source = { registry = "https://pypi.org/simple" }
@@ -707,6 +712,12 @@ requires-dist = [
 name = "missions"
 version = "0.1.0"
 source = { editable = "../../libs/missions" }
+dependencies = [
+    { name = "harness" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "harness", editable = "../../libs/harness" }]
 
 [[package]]
 name = "opentelemetry-api"

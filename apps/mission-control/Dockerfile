@@ -26,6 +26,8 @@ COPY libs/gate/pyproject.toml ./libs/gate/pyproject.toml
 COPY libs/gate/src ./libs/gate/src
 COPY libs/missions/pyproject.toml ./libs/missions/pyproject.toml
 COPY libs/missions/src ./libs/missions/src
+COPY libs/harness/pyproject.toml ./libs/harness/pyproject.toml
+COPY libs/harness/src ./libs/harness/src
 COPY libs/learning/pyproject.toml ./libs/learning/pyproject.toml
 COPY libs/learning/src ./libs/learning/src
 COPY libs/modelgate/pyproject.toml ./libs/modelgate/pyproject.toml

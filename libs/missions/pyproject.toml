@@ -3,10 +3,13 @@ name = "missions"
 version = "0.1.0"
 description = "Mission planning (RFC-0030): goal schemas, the guardrail vocabulary and merge, the planner; data in, data out, no robot; standard library only"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["harness"]
 
 [project.scripts]
 task-bench = "missions.bench:main"
+
+[tool.uv.sources]
+harness = { path = "../harness", editable = true }
 
 [build-system]
 requires = ["hatchling"]

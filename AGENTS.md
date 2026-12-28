@@ -172,6 +172,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | `libs/simhost/` | simulator hosts: one kind per simulator, `outpost-host serve` and `reset` |
 | `libs/navcore/`, `libs/legoconnect/`, `libs/gate/` | the robot-neutral navigator, the LEGO connector, the gate protocol |
 | `libs/gateserver/`, `libs/mujoco/` | the gate programs' one server (`outpost_gate`), the LEGO robots' MuJoCo world (`outpost_mujoco`) |
+| `libs/harness/` | the harness (RFC-0064): a request worked through step by step; its users are `libs/missions` (a robot's goals) and, next, the world designer |
 | `libs/missions/`, `libs/worldmodel/`, `libs/web/` | goals and planning, geometry, the shared web pieces |
 | `robots/<robot>/` | the robot library: profile, registration, meshes, models; the duck's own code |
 | `libs/worlds/` | the world builder (RFC-0063): building steps to a world file, and what a robot can reach in it; no page and no language model yet |

@@ -271,3 +271,14 @@ running on the robot itself.
 
 The three layers of what goes on, the sizes, saved requests and Q6 (sections 9 and 13), and in
 section 7 the start of a thought, the mark on a replaced answer and the summary of thinking.
+
+## 17. Built so far
+
+**H1 (2026-12-28).** `libs/harness` holds the loop (`harness.loop.Loop`), its budget, questions and
+STOP, and the one client of the model proxy (`harness.model.Model`). It knows no robot, no world and
+no tool, and uses the standard library only. A user is a subclass that gives two things: which steps
+may be taken (`check`) and what the finished steps say in words (`say_all`). `missions.tasks.Task` is
+the first user: the robot's tools, the phrases, the prompt and the check of a report's claims stay in
+`libs/missions`. It was a cut, not a move of whole files, so it was compared before and after: the
+twenty sentences of the task bench answer the same, byte for byte, and the existing tests pass
+unchanged.

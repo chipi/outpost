@@ -53,6 +53,7 @@ MODULES = {
     "runfile": "runfile",
     "robotgate": "robotgate",
     "missions": "missions",
+    "harness": "harness",
     "navcore": "navcore",
     "outpost_connect": "outpost_connect",
     "worldmodel": "worldmodel",
@@ -86,7 +87,9 @@ MODULES = {
 ALLOWED = {
     "runfile": set(),
     "robotgate": set(),
-    "missions": set(),
+    # the harness (RFC-0064, the operator's go 2026-12-28): the loop and the model proxy's client, for any user of it; it knows no robot and no world, and imports nothing of the lab
+    "harness": set(),
+    "missions": {"harness"},
     # the navigator's robot-neutral core (RFC-0038): no robot, no runner, no host library. `navcore.plugins` (the capability plugins of step 7a,
     # once robots/lego's `lego_lab`) is in this unit, so it is held to the same: no robot, no runner, no host library, no connector, no
     # `runfile.scenefile`. worldmodel (step 6a: the guardrails' keep-out asks whether a point is inside an outline) is a library of no robot, standard library only, importing nothing of the lab. robotgate (step

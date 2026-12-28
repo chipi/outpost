@@ -91,7 +91,7 @@ def prove(S: Stack) -> None:
     drive = ["uv", "run", "--frozen", "python", str(HERE / "drive_floor_plan_sim.py"), base, ROBOT, str(plan_file), str(out)] + ([ARGS.shot] if ARGS.shot else [])
     dev = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT")}
     dev["OUTPOST_INSTALLATION"] = str(S.installed)
-    dev["PYTHONPATH"] = os.pathsep.join(str(REPO / p) for p in ("apps/mission-control/src", "libs/gate/src", "libs/missions/src"))
+    dev["PYTHONPATH"] = os.pathsep.join(str(REPO / p) for p in ("apps/mission-control/src", "libs/gate/src", "libs/missions/src", "libs/harness/src"))
     t = time.monotonic()
     done = subprocess.run(drive, cwd=OBSERVATORY, env=dev, capture_output=True, text=True, timeout=GOAL_WITHIN_S + 400)
     print(f"{engine}: the page took {time.monotonic() - t:.0f} s", flush=True)

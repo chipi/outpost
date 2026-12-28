@@ -1,26 +1,15 @@
-"""A task: one sentence, worked through step by step (RFC-0061). A planner names the next tool, the caller runs it as one ordinary goal, the
-result goes back, and the plan is updated until the task is answered. Pure rules: no robot, no thread, no clock of its own.
-
-- **The planner** is a function `(view) -> {plan, next, why}`. It sees the sentence, the tools, the steps with their results and what is left of the
-  budget. It says what comes next; what happened is this module's to say, so it cannot rewrite a step that ended.
-- **`next`** is `{tool, inputs}` of TOOLS, or `{report: outcome, answer}`, which ends the task. An unknown tool or a bad input is that step's result,
-  `refused`, and the planner may do better: REFUSALS in a row end the task.
-- **A step a STOP ended ends the task**, whatever the planner would say, and nothing starts it again.
-- **Every version of the plan is kept** with its reason."""
+"""A robot's task: one sentence, worked through as ordinary goals (RFC-0061). The loop, its budget and its STOP are the harness's (`harness.loop`); here are the robot's tools, what each may be
+given, the planner that needs no model, and the words for what the steps found."""
 
 import re
 
+from harness.loop import ASKS, BUDGET, ENDS, OPEN, REFUSALS, Loop  # noqa: F401 - the task's own names, read here by its users
+
 from . import goals
-from .errors import PlanError, invalid
+from .errors import PlanError
 from .planner import CONTACT_WORDS, match
 
-OPEN = ("proposed", "running", "waiting", "asking")     # waiting: the next step wants the operator's yes; asking: the planner wants an answer
-ENDS = ("done", "not_found", "impossible", "stopped", "failed")
-STEP_STATES = ("done", "now", "next", "dropped", "failed")
 COME_BACK = "come back to where I started"
-BUDGET = {"steps": 12, "minutes": 30.0, "thoughts": 20}      # thoughts: how often the planner is asked, a language model's cost
-REFUSALS = 3
-ASKS = 3                # questions to the operator in one task
 DRIVE_S = 300.0         # a step crosses rooms: longer than a hand-made point goal's 60 s
 
 FIND = r"(?:find|look for|search for|locate|where(?:'s| is| are)|which room is|is there|do you see|can you find)"
@@ -65,175 +54,27 @@ def goal_of(tool, inputs, tools, *, seen_kinds=(), must_not=(), name: str | None
     return goals.validate({**spec, "name": name or tool, "must_not": list(must_not)})
 
 
-class Task:
-    """One sentence's work. The caller: `propose()`, then `start()`, then `goal()` when `ready()`, `launched(run)`, `finished(result)`, until `state` is in ENDS."""
+class Task(Loop):
+    """One sentence's work for a robot. When `ready()`, `goal()` is the goal to run."""
 
-    def __init__(self, text: str, planner, tools: list, *, now: float, confirm_each: bool = False, budget: dict | None = None, seen_kinds=(), must_not=(),
-                 later: bool = False, by: str = "phrases", kinds=None, areas=None, labels=None):
-        """`later`: the planner is slow (a language model). It is then never asked from inside a call: while `wants`, the caller runs `think()` where nothing waits for it and gives
-        what it returned to `take()`. `kinds`, `areas`, `labels`: the only object kinds, area ids and names of known objects a step may name (None: not checked); a robot must not search for what it cannot recognise."""
-        if not isinstance(text, str) or not text.strip():
-            raise invalid("text is the task in words")
-        self.text, self.planner, self.tools = text.strip(), planner, list(tools)
-        self.confirm_each, self.seen_kinds, self.must_not = confirm_each, frozenset(seen_kinds), list(must_not)
-        self.budget = {**BUDGET, **(budget or {})}
-        self.created, self.began, self.ended = now, None, None
-        self.state, self.answer = "proposed", None
-        self.steps: list = []           # {id, tool, inputs, say, state, why?, run?, result?}
-        self.versions: list = []        # {n, at, why, steps: [{id, say, state}]}
-        self.refusals = 0
+    def __init__(self, text: str, planner, tools: list, *, seen_kinds=(), must_not=(), kinds=None, areas=None, labels=None, **loop):
+        """`kinds`, `areas`, `labels`: the only object kinds, area ids and names of known objects a step may name (None: not checked); a robot must not search for what it cannot recognise.
+        The rest is the loop's."""
+        super().__init__(text, planner, tools, **loop)
+        self.seen_kinds, self.must_not = frozenset(seen_kinds), list(must_not)
         self.kinds, self.areas, self.labels = (None if q is None else frozenset(q) for q in (kinds, areas, labels))
-        self.by = by            # who plans: "phrases", or the language model's name
-        self.later, self.wants, self.thoughts = later, False, 0
-        self.asked, self.questions, self._before = None, [], None      # the open question {question, options}; the answered ones {question, answer}
 
-    # ---- what others read ------------------------------------------------------------------------------------------------
-    def current(self) -> dict | None:
-        return next((s for s in self.steps if s["state"] == "now"), None)
-
-    def ready(self) -> bool:
-        """Whether a step waits to be started."""
-        step = self.current()
-        return self.state == "running" and step is not None and "run" not in step
-
-    def left(self, now: float) -> dict:
-        used = sum(1 for s in self.steps if "result" in s)
-        spent = (now - self.began) / 60.0 if self.began is not None else 0.0
-        return {"steps": self.budget["steps"] - used, "minutes": round(max(self.budget["minutes"] - spent, 0.0), 1)}
-
-    def view(self, now: float) -> dict:
-        """What the planner sees."""
-        return {"text": self.text, "tools": self.tools, "steps": [dict(s) for s in self.steps], "left": self.left(now),
-                **({"questions": [dict(q) for q in self.questions]} if self.questions else {})}
-
-    def to_json(self) -> dict:
-        return {"text": self.text, "state": self.state, "answer": self.answer, "confirm_each": self.confirm_each, "budget": self.budget, "tools": self.tools,
-                "steps": [dict(s) for s in self.steps], "versions": list(self.versions), "created_at": self.created, "started_at": self.began, "ended_at": self.ended,
-                "planner": self.by, "thinking": self.wants and self.state in OPEN, "thoughts": self.thoughts, "asked": self.asked, "questions": [dict(q) for q in self.questions]}
-
-    # ---- the loop ----------------------------------------------------------------------------------------------------------
-    def propose(self, now: float) -> None:
-        self._round(now)
-
-    def start(self, now: float) -> None:
-        """The operator's Start, and with `confirm_each` their yes to the step that waits."""
-        if self.state not in ("proposed", "waiting"):
-            raise PlanError("not_waiting", f"the task is {self.state}: there is nothing to start")
-        if self.wants or self.current() is None:
-            raise PlanError("not_waiting", "the plan is not made yet")
-        self.state, self.began = "running", self.began if self.began is not None else now
-
-    def goal(self) -> dict:
-        step = self.current()
+    def _goal(self, step: dict) -> dict:
         return goal_of(step["tool"], step["inputs"], self.tools, seen_kinds=self.seen_kinds, must_not=self.must_not, name=step["say"])
 
-    def launched(self, run: int) -> None:
-        self.current()["run"] = run
+    def goal(self) -> dict:
+        return self._goal(self.current())
 
-    def finished(self, result: dict, now: float) -> None:
-        """`result`: {state, reason?, ...facts}: how the step's goal ended, in the navigator contract's words."""
-        if self.state not in OPEN:
-            return
-        step = self.current()
-        step["result"] = result
-        step["state"] = "done" if result["state"] in ("reached", "done", "not_found") else "failed"      # looked and did not find: the step did its work
-        if result["state"] == "cancelled":
-            self.stop("the robot was stopped: " + (result.get("reason") or "the step was cancelled"), now)
-            return
-        left = self.left(now)
-        if left["steps"] <= 0 or left["minutes"] <= 0 or self.thoughts >= self.budget["thoughts"]:
-            self._end("failed", f"I ran out of {'time' if left['minutes'] <= 0 else 'steps'} before I could finish. {say_all([s for s in self.steps if 'result' in s])}".strip(), now)
-            return
-        self._round(now)
+    def say_all(self, ended: list) -> str:
+        return say_all(ended)
 
-    def reply(self, answer, now: float) -> None:
-        """The operator's answer to the open question. The robot stands still until it comes."""
-        if self.state != "asking":
-            raise PlanError("not_waiting", f"the task is {self.state}: it asked nothing")
-        if not isinstance(answer, str) or not answer.strip():
-            raise invalid("the answer is text")
-        self.questions.append({"question": self.asked["question"], "answer": answer.strip()[:500]})
-        self.asked, self.state = None, self._before
-        self._round(now)
-
-    def busy(self) -> bool:
-        """Whether the task has the robot: from its Start to its end, a wait for a yes, an answer or a thought included."""
-        return self.began is not None and self.ended is None
-
-    def overdue(self, now: float) -> bool:
-        """End a started task whose time ran out while it waited for an answer or for the planner: a robot is not held for ever by a question nobody reads."""
-        if not self.busy() or not (self.wants or self.state in ("asking", "waiting")) or self.left(now)["minutes"] > 0:
-            return False
-        self._end("failed", f"I ran out of time {'waiting for an answer' if self.state == 'asking' else 'waiting for a yes' if self.state == 'waiting' else 'planning the next step'}. "
-                  + say_all([s for s in self.steps if "result" in s]), now)
-        self.answer = self.answer.strip()
-        return True
-
-    def stop(self, why: str, now: float) -> None:
-        """A STOP latches: the task is over, and nothing resumes it."""
-        if self.state in OPEN:
-            step = self.current()
-            if step is not None:
-                step["state"] = "failed" if "run" in step else "dropped"
-                step.setdefault("why", why)
-            self._end("stopped", f"Stopped: {why}.", now)
-
-    # ---- inside ------------------------------------------------------------------------------------------------------------
-    def _round(self, now: float) -> None:
-        self.wants = True
-        while not self.later and self.wants and self.state in OPEN:
-            self.take(self.think(self.view(now)), now)
-
-    def think(self, view: dict):
-        """What the planner says of a `view`: its answer, or the PlanError it ended in. Changes nothing, so it may be asked with no lock held."""
-        try:
-            return self.planner(view)
-        except PlanError as exc:
-            return exc
-        except Exception as exc:        # noqa: BLE001 - whatever the planner did, the task must end and say so, not wait for ever
-            return PlanError("planner_failed", f"{type(exc).__name__}: {exc}")
-
-    def take(self, out, now: float) -> None:
-        """The planner's answer, checked: a step, a question, or the end. An answer that comes after a STOP changes nothing."""
-        if self.state not in OPEN or not self.wants:
-            return
-        self.thoughts += 1
-        if isinstance(out, PlanError):
-            self._end("failed", f"I could not plan the next step: {out}.", now)
-            return
-        nxt = out.get("next") if isinstance(out, dict) else None
-        if not isinstance(nxt, dict):
-            self._refuse("the planner named no next step", None, [], "", now)
-            return
-        plan, why = out.get("plan") if isinstance(out.get("plan"), list) else [], str(out.get("why") or "")
-        if "report" in nxt:
-            ended = nxt["report"] if nxt["report"] in ("done", "not_found", "impossible", "failed") else "failed"
-            self._merge(plan, None, why, now)
-            self._end(ended, str(nxt.get("answer") or ""), now)
-            return
-        if "ask" in nxt:
-            question = str(nxt["ask"] or "").strip()
-            if not question or len(self.questions) >= ASKS:
-                self._refuse("no question was asked" if not question else f"{ASKS} questions were asked already", None, plan, why, now)
-                return
-            options = [str(q) for q in nxt["options"]][:6] if isinstance(nxt.get("options"), list) else []
-            self._merge(plan, None, why, now)
-            self.wants, self.asked, self._before, self.state = False, {"question": question[:500], "options": options}, "running" if self.began is not None else "proposed", "asking"
-            return
-        step = {"id": len(self.steps) + 1, "tool": nxt.get("tool"), "inputs": nxt.get("inputs"), "say": str(nxt.get("say") or nxt.get("tool")), "state": "now",
-                **({"why": why} if why else {})}
-        try:
-            goal_of(step["tool"], step["inputs"], self.tools, seen_kinds=self.seen_kinds, must_not=self.must_not, name=step["say"])
-            self._known(step)
-        except (PlanError, TypeError, ValueError, KeyError, AttributeError) as exc:      # a model may give any JSON for a tool or its inputs
-            self._refuse(str(exc) if isinstance(exc, PlanError) else "the step's tool or inputs are not of the right kind", step, plan, why, now)
-            return
-        self.refusals, self.wants = 0, False
-        self._merge(plan, step, why, now)
-        if self.began is not None and self.confirm_each:
-            self.state = "waiting"
-
-    def _known(self, step: dict) -> None:
+    def check(self, step: dict) -> None:
+        self._goal(step)
         i = step["inputs"]
         if self.kinds is not None and step["tool"] == "find" and i["what"] not in self.kinds:
             raise PlanError("bad_inputs", f"this robot cannot recognise {i['what']!r}; it knows {', '.join(sorted(self.kinds)) or 'nothing by sight'}")
@@ -242,36 +83,6 @@ class Task:
         named = [i["area"]] if i.get("area") is not None else list(i.get("areas") or [])
         if self.areas is not None and set(named) - self.areas:
             raise PlanError("bad_inputs", f"there is no place {sorted(set(named) - self.areas)[0]!r}; there are {', '.join(sorted(self.areas)) or 'none'}")
-
-    def _refuse(self, reason: str, step: dict | None, plan: list, why: str, now: float) -> None:
-        """An answer that cannot be done is that step's result, so the planner may do better; too many in a row end the task."""
-        self.refusals += 1
-        step = step or {"id": len(self.steps) + 1, "tool": None, "inputs": None, "say": "plan the next step"}
-        step.update(state="failed", result={"state": "refused", "reason": reason})
-        self._merge(plan, step, why, now)
-        if self.refusals >= REFUSALS:
-            self._end("failed", f"I could not find a step this robot can do: {reason}.", now)
-        elif self.thoughts >= self.budget["thoughts"]:
-            self._end("failed", "I thought about it too often without getting further.", now)
-
-    def _merge(self, plan: list, step: dict | None, why: str, now: float) -> None:
-        """The steps that ended stay as they are, then the new one, then what the planner expects after it."""
-        kept = [s for s in self.steps if s["state"] in ("done", "failed")]
-        ahead = [p for p in plan if isinstance(p, dict) and p.get("state", "next") in ("next", "dropped") and p.get("say")]
-        steps = kept + ([step] if step else [])
-        if step:
-            step["id"] = len(kept) + 1
-        for p in ahead:
-            steps.append({"id": len(steps) + 1, "tool": p.get("tool"), "inputs": p.get("inputs"), "say": str(p["say"]), "state": p.get("state", "next"),
-                          **({"why": str(p["why"])} if p.get("why") else {})})
-        self.steps = steps
-        self.versions.append({"n": len(self.versions) + 1, "at": now, "why": why, "steps": [{k: s[k] for k in ("id", "say", "state")} for s in steps]})
-
-    def _end(self, state: str, answer: str, now: float) -> None:
-        self.state, self.answer, self.ended, self.wants, self.asked = state, answer, now, False, None
-        for s in self.steps:
-            if s["state"] in ("next", "now"):
-                s["state"] = "dropped"
 
 
 # --- the planner that needs no model -----------------------------------------------------------------------------------------
