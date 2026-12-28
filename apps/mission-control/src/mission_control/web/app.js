@@ -66,8 +66,10 @@ function loadKit() {
 const freshness = (ageS, { staleAfterS = 5, offlineAfterS = 30 } = {}) => (ageS == null || ageS >= offlineAfterS ? "offline" : ageS >= staleAfterS ? "stale" : "fresh");
 
 // opts.token: a token for this one call instead of S.token (the approval's, held in training.js and never here); opts.quiet: a 401 does not open the token box
+// `trying`: a token just entered, used for the page's calls while the server is asked what it may do (its scope), so an action pressed in that moment goes out with it; in memory only
+let trying = null;
 async function api(method, path, body, opts = {}) {
-  const token = opts.token || S.token;
+  const token = opts.token || trying || S.token;
   const headers = { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: "Bearer " + token } : {}) };
   const res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   let j = null;
@@ -2240,10 +2242,13 @@ async function dropStoredApprover() {
 }
 $("token-set").addEventListener("click", guard(async () => {
   const token = $("token").value.trim();
-  if (token && (await tokenScope(token)) === "approver") { $("token").value = ""; throw new Error(APPROVER_REFUSED); }
-  S.token = token;
-  try { localStorage.setItem("mc-token", S.token); } catch (e) { /* storage may be off */ }
+  trying = token || null;
   $("tokenbox").hidden = true;
+  try {
+    if (token && (await tokenScope(token)) === "approver") { $("token").value = ""; throw new Error(APPROVER_REFUSED); }
+    S.token = token;
+  } catch (e) { $("tokenbox").hidden = false; throw e; } finally { trying = null; }
+  try { localStorage.setItem("mc-token", S.token); } catch (e) { /* storage may be off */ }
   if (S.es) S.es.close();
   await start();
 }));
