@@ -144,9 +144,6 @@ def add_args(ap) -> None:
     ap.add_argument("--environment", help="the robot's environment (default: its only one)")
 
 
-def add_stepped_arg(ap) -> None:
-    ap.add_argument("--stepped", action="store_true", help="one simulated clock for every program (RFC-0062): the same seed gives the same run whatever else the machine does. The NXT in mujoco only")
-
 
 class Session:
     def __init__(self, robot: str, environment: str | None = None, url: str | None = None, token: str | None = None, profile_version: int | None = None,
