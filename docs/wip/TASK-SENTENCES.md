@@ -58,21 +58,26 @@ answers given before moving (10, 17, 18, 19, 20).
 
 - **Sentence 1, checked against the truth:** the robot drove 3 m into the kitchen, placed the cube
   45 mm from where it stands and stopped 0.32 m from its centre.
-- **3, a door taken for shut.** The robot believed itself 0.15 m from where it stood. The door's edges
+- **3, a door taken for shut.** The robot believed itself 0.15 m from where it stood. The door's
+  edges
   were seen beside where the map has them, were added as new obstacles, and closed it.
-- **2, the swinging.** In the corridor the robot swung about 70 degrees to each side at its full turn
+- **2, the swinging.** In the corridor the robot swung about 70 degrees to each side at its full
+  turn
   rate for 20 s, and each swing slid it backwards uncounted (`EV3-DRIFT.md`): 130 rad turned over
   14.6 m, where a direct run turns 5. It stopped when the pace fell to 0.17 m/s. A model of the
   follower with the lag fitted from the runs (0.25 s in the worst) does the same when the point it
   heads for is 0.15 m ahead (`lookahead_near_m`, assumed), and not at 0.30 m. The one-line change to
-  the turn on the spot takes about a third of it away in the model, not all. Gentler values are to be
+  the turn on the spot takes about a third of it away in the model, not all. Gentler values are to
+  be
   compared in the simulator; nothing is changed yet.
-- **8, 9 and 13, where the pictures go.** One is taken every 3 s, standing or driving. In these three
+- **8, 9 and 13, where the pictures go.** One is taken every 3 s, standing or driving. In these
+  three
   33 to 37 of 49 were taken while driving, 12 to 16 standing; the search had seen 68 % of the floor.
   Counting the floor in the driving pictures as looked at would add little (69 to 72 %, a replay).
   One every 9 s while driving would make it about 28 pictures for the same search. **Proposed, not
   built:** the perception socket is read only by decision (RFC-0053 3.2, contract 1 frozen, Q31), so
-  letting the navigator say "driving" or "looking" is contract 2, the operator's to decide. The other
+  letting the navigator say "driving" or "looking" is contract 2, the operator's to decide. The
+  other
   way is a higher cap, a paid call each.
 - **Fixed after the pass:** a cube seen outside the area to be searched no longer holds the robot
   (`navcore/seen.py`, a failing test first), and a search whose pictures are spent says how much of
@@ -81,12 +86,37 @@ answers given before moving (10, 17, 18, 19, 20).
   was stopped and started again. 16 was first called unsound, twice; a refusal is an answer, so it
   now counts, as wrong.
 
-**Run them (2026-12-28):** `task-bench` (`cd libs/missions && uv run task-bench`) works every sentence
+**Second pass (2026-12-28), 14 of 20.** The same sentences, worlds, judge and stand-in, one run
+  each,
+at ab39d3ee, an experiment: main's search fix, plus gentler steering (`EV3-STEERING.md`) and the
+  drift
+correction (`EV3-DRIFT.md`), neither of which is on main. The rule was written before it ran.
+
+- **Won: 2** (63 s, 21 pictures; it swung and got lost in the first pass) **and 15** (98 % of the
+  office seen, "I did not find it"). **Lost: none.** One run each proves no single sentence.
+- The robot ended 2 to 10 cm from where it believed, in all fifteen drives.
+- **Still wrong: 8, 9 and 13**, the pictures spent with 66 to 71 % of the floor seen; **14 and
+  16** as
+  before; **3**, below.
+- **3 again, the office door taken for shut.** One remembered point stood in the middle of the open
+  door. The infrared sensor hears anything in a 30 degree cone and the point is put on its centre
+  line. It most likely heard the known corner beside the door: 11.5 degrees aside by the truth,
+  inside
+  the cone, but 15.7 by the robot's belief, 4 cm off, so the map was not found to explain it.
+- **How often:** 94 recorded runs of that night have 26 refusals "no path on the map". A replay that
+  lets the map explain a wall up to one map cell (5 cm) beside the cone finds a path in 11 of them.
+  It would also drop 5 % of the remembered points near a cube. **Under test on a local branch, not
+  driven yet, not on main:** it changes what every LEGO robot remembers.
+
+**Run them (2026-12-28):** `task-bench` (`cd libs/missions && uv run task-bench`) works every
+  sentence
 through the harness in a pretend apartment and judges it against that apartment's truth: no page, no
-simulator, no model, a second. The cases are `libs/missions/bench/sentences-1.json`, with ten troubles
+simulator, no model, a second. The cases are `libs/missions/bench/sentences-1.json`, with ten
+  troubles
 beside the twenty (a shut door, a STOP in a step and between two, a step that fails, time run out, a
 real robot's yes per step). Its first run had 24 of 27 right: 20 drove to the cube and said done, 19
-said the robot "cannot recognise 'cube'", and 16 was the judge's own mistake; all three are fixed. It
+said the robot "cannot recognise 'cube'", and 16 was the judge's own mistake; all three are fixed.
+  It
 says nothing about seeing or driving: that is the pass in the simulator.
 
 What the phrases alone should get right: 1 to 16 and 20. With no language model, 17 to 19 must be
