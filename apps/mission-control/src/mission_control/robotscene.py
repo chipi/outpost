@@ -11,9 +11,9 @@ import urllib.request
 
 from .errors import ApiError
 from .mapsave import OBSERVATORY_TIMEOUT_S, _observatory
-from .worlds import start_for
+from .worlds import MADE, made_world, start_for
 
-SCENE_KEYS = ("id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts")
+SCENE_KEYS = ("id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts", "objects", "markings", "ground")
 
 
 def of_robot(mc, rid: str) -> dict:
@@ -39,6 +39,12 @@ def of_robot(mc, rid: str) -> dict:
         with urllib.request.urlopen(f"{base}/api/v1/scenes/{urllib.parse.quote(sid)}", timeout=OBSERVATORY_TIMEOUT_S) as resp:
             sc = json.loads(resp.read())
     except urllib.error.HTTPError as exc:
+        if exc.code == 404 and MADE.fullmatch(sid):         # a made world nobody has run in yet: a run is what leaves the Observatory its copy
+            try:
+                sc = made_world(mc, rid, sid)["scene"]
+                return {**out, "spawn": out["spawn"] or start_for(sc, rid), "scene": {k: sc.get(k) for k in SCENE_KEYS}}
+            except ApiError as said:
+                return {**out, "why": said.message}
         why = f"the Observatory has no scene {sid!r}" if exc.code == 404 else f"the Observatory answered {exc.code} for the scene {sid!r}"
         return {**out, "why": why}
     except (urllib.error.URLError, OSError, ValueError) as exc:

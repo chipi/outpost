@@ -115,7 +115,8 @@ ALLOWED = {
     # the Workshop reads the lab's one installation file through runfile (integration step a, the operator, 2026-12-21); the truth's modules stay out
     # and the model gateway (RFC-0052 section 7, RFC-0055): the unit page's "Ask a model" calls it in the Workshop's own process, as the perception process will; the library imports nothing of the lab
     # `learning` (RFC-0059 P3a, the operator's go 2026-12-28): a project's attempt builds its job by the job rules Mission Control holds it to; what makes an approval and what imports a model stay out (FORBIDDEN_MODULES)
-    "outpost_workshop": {"runfile", "outpost_modelgate", "learning"},
+    # `worlds` (RFC-0063, the operator's go 2026-12-28): the Workshop keeps the worlds people make; it builds them and never runs one, and a bench still reads no scene (FORBIDDEN_MODULES)
+    "outpost_workshop": {"runfile", "outpost_modelgate", "learning", "worlds"},
     # the model gateway (RFC-0052 section 7, ADR-0044): the calling process writes the record, so the library imports nothing of the lab. Once mapped a unit is
     # default-deny, so no navigator, no runner and no Mission Control may import it without a row of its own
     "outpost_modelgate": set(),
@@ -133,7 +134,7 @@ ALLOWED = {
     # bundle from learning, the key-file reader through learning's own import of the gateway library; no one imports it, and it never imports the runner, the host library or Mission Control
     "outpost_train": {"runfile", "outpost_modelgate", "learning"},
     # the world builder (RFC-0063, the operator's go 2026-12-28): building steps to a world file, and what a robot can reach in it on the navigator's own map (navcore.grid, with
-    # runfile's profile and map converter). No robot, no simulator, no model; no one imports it yet, and a navigator never may: a world's steps say what is a surprise (ADR-0022)
+    # runfile's profile and map converter). No robot, no simulator, no model; the Workshop imports it, and a navigator never may: a world's steps say what is a surprise (ADR-0022)
     "worlds": {"runfile", "navcore"},
     "duck": {"runfile", "robotgate", "worldmodel", "outpost_host", "outpost_runner", "duck_nav", "navcore"},
 }

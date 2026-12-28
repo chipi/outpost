@@ -397,6 +397,23 @@ wheels = [
 ]
 
 [[package]]
+name = "navcore"
+version = "0.1.0"
+source = { editable = "../../libs/navcore" }
+dependencies = [
+    { name = "robotgate" },
+    { name = "runfile" },
+    { name = "worldmodel" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "robotgate", editable = "../../libs/gate" },
+    { name = "runfile", editable = "../../libs/runfile" },
+    { name = "worldmodel", editable = "../../libs/worldmodel" },
+]
+
+[[package]]
 name = "opentelemetry-api"
 version = "1.46.2"
 source = { registry = "https://pypi.org/simple" }
@@ -437,6 +454,7 @@ dependencies = [
     { name = "outpost-learning" },
     { name = "outpost-modelgate" },
     { name = "runfile" },
+    { name = "worlds" },
 ]
 
 [package.metadata]
@@ -445,6 +463,7 @@ requires-dist = [
     { name = "outpost-learning", editable = "../../libs/learning" },
     { name = "outpost-modelgate", editable = "../../libs/modelgate" },
     { name = "runfile", editable = "../../libs/runfile" },
+    { name = "worlds", editable = "../../libs/worlds" },
 ]
 
 [[package]]
@@ -652,6 +671,11 @@ wheels = [
 ]
 
 [[package]]
+name = "robotgate"
+version = "0.1.0"
+source = { editable = "../../libs/gate" }
+
+[[package]]
 name = "rpds-py"
 version = "2026.9.1"
 source = { registry = "https://pypi.org/simple" }
@@ -845,6 +869,26 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/2c/8f/89bff6f7703a2663a234374ee3ae9ec6b99815cb4cfbec2b9f78f781b749/uvicorn-0.58.0.tar.gz", hash = "sha256:fa388b2da85283ab6fe2d656cff2c5e067c510b10db907ef71b5903deca4c62f", size = 119380, upload-time = "2026-12-16T10:15:27.532Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0c/91/6f86d2781c752382f77f9b7f1dbbbaafd5172e9cc7b36a9804f99a0d9007/uvicorn-0.58.0-py3-none-any.whl", hash = "sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e", size = 89603, upload-time = "2026-12-16T10:15:26.102Z" },
+]
+
+[[package]]
+name = "worldmodel"
+version = "0.1.0"
+source = { editable = "../../libs/worldmodel" }
+
+[[package]]
+name = "worlds"
+version = "0.1.0"
+source = { editable = "../../libs/worlds" }
+dependencies = [
+    { name = "navcore" },
+    { name = "runfile" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "navcore", editable = "../../libs/navcore" },
+    { name = "runfile", editable = "../../libs/runfile" },
 ]
 
 [[package]]

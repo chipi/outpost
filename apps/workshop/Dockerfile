@@ -18,6 +18,14 @@ COPY libs/modelgate/pyproject.toml ./libs/modelgate/pyproject.toml
 COPY libs/modelgate/src ./libs/modelgate/src
 COPY libs/learning/pyproject.toml ./libs/learning/pyproject.toml
 COPY libs/learning/src ./libs/learning/src
+COPY libs/worlds/pyproject.toml ./libs/worlds/pyproject.toml
+COPY libs/worlds/src ./libs/worlds/src
+COPY libs/navcore/pyproject.toml ./libs/navcore/pyproject.toml
+COPY libs/navcore/src ./libs/navcore/src
+COPY libs/worldmodel/pyproject.toml ./libs/worldmodel/pyproject.toml
+COPY libs/worldmodel/src ./libs/worldmodel/src
+COPY libs/gate/pyproject.toml ./libs/gate/pyproject.toml
+COPY libs/gate/src ./libs/gate/src
 COPY libs/web ./libs/web
 COPY sensors ./sensors
 COPY lessons ./lessons

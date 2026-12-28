@@ -3,7 +3,7 @@ name = "outpost-workshop"
 version = "0.1.0"
 description = "The Workshop (RFC-0042): its sensor page and units schemas (RFC-0043), its API and its pages; the lab's installation through runfile"
 requires-python = ">=3.12"
-dependencies = ["runfile", "outpost-modelgate", "outpost-learning", "mcp>=2.3.0"]
+dependencies = ["runfile", "outpost-modelgate", "outpost-learning", "worlds", "mcp>=2.3.0"]
 
 # the lab's one installation file is runfile's (integration step a): a path source, so there is one copy
 [tool.uv.sources]
@@ -12,6 +12,8 @@ runfile = { path = "../../libs/runfile", editable = true }
 outpost-modelgate = { path = "../../libs/modelgate", editable = true }
 # the training job's rules (RFC-0059 section 6): a job is checked here before Mission Control is asked; the approval and the import are forbidden to this app (scripts/check_boundaries.py)
 outpost-learning = { path = "../../libs/learning", editable = true }
+# the worlds people make (RFC-0063): the builder and the store of versions; no simulator, no robot
+worlds = { path = "../../libs/worlds", editable = true }
 
 [build-system]
 requires = ["hatchling"]

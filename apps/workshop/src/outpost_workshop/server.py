@@ -229,6 +229,8 @@ class Handler(BaseHTTPRequestHandler):
         w = self.server.workshop
         if rest and rest[0] == "projects":
             return w.project_post(rest[1:], body, self.headers.get_all("X-Client") or [])
+        if rest and rest[0] == "worlds":
+            return w.worlds_post(rest[1:], body, self.headers.get_all("X-Client") or [])
         if rest == ["units"]:
             return 201, w.add_unit(body)
         if rest == ["presets"]:
@@ -324,6 +326,8 @@ class Handler(BaseHTTPRequestHandler):
             return w.presets(query.get("sensor"))
         if rest == ["trainers"]:
             return w.trainers_list()
+        if rest and rest[0] == "worlds":
+            return w.worlds_get(rest[1:], query)
         if rest == ["projects"]:
             return w.projects_list()
         if len(rest) == 2 and rest[0] == "projects":

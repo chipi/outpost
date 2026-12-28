@@ -298,6 +298,7 @@ class MissionControl:
         if not isinstance(environment, str) or self.environments.entry(rid, environment) is None:
             raise ApiError(404, "no_such_environment", f"{rid} has no environment {environment!r} (it has: "
                            f"{', '.join(e.environment for e in self.environments.entries(rid))})", robot=rid)
+        made = worlds.made_world(self, rid, world) if world is not None and bring_up and worlds.MADE.fullmatch(world) else None      # read before anything changes: a world that is gone changes nothing
         with rt.mutex:
             if rt.active and environment != self.environments.chosen(rid):
                 raise conflict("robot_busy", f"goal run {rt.active.id} holds {rid}: another environment cannot be chosen now", goal_run=rt.active.id)
@@ -309,13 +310,13 @@ class MissionControl:
         if not bring_up:
             return next(r for r in self.environments.listing(rid) if r["environment"] == environment)
         try:
-            self.environments.bring_up(rid, environment, world)
+            self.environments.bring_up(rid, environment, made["scene"] if made else world)
         except HostRefused as exc:
             status = exc.status if 400 <= exc.status < 600 and exc.status != 401 else 502
             raise ApiError(status, f"host_{exc.code}", exc.message, robot=rid, environment=environment) from None
         row = next(r for r in self.environments.listing(rid, fresh=True) if r["environment"] == environment)
         if world is not None:
-            site = worlds.site_of(self, rid, world)
+            site = worlds.site_of(self, rid, world, made)
             if site.get("site"):
                 self.sites.assign_robot(rid, site["site"])
             row = {**row, "world_site": site}

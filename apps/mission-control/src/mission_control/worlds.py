@@ -1,6 +1,8 @@
 """The worlds a simulated robot can be brought up in, and the site each one has (RFC-0048 points 1 and 4), read through the Observatory's API (AGENTS.md
 rule 3: Mission Control never opens a scene file). A world is a scene of the repository that is not a challenge's seed, an evaluation's copy or a scene
-sent by content; the host service brings a robot up in it by its id. A simulated robot's site is derived, never chosen: one per world, made the first
+sent by content; the host service brings a robot up in it by its id. A world a person made (RFC-0063) is the Workshop's: it is read through the
+Observatory's `/workshop/`, listed in its newest version, and sent to the host service by content, which gives it the same id (`scenefile.content_id`).
+A simulated robot's site is derived, never chosen: one per world, made the first
 time a robot is brought up in it, with the scene's rooms as its areas and its dock where the scene starts the robot."""
 
 import json
@@ -9,6 +11,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from runfile import scenefile
 
 from .errors import ApiError
 from .mapsave import OBSERVATORY_TIMEOUT_S, _observatory
@@ -28,9 +32,13 @@ def _get(base: str, path: str) -> dict:
         return json.loads(resp.read())
 
 
+MADE = re.compile(r"world-[0-9a-f]{16}")                # a made world's file, named by what is in it
+ROBOT_NUMBERS = ("footprint.height_m", "footprint.lethal_m", "footprint.inflate_m", "localisation.grid_res_m")     # what the Workshop's check of a world asks of a robot
+
+
 def is_world(scene: dict) -> bool:
     sid = scene.get("id") or ""
-    return bool(WORLD_ID.fullmatch(sid)) and not sid.startswith("scene-") and scene.get("kind") not in NOT_WORLDS and bool(scene.get("name"))
+    return bool(WORLD_ID.fullmatch(sid)) and not sid.startswith("scene-") and not MADE.fullmatch(sid) and scene.get("kind") not in NOT_WORLDS and bool(scene.get("name"))
 
 
 def listing(mc, rid: str) -> dict:
@@ -49,8 +57,41 @@ def listing(mc, rid: str) -> dict:
         scenes = _get(base, "/api/v1/scenes").get("scenes") or []
     except (urllib.error.URLError, OSError, ValueError, AttributeError) as exc:
         return {**out, "why": f"the Observatory at {base} did not answer: {exc}"}
+    made, why = _made(mc, rid, base)
     worlds = sorted(({"id": s["id"], "name": s["name"], "kind": s.get("kind")} for s in scenes if isinstance(s, dict) and is_world(s)), key=lambda w: w["name"])
-    return {**out, "worlds": worlds}
+    return {**out, "worlds": made + worlds, **({"made_why": why} if why else {})}
+
+
+def _made(mc, rid: str, base: str) -> tuple:
+    """(the worlds people made, newest first, why there are none): each `{id, name, kind: "made", world, version, missions, notes}`; `missions` false when something in it speaks against sending
+    this robot there, `notes` saying what. The Workshop being away takes nothing from the other worlds."""
+    profile = getattr(mc.robot(rid).cfg, "profile", None)
+    numbers = [profile.get(k) if profile is not None else None for k in ROBOT_NUMBERS]
+    ask = "" if None in numbers else "?" + urllib.parse.urlencode({"robot": ",".join(f"{float(v):g}" for v in numbers)})
+    try:
+        rows = _get(base, f"/workshop/api/v1/worlds{ask}")["worlds"]
+        return [{"id": w["scene"], "name": w["name"], "kind": "made", "world": w["id"], "version": w["version"],
+                 **({"missions": w["facts"]["missions"], "notes": w["facts"]["notes"]} if "facts" in w else {"missions": True, "notes": []})} for w in rows if not w.get("away")], None
+    except urllib.error.HTTPError as exc:
+        return [], None if exc.code == 404 else f"the Workshop answered {exc.code} for the worlds people made"       # 404: no Workshop here, or one from before it kept worlds
+    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return [], f"the worlds people made could not be read: {exc}"
+
+
+def made_world(mc, rid: str, world: str) -> dict:
+    """The made world whose file is `world`, as the Workshop gives it: `{world, version, name, site, scene, rooms_before}`. The file is checked against its id, so what a robot is brought up in is
+    what the person chose."""
+    try:
+        got = _get(_observatory(mc, rid), f"/workshop/api/v1/worlds/scenes/{world}")
+        if scenefile.content_id(got["scene"]) != world:
+            raise ValueError("its file is not the one its id names")
+        return got
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise ApiError(404, "no_such_world", "that world is not in the Workshop: choose one again", robot=rid) from None
+        raise ApiError(502, "world_unreadable", f"the Workshop answered {exc.code} for the world", robot=rid) from None
+    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as exc:
+        raise ApiError(502, "world_unreadable", f"the world could not be read from the Workshop: {exc}", robot=rid) from None
 
 
 def start_for(scene: dict, robot: str):
@@ -62,27 +103,52 @@ def start_for(scene: dict, robot: str):
     return list(v) if isinstance(v, list) and len(v) == 3 else None
 
 
-def site_of(mc, rid: str, world: str) -> dict:
+def _outline(room: dict) -> list:
+    x0, x1, y0, y1 = (float(room[k]) for k in ("x0", "x1", "y0", "y1"))
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def _rooms_follow(sites, sid: str, made: dict) -> None:
+    """A made world's rooms in its places, as this version has them: a room that moved is moved, a new one added, one that is gone taken out. What a person drew or named is left alone."""
+    have = {a["name"]: a for a in sites.areas(sid)}
+    for room in made["scene"]["rooms"]:
+        try:
+            if room["name"] not in have:
+                sites.create_area(sid, room["name"], "room", _outline(room))
+            elif have[room["name"]]["type"] == "room" and have[room["name"]]["outline"] != _outline(room):
+                sites.update_area(sid, room["name"], {"outline": _outline(room)})
+        except (KeyError, TypeError, ValueError, ApiError):
+            continue
+    for name in made["rooms_before"]:
+        if name in have and have[name]["type"] == "room":
+            try:
+                sites.delete_area(sid, name)
+            except ApiError:
+                continue        # a keep-out names it: that is the person's, and it stays until they take it away
+
+
+def site_of(mc, rid: str, world: str, made: dict | None = None) -> dict:
     """The world's site, made the first time: `{site, made}` or `{site: None, why}`. Made with the scene's rooms as its areas, and its dock where the
     scene starts this robot (set once, as a run's first placed start would set it: `Sites.set_dock_if_unset`). Nothing here fails a bring-up: the
-    robot is up whether or not its world's site could be made."""
+    robot is up whether or not its world's site could be made. A world a person made (`made`, `made_world`) has one site for all its versions."""
     sites = mc.sites
-    kind = SITE_KIND.format(world)
+    kind = SITE_KIND.format(made["site"] if made else world)
     have = next((s for s in sites.list() if s.get("kind") == kind), None)
     if have is not None:
+        if made:
+            _rooms_follow(sites, have["id"], made)
         return {"site": have["id"], "made": False}
     try:
-        scene = _get(_observatory(mc, rid), f"/api/v1/scenes/{urllib.parse.quote(world)}")
+        scene = made["scene"] if made else _get(_observatory(mc, rid), f"/api/v1/scenes/{urllib.parse.quote(world)}")
     except (ApiError, urllib.error.URLError, OSError, ValueError) as exc:
         return {"site": None, "why": f"the world's site was not made: its scene could not be read from the Observatory ({exc})"}
-    name = scene.get("name") or world
+    name = (made["name"] if made else scene.get("name")) or world
     if any(s.get("name") == name for s in sites.list()):
         name = f"{name} ({world})"
     site = sites.create(name, kind)
     for room in scene.get("rooms") or []:
         try:
-            x0, x1, y0, y1 = (float(room[k]) for k in ("x0", "x1", "y0", "y1"))
-            sites.create_area(site["id"], room["name"], "room", [[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+            sites.create_area(site["id"], room["name"], "room", _outline(room))
         except (KeyError, TypeError, ValueError, ApiError):
             continue        # a room the site cannot hold (a duplicate name, a bad outline) is left out, not a failed bring-up
     start = start_for(scene, rid)

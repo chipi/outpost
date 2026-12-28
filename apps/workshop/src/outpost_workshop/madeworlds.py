@@ -1,0 +1,120 @@
+"""The worlds people make, over the API (RFC-0063). The store and the builder are `worlds`; this turns their answers and refusals into the Workshop's. A world is kept here, in the Workshop's state;
+Mission Control reads it through the Observatory's /workshop/ and sends its content to a robot's host service, and each run keeps its own copy for the replay.
+
+What a robot can do in a world depends on the robot, which the Workshop does not know: who asks gives the four numbers of its profile (`robot=height,lethal,inflate,cell`, metres)."""
+
+import math
+import threading
+from pathlib import Path
+
+from worlds import build, check, cli
+from worlds.store import WorldError, WorldStore
+
+STATUS = {"not_found": 404, "stale": 409, "too_many": 409, "bad_request": 400, "broken": 500}
+ROBOT = ("height_m", "lethal_m", "inflate_m", "cell_m")
+KEPT = 200
+
+
+class Refusal(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def robot_of(text: str | None) -> dict | None:
+    if text is None:
+        return None
+    try:
+        v = [float(x) for x in text.split(",")]
+        ok = len(v) == 4 and all(math.isfinite(x) and 0.001 <= x <= 10 for x in v) and v[3] >= 0.01
+    except ValueError:
+        ok = False
+    if not ok:
+        raise Refusal(400, "bad_request", "robot is four numbers in metres from its profile: height, lethal, inflate, cell")
+    return dict(zip(ROBOT, v))
+
+
+class Worlds:
+    def __init__(self, root: Path, clock=None):
+        self.store = WorldStore(root, clock)
+        self._facts: dict = {}          # (world file, robot) -> what the check said: a world file never changes, so neither does this
+        self._lock = threading.Lock()
+
+    def _said(self, fn):
+        try:
+            return fn()
+        except build.StepError as exc:
+            raise Refusal(422, "bad_step", str(exc)) from None
+        except WorldError as exc:
+            raise Refusal(STATUS[exc.code], "world_" + exc.code if exc.code != "bad_request" else exc.code, str(exc)) from None
+        except (ValueError, KeyError, TypeError) as exc:
+            raise Refusal(400, "bad_request", str(exc)) from None
+        except OSError as exc:
+            raise Refusal(500, "worlds_unreadable", str(exc)) from None
+
+    def facts(self, scene: str, description: dict, robot: dict) -> dict:
+        key = (scene, *robot.values())
+        with self._lock:                # one at a time: a large flat takes about a second, and two pages asking are not twice the work
+            if key not in self._facts:
+                if len(self._facts) >= KEPT:
+                    self._facts.pop(next(iter(self._facts)))
+                self._facts[key] = check.check(description, robot)
+            return self._facts[key]
+
+    def list(self, robot: str | None = None) -> dict:
+        r = robot_of(robot)
+
+        def go():
+            out = self.store.list()
+            for w in out["worlds"]:
+                if r is not None:
+                    w["facts"] = self.facts(w["scene"], self.store.description(w["id"]), r)
+            return out
+        return self._said(go)
+
+    def read(self, wid: str, version: str | None = None, robot: str | None = None) -> dict:
+        r = robot_of(robot)
+
+        def go():
+            n = int(version) if version is not None else None
+            w = self.store.read(wid)
+            d = self.store.description(wid, n)
+            out = {**w, "description": d, "shown": n or w["version"], "scene": self.store.scene(wid, n)}
+            return {**out, "facts": self.facts(out["scene"]["id"], d, r)} if r is not None else out
+        return self._said(go)
+
+    def by_scene(self, scene: str) -> dict:
+        return self._said(lambda: self.store.by_scene(scene))
+
+    def examples(self) -> dict:
+        return {"examples": [{"id": p.stem, "name": cli.read(p.stem)["name"]} for p in sorted(cli.EXAMPLES.glob("*.json"))]}
+
+    FIELDS = {"": {"description", "said", "example", "copy", "name"}, "steps": {"base", "steps", "said"}, "back": {"base", "to"}, "name": {"name"}, "away": {"away"}}
+
+    def write(self, rest: list, body, client: str | None) -> tuple:
+        verb = rest[1] if len(rest) == 2 else "" if not rest else None
+        if verb not in self.FIELDS or (rest and not verb):
+            raise Refusal(404, "not_found", f"no such API route /api/v1/worlds/{'/'.join(rest)}")
+        if not isinstance(body, dict) or set(body) - self.FIELDS[verb]:
+            raise Refusal(400, "bad_request", f"the body is an object with {', '.join(sorted(self.FIELDS[verb]))}")
+        s, b, who = self.store, body, client or ""
+        if verb == "":
+            if sum(k in b for k in ("description", "example", "copy")) != 1:
+                raise Refusal(400, "bad_request", "a new world is one of a description, an example or a copy")
+            if "example" in b:
+                if b["example"] not in {e["id"] for e in self.examples()["examples"]}:
+                    raise Refusal(404, "not_found", f"there is no example {b['example']!r}")
+                return 201, self._said(lambda: s.create({**cli.read(b["example"]), **({"name": b["name"]} if "name" in b else {})}, b.get("said") or "", who))
+            if "copy" in b:
+                c = b["copy"]
+                if not isinstance(c, dict) or set(c) - {"world", "version"} or "world" not in c:
+                    raise Refusal(400, "bad_request", "copy is {world, version?}")
+                return 201, self._said(lambda: s.copy(c["world"], c.get("version"), b.get("name"), who))
+            return 201, self._said(lambda: s.create(b["description"], b.get("said") or "", who))
+        if verb == "steps":
+            return 201, self._said(lambda: s.change(rest[0], b["base"], b["steps"], b.get("said") or "", who))
+        if verb == "back":
+            return 201, self._said(lambda: s.back(rest[0], b["base"], b["to"], who))
+        if verb == "name":
+            return 200, self._said(lambda: s.rename(rest[0], b["name"], who))
+        return 200, self._said(lambda: s.away(rest[0], b["away"], who))

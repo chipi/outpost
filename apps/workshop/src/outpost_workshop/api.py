@@ -17,7 +17,7 @@ from pathlib import Path
 from runfile import keys, provenance
 
 from . import cameraview, catalogs as catalogs_mod, depthview, desk, detectionsview, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
-from . import launch as launch_mod, legoview, modelask, projects as projects_mod
+from . import launch as launch_mod, legoview, madeworlds, modelask, projects as projects_mod
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -176,6 +176,7 @@ class Workshop:
         self._write_lock = threading.Lock()
         self.robot_pictures = dict(robot_pictures or {})  # a registered robot's name -> its picture (the registration's `image`): what a project about that robot shows
         self._trainers = trainers  # RFC-0059 section 6: a callable giving the installation's trainer entries, read at each call; None: no installation, and nothing can be launched
+        self._made_worlds = None
         self.project_clock = None  # a test's clock for the projects' times and ids; None is the machine's
         # the Live column: the readers' last answer, kept by one background thread (start_live) so that a request never waits for a reader
         self.live_every = live_every  # seconds between two checks; None: none is made (a Workshop built by a test that counts the reader's calls)
@@ -1341,6 +1342,39 @@ class Workshop:
         return {**self.unit(label), "recorded": changes}
 
     # ---- presets: settings saved by checksum, in the state folder, never in a profile ----
+    # ---- worlds people make (RFC-0063) ----
+    def made_worlds(self) -> "madeworlds.Worlds":
+        if self.state is None:
+            raise ApiError(503, "no_state_folder", "the Workshop was started without --state: worlds have nowhere to be kept")
+        if self._made_worlds is None:
+            self._made_worlds = madeworlds.Worlds(self.state / "worlds")
+        return self._made_worlds
+
+    def worlds_get(self, rest: list, query: dict) -> dict:
+        """GET /api/v1/worlds[?robot=], /worlds/examples, /worlds/scenes/{the world file's id} and /worlds/{id}[?version=&robot=]."""
+        w = self.made_worlds()
+        try:
+            if rest == []:
+                return w.list(query.get("robot"))
+            if rest == ["examples"]:
+                return w.examples()
+            if len(rest) == 2 and rest[0] == "scenes":
+                return w.by_scene(rest[1])
+            if len(rest) == 1:
+                return w.read(rest[0], query.get("version"), query.get("robot"))
+        except madeworlds.Refusal as e:
+            raise ApiError(e.status, e.code, e.message) from None
+        raise ApiError(404, "not_found", f"no such API route /api/v1/worlds/{'/'.join(rest)}")
+
+    def worlds_post(self, rest: list, body, clients: list) -> tuple[int, dict]:
+        """POST /api/v1/worlds (a description, an example or a copy), /worlds/{id}/steps, /back, /name, /away. A change names the version it was made on (`base`): 409 when the world has moved on."""
+        if len(clients) > 1 or (clients and not projects_mod.CLIENT.fullmatch(clients[0])):
+            raise ApiError(400, "bad_request", "X-Client names who a write is from, once, in 1 to 40 letters, digits and . _ -")
+        try:
+            return self.made_worlds().write(rest, body, clients[0] if clients else None)
+        except madeworlds.Refusal as e:
+            raise ApiError(e.status, e.code, e.message) from None
+
     # ---- training projects (RFC-0059, P1): a record only ----
     PROJECT_WRITES = {"attempts": "add_attempt", "refs": "attach_ref", "outcome": "record_outcome", "scores": "record_scores", "rooms": "record_rooms", "draft": "draft_conclusion", "conclude": "conclude",
                       "goal": "edit_goal", "goal/lock": "lock_goal", "goal/amend": "amend_goal"}

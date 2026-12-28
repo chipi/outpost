@@ -320,8 +320,8 @@ class Environments:
                 "failed": f"it failed: {reason}", "unknown": reason}.get(state, "it is not up")
         return f"{robot} is not up in {env}: {said}" + (f" ({robot} is up in {elsewhere})" if elsewhere else "") + "; bring it up"
 
-    def bring_up(self, robot: str, environment: str, world: str | None = None) -> dict:
-        """Ask the entry's host service for `up`, in `world` (a scene's id, RFC-0048) when one is named: answered at once (`{state: starting}`, or `up`
+    def bring_up(self, robot: str, environment: str, world: str | dict | None = None) -> dict:
+        """Ask the entry's host service for `up`, in `world` (a scene's id, RFC-0048; a made world's own content, RFC-0063) when one is named: answered at once (`{state: starting}`, or `up`
         when it already is). HostRefused when it says no."""
         entry = self.entry(robot, environment)
         if entry is None:
