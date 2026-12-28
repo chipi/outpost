@@ -155,7 +155,7 @@ field or kind is a 422.
 | `POST /tasks` | `{text, robot, start_pose?, map_mode?, map?, site?, target?}`: a sentence as a plan, nothing moved: 201 `{task}` ("Tasks" below) |
 | `POST /tasks/read` | `{text, robot, site?}`: how a sentence would be read, for a page that says it while it is typed: `{read: {steps: [words], why_not, model}}`; makes, stores and asks nothing, `model` true when a language model would be asked |
 | `GET /tasks?robot=&limit=`, `GET /tasks/{id}` | the tasks, newest first (`limit` 1 to 200, default 20); one |
-| `POST /tasks/{id}/start` | Start; for a robot that runs real, also the yes to each next step |
+| `POST /tasks/{id}/start` | `{step?}`: Start; for a robot that runs real, also the yes to each next step, and `step` (the id of the step that waits) is required: 422 `step_unnamed` without it, 409 `step_moved` when the task waits for another |
 | `POST /tasks/{id}/answer` | `{answer}`: the answer to the question of a task that is `asking`; 409 `not_waiting` when it asked nothing |
 | `POST /tasks/{id}/stop` | the robot's STOP, and the task is over: `{task, stop}` (`stop` as `POST /robots/{id}/stop` gives it, null for a task that was not started) |
 

@@ -622,7 +622,8 @@ For a goal that finds its object through perception on a map it was given, `goal
 
 - `looks`: `[[[x, y], ...], ...]`, for each answered picture whose place is known the outline of the
   floor it covered: the camera's field out to the range at which an object is placed for certain,
-  each ray ended at the first cell of the map that is not known floor. Oldest first, the latest kept.
+  each ray ended at the first cell of the map that is not known floor. Oldest first, the latest 64
+  kept, so on a long search the first ones drop out; none on a map the robot draws itself.
   It is the robot's own account from its believed pose, not what the model noticed.
 - `seen_objects`: `[{kind, x, y}]`, the objects this goal has confirmed so far.
 

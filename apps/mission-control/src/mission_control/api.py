@@ -514,7 +514,7 @@ def task_get(c: Ctx):
 
 @route("POST", "/tasks/{id}/start")
 def task_start(c: Ctx):
-    return {"ok": True, "task": c.mc.tasks.start(_int(c.args["id"], "task"), c.sim_only())}
+    return {"ok": True, "task": c.mc.tasks.start(_int(c.args["id"], "task"), c.sim_only(), c.body)}
 
 
 @route("POST", "/tasks/{id}/answer")

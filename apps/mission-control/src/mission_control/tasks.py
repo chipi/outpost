@@ -91,8 +91,11 @@ class Tasks:
         steps, _, why_not = planning.parse_task(body["text"], self.mc.plan_context(rt, self.mc._site_of(body, rt)), home={"x": 0.0, "y": 0.0, "yaw": 0.0})
         return {"steps": [s["say"] for s in steps], "why_not": why_not, "model": self.mc.planner is not None and planning.beyond(why_not)}
 
-    def start(self, tid: int, sim_only: bool) -> dict:
-        """Start, and for a robot that runs real the yes to the step that waits."""
+    def start(self, tid: int, sim_only: bool, body=None) -> dict:
+        """Start, and for a robot that runs real the yes to the step that waits. A yes names its step: one that comes late, or twice, is never the yes to the step after it."""
+        body = body or {}
+        if not isinstance(body, dict) or set(body) - {"step"}:
+            raise invalid("body is {step?}")
         held, rt = self._live(tid)
         self.mc._sim_only([rt], held.body["target"], sim_only)
         if not rt.online():
@@ -100,6 +103,11 @@ class Tasks:
         with rt.mutex:
             if rt.active:
                 raise conflict("robot_busy", f"goal run {rt.active.id} holds {rt.cfg.id}", goal_run=rt.active.id)
+            waits = held.task.current()
+            if held.task.confirm_each and body.get("step") is None:
+                raise invalid(f"{rt.cfg.id} runs real: name the step this is the yes to (`step`)", "step_unnamed", step=waits and waits["id"])
+            if body.get("step") is not None and (waits is None or body["step"] != waits["id"]):
+                raise conflict("step_moved", f"that was the yes to step {body['step']}, and the task is not waiting for it", step=waits and waits["id"])
             planning.task_start(held.task, self.mc.wall())
             self._save(held)
         return self.get(tid)

@@ -457,7 +457,7 @@ class GoalRun:
         """The floor each answered picture covered, on the map this goal was given (contract 1.14): none without a camera that is asked, or without a map."""
         nav, raw = self.nav, getattr(self.nav, "_map_raw", None)
         intake = getattr(nav, "intake", None)
-        if intake is None or not raw:
+        if intake is None or not raw or getattr(nav.map_source, "live", False):       # a live map's walls move: an outline once worked out would be wrong
             return []
         half, range_m = math.radians(nav.perception_hfov_deg) / 2, SURE * intake.range_m
         poses = intake.looks.copy()

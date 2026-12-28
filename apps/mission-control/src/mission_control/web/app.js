@@ -1868,7 +1868,7 @@ function draw() {
     ctx.drawImage(gridImage(m, col("--data-free"), col("--data-occupied")), sx, sy, m.width * res * V.scale, m.height * res * V.scale);
     ctx.imageSmoothingEnabled = true;
   }
-  tkPaintFloor(ctx, col);
+  tkPaint(tkPaintFloor, ctx, col);
 
   ctx.font = "11px " + col("--font-ui"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if ($("layer-areas").checked) {
@@ -1893,7 +1893,7 @@ function draw() {
       ctx.fillStyle = col("--text-1"); ctx.fillText(o.label || o.kind, sx, sy);
     }
   }
-  tkPaintFound(ctx, col);
+  tkPaint(tkPaintFound, ctx, col);
   if (S.draft.length) {
     poly(ctx, S.draft, S.draft.length < 3); ctx.strokeStyle = col("--status-warn"); ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = col("--status-warn");

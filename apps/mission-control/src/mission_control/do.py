@@ -156,7 +156,7 @@ def follow(api: Api, task: dict, robot: str) -> dict:
                 stop(api, robot)
                 continue
             screen.height = 0
-            api("POST", f"/tasks/{task['id']}/start", {})
+            api("POST", f"/tasks/{task['id']}/start", {"step": step["id"]})
         time.sleep(POLL_S)
 
 
@@ -197,7 +197,7 @@ def main(argv=None) -> int:
                 api("POST", f"/tasks/{task['id']}/stop", {})
                 print("Nothing was started.")
                 return 0 if a.plan else EXIT["stopped"]
-            api("POST", f"/tasks/{task['id']}/start", {})
+            api("POST", f"/tasks/{task['id']}/start", {"step": next(s["id"] for s in task["steps"] if s["state"] in ("now", "next"))})
             print("Ctrl-C stops the robot.", flush=True)
             task = follow(api, task, robot)
         print(task["answer"])

@@ -295,7 +295,7 @@ with sync_playwright() as p:
         pg.evaluate("document.getElementById('robot-fake-1').click()")
         wait(pg, "window.__mc.S.robot === 'fake-1'")
         planned[0].continue_()
-        check("item 5: a plan that comes back after the switch to another robot is not shown", not holds(pg, "window.__mc.task.task && window.__mc.task.task.robot !== 'fake-1'", 1500))
+        check("item 5: a plan that comes back after the switch to another robot is not shown", not holds(pg, "(window.__mc.task.task && window.__mc.task.task.robot !== 'fake-1')", 1500))
         pg.unroute("**/api/v1/tasks")
         # item 11: a late reply of a robot left behind (its runs, its map) does not overwrite the robot now shown
         pg.evaluate("document.getElementById('robot-fake-1').click()")

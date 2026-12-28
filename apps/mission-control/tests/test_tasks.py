@@ -114,18 +114,21 @@ check("the second starts from where the robot believes it is", len(sent) == 2 an
 mc, clock = boot()
 mc._real = lambda rt, target: True
 t = new(mc, "go to the kitchen, find the plant")
-mc.tasks.start(t["id"], False)
+mc.tasks.start(t["id"], False, {"step": 1})
 end = until_end(mc, clock, t["id"])
 check("a step is held to the simulator-first rule as any goal is: not rehearsed, not run on a real robot", end["state"] == "failed" and "simulator-first" in end["answer"], end["answer"])
 mc._rehearsal = lambda *a: None         # from here, as if each step had passed in the simulator
 t = new(mc, "go to the kitchen, find the plant")
-mc.tasks.start(t["id"], False)
+mc.tasks.start(t["id"], False, {"step": 1})
 run_for(mc, clock, 300.0, until=lambda: mc.tasks.get(t["id"])["state"] != "running")
 now = mc.tasks.get(t["id"])
 n = len(mc.list_runs())
 run_for(mc, clock, 60.0)
 check("after a step it waits, however long", now["confirm_each"] is True and now["state"] == "waiting" and len(mc.list_runs()) == n == 2, (now["state"], n))
-mc.tasks.start(t["id"], False)
+got = (refusal(mc.tasks.start, t["id"], False), refusal(mc.tasks.start, t["id"], False, {"step": 1}))
+check("a yes that names no step is refused, and so is a late or doubled yes to the step before: nothing starts",
+      got == ("step_unnamed", "step_moved") and mc.tasks.get(t["id"])["state"] == "waiting" and len(mc.list_runs()) == 2, got)
+mc.tasks.start(t["id"], False, {"step": 2})
 check("a yes runs the next", until_end(mc, clock, t["id"])["state"] == "done")
 check("a token that cannot move a real robot cannot make or start one", refusal(mc.tasks.create, {"text": "find the plant", "robot": "fake-1", "target": "real"}, "x", True) is not None)
 
