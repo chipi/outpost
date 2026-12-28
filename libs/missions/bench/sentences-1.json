@@ -34,6 +34,8 @@
 {"n": "T7", "text": "find the yellow cube and come back here", "cubes": {}, "events": {"real": true}, "expect": {"outcome": "done", "found": ["yellow_cube"], "back": true, "yeses": 2, "note": "a real robot: a yes before each step"}},
 {"n": "T8", "text": "find the green cube and come back here", "cubes": {}, "events": {"minutes_per_step": 31}, "expect": {"outcome": "failed", "runs": 1, "found": ["green_cube"], "note": "out of time after the find: the answer still says where it was"}},
 {"n": "T9", "text": "get back here", "cubes": {}, "events": {}, "expect": {"outcome": "done", "plan": [["go_to", {"x": 0.0, "y": 2.3}]], "back": true, "note": "'get' is not always carrying"}},
-{"n": "T10", "text": "pick up the yellow cube", "cubes": {}, "events": {}, "expect": {"outcome": "impossible", "plan": [], "says": ["carry|pick"], "note": "said before moving"}}
+{"n": "T10", "text": "pick up the yellow cube", "cubes": {}, "events": {}, "expect": {"outcome": "impossible", "plan": [], "says": ["carry|pick"], "note": "said before moving"}},
+{"n": "T11", "text": "find the yellow cube and come back here", "cubes": {"yellow_cube": "kitchen"}, "events": {"fail_in": {"1": "failed"}, "why": "perception_over_budget: no further call to the model is allowed in this goal"}, "expect": {"outcome": "failed", "runs": 2, "back": true, "note": "the pictures ran out, the driving did not fail: it comes back, and still says it failed"}},
+{"n": "T12", "text": "find the red cube, then find the blue cube", "cubes": {}, "events": {"fail_in": {"1": "failed"}, "why": "perception_over_budget: no further call to the model is allowed in this goal"}, "expect": {"outcome": "failed", "runs": 1, "note": "the pictures ran out: no second search is started"}}
 ]
 }

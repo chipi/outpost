@@ -51,7 +51,7 @@ class Pretend:
     def _run(self, goal: dict) -> dict:
         n, p, shut = str(len(self.runs) + 1), goal["params"], self.events.get("shut", [])
         if n in self.events.get("fail_in", {}):
-            return {"state": self.events["fail_in"][n], "reason": "the navigator's process ended"}
+            return {"state": self.events["fail_in"][n], "reason": self.events.get("why", "the navigator's process ended")}
         if goal["kind"] == "point":
             self.pose = (p["x"], p["y"])
             return {"state": "reached"}

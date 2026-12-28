@@ -17,6 +17,7 @@ from .planner import CONTACT_WORDS, match
 OPEN = ("proposed", "running", "waiting", "asking")     # waiting: the next step wants the operator's yes; asking: the planner wants an answer
 ENDS = ("done", "not_found", "impossible", "stopped", "failed")
 STEP_STATES = ("done", "now", "next", "dropped", "failed")
+COME_BACK = "come back to where I started"
 BUDGET = {"steps": 12, "minutes": 30.0, "thoughts": 20}      # thoughts: how often the planner is asked, a language model's cost
 REFUSALS = 3
 ASKS = 3                # questions to the operator in one task
@@ -312,7 +313,7 @@ def _part(part: str, ctx, home, before: list) -> tuple:
     if re.fullmatch(r"(?:please\s+)?(?:come|go|drive|return|get)\s+(?:back|home)(?:\s+(?:here|to\s+(?:me|here|where you (?:are|were|started)|the start)))?", part):
         if home is None:
             return None, "I don't know where the robot stands, so I can't come back to it"
-        return {"tool": "go_to", "inputs": {"x": home["x"], "y": home["y"]}, "say": "come back to where I started"}, None
+        return {"tool": "go_to", "inputs": {"x": home["x"], "y": home["y"]}, "say": COME_BACK}, None
     if re.fullmatch(r"(?:go|drive|walk)\s+(?:up\s+)?to\s+it|say where it is|tell me where it is", part) and before and before[-1]["tool"] == "find":
         return {**before.pop()}, None       # a find already ends in front of the object, and says where it is
     if re.match(CARRY, part):
@@ -331,8 +332,13 @@ def beyond(why_not: str | None) -> bool:
     return why_not is not None and why_not.startswith("I don't understand")
 
 
+def _pictures_ran_out(step: dict) -> bool:
+    return str(step["result"].get("reason") or "").startswith("perception_over_budget")
+
+
 def rules(steps: list, why_not: str | None = None):
-    """The planner made of a parsed sentence: its steps in order. One not found goes on to the next; one that failed ends the task and drops the rest."""
+    """The planner made of a parsed sentence: its steps in order. One not found goes on to the next; one that failed ends the task and drops the rest, but for one case: a search whose pictures
+    ran out still comes back when that is all that is left, because nothing was wrong with the driving. The task has failed all the same."""
 
     def planner(view: dict) -> dict:
         if why_not:
@@ -340,7 +346,8 @@ def rules(steps: list, why_not: str | None = None):
         ended = [s for s in view["steps"] if s["state"] in ("done", "failed")]
         rest = steps[len(ended):]
         last = ended[-1] if ended else None
-        if last and last["state"] == "failed":
+        home = len(rest) == 1 and rest[0]["say"] == COME_BACK
+        if last and last["state"] == "failed" and not (home and _pictures_ran_out(last)):
             why = last["result"].get("reason") or last["result"]["state"]
             said = say_all(ended)
             return {"plan": [{**s, "state": "dropped"} for s in rest], "next": {"report": "failed", "answer": said}, "why": f"'{last['say']}' failed: {why}"}
@@ -348,7 +355,8 @@ def rules(steps: list, why_not: str | None = None):
             why = "the plan as it was read from your words" if last is None else f"'{last['say']}': {short(last)}"
             return {"plan": [{**s, "state": "next"} for s in rest[1:]], "next": rest[0], "why": why}
         missed = any(s["result"]["state"] == "not_found" for s in ended)
-        return {"plan": [], "next": {"report": "not_found" if missed else "done", "answer": say_all(ended)}, "why": "every step has ended"}
+        failed = any(s["state"] == "failed" for s in ended)
+        return {"plan": [], "next": {"report": "failed" if failed else "not_found" if missed else "done", "answer": say_all(ended)}, "why": "every step has ended"}
 
     return planner
 

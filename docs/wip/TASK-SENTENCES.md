@@ -51,7 +51,7 @@ answers given before moving (10, 17, 18, 19, 20).
 | 2 | wrong: 50 pictures spent | it swung from side to side and was 0.65 m from where it believed after 39 s |
 | 3 | wrong: the cube was seen, "no way to any of 36 places to stand" | the door to the office was taken for shut |
 | 8, 9, 13 | wrong: 50 pictures spent before the flat was searched | about 150 s of looking |
-| 13 | also wrong: it did not come back | the plan stops at the step that failed |
+| 13 | also wrong: it did not come back | the plan stops at the step that failed (changed since, below) |
 | 14 | wrong: "no tool `go_to_area`" | the navigator has it; the robot's profile does not list it |
 | 15 | wrong: it stood still and took 45 pictures of a cube outside the office | a bug, fixed below |
 | 16 | wrong: refused, "cannot enforce the guardrail contact" | the robot has no touch sensor |
@@ -108,10 +108,14 @@ correction (`EV3-DRIFT.md`), neither of which is on main. The rule was written b
   It would also drop 5 % of the remembered points near a cube. **Under test on a local branch, not
   driven yet, not on main:** it changes what every LEGO robot remembers.
 
+**Coming back (2026-12-28, after both passes).** A search whose pictures ran out now still comes back
+when that is all that is left to do; the task is still reported as failed. Any other failure ends the
+task where the robot stands, as before. Held by the bench's T11 and T12, not driven yet.
+
 **Run them (2026-12-28):** `task-bench` (`cd libs/missions && uv run task-bench`) works every
   sentence
 through the harness in a pretend apartment and judges it against that apartment's truth: no page, no
-simulator, no model, a second. The cases are `libs/missions/bench/sentences-1.json`, with ten
+simulator, no model, a second. The cases are `libs/missions/bench/sentences-1.json`, with twelve
   troubles
 beside the twenty (a shut door, a STOP in a step and between two, a step that fails, time run out, a
 real robot's yes per step). Its first run had 24 of 27 right: 20 drove to the cube and said done, 19

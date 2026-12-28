@@ -17,7 +17,7 @@ def check(name, cond, detail=""):
 
 DOC = json.loads(bench.CASES.read_text())
 rows = bench.bench(DOC)
-check("every sentence and every trouble ends as it is written that it should", len(rows) == 30 and not [r for r in rows if r["wrong"]], [(r["n"], r["wrong"]) for r in rows if r["wrong"]])
+check("every sentence and every trouble ends as it is written that it should", len(rows) == 32 and not [r for r in rows if r["wrong"]], [(r["n"], r["wrong"]) for r in rows if r["wrong"]])
 check("the three that need a language model are said not to be understood, and counted as such", [r["n"] for r in rows if r["needs_model"]] == [17, 18, 19])
 
 
