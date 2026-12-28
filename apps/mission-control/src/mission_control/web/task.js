@@ -41,8 +41,12 @@ async function loadTask() {
   if (!rid) return;
   const task = (await api("GET", `/tasks?robot=${encodeURIComponent(rid)}&limit=1`)).tasks[0] || null;
   if (S.robot !== rid || seq !== TK.seq) return;
-  TK.task = task && ((task.id === TK.dismissed && task.ended_at) || (task.state === "stopped" && !task.started_at)) ? null : task;
-  renderTask(); requestDraw();
+  const now = task && ((task.id === TK.dismissed && task.ended_at) || (task.state === "stopped" && !task.started_at)) ? null : task;
+  // A plan that waits for a press, read again and unchanged, is not drawn again: a new button would forget the first press of two. A changed one is, and does.
+  const same = now && ["proposed", "waiting"].includes(now.state) && JSON.stringify(now) === JSON.stringify(TK.task);
+  TK.task = now;
+  if (!same) renderTask();
+  requestDraw();
 }
 // The server's reply to something this page did: newer than any read under way, and only for the robot still chosen.
 function tkTake(rid, task) {

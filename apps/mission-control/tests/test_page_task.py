@@ -168,7 +168,12 @@ with sync_playwright() as p:
             page.click("#task [data-action=task-start]")
             wait(page, "document.querySelector('#task [data-action=task-start]').hasAttribute('data-armed')")
             check(f"{view}: {what}: the first press arms and posts nothing", len(posts) == n, posts)
+            page.evaluate("window.__mc.loadTask()")        # the same task again, as its late event brings it on a slow machine
+            check(f"{view}: {what}: the same task read again does not forget the first press", page.locator("#task [data-action=task-start][data-armed]").count() == 1)
             page.click("#task [data-action=task-start]")
+        page.click("#task [data-action=task-start]")
+        page.evaluate("() => { const t = window.__mc.task; t.task = { ...t.task, steps: t.task.steps.map((x) => ({ ...x, say: 'something else' })) }; return window.__mc.loadTask(); }")
+        check(f"{view}: a plan that changed under the first press forgets it, and posts nothing", page.locator("#task [data-action=task-start][data-armed]").count() == 0 and posts == [], posts)
         press_twice("the first step")
         wait(page, STATE_IS.format("waiting"))
         check(f"{view}: then it stands and asks, naming the step", page.locator("#task [data-action=task-start]").inner_text() == "Yes, go to (0, 1)", page.locator("#task").inner_text())
