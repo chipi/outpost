@@ -180,5 +180,7 @@ the work was in use.
 - [RFC-0061 — Say it, and the robot works it out](RFC-0061-say-it-and-the-robot-works-it-out.md)
   (Proposed, 2026-12-27: a small agent harness over the robot's own tools, from the command line and
   the page; not built)
+- [RFC-0062 — One simulated clock for the LEGO robots](RFC-0062-one-simulated-clock.md)
+  (Proposed 2026-12-28, nothing built)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

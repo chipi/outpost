@@ -161,6 +161,7 @@ nav:
     - "RFC-0059 — Training projects": rfc/RFC-0059-training-projects.md
     - "RFC-0060 — Scene families": rfc/RFC-0060-scene-families.md
     - "RFC-0061 — Say it, and the robot works it out": rfc/RFC-0061-say-it-and-the-robot-works-it-out.md
+    - "RFC-0062 — One simulated clock for the LEGO robots": rfc/RFC-0062-one-simulated-clock.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md
