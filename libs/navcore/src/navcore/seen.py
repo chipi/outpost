@@ -47,6 +47,10 @@ class Seeker:
         """The answers placed so far whose picture was taken after t_ns."""
         return [a for a in list(self.nav.intake.placed) if a["captured_ns"] > t_ns]
 
+    def sighted(self, answer: dict) -> list:
+        """Where an answer has the kind, inside the area the goal is limited to: one outside it can never be the target, so it is no reason to stand and look longer."""
+        return [(x, y) for k, x, y in answer["at"] if k == self.kind and (self.within is None or inside((x, y), self.within))]
+
     def known(self) -> list:
         """The confirmed objects of the kind that have not failed, the nearest first."""
         pose = self.nav.loc.pose()
@@ -87,7 +91,7 @@ class Seeker:
             got = self.since(t_ns)
             if len(got) > n:
                 n, until = len(got), time.monotonic() + self.wait_s
-                sightings = sum(any(k == self.kind for k, _, _ in a["at"]) for a in got)
+                sightings = sum(bool(self.sighted(a)) for a in got)
                 if sightings == 0 or n - sightings > 1:
                     break
             time.sleep(POLL_S)
@@ -96,7 +100,7 @@ class Seeker:
     def glimpses(self, t_ns: int) -> list:
         """The bearings on the map, from where the robot stands, of every sighting of the kind in the pictures taken after t_ns."""
         x, y, _ = self.nav.loc.pose()
-        return [math.atan2(oy - y, ox - x) for a in self.since(t_ns) for k, ox, oy in a["at"] if k == self.kind]
+        return [math.atan2(oy - y, ox - x) for a in self.since(t_ns) for ox, oy in self.sighted(a)]
 
     def look_round(self) -> tuple:
         """(whether the kind is confirmed, why not): `steps` headings, a camera's field apart, each held until it is answered for. A round that confirms nothing is made once more, the headings
@@ -181,14 +185,17 @@ class Seeker:
         """(state, reason) of a search that confirmed nothing; `places`: how many it looked from, 0 for the look round from the start alone."""
         intake = self.nav.intake
         if intake.final:
-            return "failed", self.model_failed()
+            return "failed", self.model_failed() + (f"; {self.looked(places)}" if places else "")
         if unanswered and intake.counts["unavailable"] or not intake.counts["placed"]:
             return "failed", self.model_failed()
         far = any(k == self.kind for k in intake.far)
         over = "the time is spent" if time.monotonic() >= self.end else "the robot looked all round twice from where it stood"
         if places:
-            over = f"looked from {places} places and saw {self.views.share():.0%} of the floor that can be seen" + (f"; {self.lost} places could not be reached" if self.lost else "") + ("; the time is spent" if time.monotonic() >= self.end else "")
+            over = self.looked(places) + ("; the time is spent" if time.monotonic() >= self.end else "")
         return "not_found", f"no {self.name} found; {over}" + ("; one was seen, too far to say where" if far else "") + (f"; {unanswered} headings had no answer" if unanswered else "")
+
+    def looked(self, places: int) -> str:
+        return f"looked from {places} place{'s' * (places != 1)} and saw {self.views.share():.0%} of the floor that can be seen" + (f"; {self.lost} places could not be reached" if self.lost else "")
 
     def model_failed(self) -> str:
         """The reason of a goal the model let down (RFC-0053 Q39): `perception_over_budget` when the calls were spent, else the latest cause it gave."""

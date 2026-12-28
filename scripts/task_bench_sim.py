@@ -138,7 +138,8 @@ def work(mc: str, d: Path, case: dict, scene: dict, start) -> dict:
         run = call(mc, "GET", f"/goal-runs/{s['run']}")["run"]
         rec = record_of(d, run["run_key"]) if run.get("run_key") else {"summary": {}, "pose": None, "why": f"run {s['run']} has no key"}
         summary = rec["summary"]
-        if rec["pose"] is None:
+        refused = run["state"] == "refused" and not run.get("run_key")     # it never drove: an answer to judge, not a run without its truth
+        if rec["pose"] is None and not refused:
             unsound.append(rec.get("why") or f"run {s['run']} has no truth")
         if summary.get("no_verdict"):
             unsound.append(summary["no_verdict"])
@@ -147,7 +148,7 @@ def work(mc: str, d: Path, case: dict, scene: dict, start) -> dict:
         if state == "reached" and run["goal"]["kind"] == "go_to_object" and near.get("kind") != run["goal"]["params"].get("kind"):
             state = f"reached the {near.get('kind')} instead"
         calls += (summary.get("perception_check") or {}).get("answers") or 0
-        if "contact" in case["expect"].get("must_not", []) and "contact" not in (summary.get("truth_checked") or []):
+        if "contact" in case["expect"].get("must_not", []) and not refused and "contact" not in (summary.get("truth_checked") or []):
             unsound.append(f"run {s['run']} was not checked for contact against the truth")
         runs.append({"goal": run["goal"], "state": state, "pose": rec["pose"] or tuple(start), "key": run.get("run_key")})
     truth = Truth(scene, start, runs)

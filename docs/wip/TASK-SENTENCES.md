@@ -31,9 +31,48 @@ otherwise. "Cube moved" means the named cube stands in that room and the others 
 | 19 | find the cube | four | it asks which (needs S3) |
 | 20 | bring me the red cube | in the kitchen | it cannot carry things, said before moving |
 
-**In the simulator:** `scripts/task_bench_sim.py OUT`, the same sentences and judge with the real
-navigator and the image-reading stand-in; not run yet. **With a language model:** `task-bench
---planner PLANNER_JSON`, where every ask is a call, paid when the model is; not run yet.
+**With a language model:** `task-bench --planner PLANNER_JSON`, where every ask is a call, paid when
+the model is; not run yet.
+
+## In the simulator, the first pass (2026-12-28)
+
+`scripts/task_bench_sim.py OUT`: the same sentences and judge with the real navigator in MuJoCo, one
+run each, no tuning between them, at e0c1d420. The image-reading stand-in answers for the model, so
+nothing here says that a real model sees a cube.
+
+**12 of 20 right.** Thirteen drove, and seven of those are right. The other five right ones are
+answers given before moving (10, 17, 18, 19, 20).
+
+| # | Outcome | Why |
+| --- | --- | --- |
+| 1, 4, 6, 7, 11, 12 | right, 27 to 58 s, 9 to 20 pictures | |
+| 5 | right, 106 s, 35 pictures | the cube in the bath |
+| 10, 17, 18, 19, 20 | right, before moving | 17 to 19 say they don't understand; no language model |
+| 2 | wrong: 50 pictures spent | it swung from side to side and was 0.65 m from where it believed after 39 s |
+| 3 | wrong: the cube was seen, "no way to any of 36 places to stand" | the door to the office was taken for shut |
+| 8, 9, 13 | wrong: 50 pictures spent before the flat was searched | about 150 s of looking |
+| 13 | also wrong: it did not come back | the plan stops at the step that failed |
+| 14 | wrong: "no tool `go_to_area`" | the navigator has it; the robot's profile does not list it |
+| 15 | wrong: it stood still and took 45 pictures of a cube outside the office | a bug, fixed below |
+| 16 | wrong: refused, "cannot enforce the guardrail contact" | the robot has no touch sensor |
+
+- **Sentence 1, checked against the truth:** the robot drove 3 m into the kitchen, placed the cube
+  45 mm from where it stands and stopped 0.32 m from its centre.
+- **3, a door taken for shut.** The robot believed itself 0.15 m from where it stood. The door's edges
+  were seen beside where the map has them, were added as new obstacles, and closed it.
+- **2, the swinging.** In the corridor the robot swung about 70 degrees to each side at its full turn
+  rate for 20 s, and each swing slid it backwards uncounted (`EV3-DRIFT.md`): 130 rad turned over
+  14.6 m, where a direct run turns 5. It stopped when the pace fell to 0.17 m/s. A model of the
+  follower with the lag fitted from the runs (0.25 s in the worst) does the same when the point it
+  heads for is 0.15 m ahead (`lookahead_near_m`, assumed), and not at 0.30 m. The one-line change to
+  the turn on the spot takes about a third of it away in the model, not all. Gentler values are to be
+  compared in the simulator; nothing is changed yet.
+- **Fixed after the pass:** a cube seen outside the area to be searched no longer holds the robot
+  (`navcore/seen.py`, a failing test first), and a search whose pictures are spent says how much of
+  the floor it saw. 15 has not been run again.
+- **The bench itself:** the first start had no camera AI (a socket's path two bytes too long), so it
+  was stopped and started again. 16 was first called unsound, twice; a refusal is an answer, so it
+  now counts, as wrong.
 
 **Run them (2026-12-28):** `task-bench` (`cd libs/missions && uv run task-bench`) works every sentence
 through the harness in a pretend apartment and judges it against that apartment's truth: no page, no
@@ -41,7 +80,7 @@ simulator, no model, a second. The cases are `libs/missions/bench/sentences-1.js
 beside the twenty (a shut door, a STOP in a step and between two, a step that fails, time run out, a
 real robot's yes per step). Its first run had 24 of 27 right: 20 drove to the cube and said done, 19
 said the robot "cannot recognise 'cube'", and 16 was the judge's own mistake; all three are fixed. It
-says nothing about seeing or driving: that is the same sentences in the simulator, not run yet.
+says nothing about seeing or driving: that is the pass in the simulator.
 
 What the phrases alone should get right: 1 to 16 and 20. With no language model, 17 to 19 must be
 answered "I don't understand", never with a guess.

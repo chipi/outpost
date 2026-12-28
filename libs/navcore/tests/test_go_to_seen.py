@@ -176,8 +176,8 @@ srv = NavServer(w.paths, tmp / "data", tmp / "out", "unmapped", "seen-test", "si
 ids = iter(range(1, 100))
 
 
-def spec(start=(0.0, 0.0, 0.0), minutes=1.0, map=MAP, **params) -> dict:
-    return {"kind": "go_to_object", "params": {"kind": "red cube", "via": "perception", **params}, "budget": {"minutes": minutes}, "map": map,
+def spec(start=(0.0, 0.0, 0.0), minutes=1.0, map=MAP, seed=None, **params) -> dict:
+    return {**({"seed": seed} if seed else {}), "kind": "go_to_object", "params": {"kind": "red cube", "via": "perception", **params}, "budget": {"minutes": minutes}, "map": map,
             "start_pose": dict(zip(("x", "y", "yaw"), start)), "goal_run": {"id": next(ids), "name": "seen"}}
 
 
@@ -313,6 +313,25 @@ got, rows, pose = run([("green_cube", 2.2, -0.9)], map=ROOMS, minutes=2.0, secon
 legs = [q for q in rows if q.get("event") == "search"]
 share = int(got["reason"].split("saw ")[1].split("%")[0]) if "saw " in (got["reason"] or "") else 0
 check("one that is nowhere is not_found after both rooms, and the reason says how much of the floor was seen", got["state"] == "not_found" and share >= 90 and len(legs) >= 1, (got["state"], got["reason"], len(legs)))
+w.walls = None
+
+# only an area is to be searched, and the cube stands in plain view outside it (bench sentence 15, 2026-12-28: the robot stood still, looking at it, until the calls were spent)
+def in_area(outline, **kw):
+    return run(**kw, seed={"areas": [{"id": "a", "name": "the far end", "outline": outline}], "objects": []}, area="a")
+
+
+got, rows, pose = in_area([[-2.9, -2.9], [-0.5, -2.9], [-0.5, 2.9], [-2.9, 2.9]], cubes=[("red_cube", 1.2, 0.0)], minutes=0.5)
+looks = [q["answers"] for q in rows if q.get("event") == "look_round"]
+check("a cube seen outside the area to be searched does not hold the robot: no heading takes more than three answers, and it says not_found", got["state"] == "not_found" and len(looks) == 6 and max(looks) <= 3,
+      (got["state"], got["reason"], looks))
+got, rows, pose = in_area([[0.5, -2.9], [2.9, -2.9], [2.9, 2.9], [0.5, 2.9]], cubes=[("red_cube", 1.2, 0.0)])
+check("... and one inside it is found and reached as ever", got["state"] == "reached", (got["state"], got["reason"]))
+
+# the calls run out on the way
+w.walls = (rooms, (-3.0, -1.5))
+got, rows, pose = run([("green_cube", 2.2, -0.9)], lambda world, n, seen: {**SILENT, "reason": "goal_cap", "final": True} if n > 45 else None, map=ROOMS, minutes=2.0, seconds=130.0, search=True)
+check("a search whose calls are spent failed, and says from how many places it looked and how much floor it saw", got["state"] == "failed" and got["reason"].startswith("perception_over_budget")
+      and "% of the floor" in got["reason"], (got["state"], got["reason"]))
 w.walls = None
 
 # a door found shut on the way (office-red, 2026-12-27: `95 % seen` of an apartment whose cube stood behind a door the robot could not pass)
