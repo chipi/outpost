@@ -112,6 +112,8 @@ def bring_up(mc: str, world: str) -> None:
         if row.get("state") == "failed":
             raise RuntimeError(f"the robot did not come up in {world}: {row.get('reason')}")
         r = next((r for r in call(mc, "GET", "/robots")["robots"] if r["id"] == stack.ROBOT), {})
+        if row.get("state") == "up" and (r.get("camera_ai") or {}).get("state") == "failed":
+            raise RuntimeError(f"the robot is up in {world} without its camera's AI: {r['camera_ai'].get('reason')}")
         return row.get("state") == "up" and r.get("online") and r.get("world", world) == world and (r.get("camera_ai") or {}).get("state") == "on"
     stack.wait_until(f"the robot in {world}", up, 900, 2)
 

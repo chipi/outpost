@@ -33,6 +33,7 @@ ROBOT, ENV, WORLD = "ev3-base-oak", "mujoco", "apartment-objects"
 START = {"x": 0.0, "y": 2.3, "yaw": -1.5708}       # the c9 case (docs/wip/SLOW-LOOP-C9.md 7a): facing the red cube, the green far ahead
 POINT = (0.2, -0.4)
 ROUNDS = Path.home() / ".cache" / "robotics-lab-rounds"
+SOCKET_PATH_MAX = 107
 PROGRAMS = {"python": REPO / "apps/perception/.venv/bin/python", "host": REPO / "libs/simhost/.venv/bin/outpost-host",
             "observatory": REPO / "apps/observatory/.venv/bin/observatory", "control": REPO / "apps/mission-control/.venv/bin/mission-control"}
 SYNC = {"python": "make sync-perception", "host": "make sync-libs sync-gate", "observatory": "make sync-observatory", "control": "make sync-mission-control"}
@@ -141,7 +142,10 @@ def build(a) -> tuple:
     for key, program in PROGRAMS.items():
         if not program.exists() and not a.dry_run:
             raise SystemExit(f"{program} is not there: run `{SYNC[key]}` first")
-    d = ROUNDS / ("sl-" + datetime.now().strftime("%m%d-%H%M%S"))
+    d = ROUNDS / ("s" + datetime.now().strftime("%d%H%M%S"))
+    longest = len(str(d / "s" / "host" / f"{ROBOT}-{ENV}" / f"{ROBOT}-perception.sock").encode())
+    if longest > SOCKET_PATH_MAX:
+        raise SystemExit(f"the robot's sockets would have paths of {longest} bytes, over the {SOCKET_PATH_MAX} a Unix socket allows, and its camera would not be read: use a shorter folder")
     for sub in ("d", "s", "robots"):
         (d / sub).mkdir(parents=True, exist_ok=True)
     ports = {k: free_port() for k in ("host", "observatory", "control")}
