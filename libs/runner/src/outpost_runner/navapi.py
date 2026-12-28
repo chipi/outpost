@@ -674,6 +674,7 @@ class NavRunner:
         asked = unchecked(self.has_truth, (p.get("conditions") or {}).get("guardrails") or [])
         part = pcp = None
         stood = []
+        on = () if clock is time else (clock,)      # a stepped run's readings are on its clock
         failed = hostsession.perception_failure(self.perception)
         if self.perception_off and hostsession.needs_perception(p):
             return {"error": {"code": "perception_off", "message": f"this goal needs perception and the perception process is off: {self.perception_off}"}}
@@ -685,7 +686,7 @@ class NavRunner:
             except (PartRefused, ValueError) as exc:
                 return {"error": {"code": "reader_refused", "message": str(exc)}}
         if self.perception and self.has_truth:      # the robot stands until the goal starts, and the process captures its first frame when its recording starts, before the sampler's first sample: a read of
-            stood.append(self._stood(clock))             # the truth before and one after place that frame (the referee's read; the navigator and the process are given nothing, ADR-0022)
+            stood.append(self._stood(*on))             # the truth before and one after place that frame (the referee's read; the navigator and the process are given nothing, ADR-0022)
         if self.perception:         # the second controller (RFC-0053 1.4, 3.3): its own seam, its own `held` refusal; the first is given back when this one refuses
             try:
                 pcp = PartRecording(self.perception["control"], what="perception process").start()
@@ -694,7 +695,7 @@ class NavRunner:
                     part.stop()
                 return {"error": {"code": "reader_refused", "message": str(exc)}}
             if self.has_truth:
-                stood.append(self._stood(clock))
+                stood.append(self._stood(*on))
         # told to the navigator (contract 1.2), which raises one anomaly each; a 1.1 navigator ignores the field and raises none
         try:
             with steppedclock.lent(clock, steppedclock.NAV_REQUEST):       # the navigator waits for the robot's first state before it answers

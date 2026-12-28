@@ -309,6 +309,34 @@ doors that failed (ch3-s4). Here it is the only change.
 - **Not changed:** the profile. The simulator's value waits for the final round, the real duck's for
   a measurement of its floor noise.
 
+**The falls came in pauses of the readings (2026-12-28).** Over the 558 recorded runs of the floor
+baseline, the `detour` and the `layer_m` comparisons, the duck fell four times, twice at each
+`layer_m`. Each time it stood upright (3 degrees or less), then no true position was read for 1.2
+to 2.3 s, and the next reading had it down; the simulator's clock went on meanwhile. 29 of the 558
+runs have a pause over 1 s, and none of the other 529 has a fall. Which program stands still, and
+why, is not known.
+
+**The pause rule (the operator, 2026-12-28), for every run of milestone A from here on.** A run with
+more than 1.0 s of real time between two true positions has no result and is run again, passed or
+failed. Criterion 6's limit on such repeats goes from 5 % to 15 % of a side's runs. It was decided
+after seeing that it removes all four falls; no earlier result is re-scored by it. The limit in the
+runner (3 s of age at a decision) is not changed.
+
+**The final round was approved and not started (2026-12-28).** The candidate, main with `layer_m`
+1.0, could not have met three criteria: 4 (two falls in 98 runs), 7 (main's alert is 0.13 m and its
+ring 0.12 m, the criterion asks 0.14 m for both) and, by a rough estimate, 5 in about half of the
+cases. The sealed seeds are not run.
+
+**The 0.14 m comparison, its rule fixed before any run (2026-12-28).** Main with `layer_m` 1.0
+(7ecbca0e) against the same with `alert_m` and `lethal_m` 0.14 (da8a17c0): v2's 17 scenes four times
+and v1's 30 once, 98 runs a side, interleaved, under the pause rule. 0.14 m joins the candidate only
+if it passes at least 65 of v2's 68 and at most two fewer than the other side, has no contact and no
+fall, loses at most one pass on v1's gating scenes, and takes no v2 scene from four to none. If
+not, the final round waits. The scenes are the same on both sides (compared before the start): the
+0.14 m side draws them at the old ring, `footprint.scene_path_m` 0.12. **Open for the final round:**
+challenges 29 to 31 are drawn at a width that follows the alert (0.41 m, or 0.43 m at 0.14 m), so
+both sides must be given one width.
+
 **Not covered:** the cause of ch26-s3's contact; the floor does not contain what the depth sensor
 cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the
 interval is about the scenes drawn, not other builds.
