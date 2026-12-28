@@ -36,8 +36,8 @@ STEP is one of (a field with ? may be left out):
   {"do": "change", "name": "...", "set": {"field": value}}   {"do": "remove", "name": "..."}      edit a step that is there, by its name
 Rules:
 - Two rooms that share a wall: draw the outside as one room, the inner walls as walls with doorways, and name each inner room with a "room" whose four sides are all open.
-- Nothing may stand inside a wall or another thing. Keep doorways free, and leave the robot room to pass.
-- "known": false is for what the robot should meet without having it on its map. Toys, books, balls, shoes, boxes and cats are that already.
+- Nothing may stand inside a wall or another thing. Keep doorways free, and leave the robot room to pass: "robot" says how wide a doorway it needs at least.
+- "known": false is for what the robot should meet without having it on its map. Toys, books, balls, shoes, boxes, cats and a shut door are that already.
 - All the steps of one build are taken, or none. When one is refused, its number and the reason are in "steps": send them all again, corrected.
 - After a build, "result" says what the program measured. If the robot reaches too little of the floor and nobody asked for that, repair it.
 - Change only what was asked. What the person did not mention stays.
@@ -93,7 +93,8 @@ class Designer(Loop):
         self.first = measure(description, robot) if description is not None else None
 
     def view(self, now: float) -> dict:
-        return {**super().view(now), "world": self.description, "now": self.first if not self.built else None}
+        return {**super().view(now), "world": self.description, "now": self.first if not self.built else None,
+                "robot": {"height_m": self.robot["height_m"], "narrowest_doorway_m": round(2 * self.robot["lethal_m"], 3)} if self.robot else None}
 
     def _made(self, inputs: dict) -> dict:
         if not isinstance(inputs, dict) or set(inputs) - {"name", "steps"} or not isinstance(inputs.get("steps"), list) or not inputs["steps"]:
@@ -131,7 +132,7 @@ def planner(model):
 
     def think(view: dict) -> dict:
         steps = [{"say": s["say"], "result": s["result"], **({"asked": s["inputs"]} if s["result"]["state"] == "refused" else {})} for s in view["steps"] if "result" in s]
-        said, _ = model.chat(SYSTEM, {"request": view["text"], "world": view["world"], "measured": view["now"], "steps": steps, "questions": view.get("questions", []), "left": view["left"],
+        said, _ = model.chat(SYSTEM, {"request": view["text"], "world": view["world"], "measured": view["now"], "robot": view["robot"], "steps": steps, "questions": view.get("questions", []), "left": view["left"],
                                       "catalogue": CATALOGUE})
         try:
             said = json_in(said)

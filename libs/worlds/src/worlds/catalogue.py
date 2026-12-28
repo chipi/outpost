@@ -47,5 +47,6 @@ THINGS = {
     "ball": _thing([(0, 0, 0.16, 0.16, 0.16, 0, "blue")], surprise=True),
     "shoe": _thing([(0, 0, 0.27, 0.1, 0.09, 0, "dark")], "shoes", surprise=True),
     "box": _thing([(0, 0, 0.4, 0.3, 0.3, 0, "wood")], surprise=True),
+    "shut door": _thing([(0, 0, 0.8, 0.05, 2.0, 0, "wood")], surprise=True),       # stands in a doorway the map shows open
     "cat": _thing([(0, 0, 0.18, 0.42, 0.26, 0, "orange")], surprise=True),
 }
