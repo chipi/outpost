@@ -57,11 +57,14 @@ def range_frame(gate: dict, t_ns: int, seq: int) -> dict | None:
 class GyroOdometry(nxt_run.Odometry):
     """The tachos' distance along a heading the gyro gives: the gyro's change since the last sample, reversed (its angle counts clockwise), is the
     yaw turned. A sample with no gyro reading, or the first after a gap in them, turns by the tachos' own difference: the gyro's angle across
-    a gap is not a turn the robot made while it was unseen."""
+    a gap is not a turn the robot made while it was unseen.
 
-    def __init__(self, g):
+    `slip` (the profile's localisation.odometry.turn_slip_m_per_rad, 0 when it names none): the metres the robot is carried backwards for each radian
+    it turns, either way, which the tachos do not count. It is taken off the distance only while a wheel turns: the gyro's noise at a stand is no turn."""
+
+    def __init__(self, g, slip: float = 0.0):
         super().__init__(g)
-        self._angle = None
+        self._angle, self._slip = None, slip
 
     def step(self, tacho: dict, angle=None) -> tuple:
         g = self.g
@@ -72,7 +75,7 @@ class GyroOdometry(nxt_run.Odometry):
             dl = (cur[0] - self.last[0]) * (-1 if g.invert_left else 1) * self.m_per_deg
             dr = (cur[1] - self.last[1]) * (-1 if g.invert_right else 1) * self.m_per_deg
             dyaw = -math.radians(angle - self._angle) if angle is not None and self._angle is not None else (dr - dl) / g.track_width_m
-            d = (dl + dr) / 2.0
+            d = (dl + dr) / 2.0 - (self._slip * abs(dyaw) if dl or dr else 0.0)
             self.x += d * math.cos(self.yaw + dyaw / 2.0)
             self.y += d * math.sin(self.yaw + dyaw / 2.0)
             self.yaw += dyaw
@@ -97,9 +100,8 @@ class StateBuilder:
 
     def _new_odometry(self) -> None:
         s = self.settings
-        make = GyroOdometry if s.gyro else nxt_run.Odometry
-        self.odom = make(nxt_run.Geometry(s.sprocket_diameter_m, s.track_width_m, s.left, s.right,
-                                          s.invert_left, s.invert_right, "connector settings"))
+        g = nxt_run.Geometry(s.sprocket_diameter_m, s.track_width_m, s.left, s.right, s.invert_left, s.invert_right, "connector settings")
+        self.odom = GyroOdometry(g, s.turn_slip_m_per_rad) if s.gyro else nxt_run.Odometry(g)
 
     def _ports(self, gate: dict) -> None:
         """The ports are the gate's own when it says them (`motors`, the EV3's and nxt-web's status): the odometry reads its tachos by port, and

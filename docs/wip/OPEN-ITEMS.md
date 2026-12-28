@@ -449,7 +449,9 @@ operator's file, all six failed "which robot?".
   (`/home/marko/.cache/rls/contacts/`). Pivot geometry (MuJoCo, `scripts/measure_pivot_shift.py` on
   branch `worktree-agent-a6b5c5e074302e2d7`) explains at most about 35 %: a fixed 9 to 11 mm frame
   offset and an EV3-only forward creep of 0.004 m per radian. The EV3 shows about 0.11 m of error per
-  metre driven, not traced. Exact walls stay off main until the drift is bounded.
+  metre driven, not traced. Exact walls stay off main until the drift is bounded. Traced for the
+  EV3 on 2026-12-28: it slips backwards 14 mm for each radian turned, uncounted
+  ([EV3-DRIFT](EV3-DRIFT.md)); the correction is built and no profile names it yet.
 - **Two LEGO point goals refused "no path on the map" in production's apartment** (2026-12-24,
   `map_mode: scene`, from the start (0, 2.3)): the NXT to the bedroom (1.3, 1.6), run
   `nxt-shooterbot/apartment/mc4-20261224-070758`, and the EV3 to the office (2.0, 0.35),

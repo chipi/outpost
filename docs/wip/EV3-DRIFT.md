@@ -1,0 +1,62 @@
+# Why the EV3 loses its place
+
+Written 2026-12-28. The camera robot (`ev3-base-oak`) is 10 to 30 cm off its own belief at the end
+of a search across rooms, and one search failed for it
+([FIND-CUBES-RUNS](FIND-CUBES-RUNS.md)). Its position is dead reckoning and nothing else
+(`dead_reckoning@1`): the wheels' counts along the gyro's heading.
+
+## What it is
+
+**The simulated robot is carried backwards about 14 mm for every radian it turns, and its wheels do
+not count it.** A full turn is 9 cm. The heading has no error at all in the simulator, so everything
+that is wrong is position, and this one number is most of it.
+
+`scripts/measure_turn_slip.py` over the 24 recorded searches across rooms of 2026-12-27 (8 starts),
+each start left out in turn while the number is fitted:
+
+| | No correction | With it, on the start left out |
+| --- | --- | --- |
+| Error at the end, median | 17.0 cm | 4.6 cm |
+| Error at the end, worst | 31.9 cm | 12.1 cm |
+| Largest error on the way, median | 19.6 cm | 6.1 cm |
+
+The number is 0.0138 m per radian (0.0134 to 0.0150 over the eight fits). No run is worse with it.
+It is the same before the change that slows a turn near its end (0.0138) and after it (0.0143), so
+that change does not cure this.
+
+On 49 other recorded runs of the same robot, with 0.0138 fixed and nothing fitted: worst 16.4 to
+5.3 cm, median 5.8 to 2.9 cm, 3 of 49 worse.
+
+Taken apart by what the robot was doing: in a turn on the spot at 3 rad/s or more it slips back 7 to
+12 mm a radian against its counts, at 2 to 3 rad/s about 6, below 1 rad/s none that shows. Drives
+come out 3 to 4 % short of the counts, turns while driving included; with the slip taken off, a
+separate distance term adds nothing (it moves the held-out median from 4.6 to 4.4 cm). There is
+also a fixed offset of 9 to 10 mm between the chassis' origin and the point it turns about, known
+since 2026-12-24; it does not add up over a run and is left alone.
+
+These are replays of recorded runs: a corrected robot would have driven differently, so what it does
+to a search is not known yet.
+
+## What is built
+
+`localisation.odometry.turn_slip_m_per_rad` in the profile, which `outpost-connect` takes off the
+distance for each radian turned, only while a wheel turns, and only on a robot with a gyro. **No
+profile names it, so no robot behaves differently.**
+
+## What it needs before a profile names it
+
+1. **The value, for each body.** 0.0138 is `ev3-base-oak`'s, with its kit's weight. The plain EV3 has
+   no recorded searches; its number may differ. `test_kit_variants` holds the two profiles equal
+   but for a short list, so a value for the kit alone is a change of that check, the operator's.
+2. **A comparison before and after** (AGENTS.md rule 5): the eight searches across rooms, three
+   times a side, and the EV3's own suite. The robot drives closer to where it means to: a doorway it
+   passed by luck may go either way.
+3. **Never into `real` from here.** The slip is the simulated floor's and wheels'. A real EV3 has its
+   own, measured on its own floor: turn it ten times on the spot and measure how far it moved.
+
+## And after it
+
+What is left (4 to 5 cm, up to 12) grows with the run, and on a real robot the gyro drifts too. The
+lasting answer is to correct the position against the known walls. The kit has a lidar in its
+profile and in the simulator, which the navigator does not read and the gate does not serve. That is
+a design of its own, not written.

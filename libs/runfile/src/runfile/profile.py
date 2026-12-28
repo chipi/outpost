@@ -345,7 +345,9 @@ SCHEMA = {
         "odometry": {"scale": "pos", "at_speed_mps": "pos", "by_speed": "pos_map", "straight_rad_s": "pos",
                      # the wheel geometry the tachos' counts are metred by (the tracked and wheeled robots; RFC-0044 section 4.5): the effective
                      # sprocket diameter, and the effective track width for turning (tracks slip: it is what makes a measured turn come out right)
-                     "sprocket_diameter_m": "pos", "track_width_m": "pos"},
+                     "sprocket_diameter_m": "pos", "track_width_m": "pos",
+                     # metres carried backwards per radian turned, either way, that the wheels do not count (needs a gyro: legoconnect settings.py)
+                     "turn_slip_m_per_rad": "num"},
         "fix": {"jump_m": "pos", "jump_rad": "pos", "record_m": "pos", "loop_credit_s": "pos", "hold_n": "int", "hold_agree_m": "pos",
                 "hold_agree_rad": "pos", "offset_max_m": "pos", "offset_half_s": "pos", "move_m": "pos", "move_rad": "pos",
                 "parted_m": "pos", "parted_rad": "pos"},

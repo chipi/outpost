@@ -53,6 +53,21 @@ with tempfile.TemporaryDirectory() as tmp:
         except SettingsError as exc:
             check(f"{robot}: a variant the profile does not have is refused", "nowhere" in str(exc), exc)
 
+    # the slip of a turn is a profile number like the others: none unless the variant names it, and a robot with no gyro cannot have it
+    raw = json.loads((REPO / "robots" / "ev3-base" / "profile.json").read_text())
+    raw["variants"].setdefault("sim", {})["localisation"] = {"odometry": {"turn_slip_m_per_rad": 0.014, "provenance": {"turn_slip_m_per_rad": "assumed"}, "measured": "a test's", "why": "a test's"}}
+    slips = Path(tmp) / "slips.json"
+    slips.write_text(json.dumps(raw))
+    check("turn_slip_m_per_rad: the variant that names it has it, the other has none",
+          (settings.load(slips, "sim").turn_slip_m_per_rad, settings.load(slips, "real").turn_slip_m_per_rad) == (0.014, 0.0))
+    raw["sensors"].pop("gyro")
+    slips.write_text(json.dumps(raw))
+    try:
+        settings.load(slips, "sim")
+        check("and it is refused without a gyro", False)
+    except SettingsError as exc:
+        check("and it is refused without a gyro", "gyro" in str(exc), exc)
+
     # the geometry is the profile's alone: a caller that names it is refused, not obeyed (the flags that named it are gone)
     nxt = REPO / "robots" / "nxt-shooterbot" / "profile.json"
     for key in ("sprocket_diameter_m", "track_width_m"):

@@ -237,5 +237,26 @@ for bad in (float("nan"), "x", True):
     gs["gyro"] = {"angle": bad, "rate": 0.0}
     check(f"a gyro angle that is not a finite number ({bad!r}) is no reading: the tachos' yaw", pose(b.build(gs, 2)) == (0.0, 0.0, 0.0))
 
+# the slip of a turn (the profile's turn_slip_m_per_rad): what the wheels do not count
+SS = Settings(0.3, 1.5, D, W, gyro=True, turn_slip_m_per_rad=0.01)
+for way in (1, -1):
+    b, g = StateBuilder(SS), Ev3Gate()
+    b.build(g.state(), 1)
+    st = ev3_drive(b, g, -way * W * math.pi / 2, way * W * math.pi / 2, -way * 180.0)
+    check(f"half a turn {'left' if way > 0 else 'right'} with 10 mm a radian of slip: carried backwards along the arc, 20 mm across the first heading",
+          close(pose(st)[:2], (0.0, -way * 0.02), 0.001), pose(st))
+b, g = StateBuilder(SS), Ev3Gate()
+b.build(g.state(), 1)
+check("a straight drive has none", close(pose(ev3_drive(b, g, 1.0, 1.0, 0.0)), (1.0, 0.0, 0.0), 0.005))
+b, g = StateBuilder(SS), Ev3Gate()
+b.build(g.state(), 1)
+check("a gyro that wanders while the wheels stand moves nothing", close(pose(ev3_drive(b, g, 0.0, 0.0, 40.0))[:2], (0.0, 0.0), 1e-9))
+for bad in ({"turn_slip_m_per_rad": 0.01}, {"turn_slip_m_per_rad": float("nan"), "gyro": True}, {"turn_slip_m_per_rad": True, "gyro": True}):
+    try:
+        Settings(0.3, 1.5, D, W, **bad)
+        check(f"refused: {bad}", False)
+    except ValueError:
+        check(f"refused: {bad}", True)
+
 print("STATE", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)
