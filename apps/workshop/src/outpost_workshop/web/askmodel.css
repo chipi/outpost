@@ -2,7 +2,7 @@
    The model's layer is dashed and magenta (--data-seen) and the camera's is solid and in the accent, so the two differ by shape and by where their label sits, not by colour alone. */
 .ask-open { margin-left: var(--sp-2); }
 .ask-open[aria-expanded="true"] { background: var(--surface-selected); border-color: var(--accent); color: var(--accent-text); }
-.ask-drawer { grid-area: ask; background: var(--surface-1); border-left: 1px solid var(--line); display: grid; gap: var(--sp-3); padding: var(--sp-4); min-width: 0; align-content: start; overflow: auto; overflow-wrap: anywhere; min-height: 0; }
+.ask-drawer { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); display: grid; gap: var(--sp-3); padding: var(--sp-4); min-width: 0; align-content: start; overflow: auto; overflow-wrap: anywhere; min-height: 0; }
 .ask-drawer[hidden] { display: none; }
 .ask-dh { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .ask-dh h2 { font-size: var(--fs-4); margin: 0; }
@@ -16,16 +16,17 @@
 .ask-tp { display: grid; gap: var(--sp-3); min-width: 0; }
 .ask-tp > * { min-width: 0; }
 
-/* docked right of the live view where there is room (the live view narrows and is not altered); between 1,100 and 1,439 px it stands over the right pane instead, and at 1,099 px
+/* docked right of the live view where there is room (the live view narrows and is not altered; what stood there goes under both); between 1,100 and 1,439 px it stands over the right side instead, and at 1,099 px
    and below it is the whole screen */
 @media (min-width: 1440px) {
-  main.page.unit[data-ask-open] { grid-template-columns: 264px minmax(0, 1fr) clamp(420px, 34vw, 600px) 288px; grid-template-areas: "left centre ask right" "strip strip strip strip"; }
+  .bench-front[data-ask-open] { grid-template-columns: minmax(0, 1fr) clamp(420px, 34vw, 600px); }
+  .bench-front[data-ask-open] > .u-side { grid-column: 1 / -1; order: 1; }
 }
 @media (min-width: 1100px) and (max-width: 1439.98px) {
-  .ask-drawer:not([hidden]) { position: fixed; top: var(--ask-top, 48px); right: 0; bottom: 0; width: 480px; z-index: var(--z-drawer); border-top: 1px solid var(--line); box-shadow: var(--elev-3); }
+  .ask-drawer:not([hidden]) { position: fixed; top: var(--ask-top, 48px); right: 0; bottom: 0; width: 480px; z-index: var(--z-drawer); border-radius: 0; box-shadow: var(--elev-3); }
 }
 @media (max-width: 1099.98px) {
-  .ask-drawer:not([hidden]) { position: fixed; inset: 0; z-index: var(--z-drawer); border: 0; padding: var(--sp-3); }
+  .ask-drawer:not([hidden]) { position: fixed; inset: 0; z-index: var(--z-drawer); border: 0; border-radius: 0; padding: var(--sp-3); }
   .ask-dh { position: sticky; top: calc(-1 * var(--sp-3)); background: var(--surface-1); z-index: 2; padding: var(--sp-2) 0; margin-top: calc(-1 * var(--sp-2)); border-bottom: 1px solid var(--line-subtle); }
 }
 

@@ -7,14 +7,17 @@
 // amendment of 2026-12-22): this page names the unit and the preset, the Workshop builds the run's header and the reader writes the run into the data folder.
 // The unit's runs are the Workshop's own answer (`GET /units/{label}/runs`, read through the Observatory's API), each opened in the Observatory's page;
 // only a plain-file recording from before (the reader's own folder) is replayed here, from the reader's recordings address. The page writes nothing.
-// The page is UXS-003's: the unit left (badges and reasons, kinds, the streams, the details), the camera view in the middle (a caption from the stats numbers, the
-// viewer, a row of tabs for Record, Presets, Learning the camera and the unit's runs, closed until one is asked for), the moment, the settings, the checks and the calibration right, and under them
-// Moments (the unit's stored events and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened). Pills in the bar.
-import { api, badge, fail, h, icon, keepReaderToken, link, onLoopback, post, readerToken, sensorHref, shell, table, put } from './common.js';
+// The page is UXS-003's device page: the live picture in a card with its view switch and a sentence from the stats numbers; beside it what the sensor sees and the folds asked for most
+// (Streams, Settings, Numbers now, Checks); under both, the rest as folds (folds.js), closed until asked for, each with its own address. What happened holds Moments (the unit's stored events
+// and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened).
+import { api, badge, drawing, fail, h, keepReaderToken, kindLook, link, onLoopback, plural, post, readerToken, sensorHref, shell, table, put } from './common.js';
 import { howItWorks } from './lessons.js';
 import { imuView, tofView } from './sensorviews.js';
 import { cameraView, detectionsView } from './cameraviews.js';
 import { legoViews } from './legoview.js';
+import { pageFolds } from './folds.js';
+import { seesFigure } from './sensor-view.js';
+import { kindWords, pageHead, picture } from '../lib/parts/parts.js';
 import { mount, live as liveSource, recorded } from '../lib/viewer/viewer.js';
 
 const label = decodeURIComponent(location.pathname.split('/').pop());
@@ -68,25 +71,24 @@ const settingTitle = (s, defs) => (defs.find((d) => d.label) || {}).label || cap
 // the words the bar and the empty view say for a unit no reader has (`live.state`, the Live column's words and `unplugged`)
 const DOWN = { offline: 'reader offline', unplugged: 'unit unplugged', no_reader: 'no reader' };
 
-// the bar's pills: live (or why not), and one stream's rate and dropped count, named; the numbers are the reader's stats, set by `setPills`
+// live (or why not) on the picture's corner, and one stream's rate and dropped count, named, as what the numbers' fold says of itself; the numbers are the reader's stats
 function makePills() {
-  const dot = h('span', { class: 'dot', 'aria-hidden': 'true' }), word = h('span', { id: 'p-livet' }, 'waiting');
-  const live = h('span', { class: 'pill', id: 'p-live', 'data-state': 'idle' }, dot, word);
-  const rate = h('b', { class: 'num', id: 'p-rate' }, '-'), drops = h('b', { class: 'num', id: 'p-drop' }, '-');
-  const of1 = h('span', { id: 'p-rate-of' }), of2 = h('span', { id: 'p-drop-of' });
-  document.querySelector('[data-slot="pills"]').replaceChildren(live,
-    h('span', { class: 'pill', title: 'The rate the reader gives for this stream: the first depth stream that is on, else the first stream' }, of1, rate, ' fps'),
-    h('span', { class: 'pill', title: 'Frames the reader has counted as missing on this stream since it started: a running total, not a rate' }, of2, drops, ' dropped since start'));
-  return ({ state, stream = null, fps = null, dropped = null }) => {
-    of1.textContent = of2.textContent = stream ? `${stream} ` : '';
+  const word = h('span', { id: 'p-livet' }, 'Waiting'), live = h('span', { class: 'pill live-mark', id: 'p-live', 'data-state': 'idle' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), word);
+  const rate = h('b', { class: 'num', id: 'p-rate' }), drops = h('b', { class: 'num', id: 'p-drop' }), of = h('span', { id: 'p-rate-of' });
+  const hint = h('span', { class: 'now-hint', hidden: true }, h('span', { title: 'The rate the reader gives for this stream: the first depth stream that is on, else the first stream' }, of, rate, ' fps'), ' \u00b7 ',
+    h('span', { title: 'Frames the reader has counted as missing on this stream since it started: a running total, not a rate' }, drops, ' dropped since start'));
+  const set = ({ state, stream = null, fps = null, dropped = null }) => {
+    of.textContent = stream ? `${stream} ` : '';
     live.dataset.state = state;
-    word.textContent = DOWN[state] || state;
+    word.textContent = cap(DOWN[state] || state);
+    hint.hidden = fps === null;
     rate.textContent = fps === null ? '-' : String(fps);
     drops.textContent = dropped === null ? '-' : String(dropped);
   };
+  return Object.assign(set, { live, hint });
 }
 
-// The strip under the columns. Moments are real events only: the unit's runs (recordings and snapshots, from the Observatory through the Workshop), its re-records (from
+// What happened, in a fold. Moments are real events only: the unit's runs (recordings and snapshots, from the Observatory through the Workshop), its re-records (from
 // its history), and this page session's own events (a stream switched, a preset saved or applied, a setting changed), which say so. Lanes draw the stats numbers the
 // reader has sent since this page opened: one stream's numbers as received, drawn; the only comparison is whether its dropped count rose between two of them.
 const WINDOW_MS = 60000;
@@ -100,7 +102,8 @@ function makeStrip() {
   const nodata = h('p', { class: 'nodata', id: 'nodata', hidden: true });
   const buttons = [['moments', 'Moments'], ['lanes', 'Lanes']].map(([k, t]) => h('button', { type: 'button', 'data-level': k, 'aria-pressed': String(k === level) }, t));
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Level' }, buttons);
-  const el = h('section', { class: 'u-strip u-pane', 'aria-label': 'What happened' }, h('header', null, title, seg), momentsEl, lanesEl, nodata);
+  const count = h('span', { id: 'happened' });
+  const el = h('section', { class: 'u-strip', 'aria-label': 'What happened' }, h('header', null, title, seg), momentsEl, lanesEl, nodata);
 
   function events() {
     const out = [];
@@ -117,6 +120,7 @@ function makeStrip() {
   }
   function drawMoments() {
     const list = events();
+    count.textContent = list.length ? plural(list.length, 'moment') : 'nothing yet';
     put(momentsEl, list.length ? list.map((m, i) => {
       // today's events are a time of day, as the mockup has them (the whole date is the tooltip); an older one keeps its date
       const when = m.day ? new Date(m.t).toISOString().slice(0, 10) : utc(m.t).slice(0, 10) === new Date().toISOString().slice(0, 10) ? utc(m.t).slice(11) : utc(m.t);
@@ -171,7 +175,7 @@ function makeStrip() {
   paint();
   setInterval(() => { for (const n of momentsEl.querySelectorAll('.now')) if (Date.now() - Number(n.dataset.t) >= NOW_MS) n.remove(); }, 5000);
   return {
-    el,
+    el, count,
     setRuns(explore, snapshots, why = null) { stored.explore = explore; stored.snapshots = snapshots; stored.why = why; if (level === 'moments') drawMoments(); },
     setHistory(history) { stored.history = history; if (level === 'moments') drawMoments(); },
     // `why` is null once a reader is giving numbers, else the sentence for the empty Lanes
@@ -186,49 +190,6 @@ function makeStrip() {
     },
     get samples() { return samples; },
   };
-}
-
-// a tab row: one panel shows at a time, none until one is asked for (the frame keeps the room); the open tab clicked again, or Escape on the row or in the panel, closes it; the arrow
-// keys move along the row (the WAI-ARIA tabs pattern)
-function makeTabs(items, onPick = () => {}) {
-  const tabs = [], panels = [];
-  const row = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Tools' });
-  let open = null;
-  const pick = (key, focus = false) => {
-    open = key;
-    tabs.forEach((t, i) => {
-      const on = t.dataset.tab === key;
-      t.setAttribute('aria-selected', String(on)); t.tabIndex = on || (key === null && i === 0) ? 0 : -1; panels[i].hidden = !on;
-      if (on && focus) t.focus();
-    });
-    onPick(key);
-  };
-  const close = (back) => { const was = tabs.find((t) => t.dataset.tab === open); pick(null); if (back && was) was.focus(); };
-  const make = ([key, name, panel]) => {
-    const t = h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'data-tab': key, 'aria-controls': `panel-${key}`, 'aria-selected': 'false', title: 'Click again to close' }, name);
-    panel.classList.add('tabpanel');
-    panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', t.id); panel.id = `panel-${key}`;
-    t.addEventListener('click', () => (open === key ? pick(null) : pick(key)));
-    t.addEventListener('keydown', (e) => {
-      const i = items.findIndex((x) => x[0] === key);
-      const to = { ArrowRight: (i + 1) % items.length, ArrowLeft: (i + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[e.key];
-      if (to !== undefined) { e.preventDefault(); pick(items[to][0], true); }
-    });
-    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) close(true); });
-    return [t, panel];
-  };
-  items.forEach((item) => { const [t, panel] = make(item); tabs.push(t); panels.push(panel); row.append(t); });
-  row.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) close(false); });
-  pick(null);
-  // a tab the page learns it needs after it opened (the phone's Measure, once the API says the unit has things to measure), put before the tab named `before`
-  const add = (item, before) => {
-    const at = Math.max(0, items.findIndex((x) => x[0] === before)), [t, panel] = make(item);
-    items.splice(at, 0, item); tabs.splice(at, 0, t); panels.splice(at, 0, panel);
-    row.insertBefore(t, row.children[at] || null);
-    panels[at + 1] ? panels[at + 1].before(panel) : panels[at - 1].after(panel);
-    pick(open);
-  };
-  return { row, panels, pick, add };
 }
 
 // the unit's runs as the Workshop reads them through the Observatory: recordings (explore) and snapshots, one question for each
@@ -250,97 +211,97 @@ async function load() {
     const setPills = makePills();
     const strip = makeStrip();
     strip.setHistory(r.history);
-    const chips = [badge(u.badge, u.problems.length ? 'problem' : u.status), u.problems.map((p) => h('span', { class: 'why' }, p))];
-    if (lv.stale) {
-      chips.push(lv.stale.stale ? badge('stale', 'stale') : badge('ok', 'matches its record'));
-      chips.push(lv.stale.reasons.map((s) => h('span', { class: 'why', 'data-stale-reason': '' }, s)));
-    }
-    const photo = (row.pictures || [])[0];
+    const stale = lv.stale;
+    const chips = [badge(u.badge, u.problems.length ? 'problem' : u.status), stale ? (stale.stale ? badge('stale', 'stale') : badge('ok', 'matches its record')) : null];
     const dev = lv.reader ? lv.reader.device : null, ident = dev ? dev.identity || {} : {};
-    const kindWords = all.kind_words || {};
-    KIND_WORDS = kindWords;
-    const streamsBox = h('div', { id: 'streams' });
-    const streamCount = h('small', { id: 'stream-count' });
-    const left = h('aside', { class: 'u-left u-pane', 'aria-label': 'The unit' },
-      h('div', { class: 'ident' },
-        photo ? h('div', { class: 'photo' }, h('img', { src: photo, alt: `${u.sensor_name || u.sensor}, picture of its model` })) : null,
-        h('h1', null, u.label), h('div', { class: 'model' }, modelName(u.maker, u.sensor_name || u.sensor)),
-        h('div', { class: 'chips', id: 'unit-chips' }, chips),
-        h('div', { class: 'u-kinds', id: 'unit-kinds' }, u.kinds.map((k) => h('span', { 'data-kind': k, title: k }, kindWords[k] ? icon(kindWords[k].icon) : null, kindWords[k] ? kindWords[k].short : k)))),
-      lv.reader ? h('section', { class: 'u-sec', id: 'streams-section' }, h('h2', null, 'Streams ', streamCount), streamsBox)
-        : offeredStreams(page, lv),
-      h('section', { class: 'u-sec', id: 'details' }, h('h2', null, 'Details'), h('dl', { class: 'kv' },
-        fact('Model', u.sensor_name ? link(u.sensor_name, sensorHref(u.sensor)) : text(u.sensor)),
-        fact('Serial', h('span', { class: 'n' }, text(u.serial))), fact('Firmware', h('span', { class: 'n' }, text(u.firmware))),
-        dev ? fact('Link', linkText(dev.link)) : null,
-        lv.reader ? fact('Reader', lv.reader.name, lv.reader.ws || lv.reader.rpc) : null,
-        fact('Place', u.where), fact('Since', h('span', { class: 'n' }, text(u.since))),
-        page ? fact('Catalog', page.catalog) : null,
-        page && (page.sensor.driver || ident.sdk) ? fact('Driver', [page.sensor.driver || null, ident.sdk ? h('span', { class: 'n u', title: 'the SDK the driver is built on' }, ` ${ident.sdk}`) : null]) : null,
-        rec.hardware_revision ? fact('Revision', rec.hardware_revision) : null, rec.acquired ? fact('Acquired', rec.acquired) : null),
-        rec.notes ? h('p', { class: 'muted', id: 'record-notes' }, h('b', null, 'Notes: '), rec.notes) : null),
-      r.history.length ? h('section', { class: 'u-sec', id: 'history' }, h('details', null, h('summary', null, `History (${r.history.length})`), table(['At', 'Where', 'By'], r.history.map((x) => [x.at, x.where, x.by])))) : null);
+    KIND_WORDS = all.kind_words || {};
+    const here = onLoopback(), lessons = (page && page.lessons) || [];   // the lessons that cover the unit's model (RFC-0049): its "How it works", none when no lesson does
+    const how = lessons.length ? howItWorks(u.sensor, lessons) : null;
+    const folds = pageFolds({ opened: (k) => (k === 'how' && how ? how.load() : null), extra: (k) => (k === 'how' && how && how.current() ? '&lesson=' + encodeURIComponent(how.current()) : '') });
+    const { section } = folds;
+    const hint = (id) => h('span', { id });      // what a fold holds, kept up to date by what fills it
+    const streamsBox = h('div', { id: 'streams' }), streamCount = hint('stream-count');
 
     const fc = rec.factory_calibration;
-    const calibration = h('section', { class: 'u-sec', id: 'calibration' }, h('h2', null, 'Calibration ', h('small', null, 'factory file read')),
+    const calibration = h('section', { class: 'u-sec', id: 'calibration' }, h('h3', null, 'Calibration ', h('small', null, 'factory file read')),
       fc || r.calibration.length ? h('dl', { class: 'kv' },
         fc ? [fact('File', h('span', { class: 'n' }, fc.file)), fact('sha256', h('span', { class: 'n' }, fc.sha256 ? short(fc.sha256) : `not recorded (${fc.sha256_reason})`), fc.sha256 || undefined), fact('Read', h('span', { class: 'n' }, fc.read_at))] : null,
         r.calibration.map((c) => fact(c.name, h('span', { class: 'n' }, `${text(c.value)}, ${c.evidence} sessions`)))) : h('p', { class: 'muted' }, 'None recorded.'));
+    const details = h('section', { class: 'u-sec', id: 'details' }, h('dl', { class: 'kv' },
+      fact('Model', u.sensor_name ? link(u.sensor_name, sensorHref(u.sensor)) : text(u.sensor)),
+      fact('Serial', h('span', { class: 'n' }, text(u.serial))), fact('Firmware', h('span', { class: 'n' }, text(u.firmware))),
+      dev ? fact('Link', linkText(dev.link)) : null,
+      lv.reader ? fact('Reader', lv.reader.name, lv.reader.ws || lv.reader.rpc) : null,
+      fact('Place', u.where), fact('Since', h('span', { class: 'n' }, text(u.since))),
+      page ? fact('Catalog', page.catalog) : null,
+      page && (page.sensor.driver || ident.sdk) ? fact('Driver', [page.sensor.driver || null, ident.sdk ? h('span', { class: 'n u', title: 'the SDK the driver is built on' }, ` ${ident.sdk}`) : null]) : null,
+      rec.hardware_revision ? fact('Revision', rec.hardware_revision) : null, rec.acquired ? fact('Acquired', rec.acquired) : null),
+      rec.notes ? h('p', { class: 'muted', id: 'record-notes' }, h('b', null, 'Notes: '), rec.notes) : null);
+    const history = r.history.length ? h('section', { class: 'u-sec', id: 'history' }, h('h3', null, `History (${r.history.length})`), table(['At', 'Where', 'By'], r.history.map((x) => [x.at, x.where, x.by]))) : null;
+    const about = section('about', 'About this device', u.where, h('div', { class: 'about-two' }, details, h('div', { class: 'pane-stack' }, calibration, history)));
+    const checks = section('checks', 'Checks', !stale ? 'when it is connected' : stale.stale ? 'differs from its record' : 'matches its record',
+      stale ? [stale.reasons.map((x) => h('p', { class: 'why', 'data-stale-reason': '' }, cap(x) + '.')), h('div', { id: 'stale-checks' }, staleChecks(stale)), stale.stale && here ? rerecord(u.label) : null]   // Re-record is a POST: from another machine it is refused without the token, and a remote page is view only
+        : h('p', { class: 'muted' }, 'Its firmware and calibration are compared with its record while a reader has it.'), stale && stale.stale ? 'stale' : null);
 
-    const lessons = (page && page.lessons) || [];   // the lessons that cover the unit's model (RFC-0049): its "How it works" tab, none when no lesson does
-    const how = lessons.length ? howItWorks(u.sensor, lessons) : null;
-    const view = h('section', { class: 'u-centre u-pane', 'aria-label': `${u.label}'s live picture` });
-    const right = h('aside', { class: 'u-right u-pane', 'aria-label': 'This moment and the unit\'s settings' });
-    main.classList.add('wide', 'unit');
-    main.dataset.state = lv.state;
-    put(main, left, view, right, strip.el);
-
-    const checks = lv.stale ? h('section', { class: 'u-sec', id: 'checks' }, h('h2', null, 'Checks against the record'), h('div', { id: 'stale-checks' }, staleChecks(lv.stale)),
-      lv.stale.stale && onLoopback() ? rerecord(u.label) : null) : null;   // Re-record is a POST: from another machine it is refused without the token, and a remote page is view only
+    const view = h('section', { class: 'u-centre look', 'aria-label': `${u.label}'s live picture` });
+    const side = h('aside', { class: 'u-side', 'aria-label': 'What it sees, its streams and settings' }), below = h('div', { class: 'folds' });
+    const actions = h('span', { class: 'u-actions' }), doing = h('div', { id: 'doing', 'aria-live': 'polite' });      // the buttons at the top, and a line that says what they did
     const notice = takeNotice();
+    main.classList.add('wide', 'shelf', 'unit');
+    main.dataset.state = lv.state;
+    put(main,
+      pageHead(u.label, [u.sensor_name ? link(modelName(u.maker, u.sensor_name), sensorHref(u.sensor)) : text(u.sensor), h('span', { id: 'unit-chips' }, chips), h('span', { id: 'unit-kinds' }, kindWords(u.kinds.map((k) => kindLook(k, KIND_WORDS))))], [actions]),
+      u.problems.map((p) => h('p', { class: 'why', 'data-problem': '' }, p)),
+      notice ? h('p', { id: 'rerecord-done', role: 'status' }, badge('ok', 'recorded'), ' ', notice) : null, doing,
+      h('div', { class: 'bench-front' }, view, side), below);
+    const parts = { streamsBox, streamCount, checks, about, setPills, strip, how, folds, section, hint, actions, doing, side, below, page, sees: page ? seesFigure(page.sensor, lessons) : null, modelTools: r.model_tools || null };
+    parts.start = () => { folds.start(); if (stale && stale.stale) folds.show('checks'); };      // a record that differs: its reasons are open, and first beside the picture
+    const howFold = () => (how ? section('how', 'How it works', plural(lessons.length, 'lesson'), how.el) : null);
+    parts.howFold = howFold;
+    parts.happened = strip.count;
 
     if (!lv.reader) {
       setPills({ state: lv.state });
       strip.setLanes('Nothing to show: no frames are coming from the reader.');
       const inertial = u.kinds.includes('imu') || u.kinds.includes('gyro');
       const learnBox = h('div', { id: 'sensor-learn', class: 'bench', hidden: true });   // an inertial unit no reader has: what each panel needs, and the lesson's numbers
-      const tabs = how || inertial ? makeTabs([...(inertial ? [['learn', 'Learning the sensor', h('div', null, learnBox)]] : []), ...(how ? [['how', 'How it works', h('div', null, how.el)]] : [])], (key) => key === 'how' && how.load()) : null;
-      if (tabs && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
-      put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'No live view'), null)),
-        h('div', { class: 'view-empty', id: 'live-empty', 'data-state': lv.state }, h('b', null, DOWN[lv.state] || 'no live view'), h('p', { class: 'why', id: 'live-why' }, lv.why)),
-        tabs ? [tabs.row, tabs.panels] : null,
-        notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, notice) : null);
-      put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment'), h('p', { class: 'muted' }, 'No reader has this unit, so there are no numbers.')), checks, calibration);
-      if (inertial) imuView({ unit: u, viewer: null, api, post, learnBox, right });
+      const nums = h('div', { class: 'u-nums' }, h('section', { class: 'u-sec' }, h('p', { class: 'muted' }, 'No reader has this unit, so there are no numbers.')));
+      const own = page && page.pictures.length ? { src: page.pictures[0], alt: `${u.sensor_name}, picture of its model`, ground: page.picture_ground } : KIND_WORDS[u.kinds[0]] ? drawing(KIND_WORDS[u.kinds[0]].icon) : null;
+      put(actions, h('a', { class: 'ui-btn ui-btn--primary', href: 'discover' }, 'Find devices'));
+      put(view, picture({ kind: u.kinds.length ? kindLook(u.kinds[0], KIND_WORDS).kind : null, picture: own }), setPills.live,
+        h('div', { class: 'look-say', id: 'live-empty', 'data-state': lv.state }, h('h2', { id: 'cap-h' }, 'No live view'), h('p', { class: 'why', id: 'live-why' }, cap(lv.why))));
+      put(side, parts.sees, h('div', { class: 'folds' }, offeredStreams(page, lv, section), section('now', 'Numbers now', 'none', nums), checks));
+      put(below, inertial ? section('learn', 'Learning the sensor', '', learnBox) : null, section('moments', 'What happened', parts.happened, strip.el), howFold(), about);
+      if (inertial) imuView({ unit: u, viewer: null, api, post, learnBox, right: nums });
+      folds.start();
       loadRuns(u.label, strip);
       return;
     }
-    const parts = { streamsBox, streamCount, checks, calibration, notice, setPills, strip, how, modelTools: r.model_tools || null };
-    if (onLoopback() && page && page.sensor && page.sensor.driver === 'lego' && lv.reader.stream) await legoLive(view, right, parts, lv, u, rec);
-    else await (onLoopback() ? liveView(view, right, parts, lv, u) : remoteView(view, right, parts, lv, u));
-  } catch (e) { main.classList.remove('unit', 'wide'); fail(main, e); }
+    if (here && page && page.sensor && page.sensor.driver === 'lego' && lv.reader.stream) await legoLive(view, parts, lv, u, rec);
+    else await (here ? liveView(view, parts, lv, u) : remoteView(view, parts, lv, u));
+  } catch (e) { main.classList.remove('unit', 'wide', 'shelf'); fail(main, e); }
 }
 
 // A LEGO sensor's unit (ADR-0042's amendment of 2026-12-23): its reader is the robot's gate's, one stream of it is this unit's, and nothing is switched, set or written: the streams run from the
 // reader's start and a setting would be a write to the robot. The view is the API's `lego-view` over the viewer's readings of the unit's stream.
-async function legoLive(view, right, parts, lv, unit, record) {
+async function legoLive(view, parts, lv, unit, record) {
   const reader = lv.reader, stream = reader.stream, topic = `/${reader.device.name}/${stream}`;
-  const { streamsBox, streamCount, setPills, strip } = parts;
+  const { streamsBox, streamCount, setPills, strip, section, side, below, folds } = parts;
   const spec = await api(`units/${encodeURIComponent(unit.label)}/lego-view`);
   const viewerBox = h('div', { id: 'viewer', class: 'lv-viewer' });
   const capHead = h('div', { class: 'view-head' });
   const momentBox = h('dl', { class: 'kv', id: 'moment' });
-  const tabs = parts.how ? makeTabs([['how', 'How it works', h('div', null, parts.how.el)]], (key) => key === 'how' && parts.how.load()) : null;
   put(capHead, caption(h('em', null, spec.title), ` · ${unit.label}`));
   const body = h('div', { class: 'lv-body' }, viewerBox);
-  put(view, capHead, body, tabs ? [tabs.row, tabs.panels] : null);
-  if (tabs && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
+  put(view, setPills.live, body, capHead);
   put(streamsBox, h('div', { class: 'stream', 'data-stream': stream }, h('input', { type: 'checkbox', role: 'switch', id: `stream-${stream}`, checked: true, disabled: true, 'aria-label': `${stream}, read through the robot's gate` }),
     h('label', { for: `stream-${stream}`, class: 'sname' }, h('span', { class: 'nm', title: stream }, spec.title), h('span', { class: 'fmt' }, stream)),
     h('span', { class: 'why mode' }, 'runs while the reader runs: reading the gate needs no lease')));
   streamCount.textContent = '1 on';
-  put(right, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'as delivered through the gate')), momentBox),
-    h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), h('p', { class: 'muted', id: 'no-settings' }, 'No settings: nothing is written to the robot from here.')), parts.checks, parts.calibration);
+  put(side, parts.sees, h('div', { class: 'folds' }, section('streams', 'Streams', streamCount, streamsBox), section('settings', 'Settings', 'none', h('p', { class: 'muted', id: 'no-settings' }, 'No settings: nothing is written to the robot from here.')),
+    section('now', 'Numbers now', setPills.hint, h('div', { class: 'u-nums' }, h('p', { class: 'why' }, 'As delivered through the gate.'), momentBox)), parts.checks));
+  put(below, section('moments', 'What happened', parts.happened, strip.el), parts.howFold(), parts.about);
+  parts.start();
   window.viewer = mount(viewerBox, { source: liveSource(reader.ws), chrome: false });
   const viewer = window.viewer;
   // the viewer makes a panel for each reading stream of the gate's device: this unit's is the one shown, and the views below draw the rest
@@ -351,7 +312,7 @@ async function legoLive(view, right, parts, lv, unit, record) {
   const paint = () => {
     const m = viewer.stats, s = m && m.streams[stream], rs = viewer.readings(topic), r = rs[rs.length - 1];
     const dl = (k, v, id) => [h('dt', null, k), h('dd', { class: 'n', ...(id ? { 'data-k': id } : {}) }, v)];
-    put(capHead.querySelector('.caption'), h('h1', { id: 'cap-h' }, h('em', null, spec.title), ` · ${unit.label}`), h('p', { id: 'cap-p' },
+    put(capHead.querySelector('.caption'), h('h2', { id: 'cap-h' }, h('em', null, spec.title), ` · ${unit.label}`), h('p', { id: 'cap-p' },
       `Read through the robot's gate, ${s && typeof s.rate_hz === 'number' ? `${Math.round(s.rate_hz)} readings a second as delivered` : 'waiting for the first readings'}. No serial: the unit on port ${(record.where && record.where.port) || '?'}, confirmed by its label.`));
     put(momentBox, !r ? h('p', { class: 'muted' }, 'Waiting for the reader\'s readings.') : [dl('Reader', reader.name), dl('Stream', stream), dl('Mode', r.mode || 'not given', 'mode'), r.valid ? null : dl('Reading', 'none: nothing in range, or the gate gave none', 'valid'),
       Object.entries(r.values).map(([k, v]) => dl(k === 'edges' ? 'Edges since start' : k[0].toUpperCase() + k.slice(1).replace(/_/g, ' '), `${typeof v.value === 'number' ? +v.value.toFixed(3) : v.value}${v.unit ? ` ${v.unit}` : ''}${v.text ? ` (${v.text})` : ''}`, `v-${k}`)),
@@ -367,12 +328,11 @@ async function legoLive(view, right, parts, lv, unit, record) {
 }
 
 // a unit no reader has still lists the streams its model provides, as the mockup does, with their switches off and disabled: there is nothing to switch (the reason is under the view, once)
-function offeredStreams(page, lv) {
+function offeredStreams(page, lv, section) {
   const provides = (page && page.sensor && page.sensor.provides) || [];
   const shown = provides;
   if (!shown.length) return null;
-  return h('section', { class: 'u-sec', id: 'streams-offline', 'data-state': lv.state }, h('h2', null, 'Streams ', h('small', null, 'none on')),
-    h('div', null, shown.map((p) => h('div', { class: 'stream off', 'data-stream': p.id },
+  return section('streams', 'Streams', 'none on', h('div', { id: 'streams-offline', 'data-state': lv.state }, shown.map((p) => h('div', { class: 'stream off', 'data-stream': p.id },
       h('input', { type: 'checkbox', role: 'switch', id: `off-${p.id}`, disabled: true, 'aria-label': `${p.id}, ${DOWN[lv.state] || 'no reader'}` }),
       h('label', { for: `off-${p.id}`, class: 'sname' }, h('span', { class: 'nm', title: p.id }, streamTitle(p.kind, p.id, shown.filter((q) => q.kind === p.kind).length)), h('span', { class: 'fmt' }, p.kind))))));
 }
@@ -388,7 +348,7 @@ function linkText(l) {
 
 // the caption over the view: a line with its subject in strong, and one sentence under it
 function caption(head, sentence) {
-  return h('div', { class: 'caption', 'aria-live': 'polite' }, h('h1', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, sentence));
+  return h('div', { class: 'caption', 'aria-live': 'polite' }, h('h2', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, sentence));
 }
 
 // the strip's runs for a unit with no reader on this page: the same two questions the Runs tab asks
@@ -473,9 +433,9 @@ function fitButton(view) {
 // A unit page opened at a machine that is not the reader's (not loopback): view only (ADR-0042's amendment of 2026-12-23, the operator's decisions Q3 and Q4). Nothing here asks the Workshop for a
 // POST: no settings, no stream switches, no recording, no snapshot, no presets: those are on the machine the reader runs on. With the reader's public address (`ws_public`) the live picture is
 // drawn, through the viewer with no controls and the reader's token, typed here once; without one the page says what it cannot show and why. The unit's runs are a read, and are listed.
-async function remoteView(view, right, parts, lv, unit) {
+async function remoteView(view, parts, lv, unit) {
   const reader = lv.reader;
-  const { streamsBox, setPills, strip, checks, calibration, notice } = parts;
+  const { streamsBox, streamCount, setPills, strip, section, side, below, folds } = parts;
   const viewerBox = h('div', { id: 'viewer' });
   const gate = h('div', { id: 'remote-token-box' });
   const sentence = h('p', { class: 'muted pad', id: 'remote-view-only', role: 'note' },
@@ -485,12 +445,11 @@ async function remoteView(view, right, parts, lv, unit) {
   strip.setLanes('Nothing to show here: the numbers come with the live view on the reader\'s machine.');
   put(streamsBox, h('p', { class: 'muted' }, 'Stream switches are on the machine the reader runs on.'));
   // "How it works" is a read of the lessons (GETs), so it stays on a view-only page
-  const tabs = parts.how ? makeTabs([['how', 'How it works', h('div', null, parts.how.el)]], (key) => key === 'how' && parts.how.load()) : null;
-  put(view, h('div', { class: 'view-head' }, caption(h('em', null, 'Live'), 'view only')), sentence, gate, viewerBox, tabs ? [tabs.row, tabs.panels] : null);
-  if (tabs && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
-  put(right, h('section', { class: 'u-sec' }, h('h2', null, 'Settings'), h('p', { class: 'muted', id: 'remote-no-settings' }, 'The settings are on the machine the reader runs on.')),
-    notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, notice) : null, checks, calibration,
-    h('section', { class: 'u-sec', id: 'runs' }, h('h2', null, 'Runs'), runsBox));
+  streamCount.textContent = 'on its own machine';
+  put(view, setPills.live, viewerBox, h('div', { class: 'view-head' }, caption(h('em', null, 'Live'), 'view only')), gate, sentence);
+  put(side, parts.sees, h('div', { class: 'folds' }, section('streams', 'Streams', streamCount, streamsBox), section('settings', 'Settings', 'on its own machine', h('p', { class: 'muted', id: 'remote-no-settings' }, 'The settings are on the machine the reader runs on.')), parts.checks));
+  put(below, section('runs', 'Recordings and runs', parts.runCount = parts.hint('run-count'), runsBox), section('moments', 'What happened', parts.happened, strip.el), parts.howFold(), parts.about);
+  parts.start();
   if (!reader.ws) put(gate, h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else if (!reader.ws_public) put(gate, needsReaderMachine('live view', ownMachine(reader.ws) || reader.ws));
   else {
@@ -518,18 +477,19 @@ async function remoteView(view, right, parts, lv, unit) {
   try {
     const { explore, snaps } = await fetchRuns(unit.label);
     strip.setRuns(explore.runs, snaps.runs, explore.why);
+    parts.runCount.textContent = explore.why ? 'not read' : String(explore.runs.length + snaps.runs.length);
     put(runsBox, explore.why ? h('p', { class: 'muted', id: 'recordings-why' }, explore.why) : runTables(unit.label, explore, snaps));
   } catch (e) { strip.setRuns([], [], e.message); put(runsBox, h('p', { class: 'error', id: 'recordings-why' }, e.message)); }
 }
 
-async function liveView(view, right, parts, lv, unit) {
+async function liveView(view, parts, lv, unit) {
   const reader = lv.reader;
-  const { streamsBox, streamCount, setPills, strip } = parts;
+  const { streamsBox, streamCount, setPills, strip, section, hint, side, below, folds } = parts;
   const rpc = rpcTo(reader.rpc);
   const viewerBox = h('div', { id: 'viewer' });
   const controls = h('div', { id: 'controls', class: 'controls' });
   const presets = h('div', { id: 'presets' });
-  const status = h('p', { class: 'muted', id: 'control-status', role: 'status' }, 'Settings last until you release them or the Workshop stops.');
+  const status = h('p', { class: 'muted', id: 'control-status', role: 'status' });
   const learnBox = h('div', { id: 'learn', class: 'controls' });
   const benchBox = h('section', { id: 'bench', class: 'bench', hidden: true });   // a stereo unit's bench against the maker (Learning the camera)
   const scanBox = h('section', { id: 'scan-errors', class: 'bench', hidden: true });   // a lidar unit's errors, along the beam against across it: three zooms and a chart (Learning the lidar)
@@ -539,30 +499,30 @@ async function liveView(view, right, parts, lv, unit) {
   const nowBox = h('section', { class: 'u-sec', id: 'stream-now', hidden: true });   // a phone's depth stream as it gives itself now, with Keep as measured facts (right pane)
   const spinBox = h('section', { class: 'u-sec', id: 'scan-spin', hidden: true });   // a lidar unit's spin rate beside the maker's, in the right pane
   const recordBox = h('div', { id: 'record-controls', class: 'controls' });
+  const right = h('div', { class: 'u-nums' });      // the numbers: this moment's, and what each kind of sensor adds
+  const settingCount = hint('setting-count'), presetCount = hint('preset-count'), runCount = parts.runCount = hint('run-count');
   const recordingsBox = h('div', { id: 'recordings' });
   const olderBox = h('div', { id: 'older-recordings' });
   const replayBox = h('div', { id: 'replay' });
   const faultNote = h('p', { class: 'error pad', id: 'reader-fault', role: 'alert', hidden: true });
   const snapBtn = h('button', { class: 'ui-btn', type: 'button', id: 'snapshot' }, 'Snapshot');
-  const snapStatus = h('span', { class: 'muted', id: 'snap-status', role: 'status' });
   const momentBox = h('dl', { class: 'kv', id: 'moment' });
   const capHead = h('div', { class: 'view-head' });
-  const tabs = makeTabs([
-    ['record', 'Record', h('div', null, recordBox)],
-    ['presets', 'Presets', h('div', null, h('p', { class: 'muted' }, 'Saved settings of this model, each named by its checksum. Save the settings in force under Settings, on the right.'), presets)],
-    ['learn', 'Learning the camera', h('div', null, scanBox, sensorLearn, learnBox, benchBox)],
-    ['runs', 'Runs', h('div', null, recordingsBox, olderBox, replayBox)],
-    ...(parts.how ? [['how', 'How it works', h('div', null, parts.how.el)]] : [])], (key) => key === 'how' && parts.how.load());
   // the view's toolbar, under the frame: the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side) and Overlays button in the slot, and Snapshot
   const viewModes = h('span', { 'data-slot': 'view-modes' });
   put(capHead, caption('', ''));
-  put(view, capHead, faultNote, viewerBox, h('div', { class: 'viewtools' }, viewModes, snapStatus, fitButton(view), snapBtn), tabs.row, tabs.panels);
+  put(view, faultNote, setPills.live, viewerBox, h('div', { class: 'viewtools' }, viewModes, fitButton(view)), capHead);
   // "Ask a model" (RFC-0055): only when the unit's answer says this machine offers it; the drawer and its stylesheet are loaded then and not otherwise
-  if (parts.modelTools) import('./askmodel.js').then(({ askModel }) => askModel({ unit, tools: parts.modelTools, main, toolbar: view.querySelector('.viewtools'), viewer: () => window.viewer })).catch((e) => console.error('askmodel', e));
-  if (parts.how && new URLSearchParams(location.search).get('tab') === 'how') tabs.pick('how');
-  put(right, nowBox, h('section', { class: 'u-sec' }, h('h2', null, 'The moment ', h('small', null, 'latest stats')), momentBox), scanSide, spinBox,
-    h('section', { class: 'u-sec', id: 'settings' }, h('h2', null, 'Settings'), controls, status), parts.checks,
-    parts.notice ? h('p', { class: 'muted pad', id: 'rerecord-done', role: 'status' }, parts.notice) : null, parts.calibration);
+  if (parts.modelTools) import('./askmodel.js').then(({ askModel }) => askModel({ unit, tools: parts.modelTools, main: view.parentElement, toolbar: view.querySelector('.viewtools'), viewer: () => window.viewer })).catch((e) => console.error('askmodel', e));
+  put(right, nowBox, h('section', { class: 'u-sec' }, momentBox), scanSide, spinBox);
+  put(side, parts.sees, status, h('div', { class: 'folds' }, section('streams', 'Streams', streamCount, streamsBox),
+    section('settings', 'Settings', settingCount, [h('p', { class: 'muted' }, 'Settings last until you release them or the Workshop stops.'), controls]),
+    section('now', 'Numbers now', setPills.hint, right), parts.checks));
+  put(below, section('runs', 'Recordings and runs', runCount, [recordBox, recordingsBox, olderBox, replayBox]),
+    section('presets', 'Presets', presetCount, [h('p', { class: 'muted' }, 'Saved settings of this model, each named by its checksum. Save the settings in force under Settings.'), presets]),
+    section('learn', 'Learning the camera', '', [scanBox, sensorLearn, learnBox, benchBox]),
+    section('moments', 'What happened', parts.happened, strip.el), parts.howFold(), parts.about);
+  parts.start();
   if (!reader.ws) viewerBox.append(h('p', { class: 'muted' }, 'This reader has no browser address (`ws` in the installation file), so nothing is drawn.'));
   else {
     // `chrome: false`: the page has its own caption, Details and moment, so the viewer draws no identity line, titles or Stats, and holds the depth and confidence controls in its popovers
@@ -574,8 +534,7 @@ async function liveView(view, right, parts, lv, unit) {
   const viewer = window.viewer instanceof HTMLElement ? null : window.viewer || null;   // a bare `window.viewer` is the #viewer element when nothing was mounted
   // a time-of-flight or an inertial unit (the operator's answers 8 and 9 of 2026-12-23): the zones now and the camera beside it, or the window held still; both ask the API for every number
   if (viewer && (unit.kinds.includes('tof8x8') || unit.kinds.includes('imu') || unit.kinds.includes('gyro'))) {
-    const tab = document.getElementById('tab-learn');
-    if (tab) tab.textContent = 'Learning the sensor';
+    folds.rename('learn', 'Learning the sensor');
     window.sensorViews = unit.kinds.includes('tof8x8') ? tofView({ unit, viewer, api, learnBox: sensorLearn, right }) : imuView({ unit, viewer, api, post, learnBox: sensorLearn, right });
   }
   let kinds = {};   // stream name -> its kind, from streams.list
@@ -696,6 +655,8 @@ async function liveView(view, right, parts, lv, unit) {
     if (shape) view.style.setProperty('--frame-ar', (shape.width / shape.height).toFixed(4)); else view.style.removeProperty('--frame-ar');
     paintLive();
     hasSettings = settings.length > 0;
+    settingCount.textContent = settings.length ? String(settings.length) : 'none';
+    if (!streams.active.length) folds.show('streams');      // nothing runs: the switches are what is needed
     depthless = !streams.offered.some((o) => o.kind === 'depth_image');
     if (depthless) {
       put(learnBox,
@@ -819,6 +780,7 @@ async function liveView(view, right, parts, lv, unit) {
 
   async function drawPresets() {
     const r = await api('presets?sensor=' + encodeURIComponent(unit.sensor));
+    presetCount.textContent = r.presets.length ? String(r.presets.length) : 'none';
     put(presets, r.presets.length ? r.presets.map((p) => {
       const go = h('button', { class: 'ui-btn', type: 'button' }, 'Apply');
       go.addEventListener('click', guarded(() => apply(p.settings, p.sha256)));
@@ -953,12 +915,12 @@ async function liveView(view, right, parts, lv, unit) {
     const nearEl = readout('nearest');
     const nearInLine = nearEl && !(said && said.nearest) ? nearEl : null;
     if (nearEl && !nearInLine && !nearEl.isConnected) viewerBox.querySelector('.vw-stats').append(nearEl);
-    const line = !viewer ? 'The reader has no browser address, or it is on the machine the reader runs on.' : idle ? 'Switch a stream on under Streams, on the left.'
+    const line = !viewer ? 'The reader has no browser address, or it is on the machine the reader runs on.' : idle ? 'Switch a stream on under Streams.'
       : !m ? 'The reader sends its stats twice a second.'
         : [typeof one.rate_hz === 'number' ? [b(num(one.rate_hz)), ` fps (${name})`] : null, fill ? [b(num(fill.fill * 100)), ' % valid'] : null, nearInLine,
           overlay ? [b(overlay.shown), ` of ${overlay.total} boxes shown (confidence from ${overlay.min})`] : null,
           [b(one.drops || 0), ' dropped since start']].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
-    put(capHead.querySelector('.caption'), h('h1', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, line));
+    put(capHead.querySelector('.caption'), h('h2', { id: 'cap-h' }, head), h('p', { id: 'cap-p' }, line));
     const dl = (k, v) => [h('dt', null, k), h('dd', { class: 'n' }, v)];
     const derived = (k, v, key) => [h('dt', key ? { 'data-k': key } : null, k, ' ', h('span', { class: 'derived', title: 'worked out by the reader from the picture, not a reading' }, 'derived')), h('dd', { class: 'n' }, v)];
     const near = nearest();
@@ -981,23 +943,28 @@ async function liveView(view, right, parts, lv, unit) {
   const rate = h('select', { class: 'ui-input', id: 'rec-rate', 'aria-label': 'Frames recorded a second' },
     [['5', '5 a second (default)'], ['10', '10 a second'], ['2', '2 a second'], ['1', '1 a second'], ['0', 'every frame']].map(([v, t]) => h('option', { value: v }, t)));
   const startBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'rec-start' }, 'Record');
-  const stopBtn = h('button', { class: 'ui-btn', type: 'button', id: 'rec-stop', disabled: true }, 'Stop');
+  const stopBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', id: 'rec-stop', disabled: true, hidden: true }, 'Stop');
   const recStatus = h('p', { class: 'muted', id: 'rec-status', role: 'status' }, 'Not recording.');
   const mb = (n) => (n === null || n === undefined ? '-' : `${(n / 1e6).toFixed(1)} MB`);
   const frames = (f) => Object.entries(f || {}).map(([k, v]) => `${k} ${v}`).join(', ') || 'no frames yet';
-  put(recordBox, h('div', { class: 'toolbar' }, h('label', { for: 'rec-rate' }, 'Frames recorded', rate), startBtn, stopBtn), recStatus);
+  put(recordBox, h('div', { class: 'toolbar' }, h('label', { for: 'rec-rate' }, 'Frames recorded', rate)));
+  put(parts.actions, snapBtn, startBtn, stopBtn);
+  put(parts.doing, recStatus);
+  parts.doing.hidden = true;      // said once something is done: a recording, a snapshot, or a reason it did not start
   let polling = null, replayer = null;
 
-  const sayRec = (msg, bad = false) => { recStatus.textContent = msg; recStatus.classList.toggle('error', bad); };
+  let acted = false;
+  const sayRec = (msg, bad = false) => { recStatus.textContent = msg; recStatus.classList.toggle('error', bad); parts.doing.hidden = !(bad || acted); };
   const recording = (s) => {
-    startBtn.disabled = s.recording; snapBtn.disabled = false; stopBtn.disabled = !s.recording;
+    startBtn.disabled = startBtn.hidden = s.recording; snapBtn.disabled = false; stopBtn.disabled = stopBtn.hidden = !s.recording;
+    if (s.recording) acted = true;
     rate.disabled = s.recording;
   };
   const describe = (s) => s.recording
     ? `Recording ${s.run || s.name}: ${s.elapsed_s.toFixed(1)} s of at most ${s.cap_s} s, ${s.decimate_hz ? `${s.decimate_hz} a second` : 'every frame'}; ${frames(s.frames)}${s.dropped_frames ? `; ${s.dropped_frames} dropped (the disk is slow)` : ''}; ${mb(s.bytes)} so far.`
     : s.compacting ? 'Stopped: the run is being compressed; it is listed when it is done.'
       : s.last ? `${s.last.run || s.last.name}: ${s.last.why} (${s.last.reason}) after ${s.last.duration_s.toFixed(1)} s; ${frames(s.last.frames)}; ${mb(s.last.bytes)}${s.last.error ? `; ${s.last.error}` : ''}.`
-        : 'Not recording. A recording is a run: it is written to the data folder and listed under Runs.';
+        : 'Not recording. A recording is a run: it is written to the data folder and listed under Recordings and runs.';
 
   async function pollRecording() {
     clearTimeout(polling);
@@ -1024,10 +991,9 @@ async function liveView(view, right, parts, lv, unit) {
     if (!streams.length) throw new Error('no stream is running: switch one on under Streams first');
     const s = await rpc('snapshot', { streams, ...runParams() });
     sayRec(`Snapshot ${s.run}: ${s.streams.join(', ')}, ${mb(s.bytes)}.`);
-    snapStatus.textContent = recStatus.textContent;
     await drawRuns(s.run);
   }));
-  function guardedRec(fn) { return async () => { try { snapStatus.textContent = ''; await fn(); } catch (e) { sayRec(e.message, true); snapStatus.textContent = e.message; await drawRuns().catch(() => {}); } }; }
+  function guardedRec(fn) { return async () => { acted = true; try { await fn(); } catch (e) { sayRec(e.message, true); await drawRuns().catch(() => {}); } }; }
 
   // the unit's runs, as the Workshop reads them from the Observatory: explore runs, then the snapshots (a snapshot is a run of its own role). The Observatory
   // looks at its data folder every two seconds, so a run this page has just made may not be listed yet (`expect`, its key), and one it still calls live has not
@@ -1041,6 +1007,7 @@ async function liveView(view, right, parts, lv, unit) {
     if (explore.why) return put(recordingsBox, h('p', { class: 'muted', id: 'recordings-why' }, explore.why));
     const listed = [...explore.runs, ...snaps.runs];
     if (tries > 0 && (listed.some((x) => x.status === 'live') || (expect && !listed.some((x) => x.key === expect)))) runsTimer = setTimeout(() => drawRuns(expect, tries - 1).catch(() => {}), 1500);
+    runCount.textContent = listed.length ? String(listed.length) : 'none';
     put(recordingsBox, runTables(unit.label, explore, snaps));
     await drawOlder();
   }
@@ -1190,8 +1157,7 @@ async function liveView(view, right, parts, lv, unit) {
   switches.addEventListener('change', (e) => { scanOn[e.target.id.slice(3)] = e.target.checked; applyScan(); });
 
   function paintScan(a) {
-    const tab = document.getElementById('tab-learn');
-    if (tab) tab.textContent = 'Learning the lidar';
+    folds.rename('learn', 'Learning the lidar');
     applyScan();
     const st = a.step, across = tagged(a.crossing.label, a.crossing.label);
     const zooms = h('div', { class: 'scan-zooms' }, a.zoom.map((z) => h('div', { class: 'scan-zoom-cell', 'data-zoom': z.id },
@@ -1265,7 +1231,7 @@ async function liveView(view, right, parts, lv, unit) {
     if (d && st && st.rate_hz > 0 && typeof st.fill === 'number') lastReading = { width: d.width, height: d.height, rate_hz: st.rate_hz, fill: st.fill, at: performance.now() };
     if (!on) lastReading = null;
     keepStream.disabled = !(lastReading && performance.now() - lastReading.at < 3000);
-    nowStatus.textContent = d && st ? 'Read from the stream now.' : 'Switch the depth stream on under Streams, on the left, to read it.';
+    nowStatus.textContent = d && st ? 'Read from the stream now.' : 'Switch the depth stream on under Streams to read it.';
   }
   function nowKept() {
     for (const [row, key] of [['size', 'lidar_depth_size_px'], ['rate', 'lidar_depth_rate_hz'], ['valid', 'lidar_depth_valid_pct'], ['range', 'lidar_range_m'], ['fov', 'main_camera_hfov_deg']]) {
@@ -1281,7 +1247,7 @@ async function liveView(view, right, parts, lv, unit) {
       const out = await post(`units/${encodeURIComponent(unit.label)}/measured`, { from: 'stream', width: r.width, height: r.height, rate_hz: r.rate_hz, valid_pct: r.fill * 100, conditions: nowConditions.value.trim() });
       measuredList = await api(`sensors/${encodeURIComponent(unit.sensor)}/measured?unit=${encodeURIComponent(unit.label)}`);
       nowKept();
-      nowStatus.textContent = `Kept ${out.kept.length} measured facts of ${unit.label}. They are listed on the sensor page's Measured tab, apart from the maker's.`;
+      nowStatus.textContent = `Kept ${out.kept.length} measured facts of ${unit.label}. They are listed on the sensor's page under Measured on a real one, apart from the maker's.`;
     } catch (e) { nowStatus.textContent = e.message; nowStatus.classList.add('error'); }
   });
   const rulerMm = h('input', { class: 'ui-input', id: 'ruler-mm', type: 'number', min: '1', step: 'any', inputmode: 'decimal', 'aria-label': 'The ruler\'s width at the target, millimetres' });
@@ -1353,7 +1319,7 @@ async function liveView(view, right, parts, lv, unit) {
     try { const r = await api(`units/${encodeURIComponent(unit.label)}/runs?role=bench`); runs = r.runs; why = r.why; } catch (e) { why = e.message; }
     try { measuredList = await api(`sensors/${encodeURIComponent(unit.sensor)}/measured?unit=${encodeURIComponent(unit.label)}`); } catch (e) { measuredList = null; }
     paintMeasure(measurePlan, runs, why);
-    tabs.add(['measure', 'Measure', measureBox], 'runs');
+    folds.add('measure', 'Measure', 'with a tape and a ruler', measureBox, 'presets');
     put(nowBox, h('h2', null, 'What the stream gives now ', h('small', null, 'the phone\'s own numbers')),
       nowRow('size', 'Depth image size'), nowRow('rate', 'Stream rate, as delivered by the reader'), nowRow('valid', 'Valid pixels, as delivered by the reader'), nowRow('range', 'Range'), nowRow('fov', 'Field of view'),
       h('div', { class: 'toolbar' }, h('label', { for: 'stream-conditions', class: 'grow' }, 'Conditions', nowConditions)),

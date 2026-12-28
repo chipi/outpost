@@ -246,16 +246,29 @@ table.mod td.c-kind, table.mod td.c-maker { white-space: normal; padding-block: 
 .catalog-tag .ui-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 
 
-/* The unit page (UXS-003): the unit left, the camera view in the middle, the moment and the settings right, and Moments or Lanes under all three. A phone has the view first, then
-   the strip, the right pane and the unit. */
-main.page.unit { grid-template-columns: 264px minmax(0, 1fr) 288px; grid-template-areas: "left centre right" "strip strip strip"; }
-main.page.unit > .u-pane { padding: 0; border-bottom: 0; }
-.u-left { grid-area: left; border-right: 1px solid var(--line); }
-.u-centre { grid-area: centre; display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); }
-.u-right { grid-area: right; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
-.u-right > * { flex: none; }
-main[data-state="stale"] #checks { order: -1; }
-main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line); padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-2); }
+/* A device's page: its live picture on the left, and beside it what it sees, then its streams, settings, numbers and checks, each behind a line; what needs width stands under both.
+   On a desk the picture stays in sight while the settings beside it are scrolled and changed. */
+.bench-front { display: grid; grid-template-columns: minmax(0, 8fr) minmax(320px, 5fr); gap: var(--sp-4); align-items: start; }
+.u-centre { position: sticky; top: 60px; display: block; }
+.u-centre > .rl-pic { border-bottom: 1px solid var(--line-subtle); }
+.u-side, .folds { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-content: start; min-width: 0; }
+.folds > .rl-fold > .rl-fold-body { overflow-wrap: anywhere; }
+.folds { gap: 0; }
+main[data-state="stale"] #fold-checks { order: -1; }
+.u-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+#unit-chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); margin-inline: var(--sp-2); }
+#doing[hidden], .u-actions > [hidden], #control-status:empty { display: none; }
+#control-status { margin: 0; }
+#doing p { margin: 0; }
+.live-mark { position: absolute; top: var(--sp-3); left: var(--sp-3); z-index: 2; background: var(--surface-1); }
+.look-say { display: grid; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.look-say h2 { margin: 0; font-size: var(--fs-4); font-weight: 600; }
+.look-say p { margin: 0; }
+.about-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); align-items: start; }
+.u-nums { display: grid; gap: var(--sp-4); }
+.u-nums > .u-sec, .about-two .u-sec { padding: 0; border: 0; }
+.u-strip { display: grid; gap: var(--sp-2); min-width: 0; }
+.bench-front .rl-fold-body, .folds > .rl-fold > .rl-fold-body { container-type: inline-size; }
 .u-sec { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line-subtle); display: grid; gap: var(--sp-3); align-content: start; }
 .u-sec h2, .u-strip h2 { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); margin: 0; font-size: var(--fs-1); line-height: 1; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); }
 .u-sec h2 small, .u-strip h2 small { font-family: var(--font-mono); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-3); }
@@ -266,13 +279,6 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .kv dd .u { color: var(--text-3); }
 .n { font-family: var(--font-mono); font-size: var(--fs-2); }
 
-.ident { padding: var(--sp-4); border-bottom: 1px solid var(--line); display: grid; gap: var(--sp-2); }
-.photo { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing: border-box; height: 7rem; padding: var(--sp-2); border-radius: var(--radius-3); background: var(--surface-paper); overflow: hidden; }
-.photo img { width: 100%; height: 100%; object-fit: contain; }   /* as the sensor page's frame: the one track is sized and the picture fills it at its own shape */
-.ident .model { color: var(--text-2); }
-#unit-chips { display: grid; justify-items: start; gap: var(--sp-1); }
-.u-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); color: var(--text-2); font-size: var(--fs-2); }
-.u-kinds span { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .stream { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--line-subtle); }
 .stream:first-child { border-top: 0; padding-top: 0; }
 .stream input[type="checkbox"] { grid-column: 1; accent-color: var(--accent); margin: 0; }
@@ -284,14 +290,14 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .stream.off .nm { color: var(--text-3); }
 #history table.list td, #history table.list th { padding: var(--sp-1) var(--sp-2); }
 
-.view-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4) var(--sp-1); min-width: 0; }
+.view-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4) var(--sp-4); min-width: 0; }
 .caption { flex: 1 1 0; min-width: 0; }
-.caption h1 { font-size: var(--fs-5); line-height: var(--lh-tight); font-weight: 500; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.caption h1 em { font-style: normal; font-weight: 600; color: var(--text-1); }
+.caption h2 { font-size: var(--fs-5); line-height: var(--lh-tight); font-weight: 500; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caption h2 em { font-style: normal; font-weight: 600; color: var(--text-1); }
 .caption p { margin: 0; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .caption p b { color: var(--text-1); font-weight: 500; }
 /* the view's toolbar under the frame: the viewer's own switch and Overlays button in the slot, then Snapshot; the viewer makes its toolbar first in its box and the unit page moves it here */
-.viewtools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-1) var(--sp-4); background: var(--surface-1); }
+.viewtools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-1); background: var(--surface-1); }
 .viewtools [data-slot="view-modes"] { flex: 0 1 auto; min-width: 0; display: flex; }
 .viewtools [data-slot="view-modes"]:empty { display: none; }
 .viewtools [data-slot="view-modes"] + * { margin-left: auto; }
@@ -305,17 +311,14 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
 .viewtools .vw-ov { margin-left: 0; }
 .viewtools .vw-ov-btn[aria-expanded="true"] { color: var(--accent-text); }
 .viewtools .vw-pop { right: auto; left: 0; top: auto; bottom: calc(100% + var(--sp-1)); }
-#viewer { padding: 0 var(--sp-4) var(--sp-1); }
-.view-empty { display: grid; align-content: center; justify-items: center; gap: var(--sp-2); margin: var(--sp-2) var(--sp-4) var(--sp-4); padding: var(--sp-7) var(--sp-4); text-align: center; border: 1px solid var(--line); border-radius: var(--radius-3);
-  background-color: var(--surface-0); background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size: 32px 32px; }
-.view-empty b { font-size: var(--fs-4); font-weight: 500; }
-.view-empty .why { max-width: 52ch; margin: 0; user-select: text; }
+#viewer { padding: 0; }
+.u-centre #viewer { background: var(--surface-0); border-bottom: 1px solid var(--line-subtle); }
+.u-centre #viewer > p { margin: 0; padding: var(--sp-5) var(--sp-4); }
 .tabs { display: flex; gap: var(--sp-1); padding: 0 var(--sp-4); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow-x: auto; }
 .tabs [role="tab"] { padding: var(--sp-1) var(--sp-3); border: 0; border-radius: 0; background: transparent; color: var(--text-2); font: inherit; white-space: nowrap; cursor: pointer; }
 .tabs [role="tab"]:hover { color: var(--text-1); }
 .tabs [role="tab"][aria-selected="true"] { color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
-.tabpanel { padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-3); align-content: start; min-width: 0; container-type: inline-size; }
-/* the panel is narrower than a phone's rows need on a desk too (the view's column is the room left by the other two): a table becomes cards by the panel's width, as under 700 px by the page's */
+/* the panel is narrower than a phone's rows need on a desk too (beside the picture there is a phone's width): a table becomes cards by the fold's width, as under 700 px by the page's */
 @container (max-width: 700px) {
   table.list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.list, table.list tbody, table.list tr, table.list td { display: block; width: 100%; box-sizing: border-box; }
@@ -329,7 +332,6 @@ main.page.unit > .u-strip { grid-area: strip; border-top: 1px solid var(--line);
   .toolbar .ui-input { min-width: 0; width: 100%; }
   .toolbar label { flex: 1 1 8em; }
 }
-.tabpanel[hidden] { display: none; }
 
 .setting { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--line-subtle); }
 .setting:first-child { border-top: 0; padding-top: 0; }
@@ -351,9 +353,9 @@ input[role="switch"]:focus-visible { outline: 2px solid var(--line-focus); outli
 .setting input[type="range"] { width: 100%; }
 .setting .ctl { display: block; }
 .setting output { font-family: var(--font-mono); font-size: var(--fs-2); color: var(--text-2); white-space: nowrap; }
-.u-right dl.facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
-.u-right dl.facts dd { margin-bottom: var(--sp-1); }
-.u-right .toolbar .ui-input { width: 100%; min-width: 0; }
+.u-side dl.facts { grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); }
+.u-side dl.facts dd { margin-bottom: var(--sp-1); }
+.u-side .toolbar .ui-input { width: 100%; min-width: 0; }
 .chk { padding: var(--sp-2) 0; border-top: 1px solid var(--line-subtle); display: grid; gap: var(--sp-1); }
 .chk:first-child { border-top: 0; padding-top: 0; }
 .chk .r { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
@@ -402,45 +404,27 @@ a.mo:hover { border-color: var(--line-strong); }
 .la { fill: color-mix(in oklab, var(--data-belief) 16%, transparent); stroke: none; }
 .ldrop { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--status-warn); border: 1px solid var(--surface-1); }
 
-/* On a desk the page is one screen, as the mockup's grid: the bar, a row of three columns, the strip at 168 px and the footer have their heights, and a column that holds more than fits scrolls
-   inside itself. The centre is a column of its own: the caption, the view (the viewer's box, which takes what is left), the view's toolbar, the row of tabs and, when a tab is open, its
-   panel (as high as it needs, at most 40 % of the centre, the frame giving up the room). The view's box is a size container, so the frame is as wide as the box is, or as high as the box is at the stream's own aspect
-   (`--frame-ar`, from streams.list), whichever is less: the picture takes the centre's width or its height, whichever binds. */
-@media (min-width: 1001px) {
-  body:has(main.page.unit) { height: 100vh; min-height: 0; overflow: hidden; }
-  main.page.unit { grid-template-rows: minmax(0, 1fr) 168px; min-height: 0; overflow: hidden; }
-  /* a pane that holds more than fits scrolls inside itself: the thumb is the text's third tone, not the faint line's, and a shadow at the edge says there is more that way (the covers are
-     `local`, so they move with the content and hide the shadow at the end the pane is scrolled to) */
-  .u-pane { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--text-3) transparent;
-    background:
-      linear-gradient(var(--surface-1), var(--surface-1)) top / 100% 24px local no-repeat,
-      linear-gradient(var(--surface-1), var(--surface-1)) bottom / 100% 24px local no-repeat,
-      linear-gradient(color-mix(in oklab, var(--text-1) 22%, transparent), transparent) top / 100% 14px scroll no-repeat,
-      linear-gradient(transparent, color-mix(in oklab, var(--text-1) 22%, transparent)) bottom / 100% 14px scroll no-repeat; }
-  .u-centre { display: flex; flex-direction: column; }
-  .u-centre > * { flex: none; }
-  .u-centre > .view-empty { flex: 1 1 auto; min-height: 0; }
-  .u-centre > .tabpanel:not([hidden]) { flex: 0 1 auto; max-height: 40%; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-  main.page.unit > .u-strip { min-height: 0; overflow: hidden; grid-template-rows: auto minmax(0, 1fr); padding-block: var(--sp-2); }
-  .u-strip .moments { min-height: 0; }
-  .u-strip .lanes { min-height: 0; grid-template-rows: repeat(var(--lanes, 2), minmax(0, 1fr)) 16px; }
-  #viewer { box-sizing: border-box; flex: 1 1 0; min-height: 0; container-type: size; overflow-y: auto; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-  #viewer > .vw { margin-block: auto; flex: none; }
-  #viewer > p { margin-block: auto; }
-  #viewer .vw-panels > .vw-panel:is([data-rank="0"], [data-rank="1"], [data-rank="2"], [data-rank="-1"]) { box-sizing: border-box; width: 100%; max-width: calc(100cqh * var(--frame-ar, 1.3333)); justify-self: center; padding: 0; border: 0; background: none; }
-  #viewer .vw-panels > .vw-panel[data-rank="2"] { max-width: calc(100cqh * 1.3333); }
-  #viewer .vw-panels > .vw-panel[data-rank="3"] { max-width: max(220px, calc(100cqh - 132px)); justify-self: center; }   /* the scan is square, with its caption (four lines at this width) and range control under it (about 130 px): it fits the frame's height */   /* the point cloud is always 4:3 */
-  #viewer .vw-panels > .vw-compose[data-mode="sbs"] { max-width: calc(100cqh * var(--frame-ar, 1.3333) * 2 + var(--sp-2)); }
+@media (max-width: 719.98px) {
+  .viewtools [data-slot="view-modes"], .viewtools .vw-viewbar { display: contents; }
+  .viewtools .vw-seg { flex: 1 0 100%; }
+  .viewtools .vw-seg .vw-btn { flex: 1 1 auto; padding-inline: var(--sp-1); }
+  .viewtools #fit { margin-left: auto; }
 }
+/* The picture is as wide as its card, or as high as leaves its tools and its words on the screen (`--view-h`) at the stream's own aspect (`--frame-ar`, from streams.list), whichever is less. */
+#viewer { --view-h: calc(100vh - 290px); }
+.u-centre:fullscreen #viewer, .u-centre.fit #viewer { --view-h: calc(100vh - 130px); }
+#viewer .vw-panels > .vw-panel:is([data-rank="0"], [data-rank="1"], [data-rank="2"], [data-rank="-1"]) { box-sizing: border-box; width: 100%; max-width: calc(var(--view-h) * var(--frame-ar, 1.3333)); justify-self: center; padding: 0; border: 0; background: none; }
+#viewer .vw-panels > .vw-panel[data-rank="2"] { max-width: calc(var(--view-h) * 1.3333); }
+#viewer .vw-panels > .vw-panel[data-rank="3"] { max-width: max(220px, calc(var(--view-h) - 132px)); justify-self: center; }   /* the scan is square, with its caption (four lines at this width) and range control under it (about 130 px): it fits the frame's height */   /* the point cloud is always 4:3 */
+#viewer .vw-panels > .vw-compose[data-mode="sbs"] { max-width: calc(var(--view-h) * var(--frame-ar, 1.3333) * 2 + var(--sp-2)); }
 /* the frame's box has the stream's own shape before its first picture comes (a canvas is 2:1 until then) */
 #viewer .vw-canvas:not(.vw-scan):not(.vw-plot) { aspect-ratio: var(--frame-ar, auto); }
 .u-centre:fullscreen, .u-centre.fit { background: var(--surface-1); }
 .u-centre.fit { position: fixed; inset: 0; z-index: var(--z-modal, 50); height: auto; }
 @media (max-width: 1000px) {
-  main.page.unit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "centre" "strip" "right" "left"; }
-  .u-left, .u-right { border: 0; }
-  .u-left, .u-right { border-top: 1px solid var(--line); }
-  .caption h1, .caption p { white-space: normal; }
+  .bench-front, .about-two { grid-template-columns: minmax(0, 1fr); }
+  .u-centre { position: relative; top: auto; }
+  .caption h2, .caption p { white-space: normal; }
   .lanes { grid-template-columns: 76px minmax(0, 1fr) 62px; }
 }
 /* Discover (UXS-003): a header with the summary and Look again, then four groups, each a heading with its count and a row for each device: the device, its model, its
@@ -623,9 +607,6 @@ dl.kvgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gri
 .kvgrid > div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
 .kvgrid dt { color: var(--text-2); }
 .kvgrid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.tabs button.warn { color: var(--status-warn-on); }
-.tabs button.warn small { color: var(--status-warn-on); }
-.tabs button.warn[aria-selected="true"] { border-bottom-color: var(--status-warn); }
 .pane-stack { display: grid; gap: var(--sp-2); min-width: 0; }
 .pane-stack > p { margin: 0; }
 @media (max-width: 719.98px) {
@@ -690,8 +671,8 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
   .les-numbers > summary, .les-checks > summary, .les-sources-box > summary, .les-reading > summary, .les-sources .more > summary { padding-block: 13px; }  /* a 44 px tap target that keeps its marker */
 }
 @media (min-width: 720px) {
-  .tabpanel .les-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }  /* the unit page's panel is short: the lesson chips are one row that scrolls */
-  .tabpanel .les-chips .fchip { flex: none; white-space: nowrap; }
+  .u-side .les-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }  /* the unit page's panel is short: the lesson chips are one row that scrolls */
+  .u-side .les-chips .fchip { flex: none; white-space: nowrap; }
 }
 
 /* A stereo unit's bench against the maker (Learning the camera): a table of the tape distances, the notes under it, and the state of the sessions */
@@ -813,7 +794,6 @@ h4.les-h { font-size: var(--fs-3); color: var(--text-1); }
 @media (max-width: 719.98px) { .lv-two { grid-template-columns: minmax(0, 1fr); } .legov { padding: var(--sp-2); } .lv-edges { columns: 1; } }
 .lv-body { display: grid; align-content: start; min-width: 0; }
 .lv-body #viewer { display: none; }      /* mounted for its readings, which the views and the moment draw; its own reading panel says what the moment does */
-@media (min-width: 1001px) { .u-centre > .lv-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } }
 .legov #lv-cone .chart { max-width: 560px; }
 
 /* Projects (RFC-0059, P1): the list's cards, a project's sections and the forms that write to it */

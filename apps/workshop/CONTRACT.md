@@ -567,8 +567,8 @@ linked by the API's `href`, a button for each sensor of a lesson over several (`
 the first shown), its sections one at a time, and the numbers table, checks and credits of `GET
 /lessons/{id}?sensor=ID`. An anchor of no lesson says so over the list. The level text is drawn
 from `parts`; the closing Sources list of each level is left out and the credits are drawn once,
-from `sources`. A sensor page has a "How it works" fold (`?tab=how&lesson=ID`) and a unit page a
-tab of that name, for `lessons` of `/sensors/{id}`, one lesson at a time behind a chip each (the
+from `sources`. A sensor page has a "How it works" fold (`?tab=how&lesson=ID`), and a device page
+one of the same name, for `lessons` of `/sensors/{id}`, one lesson at a time behind a chip each (the
 first open); none when the list is empty. A lesson's numbers table comes before its prose; its
 sources are a closed fold "Sources (N)", each one line, the quote in a fold of its own.
 The page computes nothing. **Maths and figures** (RFC-0049 amendment of 2026-12-23): the level
@@ -588,7 +588,7 @@ first time it is asked for. A Ctrl K typed in a field opens nothing. Each openin
 `units` and `sensors` (a failed answer leaves that list out). The verbs, each listed only while it
 can be used: `go.inventory`, `go.sensors`, `go.discover`, `go.drivers`; `open.unit.<label>` and
 `open.sensor.<id>` from those lists; `theme.toggle`; on a unit page `stream.<name>` (a switch),
-`rec.start`, `rec.stop`, `unit.snapshot`, `unit.fit`, `tab.<record|presets|learn|runs>` and
+`rec.start`, `rec.stop`, `unit.snapshot`, `unit.fit`, `tab.<key>` (each closed fold) and
 `unit.rerecord` (danger `confirm`: the palette asks for a second Enter); on Find
 devices `discover.rescan`. A verb presses the page's own control, so it takes the page's own path and
 words; the palette computes and writes nothing. There is no verb for Learn or Kinds: neither is a
@@ -616,7 +616,7 @@ give.
 | `/sensors/{id}` | a sensor page (UXS-003, rebuilt 2026-12-28): its name, maker, status badge and what the status says in a few words, and one main button (your device, your devices, or Find devices). Then two pictures side by side: the maker's, with its kinds and credit, and what the sensor sees from above, drawn from its facts by `sensor-view.js` (a model whose facts do not say has its first lesson's picture; one with neither has the maker's alone). Then a tile for each lesson. Everything else is a fold, closed until asked for, each saying what it holds with the API's count: what the maker says ("N facts · N the device can be checked on", each fact opening on its quote and source), How it works, what was measured, your devices, the driver, the settings, the documents, on a draft "Mark it as working" (Promote, above), and About this page (the whole status sentence, Id, Kinds, Driver, Stage, Revision, Match, Units, Maker, Catalog, Documents). `?tab=KEY` names the fold opened last (`facts`, `how`, `measured`, `units`, `driver`, `settings`, `documents`, `promote`, `about`), and an address with one opens and lands on it |
 | `/drivers` | Drivers (UXS-003): a tile or a row for each driver the answering readers have (Ready, or Needs software and what is missing), with the picture of a sensor whose page names it, search and kind chips (`?q=`, `?kind=`) and the Grid or List switch; one opens as `?driver=NAME`: ready or what to install, its status on each reader in the reader's words, and the sensors it reads. Under them the readers: a summary line from `summary`, the readers as a list (name, address, reachable or not as a dot and a word, the reason of one that does not answer) and the chosen reader's detail beside it (its offers as chips with the kinds' icons and short words from `kind_words`, its devices, its own drivers with each status as a dot and a word and each driver's kinds as chips, then protocol, contract and version as three label and value rows and the offers' kind ids), kept in the address as `?reader=`; stacked under 1100 px, and on a phone the list (scrolling inside itself) over the detail with the chosen row highlighted and the tables as stacked lists. With no reader: the note, the reader's start command with placeholders and the installation entry that names it |
 | `/discover` | Find devices (UXS-003): how many devices were found and, in a line, how many are new, yours, changed or unknown (the API's `counts`), a "Looked at HH:MM:SS, N of M readers answered" line (from `checked_at`, `readers_answered`, `readers_total`) linking to Drivers and Look again; then up to four groups (New, Yours, Unknown model, Nothing seen), each with its count, a row for each device with its model's picture where the sensor page has one, its name, why it is there, a tag from `found_by_kind` (USB, named; the reader's sentence on hover) and its state as a glyph and a word, and the Add form (with Cancel), the details and the steps by hand opening under the row; a new unit is given a label and a place and added to the inventory, and moves to Yours. A unit changed since it was recorded has a Re-record button beside "Open LABEL", the same `POST /units/{label}/record` as the unit page, and the row says what was recorded. Under the devices, folded: "Something missing?" (the drivers that need software, from `/drivers`) and "Who looked" (each reader, its address and what it saw). Not built: a search, "Start a draft page", place suggestions and a next-free label |
-| `/units/{label}` | the unit page (UXS-003), three columns and a strip. **Left:** the label, the model, the status badges and the stale reasons (`#unit-chips`), the kinds, **Streams** (the reader's streams as switches with their modes), **Details** (model, serial, firmware, link, reader with its address in the tooltip, place, since, catalog, driver and SDK; only what the record, the reader and the sensor page give) and the unit's History. **Centre:** a caption (a sentence from the received values: the best box's label and distance, "A block 1.00 m ahead, the camera's best box"; with no box the nearest, "Nearest 0.99 m, centre"; with neither the streams running; under it the stats line), the viewer (`libs/web/viewer`, which opens the reader's browser face itself; mounted with `views`, `overlays` and `chrome: false`, so it draws no identity line, titles or Stats, and its depth range and region form are in a Depth controls popover and its confidence floor in the Overlays popover) with a toolbar under the frame holding the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side), Overlays and Depth controls buttons (moved into the `data-slot="view-modes"` slot), Fit to screen (the view's full screen) and Snapshot; the frame has the stream's own aspect ratio (`--frame-ar`, from `streams.list`) and takes the centre's width or height, whichever binds; the page is one screen on a desk (no page scroll at 1440 x 900, the columns scroll inside themselves); the viewer's nearest readout (`overlays`) is placed in the stats line and its best box readout under the moment's numbers, the viewer's own elements, and under the toolbar a row of tabs, all closed until one is asked for (a second click, or Escape, closes it; the open panel takes at most 40 % of the centre from the frame): **Record** (a rate, Record and Stop, with the elapsed time against the 300 s cap, the rate and the frames of each stream while it runs, and why it ended after), **Presets**, **Learning the camera** (the reader's numbers, Hold, a note) and **Runs** (the Observatory's recordings and snapshots of the unit, the older plain files, Replay). **Right:** the moment (the latest stats numbers), **Settings** (each setting's sentence with its source and, on demand, its full words, the id in the tooltip; Save as preset and Release), **Checks against the record** (first when the unit is stale, with Re-record from the device) and **Calibration**. **Under all three:** **Moments** (the unit's recordings and snapshots from `/units/{label}/runs`, its re-records from its history, and this page session's own events (a stream switched, a preset saved or applied, a setting changed) marked "this session"; nothing else) or **Lanes** (Rate and Fill over the last 60 s, drawn from the stats numbers the page has received since it opened, a dot where the dropped count rose between two of them). The bar's pills are live (or the state's word), the slowest stream's fps and the dropped count since start. With no reader the view says why (`why`, `state`: reader offline, unit unplugged, no reader) and draws no controls, tabs or lanes; Moments still lists what is stored. On a phone the view comes first, then the strip, the right pane and the unit. |
+| `/units/{label}` | the device page (UXS-003, rebuilt 2026-12-28): the live picture large, what is asked for most beside it, everything else a line that opens in its place. **Top:** the label, the model (a link), the status badges (`#unit-chips`), the kinds, and **Snapshot**, **Record** and, while a recording runs, **Stop** (with the elapsed time against the 300 s cap, the rate and the frames of each stream, and why it ended after); with no reader, **Find devices**. **The picture's card:** the live mark (or the state's word) on its corner, the viewer (`libs/web/viewer`, which opens the reader's browser face itself; mounted with `views`, `overlays` and `chrome: false`, so it draws no identity line, titles or Stats), a toolbar under the frame with the viewer's own switch (Colour, Depth, Point cloud, Wipe, Side by side), Overlays and Depth controls (moved into the `data-slot="view-modes"` slot) and Fit to screen, and a caption (a sentence from the received values: the best box's label and distance; with no box the nearest; with neither the streams running; under it the stats line). The frame has the stream's own aspect ratio (`--frame-ar`, from `streams.list`) and takes the card's width or the height the screen leaves, whichever binds; at 1440 x 900 the card is whole in the first screen and stays in sight while what stands beside it is scrolled. **Beside it:** what the sensor sees (its picture and its kinds' words), then folds: **Streams** (the reader's streams as switches with their modes), **Settings** (each setting's sentence with its source and, on demand, its full words, the id in the tooltip; Save as preset and Release), **Numbers now** (the latest stats numbers and the sensor's own view; its closed line says one stream's rate and its dropped count since start) and **Checks** (against the record, and the calibration; first and open when the record differs, with the reasons and Re-record from the device). **Under both:** **Recordings and runs** (the frames a second a recording keeps, the Observatory's recordings and snapshots of the unit, the older plain files, Replay), **Presets**, **Learning the camera** (the sensor, the lidar; the reader's numbers, Hold, a note), **Measure** (a phone), **What happened** (Moments: the unit's recordings and snapshots from `/units/{label}/runs`, its re-records from its history, and this page session's own events marked "this session"; or Lanes: Rate and Fill over the last 60 s, drawn from the stats numbers received since the page opened, a dot where the dropped count rose), **How it works** and **About this device** (model, serial, firmware, link, reader with its address in the tooltip, place, since, catalog, driver and SDK, only what the record, the reader and the sensor page give; the calibration entries; the History). Every fold is closed on arrival (except Checks when the record differs), has an address (`?tab=KEY`, opened by it) and closes on Escape. With no reader the picture is the model's, with the reason (`why`, `state`: reader offline, unit unplugged, no reader), and there are no controls and no lanes; What happened still lists what is stored. On a phone it is one column: the name and its buttons, the picture, what stood beside it, the rest. |
 | `/web/{file}` | the pages' own files |
 | `/lib/...` | `libs/web`, by allowlist: `tokens.css`, `ui.css`, `fonts/`, `status.js`, `brand.js`, `provenance.js`, `motion.js`, `lazy.js`, `sheet.js`, `confirm.js`, `confirm.css`, `palette/`, and for the viewer `viewer/`, `stage/`, `vendor/three.module.js`, `vendor/three.core.js`, `vendor/controls/`, `vendor/npm/`; of those only the files a page loads (`.js`, `.mjs`, `.css`, `.json`, `.woff2`, `.woff`, `.png`, `.svg`, `.jpg`, `.webp`, and a file named `+esm`, served as JavaScript): the READMEs and licence texts beside them are `404` |
 
@@ -799,24 +799,23 @@ measured (answer 13).
   inset at a 0.25 m view in the scan's lower left, so a 5 cm circle can be seen.
 - **Range-accuracy bars, spacing bars and the zoom panels (P3).** Bars on each point, along the
   beam (the maker's plus or minus 30 mm range accuracy) and across it (the spacing between samples,
-  half each side: what can hide, not an error), each by its own switch, in the right pane's "Scan
+  half each side: what can hide, not an error), each by its own switch, under Numbers now's "Scan
   view" with the three other switches and the step's and blind range's sources. In "Learning the
-  lidar" (the unit page's Learning tab, renamed for a scan unit): three zoom panels at 1 m, where
+  lidar" (the device page's Learning fold, renamed for a scan unit): three zoom panels at 1 m, where
   half the spacing equals the accuracy (4.77 m, from the API) and at the maximum range (12 m, white
   target), each a 200 by 130 mm view at one pixel to a millimetre with the points, the range
   accuracy, half the spacing and which is larger, and a chart of the two against distance. The
   maker gives the range accuracy only: it gives no bearing error, so the across-beam position error
   is not given, and the spacing is labelled as what can hide.
-- **The spin rate beside the maker's (P4).** In the right pane: the reader's measured rate (marked
+- **The spin rate beside the maker's (P4).** Under Numbers now: the reader's measured rate (marked
   measured) beside the maker's 8 to 12 Hz and typical 10 Hz (marked source); the points a turn and
   the angular step at that rate (marked **assumed**: the maker's sample rate is assumed to hold),
   beside the maker's. **A rate inside 8 to 12 Hz that is not the typical one is a note (an accent
   bar, no warning class or word); outside it is a warning.** With the scan stream off the rows say
   not measured and the maker's figures stay.
-- Layout: the switches, the spin panel and the stream's numbers are in the right pane, which scrolls
-  inside itself; the scan panel is sized to the frame's height (a stylesheet rule for the scan's
-  rank). With a tab open the frame gives up its room, so the scan is small then: the switches are in
-  the right pane so they can be used with the tab closed.
+- Layout: the switches, the spin panel and the stream's numbers are in Numbers now; the scan panel
+  is sized to the frame's height (a stylesheet rule for the scan's rank). An open fold takes no
+  room from the frame.
 - Checked by `tests/test_scan_view.py` (the numbers: the step and its source, the gap, the blind
   range, the crossing, the zooms, the spin levels, the bad requests) and
   `tests/test_workshop_pages.py` `lidar_view_checks` (the page against a real reader over the fake
@@ -836,7 +835,7 @@ opt-in read; about once a second) and draws what comes back (the operator's answ
 The reader's stream is a depth image of 8 x 8 zones in millimetres: there is no per-zone status in
 it.
 
-- **Zones with their footprint (P1).** In the right pane, a top view of one row (the nearest zone's
+- **Zones with their footprint (P1).** Under Numbers now, a top view of one row (the nearest zone's
   by default): each zone a rect at its measured distance, as wide as its own footprint there (edge
   zones wider); a zone with no distance is a cross at the top. Marked measured. In "Learning the
   sensor": the average footprint at 1, 3 and 4 m with the innermost and the outermost zone's
@@ -871,7 +870,7 @@ it.
 
 ### The inertial view (built 2026-12-23, run on the phone simulator only)
 
-The unit page of a unit whose sensor the inertial lesson covers has "Held still" in the right pane
+The unit page of a unit whose sensor the inertial lesson covers has "Held still" under Numbers now
 (`/units/{label}/imu-view`, the operator's answer 9). The viewer keeps a minute of the unit's imu
 samples when asked (`imuHistory`, off by default, at most 6000 samples); the operator presses Start
 and End (or "Use the last 10 s") while the unit is held still, and the page POSTs exactly those
@@ -884,7 +883,7 @@ number. The phone simulator turns at 0.5 rad/s with no noise, so it shows both. 
 the page draws the drift of each axis's integrated angle against the assumed bias, the bias and
 noise and the angle error they imply after 1 and 10 minutes, when the bias outdoes the noise, the
 gravity check, the largest rate (against the range when the page has one) and the unit's orientation
-beside the raw integration of its gyro, each marked measured, source or assumed. In the right pane a
+beside the raw integration of its gyro, each marked measured, source or assumed. Under Numbers now a
 value is a label on the left and its value on the right with its chip after it (as The Moment pane
 has them), never a chip inside a sentence. A panel with nothing to compute from says "no data: needs
 ..." and is marked not measured: **before a window, each panel of the phone; always, each panel of
@@ -903,7 +902,7 @@ errors, the BNO085's fused figures and the EV3's budget.
 
 ### The detections view and the camera view (built 2026-12-23, run on the fake camera only)
 
-An OAK unit's page has "Boxes now" in the right pane (the operator's answer 10), and a colour
+An OAK unit's page has "Boxes now" under Numbers now (the operator's answer 10), and a colour
 camera's (the OAK's, the D435f's, the iPhone's main camera) "Pixels and blur" (answer 11). Both ask
 the API for every number; the page draws what it answered, each value marked source, measured,
 derived, assumed or not measured, in label and value rows with the chip after the value. The
@@ -953,7 +952,7 @@ maker's**: `<state>/measured/<sensor id>.json`, model-scoped, each fact naming i
 device's serial and firmware, its date, its conditions and how it was found. A sensor page is never
 written, and `tests/test_measured.py` compares its bytes before and after a keep.
 
-- **What the stream gives now (P3)**, first in the right pane: the depth image's size (from
+- **What the stream gives now (P3)**, first under Numbers now: the depth image's size (from
   `streams.list`), the stream's rate and the valid pixels (the reader's stats), each marked
   measured; the range and the field of view, not measured until kept. **Keep as measured facts**
   posts the three stream numbers with the typed conditions; the row then shows what was kept, with

@@ -34,13 +34,17 @@ export function verbSpecs(app) {
     if (!box || box.disabled || !name) continue;
     add({ id: `stream.${row.dataset.stream}`, title: `Turn ${box.checked ? 'off' : 'on'} ${name.textContent}`, section: 'Streams', keywords: ['stream', 'switch', row.dataset.stream] }, () => box.click());
   }
-  if (usable('rec-start')) add({ id: 'rec.start', title: 'Start recording', section: 'Record', keywords: ['record'] }, () => { document.getElementById('tab-record')?.getAttribute('aria-selected') === 'true' || press('tab-record'); press('rec-start'); });
+  if (usable('rec-start')) add({ id: 'rec.start', title: 'Start recording', section: 'Record', keywords: ['record'] }, () => { press('rec-start'); });
   if (usable('rec-stop')) add({ id: 'rec.stop', title: 'Stop recording', section: 'Record', keywords: ['record', 'end'] }, () => press('rec-stop'));
   if (usable('snapshot')) add({ id: 'unit.snapshot', title: 'Take a snapshot', section: 'View', keywords: ['snapshot', 'picture', 'frame'] }, () => press('snapshot'));
   if (usable('fit')) add({ id: 'unit.fit', title: 'Fit to screen', section: 'View', keywords: ['full screen', 'fullscreen', 'enlarge'] }, () => press('fit'));
   for (const t of document.querySelectorAll('[role="tab"][data-tab]')) {
     if (t.getAttribute('aria-selected') === 'true') continue;
     add({ id: `tab.${t.dataset.tab}`, title: `Open ${t.textContent} tab`, section: 'Tabs', keywords: ['panel'] }, () => t.click());
+  }
+  for (const s of document.querySelectorAll('.rl-fold > summary[data-tab]')) {
+    if (s.parentElement.open) continue;
+    add({ id: `tab.${s.dataset.tab}`, title: `Open ${s.querySelector('b').textContent}`, section: 'On this page', keywords: ['section', 'panel'] }, () => { s.click(); s.scrollIntoView({ block: 'start' }); s.focus(); });
   }
   // it writes the units file (the old values stay in the unit's history), so the palette asks for a second Enter
   if (usable('rerecord')) add({ id: 'unit.rerecord', title: 'Re-record from the device', section: 'Unit', danger: 'confirm', keywords: ['stale', 'firmware', 'calibration', 'record'] }, () => press('rerecord'));

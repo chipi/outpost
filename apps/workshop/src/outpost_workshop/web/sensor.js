@@ -4,8 +4,9 @@
 import { api, badge, catalogTag, click, drawing, fail, h, kindLook, link, plural, post, setThing, shell, table, unitHref, put } from './common.js';
 import { coverOf } from './lesson-covers.js';
 import { howItWorks } from './lessons.js';
-import { viewOf } from './sensor-view.js';
-import { fold, item, kindWords, pageHead, picture } from '../lib/parts/parts.js';
+import { seesFigure } from './sensor-view.js';
+import { pageFolds } from './folds.js';
+import { item, kindWords, pageHead, picture } from '../lib/parts/parts.js';
 
 const id = decodeURIComponent(location.pathname.split('/').pop());
 const main = shell('Sensors', id, {
@@ -121,28 +122,10 @@ function drawSettings(settings) {
   return rows.length ? table(['Kind', 'Setting', 'Value', 'Evidence', 'Why'], rows) : h('p', { class: 'muted' }, 'The page holds no setting yet.');
 }
 
-// the folds under the page's front: [key, title, what it holds]; the one opened last is `?tab=KEY` in the address, so a link opens the page on it
-let tab = new URLSearchParams(location.search).get('tab');
 let howNow = () => null;   // the lesson chosen under "How it works", kept in the address
-let loadHow = () => {};    // asks for the lessons of this model the first time that fold is open
-const keepTab = (k) => { tab = k; history.replaceState(null, '', location.pathname + (k ? '?tab=' + k + (k === 'how' && howNow() ? '&lesson=' + encodeURIComponent(howNow()) : '') : '')); };
-
-// brings a fold to the top; what it loads can make a short page longer, so it is brought there again once that is in, unless the person has moved on
-function land(k, loading) {
-  const el = document.getElementById('fold-' + k), go = () => el.scrollIntoView({ block: 'start' });
-  go();
-  const at = scrollY;
-  if (loading) loading.then(() => { if (Math.abs(scrollY - at) < 2) go(); });
-}
-
-function section(k, title, hint, body, status = null) {
-  const el = fold(title, hint, h('div', { id: k, class: 'pane-stack' }, body), { id: 'fold-' + k, open: k === tab, status });
-  el.querySelector('summary').id = 'tab-' + k;
-  el.addEventListener('toggle', () => {
-    if (el.open) { if (k === 'how') loadHow(); keepTab(k); } else if (tab === k) keepTab(null);
-  });
-  return el;
-}
+let loadHow = () => null;  // asks for the lessons of this model the first time that fold is open
+const folds = pageFolds({ opened: (k) => (k === 'how' ? loadHow() : null), extra: (k) => (k === 'how' && howNow() ? '&lesson=' + encodeURIComponent(howNow()) : '') });
+const { section } = folds;
 
 // the maker's own product picture on its kind's colour, with its credit (`pictures[].credit`); more than one, a button each. A model with none shows its kind's drawing
 function drawPicture(p, r) {
@@ -156,15 +139,6 @@ function drawPicture(p, r) {
     for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
   }))) : null;
   return h('figure', { class: 'look', id: 'picture' }, pic, h('figcaption', null, kindWords(r.kinds.map((k) => kindLook(k, r.kind_words))), views, credit));
-}
-
-// what it sees, from its facts; a model whose facts do not say has the picture of its first lesson, and one with neither has its picture alone
-function drawView(p, r) {
-  const v = viewOf(p.facts), lz = r.lessons?.[0];
-  if (!v && !lz) return null;
-  const cover = v ? null : coverOf(lz);
-  if (!v && !cover) return null;
-  return h('figure', { class: 'look', id: 'sees', 'data-of': v ? 'facts' : 'lesson' }, picture({ kind: cover ? cover.kind : null, picture: { art: v ? v.art : cover.art } }), h('figcaption', null, h('b', null, v ? v.title : cover.name), h('span', { class: 'why' }, v ? v.line : cover.line + '.')));
 }
 
 // the units of this model, as the Inventory lists them (`GET /units?sensor=`): the place and the status each has
@@ -192,7 +166,7 @@ async function load(notice) {
     main.classList.add('wide', 'shelf');
     const lessons = r.lessons || [];   // the lessons that cover this model (RFC-0049); none, and the page has no "How it works"
     const how = lessons.length ? howItWorks(p.id, lessons) : null;
-    loadHow = how ? how.load : () => {};
+    loadHow = how ? how.load : () => null;
     howNow = how ? how.current : () => null;
     const ok = !(owned instanceof Error), units = ok ? owned.units : [];
     const stale = ok ? owned.facets_matching.live?.stale ?? 0 : 0;
@@ -201,12 +175,12 @@ async function load(notice) {
     const promote = p.status !== 'draft' ? null
       : !r.catalog.startsWith('other:') ? drawPromote(p, r.catalog, (n) => load(n))
         : h('p', { class: 'muted' }, `This page is in ${r.catalog}, someone else's catalog, which the Workshop only reads: take a copy into your own catalog to promote it.`);
-    const view = drawView(p, r), openLesson = (lid) => {
+    const view = seesFigure(p, r.lessons), openLesson = (lid) => {
       const f = document.getElementById('fold-how');
       const loading = how.choose(lid);
       f.open = true;
-      keepTab('how');
-      land('how', loading);
+      folds.keep('how');
+      folds.land('how', loading);
     };
     const minis = lessons.map((lz) => {
       const cv = coverOf(lz);
@@ -240,8 +214,7 @@ async function load(notice) {
         section('about', 'About this page', `${r.status}, ${r.catalog}`, [drawStatus(p), h('dl', { class: 'kvgrid', id: 'sensor-details' },
           kv('Id', p.id, { mono: true }), kv('Kinds', r.kinds.join(', '), { mono: true }), kv('Driver', p.driver || 'none named', { mono: !!p.driver }), kv('Stage', `${r.stage.n} of ${r.stage.of}: ${r.stage.name}`, { title: 'The furthest of eight onboarding stages (RFC-0042), computed, never stored' }),
           kv('Revision', String(p.revision)), kv('Match', match, { mono: !!p.match }), kv('Units', unitsSum), kv('Maker', p.maker), kv('Catalog', catalogTag(r.catalog)), kv('Documents', String(c.documents)))])));
-    if (tab && !document.getElementById('fold-' + tab)) keepTab(null);   // an address naming a fold this page has not (Promote on a verified page) opens on the page itself
-    else if (tab) land(tab, tab === 'how' ? loadHow() : null);
+    folds.start();
   } catch (e) { fail(main, e); }
 }
 load(null);

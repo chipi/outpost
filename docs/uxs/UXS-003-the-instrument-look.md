@@ -191,8 +191,15 @@ And with them:
   page judged offline by its age still had the light "online", the bar's count and the caption
   "is idle". The light, the dot, the row's line, the count and the caption now follow the same
   freshness as the age ("Microduck is not answering", "Microduck's state is 13 s old").
-- **The Workshop's live unit page** (the computer vision session's): the unit left, the camera
-  view in the middle, the moment and the settings right, the same strip and footer.
+- **The Workshop's device page** (rebuilt 2026-12-28; it was three columns, a row of tabs and a
+  strip on one screen): the live picture is the page. Its card holds the live mark, the view
+  switch and a sentence about what it sees, and is whole at 1440 x 900. Beside it stand what the
+  sensor sees and four lines that open in place (Streams, Settings, Numbers now, Checks); under
+  both, the recordings, presets, learning, what happened, how it works and the record, one line
+  each. A line says what it holds before it is opened. Record and Snapshot are at the top. A device
+  whose record differs opens with Checks first. Without a reader the picture is the model's and
+  the page says why. A sensor's page has the same shape. The entries below about the unit page
+  keep the layout of their day.
 - **The Workshop's lists as picture tiles** (2026-12-27, the operator's direction; My devices,
   Projects, Sensors, Drivers and Learn built): a list page opens as tiles, a 16:9 picture with one
   state on it, the name, one line and the kinds in their colours, and switches to the list for

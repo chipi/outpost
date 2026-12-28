@@ -1,5 +1,8 @@
 // What a sensor sees, from above, drawn from its page's own facts: an angle, where it starts and how far it goes. A page that holds no such facts has no drawing (`viewOf` is null).
 // The facts are read by name, so a new page that states them is drawn too. A maker that gives no furthest distance gets a view that fades out, and the words do not give one either.
+import { h } from './common.js';
+import { coverOf } from './lesson-covers.js';
+import { picture } from '../lib/parts/parts.js';
 const NS = 'http://www.w3.org/2000/svg';
 const RULES = [
   { angle: 'scan_coverage_deg', near: ['blind_range_m', 1], far: ['range_max_m', 1], title: 'Sees all round', what: 'It measures distance in a full circle' },
@@ -57,4 +60,12 @@ function rings(reach, far) {
   const step = [0.1, 0.2, 0.5, 1, 2, 5, 10].find((s) => reach / s <= 3.5) ?? reach / 2, out = [];
   for (let d = step; d < reach * 0.78; d += step) out.push(+d.toFixed(3));
   return far ? [...out, far] : out;
+}
+
+// the figure of it: what a sensor sees, from its page's facts; a model whose facts do not say has the picture of its first lesson, and one with neither has none
+export function seesFigure(p, lessons = []) {
+  const v = viewOf(p.facts), lz = lessons[0], cover = v || !lz ? null : coverOf(lz);
+  if (!v && !cover) return null;
+  return h('figure', { class: 'look', id: 'sees', 'data-of': v ? 'facts' : 'lesson' }, picture({ kind: cover ? cover.kind : null, picture: { art: v ? v.art : cover.art } }),
+    h('figcaption', null, h('b', null, v ? v.title : cover.name), h('span', { class: 'why' }, v ? v.line : cover.line + '.')));
 }

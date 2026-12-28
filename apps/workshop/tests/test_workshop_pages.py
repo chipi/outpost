@@ -135,11 +135,18 @@ LONG_MAKER = "RealSense (formerly Intel RealSense Technology)"  # the production
 
 
 def tab(page, name):
-    """The unit page keeps Record, Presets, Learning the camera and Runs in tabs under the view, all closed until one is asked for: one panel shows at a time, so a test opens the one it uses
-    (a tab clicked while its panel is open closes it, so an open one is left as it is)."""
-    if page.get_attribute(f"[role=tab][data-tab={name}]", "aria-selected") != "true":
-        page.click(f"[role=tab][data-tab={name}]")
-    page.wait_for_selector(f"#panel-{name}:not([hidden])")
+    """The device page keeps everything beside and under its live picture in folds, each closed until asked for: opens the one a test uses (an open one is left as it is). Record and Stop are
+    at the top of the page; how many frames a recording keeps is under Recordings and runs."""
+    name = {"record": "runs"}.get(name, name)
+    page.wait_for_selector(f"#tab-{name}")
+    if not page.evaluate("(k) => document.getElementById('fold-' + k).open", name):
+        page.click(f"#tab-{name}")
+    page.wait_for_function("(k) => document.getElementById('fold-' + k).open", arg=name)
+
+
+# opens the device page's folds as they are drawn, for the checks of what is in them; the ones that check the closed page ask for it (`folds=False`). "How it works" stays closed: it loads its lesson when opened
+OPEN_FOLDS = """if (location.pathname.includes('/units/')) new MutationObserver(() => { for (const d of document.querySelectorAll('.rl-fold:not([data-test-opened])')) { d.dataset.testOpened = '1'; if (d.id === 'fold-how' || d.open) continue;
+    d.dataset.quiet = '1'; d.open = true; } }).observe(document, { childList: true, subtree: true });"""
 
 
 def open_fold(page, name):
@@ -177,10 +184,12 @@ LIST_VIEW = """(() => { try { if (!localStorage.getItem('rl.layouts.views')) { l
 TILES = "/* no view chosen */"
 
 
-def open_page(browser, url, scheme="dark", width=1100, route=None, init_script=None):
+def open_page(browser, url, scheme="dark", width=1100, route=None, init_script=None, folds=True):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
     if TILES not in (init_script or ""):
         ctx.add_init_script(LIST_VIEW)
+    if folds:
+        ctx.add_init_script(OPEN_FOLDS)
     if init_script:
         ctx.add_init_script(init_script)
     page = ctx.new_page()
@@ -1236,7 +1245,7 @@ def checks(browser, base):
     page.wait_for_selector("#details")
     t = page.inner_text("main")
     check("a unit no reader has shows its record, says why no reader has it and draws no viewer", "OAK-1" in t and "0000000000000000AA" in t
-          and "no reader has a device with serial 0000000000000000AA" in page.inner_text("#live-why") and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
+          and "No reader has a device with serial 0000000000000000AA" in page.inner_text("#live-why") and page.evaluate("document.querySelectorAll('canvas, .vw-panel').length") == 0, t[:200])
     check("a unit's page has no console error or failed request", not problems, problems)
     ctx.close()
     ctx, page, problems = open_page(browser, base + "/units/GHOST-1")
@@ -1735,7 +1744,7 @@ def lidar_checks(browser, scratch):
         ctx, page, problems = open_page(browser, base + "/units/LIDAR-1")
         page.wait_for_selector("#rerecord")
         check("C1 stale: a firmware that differs is stale with the reason, and the calibration is not named as a difference", "stale" in page.inner_text("#unit-chips") and len(page.locator("[data-stale-reason]").all()) == 1
-              and "firmware" in page.inner_text("[data-stale-reason]"), page.inner_text("#unit-chips"))
+              and "firmware" in page.inner_text("[data-stale-reason]").lower(), page.inner_text("#unit-chips"))
         page.click("#rerecord")
         page.wait_for_selector("#rerecord-done")
         check("C1 stale: Re-record writes the device's firmware and says only the firmware changed", json.loads(units_path.read_text())["LIDAR-1"]["firmware"] == firmware
@@ -1806,25 +1815,20 @@ def as_lidar_rate(rate):
 
 
 def lidar_unit_polish(page, tag, w):
-    """The lidar unit page's polish (the operator, 2026-12-23): a unit with no image stream has no view switch (a), the model line names the maker once (b), the product picture is
-    contained in its frame at its own shape (c), a side pane that holds more than fits scrolls with a scrollbar that is drawn (d), and the scan's caption stays inside the frame (e)."""
+    """The lidar unit page's polish (the operator, 2026-12-23): a unit with no image stream has no view switch (a), the model line names the maker once (b), nothing
+    beside or under the picture is wider than its column (c), and the scan's caption stays inside the frame (d)."""
     d = page.evaluate("""(() => { const r = (e) => e.getBoundingClientRect(), vis = (e) => { const c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden' && r(e).width > 0; };
-        const img = document.querySelector('.ident .photo img'), fr = document.querySelector('.ident .photo'), model = document.querySelector('.ident .model').innerText;
-        const panes = ['.u-left', '.u-right'].map((s) => { const e = document.querySelector(s); return [s, e.scrollHeight - e.clientHeight, e.offsetWidth - e.clientWidth, getComputedStyle(e).overflowY, getComputedStyle(e).scrollbarWidth, getComputedStyle(e).backgroundImage]; });
+        const model = document.querySelector('.rl-head p a').innerText;
+        const over = ['.u-side', '.folds'].map((s) => [...document.querySelectorAll(s)].map((e) => e.scrollWidth - e.clientWidth)).flat();
         const ro = document.querySelector('.vw-panel[data-topic="/lidar/scan"] output.vw-readout'), v = r(document.querySelector('#viewer')), pn = r(document.querySelector('.vw-panel[data-topic="/lidar/scan"]')), vw = document.querySelector('#viewer');
         const back = document.querySelector('.viewtools');
         return { buttons: [...document.querySelectorAll('[data-view-button]')].filter(vis).map((b) => b.textContent), switchShown: [...document.querySelectorAll('.viewtools .vw-seg')].some(vis),
                  overlays: [...document.querySelectorAll('.viewtools .vw-ov-btn')].some(vis), model,
-                 img: img && { nat: [img.naturalWidth, img.naturalHeight], box: [r(img).width, r(img).height], fit: getComputedStyle(img).objectFit, pad: Math.min(r(img).left - r(fr).left, r(fr).right - r(img).right, r(img).top - r(fr).top, r(fr).bottom - r(img).bottom), inside: r(img).left >= r(fr).left - 0.5 && r(img).right <= r(fr).right + 0.5 && r(img).top >= r(fr).top - 0.5 && r(img).bottom <= r(fr).bottom + 0.5, frame: [r(fr).width, r(fr).height] },
-                 panes, readout: ro && { sw: ro.scrollWidth, cw: ro.clientWidth, bottom: r(ro).bottom, right: r(ro).right, left: r(ro).left }, viewer: [v.left, v.right, v.bottom, vw.scrollHeight - vw.clientHeight], panel: [pn.left, pn.right, pn.bottom] }; })()""")
+                 over, readout: ro && { sw: ro.scrollWidth, cw: ro.clientWidth, bottom: r(ro).bottom, right: r(ro).right, left: r(ro).left }, viewer: [v.left, v.right, v.bottom, vw.scrollHeight - vw.clientHeight], panel: [pn.left, pn.right, pn.bottom] }; })()""")
     check(f"{tag}: a lidar offers no image stream, so the page shows no view switch (Colour, Depth, Point cloud, Wipe, Side by side)", d["buttons"] == [] and not d["switchShown"], d["buttons"])
     check(f"{tag}: the model line says the maker once ('SLAMTEC RPLIDAR C1'), as the API names it", d["model"] == "SLAMTEC RPLIDAR C1", d["model"])
-    img = d["img"]
-    check(f"{tag}: the product picture is contained in its frame the way the sensor page's is (object-fit contain, the whole picture inside the frame, with room round it) and the frame is at least 6 rem high",
-          img and img["fit"] == "contain" and img["inside"] and img["pad"] >= 4 and img["frame"][1] >= 96, d["img"])
     if w == 1440:
-        check(f"{tag}: a side pane that holds more than fits scrolls inside itself, its scrollbar is not turned off and a shadow at the edge says there is more (the headless browser hides scrollbars, so the shadow is what the check can see), or the pane fits whole",
-              all(p[1] <= 1 or (p[3] in ("auto", "scroll") and p[4] != "none" and "gradient" in p[5]) for p in d["panes"]), d["panes"])
+        check(f"{tag}: nothing beside or under the picture is wider than its column", all(x <= 1 for x in d["over"]), d["over"])
         ro = d["readout"]
         check(f"{tag}: the scan's caption stays inside the frame: no wider than its panel, and no lower than the view's box", ro and ro["sw"] <= ro["cw"] + 1 and ro["left"] >= d["panel"][0] - 1 and ro["right"] <= d["panel"][1] + 1 and ro["bottom"] <= d["viewer"][2] + 1
               and d["panel"][2] <= d["viewer"][2] + 1 and d["viewer"][3] <= 1, [d["readout"], d["panel"], d["viewer"]])
@@ -1853,8 +1857,8 @@ def lidar_view_checks(browser, base):
             want = get_json(base, "/units/LIDAR-1/scan-view")
             a = page.evaluate("window.viewer.debug.scan")
             # P1: the rings
-            check(f"{tag}: the tab is named for the lidar and the page asked the scan view of the API (with the spin rate the reader measured)", page.inner_text("#tab-learn") == "Learning the lidar"
-                  and any("rate_hz=" in u for u in asked), [page.inner_text("#tab-learn"), asked])
+            check(f"{tag}: the tab is named for the lidar and the page asked the scan view of the API (with the spin rate the reader measured)", page.inner_text("#tab-learn > b") == "Learning the lidar"
+                  and any("rate_hz=" in u for u in asked), [page.inner_text("#tab-learn > b"), asked])
             labels = a["ringLabels"]
             check(f"{tag}: each ring is labelled with the point spacing at it, the API's gap at 1 m ({want['gap_at_1m_mm']:.2f} mm) times the ring's radius",
                   labels and all(l == f"{r:g} m \u00b7 {gap_text(want['gap_at_1m_mm'] * r)} mm" for l, r in zip(labels, a["rings"])), [labels, a["rings"]])
@@ -1884,8 +1888,8 @@ def lidar_view_checks(browser, base):
             check(f"{tag}: a chart of the range accuracy and half the spacing against distance is drawn, with where they are equal marked", sv["chart"] == 1)
             check(f"{tag}: the panel says the maker gives no bearing error (the across-beam position error is not given) and calls the spacing what can hide, not an error", "not given" in sv["text"] and "what can hide" in sv["text"] and "white target" in sv["text"])
             if w == 1440:
-                g = page.evaluate("(() => { const p = document.querySelector('#panel-learn'), s = document.querySelector('.u-strip').getBoundingClientRect(); return [p.getBoundingClientRect().bottom <= s.top + 1, document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]; })()")
-                check(f"{tag}: with Learning the lidar open the panel ends above the strip and the page is still one screen", g[0] and g[1] == g[2] and g[3] <= g[4], g)
+                g = page.evaluate("(() => { const p = document.querySelector('#fold-learn').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return [p.left >= m.left && p.right <= m.right, p.width > 1000, document.documentElement.scrollWidth, innerWidth]; })()")
+                check(f"{tag}: with Learning the lidar open it has the width of the page, and nothing goes past its side", g[0] and g[1] and g[2] <= g[3], g)
             # the switches
             page.click("label:has(#sv-rings)")
             page.wait_for_function("window.viewer.debug.scan.ringLabels[0].indexOf('\u00b7') < 0", timeout=10000)
@@ -1967,8 +1971,8 @@ def lidar_view_checks(browser, base):
 def values_on_one_line(page, tag, scope):
     """Every label and value row of the panes in `scope` (a selector) has its value, and its chip, on one line: the value is not wrapped and not cut, and the chip is level with it."""
     bad = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dd, ' + scope + ' .mrow-top > :last-child')].filter((dd) => { const r = dd.getBoundingClientRect(), t = dd.querySelector('.chips');
-        const pane = dd.closest('.u-pane') ? dd.closest('.u-pane').getBoundingClientRect() : null;
-        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (pane && r.right > pane.right - 8) || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
+        const pane = dd.closest('.rl-fold-body') ? dd.closest('.rl-fold-body').getBoundingClientRect() : null;
+        return r.width > 0 && (r.height > 28 || dd.scrollWidth > dd.clientWidth + 1 || (pane && r.right > pane.right + 1) || (t && Math.abs(t.getBoundingClientRect().top + t.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) > 4)); })
         .map((dd) => [dd.parentElement.dataset.k, dd.innerText, Math.round(dd.getBoundingClientRect().height), dd.scrollWidth, dd.clientWidth])""", scope)
     check(f"{tag}: every value in {scope} is on one line with its chip, none wrapped, cut or beyond the pane's edge", not bad, bad[:6])
     broken = page.evaluate("""(scope) => [...document.querySelectorAll(scope + ' .kvx dt')].filter((dt) => { const r = dt.getBoundingClientRect(); if (!(r.width > 0)) return false; const words = dt.innerText.split(/\\s+/);
@@ -2085,7 +2089,7 @@ def imu_view_checks(browser, base):
                   and "0.000" not in d["results"] and "\u00b1" not in d["bias"], [d["nonoise"], d["walk"], d["nb"], d["bias"]])
             tab(page, "learn")
             l = page.evaluate("""(() => { const r = (k) => (document.querySelector(`#sensor-learn [data-k=${k}]`) || {}).innerText || ''; return { bias: r('assumed-bias'), e10: r('assumed-10'), e60: r('assumed-60'), e600: r('assumed-600'),
-                tag: [...document.querySelectorAll('#sensor-learn [data-k=assumed-bias] [data-tag]')].map(e => e.dataset.tag), tab: document.querySelector('#tab-learn').innerText }; })()""")
+                tag: [...document.querySelectorAll('#sensor-learn [data-k=assumed-bias] [data-tag]')].map(e => e.dataset.tag), tab: document.querySelector('#tab-learn > b').innerText }; })()""")
             check(f"{tag}: Learning the sensor has the assumed bias, 0.1 deg/s, marked assumed, and its errors after 10, 60 and 600 s", "0.1" in l["bias"] and l["tag"] == ["assumed"] and "1.0" in l["e10"] and "6.0" in l["e60"] and "60" in l["e600"], l)
             check(f"{tag}: the tab is named Learning the sensor", l["tab"] == "Learning the sensor", l["tab"])
             if w == 1440 and scheme == "dark":
@@ -2185,7 +2189,7 @@ def tof_checks(browser, scratch):
                 check(f"{tag}: the API asked for the camera image's own aspect, not a guess", any("aspect=" in u for u in asked) and abs(get_json(base, next(u for u in reversed(asked) if "aspect=" in u).split("/api/v1", 1)[1])["camera"]["aspect"] - 4 / 3) < 1e-3, asked[-1][-80:])
                 tab(page, "learn")
                 l = page.evaluate("""(() => ({ ex: [...document.querySelectorAll('#zone-examples li')].map(e => e.innerText), obj: document.querySelector('#zone-object').innerText, objtag: document.querySelector('#zone-object [data-tag]').dataset.tag,
-                    foot: document.querySelector('#zone-foot').innerText, tab: document.querySelector('#tab-learn').innerText }))()""")
+                    foot: document.querySelector('#zone-foot').innerText, tab: document.querySelector('#tab-learn > b').innerText }))()""")
                 check(f"{tag}: Learning the sensor lists the footprint at 1, 3 and 4 m as the API computed it ({want['footprint']['examples'][0]['mm']:.1f} mm at 1 m)", len(l["ex"]) == 3 and "103.6 mm" in l["ex"][0] and "310.7 mm" in l["ex"][1] and "414.2 mm" in l["ex"][2] and l["tab"] == "Learning the sensor", l)
                 check(f"{tag}: each footprint is the average and the page gives the innermost zone's and the outermost zone's too (98.5 and 110.9 mm at 1 m), and says the maker's two fields of view disagree",
                       "on average (98.5 mm for the innermost, 110.9 mm for the outermost)" in l["ex"][0] and "disagree" in page.inner_text("#zone-fov-check") and "Average footprint at 1 m" in page.inner_text("#sensor-learn"), [l["ex"], page.inner_text("#zone-fov-check")])
@@ -2461,7 +2465,6 @@ def detections_camera_checks(browser, scratch):
                     values_on_one_line(page, tag, "#sensor-learn")
                     if w == 1440 and scheme == "dark":
                         fits_screen(page, tag)
-                    page.click("#tab-record") if page.locator("#tab-record").count() else None
                     page.evaluate("document.querySelector('#camera-view').scrollIntoView({ block: 'start' })")
                     shot(page, f"{unit.lower()}-camera", scheme, w)
                     if w == 390:
@@ -2534,7 +2537,7 @@ def rpc_of(base, reader, method, **params):
 
 def no_empty_sections(page, tag):
     """No section of the unit page shows a heading with nothing under it: while a reader is still answering, the section says what it waits for."""
-    empty = page.evaluate("""[...document.querySelectorAll('.u-pane .u-sec')].filter(s => getComputedStyle(s).display !== 'none' && s.querySelector('h2'))
+    empty = page.evaluate("""[...document.querySelectorAll('main .u-sec')].filter(s => getComputedStyle(s).display !== 'none' && s.querySelector('h2'))
         .filter(s => { const h = s.querySelector('h2'); return s.innerText.replace(h.innerText, '').trim().length === 0; }).map(s => s.querySelector('h2').innerText)""")
     check(f"{tag}: no section shows a heading with nothing under it", not empty, empty)
 
@@ -2719,7 +2722,7 @@ def iphone_checks(browser, scratch):
         ctx, page, problems = open_page(browser, base + "/units/PHONE-1")
         page.wait_for_selector("#rerecord")
         check("iPhone stale: an OS version that differs is stale with the reason, and the calibration is not named", "stale" in page.inner_text("#unit-chips") and len(page.locator("[data-stale-reason]").all()) == 1
-              and "firmware" in page.inner_text("[data-stale-reason]"), page.inner_text("#unit-chips"))
+              and "firmware" in page.inner_text("[data-stale-reason]").lower(), page.inner_text("#unit-chips"))
         page.click("#rerecord")
         page.wait_for_selector("#rerecord-done")
         check("iPhone stale: Re-record writes the phone's OS version and says only the firmware changed", json.loads(units_path.read_text())["PHONE-1"]["firmware"] == "18.2"
@@ -3097,8 +3100,8 @@ def phone_view_checks(browser, base):
             check(f"{tag}: the smallest object: a row for each width (100, 50, 25 mm, marked assumed: sizes to try) and every result not measured", [r[0].split(" ")[0] for r in m["orows"]] == ["100", "50", "25"]
                   and m["onm"] == 9 and set(m["otags"]) == {"assumed"}, m)
             if w == 1440:
-                g = page.evaluate("(() => { const p = document.querySelector('#panel-measure'), s = document.querySelector('.u-strip').getBoundingClientRect(); return [p.getBoundingClientRect().bottom <= s.top + 1, document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]; })()")
-                check(f"{tag}: with Measure open the panel ends above the strip and the page is still one screen", g[0] and g[1] == g[2] and g[3] <= g[4], g)
+                g = page.evaluate("(() => { const p = document.querySelector('#fold-measure').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return [p.left >= m.left && p.right <= m.right, p.width > 1000, document.documentElement.scrollWidth, innerWidth]; })()")
+                check(f"{tag}: with Measure open it has the width of the page, and nothing goes past its side", g[0] and g[1] and g[2] <= g[3], g)
             shot(page, "iphone-measure", scheme, w)
             # the camera ruler: the colour view, two clicks on the frame, the typed ruler and tape
             page.evaluate("document.querySelector('#measure-ruler').scrollIntoView({ block: 'start' })")
@@ -3213,21 +3216,23 @@ def phone_audit(page, tag):
 
 
 def phone_order(page, tag):
-    """The mockup's order on a phone: the view, the strip, the moment and settings, then the unit."""
-    tops = page.evaluate("['.u-centre', '.u-strip', '.u-right', '.u-left'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top + scrollY))")
-    check(f"{tag}: at 390 px the panes stack as the mockup does: the view, the strip, the right pane, the unit", tops == sorted(set(tops)), tops)
+    """On a phone: the device's name and its buttons, the picture, what stood beside it, then what stood under both."""
+    tops = page.evaluate("['.rl-head', '.u-centre', '.u-side', 'main > .folds'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top + scrollY))")
+    check(f"{tag}: at 390 px the page is one column: the name, the picture, what it sees and the settings, then the rest", tops == sorted(set(tops)), tops)
 
 
 def fits_screen(page, tag):
-    """UXS-003's unit page on a desk is one screen, as the mockup's grid: the bar, three columns, the strip and the footer have fixed heights, so at 1440 x 900 the page does not
-    scroll (its height is the window's), the strip is 168 px, and a column that holds more than fits scrolls inside itself."""
-    d = page.evaluate("""(() => { const col = (s) => { const e = document.querySelector(s), c = getComputedStyle(e); return [c.overflowY, Math.round(e.getBoundingClientRect().bottom)]; };
-        const strip = document.querySelector('.u-strip').getBoundingClientRect();
-        return { doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth], body: document.body.scrollHeight,
-                 cols: ['.u-left', '.u-centre', '.u-right'].map(col), strip: Math.round(strip.height), stripTop: Math.round(strip.top), foot: Math.round(document.querySelector('footer#prov').getBoundingClientRect().bottom) }; })()""")
-    check(f"{tag}: at 1440 x 900 the page does not scroll: its height is the window's, and it does not scroll sideways", d["doc"][0] == d["doc"][1] and d["doc"][2] <= d["doc"][3] and d["body"] <= d["doc"][1], d)
-    check(f"{tag}: the three columns scroll inside themselves and end where the strip starts, the strip is 168 px, and the footer ends with the window",
-          all(c[0] in ("auto", "scroll") and c[1] <= d["stripTop"] + 1 for c in d["cols"]) and d["strip"] == 168 and d["foot"] == d["doc"][1], d)
+    """UXS-003's device page on a desk: at 1440 x 900 the live picture with its tools and its words is whole in the first screen, nothing goes past the side, and the picture stays in sight while what
+    stands beside it (the streams, the settings, the numbers) is scrolled."""
+    d = page.evaluate("""(async () => { const box = () => { const b = document.querySelector('.u-centre').getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; }, y = scrollY;
+        scrollTo(0, 0); const first = box(), front = document.querySelector('.bench-front').getBoundingClientRect(), side = document.querySelector('.u-side').getBoundingClientRect(), c = document.querySelector('.u-centre').getBoundingClientRect();
+        const room = Math.round(front.height - c.height), down = Math.min(400, room); scrollTo(0, front.top + down); const then = box(); scrollTo(0, y);
+        return { first, then, room, bar: Math.round(document.querySelector('header.top').getBoundingClientRect().bottom), beside: side.left >= c.right && Math.abs(side.top - c.top) <= 1, wide: [Math.round(c.width), Math.round(side.width)],
+                 doc: [document.documentElement.scrollWidth, innerWidth, innerHeight] }; })()""")
+    check(f"{tag}: at 1440 x 900 the picture, its tools and its words are whole in the first screen, with the streams and settings beside it from the same top, and no sideways scroll",
+          d["first"][0] >= 0 and d["first"][1] <= d["doc"][2] and d["beside"] and d["wide"][0] > 700 and d["wide"][1] >= 320 and d["doc"][0] <= d["doc"][1], d)
+    if d["room"] >= 100:
+        check(f"{tag}: scrolled down the settings beside it, the picture is still whole on the screen, under the bar", d["then"][0] >= 0 and d["then"][1] <= d["doc"][2], d)
 
 
 VISIBLE_PANELS = "[...document.querySelectorAll('#viewer .vw-panels > .vw-panel')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.rank)"
@@ -3244,13 +3249,14 @@ def view_checks(page, tag):
                  next: document.querySelector('#viewer').nextElementSibling.className, after: document.querySelector('.viewtools').nextElementSibling.className }; })()""")
     check(f"{tag}: the view switch (Colour, Depth, Point cloud, Wipe, Side by side) and the Overlays button are in the view toolbar's slot, under the frame, inside the centre column",
           where["inSlot"] and where["labels"] == ["Colour", "Depth", "Point cloud", "Wipe", "Side by side"] and where["ov"] and where["notInViewer"]
-          and where["bar"][0] >= where["frame"][1] - 1 and where["bar"][3] <= where["centre"][3] and where["bar"][1] <= where["centre"][1] and where["next"] == "viewtools" and where["after"] == "tabs", where)
+          and where["bar"][0] >= where["frame"][1] - 1 and where["bar"][3] <= where["centre"][3] and where["bar"][1] <= where["centre"][1] and where["next"] == "viewtools" and where["after"] == "view-head", where)
     check(f"{tag}: the centre shows one frame at a time: only the colour panel to begin with", page.evaluate(VISIBLE_PANELS) == ["1"], page.evaluate(VISIBLE_PANELS))
     page.wait_for_function("[...document.querySelectorAll('[data-view-button]')].every(b => !b.disabled)", timeout=20000)
+    page.evaluate("scrollTo(0, 0)")
     for name, rank in (("depth", "0"), ("cloud", "2"), ("colour", "1")):
         page.click(f'[data-view-button="{name}"]')
-        check(f"{tag}: {name} shows alone, the switch says so, and the page still does not scroll", page.evaluate("window.viewer.view") == name and page.evaluate(VISIBLE_PANELS) == [rank]
-              and page.get_attribute(f'[data-view-button="{name}"]', "aria-pressed") == "true" and page.evaluate("document.documentElement.scrollHeight") == page.evaluate("innerHeight"), page.evaluate(VISIBLE_PANELS))
+        check(f"{tag}: {name} shows alone, the switch says so, and the picture with its tools and words stays whole on the screen", page.evaluate("window.viewer.view") == name and page.evaluate(VISIBLE_PANELS) == [rank]
+              and page.get_attribute(f'[data-view-button="{name}"]', "aria-pressed") == "true" and page.evaluate("scrollY === 0 && document.querySelector('.u-centre').getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth"), page.evaluate(VISIBLE_PANELS))
     page.click('[data-view-button="wipe"]')
     page.wait_for_selector(".vw-compose[data-mode=wipe] .vw-wipe-line", state="visible")
     w = page.evaluate("""(() => { const b = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom)]; };
@@ -3259,9 +3265,9 @@ def view_checks(page, tag):
           and w["line"][0] >= w["box"][0] - 10 and w["line"][1] <= w["box"][1] + 10 and w["box"][1] <= w["centre"][1] and w["bar"][3] <= w["centre"][3] and page.is_visible('[data-view-button="wipe"]'), w)
     page.click('[data-view-button="sbs"]')
     page.wait_for_selector(".vw-compose[data-mode=sbs]", state="visible")
-    check(f"{tag}: Side by side shows both frames inside the centre column, and the page does not scroll",
+    check(f"{tag}: Side by side shows both frames inside the picture's card, which stays whole on the screen",
           page.evaluate("[...document.querySelectorAll('.vw-compose .vw-stage')].map(s => Math.round(s.getBoundingClientRect().right) <= document.querySelector('.u-centre').getBoundingClientRect().right)") == [True, True]
-          and page.evaluate("document.documentElement.scrollHeight") == page.evaluate("innerHeight"))
+          and page.evaluate("scrollY === 0 && document.querySelector('.u-centre').getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth"))
     page.click('[data-view-button="colour"]')
     page.wait_for_selector("#moment dt[data-k=nearest-row]", timeout=15000)
     r = page.evaluate("""(() => { const e = document.querySelector('[data-readout=nearest]');
@@ -3285,16 +3291,15 @@ FRAME = """(() => { const r = (e) => { const b = e.getBoundingClientRect(); retu
     const shown = [...document.querySelectorAll('#viewer .vw-panels > .vw-panel')].find(p => getComputedStyle(p).display !== 'none'), canvas = shown && shown.querySelector('.vw-canvas');
     const v = document.querySelector('#viewer'), cs = getComputedStyle(v), centre = document.querySelector('.u-centre');
     const room = { w: v.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h: v.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) };
-    return { frame: canvas && r(canvas), room, ar: Number(getComputedStyle(centre).getPropertyValue('--frame-ar')), centre: r(centre), strip: r(document.querySelector('.u-strip')),
+    return { frame: canvas && r(canvas), room, ar: Number(getComputedStyle(centre).getPropertyValue('--frame-ar')), centre: r(centre),
              doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth] }; })()"""
-# the frame at 1440 x 900 for the fake's 64 x 48 (4:3): what the centre's 888 px of width and the height the bar, the caption, the toolbar, the tabs and the strip leave allow
-# a 48 px bar (libs/web/ui.css .ui-topbar) leaves 15 px less of the centre's height than the 33 px bar did, so the 4:3 frame is 699 px wide, not 719
+# the frame at 1440 x 900 for the fake's 64 x 48 (4:3): the picture's card is 857 px wide, and the bar, the name, the tools and the words leave the frame about 590 px of height
 MIN_FRAME_W = 690
 
 
 def layout_checks(page, tag):
-    """UXS-003's centre at 1440 x 900: the camera's identity line, the viewer's panel title and its Stats panel are not in it, the frame has the stream's own aspect and takes the
-    centre's width or height, whichever binds, and the four tabs are in the first screen with their panels closed; each opens inside the centre, and the page still does not scroll."""
+    """UXS-003's device page at 1440 x 900 as it opens: the camera's identity line, the viewer's panel title and its Stats panel are not in the picture, the frame has the stream's own aspect and
+    takes its card's width or the screen's height, whichever binds, and everything else is a line each, closed; each opens in its place and leaves the picture as it was."""
     check(f"{tag}: the viewer draws no identity line, no panel title and no Stats panel over or under the frame", page.locator("#viewer .vw-header").count() == 0
           and page.evaluate("[...document.querySelectorAll('#viewer .vw-panel > h3')].filter(h => h.getBoundingClientRect().width > 0).length") == 0
           and not page.is_visible("#viewer .vw-stats"))
@@ -3304,40 +3309,36 @@ def layout_checks(page, tag):
     f = page.evaluate(FRAME)
     fr, room = f["frame"], f["room"]
     check(f"{tag}: the frame has the stream's own aspect ratio (streams.list: width over height), not a fixed 4:3", f["ar"] > 0 and abs(fr["w"] / fr["h"] - f["ar"]) < 0.02, f)
-    check(f"{tag}: the frame takes the centre's width or its height, whichever binds", min(room["w"] - fr["w"], room["h"] - fr["h"]) <= 2 and fr["w"] <= room["w"] + 1 and fr["h"] <= room["h"] + 1, f)
+    check(f"{tag}: the frame takes its card's width or the height the screen leaves, whichever binds", (room["w"] - fr["w"] <= 2 or 900 - f["centre"]["b"] <= 40) and fr["w"] <= room["w"] + 1 and f["centre"]["b"] <= 900, f)
     check(f"{tag}: the frame is at least {MIN_FRAME_W} px wide at 1440 x 900 (it was 530)", fr["w"] >= MIN_FRAME_W, f)
-    tabs = page.evaluate("""[...document.querySelectorAll('.tabs [role=tab]')].map(t => { const b = t.getBoundingClientRect(), s = document.querySelector('.u-strip').getBoundingClientRect(); return [t.textContent, b.top >= 0 && b.bottom <= s.top && b.bottom <= innerHeight, b.height > 0]; })""")
-    check(f"{tag}: Record, Presets, Learning the camera and Runs are in the first screen, above the strip, with no scrolling", [t[0] for t in tabs] == ["Record", "Presets", "Learning the camera", "Runs"]
-          and all(t[1] and t[2] for t in tabs) and page.evaluate("scrollY") == 0 and f["doc"][0] == f["doc"][1], tabs)
-    check(f"{tag}: every panel is closed to begin with", page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
-    for name in ("record", "presets", "learn", "runs"):
+    want = {"u-side": ["Streams", "Settings", "Numbers now", "Checks"], "below": ["Recordings and runs", "Presets", "Learning the camera", "What happened", "About this device"]}
+    folds = page.evaluate("""(() => { const l = (s) => [...document.querySelectorAll(s)].map(d => d.querySelector('summary > b').textContent); return { side: l('.u-side .rl-fold'), below: l('main > .folds > .rl-fold'),
+        open: document.querySelectorAll('.rl-fold[open]').length, hints: [...document.querySelectorAll('.u-side .rl-fold > summary')].map(x => x.innerText.replace(/\\s+/g, ' ')), lines: [...document.querySelectorAll('.u-side .rl-fold > summary')].every(x => x.getBoundingClientRect().bottom <= innerHeight) }; })()""")
+    check(f"{tag}: beside the picture stand Streams, Settings, Numbers now and Checks, in the first screen, and under both the recordings, the presets, the learning, what happened and the record, every one closed",
+          folds["side"] == want["u-side"] and folds["below"] == want["below"] and folds["open"] == 0 and folds["lines"], folds)
+    check(f"{tag}: a closed line says what it holds: how many streams are on, how many settings, the stream's rate and drops, and whether the record matches",
+          re.search(r"Streams \d on", folds["hints"][0]) and re.search(r"Settings \d+", folds["hints"][1]) and re.search(r"depth \d+ fps . \d+ dropped since start", folds["hints"][2]) and "matches its record" in folds["hints"][3], folds["hints"])
+    for name in ("streams", "settings", "now", "checks", "runs", "presets", "learn", "moments", "about"):
         page.click(f"#tab-{name}")
-        page.wait_for_selector(f"#panel-{name}:not([hidden])")
-        g = page.evaluate("""(n) => { const b = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.right)]; };
-            const p = document.querySelector('#panel-' + n), c = document.querySelector('.u-centre'), s = document.querySelector('.u-strip'), tb = document.querySelector('.tabs');
-            return { panel: b(p), centre: b(c), strip: b(s), tabs: b(tb), doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth], h: p.getBoundingClientRect().height }; }""", name)
-        check(f"{tag}: the {name} panel opens under the tabs inside the centre, above the strip, tall enough to use, and the page does not scroll",
-              g["panel"][0] >= g["tabs"][1] - 1 and g["panel"][1] <= g["strip"][0] + 1 and g["panel"][2] >= g["centre"][2] - 1 and g["panel"][3] <= g["centre"][3] + 1 and g["h"] >= 120
-              and g["doc"][0] == g["doc"][1] and g["doc"][2] <= g["doc"][3], g)
-        check(f"{tag}: with the {name} panel open the frame is still drawn and no smaller than 300 px", page.evaluate(FRAME)["frame"]["w"] >= 300)
-    page.click("#tab-record")
-    page.click("#tab-record")
+        page.wait_for_function("(k) => document.getElementById('fold-' + k).open && new URLSearchParams(location.search).get('tab') === k", arg=name)
+        g = page.evaluate("(k) => { const b = document.querySelector('#fold-' + k + ' > .rl-fold-body').getBoundingClientRect(), p = document.getElementById('fold-' + k).parentElement.getBoundingClientRect(); return [b.height, b.left >= p.left, b.right <= p.right + 1, document.documentElement.scrollWidth <= innerWidth]; }", name)
+        check(f"{tag}: {name} opens in its place, has an address, and nothing goes past its side", g[0] > 20 and all(g[1:]), g)
+        page.focus(f"#tab-{name}")
+        page.keyboard.press("Escape")
+        page.wait_for_function("(k) => !document.getElementById('fold-' + k).open && !location.search", arg=name)
+    page.evaluate("scrollTo(0, 0)")
+    settle(page)
     shown = page.evaluate(FRAME)["frame"]
-    check(f"{tag}: Record, Stop and the rate are usable from the open Record panel and it closes with a second click, giving the frame back its size",
-          page.get_attribute("#tab-record", "aria-selected") == "false" and abs(shown["w"] - fr["w"]) < 2 and abs(shown["h"] - fr["h"]) < 2, [shown, fr])
-    page.click("#tab-record")
-    check(f"{tag}: Record and the rate are enabled and visible in the open panel, Stop is there (off until a recording)", page.is_enabled("#rec-start") and page.is_visible("#rec-start") and page.is_enabled("#rec-rate")
-          and page.is_visible("#rec-rate") and page.is_visible("#rec-stop") and page.is_disabled("#rec-stop"))
-    page.focus("#tab-record")
-    page.keyboard.press("Escape")
-    check(f"{tag}: Escape on a tab closes its panel", page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
+    check(f"{tag}: Escape closed each one, and the picture has the size it had", page.locator(".rl-fold[open]").count() == 0 and abs(shown["w"] - fr["w"]) < 2 and abs(shown["h"] - fr["h"]) < 2, [shown, fr])
+    check(f"{tag}: Record and Snapshot stand at the top with nothing opened, Stop only while a recording runs", page.is_visible(".rl-head #rec-start") and page.is_enabled("#rec-start") and page.is_visible(".rl-head #snapshot")
+          and not page.is_visible("#rec-stop") and page.is_disabled("#rec-stop") and not page.is_visible("#rec-status"))
     # the depth controls
     page.click('[data-view-button="depth"]')
     check(f"{tag}: Depth controls is a button in the view toolbar, closed", page.is_visible(".viewtools .vw-fold-btn") and page.get_attribute(".vw-fold-btn", "aria-expanded") == "false" and not page.is_visible("#vw-near-0"))
     open_depth_controls(page)
     d = page.evaluate("""(() => { const c = document.querySelector('.u-centre').getBoundingClientRect(), p = document.querySelector('.vw-fold-pop').getBoundingClientRect();
-        return { inside: p.top >= c.top - 1 && p.bottom <= c.bottom + 1 && p.left >= c.left - 1 && p.right <= c.right + 1, doc: [document.documentElement.scrollHeight, innerHeight] }; })()""")
-    check(f"{tag}: Depth controls opens inside the centre with Near, Far, the four region fields, Set region and Clear region", d["inside"] and d["doc"][0] == d["doc"][1]
+        return { inside: p.top >= 0 && p.bottom <= innerHeight && p.left >= c.left - 1 && p.right <= c.right + 1, doc: [document.documentElement.scrollHeight, innerHeight] }; })()""")
+    check(f"{tag}: Depth controls opens over the picture, whole on the screen, with Near, Far, the four region fields, Set region and Clear region", d["inside"]
           and all(page.is_visible(x) for x in ("#vw-near-0", "#vw-far-0", "#vw-region-x0", "#vw-region-y0", "#vw-region-x1", "#vw-region-y1", "text=Set region", "text=Clear region")), d)
     page.keyboard.press("Escape")
     check(f"{tag}: Escape closes Depth controls", page.get_attribute(".vw-fold-btn", "aria-expanded") == "false")
@@ -3456,32 +3457,32 @@ def unit_page_checks(browser, base, scratch):
     BASE_FOR_GAPS[0] = base
     for scheme in ("dark", "light"):
         for width in (1440, 390):
+            tag = f"unit {scheme} {width}"
+            if width == 1440:      # as it opens, every fold closed
+                ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width, folds=False)
+                page.wait_for_selector("#controls [data-setting]", state="attached", timeout=20000)
+                page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.stats && !document.querySelector('.now-hint').hidden", timeout=30000)
+                settle(page)
+                layout_checks(page, tag)
+                check(f"{tag}: the page as it opens has no console error or failed request", not problems, problems)
+                ctx.close()
             ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width)
             page.wait_for_selector("#controls [data-setting]", timeout=20000)
             page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0 && window.viewer.stats", timeout=30000)
             page.wait_for_function("document.querySelector('#moment dd')", timeout=15000)
             page.wait_for_function("document.querySelectorAll('#moments [data-moment]').length >= 2", timeout=20000)
             settle(page)
-            tag = f"unit {scheme} {width}"
             if width == 1440:
                 fits_screen(page, tag)
-                layout_checks(page, tag)
                 gap_checks(page, tag)
                 footer_checks(page, tag)
                 if scheme == "dark":
                     view_checks(page, tag)
-                geo = page.evaluate("""(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom)]; };
-                    return { left: r('.u-left'), centre: r('.u-centre'), right: r('.u-right'), strip: r('.u-strip'), page: r('main'), scroll: [document.documentElement.scrollWidth, innerWidth] }; })()""")
-                lo, ce, ri, st = geo["left"], geo["centre"], geo["right"], geo["strip"]
-                check(f"{tag}: three columns, the unit (264 px), the view and the moment with the settings (288 px), side by side from the same top",
-                      lo[1] - lo[0] == 264 and ri[1] - ri[0] == 288 and lo[1] <= ce[0] + 1 and ce[1] <= ri[0] + 1 and ce[1] - ce[0] > 700 and len({lo[2], ce[2], ri[2]}) == 1, geo)
-                check(f"{tag}: the strip is under all three, the width of the page, and the page does not scroll sideways",
-                      st[2] >= max(lo[3], ce[3], ri[3]) - 1 and st[0] == geo["page"][0] + 1 and abs(st[1] - st[0] - (geo["page"][1] - geo["page"][0] - 2)) <= 2 and geo["scroll"][0] <= geo["scroll"][1], geo)
-                pills = page.evaluate("""(() => { const q = (s) => document.querySelector(s); return { inBar: !!q('header.top [data-slot=pills] #p-live'), state: q('#p-live').dataset.state, word: q('#p-livet').textContent,
-                    rate: q('#p-rate').textContent, drops: q('#p-drop').textContent, of: [q('#p-rate-of').textContent, q('#p-drop-of').textContent], text: q('[data-slot=pills]').innerText.replace(/\\s+/g, ' ') }; })()""")
-                check(f"{tag}: the bar's pills say live, then the depth stream's own fps and dropped count since start (the stream named, no aggregate)",
-                      pills["inBar"] and pills["state"] == "live" and pills["word"] == "live" and re.fullmatch(r"[0-9]+", pills["rate"]) and int(pills["rate"]) > 0 and re.fullmatch(r"[0-9]+", pills["drops"])
-                      and "dropped since start" in pills["text"] and "fps" in pills["text"] and pills["of"] == ["depth ", "depth "] and pills["text"].startswith("live depth "), pills)
+                pills = page.evaluate("""(() => { const q = (s) => document.querySelector(s), p = q('#p-live').getBoundingClientRect(), v = q('.u-centre').getBoundingClientRect(); return { onPicture: p.left >= v.left && p.top >= v.top && p.right <= v.right && p.bottom <= v.top + 60,
+                    state: q('#p-live').dataset.state, word: q('#p-livet').textContent, rate: q('#p-rate').textContent, drops: q('#p-drop').textContent, of: q('#p-rate-of').textContent, text: q('#tab-now').innerText.replace(/\\s+/g, ' ') }; })()""")
+                check(f"{tag}: Live stands on the picture's corner, and the numbers' line says the depth stream's own fps and dropped count since start (the stream named, no aggregate)",
+                      pills["onPicture"] and pills["state"] == "live" and pills["word"] == "Live" and re.fullmatch(r"[0-9]+", pills["rate"]) and int(pills["rate"]) > 0 and re.fullmatch(r"[0-9]+", pills["drops"])
+                      and "dropped since start" in pills["text"] and "fps" in pills["text"] and pills["of"] == "depth ", pills)
                 stats = page.evaluate("window.viewer.stats.streams")
                 check(f"{tag}: the caption and the moment are the stats numbers: the stream's rate and fill in the line, every stream's rate, frames and drops in the moment",
                       "fps" in page.inner_text("#cap-p") and "valid" in page.inner_text("#cap-p")
@@ -3490,21 +3491,6 @@ def unit_page_checks(browser, base, scratch):
                       page.evaluate("[...document.querySelectorAll('#details dt')].map(d => d.textContent)")[:9] == ["Model", "Serial", "Firmware", "Link", "Reader", "Place", "Since", "Catalog", "Driver"]
                       and "FAKE0001" in page.inner_text("#details") and "USB 3.2, port fake-1-2" in page.inner_text("#details") and page.get_attribute("#details dt:has-text('Reader') + dd", "title").startswith("ws://")
                       and "shared" in page.inner_text("#details") and "Fake camera" in page.inner_text("#details"), page.inner_text("#details"))
-                # the tabs: one panel at a time, the arrow keys move along the row
-                names = ["record", "presets", "learn", "runs"]
-                def shown():
-                    return page.evaluate("[...document.querySelectorAll('.tabpanel')].filter(p => !p.hidden).map(p => p.id)")
-                check(f"{tag}: the tabs are in the first screen and all four panels are closed until one is asked for", shown() == [] and page.evaluate("document.querySelectorAll('.tabs [aria-selected=true]').length") == 0)
-                got = []
-                for n in names:
-                    page.click(f"#tab-{n}")
-                    got.append((shown(), page.get_attribute(f"#tab-{n}", "aria-selected")))
-                check(f"{tag}: each tab shows its own panel and no other", got == [([f"panel-{n}"], "true") for n in names], got)
-                page.click("#tab-runs")
-                check(f"{tag}: the open tab clicked again closes its panel", shown() == [] and page.get_attribute("#tab-runs", "aria-selected") == "false")
-                page.focus("#tab-runs")
-                page.keyboard.press("ArrowRight")
-                check(f"{tag}: the arrow keys move along the tabs (wrapping from Runs to Record)", shown() == ["panel-record"] and page.evaluate("document.activeElement.id") == "tab-record")
                 # Moments: the stored events, with the recording and the snapshot of FAKE-1
                 runs = get_json(base, "/units/FAKE-1/runs")["runs"], get_json(base, "/units/FAKE-1/runs?role=snapshot")["runs"]
                 cards = page.evaluate("[...document.querySelectorAll('#moments [data-moment]')].map(c => [c.dataset.moment, c.tagName, c.getAttribute('href'), c.innerText.replace(/\\s+/g, ' ')])")
@@ -3551,8 +3537,9 @@ def unit_page_checks(browser, base, scratch):
             if width == 390:
                 phone_audit(page, f"phone {tag}")
                 phone_order(page, f"phone {tag}")
-                pills = page.evaluate("""[...document.querySelectorAll('[data-slot=pills] .pill')].map(p => { const r = p.getBoundingClientRect(); return [p.textContent.replace(/\\s+/g, ' ').trim(), r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; })""")
-                check(f"phone {tag}: the live, fps and dropped pills are in the first screen at 390 px, under the bar's title", len(pills) == 3 and all(p[1] for p in pills) and pills[0][0].startswith("live"), pills)
+                page.evaluate("scrollTo(0, 0)")
+                pills = page.evaluate("""[...document.querySelectorAll('#p-live, #rec-start, #snapshot')].map(p => { const r = p.getBoundingClientRect(); return [p.textContent.replace(/\\s+/g, ' ').trim(), r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; })""")
+                check(f"phone {tag}: Live, Snapshot and Record are in the first screen at 390 px", len(pills) == 3 and all(p[1] for p in pills) and sorted(p[0] for p in pills) == ["Live", "Record", "Snapshot"], pills)
             shot(page, "live", scheme, width)
             page.click("[data-level=lanes]")
             page.wait_for_function("Number(document.querySelector('#lanes').dataset.samples) >= 2", timeout=20000)
@@ -3575,7 +3562,7 @@ def unit_page_checks(browser, base, scratch):
         "offline": answer_live(state="offline", why="no reader has a device with serial FAKE0001: reader fake: 127.0.0.1:7101: [Errno 111] Connection refused"),
         "unplugged": answer_live(state="unplugged", why="no reader has a device with serial FAKE0001: reader fake has no device"),
     }
-    words = {"offline": "reader offline", "unplugged": "unit unplugged", "no_reader": "no reader"}
+    words = {"offline": "Reader offline", "unplugged": "Unit unplugged", "no_reader": "No reader"}
     for state, route in [*states.items(), ("no_reader", None)]:
         path = "/units/GHOST-1" if state == "no_reader" else "/units/FAKE-1"
         for scheme in ("dark", "light"):
@@ -3590,17 +3577,17 @@ def unit_page_checks(browser, base, scratch):
                 if width == 1440:
                     fits_screen(page, tag)
                     d = page.evaluate("""(() => ({ state: document.querySelector('main').dataset.state, pill: [document.querySelector('#p-live').dataset.state, document.querySelector('#p-livet').textContent],
-                        rate: document.querySelector('#p-rate').textContent, why: document.querySelector('#live-why').textContent, head: document.querySelector('#cap-h').textContent,
-                        canvases: document.querySelectorAll('canvas, .vw-panel').length, controls: document.querySelectorAll('#streams, #controls, .tabs, #snapshot, #checks').length,
+                        rate: document.querySelector('#tab-now > .rl-hint').textContent, why: document.querySelector('#live-why').textContent, head: document.querySelector('#cap-h').textContent,
+                        canvases: document.querySelectorAll('canvas, .vw-panel').length, controls: document.querySelectorAll('#streams input:not(:disabled), #controls, #rec-start, #snapshot, #stale-checks').length, find: document.querySelector('.rl-head a.ui-btn--primary')?.getAttribute('href'), picture: document.querySelectorAll('.u-centre .rl-pic').length,
                         lanes: !document.querySelector('#nodata').hidden, lanesText: document.querySelector('#nodata').textContent }))()""")
-                    check(f"{tag}: the page draws the API's state: the pill, the empty view with the reader's own sentence, no viewer, no controls, no tabs, and Lanes say nothing arrives",
-                          d["state"] == state and d["pill"] == [state, words[state]] and d["rate"] == "-" and d["why"] == (why or d["why"]) and d["why"].startswith("no reader has a device with serial")
-                          and d["head"] == "No live view" and d["canvases"] == 0 and d["controls"] == 0, d)
+                    check(f"{tag}: the page draws the API's state: its word on the picture of the model, the reader's own sentence, Find devices, no viewer and no controls",
+                          d["state"] == state and d["pill"] == [state, words[state]] and d["rate"] == "none" and d["why"] == ((why[0].upper() + why[1:]) if why else d["why"]) and d["why"].startswith("No reader has a device with serial")
+                          and d["head"] == "No live view" and d["canvases"] == 0 and d["controls"] == 0 and d["find"] == "discover" and d["picture"] == 1, d)
                     if state != "no_reader":
                         off = page.evaluate("""(() => ({ items: [...document.querySelectorAll('#streams-offline .stream')].map(e => [e.querySelector('.nm').textContent, e.querySelector('input').disabled, e.querySelector('input').checked]),
                             text: document.querySelector('main').innerText }))()""")
                         check(f"{tag}: the Streams list stays, from the model's page, with the switches off and disabled", off["items"] == [["Depth", True, False], ["Image", True, False]], off["items"])
-                        check(f"{tag}: the reason is said once (under the view), not in the caption as well", off["text"].count("no reader has a device with serial") == 1, off["text"].count("no reader has a device with serial"))
+                        check(f"{tag}: the reason is said once (under the view), not in the caption as well", off["text"].lower().count("no reader has a device with serial") == 1, off["text"].lower().count("no reader has a device with serial"))
                     page.click("[data-level=lanes]")
                     check(f"{tag}: Lanes has nothing to draw and says so", not page.locator("#nodata").is_hidden() and "no frames are coming from the reader" in page.inner_text("#nodata") and page.locator("#lanes").is_hidden())
                     page.click("[data-level=moments]")
@@ -3635,12 +3622,12 @@ def unit_page_checks(browser, base, scratch):
                     fits_screen(page, tag)
                     d = page.evaluate("""(() => ({ state: document.querySelector('main').dataset.state, pill: document.querySelector('#p-live').dataset.state, badge: !!document.querySelector('#unit-chips .ui-badge[data-status=stale]'),
                         reasons: [...document.querySelectorAll('[data-stale-reason]')].map(r => r.textContent), checks: [...document.querySelectorAll('#checks .chk')].map(c => c.innerText.replace(/\\s+/g, ' ')),
-                        rerecord: !!document.querySelector('#checks #rerecord'), checksFirst: document.querySelector('.u-right').firstElementChild.id === 'checks' || getComputedStyle(document.querySelector('#checks')).order === '-1',
+                        rerecord: !!document.querySelector('#checks #rerecord'), checksFirst: (() => { const c = document.querySelector('#fold-checks').getBoundingClientRect().top; return [...document.querySelectorAll('.u-side .rl-fold')].every(d => d.id === 'fold-checks' || d.getBoundingClientRect().top > c); })(),
                         viewer: document.querySelectorAll('#viewer .vw-panel').length }))()""")
                     check(f"{tag}: a stale record is drawn from the API's check: the badge, its reasons, a row for each check with the record's value and the device's, Re-record, and the view still live",
-                          d["state"] == "stale" and d["pill"] == "live" and d["badge"] and len(d["reasons"]) == 1 and "firmware is 1.0.0, the unit record says 0.9.0" in d["reasons"][0]
+                          d["state"] == "stale" and d["pill"] == "live" and d["badge"] and len(d["reasons"]) == 1 and "irmware is 1.0.0, the unit record says 0.9.0" in d["reasons"][0]
                           and len(d["checks"]) == 2 and re.match(r"Firmware \S+ differs record 0.9.0 · device 1.0.0$", d["checks"][0]) and re.match(r"Calibration \S+ same record ", d["checks"][1]) and d["rerecord"] and d["viewer"] >= 2, d)
-                    check(f"{tag}: the checks come first in the right column when the record is stale", d["checksFirst"], d)
+                    check(f"{tag}: the checks come first beside the picture when the record differs", d["checksFirst"], d)
                 check(f"{tag}: the page has no console error or failed request", not problems, problems)
                 if width == 390:
                     phone_audit(page, f"phone {tag}")
@@ -4126,7 +4113,7 @@ def remote_checks(p, workshop, scratch, port, seen):
               page.evaluate("sessionStorage.getItem('rl.reader-token')") == TOKEN and page.evaluate("localStorage.length") == 0 and TOKEN not in page.evaluate("document.cookie")
               and TOKEN not in page.inner_text("body"))
         page.click("#tab-how")
-        check("remote: 'How it works' (a read of the lessons) is on the view-only page and opens a lesson", page.wait_for_selector("#panel-how article.lesson", timeout=20000) is not None)
+        check("remote: 'How it works' (a read of the lessons) is on the view-only page and opens a lesson", page.wait_for_selector("#how article.lesson", timeout=20000) is not None)
         tab_text = page.inner_text("#runs")
         check("remote: the unit's runs are listed (a read) and each opens on the Observatory's own origin", "Recordings" in tab_text and page.evaluate("[...document.querySelectorAll('#recordings [data-open]')].every(a => a.href.startsWith('http://lab.test:" + str(port) + "/'))"), tab_text[:200])
         unexpected = [x for x in problems if "wrong-token" not in x]   # the one refusal a wrong token was meant to get: the browser logs a WebSocket that fails with 401
@@ -4399,18 +4386,18 @@ def palette_discover_checks(browser, base):
 
 
 def palette_unit_checks(browser, base):
-    """A live unit's page: the streams, Record and Stop, Snapshot, Fit and the tabs are verbs that press the page's own controls; each is listed only when the control can be used."""
+    """A live unit's page: the streams, Record and Stop, Snapshot, Fit and the folds are verbs that press the page's own controls; each is listed only when the control can be used."""
     for scheme in ("dark", "light"):
         for width in (1440, 390):
-            ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width)
-            page.wait_for_selector("#controls [data-setting]", timeout=20000)
+            ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width, folds=False)
+            page.wait_for_selector("#controls [data-setting]", state="attached", timeout=20000)
             page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
             settle(page)
             pal_open(page)
             verbs = pal_verbs(page)
             names = page.evaluate("[...document.querySelectorAll('#streams [data-stream]')].map(e => e.dataset.stream)")
-            check(f"palette unit {scheme} {width}: the page's own verbs are listed: a switch for each stream, Record, Snapshot, Fit and the four tabs, and no Stop (nothing is recording) or Re-record (the unit matches)",
-                  bool(names) and all(f"stream.{n}" in verbs for n in names) and all(v in verbs for v in ("rec.start", "unit.snapshot", "unit.fit", "tab.record", "tab.presets", "tab.learn", "tab.runs", "go.inventory"))
+            check(f"palette unit {scheme} {width}: the page's own verbs are listed: a switch for each stream, Record, Snapshot, Fit and each closed fold, and no Stop (nothing is recording) or Re-record (the unit matches)",
+                  bool(names) and all(f"stream.{n}" in verbs for n in names) and all(v in verbs for v in ("rec.start", "unit.snapshot", "unit.fit", "tab.streams", "tab.settings", "tab.now", "tab.checks", "tab.presets", "tab.learn", "tab.runs", "tab.moments", "tab.about", "go.inventory"))
                   and "rec.stop" not in verbs and "unit.rerecord" not in verbs, verbs)
             pal_field_check(page, f"palette unit {scheme} {width}")
             if PALETTE_SHOTS:
@@ -4424,9 +4411,10 @@ def palette_unit_checks(browser, base):
             check(f"palette unit {scheme} {width}: no console error or failed request", not problems, problems)
             ctx.close()
 
-    ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440)
-    page.wait_for_selector("#controls [data-setting]", timeout=20000)
+    ctx, page, problems = open_page(browser, base + "/units/FAKE-1", "dark", width=1440, folds=False)
+    page.wait_for_selector("#controls [data-setting]", state="attached", timeout=20000)
     page.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
+    tab(page, "streams")
     settle(page)
     # a stream verb toggles that stream, and says which way
     on = page.is_checked("#stream-depth")
@@ -4447,14 +4435,14 @@ def palette_unit_checks(browser, base):
     page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'true'", timeout=5000)
     page.click("#fit")
     page.wait_for_function("document.querySelector('#fit').getAttribute('aria-pressed') === 'false'", timeout=5000)
-    # a tab opens, and its verb is not listed while it is open
+    # a fold opens, and its verb is not listed while it is open
     pal_open(page)
-    page.keyboard.type("open record tab")
-    check("palette unit: the Record tab's verb is first for 'open record tab'", pal_verbs(page)[0] == "tab.record", pal_verbs(page)[:3])
+    page.keyboard.type("open presets")
+    check("palette unit: the Presets fold's verb is first for 'open presets'", pal_verbs(page)[0] == "tab.presets", pal_verbs(page)[:3])
     page.keyboard.press("Enter")
-    page.wait_for_selector("#panel-record:not([hidden])", timeout=5000)
+    page.wait_for_function("document.querySelector('#fold-presets').open", timeout=5000)
     pal_open(page)
-    check("palette unit: the open tab's verb is no longer listed", "tab.record" not in pal_verbs(page) and "tab.runs" in pal_verbs(page), pal_verbs(page))
+    check("palette unit: the open fold's verb is no longer listed", "tab.presets" not in pal_verbs(page) and "tab.runs" in pal_verbs(page), pal_verbs(page))
     page.keyboard.press("Escape")
     # Record, then Stop recording, each only while it can be used
     pal_open(page)
@@ -4952,32 +4940,29 @@ def unit_how_checks(browser, base):
     for scheme in ("dark", "light"):
         for width in (1440, 390):
             tag = f"unit OAK-1 how {scheme} {width}"
-            ctx, page, problems = open_page(browser, base + "/units/OAK-1", scheme, width=width)
+            ctx, page, problems = open_page(browser, base + "/units/OAK-1", scheme, width=width, folds=False)
             page.wait_for_selector("#tab-how")
             settle(page)
-            check(f"{tag}: the tab row has How it works, its panel closed, and nothing else", page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["How it works"]
-                  and page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
+            check(f"{tag}: under the picture stand What happened, How it works with its lessons counted, and About this device, all closed",
+                  page.evaluate("[...document.querySelectorAll('main > .folds > .rl-fold > summary > b')].map(t => t.textContent)") == ["What happened", "How it works", "About this device"]
+                  and f"{len(listed)} lesson" in page.inner_text("#tab-how") and page.locator(".rl-fold[open]").count() == 0)
             page.click("#tab-how")
-            page.wait_for_selector("#panel-how article.lesson .les-content", timeout=20000)
+            page.wait_for_selector("#how article.lesson .les-content", timeout=20000)
             settle(page)
-            how_chips(page, "#panel-how", listed, "units/OAK-1", "units/OAK-1")
+            how_chips(page, "#how", listed, "units/OAK-1", "units/OAK-1")
             if width == 1440:
                 d = get_json(base, "/lessons/stereo-depth?sensor=oak")
-                lesson_matches(f"{tag} stereo-depth", page.eval_on_selector("#panel-how #stereo-depth", LESSON_ART), d)
-                g = page.evaluate("""(() => ({ doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth],
-                    panel: (() => { const p = document.querySelector('#panel-how'), c = document.querySelector('.u-centre'), s = document.querySelector('.u-strip'); const b = p.getBoundingClientRect(), cb = c.getBoundingClientRect(), sb = s.getBoundingClientRect();
-                      return [Math.round(b.top), Math.round(b.bottom), Math.round(b.left), Math.round(b.right), Math.round(cb.left), Math.round(cb.right), Math.round(sb.top), getComputedStyle(p).overflowY]; })() }))()""")
-                pn = g["panel"]
-                check(f"{tag}: the panel is inside the centre, above the strip, scrolls inside itself, and the page does not scroll", g["doc"][0] == g["doc"][1] and g["doc"][2] <= g["doc"][3] and pn[1] <= pn[6] + 1 and pn[2] >= pn[4] - 1 and pn[3] <= pn[5] + 1
-                      and pn[7] in ("auto", "scroll") and pn[1] - pn[0] >= 120, g)
+                lesson_matches(f"{tag} stereo-depth", page.eval_on_selector("#how #stereo-depth", LESSON_ART), d)
+                g = page.evaluate("(() => { const p = document.querySelector('#fold-how').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return [p.left >= m.left && p.right <= m.right, p.width > 1000, document.documentElement.scrollWidth <= innerWidth]; })()")
+                check(f"{tag}: the lessons have the width of the page and nothing goes past its side", all(g), g)
             check(f"{tag}: no console error or failed request", not problems, problems)
             w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
             check(f"{tag}: no sideways scroll", w[0] <= w[1], w)
             if width == 390:
-                page.evaluate("document.querySelectorAll('#panel-how details').forEach(d => { d.open = true; })")
+                page.evaluate("document.querySelectorAll('#how details').forEach(d => { d.open = true; })")
                 settle(page)
                 phone_audit(page, f"phone {tag} (folds open)")
-                page.evaluate("document.querySelectorAll('#panel-how details').forEach(d => { d.open = false; })")
+                page.evaluate("document.querySelectorAll('#how details').forEach(d => { d.open = false; })")
                 settle(page)
                 phone_audit(page, f"phone {tag}")
             if SHOTS:
@@ -4985,9 +4970,9 @@ def unit_how_checks(browser, base):
                 page.evaluate("scrollTo(0, 0)")
                 page.screenshot(path=str(SHOTS / f"unit-how-{scheme}-{width}.png"), full_page=width == 390)
             ctx.close()
-    ctx, page, problems = open_page(browser, base + "/units/OAK-1?tab=how&lesson=detections", "dark", width=1440)
-    page.wait_for_selector("#panel-how article.lesson .les-content", timeout=20000)
-    check("unit: ?tab=how&lesson=ID opens the tab on that lesson", page.get_attribute("#tab-how", "aria-selected") == "true" and page.evaluate("document.querySelector('#panel-how article.lesson').id") == "detections", page.evaluate("location.search"))
+    ctx, page, problems = open_page(browser, base + "/units/OAK-1?tab=how&lesson=detections", "dark", width=1440, folds=False)
+    page.wait_for_selector("#how article.lesson .les-content", timeout=20000)
+    check("unit: ?tab=how&lesson=ID opens the tab on that lesson", page.evaluate("document.querySelector('#fold-how').open") and page.evaluate("document.querySelector('#how article.lesson').id") == "detections", page.evaluate("location.search"))
     ctx.close()
 
 
@@ -5005,27 +4990,25 @@ def unit_how_live_checks(browser, base):
     for scheme in ("dark", "light"):
         for width in (1440, 390):
             tag = f"unit live how {scheme} {width}"
-            ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width, route=("**/api/v1/units/FAKE-1", live_unit_of_oak))
-            page.wait_for_selector("#controls [data-setting]", timeout=20000)
+            ctx, page, problems = open_page(browser, base + "/units/FAKE-1", scheme, width=width, route=("**/api/v1/units/FAKE-1", live_unit_of_oak), folds=False)
+            page.wait_for_selector("#controls [data-setting]", state="attached", timeout=20000)
             page.wait_for_selector("#tab-how")
             settle(page)
-            check(f"{tag}: the row is Record, Presets, Learning the camera, Runs and How it works, every panel closed", page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["Record", "Presets", "Learning the camera", "Runs", "How it works"]
-                  and page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
+            check(f"{tag}: under the picture stand the recordings, the presets, the learning, what happened, How it works and the record, every one closed",
+                  page.evaluate("[...document.querySelectorAll('main > .folds > .rl-fold > summary > b')].map(t => t.textContent)") == ["Recordings and runs", "Presets", "Learning the camera", "What happened", "How it works", "About this device"]
+                  and page.locator(".rl-fold[open]").count() == 0)
             page.click("#tab-how")
-            page.wait_for_selector("#panel-how article.lesson .les-content", timeout=20000)
+            page.wait_for_selector("#how article.lesson .les-content", timeout=20000)
             settle(page)
-            how_chips(page, "#panel-how", listed, "units/FAKE-1", "units/FAKE-1")
+            how_chips(page, "#how", listed, "units/FAKE-1", "units/FAKE-1")
             if width == 1440:
-                g = page.evaluate("""(() => { const b = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.right)]; };
-                    const p = document.querySelector('#panel-how'), c = document.querySelector('.u-centre'), s = document.querySelector('.u-strip'), tb = document.querySelector('.tabs');
-                    return { panel: b(p), centre: b(c), strip: b(s), tabs: b(tb), doc: [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth], h: p.getBoundingClientRect().height, oy: getComputedStyle(p).overflowY }; })()""")
-                check(f"{tag}: the panel opens under the tabs inside the centre, above the strip, tall enough to use and scrolling inside itself, and the page does not scroll",
-                      g["panel"][0] >= g["tabs"][1] - 1 and g["panel"][1] <= g["strip"][0] + 1 and g["panel"][2] >= g["centre"][2] - 1 and g["panel"][3] <= g["centre"][3] + 1 and g["h"] >= 120
-                      and g["oy"] in ("auto", "scroll") and g["doc"][0] == g["doc"][1] and g["doc"][2] <= g["doc"][3], g)
+                g = page.evaluate("(() => { const p = document.querySelector('#fold-how').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return [p.left >= m.left && p.right <= m.right, p.width > 1000, document.documentElement.scrollWidth <= innerWidth]; })()")
+                check(f"{tag}: the lessons have the width of the page and nothing goes past its side", all(g), g)
                 page.wait_for_function(f"!!{FRAME}.frame", timeout=20000)      # the reader's first picture may come after the controls (CI, 2026-12-26)
                 check(f"{tag}: with the panel open the frame is still drawn and no smaller than 300 px", page.evaluate(FRAME)["frame"]["w"] >= 300)
                 page.click("#tab-how")
-                check(f"{tag}: the open tab clicked again closes it", page.evaluate("[...document.querySelectorAll('.tabpanel')].every(p => p.hidden)"))
+                page.wait_for_function("!document.querySelector('#fold-how').open && !location.search", timeout=5000)
+                check(f"{tag}: the open fold clicked again closes it, and its address goes", page.evaluate("location.search") == "")
             check(f"{tag}: no console error or failed request", not problems, problems)
             if width == 390:
                 phone_audit(page, f"phone {tag}")
@@ -5115,8 +5098,8 @@ def stereo_view_checks(browser, base):
                 check(f"{tag}: with no bench session the panel is the empty state, which says how a session is made and that none is read yet",
                       bench["state"] == "empty" and "No bench session" in bench["text"] and "role" in bench["text"] and "bench" in bench["text"], bench["text"][-400:])
                 if w == 1440:
-                    g = page.evaluate("(() => { const p = document.querySelector('#panel-learn'), s = document.querySelector('.u-strip').getBoundingClientRect(); return [p.getBoundingClientRect().bottom <= s.top + 1, document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]; })()")
-                    check(f"{tag}: with the bench open the panel ends above the strip and the page is still one screen", g[0] and g[1] == g[2] and g[3] <= g[4], g)
+                    g = page.evaluate("(() => { const p = document.querySelector('#fold-learn').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return [p.left >= m.left && p.right <= m.right, p.width > 1000, document.documentElement.scrollWidth, innerWidth]; })()")
+                    check(f"{tag}: with the bench open it has the width of the page, and nothing goes past its side", g[0] and g[1] and g[2] <= g[3], g)
                 page.evaluate("document.querySelector('#bench').scrollIntoView({ block: 'start' })")
                 shot(page, f"{unit.lower()}-bench", scheme, w)
                 if w == 390:
@@ -5371,14 +5354,13 @@ def desk_checks(browser, base, scratch, recordings_url):
         learn_basics(page, base, declared, scheme)
         check(f"{scheme}: the streams the reader offers are switches, both on", page.is_checked("#stream-depth") and page.is_checked("#stream-color"))
         check(f"{scheme}: the device's capabilities are listed from device.capabilities", page.locator("#capabilities dt").count() > 5)
-        heads = page.evaluate("[...document.querySelectorAll('main h2')].filter(h => !h.closest('#viewer, #replay')).map(h => h.firstChild.textContent.trim())")
-        check(f"{scheme}: the unit page has Streams and Details left, the camera's Pixels and blur, the moment, Settings, Checks and Calibration right, and Moments under them",
-              heads == ["Streams", "Details", "Pixels and blur", "The moment", "Settings", "Checks against the record", "Calibration", "Moments"], heads)
+        heads = page.evaluate("[...document.querySelectorAll('.rl-fold > summary > b')].map(b => b.textContent)")
+        check(f"{scheme}: the device page has Streams, Settings, the numbers and Checks beside the picture, and the recordings, presets, learning, what happened and the record under both",
+              heads == ["Streams", "Settings", "Numbers now", "Checks", "Recordings and runs", "Presets", "Learning the camera", "What happened", "About this device"], heads)
         no_empty_sections(page, scheme)
-        check(f"{scheme}: the viewer sits in the centre column with the tabs under it (Record, Presets, Learning the camera, Runs) and Snapshot in the view's toolbar",
-              page.evaluate("document.querySelector('#viewer').nextElementSibling.nextElementSibling.className") == "tabs" and page.evaluate("document.querySelector('#viewer').closest('.u-centre') !== null")
-              and page.evaluate("[...document.querySelectorAll('.tabs [role=tab]')].map(t => t.textContent)") == ["Record", "Presets", "Learning the camera", "Runs"]
-              and page.locator(".viewtools #snapshot").count() == 1 and page.locator("#details").inner_text().lower().startswith("details"))
+        check(f"{scheme}: the picture's card is the viewer, its tools, then its words, and Snapshot and Record are at the top of the page",
+              page.evaluate("[...document.querySelector('.u-centre').children].filter(e => !e.hidden && !e.matches('.pill')).map(e => e.id || e.className)") == ["viewer", "viewtools", "view-head"]
+              and page.locator(".rl-head #snapshot").count() == 1 and page.locator(".rl-head #rec-start").count() == 1)
         check(f"{scheme}: the unit page has no console error or failed request", not problems, problems)
         if scheme == "light":
             ctx.close()
@@ -5475,8 +5457,8 @@ def desk_checks(browser, base, scratch, recordings_url):
         ctx2, page2, problems2 = open_page(browser, base + "/units/FAKE-1", route=("**/api/v1/readers/*/rpc", slow_vocabulary))
         page2.wait_for_function("window.viewer && window.viewer.counters.depthUploads > 0", timeout=30000)
         chips = page2.inner_text("#unit-chips")
-        check("a firmware that differs from the unit record shows the unit stale, with the reason, as a status chip",
-              page2.locator("#unit-chips .ui-badge[data-status=stale]").count() == 1 and "firmware is 1.0.0, the unit record says 0.9.0" in chips, chips)
+        check("a firmware that differs from the unit record shows the unit stale as a status chip, with the reason open beside the picture",
+              page2.locator("#unit-chips .ui-badge[data-status=stale]").count() == 1 and "firmware is 1.0.0, the unit record says 0.9.0" in page2.inner_text("#checks").replace("Firmware is", "firmware is") and page2.is_visible("[data-stale-reason]"), [chips, page2.inner_text("#checks")])
         try:
             page2.wait_for_function("(n) => document.querySelectorAll('#controls [data-setting]').length === n", arg=len(declared), timeout=30000)
         except Exception:
@@ -5847,10 +5829,10 @@ def ask_model_checks(browser, scratch):
                 page.wait_for_selector("#ask-answer", timeout=30000)
                 settle(page)
                 g = page.evaluate("""(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width }; };
-                    return { drawer: r('#ask-drawer'), centre: r('.u-centre'), right: r('.u-right'), pos: getComputedStyle(document.querySelector('#ask-drawer')).position, vw: innerWidth, vh: innerHeight,
+                    return { drawer: r('#ask-drawer'), centre: r('.u-centre'), right: r('.u-side'), pos: getComputedStyle(document.querySelector('#ask-drawer')).position, vw: innerWidth, vh: innerHeight,
                              scroll: [document.scrollingElement.scrollWidth, innerWidth], stage: r('#ask-stage'), over: [...document.querySelectorAll('#ask-drawer *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length }; })()""")
                 if where == "docked":
-                    ok = g["pos"] != "fixed" and g["drawer"]["l"] >= g["centre"]["r"] - 1 and g["drawer"]["r"] <= g["right"]["l"] + 1 and g["drawer"]["w"] >= 420
+                    ok = g["pos"] != "fixed" and g["drawer"]["l"] >= g["centre"]["r"] - 1 and g["right"]["t"] >= g["centre"]["b"] - 1 and g["drawer"]["w"] >= 420
                 elif where == "over":
                     ok = g["pos"] == "fixed" and g["drawer"]["r"] >= g["vw"] - 1 and g["drawer"]["l"] >= g["centre"]["l"]
                 else:
