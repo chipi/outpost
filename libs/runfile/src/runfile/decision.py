@@ -78,6 +78,9 @@ def decide(baseline: dict, candidate: dict, readings: int = 1) -> dict:
     unlike = [k for k in ia if any(ia[k].get(f) != ib[k].get(f) for f in ("robot", "env", "challenge")) or not pairs.same_conditions(ia[k], ib[k])]
     if unlike:
         return {**out, "why": f"not played alike: {', '.join(unlike)}"}
+    unsaid = sum(r["verdict"] in JUDGED and pairs.noise_of(r) is None for i in (*ia.values(), *ib.values()) for r in i["runs"])
+    if unsaid:
+        return {**out, "why": f"{unsaid} runs do not say whether the sensor's noise was on"}
     if not all(i["seeds"] and len(set(i["seeds"])) == len(i["seeds"]) for i in ia.values()):
         return {**out, "why": "a test of the set has no scene, or one listed twice"}
     repeats = {i.get("runs_per_seed") or 1 for i in ia.values()}

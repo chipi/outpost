@@ -176,7 +176,7 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
            "goal": list(scene.goal), "jitter": [round(v, 4) for v in scene.jitter], "notes": scene.notes, **verdict,
            "truth_hz": round(sampler.samples / max(stopped - t0, 1e-9), 1) if sampler and stopped else None,
            "rtf": sampler.rtf() if sampler else None, "clock": sampler.clock() if sampler else None, "lag": lag, "truth_copy": copy, "payload": "process",
-           "build": nav.build if nav is not None else None,
+           "build": nav.build if nav is not None else None, "sensor_noise": getattr(nav, "sensor_noise", None),
            "payload_truth_connections": route if nav is not None else None}
     (run_out / "result.json").write_text(json.dumps(row, indent=1))
     return row

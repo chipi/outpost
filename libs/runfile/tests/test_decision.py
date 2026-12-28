@@ -14,12 +14,13 @@ from helpers import Checks  # noqa: E402
 from runfile import decision  # noqa: E402
 
 check = Checks("DECISION")
+OFF = {"applied": False, "seed": None, "source": None}
 DS = {"name": "rooms", "rev": 1, "sha256": "a" * 64}
 
 
 def ev(shares, n=1, dataset=DS, **run):
     """An evaluation of one test: shares[i] of scene i's n runs passed."""
-    rows = [{"seed": s, "verdict": "pass" if k <= got else "fail", "rtf": 1.0, **({"repeat": k} if n > 1 else {}), **run} for s, got in enumerate(shares) for k in range(1, n + 1)]
+    rows = [{"seed": s, "verdict": "pass" if k <= got else "fail", "rtf": 1.0, "sensor_noise": OFF, **({"repeat": k} if n > 1 else {}), **run} for s, got in enumerate(shares) for k in range(1, n + 1)]
     return {"state": "complete", "dataset": dataset, "items": [{"id": "t", "robot": "duck", "seeds": list(range(len(shares))), "band": 0, "runs": rows, **({"runs_per_seed": n} if n > 1 else {})}]}
 
 
@@ -97,6 +98,15 @@ for field, value in (("env", "x"), ("challenge", 3)):
     other = ev([1] * 8)
     other["items"][0][field] = value
     check(f"another {field} under the same name is not played alike", decision.decide(ev([0] * 8), other)["verdict"] is None)
+on = lambda s: {"applied": True, "seed": s, "source": "option"}      # noqa: E731
+build = lambda tail: {"sensor_noise": None, "build": f"brain@a+ctrl@rules@1+walker@b+sim@c+tof@{tail}"}      # noqa: E731
+for what, a, b, verdict in (("on in both with the same seed", {"sensor_noise": on(1)}, {"sensor_noise": on(1)}, "better"), ("on in one, though the set says nothing", {}, {"sensor_noise": on(1)}, None),
+                            ("on in both with another seed", {"sensor_noise": on(1)}, {"sensor_noise": on(2)}, None), ("an older run's build says off", build("off-s0"), {}, "better"),
+                            ("an older run's build says on", build("nvidia-s1"), {}, None), ("an older run's build and the field agree", build("nvidia-s1"), {"sensor_noise": on(1)}, "better"),
+                            ("a run says nothing", {"sensor_noise": None}, {}, None), ("a build that could not tell", build("unknown-s0"), {}, None)):
+    r = decision.decide(ev([0] * 8, **a), ev([1] * 8, **b))
+    check(f"the sensor's noise: {what}", r["verdict"] == verdict and (verdict or r["why"]), (r["verdict"], r["why"]))
+check("a run that does not say is not read as off: the reason says so", "do not say" in decision.decide(ev([0] * 8, sensor_noise=None), ev([1] * 8))["why"])
 twice, none = [ev([0] * 6), ev([1] * 6)], [ev([]), ev([])]
 for e in twice:
     e["items"][0]["seeds"] = [0] * 6

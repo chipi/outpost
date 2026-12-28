@@ -101,7 +101,7 @@ check("... and its headline says nothing changed", "0 no longer passed" in me["h
 
 # ---- scenes played several times (RFC-0059 section 4.2): repeat against repeat, and no p-value, for runs of one scene are not independent ----
 def repeated(pid, verdicts, model=None):
-    rows = [{**F.run_row("i1", pid, s, before[s], v), "repeat": k} for k, vs in enumerate(verdicts, 1) for s, v in zip((1, 2), vs)]
+    rows = [{**F.run_row("i1", pid, s, before[s], v, sensor_noise={"applied": False, "seed": None, "source": None}), "repeat": k} for k, vs in enumerate(verdicts, 1) for s, v in zip((1, 2), vs)]
     doc = F.evaluation(pid, [{**F.item("i1", pid, rows), "seeds": [1, 2], "runs_per_seed": len(verdicts)}])
     doc["arm"]["profiles"] = {F.ROBOT: {"checksum": "p", **({"models": {"local_controller": model}} if model else {})}}
     return doc

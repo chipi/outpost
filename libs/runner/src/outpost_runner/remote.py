@@ -124,6 +124,19 @@ def impairment_in_force(variant: str, seed: int | None, profile=None) -> dict | 
     return dict(block.data if hasattr(block, "data") else block) if block else None
 
 
+def sensor_noise(variant: str, seed: int | None, profile=None) -> dict | None:
+    """The simulated sensor noise this run was given, as its record says it: {applied, seed, source: option | profile | None}. The run's copy of the profile is what the profile says, and
+    the option goes over it, so the copy alone may say off for a run that had it on. None when the profile cannot be read: not recorded, never "off"."""
+    if seed is None and variant == "sim" and profile is None:
+        try:
+            profile = robots.profile(variant)
+        except (OSError, ValueError):
+            return None
+    setting = impairment_in_force(variant, seed, profile) or {}
+    on = bool(setting.get("enabled"))
+    return {"applied": on, "seed": int(setting.get("seed", 0)) if on else None, "source": None if not on else "option" if seed is not None else "profile"}
+
+
 PROC = Path("/proc")       # where a process's sockets are read, when the host has it (a test points it elsewhere)
 def navigator_env(log=None) -> dict:
     """The environment a navigator's process starts with: only the names runfile.childenv lists (an allowlist, RFC-0053 part 2: not the installation file, the truth port's, the host
@@ -256,6 +269,9 @@ class Remote:
         run = {**(run or {}), "evaluator_profile": describe(robots.profile_file()), "evaluator_profile_copy": copy_of(robots.profile_file(), variant),
                "evaluator_scene": evaluator_scene(scene, scene_file),
                "evaluator_truth": evaluator_truth(host), "build": self.build}
+        self.sensor_noise = sensor_noise(variant, depth_impairment)
+        if self.sensor_noise:
+            run["sensor_noise"] = self.sensor_noise
         layout = evaluator_layout(Path(run["evaluator_scene"]["path"]) if run["evaluator_scene"] else None, Path(data))
         if layout:
             run["evaluator_layout"] = layout

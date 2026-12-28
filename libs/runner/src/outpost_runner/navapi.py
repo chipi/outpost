@@ -52,7 +52,7 @@ from outpost_host.service import is_loopback
 from outpost_runner import goalcheck, hostsession, perceptioncheck, robots, scenemode
 from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_impairment_arg, ended, evaluator_layout, evaluator_truth,
-                                  impairment_in_force, models_options, navigator_env, perception_options,
+                                  impairment_in_force, models_options, navigator_env, perception_options, sensor_noise,
                                   truth_connections)
 from outpost_runner.partrecord import CAP_S, PartRecording, PartRefused, rate_of
 from outpost_runner.rpc import Rpc
@@ -134,6 +134,7 @@ class GoalWatch:
         self.not_enforced = unchecked(runner.has_truth, guardrails)
         self.evaluator_truth = evaluator_truth(runner.host, self.not_enforced)
         self.impairment = impairment_in_force(runner.variant, getattr(runner, "depth_impairment", None), evaluator)
+        self.sensor_noise = sensor_noise(runner.variant, getattr(runner, "depth_impairment", None), evaluator)
         self.evaluator_data = getattr(evaluator, "data", None)
         self.build = runbuild.of(REPO, runner.host, runner.variant, self.impairment,
                                 ctrl=runbuild.controller(evaluator),
@@ -146,6 +147,7 @@ class GoalWatch:
                               run={"evaluator_profile": self.evaluator, **({"evaluator_profile_copy": self.evaluator_copy} if self.evaluator_copy else {}),
                                    "evaluator_scene": runner.evaluator_scene,
                                    "evaluator_truth": self.evaluator_truth, "build": self.build, **({"map": map_record} if map_record else {}),
+                                   **({"sensor_noise": self.sensor_noise} if self.sensor_noise else {}),
                                    **({"perception": self.perception_off} if self.perception_off else {}),
                                    **provenance_field(runner, evaluator),
                                    **({"evaluator_layout": layout} if (layout := evaluator_layout(runner.scene.path, runner.data)) else {})})
@@ -345,7 +347,7 @@ class GoalWatch:
                 "truth_samples": self.sampler.samples if self.sampler else 0, "truth_error": self.sampler.error if self.sampler else None, "truth_copy": self.copy.stats(),
                 "truth_connections": dict(self.route), "evaluator_profile": self.evaluator, "navigator_profile": self.navigator_profile,
                 "evaluator_scene": self.runner.evaluator_scene, "evaluator_truth": self.evaluator_truth, "build": self.build,
-                **({"map": self.map_record} if self.map_record else {}), **self.part_summary()}
+                "sensor_noise": self.sensor_noise, **({"map": self.map_record} if self.map_record else {}), **self.part_summary()}
 
     def perception_check(self) -> dict:
         try:

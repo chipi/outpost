@@ -7,8 +7,12 @@ before the rename, `pass.json`, `"pass": 1`, tags `pass:`)."""
 from __future__ import annotations
 
 import json
+import re
 import statistics
 from pathlib import Path
+
+
+TOF = re.compile(r"\+tof@(.+)-s(\d+)$")       # the end of a build's identity (runfile.build.identity)
 
 
 class Refused(Exception):
@@ -90,15 +94,29 @@ def named(seed, run: dict) -> str:
     return f"{seed}, run {run['repeat']}" if run.get("repeat") else str(seed)
 
 
+def noise_of(run: dict) -> tuple | None:
+    """The sensor noise the run was given: (on, its seed when on), from its own `sensor_noise`, else from the end of its build's identity (runs before 2026-12-28).
+    None when neither says it: not recorded, never off."""
+    own = run.get("sensor_noise")
+    if isinstance(own, dict) and isinstance(own.get("applied"), bool):
+        return own["applied"], own.get("seed") if own["applied"] else None
+    m = TOF.search(run["build"]) if isinstance(run.get("build"), str) else None
+    return None if m is None or m[1] == "unknown" else (m[1] != "off", int(m[2]) if m[1] != "off" else None)
+
+
 def same_conditions(x: dict, y: dict) -> bool:
-    """Whether two evaluations played the item alike: the same seeds, as many runs of each, and the depth sensor's noise on in both or in neither."""
-    return x["seeds"] == y["seeds"] and x.get("runs_per_seed") == y.get("runs_per_seed") and bool(x.get("depth_impairment")) == bool(y.get("depth_impairment"))
+    """Whether two evaluations played the item alike: the same seeds, as many runs of each, and the depth sensor's noise the same: as the dataset asked for it, and as each pair of runs
+    was given it, where both say so."""
+    if x["seeds"] != y["seeds"] or x.get("runs_per_seed") != y.get("runs_per_seed") or bool(x.get("depth_impairment")) != bool(y.get("depth_impairment")):
+        return False
+    ran = by_run(y)
+    return not any((a := noise_of(r)) and (b := noise_of(ran.get(k) or {})) and a != b for k, r in by_run(x).items())
 
 
 def band(x: dict, y: dict) -> dict:
     """The item `x` (of A) against `y` (of B): {same_seeds, aside (seeds set aside for load in either), seeds (those both have a verdict for), diff (the passed counts' difference
     over them), within (diff within A's band, and some seed to compare), differs: [(seed, A's run, B's run)] over those seeds, pairs: the (seed, repeat) compared}. Repeats are paired by
-    their number. With different seeds, another number of runs a seed, or the noise on in one only, no band applies: within False."""
+    their number. With different seeds, another number of runs a seed, or noise that differs, no band applies: within False."""
     if not same_conditions(x, y):
         return {"same_seeds": False, "aside": [], "seeds": [], "pairs": [], "diff": None, "within": False, "differs": []}
     sa, sb = by_run(x), by_run(y)

@@ -194,6 +194,19 @@ check("a profile version with the impairment on (and no option) is recorded as o
 check("the option overrides the profile's setting; a real robot has none", remote.impairment_in_force("sim", 9, on_in_profile) == {"enabled": True, "seed": 9}
       and remote.impairment_in_force("real", None, on_in_profile) is None)
 
+said = lambda **kw: (start(**kw).get("run") or {}).get("sensor_noise")      # noqa: E731
+check("the run's own record says the noise it was given and who set it: the option, over a profile that says off", said(depth_impairment=7) == {"applied": True, "seed": 7, "source": "option"}
+      and said(depth_impairment=0) == {"applied": True, "seed": 0, "source": "option"})
+check("... none given: off, and a real robot too", said() == said(variant="real") == {"applied": False, "seed": None, "source": None}, said())
+check("... the profile's own setting is named as its source", remote.sensor_noise("sim", None, on_in_profile) == {"applied": True, "seed": 3, "source": "profile"})
+real_profile = robots.profile
+def unreadable(variant=None):
+    raise ValueError("not a profile")
+robots.profile = unreadable
+check("... a profile that has no such sensor is off; one that cannot be read is not recorded, never off", remote.sensor_noise("sim", None, types.SimpleNamespace())["applied"] is False
+      and remote.sensor_noise("sim", None) is None)
+robots.profile = real_profile
+
 # ---- the command line ------------------------------------------------------------------------------------------------------------
 ap = argparse.ArgumentParser()
 remote.add_impairment_arg(ap)

@@ -98,6 +98,10 @@ check("must fail: the evaluated event keeps the minima and what the events left 
 check("must fail: the run keeps its truth copy's integrity", run4.get("truth_copy") == COPY, run4.get("truth_copy"))
 check("a run whose end has none has no truth_copy", "truth_copy" not in run, run.get("truth_copy"))
 
+NOISE = {"applied": True, "seed": 7, "source": "option"}
+check("the run record says the sensor noise the run was given, as it was written", run_of("run-20260101-000009", [], sensor_noise=NOISE).get("sensor_noise") == NOISE)
+check("... and a run that does not say has no such field: not recorded, never off", "sensor_noise" not in run_of("run-20260101-000010", []))
+
 print()
 print("STORE EVALUATED", "FAIL " + ", ".join(failures) if failures else "PASS")
 raise SystemExit(1 if failures else 0)

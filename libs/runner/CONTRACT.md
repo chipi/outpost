@@ -170,6 +170,15 @@ stated reasons, OPEN-ITEMS W7).
 - `depth_impairment` (`true`, the duck only): the simulated depth sensor's noise is on, and each
   scene's noise has the scene's own seed, the same in every repeat and in both evaluations.
 
+**`sensor_noise`** (since 2026-12-28) is what a run was really given, in the official run's record
+and in the evaluation's `runs[]`: `{applied, seed, source}`. `source` is `option` (the command's
+`--depth-impairment`), `profile` (the profile version's own setting) or null when `applied` is
+false. The run's copy of the profile is what the profile says, so it can say off for a run that had
+the noise on. A run without the field is not recorded, never off. An older run is read from the end
+of its `build` (`tof@<preset or off>-s<seed>`). Two evaluations whose paired runs differ in it are
+not alike: no band applies, and the decision rule gives no verdict. The rule gives none either when
+a judged run says neither.
+
 An item with neither key is played by the same commands and gives the same record as before they
 existed. The duck's avoidance sets are `datasets/duck-avoidance-select`, `-choose` and `-hold`; the
 one that decides is not made yet (RFC-0059 section 4.1).
@@ -245,7 +254,7 @@ field a goal of Mission Control has. An evaluation's runs are `evaluation:<evalu
 | `load` | the 1-minute load at `start` (older records also `limit` and `wait_s`); each item has `load_start`, `load_end` and `load_peak` (the highest of its seeds' peaks and its start and end) |
 | `arm` | `commit`, `branch`, `dirty` (untracked files count) and `changed`; `runner`, this checkout's; `profiles` by robot (`checksum`, `version`, `path`, and `models` {layer: sha256} when the profile names a learned model); `check`, `outpost-host check` when a duck item runs; `host_service`, the private URL |
 | `items[]` | `id`, `robot`, `env`, `challenge`, `seeds`, `band`, `thin`, `tag`, `counts`, and `runs[]`; `runs_per_seed` and `depth_impairment` when the dataset says them |
-| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `lag: ...` for the lag guard, `load` in older records), `lag_s`, `lag_limit_s`, `build`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load); with `runs_per_seed` also `repeat` (from 1; the tag is then `.../<item>/r<repeat>/<seed>`) and `redone` (the runs this one replaced, each a row of its own) |
+| `runs[]` | `seed`, `tag`, `run` (the Observatory key), `verdict` (`pass`, `fail`, `no_verdict`, `missing`), `final_error_m`, `failed`, `no_verdict` (the reason; `lag: ...` for the lag guard, `load` in older records), `lag_s`, `lag_limit_s`, `build`, `sensor_noise`, `load_peak`, `load_wait_s` (when it waited), `verdict_under_load` (only when set aside for a peak), `reason` (a seed never run for load); with `runs_per_seed` also `repeat` (from 1; the tag is then `.../<item>/r<repeat>/<seed>`) and `redone` (the runs this one replaced, each a row of its own) |
 
 **`outpost-runner evaluation compare A B`** (each an evaluation id, found under
  `<data>/evaluations/`, or a folder or file as a path) prints Markdown: per robot a table with each

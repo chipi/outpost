@@ -163,7 +163,8 @@ def run_record(seed: int, tag: str, row: dict | None) -> dict:
     build = row.get("build")
     return {"seed": seed, "tag": f"{tag}/{seed}", "run": row.get("run"), "scene": row.get("scene"), "verdict": verdict_of(row), "final_error_m": row.get("error_m"),
             "failed": row.get("failed") or [], "no_verdict": row.get("no_verdict"), "status": row.get("status"), "rtf": row.get("rtf"),
-            "lag_s": (row.get("lag") or {}).get("state_age_max_s"), "lag_limit_s": (row.get("lag") or {}).get("limit_s"), "build": build.get("id") if isinstance(build, dict) else build}
+            "lag_s": (row.get("lag") or {}).get("state_age_max_s"), "lag_limit_s": (row.get("lag") or {}).get("limit_s"), "build": build.get("id") if isinstance(build, dict) else build,
+            **({"sensor_noise": row["sensor_noise"]} if row.get("sensor_noise") else {})}
 
 
 def unsound(row: dict | None) -> bool:

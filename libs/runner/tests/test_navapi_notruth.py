@@ -197,6 +197,8 @@ try:
           made["copy"][-1].run)
     check("a goal run's official record carries the build identity, and its summary (runner.json) too",
           g is not None and made["copy"][-1].run.get("build", {}).get("id", "").startswith("brain@") and g.summary()["build"] == g.build, made["copy"][-1].run)
+    check("... and the sensor noise it was given, in both: off here",
+          g is not None and made["copy"][-1].run.get("sensor_noise") == {"applied": False, "seed": None, "source": None} == g.summary()["sensor_noise"], made["copy"][-1].run.get("sensor_noise"))
     check("must fail: with truth the navigator is given the registration's profile (the installation names none)",
           "--profile" in cmd and cmd[cmd.index("--profile") + 1] == str(own), cmd)
     check("with truth: the navigator's connections to the truth are looked at", made["connections"] == [(4242, ("127.0.0.1", 7000))], made["connections"])
