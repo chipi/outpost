@@ -8,6 +8,8 @@
     GET /lib/...                                                                       libs/web, an allowlist: the tokens, the kit, the fonts, the viewer and what it imports
 
 Loopback only and no default port, as the sensor reader is (ADR-0042 decisions 4 and 5). Every error is JSON, {"error": {"code", "message"}}."""
+import base64
+import hashlib
 import hmac
 import json
 import logging
@@ -67,6 +69,20 @@ def require_port(port) -> int:
     if not isinstance(port, int) or isinstance(port, bool) or not 0 <= port <= 65535:
         raise ValueError(f"a port is required (0 to 65535, 0 for a free one), got {port!r}")
     return port
+
+
+INLINE_SCRIPT = re.compile(rb"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", re.S)
+
+
+def page_policy(html: bytes) -> str:
+    """The Content-Security-Policy of one page (RFC-0059 section 6.5): scripts are this app's files and the page file's own inline ones, each by its sha256 (the theme, and the import map, which
+    a browser takes inline only). Anything else inline, a handler attribute included, does not run, so text that reached the page as markup could not act on an approval in the same origin.
+    A page opens a reader's streams on other ports and machines itself (ADR-0042 decision 5), so `connect-src` is any http(s) and ws(s); a style attribute may be inline."""
+    # the unit page (the only one with an import map) decodes a stream's messages with protobufjs, which builds its decoder as a function: `unsafe-eval` there and nowhere else, and no inline script
+    evals = " 'unsafe-eval'" if b'type="importmap"' in html else ""
+    hashes = "".join(f" 'sha256-{base64.b64encode(hashlib.sha256(m).digest()).decode()}'" for m in INLINE_SCRIPT.findall(html))
+    return (f"default-src 'self'; script-src 'self'{hashes}{evals}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' blob: http: https:; font-src 'self' data:; "
+            "connect-src 'self' data: blob: http: https: ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -244,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
             return 200, w.detections_view(rest[1], body)   # a POST that only computes: the boxes and the window are the request's, nothing is kept   # a POST that only computes: the window is the request's, nothing is kept
         if len(rest) == 3 and rest[0] == "units" and rest[2] == "lego-view":
             return 200, w.lego_view_compute(rest[1], body)
-        if rest and rest[0] in ("sensors", "lessons", "catalogs", "units", "kinds", "drivers", "discover", "presets"):  # a route that exists, for GET
+        if rest and rest[0] in ("sensors", "lessons", "catalogs", "units", "kinds", "drivers", "discover", "presets", "trainers"):  # a route that exists, for GET
             raise api.ApiError(405, "method_not_allowed", f"/api/v1/{'/'.join(rest)} is not a POST route")
         raise api.ApiError(404, "not_found", f"no such API route /api/v1/{'/'.join(rest)}")
 
@@ -306,6 +322,8 @@ class Handler(BaseHTTPRequestHandler):
             return w.discover()
         if rest == ["presets"]:
             return w.presets(query.get("sensor"))
+        if rest == ["trainers"]:
+            return w.trainers_list()
         if rest == ["projects"]:
             return w.projects_list()
         if len(rest) == 2 and rest[0] == "projects":
@@ -337,7 +355,8 @@ class Handler(BaseHTTPRequestHandler):
     def _file(self, path: Path) -> None:
         # a jsDelivr bundle is named `+esm`, with no extension (libs/web/vendor/npm/README.md)
         ctype = TYPES[".js"] if path.name == "+esm" else TYPES.get(path.suffix, "application/octet-stream")
-        self._send(200, path.read_bytes(), ctype)
+        data = path.read_bytes()
+        self._send(200, data, ctype, {"Content-Security-Policy": page_policy(data), "X-Frame-Options": "SAMEORIGIN"} if path.suffix == ".html" else None)
 
 
 class WorkshopServer(ThreadingHTTPServer):

@@ -1,5 +1,5 @@
 """The Workshop's training projects (RFC-0059 sections 2, 3, 4.1, 4.3, 5 and 8; build step P1): what is wrong, what would prove it better, every attempt with its one change and its
-counts, and how the project ended. The record only: nothing here launches, scores or calls another app. On a `decide_on` set the decision rule is read from the counts (`decisions`).
+counts, and how the project ended. The record only: nothing here starts a job, scores or calls another app (`launch` checks a job; the page records it with Mission Control). On a `decide_on` set the decision rule is read from the counts (`decisions`).
 
 Where: `<state>/projects/<id>/events.jsonl`, one JSON event a line, appended, never rewritten. An event is `{n, prev, time, client, kind, ...}`: `n` counts from 1, `prev` is the sha256 of the
 previous line's bytes (null for the first), and the first event, `create`, names the format's version. The project is what its events add up to (`fold`), so a history can be read, and a
@@ -47,7 +47,7 @@ ROLES = {"select_on": "picks a checkpoint inside one attempt", "choose_on": "ran
          "must_hold": "checks that what already works still works", "decide_on": "decides whether the chosen one is better than the baseline"}
 REF_TYPES = {"request": "Mission Control request", "job": "trainer job", "training_run": "training run", "model": "model by its sha256", "evaluation": "evaluation",
              "lab_run": "lab run", "external": "record outside the lab"}
-LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "scores": 400, "limits": 20, "rooms": 200, "boxes": 80,
+LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "launches": 20, "scores": 400, "limits": 20, "rooms": 200, "boxes": 80,
           "title": 120, "problem": 4000, "text": 2000, "line": 200, "reason": 1000}
 
 
@@ -361,7 +361,22 @@ def parse_conclusion(body, final: bool) -> dict:
             "learned": _str(b["learned"], "what was learned", LIMITS["text"], True, True)}
 
 
-PARSERS = {"add_attempt": parse_attempt, "attach_ref": parse_attach, "record_outcome": parse_outcome, "record_scores": parse_scores, "record_rooms": parse_rooms, "edit_goal": parse_edit_goal, "amend_goal": parse_amend,
+def parse_launch(body) -> dict:
+    """The event of a job that Mission Control has: which request it is, by the page's word, and the job's own id, trainer and goal, which api.Workshop worked out from the job itself."""
+    b = _only(body, {"attempt", "request_id", "job_id", "trainer", "trainer_kind", "goal_sha256", "changed", "confirm"}, {"attempt", "request_id", "job_id", "trainer", "trainer_kind", "goal_sha256"}, "a launch")
+    confirmed(b, "launching")
+    attempt = parse_target(b["attempt"])
+    if attempt == "project":
+        raise bad("attempt is an attempt's id (a1, a2, ...)")
+    for k in ("job_id", "goal_sha256"):
+        if not (isinstance(b[k], str) and SHA.fullmatch(b[k])):
+            raise bad(f"{k} is a sha256 (64 lower-case hex digits)")
+    changed = b.get("changed")
+    return {"attempt": attempt, "request_id": _int(b["request_id"], "request_id", 1, 2 ** 53), "job_id": b["job_id"], "trainer": _str(b["trainer"], "trainer", LIMITS["line"]),
+            "trainer_kind": _str(b["trainer_kind"], "trainer_kind", 40), "goal_sha256": b["goal_sha256"], "changed": None if changed is None else [_str(x, "a change", 64) for x in changed]}
+
+
+PARSERS = {"launch": parse_launch, "add_attempt": parse_attempt, "attach_ref": parse_attach, "record_outcome": parse_outcome, "record_scores": parse_scores, "record_rooms": parse_rooms, "edit_goal": parse_edit_goal, "amend_goal": parse_amend,
            "draft_conclusion": lambda b: parse_conclusion(b, False), "conclude": lambda b: parse_conclusion(b, True)}
 
 
@@ -386,6 +401,18 @@ def _attempt(p: dict, aid: str) -> dict:
         if a["id"] == aid:
             return a
     raise ProjectError(404, "no_such_attempt", f"this project has no attempt {aid!r} (it has {[a['id'] for a in p['attempts']] or 'none'})")
+
+
+def launchable(p: dict, aid: str) -> dict:
+    """The attempt, when a job can still be launched for it."""
+    if p["conclusion"] is not None:
+        raise ProjectError(409, "concluded", "this project is concluded and takes no more writes")
+    a = _attempt(p, aid)
+    if a["outcome"]["state"] != "planned":
+        raise ProjectError(409, "attempt_ended", f"attempt {aid} is recorded as {a['outcome']['state']}: make a new attempt, so that its result stays its own")
+    if len(a["launches"]) >= LIMITS["launches"]:
+        raise ProjectError(409, "limit", f"an attempt holds at most {LIMITS['launches']} launches")
+    return a
 
 
 def _check_sets_in_use(p: dict, sets: list) -> None:
@@ -423,6 +450,15 @@ def apply(p: dict, ev: dict) -> None:
         if ev["goal_sha256"] != goal_sha256(p["goal"]):
             raise ProjectError(409, "bad_history", "the lock's hash is not the goal's")
         p["lock"] = {"at": at, "by": by, "goal_sha256": ev["goal_sha256"]}
+    elif kind == "launch":
+        a = launchable(p, ev["attempt"])
+        if ev["goal_sha256"] != goal_sha256(p["goal"]):
+            raise ProjectError(409, "goal_changed", "the goal was changed after this job was checked: check it again, so that the request names the goal in force")
+        if any(x["job_id"] == ev["job_id"] for other in p["attempts"] for x in other["launches"]):
+            raise ProjectError(409, "already_launched", "this exact job was launched from this project already: a new try is another number in `attempt`")
+        if not p["lock"]:      # RFC-0059 section 2: the goal locks at the first launch
+            p["lock"] = {"at": at, "by": by, "goal_sha256": ev["goal_sha256"], "launch": a["id"]}
+        a["launches"].append({k: ev[k] for k in ("request_id", "job_id", "trainer", "trainer_kind", "goal_sha256", "changed")} | {"at": at, "by": by})
     elif kind == "amend_goal":
         if not p["lock"]:
             raise ProjectError(409, "goal_not_locked", "the goal is not locked yet: edit it, an amendment is for a locked goal")
@@ -443,7 +479,7 @@ def apply(p: dict, ev: dict) -> None:
         if ev["parent"] is not None:
             _attempt(p, ev["parent"])
         p["attempts"].append({"id": ev["id"], "label": ev["label"] or ev["id"], "parent": ev["parent"], "change": ev["change"], "expected": ev["expected"], "created_at": at, "created_by": by,
-                              "outcome": {"state": "planned", "reason": None, "at": None, "by": None}, "refs": [], "scores": []})
+                              "outcome": {"state": "planned", "reason": None, "at": None, "by": None}, "refs": [], "launches": [], "scores": []})
     elif kind == "attach_ref":
         holder = p if ev["target"] == "project" else _attempt(p, ev["target"])
         if len(holder["refs"]) >= LIMITS["refs"]:

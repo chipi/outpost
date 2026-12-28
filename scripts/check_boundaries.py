@@ -113,7 +113,8 @@ ALLOWED = {
     "outpost_sensor": {"runfile", "robotgate"},
     # the Workshop reads the lab's one installation file through runfile (integration step a, the operator, 2026-12-21); the truth's modules stay out
     # and the model gateway (RFC-0052 section 7, RFC-0055): the unit page's "Ask a model" calls it in the Workshop's own process, as the perception process will; the library imports nothing of the lab
-    "outpost_workshop": {"runfile", "outpost_modelgate"},
+    # `learning` (RFC-0059 P3a, the operator's go 2026-12-28): a project's attempt builds its job by the job rules Mission Control holds it to; what makes an approval and what imports a model stay out (FORBIDDEN_MODULES)
+    "outpost_workshop": {"runfile", "outpost_modelgate", "learning"},
     # the model gateway (RFC-0052 section 7, ADR-0044): the calling process writes the record, so the library imports nothing of the lab. Once mapped a unit is
     # default-deny, so no navigator, no runner and no Mission Control may import it without a row of its own
     "outpost_modelgate": set(),
@@ -169,7 +170,8 @@ FORBIDDEN_MODULES = {
     # the Workshop, for the same reason: a bench reads a sensor as a real robot gives it, never the simulator's truth or the scene; and, as Mission Control,
     # it never opens the run store: it builds a run's header (runfile.keys, runfile.sensors.STAND) and reads runs through the Observatory's API (RFC-0042's
     # amendment of 2026-12-22, A2 and A4)
-    "outpost_workshop": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap", "runfile.catalog", "runfile.index", "runfile.mcapio", "runfile.store"),
+    "outpost_workshop": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap", "runfile.catalog", "runfile.index", "runfile.mcapio", "runfile.store",
+                         "learning.approval", "learning.importer"),         # the Workshop gives no go and imports no model (RFC-0059 section 5)
     # learning, for the same reason: `runfile` is allowed whole, so the truth's modules and the stores of runs stay out (a result is not a run)
     "learning": ("runfile.truthcopy", "runfile.scenefile", "runfile.scenemap", "runfile.catalog", "runfile.index", "runfile.mcapio", "runfile.store"),
 }

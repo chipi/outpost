@@ -1,8 +1,11 @@
 """Training projects (RFC-0059, P1): the store (the chained event file, its checks, its limits) and the API over it. Synthetic projects only."""
+import base64
+import hashlib
 import http.client
 import json
 import multiprocessing
 import os
+import re
 import socket
 import tempfile
 import threading
@@ -13,8 +16,10 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from learning import job as learning_job
 from outpost_workshop import api, projects as pr
 from outpost_workshop.server import WorkshopServer
+from runfile import installation
 
 SHA = "ab" * 32
 BASE = "1" * 40
@@ -46,6 +51,12 @@ def attempt(**over):
 
 def score(target="a1", set="v2", commit=BASE, **over):
     return {"target": target, "set": set, "passes": 21, "scenes": 40, "runs_per_scene": 1, "contacts": 2, "commit": commit, "source": {"type": "evaluation", "id": "ev-1"}, **over}
+
+
+def job():
+    return {"job": 1, "kind": "policy", "trainer": "laptop",
+            "recipe": {"repo": "https://example.test/recipe", "commit": "a" * 40, "entry": "train.py", "environment": {"lock_sha256": "b" * 64}, "args": {"template": {"seed": "--seed"}, "extra": ["--steps", "300"]}},
+            "checkpoint_interval": 100, "seed": 1, "max_runtime": "5m", "out_dir": "out", "attempt": 1, "requirements": {"accelerator": "none", "memory_gb": 1}, "inputs": {}, "gates": []}
 
 
 class StoreCase(unittest.TestCase):
@@ -614,6 +625,114 @@ class Http(unittest.TestCase):
         for method, path, body in (("GET", "/projects", None), ("GET", "/projects/x-2026-12-27", None), ("POST", "/projects", make()), ("POST", "/projects/x-2026-12-27/attempts", attempt())):
             s, e, _ = self.send(method, path, body)
             self.assertEqual((s, e["error"]["code"]), (503, "no_state_folder"), path)
+
+    # ---- launching (RFC-0059 section 6, P3a) ----
+    def with_trainers(self, **over):
+        def trainer(name, kind, memory_gb):
+            return installation.Trainer(name, kind, "none", memory_gb, owner="A Person", max_runtime="2h", host="secret-host.example.test", user="someone", key_file=Path("/k/private.key"))
+        self.server.workshop._trainers = lambda: (trainer("laptop", "local", 16), trainer("friend", "manual", 64))
+        pid = self.post("/projects", make())[1]["id"]
+        self.post(f"/projects/{pid}/attempts", attempt())
+        return f"/projects/{pid}"
+
+    def launch(self, P, job, request_id=7, a="a1", **over):
+        s, got = self.post(P + "/launch/check", {"attempt": a, "job": job})
+        self.assertEqual(s, 200, got)
+        return self.post(P + "/launch", {"attempt": a, "job": job, "request_id": request_id, "goal_sha256": got["goal_sha256"], "confirm": True, **over})
+
+    def test_a_checked_job_is_the_labs_own_and_nothing_is_written(self):
+        P = self.with_trainers()
+        before = self.send("GET", P)[1]
+        s, got = self.post(P + "/launch/check", {"attempt": "a1", "job": job()})
+        self.assertEqual((s, got["job_id"]), (200, learning_job.job_id(job())))
+        self.assertEqual((got["job"], got["trainer"]["kind"], got["locks_goal"], got["differences"]), (job(), "local", True, None))
+        self.assertEqual(got["note"], f"project {before['id']}, attempt a1, goal sha256 {before['goal_sha256']}")
+        self.assertTrue(got["unchecked"])
+        self.assertEqual(self.send("GET", P)[1], before)
+
+    def test_a_job_that_breaks_a_rule_is_refused_with_the_reason(self):
+        P = self.with_trainers()
+        big = {**job(), "requirements": {"accelerator": "cuda", "memory_gb": 500}}
+        for j, word in ((big, "memory_over"), (big, "accelerator_missing"), ({**job(), "trainer": "nowhere"}, "unknown_trainer"), ({"job": 1}, "job.json"), ({**job(), "out_dir": "../x"}, "out_dir"),
+                        ({**job(), "seed": "one"}, "seed")):
+            for step, more in (("check", {}), ("", {"request_id": 1, "goal_sha256": SHA, "confirm": True})):
+                s, e = self.post(P + "/launch" + ("/check" if step else ""), {"attempt": "a1", "job": j, **more})
+                self.assertEqual((s, e["error"]["code"]), (422, "job_refused"), e)
+                self.assertIn(word, e["error"]["message"])
+        self.assertEqual(self.post(P + "/launch/check", {"attempt": "a1", "job": "x"})[0], 400)
+        self.assertEqual(self.post(P + "/launch/check", {"attempt": "a9", "job": job()})[1]["error"]["code"], "no_such_attempt")
+        self.assertEqual(self.post(P + "/launch/check", {"attempt": "project", "job": job()})[0], 404)
+
+    def test_the_first_launch_keeps_the_request_and_locks_the_goal(self):
+        P = self.with_trainers()
+        s, p = self.launch(P, job())
+        self.assertEqual(s, 200, p)
+        [x] = p["attempts"][0]["launches"]
+        self.assertEqual((x["request_id"], x["job_id"], x["trainer"], x["trainer_kind"], x["goal_sha256"]), (7, learning_job.job_id(job()), "laptop", "local", p["goal_sha256"]))
+        self.assertEqual((p["goal_state"], p["lock"]["launch"], p["lock"]["goal_sha256"]), ("locked", "a1", p["goal_sha256"]))
+        self.assertEqual(self.post(P + "/goal", {"problem": "p"})[1]["error"]["code"], "goal_locked")
+        lock = p["lock"]
+        s, p = self.launch(P, {**job(), "attempt": 2}, 8)
+        self.assertEqual((s, len(p["attempts"][0]["launches"]), p["lock"]), (200, 2, lock))
+
+    def test_a_launch_names_the_goal_in_force_is_confirmed_and_is_kept_once(self):
+        P = self.with_trainers()
+        self.assertEqual(self.launch(P, job(), confirm=False)[1]["error"]["code"], "confirmation_required")
+        self.assertEqual(self.launch(P, job(), goal_sha256=SHA)[1]["error"]["code"], "goal_changed")
+        self.assertIsNone(self.send("GET", P)[1]["lock"])
+        self.assertEqual(self.launch(P, job(), request_id=0)[0], 400)
+        self.assertEqual(self.launch(P, job(), job_id=SHA)[0], 400)      # the job's id is never the page's to say
+        self.assertEqual(self.launch(P, job())[0], 200)
+        self.assertEqual(self.launch(P, job(), request_id=9)[1]["error"]["code"], "already_launched")
+        self.assertEqual(self.post(P + "/launch", {"attempt": "a1", "job": job()}, client=None)[0], 400)
+
+    def test_an_attempt_that_ended_or_a_project_that_did_takes_no_launch(self):
+        P = self.with_trainers()
+        self.post(P + "/outcome", {"attempt": "a1", "state": "failed", "reason": "r"})
+        self.assertEqual(self.post(P + "/launch/check", {"attempt": "a1", "job": job()})[1]["error"]["code"], "attempt_ended")
+        self.post(P + "/attempts", attempt())
+        self.assertEqual(self.post(P + "/launch/check", {"attempt": "a2", "job": job()})[0], 200)
+        self.post(P + "/conclude", {"outcome": "stopped", "reason": "r", "learned": "l", "confirm": True})
+        self.assertEqual(self.post(P + "/launch/check", {"attempt": "a2", "job": job()})[1]["error"]["code"], "concluded")
+
+    def test_every_difference_from_the_parents_job_is_listed_and_counted(self):
+        P = self.with_trainers()
+        now = {**job(), "seed": 2, "trainer": "friend", "recipe": {**job()["recipe"], "args": {"template": {"seed": "--seed"}, "extra": ["--steps", "500"]}}}
+        s, got = self.post(P + "/launch/check", {"attempt": "a1", "job": now, "parent_job": job()})
+        self.assertEqual(s, 200, got)
+        self.assertEqual({d["part"]: (d["was"], d["now"], d["learns"]) for d in got["differences"]},
+                         {"args": ("--seed <seed> --steps 300", "--seed <seed> --steps 500", True), "seed": ("1", "2", True), "trainer": ("laptop", "friend", False)})
+        self.assertEqual((got["changes"], got["trainer"]["kind"]), (2, "manual"))
+        same = self.post(P + "/launch/check", {"attempt": "a1", "job": job(), "parent_job": job()})[1]
+        self.assertEqual((same["differences"], same["changes"]), ([], 0))
+        self.assertEqual(self.post(P + "/launch/check", {"attempt": "a1", "job": job(), "parent_job": {"job": 1}})[0], 422)
+        self.assertEqual(self.launch(P, now, parent_job=job())[1]["attempts"][0]["launches"][0]["changed"], ["args", "seed", "trainer"])
+
+    def test_the_machines_are_named_without_how_to_reach_them(self):
+        self.assertEqual(self.send("GET", "/trainers")[1], {"trainers": []})
+        self.with_trainers()
+        s, got, _ = self.send("GET", "/trainers")
+        self.assertEqual(got["trainers"][0], {"name": "laptop", "kind": "local", "accelerator": "none", "memory_gb": 16, "max_runtime": "2h"})
+        for word in ("secret-host", "someone", "private.key", "A Person"):
+            self.assertNotIn(word, json.dumps(got))
+        self.assertEqual(self.post("/trainers", {})[0], 405)
+
+        def broken():
+            raise installation.InstallationError("not JSON")
+        self.server.workshop._trainers = broken
+        self.assertEqual(self.send("GET", "/trainers")[1]["error"]["code"], "installation_unreadable")
+
+    def test_every_page_runs_only_the_scripts_it_was_written_with(self):
+        for path in ("/", "/sensors", "/sensors/x", "/drivers", "/discover", "/learn", "/projects", "/projects/some-project-2026-12-27", "/units/x"):
+            with urllib.request.urlopen(self.base + path, timeout=10) as r:
+                policy, html = r.headers["Content-Security-Policy"], r.read().decode()
+            rules = {x.split()[0]: x.split()[1:] for x in policy.split(";")}
+            self.assertNotIn("'unsafe-inline'", rules["script-src"], path)
+            self.assertEqual("'unsafe-eval'" in rules["script-src"], path.startswith("/units/"), path)
+            inline = re.findall(r"<script(?: type=\"importmap\")?>(.*?)</script>", html, re.S)
+            self.assertEqual(sorted(x for x in rules["script-src"] if x.startswith("'sha256-")), sorted(f"'sha256-{base64.b64encode(hashlib.sha256(x.encode()).digest()).decode()}'" for x in inline), path)
+            self.assertIsNone(re.search(r"\son[a-z]+=", html), path)
+            self.assertEqual((rules["object-src"], rules["base-uri"], rules["frame-ancestors"]), (["'none'"], ["'self'"], ["'self'"]))
 
     def test_the_pages_are_served(self):
         for path in ("/projects", "/projects/some-project-2026-12-27"):

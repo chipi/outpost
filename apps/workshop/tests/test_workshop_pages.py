@@ -41,8 +41,27 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
+def wait_for_function(page, expression, *, arg=None, timeout=30000, polling=None):
+    """Playwright's own `wait_for_function` runs its expression with `eval` inside the page, which the pages' Content-Security-Policy refuses (RFC-0059 section 6.5). This asks the same thing
+    from outside, so that every check here runs under the policy a person's browser holds, and none turns it off."""
+    from playwright.sync_api import Error, TimeoutError as Late
+    deadline = time.monotonic() + timeout / 1000
+    while True:
+        try:
+            if page.evaluate(expression, arg):
+                return
+        except Error as e:
+            if "Execution context was destroyed" not in str(e) and "navigat" not in str(e):      # the page is on its way to another address: ask again there
+                raise
+        if time.monotonic() > deadline:
+            raise Late(f"{timeout} ms passed and this was never true: {expression}")
+        page.wait_for_timeout(50)
+
+
 def launch(p, *extra):
     """The Observatory's way to a Chromium (apps/observatory/src/observatory/shots.py), restated: the Workshop's tests may not import an app."""
+    from playwright.sync_api import Page
+    Page.wait_for_function = wait_for_function
     path = os.environ.get("OBSERVATORY_CHROMIUM", "").strip()
     if not path and os.environ.get("CI", "").lower() != "true" and Path("/usr/bin/chromium").exists():
         path = "/usr/bin/chromium"
@@ -312,6 +331,7 @@ def main():
                 detections_camera_checks(browser, scratch)
                 ask_model_checks(browser, scratch)
                 projects_checks(browser, base, scratch)
+                launch_checks(browser, sensors, scratch)
                 project_tiles_checks(browser, base)
             finally:
                 browser.close()
@@ -3821,7 +3841,7 @@ class PrefixProxy(http.server.ThreadingHTTPServer):
                 data = r.read()
                 conn.close()
                 self.send_response(r.status)
-                for k in ("Content-Type", "Content-Range", "Accept-Ranges"):
+                for k in ("Content-Type", "Content-Range", "Accept-Ranges", "Content-Security-Policy"):      # the Observatory passes every header but the connection's own
                     if r.getheader(k):
                         self.send_header(k, r.getheader(k))
                 self.send_header("Content-Length", str(len(data)))
@@ -6225,7 +6245,7 @@ def projects_checks(browser, base, scratch):
           and page.locator("main img, main script, main b:has-text('obstacles')").count() == 0 and page.evaluate("window.pwned") is None and page.locator("#problem").inner_text().count("<script>") == 1,
           [page.inner_text("#project-title"), page.evaluate("window.pwned")])
     check("projects: the problem keeps its own line break", "doorways.\nSecond line" in page.locator("#problem .ptext").inner_text() or page.evaluate("getComputedStyle(document.querySelector('#problem .ptext')).whiteSpace") == "pre-wrap")
-    check("projects: the page says that launching is not built, and with no set kept for deciding it draws no verdict", "not built yet" in page.inner_text("#not-built") and page.locator("main :text-matches('better than|p-value|p =', 'i')").count() == 0)
+    check("projects: the page says that the approval is not carried to the machine yet, and with no set kept for deciding it draws no verdict", "not built yet" in page.inner_text("#not-built") and page.locator("main :text-matches('better than|p-value|p =', 'i')").count() == 0)
     check("projects: a new project's goal is open (not locked), says so, and its sets are listed with their role in plain words",
           page.get_attribute("#lock-state", "data-lock") == "open" and page.locator("#sets tr[data-set]").count() == 2 and "ranks the attempts" in page.inner_text("#sets") and "still works" in page.inner_text("#sets"), page.inner_text("#sets"))
     check("projects: the baseline's commit is shown, and the project's id is its title's slug and the date", page.get_attribute("#baseline-commit", "title") == base_commit and re.fullmatch(r"duck-img-src-x-onerror-window-pwned-1-p[a-z-]*-\d{4}-\d{2}-\d{2}", pid) is not None, pid)
@@ -6515,6 +6535,189 @@ def projects_checks(browser, base, scratch):
     finally:
         proxy.shutdown()
         proxy.server_close()
+
+
+def launch_checks(browser, sensors, scratch):
+    """Launching from an attempt (RFC-0059 section 6, P3a), behind the Observatory's prefix: the job file, the check's words, the request Mission Control is sent (the lab's own form of the job and
+    a note of ids and a hash), its approval screen opened, the goal locked, the state read back; a second attempt from the first one's job with its changes listed; a borrowed machine, where
+    nothing starts; every refusal in words with nothing recorded; no page asks for an approver token. Mission Control is a stand-in that answers as its CONTRACT.md says: the three real apps
+    are run together by hand. Also: an inline script or handler that got into a page does not run."""
+    folder = scratch / "launch"
+    folder.mkdir()
+    (folder / "units.json").write_text("{}")
+    (folder / "installation.json").write_text(json.dumps({"installation": 1, "trainers": [
+        {"name": "this-laptop", "kind": "local", "accelerator": "none", "memory_gb": 8, "max_runtime": "2h", "run_as": "nobody", "python": "/usr/bin/python3"},
+        {"name": "borrowed-gpu", "kind": "manual", "accelerator": "cuda", "memory_gb": 24}]}))
+    job = {"job": 1, "trainer": "this-laptop", "recipe": {"repo": "https://example.test/recipe", "commit": "a" * 40, "entry": "train.py", "environment": {"lock_sha256": "b" * 64},
+           "args": {"template": {"seed": "--seed"}, "extra": ["--steps", "300"]}}, "checkpoint_interval": 100, "seed": 1, "max_runtime": "5m", "out_dir": "out", "attempt": 1, "requirements": {"accelerator": "none", "memory_gb": 1}}
+    (folder / "spec.json").write_text(json.dumps(job))
+    (folder / "bad.json").write_text("not a job")
+    asked, control = [], {"requests": [], "refuse": None}
+    ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(folder / "units.json"), "--sensors", str(sensors), "--catalog", str(folder / "private"),
+                       "--state", str(folder / "state"), "--installation", str(folder / "installation.json")], ["workshop: "])
+    port = int(wport["workshop: "].rstrip("/").rsplit(":", 1)[1])
+    base = f"http://127.0.0.1:{port}"
+    proxy = PrefixProxy(port, "/workshop")
+
+    def answer(route):
+        req = route.request
+        path = urllib.parse.urlsplit(req.url).path
+        if not path.startswith("/control/api/"):
+            return route.fulfill(status=200, content_type="text/html", body="<title>Mission Control</title><h1>approval</h1>")
+        asked.append([req.method, path, req.headers.get("authorization")])
+        if control["refuse"]:
+            return route.fulfill(status=control["refuse"], json={"ok": False, "error": {"code": "unauthorized", "message": "this call needs a token"}})
+        if req.method == "GET":
+            return route.fulfill(json={"ok": True, "requests": control["requests"]})
+        body = req.post_data_json
+        old = next((q for q in control["requests"] if q["job"] == body["job"]), None)
+        kind = "manual" if body["job"]["trainer"] == "borrowed-gpu" else "local"
+        made = old or {"id": len(control["requests"]) + 1, "job_id": hashlib.sha256(json.dumps(body["job"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest(), "trainer": body["job"]["trainer"],
+                       "kind": kind, "state": "requested", "note": body["note"], "job": body["job"], "next": ["window_given", "expired"], "import": None}
+        if not old:
+            control["requests"].append(made)
+        return route.fulfill(status=200 if old else 201, json={"ok": True, "request": made, "created": not old, "unchecked": []})
+
+    def post(path, body):
+        req = urllib.request.Request(base + "/api/v1/projects" + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "X-Client": "operator"})
+        return json.loads(urllib.request.urlopen(req).read())
+
+    def visit(scheme="dark", width=1100):
+        ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
+        ctx.route("**/control/**", answer)
+        page = ctx.new_page()
+        problems = []
+        page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
+        page.on("console", lambda m: m.type == "error" and not host_noise(m.text) and problems.append(f"console: {m.text}"))
+        page.goto(f"{proxy.base}/workshop/projects/{pid}")
+        page.wait_for_selector("#attempts")
+        page.click("#attempts > summary")
+        settle(page)
+        return ctx, page, problems
+
+    evil = '<img src=x onerror="window.pwned=1">'
+    try:
+        pid = post("", {"title": evil, "problem": "p", "kind": "policy", "robot": "duck", "environment": "pollen", "baseline": {"used": "the rules", "commit": "c" * 40}, "goal": {"measure": "m", "direction": "higher"}})["id"]
+        post(f"/{pid}/attempts", {"label": evil, "change": evil, "expected": "e"})
+        post(f"/{pid}/attempts", {"label": "Longer", "parent": "a1", "change": "train longer", "expected": "e"})
+        project = lambda: get_json(base, "/projects/" + pid)      # noqa: E731
+
+        ctx, page, problems = visit()
+        check("launch: an attempt nobody trained offers Train it, and Mission Control is not asked while nothing was launched", page.is_visible("#a1-train") and asked == [] and page.locator("[data-launch]").count() == 0, asked)
+        page.click("#a1-train")
+        check("launch: with no job known the form asks for a job file, and the rest waits for it", not page.is_visible("#a1-train") and page.is_visible("#a1-job-file") and not page.is_visible("#a1-job-machine"))
+        page.set_input_files("#a1-job-file", str(folder / "bad.json"))
+        page.wait_for_selector("#a1-job-out .error")
+        check("launch: a file that is no job is said so", "not a job file" in page.inner_text("#a1-job-out"), page.inner_text("#a1-job-out"))
+        page.set_input_files("#a1-job-file", str(folder / "spec.json"))
+        page.wait_for_selector("#a1-job-machine")
+        page.wait_for_function("document.querySelector('#a1-job-machine').options.length === 3")
+        check("launch: the job's few fields are filled from the file, and the machines are the installation's", [page.input_value(f"#a1-job-{k}") for k in ("machine", "longest", "seed", "commit", "args")] == ["this-laptop", "5m", "1", "a" * 40, "--steps\n300"])
+        page.fill("#a1-job-longest", "9h")
+        page.click("#a1-job-check")
+        page.wait_for_selector("#a1-job-out .error")
+        check("launch: a job over the machine's limit is refused in the lab's words, with no button to launch it", "max_runtime" in page.inner_text("#a1-job-out") and page.locator("#a1-launch").count() == 0, page.inner_text("#a1-job-out"))
+        page.fill("#a1-job-longest", "10m")
+        page.click("#a1-job-check")
+        page.wait_for_selector("#a1-launch")
+        before = project()
+        check("launch: the check says the goal will lock, what comes next, and writes nothing", "locks the goal" in page.inner_text(".pl-check") and "you approve it there" in page.inner_text(".pl-check") and page.inner_text("#a1-launch") == "Launch"
+              and before["lock"] is None and before["attempts"][0]["launches"] == [] and asked == [], page.inner_text(".pl-check"))
+        page.fill("#a1-job-seed", "3")
+        check("launch: a change after the check takes the button away", page.locator("#a1-launch").count() == 0)
+        page.click("#a1-job-check")
+        page.wait_for_selector("#a1-launch")
+        control["refuse"] = 401
+        page.click("#a1-launch")
+        page.wait_for_selector("#a1-launch-say.error")
+        check("launch: Mission Control's refusal is said, the button comes back, and the project keeps nothing", "access token" in page.inner_text("#a1-launch-say") and page.is_enabled("#a1-launch") and project()["attempts"][0]["launches"] == [], page.inner_text("#a1-launch-say"))
+        control["refuse"] = None
+        page.click("#a1-launch")
+        page.wait_for_url("**/control/**")
+        after, sent = project(), control["requests"][0]
+        check("launch: Launch opens Mission Control's approval screen for that request", page.url == f"{proxy.base}/control/#training/1", page.url)
+        check("launch: Mission Control got the checked job and a note of ids and the goal's hash, nothing a person typed", sent["job"]["seed"] == 3 and sent["job"]["max_runtime"] == "10m" and sent["job"]["kind"] == "policy"
+              and sent["note"] == f"project {pid}, attempt a1, goal sha256 {after['goal_sha256']}", sent)
+        x = after["attempts"][0]["launches"][0]
+        check("launch: the project keeps the request and the job's id, and its goal is locked with it", (x["request_id"], x["job_id"], x["trainer"]) == (1, sent["job_id"], "this-laptop") and after["lock"]["launch"] == "a1", after["attempts"][0])
+        check("launch: a title and a change with markup in them ran nothing", page.evaluate("window.pwned") is None)
+        check("launch: no error on the page but the refusal's own", all("401" in q or "422" in q for q in problems), problems)
+        ctx.close()
+
+        ctx, page, problems = visit()
+        page.wait_for_selector("[data-launch='1'][data-state=requested]")
+        check("launch: back on the project the state is Mission Control's, with the way to approve it", "Waiting for your go" in page.inner_text("[data-launch='1']") and page.get_attribute("[data-open-approval='1']", "href") == "/control/#training/1", page.inner_text("[data-launch='1']"))
+        page.click("#a2-train")
+        page.wait_for_selector("#a2-job-machine")
+        check("launch: the next attempt starts from its parent's job", page.input_value("#a2-job-seed") == "3" and not page.is_visible("#a2-job-file"))
+        page.fill("#a2-job-args", "--steps\n900")
+        page.click("#a2-job-check")
+        page.wait_for_selector("#a2-launch")
+        check("launch: one change is named as one, with what it was", page.get_attribute(".pl-check", "data-changes") == "1" and "One change" in page.inner_text(".pl-check") and page.locator(".pl-check [data-part]").evaluate_all("e => e.map(x => x.dataset.part)") == ["args"] and page.locator(".pl-check img").count() == 0, page.inner_text(".pl-check"))
+        page.fill("#a2-job-seed", "4")
+        page.click("#a2-job-check")
+        page.wait_for_selector("#a2-launch")
+        check("launch: two changes are warned of", page.get_attribute(".pl-check", "data-changes") == "2" and "2 changes" in page.inner_text(".pl-check"), page.inner_text(".pl-check"))
+        page.select_option("#a2-job-machine", "borrowed-gpu")
+        page.click("#a2-job-check")
+        page.wait_for_selector("#a2-launch")
+        check("launch: a machine the lab has no login for only records the request, and says so", page.inner_text("#a2-launch") == "Record request" and "run by its owner" in page.inner_text(".pl-check"), page.inner_text(".pl-check"))
+        page.click("#a2-launch")
+        page.wait_for_selector("[data-launch='2'][data-state=requested]")
+        text = page.inner_text("[data-launch='2']")
+        with page.expect_download() as got:
+            page.click("[data-save-job='2']")
+        saved = json.loads(Path(got.value.path()).read_text())
+        check("launch: it stays on the project and gives the job file for the owner, the same job Mission Control holds", "/projects/" in page.url and "Give the owner of borrowed-gpu" in text and "Nothing starts from here" in text and saved == control["requests"][1]["job"], text)
+        control["requests"][0]["state"] = "window_given"
+        page.reload()
+        page.wait_for_selector("#attempts")
+        page.click("#attempts > summary")
+        page.wait_for_selector("[data-launch='1'][data-state=window_given]")
+        check("launch: once approved it shows the one command that starts it", "outpost-train submit job" in page.inner_text("[data-launch='1']"), page.inner_text("[data-launch='1']"))
+        control["requests"][0].update(state="done", next=[])
+        page.reload()
+        page.wait_for_selector("#attempts")
+        page.click("#attempts > summary")
+        page.wait_for_selector("[data-launch='1'][data-state=done]")
+        check("launch: once finished it shows the command that brings it back", f"outpost-train fetch {x['job_id']}" in page.inner_text("[data-launch='1']"), page.inner_text("[data-launch='1']"))
+        check("launch: no field on the page asks for a token", page.locator("input[type=password], [id*=token]").count() == 0)
+        page.evaluate("() => { const d = document.createElement('div'); d.innerHTML = '<img src=\"data:,\" onerror=\"window.ran=1\">'; document.body.append(d); const s = document.createElement('script'); s.textContent = 'window.ran=2'; document.body.append(s); }")
+        page.wait_for_timeout(200)
+        check("launch: a script or a handler written into the page does not run (the page's policy)", page.evaluate("window.ran") is None and any("Content Security Policy" in q for q in problems), [page.evaluate("window.ran"), problems])
+        ctx.close()
+
+        control["requests"][0]["job_id"] = "f" * 64
+        ctx, page, problems = visit()
+        page.wait_for_selector("[data-launch='1'] .why")
+        check("launch: a request that is another job is not shown as this one's state", page.get_attribute("[data-launch='1']", "data-state") == "unknown" and "another job" in page.inner_text("[data-launch='1']"), page.inner_text("[data-launch='1']"))
+        ctx.close()
+        control["requests"][0]["job_id"] = x["job_id"]
+
+        ctx, page, problems = open_page(browser, f"{base}/projects/{pid}", "dark", width=1100)
+        page.wait_for_selector("#attempts")
+        page.click("#attempts > summary")
+        page.wait_for_selector("[data-launch='1'] .why")
+        check("launch: a Workshop opened on its own address says to open it through the Observatory", "through the Observatory" in page.inner_text("[data-launch='1']") and page.locator("[data-open-approval]").count() == 0 and not problems, [page.inner_text("[data-launch='1']"), problems])
+        ctx.close()
+
+        for scheme in ("dark", "light"):
+            ctx, page, problems = visit(scheme, 390)
+            page.wait_for_selector("[data-launch='1'][data-state=done]")
+            page.click("#a1-train")
+            page.click("#a1-job-check")
+            page.wait_for_selector("#a1-launch")
+            settle(page)
+            phone_audit(page, f"launch, {scheme}")
+            if SHOTS:
+                page.screenshot(path=str(SHOTS / f"project-launch-{scheme}-390.png"), full_page=True)
+            check(f"launch, {scheme}: no console error or failed request at 390 px", not problems, problems)
+            ctx.close()
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        ws.terminate()
+        ws.wait(timeout=10)
 
 
 if __name__ == "__main__":

@@ -1,15 +1,16 @@
 // One project (RFC-0059, P1): its rooms and who reached them in front (projectwall.js); the problem, the goal and its lock, what is used today, the test sets, the attempts, the
-// conclusion and the history in folds under it, each as the API answers it (ADR-0005), with a form for every write. A score is shown as counts and never as a verdict; launching, scoring and the decision rule are not built yet, and the page says so.
+// conclusion and the history in folds under it, each as the API answers it (ADR-0005), with a form for every write. A score is shown as counts and never as a verdict; a training is launched from an attempt through Mission Control's own approval (projectlaunch.js).
 import { api, badge, click, fail, h, pills, plural, put, setThing, shell } from './common.js';
 import { fold, pageHead, stateMark } from '../lib/parts/parts.js';
 import { goalFields, setsFields } from './projectgoal.js';
+import { askControl, asked, launchView } from './projectlaunch.js';
 import { headline, wall } from './projectwall.js';
 import { area, CONCLUSION, concluded, day, field, form, num, orNull, outcomeBadge, pick, refFields, refView, short, text, val } from './projectkit.js';
 
 const main = shell('Projects', null, {
   real: 'the project as its event file says. The names, the counts and their commits are as people or agents typed them: they are not read from the runs',
-  derived: 'the goal\'s hash, whether a score was played at the baseline\'s commit, the counts: the API\'s',
-  notShown: 'a job\'s state or a launch: not built yet; whether every run behind a count was judged and at full speed',
+  derived: 'the goal\'s hash, whether a score was played at the baseline\'s commit, the counts: the API\'s. A training\'s state is Mission Control\'s, as it was when this page asked',
+  notShown: 'whether every run behind a count was judged and at full speed',
 });
 const pid = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
 let P = null;
@@ -26,8 +27,8 @@ function goalView(g) {
 }
 
 function lockView() {
-  if (!P.lock) return h('p', { id: 'lock-state', 'data-lock': 'open' }, badge('info', 'not locked'), ' The goal can still be edited. It locks when you lock it, or at the first launch (not built yet).');
-  return h('div', { id: 'lock-state', 'data-lock': 'locked' }, h('p', null, badge('ok', 'locked'), ' on ', day(P.lock.at), ' by ', P.lock.by, '. Goal sha256 at the lock: ', h('span', { class: 'mono', id: 'lock-sha', title: P.lock.goal_sha256 }, P.lock.goal_sha256)),
+  if (!P.lock) return h('p', { id: 'lock-state', 'data-lock': 'open' }, badge('info', 'not locked'), ' The goal can still be edited. It locks when you lock it, or at the first launch.');
+  return h('div', { id: 'lock-state', 'data-lock': 'locked' }, h('p', null, badge('ok', 'locked'), ' on ', day(P.lock.at), ' by ', P.lock.by, P.lock.launch ? `, with the first launch (${P.lock.launch})` : '', '. Goal sha256 at the lock: ', h('span', { class: 'mono', id: 'lock-sha', title: P.lock.goal_sha256 }, P.lock.goal_sha256)),
     P.amendments.length ? h('div', { id: 'amendments' }, h('h3', null, plural(P.amendments.length, 'amendment')), P.amendments.map((a, i) => h('div', { class: 'amend', 'data-amendment': i + 1 },
       h('p', null, h('b', null, day(a.at)), ' by ', a.by, ': ', a.reason, ' ', a.goal ? h('span', { class: 'muted' }, 'new goal sha256 ', h('span', { class: 'mono' }, short(a.goal_sha256))) : null),
       a.goal ? h('details', null, h('summary', null, 'The goal before this amendment, kept'), goalView(a.goal.old), h('p', { class: 'why' }, 'and after:'), goalView(a.goal.new)) : null,
@@ -90,12 +91,16 @@ const canWrite = () => !P.conclusion && P.chain.ok;
 const attemptOptions = () => P.attempts.map((a) => [a.id, `${a.id}: ${a.label}`]);
 
 function attemptView(a) {
-  const forms = canWrite() ? h('div', { class: 'pforms' }, outcomeForm(a), refForm(a), scoreForm(a)) : null;
+  const forms = canWrite() ? h('div', { class: 'pforms' }, outcomeForm(a), scoreForm(a), refForm(a)) : null;
+  const from = a.parent ? P.attempts.find((x) => x.id === a.parent)?.label ?? a.parent : 'the baseline';
   return h('article', { class: 'pattempt', id: a.id, 'data-attempt': a.id },
-    h('header', null, h('h3', null, a.label === a.id ? a.id : [h('span', { class: 'mono' }, a.id), ' ', a.label]), outcomeBadge(a.outcome), P.conclusion?.winner === a.id ? badge('ok', 'winner') : null),
-    dl([['Parent', a.parent ? `${a.parent} (${P.attempts.find((x) => x.id === a.parent)?.label ?? ''})` : 'the baseline'], ['The one change', para(a.change)], ['Expected', para(a.expected)],
-      a.outcome.reason ? ['Why it ' + a.outcome.state, para(a.outcome.reason)] : null, ['Added', `${day(a.created_at)} by ${a.created_by}`]]),
-    refList(a.refs), h('h4', null, 'Counts'), scoreRows(a.scores), forms);
+    h('header', null, h('h3', null, a.label === a.id ? a.id : [a.label, ' ', h('span', { class: 'mono muted' }, a.id)]), a.launches.length && a.outcome.state === 'planned' ? null : outcomeBadge(a.outcome), P.conclusion?.winner === a.id ? badge('ok', 'winner') : null),
+    h('div', { class: 'pa-two' },
+      h('div', { class: 'pa-what' }, h('p', { class: 'ptext pa-change' }, a.change), h('p', { class: 'ptext' }, h('span', { class: 'muted' }, 'Expected: '), a.expected),
+        a.outcome.reason ? h('p', { class: 'ptext' }, h('span', { class: 'muted' }, `Why it ${a.outcome.state}: `), a.outcome.reason) : null,
+        h('p', { class: 'why' }, `From ${from}. Added ${day(a.created_at)} by ${a.created_by}.`)),
+      launchView(P, a, canWrite(), reload)),
+    refList(a.refs), scoreRows(a.scores), forms);
 }
 
 function outcomeForm(a) {
@@ -136,7 +141,7 @@ function attemptForm() {
   const parent = pick('na-parent', [['', 'the baseline'], ...attemptOptions()]);
   const change = area('na-change', { rows: '3', placeholder: 'the one thing that differs from its parent' });
   const expected = area('na-expected', { rows: '2', placeholder: 'what it should do' });
-  return form({ id: 'new-attempt', summary: 'New attempt', button: 'Add attempt', intro: 'An attempt names its parent, its one change and what it is expected to do. Nothing starts from here: launching is not built yet.',
+  return form({ id: 'new-attempt', summary: 'New attempt', button: 'Add attempt', intro: 'An attempt names its parent, its one change and what it is expected to do. Adding it starts nothing.',
     fields: [field('Name', label), field('Parent', parent), field('The one change', change), field('What it is expected to do', expected)],
     run: () => [`projects/${pid}/attempts`, { label: orNull(val(label)), parent: orNull(parent.value), change: val(change), expected: val(expected) }], done: reload });
 }
@@ -228,7 +233,7 @@ function draw() {
       kept('refs', 'References', P.refs.length ? String(P.refs.length) : 'none', [refList(P.refs) || h('p', { class: 'muted' }, 'None yet.'), can ? projectRefForm() : null]),
       kept('setup', 'Setup and history', [P.robot, P.environment].filter(Boolean).join(', ') || 'vision', [
         h('p', { id: 'project-meta' }, [P.kind === 'policy' ? 'Robot policy' : 'Vision model', P.robot, P.environment].filter(Boolean).join(' · '), ` · made ${day(P.created_at)} by ${P.created_by} · `, h('span', { class: 'mono' }, P.id)),
-        h('p', { class: 'why', id: 'not-built' }, 'Starting a training from here is not built yet. This page records the plan, the attempts and their counts.'),
+        h('p', { class: 'why', id: 'not-built' }, 'Carrying your approval to the machine is not built yet: after you approve in Mission Control, one typed command starts the training.'),
         h('p', { class: 'why', id: 'history' }, `History: ${plural(P.chain.events, 'event')}, each carrying the sha256 of the one before. Last: `, h('span', { class: 'mono' }, P.chain.head ? short(P.chain.head) : 'none'))])), front?.dock ?? null);
 }
 
@@ -237,6 +242,18 @@ async function load() {
     P = await api(`projects/${encodeURIComponent(pid)}`);
     if (!P.title) throw new Error(P.chain.ok ? 'this project has no events yet' : `this project's history is broken at event ${P.chain.error.event}: ${P.chain.error.message}`);
     draw();
-  } catch (e) { fail(main, e); }
+  } catch (e) { fail(main, e); return; }
+  await refresh();
 }
+
+// Mission Control's word on the launched jobs: asked for once the page is drawn, and again when a person comes back to it (from the approval). A form that is open is left alone.
+async function refresh() {
+  if (!P?.attempts.some((a) => a.launches.length)) return;
+  await askControl();
+  for (const a of P.attempts) {
+    const old = document.querySelector(`[data-training="${a.id}"]`);
+    if (old && a.launches.length && !old.querySelector('form')) old.replaceWith(launchView(P, a, canWrite(), reload));
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - asked.at > 2000) refresh(); });
 load();

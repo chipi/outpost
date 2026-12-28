@@ -17,7 +17,7 @@ from pathlib import Path
 from runfile import keys, provenance
 
 from . import cameraview, catalogs as catalogs_mod, depthview, desk, detectionsview, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
-from . import legoview, modelask, projects as projects_mod
+from . import launch as launch_mod, legoview, modelask, projects as projects_mod
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -159,7 +159,8 @@ class Workshop:
     def __init__(self, sensors: Path, units_file: Path, readers: dict | None = None, state: Path | None = None, ws_ports: dict | None = None,
                  recordings_ports: dict | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
                  observatory: str | None = None, lessons: Path | None = None, live_every: float | None = None, ws_public: dict | None = None, recordings_public: dict | None = None,
-                 models: "modelask.ModelDesk | None" = None, robot_pictures: dict | None = None):
+                 models: "modelask.ModelDesk | None" = None, robot_pictures: dict | None = None,
+                 trainers=None):
         # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
         self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
@@ -174,6 +175,7 @@ class Workshop:
         self.models = models  # RFC-0055: the model tools (modelask.ModelDesk); None when the machine is not configured for them, and then no route of them exists
         self._write_lock = threading.Lock()
         self.robot_pictures = dict(robot_pictures or {})  # a registered robot's name -> its picture (the registration's `image`): what a project about that robot shows
+        self._trainers = trainers  # RFC-0059 section 6: a callable giving the installation's trainer entries, read at each call; None: no installation, and nothing can be launched
         self.project_clock = None  # a test's clock for the projects' times and ids; None is the machine's
         # the Live column: the readers' last answer, kept by one background thread (start_live) so that a request never waits for a reader
         self.live_every = live_every  # seconds between two checks; None: none is made (a Workshop built by a test that counts the reader's calls)
@@ -1375,9 +1377,36 @@ class Workshop:
         except OSError as e:
             raise ApiError(500, "projects_unreadable", str(e)) from None
 
+    def trainers(self) -> tuple:
+        """The places that can train, as the installation names them now."""
+        try:
+            return tuple(self._trainers()) if self._trainers is not None else ()
+        except ValueError as e:      # InstallationError is one
+            raise ApiError(409, "installation_unreadable", f"the installation file cannot be read, so the machines that can train are not known: {e}") from None
+
+    def trainers_list(self) -> dict:
+        """GET /api/v1/trainers: a name, a kind and what it has. Never a host, a user, a key file or an owner."""
+        return {"trainers": launch_mod.trainers_view(self.trainers())}
+
+    def _launch(self, store, pid: str, step: str, body, client) -> dict:
+        """POST /projects/{id}/launch/check `{attempt, job, parent_job?}` answers the checked job and writes nothing. POST /projects/{id}/launch `{attempt, job, parent_job?, request_id, goal_sha256,
+        confirm: true}` keeps the request Mission Control made of it; the job's id is worked out here from the job, never taken from the page."""
+        final = step == "launch"
+        b = projects_mod._only(body, {"attempt", "job", "parent_job"} | ({"request_id", "goal_sha256", "confirm"} if final else set()), {"attempt", "job"} | ({"request_id", "goal_sha256"} if final else set()), "a launch")
+        p = store.read(pid)
+        if not p["chain"]["ok"] or not p.get("goal"):
+            raise ApiError(409, "chain_broken", "this project's history is broken: nothing is launched from it")
+        attempt = projects_mod.parse_target(b["attempt"])
+        got = launch_mod.check(p, attempt, b["job"], b.get("parent_job"), self.trainers())
+        if not final:
+            return got
+        event = {"attempt": attempt, "request_id": b["request_id"], "job_id": got["job_id"], "trainer": got["trainer"]["name"], "trainer_kind": got["trainer"]["kind"], "goal_sha256": b["goal_sha256"],
+                 "changed": None if got["differences"] is None else [d["part"] for d in got["differences"]], "confirm": b.get("confirm")}
+        return store.write(pid, "launch", event, client)
+
     def project_post(self, rest: list, body, clients: list) -> tuple[int, dict]:
-        """POST /api/v1/projects (create), /projects/{id}/attempts, /refs, /outcome, /scores, /rooms, /goal, /goal/lock, /goal/amend, /draft and /conclude. A write names who it is from in one `X-Client`
-        header (`clients`: every value the request had); lock, amend and conclude carry `confirm: true`. `201` for a create and an attempt, else `200`; the answer is the project as `GET` gives it."""
+        """POST /api/v1/projects (create), /projects/{id}/attempts, /refs, /outcome, /scores, /rooms, /goal, /goal/lock, /goal/amend, /draft, /conclude, /launch/check and /launch. A write names who it is from in one `X-Client`
+        header (`clients`: every value the request had); lock, amend, conclude and launch carry `confirm: true`. `201` for a create and an attempt, else `200`; the answer is the project as `GET` gives it."""
         store = self._projects()
         if len(clients) > 1:
             raise ApiError(400, "bad_request", "X-Client may be given once")
@@ -1385,6 +1414,8 @@ class Workshop:
         try:
             if rest == []:
                 return 201, store.create(body, client)
+            if len(rest) >= 2 and "/".join(rest[1:]) in ("launch", "launch/check"):
+                return 200, self._launch(store, rest[0], "/".join(rest[1:]), body, client)
             if len(rest) >= 2 and "/".join(rest[1:]) in self.PROJECT_WRITES:
                 kind = self.PROJECT_WRITES["/".join(rest[1:])]
                 return (201 if kind == "add_attempt" else 200), store.write(rest[0], kind, body, client)

@@ -409,6 +409,21 @@ wheels = [
 ]
 
 [[package]]
+name = "outpost-learning"
+version = "0.1.0"
+source = { editable = "../../libs/learning" }
+dependencies = [
+    { name = "outpost-modelgate" },
+    { name = "runfile" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "outpost-modelgate", editable = "../../libs/modelgate" },
+    { name = "runfile", editable = "../../libs/runfile" },
+]
+
+[[package]]
 name = "outpost-modelgate"
 version = "0.1.0"
 source = { editable = "../../libs/modelgate" }
@@ -419,6 +434,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },
+    { name = "outpost-learning" },
     { name = "outpost-modelgate" },
     { name = "runfile" },
 ]
@@ -426,6 +442,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
+    { name = "outpost-learning", editable = "../../libs/learning" },
     { name = "outpost-modelgate", editable = "../../libs/modelgate" },
     { name = "runfile", editable = "../../libs/runfile" },
 ]
