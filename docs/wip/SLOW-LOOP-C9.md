@@ -356,11 +356,16 @@ Control's runs list: 5 asks, 5 answered, 7 found, 7 matched, 0 wrong, 1 missed, 
 largest 0.15 m, answered by the stand-in. It stopped everything it had started. Contracts:
 `apps/mission-control/CONTRACT.md` "The camera AI", `apps/observatory/CONTRACT.md` `.../perception`.
 
+**The paid run, 2026-12-27** (`live --prove`, on 3bc3131f, the operator's go): exit 0, the same
+start and goal, `robot-er2` answering. 4 asks, 4 answered, 6 found, 6 matched, 0 wrong, 1 missed,
+median error 0.01 m, largest 0.15 m, "real AI model" through the Observatory and through Mission
+Control's runs list.
+
 **What is missing, true today.**
 
-- **No real model has answered through this path yet.** The stand-in reads the cubes from the picture
-  by colour, so a good score here says the geometry, the timing and the plumbing are right, not that
-  a model sees well.
+- **One run with a real model is one run.** It says the path works with a real model's answers, in
+  one world on one trip; it does not say how often that model is right. The stand-in's scores say
+  only that the geometry, the timing and the plumbing are right.
 - **No person has walked through the page's steps yet**; `--prove` uses the same API the page does.
 - **The score arrives a moment after the run.** The referee writes `runner.json` beside `run.mcap`
   (6f6891c6) a moment after the file closes; older runs, runs the referee could not copy and batch
