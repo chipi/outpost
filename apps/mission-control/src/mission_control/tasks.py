@@ -82,6 +82,15 @@ class Tasks:
         self._say(tid, rt.cfg.id, task.state)
         return self.get(tid)
 
+    def read(self, body) -> dict:
+        """What a sentence would be read as, for a page that says it while it is typed: {steps: [words], why_not, model}. Nothing is made, stored or asked of a model;
+        `model` says one will be asked, if the sentence is sent."""
+        if not isinstance(body, dict) or set(body) - {"text", "robot", "site"} or not isinstance(body.get("text"), str) or not body["text"].strip():
+            raise invalid("body is {text, robot, site?}")
+        rt = self.mc.robot(body.get("robot"))
+        steps, _, why_not = planning.parse_task(body["text"], self.mc.plan_context(rt, self.mc._site_of(body, rt)), home={"x": 0.0, "y": 0.0, "yaw": 0.0})
+        return {"steps": [s["say"] for s in steps], "why_not": why_not, "model": self.mc.planner is not None and planning.beyond(why_not)}
+
     def start(self, tid: int, sim_only: bool) -> dict:
         """Start, and for a robot that runs real the yes to the step that waits."""
         held, rt = self._live(tid)

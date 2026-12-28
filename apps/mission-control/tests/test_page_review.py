@@ -270,11 +270,9 @@ with sync_playwright() as p:
         for fx, fy in ((0.2, 0.2), (0.9, 0.2), (0.9, 0.9)):
             tap(fx, fy)
         wait(pg, "window.__mc.S.draft.length === 3")
-        pg.route("**/api/v1/plan", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "plan": {
-            "goals": [{"read_back": "go to 1, 1", "goal": POINT}], "dropped": [], "source": "rules", "message": ""}})))
-        pg.fill("#say", "go to 1 1")
+        pg.fill("#say", "go to 1, 1")
         pg.click("#say-go")
-        wait(pg, "document.querySelectorAll('#plan-out [data-plan]').length === 1")
+        wait(pg, "document.querySelectorAll('#task [data-action=task-start]').length === 1")
         # item 11 and 4 first: fake-2's map is held, so selectRobot awaits
         mapheld = []
         pg.route("**/api/v1/robots/fake-2/map", lambda r: mapheld.append(r))
@@ -288,18 +286,17 @@ with sync_playwright() as p:
         check("item 16: the drawn corners are gone with the robot", pg.evaluate("window.__mc.S.draft.length === 0 && window.__mc.S.mode === 'point'"), pg.evaluate("[window.__mc.S.draft.length, window.__mc.S.mode]"))
         check("item 16: the tapped target and its x, y are gone", pg.evaluate("window.__mc.S.target === null && document.getElementById('g-x').value === '' && document.getElementById('g-y').value === ''"))
         check("item 16: the placed start pose is off and empty", pg.evaluate("!document.getElementById('g-place').checked && document.getElementById('g-px').value === '' && document.getElementById('g-py').value === '' && document.getElementById('g-place-fields').hidden"))
-        check("item 5: a plan proposal made for the other robot is gone, so its Run cannot start a goal on this one", pg.locator("#plan-out [data-plan]").count() == 0)
+        check("item 5: a plan proposal made for the other robot is gone, so its Start cannot start a goal on this one", pg.locator("#task [data-action=task-start]").count() == 0)
         planned = []
-        pg.route("**/api/v1/plan", lambda r: planned.append(r))
-        pg.fill("#say", "again")
+        pg.route("**/api/v1/tasks", lambda r: planned.append(r))
+        pg.fill("#say", "go to 1, 1")
         pg.click("#say-go")
         until(pg, lambda: len(planned) == 1)
         pg.evaluate("document.getElementById('robot-fake-1').click()")
         wait(pg, "window.__mc.S.robot === 'fake-1'")
-        planned[0].fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "plan": {
-            "goals": [{"read_back": "go to 1, 1", "goal": POINT}], "dropped": [], "source": "rules", "message": ""}}))
-        check("item 5: a plan that comes back after the switch to another robot is not shown", not holds(pg, "document.querySelectorAll('#plan-out [data-plan]').length > 0", 1500))
-        pg.unroute("**/api/v1/plan")
+        planned[0].continue_()
+        check("item 5: a plan that comes back after the switch to another robot is not shown", not holds(pg, "window.__mc.task.task && window.__mc.task.task.robot !== 'fake-1'", 1500))
+        pg.unroute("**/api/v1/tasks")
         # item 11: a late reply of a robot left behind (its runs, its map) does not overwrite the robot now shown
         pg.evaluate("document.getElementById('robot-fake-1').click()")
         wait(pg, "window.__mc.S.robot === 'fake-1' && window.__mc.S.runs.length > 0")

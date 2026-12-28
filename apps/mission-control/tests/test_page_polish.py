@@ -151,12 +151,12 @@ with sync_playwright() as p:
     check("runs: a robot with no runs says so, and has no link to a list", pg.locator("#rr-all").is_hidden())
     pg.click("#robot-duck-1")
     wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('chosen') && document.querySelectorAll('#rr-list a.rrun').length === 2")
-    # the goal pane (item 6): a large box for a goal in words that names the robot, the limits and the name folded with what they hold said
+    # the words box (RFC-0061 S4) stands over the map and names the robot; the goal pane (item 6): the limits and the name folded with what they hold said
     box = pg.locator("#say").bounding_box()
     asks, label = pg.locator("label[for=say]").inner_text(), pg.evaluate("window.__mc.S.robots.find((r) => r.id === 'duck-1').label")
-    check("goal: the words box is a textarea at least 90 px tall, asking what the chosen robot should do", pg.evaluate("document.getElementById('say').tagName") == "TEXTAREA"
-          and box["height"] >= 90 and asks == f"What should {label} do?", (box, asks, label))
-    check("goal: 'Set it yourself' is folded under Plan, saying what it holds (UXS-003, the mockup), and Plan is the pane's primary",
+    check("goal: the words box is a textarea over the map, at least 44 px tall and wide enough for a sentence, asking what the chosen robot should do", pg.evaluate("document.getElementById('say').tagName") == "TEXTAREA"
+          and box["height"] >= 44 and box["width"] >= 280 and box["y"] < pg.locator("#mapcard").bounding_box()["y"] and asks == f"What should {label} do?", (box, asks, label))
+    check("goal: 'Set it yourself' is folded under the plan, saying what it holds (UXS-003, the mockup), and Plan is the pane's primary",
           not pg.locator("#g-kind").is_visible() and pg.locator("#g-manual > summary").inner_text().replace("\n", " ").startswith("Set it yourself")
           and "point, area, object" in pg.locator("#g-manual-sum").inner_text() and "primary" in pg.get_attribute("#say-go", "class"))
     pg.click("#g-manual > summary")

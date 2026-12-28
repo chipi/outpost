@@ -497,6 +497,11 @@ def task_create(c: Ctx):
     return 201, {"ok": True, "task": c.mc.tasks.create(c.body, c.client(), c.sim_only())}
 
 
+@route("POST", "/tasks/read")
+def task_read(c: Ctx):
+    return {"ok": True, "read": c.mc.tasks.read(c.body)}
+
+
 @route("GET", "/tasks")
 def task_list(c: Ctx):
     return {"ok": True, "tasks": c.mc.tasks.list(c.q("robot"), _whole(c.q("limit", "20"), "limit", 1, 200))}

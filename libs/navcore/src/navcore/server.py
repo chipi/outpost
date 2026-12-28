@@ -66,8 +66,9 @@ from navcore.mapsource import PriorMap, anchor_of
 from navcore.navigator import NO_MAP
 from navcore.perception import PerceptionClient
 from navcore.plugins import perception_sensor
-from navcore.seen import Seeker
+from navcore.seen import SURE, Seeker
 from navcore.universal import CELL
+from navcore.viewpoints import outline
 from runfile import gridfile, jsonrpc, parentwatch
 from runfile.jsonrpc import UnknownMethod
 from runfile.navcontract import CALIBRATION_METHODS, ENDS, GOAL_KINDS, HARNESS_ANOMALIES, LIVE_MAP_KINDS, MAP_SOURCES, by_perception
@@ -211,6 +212,7 @@ class GoalRun:
         self.runlog = None
         self.run_key = None
         self.explorer = None
+        self._outlines: dict = {}       # camera pose -> the floor that look covered, each worked out once
         self.cancelled: str | None = None
         self.placed: dict | None = None      # the start pose and the frame it set (`start_pose`, contract 1.5)
         self.t0 = time.monotonic()
@@ -443,9 +445,24 @@ class GoalRun:
         plan = nav.plan_ahead()
         if plan:
             p["plan"] = plan
+        looks = self._looks()
+        if looks:
+            p["looks"] = looks
+            p["seen_objects"] = [{"kind": o["kind"], "x": round(o["x"], 2), "y": round(o["y"], 2)} for o in self._objects() if o["confirmed"]]
         if self.explorer is not None:
             p["legs"] = sum(1 for e in self.explorer.events if e.get("event") == "leg")
         return p
+
+    def _looks(self) -> list:
+        """The floor each answered picture covered, on the map this goal was given (contract 1.14): none without a camera that is asked, or without a map."""
+        nav, raw = self.nav, getattr(self.nav, "_map_raw", None)
+        intake = getattr(nav, "intake", None)
+        if intake is None or not raw:
+            return []
+        half, range_m = math.radians(nav.perception_hfov_deg) / 2, SURE * intake.range_m
+        poses = intake.looks.copy()
+        self._outlines = {p: self._outlines.get(p) or outline(raw, p, half, range_m) for p in poses}       # asked for at every poll: each is worked out once
+        return list(self._outlines.values())
 
     # --- running --------------------------------------------------------------------------------------
 

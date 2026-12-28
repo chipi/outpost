@@ -153,6 +153,7 @@ field or kind is a 422.
 | `POST /goal-runs/{id}/cancel` | the navigator is sent `goal.cancel` and the answer comes as soon as it has taken it, not when the run has ended (the answer never waits on the navigator's timing): the run in the answer is `cancelled` when the navigator had ended it already, else still `running` with `cancel_requested_at` (wall time; "cancelling"), and its end follows by the tick and the event stream; a group's children are all cancelled. `503 cancel_not_sent` when the navigator did not take it (never a 200 with no cancel sent). A STOP ends the robot's run too, a run whose start was in flight when the STOP came included |
 | `POST /plan` | `{text, robot?, site?}`: words in, goals out, nothing run (below) |
 | `POST /tasks` | `{text, robot, start_pose?, map_mode?, map?, site?, target?}`: a sentence as a plan, nothing moved: 201 `{task}` ("Tasks" below) |
+| `POST /tasks/read` | `{text, robot, site?}`: how a sentence would be read, for a page that says it while it is typed: `{read: {steps: [words], why_not, model}}`; makes, stores and asks nothing, `model` true when a language model would be asked |
 | `GET /tasks?robot=&limit=`, `GET /tasks/{id}` | the tasks, newest first (`limit` 1 to 200, default 20); one |
 | `POST /tasks/{id}/start` | Start; for a robot that runs real, also the yes to each next step |
 | `POST /tasks/{id}/answer` | `{answer}`: the answer to the question of a task that is `asking`; 409 `not_waiting` when it asked nothing |
@@ -315,6 +316,11 @@ thinks or asks, until its 30 minutes are over.
 - While a task runs or waits, any other goal or task on that robot is `409 robot_busy` with `task`.
 - Budget: 12 steps and 30 minutes, checked between steps. The calls of the vision model are capped
   per goal by the robot's profile, not per task.
+
+**The page** (RFC-0061 S4) has the box over the map, reads the sentence back while it is typed, and
+shows the plan, the question, the ticks and the answer in the Goal panel. The map shades the floor
+each answered picture covered and stands the found objects on it, from the run's
+`progress.looks` and `progress.seen_objects` (navigator contract 1.14; absent below it).
 
 **`outpost-do "find the yellow cube"`** is the command line of this API (`do.py`): `--robot`,
 `--start X,Y,YAW`, `--plan` (show it, move nothing), `--yes` (no question at Start; a real robot

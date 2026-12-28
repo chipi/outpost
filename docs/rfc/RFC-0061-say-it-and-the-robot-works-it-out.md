@@ -1,7 +1,7 @@
 # RFC-0061: Say it, and the robot works it out: a small agent harness over the robot's own tools
 
-**Status:** Proposed, 2026-12-27. S1, S2 and S3 are built (section 9), S3 tried with no real model yet;
-the page (S4) is not.
+**Status:** Proposed, 2026-12-27. S1 to S4 are built (section 9), S3 tried with no real model yet
+and S4 only against a fake robot.
 **From:** the operator, 2026-12-27: "you put a yellow cube in some room and we use the navigator
 and AI vision to find it"; "some sort of parser for the goal, then map to the tools we have, like a
 mini agentic harness"; "think big from the start"; "make a plan, plan execution, and update as we
@@ -194,6 +194,12 @@ code: a tool, room or object the robot does not have, more than 3 refusals in a 
 "done" when no step was, is replaced by what the steps found; other wrong words (a count, a
 comparison) are not caught here, only by the bench. Open: the twenty sentences with a real model
 (`task-bench --planner`, paid).
+
+**S4, built 2026-12-28, checked in a browser against a fake robot only.** The box stands over the
+map; the sentence is read back while it is typed; the Goal panel has the plan, a question of the
+planner's, the ticks and the answer. The navigator reports the floor each answered picture covered
+and the objects it confirmed (contract 1.14), and the map paints them. Not in it: the picture the
+object was found in, which the mockup showed: no route serves it yet.
 
 ## 10. Not covered
 

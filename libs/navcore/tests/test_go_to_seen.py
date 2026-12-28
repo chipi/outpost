@@ -13,7 +13,7 @@ from pathlib import Path
 
 from navcore.generic import NavServer
 from navcore.grid import CostGrid
-from navcore.viewpoints import Viewpoints
+from navcore.viewpoints import Viewpoints, outline
 from runfile import gridfile, jsonrpc
 from runfile.navcontract import ENDS
 
@@ -309,6 +309,12 @@ check("without `search` a cube in the other room is not_found, as before, and th
 got, rows, pose = run([("red_cube", 2.2, -0.9)], map=ROOMS, minutes=2.0, seconds=130.0, search=True)
 legs = [q for q in rows if q.get("event") == "search"]
 check("with it the robot goes on into the other room, finds the cube and reaches it", got["state"] == "reached" and off(pose, (2.2, -0.9)) < STAND_M + 0.25 and 1 <= len(legs) <= 4, (got["state"], got["reason"], pose, len(legs)))
+told = got["progress"]
+check("the goal's progress says what floor each answered picture covered, inside the walls, and the objects it confirmed (contract 1.14)",
+      len(told["looks"]) >= 2 and all(len(p) == 14 and all(-3.0 <= x <= 3.0 and -1.5 <= y <= 1.5 for x, y in p) for p in told["looks"])
+      and any(o["kind"] == "red_cube" and off((o["x"], o["y"]), (2.2, -0.9)) < 0.3 for o in told["seen_objects"]), (len(told.get("looks", [])), told.get("seen_objects")))
+raw = {"res_m": 0.05, "origin": (-3.0, -1.5), "width": 120, "height": 60, "cells": "".join(rooms)}
+check("a look at a wall ends at the wall, and one through the doorway goes on", max(x for x, _ in outline(raw, (0.0, -0.5, 0.0), 0.3, 2.5)) < 1.0 < max(x for x, _ in outline(raw, (0.0, 0.9, 0.0), 0.3, 2.5)))
 got, rows, pose = run([("green_cube", 2.2, -0.9)], map=ROOMS, minutes=2.0, seconds=130.0, search=True)
 legs = [q for q in rows if q.get("event") == "search"]
 share = int(got["reason"].split("saw ")[1].split("%")[0]) if "saw " in (got["reason"] or "") else 0

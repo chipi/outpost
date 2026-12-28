@@ -35,7 +35,7 @@ h3 { margin: 10px 0 var(--sp-1); font-size: var(--fs-3); font-weight: 600; }
 .page .panel > .panelhead[aria-expanded="true"] { margin-bottom: var(--sp-3); }
 .page .panel:has(> .panelhead[aria-expanded="false"]) { padding-bottom: 0; }
 .page .panel > h2 { margin: 0 calc(-1 * var(--sp-3)) var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface-section); border-bottom: 1px solid var(--line-subtle); }
-#alarms { order: 0; } #robots { order: 1; } #goal-panel { order: 2; } #mapcard { order: 3; } #robot-runs { order: 4; } #runs { order: 5; } #maps { order: 6; } #library { order: 7; } #areas { order: 8; } #log { order: 9; }
+#alarms { order: 0; } #robots { order: 1; } #ask { order: 2; } #mapcard { order: 3; } #goal-panel { order: 3; } #robot-runs { order: 4; } #runs { order: 5; } #maps { order: 6; } #library { order: 7; } #areas { order: 8; } #log { order: 9; }
 #mapcard { background: var(--scene-bg); }
 @media (min-width: 900px) {
   .page { grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
@@ -606,11 +606,6 @@ li[data-status="error"] .val { color: var(--status-error-on); }
 .stab .sum { margin-left: var(--sp-1); color: var(--text-3); font-weight: 400; }
 
 /* the goal pane: words first in a large box, then the kinds, the folds for limits and saving, Run now last */
-.goalform .words { display: grid; gap: var(--sp-2); }
-.goalform label.big { font-weight: 600; font-size: var(--fs-3); color: var(--text-1); }
-.goalform textarea#say { width: 100%; min-height: 96px; resize: vertical; padding: var(--sp-2) var(--sp-3); font: inherit; font-size: var(--fs-3); line-height: 1.5;
-  color: var(--text-1); background: var(--surface-field, var(--surface-0)); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-2, 6px); }
-.goalform textarea#say:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
 .goalform .small { font-size: var(--fs-2); }
 /* One fold, as in the mockup (UXS-003), for every fold of the goal column and the map's: a hairline above, the chevron, the title, and
    what is inside summed up on the right in the hint's colour. The details folds and the Library, Areas and Events panel heads look alike. */
@@ -686,3 +681,32 @@ footer.status { border-top: 1px solid var(--line); }
 .rr-ai-k { color: var(--text-3); }
 .rr-ai-v { min-width: 0; overflow-wrap: anywhere; }
 .rr-ai-link { color: var(--accent-text); }
+
+/* What should the robot do (RFC-0061 S4): the sentence over the map, read back as it is typed; the plan, ticked off, in the goal pane */
+#ask label.big { display: block; font-weight: 600; font-size: var(--fs-5); line-height: 1.25; color: var(--text-1); }
+.askbox { display: flex; align-items: flex-end; margin-top: var(--sp-2); background: var(--surface-field, var(--surface-0)); border: 1px solid var(--control-border, var(--line-strong)); border-radius: var(--radius-3, 8px); }
+.askbox:focus-within { border-color: var(--line-focus); box-shadow: 0 0 0 1px var(--line-focus); }
+.askbox textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 144px; field-sizing: content; resize: none; padding: 11px var(--sp-4); border: 0; outline: 0; background: none;
+  color: var(--text-1); font: 400 18px / 1.4 var(--font-ui); }
+.askbox textarea::placeholder { color: var(--text-3); }
+.askbox input { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--sp-3); border: 0; outline: 0; background: none; color: var(--text-1); font: 400 var(--fs-4) / 1.4 var(--font-ui); }
+.askbox .btn { flex: none; justify-content: center; text-align: center; margin: 6px; min-width: 84px; min-height: 36px; }
+.tk-read { min-height: 22px; margin-top: var(--sp-2); color: var(--text-2); font-size: var(--fs-3); }
+.tk-read b { color: var(--text-1); font-weight: 600; }
+.tk-no { color: var(--status-warn-on); }
+#task h3 { margin: 0; font-size: var(--fs-4); font-weight: 600; color: var(--text-1); letter-spacing: 0; text-transform: none; }
+#task p { margin: var(--sp-1) 0 var(--sp-2); }
+#task .tk-answer { margin: 0 0 var(--sp-1); font-size: var(--fs-5); line-height: 1.35; text-wrap: balance; }
+.tk-meta { margin-top: 2px; color: var(--text-2); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.tk-steps { list-style: none; margin: var(--sp-3) 0 0; padding: 0; }
+.tk-steps li { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--sp-2); padding-bottom: var(--sp-3); }
+.tk-steps li:not(:last-child)::before { content: ""; position: absolute; left: 10px; top: 24px; bottom: 0; width: 1px; background: var(--line-strong); }
+.tk-ico { width: 22px; height: 22px; fill: none; stroke: var(--text-3); stroke-width: 1.6; }
+[data-step="done"] .tk-ico { stroke: var(--status-ok); } [data-step="failed"] .tk-ico { stroke: var(--status-error); } [data-step="now"] .tk-ico { stroke: var(--now); }
+.tk-ico .dot { fill: var(--now); }
+.tk-say { font-weight: 600; } [data-step="now"] .tk-say { color: var(--now-ink); } [data-step="next"] .tk-say { font-weight: 400; color: var(--text-2); }
+[data-step="dropped"] .tk-say { font-weight: 400; color: var(--text-3); text-decoration: line-through; }
+.tk-note { margin-top: 2px; color: var(--text-2); }
+.tk-said { margin-top: var(--sp-2); display: grid; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-2); }
+#task .row { margin: var(--sp-1) 0 var(--sp-3); }
+@media (max-width: 700px) { .askbox textarea { font-size: 16px; padding: 12px var(--sp-3); } }

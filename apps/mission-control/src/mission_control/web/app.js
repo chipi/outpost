@@ -356,7 +356,7 @@ function resetForm() {
   for (const id of ["g-x", "g-y", "g-px", "g-py", "g-pyaw"]) { const e = $(id); if (e) e.value = e.defaultValue; }
   $("g-place").checked = false; $("g-place-fields").hidden = true;
   S.mapChoices = null; paintMapChoices();
-  setKids($("plan-out"));
+  resetTask();
   if (S.mode !== "point") setMode("point"); else { S.draft = []; renderHint(); }
 }
 
@@ -379,7 +379,7 @@ async function selectRobot(id, quiet) {
   loadRobotRuns().catch(() => {});
   S.scene = null;
   loadRobotScene().catch(() => {});
-  await Promise.all([loadSite(), loadRuns(), loadMapChoices()]);
+  await Promise.all([loadSite(), loadRuns(), loadMapChoices(), loadTask()]);
   if (S.robot !== id) return;
   if (!quiet) renderRobots();
   renderAll();
@@ -1549,9 +1549,6 @@ pressTwiceIf($("g-run"), () => needsSecondPress({ sim_first: $("g-simfirst").che
   if (j.run.state === "refused") toast("Refused: " + j.run.reason, true);
 });
 
-// A goal in words (§3.4.5): the planner proposes, the operator reads it back and presses Run. Nothing runs before. The proposal is for the robot and the site it
-// was planned for: a switch clears it (resetForm), and Run reads the robot when it is pressed.
-$("say").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("say-go").click(); } });
 // the folds say what they hold while closed: the limits as set, the name the goal will be saved under
 function paintGoalFolds() {
   const must = [...document.querySelectorAll(".g-must:checked")].map((e) => e.value);
@@ -1563,25 +1560,6 @@ for (const id of ["g-expect", "g-maxspeed", "g-timelimit", "g-name", "g-folder"]
 for (const e of document.querySelectorAll(".g-must")) e.addEventListener("change", paintGoalFolds);
 $("g-expect").addEventListener("change", paintGoalFolds);
 paintGoalFolds();
-
-$("say-go").addEventListener("click", guard(async () => {
-  const r = robot(), asked = r ? r.id : null;
-  const p = (await api("POST", "/plan", { text: $("say").value, ...(r ? { robot: r.id } : {}), ...(S.site ? { site: S.site } : {}) })).plan;
-  if (S.robot !== asked) return;
-  setKids($("plan-out"),
-    p.goals.map((x) => h("div", { class: "row", "data-plan": "1" },
-      h("span", { class: "grow" }, x.read_back), h("span", { class: "faint", style: "font-size:12px" }, p.source),
-      pressTwiceIf(h("button", { class: "btn sm primary", type: "button", "data-action": "run-plan", "data-needs-fresh": "1" }, "Run"), () => needsSecondPress(x.goal), async () => {
-        const now = robot();
-        if (!now || now.id !== asked) throw new Error("This was planned for another robot: plan it again.");
-        const j = await api("POST", "/goal-runs", { goal: x.goal, robots: [now.id], ...(S.site ? { site: S.site } : {}), ...startBody(), ...mapBody() });
-        S.run = j.run.id; await Promise.all([loadRuns(), refreshRobot(now.id)]);
-        if (j.run.state === "refused") toast("Refused: " + j.run.reason, true);
-      }))),
-    p.goals.length ? null : h("div", { class: "dim", id: "plan-none" }, p.message),
-    p.dropped.length ? h("div", { class: "faint", style: "font-size:12px" }, `${p.dropped.length} part(s) of the plan were not valid goals and were dropped.`) : null);
-  applyFreshness();
-}));
 
 $("g-save").addEventListener("click", guard(async () => {
   if (!$("g-name").value.trim()) { $("g-savefold").open = true; $("g-name").focus(); throw new Error("Give the goal a name to save it."); }
@@ -1813,6 +1791,7 @@ async function loadRobotScene() {
 }
 function sceneAligned(r) {
   if (!r) return false;
+  if (TK.task && TK_OPEN.includes(TK.task.state) && TK.task.robot === r.id && tkPlaced()) return true;
   if (r.site_frame === "dock" || r.site_frame === "placed") return true;
   const run = S.runs.find((x) => x.robot === r.id && !TERMINAL.includes(x.state));
   return !!(run && run.conditions && run.conditions.start_pose && run.placement && run.placement.state === "placed");
@@ -1889,6 +1868,7 @@ function draw() {
     ctx.drawImage(gridImage(m, col("--data-free"), col("--data-occupied")), sx, sy, m.width * res * V.scale, m.height * res * V.scale);
     ctx.imageSmoothingEnabled = true;
   }
+  tkPaintFloor(ctx, col);
 
   ctx.font = "11px " + col("--font-ui"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if ($("layer-areas").checked) {
@@ -1913,6 +1893,7 @@ function draw() {
       ctx.fillStyle = col("--text-1"); ctx.fillText(o.label || o.kind, sx, sy);
     }
   }
+  tkPaintFound(ctx, col);
   if (S.draft.length) {
     poly(ctx, S.draft, S.draft.length < 3); ctx.strokeStyle = col("--status-warn"); ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = col("--status-warn");
@@ -1943,7 +1924,7 @@ function draw() {
   const { on: onAll, off } = siteRobots(), on = aligned ? onAll : onAll.filter((x) => x.id !== S.robot);
   renderFleetHint(off);
   const hidden = robot() && (poseOf(robot()) || (S.map && !sceneGrid));       // something of the robot's is held back from the scene
-  const why = scened && !aligned && hidden ? (robot().robot === "duck" || (robot().capabilities && robot().capabilities.map)
+  const why = scened && !aligned && hidden && !tkRest() ? (robot().robot === "duck" || (robot().capabilities && robot().capabilities.map)
     ? `${robot().label}'s map and pose are in its own frame until a goal is placed at its dock: the world is drawn alone. Turn World off under Place and layers to see them.`
     : `${robot().label}'s pose is in its own odometry frame: a goal started from a placed start puts it on the world. Turn World off under Place and layers to see it.`) : "";
   if ($("scenenote").textContent !== why) $("scenenote").textContent = why;
@@ -1954,9 +1935,9 @@ function draw() {
     ctx.lineTo(sx + rad * 1.8 * Math.cos(p.yaw), sy - rad * 1.8 * Math.sin(p.yaw)); ctx.stroke();
     ctx.fillStyle = col("--text-1"); ctx.fillText(r.id, sx, sy + rad + 8);
   }
-  const r = on.find((x) => x.id === S.robot);
+  const rest = aligned ? null : tkRest(), r = rest ? robot() : on.find((x) => x.id === S.robot);
   if (r) {
-    const p = poseOf(r), [sx, sy] = toScreen(p.x, p.y), rad = Math.max(6, 0.15 * V.scale);
+    const p = rest || poseOf(r), [sx, sy] = toScreen(p.x, p.y), rad = Math.max(6, 0.15 * V.scale);
     ctx.fillStyle = r.online ? col("--data-truth") : col("--text-3"); ctx.beginPath(); ctx.arc(sx, sy, rad, 0, 7); ctx.fill();
     ctx.strokeStyle = col("--text-1"); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx, sy);
     ctx.lineTo(sx + rad * 1.8 * Math.cos(p.yaw), sy - rad * 1.8 * Math.sin(p.yaw)); ctx.stroke();
@@ -2154,13 +2135,18 @@ function onEvent(e) {
     case "robot-offline": case "lock": case "stop": case "stop-all":
       later("robots", loadRobots, 150);
       break;
+    case "task":
+      if (e.robot === S.robot) later("task", async () => { await loadRuns(); await loadTask(); }, 80);
+      break;
     case "goal-run":
+      tkFollow(e);
       if (e.state === "running" && e.progress && e.progress.pose) S.beliefs[e.robot] = e.progress.pose; else if (TERMINAL.includes(e.state)) delete S.beliefs[e.robot];
       if (r) later("robots-render", async () => renderRobots(), 150);
       if (TERMINAL.includes(e.state) && e.robot === S.robot) later("robot-runs", async () => loadRobotRuns(), 1500);      // the Observatory has the run once it ends
       later("runs", async () => { await loadRuns(); if (TERMINAL.includes(e.state)) await loadRobots(); if (S.site && !((S.sites.find((s) => s.id === S.site) || {}).dock_pose)) await loadSites(); }, 120);
       break;
     case "decision":
+      if (TK.task && TK.task.state === "running" && e.robot === S.robot) later("task", loadTask, 150);
       if (detail && e.goal_run === detail.id) {
         const d = $("decisions");
         if (d) { d.append(h("div", {}, e.text)); d.scrollTop = d.scrollHeight; }
@@ -2200,7 +2186,7 @@ function connect() {
   };
   // the server's sequence is behind the last id this browser sent (the server restarted): events it would have sent are not coming, so the page asks for the state itself
   es.addEventListener("gap", () => guard(loadAll)());
-  for (const k of ["state", "map", "robot-online", "robot-offline", "lock", "stop", "stop-all", "goal-run", "decision", "anomaly", "objects", "object-named"]) {
+  for (const k of ["state", "map", "robot-online", "robot-offline", "lock", "stop", "stop-all", "goal-run", "task", "decision", "anomaly", "objects", "object-named"]) {
     es.addEventListener(k, (ev) => onEvent(JSON.parse(ev.data)));
   }
 }
@@ -2214,7 +2200,7 @@ function renderAll() { renderRobots(); renderSites(); Maps.render(); renderAreas
 
 async function loadAll() {
   await Promise.all([loadRobots(), loadSites(), loadGoals(), loadTraining()]);
-  await Promise.all([loadSite(), loadRuns()]);
+  await Promise.all([loadSite(), loadRuns(), loadTask()]);
   renderAll();
 }
 
@@ -2226,7 +2212,7 @@ function retryLoad() {
   }, backoffMs(S.loadTries++));
 }
 
-window.__mc = { S, KIT, maps: Maps, freshOf, tickFreshness, applyFreshness, renderAreas, renderRobotPage, loadRobots, refreshRobot, loadAll, loadRunDetail, loadSite, loadAbilities, get body() { return bodyMod; }, siteRobots, toScreen: (x, y) => toScreen(x, y), toWorld: (x, y) => toWorld(x, y), draw, get ready() { return S.ready; } };
+window.__mc = { S, KIT, maps: Maps, task: TK, loadTask, freshOf, tickFreshness, applyFreshness, renderAreas, renderRobotPage, loadRobots, refreshRobot, loadAll, loadRunDetail, loadSite, loadAbilities, get body() { return bodyMod; }, siteRobots, toScreen: (x, y) => toScreen(x, y), toWorld: (x, y) => toWorld(x, y), draw, get ready() { return S.ready; } };
 async function start() {
   renderGoalFields(); wireTrainingForm();
   try { await loadAll(); } catch (e) { toast(e.message, true); retryLoad(); }
@@ -2240,6 +2226,9 @@ $("token-set").addEventListener("click", guard(async () => {
   await start();
 }));
 Maps.init();
+wireTask();
+renderTask();
+tkRead();
 restoreHomeFolds();
 paintFoldSums();
 renderRobotPage();

@@ -94,6 +94,7 @@ class Intake:
         self._last = None
         self.why = None                     # the latest reason a result gave for having no answer
         self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame]}, oldest first (`look` adds them)
+        self.looks = collections.deque(maxlen=PLACED_KEEP)      # where each placed answer looked, the camera's pose (x, y, yaw) in the map frame, oldest first (`look` adds them)
         self.far = set()                    # the kinds seen as a bearing only
         self.final = None                   # the reason of the result that said no further ask will come in this goal
         self.counts = {"answers": 0, "placed": 0, "perception_late": 0, "perception_unplaced": 0, "bearings": 0, "unavailable": {}}
@@ -153,6 +154,7 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
                found=len(got["found"]), bearings=[{"kind": d.kind, "bearing_deg": round(math.degrees(math.atan2(d.y, d.x)), 1)} for d in got["bearings"]])
     if pose is None:
         return got
+    intake.looks.append(tuple(pose))
     nav.record(event="sighting", pose=[round(v, 4) for v in pose], hfov_deg=hfov_deg, range_m=intake.range_m, seen=[seen(d) for d in got["found"]], seq=got["seq"], age_ms=got["age_ms"])
     with nav._sem_lock:
         changes = nav.semantic.integrate(got["found"], pose, time.monotonic() - nav._t0)

@@ -57,6 +57,15 @@
 
   </div>
   <div class="col col-center">
+  <section id="ask" class="panel" aria-label="What the robot should do">
+    <label class="big" for="say">What should <span class="goal-robot">the robot</span> do?</label>
+    <div class="askbox">
+      <textarea id="say" rows="1" placeholder="Find the yellow cube" aria-describedby="say-read"></textarea>
+      <button id="say-go" class="btn primary" type="button">Plan</button>
+    </div>
+    <div id="say-read" class="tk-read" aria-live="polite"></div>
+  </section>
+
   <section id="mapcard" class="panel" aria-label="Map">
     <h2>Map</h2>
     <div class="mapcap" id="mapcap" hidden aria-live="polite"><h1 id="mapcap-h"></h1><p id="mapcap-p"></p></div>
@@ -169,15 +178,7 @@
   <section id="goal-panel" class="panel" aria-label="Goal">
     <h2>Goal</h2>
     <div class="stack goalform">
-      <div class="words">
-        <label class="big" for="say">What should <span class="goal-robot">the robot</span> do?</label>
-        <textarea id="say" rows="3" placeholder="Go to the kitchen and stop by the fridge. Stay clear of the stairs." aria-describedby="say-hint"></textarea>
-        <div class="row">
-          <button id="say-go" class="btn primary" type="button">Plan</button>
-          <span id="say-hint" class="dim small">Nothing runs until you read the plan back and press its Run. Ctrl+Enter plans.</span>
-        </div>
-        <div id="plan-out" aria-live="polite"></div>
-      </div>
+      <div id="task" aria-live="polite"></div>
       <details id="g-manual" class="fold">
         <summary><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Set it yourself</b><span id="g-manual-sum" class="sum">point, area, object</span></summary>
         <div class="foldbody stack">
@@ -400,6 +401,7 @@
 <script src="web/settings.js"></script>
 <script src="web/maps.js"></script>
 <script src="web/training.js"></script>
+<script src="web/task.js"></script>
 <script src="web/app.js"></script>
 </body>
 </html>

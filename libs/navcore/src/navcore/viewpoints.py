@@ -10,6 +10,23 @@ FLOOR_M = 0.2           # the floor is counted in points this far apart
 STANDS_M = 0.3          # places to stand are tried this far apart
 LEAST_GAIN = 0.02       # a place that shows less than this share of the floor is not worth the drive
 WAY_M = 1.0             # a look costs as much as driving this far
+RAYS = 12               # a look's outline has this many steps across the camera's field
+
+
+def outline(raw: dict, pose: tuple, half: float, range_m: float) -> list:
+    """The floor one look from `pose` (x, y, yaw) covers, as [[x, y], ...]: the camera's field out to `range_m`, each ray ended at the first cell that is not known floor."""
+    res, (ox, oy) = raw["res_m"], raw["origin"][:2]
+    out = [[round(pose[0], 2), round(pose[1], 2)]]
+    for k in range(RAYS + 1):
+        a, d = pose[2] - half + 2 * half * k / RAYS, 0.0
+        while d < range_m:
+            n = min(d + res / 2, range_m)
+            i, j = math.floor((pose[0] + n * math.cos(a) - ox) / res), math.floor((pose[1] + n * math.sin(a) - oy) / res)
+            if not (0 <= i < raw["width"] and 0 <= j < raw["height"]) or raw["cells"][j * raw["width"] + i] != ".":
+                break
+            d = n
+        out.append([round(pose[0] + d * math.cos(a), 2), round(pose[1] + d * math.sin(a), 2)])
+    return out
 
 
 class Viewpoints:

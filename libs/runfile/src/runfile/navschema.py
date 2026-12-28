@@ -68,9 +68,11 @@ _OBJECT = _obj(["id", "kind", "x", "y", "n", "confirmed"], id=_STR, kind=_STR, x
 _BROKEN = _obj(["name", "detail"], name=_STR, detail=_STR)
 _PROGRESS = _note(_obj([], elapsed_s=_NUM, guardrails_ok=_list(_STR), guardrails_robot_side=_list(_enum(GUARDRAILS)),
                        pose=_obj(["x", "y", "yaw", "frame"], x=_NUM, y=_NUM, yaw=_NUM, frame=_STR), distance_left_m=_NUM, legs=_INT,
-                       plan={**_list(_list(_NUM)), "maxItems": 200}),
+                       plan={**_list(_list(_NUM)), "maxItems": 200},
+                       looks=_list(_list(_list(_NUM))), seen_objects=_list(_obj(["kind", "x", "y"], kind=_STR, x=_NUM, y=_NUM))),
                   "The navigator's own account of the goal so far; the contract names `pose`, `guardrails_robot_side` and (1.12) `plan`: "
-                  "the path still ahead, [x, y] points in the pose's frame, at most 200.")
+                  "the path still ahead, [x, y] points in the pose's frame, at most 200; and (1.14) `looks`, the outline of the floor each answered picture covered, with `seen_objects`, "
+                  "the objects the goal has confirmed, both in that frame too.")
 _GRID = _note(_obj(["res_m", "origin", "width", "height", "cells"], res_m=_NUM, origin={"type": "array", "items": _NUM, "minItems": 2,
                                                                                          "maxItems": 2},
                    width=_INT, height=_INT, cells=_STR, units={"const": "site"}),

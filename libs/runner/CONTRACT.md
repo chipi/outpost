@@ -1,6 +1,6 @@
 # The navigator contract
 
-**Version 1.13.** What a navigator answers to its runner and to Mission Control: the duck's payload
+**Version 1.14.** What a navigator answers to its runner and to Mission Control: the duck's payload
 (`duck.payload`, the courses' navigator) and its navigator API (`duck.nav.server`, Mission
 Control's, behind `outpost-runner referee`) both keep it, and another robot's navigator can. The
 names are in
@@ -132,7 +132,7 @@ A side that reads `hello` refuses a navigator whose `contract` has another major
 own, saying both (`runfile.navcontract.check_hello`); a minor version adds and never changes.
 
 **The schema.** The params and the result of every method, payload and navigator API, are JSON
-Schema 2020-12 in `libs/runfile/src/runfile/schemas/navigator-api-1.13.json`: one document, a `$defs`
+Schema 2020-12 in `libs/runfile/src/runfile/schemas/navigator-api-1.14.json`: one document, a `$defs`
 entry `<method>.params` and `<method>.result` for each. It is written by `runfile.navschema` from the
 names in `runfile.navcontract`; after a change to either, `make navigator-schema` rewrites it (a new
 contract version renames it). `make test-libs` fails while the file differs from what the module
@@ -613,6 +613,21 @@ test over both faces (each is checked by `check_face` in its own tests), a face 
 the truth token for a face that needs one.
 **Tests:** `libs/simhost/tests/test_face.py` (the service), `libs/runner/tests/test_navapi_face.py`
 (the referee), `robots/duck/tests/test_face_program.py` (the program, against a fake body server).
+
+## 1.14: `progress.looks` and `progress.seen_objects` (RFC-0061 step S4)
+
+Additive: a navigator below 1.14 sends neither, and a reader treats their absence as "not reported".
+For a goal that finds its object through perception on a map it was given, `goal.status`'s
+`progress` carries, in the frame of `progress.pose`:
+
+- `looks`: `[[[x, y], ...], ...]`, for each answered picture whose place is known the outline of the
+  floor it covered: the camera's field out to the range at which an object is placed for certain,
+  each ray ended at the first cell of the map that is not known floor. Oldest first, the latest kept.
+  It is the robot's own account from its believed pose, not what the model noticed.
+- `seen_objects`: `[{kind, x, y}]`, the objects this goal has confirmed so far.
+
+The navigator works both out (`navcore.viewpoints.outline`); Mission Control passes them through and
+paints them on the home map.
 
 ## 1.13: the launch argument `--perception` (RFC-0053 section 3.4, RFC-0058 step a1)
 

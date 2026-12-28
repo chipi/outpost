@@ -159,21 +159,16 @@ with sync_playwright() as p:
         pg.evaluate(f"document.querySelector(\"{btn(G_SIM)}\").click()")
         check("8A: a library goal that the simulator rehearses first starts on one press, as Run now does", until(pg, lambda: ("POST", f"/goals/{G_SIM}/runs") in seen), runs_posted(seen))
 
-        plan = {"goals": [{"read_back": "go to 0.3, 0.1 (no rehearsal)", "goal": {**POINT, "sim_first": False}},
-                          {"read_back": "go to -0.3, 0.1 (rehearsed)", "goal": {**POINT, "params": {"x": -0.3, "y": 0.1}, "sim_first": True}}],
-                "dropped": [], "source": "rules", "message": ""}
-        pg.route("**/api/v1/plan", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "plan": plan})))
-        pg.fill("#say", "go somewhere")
+        wait(pg, "window.__mc.S.runs.every((r) => r.robot !== 'fake-1' || window.__mc.S.robot !== 'fake-1' || ['reached','refused','failed','timeout','stalled','cancelled'].includes(r.state))", 60000)
+        pg.fill("#say", "go to 0.3, 0.1")
         pg.click("#say-go")
-        wait(pg, "document.querySelectorAll('#plan-out [data-action=run-plan]').length === 2")
-        before = len(runs_posted(seen))
-        pg.evaluate("document.querySelectorAll('#plan-out [data-action=run-plan]')[0].click()")
-        check("8A: a plan proposal's Run on a real robot, no rehearsal: the first press posts nothing and arms",
-              holds(pg, "document.querySelectorAll('#plan-out [data-action=run-plan]')[0].hasAttribute('data-armed')") and len(runs_posted(seen)) == before, runs_posted(seen))
-        pg.evaluate("document.querySelectorAll('#plan-out [data-action=run-plan]')[0].click()")
-        check("8A: its second press starts the run", until(pg, lambda: len(runs_posted(seen)) == before + 1), runs_posted(seen))
-        pg.evaluate("document.querySelectorAll('#plan-out [data-action=run-plan]')[1].click()")
-        check("8A: a proposal the simulator rehearses first starts on one press", until(pg, lambda: len(runs_posted(seen)) == before + 2), runs_posted(seen))
+        start = "document.querySelector('#task [data-action=task-start]')"
+        wait(pg, f"!!{start}")
+        begun = lambda: [q for q in seen if q[0] == "POST" and q[1].startswith("/tasks/") and q[1].endswith("/start")]   # noqa: E731
+        pg.evaluate(f"{start}.click()")
+        check("8A: a plan's Start on a real robot: the first press posts nothing and arms", holds(pg, f"{start}.hasAttribute('data-armed')") and not begun(), begun())
+        pg.evaluate(f"{start}.click()")
+        check("8A: its second press starts the step", until(pg, lambda: len(begun()) == 1), begun())
 
         pg.evaluate("document.getElementById('robot-fake-2').click()")
         wait(pg, "window.__mc.S.robot === 'fake-2'")
