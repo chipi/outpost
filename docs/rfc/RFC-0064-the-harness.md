@@ -1,7 +1,9 @@
 # RFC-0064: The harness: one way to give an AI a job, its tools and its limits
 
-**Status:** Proposed, 2026-12-28. Nothing here is built, except what section 2 calls "today". The
-robotics lab session reviewed it the same day; section 15 lists what that changed.
+**Status:** Accepted, 2026-12-28 (the operator, on the screens and this plan: "go build this and make
+it work"). Nothing here is built yet, except what section 2 calls "today". The robotics lab session
+reviewed it the same day; section 15 lists what that changed, and section 16 what the accepted
+screens added.
 **From:** the operator, 2026-12-28: "a little independent library"; "check that Mission Control and
 the Workshop use the harness in the same way"; "a clear indication of available tools, which model
 it is running, and we should be able to set it up"; "previous conversations"; and, on this
@@ -136,6 +138,10 @@ with what was not available and why, every version of the plan, every result, an
   tool name, tokens in and out). Those conventions are still marked as in development, so the record
   has its own version and can be exported to them.
 - Requests and answers stay in the lab's data. A key is never in a record.
+- **When a thought began** is recorded, so the page can say how long the model has been at it.
+- **An answer that code replaced is marked as replaced**, and the page says so.
+- **A summary of the model's thinking** is kept when the model gives one, and shown as written by the
+  model: it may not be how it really decided. The same holds for a step's `why`, shown as "its reason".
 
 ## 8. What can go wrong
 
@@ -164,6 +170,22 @@ Beside it: the earlier conversations, a few first requests to try, and after an 
 follow-ups. Those are written by the program from what the subject can do, not by another paid call.
 Under each answer: edit, try again, good, bad, and an **i** with the model, time, tokens and cost.
 Dictation uses the phone's or the browser's own.
+
+**What goes on, in three layers** (the operator, 2026-12-28: "it is not clear where we can see what
+is going on in the background and how agents are thinking"):
+
+1. **One line above the text box while it works:** what it does now, which step, for how long. Code
+   writes it, never the model. On another page a small button says so and leads back.
+2. **The steps, one tap away:** each with its tool, its result and its reason; what was refused and
+   by what; and where the plan changed.
+3. **The full record:** the model, how often it was asked, the cost, the tools it could use, and for
+   each call what was sent and what came back.
+
+**Sizes.** Controls look 24 to 32 px high, as in the Observatory, with an area of about 44 px to touch
+on a phone. STOP stays large.
+
+**Saved requests.** A person saves a request and uses it again with one tap. It is the person's own
+words: it adds no tool and raises no limit.
 
 **Not taken over from Open WebUI:** raw model settings, notes, folders, public sharing, voice chat,
 and running code. Each would add to the screen without helping to drive a robot or make a world.
@@ -228,6 +250,7 @@ RFC-0063 W3. The builder of worlds (W2) needs none of this and can go first.
 | Q3 | Delete a conversation? | Archive only, because runs and worlds point at it |
 | Q4 | Should it remember between conversations? | No. What is worth keeping belongs to the site's map or the world, where a person can see and correct it |
 | Q5 | Who builds what? | The robotics lab session H1 and Mission Control's side, once the operator says so there; the Workshop session the shared page parts and the world designer |
+| Q6 | Skills, as in other assistants? | Not now: saved requests. A skill is hidden text that steers the model, and harder to check. If it comes: a text file in the repository, chosen by the person, that adds no tool, raises no limit and is named in the record |
 
 ## 14. Not covered
 
@@ -243,3 +266,8 @@ running on the robot itself.
 | A follow-up gets earlier facts | Also what stands in the way today, four things (section 6) |
 | The proxy returns the cost | With the model that answered, and a rule for an unknown cost |
 | A choice of models is part of H3 | The proxy serves one model only, so a step of its own comes first (H2b) |
+
+## 16. What the accepted screens added
+
+The three layers of what goes on, the sizes, saved requests and Q6 (sections 9 and 13), and in
+section 7 the start of a thought, the mark on a replaced answer and the summary of thinking.

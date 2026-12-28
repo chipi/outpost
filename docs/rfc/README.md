@@ -185,6 +185,6 @@ the work was in use.
 - [RFC-0063 — Say what world you want](RFC-0063-worlds-and-the-shared-harness.md) (Accepted,
   2026-12-28; not built)
 - [RFC-0064 — The harness: one way to give an AI a job, its tools and its limits](RFC-0064-the-harness.md)
-  (Proposed, 2026-12-28)
+  (Accepted, 2026-12-28)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

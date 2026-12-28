@@ -286,3 +286,24 @@ Four things to know:
   robot on a flat floor that is not there.
 - **A thing of parts that stand apart cannot be a surprise yet** (a table is four legs and a top): a
   surprise is one box in the world file.
+
+## 14. Saving a world, and the simulators it loads in
+
+**Every change is kept as a version:** the person's words and uploads, every building step, and the
+world file. The world file belongs to no simulator. Its checksum goes into every run.
+
+**Each simulator has a converter from that one file.** Measured on 2026-12-28 by compiling the ten
+example worlds of section 6, with nothing driven:
+
+| | LEGO robots | The duck |
+| --- | --- | --- |
+| Loads | nine; the hilly field is refused | ten, but the hilly field as a flat floor |
+| Loose things (`objects`) | carried | left out without a word |
+| Colours, round shapes, `markings` | not carried | not carried |
+| Start | anywhere | only at the origin, where none of the ten starts |
+
+**The rule from now on: a converter carries everything, or it refuses and names what it cannot.**
+One test puts every example world through every converter.
+
+**Other simulators (Gazebo, Isaac Sim) are version 2** (the operator, 2026-12-28). Nothing is built
+for them now; the world file and the rule above are what keeps the way open.
