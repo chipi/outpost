@@ -38,18 +38,53 @@ def settle(page, ms=700):
     page.evaluate("(ms) => new Promise((r) => setTimeout(r, ms))", ms)
 
 
-def mounted(browser, url, opts, controls=False):
+def mounted(browser, url, opts, controls=False, before=None):
     ctx, page, problems, rpcs = open_page(browser, url)
     page.wait_for_function("window.viewer", timeout=30000)
     # the page's own viewer asks the reader for its header (device.identity, device.link, calibration.read) after it mounts; under load those
     # requests can leave after the re-mount below, and a check that counts the reader calls of what follows would count them: wait for the header
     page.wait_for_function("(() => { const d = document.querySelector('.vw-device'); return !!d && d.textContent !== ''; })()", timeout=30000)
+    if before:
+        page.evaluate(before)
     page.evaluate(MOUNT, [opts, controls])
     rpcs.clear()
     page.wait_for_selector(f"{COLOUR} canvas", state="attached", timeout=30000)
     page.wait_for_selector(f"{DEPTH} canvas", state="attached", timeout=30000)
     page.wait_for_function("window.viewer.counters.cloudUpdates > 1 && window.viewer.counters.overlayDraws > 1", timeout=30000)
     return ctx, page, problems, rpcs
+
+
+# every WebSocket made after this subscribes to the colour image two seconds after the rest: the network's input picture is on the page first
+COLOUR_LAST = """() => {
+  const W = window.WebSocket;
+  window.WebSocket = class extends W {
+    constructor(...a) {
+      super(...a);
+      this.names = {};
+      this.addEventListener('message', (e) => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.op === 'advertise') for (const c of m.channels) this.names[c.id] = c.topic; } });
+    }
+    send(d) {
+      const m = typeof d === 'string' ? JSON.parse(d) : {};
+      if (m.op !== 'subscribe') return super.send(d);
+      const late = m.subscriptions.filter((x) => this.names[x.channelId] === '/cam/color'), rest = m.subscriptions.filter((x) => !late.includes(x));
+      if (rest.length) super.send(JSON.stringify({ ...m, subscriptions: rest }));
+      if (late.length) setTimeout(() => super.send(JSON.stringify({ ...m, subscriptions: late })), 2000);
+    }
+  };
+}"""
+
+
+def one_floor_checks(browser, url):
+    """The network's input picture on the page before the colour image: the confidence floor and the count are still one, the colour image's (main's CI at c481263a: a second one, first in
+    the popover, said "no detections yet" for good)."""
+    ctx, page, problems, rpcs = mounted(browser, url, {"views": True, "overlays": True, "chrome": False}, before=COLOUR_LAST)
+    page.wait_for_function("window.viewer.debug.panels.includes('/cam/model_input') && window.viewer.debug.overlay", timeout=30000)
+    order = page.evaluate("window.viewer.debug.panels")
+    check("model input first: the order was forced", order.index("/cam/model_input") < order.index("/cam/color"), order)
+    said = page.evaluate("[...document.querySelectorAll('.vw-det-summary')].map((e) => e.textContent)")
+    check("model input first: one confidence floor and one count, the colour image's", len(said) == 1 and "boxes shown" in said[0] and page.locator("input[id$=det-min]").count() == 1, said)
+    check("model input first: no console error or failed request", not problems, problems)
+    ctx.close()
 
 
 def rules_held(page, label, before):
@@ -570,6 +605,7 @@ def main():
                 sbs_checks(browser, url)
                 overlay_checks(browser, url)
                 chrome_checks(browser, url)
+                one_floor_checks(browser, url)
                 scale_checks(browser, url)
                 ruler_checks(browser, url)
                 detection_extras_checks(browser, url)

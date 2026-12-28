@@ -541,7 +541,7 @@ export function mount(root, { source, controls, views = false, overlays = false,
     const stage = el('div', { class: 'vw-stage' }, canvas);
     sec.append(stage);
     const p = { kind: 'colour', topic, canvas, ctx: canvas.getContext('2d'), shown: false, sec, stage, overlay: null };
-    if (det.advertised && topic.startsWith(det.prefix)) overlayFor(p);
+    if (det.advertised && isColourImage(p) && topic.startsWith(det.prefix)) overlayFor(p);
     if (extras) { resizeWatch.observe(stage); if (ov.grid) gridFor(p); }
     if (ruler) rulerFor(p);
     if (footprint) footprintFor(p);
