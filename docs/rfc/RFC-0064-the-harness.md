@@ -1,6 +1,7 @@
 # RFC-0064: The harness: one way to give an AI a job, its tools and its limits
 
-**Status:** Proposed, 2026-12-28. Nothing here is built, except what section 2 calls "today".
+**Status:** Proposed, 2026-12-28. Nothing here is built, except what section 2 calls "today". The
+robotics lab session reviewed it the same day; section 15 lists what that changed.
 **From:** the operator, 2026-12-28: "a little independent library"; "check that Mission Control and
 the Workshop use the harness in the same way"; "a clear indication of available tools, which model
 it is running, and we should be able to set it up"; "previous conversations"; and, on this
@@ -30,7 +31,7 @@ Three rules decide most questions below:
 | Today, in `libs/missions` and Mission Control | Missing |
 | --- | --- |
 | the loop: plan, one step, its result, the next; limits, questions, refusals, STOP | it is mixed with the robot's own words: find, rooms, labels |
-| one model, set in `planner.json` | choosing one; the page does not name it before a task starts |
+| one model, set in `planner.json`; the proxy serves exactly one and refuses any other name | choosing one; the page does not name it before a task starts |
 | a task lists its tools by name | a sentence on each for a person; switching one off |
 | every task is kept in the store, with its plan and results | the page reads only the newest one: no list, no search, no names |
 | each task starts from nothing | going on from the last one |
@@ -58,6 +59,7 @@ Three rules decide most questions below:
 | what an earlier task leaves for the next (section 6) | the facts in it, and how old they are |
 | the model client, through the lab's proxy | the system prompt |
 | the bench: cases, a pretend world, a judge | the cases |
+| asking for the check of a report, always | **the check of a report against the results**: only the program knows what "found in the kitchen" means. It is required, so none can be forgotten |
 
 It is a library with no dependency and no import from the lab. It runs inside the program that uses
 it. It has no database, no page and no server; section 9 names the shared page parts.
@@ -75,6 +77,13 @@ it. It has no database, no page and no server; section 9 names the shared page p
 - **Auto** is what the robot planner does today: a sentence the built-in phrases understand needs
   no model and costs nothing, and only another one goes to the default model. The page says which of
   the two it will be, before the person sends.
+- **A model picked by name plans every sentence.** Otherwise the page would name a model that did
+  not do the work.
+- **What is forbidden is always read by code**, whichever model plans. Today code understands one
+  such sentence, "without touching anything". "Without going into the kitchen" is not understood as
+  a ban: the phrases refuse the whole request, and a model would get it as a wish that nothing
+  enforces. So a ban that code cannot enforce is said on the plan, before Start: "I can't
+  promise to stay out of the kitchen". The first one to add is keeping out of a room.
 - **STOP, asking and reporting have no switch.** A task must always be able to stop, ask and end.
 - **A yes before every step on a real robot is not a setting** (RFC-0061).
 - A setup holds from the next task. One that runs keeps the setup it started with.
@@ -88,6 +97,15 @@ it. It has no database, no page and no server; section 9 names the shared page p
 wider" starts a new task in the same conversation. It is given a short list made by code: each
 earlier request, how it ended, and its facts, newest first, up to a fixed size. The facts are the
 tools' results, never the model's own account, so a mistake in words is not passed on as true.
+
+**What stands in the way today, for the robot:**
+
+| Today | Needed |
+| --- | --- |
+| "find the blue one" ends at once with "this robot cannot recognise 'blue one'"; only a sentence of an unknown form goes to a model | in a conversation, an unknown name goes to the model too |
+| the check of a report looks only at this task's steps, so "the red cube is still in the bath" would be replaced | the check gets the earlier facts, and the answer says how old they are |
+| a new task puts a simulated robot back at its world's start | a follow-up goes on from where the last run ended |
+| "come back to where I started" means where this task started | the conversation keeps its first place as well, and the plan names which one is meant |
 
 **Facts get old.** A robot's facts carry their age: a cube seen ten minutes ago may have moved. The
 planner is told so, and where the robot stands is always read again. A world does not move by
@@ -109,8 +127,11 @@ length in time, tokens in and out, the cost, and how it ended. **Each task:** it
 with what was not available and why, every version of the plan, every result, and the total cost.
 
 - **A cost that is not known is "not known"**, never 0. The proxy returns the cost it already
-  records.
+  records, and the model that answered, as headers on its reply; with no cost known, no header.
 - **A cost limit is checked before each call.** One call can therefore go over it, by its own cost.
+- **For the limit, an unknown cost counts as the dearest call seen from that model.** A call that
+  timed out may still have cost money. With none seen yet, the task stops and says why. Only a
+  model that the lab's list calls free counts as 0.
 - The names follow the OpenTelemetry conventions for generative AI where one fits (conversation id,
   tool name, tokens in and out). Those conventions are still marked as in development, so the record
   has its own version and can be exported to them.
@@ -190,11 +211,13 @@ These were read as search summaries, not in full and not tried.
 | --- | --- | --- |
 | H1 | The move: `libs/harness`, with the robot planner on it. Nothing else changes | the twenty sentences give the same answers |
 | H2 | What each call was: the record, the cost from the proxy, the cost limit | a task says which model it used and what it cost |
+| H2b | The proxy serves a list of models, each with its own key file (a change to RFC-0052's proxy) | ask two models the same thing |
 | H3 | The setup: models, tools on and off, standing words, limits; the shared line on Mission Control's page | switch "explore" off, ask for it, and see it refused |
 | H4 | Conversations: the list, search, follow-ups, try again | "find the red cube", then "now the blue one" |
 | H5 | The world designer on the same parts (RFC-0063 W3 and W4) | the same line under "What world do you want?" |
 
-H1 comes before RFC-0063 W3. The builder of worlds (W2) needs none of this and can go first.
+H1 also keeps the bench's answers and the reasons for replaced reports identical. H1 comes before
+RFC-0063 W3. The builder of worlds (W2) needs none of this and can go first.
 
 ## 13. Questions
 
@@ -210,3 +233,13 @@ H1 comes before RFC-0063 W3. The builder of worlds (W2) needs none of this and c
 
 Several people using it at once with their own rights, agents that start other agents, and a model
 running on the robot itself.
+
+## 15. What the lab's review changed
+
+| The first draft said | Now |
+| --- | --- |
+| The check of a report is the program's | It is the program's, and required |
+| Nothing on a model picked by name | It plans every sentence; bans are still read by code |
+| A follow-up gets earlier facts | Also what stands in the way today, four things (section 6) |
+| The proxy returns the cost | With the model that answered, and a rule for an unknown cost |
+| A choice of models is part of H3 | The proxy serves one model only, so a step of its own comes first (H2b) |
