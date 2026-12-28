@@ -352,7 +352,30 @@ lab's proxy (`--planner`) or a list of answers in its place (`--script`, free).
   for that. It waits until the lab's change of the same lines in `challenge.py` is on main.
 - A scene with no `objects` gives the same obstacles and the same verdicts as today, kept by a test:
   milestone A's results rest on it.
-- The contact guard of Mission Control's own goals (`navapi.py`) is read, and changed if it needs it,
+- The contact guard of Mission Control's own goals (`navapi.py`) is read, and changed if it needs
+  it,
   in the same change. Nobody has traced it yet.
 - Proposed: a robot that touches the thing it was sent to find has made a contact too, reported by
   that thing's name.
+
+## 17. After the first worlds from an open model (2026-12-29)
+
+The operator found the models' worlds poorer than the ones made by hand, and asked for an opening
+prompt that sets the style, the complexity and the level of detail. Seen with the same camera and
+light, that is right: the rooms were correct and thin. Built since, not yet tried with a model:
+
+- **A design first.** For a new world the model is first asked what the place is like: its style,
+  its
+  colours, its size, and for each room or area the things in it. The person sets `detail` (plain,
+  furnished, rich) and `style` in their own words. The program keeps the design with the world,
+  tells
+  the model what of it does not stand yet, and holds back a report once while something is missing.
+- **Places worked out by the program.** A thing can stand "in a room, against a side" or "beside a
+  thing, on a side"; the builder works out where and which way it faces. Before, the model computed
+  every position, and beds stood in the middle of rooms.
+- **More to furnish with**: nine more kinds of things, seven more colours, a colour for a thing, and
+  a room's whole floor in one step.
+- **A new world sent again from its start replaces the first try.** It was refused before, which
+  had a
+  part in at least three of the six worlds Gemma 4 31B did not make.
+- A change of a world that is there is not designed again.

@@ -119,9 +119,12 @@ def judge(want: dict, d, asked: bool, before: dict | None, robot: dict) -> list:
     return bad
 
 
+DESIGN: dict = {}          # detail and style, for every world of a round
+
+
 def one(model, text: str, on: dict | None, answer: str | None, robot: dict):
     asked = False
-    d = designer.Designer(text, designer.planner(model), description=on, robot=robot, now=time.time(), by=model.model, budget={"thoughts": THOUGHTS})
+    d = designer.Designer(text, designer.planner(model), description=on, robot=robot, now=time.time(), by=model.model, budget={"thoughts": THOUGHTS + 2 * bool(DESIGN)}, **DESIGN)
     d.propose(time.time())
     while True:
         while d.state == "asking":
@@ -242,6 +245,7 @@ def main() -> int:
     q.add_argument("--env-file", required=True, help="absolute path of the key's own env file (LITELLM_API_KEY, LITELLM_API_BASE), mode 0600")
     q.add_argument("--model", required=True)
     q.add_argument("--cap-usd", type=float, required=True)
+    q.add_argument("--detail", choices=list(designer.DETAIL), help="design each new world first, with this much in it")
     q.add_argument("--only", help="brief numbers, 1,2,3")
     q.add_argument("--out", type=Path, required=True)
     sub.add_parser("report").add_argument("--out", type=Path, required=True)

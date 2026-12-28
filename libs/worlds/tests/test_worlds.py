@@ -90,8 +90,35 @@ refused("a thing inside a wall", [{"do": "put", "thing": "chair", "at": [0.2, 2]
 refused("a grid of too many things", [{"do": "grid", "thing": "toy", "from": [1, 1], "step": [0.1, 0.1], "count": [100, 100]}], "it can be 1000")
 refused("a thing outside", [{"do": "put", "thing": "table", "at": [9, 2]}], "outside the world")
 refused("a thing nobody made", [{"do": "put", "thing": "piano", "at": [1, 4]}], "no 'piano' in the catalogue")
+# --- where a thing stands, worked out from a wall or from another thing ---
+from worlds.catalogue import THINGS  # noqa: E402
+R8 = {"world": 1, "name": "Test", "steps": [{"do": "site", "size": [8, 6], "start": [4, 1, 90]}, {"do": "room", "name": "R", "rect": [0, 8, 0, 6]}]}
+bad = []
+for t in THINGS:
+    if t in ("light mast", "goal"):
+        continue            # as wide as the room or higher than its sky: they stand outside
+    for side in build.SIDES:
+        for along in ({}, {"along": 0}, {"along": 99}):
+            try:
+                build.apply(R8, [{"do": "put", "thing": t, "in": "R", "against": side, **along}])
+            except build.StepError as exc:
+                bad.append((t, side, along, str(exc)))
+ok("everything stands against every side, in the middle and in both corners, clear of the walls", not bad, bad[:3])
+four = build.apply(R8, [{"do": "put", "name": "T", "thing": "table", "at": [4, 3.5]}, *({"do": "put", "name": f"c-{q}", "thing": "chair", "beside": "T", "side": q} for q in build.SIDES)])
+backs = {b["name"][2:-2]: b for b in build.build(four)["boxes"] if b["name"].startswith("c-") and b["name"].endswith("/5")}
+table = [b for b in build.build(four)["boxes"] if b["name"].startswith("T/")][0]
+ok("four chairs round a table face it: each back is farther out than the table's edge", len(backs) == 4 and all(math.hypot(b["cx"] - table["cx"], b["cy"] - table["cy"]) > 0.75 for b in backs.values()), backs)
+red = build.build(build.apply(R8, [{"do": "put", "thing": "chair", "at": [4, 3], "colour": "red"}, {"do": "paint", "colour": "tile", "in": "R"}]))
+ok("a colour goes on the thing, and paint on a room's whole floor", [b["colour"] for b in red["boxes"] if b["name"].startswith("chair")][0][0] == 0.8 and red["markings"][0]["hx"] * red["markings"][0]["hy"] == 12, red["markings"])
+refused("nowhere to stand", [{"do": "put", "thing": "table"}], "where it stands is one of")
+refused("two places at once", [{"do": "put", "thing": "table", "at": [1, 1], "in": "Room", "against": "north"}], "where it stands is one of")
+refused("a wall of a room that is not there", [{"do": "put", "thing": "table", "in": "Attic", "against": "north"}], "no room 'Attic'")
+refused("beside nothing", [{"do": "put", "thing": "chair", "beside": "table 9", "side": "north"}], "no thing 'table 9'")
+refused("a side that is none", [{"do": "put", "thing": "table", "in": "Room", "against": "up"}], "a side is")
+refused("against a wall, at an angle", [{"do": "put", "thing": "table", "in": "Room", "against": "north", "turn": 30}], "turn is 0, 90")
+refused("a colour nobody has", [{"do": "put", "thing": "table", "at": [2, 2], "colour": "plaid"}], "plaid")
 refused("a step nobody made", [{"do": "explode"}], "there is no such step")
-refused("a field that is missing", [{"do": "put", "thing": "table"}], "missing: at")
+refused("a field that is missing", [{"do": "wall", "from": [1, 4]}], "missing: to")
 refused("a field nobody knows", [{"do": "put", "thing": "table", "at": [1, 4], "size": 3}], "not known: size")
 refused("a doorway wider than its wall", [{"do": "wall", "from": [0, 1], "to": [1, 1], "doors": [[0.5, 2]]}], "does not fit")
 refused("two doorways that overlap", [{"do": "wall", "from": [0, 1], "to": [5, 1], "doors": [[1, 1], [1.5, 1]]}], "overlap")

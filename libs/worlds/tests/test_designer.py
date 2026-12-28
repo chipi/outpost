@@ -107,12 +107,51 @@ d, s = make("a cafe with a back room", steps(SITE, ROOM, {**shut, "rect": [1, 7,
 r = [q["result"]["world"]["reach"] for q in d.steps if "world" in q["result"]]
 ok("a room with no way in shows in the measure, so the model can repair it", len(r) == 2 and r[0] < 0.6 and r[1] > 0.95, r)
 
+# --- a new world is designed before it is built -------------------------------------------------------------------------------
+PLAN = {"style": "a warm cafe in cream and walnut", "size": [8, 6], "places": [{"name": "Cafe", "size": [8, 6], "things": {"table": 1, "chair": 2, "jukebox": 1}, "look": "two chairs at one table"}]}
+def design(text, *answers, on=None, **more):
+    s = Script(list(answers))
+    d = Designer(text, designer.planner(s), description=on, robot=ROBOT, now=0.0, **{"detail": "rich", "style": "warm", "budget": {"thoughts": 8}, **more})
+    while True:
+        d.propose(1.0) if not s.asked else None
+        if d.state == "proposed":
+            d.start(1.0)
+        if not d.ready():
+            return d, s
+        d.work(2.0)
+T = {"do": "put", "name": "T", "thing": "table", "at": [2, 4]}
+C = [{"do": "put", "thing": "chair", "beside": "T", "side": q} for q in ("west", "east")]
+d, s = design("a cafe", PLAN, steps(SITE, ROOM, T, *C, name="Cafe"), done("Made."))
+ok("the first question is what the place is like: the words, the style, how much", s.asked[0]["style"] == "warm" and s.asked[0]["detail"] == designer.DETAIL["rich"] and "world" not in s.asked[0], s.asked[0].keys())
+ok("... the builder is given the plan, and what of it is missing", s.asked[1]["plan"]["style"] == PLAN["style"] and s.asked[2]["missing"] == {}, s.asked[1])
+ok("... a thing that cannot be built is not planned, and is named", d.plan["places"][0]["things"] == {"table": 1, "chair": 2} and d.plan["left_out"] == ["jukebox"], d.plan)
+ok("... and the record has it", d.state == "done" and d.to_json()["plan"] == d.plan and d.to_json()["detail"] == "rich" and d.to_json()["missing"] == {})
+d, s = design("a cafe", PLAN, steps(SITE, ROOM, T, name="Cafe"), done("Made."), steps(*C), done("Made."))
+ok("a report while the plan is not there is held back once, with what is missing", d.state == "done" and d.built == 2 and "2 x chair" in str(s.asked[3]["steps"]), d.to_json())
+d, s = design("a cafe", PLAN, steps(SITE, ROOM, T, name="Cafe"), done("Made."), done("No room for chairs."))
+ok("... and only once: what is missing is then in the record", d.state == "done" and d.to_json()["missing"] == {"chair": 2}, d.to_json())
+d, s = design("a cafe", "no idea", steps(SITE, ROOM, name="Cafe"), done("Made."))
+ok("no design: it is built from the words, and the record says why there is none", d.state == "done" and d.plan is None and d.no_plan and len(s.asked) == 3, d.to_json())
+for bad in ([], {"places": []}, {"places": [5]}, {"places": "x"}, {"style": "x"}):
+    d, s = design("a cafe", bad if isinstance(bad, dict) else json.dumps(bad), steps(SITE, ROOM, name="Cafe"), done("Made."))
+    ok(f"... nor is this a design: {bad}", d.state == "done" and d.plan is None and d.no_plan)
+d, s = design("a cafe", {**PLAN, "size": [1e9, "x"], "places": [{"name": 5, "things": {"table": -1, "chair": True, "sofa": 10**9}, "size": [float("inf"), 1]}]}, steps(SITE, ROOM, name="Cafe"), done("Made."))
+ok("numbers that cannot be are not taken into it", d.plan["size"] is None and d.plan["places"][0] == {"name": "5", "size": None, "look": "", "things": {}}, d.plan)
+d, s = design("add a table", steps(T), done("Added."), on={"world": 1, "name": "Cafe", "steps": [SITE, ROOM]})
+ok("a change of a world that is there is not designed again", d.state == "done" and s.asked[0].get("world") and d.plan is None)
+d, s = design("a cafe", steps(SITE, ROOM, name="Cafe"), done("Made."), detail=None)
+ok("with no detail asked for, nothing is designed", d.state == "done" and len(s.asked) == 2 and "plan" not in s.asked[0])
+d, s = make("a cafe", steps(SITE, ROOM, name="Cafe"), steps({**SITE, "size": [10, 7]}, ROOM, T), done("Made."))
+ok("a new world sent again from its start takes the first one's place", d.state == "done" and build.size(d.description) == [10, 7] and d.description["name"] == "Cafe" and len(d.description["steps"]) == 3, d.description)
+
 # --- the prompt says what the builder does ------------------------------------------------------------------------------------
 said = set(re.findall(r'"do": "(\w+)"', designer.SYSTEM))
 ok("the prompt names every building step and no other", said == set(build.STEPS) | set(build.EDITS), said ^ (set(build.STEPS) | set(build.EDITS)))
 for m in re.finditer(r'\{"do": "(\w+)"([^\n]*)', designer.SYSTEM.replace(designer.EXAMPLE, "")):
     known = set.union(*map(set, {**build.STEPS, **build.EDITS}[m[1]])) | {"do"}
     fields = set(re.findall(r'"(\w+)"\??:', m[0].split("}   {")[0]))
+    if m[1] == "put":
+        fields |= {"in", "against", "along", "beside", "side", "at"}
     ok(f"... and the fields of {m[1]} are the builder's", fields - known <= {"south", "field"}, fields - known)
 ok("the catalogue it is given is the builder's", set(designer.CATALOGUE["things"]) == set(THINGS) and set(designer.CATALOGUE["colours"]) == set(COLOURS))
 

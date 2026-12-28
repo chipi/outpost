@@ -11,7 +11,7 @@ import sys
 from html import escape
 from pathlib import Path
 
-from . import build, check
+from . import build, check, designer
 
 EXAMPLES = Path(__file__).parent / "examples"
 PROFILE = Path(__file__).resolve().parents[4] / "robots" / "nxt-shooterbot" / "profile.json"
@@ -56,7 +56,9 @@ def main(argv=None) -> int:
     m.add_argument("--on", help="change this world (an example's name or a world.json) instead of making a new one")
     m.add_argument("--robot", type=Path, default=PROFILE)
     m.add_argument("--out", type=Path)
-    m.add_argument("--thoughts", type=int, default=6, help="how often the model may be asked at most (default 6)")
+    m.add_argument("--detail", choices=list(designer.DETAIL), help="how much a new world gets beyond the words; with it the place is designed before it is built")
+    m.add_argument("--style", default="", help="how it should look, in your own words")
+    m.add_argument("--thoughts", type=int, default=8, help="how often the model may be asked at most (default 8)")
     a = ap.parse_args(argv)
     if a.verb == "make":
         return make(a)
@@ -97,13 +99,12 @@ def make(a) -> int:
 
     from runfile.profile import load_profile
 
-    from . import designer
     try:
         model = designer.Script(json.loads(a.script.read_text())) if a.script else designer.load(a.planner)
         if model is None:
             raise ValueError(f"there is no {a.planner}")
         robot = check.robot_of(load_profile(a.robot, "sim"))
-        d = designer.Designer(a.text, designer.planner(model), description=read(a.on) if a.on else None, robot=robot, now=time.time(), by=model.model, budget={"thoughts": a.thoughts})
+        d = designer.Designer(a.text, designer.planner(model), description=read(a.on) if a.on else None, robot=robot, now=time.time(), by=model.model, detail=a.detail, style=a.style, budget={"thoughts": a.thoughts})
     except (OSError, ValueError) as exc:
         print(f"outpost-world: {exc}", file=sys.stderr)
         return 2

@@ -22,11 +22,11 @@ STEPS = {
     "site": ({"size"}, {"from", "ground", "start"}),
     "room": ({"rect"}, {"name", "doors", "open", "high", "colour"}),
     "wall": ({"from", "to"}, {"name", "doors", "high", "thick", "colour"}),
-    "put": ({"thing", "at"}, {"name", "turn", "known"}),
-    "grid": ({"thing", "from", "step", "count"}, {"name", "turn", "known"}),
+    "put": ({"thing"}, {"at", "in", "against", "along", "beside", "side", "name", "turn", "known", "colour"}),
+    "grid": ({"thing", "from", "step", "count"}, {"name", "turn", "known", "colour"}),
     "ring": ({"radius", "rows", "blocks"}, {"name", "centre", "deep", "first", "rise", "gangway_every", "colours"}),
     "scatter": ({"things", "count", "in", "seed"}, {"name", "apart", "known"}),
-    "paint": ({"colour"}, {"name", "rect", "circle", "line", "wide"}),
+    "paint": ({"colour"}, {"name", "rect", "circle", "line", "in", "wide"}),
     "maze": ({"cells", "cell", "seed"}, {"name", "from", "high"}),
     "stairs": ({"from", "count"}, {"name", "turn", "rise", "run", "wide"}),
     "slab": ({"rect", "top"}, {"name", "thick"}),
@@ -108,7 +108,7 @@ class _World:
     def __init__(self):
         self.boxes, self.objects, self.markings, self.rooms, self.doors = [], [], [], [], []
         self.bounds = self.start = self.terrain = self.ground = None
-        self.names, self.kinds = set(), {}
+        self.names, self.kinds, self.placed = set(), {}, {}        # placed: a thing's name -> (thing, x, y, yaw)
 
     def box(self, name, cx, cy, w, d, h, z=0.0, yaw=0.0, colour="wall", shape=None):
         r = lambda v: round(v, 4)
@@ -157,19 +157,27 @@ class _World:
             at = hi
         return out
 
-    def parts(self, name, thing, x, y, yaw):
+    def parts(self, name, thing, x, y, yaw, colour=None):
         c, s = math.cos(yaw), math.sin(yaw)
-        return [self.box(f"{name}/{i}", x + c * p[0] - s * p[1], y + s * p[0] + c * p[1], *p[2:6], yaw, p[6], p[7] if len(p) > 7 else None) for i, p in enumerate(THINGS[thing]["parts"])]
+        most = max(THINGS[thing]["parts"], key=lambda p: p[2] * p[3] * p[4])[6]      # a thing's colour is its largest part's, wherever it has it
+        return [self.box(f"{name}/{i}", x + c * p[0] - s * p[1], y + s * p[0] + c * p[1], *p[2:6], yaw, colour if colour and p[6] == most else p[6], p[7] if len(p) > 7 else None) for i, p in enumerate(THINGS[thing]["parts"])]
 
-    def stand(self, name, thing, x, y, yaw, known):
+    def stand(self, name, thing, x, y, yaw, known, colour=None):
         """One thing on the floor: on the robot's map, or a surprise (`objects`)."""
-        parts = self.parts(name, thing, x, y, yaw)
+        parts = self.parts(name, thing, x, y, yaw, colour)
         for p in parts:
             self.inside(p, TOUCH)
             hit = next((b for b in self.boxes if overlap(p, b, TOUCH)), None) or next((b for b in self.solids_of_objects() if overlap(p, b, TOUCH)), None)
             if hit:
                 raise _No(f"{name} at ({x:g}, {y:g}) would stand inside {hit['name'].split('/')[0]}")
         self.keep(name, thing, x, y, yaw, known, parts)
+        self.placed[name] = (thing, x, y, yaw)
+
+    def room(self, name):
+        r = next((r for r in self.rooms if r["name"] == name), None)
+        if r is None:
+            raise _No(f"there is no room {name!r} yet; there are {', '.join(q['name'] for q in self.rooms) or 'none'}")
+        return r
 
     def keep(self, name, thing, x, y, yaw, known, parts):
         if known if known is not None else not THINGS[thing]["surprise"]:
@@ -263,8 +271,63 @@ def _wall(w, name, s):
 
 def _put(w, name, s):
     _things([s["thing"]])
-    x, y = _nums(s["at"], 2, "at")
-    w.stand(name, s["thing"], x, y, math.radians(_num(s.get("turn", 0), "turn")), s.get("known"))
+    if sum(k in s for k in ("at", "against", "beside")) != 1 or ("in" in s) != ("against" in s) or ("along" in s and "against" not in s) or ("side" in s) != ("beside" in s):
+        raise _No("where it stands is one of: at [x, y]; in a room, against a side (and along); beside a thing, on a side")
+    if "colour" in s:
+        _colour(s["colour"])
+    x, y, turn = (*_nums(s["at"], 2, "at"), 0.0) if "at" in s else _against(w, s) if "against" in s else _beside(w, s)
+    w.stand(name, s["thing"], x, y, math.radians(_num(s.get("turn", turn), "turn")), s.get("known"), s.get("colour"))
+
+
+BACK = {"north": 0.0, "south": 180.0, "west": 90.0, "east": -90.0}       # the turn that puts a thing's back to that side
+
+
+def _reach(thing, turn):
+    """How far a thing reaches from its middle: {side: metres}, at a quarter turn."""
+    c, s = round(math.cos(math.radians(turn))), round(math.sin(math.radians(turn)))
+    if turn % 90:
+        raise _No("beside a wall or a thing, turn is 0, 90, 180 or -90")
+    xs, ys = [], []
+    for p in THINGS[thing]["parts"]:
+        x, y, hx, hy = c * p[0] - s * p[1], s * p[0] + c * p[1], (p[2] if c else p[3]) / 2, (p[3] if c else p[2]) / 2
+        xs += [x - hx, x + hx]
+        ys += [y - hy, y + hy]
+    return {"west": -min(xs), "east": max(xs), "south": -min(ys), "north": max(ys)}
+
+
+def _side(v):
+    if v not in SIDES:
+        raise _No(f"a side is {', '.join(SIDES)}, not {v!r}")
+    return v
+
+
+def _against(w, s):
+    """Its back to a side of a room, `along` metres from that side's west or south end to its middle (left out: halfway)."""
+    room, side = w.room(s["in"]), _side(s["against"])
+    turn = _num(s.get("turn", BACK[side]), "turn")
+    far, gap = _reach(s["thing"], turn), WALL_T / 2 + 0.01
+    flat = side in ("south", "north")
+    lo, hi = (room["x0"], room["x1"]) if flat else (room["y0"], room["y1"])
+    before, after = (far["west"], far["east"]) if flat else (far["south"], far["north"])
+    along = _num(s.get("along", (hi - lo) / 2), "along", 0)
+    if before + after + 2 * gap > hi - lo:
+        raise _No(f"a {s['thing']} is {before + after:.2f} m along that wall, and the room is only {hi - lo:.2f} m there")
+    m = min(max(lo + along, lo + gap + before), hi - gap - after)          # in a corner it stands in the corner, not in the other wall
+    return {"north": (m, room["y1"] - gap - far["north"], turn), "south": (m, room["y0"] + gap + far["south"], turn),
+            "west": (room["x0"] + gap + far["west"], m, turn), "east": (room["x1"] - gap - far["east"], m, turn)}[side]
+
+
+def _beside(w, s):
+    """Next to a thing that stands already, facing it."""
+    side = _side(s["side"])
+    if s["beside"] not in w.placed:
+        raise _No(f"there is no thing {s['beside']!r} yet; there are {', '.join(list(w.placed)[:20]) or 'none'}")
+    thing, x, y, yaw = w.placed[s["beside"]]
+    turn = _num(s.get("turn", BACK[side]), "turn")
+    a, b = _reach(thing, math.degrees(yaw)), _reach(s["thing"], turn)
+    back = {"north": "south", "south": "north", "west": "east", "east": "west"}[side]
+    d = a[side] + b[back] + 0.05
+    return {"north": (x, y + d, turn), "south": (x, y - d, turn), "west": (x - d, y, turn), "east": (x + d, y, turn)}[side]
 
 
 def _grid(w, name, s):
@@ -277,7 +340,7 @@ def _grid(w, name, s):
         raise _No(f"that is {nx * ny} things in one grid; it can be 1000")
     for i in range(nx):
         for j in range(ny):
-            w.stand(f"{name} {i * ny + j + 1}", s["thing"], x + i * dx, y + j * dy, math.radians(_num(s.get("turn", 0), "turn")), s.get("known"))
+            w.stand(f"{name} {i * ny + j + 1}", s["thing"], x + i * dx, y + j * dy, math.radians(_num(s.get("turn", 0), "turn")), s.get("known"), s.get("colour"))
 
 
 def _scatter(w, name, s):
@@ -327,12 +390,15 @@ def _ring(w, name, s):
 
 def _paint(w, name, s):
     """A flat marking: never an obstacle, so it is in a list of its own that no map reads."""
-    if sum(k in s for k in ("rect", "circle", "line")) != 1:
-        raise _No("paint takes one of rect, circle [x, y, radius] or line [x, y, x, y]")
+    if sum(k in s for k in ("rect", "circle", "line", "in")) != 1:
+        raise _No("paint takes one of rect, circle [x, y, radius], line [x, y, x, y] or in (a room: its whole floor)")
     colour, wide = _colour(s["colour"]), _num(s.get("wide", 0.12), "wide", 0.01, 50)
     r = lambda v: round(v, 4)
     mark = lambda cx, cy, hx, hy, yaw=0.0: w.markings.append({"name": name, "cx": r(cx), "cy": r(cy), "hx": r(hx), "hy": r(hy), "yaw": round(yaw, 6), "colour": colour})
-    if "rect" in s:
+    if "in" in s:
+        q = w.room(s["in"])
+        mark((q["x0"] + q["x1"]) / 2, (q["y0"] + q["y1"]) / 2, (q["x1"] - q["x0"]) / 2, (q["y1"] - q["y0"]) / 2)
+    elif "rect" in s:
         x0, x1, y0, y1 = _rect(s["rect"], "rect")
         mark((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2)
     elif "line" in s:

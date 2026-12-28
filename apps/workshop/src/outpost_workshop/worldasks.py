@@ -15,7 +15,7 @@ from .madeworlds import Refusal, Worlds, robot_of
 
 ID = re.compile(r"[0-9]{13}-[0-9a-f]{8}")
 AT_ONCE, KEEP_S, MAX_TEXT = 3, 3600, 4000
-BUDGET = {"thoughts": 8}
+BUDGET = {"thoughts": 10}
 OPEN = ("proposed", "running", "asking", "waiting")
 
 
@@ -27,7 +27,7 @@ class Asks:
         self._lock = threading.Lock()
 
     def about(self) -> dict:
-        return {"model": getattr(self.model, "model", None), "why_none": None if self.model else self.why_none, "tools": ["build"], "budget": BUDGET}
+        return {"model": getattr(self.model, "model", None), "why_none": None if self.model else self.why_none, "tools": ["build"], "budget": BUDGET, "detail": designer.DETAIL}
 
     # ---- reading ----
     def read(self, aid) -> dict:
@@ -61,8 +61,11 @@ class Asks:
 
     # ---- writing ----
     def start(self, body: dict, client: str) -> dict:
-        if not isinstance(body, dict) or set(body) - {"text", "world", "base", "robot"} or not isinstance(body.get("text"), str) or not body["text"].strip():
-            raise Refusal(400, "bad_request", "an ask is {text, world?, base?, robot?}")
+        if not isinstance(body, dict) or set(body) - {"text", "world", "base", "robot", "detail", "style"} or not isinstance(body.get("text"), str) or not body["text"].strip():
+            raise Refusal(400, "bad_request", "an ask is {text, world?, base?, robot?, detail?, style?}")
+        detail, style = body.get("detail"), body.get("style", "")
+        if (detail is not None and detail not in list(designer.DETAIL)) or not isinstance(style, str) or len(style) > 500:
+            raise Refusal(400, "bad_request", f"detail is {', '.join(designer.DETAIL)}, and style at most 500 letters")
         if len(body["text"]) > MAX_TEXT:
             raise Refusal(400, "bad_request", f"at most {MAX_TEXT} letters")
         if self.model is None:
@@ -84,7 +87,7 @@ class Asks:
             for a in [a for a, q in self._live.items() if q.finished_for(self.clock()) > 60]:
                 del self._live[a]
             aid = f"{int(self.clock() * 1000):013d}-{uuid.uuid4().hex[:8]}"
-            q = self._live[aid] = _Ask(self, aid, body["text"].strip(), wid, base, description, robot, client)
+            q = self._live[aid] = _Ask(self, aid, body["text"].strip(), wid, base, description, robot, client, detail, style)
         with q.lock:
             q.keep()
             first = q.view()
@@ -119,13 +122,13 @@ class Asks:
 
 
 class _Ask:
-    def __init__(self, asks: Asks, aid: str, text: str, wid, base, description, robot, client: str):
+    def __init__(self, asks: Asks, aid: str, text: str, wid, base, description, robot, client: str, detail, style: str):
         self.asks, self.id, self.wid, self.base, self.client = asks, aid, wid, base, client
         self.lock = threading.RLock()
         self.woken = threading.Condition(self.lock)
         self.saved, self.problem, self.done_at = None, None, None
         self.steps: list = []           # every building step that was taken, in order: what the new version of a world is made with
-        self.d = designer.Designer(text, designer.planner(asks.model), description=description, robot=robot, now=asks.clock(), by=asks.model.model, later=True, budget=BUDGET)
+        self.d = designer.Designer(text, designer.planner(asks.model), description=description, robot=robot, now=asks.clock(), by=asks.model.model, later=True, budget=BUDGET, detail=detail, style=style)
         self.thread = threading.Thread(target=self._run, name=f"world-ask-{aid}", daemon=True)
 
     def finished_for(self, now: float) -> float:

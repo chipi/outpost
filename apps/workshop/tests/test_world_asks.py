@@ -111,6 +111,11 @@ with tempfile.TemporaryDirectory() as t:
     f.write_text(json.dumps({**v, "state": "running"}))
     ok("... and one the stop of the Workshop cut off is not shown as still at work", again.read(q["id"])["state"] == "failed")
     ok("an id is an id", all(refused(lambda i=i: again.read(i)) == (404, "not_found") for i in ("../worlds", "", None, "x" * 22)))
+    script.answers = [{"style": "warm", "places": [{"name": "Cafe", "things": {"table": 1}}]}, built("Cafe two", SITE, ROOM, TABLE), done]
+    v = ended(again, again.start({"text": "a cafe", "detail": "rich", "style": "warm"}, ""))
+    ok("a new world can be designed first, and the design is kept with it", v["state"] == "done" and v["plan"]["places"][0]["things"] == {"table": 1} and v["missing"] == {} and v["detail"] == "rich", v)
+    for more in ({"detail": "huge"}, {"detail": []}, {"style": 5}, {"style": "x" * 501}):
+        ok(f"refused: {str(more)[:40]}", (refused(lambda m=more: again.start({"text": "x", **m}, "")) or (0,))[0] == 400)
     for bad in ({}, {"text": ""}, {"text": 5}, {"text": "x", "file": "/etc/passwd"}, {"text": "x" * 5000}, {"text": "x", "robot": "nan"}, []):
         ok(f"refused: {str(bad)[:40]}", (refused(lambda b=bad: again.start(b, "")) or (0,))[0] == 400)
     ok("a world that is not there", (refused(lambda: again.start({"text": "x", "world": "nowhere"}, "")) or (0,))[0] == 404)
