@@ -650,6 +650,21 @@ that price too: the provider may bill it.
 
 There is no fixed number of pictures per goal any more: the profile's `max_calls_per_goal` is gone.
 
+### The launch argument `--view` (`map_fix@1`)
+
+No method changes and no new version: nothing that speaks the contract sees it. For a robot whose
+profile, in the variant it runs, names the localisation `map_fix@1`, the runner starts the
+navigator with `--view <socket>`, the host's `<robot>-view.sock`. It answers one method,
+`range.view`: the depth picture as a flat view of distances in the robot's frame, `{status:
+"answer", captured_at_ns, points: [[x, y], ...]}`, or `{status: "unavailable", reason}` with
+`no_camera` or `render_failed`. It never gives a picture: the image socket stays the perception
+process's alone (RFC-0053 Q15).
+
+On a map it knows, the navigator asks for a view every 0.4 s and puts its position right on the
+map's walls with it. What it remembers (boxes, obstacles) stays where it was put. Without a map or
+a view it drives by its odometry, as `dead_reckoning@1` does; a view that fails is told once in
+the run (`view_failed`). Built for the simulator's `ev3-base-oak` only.
+
 ## 1.15: `kinds`, several kinds in one search
 
 Additive: a goal with one `kind` is what it was, and a navigator below 1.15 refuses `kinds` as a

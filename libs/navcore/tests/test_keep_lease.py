@@ -8,7 +8,7 @@ import navcore.navigator as module
 import navcore.seen as seen
 from navcore.navigator import Navigator
 from robotgate import LEASE_SECONDS, LeaseLost
-from support import check, finish
+from support import check, finish, profile
 
 clock = SimpleNamespace(now=100.0)
 clock.monotonic = lambda: clock.now
@@ -20,6 +20,7 @@ said, calls = [], []
 def navigator(call):
     nav = Navigator.__new__(Navigator)
     nav.robot = SimpleNamespace(call=call)
+    nav.profile = profile("ev3")
     nav.anomaly = lambda name, why, **k: said.append(name)
     return nav
 

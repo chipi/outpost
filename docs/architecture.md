@@ -201,7 +201,7 @@ is `ours` or `robot`.
 | Layer | Its question | Duck | NXT, EV3 base |
 | --- | --- | --- | --- |
 | Sensing | What do the sensors report now? | `tof8x8@1`; `duck-head@1` (looking) | `range1d@1`; `looking@none` |
-| Localisation and mapping | Where am I, what is around? | `mapd@1` | `dead_reckoning@1`, no map |
+| Localisation and mapping | Where am I, what is around? | `mapd@1` | `dead_reckoning@1`, no map; `map_fix@1` for `ev3-base-oak` in the simulator: put right on the known map by its depth camera |
 | Planning and behaviour | Which goal, which route, what when stuck? | ours | ours |
 | Local control | What to do in the next second? | `rules@1`, or `learned@<sha8>` | `rules@1` |
 | Safety (cross-cutting) | Must it stop now? | an ordered list in the profile | the same |

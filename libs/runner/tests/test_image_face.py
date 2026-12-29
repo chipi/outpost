@@ -8,6 +8,7 @@ Run: cd libs/runner && uv run python tests/test_image_face.py"""
 import atexit
 import base64
 import json
+import os
 import shutil
 import socket
 import struct
@@ -178,6 +179,33 @@ plain = MujocoHost(tmp / "host", "mujoco", "plain", tmp / "sim", "ev3-gate", "12
 check("a host with a kit has an `image` socket and no `camera` one, so a referee hands its navigator no --camera (navapi reads `camera`)",
       outpost_host.socket(host, "image") == tmp / "sim" / "kit-image.sock" and outpost_host.socket(host, "camera") is None, outpost_host.socket(host, "image"))
 check("a vanilla host has neither", outpost_host.socket(plain, "image") is None and outpost_host.socket(plain, "camera") is None)
+
+# ---- the navigator's own socket: distances, never a picture (map_fix@1, RFC-0053 Q15)
+VW, VH = 64, 48
+FLAT, WALL_M = {**BLOCK, "width_px": VW, "height_px": VH, "range_min_m": 0.2, "mount": {"x_m": 0.05, "y_m": 0.0, "z_m": 0.15, "pitch_deg": 0.0}}, 1.5
+wall, _ = gate_answer([WALL_M] * (VW * VH), VW, VH)
+face = image_face.ImageServer(tmp / "v-image.sock", lambda: wall, "oak", FLAT, min_interval_s=0.0).start()
+atexit.register(face.stop)
+with image_face.ViewServer(tmp / "view.sock", face):
+    h = ask(tmp / "view.sock", "hello")["result"]
+    v = ask(tmp / "view.sock", "range.view")["result"]
+    check("the view socket answers range.view and nothing else", h["methods"] == ["range.view"] and "error" in ask(tmp / "view.sock", "camera.image"), h)
+    check("a flat wall 1.5 m before the camera is points 1.55 m before the robot", v["status"] == "answer" and len(v["points"]) > 20 and all(abs(x - 1.55) < 0.01 for x, _ in v["points"]), v)
+    check("... to the left and to the right of it, at the picture's own time", min(y for _, y in v["points"]) < -0.5 < 0.5 < max(y for _, y in v["points"]) and v["captured_at_ns"] == 123456789, v)
+    check("no picture, no pose and no camera position is in it", set(v) == {"status", "captured_at_ns", "points"}, set(v))
+with image_face.ImageServer(tmp / "v-bad.sock", lambda: {}, "oak", FLAT, min_interval_s=0.0) as broken, image_face.ViewServer(tmp / "view-bad.sock", broken):
+    v = ask(tmp / "view-bad.sock", "range.view")["result"]
+    check("a render that fails is unavailable, and says so", v == {"status": "unavailable", "reason": "render_failed"}, v)
+with image_face.ImageServer(tmp / "v-none.sock", lambda: wall, None, None, min_interval_s=0.0) as none, image_face.ViewServer(tmp / "view-none.sock", none):
+    check("a robot with no camera has no view", ask(tmp / "view-none.sock", "range.view")["result"]["reason"] == "no_camera")
+check("a host with a kit has a `view` socket of its own, and a plain one none", outpost_host.socket(host, "view") == tmp / "sim" / "kit-view.sock" and outpost_host.socket(plain, "view") is None)
+REPO = Path(__file__).resolve().parents[3]
+(tmp / "installation.json").write_text(json.dumps({"installation": 1, "data": str(tmp), "index": str(tmp / "i.sqlite"), "state": str(tmp), "robots": {
+    n: {"registration": str(REPO / "robots" / n / "registration.json")} for n in ("ev3-base", "ev3-base-oak")}}))
+os.environ["OUTPOST_INSTALLATION"] = str(tmp / "installation.json")
+from outpost_runner import robots  # noqa: E402
+takes = {(v, n): robots.takes_views(v, n) for v in ("sim", "real") for n in ("ev3-base", "ev3-base-oak")}
+check("only a robot whose localisation takes views is given it: the camera robot in the simulator, not on the real one, and not the plain base", [k for k, v in takes.items() if v] == [("sim", "ev3-base-oak")], takes)
 
 print("IMAGE FACE", "FAIL " + ", ".join(failures) if failures else "PASS")
 raise SystemExit(1 if failures else 0)
