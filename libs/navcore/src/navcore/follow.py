@@ -32,7 +32,36 @@ class FollowState:
     steering: bool = False           # a heading correction is going on (the walk's deadband: it starts past the band, ends inside half of it)
     avoid_bearing: float | None = None   # the nearest obstacle's absolute bearing while a tight pivot is allowed: a plugin turns away from it
     turn_dir: float = 0.0            # the way this turn goes (+1 counter-clockwise, -1 clockwise), chosen when it starts, 0 when it is not chosen
+    facing: bool = False             # this turn was asked for by a reflex stop: it is not done while the way straight ahead is still blocked
+    face_side: float = 0.0           # the side the route was on when that turn began (+1 left, -1 right), 0 until the first tick of it
     log: list = field(default_factory=list)
+
+
+def face_route(st: FollowState, now: float) -> None:
+    """A reflex stop: turn on the spot to the route before walking again. The reflex watches straight ahead and the route may bend past
+    what stopped the robot by less than a turn's own tolerance (pivot_done_deg): such a turn ended before it began, and the robot
+    walked on and was stopped at the same place until the leg stalled (2026-12-29, 3 of 78 runs)."""
+    st.turning, st.turn_started, st.check_t = True, now, None
+    st.facing, st.face_side = True, 0.0
+
+
+def faced(st: FollowState, block_m: float | None, ahead_m: float) -> None:
+    """The way straight ahead is clear again (the reflex would not stop there): the turn ends as any other."""
+    if st.facing and (block_m is None or block_m >= ahead_m):
+        st.facing = False
+
+
+def still_facing(st: FollowState, err: float) -> bool:
+    """Is a stop's turn to go on although the heading is within the turn's tolerance: until the robot has turned all the way to the route
+    (the error changed side). Past that the route itself is blocked, and the reflex and the planner have it."""
+    if not st.facing:
+        return False
+    side = math.copysign(1.0, err)
+    if not st.face_side:
+        st.face_side = side
+    if side != st.face_side or err == 0.0:
+        st.facing = False
+    return st.facing
 
 
 def wrap(a: float) -> float:

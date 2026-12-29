@@ -28,7 +28,7 @@ from navcore import anomaly as anom, body, capture, guards, memory, pace as paci
 from navcore.client import LeaseLost, Rpc, StateStream, odom_pose
 from navcore.clock import current, stepped, thread, time, wait
 from navcore.decision import decision
-from navcore.follow import FollowState, Twist, step, wrap
+from navcore.follow import FollowState, Twist, face_route, faced, step, wrap
 from navcore.frames import compose, move_xy
 from navcore.goals import STALLED_WHY, NO_PROGRESS_S, PROGRESS_M, Progress, goal_ring, goal_rings, plan_narrowing
 from navcore.grid import FREE_COST, LETHAL_COST, CostGrid, EmptyMap, clearance, keep_current, nearest_free, path_length, plan, thin
@@ -1660,6 +1660,7 @@ class Navigator:
             room = clearance(costs, pose[:2], max(self.pivot_obstacle_m, self.loco.slow_clearance_m))
             pivot_ok = self.locomotion.can_pivot(room, pose[:2], self.drops, self.edges)
             st.avoid_bearing = None
+            faced(st, self._block, self.reflex_ahead_m)
             tw, done = step(path, pose, now, st, self.loco, self.locomotion, near=near, pivot_ok=pivot_ok,
                             close=room < self.loco.slow_clearance_m)
             self.sense = {"room_m": round(room, 3), "turning": int(st.turning)}
@@ -1784,7 +1785,7 @@ class Navigator:
                 # past it, plan kept and reflex stop again 28 times). With the plan kept, the follower turns on the spot
                 # to the lookahead first (follow.step's turn, within TURN_DONE_RAD) and the reflex then looks the way
                 # the duck will walk; a path really blocked is replanned as before.
-                st.turning, st.turn_started, st.check_t = True, time.monotonic(), None
+                face_route(st, time.monotonic())
                 path = None
                 continue
             seen = stuck.update(now, tw.vx > 0.05, pose[:2])

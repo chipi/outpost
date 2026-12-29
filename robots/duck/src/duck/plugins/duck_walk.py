@@ -18,7 +18,7 @@ import math
 
 from navcore import pivot, rest
 from navcore.client import LeaseLost, odom_pose
-from navcore.follow import Twist, wrap
+from navcore.follow import Twist, still_facing, wrap
 
 
 class DuckWalk:
@@ -62,7 +62,8 @@ class DuckWalk:
         13, goal 9: 0.16 rad in the kick, then 14 s at 0.8 rad/s without turning). Walking: the steering by yaw_gain, at the
         slowest speed when the turn is hard (slow_yaw_rad_s) and an obstacle is near (RFC-0012's caution pace)."""
         loco = self.loco
-        if st.turning and abs(err) <= math.radians(loco.pivot_done_deg):
+        facing = st.turning and pivot_ok and still_facing(st, err)      # with no room to turn on the spot, as ever
+        if st.turning and abs(err) <= math.radians(loco.pivot_done_deg) and not facing:
             st.turning, st.turn_started, st.turn_dir = False, None, 0.0
         elif not st.turning and abs(err) > math.radians(loco.pivot_first_deg):
             st.turning, st.turn_started, st.check_t = True, now, None
