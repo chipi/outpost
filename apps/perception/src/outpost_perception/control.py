@@ -25,7 +25,7 @@ from outpost_perception.record import STREAMS, Recording, Refused, program_versi
 
 
 NAME = re.compile(r"[^\W\d_][\w' -]{0,39}")      # a few plain words: they go into the model's prompt
-NAMES_MAX = 5
+NAMES_MAX = 8       # the kinds of one search (missions.goals.KINDS_MAX): a goal's listed kinds are sent too
 
 
 class RpcError(Exception):

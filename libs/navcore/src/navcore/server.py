@@ -72,7 +72,7 @@ from navcore.universal import CELL
 from navcore.viewpoints import outline
 from runfile import gridfile, jsonrpc, parentwatch, steppedclock
 from runfile.jsonrpc import UnknownMethod
-from runfile.navcontract import CALIBRATION_METHODS, ENDS, GOAL_KINDS, HARNESS_ANOMALIES, LIVE_MAP_KINDS, MAP_SOURCES, by_perception
+from runfile.navcontract import CALIBRATION_METHODS, ENDS, GOAL_KINDS, HARNESS_ANOMALIES, LIVE_MAP_KINDS, MAP_SOURCES, by_perception, names_of
 from worldmodel.objects import load_kinds
 from worldmodel.semantic_map import CONFIRM_N, SemanticMap
 from worldmodel.site import Area, inside
@@ -349,7 +349,7 @@ class GoalRun:
         if by_perception(self.spec):
             self.perception = PerceptionClient(self.server.links["perception"])
             sensor = perception_sensor.of(self.nav.profile)
-            kinds = sensor.kinds if sensor else {}
+            kinds = sensor.kinds_for(names_of(self.spec)) if sensor else {}
             self.nav.enable_perception(self.perception, kinds)
         elif cam:
             self.camera = CameraClient(cam)
