@@ -17,6 +17,27 @@ from collections import deque
 MIN_SAMPLES = 10      # samples in the window before a verdict
 
 
+STOPS_IN_PLACE, SAME_PLACE_M, SAME_PLACE_S = 3, 0.04, 6.0       # safety stops this near each other in place and time are one place's; so many of them, and the route is the cause
+
+
+class StopsInPlace:
+    """Safety stops in one place: `repeated` once the last ones, STOPS_IN_PLACE or more, came within SAME_PLACE_M and SAME_PLACE_S of each other. StuckWatch cannot see
+    them: every stop breaks the walk it measures."""
+
+    def __init__(self):
+        self.last, self.count = None, 0
+
+    @property
+    def repeated(self) -> bool:
+        return self.count >= STOPS_IN_PLACE
+
+    def add(self, t: float, pose: tuple) -> bool:
+        near = self.last is not None and t - self.last[0] <= SAME_PLACE_S and math.dist(pose[:2], self.last[1]) <= SAME_PLACE_M
+        self.count = self.count + 1 if near else 1
+        self.last = (t, tuple(pose[:2]))
+        return self.repeated
+
+
 class StuckWatch:
     def __init__(self, window_s: float, moved_max_m: float, max_gap_s: float | None = None):
         # max_gap_s: samples further apart than this are not unbroken walking (a look or a glance stops the duck and never

@@ -37,7 +37,7 @@ from navcore.mapsource import LiveMap, free_box_of
 from navcore.memory import LOW_CELL_M, LOW_FRAMES      # noqa: F401 - the old name's users read them from the navigator's module
 from navcore.plugins import perception_sensor
 from navcore.side_drops import SuspectMemory, continuation, continues, edge_from_glance, in_the_way, look_targets
-from navcore.stuck import StuckWatch
+from navcore.stuck import StopsInPlace, StuckWatch
 from navcore.sweep import sweep_hit
 from runfile.behind import Behind
 from runfile.navcontract import TICKS_VERSION
@@ -1554,6 +1554,7 @@ class Navigator:
         tight = False        # a tight pivot was logged this leg
         self._pace = pacing.CRUISE
         reflex_stops = sweep_stops = 0
+        in_place = StopsInPlace()
         guard_extra = []     # the objects' points the last plan used, beside the depth memory: what the sweep guard sweeps against
         progress = Progress(start)
         held_at = None       # where a goal inside a drop's ring is held off at (nearest_free), once aimed at
@@ -1671,6 +1672,10 @@ class Navigator:
                             "start_lethal": start_cost >= LETHAL_COST}
                 ahead = following[st.target_index:] if following else []
                 rerouted = False
+                if in_place.repeated and keep_current(grid, ahead, pose, raw):
+                    self.record(event="plan_dropped", pose=pose, goal=goal, stops=in_place.count,
+                                decision=decision("plan_dropped", "the safety stop has stopped the robot on this route here again and again: the new one", stops=in_place.count))
+                    ahead = []
                 if keep_current(grid, ahead, pose, raw):
                     path = ahead
                     self.record(event="plan_kept", pose=pose, goal=goal)
@@ -1825,6 +1830,7 @@ class Navigator:
             reflex = guards.reflex_stop(tw.vx, self._block, near, self.reflex_ahead_m, self.emergency_mm, self.reflex_half_w_m)
             if reflex:
                 reflex_stops += 1
+                in_place.add(now, pose)
                 self.move(Twist())
                 gv = self._newest_view()       # the newest frame with its pose: the newest placed one while the newest still waits (its block and echo set the stop, not its geometry)
                 seen = self.range.obstacle_points(gv.frame, gv.state) if gv is not None and gv.ok and self._is_placed(gv) else []
