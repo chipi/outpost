@@ -114,7 +114,7 @@ check("the calibration row: ticks version, the sensor's mount, the odometry scal
       {k: v for k, v in cal_n.items() if k != "profile"} == {
           "event": "calibration", "ticks_version": cal_n["ticks_version"], "tof": {"pitch_offset_deg": 2.5, "range_kind": "radial"},
           "odom_scale": 1.0, "odom_by_speed": cal_n["odom_by_speed"], "pivot_vx_mps": -0.06, "depth_impairment": cal_n["depth_impairment"],
-          "nav_fixes": [], "resolved": {"layer_m": 0.6, "low_reach_layer_m": 1.0, "lethal_m": 0.12, "radius_m": 0.083}}
+          "nav_fixes": [], "resolved": {"layer_m": 1.0, "low_reach_layer_m": 1.0, "lethal_m": 0.12, "radius_m": 0.083}}
       and cal_n["profile"]["id"] == "duck" and cal_n["profile"]["variant"] == "sim"
       and cal_n["profile"]["plugins"] == {"locomotion": "duck-walk@1", "range_sensing": "tof8x8@1", "localisation": "mapd@1",
                                            "looking": "duck-head@1", "local_controller": "rules@1"}, cal_n)

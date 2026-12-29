@@ -157,11 +157,12 @@ for variant, profile in PROFILES.items():
           bool(cs) and values.get("streak") == 3 and values.get("frames_needed") == 3 and "3 frames in a row" in cs[0]["decision"]["reason"],
           cs[:1])
 
-    # ---- the depth memory's range: every ask of the depth plugin is for what is within 0.6 m -----------------------------------------
+    # ---- the depth memory's range: every ask of the depth plugin is for what is within layer_m: 1.0 m simulated, 0.6 m real -----------------------------------------
+    layer = {"real": 0.6, "sim": 1.0}[variant]
     nav = navigator(profile, [frame(), frame()])
     nav.within.clear()
     nav._remember_frame(frame(), (0.0, 0.0, 0.0))
-    check(f"{tag} layer: the obstacle and the low points are both asked within 0.6 m", nav.within == [0.6, 0.6], nav.within)
+    check(f"{tag} layer: the obstacle and the low points are both asked within {layer} m", nav.within == [layer, layer], nav.within)
 
 print("CONSTANTS", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

@@ -130,7 +130,7 @@ OLD = {
             "low_margin_m": 0.035, "low_margin_per_m": 0.02,                                  # cliff.LOW_MARGIN_M, LOW_MARGIN_PER_M
             "emergency_mm": 150,                                       # run.EMERGENCY_MM
             "reflex_ahead_m": 0.30, "reflex_margin_m": 0.04,           # run.REFLEX_AHEAD_M; run.REFLEX_HALF_W_M = 0.083 + 0.04
-            "drop_frames": 3, "layer_m": 0.6,                         # run.DROP_FRAMES, LAYER_M (step 5d)
+            "drop_frames": 3, "layer_m": 1.0,                         # run.DROP_FRAMES; LAYER_M was 0.6 (step 5d): 1.0 in the simulator since 2026-12-29, the real duck keeps 0.6
             "low_reach": {"layer_m": 1.0},                            # new (--nav-fix low-reach): the low band's own reach; the obstacle class keeps layer_m
             "mount": {"pitch_offset_deg": 2.5},                       # was calibration/sim.json "tof"
             "floor_view": {"from_m": 0.20, "to_m": 0.40, "half_width_m": 0.10},                # step_check.FROM_M, TO_M, HALF_WIDTH_M

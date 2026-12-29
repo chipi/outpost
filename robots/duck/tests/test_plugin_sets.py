@@ -202,7 +202,7 @@ for label, spec in PLUGIN_SETS.items():
         check(f"{tag} pinned: the localisation's closure tolerance, association numbers and landmark numbers (localisation.closure, error_budget, localisation.landmarks)",
               (loc.closure_agree_m, loc.assoc_m, loc.unique_m) == (0.2, 0.5, 1.5) and (loc.landmarks.match_m, loc.landmarks.min_n, loc.landmarks.gain) == (1.0, 4, 0.7),
               (loc.closure_agree_m, loc.assoc_m, loc.unique_m))
-        check(f"{tag} pinned: the range sensor's layer and the drop rules (sensors.tof8x8 and error_budget)", rs.layer_m == 0.6 and rs.drops == DropRules(
+        check(f"{tag} pinned: the range sensor's layer and the drop rules (sensors.tof8x8 and error_budget)", rs.layer_m == {"sim": 1.0, "real": 0.6}[variant] and rs.drops == DropRules(
             frames=3, cliff_stop_m=0.6, lethal_m=0.35, inflate_m=0.55, edge_lethal_m=0.32, edge_inflate_m=0.5, confirm_m=0.9, hold_off_m=0.2,
             hold_detour=1.25, glanced_m=0.4, absorb_m=0.15, beyond_m=(0.1, 0.2, 0.3, 0.4), corridor_m=0.25, suspect_frames=5, suspect_ratio=3.0,
             suspect_clear_m=0.10), rs.drops)

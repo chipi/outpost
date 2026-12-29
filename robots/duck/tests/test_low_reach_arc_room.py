@@ -1,5 +1,6 @@
 """--nav-fix low-reach and --nav-fix arc-room (both off by default; the night traces of odo14 rep3 and ch25-s2).
-low-reach: the low band joins the obstacle memory out to sensors.tof8x8.low_reach.layer_m (1.0 m), the obstacle class keeping layer_m (0.6 m):
+low-reach: the low band joins the obstacle memory out to sensors.tof8x8.low_reach.layer_m (1.0 m), the obstacle class keeping layer_m (0.6 m on the real duck; the simulated one has 1.0 m since
+2026-12-29, where the fix adds nothing, so these cases set 0.6):
 ch25-s2's 8.2 cm box is classed low within 0.45 m but seen mostly at 0.6 to 1.7 m, where today's layer_m drops it.
 arc-room: an arc (a turn while walking) is refused, "no room to turn", when the grid's room beside the duck is under footprint.radius_m (0.083 m): odo14 rep3
 commanded one (0.2 m/s, -1.0 rad/s) at a room of 0.07 m, because arc_clear reads only the nearest return ahead, one cell ahead and the hazards.
@@ -24,6 +25,7 @@ from duck.profile import load
 from duck.replay import state_of
 
 P = load("sim")
+LAYER_M = load(None).sensors.tof8x8.layer_m        # the real duck's reach, the one low-reach was made for
 FX = json.load(open(Path(__file__).parent / "fixtures" / "stand_ch3_s2.json"))
 
 failures = []
@@ -49,6 +51,7 @@ def navigator(fixes=()):
     nav._init_capture()
     nav.robot, nav.mapd = Rpc(), Rpc()
     nav.configure(P)
+    nav.layer_m = LAYER_M
     nav._t0, nav._log, nav.body, nav.state = time.monotonic(), io.StringIO(), None, types.SimpleNamespace(latest=None, _thread=None)
     nav._states, nav._fv, nav.sense, nav._logging_failed = collections.deque(maxlen=40), None, {}, False
     nav.blocked, nav._seen, nav._low, nav.drops, nav.edges = [], set(), {}, [], []
@@ -66,8 +69,8 @@ check("neither is on by default", Navigator.nav_fixes == frozenset())
 
 # ---- low-reach: a frame whose low band is out at 0.8 m --------------------------------------------------------------------------------
 tof = P.sensors.tof8x8
-check("the profile: layer_m 0.6 for the obstacle class, low_reach.layer_m 1.0 for the low band",
-      tof.layer_m == 0.6 and tof.get("low_reach") is not None and tof.low_reach.layer_m == 1.0, (tof.layer_m, tof.get("low_reach")))
+check("the profile: layer_m 0.6 on the real duck and 1.0 simulated for the obstacle class, low_reach.layer_m 1.0 for the low band",
+      LAYER_M == 0.6 and tof.layer_m == 1.0 and tof.get("low_reach") is not None and tof.low_reach.layer_m == 1.0, (tof.layer_m, tof.get("low_reach")))
 base = navigator()
 state = state_of(FX["frames"][0])
 height, q = base.range.sensor_pose(state)
@@ -94,7 +97,7 @@ def remember(fixes, frames=3):
 
 
 off_nav, off_out = remember(())
-check("off: the low box at 0.8 m is dropped by layer_m (today)", off_out == [] and off_nav.blocked == [], off_nav.blocked)
+check("off: the low box at 0.8 m is dropped by a layer_m of 0.6", off_out == [] and off_nav.blocked == [], off_nav.blocked)
 on_nav, on_out = remember(("low-reach",))
 check("low-reach: the low box at 0.8 m is kept, once LOW_FRAMES frames saw it", len(on_out) >= 2 and len(on_nav.blocked) >= 2, on_nav.blocked)
 few_nav, few_out = remember(("low-reach",), frames=2)

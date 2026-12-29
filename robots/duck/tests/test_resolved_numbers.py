@@ -40,8 +40,9 @@ def configured(variant, streams=None):
 # what configure resolves: the drop and edge rings, the glance and hold-off numbers, the looking numbers, the sensor's memory, the gates
 RESOLVED = {"cliff_stop_m": 0.6, "corridor_m": 0.25, "drop_lethal_m": 0.35, "drop_inflate_m": 0.55, "edge_lethal_m": 0.32, "edge_inflate_m": 0.5,
             "confirm_m": 0.9, "hold_off_m": 0.2, "hold_detour": 1.25, "glanced_m": 0.4, "absorb_m": 0.15, "beyond_m": (0.1, 0.2, 0.3, 0.4),
-            "look_along_m": 0.4, "continue_m": 1.0, "drop_frames": 3, "layer_m": 0.6, "reflex_ahead_m": 0.3, "reflex_half_w_m": 0.123,
+            "look_along_m": 0.4, "continue_m": 1.0, "drop_frames": 3, "reflex_ahead_m": 0.3, "reflex_half_w_m": 0.123,
             "emergency_mm": 150, "pivot_drop_m": 0.3, "pivot_edge_m": 0.26, "tight_pivot_m": 0.15, "arc_clear_mm": 300, "scale": 1.0}
+LAYER_M = {"sim": 1.0, None: 0.6}       # the obstacle memory's reach: the one number of these that the two variants do not share
 REST = (0.2, 0.002, math.radians(1.0), 2.0)
 LIMITS = (0.01, 0.3, 0.25, 0.5, 1.5, 0.25, math.radians(15))
 LANDMARKS = {"match_m": 1.0, "range_m": 1.2, "anchor_range_m": 1.2, "anchor_n": 4, "anchor_spread_m": 0.12, "window_s": 6.0, "min_n": 4,
@@ -50,7 +51,7 @@ LANDMARKS = {"match_m": 1.0, "range_m": 1.2, "anchor_range_m": 1.2, "anchor_n": 
 for variant in ("sim", None):
     tag = variant or "real"
     nav = configured(variant)
-    wrong = {k: getattr(nav, k) for k, v in RESOLVED.items() if getattr(nav, k) != v}
+    wrong = {k: getattr(nav, k) for k, v in {**RESOLVED, "layer_m": LAYER_M[variant]}.items() if getattr(nav, k) != v}
     check(f"{tag}: every number configure resolves is the duck's", not wrong, wrong)
     check(f"{tag}: the pivot's obstacle room is the footprint's radius and the margin", abs(nav.pivot_obstacle_m - 0.17) < 1e-12, nav.pivot_obstacle_m)
     r = nav.rest_limits
