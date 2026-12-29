@@ -143,14 +143,11 @@ def work(mc: str, d: Path, case: dict, scene: dict, start) -> dict:
             unsound.append(rec.get("why") or f"run {s['run']} has no truth")
         if summary.get("no_verdict"):
             unsound.append(summary["no_verdict"])
-        near = ((summary.get("goal_check") or {}).get("nearest") or {})
-        state = run["state"]
-        if state == "reached" and run["goal"]["kind"] == "go_to_object" and near.get("kind") != run["goal"]["params"].get("kind"):
-            state = f"reached the {near.get('kind')} instead"
+        state, reached = bench.by_truth(run["goal"], run["state"], run.get("result"), summary.get("goal_check") or {})
         calls += (summary.get("perception_check") or {}).get("answers") or 0
         if "contact" in case["expect"].get("must_not", []) and not refused and "contact" not in (summary.get("truth_checked") or []):
             unsound.append(f"run {s['run']} was not checked for contact against the truth")
-        runs.append({"goal": run["goal"], "state": state, "pose": rec["pose"] or tuple(start), "key": run.get("run_key")})
+        runs.append({"goal": run["goal"], "state": state, "pose": rec["pose"] or tuple(start), "reached": reached, "key": run.get("run_key")})
     truth = Truth(scene, start, runs)
     got = {"task": Told(task), "world": truth, "proposed": proposed, "yeses": yeses}
     wrong = bench.out_of_reach(got) if case["expect"].get("needs") == "model" else bench.judge(case, got, start)

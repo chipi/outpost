@@ -92,6 +92,19 @@ def with_model(llm):
     return make
 
 
+def by_truth(goal: dict, state: str, result: dict | None, checked: dict) -> tuple:
+    """(how a simulator run's goal ended, the kinds it went up to), by the truth's `goal_check` of it and not by the robot's word."""
+    if goal["kind"] != "go_to_object":
+        return state, []
+    if "each" not in checked:       # one kind: it stands at it when the goal ends
+        kind, near = goal["params"].get("kind"), (checked.get("nearest") or {}).get("kind")
+        return (state, []) if state != "reached" else ("reached", [kind]) if near == kind else (f"reached the {near} instead", [])
+    true = {e["kind"] for e in checked["each"] if e["goal_state"] == "reached" and e.get("object_is") is not None and (e.get("claimed_nearest") or {}).get("id") == e["object_is"]}
+    said = [f["object"]["kind"] for f in (result or {}).get("found") or []]
+    false = [k for k in said if k not in true]
+    return f"reached something else for the {false[0]}" if state == "reached" and false else state, [k for k in said if k in true]
+
+
 def only_model(llm):
     """The model alone, every sentence: how well it plans, not how well the two together do."""
     return lambda text, ctx, home: (thinker.planner(llm, ctx, home), tasks.parse(text, ctx, home=home)[1])

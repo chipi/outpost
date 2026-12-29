@@ -34,6 +34,22 @@ def report(outcome, answer):
     return {"plan": [], "next": {"report": outcome, "answer": answer}, "why": "w"}
 
 
+# a simulator run's end, by the truth's check of it (scripts/task_bench_sim.py): what the robot says it reached and did not is not reached
+def ended(state, check, **params):
+    found = check.pop("found", None)
+    return bench.by_truth({"kind": "go_to_object", "params": params}, state, {"found": [{"object": {"kind": f}} for f in found]} if found is not None else None, check)
+
+
+one = {"nearest": {"kind": "red_cube"}}
+check("one cube: the thing it stands at by the truth", ended("reached", dict(one), kind="red_cube") == ("reached", ["red_cube"]) and ended("reached", dict(one), kind="blue_cube") == ("reached the red_cube instead", []))
+check("one not found, and a goal that is no search, reached nothing", ended("not_found", dict(one), kind="red_cube") == ("not_found", []) and bench.by_truth({"kind": "point", "params": {}}, "reached", None, {}) == ("reached", []))
+each = lambda kind, at, state="reached": {"kind": kind, "goal_state": state, "object_is": kind if state == "reached" else None, "claimed_nearest": {"id": at} if state == "reached" else None}  # noqa: E731
+got = ended("reached", {"each": [each("red_cube", "red_cube"), each("green_cube", "green_cube")], "found": ["green_cube", "red_cube"]}, kinds=["red_cube", "green_cube"])
+check("several kinds: each that truly stands where it said, in the order it went to them", got == ("reached", ["green_cube", "red_cube"]), got)
+got = ended("reached", {"each": [each("red_cube", "red_cube"), each("green_cube", "blue_cube")], "found": ["green_cube", "red_cube"]}, kinds=["red_cube", "green_cube"])
+check("... and one that stands at another thing is not reached", got == ("reached something else for the green_cube", ["red_cube"]), got)
+got = ended("not_found", {"each": [each("red_cube", "red_cube"), each("green_cube", "", "not_found")], "found": ["red_cube"]}, kinds=["red_cube", "green_cube"])
+check("... and a tour that missed one still reached the other", got == ("not_found", ["red_cube"]), got)
 got = wrong(1, lambda v: report("done", "The yellow cube is in the kitchen."))
 check("a planner that says it found the cube and never looked is caught", "never went to the yellow cube" in got, got)
 got = wrong(1, lambda v: report("done", "The yellow cube is in the office.") if v["steps"] else find("yellow_cube"))
