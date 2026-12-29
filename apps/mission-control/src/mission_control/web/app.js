@@ -369,6 +369,7 @@ async function selectRobot(id, quiet) {
   S.robot = id;
   paintStop();            // at once: the button and the robot it stops must agree while the replies below are out
   paintMapCaption();
+  if (changed) MC.shown = null;
   if (changed) resetForm();
   S.runs = []; S.run = null;
   const r = robot();
@@ -505,25 +506,25 @@ const ENV_WORDS = { down: "not up", starting: "starting", up: "up", placing: "up
 async function takeDownEnvironment(id) {
   const j = await api("POST", `/robots/${id}/environment/down`, {});
   await refreshRobot(id);
-  toast(`${id}: ${j.environment.environment} is being taken down.`);
+  toast(`${labelOf(id)} is being ${j.environment.environment === "real" ? "disconnected" : "taken out of the simulator"}.`);
 }
 async function chooseEnvironment(id, environment, up, world) {
   const environmentNow = environment || (S.robots.find((x) => x.id === id) || {}).environment;
   const j = await api("POST", `/robots/${id}/environment`, { environment: environmentNow, up, ...(world ? { world } : {}) });
   await refreshRobot(id);
-  if (up) { toast(`${id}: ${environmentNow}${world ? " in " + worldName(id, world) : ""} ${j.environment.state === "up" ? "is up" : "is starting"}.`); followEnvironment(id); }
+  if (up) { toast(`${labelOf(id)} ${j.environment.state === "up" ? "is up" : "is starting"} ${environmentNow === "real" ? "for real" : world ? "in " + worldName(id, world) : "in the simulator"}.`); followEnvironment(id); }
 }
 // RFC-0048: where a robot runs is chosen while it is not up, in two steps: first where (a simulator its registration names, or the real robot), then, for a
 // simulator, the world (the Observatory's scenes that are worlds: GET /robots/{id}/worlds). Bring up starts it there. While it is starting or up both are read
 // only; changing either is Take down, choose, Bring up.
-S.worlds = {}; S.worldChoice = {};
+S.worlds = {};
 const envLabel = (e) => e === "real" ? "The real robot" : "Simulator · " + e;
 const worldName = (id, w) => ((S.worlds[id] && S.worlds[id].worlds) || []).find((x) => x.id === w)?.name || w;
 // The world Bring up sends, read when it is pressed (the card's handlers outlive the paint that made them): none for the real robot, or when no world is listed.
 function chosenWorld(id) {
   const r = S.robots.find((x) => x.id === id) || {}, W = S.worlds[id] || {}, worlds = W.worlds || [];
   if (!r.environment || r.environment === "real" || !worlds.length) return null;
-  return ($("world-" + id) || {}).value || S.worldChoice[id] || W.default || worlds[0].id;
+  return W.default || worlds[0].id;
 }
 async function loadWorlds(id) {
   if (S.worlds[id]) return;
@@ -531,13 +532,6 @@ async function loadWorlds(id) {
   try { S.worlds[id] = await api("GET", `/robots/${id}/worlds`); } catch (e) { S.worlds[id] = { worlds: [], default: null, why: e.message }; }
   renderRobots();
 }
-// The card's step 2 is a World select for a simulator and a Place select for the real robot; the card is reconciled in place, so the element of one becomes
-// the other and keeps its listeners: their changes are read here, once, by class, never by a listener on the element.
-document.addEventListener("change", guard(async (ev) => {
-  const t = ev.target;
-  if (t.classList.contains("world-sel")) S.worldChoice[t.dataset.robot] = t.value;
-  else if (t.classList.contains("place-sel")) await setPlace(t.dataset.robot, t.value || null, t);
-}));
 // While a robot's environment is starting, read it again every 2 s (an offline robot sends no state event to do it) until it is up, failed or 5 minutes have passed.
 S.envWatch = {};
 function followEnvironment(id) {
@@ -562,37 +556,23 @@ function envStatus(r) {
 const progressText = (p) => p.phase + (p.try ? `, try ${p.try} of ${p.of}` : "");
 function environmentRow(r) {
   if (!r.environments) return null;
-  const state = r.environment_state, canUp = state === "down" || state === "failed", sim = !!r.environment && r.environment !== "real";
+  const state = r.environment_state, sim = !!r.environment && r.environment !== "real";
   const fixed = ["starting", "up", "placing"].includes(state);
   if (state === "starting" || state === "placing") followEnvironment(r.id);
   if (!fixed && sim) loadWorlds(r.id);
-  const W = S.worlds[r.id] || {}, worlds = W.worlds || [];
-  const world = S.worldChoice[r.id] || W.default || (worlds[0] && worlds[0].id) || "";
   const where = fixed
     ? h("dl", { class: "envnow" }, h("dt", null, "runs in"), h("dd", null, envLabel(r.environment)),
         sim ? h("dt", null, "world") : null, sim ? h("dd", { class: "env-world" }, r.environment_world ? worldName(r.id, r.environment_world) : "its host service's own") : null,
         !sim ? h("dt", null, "place") : null, !sim ? h("dd", { class: "env-place" }, placeName(r.site)) : null)
-    : h("div", { class: "envsteps" },
-        h("div", { class: "envstep" }, h("span", { class: "n", "aria-hidden": "true" }, "1"), h("label", { class: "inline", for: "env-" + r.id }, "Run it in"),
-          h("select", { id: "env-" + r.id, class: "env-sel", "aria-label": "Where " + r.id + " runs", value: r.environment, onchange: guard((ev) => chooseEnvironment(r.id, ev.target.value, false)) },
-            r.environments.map((e) => h("option", { value: e, selected: e === r.environment }, envLabel(e))))),
-        !sim && r.environment ? h("div", { class: "envstep" }, h("span", { class: "n", "aria-hidden": "true" }, "2"), h("label", { class: "inline", for: "place-" + r.id }, "Place"),
-          h("select", { id: "place-" + r.id, class: "place-sel", "data-robot": r.id, "aria-label": "The place " + r.id + " is at" },
-            placeOptions(r.site))) : null,
-        sim ? h("div", { class: "envstep" }, h("span", { class: "n", "aria-hidden": "true" }, "2"), h("label", { class: "inline", for: "world-" + r.id }, "World"),
-          worlds.length
-            ? h("select", { id: "world-" + r.id, class: "world-sel", "data-robot": r.id, "aria-label": "The world " + r.id + " is brought up in" },
-                worlds.map((w) => h("option", { value: w.id, selected: w.id === world }, w.name)))
-            : h("span", { class: "env-world-why", title: W.why || "" }, W.loading ? "reading the worlds" : W.why ? "no worlds: the Observatory does not answer" : "its host service's own")) : null);
+    : h("button", { class: "btn sm env-choose", type: "button", onclick: () => openWhere() }, "Choose where it runs");
   return h("div", { class: "envrow", "data-env-for": r.id },
     where,
     envStatus(r),
     cameraAiRow(r),
     h("span", { class: "env-state", "data-state": state, title: ENV_WORDS[state] || state }, ENV_WORDS[state] || state || "-"),
     r.environment_progress ? h("span", { class: "env-progress", title: "What its host service is doing now" }, progressText(r.environment_progress)) : null,
-    canUp ? h("button", { class: "btn sm env-up", type: "button", onclick: guard(() => chooseEnvironment(r.id, null, true, chosenWorld(r.id))) }, "Bring up") : null,
     state === "up" || state === "failed" ? h("button", { class: "btn sm env-down", type: "button", title: "Ask its host service to take the environment down (refused while a goal runs)",
-                                                          onclick: guard(() => takeDownEnvironment(r.id)) }, "Take down") : null);
+                                                          onclick: guard(() => takeDownEnvironment(r.id)) }, r.environment === "real" ? "Stop its services" : "Take it out of the simulator") : null);
 }
 // A row of the robot list: its picture, its name, a light with a word, and one line of state; the selected robot's row opens on the rest (its lock,
 // mode, battery, pose, site, holder, environment and the link to its page), which every row used to show at once.
@@ -643,7 +623,7 @@ function robotCard(r) {
     h("div", { class: "rdetail" },
       environmentRow(r),
       r.online ? null : (r.offline_reason ? h("div", { class: "offline-why faint", "data-robot": r.id }, r.offline_reason) : null),
-      h("a", { class: "btn sm open", href: "#robot/" + r.id, "data-robot": r.id }, "Open the robot's page")));
+      null));
 }
 
 // A card is built once per robot and then updated in place: the repaint a state event causes (several a second) must not take the focus, a selection or a
@@ -662,9 +642,8 @@ function paintProv() {
 }
 // The caption over the map (UXS-003): the chosen robot named and what it is doing, in one line, and one sentence of its state under it
 function paintMapCaption() {
-  paintHere();
   const r = robot(), box = $("mapcap");
-  box.hidden = !r;
+  box.hidden = !r || freshOf(r) === "fresh" || !mcUp(r);        // a robot that answers says what it does in the bar over the view
   if (!r) return;
   const holder = (r.lock || {}).holder, fr = freshOf(r), a = ageS(r), secs = a == null ? "" : ` for ${Math.round(a)} s`;
   const doing = fr === "offline" ? "is not answering" : fr === "stale" ? `'s state is ${Math.round(a)} s old`
@@ -690,10 +669,6 @@ function renderRobots() {
     return old;
   });
   if (cards.length !== box.children.length || cards.some((c, i) => box.children[i] !== c)) box.replaceChildren(...cards);
-  for (const r of S.robots) {        // a chooser the operator moved is not set back by the repaint of a card that said the same
-    const sel = r.environments && $("env-" + r.id);
-    if (sel && sel.value !== r.environment && document.activeElement !== sel) sel.value = r.environment;
-  }
   paintStop();
   applyFreshness();
   renderRobotPage();
@@ -736,12 +711,12 @@ function applyTab(tab) {
   if (open && open.dataset.tab !== tab) stCloseDrawers();
 }
 
-function paintPicker() {
+function paintPicker(id = routeId()) {
   const sel = $("rp-picker"), sig = S.robots.map((x) => x.id + "\n" + x.label).join("\n");
   // the label alone when no two robots share it (the id is in the page's title and the STOP button): "Microduck (duck-1)" did not fit a phone's bar
   const alone = new Set(S.robots.map((x) => x.label)).size === S.robots.length;
   if (sel.dataset.sig !== sig) { sel.dataset.sig = sig; setKids(sel, S.robots.map((x) => h("option", { value: x.id }, alone ? x.label : `${x.label} (${x.id})`))); }
-  sel.value = routeId();
+  if (sel.value !== id) sel.value = id;
 }
 
 // The facts line under the title: mode, battery, each sensor the robot reports, who holds it. A state event repaints it, and the whole robot page with it
@@ -762,19 +737,10 @@ function paintFacts(r) {
     ageEl(r));
 }
 
-// the overview's crumbs name the chosen robot (UXS-003 rule 1, "Robots / Microduck"); its page has the picker instead
-function paintHere() {
-  const r = !route() && robot();
-  $("rp-here").hidden = !r;
-  if (r && $("rp-here-name").textContent !== r.label) $("rp-here-name").textContent = r.label;
-}
-
 function renderRobotPage() {
   const rt = route(), id = rt && rt.id;
   $("robot-page").hidden = !rt;
-  document.querySelector("main.page").hidden = !!rt;
-  $("rp-crumbs").hidden = !rt;
-  paintHere();
+  renderMission();
   document.body.classList.toggle("on-robot", !!rt);
   paintBar();
   if (!rt) { closeBody(); closeCamera(); stCloseDrawers(); requestDraw(); return; }
@@ -1078,7 +1044,7 @@ function closeBody() {
 }
 
 $("rp-back").addEventListener("click", () => { location.hash = ""; });
-$("rp-picker").addEventListener("change", (ev) => { location.hash = hashOf(ev.target.value, routeTab()); });
+$("rp-picker").addEventListener("change", (ev) => { location.hash = routeId() != null ? hashOf(ev.target.value, routeTab()) : missionOf(ev.target.value); });
 window.addEventListener("hashchange", () => { retryBody(); renderRobotPage(); });
 // every 5 s: the age texts, and the robot's own view again, so what only that view carries (the battery rule's verdict, the lock) is not older than that
 setInterval(() => { const id = routeId(); if (id) { renderRobotPage(); refreshRobot(id).catch(() => {}); } }, 5000);
@@ -1190,7 +1156,7 @@ function wirePalette() {
     button: $("palette-btn"), onError: (m) => toast(m, true),
     before: () => (route() ? loadLayout() : undefined),           // the panel and layout verbs need it, and a robot page loads it anyway
     load: () => import("./palette-verbs.js").then((m) => m.mount({
-      robots: () => S.robots, route, tabs: TABS, tabsOf: (id) => TABS.filter((t) => t !== "actions" || ((S.robots.find((r) => r.id === id) || {}).reads || {}).actions), hashOf, stopRobotId: () => (robot() || {}).id ?? null,
+      robots: () => S.robots, route, tabs: TABS, tabsOf: (id) => TABS.filter((t) => t !== "actions" || ((S.robots.find((r) => r.id === id) || {}).reads || {}).actions), hashOf, missionOf, stopRobotId: () => (robot() || {}).id ?? null,
       layout: () => (layoutMod ? layoutMod.act : null),
       observatoryHref: () => (KIT.brand ? KIT.brand.hrefOf("observatory") : "../"), behindObservatory,
       go: (hash) => { location.hash = hash; }, visit: (href) => location.assign(href),
@@ -1320,7 +1286,7 @@ async function nameObject(o, text) {
   renderObjects();
 }
 // "Set it yourself" is folded (UXS-003, the mockup); whatever fills it from elsewhere (a map tap, an object) opens it, so the goal it set is seen
-function openManual() { $("g-manual").open = true; }
+function openManual() { $("g-manual").open = true; goPanel("drive"); }
 function useObject(o) {
   openManual();
   $("g-kind").value = "go_to_object"; renderGoalFields();
@@ -1792,6 +1758,7 @@ async function loadRobotScene() {
   box.checked = has;
   $("layer-scene-label").title = has ? `${j.scene.name}, from the Observatory` : j.why || "";
   requestDraw();
+  renderMission();
 }
 function sceneAligned(r) {
   if (!r) return false;
@@ -1818,7 +1785,8 @@ function paintScene(ctx, col) {
     ctx.fillStyle = col("--scene-box-fill"); ctx.fill(); ctx.strokeStyle = col("--line-strong"); ctx.lineWidth = 1; ctx.stroke();
   }
   ctx.fillStyle = col("--scene-label"); ctx.font = "12px " + col("--font-ui"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  for (const rm of sc.rooms || []) { const [sx, sy] = toScreen((rm.x0 + rm.x1) / 2, (rm.y0 + rm.y1) / 2); ctx.fillText(rm.name, sx, sy); }
+  const named = new Set((S.areas || []).map((a) => a.name));       // a room the site knows is named by its area: once, not twice
+  for (const rm of sc.rooms || []) { if (named.has(rm.name)) continue; const [sx, sy] = toScreen((rm.x0 + rm.x1) / 2, (rm.y0 + rm.y1) / 2); ctx.fillText(rm.name, sx, sy); }
   for (const d of sc.hazards || []) { const [sx, sy] = toScreen((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2); ctx.fillStyle = col("--text-1"); ctx.fillText(d.name, sx, sy); }
   const sp = S.scene.spawn;
   if (sp) {      // where the robot stands when it is brought up: a mark in the scene's frame
@@ -1880,8 +1848,9 @@ function draw() {
       poly(ctx, a.outline); ctx.fillStyle = col("--accent-soft"); ctx.fill();
       ctx.strokeStyle = col("--accent"); ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
       const c = a.outline.reduce((s, p) => [s[0] + p[0] / a.outline.length, s[1] + p[1] / a.outline.length], [0, 0]);
-      const [cx, cy] = toScreen(c[0], c[1]);
-      ctx.fillStyle = col("--accent-text"); ctx.fillText(a.name, cx, cy - 8);
+      const [ax0, ax1, ay0, ay1] = span(a.outline), holds = S.areas.some((b) => { const [x0, x1, y0, y1] = span(b.outline); return b !== a && x0 > ax0 - 0.01 && x1 < ax1 + 0.01 && y0 > ay0 - 0.01 && y1 < ay1 + 0.01; });
+      const [cx, cy] = holds ? toScreen(c[0], ay1) : toScreen(c[0], c[1]);       // an area with rooms in it is named over its top edge, clear of their names
+      ctx.fillStyle = col("--accent-text"); ctx.fillText(a.name, cx, cy - (holds ? 12 : 8));
     }
   }
   if ($("layer-objects").checked) {
@@ -1948,6 +1917,7 @@ function draw() {
   }
 }
 
+const span = (pts) => [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
 function poly(ctx, pts, open) {
   ctx.beginPath();
   pts.forEach((p, i) => { const [sx, sy] = toScreen(p[0], p[1]); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); });
@@ -2073,7 +2043,7 @@ function renderAlarmInspector() {
         const j = await sendStop($("alarm-stop"), labelOf(x.robot), () => api("POST", `/robots/${x.robot}/stop`, { client: "page" }));
         if (j) stopAnswered(x.robot, j);
       }) }, `STOP ${labelOf(x.robot)}`),
-      x.goal_run != null ? h("button", { class: "btn", type: "button", onclick: guard(async () => { S.run = x.goal_run; renderRuns(); await loadRunDetail(x.goal_run); }) }, "Show the run") : null,
+      x.goal_run != null ? h("button", { class: "btn", type: "button", onclick: guard(async () => { S.run = x.goal_run; $("alarms").hidden = true; location.hash = missionOf(x.robot, "drives"); renderRuns(); await loadRunDetail(x.goal_run); }) }, "Show the run") : null,
       momentLink(runKeyOf(x.watch), a.t, x.watch ? h("a", { class: "btn", href: x.watch, target: "_blank", rel: "noopener" }, "Open in the Observatory at this moment") : null)));
 }
 
@@ -2140,6 +2110,7 @@ function onEvent(e) {
       later("robots", loadRobots, 150);
       break;
     case "task":
+      later("open-tasks", loadOpenTasks, 100);
       if (e.robot === S.robot) later("task", async () => { await loadRuns(); await loadTask(); }, 80);
       break;
     case "goal-run":
@@ -2204,7 +2175,7 @@ function renderAll() { renderRobots(); renderSites(); Maps.render(); renderAreas
 
 async function loadAll() {
   await Promise.all([loadRobots().then(loadWinners), loadSites(), loadGoals(), loadTraining()]);
-  await Promise.all([loadSite(), loadRuns(), loadTask()]);
+  await Promise.all([loadSite(), loadRuns(), loadTask(), loadOpenTasks()]);
   renderAll();
 }
 
@@ -2216,7 +2187,7 @@ function retryLoad() {
   }, backoffMs(S.loadTries++));
 }
 
-window.__mc = { S, KIT, maps: Maps, task: TK, loadTask, freshOf, tickFreshness, applyFreshness, renderAreas, renderRobotPage, loadRobots, refreshRobot, loadAll, loadRunDetail, loadSite, loadAbilities, get body() { return bodyMod; }, siteRobots, toScreen: (x, y) => toScreen(x, y), toWorld: (x, y) => toWorld(x, y), draw, get ready() { return S.ready; } };
+window.__mc = { S, KIT, MC, renderMission, mcState, maps: Maps, task: TK, loadTask, freshOf, tickFreshness, applyFreshness, renderAreas, renderRobotPage, loadRobots, refreshRobot, loadAll, loadRunDetail, loadSite, loadAbilities, get body() { return bodyMod; }, siteRobots, toScreen: (x, y) => toScreen(x, y), toWorld: (x, y) => toWorld(x, y), draw, get ready() { return S.ready; } };
 async function start() {
   renderGoalFields(); wireTrainingForm();
   try { await loadAll(); } catch (e) { toast(e.message, true); retryLoad(); }
@@ -2254,6 +2225,7 @@ $("token-set").addEventListener("click", guard(async () => {
 }));
 Maps.init();
 wireTask();
+wireMission();
 renderTask();
 tkRead();
 restoreHomeFolds();

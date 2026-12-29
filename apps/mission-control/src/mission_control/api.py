@@ -191,6 +191,19 @@ def robot_worlds(c: Ctx):
     return {"ok": True, **worlds.listing(c.mc, c.args["id"])}
 
 
+@route("GET", "/robots/{id}/worlds/{world}/scene")
+def robot_world_scene(c: Ctx):
+    """A listed world's file, for its picture: `{scene}`."""
+    c.mc.robot(c.args["id"])
+    return {"ok": True, "scene": worlds.scene_file(c.mc, c.args["id"], c.args["world"])}
+
+
+@route("GET", "/robots/{id}/tools")
+def robot_tools(c: Ctx):
+    """What a sentence can ask of this robot: `{tools, kinds, areas, model}` (`mc.tasks.tools`)."""
+    return {"ok": True, **c.mc.tasks.tools(c.args["id"])}
+
+
 @route("POST", "/robots/{id}/environment/down")
 def robot_environment_down(c: Ctx):
     force = c.body.get("force", False)

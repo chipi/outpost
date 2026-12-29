@@ -13,7 +13,7 @@ import threading
 
 from . import planning, robotscene
 from .errors import ApiError, conflict, invalid, not_found
-from .geometry import point_in_polygon
+from .geometry import area, point_in_polygon
 from .goals import TERMINAL, map_request, start_pose
 from .store import dumps, loads
 
@@ -90,6 +90,15 @@ class Tasks:
         rt = self.mc.robot(body.get("robot"))
         steps, _, why_not = planning.parse_task(body["text"], self.mc.plan_context(rt, self.mc._site_of(body, rt)), home={"x": 0.0, "y": 0.0, "yaw": 0.0})
         return {"steps": [s["say"] for s in steps], "why_not": why_not, "model": self.mc.planner is not None and planning.beyond(why_not)}
+
+    def tools(self, rid: str) -> dict:
+        """What a sentence can ask of this robot now: its tools, the kinds of thing it can find by sight, the places it knows by name, and the model asked when the phrases do
+        not understand (None: none is)."""
+        rt = self.mc.robot(rid)
+        nav = rt.cfg.capabilities.get("navigator") or {}
+        ctx = self.mc.plan_context(rt, self.mc._site_of({}, rt))
+        return {"tools": planning.tools_of(nav.get("goal_kinds", [])), "kinds": ctx.kinds, "areas": [a["name"] for a in ctx.areas],
+                "model": self.mc.planner.model if self.mc.planner is not None else None}
 
     def start(self, tid: int, sim_only: bool, body=None) -> dict:
         """Start, and for a robot that runs real the yes to the step that waits. A yes names its step: one that comes late, or twice, is never the yes to the step after it."""
@@ -262,9 +271,9 @@ class Tasks:
         obj = (run["result"] or {}).get("object")
         if obj:
             out["object"] = {k: obj[k] for k in ("id", "kind", "x", "y") if k in obj}
-            hit = [(name, o) for name, o in held.rooms if point_in_polygon([obj["x"], obj["y"]], o)]
+            hit = [(area(o), name) for name, o in held.rooms if point_in_polygon([obj["x"], obj["y"]], o)]
             if hit:
-                out["area"] = hit[0][0]
+                out["area"] = min(hit)[1]          # of nested areas the smallest, as sites.area_at: the kitchen, not the flat it is in
         pose = (run["progress"] or {}).get("pose")
         if pose:
             out["pose"] = {k: pose[k] for k in ("x", "y", "yaw")}

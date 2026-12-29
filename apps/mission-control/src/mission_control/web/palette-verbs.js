@@ -23,7 +23,7 @@ export function verbSpecs(app) {
 
   add({ id: 'nav.overview', title: 'Go to the robots overview', section: 'Go to', keywords: ['robots', 'home', 'back', 'list'] }, () => app.go(''));
   for (const r of app.robots()) {
-    add({ id: `nav.robot.${r.id}`, title: `Open ${r.id}`, section: 'Go to', keywords: [r.label ?? '', 'robot', 'page'].filter(Boolean) }, () => app.go(app.hashOf(r.id)));
+    add({ id: `nav.robot.${r.id}`, title: `Open ${r.id}`, section: 'Go to', keywords: [r.label ?? '', 'robot', 'page'].filter(Boolean) }, () => app.go(app.missionOf(r.id)));
     for (const tab of (app.tabsOf ? app.tabsOf(r.id) : app.tabs).filter((t) => t !== 'overview')) {
       add({ id: `nav.tab.${r.id}.${tab}`, title: `${r.id}: ${cap(tab)} tab`, section: 'Go to', keywords: [r.label ?? '', 'robot'].filter(Boolean) }, () => app.go(app.hashOf(r.id, tab)));
     }

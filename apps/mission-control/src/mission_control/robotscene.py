@@ -13,7 +13,7 @@ from .errors import ApiError
 from .mapsave import OBSERVATORY_TIMEOUT_S, _observatory
 from .worlds import MADE, made_world, start_for
 
-SCENE_KEYS = ("id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts", "objects", "markings", "ground")
+SCENE_KEYS = ("id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts", "objects", "markings", "ground", "terrain")
 
 
 def of_robot(mc, rid: str) -> dict:

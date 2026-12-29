@@ -86,7 +86,8 @@ function renderTask() {
   const words = !t ? "" : t.state === "asking" ? t.asked.question : t.state === "waiting" ? "The robot waits for your yes" : t.state === "running" ? "Working on it: " + ((t.steps.find((s) => s.state === "now") || {}).say || "") : t.state === "proposed" ? "The plan is ready" : t.answer;
   if (note.textContent !== words) note.textContent = words;       // what a screen reader says: a change of state, never the clock
   keepFocus(box, () => {
-    if (!t) { setKids(box, h("h3", {}, "Nothing to do yet"), h("p", { class: "dim" }, "Say what you want above the map. One Start runs a plan in a simulator; a real robot asks before every step.")); return; }
+    if (robot()) { paintHello(robot()); paintLine(robot()); }
+    if (!t) { delete box.dataset.state; setKids(box); return; }
     const next = t.steps.find((s) => s.state === "now") || t.steps.find((s) => s.state === "next");
     const answer = (words) => guard(async () => {
       if (!words) { $("task-reply").focus(); throw new Error("Type an answer first."); }
@@ -100,19 +101,20 @@ function renderTask() {
       TK.seq++; TK.task = null; TK.trail = []; $("say").value = ""; renderTask(); requestDraw(); tkRead(); $("say").focus();
     }) }, words);
     box.dataset.state = t.state;
-    if (t.state === "proposed") setKids(box, h("h3", {}, "The plan"),
+    const said = h("div", { class: "mc-you", id: "task-said" }, t.text);
+    if (t.state === "proposed") setKids(box, said, h("h3", {}, "The plan"),
       h("div", { class: "tk-meta" }, t.confirm_each ? "The robot is real: it asks you before every step." : "One Start runs all of it. STOP ends it at any moment.",
         !t.confirm_each && t.run && t.run.start_pose ? ` It is first placed at ${t.run.start_pose.x.toFixed(1)}, ${t.run.start_pose.y.toFixed(1)}.` : null),
       tkSteps(t), h("div", { class: "row" }, tkStart(t, t.confirm_each ? "Start step 1" : "Start"), drop("Not this")));
-    else if (t.state === "asking") setKids(box, h("h3", {}, t.asked.question), h("div", { class: "tk-meta" }, t.started_at ? "The robot stands still until you answer." : "Nothing moves before you have answered and seen the plan."),
+    else if (t.state === "asking") setKids(box, said, h("h3", {}, t.asked.question), h("div", { class: "tk-meta" }, t.started_at ? "The robot stands still until you answer." : "Nothing moves before you have answered and seen the plan."),
       t.asked.options.length ? h("div", { class: "row tk-options" }, t.asked.options.map((o) => h("button", { class: "btn", type: "button", "data-action": "task-option", onclick: answer(o) }, o))) : null,
       h("form", { class: "askbox tk-reply", onsubmit: (e) => { e.preventDefault(); answer($("task-reply").value.trim())(); } },
         h("input", { id: "task-reply", "data-fk": "task-reply", type: "text", autocomplete: "off", "aria-label": "Your answer", placeholder: t.asked.options.length ? "Or say it yourself" : "Your answer" }), h("button", { class: "btn primary", type: "submit" }, "Answer")),
       t.steps.length ? tkSteps(t) : null, t.started_at ? null : h("div", { class: "row" }, drop("Not this")));
-    else if (t.state === "waiting") setKids(box, h("h3", {}, "Next step?"), h("div", { class: "tk-meta" }, "The robot stands still until you say yes."),
+    else if (t.state === "waiting") setKids(box, said, h("h3", {}, "Next step?"), h("div", { class: "tk-meta" }, "The robot stands still until you say yes."),
       tkSteps(t), h("div", { class: "row" }, tkStart(t, `Yes, ${next ? next.say : "go on"}`)));
-    else if (t.state === "running") setKids(box, h("h3", {}, t.thinking ? "Thinking about the next step" : "Working on it"), tkMeta(t), tkSteps(t));
-    else setKids(box, h("p", { class: "tk-answer", id: "task-answer" }, t.answer), t.started_at ? tkMeta(t) : h("div", { class: "tk-meta" }, "Nothing moved."),
+    else if (t.state === "running") setKids(box, said, h("h3", {}, t.thinking ? "Thinking about the next step" : "Working on it"), tkMeta(t), tkSteps(t));
+    else setKids(box, said, h("p", { class: "tk-answer", id: "task-answer" }, t.answer), t.started_at ? tkMeta(t) : h("div", { class: "tk-meta" }, "Nothing moved."),
       t.steps.length ? tkSteps(t) : null, h("div", { class: "row" }, drop("Ask for something else")));
   });
   if (typed && $("task-reply")) $("task-reply").value = typed;
@@ -177,8 +179,8 @@ function wireTask() {
       const m = mapBody();
       const t = (await api("POST", "/tasks", { text, robot: r.id, ...(S.site ? { site: S.site } : {}), ...startBody(), ...(m.map_mode === "live" ? {} : m) })).task;
       if (S.robot !== r.id) return;
-      TK.seq++; TK.task = t; TK.trail = []; renderTask(); requestDraw();
-    } finally { TK.sent = false; $("say-go").disabled = false; $("say-go").textContent = "Plan"; }
+      TK.seq++; TK.task = t; TK.trail = []; $("say").value = ""; tkRead(); renderTask(); requestDraw();       // what was said stands over the plan now
+    } finally { TK.sent = false; $("say-go").disabled = !!robot() && !mcUp(robot()); $("say-go").textContent = "Plan"; }
   }));
   setInterval(() => { const t = TK.task, m = $("task-meta"); if (t && t.state === "running" && m) m.replaceWith(tkMeta(t)); }, 1000);
 }

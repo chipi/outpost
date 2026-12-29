@@ -1,7 +1,7 @@
 // Worlds (RFC-0063): the worlds people made, as tiles or rows. A tile's picture is drawn here from the world's own file, the first time the tile comes into view.
 import { api, badge, click, fail, h, pills, plural, put, shell } from './common.js';
 import { empty, filterChip, item, viewSwitch } from '../lib/parts/parts.js';
-import { picture } from './worldview.js';
+import { picture } from '../lib/worldview.js';
 
 const main = shell('Worlds', null, { real: 'the worlds you made, as they were built', derived: 'their pictures, drawn from the world files', notShown: 'which robots have driven in them' });
 const state = { q: '', away: '', ...Object.fromEntries([...new URLSearchParams(location.search)].filter(([k]) => ['q', 'away'].includes(k))) };

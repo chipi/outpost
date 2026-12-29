@@ -254,6 +254,7 @@ class MissionControl:
                 **({"camera_ai": ai} if ai else {}),
                 **({"environment_world": chosen["world"]} if chosen and chosen.get("world") else {}),
                 **({"environment_progress": chosen["progress"]} if chosen and chosen.get("progress") else {}),
+                **({"environment_reason": chosen["reason"]} if chosen and chosen.get("reason") else {}),
                 **({"environment_statuses": statuses, "robot_status": self.environments.robot_status(rt.cfg.id)} if statuses else {})}
 
     @staticmethod

@@ -2,7 +2,7 @@
 // An ask is worked on by the Workshop (worldasks.py); this page reads it until it ends, shows each step, and draws the world as it stands after each build.
 import { api, badge, click, fail, h, plural, post, put, setThing, shell } from './common.js';
 import { item } from '../lib/parts/parts.js';
-import { live, picture } from './worldview.js';
+import { live, picture } from '../lib/worldview.js';
 
 const OPEN = ['proposed', 'running', 'asking', 'waiting'];
 const DETAIL = [['plain', 'Plain', 'only what you name'], ['furnished', 'Furnished', 'what belongs in such a place'], ['rich', 'Rich', 'furnished, with small things and colour']];

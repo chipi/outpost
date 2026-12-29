@@ -9,7 +9,9 @@
 <link rel="stylesheet" href="lib/tokens.css">
 <link rel="stylesheet" href="lib/fonts/fonts.css">
 <link rel="stylesheet" href="lib/ui.css">
+<link rel="stylesheet" href="lib/parts/parts.css">
 <link rel="stylesheet" href="web/style.css">
+<link rel="stylesheet" href="web/mission.css">
 <script type="importmap">
 {"imports": {"three": "./lib/vendor/three.module.js", "three/addons/": "./lib/vendor/", "/npm/": "./lib/vendor/npm/"}}
 </script>
@@ -18,7 +20,6 @@
 <header class="top ui-topbar">
   <span class="mark"><span class="mark-t" data-slot="brand">Mission Control</span></span>
   <nav data-slot="nav" aria-label="Mission Control"><a id="rp-back" href="#" title="All the robots">Robots</a></nav>
-  <span id="rp-here" class="rp-crumbs rp-here" hidden><span class="ui-crumbs-sep" aria-hidden="true">/</span><b id="rp-here-name"></b></span>
   <span id="rp-crumbs" class="rp-crumbs" hidden><span class="ui-crumbs-sep" aria-hidden="true">/</span>
     <span class="picker"><span class="lbl">Robot</span><select id="rp-picker" aria-label="Choose a robot"></select></span>
   </span>
@@ -39,147 +40,56 @@
     <button id="stop-robot" class="stop" type="button">STOP</button>
   </div>
 </header>
+<div id="elsewhere" role="status"></div>
 <div id="stop-fail" class="stopfail" role="alert" hidden><b id="stop-fail-text"></b><button id="stop-fail-x" class="btn sm" type="button">Dismiss</button></div>
 
-<main class="page">
   <section id="alarms" class="panel alarms" hidden aria-label="Alarms">
     <h2>Alarms</h2>
     <div id="alarm-list" class="alarm-list"></div>
     <div id="alarm-insp" class="alarm-insp" aria-live="polite"></div>
   </section>
 
-  <div class="col col-left">
+<main id="fleet" class="fleet" aria-label="Robots">
+  <h1 class="sr">Robots</h1>
+  <div id="fleet-list"></div>
+  <nav class="mc-more" aria-label="For all the robots"><a href="#models">Trained models</a><a href="#training">Training requests</a><a href="#events">Events</a></nav>
+</main>
+
+<main id="mission" class="page" hidden aria-label="The robot at work">
+  <div id="mc-left" class="mc-left">
+    <section id="ask" class="mc-talk" aria-label="What the robot should do">
+      <div id="mc-log" class="mc-log">
+        <p id="task-status" class="sr" role="status"></p>
+        <div id="mc-hello"></div>
+        <div id="task"></div>
+      </div>
+      <div class="mc-ask">
+        <div id="mc-live" aria-live="polite"></div>
+        <div id="say-read" class="tk-read" aria-live="polite"></div>
+        <div class="mc-box">
+          <textarea id="say" rows="1" placeholder="What should the robot do?" aria-label="What should the robot do?" aria-describedby="say-read"></textarea>
+          <div class="mc-line">
+            <button id="mc-tools" class="mc-chip" type="button" aria-expanded="false" aria-controls="mc-tool-list" hidden></button>
+            <span id="mc-model" class="faint"></span>
+            <a id="mc-earlier" class="mc-chip" href="#">Earlier</a>
+            <button id="say-go" class="btn primary sm" type="button">Plan</button>
+          </div>
+          <div id="mc-tool-list" hidden></div>
+        </div>
+      </div>
+    </section>
+    <aside id="mc-side" class="mc-side" hidden aria-labelledby="mc-side-name">
+      <header><a id="mc-side-back" class="btn sm" href="#">Back</a><h2 id="mc-side-name"></h2></header>
+      <section id="mc-links" class="panel" aria-label="More about this robot"></section>
+      <section id="earlier" class="panel" aria-label="Earlier requests"><div id="earlier-list"></div></section>
   <section id="robots" class="panel" aria-label="Robots">
     <h2>Robots</h2>
     <div id="robot-list"></div>
   </section>
 
-
-  </div>
-  <div class="col col-center">
-  <section id="ask" class="panel" aria-label="What the robot should do">
-    <label class="big" for="say">What should <span class="goal-robot">the robot</span> do?</label>
-    <div class="askbox">
-      <textarea id="say" rows="1" placeholder="Find the yellow cube" aria-describedby="say-read"></textarea>
-      <button id="say-go" class="btn primary" type="button">Plan</button>
-    </div>
-    <div id="say-read" class="tk-read" aria-live="polite"></div>
-  </section>
-
-  <section id="mapcard" class="panel" aria-label="Map">
-    <h2>Map</h2>
-    <div class="mapcap" id="mapcap" hidden aria-live="polite"><h1 id="mapcap-h"></h1><p id="mapcap-p"></p></div>
-    <div id="mapline" class="mapline" aria-live="polite"><b id="mapline-drawn"></b><span id="mapline-plans"></span></div>
-    <div class="mapwrap"><canvas id="map" tabindex="0" aria-label="The map: tap to set a point goal"></canvas></div>
-    <div id="maphint" class="hint"></div>
-    <div id="mapnote" class="hint" aria-live="polite"></div>
-    <div id="fleethint" class="hint" aria-live="polite"></div>
-    <div id="scenenote" class="hint" aria-live="polite"></div>
-    <details id="map-more" class="fold">
-      <summary><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Place and layers</b><span id="map-more-sum" class="sum"></span></summary>
-      <div class="foldbody">
-        <div class="mapbar">
-          <label class="inline" for="site-sel">Place</label>
-          <select id="site-sel" aria-label="The place this robot is at"></select>
-          <label class="inline" for="map-sel">Stored map</label>
-          <select id="map-sel" aria-label="The stored map drawn under the areas and objects" disabled></select>
-        </div>
-        <div id="site-dock" class="dim" style="font-size:12px"></div>
-        <div class="mapbar">
-          <span class="dim small">Draw</span>
-          <label class="inline" id="layer-scene-label"><input type="checkbox" id="layer-scene" checked>World</label>
-          <label class="inline"><input type="checkbox" id="layer-grid" checked>Map</label>
-          <label class="inline"><input type="checkbox" id="layer-objects" checked>Objects</label>
-          <label class="inline"><input type="checkbox" id="layer-areas" checked>Areas</label>
-        </div>
-        <details>
-          <summary class="dim">New place</summary>
-          <div class="row">
-            <input id="site-name" placeholder="Name (Home)" aria-label="New place name">
-            <input id="site-kind" placeholder="Kind (optional)" aria-label="New place kind">
-            <button id="site-create" class="btn sm" type="button">Create place</button>
-          </div>
-        </details>
-      </div>
-    </details>
-  </section>
-  <section id="robot-runs" class="panel" aria-label="The robot's runs">
-    <h2>Runs in the Observatory <span id="rr-of" class="rr-of"></span></h2>
-    <ul id="rr-list" class="rrlist"></ul>
-    <div id="rr-why" class="hint" aria-live="polite"></div>
-    <a id="rr-all" class="open" target="_blank" rel="noopener" hidden>All runs in the Observatory</a>
-  </section>
-
-  <section id="maps" class="panel" aria-label="Maps">
-    <h2>Maps</h2>
-    <div id="maps-site" class="dim" style="font-size:12px"></div>
-    <div id="map-list"></div>
-    <div id="map-place" class="stack" hidden>
-      <h3>Place <span id="mp-name"></span></h3>
-      <div class="dim" style="font-size:12px">Where the map's own origin sits in the site frame, and how it is turned. The map is drawn there over the shown one as you type.</div>
-      <div class="row">
-        <label class="fld">x m<input id="mp-x" type="number" step="0.05" style="width:90px"></label>
-        <label class="fld">y m<input id="mp-y" type="number" step="0.05" style="width:90px"></label>
-        <label class="fld">turn deg<input id="mp-yaw" type="number" step="1" style="width:90px"></label>
-        <button id="mp-save" class="btn primary" type="button">Save placement</button>
-        <button id="mp-cancel" class="btn" type="button">Cancel</button>
-      </div>
-    </div>
-    <details id="map-import" class="fold">
-      <summary><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Import a map</b></summary>
-      <div class="stack">
-        <div class="row">
-          <label class="inline"><input type="radio" name="mi-where" id="mi-here" checked>into this site</label>
-          <label class="inline"><input type="radio" name="mi-where" id="mi-new">into a new site</label>
-        </div>
-        <div id="mi-newname" class="row" hidden>
-          <input id="mi-newname-in" class="grow" placeholder="New site name (Apartment B)" aria-label="New site name">
-          <input id="mi-kind" placeholder="Kind (optional)" aria-label="New site kind">
-        </div>
-        <div class="row">
-          <label class="btn" for="mi-file" style="display:inline-flex;align-items:center;margin:0;color:var(--text-1);font-size:14px">Choose file</label>
-          <input id="mi-file" type="file" multiple accept="image/*,.yaml,.yml,.pgm" style="display:none" aria-label="A floor plan picture, or a map's .yaml and .pgm">
-          <span id="mi-file-name" class="dim"></span>
-        </div>
-        <div class="dim" style="font-size:12px">A picture of a floor plan (PNG, JPEG), or a map file pair: the .yaml and the .pgm together.</div>
-        <input id="mi-name" class="w" placeholder="Name of the map" aria-label="Name of the map">
-        <div class="row">
-          <label class="inline"><input type="checkbox" id="mi-default">make it the site's default map</label>
-          <label id="mi-robot-row" class="inline" hidden><input type="checkbox" id="mi-robot" checked>put <b id="mi-robot-name"></b> at the new site</label>
-        </div>
-        <div id="gi-box" class="stack" hidden>
-          <div id="gi-text" class="dim"></div>
-          <button id="gi-import" class="btn primary" type="button">Import the map file</button>
-        </div>
-        <div id="fp-wizard" class="stack" hidden>
-          <div id="fp-steps" class="row" role="group" aria-label="Floor plan steps"></div>
-          <div id="fp-prompt" class="hint" aria-live="polite"></div>
-          <div class="fpwrap"><canvas id="fp-canvas" tabindex="0" aria-label="The floor plan: click to mark the length, the origin, +x and a point inside"></canvas></div>
-          <div class="row">
-            <label class="fld">length marked, m<input id="fp-length" type="number" min="0" step="0.01" style="width:110px"></label>
-            <label class="fld">cell m<input id="fp-cell" type="number" min="0.005" max="1" step="0.005" value="0.05" style="width:90px"></label>
-            <label class="fld">wall darker than<input id="fp-wall" type="number" min="1" max="255" step="1" value="128" style="width:90px"></label>
-            <button id="fp-xaxis-clear" class="btn sm" type="button" hidden>Clear +x</button>
-          </div>
-          <div class="hint">Every dark pixel is a wall, a drawn door swing included: erase door arcs from the picture, or lower "wall darker than", before importing, or the doorway is closed.</div>
-          <div id="fp-result" class="hint" aria-live="polite"></div>
-          <label id="fp-leak-row" class="inline" hidden><input type="checkbox" id="fp-leak-ok">import anyway: the free space leaks</label>
-          <div class="row">
-            <button id="fp-preview" class="btn" type="button" disabled>Preview</button>
-            <button id="fp-import" class="btn primary" type="button" disabled>Import the floor plan</button>
-          </div>
-        </div>
-      </div>
-    </details>
-  </section>
-
-  </div>
-  <div class="col col-right">
   <section id="goal-panel" class="panel" aria-label="Goal">
     <h2>Goal</h2>
     <div class="stack goalform">
-      <p id="task-status" class="sr" role="status"></p>
-      <div id="task"></div>
       <details id="g-manual" class="fold">
         <summary><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Set it yourself</b><span id="g-manual-sum" class="sum">point, area, object</span></summary>
         <div class="foldbody stack">
@@ -252,9 +162,108 @@
     <div id="run-detail"></div>
   </section>
 
+  <section id="robot-runs" class="panel" aria-label="The robot's runs">
+    <h2>Runs in the Observatory <span id="rr-of" class="rr-of"></span></h2>
+    <ul id="rr-list" class="rrlist"></ul>
+    <div id="rr-why" class="hint" aria-live="polite"></div>
+    <a id="rr-all" class="open" target="_blank" rel="noopener" hidden>All runs in the Observatory</a>
+  </section>
+
   <section id="library" class="panel" aria-label="Goal library">
     <button id="library-head" class="shead panelhead" type="button" data-collapse="home-library" aria-expanded="false" aria-controls="library-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Library<span class="sp"></span><span id="library-sum" class="sum"></span></button>
     <div id="library-body" class="foldbody" hidden><div id="goal-list"></div></div>
+  </section>
+
+  <section id="areas" class="panel" aria-label="Areas and objects">
+    <button id="areas-head" class="shead panelhead" type="button" data-collapse="home-areas" aria-expanded="false" aria-controls="areas-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Areas and objects<span class="sp"></span><span id="areas-sum" class="sum"></span></button>
+    <div id="areas-body" class="foldbody" hidden>
+    <div class="dim" style="font-size:12px">Only you draw areas. A robot never creates one.</div>
+    <div class="row" style="margin:6px 0">
+      <button id="area-draw" class="btn" type="button" aria-pressed="false">Draw an area</button>
+      <button id="export" class="btn" type="button">Export site</button>
+      <label class="btn" for="import-file">Import site</label>
+      <input id="import-file" type="file" accept="application/json,.json" style="display:none" aria-label="Import a site file">
+    </div>
+    <div id="area-draft" hidden class="stack">
+      <div class="dim" id="area-draft-hint"></div>
+      <div class="row">
+        <label class="fld grow">Name<input id="area-name" placeholder="Area name (Kitchen)" aria-label="New area name"></label>
+        <label class="fld grow">Type (optional)<input id="area-type" placeholder="kitchen, bedroom..." aria-label="New area type"></label>
+      </div>
+      <div class="row">
+        <button id="area-save" class="btn primary" type="button">Save area</button>
+        <button id="area-undo" class="btn" type="button">Undo point</button>
+        <button id="area-cancel" class="btn" type="button">Cancel</button>
+      </div>
+    </div>
+    <div id="area-list"></div>
+    <h3>Objects</h3>
+    <div class="dim" style="font-size:12px">What the robots found here. Name one ("my desk") and a goal can go to it by that name.</div>
+    <div id="object-list" class="objlist"></div>
+    </div>
+  </section>
+
+  <section id="maps" class="panel" aria-label="Maps">
+    <h2>Maps</h2>
+    <div id="maps-site" class="dim" style="font-size:12px"></div>
+    <div id="map-list"></div>
+    <div id="map-place" class="stack" hidden>
+      <h3>Place <span id="mp-name"></span></h3>
+      <div class="dim" style="font-size:12px">Where the map's own origin sits in the site frame, and how it is turned. The map is drawn there over the shown one as you type.</div>
+      <div class="row">
+        <label class="fld">x m<input id="mp-x" type="number" step="0.05" style="width:90px"></label>
+        <label class="fld">y m<input id="mp-y" type="number" step="0.05" style="width:90px"></label>
+        <label class="fld">turn deg<input id="mp-yaw" type="number" step="1" style="width:90px"></label>
+        <button id="mp-save" class="btn primary" type="button">Save placement</button>
+        <button id="mp-cancel" class="btn" type="button">Cancel</button>
+      </div>
+    </div>
+    <details id="map-import" class="fold">
+      <summary><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Import a map</b></summary>
+      <div class="stack">
+        <div class="row">
+          <label class="inline"><input type="radio" name="mi-where" id="mi-here" checked>into this site</label>
+          <label class="inline"><input type="radio" name="mi-where" id="mi-new">into a new site</label>
+        </div>
+        <div id="mi-newname" class="row" hidden>
+          <input id="mi-newname-in" class="grow" placeholder="New site name (Apartment B)" aria-label="New site name">
+          <input id="mi-kind" placeholder="Kind (optional)" aria-label="New site kind">
+        </div>
+        <div class="row">
+          <label class="btn" for="mi-file" style="display:inline-flex;align-items:center;margin:0;color:var(--text-1);font-size:14px">Choose file</label>
+          <input id="mi-file" type="file" multiple accept="image/*,.yaml,.yml,.pgm" style="display:none" aria-label="A floor plan picture, or a map's .yaml and .pgm">
+          <span id="mi-file-name" class="dim"></span>
+        </div>
+        <div class="dim" style="font-size:12px">A picture of a floor plan (PNG, JPEG), or a map file pair: the .yaml and the .pgm together.</div>
+        <input id="mi-name" class="w" placeholder="Name of the map" aria-label="Name of the map">
+        <div class="row">
+          <label class="inline"><input type="checkbox" id="mi-default">make it the site's default map</label>
+          <label id="mi-robot-row" class="inline" hidden><input type="checkbox" id="mi-robot" checked>put <b id="mi-robot-name"></b> at the new site</label>
+        </div>
+        <div id="gi-box" class="stack" hidden>
+          <div id="gi-text" class="dim"></div>
+          <button id="gi-import" class="btn primary" type="button">Import the map file</button>
+        </div>
+        <div id="fp-wizard" class="stack" hidden>
+          <div id="fp-steps" class="row" role="group" aria-label="Floor plan steps"></div>
+          <div id="fp-prompt" class="hint" aria-live="polite"></div>
+          <div class="fpwrap"><canvas id="fp-canvas" tabindex="0" aria-label="The floor plan: click to mark the length, the origin, +x and a point inside"></canvas></div>
+          <div class="row">
+            <label class="fld">length marked, m<input id="fp-length" type="number" min="0" step="0.01" style="width:110px"></label>
+            <label class="fld">cell m<input id="fp-cell" type="number" min="0.005" max="1" step="0.005" value="0.05" style="width:90px"></label>
+            <label class="fld">wall darker than<input id="fp-wall" type="number" min="1" max="255" step="1" value="128" style="width:90px"></label>
+            <button id="fp-xaxis-clear" class="btn sm" type="button" hidden>Clear +x</button>
+          </div>
+          <div class="hint">Every dark pixel is a wall, a drawn door swing included: erase door arcs from the picture, or lower "wall darker than", before importing, or the doorway is closed.</div>
+          <div id="fp-result" class="hint" aria-live="polite"></div>
+          <label id="fp-leak-row" class="inline" hidden><input type="checkbox" id="fp-leak-ok">import anyway: the free space leaks</label>
+          <div class="row">
+            <button id="fp-preview" class="btn" type="button" disabled>Preview</button>
+            <button id="fp-import" class="btn primary" type="button" disabled>Import the floor plan</button>
+          </div>
+        </div>
+      </div>
+    </details>
   </section>
 
   <section id="winners" class="panel" aria-label="Trained models">
@@ -281,39 +290,62 @@
     </div>
   </section>
 
-  <section id="areas" class="panel" aria-label="Areas and objects">
-    <button id="areas-head" class="shead panelhead" type="button" data-collapse="home-areas" aria-expanded="false" aria-controls="areas-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Areas and objects<span class="sp"></span><span id="areas-sum" class="sum"></span></button>
-    <div id="areas-body" class="foldbody" hidden>
-    <div class="dim" style="font-size:12px">Only you draw areas. A robot never creates one.</div>
-    <div class="row" style="margin:6px 0">
-      <button id="area-draw" class="btn" type="button" aria-pressed="false">Draw an area</button>
-      <button id="export" class="btn" type="button">Export site</button>
-      <label class="btn" style="display:inline-flex;align-items:center;margin:0;color:var(--text-1);font-size:14px" for="import-file">Import site</label>
-      <input id="import-file" type="file" accept="application/json,.json" style="display:none" aria-label="Import a site file">
-    </div>
-    <div id="area-draft" hidden class="stack">
-      <div class="dim" id="area-draft-hint"></div>
-      <div class="row">
-        <label class="fld grow">Name<input id="area-name" placeholder="Area name (Kitchen)" aria-label="New area name"></label>
-        <label class="fld grow">Type (optional)<input id="area-type" placeholder="kitchen, bedroom..." aria-label="New area type"></label>
-      </div>
-      <div class="row">
-        <button id="area-save" class="btn primary" type="button">Save area</button>
-        <button id="area-undo" class="btn" type="button">Undo point</button>
-        <button id="area-cancel" class="btn" type="button">Cancel</button>
-      </div>
-    </div>
-    <div id="area-list"></div>
-    <h3>Objects</h3>
-    <div class="dim" style="font-size:12px">What the robots found here. Name one ("my desk") and a goal can go to it by that name.</div>
-    <div id="object-list" class="objlist"></div>
-    </div>
-  </section>
-
   <section id="log" class="panel" aria-label="Events">
     <button id="log-head" class="shead panelhead" type="button" data-collapse="home-log" aria-expanded="false" aria-controls="log-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Events<span class="sp"></span><span id="log-sum" class="sum"></span></button>
     <div id="log-body" class="foldbody" hidden><div id="event-log" class="log"></div></div>
   </section>
+    </aside>
+  </div>
+  <div id="mc-show" class="mc-show">
+    <div class="mc-facts">
+      <button id="world-pill" class="mc-pill" type="button" aria-haspopup="dialog" hidden></button>
+      <span id="mc-state" class="mc-pill" role="status"></span>
+      <span id="mc-age"></span>
+      <span class="grow"></span>
+      <a id="mc-dots" class="btn icon sm" href="#" aria-label="More about this robot"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></a>
+    </div>
+    <div id="mc-view" class="mc-view">
+      <span id="mc-switch" class="mc-switch" role="group" aria-label="View"><button type="button" data-mview="above">From above</button><button type="button" data-mview="map">Map</button></span>
+      <div id="mc-3d" class="mc-3d"><p id="mc-3d-note" class="mc-note"></p></div>
+      <div id="mc-photo" class="mc-photo" hidden></div>
+  <section id="mapcard" class="panel" aria-label="Map">
+    <h2>Map</h2>
+    <div class="mapcap" id="mapcap" hidden aria-live="polite"><h1 id="mapcap-h"></h1><p id="mapcap-p"></p></div>
+    <div id="mapline" class="mapline" aria-live="polite"><b id="mapline-drawn"></b><span id="mapline-plans"></span></div>
+    <div class="mapwrap"><canvas id="map" tabindex="0" aria-label="The map: tap to set a point goal"></canvas></div>
+    <div id="maphint" class="hint"></div>
+    <div id="mapnote" class="hint" aria-live="polite"></div>
+    <div id="fleethint" class="hint" aria-live="polite"></div>
+    <div id="scenenote" class="hint" aria-live="polite"></div>
+    <details id="map-more" class="fold">
+      <summary><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Place and layers</b><span id="map-more-sum" class="sum"></span></summary>
+      <div class="foldbody">
+        <div class="mapbar">
+          <label class="inline" for="site-sel">Place</label>
+          <select id="site-sel" aria-label="The place this robot is at"></select>
+          <label class="inline" for="map-sel">Stored map</label>
+          <select id="map-sel" aria-label="The stored map drawn under the areas and objects" disabled></select>
+        </div>
+        <div id="site-dock" class="dim" style="font-size:12px"></div>
+        <div class="mapbar">
+          <span class="dim small">Draw</span>
+          <label class="inline" id="layer-scene-label"><input type="checkbox" id="layer-scene" checked>World</label>
+          <label class="inline"><input type="checkbox" id="layer-grid" checked>Map</label>
+          <label class="inline"><input type="checkbox" id="layer-objects" checked>Objects</label>
+          <label class="inline"><input type="checkbox" id="layer-areas" checked>Areas</label>
+        </div>
+        <details>
+          <summary class="dim">New place</summary>
+          <div class="row">
+            <input id="site-name" placeholder="Name (Home)" aria-label="New place name">
+            <input id="site-kind" placeholder="Kind (optional)" aria-label="New place kind">
+            <button id="site-create" class="btn sm" type="button">Create place</button>
+          </div>
+        </details>
+      </div>
+    </details>
+  </section>
+    </div>
   </div>
 </main>
 
@@ -404,6 +436,8 @@
   </div>
 </main>
 <div id="drawer-root"></div>
+<div id="where-veil" class="mc-veil" hidden></div>
+<section id="where" class="mc-where" role="dialog" aria-labelledby="where-name" hidden></section>
 
 <div id="toast" role="status" hidden></div>
 <footer class="status" id="prov"></footer>
@@ -412,6 +446,7 @@
 <script src="web/training.js"></script>
 <script src="web/winners.js"></script>
 <script src="web/task.js"></script>
+<script src="web/mission.js"></script>
 <script src="web/app.js"></script>
 </body>
 </html>

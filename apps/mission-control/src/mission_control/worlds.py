@@ -94,6 +94,20 @@ def made_world(mc, rid: str, world: str) -> dict:
         raise ApiError(502, "world_unreadable", f"the world could not be read from the Workshop: {exc}", robot=rid) from None
 
 
+def scene_file(mc, rid: str, world: str) -> dict:
+    """One listed world's file, for the picture a person chooses it by: a made world from the Workshop, any other from the Observatory's scenes."""
+    if MADE.fullmatch(world):
+        return made_world(mc, rid, world)["scene"]
+    if not WORLD_ID.fullmatch(world):
+        raise ApiError(404, "no_such_world", "there is no world of that name", robot=rid)
+    try:
+        return _get(_observatory(mc, rid), f"/api/v1/scenes/{world}")
+    except urllib.error.HTTPError as exc:
+        raise ApiError(404 if exc.code == 404 else 502, "no_such_world" if exc.code == 404 else "world_unreadable", f"the Observatory answered {exc.code} for the world", robot=rid) from None
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise ApiError(502, "world_unreadable", f"the world could not be read from the Observatory: {exc}", robot=rid) from None
+
+
 def start_for(scene: dict, robot: str):
     """Where `robot` starts in a scene as the Observatory gives it: `starts[robot]`, else `starts["default"]`, else None."""
     starts = scene.get("starts")
