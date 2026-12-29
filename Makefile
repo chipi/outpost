@@ -532,10 +532,31 @@ test-perception: sync-perception ## The perception process (apps/perception, RFC
 	done
 	@echo "test-perception PASS"
 
-ci-fast: lint test-deploy test-makefile test-libs test-model-call test-modelgate test-modelgate-serve test-trainhost test-perception test-sensor test-workshop test-connect test-host test-web test-mujoco test-b2-vision test-gate test-observatory test-mission-control test-runner-sim ## What every push must pass (fast feedback): every project's unit tests
+# ci-fast is its parts and nothing else: CI's `unit` job runs one part per machine, side by side, `make ci-fast` runs them all here. A new
+# test group goes into one of these lists (scripts/test_ci_parts.py: ci.yml runs every part). The parts take about as long as each other.
+CI_FAST_PARTS     := libraries gates navigators processes
+CI_FAST_libraries := lint test-deploy test-makefile test-web test-model-call test-modelgate test-libs
+CI_FAST_gates     := test-mission-control
+CI_FAST_navigators := test-observatory test-host
+CI_FAST_processes := test-modelgate-serve test-trainhost test-perception test-sensor test-workshop test-connect test-mujoco test-b2-vision test-gate test-runner-sim
+
+.PHONY: $(CI_FAST_PARTS:%=ci-fast-%)
+ci-fast-libraries: $(CI_FAST_libraries) ## One part of ci-fast: lint, the scripts' self-tests, the libraries
+	@echo "ci-fast-libraries PASS"
+
+ci-fast-gates: $(CI_FAST_gates) ## One part of ci-fast: Mission Control, the NXT's program and gate, the EV3's gate
 	@$(MAKE) --no-print-directory test-robot ROBOT=nxt-shooterbot
-	@$(MAKE) --no-print-directory test-robot ROBOT=duck
 	@$(MAKE) --no-print-directory test-gate ROBOT=ev3-base
+	@echo "ci-fast-gates PASS"
+
+ci-fast-navigators: $(CI_FAST_navigators) ## One part of ci-fast: the duck's navigator and tools, the Observatory, the simulator hosts
+	@$(MAKE) --no-print-directory test-robot ROBOT=duck
+	@echo "ci-fast-navigators PASS"
+
+ci-fast-processes: $(CI_FAST_processes) ## One part of ci-fast: the sensor reader, the camera's process, the training host, the Workshop, MuJoCo
+	@echo "ci-fast-processes PASS"
+
+ci-fast: $(CI_FAST_PARTS:%=ci-fast-%) ## What every push must pass (fast feedback): every project's unit tests
 	@echo "ci-fast PASS"
 
 .PHONY: ci
@@ -673,6 +694,8 @@ test-makefile: ## The Makefile's own plans: `make robots` falls back to build-ro
 	  || { cat $(TEST_TMP)/test_night_ab.log; echo "test-makefile FAIL: the night A/B script's order around the simulator lock"; exit 1; }
 	@$(PYTHON) scripts/test_folders.py >$(TEST_TMP)/test_folders.log 2>&1 \
 	  || { cat $(TEST_TMP)/test_folders.log; echo "test-makefile FAIL: folders.py's self-test (the lab's folders from the installation, ADR-0043)"; exit 1; }
+	@$(PYTHON) scripts/test_ci_parts.py >$(TEST_TMP)/test_ci_parts.log 2>&1 \
+	  || { cat $(TEST_TMP)/test_ci_parts.log; echo "test-makefile FAIL: ci.yml does not run every test group of ci-fast and of the pages"; exit 1; }
 	@echo "test-makefile PASS"
 
 test-deploy: ## scripts/deploy.py's self-test: a named commit's files, the overlay and its mounts, the record and the rollback, a dry run changing nothing (no Docker)

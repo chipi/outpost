@@ -3,8 +3,9 @@
 #
 # Each job runs the same make targets as on the workstation, so a red job reproduces locally with
 # the target named in its step:
-#   unit   → make check-boundaries ci-fast   package boundaries (RFC-0018), lint, every project's unit tests
-#   pages  → make test-observatory-pages test-viewer-pages test-viewer-run-real test-workshop-pages test-mission-control-pages test-gate-pages   the Observatory's page, the sensor viewer's and the Workshop's pages, Mission Control's page and the NXT gate's page in headless Chromium
+#   unit   → make ci-fast-<part>, one job per part (the Makefile's CI_FAST_PARTS, side by side)   package boundaries (RFC-0018), lint, every project's unit tests
+#   pages-observatory, pages-workshop, pages-mission-control → make test-observatory-pages; make test-viewer-pages test-viewer-run-real test-workshop-pages; make test-mission-control-pages test-gate-pages   each app's pages in headless Chromium
+# scripts/test_ci_parts.py (make test-makefile) fails when a test group of the Makefile's is in none of these jobs.
 #   compat → make test-run-compat    a run opens in Rerun and the Observatory (Lichtblick's checks skipped)
 #   sim-lego → make test-core-path ROBOT=nxt-shooterbot ENV=mujoco, and ROBOT=ev3-base   the LEGO robots on the core path in MuJoCo, then their scenario suites; the duck's run nightly
 #   images → make test-integration test-observatory-image test-mission-control-image build-brick-programs   the Docker images, the NXC programs
@@ -29,8 +30,13 @@ env:
 
 jobs:
   unit:
-    name: Unit tests (nxt, duck, observatory)
+    name: Unit tests (${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      # one part's failure does not hide another's
+      fail-fast: false
+      matrix:
+        part: [libraries, gates, navigators, processes]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -39,6 +45,7 @@ jobs:
       - name: Install uv
         run: pip install "uv==${UV_VERSION}"
       - name: "make check-boundaries (RFC-0018: which package may import which)"
+        if: matrix.part == 'libraries'
         run: make check-boundaries
       - name: The LDraw library's pinned hash
         id: ldraw
@@ -51,16 +58,49 @@ jobs:
         run: make ldraw-fetch build-robot ROBOT=lego
       - name: "Offscreen OpenGL for the render tests (libs/mujoco tests/test_render.py, scripts/experiments/test_b2_vision.py): Mesa's EGL; without it they print SKIP and the job fails below"
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri libglx-mesa0
-      - name: make ci-fast
+      - name: make ci-fast-${{ matrix.part }}
         run: |
           set -o pipefail
-          make ci-fast 2>&1 | tee "$RUNNER_TEMP/ci-fast.log"
+          make ci-fast-${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/ci-fast.log"
           # a MuJoCo test without its meshes (or without MuJoCo in the gate's venv) prints SKIP and exits 0; the NXT has no other simulator
           # (ADR-0039), so after the meshes step above no test may skip
           if grep -E '^SKIP' "$RUNNER_TEMP/ci-fast.log"; then echo "a test skipped: its meshes were not built, or the gate's venv has no MuJoCo"; exit 1; fi
 
-  pages:
+  pages-observatory:
     name: Observatory pages (Chromium)
+    # ubuntu-latest images from 20261207 (26.04) lack fonts playwright --with-deps installs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        run: pip install "uv==${UV_VERSION}"
+      - name: Playwright's Chromium
+        run: make sync-observatory && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
+      - name: make test-observatory-pages
+        run: make test-observatory-pages
+
+  pages-workshop:
+    name: Workshop and sensor viewer pages (Chromium)
+    # ubuntu-latest images from 20261207 (26.04) lack fonts playwright --with-deps installs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        run: pip install "uv==${UV_VERSION}"
+      - name: Playwright's Chromium
+        run: make sync-observatory && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
+      # the sensor reader's and the Workshop's pages, and the viewer's run source against the real Observatory (fixture from the fake device's recording; libs/sensor's venv comes from the targets' own sync), run over the fake device (no camera) with the Observatory's Playwright and the Chromium installed above
+      - name: make test-viewer-pages test-viewer-run-real test-workshop-pages
+        run: make test-viewer-pages test-viewer-run-real test-workshop-pages
+
+  pages-mission-control:
+    name: Mission Control pages (Chromium)
     # ubuntu-latest images from 20261207 (26.04) lack fonts playwright --with-deps installs
     runs-on: ubuntu-24.04
     steps:
@@ -72,11 +112,6 @@ jobs:
         run: pip install "uv==${UV_VERSION}"
       - name: Playwright's Chromium, and the gate (test_nxt_page runs it)
         run: make sync-observatory sync-gate && cd apps/observatory && uv run --frozen playwright install --with-deps chromium
-      - name: make test-observatory-pages
-        run: make test-observatory-pages
-      # the sensor reader's and the Workshop's pages, and the viewer's run source against the real Observatory (fixture from the fake device's recording; libs/sensor's venv comes from the targets' own sync), run over the fake device (no camera) with the Observatory's Playwright and the Chromium installed above
-      - name: make test-viewer-pages test-viewer-run-real test-workshop-pages
-        run: make test-viewer-pages test-viewer-run-real test-workshop-pages
       # keyed on the Makefile's LDRAW_ZIP_SHA256: ldraw.org is fetched once per library version, not on every run
       - name: The LDraw library's pinned hash
         id: ldraw
