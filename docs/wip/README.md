@@ -12,6 +12,8 @@ Notes in progress: plans, ideas, analyses. Promotion targets:
 
 ## Open notes
 
+- [The navigation plan](NAVIGATION-PLAN.md): the standard parts our robots lack, in the order to build
+  them, each with its proof, 2026-12-29
 - [Questions for the operator, 2026-12-26](QUESTIONS-2026-12-26.md): what happened overnight, and the
   questions and decisions waiting for the operator, each with options and a recommendation
 - [Arms in the lab: the plan](ARM-PLAN.md) — proposed, not decided, 2026-12-25: Menagerie arms in
