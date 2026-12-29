@@ -398,3 +398,5 @@ So what a model sends now goes through `worlds.fit` before the builder:
 - A change reported as done with nothing changed is held back once. "It is so already" is an answer
   to a change; before, it ended the task as failed.
 - A grid can leave places free (`without`), and a painted circle can be filled (`full`).
+- The model is told what a person would see at once and the reach does not say (`look_at`): a thing
+  in a doorway, a large floor with nothing on it. A report over a blocked doorway is held back once.

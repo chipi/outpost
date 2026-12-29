@@ -4,6 +4,7 @@ program measures what stands there, and both go back to the planner, which goes 
 The planner never has the last word on what was built. What a finished task says ends with the program's own measure, and a report with a number that is not in the world is replaced by it."""
 
 import json
+import math
 import re
 
 from harness.errors import PlanError
@@ -79,6 +80,7 @@ Rules:
 - Nothing may stand inside a wall or another thing. Keep doorways free, and leave the robot room to pass: "robot" says how wide a doorway it needs at least.
 - "known": false is for what the robot should meet without having it on its map. Toys, books, balls, shoes, boxes, cats and a shut door are that already.
 - After a build, "world" is what stands. "result" says what was put right for you ("fixed": moved to a free place, for one) and what was left out and why ("left_out"). Add what was left out again only in another way, and send only the new steps, not all of them.
+- "look_at" in "result" is what looks wrong in it, such as a sofa in a doorway or a large empty floor: put it right, unless the person wants it so.
 - "result" also says what the program measured. If the robot reaches too little of the floor and nobody asked for that, repair it.
 - Change only what was asked. What the person did not mention stays.
 - What cannot be made of these steps, or is too large (400 m a side at most), is impossible: say so, and offer something near it.
@@ -117,6 +119,46 @@ def measure(description: dict, robot: dict | None) -> dict:
         facts = check.check(description, robot)
         out.update({k: facts[k] for k in ("reach", "reach_with_surprises", "notes", "missions")})
     return out
+
+
+def odd(description: dict, floor: bool = True) -> list:
+    """What a person would see at once and the reach does not say: a thing across a doorway, and (`floor`) a large piece of a room with nothing on it. In the description's own numbers."""
+    w = build._World()
+    for s in build.named(description["steps"]):
+        build.step(w, s)
+    things = [b for b in w.boxes if b["name"].split("/")[0] in w.placed]
+    out = []
+    for d in w.doors:
+        way = {"cx": d["at"][0], "cy": d["at"][1], "z0": 0.0, "z1": 1.0, "hx": 0.4 * d["width"], "hy": 0.4 * d["width"], "yaw": 0.0}
+        hit = next((b for b in things if build.overlap(way, b)), None)
+        if hit:
+            out.append(f"{hit['name'].split('/')[0]} stands in the doorway at ({d['at'][0]:g}, {d['at'][1]:g})")
+    if floor and w.rooms:
+        x0, x1, y0, y1 = w.bounds
+        nx, ny = int((x1 - x0) / 0.5), int((y1 - y0) / 0.5)
+        if nx * ny <= 20000:
+            inside = lambda x, y: any(r["x0"] < x < r["x1"] and r["y0"] < y < r["y1"] for r in w.rooms)
+            taken = {(int((x - x0) / 0.5), int((y - y0) / 0.5)) for b in w.boxes for x, y in _cells(b)}
+            best, side = (0, 0, 0), {}
+            for i in range(nx):
+                for j in range(ny):
+                    if (i, j) not in taken and inside(x0 + (i + 0.5) * 0.5, y0 + (j + 0.5) * 0.5):
+                        side[i, j] = 1 + min(side.get((i - 1, j), 0), side.get((i, j - 1), 0), side.get((i - 1, j - 1), 0))
+                        best = max(best, (side[i, j], i, j))
+            n, i, j = best
+            if n >= 8:
+                out.append(f"{n / 2:g} by {n / 2:g} m of floor round ({x0 + (i + 1 - n / 2) * 0.5:g}, {y0 + (j + 1 - n / 2) * 0.5:g}) has nothing on it")
+    return out
+
+
+def _cells(b: dict):
+    """Points of a box's footprint, close enough together to touch every half metre of it."""
+    c, s = math.cos(b["yaw"]), math.sin(b["yaw"])
+    nx, ny = (max(1, math.ceil(2 * b[k] / 0.25)) for k in ("hx", "hy"))
+    for i in range(nx + 1):
+        for j in range(ny + 1):
+            u, v = (2 * i / nx - 1) * b["hx"], (2 * j / ny - 1) * b["hy"]
+            yield b["cx"] + c * u - s * v, b["cy"] + s * u + c * v
 
 
 def in_words(m: dict) -> str:
@@ -173,15 +215,20 @@ class Designer(Loop):
                     there[t] = there.get(t, 0) + s["count"]           # which of them fell is the seed's: any of them may be all of it
         return {t: n - there.get(t, 0) for t, n in want.items() if n > there.get(t, 0)}
 
+    def _seen(self) -> list:
+        """The blocked doorways of the last build. An empty floor is only told: a person may want one."""
+        return [q for q in next((s["result"]["world"].get("look_at", []) for s in reversed(self.steps) if "world" in (s.get("result") or {})), []) if "doorway" in q]
+
     def take(self, out, now: float) -> None:
         if self.wants and isinstance(out, dict) and "plan_of" in out:
             self.thoughts += 1
             self.plan, self.no_plan = out["plan_of"], out.get("why_not")
             return                                                  # it still wants: the next thought builds it
         said = out.get("next") if isinstance(out, dict) else None
-        if isinstance(said, dict) and said.get("report") == "done" and self.wants and not self._held and self.missing() and self.thoughts + 2 <= self.budget["thoughts"]:
+        if isinstance(said, dict) and said.get("report") == "done" and self.wants and not self._held and (self.missing() or self._seen()) and self.thoughts + 2 <= self.budget["thoughts"]:
             self._held = True
-            out = {"broken": "not all of the plan stands yet: " + ", ".join(f"{n} x {t}" for t, n in self.missing().items()) + ". Add what there is room for, then report"}
+            short = ", ".join(f"{n} x {t}" for t, n in self.missing().items())
+            out = {"broken": " ".join([*([f"not all of the plan stands yet: {short}. Add what there is room for."] if short else []), *([f"Look at this: {'; '.join(self._seen())}. Move or add what that needs."] if self._seen() else []), "Then report"])}
         elif isinstance(said, dict) and said.get("report") == "done" and self.wants and not self._held and self.first is not None and not self.built:
             self._held = True
             out = {"broken": "nothing was changed. If the world is not yet as asked, build the change: the names of its steps are in \"world\", and scattered things are changed by their count. If it is, say so again"}
@@ -210,7 +257,8 @@ class Designer(Loop):
         step = self.current()
         self.launched(self.built + 1)
         (self.description, fixed, left), self.built = self._made(step["inputs"]), self.built + 1
-        got = {**measure(self.description, self.robot), **({"fixed": fixed[:20]} if fixed else {}), **({"left_out": left[:20]} if left else {})}
+        seen = odd(self.description, floor=self.plan is not None)
+        got = {**measure(self.description, self.robot), **({"look_at": seen} if seen else {}), **({"fixed": fixed[:20]} if fixed else {}), **({"left_out": left[:20]} if left else {})}
         self.finished({"state": "done", "world": got}, now)
         return got
 

@@ -153,6 +153,17 @@ ok("with no detail asked for, nothing is designed", d.state == "done" and len(s.
 d, s = make("a cafe", steps(SITE, ROOM, name="Cafe"), steps({**SITE, "size": [10, 7]}, ROOM, T), done("Made."))
 ok("a new world sent again from its start takes the first one's place", d.state == "done" and build.size(d.description) == [10, 7] and d.description["name"] == "Cafe" and len(d.description["steps"]) == 3, d.description)
 
+# --- what looks wrong ---------------------------------------------------------------------------------------------------------
+block = {"world": 1, "name": "x", "steps": [SITE, ROOM, {"do": "put", "thing": "sofa", "at": [4, 0.6]}]}
+ok("a sofa across the doorway is seen", designer.odd(block, floor=False) == ["sofa 1 stands in the doorway at (4, 0)"], designer.odd(block))
+beside = {"world": 1, "name": "x", "steps": [SITE, ROOM, {"do": "put", "thing": "sofa", "at": [6.5, 0.6]}]}
+ok("... and one beside it is not", designer.odd(beside, floor=False) == [], designer.odd(beside, floor=False))
+ok("a large empty floor is seen", "has nothing on it" in designer.odd(beside)[0], designer.odd(beside))
+w = json.loads(designer.EXAMPLE)["next"]["inputs"]
+ok("nothing looks wrong in the example", designer.odd({"world": 1, **w}) == [], designer.odd({"world": 1, **w}))
+d, s = make("a cafe with a sofa", steps(*block["steps"], name="Cafe"), done("Made."), steps({"do": "change", "name": "sofa 1", "set": {"at": [6.5, 0.6]}}), done("Made."))
+ok("a report over a blocked doorway is held back once, and it is put right", d.state == "done" and d.built == 2 and "in the doorway" in json.dumps(s.asked[2]["steps"][-1]), s.asked[-1]["steps"])
+
 # --- the prompt says what the builder does ------------------------------------------------------------------------------------
 said = set(re.findall(r'"do": "(\w+)"', designer.SYSTEM))
 ok("the prompt names every building step and no other", said == set(build.STEPS) | set(build.EDITS), said ^ (set(build.STEPS) | set(build.EDITS)))

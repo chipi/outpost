@@ -28,6 +28,7 @@ from worlds import build, check, cli, designer  # noqa: E402
 
 BRIEFS = Path(__file__).with_name("worlds_briefs.json")
 MAX_TOKENS, TIMEOUT_S, THOUGHTS = 8000, 600, 6
+LOCAL = "-local"             # the proxy's names for models on the lab's own machine, which cost nothing
 FIRST_CALL_USD = 0.10       # what a call is taken to cost before one has been seen
 
 
@@ -58,6 +59,8 @@ class Priced:
             text, finish = str(got["choices"][0]["message"].get("content") or ""), got["choices"][0].get("finish_reason")
             usage, served = got.get("usage") or {}, got.get("model")
             cost = float(head) if head not in (None, "", "None") else usage.get("cost")
+            if cost is None and self.model.endswith(LOCAL):
+                cost = 0.0              # the proxy names no cost for a model of price 0 (the homelab, 2026-12-29)
         except urllib.error.HTTPError as exc:
             error, cost = f"HTTP {exc.code}", 0.0 if exc.code < 500 else None          # 4xx: refused before a model was asked. After a 5xx the cost is not known
         except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
