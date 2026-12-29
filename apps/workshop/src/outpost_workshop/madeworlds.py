@@ -5,6 +5,9 @@ What a robot can do in a world depends on the robot, which the Workshop does not
 
 import math
 import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as NotYet
 from pathlib import Path
 
 from worlds import build, check, cli
@@ -13,6 +16,7 @@ from worlds.store import WorldError, WorldStore
 STATUS = {"not_found": 404, "stale": 409, "too_many": 409, "bad_request": 400, "broken": 500}
 ROBOT = ("height_m", "lethal_m", "inflate_m", "cell_m")
 KEPT = 200
+ANSWER_S = 2.0         # a list waits this long for the checks it lacks: the Observatory, which forwards it, gives the whole answer 5 s
 
 
 class Refusal(Exception):
@@ -37,8 +41,9 @@ def robot_of(text: str | None) -> dict | None:
 class Worlds:
     def __init__(self, root: Path, clock=None):
         self.store = WorldStore(root, clock)
-        self._facts: dict = {}          # (world file, robot) -> what the check said: a world file never changes, so neither does this
+        self._facts: dict = {}          # (world file, robot) -> the check, done or still running: a world file never changes, so neither does what it says
         self._lock = threading.Lock()
+        self._checks = ThreadPoolExecutor(1, "world-check")     # one at a time: a warehouse takes seconds, and two pages asking are not twice the work
 
     def _said(self, fn):
         try:
@@ -53,22 +58,34 @@ class Worlds:
             raise Refusal(500, "worlds_unreadable", str(exc)) from None
 
     def facts(self, scene: str, description: dict, robot: dict) -> dict:
+        return self._check(scene, description, robot).result()
+
+    def _check(self, scene: str, description: dict, robot: dict) -> Future:
+        """The check of one world for one robot, started if it was not. One that failed is started again."""
         key = (scene, *robot.values())
-        with self._lock:                # one at a time: a large flat takes about a second, and two pages asking are not twice the work
-            if key not in self._facts:
-                if len(self._facts) >= KEPT:
+        with self._lock:
+            f = self._facts.get(key)
+            if f is None or (f.done() and f.exception() is not None):
+                if key not in self._facts and len(self._facts) >= KEPT:
                     self._facts.pop(next(iter(self._facts)))
-                self._facts[key] = check.check(description, robot)
-            return self._facts[key]
+                f = self._facts[key] = self._checks.submit(check.check, description, robot)
+            return f
 
     def list(self, robot: str | None = None) -> dict:
+        """The worlds, each with its `facts` for `robot`; `checking: true` in their place where the check is not done within ANSWER_S. It goes on, so asking again gets them."""
         r = robot_of(robot)
 
         def go():
             out = self.store.list()
-            for w in out["worlds"]:
-                if r is not None:
-                    w["facts"] = self.facts(w["scene"], self.store.description(w["id"]), r)
+            if r is None:
+                return out
+            asked = [(w, self._check(w["scene"], self.store.description(w["id"]), r)) for w in out["worlds"]]
+            until = time.monotonic() + ANSWER_S
+            for w, f in asked:
+                try:
+                    w["facts"] = f.result(max(0.0, until - time.monotonic()))
+                except NotYet:
+                    w["checking"] = True
             return out
         return self._said(go)
 

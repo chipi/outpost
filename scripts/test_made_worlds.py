@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,7 +37,7 @@ def ask(method, url, body=None, headers=None):
 
 
 from mission_control import worlds as made_worlds  # noqa: E402
-from outpost_workshop import api  # noqa: E402
+from outpost_workshop import api, madeworlds  # noqa: E402
 from outpost_workshop.server import WorkshopServer  # noqa: E402
 
 (tmp / "units.json").write_text("{}")
@@ -124,6 +125,35 @@ st, b = ask("GET", M + "/worlds")
 made = [w for w in b["worlds"] if w["kind"] == "made"]
 ok("Mission Control offers it, once, with the Observatory's own worlds after it", st == 200 and [w["id"] for w in b["worlds"]] == [flat["versions"][0]["scene"], "apartment"], (st, b))
 ok("... with what this robot can do in it", made and made[0]["missions"] is True and isinstance(made[0]["notes"], list), made)
+# --- a check that takes long keeps nobody waiting: the Observatory gives the Workshop 5 s, and a robot's first look at seven worlds took longer (2026-12-29) ---
+quick, wait_s, asked, cfg = madeworlds.check.check, madeworlds.ANSWER_S, "?robot=0.12,0.15,0.3,0.05", mc.robot(ROBOT).cfg
+gate, own = threading.Event(), cfg.profile
+madeworlds.check.check = lambda *a: quick(*a) if gate.wait(20) else None
+madeworlds.ANSWER_S = 0.2
+t0 = time.monotonic()
+st, b = ask("GET", W + "/worlds" + asked)
+ok("the list is there though a world is still being checked, and says which", st == 200 and time.monotonic() - t0 < 5 and b["worlds"][0].get("checking") is True and "facts" not in b["worlds"][0], (st, b))
+cfg.profile = dict(zip(made_worlds.ROBOT_NUMBERS, (0.12, 0.15, 0.3, 0.05)))
+slow = next(w for w in ask("GET", M + "/worlds")[1]["worlds"] if w["kind"] == "made")
+ok("Mission Control says so, and does not offer it before it is known", slow.get("checking") is True and slow["missions"] is False and "checked" in slow["notes"][0], slow)
+gate.set()
+until = time.monotonic() + 20
+while time.monotonic() < until and ask("GET", W + "/worlds" + asked)[1]["worlds"][0].get("checking"):
+    time.sleep(0.05)
+slow = next(w for w in ask("GET", M + "/worlds")[1]["worlds"] if w["kind"] == "made")
+ok("... and once it is checked, what was found", "checking" not in slow and slow["missions"] is True, slow)
+
+
+def broken(*a):
+    raise ValueError("no such thing")
+
+
+madeworlds.check.check = broken
+st, b = ask("GET", W + "/worlds?robot=0.12,0.16,0.3,0.05")
+ok("a check that fails is said, not waited for", st == 400 and "no such thing" in json.dumps(b), (st, b))
+madeworlds.check.check, madeworlds.ANSWER_S, cfg.profile = quick, wait_s, own
+ok("... and is tried again when asked again", ask("GET", W + "/worlds?robot=0.12,0.16,0.3,0.05")[1]["worlds"][0].get("facts") is not None)
+
 st, b = ask("POST", M + "/environment", {"environment": "mujoco", "world": made[0]["id"]})
 sent = UPS[-1]["scene"] if UPS else {}
 ok("bringing the robot up in it sends the world itself", st == 202 and isinstance(sent, dict) and scenefile.content_id(sent) == made[0]["id"] == sent["id"], (st, b))

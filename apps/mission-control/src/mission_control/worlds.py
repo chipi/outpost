@@ -62,6 +62,13 @@ def listing(mc, rid: str) -> dict:
     return {**out, "worlds": made + worlds, **({"made_why": why} if why else {})}
 
 
+def _fit(w: dict) -> dict:
+    """Whether the robot can be sent on missions in this world, as far as the Workshop's check says. One still being checked is not offered yet: `checking` tells the page to ask again."""
+    if w.get("checking"):
+        return {"missions": False, "notes": ["Being checked for this robot"], "checking": True}
+    return {"missions": w["facts"]["missions"], "notes": w["facts"]["notes"]} if "facts" in w else {"missions": True, "notes": []}
+
+
 def _made(mc, rid: str, base: str) -> tuple:
     """(the worlds people made, newest first, why there are none): each `{id, name, kind: "made", world, version, missions, notes}`; `missions` false when something in it speaks against sending
     this robot there, `notes` saying what. The Workshop being away takes nothing from the other worlds."""
@@ -71,7 +78,7 @@ def _made(mc, rid: str, base: str) -> tuple:
     try:
         rows = _get(base, f"/workshop/api/v1/worlds{ask}")["worlds"]
         return [{"id": w["scene"], "name": w["name"], "kind": "made", "world": w["id"], "version": w["version"],
-                 **({"missions": w["facts"]["missions"], "notes": w["facts"]["notes"]} if "facts" in w else {"missions": True, "notes": []})} for w in rows if not w.get("away")], None
+                 **_fit(w)} for w in rows if not w.get("away")], None
     except urllib.error.HTTPError as exc:
         return [], None if exc.code == 404 else f"the Workshop answered {exc.code} for the worlds people made"       # 404: no Workshop here, or one from before it kept worlds
     except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:

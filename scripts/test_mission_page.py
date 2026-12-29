@@ -40,7 +40,7 @@ def ask(method, url, body=None):
         return exc.code, json.loads(exc.read())
 
 
-from outpost_workshop import api  # noqa: E402
+from outpost_workshop import api, madeworlds  # noqa: E402
 from outpost_workshop.server import WorkshopServer  # noqa: E402
 
 (tmp / "units.json").write_text("{}")
@@ -52,6 +52,10 @@ for name in ("stadium", "maze", "park", "warehouse", "office", "childs-room", "f
     st, b = ask("POST", W + "/worlds", {"example": name, "said": name})
     assert st == 201, b
 FLAT = b["versions"][0]["scene"]
+# The warehouse's check is held until the page has shown it as being checked: a slow machine takes longer over it than the list waits (GitHub, 2026-12-29).
+CHECKED, quick = threading.Event(), madeworlds.check.check
+madeworlds.check.check = lambda d, robot: quick(d, robot) if d["name"].lower() != "warehouse" or CHECKED.wait(120) else None
+madeworlds.ANSWER_S = 0.5
 APARTMENT = json.loads((REPO / "scenes" / "apartment" / "scene.json").read_text())
 
 ROBOTS = {"nxt-shooterbot": ("NXT Shooterbot", "mujoco"), "ev3-base": ("EV3", "mujoco"), "duck": ("Microduck", "pollen")}
@@ -184,6 +188,11 @@ with sync_playwright() as p:
     page.click("#mc-choose")
     wait("document.querySelectorAll('[data-world-pick]').length === 8 && [...document.querySelectorAll('.mc-worlds img')].every((i) => i.src)", "eight worlds with their pictures", 90)
     check("the worlds people made and the lab's own, each with its picture", page.locator("[data-world-pick=apartment]").count() == 1)
+    slow = page.locator("[data-world-pick]", has_text="arehouse")
+    wait("[...document.querySelectorAll('[data-world-pick]')].some((b) => b.textContent.includes('arehouse') && b.textContent.includes('Being checked'))", "the warehouse is still being checked", 90)
+    check("a world still being checked for this robot is shown, says so, and cannot be chosen yet", slow.is_disabled() and "Being checked" in slow.inner_text(), slow.inner_text())
+    CHECKED.set()
+    wait("![...document.querySelectorAll('[data-world-pick]')].some((b) => b.textContent.includes('Being checked'))", "the page shows what the check found, with nothing pressed", 90)
     big = page.locator("[data-world-pick]", has_text="tadium")
     check("a world that is not for this robot cannot be chosen, and says why", big.is_disabled() and len(big.inner_text()) > 12, big.inner_text())
     check("STOP stays over the sheet", page.evaluate("(() => { const b = document.getElementById('stop-all').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).id; })()") == "stop-all")

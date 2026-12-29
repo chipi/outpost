@@ -535,6 +535,17 @@ async function loadWorlds(id) {
   S.worlds[id] = { worlds: [], default: null, loading: true };
   try { S.worlds[id] = await api("GET", `/robots/${id}/worlds`); } catch (e) { S.worlds[id] = { worlds: [], default: null, why: e.message }; }
   renderRobots();
+  if (S.worlds[id].worlds.some((w) => w.checking)) setTimeout(() => recheckWorlds(id, S.worlds[id]), 1500);
+}
+// A world still being checked for this robot is asked for again until it is known; the list on the page stays while it is.
+async function recheckWorlds(id, was) {
+  if (S.worlds[id] !== was) return;
+  let got;
+  try { got = await api("GET", `/robots/${id}/worlds`, undefined, { quiet: true }); } catch (e) { got = was; }
+  if (S.worlds[id] !== was) return;
+  const next = S.worlds[id] = { ...got };
+  renderRobots();
+  if (next.worlds.some((w) => w.checking)) setTimeout(() => recheckWorlds(id, next), 1500);
 }
 // While a robot's environment is starting, read it again every 2 s (an offline robot sends no state event to do it) until it is up, failed or 5 minutes have passed.
 S.envWatch = {};
