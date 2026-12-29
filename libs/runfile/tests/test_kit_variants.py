@@ -26,6 +26,7 @@ SEES = {"footprint.standoff_m": 0.25, "locomotion.step_over_m": 0.01, "looking.f
         # the operator's go of 2026-12-29, in the simulator only: a gentle start, a brake before the goal, and nearer to it before it counts as reached
         "locomotion.accel_mps2": 1.0, "locomotion.brake_mps2": 1.0, "locomotion.goal_tol_m": 0.08}
 SEES_PLUGIN = {"localisation": "map_fix@1"}        # its position is put right on the known map by its depth camera, in the simulator only (the operator's go of 2026-12-29); every other plugin is the body's
+SEES_DRIFT = {"drift_deg_s": 0.5, "cw_under": 0.025}      # its simulated gyro errs as a real one was measured to (the operator's go of 2026-12-30); the kit's alone, for its camera puts it right
 SEES_GOALS = ("go_to_object", "go_to_area")     # the second by the same go
 SEEN_BY = {"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube", "blue_cube", "yellow_cube"], "frame": "robot"}
 
@@ -61,6 +62,10 @@ def without_kit(raw):
         p["sensors"].pop(k, None)
     p.pop("payload", None)
     p["variants"]["sim"].get("sensors", {}).pop("perception", None)      # the one allowed difference in `variants`: the perception block of the c9 run (RFC-0053 c4; the operator's go of 2026-12-26)
+    if "payload" in raw and p["variants"]["sim"].get("sensors", {}).get("gyro", {}).get("noise") == SEES_DRIFT:
+        gyro = p["variants"]["sim"]["sensors"]["gyro"]
+        if set(gyro) <= {"noise", "provenance", "measured", "why"}:
+            del p["variants"]["sim"]["sensors"]["gyro"]
     if not p["variants"]["sim"].get("sensors", True):
         del p["variants"]["sim"]["sensors"]
     if "payload" in raw:           # and what a goal that finds its object by that block needs (RFC-0058 a4+; the operator's go of 2026-12-27): these values, no other
