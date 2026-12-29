@@ -182,6 +182,8 @@ def watch(nav, client, intake: Intake, hfov_deg: float, lost_after_s: float, pol
                 told = moving
             got = look(nav, client, intake, hfov_deg)
         except Exception as e:  # noqa: BLE001 - as the camera's look: it must not stop the run, nor stop looking
+            if nav._closing.is_set():
+                break           # the goal ended and closed the link while this call waited: no failure of the camera
             got, why = None, f"the perception socket: {type(e).__name__}: {e}"
             if why not in said:
                 said.add(why)
