@@ -15,10 +15,11 @@ from navcore.interfaces import RULES, LocalController, Localisation, Locomotion,
 from .dead_reckoning import DeadReckoning
 from .diffdrive import DiffDrive
 from .looking import NoLooking
+from .map_fix import MapFix
 from .range1d import Range1d
 from .rules import Rules
 
-PLUGINS = {cls.ident: cls for cls in (DiffDrive, Range1d, DeadReckoning, NoLooking, Rules)}
+PLUGINS = {cls.ident: cls for cls in (DiffDrive, Range1d, DeadReckoning, MapFix, NoLooking, Rules)}
 INTERFACES = {"locomotion": Locomotion, "range_sensing": RangeSensing, "localisation": Localisation, "looking": Looking,
               "local_controller": LocalController}
 

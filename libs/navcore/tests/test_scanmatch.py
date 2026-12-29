@@ -1,7 +1,6 @@
 """navcore.scanmatch: a view placed on the known map, with how sure it is in each direction."""
 
 import math
-import time
 import unittest
 
 from navcore import scanmatch as sm
@@ -27,23 +26,24 @@ def view(pose, fov_deg, n, far=9.0, extra=None):
     return out
 
 
+def off(a, b):
+    return math.dist(a[:2], b[:2])
+
+
 class ScanMatch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.walls = sm.Walls(W, H, RES, (0.0, 0.0), room)
 
-    def off(self, a, b):
-        return math.dist(a[:2], b[:2])
-
     def test_a_corner_view_finds_the_robot(self):
         true = (2.6, 1.9, 0.6)
         fit = sm.match(self.walls, view(true, 69, 40), (2.52, 1.96, 0.57))
-        self.assertLess(self.off(fit.pose, true), 0.02)
+        self.assertLess(off(fit.pose, true), 0.02)
         self.assertLess(abs(fit.pose[2] - true[2]), 0.02)
 
     def test_a_flat_wall_says_nothing_of_the_place_along_it(self):
         true, guess = (2.6, 1.5, 0.0), (2.5, 1.6, 0.0)
-        points = [p for p in view(true, 40, 40)]
+        points = view(true, 40, 40)
         fit = sm.match(self.walls, points, guess)
         self.assertGreater(math.sqrt(fit.cov[1][1]), 3 * math.sqrt(fit.cov[0][0]))
         pose, _ = sm.fuse(guess, [[0.05 ** 2, 0, 0], [0, 0.05 ** 2, 0], [0, 0, 0.02 ** 2]], fit)
@@ -55,12 +55,12 @@ class ScanMatch(unittest.TestCase):
         for fov, n in ((360, 60), (45, 8)):
             with self.subTest(fov=fov):
                 fit = sm.match(self.walls, view(true, fov, n), guess)
-                self.assertLess(self.off(fit.pose, true), 0.05)
+                self.assertLess(off(fit.pose, true), 0.05)
 
     def test_a_box_the_map_does_not_have_hardly_pulls(self):
         true = (2.6, 1.9, 0.6)
         fit = sm.match(self.walls, view(true, 69, 40, extra={i: 0.9 for i in range(12, 20)}), (2.55, 1.94, 0.58))
-        self.assertLess(self.off(fit.pose, true), 0.04)
+        self.assertLess(off(fit.pose, true), 0.04)
 
     def test_the_belief_grows_surer(self):
         cov = [[0.05 ** 2, 0, 0], [0, 0.05 ** 2, 0], [0, 0, 0.02 ** 2]]
