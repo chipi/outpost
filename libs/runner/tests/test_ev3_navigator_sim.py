@@ -184,7 +184,7 @@ try:
         except (OSError, ValueError):
             time.sleep(0.3)
     check("outpost-runner referee is up for the EV3 (its registration names a navigator: no 501, no exit): the core's server, contract 1.12, a robot that senses no drops",
-          up and up["contract"] == "1.14" and up["name"] == "navcore-nav-server" and up["senses"] == {"drops": False}, (up, runner.poll(), (tmp / "runner.log").read_text()[-600:]))
+          up and up["contract"] == "1.15" and up["name"] == "navcore-nav-server" and up["senses"] == {"drops": False}, (up, runner.poll(), (tmp / "runner.log").read_text()[-600:]))
 
     def drive(spec: dict) -> dict:
         """Start `spec` on the runner's own API and poll goal.status to its end, as Mission Control polls."""
