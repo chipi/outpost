@@ -5,7 +5,7 @@
    app.js; it uses app.js's h, $, api, S, guard, toast, setKids, keepFocus, robot, loadRuns, pressTwiceIf, startBody, mapBody, poly, toScreen and requestDraw, only
    when called. */
 
-const TK = { task: null, seq: 0, readSeq: 0, trail: [], trailRun: null, dismissed: null, sent: false };
+const TK = { task: null, readAt: 0, seq: 0, readSeq: 0, trail: [], trailRun: null, dismissed: null, sent: false };
 const TK_OPEN = ["running", "waiting", "asking"];
 const TK_ICONS = {
   done: ["Done", [["circle", { cx: 11, cy: 11, r: 9 }], ["path", { d: "M7 11.3l2.8 2.7L15 8.4" }]]],
@@ -35,9 +35,11 @@ async function tkRead() {
   setKids(box, "It will ", got.steps.flatMap((s, i) => [i ? ", then " : null, h("b", {}, s)]), ".");
 }
 
+const TK_AGAIN_MS = 10000;      // a task that runs is read again this often without an event: its end is said once, and that one read may fail
 /* --- the task --------------------------------------------------------------------------------------------- */
 async function loadTask() {
   const rid = S.robot, seq = ++TK.seq;
+  TK.readAt = Date.now();
   if (!rid) return;
   const task = (await api("GET", `/tasks?robot=${encodeURIComponent(rid)}&limit=1`)).tasks[0] || null;
   if (S.robot !== rid || seq !== TK.seq) return;
@@ -71,8 +73,10 @@ function tkSpent(t) {
   const s = t.spent, most = (t.budget || {}).usd;
   if (!s || most == null) return "";
   if (s.unknown) return ", cost not known";
-  if (!s.usd) return "";
-  return `, ${s.unpriced ? "about " : ""}$${s.usd.toFixed(s.usd < 0.1 ? 3 : 2)} of at most $${most.toFixed(2)} spent`;
+  const step = t.steps.find((x) => x.state === "now" && x.run != null), run = step && tkRuns().find((x) => x.id === step.run);      // the ended steps are in `spent`, the one that runs is not yet
+  const live = (run && (run.progress || {}).spend) || {}, usd = s.usd + (live.usd || 0);
+  if (!usd) return "";
+  return `, ${s.unpriced || live.unpriced ? "about " : ""}$${usd.toFixed(usd < 0.1 ? 3 : 2)} of at most $${most.toFixed(2)} spent`;
 }
 const tkSteps = (t) => h("ol", { class: "tk-steps" }, t.steps.map(tkStep));
 function tkMeta(t) {
@@ -201,5 +205,5 @@ function wireTask() {
       TK.seq++; TK.task = t; TK.trail = []; $("say").value = ""; tkRead(); renderTask(); requestDraw();       // what was said stands over the plan now
     } finally { TK.sent = false; $("say-go").disabled = !!robot() && !mcUp(robot()); $("say-go").textContent = "Plan"; }
   }));
-  setInterval(() => { const t = TK.task, m = $("task-meta"); if (t && t.state === "running" && m) m.replaceWith(tkMeta(t)); }, 1000);
+  setInterval(() => { const t = TK.task, m = $("task-meta"); if (t && t.state === "running" && m) m.replaceWith(tkMeta(t)); if (t && t.state === "running" && Date.now() - TK.readAt > TK_AGAIN_MS) loadTask().catch(() => {}); }, 1000);
 }

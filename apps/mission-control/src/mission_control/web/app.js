@@ -2129,7 +2129,7 @@ function onEvent(e) {
       break;
     case "task":
       later("open-tasks", loadOpenTasks, 100);
-      if (e.robot === S.robot) later("task", async () => { await loadRuns(); await loadTask(); }, 80);
+      if (e.robot === S.robot) later("task", async () => { const runs = loadRuns(); runs.catch(() => {}); try { await loadTask(); } finally { await runs; } if (TK.task && TK.task.ended_at) renderTask(); }, 80);      // the task never waits for its run: an end has no later event to mend a read that failed
       break;
     case "goal-run":
       tkFollow(e);

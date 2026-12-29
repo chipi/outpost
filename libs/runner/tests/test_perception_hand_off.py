@@ -168,6 +168,9 @@ def referee(name, **kw):
         return None, f"{type(e).__name__}: {e}"
 
 
+midway = []         # what `goal.status` said of the cost while the goal ran
+
+
 def run_goal(r, seconds, budget={"usd": 1.0}):
     reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "budget": budget, "conditions": {"guardrails": []}})
     if "error" in reply:
@@ -180,6 +183,8 @@ def run_goal(r, seconds, budget={"usd": 1.0}):
         rec.add(i / 10, "tick", {"belief": [0.01 * i, 0.0, 0.0], "t_src": i / 10, "raw": {"wall_ns": start + i * 100_000_000}})
         if i % 3 == 0:
             g.pump()
+        if i == int(seconds * 10) and g.pcp is not None:
+            midway.append((r.call("goal.status", {}).get("progress") or {}).get("spend"))
     rec.close()
     g.state = "passed"
     g.finish()
@@ -224,6 +229,7 @@ try:
     told = r.call("goal.status", {})
     live_state["state"] = "running"
     check("... and whoever reads the goal's end is told what it cost", told["progress"]["spend"] == spend, told)
+    check("... and what it has cost so far while it runs, never more than it cost in the end", midway[0] is not None and 1 <= midway[0]["calls"] <= spend["calls"] and 0 < midway[0]["usd"] <= spend["usd"], (midway, spend))
     pc = summary["perception_check"]
     check("`runner.json` has the perception check: this run has no truth, so every answer is unplaced; it carries the counters and no verdict, and says it set no threshold",
           pc["answers"] == len(answers_file) and pc["answers_unplaced"] == len(answers_file) and pc["remote"] == "live" and "no threshold" in pc["note"] and summary["state"] == "passed", {k: pc[k] for k in pc if k != "per_answer"})
