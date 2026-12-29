@@ -262,6 +262,7 @@ nav:
     - "RFC-0044: the inventory of values named outside the profile": wip/RFC-0044-INVENTORY.md
     - "Onboarding a sensor: the stages and the fourteen gaps": wip/SENSOR-ONBOARDING.md
     - "The sensor scan: sharp limits, and reactions that change nothing": wip/SENSOR-SCAN.md
+    - "The navigation plan: what standard robots have and ours lack": wip/NAVIGATION-PLAN.md
     - "Simulated sensor models: the plan": wip/SIM-SENSORS-PLAN.md
     - "The learning arc: the plan and its gates": wip/LEARNING-ARC-PLAN.md
     - "The learning arc: findings": wip/LEARNING-ARC-FINDINGS.md
