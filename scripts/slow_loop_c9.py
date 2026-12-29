@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """RFC-0053 step c9's helper: the scratch installation, the stand-in gateway and the one referee goal, for the zero-cost run and for the capped live one (docs/wip/SLOW-LOOP-C9.md).
 
-    slow_loop_c9.py prepare DIR --port P --key-file F [--gateway-base URL] [--cap-demo N] [--fake-key]
+    slow_loop_c9.py prepare DIR --port P --key-file F [--gateway-base URL] [--fake-key]
     slow_loop_c9.py fake-gateway DIR [--fixed] [--variant V]   # the gateway library's fake provider on loopback, answering as the image-reading oracle does (--fixed: four fixed pixels); writes DIR/fake-gateway.url and serves until SIGTERM
-    slow_loop_c9.py goal DIR [--start X,Y,YAW] [--goal X,Y]                    # one goal on the robot `up` brought up: place, goal.start, wait, then the evidence (no paid call is made by this command itself)
+    slow_loop_c9.py goal DIR [--start X,Y,YAW] [--goal X,Y] [--usd N]                    # one goal on the robot `up` brought up: place, goal.start, wait, then the evidence (no paid call is made by this command itself)
 
 Run it with apps/perception's interpreter (it has runfile and outpost_modelgate). Nothing here reads or writes ~/.config/outpost/installation.json. The key file is only ever read by
-`outpost_modelgate.keyfile` (mode checked), and its value is never printed. The robot runs on its registered profile (`robots/ev3-base-oak/profile.json`, `variants.sim.sensors.perception`): its
-`max_calls_per_goal` is the cap, because the referee does not send `max_s` (libs/runner/src/outpost_runner/navapi.py: `PartRecording(self.perception["control"])`). `--cap-demo` is for the zero-cost run.
+`outpost_modelgate.keyfile` (mode checked), and its value is never printed. The robot runs on its registered profile (`robots/ev3-base-oak/profile.json`, `variants.sim.sensors.perception`): what ends
+its asks is the goal's own time and `--usd`, the most the goal may spend (`budget.usd`, navigator contract 1.16).
 """
 
 import argparse
@@ -25,13 +25,6 @@ GOAL = (1.0, 2.3)
 FAKE_KEY = "fake-c9-not-a-key"
 
 
-def lowered_profile(cap: int) -> dict:
-    """The registered profile with one number changed, `max_calls_per_goal`: for the zero-cost run to reach its cap in a short goal. The live run never uses it."""
-    raw = json.loads((REPO / "robots" / ROBOT / "profile.json").read_text())
-    raw["variants"]["sim"]["sensors"]["perception"]["max_calls_per_goal"] = cap
-    return raw
-
-
 def prepare(a) -> int:
     from outpost_modelgate.keyfile import read_key_file
     d = Path(a.dir)
@@ -43,19 +36,12 @@ def prepare(a) -> int:
         key_file.chmod(0o600)
     base = a.gateway_base or read_key_file(key_file, var="LITELLM_API_BASE")
     robot = {"registration": str(REPO / "robots" / ROBOT / "registration.json")}
-    if a.cap_demo is not None:
-        from runfile.profilestore import Store
-        src = d / "profile-source.json"
-        src.write_text(json.dumps(lowered_profile(a.cap_demo)))
-        store = d / "state" / "profiles"
-        Store(store).seed(ROBOT, src)
-        robot["profile"] = str(store / ROBOT)
     inst = {"installation": 1, "data": str(d / "data"), "index": str(d / "state" / "index.sqlite"), "state": str(d / "state"),
             "environments": [{"robot": ROBOT, "environment": ENV, "host": f"http://127.0.0.1:{a.port}"}],
             "robots": {ROBOT: robot},
             "gateway": {"base_url": base, "key_file": str(key_file.resolve()), "aliases": {"robot-er2": "yx1000"}, **({"stand_in": True} if a.fake_key else {})}}
     (d / "installation.json").write_text(json.dumps(inst, indent=1))
-    print(f"prepared {d / 'installation.json'}: {ROBOT} in {ENV} on 127.0.0.1:{a.port}, profile {'the registered one with max_calls_per_goal ' + str(a.cap_demo) if a.cap_demo is not None else 'the registered one'}, "
+    print(f"prepared {d / 'installation.json'}: {ROBOT} in {ENV} on 127.0.0.1:{a.port}, the registered profile, "
           f"gateway key file {key_file} (mode {oct(key_file.stat().st_mode & 0o777)})")
     return 0
 
@@ -133,7 +119,7 @@ def goal(a) -> int:
         done = {"within_m": 0.35, "facing_deg": 45.0, "within_s": a.within_s}
     else:
         kind, params, budget, done = "point", {"x": goal_xy[0], "y": goal_xy[1]}, None, {"within_m": 0.25, "within_s": a.within_s}
-    spec = {"kind": kind, "params": params, "budget": budget, "conditions": {"done_when": done, "guardrails": []}, "seed": {"objects": [], "areas": []},
+    spec = {"kind": kind, "params": params, "budget": {**(budget or {}), "usd": a.usd}, "conditions": {"done_when": done, "guardrails": []}, "seed": {"objects": [], "areas": []},
             "goal_run": {"id": 1, "name": "c9", "kind": kind, "robot": ROBOT, "site": None}, "start_pose": dict(zip(("x", "y", "yaw"), start)), "map_mode": "scene"}
     started = ref("goal.start", **spec)
     print("goal.start:", json.dumps({k: started.get(k) for k in ("run_key", "state", "error")}))
@@ -189,7 +175,6 @@ def main() -> int:
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--key-file", required=True)
     p.add_argument("--gateway-base", help="default: LITELLM_API_BASE of the key file")
-    p.add_argument("--cap-demo", type=int, help="the zero-cost run only: the registered profile with this max_calls_per_goal, to see `goal_cap` in a short goal")
     p.add_argument("--fake-key", action="store_true", help="write the key file with a fake key (the zero-cost run)")
     f = sub.add_parser("fake-gateway")
     f.add_argument("dir")
@@ -197,6 +182,7 @@ def main() -> int:
     f.add_argument("--variant", default="perfect", choices=["perfect", "empty", "offset", "wrong-colour", "green-called-red", "late"], help="how the oracle errs (default: it does not)")
     g = sub.add_parser("goal")
     g.add_argument("dir")
+    g.add_argument("--usd", type=float, default=0.5, help="the most the goal may spend on the model, in dollars")
     g.add_argument("--within-s", type=float, default=150.0)
     g.add_argument("--start", type=lambda t: [float(v) for v in t.split(",")], default=START, help="x,y,yaw of the placement (default 0,2.3,1.5708: facing +y, the cubes behind it)")
     g.add_argument("--goal", type=lambda t: [float(v) for v in t.split(",")], default=list(GOAL), help="x,y of the goal (default 1.0,2.3)")

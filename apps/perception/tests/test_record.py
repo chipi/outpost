@@ -23,14 +23,17 @@ rec = record.Recording(tmp / "recordings", "vision.point", clock_ns=lambda: next
 check("a recording that is not started is not open", not rec.open and rec.path is None)
 path = rec.start(max_s=60)
 check("it starts: a file in the folder, named for the sensor", path.parent == tmp / "recordings" and path.name.endswith("-perception.mcap") and rec.open, path)
-for bad in (0, -1, 301, 1e9):
+for bad in (0, -1):
     other = record.Recording(tmp / "other", "vision.point")
     try:
         other.start(bad)
         refused = False
     except ValueError:
         refused = True
-    check(f"a max_s of {bad} is refused: above 0 and at most the cap of 300 s", refused)
+    check(f"a max_s of {bad} is refused: a time is above 0", refused)
+long = record.Recording(tmp / "long", "vision.point")
+check("a search of 15 minutes is recorded: the 300 s of a sensor reader's recording are not this one's", long.start(900.0).exists())
+long.stop()
 try:
     rec.start()
     twice = False

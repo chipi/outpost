@@ -86,7 +86,7 @@ class Stub(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
-        data = json.dumps({"choices": [{"message": {"content": answers["content"]}}]}).encode()
+        data = json.dumps({"choices": [{"message": {"content": answers["content"]}}], **answers.get("more", {})}).encode()
         self.send_response(200)
         for k, v in answers.get("headers", {}).items():
             self.send_header(k, v)
@@ -119,6 +119,12 @@ check("the request is an OpenAI-compatible chat completion: the model, the key, 
       req["path"] == "/v1/chat/completions" and req["auth"] == "Bearer secret-token" and req["body"]["model"] == "some-model"
       and "clean the kitchen" in req["body"]["messages"][1]["content"] and "Kitchen" in req["body"]["messages"][1]["content"]
       and req["body"]["messages"][0]["role"] == "system")
+for said, headers, want in (({}, {}, None), ({}, {"x-litellm-response-cost": "0.0031"}, 0.0031), ({"usage": {"cost": 0.002}}, {"x-litellm-response-cost": "0.0031"}, 0.002),
+                            ({}, {"x-litellm-response-cost": "0.0"}, 0.0), ({"usage": {"cost": "?"}}, {"x-litellm-response-cost": "-1"}, None)):
+    answers.update(more=said, headers=headers)
+    cost = llm.chat("s", {})[1]["cost_usd"]
+    check(f"what a thought cost is what the reply says, {said} {headers}: {want}; not told is not free", cost == want, cost)
+answers.pop("more"), answers.pop("headers")
 n = len(seen)
 planner.plan("go to the kitchen", CTX, llm)
 check("the matcher answers first: a request it understands never reaches the model", len(seen) == n)

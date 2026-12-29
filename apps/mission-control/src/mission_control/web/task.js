@@ -67,11 +67,18 @@ function tkStep(s) {
     s.why && TK.task && TK.task.planner !== "phrases" ? h("div", { class: "tk-note" }, s.why) : null,
     said.length ? h("div", { class: "tk-said" }, said.map((d) => h("div", {}, d.text))) : null));
 }
+function tkSpent(t) {
+  const s = t.spent, most = (t.budget || {}).usd;
+  if (!s || most == null) return "";
+  if (s.unknown) return ", cost not known";
+  if (!s.usd) return "";
+  return `, ${s.unpriced ? "about " : ""}$${s.usd.toFixed(s.usd < 0.1 ? 3 : 2)} of at most $${most.toFixed(2)} spent`;
+}
 const tkSteps = (t) => h("ol", { class: "tk-steps" }, t.steps.map(tkStep));
 function tkMeta(t) {
   if (!t.started_at) return null;
   const s = (t.ended_at || nowS()) - t.started_at, looks = tkRuns().reduce((n, x) => n + (((x.progress || {}).looks) || []).length, 0);
-  return h("div", { class: "tk-meta", id: "task-meta" }, tkClock(Math.max(0, s)) + (looks ? `, ${plural(looks, "picture")} looked at` : ""));
+  return h("div", { class: "tk-meta", id: "task-meta" }, tkClock(Math.max(0, s)) + (looks ? `, ${plural(looks, "picture")} looked at` : "") + tkSpent(t));
 }
 function tkStart(t, words) {
   const b = h("button", { class: "btn primary", type: "button", "data-action": "task-start", "data-fk": "task-start", "data-needs-fresh": "1" }, words);
@@ -123,6 +130,14 @@ function renderTask() {
   });
   if (typed && $("task-reply")) $("task-reply").value = typed;
   applyFreshness();
+}
+
+// What the request may cost. Sent before the robot's own answer about it was here, it asks: what was set last time is never put back to the default by being quick.
+async function tkLimit(r) {
+  const el = $("say-spend");
+  if (el.dataset.robot !== r.id) { const got = await api("GET", `/robots/${encodeURIComponent(r.id)}/tools`); el.dataset.robot = r.id; el.value = got.spend_usd.toFixed(2); }
+  if (el.value.trim() === "" || !(Number(el.value) >= 0)) { el.focus(); throw new Error("Say the most it may cost, in dollars: 0 or more."); }
+  return Number(el.value);
 }
 
 /* --- on the map ------------------------------------------------------------------------------------------- */
@@ -180,8 +195,8 @@ function wireTask() {
     if (TK.sent) return;
     TK.sent = true; $("say-go").disabled = true; $("say-go").textContent = "Planning";       // a language model may take some seconds
     try {
-      const m = mapBody();
-      const t = (await api("POST", "/tasks", { text, robot: r.id, ...(S.site ? { site: S.site } : {}), ...startBody(), ...(m.map_mode === "live" ? {} : m) })).task;
+      const m = mapBody(), spend = await tkLimit(r);
+      const t = (await api("POST", "/tasks", { text, robot: r.id, spend_usd: spend, ...(S.site ? { site: S.site } : {}), ...startBody(), ...(m.map_mode === "live" ? {} : m) })).task;
       if (S.robot !== r.id) return;
       TK.seq++; TK.task = t; TK.trail = []; $("say").value = ""; tkRead(); renderTask(); requestDraw();       // what was said stands over the plan now
     } finally { TK.sent = false; $("say-go").disabled = !!robot() && !mcUp(robot()); $("say-go").textContent = "Plan"; }

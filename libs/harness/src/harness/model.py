@@ -30,14 +30,27 @@ class Model:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
                 sha = {k: resp.headers.get(h) for k, h in (("request_sha256", "X-Outpost-Request-Sha256"), ("prompt_sha256", "X-Outpost-Prompt-Sha256"))}
-                answer = json.loads(resp.read())
+                answer, priced = json.loads(resp.read()), resp.headers.get("x-litellm-response-cost")
             content = answer["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as exc:
             kind = _error_type(exc)
             raise PlanError("planner_failed", f"the planner did not answer: {type(exc).__name__}: {exc}" + (f" (error.type {kind})" if kind else "")) from None
         except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError, TypeError) as exc:
             raise PlanError("planner_failed", f"the planner did not answer: {type(exc).__name__}: {exc}") from None
-        return (content if isinstance(content, str) else ""), {"model": self.model, **sha}
+        return (content if isinstance(content, str) else ""), {"model": self.model, **sha, "cost_usd": cost_of(answer, priced)}
+
+
+def cost_of(answer: dict, header: str | None) -> float | None:
+    """What a call cost in dollars, as the reply says it (its usage, else the proxy's header); None when it does not. A free model says 0."""
+    usage = answer.get("usage") if isinstance(answer.get("usage"), dict) else {}
+    for said in (usage.get("cost"), header):
+        try:
+            cost = float(said)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= cost < float("inf"):
+            return cost
+    return None
 
 
 def json_in(said: str):

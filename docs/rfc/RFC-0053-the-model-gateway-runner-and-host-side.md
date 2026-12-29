@@ -626,7 +626,7 @@ stage (a) serves.
 | `wall_ns` | the process's clock when it answered this request (on the socket; in the recording, the completion time) |
 | `seq` | an integer: 0 before any ask has finished, then +1 for every finished ask, answer or no-answer. **A consumer takes a `seq` once.** `SemanticMap.integrate` adds one sighting per matched detection (`libs/worldmodel/src/worldmodel/semantic_map.py:189`, `o.n + 1`), so reading the same answer twice would confirm an object from one look (`CONFIRM_N` is 3, `:18`) |
 | `status` | `"answer"` or `"unavailable"`. `"answer"`: `detections` may be empty, and empty means the model looked and returned none of the labels, which is weak evidence of absence (B2 T1: ER 2 returned empty answers in 20 % of calls). `"unavailable"`: `reason` is present, `detections` is `[]`, and it is read as **no information, never as nothing there** |
-| `reason` | the gateway's reason for the ask (`timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`, `unavailable`; `goal_ended` is written to the call record only, because the goal is over when it occurs, Q27), or one of the process's own: `no_frame`, `no_camera`, `goal_cap` (3.9.3) or `starting` (`seq` is 0) |
+| `reason` | the gateway's reason for the ask (`timeout`, `over_budget`, `parse_failure`, `cache_miss`, `refused`, `unavailable`; `goal_ended` is written to the call record only, because the goal is over when it occurs, Q27), or one of the process's own: `no_frame`, `no_camera`, `goal_cap` (the goal's time), `mission_budget` (its money, 3.9.3) or `starting` (`seq` is 0) |
 | `final` | boolean. True when the process will make no further ask in this goal (the table below). A navigator reads it as "no information, for good" |
 | `captured_at_ns` | the frame's capture time, echoed from the gateway's answer (RFC-0052 section 1: `captured_at_ns` is echoed "so a late answer pairs with the state at capture"); `null` when no frame was captured |
 | `answered_at_ns` | the process's clock when the ask finished; `null` while `seq` is 0 |
@@ -1241,7 +1241,6 @@ Proposed block, `variants.sim.sensors.perception`:
 | `max_answer_age_s` | 8.0 | `chosen` | the oldest capture accepted when the answer arrives; above the longest measured detect (5 s) with margin; sets the length of the pose trail (3.8.3) |
 | `lost_after_s` | 30.0 | `chosen` | no `answer` for this long raises `perception_lost` (stage (a)) |
 | `unscored_confidence` | 0.5 | `chosen` | Q34 |
-| `max_calls_per_goal` | a ceiling only, see 3.9.3 | `chosen` | Q40 |
 | `vocabulary.<kind>.radius_m`, `z0`, `z1` | per kind | `assumed` until the object's size is a declared fact | 3.8.1 |
 | `vocabulary.<kind>.hue_deg` and the four `colour_*` | optional, all or none: the hues a kind's colour may have, and how much of the square round a point must show one, or the point is dropped with its reason in `dropped` | `chosen` | built 2026-12-29, `colour.py` |
 
@@ -1280,7 +1279,18 @@ were billed and not parsed.
   calls, 69 minutes of one 3 s loop. **The same key serves the Workshop's first use (W1) and B2's
   experiments** (7.2), so a long slow-loop goal can spend the Workshop's budget. A key for the
   perception process alone is Q36.
-- **The per-goal cap.** The process stops asking after `max_calls_per_goal` asks and answers
+- **Amended 2026-12-29 (the operator): no fixed number of calls; a goal's time and its money end its
+  asks.** This replaces the answer to Q40 and the paragraph below. The operator: "replace the fixed
+  picture number with the search's time plus a spending limit of $0.50 per mission that you can
+  change". The process gets `max_s` and `max_usd` in `record.start`: it makes at most
+  `max_s / period_s` asks (`goal_cap`), and none that would take the goal over `max_usd`
+  (`mission_budget`), a new reason of its own, final. The price of the next call is the dearest so far;
+  before a reply has named one, and for a reply that names none, 0.01 dollars. A process with a real
+  gateway refuses a goal with no `max_usd` (`no_budget`). The runner takes the sum from
+  `goal.start`'s `budget.usd` (navigator contract 1.16) and never sends it to the navigator; Mission
+  Control gives each step what its request has left. `max_calls_per_goal` is out of the profile. The
+  300 s cap is a sensor reader's: the perception process's recording has none, as a search takes minutes.
+- **The per-goal cap (as it was).** The process stops asking after `max_calls_per_goal` asks and answers
   `unavailable` with `final: true` and the reason **`goal_cap`**, the process's own (3.2).
   Recommended: the cap is the goal's own time limit divided by `period_s`, so there is no new
   constant. The process learns the limit from the `max_s` the referee sends in `record.start`

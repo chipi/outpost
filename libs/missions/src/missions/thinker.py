@@ -34,7 +34,7 @@ def planner(llm, ctx, home: dict | None, kinds=()):
 
     def think(view: dict) -> dict:
         steps = [{"say": s["say"], "tool": s["tool"], "inputs": s["inputs"], "result": s["result"]} for s in view["steps"] if "result" in s]
-        said, _ = llm.chat(SYSTEM, {"request": view["text"], "tools": {t: INPUTS[t] for t in view["tools"]}, "rooms": [{"id": a["id"], "name": a["name"]} for a in ctx.areas],
+        said, call = llm.chat(SYSTEM, {"request": view["text"], "tools": {t: INPUTS[t] for t in view["tools"]}, "rooms": [{"id": a["id"], "name": a["name"]} for a in ctx.areas],
                                     "kinds": sorted(set(ctx.kinds) | set(kinds)), "names": [o["label"] for o in ctx.objects if o.get("label")],
                                     "home": {k: round(home[k], 2) for k in ("x", "y")} if home else None, "steps": steps, "left": view["left"],
                                     "questions": view.get("questions", [])})
@@ -43,14 +43,14 @@ def planner(llm, ctx, home: dict | None, kinds=()):
         except ValueError as exc:
             said, broken = None, f"the planner's answer was not whole JSON ({exc})"
         if not isinstance(said, dict):
-            return {"broken": broken}               # refused by the task, which asks again a few times; a model that does not answer at all is an error, and ends it
+            return {"broken": broken, "call": call}               # refused by the task, which asks again a few times; a model that does not answer at all is an error, and ends it
         nxt = said.get("next")
         if isinstance(nxt, dict) and nxt.get("tool") == "report":        # a small model's way to write a report (gemma4 12B, 2026-12-29): what it says is checked like any other
             given = nxt["inputs"] if isinstance(nxt.get("inputs"), dict) else {}
             nxt = {"report": given.get("report") or "done", "answer": given.get("answer") or nxt.get("answer") or nxt.get("say")}
         if isinstance(nxt, dict) and "report" in nxt:
-            return {**said, "next": checked(nxt, view["steps"], ctx)}
-        return said
+            return {**said, "next": checked(nxt, view["steps"], ctx), "call": call}
+        return {**said, "call": call}
 
     return think
 

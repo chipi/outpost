@@ -5,6 +5,7 @@ Pure rules: no robot, no thread, no clock of its own, and no tool: which there a
   budget. It says what comes next; what happened is this module's to say, so it cannot rewrite a step that ended.
 - **`next`** is `{tool, inputs}`, or `{ask: question, options}`, or `{report: outcome, answer}`, which ends the task. An unknown tool or a bad input is that
   step's result, `refused`, and the planner may do better: REFUSALS in a row end the task.
+- **Money** (`budget["usd"]`, none unless given): the planner's calls and what the steps say they spent count towards one limit. It is asked before a thought, so the last one does not go over.
 - **A step a STOP ended ends the task**, whatever the planner would say, and nothing starts it again.
 - **Every version of the plan is kept** with its reason."""
 
@@ -15,6 +16,7 @@ ENDS = ("done", "not_found", "impossible", "stopped", "failed")
 STEP_STATES = ("done", "now", "next", "dropped", "failed")
 BUDGET = {"steps": 12, "minutes": 30.0, "thoughts": 20}      # thoughts: how often the planner is asked, a language model's cost
 REFUSALS = 3
+PRICE_ASSUMED_USD = 0.01        # what a thought is taken to cost before a reply has named a price, and one whose reply names none: chosen
 ASKS = 3                # questions to the operator in one task
 
 
@@ -40,6 +42,7 @@ class Loop:
         self.steps: list = []           # {id, tool, inputs, say, state, why?, run?, result?}
         self.versions: list = []        # {n, at, why, steps: [{id, say, state}]}
         self.refusals = 0
+        self.spent, self._dearest = {"usd": 0.0, "unpriced": 0, "unknown": False}, None        # `unpriced`: thoughts counted at the assumed price; `unknown`: a step did not say what it spent
         self.by = by            # who plans: "phrases", or the language model's name
         self.later, self.wants, self.thoughts = later, False, 0
         self.asked, self.questions, self._before = None, [], None      # the open question {question, options}; the answered ones {question, answer}
@@ -67,6 +70,11 @@ class Loop:
         spent = (now - self.began) / 60.0 if self.began is not None else 0.0
         return {"steps": self.budget["steps"] - used, "minutes": round(max(self.budget["minutes"] - spent, 0.0), 1)}
 
+    def money_left(self) -> float | None:
+        """What may still be spent, in dollars; None with no limit. After a step that could have spent and did not say, nothing: the limit is never passed by not knowing."""
+        limit = self.budget.get("usd")
+        return None if limit is None else 0.0 if self.spent["unknown"] else round(max(limit - self.spent["usd"], 0.0), 6)
+
     def view(self, now: float) -> dict:
         """What the planner sees."""
         return {"text": self.text, "tools": self.tools, "steps": [dict(s) for s in self.steps], "left": self.left(now),
@@ -75,7 +83,7 @@ class Loop:
     def to_json(self) -> dict:
         return {"text": self.text, "state": self.state, "answer": self.answer, "confirm_each": self.confirm_each, "budget": self.budget, "tools": self.tools,
                 "steps": [dict(s) for s in self.steps], "versions": list(self.versions), "created_at": self.created, "started_at": self.began, "ended_at": self.ended,
-                "planner": self.by, "thinking": self.wants and self.state in OPEN, "thoughts": self.thoughts, "asked": self.asked, "questions": [dict(q) for q in self.questions]}
+                "planner": self.by, "thinking": self.wants and self.state in OPEN, "thoughts": self.thoughts, "spent": dict(self.spent), "asked": self.asked, "questions": [dict(q) for q in self.questions]}
 
     # ---- the loop ----------------------------------------------------------------------------------------------------------
     def propose(self, now: float) -> None:
@@ -92,10 +100,15 @@ class Loop:
     def launched(self, run: int) -> None:
         self.current()["run"] = run
 
-    def finished(self, result: dict, now: float) -> None:
-        """`result`: {state, reason?, ...facts}: how the step's goal ended, in the navigator contract's words."""
+    def finished(self, result: dict, now: float, spend: dict | None = None) -> None:
+        """`result`: {state, reason?, ...facts}: how the step's goal ended, in the navigator contract's words. `spend`: {usd, unpriced} it cost, {} when it does not say; None for a step that
+        costs nothing."""
         if self.state not in OPEN:
             return
+        if spend is not None:
+            self.spent["usd"] = round(self.spent["usd"] + spend.get("usd", 0.0), 6)
+            self.spent["unpriced"] += spend.get("unpriced", 0)
+            self.spent["unknown"] |= "usd" not in spend
         step = self.current()
         step["result"] = result
         step["state"] = "done" if result["state"] in self.WORKED else "failed"
@@ -143,6 +156,8 @@ class Loop:
     # ---- inside ------------------------------------------------------------------------------------------------------------
     def _round(self, now: float) -> None:
         self.wants = True
+        if self._too_dear(now):
+            return
         while not self.later and self.wants and self.state in OPEN:
             self.take(self.think(self.view(now)), now)
 
@@ -160,6 +175,8 @@ class Loop:
         if self.state not in OPEN or not self.wants:
             return
         self.thoughts += 1
+        if isinstance(out, dict) and "call" in out:
+            self._pay((out["call"] or {}).get("cost_usd"))
         if isinstance(out, PlanError):
             self._end("failed", f"I could not plan the next step: {out}.", now)
             return
@@ -194,6 +211,22 @@ class Loop:
         if self.began is not None and self.confirm_each:
             self.state = "waiting"
 
+    def _price(self) -> float:
+        return PRICE_ASSUMED_USD if self._dearest is None else self._dearest
+
+    def _pay(self, cost: float | None) -> None:
+        self.spent["usd"] = round(self.spent["usd"] + (self._price() if cost is None else cost), 6)
+        self.spent["unpriced"] += cost is None
+        self._dearest = self._dearest if cost is None else max(cost, self._dearest or 0.0)
+
+    def _too_dear(self, now: float) -> bool:
+        """End a task whose next thought would go over its money. The phrases cost nothing, so a task they plan goes on."""
+        left = self.money_left()
+        if self.by == "phrases" or left is None or self._price() <= left:
+            return False
+        self._end("failed", f"This request's spending limit of ${self.budget['usd']:.2f} is reached, so I stopped. {self.say_all([s for s in self.steps if 'result' in s])}".strip(), now)
+        return True
+
     def _refuse(self, reason: str, step: dict | None, plan: list, why: str, now: float) -> None:
         """An answer that cannot be done is that step's result, so the planner may do better; too many in a row end the task."""
         self.refusals += 1
@@ -204,6 +237,8 @@ class Loop:
             self._end("failed", f"I could not find {self.NO_STEP}: {reason}.", now)
         elif self.thoughts >= self.budget["thoughts"]:
             self._end("failed", "I thought about it too often without getting further.", now)
+        else:
+            self._too_dear(now)
 
     def _merge(self, plan: list, step: dict | None, why: str, now: float) -> None:
         """The steps that ended stay as they are, then the new one, then what the planner expects after it."""

@@ -71,11 +71,11 @@ def build(args, registry, key, gateway=None):
     asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), keep_depth=True, run_clock=clock,
                       **({} if clock is None else {"image": functools.partial(imageclient.image, timeout=STEPPED_IMAGE_S)}), say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
 
-    def make_loop(max_s):
-        asker.begin(max_s)
+    def make_loop(max_s, max_usd=None):
+        asker.begin(max_s, max_usd)
         return ask.Loop(asker)
 
-    return cfg, control.Control(rec, make_loop, say=asker._say), asker
+    return cfg, control.Control(rec, make_loop, say=asker._say, costs=not getattr(args, "stand_in", False)), asker
 
 
 def serve(args, registry=None, key=None, gateway=None) -> None:

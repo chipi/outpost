@@ -105,8 +105,11 @@ try:
     check("a command a device has and this process has not is -32601", a("settings.apply", settings={})["error"]["code"] == -32601 and a("snapshot")["error"]["code"] == -32601)
     check("nothing is asked of a model before record.start", provider.requests == [] and face.calls == 0)
 
-    started = a("record.start", streams=["answers", "calls"], max_s=2.0)["result"]
-    check("record.start gives the file, the streams and the time", Path(started["path"]).exists() and started["streams"] == ["answers", "calls"] and started["max_s"] == 2.0, started)
+    refused = a("record.start", max_s=2.0)["error"]
+    check("a goal that does not say what it may spend is refused, and no model is asked", refused["data"]["code"] == "no_budget" and "budget.usd" in refused["message"] and provider.requests == [], refused)
+    check("... as is one that says something else than a sum", all(a("record.start", max_usd=bad)["error"]["code"] == -32602 for bad in (-1, "0.5", True)))
+    started = a("record.start", streams=["answers", "calls"], max_s=2.0, max_usd=1.0)["result"]
+    check("record.start gives the file, the streams and the time", Path(started["path"]).exists() and started["streams"] == ["answers", "calls"] and started["max_s"] == 2.0 and started["max_usd"] == 1.0, started)
     time.sleep(1.0)
     live = nav.call("perception.detect")
     check("a navigator asks the seam while the goal runs and gets the latest answer", live["seq"] >= 1 and live["status"] == "answer" and live["detections"][0]["kind"] == "red_cube", live)
@@ -123,7 +126,7 @@ try:
     pf.poll()
     check("the file is a part: part_entry takes it", sensors.part_entry(Path(stopped["path"]), pf.meta, set())["sensor"] == "perception")
     check("the key is in no byte of the recording", fakes.KEY.encode() not in Path(stopped["path"]).read_bytes())
-    check("a second goal on the same process: another file, the counters its own", a("record.start", max_s=1.0)["result"]["path"] != started["path"])
+    check("a second goal on the same process: another file, the counters its own", a("record.start", max_s=1.0, max_usd=1.0)["result"]["path"] != started["path"])
     time.sleep(1.2)
     second = a("record.stop")["result"]
     check("... and its own cap: 1 s over 0.3 s is 3", second["messages"]["calls"] == 3 and second["perception"]["asks"] == 3, second)
@@ -133,7 +136,7 @@ try:
     # the controller that drops with a recording running ends the asks and the file: no paid call goes on with no one to read it
     c = Seam(addr["control"])
     c("controller.acquire")
-    c("record.start", max_s=60.0)
+    c("record.start", max_s=60.0, max_usd=1.0)
     time.sleep(0.5)
     c.close()
     time.sleep(0.8)

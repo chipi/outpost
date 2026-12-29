@@ -110,14 +110,6 @@ def stop_started(host_url: str | None, env: dict) -> None:
     GONE["started"].clear()
 
 
-def cap_of_profile() -> int | None:
-    try:
-        raw = json.loads((REPO / "robots" / ROBOT / "profile.json").read_text())
-        return raw["variants"]["sim"]["sensors"]["perception"]["max_calls_per_goal"]
-    except (OSError, ValueError, KeyError):
-        return None
-
-
 def installation(d: Path, ports: dict, key_file: Path, base: str, stand_in: bool) -> dict:
     return {"installation": 1, "data": str(d / "d"), "index": str(d / "s" / "index.sqlite"), "state": str(d / "s"), "observatory": f"http://127.0.0.1:{ports['observatory']}",
             "environments": [{"robot": ROBOT, "environment": ENV, "host": f"http://127.0.0.1:{ports['host']}"}],
@@ -126,13 +118,10 @@ def installation(d: Path, ports: dict, key_file: Path, base: str, stand_in: bool
 
 
 def confirm_live(key_file: Path, base: str) -> None:
-    cap = cap_of_profile()
     say("\n*** THIS MAKES PAID CALLS ***")
     say(f"Every ask the camera AI makes goes to {base} with the key in {key_file} and costs money.")
-    say(f"The cap is the robot's profile's max_calls_per_goal: {cap if cap is not None else 'not readable: do not go on'} calls per goal, one every 3 s while the goal runs;")
-    say("a goal sent more than once, or a long one, spends that much each time. The key's own budget is the second limit. Nothing here changes either number.")
-    if cap is None:
-        raise SystemExit("refused: the cap could not be read from the profile")
+    say("Each request has its own limit, \"Up to $\" beside the Plan button (0.50 dollars unless you change it); a goal started by hand may spend 0.50 dollars.")
+    say("Each one spends its own. The key's own budget is the second limit.")
     if input("Type yes to go on: ").strip() != "yes":
         raise SystemExit("not confirmed: nothing was started")
 
@@ -287,7 +276,7 @@ def main() -> int:
             say("4. When it ends, 'Runs in the Observatory' shows the run with a 'Camera AI' line: asks, found, matched, wrong, missed, the errors in metres, and who answered.")
             say("   'Score in the Observatory' opens the full numbers.")
             if not stand_in:
-                say("\nPAID: each goal makes calls to the real gateway, up to the cap above.")
+                say("\nPAID: each goal makes calls to the real gateway, up to its own limit.")
             say("\nCtrl-C stops the robot and the four programs started here (and only those).")
             while True:
                 for name, p in GONE["started"]:

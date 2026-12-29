@@ -69,10 +69,11 @@ _BROKEN = _obj(["name", "detail"], name=_STR, detail=_STR)
 _PROGRESS = _note(_obj([], elapsed_s=_NUM, guardrails_ok=_list(_STR), guardrails_robot_side=_list(_enum(GUARDRAILS)),
                        pose=_obj(["x", "y", "yaw", "frame"], x=_NUM, y=_NUM, yaw=_NUM, frame=_STR), distance_left_m=_NUM, legs=_INT,
                        plan={**_list(_list(_NUM)), "maxItems": 200},
-                       looks=_list(_list(_list(_NUM))), seen_objects=_list(_obj(["kind", "x", "y"], kind=_STR, x=_NUM, y=_NUM))),
+                       looks=_list(_list(_list(_NUM))), seen_objects=_list(_obj(["kind", "x", "y"], kind=_STR, x=_NUM, y=_NUM)),
+                       spend=_obj(["usd", "calls", "unpriced"], usd=_NUM, calls=_INT, unpriced=_INT)),
                   "The navigator's own account of the goal so far; the contract names `pose`, `guardrails_robot_side` and (1.12) `plan`: "
                   "the path still ahead, [x, y] points in the pose's frame, at most 200; and (1.14) `looks`, the outline of the floor each answered picture covered, with `seen_objects`, "
-                  "the objects the goal has confirmed, both in that frame too.")
+                  "the objects the goal has confirmed, both in that frame too. (1.16) `spend` is the runner's, on a goal that ended: what its calls to a model cost, how many, and how many had no price named.")
 _GRID = _note(_obj(["res_m", "origin", "width", "height", "cells"], res_m=_NUM, origin={"type": "array", "items": _NUM, "minItems": 2,
                                                                                          "maxItems": 2},
                    width=_INT, height=_INT, cells=_STR, units={"const": "site"}),
@@ -101,7 +102,7 @@ def _answer_or_error(success: dict) -> dict:
 def _goal_start_params() -> dict:
     guardrail = _obj(["name"], name=_enum(GUARDRAILS), m=_NUM)
     conditions = _obj([], done_when=_obj([], within_s=_NUM), guardrails=_list(guardrail), clearance_m=_NUM)
-    spec = _obj(["kind"], kind=_enum(GOAL_KINDS), params=_ANY_OBJECT, budget=_obj([], minutes=_NUM), conditions=conditions,
+    spec = _obj(["kind"], kind=_enum(GOAL_KINDS), params=_ANY_OBJECT, budget=_obj([], minutes=_NUM, usd=_NUM), conditions=conditions,
                 start_pose=_XYYAW, not_enforced=_list(_enum(GUARDRAILS)), seed=_ANY_OBJECT, goal_run=_ANY_OBJECT, scene=_STR)
     # budget, params and conditions are listed without `?` in CONTRACT.md, but both navigators default each and the contract test
     # starts goals without a budget: only `kind` is required, and the point kind's own `params {x, y}`.

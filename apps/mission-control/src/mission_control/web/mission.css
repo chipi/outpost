@@ -35,6 +35,9 @@ body.on-mission > :is(header, footer, .stopfail, .alarms) { flex: none; }
 .mc-line { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-2); }
 .mc-line > .btn { margin-left: auto; } #mc-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mc-chip { position: relative; display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: none; color: var(--text-2); font-size: var(--fs-2); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.mc-spend { gap: 2px; padding-right: 3px; white-space: nowrap; } .mc-spend:focus-within { border-color: var(--line-focus); }
+.mc-spend input { width: 4.2ch; height: 20px; min-height: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--text-1); font: inherit; font-variant-numeric: tabular-nums; appearance: textfield; }
+.mc-spend input::-webkit-inner-spin-button { appearance: none; }
 .mc-chip:hover, .mc-chip[aria-expanded="true"] { border-color: var(--line-hover); color: var(--text-1); }
 #mc-tool-list:not([hidden]) { display: grid; gap: 4px; padding-top: var(--sp-2); border-top: 1px solid var(--line-subtle); font-size: var(--fs-2); }
 #mc-tool-list div { display: flex; justify-content: space-between; gap: var(--sp-3); } #mc-tool-list b { font-weight: 400; } #mc-tool-list code { color: var(--text-3); }

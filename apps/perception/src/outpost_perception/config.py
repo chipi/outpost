@@ -24,7 +24,6 @@ class Config:
     max_answer_age_s: float
     lost_after_s: float
     unscored_confidence: float
-    max_calls_per_goal: int
     assoc_m: float
     vocabulary: dict            # kind -> {radius_m, z0, z1, aliases?, radius_min_m?, radius_max_m?, hue_deg?}
     camera: str                 # the depth camera's sensor id
@@ -74,7 +73,7 @@ def from_profile(data: dict) -> Config:
     mount["pitch_deg"] += float(per.get("standing_pitch_deg", 0.0))      # where the camera is when the body stands: the kit's weight tips it, and the mount says where it was built
     mount["z_m"] += float(per.get("standing_z_m", 0.0))
     return Config(per["segment"], float(per["period_s"]), float(per["max_answer_age_s"]), float(per["lost_after_s"]), float(per["unscored_confidence"]),
-                  int(per["max_calls_per_goal"]), float(per["assoc_m"]), {k: dict(v) for k, v in per["vocabulary"].items()}, cameras[0], mount,
+                  float(per["assoc_m"]), {k: dict(v) for k, v in per["vocabulary"].items()}, cameras[0], mount,
                   int(cam["width_px"]), int(cam["height_px"]), float(cam["hfov_deg"]), float(cam["range_m"]), float(cam["range_min_m"]),
                   float(per.get("moving_period_s", per["period_s"])), float(per["answer_delay_s"]) if "answer_delay_s" in per else None, colour or None)
 

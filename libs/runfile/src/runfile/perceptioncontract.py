@@ -20,10 +20,10 @@ STATUSES = ("answer", "unavailable")
 # the gateway's reasons for an ask (RFC-0052 section 1.1); `goal_ended` is in the call record only, never in a result: the goal is over when it occurs (Q27)
 GATEWAY_REASONS = ("timeout", "over_budget", "parse_failure", "cache_miss", "refused", "unavailable")
 # the process's own: no frame from the image socket, no camera at all, the per-goal cap (3.9.3), and the state before the first ask has finished
-OWN_REASONS = ("no_frame", "no_camera", "goal_cap", "starting")
+OWN_REASONS = ("no_frame", "no_camera", "goal_cap", "mission_budget", "starting")
 REASONS = GATEWAY_REASONS + OWN_REASONS
 # `final`: the process will make no further ask in this goal (3.2's table); `refused` is final only after REFUSED_FINAL_N in a row (a configuration error that retrying only repeats)
-ALWAYS_FINAL = ("over_budget", "cache_miss", "no_camera", "goal_cap")
+ALWAYS_FINAL = ("over_budget", "cache_miss", "no_camera", "goal_cap", "mission_budget")
 REFUSED_FINAL_N = 3
 RESULT_KEYS = ("wall_ns", "seq", "status", "final", "captured_at_ns", "answered_at_ns", "detections", "dropped")
 RECORDED_KEYS = ("frame_id", "request_sha256")      # what the recording adds to the result: the ask's frame and its line in /perception/calls

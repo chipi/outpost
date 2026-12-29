@@ -326,7 +326,6 @@
      "max_answer_age_s": 8.0,
      "lost_after_s": 30.0,
      "unscored_confidence": 0.5,
-     "max_calls_per_goal": 200,
      "assoc_m": 0.15,
      "vocabulary": {
       "red_cube": {
@@ -352,7 +351,6 @@
       "max_answer_age_s": "chosen",
       "lost_after_s": "chosen",
       "unscored_confidence": "chosen",
-      "max_calls_per_goal": "chosen",
       "assoc_m": "chosen",
       "vocabulary.red_cube.radius_m": "assumed",
       "vocabulary.red_cube.z0": "assumed",

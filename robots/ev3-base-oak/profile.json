@@ -422,7 +422,6 @@
           "max_answer_age_s": 8.0,
           "lost_after_s": 30.0,
           "unscored_confidence": 0.5,
-          "max_calls_per_goal": 120,
           "assoc_m": 0.15,
           "standing_pitch_deg": -1.24,
           "standing_z_m": 0.0013,
@@ -463,7 +462,6 @@
             "max_answer_age_s": "chosen",
             "lost_after_s": "chosen",
             "unscored_confidence": "chosen",
-            "max_calls_per_goal": "chosen",
             "assoc_m": "chosen",
             "colour_window_px": "chosen",
             "colour_saturation_min": "chosen",
@@ -489,7 +487,7 @@
             "vocabulary.yellow_cube.hue_deg": "chosen"
           },
           "measured": "standing_pitch_deg and standing_z_m: measured in MuJoCo 2026-12-26, zero power, 3 s simulated, four starts and headings, the same to 4 decimals: the camera rests at pitch 13.7626 where its mount says 15 (nose up) and 0.1463 m high where it says 0.145; x moves -1.8 mm and is left out; 13.64 while pivoting at power 20; hard starts and stops not measured; test_mj_ev3_oak.py measures both again. answer_delay_s: the median latency of the 90 answers robot-er2 gave in the eight paid cube goals of 2026-12-28 (their call records; 0.93 s at least, 3.40 s for nine in ten, 7.71 s at most). colour_* and hue_deg: chosen on 95 pictures of 2026-12-29 and then tried once, unchanged, on the saved pictures of ten paid robot-er2 runs (77 right points, none dropped, the smallest share 0.44; under 1 m to about 4 m) and of one drive with a small open model (6 right, none dropped; 29 wrong, 24 dropped); shade not tried apart. The rest is not measured: every number is chosen for the c9 run of RFC-0053 (one capped goal on a live model, the operator's order of 2026-12-26); the latencies B2 T1 measured are one session's, on frames of the computer vision session's renders. The vocabulary is one kind per colour (RFC-0058 D3): the kinds of the four objects of scenes/apartment-objects, 0.1 m on a side (radius_m is half of that); the referee's check pairs a detection with an object of its own kind, so a wrong colour is a wrong answer, and an answer of plain `cube` is outside the vocabulary: dropped and counted",
-          "why": "answer_delay_s: only a stepped run (RFC-0062) reads it: the clock stands while the model works, and the answer arrives this much later. moving_period_s: a picture this often while the robot drives, period_s while it stands to look (33 to 37 of 49 pictures of the failed searches of 2026-12-28 were taken driving; the operator's go of that day). The rest: how often and how many times the perception process asks a model (max_calls_per_goal 120, the operator's go of 2026-12-29: at 50, the cap of the c9 run, a search of a made apartment saw 87 to 89% of its floor; a paid model's call costs about 0.0024 USD), how old an answer may be, when silence is `perception_lost`, and what a kind's nominal size is; the block is in the simulator's variant only, a remote model being the simulator's (ADR-0028 decision 6)"
+          "why": "answer_delay_s: only a stepped run (RFC-0062) reads it: the clock stands while the model works, and the answer arrives this much later. moving_period_s: a picture this often while the robot drives, period_s while it stands to look (33 to 37 of 49 pictures of the failed searches of 2026-12-28 were taken driving; the operator's go of that day). The rest: how often the perception process asks a model, how old an answer may be, when silence is `perception_lost`, and what a kind's nominal size is; the block is in the simulator's variant only, a remote model being the simulator's (ADR-0028 decision 6)"
         }
       },
       "subsystems": [

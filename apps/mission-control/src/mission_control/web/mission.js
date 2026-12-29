@@ -153,7 +153,11 @@ function paintLine(r) {
   const T = MC.tools[r.id], n = T && T.tools ? T.tools.length : 0, chip = $("mc-tools"), up = mcUp(r), say = $("say");
   chip.hidden = !n; chip.textContent = plural(n, "tool");
   $("mc-model").textContent = T && T.tools ? (T.model ? `${T.model}, when it is needed` : "no language model") : "";
-  syncKids($("mc-tool-list"), ...((T && T.tools) || []).map((t) => h("div", null, h("b", null, tkUpper(TOOL_WORDS[t] || t)), h("code", null, t))));
+  $("mc-model").title = $("mc-model").textContent;
+  syncKids($("mc-tool-list"), T && T.tools && T.model ? h("div", null, h("b", null, "Language model"), h("code", null, T.model)) : null, ...((T && T.tools) || []).map((t) => h("div", null, h("b", null, tkUpper(TOOL_WORDS[t] || t)), h("code", null, t))));
+  const spend = $("say-spend");
+  spend.closest("label").hidden = !(T && T.tools && (T.model || T.sees));        // nothing it could spend on: nothing to set
+  if (T && T.spend_usd != null && spend.dataset.robot !== r.id) { spend.dataset.robot = r.id; spend.value = T.spend_usd.toFixed(2); }       // what this robot's last request was given, once
   $("mc-earlier").href = missionOf(r.id, "earlier");
   if (say.disabled === up) { say.disabled = !up; $("say-go").disabled = !up || TK.sent; }
   const ph = up ? "What should the robot do?" : "Start the robot first";
@@ -305,6 +309,7 @@ function wireMission() {
   $("where-veil").addEventListener("click", closeWhere);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && MC.where) closeWhere(); });
   $("mc-switch").addEventListener("click", (e) => { const b = e.target.closest("[data-mview]"); if (b) { MC.view = b.dataset.mview; renderMission(); } });
+  $("say-spend").addEventListener("change", (e) => { if (e.target.value.trim() !== "" && Number(e.target.value) >= 0) e.target.value = Number(e.target.value).toFixed(2); });
   $("mc-tools").addEventListener("click", () => { const l = $("mc-tool-list"); l.hidden = !l.hidden; $("mc-tools").setAttribute("aria-expanded", String(!l.hidden)); });
   window.addEventListener("hashchange", renderMission);
   setInterval(() => { const r = robot(); if (r && mcPlace().page === "mission") paintLive(r); }, 1000);

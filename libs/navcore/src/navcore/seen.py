@@ -223,12 +223,13 @@ class Seeker:
         return f"looked from {places} place{'s' * (places != 1)} and saw {self.views.share():.0%} of the floor that can be seen" + (f"; {self.lost} places could not be reached" if self.lost else "")
 
     def model_failed(self) -> str:
-        """The reason of a goal the model let down (RFC-0053 Q39): `perception_over_budget` when the calls were spent, else the latest cause it gave."""
+        """The reason of a goal the model let down (RFC-0053 Q39): whose limit it was when no further call is allowed (the goal's time, the mission's money, the key's own cap: each is put right elsewhere), else the latest cause it gave."""
         intake = self.nav.intake
         reasons = intake.counts["unavailable"]
         why = intake.final if intake.final and intake.final != "answer" else intake.why
-        if why in ("goal_cap", "over_budget"):
-            return f"perception_over_budget: no further call to the model is allowed in this goal, and no {self.name} is confirmed"
+        code = {"goal_cap": "perception_over_budget", "mission_budget": "perception_mission_budget", "over_budget": "perception_key_budget"}.get(why)
+        if code:
+            return f"{code}: no further call to the model is allowed in this goal, and no {self.name} is confirmed"
         return f"perception_{why or 'no_answer'}: the model did not answer for all the robot looked at, so nothing can be said of what is there ({reasons or 'no answer at all'})"
 
     # ---- going -----------------------------------------------------------------------------------------------------------

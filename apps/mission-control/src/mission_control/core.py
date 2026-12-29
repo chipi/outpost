@@ -12,6 +12,7 @@ from pathlib import Path
 
 from robotgate import GateError, ProtocolError
 from runfile import goalspec, gridfile
+from runfile.navcontract import by_perception
 
 from . import description, goals, planning, worlds
 from .errors import ApiError, conflict, invalid, not_found
@@ -558,6 +559,7 @@ class MissionControl:
         if target == "real" and rt.cfg.kind == "fake":
             raise invalid("the fake robot is not a real robot")
         goal = planning.validate(goal_spec, require_name=False)
+        spend = planning.spend_of(body)
         start_pose = goals.start_pose(body.get("start_pose"))
         site_id = self._site_of(body, rt)
         chosen = self._map_choice(rt, *goals.map_request(body), site_id, target)
@@ -568,7 +570,7 @@ class MissionControl:
                 raise conflict("robot_busy", f"goal run {rt.active.id} holds {rt.cfg.id}", goal_run=rt.active.id)
             if self.tasks.holds(rt.cfg.id) not in (None, task):
                 raise conflict("robot_busy", f"task {self.tasks.holds(rt.cfg.id)} holds {rt.cfg.id}: stop it first", task=self.tasks.holds(rt.cfg.id))
-            return self._create_and_start(rt, goal, goal_id, site_id, target, None, client, start_pose, chosen, carry_on)
+            return self._create_and_start(rt, goal, goal_id, site_id, target, None, client, start_pose, chosen, carry_on, spend)
 
     def _map_choice(self, rt: RobotRuntime, mode, ref, site_id, target: str) -> dict | None:
         """The map a run names, checked (RFC-0040 section 3.1): None when it names none, else `{mode, id?, map?}` with `map` what the navigator is
@@ -832,7 +834,8 @@ class MissionControl:
             pass                                   # it ended by itself in the meantime
 
     def _create_and_start(self, rt: RobotRuntime, goal: dict, goal_id, site_id, target, parent_id=None, client=None,
-                          start_pose: dict | None = None, chosen: dict | None = None, carry_on: bool = False) -> dict:
+                          start_pose: dict | None = None, chosen: dict | None = None, carry_on: bool = False,
+                          spend: float = planning.SPEND_USD) -> dict:
         reason = None
         goal_guards = []
         for g in goal["must_not"]:
@@ -851,6 +854,9 @@ class MissionControl:
         conditions = {"done_when": goal["done_when"], "not_checkable": goals.not_checkable(caps, goal),
                       **({"start_pose": start_pose} if start_pose else {}),
                       **({"map_mode": chosen["mode"]} if chosen else {}), **({"map": chosen["id"]} if chosen and chosen.get("id") else {})}
+        asks_a_model = by_perception(goal)
+        if asks_a_model:
+            conditions["spend_usd"] = spend
         rehearsal = self._rehearsal(rt, goal, site_id, target)
         if rehearsal is not None:
             conditions["rehearsal"] = rehearsal
@@ -885,6 +891,8 @@ class MissionControl:
         rt.active = ActiveRun(run_id, goal, site_id)
         spec = goalspec.start_spec(goal, params, merged, seed, goalspec.goal_run_ref(run_id, goal, rt.cfg.id, site_id), start_pose=start_pose,
                                    map_mode=chosen["mode"] if chosen else None, map=chosen.get("map") if chosen else None)
+        if asks_a_model:         # the run's, never the goal's: a saved goal says no sum (navigator contract 1.16)
+            spec["budget"] = {**(spec["budget"] or {}), "usd": spend}
         if start_pose and not carry_on and callable(getattr(rt.navigator, "place", None)):
             # ADR-0040 decision 3: the run waits `queued` while its navigator server puts the robot at the start (a simulator restart: 15 to 60 s,
             # far over any call here); the step loop places it, polls, and sends goal.start when it is placed. 201 either way.

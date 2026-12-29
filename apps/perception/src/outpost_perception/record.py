@@ -21,7 +21,6 @@ from outpost_perception import CONTROL_CONTRACT, PROTOCOL
 
 SENSOR = "perception"
 STREAMS = ("answers", "calls")
-CAP_S = 300.0           # the reader's own cap on one recording (RFC-0053 Q3): a longer ask for one is refused as a reader's is
 
 
 def program_version() -> str:
@@ -54,8 +53,8 @@ class Recording:
         with self._lock:
             if self._writer is not None:
                 raise Refused("a recording is already running")
-            if max_s is not None and not 0 < max_s <= CAP_S:
-                raise ValueError(f"max_s {max_s!r} is not above 0 and at most {CAP_S:g} s (the cap of one recording)")
+            if max_s is not None and not max_s > 0:         # no upper limit: an answer and a call are small, and a search takes minutes (a sensor reader's recording keeps its 300 s)
+                raise ValueError(f"max_s {max_s!r} is not above 0")
             now = self._clock()
             stamp = datetime.fromtimestamp(now / 1e9, tz=timezone.utc)
             try:

@@ -17,7 +17,7 @@ from .geometry import area, point_in_polygon
 from .goals import TERMINAL, map_request, start_pose
 from .store import dumps, loads
 
-FIELDS = {"text", "robot", "start_pose", "map_mode", "map", "site", "target", "client"}
+FIELDS = {"text", "robot", "start_pose", "map_mode", "map", "site", "target", "client", "spend_usd"}
 SAID_KEPT = 5       # the latest decisions of the step that runs, for a reader
 
 
@@ -47,7 +47,8 @@ class Tasks:
     def create(self, body, client: str | None, sim_only: bool) -> dict:
         """The sentence as a plan, nothing moved: the task is `proposed`, or `impossible` with what is in the way."""
         if not isinstance(body, dict) or set(body) - FIELDS or not isinstance(body.get("text"), str) or not body["text"].strip():
-            raise invalid("body is {text, robot, start_pose?, map_mode?, map?, site?, target?}")
+            raise invalid("body is {text, robot, start_pose?, map_mode?, map?, site?, target?, spend_usd?}")
+        spend = planning.spend_of(body)
         mc, rt = self.mc, self.mc.robot(body.get("robot"))
         target = body.get("target", "real" if rt.cfg.runs_real else "sim")
         if target not in ("sim", "real"):
@@ -67,7 +68,7 @@ class Tasks:
         llm = mc.planner if planning.beyond(why_not) else None      # the phrases first; the model only for a sentence they do not understand
         task = planning.Task(body["text"], planning.thinker(llm, ctx, home, seen) if llm else planning.rules(steps, why_not), planning.tools_of(rt.cfg.capabilities["navigator"].get("goal_kinds", [])), now=mc.wall(),
                              confirm_each=real, seen_kinds=seen, must_not=must_not, within=within, kinds=ctx.kinds, areas=[a["id"] for a in ctx.areas],
-                             labels=[o["label"] for o in ctx.objects if o.get("label")], later=llm is not None, by=llm.model if llm else "phrases")
+                             labels=[o["label"] for o in ctx.objects if o.get("label")], later=llm is not None, by=llm.model if llm else "phrases", budget={"usd": spend})
         task.propose(mc.wall())
         self._think_out(task)
         rooms = self._rooms(rt, site)
@@ -99,8 +100,15 @@ class Tasks:
         rt = self.mc.robot(rid)
         nav = rt.cfg.capabilities.get("navigator") or {}
         ctx = self.mc.plan_context(rt, self.mc._site_of({}, rt))
-        return {"tools": planning.tools_of(nav.get("goal_kinds", [])), "kinds": ctx.kinds, "areas": [a["name"] for a in ctx.areas],
-                "model": self.mc.planner.model if self.mc.planner is not None else None}
+        sees = any(q.get("interface") == "perception" for q in rt.cfg.capabilities.get("recognisers", []))
+        return {"tools": planning.tools_of(nav.get("goal_kinds", [])), "sees": sees, "kinds": ctx.kinds, "areas": [a["name"] for a in ctx.areas],
+                "model": self.mc.planner.model if self.mc.planner is not None else None, "spend_usd": self._last_spend(rid)}
+
+    def _last_spend(self, rid: str) -> float:
+        """What the page offers as the spending limit: what this robot's last request was given."""
+        row = self.mc.store.one("SELECT doc FROM tasks WHERE robot = ? ORDER BY id DESC LIMIT 1", (rid,))
+        usd = loads(row["doc"])["budget"].get("usd") if row else None
+        return planning.SPEND_USD if usd is None else usd
 
     def start(self, tid: int, sim_only: bool, body=None) -> dict:
         """Start, and for a robot that runs real the yes to the step that waits. A yes names its step: one that comes late, or twice, is never the yes to the step after it."""
@@ -192,7 +200,7 @@ class Tasks:
         if step is not None and "run" in step:
             run = self.mc.get_run(step["run"])
             if run["state"] in TERMINAL:
-                task.finished(self._facts(held, rt, run), self.mc.wall())
+                task.finished(self._facts(held, rt, run), self.mc.wall(), spend=self._spend(run))
                 self._save(held)
             return
         if task.ready() and rt.active is None:
@@ -220,7 +228,7 @@ class Tasks:
         if last and "start_pose" in body:
             body["start_pose"] = last
         try:
-            run = self.mc._start_run(held.task.goal(), {**body, "robots": [rt.cfg.id]}, None, held.client, held.sim_only, task=held.id, carry_on=last is not None)
+            run = self.mc._start_run(held.task.goal(), {**body, "robots": [rt.cfg.id], "spend_usd": held.task.money_left()}, None, held.client, held.sim_only, task=held.id, carry_on=last is not None)
         except ApiError as exc:
             if exc.code == "robot_offline":         # a link that blinks between two steps: the next tick asks again, and the time budget is the limit
                 left = held.task.left(self.mc.wall())["minutes"]
@@ -290,6 +298,13 @@ class Tasks:
         if pose:
             out["pose"] = {k: pose[k] for k in ("x", "y", "yaw")}
         return out
+
+    @staticmethod
+    def _spend(run: dict) -> dict | None:
+        """What a step's run spent on a model: as its referee said, {} when nobody said, None when it could not have spent."""
+        if "spend_usd" not in run["conditions"] or run["state"] == "refused":
+            return None
+        return (run["progress"] or {}).get("spend") or {}
 
     @staticmethod
     def _place(held: Held, obj: dict) -> dict:

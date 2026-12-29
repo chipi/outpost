@@ -12,7 +12,7 @@ from missions.errors import PlanError
 from missions.goals import version
 from missions.guardrails import LEVELS, NAMES, merge
 from missions.planner import Context, LlmPlanner, load_planner, match, read_back
-from missions.tasks import beyond, outside, plain, rules, tools_of
+from missions.tasks import SPEND_USD, beyond, outside, plain, rules, tools_of
 from missions.thinker import planner as thinker
 
 from .errors import ApiError
@@ -40,5 +40,13 @@ parse_task = _wrapped(_tasks.parse)
 task_start = _wrapped(_tasks.Task.start)
 task_reply = _wrapped(_tasks.Task.reply)
 
-__all__ = ["Context", "LEVELS", "LlmPlanner", "NAMES", "Task", "beyond", "load_planner", "match", "merge", "normalise", "normalise_folder", "normalise_list", "outside", "parse_task", "plain", "plan",
-           "read_back", "rules", "task_reply", "task_start", "thinker", "tools_of", "validate", "version"]
+__all__ = ["Context", "LEVELS", "LlmPlanner", "NAMES", "Task", "SPEND_USD", "beyond", "load_planner", "match", "merge", "normalise", "normalise_folder", "normalise_list", "outside", "parse_task", "plain", "plan",
+           "read_back", "rules", "spend_of", "task_reply", "task_start", "thinker", "tools_of", "validate", "version"]
+
+
+def spend_of(body: dict) -> float:
+    """`spend_usd` of a request: the most it may cost on models, in dollars; SPEND_USD when it does not say."""
+    usd = body.get("spend_usd", SPEND_USD)
+    if isinstance(usd, bool) or not isinstance(usd, (int, float)) or not 0 <= usd < float("inf"):
+        raise ApiError(422, "bad_spend", "spend_usd is the most the request may cost, in dollars, 0 or more")
+    return float(usd)

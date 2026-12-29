@@ -164,14 +164,14 @@ r.face.close(); r.provider.close()
 # the goal's end of asking: the cap
 r = Rig("cap", good(("red cube", 320, 240)))
 r.asker.begin(max_s=7.0)
-check("the cap is the goal's time over the period under the ceiling: 7 s at 3 s is 2 asks", r.asker.cap == 2 and r.asker.latest["reason"] == "starting" and r.asker.latest["seq"] == 0)
+check("the cap is the goal's time over the period: 7 s at 3 s is 2 asks", r.asker.cap == 2 and r.asker.latest["reason"] == "starting" and r.asker.latest["seq"] == 0)
 first, second, third = r.asker.ask_once(), r.asker.ask_once(), r.asker.ask_once()
 check("two asks, then goal_cap: unavailable, final, no frame, no call", [x["status"] for x in (first, second, third)] == ["answer", "answer", "unavailable"] and third["reason"] == "goal_cap" and third["final"]
       and third["captured_at_ns"] is None and r.asker.counts["calls"] == 2 and r.asker.ask_once() is None, third)
 r.asker.begin(max_s=None)
-check("a goal with no time named is capped by the profile's ceiling", r.asker.cap == cfg.max_calls_per_goal)
+check("a goal with no time named has no such cap", r.asker.cap is None)
 r.asker.begin(max_s=10_000.0)
-check("... and a long goal by the ceiling too", r.asker.cap == cfg.max_calls_per_goal)
+check("... and a long goal is asked for as long as it lasts: nothing of the robot's cuts it", r.asker.cap == 3333)
 check("a new goal starts the counters at 0", r.asker.seq == 0 and r.asker.final is None and r.asker.counts["asks"] == 0)
 r.face.close(); r.provider.close()
 
@@ -350,6 +350,29 @@ size = Path(out["path"]).stat().st_size
 time.sleep(2.2)
 check("the late reply is not written: the closed file does not grow", Path(out["path"]).stat().st_size == size and r.asker.counts["answers"] == 0 and r.asker.latest["seq"] == 0)
 r.face.close(); r.provider.close()
+
+# ---- the goal's money: `mission_budget`, before the call that would go over it ---------------------------------------------------------------------
+def priced(*prices):
+    left = list(prices)
+
+    def reply(*a):
+        p = left.pop(0) if len(left) > 1 else left[0]
+        return fakes.reply(payload=fakes.chat(points(("red cube", 320, 240))), headers={} if p is None else {"x-litellm-response-cost": str(p)})
+    return reply
+
+
+for name, prices, usd, asks, spent, last in (
+        ("a price a reply names is what counts", (0.004,), 0.02, 5, 0.02, "mission_budget"),
+        ("the dearest call so far is what the next is taken to cost", (0.002, 0.009, 0.002), 0.02, 3, 0.013, "mission_budget"),
+        ("a free model is never cut", (0.0,), 0.02, 8, 0.0, None),
+        ("a reply that names no price counts at the assumed one, never as free", (None,), 0.035, 3, 0.03, "mission_budget"),
+        ("nothing left: not one call", (0.004,), 0.0, 0, 0.0, "mission_budget")):
+    r = Rig("usd-" + str(abs(hash(name)) % 10**6), priced(*prices))
+    r.asker.begin(max_usd=usd)
+    got = [r.asker.ask_once() for _ in range(8)]
+    got = [g for g in got if g is not None]
+    check(f"money: {name}", r.asker.counts["calls"] == asks and abs(r.asker.counts["cost_usd"] - spent) < 1e-9 and r.asker.final == last and pc.check_result(got[-1]) == [], (r.asker.counts, r.asker.final))
+    r.close()
 
 # ---- the colour at the point (colour.py): a grey object a model calls blue is no blue cube ----------------------------------------------------------
 def painted(squares, half=6, filtered=False):

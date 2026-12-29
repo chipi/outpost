@@ -177,9 +177,9 @@ alternative.
    or elsewhere, the goal is `failed`, reason `target_not_where_it_was`. This catches a target that
    was moved. It costs one model call and a period.
 7. **Time.** The budget is the goal's own (`within_s`, 300 s by default, `goals.py:20`) and the
-   perception cap (`max_calls_per_goal`, `profile.json:384`). At the end of either, or at a `final`
-   result (RFC-0053 Q39, answered: end `failed`, reason `perception_over_budget`), the goal is
-   over.
+   goal's money (`budget.usd`, RFC-0053 3.9.3 as amended 2026-12-29). At the end of either, or at a
+   `final` result (RFC-0053 Q39, answered: end `failed`, reason `perception_over_budget`), the goal
+   is over.
 
 **Built (a5, 2026-12-27), on stand-ins only:** `navcore.seen` (steps 1 to 7 above) behind the
 navigator's server, and the lifted refusals of the navigator and the referee

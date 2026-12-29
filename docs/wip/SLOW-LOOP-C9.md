@@ -1,5 +1,9 @@
 # RFC-0053 step c9: the capped live run, prepared and proved at no cost
 
+> **Since 2026-12-29** there is no `max_calls_per_goal` (RFC-0053 3.9.3 as amended): a goal's time and
+> its money end its calls. Where this page names that number or `--cap-demo`, it says how the runs of
+> that date were made; `--usd` is the limit now.
+
 **Date:** 2026-12-26. **Status:** two live goals were run on 2026-12-26, 5 paid calls in all, under
 the operator's go of that day (cap 50); section 7 has the result. Sections 2, 3 and 6's frame checks
 were run with the gateway library's fake provider on loopback, at no cost.

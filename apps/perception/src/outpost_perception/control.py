@@ -6,7 +6,7 @@ recording and the asking at once (the referee died: paid calls must not go on wi
     streams.list         {active: ["answers", "calls"], offered: [...]}      the streams the process always runs; the referee records "what runs"
     controller.acquire   {controller: true}  or the refusal `held`
     controller.release   {controller: false}
-    record.start         (the controller) {streams?, max_s?, decimate_hz?, note?} -> {path, streams, max_s}: a recording and the asks begin, the goal's first moment
+    record.start         (the controller) {streams?, max_s?, max_usd?, decimate_hz?, note?} -> {path, streams, max_s, max_usd}: a recording and the asks begin, the goal's first moment
     record.stop          (the controller) {path, messages, perception}: the file whole; a call in flight is written `goal_ended` and abandoned (Q27)
     record.status        {recording: bool, path?, messages?}
 
@@ -35,7 +35,8 @@ def refusal(code: str, message: str) -> RpcError:
 class Control:
     """The state behind the seam: who is the controller, and the goal's recording and loop. `start_goal(max_s)` -> a Loop (already started) and `recording`: the process's own."""
 
-    def __init__(self, recording: Recording, make_loop, say=lambda m: None):
+    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True):
+        self.costs = costs          # its calls may cost money (every gateway but a test's stand-in): no goal starts without saying how much
         self.recording, self.make_loop, self.say = recording, make_loop, say
         self._lock = threading.Lock()
         self._controller = None
@@ -69,9 +70,12 @@ class Control:
         streams = params.get("streams")
         if streams is not None and (not isinstance(streams, list) or not set(streams) <= set(STREAMS)):
             raise RpcError(-32602, f"param 'streams' is a list of {list(STREAMS)}")
-        max_s = params.get("max_s")
-        if max_s is not None and (isinstance(max_s, bool) or not isinstance(max_s, (int, float))):
-            raise RpcError(-32602, "param 'max_s' must be a number of seconds")
+        max_s, max_usd = params.get("max_s"), params.get("max_usd")
+        for name, v, what in (("max_s", max_s, "seconds"), ("max_usd", max_usd, "dollars, 0 or more")):
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or (name == "max_usd" and v < 0)):
+                raise RpcError(-32602, f"param '{name}' must be a number of {what}")
+        if self.costs and max_usd is None:
+            raise refusal("no_budget", "a goal that asks a model says what it may spend (`max_usd`): the goal's budget.usd")
         with self._lock:
             if self.loop is not None:
                 raise refusal("recording", "a recording is already running")
@@ -82,9 +86,9 @@ class Control:
         except Refused as exc:
             raise refusal("write_failed", str(exc)) from None
         with self._lock:
-            self.loop = self.make_loop(max_s)
+            self.loop = self.make_loop(max_s, max_usd)
         self.loop.start()
-        return {"path": str(path), "streams": list(STREAMS), "max_s": max_s}
+        return {"path": str(path), "streams": list(STREAMS), "max_s": max_s, "max_usd": max_usd}
 
     def stop(self) -> dict:
         with self._lock:

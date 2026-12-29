@@ -116,5 +116,35 @@ for f in sorted(Path(harness.__file__).parent.glob("*.py")):
     names = {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and not n.level} | {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     ok(f"{f.name} imports only the standard library", names <= set(sys.stdlib_module_names), sorted(names))
 
+# --- money: the thoughts and what the steps spent, towards one limit -----------------------------------------------------
+def paid(cost, *whats):
+    return says(*[{**add(w), "call": {"cost_usd": cost}} for w in whats], *[{"next": {"report": "done", "answer": "All."}, "call": {"cost_usd": cost}}])
+
+
+t = work(paid(0.004, "milk", "bread"), by="m", budget={"usd": 0.5})
+ok("every thought is counted", t.state == "done" and t.spent == {"usd": 0.012, "unpriced": 0, "unknown": False} and t.money_left() == 0.488, (t.state, t.spent))
+t = work(paid(0.004, "milk", "bread"), by="m", budget={"usd": 0.015 - 0.004})
+ok("... and none is asked for that would go over: it ends, and says what was done and why it stopped", t.state == "failed" and t.spent["usd"] == 0.008 and "spending limit of $0.01" in t.answer and "milk" in t.answer, (t.state, t.spent, t.answer))
+t = work(paid(0.0, "milk", "bread"), by="m", budget={"usd": 0.0101})
+ok("a free model never reaches it", t.state == "done" and t.spent["usd"] == 0.0, (t.state, t.spent))
+t = work(paid(None, "milk"), by="m", budget={"usd": 0.5})
+ok("a reply that names no price is counted at the assumed one, and said to be", t.spent == {"usd": 0.02, "unpriced": 2, "unknown": False}, t.spent)
+asked = paid(0.004, "milk")
+t = work(asked, by="m", budget={"usd": 0.0})
+ok("nothing to spend: a model is never asked", t.state == "failed" and asked.seen == [] and t.steps == [], (t.state, t.answer))
+t = work(paid(0.004, "milk", "bread"), by="m")
+ok("with no limit it is counted and nothing ends", t.state == "done" and t.money_left() is None and t.spent["usd"] == 0.012, t.spent)
+
+t = Shopping("milk and bread", says(add("milk"), add("bread")), ["add"], now=0.0, budget={"usd": 0.5})
+t.propose(0.0)
+t.start(0.0)
+t.launched(1)
+t.finished({"state": "done"}, 1.0, spend={"usd": 0.3, "unpriced": 1})
+ok("what a step spent counts too", t.money_left() == 0.2 and t.spent["unpriced"] == 1 and t.state == "running", t.spent)
+t.launched(2)
+t.finished({"state": "done"}, 2.0, spend={})
+ok("a step that does not say what it spent leaves nothing to spend, and the record says it is not known", t.money_left() == 0.0 and t.to_json()["spent"]["unknown"] is True, t.spent)
+ok("... and a plan that needs no model still finishes", t.state == "done", (t.state, t.answer))
+
 print(f"{'FAIL' if failures else 'PASS'} test_loop: {len(failures)} failed" + (f": {failures}" if failures else ""))
 sys.exit(1 if failures else 0)

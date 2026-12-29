@@ -11,6 +11,7 @@ from .planner import CONTACT_WORDS, match
 
 COME_BACK = "come back to where I started"
 SEVERAL_MIN = 15.0      # a search for several kinds is the whole tour, and a drive up to each
+SPEND_USD = 0.50        # what one request may spend on models when nobody says otherwise (the operator, 2026-12-29)
 DRIVE_S = 300.0         # a step crosses rooms: longer than a hand-made point goal's 60 s
 
 FIND = r"(?:find|look for|search for|locate|where(?:'s| is| are)|which room is|is there|do you see|can you find)"
@@ -180,7 +181,7 @@ def beyond(why_not: str | None) -> bool:
 
 
 def _pictures_ran_out(step: dict) -> bool:
-    return str(step["result"].get("reason") or "").startswith("perception_over_budget")
+    return str(step["result"].get("reason") or "").startswith(tuple(CODES))
 
 
 def rules(steps: list, why_not: str | None = None):
@@ -230,7 +231,8 @@ def where(obj: dict) -> str:
     return (f"in the {obj['area']}, " if obj.get("area") else "") + f"at ({obj['x']:.1f}, {obj['y']:.1f})"
 
 
-CODES = {"perception_over_budget": "it used up the pictures it may take in one search"}
+CODES = {"perception_over_budget": "it used up the pictures it may take in one search", "perception_mission_budget": "this request's spending limit is reached",
+         "perception_key_budget": "the camera AI's account has reached its own spending limit"}
 
 
 def plain(reason: str | None) -> str:

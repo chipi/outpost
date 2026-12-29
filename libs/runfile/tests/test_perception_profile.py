@@ -54,7 +54,7 @@ CASES = {
     "an unknown field": (lambda b: b.update(notes="x"), "unknown fields"),
     "a period of 0": (lambda b: b.update(period_s=0), "period_s"),
     "a segment that is not text": (lambda b: b.update(segment=3), "segment"),
-    "max_calls_per_goal as a fraction": (lambda b: b.update(max_calls_per_goal=1.5), "max_calls_per_goal"),
+    "a count of calls: a search ends by its time and its money, not by the robot (RFC-0053 3.9.3 as amended 2026-12-29)": (lambda b: b.update(max_calls_per_goal=50), "max_calls_per_goal"),
     "a number with no kind in provenance": (lambda b: b["provenance"].pop("period_s"), "provenance.period_s"),
     "a vocabulary number with no kind": (lambda b: b["provenance"].pop("vocabulary.red_cube.radius_m"), "vocabulary.red_cube.radius_m"),
     "a provenance entry that is not a number of the block": (lambda b: b["provenance"].update({"vocabulary.green.radius_m": "assumed"}), "is not a number of the block"),

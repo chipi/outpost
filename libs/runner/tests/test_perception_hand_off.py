@@ -131,8 +131,15 @@ class Proc:
         pass
 
 
+asked = {}
+live_state = {"state": "running"}
+
+
 def api(self, method, params=None):
     api_calls.append(method)
+    asked[method] = params
+    if method == "goal.status":
+        return dict(live_state)
     if method == "hello":
         return {"name": "r2", "version": "1", "contract": CONTRACT, "kinds": [], "camera": False}
     if method == "goal.start":
@@ -161,8 +168,8 @@ def referee(name, **kw):
         return None, f"{type(e).__name__}: {e}"
 
 
-def run_goal(r, seconds):
-    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
+def run_goal(r, seconds, budget={"usd": 1.0}):
+    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "budget": budget, "conditions": {"guardrails": []}})
     if "error" in reply:
         return reply, None
     key, g = reply["run_key"], r.goal
@@ -209,6 +216,14 @@ try:
           ([a["status"] for a in answers_file], [(c["status"], c["reason"]) for c in calls_file]))
     check("every record of it that was written is in the official run: the run's calls and answers are the file's", sum(1 for p in sensor_recs if p["topic"] == "/perception/calls") == len(calls_file)
           and sum(1 for p in sensor_recs if p["topic"] == "/perception/answers") == len(answers_file), (len(sensor_recs), len(calls_file), len(answers_file)))
+    spend = summary["perception_part"].get("spend") or {}
+    check("`runner.json` says what the goal's calls cost; the stand-in names no price, so each is counted at the assumed one and said to be", spend.get("calls") == spend.get("unpriced") and spend["calls"] >= 2
+          and abs(spend["usd"] - 0.01 * spend["calls"]) < 1e-9, summary["perception_part"])
+    check("the sum is the perception process's alone: the navigator is not told of money (contract 1.16)", "usd" not in (asked["goal.start"].get("budget") or {}), asked["goal.start"])
+    live_state["state"] = "reached"
+    told = r.call("goal.status", {})
+    live_state["state"] = "running"
+    check("... and whoever reads the goal's end is told what it cost", told["progress"]["spend"] == spend, told)
     pc = summary["perception_check"]
     check("`runner.json` has the perception check: this run has no truth, so every answer is unplaced; it carries the counters and no verdict, and says it set no threshold",
           pc["answers"] == len(answers_file) and pc["answers_unplaced"] == len(answers_file) and pc["remote"] == "live" and "no threshold" in pc["note"] and summary["state"] == "passed", {k: pc[k] for k in pc if k != "per_answer"})
@@ -218,6 +233,33 @@ try:
     after.close()
     r.close()
     time.sleep(0.3)
+
+    # ---- what a goal may spend, and how long it may take ----
+    r, err = referee("money", perception=row)
+    before = len(provider.requests)
+    reply, g = run_goal(r, 1.0, budget={"usd": 0.015})
+    spend = json.loads((g.dir / "runner.json").read_text())["perception_part"]["spend"]
+    check("a goal is asked for only while the next call is within its sum: 1.5 cents at the assumed cent a call is one", spend["calls"] == 1 and len(provider.requests) - before == 1, (spend, len(provider.requests) - before))
+    before = len(provider.requests)
+    reply, g = run_goal(r, 1.0, budget=None)
+    check("a goal that needs no pictures and names no sum pays for none", "run_key" in reply and len(provider.requests) == before, (reply, len(provider.requests) - before))
+    real_needs, hostsession.needs_perception = hostsession.needs_perception, lambda p: True
+    api_calls.clear()
+    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
+    hostsession.needs_perception = real_needs
+    check("one that needs them and names no sum is refused, saying what is missing, and the navigator is never asked", "budget.usd" in reply.get("error", {}).get("message", "") and "goal.start" not in api_calls, reply)
+    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "budget": {"usd": -1}, "conditions": {"guardrails": []}})
+    check("a sum below nothing is refused", reply.get("error", {}).get("code") == "bad_goal", reply)
+    r.close()
+    time.sleep(0.3)
+    for p, want in (({"budget": {"minutes": 8}}, 480.0), ({"budget": {"minutes": 8}, "conditions": {"done_when": {"within_s": 60}}}, 60.0),
+                    ({"budget": {"minutes": 8}, "conditions": {"guardrails": [{"name": "time_limit", "seconds": 30}, {"name": "stuck"}]}}, 30.0), ({"budget": None}, None), ({}, None)):
+        check(f"a goal's own time is the shortest it names: {want}", navapi.time_of(p) == want, (p, navapi.time_of(p)))
+    from outpost_runner.partrecord import PartRecording
+    for cap, want in ((300.0, True), (None, False)):
+        part = PartRecording(row["control"], cap_s=cap)
+        part.began, part.stopped_at = 0.0, 400.0
+        check(f"a recording of 400 s with a program's cap of {cap} lost its end: {want}", part.capped is want)
 
     # ---- the counts ---------------------------------------------------------------------------------------------------------------------------------------------------------------
     r, err = referee("counted", perception=row)
@@ -349,7 +391,7 @@ try:
     # ---- the check, given truth: the known errors come back through the goal's own watch (the camera and the objects are the profile's and the scene's) -------------------------------
     r, err = referee("judged", perception=row)
     r.scene = types.SimpleNamespace(**{**vars(r.scene), "raw": {**r.scene.raw, "objects": [{"id": "cube-a", "kind": "red_cube", "label": "red cube", "colour": [0.8, 0.1, 0.1, 1.0], "pose": {"x": 1.0, "y": 0.0, "yaw": 0.0}, "size_m": [0.06, 0.06, 0.06]}]}}) if hasattr(r.scene, "__dict__") else r.scene
-    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
+    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "budget": {"usd": 1.0}, "conditions": {"guardrails": []}})
     g = r.goal
     time.sleep(1.5)
     g.state = "passed"
@@ -370,7 +412,7 @@ try:
     r._stood = lambda: (time.time_ns(), [0.0, 0.0, 0.0], 0.0, [1.0, 0.0, 0.0, 0.0], None)
     r._free_box_refusal = lambda p: None        # this test is about the truth log, not the free box (RFC-0038 D19)
     real_sampler, navapi.Sampler = navapi.Sampler, lambda *a, **kw: None
-    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
+    reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "budget": {"usd": 1.0}, "conditions": {"guardrails": []}})
     g = r.goal
     time.sleep(1.0)
     g.state = "passed"

@@ -177,7 +177,7 @@ def prove(engine: str) -> None:
                 time.sleep(0.3)
         check(f"{engine}: outpost-runner referee is up for the NXT (the registration names its navigator: no 501, no exit), and its navigator's hello says this contract, "
               f"the core's server, and a robot that senses no drops",
-              up and up["contract"] == "1.15" and up["name"] == "navcore-nav-server" and up["senses"] == {"drops": False}, (up, runner.poll(), (tmp / "runner.log").read_text()[-600:]))
+              up and up["contract"] == "1.16" and up["name"] == "navcore-nav-server" and up["senses"] == {"drops": False}, (up, runner.poll(), (tmp / "runner.log").read_text()[-600:]))
 
         def drive(spec: dict, label: str) -> dict:
             """Start `spec` on the runner's own API and poll goal.status to its end, as Mission Control polls; what the goal ended as, its run key, and the truth's track."""

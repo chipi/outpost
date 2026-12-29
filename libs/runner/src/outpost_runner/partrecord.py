@@ -15,10 +15,13 @@ class PartRefused(Exception):
 
 
 class PartRecording:
-    def __init__(self, control: str, timeout: float = 10.0, hz: float | None = None, max_s: float | None = None, what: str = "sensor reader"):
+    def __init__(self, control: str, timeout: float = 10.0, hz: float | None = None, max_s: float | None = None, what: str = "sensor reader", max_usd: float | None = None, cap_s: float | None = CAP_S):
         """`hz`: the recording's rate, the profile's `record_hz` (RFC-0053 Q4), sent as `decimate_hz`; None sends none and the reader's own default applies. `max_s`: the time the goal may
-        run, sent as `max_s` (the perception process's cap on its asks, RFC-0053 3.9; the sensor reader takes none); None sends none. `what`: what the seam is, for the refusals' words."""
+        run, sent as `max_s` (the perception process's cap on its asks, RFC-0053 3.9; the sensor reader takes none); None sends none. `what`: what the seam is, for the refusals' words. `max_usd`: what the goal may spend on a model (the perception process's alone); None sends none. `cap_s`: the program's
+        own limit on one recording; None is none, as the perception process has none."""
         self.control, self.timeout, self.hz, self.max_s, self.what = control, timeout, hz, max_s, what
+        self.max_usd, self.cap_s = max_usd, cap_s
+        self.stopped: dict | None = None    # what `record.stop` answered: for the perception process, what the goal's asks did and cost
         self.path: Path | None = None       # the file the reader is writing; None until `start`, and when no stream was running
         self.none: str | None = None        # why there is no recording, when there is none
         self._sock = self._fh = None
@@ -57,7 +60,7 @@ class PartRecording:
                 self.none = "no stream was running"
                 self.close()
                 return self
-            started = self._call("record.start", streams=active, **({"decimate_hz": self.hz} if self.hz is not None else {}), **({"max_s": self.max_s} if self.max_s is not None else {}))
+            started = self._call("record.start", streams=active, **({"decimate_hz": self.hz} if self.hz is not None else {}), **({"max_s": self.max_s} if self.max_s is not None else {}), **({"max_usd": self.max_usd} if self.max_usd is not None else {}))
             path = started.get("path") if isinstance(started, dict) else None
             if not path:
                 raise PartRefused(f"the {self.what} at {self.control} started a recording and named no file")
@@ -76,16 +79,22 @@ class PartRecording:
         if self.path is not None:
             self.stopped_at = time.monotonic()
             try:
-                self._call("record.stop")
+                self.stopped = self._call("record.stop")
             except PartRefused as exc:
                 why = str(exc)
         self.close()
         return why
 
     @property
+    def spend(self) -> dict | None:
+        """{usd, calls, unpriced} of a goal the perception process asked a model for, once stopped; None when it was not told (`unpriced`: calls whose price was assumed)."""
+        did = (self.stopped or {}).get("perception") or {}
+        return {"usd": round(did["cost_usd"], 6), "calls": did.get("live_calls", 0), "unpriced": did.get("unpriced", 0)} if "cost_usd" in did else None
+
+    @property
     def capped(self) -> bool:
-        """True when the recording ran longer than the reader's cap, so its records after CAP_S are missing from the official run."""
-        return self.began is not None and (self.stopped_at or time.monotonic()) - self.began > CAP_S
+        """True when the recording ran longer than its program's own cap, so its records after that are missing from the official run."""
+        return self.cap_s is not None and self.began is not None and (self.stopped_at or time.monotonic()) - self.began > self.cap_s
 
     def close(self) -> None:
         sock, fh, self._sock, self._fh = self._sock, self._fh, None, None

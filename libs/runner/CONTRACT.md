@@ -1,6 +1,6 @@
 # The navigator contract
 
-**Version 1.15.** What a navigator answers to its runner and to Mission Control: the duck's payload
+**Version 1.16.** What a navigator answers to its runner and to Mission Control: the duck's payload
 (`duck.payload`, the courses' navigator) and its navigator API (`duck.nav.server`, Mission
 Control's, behind `outpost-runner referee`) both keep it, and another robot's navigator can. The
 names are in
@@ -132,7 +132,7 @@ A side that reads `hello` refuses a navigator whose `contract` has another major
 own, saying both (`runfile.navcontract.check_hello`); a minor version adds and never changes.
 
 **The schema.** The params and the result of every method, payload and navigator API, are JSON
-Schema 2020-12 in `libs/runfile/src/runfile/schemas/navigator-api-1.15.json`: one document, a `$defs`
+Schema 2020-12 in `libs/runfile/src/runfile/schemas/navigator-api-1.16.json`: one document, a `$defs`
 entry `<method>.params` and `<method>.result` for each. It is written by `runfile.navschema` from the
 names in `runfile.navcontract`; after a change to either, `make navigator-schema` rewrites it (a new
 contract version renames it). `make test-libs` fails while the file differs from what the module
@@ -326,7 +326,7 @@ the model is in place (`libs/learning/CONTRACT.md`).
 
 ## A goal
 
-`{kind, params, budget {minutes}, conditions {done_when {within_s}, guardrails}}`:
+`{kind, params, budget {minutes, usd?}, conditions {done_when {within_s}, guardrails}}`:
 
 - `point`: `params {x, y}`, in the navigator's map (the payload's) or the site's frame (the
   navigator API's); its time limit is `conditions.done_when.within_s`. From 1.9,
@@ -626,6 +626,27 @@ the truth token for a face that needs one.
 **Tests:** `libs/simhost/tests/test_face.py` (the service), `libs/runner/tests/test_navapi_face.py`
 (the referee), `robots/duck/tests/test_face_program.py` (the program, against a fake body server).
 
+## 1.16: `budget.usd` and `progress.spend`, what a goal may cost and what it did
+
+Additive, and the runner's alone: no navigator changes. `goal.start`'s `budget` may carry `usd`, the
+most the goal may spend on a remote model, in dollars, 0 or more. The runner takes it out before the
+navigator is asked and gives it to the perception process with the goal's own time (the shortest of
+`budget.minutes`, `done_when.within_s` and a `time_limit` guardrail). The process checks before each
+call, with the dearest call so far as the price of the next, so the last call does not go over.
+
+- A goal that finds its object by perception must name `usd` when the gateway is a real one: without
+  it the start is refused, and the message says so. Any other goal that names none pays for no picture.
+- `usd` is what one run may spend. It is never part of a saved goal: Mission Control works it out from
+  what its request has left (`spend_usd` there).
+- When the goal has ended, `goal.status`'s `progress` carries `spend {usd, calls, unpriced}`:
+  `unpriced` counts the calls whose reply named no price, each taken to cost 0.01. The same is in
+  `runner.json`, `perception_part.spend`.
+- A search with nothing found when no further call is allowed ends `failed`, and its reason says whose
+  limit it was: `perception_over_budget` (the goal's time), `perception_mission_budget` (`usd`) or
+  `perception_key_budget` (the key's own budget at the gateway).
+
+There is no fixed number of pictures per goal any more: the profile's `max_calls_per_goal` is gone.
+
 ## 1.15: `kinds`, several kinds in one search
 
 Additive: a goal with one `kind` is what it was, and a navigator below 1.15 refuses `kinds` as a
@@ -693,7 +714,8 @@ where the robot stood when the picture was taken. The batch courses pass no sock
 those that explore which a given map, or `map_mode: scene`, is taken for. Refusals: `no_perception`
 (a navigator with no such link) and `bad_map` (no map given). Its `result` is the one of
 `go_to_object` with `candidates` (the others of the kind the robot knew, `[{id, kind, x, y, frame}]`)
-and `seen_on_arrival` (true). Its failures' `reason` begins with `perception_over_budget`,
+and `seen_on_arrival` (true). Its failures' `reason` begins with `perception_over_budget`
+(the goal's time), `perception_mission_budget` (its `budget.usd`), `perception_key_budget` (the key's),
 `perception_<reason>`, `target_not_where_it_was` or `target_not_checked`.
 
 **`search: true` (RFC-0061 step S1), beside `via`:** when the look round from the start finds nothing,

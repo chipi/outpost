@@ -15,7 +15,7 @@ DET = {"kind": "red_cube", "x": 0.4, "y": 0.05, "radius": 0.025, "z0": 0.0, "z1"
 
 def result(seq, status="unavailable", reason=None, final=False, detections=(), dropped=()):
     """What the process serves for one finished ask (seq 0: before any has finished)."""
-    out = {"wall_ns": T + seq, "seq": seq, "status": status, "final": final, "captured_at_ns": None if seq == 0 or reason in ("no_frame", "no_camera", "goal_cap") else T,
+    out = {"wall_ns": T + seq, "seq": seq, "status": status, "final": final, "captured_at_ns": None if seq == 0 or reason in ("no_frame", "no_camera", "goal_cap", "mission_budget") else T,
            "answered_at_ns": None if seq == 0 else T + 5, "detections": list(detections), "dropped": list(dropped)}
     if reason is not None:
         out["reason"] = reason
@@ -29,7 +29,7 @@ ROWS = {
     "timeout": result(2, reason="timeout"), "parse_failure": result(2, reason="parse_failure"), "unavailable": result(2, reason="unavailable"),
     "refused (first)": result(2, reason="refused"), "refused (third in a row)": result(4, reason="refused", final=True),
     "over_budget": result(2, reason="over_budget", final=True), "cache_miss": result(2, reason="cache_miss", final=True),
-    "no_frame": result(2, reason="no_frame"), "no_camera": result(2, reason="no_camera", final=True), "goal_cap": result(9, reason="goal_cap", final=True),
+    "no_frame": result(2, reason="no_frame"), "no_camera": result(2, reason="no_camera", final=True), "goal_cap": result(9, reason="goal_cap", final=True), "mission_budget": result(9, reason="mission_budget", final=True),
     "starting": result(0, reason="starting"),
 }
 
@@ -44,13 +44,13 @@ def seam(detect, **answers):
 check("the contract is 2: a navigator may say whether the robot is driving", pc.PERCEPTION_CONTRACT == 2 and "perception.pace" in pc.METHODS)
 check("a seam that does not give the pace back is a problem", any("perception.pace" in p for p in pc.check_perception(seam(ROWS["answer"], **{"perception.pace": {}}))))
 check("every reason of 3.2's table is known, goal_ended is not one (a call record only, Q27)", set(pc.REASONS) == {"timeout", "over_budget", "parse_failure", "cache_miss", "refused", "unavailable",
-                                                                                                                "no_frame", "no_camera", "goal_cap", "starting"} and "goal_ended" not in pc.REASONS)
+                                                                                                                "no_frame", "no_camera", "goal_cap", "mission_budget", "starting"} and "goal_ended" not in pc.REASONS)
 for name, row in ROWS.items():
     check(f"the stand-in's {name} conforms, on the socket", pc.check_perception(seam(row)) == [], pc.check_perception(seam(row)))
     rec = {k: v for k, v in row.items() if k != "wall_ns"}
     rec |= {"frame_id": "oak-000001" if row["captured_at_ns"] else None, "request_sha256": "b" * 64 if row["captured_at_ns"] else None}
     check(f"... and as the recording holds it (no wall_ns, the frame and the request's hash)", pc.check_result(rec, recorded=True) == [], pc.check_result(rec, recorded=True))
-for reason, want in (("timeout", False), ("parse_failure", False), ("unavailable", False), ("no_frame", False), ("over_budget", True), ("cache_miss", True), ("no_camera", True), ("goal_cap", True),
+for reason, want in (("timeout", False), ("parse_failure", False), ("unavailable", False), ("no_frame", False), ("over_budget", True), ("cache_miss", True), ("no_camera", True), ("goal_cap", True), ("mission_budget", True),
                      ("starting", False), ("answer", False)):
     check(f"is_final({reason}) is {want}", pc.is_final(reason) is want)
 check("a refusal is final only after three in a row", [pc.is_final("refused", n) for n in (0, 1, 2, 3, 4)] == [False, False, False, True, True])

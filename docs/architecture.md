@@ -726,12 +726,12 @@ sequenceDiagram
   participant O as Official run
   HS->>S: up ev3-base-oak (its profile asks for a depth camera)
   HS->>F: start image-face, wait for hello and one camera.image
-  HS->>P: start outpost-perception (the profile's perception block: segment, period_s, max_calls_per_goal, vocabulary. Also the image socket, the gateway block, the key file path)
+  HS->>P: start outpost-perception (the profile's perception block: segment, period_s, vocabulary. Also the image socket, the gateway block, the key file path)
   HS->>R: start the referee
-  R->>P: record.start
+  R->>P: record.start (the goal's time and what it may spend)
   R->>N: goal.start (a point goal, no --perception)
   Note over R,P: the asks began at record.start, before goal.start, and run until record.stop
-  loop every period_s, one ask in flight, at most min(max_calls_per_goal, goal time / period_s)
+  loop every period_s, one ask in flight, at most goal time / period_s and none over the goal's money
     P->>F: camera.image
     F->>S: GET sim/render (truth token, one instant)
     S-->>F: PNG and depth
@@ -762,8 +762,8 @@ the recording of the process as a second controller; `perception_connections`; a
 `perception_check`, which sets no threshold and changes no verdict. The check's truth is the truth
 pose at the capture and the `objects` list of the scene JSON (`navapi.py:327`): the referee reads
 both, the process never does. `build.remote: live` is written only when a recorded call reached a
-model (`navapi.py:291`). A goal's call cap is the smaller of `max_calls_per_goal` and the goal's
-time over `period_s` (`ask.py:37-38`). The referee passes the navigator no `--perception`, and no
+model (`navapi.py:291`). A goal's calls end with its time, over `period_s`, or with its
+money, `budget.usd` (`ask.py`). The referee passes the navigator no `--perception`, and no
 `--camera` on a LEGO host (the duck's host has a camera socket and gets one). Two goals ran live
 on 2026-12-26 with 5 paid calls in all, in `scenes/apartment-objects`
 ([SLOW-LOOP-C9](wip/SLOW-LOOP-C9.md)); nothing else has run against a real model. A failed face

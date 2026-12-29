@@ -54,7 +54,7 @@ from outpost_runner.camera import CameraServer
 from outpost_runner.remote import (REPO, add_impairment_arg, ended, evaluator_layout, evaluator_truth,
                                   impairment_in_force, models_options, navigator_env, perception_options, sensor_noise,
                                   truth_connections)
-from outpost_runner.partrecord import CAP_S, PartRecording, PartRefused, rate_of
+from outpost_runner.partrecord import PartRecording, PartRefused, rate_of
 from outpost_runner.rpc import Rpc
 from outpost_runner.guard import TRUTH, TruthGuard
 from outpost_runner.placement import HostService, Refused as PlaceRefused
@@ -104,6 +104,15 @@ def provenance_field(runner, evaluator) -> dict:
     except Exception as exc:       # noqa: BLE001 - the run starts whatever the pages and the units are
         return {"provenance": {"error": provenance.scrub(f"{type(exc).__name__}: {exc}")}}
     return {"provenance": block} if block else {}
+
+
+def time_of(p: dict) -> float | None:
+    """How long a goal may take, in seconds: the shortest of its budget's minutes, its `within_s` and its time_limit guardrails; None when it names none."""
+    conditions = p.get("conditions") or {}
+    named = [60.0 * m for m in [(p.get("budget") or {}).get("minutes")] if m]
+    named += [s for s in [(conditions.get("done_when") or {}).get("within_s")] if s]
+    named += [g["seconds"] for g in conditions.get("guardrails") or [] if g.get("name") == "time_limit" and g.get("seconds")]
+    return float(min(named)) if named else None
 
 
 class GoalWatch:
@@ -414,7 +423,7 @@ class GoalWatch:
             return self.perception_summary()
         out = {**self.perception_summary(), "part": {"recording": self.part.path.name} if self.part.path else {"none": self.part.none}}
         if self.part.capped:
-            out["part"]["capped_at_s"] = CAP_S          # the reader's cap (Q3): the goal's records after it are not in the run
+            out["part"]["capped_at_s"] = self.part.cap_s          # the reader's cap (Q3): the goal's records after it are not in the run
         if getattr(self, "part_stop_error", None):
             out["part"]["stop_error"] = self.part_stop_error
         if self.part_refused:
@@ -427,9 +436,11 @@ class GoalWatch:
             return {"perception": dict(self.perception_off)} if self.perception_off else {}
         part = {"recording": self.pcp.path.name} if self.pcp.path else {"none": self.pcp.none}
         if self.pcp.capped:
-            part["capped_at_s"] = CAP_S
+            part["capped_at_s"] = self.pcp.cap_s
         if getattr(self, "pcp_stop_error", None):
             part["stop_error"] = self.pcp_stop_error
+        if self.pcp.spend is not None:
+            part["spend"] = self.pcp.spend
         out = {"perception_part": part, "perception_connections": dict(self.perception_route)}
         if self.part_refused:
             out["part_refused"] = self.part_refused
@@ -634,6 +645,8 @@ class NavRunner:
             reply = self.api(method, p)
             if method == "goal.status" and self.goal is not None and isinstance(reply, dict) and reply.get("state") in ENDS:
                 self.goal.saw_end(reply["state"])      # before the answer: whoever reads the end reads it ended here too
+                if self.goal.pcp is not None and self.goal.pcp.spend is not None:        # the runner's own fact of the goal (contract 1.16): the navigator is not told of money
+                    reply = {**reply, "progress": {**(reply.get("progress") or {}), "spend": self.goal.pcp.spend}}
             return reply
         if not self.clock_socket:
             return self._start(p, time)
@@ -658,6 +671,14 @@ class NavRunner:
         refused = self._free_box_refusal(p)
         if refused:
             return {"error": refused}
+        budget = p.get("budget") if isinstance(p.get("budget"), dict) else {}
+        usd = budget.get("usd")
+        if usd is not None and (isinstance(usd, bool) or not isinstance(usd, (int, float)) or not usd >= 0):
+            return {"error": {"code": "bad_goal", "message": f"budget.usd is what the goal may spend, in dollars, 0 or more, not {usd!r}"}}
+        if "usd" in budget:             # the perception process's alone (contract 1.16): the navigator never sees it
+            p = {**p, "budget": {k: v for k, v in budget.items() if k != "usd"} or None}
+        if usd is None and not hostsession.needs_perception(p):         # it asks for no pictures: it pays for none
+            usd = 0.0
         p = self._measured_start(p)
         if self.goal is not None:
             self.goal.finish()          # (the navigator API refuses a second goal while one runs: this one is over)
@@ -689,7 +710,7 @@ class NavRunner:
             stood.append(self._stood(*on))             # the truth before and one after place that frame (the referee's read; the navigator and the process are given nothing, ADR-0022)
         if self.perception:         # the second controller (RFC-0053 1.4, 3.3): its own seam, its own `held` refusal; the first is given back when this one refuses
             try:
-                pcp = PartRecording(self.perception["control"], what="perception process").start()
+                pcp = PartRecording(self.perception["control"], what="perception process", max_s=time_of(p), max_usd=usd, cap_s=None).start()
             except (PartRefused, ValueError) as exc:
                 if part is not None:
                     part.stop()

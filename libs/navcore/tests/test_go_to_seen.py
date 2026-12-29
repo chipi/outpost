@@ -285,6 +285,9 @@ check("one seen twice and not confirmed is looked at again first of all, and rea
 # a model that stops
 got, rows, pose = run([("red_cube", 1.2, 0.0)], lambda world, n, seen: {**SILENT, "reason": "goal_cap", "final": True})
 check("the calls are spent and nothing is confirmed: failed, perception_over_budget", got["state"] == "failed" and got["reason"].startswith("perception_over_budget"), got)
+for why, code in (("mission_budget", "perception_mission_budget"), ("over_budget", "perception_key_budget")):
+    got, rows, pose = run([("red_cube", 1.2, 0.0)], lambda world, n, seen, why=why: {**SILENT, "reason": why, "final": True})
+    check(f"whose limit it was is said: {why} is {code}", got["state"] == "failed" and got["reason"].startswith(code + ": "), got)
 got, rows, pose = run([("red_cube", 1.2, 0.0)], lambda world, n, seen: {**SILENT, "reason": "timeout"}, minutes=0.1)
 check("a model that never answers is not an empty room: failed, never not_found", got["state"] == "failed" and got["reason"].startswith("perception_timeout"), got)
 

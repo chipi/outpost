@@ -302,7 +302,56 @@ runs = len(mc.list_runs())
 model.gate.set()
 time.sleep(0.3)
 check("and what the model says after it starts nothing", mc.tasks.get(t["id"])["state"] == "stopped" and len(mc.list_runs()) == runs and mc.tasks.holds("fake-1") is None)
+# --- what a request may spend: its own limit, the model's calls and the camera's towards it -------------------------------
+class Priced(Model):
+    def chat(self, system, user):
+        said, call = super().chat(system, user)
+        return said, {**call, "cost_usd": 0.004}
+
+
+mc.planner = model = Priced()
+t = new(mc, ODD)
+check("a request that names no sum may spend 0.50 dollars, and what planning cost is on it", t["budget"]["usd"] == 0.5 and t["spent"]["usd"] == 0.004, (t["budget"], t["spent"]))
+mc.tasks.stop(t["id"], "tester")
+t = new(mc, ODD, spend_usd=0.006)
+check("the sum is the person's to set", t["budget"]["usd"] == 0.006 and t["state"] == "proposed" or t["state"] == "failed", (t["budget"], t["state"]))
+check("... and the page is offered it again for this robot", mc.tasks.tools("fake-1")["spend_usd"] == 0.006, mc.tasks.tools("fake-1"))
+if t["state"] == "proposed":
+    mc.tasks.stop(t["id"], "tester")
+for bad in (-1, "0.5", True, None, float("inf"), float("nan")):
+    check(f"a sum of {bad!r} is refused", refusal(new, mc, ODD, spend_usd=bad) == "bad_spend")
+calls = len(model.calls)
+t = new(mc, ODD, spend_usd=0)
+check("with nothing to spend no model is asked, and it says so", t["state"] == "failed" and len(model.calls) == calls and "spending limit of $0.00" in t["answer"], (t["state"], t["answer"]))
+
+looks = {"kind": "go_to_object", "params": {"kind": "plant", "via": "perception", "search": True}}
+ran = {"state": "reached", "conditions": {"spend_usd": 0.4}, "progress": {"spend": {"usd": 0.12, "calls": 50, "unpriced": 0}}}
+check("a step's cost is what its referee said", Tasks._spend(ran) == {"usd": 0.12, "calls": 50, "unpriced": 0})
+check("... not known when nobody said", Tasks._spend({**ran, "progress": None}) == {} and Tasks._spend({**ran, "state": "failed", "progress": {"elapsed_s": 3}}) == {})
+check("... and nothing for a step that asks no model, or was refused", Tasks._spend({**ran, "conditions": {}}) is None and Tasks._spend({**ran, "state": "refused"}) is None)
+
 mc.planner = None
+rt, sent = mc.robot("fake-1"), []
+real_start, real_caps = rt.navigator.goal_start, rt.cfg.capabilities
+rt.navigator.goal_start = lambda spec: (sent.append(spec), real_start(spec))[1]
+rt.cfg.capabilities = {**real_caps, "recognisers": [*real_caps.get("recognisers", []), {"interface": "perception", "kinds": ["plant"]}]}
+try:
+    for spend, want in (({"spend_usd": 0.2}, 0.2), ({}, 0.5)):
+        run = mc.run_adhoc({"goal": {**looks, "budget": {"minutes": 8.0}}, "robots": ["fake-1"], "map_mode": "scene", "start_pose": {"x": 0.0, "y": 0.0, "yaw": 0.0}, **spend}, "tester", False)
+        run_for(mc, clock, 5.0, until=lambda: len(sent) > 0 or mc.get_run(run["id"])["ended_at"] is not None)
+        got = mc.get_run(run["id"])
+        check(f"a goal the camera's model is asked for is sent with what it may spend: {want}", sent and sent[-1]["budget"] == {"minutes": 8.0, "usd": want} and got["conditions"]["spend_usd"] == want, (sent, got["state"], got["reason"]))
+        check("... and the goal itself says no sum: it can be saved and run again", got["goal"]["budget"] == {"minutes": 8.0}, got["goal"])
+        mc.stop("fake-1", "tester")
+        run_for(mc, clock, 2.0)
+        sent.clear()
+finally:
+    rt.navigator.goal_start, rt.cfg.capabilities = real_start, real_caps
+run = mc.run_adhoc({"goal": {"kind": "point", "params": {"x": 1.0, "y": 0.0}}, "robots": ["fake-1"]}, "tester", False)
+check("a goal that asks no model is sent as it was", "spend_usd" not in run["conditions"], run["conditions"])
+mc.stop("fake-1", "tester")
+run_for(mc, clock, 2.0)
+
 t = new(mc, "find the plant")
 held = mc.tasks.held["fake-1"]
 rt = mc.robot("fake-1")

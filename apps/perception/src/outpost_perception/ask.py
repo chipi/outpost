@@ -21,6 +21,8 @@ from runfile import steppedclock
 from outpost_perception import colour, convert, imageclient, runclock
 from outpost_perception.config import Config
 
+PRICE_ASSUMED_USD = 0.01    # what a call is taken to cost before a reply has named a price, and one whose reply names none: chosen, about four times robot-er2's 0.0024 USD of 2026-12-28
+
 BACKOFF_CAP = 10        # RFC-0053 3.2: after `unavailable`, the period doubled per failure in a row, at most 10 periods
 LOOK_S = 0.05           # how often a stepped run's loop looks at the pace and the goal's end while it waits for the next ask
 
@@ -51,15 +53,16 @@ class Asker:
         self._goal = 0                  # which goal an ask belongs to: one that comes back in the next goal is not its
         self.begin()
 
-    def begin(self, max_s: float | None = None) -> None:
-        """A goal's first moment: the counters are the goal's (Q21), the cap is the goal's own time over the period, never above the profile's ceiling (3.9.3)."""
+    def begin(self, max_s: float | None = None, max_usd: float | None = None) -> None:
+        """A goal's first moment: the counters are the goal's (Q21). What ends its asks is its own time, `max_s` over the period, and its own money, `max_usd` (3.9.3 as amended 2026-12-29);
+        None is no such limit, and `control.Control` lets no goal that may cost money start without one."""
         self._goal += 1
         self.seq = 0
         self.final = None                   # the reason of the last result when it was final
         self.latest = self.result("unavailable", "starting")
-        ceiling = self.cfg.max_calls_per_goal
-        self.cap = ceiling if max_s is None else min(ceiling, int(max_s // self.cfg.period_s))
-        self.counts = {"asks": 0, "answers": 0, "unavailable": {}, "unranged": 0, "calls": 0, "live_calls": 0, "cost_usd": 0.0}
+        self.cap = None if max_s is None else max(1, int(max_s // self.cfg.period_s))
+        self.max_usd, self.dearest = max_usd, None      # the highest price a reply of this goal named
+        self.counts = {"asks": 0, "answers": 0, "unavailable": {}, "unranged": 0, "calls": 0, "live_calls": 0, "cost_usd": 0.0, "unpriced": 0}
         self.refused_in_a_row = self.unavailable_in_a_row = 0
         self.budget = None
         self._inflight = None
@@ -101,14 +104,20 @@ class Asker:
                 return {**self.result("unavailable", "starting"), "seq": 0}
             return {**self.latest, "wall_ns": self._clock()}
 
+    def price(self) -> float:
+        """What the next call is taken to cost: the dearest so far, a free model's 0 included, or PRICE_ASSUMED_USD while no reply has named a price."""
+        return PRICE_ASSUMED_USD if self.dearest is None else self.dearest
+
     # ---- one ask --------------------------------------------------------------------------------------------------------------------------------
 
     def ask_once(self) -> dict | None:
         """One ask, finished: its result (also written), or None when the goal has ended under it (`stop`) and the result belongs to no recording."""
         if self.final is not None:
             return None
-        if self.counts["asks"] >= self.cap:
+        if self.cap is not None and self.counts["asks"] >= self.cap:
             return self._finish("unavailable", "goal_cap", final=True)
+        if self.max_usd is not None and self.counts["cost_usd"] + self.price() > self.max_usd:      # before the call: the last one does not go over
+            return self._finish("unavailable", "mission_budget", final=True)
         self.counts["asks"] += 1
         goal = self._goal
         try:
@@ -144,7 +153,11 @@ class Asker:
             self.counts["real_call_s"] = round(self.counts.get("real_call_s", 0.0) + took, 3)
         self.counts["calls"] += 1
         self.counts["live_calls"] += record["mode"] == "live"
-        self.counts["cost_usd"] += record.get("cost_usd") or 0.0
+        if record["mode"] == "live":
+            named = record.get("cost_usd")
+            self.counts["cost_usd"] += self.price() if named is None else named
+            self.counts["unpriced"] += named is None
+            self.dearest = self.dearest if named is None else max(named, self.dearest or 0.0)
         if {"key_spend_usd", "key_max_budget_usd"} <= set(meta):
             self.budget = {"spent_usd": meta["key_spend_usd"], "max_usd": meta["key_max_budget_usd"]}
         self.recording.write_call(record)

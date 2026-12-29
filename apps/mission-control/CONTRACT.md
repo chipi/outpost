@@ -157,7 +157,7 @@ field or kind is a 422.
 | `GET /goal-runs/{id}[?decisions_since=K]` | one run, with its `decisions` and `anomalies`; a group with its `children`. `decisions_since=K` (a whole number from 0): only the decisions whose `n` is above K, plus `decisions_n` (how many it has; only given with `decisions_since`), so a poller starts with 0 and then passes the `decisions_n` it last saw |
 | `POST /goal-runs/{id}/cancel` | the navigator is sent `goal.cancel` and the answer comes as soon as it has taken it, not when the run has ended (the answer never waits on the navigator's timing): the run in the answer is `cancelled` when the navigator had ended it already, else still `running` with `cancel_requested_at` (wall time; "cancelling"), and its end follows by the tick and the event stream; a group's children are all cancelled. `503 cancel_not_sent` when the navigator did not take it (never a 200 with no cancel sent). A STOP ends the robot's run too, a run whose start was in flight when the STOP came included |
 | `POST /plan` | `{text, robot?, site?}`: words in, goals out, nothing run (below) |
-| `POST /tasks` | `{text, robot, start_pose?, map_mode?, map?, site?, target?}`: a sentence as a plan, nothing moved: 201 `{task}` ("Tasks" below) |
+| `POST /tasks` | `{text, robot, start_pose?, map_mode?, map?, site?, target?, spend_usd?}`: a sentence as a plan, nothing moved: 201 `{task}` ("Tasks" below) |
 | `POST /tasks/read` | `{text, robot, site?}`: how a sentence would be read, for a page that says it while it is typed: `{read: {steps: [words], why_not, model}}`; makes, stores and asks nothing, `model` true when a language model would be asked |
 | `GET /tasks?robot=&limit=`, `GET /tasks/{id}` | the tasks, newest first (`limit` 1 to 200, default 20); one |
 | `POST /tasks/{id}/start` | `{step?}`: Start; for a robot that runs real, also the yes to each next step, and `step` (the id of the step that waits) is required: 422 `step_unnamed` without it, 409 `step_moved` when the task waits for another |
@@ -286,7 +286,7 @@ the same entry as a goal made by hand, with every check that has, and its result
 next.
 
 `task` is `{id, robot, client, text, state, answer, confirm_each, steps, versions, tools, budget,
-run, planner, thinking, thoughts, asked, questions, created_at, started_at, ended_at}`:
+run, planner, thinking, thoughts, spent, asked, questions, created_at, started_at, ended_at}`:
 
 - `state`: `proposed`, `running`, `waiting` (the next step wants a yes), `asking` (`asked`
   `{question, options}` wants `POST /tasks/{id}/answer`), then one of `done`,
@@ -311,6 +311,18 @@ answers (20 at most), `thinking` is true while one is awaited, `questions` keeps
 was told (3 at most). `POST /tasks` and an answer given before Start return when the plan or the
 question is there, which takes as long as the model does. A started task keeps the robot while it
 thinks or asks, until its 30 minutes are over.
+
+**What it may cost.** `spend_usd` is the most the request may spend on models, in dollars: 0.50 when
+it is not named, 422 `bad_spend` below 0. It covers the language model's thoughts and the camera's
+model in every step; each step is started with what is left (`budget.usd`, navigator contract 1.16),
+so no step and no thought goes over. `budget.usd` is the limit and `spent` `{usd, unpriced, unknown}`
+what went: `unpriced` counts the thoughts and pictures whose price nobody named, each counted as 0.01;
+`unknown` is true when a step ended without saying what it spent, and then nothing more is spent. A
+free model never reaches the limit. A request that does ends `failed` with what it found so far, but
+a plan made by the phrases still drives back when that is all that is left. The page shows the limit
+beside the Plan button, and offers what this robot's last request was given (`GET /robots/{id}/tools`,
+`spend_usd`). `POST /goal-runs` takes `spend_usd` too; the run's `conditions.spend_usd` is what it
+was given.
 
 - **One Start runs the whole plan on a simulated robot; one that runs real waits before every step**
   (the operator, 2026-12-27). No field turns that off. The simulator-first rule holds for each step.
