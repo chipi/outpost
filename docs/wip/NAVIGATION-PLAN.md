@@ -33,6 +33,12 @@ Not every robot has a lidar; most have a camera and some depth sensor. So every 
 - **Backing out before the rest of the new behaviour.** It is small and it ended both kitchen drives.
 - **Clearing only from a sensor that can clear.** The single wide echo sensor cannot say that a place
   is empty: a slanted wall gives no echo either. The depth camera and a lidar can.
+- **Step 6 takes in what a search sees.** In a search by camera, no object the robot has
+  recognised is in the way the route is planned (`Seeker.costs` adds the no-go areas only;
+  `object_costs` is never set for it). It is kept off them by the echo sensor's memory and the
+  gate's stop alone. The depth camera measures where a thing stands, so its points go into the
+  route's costs, not an outline of an assumed size. The target itself must stay reachable, and a
+  false sighting must not shut a way.
 - **Step 8 before 9.** Whatever is tried when stuck then passes the same stop.
 
 ## The duck, checked first (2026-12-29)
