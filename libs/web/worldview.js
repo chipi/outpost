@@ -3,18 +3,19 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const ROBOT = '#f59632', PLAIN = [0.74, 0.72, 0.68], FLOOR = [0.93, 0.91, 0.86], DROP = [0.62, 0.2, 0.18];
-const rgb = (c) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
+const token = (name) => getComputedStyle(document.documentElement).getPropertyValue('--world-' + name).trim();
+// a file's colour is three numbers; one of ours is a token's text
+const paint = (c) => typeof c === 'string' ? new THREE.Color(c) : new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
 
 // one mesh for all the things of a shape: a stadium has 1400 of them
 function solids(list, geometry) {
   const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ roughness: 0.85 }), list.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1);
+  const plain = token('plain'), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1);
   list.forEach((b, i) => {
     q.setFromAxisAngle(up, b.yaw || 0);
     m.compose(new THREE.Vector3(b.cx, b.cy, (b.z0 + b.z1) / 2), q, new THREE.Vector3(2 * b.hx, 2 * b.hy, Math.max(0.001, b.z1 - b.z0)));
     mesh.setMatrixAt(i, m);
-    mesh.setColorAt(i, rgb(b.colour || PLAIN));
+    mesh.setColorAt(i, paint(b.colour || plain));
   });
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
@@ -30,7 +31,7 @@ function floorOf(s) {
     for (let i = 0; i < p.count; i++) p.setZ(i, hills.high * (0.5 + 0.25 * (Math.sin(p.getX(i) * k + a) + Math.cos(p.getY(i) * k * 0.8 - a))));
     g.computeVertexNormals();
   }
-  const f = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: rgb((s.ground && s.ground.colour) || FLOOR), roughness: 1 }));
+  const f = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: paint((s.ground && s.ground.colour) || token('floor')), roughness: 1 }));
   f.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0);
   f.receiveShadow = true;
   return f;
@@ -47,23 +48,24 @@ function stand(robot, s, at) {
 function build(s, at) {
   const root = new THREE.Scene(), [x0, x1, y0, y1] = s.bounds, wide = Math.max(x1 - x0, y1 - y0);
   root.add(floorOf(s));
+  const drop = token('drop'), orange = token('robot');
   const marks = (s.markings || []).map((m, i) => ({ ...m, z0: 0, z1: wide * (2e-4 + 2e-5 * i) }));
-  const drops = (s.hazards || []).map((d) => ({ cx: (d.x0 + d.x1) / 2, cy: (d.y0 + d.y1) / 2, hx: (d.x1 - d.x0) / 2, hy: (d.y1 - d.y0) / 2, z0: 0, z1: wide * 1e-3, colour: DROP }));
+  const drops = (s.hazards || []).map((d) => ({ cx: (d.x0 + d.x1) / 2, cy: (d.y0 + d.y1) / 2, hx: (d.x1 - d.x0) / 2, hy: (d.y1 - d.y0) / 2, z0: 0, z1: wide * 1e-3, colour: drop }));
   const all = [...marks, ...drops, ...(s.boxes || []), ...(s.objects || []).map(looseBox)];
   const round = all.filter((b) => b.shape === 'cylinder'), square = all.filter((b) => b.shape !== 'cylinder');
   if (square.length) root.add(solids(square, new THREE.BoxGeometry(1, 1, 1)));
   if (round.length) root.add(solids(round, new THREE.CylinderGeometry(0.5, 0.5, 1, 24).rotateX(Math.PI / 2)));
   const r = Math.max(0.12, wide / 90), start = at === undefined ? s.starts && s.starts.default : at;
-  const robot = new THREE.Mesh(new THREE.ConeGeometry(r, 2.6 * r, 20).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: ROBOT, emissive: ROBOT, emissiveIntensity: 0.35 }));
+  const robot = new THREE.Mesh(new THREE.ConeGeometry(r, 2.6 * r, 20).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: orange, emissive: orange, emissiveIntensity: 0.35 }));
   robot.name = 'robot';
   stand(robot, s, start);
   root.add(robot);
   // walls stand between the camera and a robot in a narrow hall: its shape is drawn faintly through them, so where it is can always be seen
-  const through = new THREE.Mesh(robot.geometry, new THREE.MeshBasicMaterial({ color: ROBOT, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false }));
+  const through = new THREE.Mesh(robot.geometry, new THREE.MeshBasicMaterial({ color: orange, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false }));
   through.renderOrder = 9;
   robot.add(through);
-  root.add(new THREE.HemisphereLight('#ffffff', '#a5a8b0', 2.1));
-  const sun = new THREE.DirectionalLight('#fff4e2', 2.7);
+  root.add(new THREE.HemisphereLight(token('sky'), token('ground'), 2.1));
+  const sun = new THREE.DirectionalLight(token('sun'), 2.7);
   sun.position.set((x0 + x1) / 2 - 0.5 * wide, (y0 + y1) / 2 - 0.7 * wide, 1.3 * wide);
   sun.target.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0);
   sun.castShadow = true;

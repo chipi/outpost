@@ -11,7 +11,8 @@ from outpost_sensor import net, recordings
 
 WORKSHOP_SRC = Path(__file__).resolve().parents[3] / "apps" / "workshop" / "src"
 sys.path.insert(0, str(WORKSHOP_SRC))
-sys.path.insert(0, str(WORKSHOP_SRC.parents[2] / "libs" / "modelgate" / "src"))  # the Workshop's server imports the model gateway (standard library only), which this venv does not install
+for lib in ("modelgate", "worlds", "harness", "runfile", "navcore", "worldmodel", "gate"):  # what the Workshop's server imports and this venv does not install
+    sys.path.insert(0, str(WORKSHOP_SRC.parents[2] / "libs" / lib / "src"))
 seam = importlib.import_module("outpost_workshop.seam")
 server = importlib.import_module("outpost_workshop.server")
 
