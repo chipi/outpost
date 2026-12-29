@@ -21,6 +21,9 @@ function solids(list, geometry) {
   return mesh;
 }
 
+// a thing to be found: one box, or the parts it is made of
+const loose = (o) => o.parts ? o.parts.map((p) => ({ cx: o.pose.x + Math.cos(o.pose.yaw) * p.at[0] - Math.sin(o.pose.yaw) * p.at[1], cy: o.pose.y + Math.sin(o.pose.yaw) * p.at[0] + Math.cos(o.pose.yaw) * p.at[1],
+  z0: p.at[2] - p.size[2] / 2, z1: p.at[2] + p.size[2] / 2, hx: p.size[0] / 2, hy: p.size[1] / 2, yaw: o.pose.yaw, colour: p.colour, shape: p.shape })) : [looseBox(o)];
 const looseBox = (o) => ({ cx: o.pose.x, cy: o.pose.y, z0: 0, z1: o.size_m[2], hx: o.size_m[0] / 2, hy: o.size_m[1] / 2, yaw: o.pose.yaw, colour: o.colour });
 
 function floorOf(s) {
@@ -51,10 +54,11 @@ function build(s, at) {
   const drop = token('drop'), orange = token('robot');
   const marks = (s.markings || []).map((m, i) => ({ ...m, z0: 0, z1: wide * (2e-4 + 2e-5 * i) }));
   const drops = (s.hazards || []).map((d) => ({ cx: (d.x0 + d.x1) / 2, cy: (d.y0 + d.y1) / 2, hx: (d.x1 - d.x0) / 2, hy: (d.y1 - d.y0) / 2, z0: 0, z1: wide * 1e-3, colour: drop }));
-  const all = [...marks, ...drops, ...(s.boxes || []), ...(s.objects || []).map(looseBox)];
-  const round = all.filter((b) => b.shape === 'cylinder'), square = all.filter((b) => b.shape !== 'cylinder');
+  const all = [...marks, ...drops, ...(s.boxes || []), ...(s.objects || []).flatMap(loose)];
+  const round = all.filter((b) => b.shape === 'cylinder'), balls = all.filter((b) => b.shape === 'ball'), square = all.filter((b) => b.shape !== 'cylinder' && b.shape !== 'ball');
   if (square.length) root.add(solids(square, new THREE.BoxGeometry(1, 1, 1)));
   if (round.length) root.add(solids(round, new THREE.CylinderGeometry(0.5, 0.5, 1, 24).rotateX(Math.PI / 2)));
+  if (balls.length) root.add(solids(balls, new THREE.SphereGeometry(0.5, 24, 16)));
   const r = Math.max(0.12, wide / 90), start = at === undefined ? s.starts && s.starts.default : at;
   const robot = new THREE.Mesh(new THREE.ConeGeometry(r, 2.6 * r, 20).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: orange, emissive: orange, emissiveIntensity: 0.35 }));
   robot.name = 'robot';

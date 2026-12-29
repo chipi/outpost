@@ -1,0 +1,19 @@
+{
+ "world": 1,
+ "name": "Showroom: shapes",
+ "kind": "test",
+ "steps": [
+  {"do": "site", "size": [6, 6], "from": [-3, -3], "start": [0, 0, 0]},
+  {"do": "room", "name": "Showroom", "rect": [-3, 3, -3, 3]},
+  {"do": "put", "thing": "cube", "name": "red cube", "at": [2.1, 0.0], "turn": -90.0, "colour": "red"},
+  {"do": "put", "thing": "ball", "name": "blue ball", "at": [1.7, 1.23], "turn": -54.0, "colour": "blue"},
+  {"do": "put", "thing": "can", "name": "green can", "at": [0.65, 2.0], "turn": -18.0, "colour": "green"},
+  {"do": "put", "thing": "cone", "name": "cone", "at": [-0.65, 2.0], "turn": 18.0},
+  {"do": "put", "thing": "ball", "name": "red ball", "at": [-1.7, 1.23], "turn": 54.0, "colour": "red"},
+  {"do": "put", "thing": "cube", "name": "yellow cube", "at": [-2.1, 0.0], "turn": 90.0, "colour": "yellow"},
+  {"do": "put", "thing": "can", "name": "red can", "at": [-1.7, -1.23], "turn": 126.0, "colour": "red"},
+  {"do": "put", "thing": "cube", "name": "blue cube", "at": [-0.65, -2.0], "turn": 162.0, "colour": "blue"},
+  {"do": "put", "thing": "ball", "name": "yellow ball", "at": [0.65, -2.0], "turn": -162.0, "colour": "yellow"},
+  {"do": "put", "thing": "can", "name": "blue can", "at": [1.7, -1.23], "turn": -126.0, "colour": "blue"}
+ ]
+}

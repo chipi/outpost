@@ -104,8 +104,8 @@ def main():
         page = page_at("worlds/new")
         page.wait_for_selector("#no-model")
         check("with no model it says why, and nothing can be asked for", page.is_disabled("#build"))
-        wait(page, f"{drawn} === 10", timeout=60000)
-        check("every example is drawn", page.locator("#examples .rl-item").count() == 10)
+        wait(page, f"{drawn} === 12", timeout=60000)
+        check("every example is drawn", page.locator("#examples .rl-item").count() == 12)
         page.click("#examples [data-item='family-flat']")
         page.wait_for_selector("#view canvas")
         check("an example opens as a world of one's own", page.evaluate("location.pathname") not in ("/worlds/new", "/worlds/") and page.inner_text("#size") == "9 × 7 m" and page.title().startswith("Family flat"))
@@ -115,7 +115,7 @@ def main():
         model = Slow()
         w.designer, w._asks = (model, ""), None
         page = page_at("worlds/new")
-        wait(page, f"{drawn} === 10", timeout=60000)
+        wait(page, f"{drawn} === 12", timeout=60000)
         shot(page, "new")
         model.gate.clear()
         model.answers = [PLAN, built("Small cafe", SITE, ROOM, TABLES), built(None, {"do": "put", "name": "plant", "thing": "plant", "at": [7.4, 5.4]}, say="Add the plant"), done("A small cafe with six tables and a plant.")]
@@ -189,7 +189,7 @@ def main():
                 shot(page, f"world-{scheme}-{width}")
                 clean(page, f"world {scheme} {width}")
         page = page_at("worlds/new", 390)
-        wait(page, f"{drawn} === 10", timeout=60000)
+        wait(page, f"{drawn} === 12", timeout=60000)
         shot(page, "new-390")
         clean(page, "new 390")
 

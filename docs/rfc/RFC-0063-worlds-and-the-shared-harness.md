@@ -285,8 +285,11 @@ Four things to know:
   readers see a round thing as the box around it, and leave markings out.
 - **A world with hills says `scene_version: 2`,** so today's reader refuses it instead of driving a
   robot on a flat floor that is not there.
-- **A thing of parts that stand apart cannot be a surprise yet** (a table is four legs and a top): a
-  surprise is one box in the world file.
+- **Furniture whose parts stand apart cannot be a surprise yet** (a table is four legs and a top).
+  A small thing can be made of parts since 2026-12-29: an object may list `parts`, each a box, a
+  cylinder or a ball inside its `size_m`, so a ball is round and a mug has a handle. The truth and
+  the maps still go by `size_m`. Two worlds use it, for practising with the camera in an open room:
+  `showroom-shapes` and `showroom-things`.
 
 ## 14. Saving a world, and the simulators it loads in
 

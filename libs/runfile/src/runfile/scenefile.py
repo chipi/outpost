@@ -10,6 +10,9 @@ traceable as its limits, and `changed_since` says when the file has changed afte
 A scene may have `objects`, optional: the things in the world a perception process is asked to find, each `{id, kind, label, colour [r, g, b, a] in 0 to 1,
 pose {x, y, yaw}, size_m [x, y, z]}` in the world frame (agreed with the computer vision session, 2026-12-26). The world builder (libs/mujoco) adds each as a coloured box geom
 named `obj/<id>` standing on the floor; the runner's perception check reads the same list as its only truth source (`objects_of` here is the one reader that checks the shape).
+An object may have `parts`, what it looks like and what is touched: each {shape "box", "cylinder" (upright) or "ball", at [x, y, z] its middle in the object's own frame with z from the
+floor, size [x, y, z], colour}, inside the object's `size_m`, which stays what the truth and the maps go by. The simulators build the first as `obj/<id>` and the others as
+`obj/<id>/1` and on (`object_shapes`); an object without `parts` is one box.
 A drop is the scene's own (`hazards` of kind `drop`): a scene with none has none, nothing is added.
 
 What a world looks like, all optional (RFC-0063): a box's `colour` [r, g, b, a] and `shape` "cylinder" (upright, `hx` its radius; maps and distances take it as its box, which holds it),
@@ -37,6 +40,8 @@ CARRIED_FIELDS = (*FIELDS, "starts", "start", "objects", "markings", "ground", "
 BOX_FIELDS = ("name", "cx", "cy", "z0", "z1", "hx", "hy")
 MARKING_FIELDS = ("name", "cx", "cy", "hx", "hy", "yaw", "colour")
 OBJECT_FIELDS = ("id", "kind", "label", "colour", "pose", "size_m")
+PART_FIELDS = ("shape", "at", "size", "colour")
+PART_SHAPES = ("box", "cylinder", "ball")
 
 
 class SceneError(ValueError):
@@ -213,8 +218,8 @@ def objects_of(raw: dict, where: str = "the scene") -> list:
     seen = set()
     for o in objs:
         who = f"{where}: object {o.get('id') if isinstance(o, dict) else o!r}"
-        if not isinstance(o, dict) or set(o) != set(OBJECT_FIELDS):
-            raise SceneError(f"{who}: an object has exactly {list(OBJECT_FIELDS)}, not {sorted(o) if isinstance(o, dict) else o!r}")
+        if not isinstance(o, dict) or set(o) - {"parts"} != set(OBJECT_FIELDS):
+            raise SceneError(f"{who}: an object has exactly {list(OBJECT_FIELDS)}, and may have parts, not {sorted(o) if isinstance(o, dict) else o!r}")
         for k in ("id", "kind", "label"):
             if not (isinstance(o[k], str) and o[k]):
                 raise SceneError(f"{who}: {k} must be a non-empty text")
@@ -228,7 +233,37 @@ def objects_of(raw: dict, where: str = "the scene") -> list:
         size = o["size_m"]
         if not (isinstance(size, list) and len(size) == 3 and all(_number(v) and v > 0 for v in size)):
             raise SceneError(f"{who}: size_m is [x, y, z] in metres, each above 0, not {size!r}")
+        if "parts" in o:
+            _parts(who, o["parts"], size)
     return objs
+
+
+def _parts(who: str, parts, whole: list) -> None:
+    if not (isinstance(parts, list) and parts):
+        raise SceneError(f"{who}: parts is a list of {{{', '.join(PART_FIELDS)}}} with at least one, not {parts!r}")
+    three = lambda v: isinstance(v, list) and len(v) == 3 and all(_number(n) for n in v)
+    for i, p in enumerate(parts):
+        what = f"{who}, part {i}"
+        if not isinstance(p, dict) or set(p) != set(PART_FIELDS) or not three(p["at"]) or not three(p["size"]) or min(p["size"]) <= 0:
+            raise SceneError(f"{what}: a part has exactly {list(PART_FIELDS)}, `at` and `size` of three numbers, sizes above 0, not {p!r}")
+        if p["shape"] not in PART_SHAPES:
+            raise SceneError(f"{what}: a shape is {', '.join(PART_SHAPES)}, not {p['shape']!r}")
+        x, y, z = p["size"]
+        if p["shape"] != "box" and abs(x - y) > 1e-6 or p["shape"] == "ball" and abs(x - z) > 1e-6:
+            raise SceneError(f"{what}: a {p['shape']} is round, and this one is {x:g} by {y:g} by {z:g} m")
+        _colour(what, p["colour"])
+        low, high = p["at"][2] - z / 2, p["at"][2] + z / 2
+        if any(abs(p["at"][k]) + p["size"][k] / 2 > whole[k] / 2 + 1e-3 for k in (0, 1)) or low < -1e-3 or high > whole[2] + 1e-3:
+            raise SceneError(f"{what}: it reaches outside the object's size_m, which the truth goes by")
+
+
+def object_shapes(o: dict) -> list:
+    """An object as the shapes a simulator builds, in the world: [{name, shape, pos [x, y, z] its middle, half [x, y, z], yaw, colour}], the first named `obj/<id>`."""
+    p, yaw = o["pose"], o["pose"]["yaw"]
+    c, s = math.cos(yaw), math.sin(yaw)
+    parts = o.get("parts") or [{"shape": "box", "at": [0.0, 0.0, o["size_m"][2] / 2], "size": o["size_m"], "colour": o["colour"]}]
+    return [{"name": f"obj/{o['id']}" + (f"/{i}" if i else ""), "shape": q["shape"], "pos": [p["x"] + c * q["at"][0] - s * q["at"][1], p["y"] + s * q["at"][0] + c * q["at"][1], q["at"][2]],
+             "half": [v / 2 for v in q["size"]], "yaw": yaw, "colour": q["colour"]} for i, q in enumerate(parts)]
 
 
 def _rect(where: str, d: dict) -> tuple:
