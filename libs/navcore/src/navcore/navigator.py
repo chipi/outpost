@@ -439,11 +439,13 @@ class Navigator:
 
     def sync_memory(self) -> None:
         """The belief's frame moved (a fix taken after a jump, a landmarks' nudge): everything the navigator placed with the
-        belief moves with it (move_memory). Called from the navigator's own thread, before it uses the memory."""
+        belief moves with it (move_memory). Called from the navigator's own thread, before it uses the memory. Not on a known map:
+        there the belief is put right on the map, each thing was placed on it with the best pose of its moment, and moving them all
+        by every small correction only adds the corrections up."""
         if not self.frames_on:
             return
         d = self.loc.memory_delta()
-        if d is not None:
+        if d is not None and not self._map_stands():
             self.move_memory(d)
 
     def move_memory(self, d: tuple) -> None:
@@ -1639,10 +1641,9 @@ class Navigator:
                 return {"status": end, "why": self.abort}
             self._put_right()
             if len(self._moves) > moves_seen:
-                # the memory moved with the belief's frame: the goal, a place in the world, and the path to it move too. On a known map the goal is
-                # a place on that map, which has not moved: the belief was put right on it
+                # the memory moved with the belief's frame: the goal, a place in the world, and the path to it move too
                 for d in self._moves[moves_seen:]:
-                    goal = goal if self._map_stands() else move_xy(d, goal)[:2]
+                    goal = move_xy(d, goal)[:2]
                     held_at = move_xy(d, held_at)[:2] if held_at else None
                 moves_seen = len(self._moves)
                 path = following = None
