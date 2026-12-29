@@ -956,6 +956,15 @@ input[type="file"].ui-input::file-selector-button { height: 24px; margin-right: 
 .sees-ring { fill: none; stroke: var(--text-2); stroke-opacity: .55; stroke-dasharray: 2 5; }
 .sees-word { fill: var(--text-2); font-size: 14px; font-family: var(--font-ui); }
 .sees-body { fill: var(--text-1); }
+.wide-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--sp-5); align-items: start; }
+.wide-two h3 { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-2); } .wide-two h3:first-child { margin-top: 0; }
+.wide-fig { margin: 0; max-width: 340px; } .wide-fig svg { display: block; width: 100%; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-2); }
+.wide-maker { fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.wide-robot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.wide-dot { fill: var(--text-1); }
+.wide-key { display: inline-flex; align-items: center; gap: 6px; margin-right: var(--sp-4); }
+.wide-key::before { content: ""; width: 18px; border-top: 2px solid var(--accent); }
+.wide-key[data-k="maker"]::before { border-top: 2px dashed var(--text-2); }
 .factgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 var(--sp-6); align-items: start; }
 .fact-one { min-width: 0; border-bottom: 1px solid var(--line-subtle); }
 .fact-one > summary { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 7px 0; list-style: none; color: var(--text-2); }

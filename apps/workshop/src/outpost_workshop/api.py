@@ -7,6 +7,7 @@ import datetime
 import json
 import logging
 import math
+import re
 import threading
 import time
 import urllib.error
@@ -39,6 +40,7 @@ NEW_MODEL_LINKS = [
 
 
 RUN_METHODS = ("record.start", "snapshot")    # the controls that open a run: the Workshop gives the reader the header
+WIDTH_FACT = re.compile(r"(^|_)(beam|[hvd]?fov)(_|$)")      # a fact that is a width; an angle may also be how a part is turned (the EV3 infrared's emitter)
 RUN_ROLES = ("explore", "snapshot", depthview.BENCH_ROLE)  # `bench`: a session of the depth bench against the maker (none exists yet)
 
 
@@ -160,7 +162,7 @@ class Workshop:
                  recordings_ports: dict | None = None, catalogs: "catalogs_mod.Catalogs | None" = None,
                  observatory: str | None = None, lessons: Path | None = None, live_every: float | None = None, ws_public: dict | None = None, recordings_public: dict | None = None,
                  models: "modelask.ModelDesk | None" = None, robot_pictures: dict | None = None,
-                 trainers=None):
+                 trainers=None, carried=None):
         # without `catalogs` only the shared one is read: a test or a caller that names none never touches a person's documents folder
         self.catalogs = catalogs or catalogs_mod.Catalogs(sensors)
         self.sensors, self.units_file, self.readers = Path(sensors), Path(units_file), dict(readers or {})
@@ -175,6 +177,7 @@ class Workshop:
         self.models = models  # RFC-0055: the model tools (modelask.ModelDesk); None when the machine is not configured for them, and then no route of them exists
         self._write_lock = threading.Lock()
         self.robot_pictures = dict(robot_pictures or {})  # a registered robot's name -> its picture (the registration's `image`): what a project about that robot shows
+        self._carried = carried  # a callable giving carried.of(installation), read at each call; None: no robots are known here
         self._trainers = trainers  # RFC-0059 section 6: a callable giving the installation's trainer entries, read at each call; None: no installation, and nothing can be launched
         self._made_worlds = self._asks = None
         self.designer = (None, "no model is set up for making worlds: start from an example")      # (the model, why there is none); the program sets it
@@ -282,7 +285,15 @@ class Workshop:
                   "settings": len(settings), "settings_set": sum(1 for s in settings if s["value"] is not None)}
         words = {k: {"short": sensorpage.KIND_TABLE[k]["short"], "icon": sensorpage.KIND_TABLE[k]["icon"]} for k in kinds_of(page)}
         return {"catalog": labels[sid], "counts": counts, "kind_words": words, "sensor": pages[sid], "stage": stage_of(pages[sid]), "kinds": kinds_of(pages[sid]), "status": pages[sid]["status"], "badge": PAGE_BADGE[pages[sid]["status"]], "picture_ground": self._picture_ground(page), "pictures": self._picture_urls(pages[sid]), "units": rows,
-                "lessons": lessons, "checks": checks}
+                "lessons": lessons, "checks": checks, "carried": self._carried_rows(page)}
+
+    def _carried_rows(self, page: dict) -> dict | None:
+        """The angle of a one-distance sensor as the maker gives it and as each robot that carries it assumes it: two different quantities, side by side. None for any other sensor."""
+        if "range" not in kinds_of(page):
+            return None
+        maker = [{"key": k, "angle_deg": f["value"], "quote": f["quote"], "source": f["source"]} for k, f in page["facts"].items()
+                 if f["unit"] == "deg" and isinstance(f["value"], (int, float)) and WIDTH_FACT.search(k)]
+        return {"maker": maker, "robots": (self._carried() if self._carried is not None else {}).get(page["id"], [])}
 
     # ---- lessons (RFC-0049 section 3.4) ----
     def _lessons(self):

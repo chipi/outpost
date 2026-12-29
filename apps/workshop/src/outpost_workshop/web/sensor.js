@@ -7,6 +7,7 @@ import { howItWorks } from './lessons.js';
 import { seesFigure } from './sensor-view.js';
 import { pageFolds } from './folds.js';
 import { item, kindWords, pageHead, picture } from '../lib/parts/parts.js';
+import { svg } from './sensorviews.js';
 
 const id = decodeURIComponent(location.pathname.split('/').pop());
 const main = shell('Sensors', id, {
@@ -155,6 +156,30 @@ function drawUnits(id, units) {
     h('p', { class: 'why' }, h('a', { href: './?sensor=' + encodeURIComponent(id), 'data-inventory': '' }, `${units.length} ${units.length === 1 ? 'unit' : 'units'} in My devices`)));
 }
 
+// How wide it senses: the maker's angle and the one each robot's profile assumes. They are different quantities, so each is drawn and named on its own and none is called wrong.
+function drawWide({ maker, robots }) {
+  const W = 320, H = 190, mid = H / 2, angles = [...maker.map((m) => m.angle_deg), ...robots.flatMap((r) => [r.sim, r.real]).filter((v) => v && v.angle_deg !== null).map((v) => v.angle_deg)];
+  // one radius for all: only the angles are compared, never a distance
+  const far = Math.min(W - 40, (mid - 6) / Math.sin((Math.min(Math.max(0, ...angles), 180) / 2) * Math.PI / 180));
+  const wedge = (a, cls) => { const t = (a / 2) * Math.PI / 180, x = 20 + far * Math.cos(t), y = far * Math.sin(t); return svg('path', { d: `M20 ${mid}L${x} ${mid - y}A${far} ${far} 0 0 1 ${x} ${mid + y}z`, class: cls, 'data-angle': a }); };
+  const seen = [...new Set(robots.flatMap((r) => [r.sim, r.real]).filter((v) => v && v.angle_deg !== null).map((v) => v.angle_deg))];
+  const said = (v) => (!v ? 'no such sensor' : v.angle_deg === null ? 'not given' : h('span', null, `${v.angle_deg}\u00b0`, v.from ? h('span', { class: 'muted' }, ` ${v.from}`) : null));
+  const same = (r) => r.sim && r.real && r.sim.angle_deg === r.real.angle_deg && r.sim.from === r.real.from;
+  return h('div', { class: 'wide-two', id: 'wide' },
+    maker.length || seen.length ? h('figure', { class: 'wide-fig' },
+      svg('svg', { viewBox: `0 0 ${far + 40} ${H}`, role: 'img', 'aria-label': [...maker.map((m) => `The maker's angle, ${m.angle_deg} degrees`), ...seen.map((a) => `a robot's angle, ${a} degrees`)].join('; ') },
+        ...maker.map((m) => wedge(m.angle_deg, 'wide-maker')), ...seen.map((a) => wedge(a, 'wide-robot')), svg('circle', { cx: 20, cy: mid, r: 5, class: 'wide-dot' })),
+      h('figcaption', { class: 'muted' }, maker.length ? h('span', { class: 'wide-key', 'data-k': 'maker' }, 'the maker\'s') : null, seen.length ? h('span', { class: 'wide-key', 'data-k': 'robot' }, 'a robot\'s') : null)) : null,
+    h('div', null,
+      h('h3', null, 'What the maker gives'),
+      maker.length ? maker.map((m) => h('div', { 'data-maker': m.key }, h('p', null, h('strong', null, `${m.angle_deg}\u00b0`), ' ', link(factWords(m.key), m.source, true)), h('p', { class: 'muted' }, `\u201c${m.quote}\u201d`)))
+        : h('p', { class: 'muted' }, 'The maker\'s pages do not say how wide it senses.'),
+      h('h3', null, 'What each robot assumes'),
+      robots.length ? table(['Robot', 'In the simulator', 'On the real robot'], robots.map((r) => [r.robot, said(r.sim), same(r) ? 'the same' : said(r.real)]))
+        : h('p', { class: 'muted' }, 'No robot registered here says in its profile that it carries this sensor.'),
+      h('p', { class: 'muted' }, (maker.length && robots.length ? 'These are not two answers to one question. The maker describes a part of the sensor; a robot\'s angle is the width within which its program expects a reading to come from. ' : '') + 'How wide this sensor really senses a thing depends on the thing, and only a bench can say. A robot whose profile does not name its sensor is not listed.')));
+}
+
 const kv = (k, v, o = {}) => h('div', null, h('dt', null, k), h('dd', { class: o.mono ? 'mono' : null, title: o.title ?? null }, v));
 
 async function load(notice) {
@@ -204,6 +229,7 @@ async function load(notice) {
       h('div', { class: 'folds' },
         section('facts', 'Everything the maker says', plural(c.facts, 'fact'), drawFacts(p.facts, c)),
         how ? section('how', 'How it works', plural(lessons.length, 'lesson'), how.el) : null,
+        r.carried ? section('wide', 'How wide it senses', r.carried.robots.length ? plural(r.carried.robots.length, 'robot') : 'no robot', drawWide(r.carried)) : null,
         measured.wanted.length ? section('measured', 'Measured on a real one', `${measured.wanted.filter((w) => w.measured).length} of ${measured.wanted.length}`, drawMeasured(measured)) : null,
         section('units', 'Your devices', unitsSum, ok ? drawUnits(p.id, units) : h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', owned.message), stale ? 'warn' : null),
         section('driver', 'Driver', p.driver || 'none yet', drawDriver(p)),

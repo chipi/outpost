@@ -10,7 +10,7 @@ from pathlib import Path
 from runfile import installation, layout, registry
 from worlds import designer
 
-from . import api, catalogs, modelask, seam
+from . import api, carried, catalogs, modelask, seam
 from . import datasets as datasets_mod
 from . import server as server_mod
 from .server import WorkshopServer
@@ -74,7 +74,7 @@ def main(argv=None) -> int:
         if why_not:
             print(f"modelgate: not offered: {why_not}", flush=True)   # a typo in the settings is not silent; the Workshop still starts, without the model tools
         cats = catalogs.Catalogs.build(args.sensors, private, others, args.catalog)
-        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S, ws_public=ws_public, recordings_public=recordings_public, models=desk, robot_pictures=robot_pictures(inst),
+        workshop = api.Workshop(args.sensors, units, readers, state, ws_ports, recordings_ports, cats, observatory=inst.observatory if inst is not None else None, lessons=args.lessons, live_every=LIVE_EVERY_S, ws_public=ws_public, recordings_public=recordings_public, models=desk, robot_pictures=robot_pictures(inst), carried=lambda: carried.of(inst),
                                 trainers=None if inst is None else lambda: installation.load(args.installation).trainers)
         asked = designer.load(args.designer or state / "designer.json")
         if asked is not None:
