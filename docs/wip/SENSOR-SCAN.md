@@ -32,6 +32,13 @@ The camera robot's belief is off by 0.040 m (median), 0.124 m (95 %).
 | 1g | The ultrasonic's cone is 30 degrees in the profiles, assumed; LEGO's kit gives the EV3's receiver about 90 (`lessons/echo-ranging`), and the usable cone is not published | a wider real cone makes 1a to 1c worse on a real robot | measure it on the bench; the value is the operator's |
 | 1f | The Spike3r's infrared declares no cone, so 1a never applies | profile | leave until it is registered; the value is the operator's |
 
+**What 1a costs** (the computer vision session's question, counted from the same goals after the
+comparison had started, so it is not part of that comparison's rule): of about 3,400 echoes that
+truly came from a cube, 123 were explained away as a wall's, against 53 before. 13 of 351 cubes met
+in a run were then never stored in it, against none. The safety stop still reads the sensor and
+stops for them; the planner does not know they are there. No cube stood nearer a wall than 0.34 m
+(centre), so a chair leg against a wall is not covered.
+
 ## Family 2: a reaction that changes nothing
 
 | Id | Where | Evidence | Plan |
@@ -58,11 +65,15 @@ that go wrong are read with `run-analysis` before the next step.
 
 ## The Workshop and the Observatory
 
-The operator asked for this side too: how these limits are shown, explained and tested. Proposed to
-the computer vision session on 2026-12-29, not agreed yet:
+The operator asked for this side too: how these limits are shown, explained and tested. Agreed
+with the computer vision session on 2026-12-29 as a split of work (they build the pages and lessons,
+this side the recorded data and the simulated target); the operator has not approved it yet:
 
 - **Explain:** `echo-ranging` says the nearest thing in the cone wins, not that the robot then puts
   it straight ahead; the door frame is the figure for it. `tof-zones`: a zone's width at 1 m.
-- **Show:** the maker's angle beside the one the profile assumes; the cone, the stored point and
+- **Show:** the maker's angle and, for each robot that carries the sensor, the one its profile
+  assumes, said to be different quantities (the receiver's sensitivity width; the simulator's
+  cone); the cone, the stored point and
   whether a wall explained it, at the Observatory's playhead.
-- **Test:** a bench step that moves a narrow target across the beam and records the cone's width.
+- **Test:** a bench step that moves a target across the beam at two distances or more and records where
+  that target is lost: an angle per target, not "the cone". In the simulator it proves the bench only.
