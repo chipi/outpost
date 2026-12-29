@@ -56,10 +56,26 @@ things can end the search.
 
 1. The robot has a memory of the thing: it drives to where it can see that place and looks.
 2. The model names it there: the robot goes up to it and checks on arrival, as today.
-3. The place is in clear view and two answers do not have it: the thing is marked `not there`, with
-   the time. The search goes on in that room, then in the likely rooms, then in the rest.
+3. The place is in clear view and two answers, from two different standing places, do not have it:
+   the thing is marked `not there`, with the time. The search goes on in that room, then in the
+   likely rooms, then in the rest. Two pictures from one place would repeat one mistake.
 4. The place cannot be seen, because something is in the way: nothing is marked. The search goes on.
-5. There is no memory: the likely rooms first, then the rest.
+5. The robot cannot get to where it could look (no route, no room to turn, the drive failed):
+   nothing is marked, and the search goes on. A failed drive is never `not there` and never ends the
+   goal.
+6. There is no memory: the likely rooms first, then the rest.
+
+**In clear view** is the depth camera's answer; the map only picks where to stand, since it does not
+know a bag put down there since. For the same frame as the picture, all of these hold:
+
+- the place is inside the picture, with a margin for how unsure the position is plus the thing's size;
+- it is within the distance at which the model has been shown to name such a thing;
+- the depth measured there is at the place or behind it, not in front of it. No depth there counts as
+  not clear.
+
+**One remembered place gets few tries:** two standing places, and a third only when one of them had
+no clear view. The robot's own recoveries (back out, turn, try again) run inside a drive; the search
+sees one answer after they are used up and adds no tries of its own.
 
 **Likely rooms change the order, never the end.** Each room gets a share from the catalogue's hint
 for the kind; the planner may give one for a kind the catalogue does not have. The search still ends
@@ -95,12 +111,21 @@ The rule is written here, before any run. Simulator only, the same world, start 
 sides, the free colour reader first.
 
 - **The runs.** Five things asked for one after another, then the same five again: once with the
-  memory and once with it switched off. Three layouts, so 30 goals a side.
-- **A moved thing.** In each layout one of the five is moved between the rounds.
-- **It helps** when the second round needs at most half the pictures and half the distance of the
+  memory and once with it switched off. Three layouts. Every goal has its own fixed start pose, the
+  same on both sides, so one difference does not shift all that follows.
+- **What counts.** Only the second round can differ: 15 goals a side, in 3 layouts, which is said
+  beside the result. In each layout one of the five is moved between the rounds, so 12 stayed and 3
+  moved, and the two are judged apart.
+- **It helps** when the 12 that stayed need at most half the pictures and half the distance of the
   side without memory, with no fewer things found.
-- **It is refused** by one false find, or by one moved thing that is found without the memory and
-  not with it.
+- **A moved thing** may cost one remembered place more: the drive to it and its looks. More than that
+  fails it.
+- **It is refused** by a false find at a remembered place, by more false finds than the side without
+  memory, or by one moved thing found without the memory and not with it.
+- **No result:** a run with a real-time factor under 0.95, or a gap over 1 s in the true positions.
+  It is run again. The sides alternate, in an order written down before the first run.
+- **First a trial** in one layout, which does not count. All of it waits until the robot can back out
+  of a tight place, or having no room to turn would decide much of it.
 - **Likely rooms** (M5) are tried apart, in homes where 7 of 10 things are where one expects them
   and 3 are not. They stay only if the whole set needs less distance; the 3 are reported by
   themselves.
