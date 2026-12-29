@@ -373,6 +373,33 @@ GHOST = {"kind": "red_cube", "x": 1.0, "y": 0.0, "radius": 0.05, "z0": 0.0, "z1"
 got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], "red cube", "green cube", script=lambda w, n, seen: {"detections": seen + [GHOST]} if n <= 4 else None)
 r = got["result"] or {}
 check("a cube the model made up costs the drive to it, not the tour: both real ones are still found", got["state"] == "reached" and len(r.get("found", [])) == 2 and [q for q in rows if q.get("event") == "target_failed"], (got["state"], got["reason"], r))
+late = []
+
+
+def misplaced(world, n, seen):
+    """The first three answers in front of the green cube have it 0.25 m behind where it stands (its foot was out of the picture, 2026-12-29); those after are right."""
+    if "green_cube" in world.visited():
+        late.append(n)
+    if late and n < late[0] + 12:
+        return {"detections": [{**d, "x": d["x"] + 0.25} if d["kind"] == "green_cube" else d for d in seen]}
+    return None
+
+
+got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], "red cube", "green cube", script=misplaced)
+r = got["result"] or {}
+looks = [q["answers"] for q in rows if q.get("event") in ("look_round", "look_again")]
+check("an object misplaced on arrival and then seen again where it was is gone to once more, and both are found", got["state"] == "reached" and len(r.get("found", [])) == 2
+      and [q for q in rows if q.get("event") == "target_failed"], (got["state"], got["reason"], r, looks))
+
+
+def never_sure(world, n, seen):
+    """A red cube in every picture ahead, each time somewhere else: never three at one place."""
+    return {"detections": seen + [{**GHOST, "x": 0.8 + 0.35 * (n % 7), "y": 0.3 * (n % 5) - 0.6}]} if len(world.paces) < 12 else None
+
+
+got, rows, pose = several([("green_cube", -1.5, 0.3)], "red cube", "green cube", script=never_sure)
+looks = [q["answers"] for q in rows if q.get("event") in ("look_round", "look_again")]
+check("sightings that never agree do not hold the robot at one heading", looks and max(looks) <= 8, (got["state"], got["reason"], looks))
 got, rows, pose = several([], "red cube", "purple cube")
 check("a kind the robot does not know is said before a step is taken", got["state"] == "not_found" and "purple cube" in got["reason"] and w.moved == 0, (got["state"], got["reason"], w.moved))
 w.walls = None

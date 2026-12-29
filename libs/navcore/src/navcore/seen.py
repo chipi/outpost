@@ -12,9 +12,11 @@ from navcore.explorer import Explorer, wrap
 from navcore.follow import FollowState, Twist
 from navcore.grid import EmptyMap
 from navcore.viewpoints import Viewpoints
+from worldmodel.semantic_map import CONFIRM_N
 from worldmodel.site import inside
 
 ARRIVAL_ANSWERS = 2     # RFC-0058 D6: a model answers nothing one time in five, so one empty answer after the arrival is not enough to call the target gone
+LOOK_ANSWERS = 6        # a heading is held for this many answers at most: three confirm an object, and sightings that have not by then do not agree
 TARGETS = 2             # D6: the target, and once another of its kind when the first fails
 POLL_S = 0.05
 SURE = 0.75             # a search counts the floor out to this share of the range an object can be placed at: the paid runs of 2026-12-27 had cubes missed at the far end of it
@@ -37,6 +39,7 @@ class Seeker:
         self.steps = math.ceil(360.0 / nav.perception_hfov_deg)
         self.face_tol = math.radians(nav.perception_hfov_deg - 360.0 / self.steps) / 2     # two neighbouring looks, each this far off, still leave no gap between their fields
         self.failed = set()
+        self.gone = {}          # an object that was not where it was tracked on arrival: how often it had been seen by then
         self.lost = 0           # places of the search the robot could not get to
         # `looked_from` keeps where the robot believed it was at each look: a later correction of the belief does not move them
         self.places, self.unanswered, self.looked_from = 1, 0, []      # of the search so far: places looked from, headings nobody answered for, the answered looks before it began (x, y, heading)
@@ -64,6 +67,10 @@ class Seeker:
         """The confirmed objects of the kinds still wanted that have not failed, the nearest first."""
         pose = self.nav.loc.pose()
         with self.nav._sem_lock:
+            for o in self.nav.semantic.confirmed():     # seen there again as often as a new object needs: the arrival's answers were wrong, and it is gone to once more
+                if o.n >= self.gone.get(o.oid, math.inf) + CONFIRM_N:
+                    self.gone[o.oid] = math.inf
+                    self.failed.discard(o.oid)
             found = [o for o in self.nav.semantic.confirmed() if o.kind in self.wanted and o.oid not in self.failed and (self.within is None or inside((o.x, o.y), self.within))]
         return sorted(found, key=lambda o: math.dist((o.x, o.y), pose[:2])) if pose else found
 
@@ -108,7 +115,7 @@ class Seeker:
             if len(got) > n:
                 n, until = len(got), time.monotonic() + self.wait_s
                 sightings = sum(bool(self.sighted(a)) for a in got)
-                if sightings == 0 or n - sightings > 1:
+                if sightings == 0 or n - sightings > 1 or n >= LOOK_ANSWERS:
                     break
             time.sleep(POLL_S)
         return n
@@ -291,7 +298,9 @@ class Seeker:
         out = self.go(obj)
         if out["status"] == "reached":
             last = self.still_there(obj)
-            if last is None:
+            if last is not None:
+                self.gone.setdefault(obj.oid, obj.n)
+            else:
                 stand = out["stand"]
                 return {"object": {"id": obj.oid, "seed": None, "kind": obj.kind, "x": round(obj.x, 3), "y": round(obj.y, 3), "label": None, "frame": "site"},
                         "stand": {"x": stand[0], "y": stand[1], "yaw": stand[2], "frame": "site"}, "candidates": others, "seen_on_arrival": True}, None

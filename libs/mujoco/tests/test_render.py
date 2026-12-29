@@ -96,5 +96,25 @@ with r:
 rgb2, depth2 = render(model, cam, data)
 check("the one-shot render gives the same frame", np.array_equal(rgb2, rgb) and np.allclose(depth2, depth))
 
+# ---- a box right in front of the camera, in a room the size of an apartment -------------------------------------------
+# MuJoCo's near plane grows with the model (map.znear times its extent): in a made apartment with loose cubes, whose extent is 18.2 m, it cut the front off a cube 15 cm ahead of the
+# robot's camera, and the floor showed through (2026-12-29)
+CLOSE = Box("target", 0.0, 0.0, 0.0, 0.10, 0.05, 0.05)
+spec = mj_scene.scene_spec([CLOSE], [-6, 6, -5, 5])
+spec.visual.global_.offwidth, spec.visual.global_.offheight = W, H
+spec.stat.extent = 18.2
+wide = spec.compile()
+at = mujoco.MjData(wide)
+mujoco.mj_forward(wide, at)
+gid = mujoco.mj_name2id(wide, mujoco.mjtObj.mjOBJ_GEOM, "target")
+near = Camera(W, H, FOVY, (0.11, 0.0, 0.05), rot_of((0.11, 0.0, 0.05), (0.0, 0.0, 0.05)))      # its side is 6 cm away and fills the frame's middle
+with OffscreenRenderer(wide, W, H, at) as r:
+    _, depth = r.render(near)
+    seg = r.segmentation(near)
+    check("a box 6 cm ahead in a large room is drawn whole: its side is seen, at its distance", seg[H // 2, W // 2] == gid and abs(float(depth[H // 2, W // 2]) - 0.06) < 0.002
+          and float((seg[:, W // 2] == gid).mean()) > 0.95, (int(seg[H // 2, W // 2]), float(depth[H // 2, W // 2])))
+    _, depth = r.render(Camera(W, H, FOVY, (5.5, 0.0, 0.05), rot_of((5.5, 0.0, 0.05), (0.0, 0.0, 0.05))))
+    check("... and the depth of one 5.45 m away is still right to 1 cm", abs(float(depth[H // 2, W // 2]) - 5.45) < 0.01, float(depth[H // 2, W // 2]))
+
 print("MJ RENDER", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

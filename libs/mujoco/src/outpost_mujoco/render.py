@@ -77,8 +77,12 @@ def project(camera: Camera, points):
     return uv, z
 
 
+NEAR_M = 0.01       # nothing nearer to the camera than this is drawn
+
+
 class OffscreenRenderer:
-    """One GL context for a model; `render` and `segmentation` place the camera on every call. It reads `data` and never changes it."""
+    """One GL context for a model; `render` and `segmentation` place the camera on every call. It reads `data` and never changes it; of the model it sets the near plane, which is
+    drawing only."""
 
     def __init__(self, world_or_model, width: int, height: int, data=None):
         if hasattr(world_or_model, "model"):
@@ -88,6 +92,8 @@ class OffscreenRenderer:
                 raise ValueError("a model needs its data")
             self.model, self.data = world_or_model, data
         self.width, self.height = width, height
+        # MuJoCo's near plane is a share of the model's extent: 18 cm in an apartment, where a cube 15 cm ahead had no front (2026-12-29)
+        self.model.vis.map.znear = NEAR_M / self.model.stat.extent
         self._r = mujoco.Renderer(self.model, height, width)
         # a camera frame shows what a real camera would: no rangefinder rays (the ultrasonic's fan drew 9 yellow lines, c9 2026-12-26)
         self._opt = mujoco.MjvOption()
