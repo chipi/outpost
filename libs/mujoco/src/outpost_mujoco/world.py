@@ -18,6 +18,9 @@ from runfile import scenefile
 from runfile.profile import NO_DRIVE
 
 
+GYRO_NOISE = ("drift_deg_s", "cw_under")     # the rate a gyro reads at rest, clockwise positive; the share by which a clockwise turn reads too small
+
+
 @dataclass
 class WorldParams:
     # K16's assumed full speed (KNOWN-ISSUES.md), the same number robots/nxt-shooterbot/profile.json carries.
@@ -45,8 +48,12 @@ class WorldParams:
     depth_camera: dict | None = None
     lidar: dict | None = None
     imu: dict | None = None
+    gyro_noise: dict | None = None      # what the simulated gyro errs by (GYRO_NOISE), from the profile's gyro; None: exact
 
     def validate(self) -> None:
+        unknown = sorted(set(self.gyro_noise or {}) - set(GYRO_NOISE))
+        if unknown:
+            raise ValueError(f"the gyro's noise has {unknown}: the simulated gyro knows {list(GYRO_NOISE)}")
         for name in (*(("speed_m_s",) if self.drive else ()), "body_radius_m", "body_height_m", "us_max_cm", "us_resolution_cm",
                      "tacho_deg_s_per_power", "step_s", "us_cone_deg"):
             if not getattr(self, name) > 0:
@@ -83,6 +90,9 @@ class WorldParams:
                 raise ValueError(f"the profile has {len(found)} sensors of kind {kind}: the world models one {key}")
             if found:
                 kit[key] = found[0]
+        gyros = [s for s in (profile.get("sensors") or {}).values() if isinstance(s, dict) and s.get("kind") == "gyro"]
+        if gyros and gyros[0].get("noise"):
+            kit["gyro_noise"] = dict(gyros[0]["noise"])
         parts = tuple((name, tuple(item["size_m"]), tuple(item["pos_m"]), float(item["mass_kg"])) for name, item in (profile.get("payload") or {}).items())
         params = cls(**wanted, **({} if drive else {"speed_m_s": None}), drive=drive, **({} if height is None else {"us_height_m": height}), payload=parts, **kit)
         params.validate()

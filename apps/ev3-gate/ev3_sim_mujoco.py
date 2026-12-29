@@ -189,6 +189,8 @@ class MujocoHardware(object):
         else:
             self.world = MjWorld([], None, params, tuple(start), robot=robot_xml)
         self.has_gyro, self.has_range = True, True
+        noise = params.gyro_noise or {}
+        self._drift, self._cw_under = math.radians(noise.get("drift_deg_s", 0.0)), noise.get("cw_under", 0.0)
         self.ports = ["B", "C"]
         self.drive = params.drive          # False when the profile declares body.drive none (the bench rig): no wheels, no tachos, and the gate refuses `robot.move` (`no_drive`)
         self._wheel_dof = [int(self.world.model.jnt_dofadr[self.world.drive_joint(side)]) for side in ("left", "right")] if self.drive else []
@@ -229,8 +231,12 @@ class MujocoHardware(object):
             self.applied = [_slewed(a, t, h) for a, t in zip(self.applied, self.duty)]
             self.world.step(self.applied[0], self.applied[1], h)
             yaw = self.world.pose()[2]
-            self._turned += math.atan2(math.sin(yaw - self._yaw), math.cos(yaw - self._yaw))
+            self._turned += self._as_read(math.atan2(math.sin(yaw - self._yaw), math.cos(yaw - self._yaw)), h)
             self._yaw = yaw
+
+    def _as_read(self, turn, s):
+        """A turn (radians, counter-clockwise positive) of `s` seconds as the gyro has it: exact, or off by the profile's `noise`."""
+        return turn * (1.0 - self._cw_under if turn < 0 else 1.0) - self._drift * s
 
     def set_duty(self, left, right):
         if not self.drive:
@@ -251,7 +257,7 @@ class MujocoHardware(object):
             cm = self.world.range_cm()
             nothing = cm >= self.world.params.us_max_cm
             sensors = {self.us_port: {"kind": "ultrasonic", "unit": "cm", "value": None if nothing else float(cm)}} if self.us_port else {}
-            rate = float(self.world.data.qvel[self._dof + 5])           # the body's z rate: the yaw rate, the model being level to a degree
+            rate = self._as_read(float(self.world.data.qvel[self._dof + 5]), 1.0)           # the body's z rate: the yaw rate, the model being level to a degree
             gyro = {"angle": -math.degrees(self._turned), "rate": -math.degrees(rate)}    # once: the mutation tests change this text and need it to be one place
             if not self.drive:
                 return {"positions": None, "speeds": None, "gyro": gyro,
