@@ -327,6 +327,7 @@ SCHEMA = {
         "hold_rad_s": "pos", "restep_rad": "pos", "pivot_first_deg": "pos", "pivot_done_deg": "pos", "slow_yaw_rad_s": "pos",
         "slow_clearance_m": "pos", "lookahead_m": "pos", "lookahead_near_m": "pos", "goal_tol_m": "pos", "step_over_m": "pos",
         "accel_mps2": "pos", "brake_mps2": "pos",       # optional: how fast the walk speeds up, and how early it slows for the goal; without them at once, and at the goal
+        "back": {"max_m": "pos", "mps": "pos"},         # optional: with no room to turn, back over the ground just driven, at most this far and this fast; without it the robot never backs
         "steer": {"deadband_rad": "pos"},
         "pace": {"caution_mps": "pos", "look_m": "pos", "unknown_reach_m": "pos"},
         "pivot": {"vx_mps": "num", "drop_clear_m": "pos", "edge_clear_m": "pos", "obstacle_margin_m": "pos", "tight_m": "pos",

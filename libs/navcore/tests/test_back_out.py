@@ -1,0 +1,131 @@
+"""Backing out with no room to turn (docs/wip/NAVIGATION-PLAN.md step 5): over the ground just driven, a short way, slowly, and only for a robot whose profile allows it. A kinematic robot, no simulator.
+Run: `uv run python tests/test_back_out.py` in libs/navcore."""
+
+import math
+from types import SimpleNamespace
+
+from navcore import navigator
+from navcore.follow import Twist
+from navcore.grid import CostGrid
+from navcore.navigator import Navigator
+from navcore.recovery import pose_refusal
+from navcore.trail import Trail, back
+
+from support import check, finish, profile
+
+prof = profile("ev3")
+RES, W, H = 0.05, 80, 40
+# a passage 0.3 m wide from x 1.5 on, closed at x 3; open floor before it
+ROWS = [["#" if x in (0, W - 1) or y in (0, H - 1) or (x >= 30 and not 17 <= y < 23) or x >= 60 else "." for x in range(W)] for y in range(H)]
+GRID = {"res_m": RES, "origin": [0.0, 0.0], "width": W, "height": H, "cells": "".join("".join(r) for r in ROWS)}
+clock = SimpleNamespace(t=0.0)
+navigator.time = SimpleNamespace(monotonic=lambda: clock.t, sleep=lambda s: tick(s), time_ns=lambda: int(clock.t * 1e9))
+rob = SimpleNamespace(pose=[0.5, 1.0, 0.0], cmd=(0.0, 0.0), stuck=False, sent=[])
+
+
+def tick(s: float) -> None:
+    clock.t += s
+    if not rob.stuck:
+        v, w = rob.cmd
+        rob.pose[2] += w * s
+        rob.pose[0] += v * math.cos(rob.pose[2]) * s
+        rob.pose[1] += v * math.sin(rob.pose[2]) * s
+
+
+def command(vx, vyaw, vy=0.0):
+    rob.cmd = (vx, vyaw)
+    rob.sent.append((vx, vyaw))
+
+
+def robot(may=(0.6, 0.08), at=(0.5, 1.0, 0.0)):
+    nav = Navigator.__new__(Navigator)
+    nav._init_capture()
+    nav.fp, nav.loco, nav._map_raw, nav.goal_clearance_m = prof.footprint, prof.locomotion, GRID, None
+    nav._back, nav._trail = may, Trail(may[0]) if may else None
+    nav.blocked, nav.drops, nav.edges, nav.abort, nav.speed_cap, nav._log, nav.runlog, nav._depth = [], [], [], None, None, None, None, None
+    nav.pivot_obstacle_m, nav.object_costs, nav.semantic, nav.keepout = 0.16, False, None, []
+    nav.drop_lethal_m = nav.drop_inflate_m = nav.edge_lethal_m = nav.edge_inflate_m = 0.1
+    nav.controller = SimpleNamespace(lateral=False)
+    nav.localisation = SimpleNamespace(pose=lambda: tuple(rob.pose), commanded=lambda *a: None)
+    nav.locomotion = SimpleNamespace(command=command)
+    nav.grid = lambda: CostGrid.from_map_grid(GRID, lethal_m=0.15, inflate_m=0.31)
+    nav.sync_memory, nav._tilt, nav.come_to_rest, nav.said = lambda: None, lambda: 0.0, lambda: None, []
+    nav.record = lambda **e: nav.said.append(e)
+    rob.pose, rob.stuck, rob.sent, clock.t = list(at), False, [], 0.0
+    return nav
+
+
+def drive(nav, vx, vyaw, seconds):
+    for _ in range(round(seconds / 0.1)):
+        nav.move(Twist(vx, vyaw))
+        tick(0.1)
+    nav.move(Twist())
+
+
+def told(nav) -> dict:
+    return [e for e in nav.said if e.get("event") == "backed_out"][-1]
+
+
+nav = robot()
+drive(nav, 0.25, 0.0, 6.0)          # 1.5 m on: 0.5 m into the passage
+into = tuple(rob.pose)
+rob.sent = []
+check("wedged in a passage it backs out until it has room to turn", nav.back_out("no room to turn") and told(nav)["ended"] == "room to turn" and rob.pose[0] < 1.5, (into, rob.pose, told(nav)))
+check("... slowly, and it stands at the end", all(-0.08 - 1e-9 <= v <= 0.0 for v, _ in rob.sent) and rob.sent[-1] == (0.0, 0.0), rob.sent[-3:])
+check("... over the ground it drove", abs(rob.pose[1] - 1.0) < 0.03, rob.pose)
+
+nav = robot(may=(0.2, 0.08))
+drive(nav, 0.25, 0.0, 6.0)
+x = rob.pose[0]
+check("it never backs farther than it may", not nav.back_out("no room to turn") and told(nav)["ended"] == "as far as it may" and x - rob.pose[0] < 0.23, (x, rob.pose, told(nav)))
+
+nav = robot(at=(1.9, 1.0, 0.0))
+drive(nav, 0.1, 0.0, 1.0)           # placed in the passage, and only 10 cm driven
+x = rob.pose[0]
+check("where it has not driven it does not back: the ground behind is not known", not nav.back_out("no room to turn") and told(nav)["ended"] == "no driven ground straight behind" and rob.pose[0] > 1.86, (x, rob.pose, told(nav)))
+
+nav = robot()
+drive(nav, 0.25, 0.0, 6.0)
+rob.pose[2] = math.pi / 2           # turned on the spot since
+check("turned since, it does not back sideways", not nav.back_out("no room to turn") and told(nav)["ended"] == "no driven ground straight behind" and told(nav)["moved_m"] == 0.0, told(nav))
+
+nav = robot()
+drive(nav, 0.25, 0.0, 6.0)
+rob.stuck, t = True, clock.t
+check("told to back and not moving, it stops", not nav.back_out("no room to turn") and told(nav)["ended"] == "it does not move" and clock.t - t < prof.locomotion.stuck.window_s + 1.0 and rob.sent[-1] == (0.0, 0.0), (clock.t - t, told(nav)))
+
+nav = robot()
+drive(nav, 0.25, 0.0, 6.0)
+nav.abort = "stopped by the operator"
+check("a stop is a stop", not nav.back_out("no room to turn") and told(nav)["moved_m"] == 0.0 and all(v == 0.0 for v, _ in rob.sent[-2:]), told(nav))
+
+# the leg: refused, backed out, tried again; at most twice; never for a robot that may not
+NO = {"status": "refused", "why": "no room to turn (0.11 m to an obstacle, inf m to a drop)"}
+
+
+def leg(answers, may=(0.6, 0.08), frees=True):
+    nav = robot(may=may)
+    left, backs = iter(answers), []
+    nav.kit = SimpleNamespace(recovery=SimpleNamespace(MAX_ATTEMPTS=0, pose_refusal=pose_refusal))
+    nav._go_to = lambda goal, timeout_s: next(left)
+    nav.back_out = lambda why: backs.append(why) or frees
+    return nav.go_to((3.0, 1.0))["status"], len(backs)
+
+
+check("a leg with no room to turn backs out and goes on", leg([NO, {"status": "reached"}]) == ("reached", 1), leg([NO, {"status": "reached"}]))
+check("... twice at most, then the place is given up", leg([NO, NO, NO, NO]) == ("refused", 2), leg([NO, NO, NO, NO]))
+check("... once when backing did not free it", leg([NO, NO], frees=False) == ("refused", 1))
+check("a refusal that is not about the pose does not back", leg([{"status": "refused", "why": "no path on the map"}]) == ("refused", 0))
+check("a robot whose profile has no locomotion.back never does", leg([NO], may=None) == ("refused", 0))
+check("... and no profile has it yet", all(profile(r).get("locomotion.back") is None for r in ("ev3", "nxt")))
+
+# the trail
+t = Trail(0.6)
+for k in range(200):
+    t.add((0.01 * k, 0.0))
+check("the trail keeps the last stretch only", 0.55 < t.points[-1][0] - t.points[0][0] < 0.7, (t.points[0], t.points[-1]))
+t.add((5.0, 5.0))
+check("a jump begins it anew", t.points == [(5.0, 5.0)], t.points)
+check("backing steers its tail towards the point behind", back((0.0, 0.0, 0.0), (-1.0, 0.1), 0.08, 1.5, 1.0)[1] < 0 and back((0.0, 0.0, 0.0), (-1.0, -0.1), 0.08, 1.5, 1.0)[1] > 0)
+
+finish("BACK OUT")
