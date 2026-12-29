@@ -72,6 +72,12 @@ kept = json.dumps(base)
 d, fixed, left = one({"do": "change", "name": "bed", "set": {"thing": "dragon"}}, {"do": "remove", "name": "desk"}, on=base)
 ok("a change that cannot be leaves what was there, and the others are made", [q.get("name") for q in d["steps"]] == [None, "Cafe", "bed"] and d["steps"][2]["thing"] == "bed" and "stays as it was" in left[0], (d["steps"], left))
 ok("the world it was given is not written on", json.dumps(base) == kept)
+for bad in ({"do": "put", "thing": "piano", "at": [4, 4]}, {"do": "remove", "name": "piano"}, {"do": "change", "name": "bed", "set": {"thing": "dragon"}}, {"do": "change", "name": "bed", "set": {"at": [2, 3]}}):
+    try:
+        one(bad, on=base)
+        ok(f"a change of which nothing can be made is refused: {bad}", False)
+    except ValueError as exc:
+        ok(f"a change of which nothing can be made is refused: {bad}", "nothing" in str(exc), exc)
 d, fixed, left = one({"do": "change", "name": "bed", "set": {"in": "Cafe", "against": "north"}}, on=base)
 ok("a new place takes the place of the old one", "at" not in d["steps"][2] and d["steps"][2]["against"] == "north" and not left, d["steps"][2])
 a, b = (json.dumps(fit.fit(None, "x", [SITE, ROOM, *[{"do": "put", "thing": "table", "at": [4, 3]}] * 5])) for _ in range(2))

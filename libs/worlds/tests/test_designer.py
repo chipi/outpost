@@ -69,8 +69,8 @@ ok("a change of a world that is there changes that, and nothing else moves", d.s
 ok("... the one it was given is not written on", flat == before)
 ok("... the model was given the world and its measure", s.asked[0]["world"]["name"] == "Family flat" and s.asked[0]["measured"]["rooms"][1] == "Living room")
 d, s = make("move the fridge", steps({"do": "change", "name": "the fridge", "set": {"at": [8, 1]}}), {"next": {"report": "failed", "answer": "I could not find it."}}, on=flat)
-got = s.asked[1]["steps"][0]["result"]["world"]
-ok("a name that is not there is told with the names that are", "fridge 1" in got["left_out"][0] and d.state == "failed", got)
+got = s.asked[1]["steps"][0]["result"]
+ok("a name that is not there is refused with the names that are", "fridge 1" in got["reason"] and d.state == "failed" and d.built == 0, got)
 d, s = make("put a plant in the hall", done("There is one already."), steps({"do": "put", "thing": "plant", "at": [4, 4]}), done("A plant."), on=flat)
 ok("a change reported done with nothing changed is held back once", "nothing was changed" in json.dumps(s.asked[1]["steps"]) and d.state == "done" and d.built == 1, s.asked[1]["steps"])
 d, s = make("is there a sofa?", done("There is."), done("There is."), on=flat)

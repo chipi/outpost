@@ -49,6 +49,8 @@ def fit(description: dict | None, name: str, steps: list, text: str = "", again:
                     todo[i] = {k: v for k, v in todo[i].items() if k not in b or k in s["set"]}
     if not isinstance(todo[0], dict) or todo[0].get("do") != "site":
         raise ValueError("the first step of a new world is the site: its size, and where the robot starts")
+    if description and todo == before:
+        raise ValueError("nothing would change: " + ("; ".join(left[:3]) or "the steps are what stands already"))
     title = name if isinstance(name, str) and name.strip() else (description or {}).get("name") or text[:60].strip() or "World"
     w, out, stood = B._World(), [], len(before)
     for n, s in enumerate(todo, 1):
@@ -74,6 +76,8 @@ def fit(description: dict | None, name: str, steps: list, text: str = "", again:
         fixed += [f"{what}: {q}" for q in said]
     if len(out) < 2 and len(todo) > 1 and not stood:
         raise ValueError("nothing of it can stand: " + "; ".join(left[:3]))
+    if description and out == before:
+        raise ValueError("nothing of it can be made: " + "; ".join(left[:3]))
     done = {**({k: v for k, v in description.items() if k not in ("name", "steps")} if description else {"world": B.VERSION}), "name": title, "steps": out}
     start = _start(w) if again else None
     if start:           # what is scattered keeps clear of the start, so all of it is made once more round the new one
