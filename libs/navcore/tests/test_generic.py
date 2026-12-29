@@ -13,6 +13,8 @@ import tempfile
 from pathlib import Path
 
 from navcore import generic
+from navcore.goals import NO_PROGRESS_S, Progress
+from navcore.navigator import Navigator
 from runfile import mcapio
 from runfile.profilestore import describe
 
@@ -84,6 +86,20 @@ try:
 except SystemExit as exc:
     said = f"exit {exc.code}"
 check("the command refuses a start with no sockets or profile (usage, exit 2)", said == "exit 2", said)
+
+# The way was shut with 1.49 m left and the way round was 8.3 m: 14 s later 6.53 m were left, and the leg was given up (a paid search for a cube, 2026-12-29).
+built, was = {}, Navigator.__init__
+Navigator.__init__ = lambda self, *a, nav_fixes=frozenset(), **k: built.update(nav_fixes=nav_fixes)
+try:
+    generic.CoreNavigator({}, None)
+finally:
+    Navigator.__init__ = was
+p = Progress(0.0)
+p.update(1.49, 0.0, 0)
+gave_up = [p.update(8.3 - 0.13 * t, 1.0 + t, 0, rerouted=t == 0 and "detour" in built["nav_fixes"]) for t in range(int(NO_PROGRESS_S) + 5)]
+check("a robot on this navigator is not given up while it drives a new, longer way and gets closer", not any(gave_up), gave_up)
+stuck = [p.update(5.0, 40.0 + t, 0) for t in range(int(NO_PROGRESS_S) + 5)]
+check("... and still is when it gets no closer on it", any(stuck), stuck)
 
 shutil.rmtree(tmp, True)
 finish("GENERIC NAVIGATOR API")
