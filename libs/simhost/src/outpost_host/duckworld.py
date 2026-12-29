@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from runfile.scenefile import mark_top
+from runfile.scenefile import mark_top, object_shapes
 
 from outpost_host.host import Host
 
@@ -31,10 +31,14 @@ def _rgba(colour) -> str:
 
 
 def _loose(o: dict) -> str:
-    """A thing to be found (`objects`), as the LEGO robots' world has it: `obj/<id>`, standing on the floor."""
-    p, (x, y, z), yaw = o["pose"], (v / 2 for v in o["size_m"]), o["pose"]["yaw"]
-    return (f'<geom name="obj/{_name(o["id"])}" type="box" size="{x:.4f} {y:.4f} {z:.4f}" pos="{p["x"]:.4f} {p["y"]:.4f} {z:.4f}" '
-            f'quat="{math.cos(yaw / 2):.6f} 0 0 {math.sin(yaw / 2):.6f}" rgba="{_rgba(o["colour"])}"/>')
+    """A thing to be found (`objects`), as the LEGO robots' world has it: `obj/<id>`, standing on the floor, with its parts when it has some."""
+    out = []
+    for q in object_shapes(o):
+        (hx, hy, hz), (x, y, z), yaw = q["half"], q["pos"], q["yaw"]
+        kind, size = {"box": ("box", (hx, hy, hz)), "cylinder": ("cylinder", (hx, hz)), "ball": ("sphere", (hx,))}[q["shape"]]
+        out.append(f'<geom name="{_name(q["name"])}" type="{kind}" size="{" ".join(f"{v:.4f}" for v in size)}" pos="{x:.4f} {y:.4f} {z:.4f}" '
+                   f'quat="{math.cos(yaw / 2):.6f} 0 0 {math.sin(yaw / 2):.6f}" rgba="{_rgba(q["colour"])}"/>')
+    return "\n        ".join(out)
 
 
 def _mark(i: int, n: int, k: dict) -> str:

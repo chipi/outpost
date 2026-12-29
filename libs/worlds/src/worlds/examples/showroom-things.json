@@ -1,0 +1,19 @@
+{
+ "world": 1,
+ "name": "Showroom: things",
+ "kind": "test",
+ "steps": [
+  {"do": "site", "size": [6, 6], "from": [-3, -3], "start": [0, 0, 0]},
+  {"do": "room", "name": "Showroom", "rect": [-3, 3, -3, 3]},
+  {"do": "put", "thing": "mug", "name": "red mug", "at": [2.1, 0.0], "turn": -90.0, "colour": "red"},
+  {"do": "put", "thing": "teddy", "name": "teddy", "at": [1.7, 1.23], "turn": -54.0},
+  {"do": "put", "thing": "bottle", "name": "bottle", "at": [0.65, 2.0], "turn": -18.0},
+  {"do": "put", "thing": "toy car", "name": "toy car", "at": [-0.65, 2.0], "turn": 18.0},
+  {"do": "put", "thing": "rubber duck", "name": "rubber duck", "at": [-1.7, 1.23], "turn": 54.0},
+  {"do": "put", "thing": "mug", "name": "blue mug", "at": [-2.1, 0.0], "turn": 90.0, "colour": "blue"},
+  {"do": "put", "thing": "shoe", "name": "shoe", "at": [-1.7, -1.23], "turn": 126.0},
+  {"do": "put", "thing": "cat", "name": "cat", "at": [-0.65, -2.0], "turn": 162.0},
+  {"do": "put", "thing": "book", "name": "book", "at": [0.65, -2.0], "turn": -162.0},
+  {"do": "put", "thing": "ball", "name": "red ball", "at": [1.7, -1.23], "turn": -126.0, "colour": "red"}
+ ]
+}

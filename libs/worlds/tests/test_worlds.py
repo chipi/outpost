@@ -38,11 +38,11 @@ def world(*steps, name="Test"):
 ROBOT = check.robot_of(load_profile(REPO / "robots/nxt-shooterbot/profile.json", "sim"))
 ROOM = world({"do": "room", "name": "Room", "rect": [0, 6, 0, 5]}, {"do": "put", "thing": "sofa", "at": [3, 3]})
 
-# --- the ten examples -----------------------------------------------------------------------------------------------------
+# --- the examples -----------------------------------------------------------------------------------------------------
 WANT = {"family-flat": (1.0, True), "childs-room": (1.0, True), "two-storey-house": (1.0, False), "office": (1.0, True), "warehouse": (1.0, True), "stadium": (None, False), "park": (1.0, True),
-        "hilly-field": (None, False), "maze": (1.0, True), "shut-in-room": (0.54, False)}
+        "hilly-field": (None, False), "maze": (1.0, True), "shut-in-room": (0.54, False), "showroom-shapes": (1.0, True), "showroom-things": (1.0, True)}
 got = {p.stem for p in cli.EXAMPLES.glob("*.json")}
-ok("the ten example worlds are there", got == set(WANT), got ^ set(WANT))
+ok("the twelve example worlds are there", got == set(WANT), got ^ set(WANT))
 for name, (reach, missions) in WANT.items():
     d = cli.read(name)
     scene, facts = build.build(d), check.check(d, ROBOT)
@@ -167,6 +167,14 @@ for t, w in turned.items():
 ok("the reach is the same whichever way it starts", len({check.check({"world": 1, "name": "T", "steps": [{"do": "site", "size": [6, 5], "start": [1, 2, t]}, {"do": "room", "rect": [0, 6, 0, 5]}]}, ROBOT)["missions"] for t in (0, 90, 180, 270)}) == 1)
 refused("a start at a slant would put every room at a slant", [{"do": "change", "name": "site", "set": {"start": [1, 1, 45]}}], "0, 90, 180 or 270")
 refused("a step cannot be called what the ground is called", [{"do": "put", "thing": "plant", "at": [5, 4], "name": "floor"}], "another name")
+
+# --- a showroom: things a camera can tell apart -------------------------------------------------------------------------------
+for name in ("showroom-shapes", "showroom-things"):
+    room = build.build(cli.read(name))
+    kinds = [o["kind"] for o in room["objects"]]
+    ok(f"{name}: ten things to find, each of its own kind, none nearer than a metre to another", len(kinds) == len(set(kinds)) == 10
+       and min(math.dist((a["pose"]["x"], a["pose"]["y"]), (b["pose"]["x"], b["pose"]["y"])) for i, a in enumerate(room["objects"]) for b in room["objects"][:i]) > 1.0, kinds)
+ok("a ball is round, and a mug has a handle", [p["shape"] for p in next(o for o in room["objects"] if o["kind"] == "red_ball")["parts"]] == ["ball"] and len(next(o for o in room["objects"] if o["kind"] == "red_mug")["parts"]) == 5)
 
 # --- known, surprises, markings ---------------------------------------------------------------------------------------------
 s = build.build(build.apply(ROOM, [{"do": "put", "thing": "toy", "at": [1, 4]}, {"do": "put", "thing": "toy", "at": [2, 4], "known": True}, {"do": "paint", "colour": "red", "rect": [0, 6, 0, 5]}]))

@@ -1,4 +1,4 @@
-"""Both converters carry a whole world, or refuse it and name what they cannot carry (RFC-0063 section 14): the ten example worlds and a made-up one, through the LEGO robots' converter
+"""Both converters carry a whole world, or refuse it and name what they cannot carry (RFC-0063 section 14): the example worlds and a made-up one, through the LEGO robots' converter
 (outpost_mujoco.mj_scene) and the duck's (outpost_host.duckworld), each compiled by MuJoCo and compared with the world file. No simulator is started.
 It spans three libraries, so it is no library's own test. Run: cd libs/mujoco && uv run --extra mujoco python ../../scripts/test_converters.py"""
 
@@ -68,7 +68,7 @@ def duck(scene):
 
 
 CONVERTERS = {"LEGO": lego, "duck": duck}
-CYL, BOX = mujoco.mjtGeom.mjGEOM_CYLINDER, mujoco.mjtGeom.mjGEOM_BOX
+CYL, BOX, BALL = mujoco.mjtGeom.mjGEOM_CYLINDER, mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_SPHERE
 
 
 def lost(scene, m):
@@ -79,10 +79,10 @@ def lost(scene, m):
         g = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, name)
         if g < 0:
             return out.append(f"{name}: not there")
-        want = [size[0], size[2]] if kind == CYL else size
+        want = [size[0], size[2]] if kind == CYL else size[:1] if kind == BALL else size
         q = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
         for what, ok in (("shape", m.geom_type[g] == kind), ("place", pos is None or np.allclose(m.geom_pos[g][:len(pos)], pos, atol=1e-3)),
-                         ("size", np.allclose(m.geom_size[g][:2 if len(size) < 3 or kind == CYL else 3], want[:3], atol=1e-3)),
+                         ("size", np.allclose(m.geom_size[g][:1 if kind == BALL else 2 if len(size) < 3 or kind == CYL else 3], want[:3], atol=1e-3)),
                          ("turn", kind == CYL or abs(abs(np.dot(m.geom_quat[g], q)) - 1) < 1e-4), ("colour", colour is None or np.allclose(m.geom_rgba[g], colour, atol=1e-3)),
                          ("solid", bool(m.geom_contype[g] | m.geom_conaffinity[g]) == solid)):
             if not ok:
@@ -91,7 +91,12 @@ def lost(scene, m):
     for b in scene["boxes"]:
         geom(b["name"], [b["cx"], b["cy"], (b["z0"] + b["z1"]) / 2], [b["hx"], b["hy"], (b["z1"] - b["z0"]) / 2], b.get("yaw", 0), b.get("colour"), CYL if b.get("shape") == "cylinder" else BOX)
     for o in scene.get("objects", []):
-        geom(f"obj/{o['id']}", [o["pose"]["x"], o["pose"]["y"], o["size_m"][2] / 2], [v / 2 for v in o["size_m"]], o["pose"]["yaw"], o["colour"], BOX)
+        geom(f"obj/{o['id']}", [o["pose"]["x"], o["pose"]["y"], o["size_m"][2] / 2], [v / 2 for v in o["size_m"]], o["pose"]["yaw"], o["colour"], BOX) if "parts" not in o else None
+        c, s = math.cos(o["pose"]["yaw"]), math.sin(o["pose"]["yaw"])
+        for i, q in enumerate(o.get("parts", [])):
+            x, y, z = q["at"]
+            geom(f"obj/{o['id']}" + (f"/{i}" if i else ""), [o["pose"]["x"] + c * x - s * y, o["pose"]["y"] + s * x + c * y, z], [v / 2 for v in q["size"]], o["pose"]["yaw"], q["colour"],
+                 {"box": BOX, "cylinder": CYL, "ball": BALL}[q["shape"]])
     for i, k in enumerate(scene.get("markings", [])):
         geom(f"mark/{i}", [k["cx"], k["cy"]], [k["hx"], k["hy"]], k["yaw"], k["colour"], BOX, solid=False)
     floors = [g for g in range(m.ngeom) if (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) or "").startswith("floor")]
@@ -110,7 +115,7 @@ def refusal(convert, scene):
     return None
 
 
-# ---- the ten examples, whole or refused -----------------------------------------------------------------------------------
+# ---- the examples, whole or refused -----------------------------------------------------------------------------------
 for p in sorted(EXAMPLES.glob("*.json")):
     scene = build.build(json.loads(p.read_text()))
     check(f"{p.stem}: every robot starts at the origin", scene["starts"]["default"] == [0.0, 0.0, 0.0], scene["starts"])
@@ -126,6 +131,7 @@ PLAIN = {"id": "plain", "name": "Plain", "kind": "made", "frame": "world", "boun
          "boxes": [{"name": "wall_1", "cx": 1.0, "cy": 0.25, "z0": 0.0, "z1": 0.5, "hx": 0.02, "hy": 0.5, "yaw": 0.3}]}
 box = PLAIN["boxes"][0]
 toy = {"id": "toy", "kind": "toy", "label": "toy", "colour": [1, 0, 0, 1], "pose": {"x": 0.5, "y": 0, "yaw": 0}, "size_m": [0.1, 0.1, 0.1]}
+part = {"shape": "ball", "at": [0, 0, 0.05], "size": [0.1, 0.1, 0.1], "colour": [1, 0, 0, 1]}
 for name, scene, words in (
         ("a field of the world nobody knows", {**PLAIN, "weather": "rain"}, "weather"),
         ("a field of a box nobody knows", {**PLAIN, "boxes": [{**box, "slope": 0.2}]}, "slope"),
@@ -133,6 +139,10 @@ for name, scene, words in (
         ("a cylinder that is not round", {**PLAIN, "boxes": [{**box, "shape": "cylinder"}]}, "round"),
         ("a box no sensor would see", {**PLAIN, "boxes": [{**box, "colour": [1, 0, 0, 0]}]}, "see"),
         ("a thing no sensor would see", {**PLAIN, "objects": [{**toy, "colour": [1, 0, 0, 0]}]}, "see"),
+        ("a part of a shape nobody knows", {**PLAIN, "objects": [{**toy, "parts": [{**part, "shape": "cone"}]}]}, "cone"),
+        ("a ball that is not round", {**PLAIN, "objects": [{**toy, "parts": [{**part, "size": [0.1, 0.1, 0.05]}]}]}, "round"),
+        ("a part outside the size the truth goes by", {**PLAIN, "objects": [{**toy, "parts": [{**part, "at": [0.03, 0, 0.05]}]}]}, "size_m"),
+        ("a thing of no parts", {**PLAIN, "objects": [{**toy, "parts": []}]}, "at least one"),
         ("a marking that is not one", {**PLAIN, "markings": [{"name": "line"}]}, "marking"),
         ("a ground that is not one", {**PLAIN, "ground": "grass"}, "ground")):
     for who, convert in CONVERTERS.items():

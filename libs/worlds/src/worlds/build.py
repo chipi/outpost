@@ -9,7 +9,7 @@ import math
 import random
 import re
 
-from .catalogue import COLOURS, THINGS
+from .catalogue import COLOURS, NAMED_BY_COLOUR, THINGS
 
 VERSION = 1
 SHAPE_LIMIT = 20000
@@ -113,7 +113,7 @@ class _World:
     def box(self, name, cx, cy, w, d, h, z=0.0, yaw=0.0, colour="wall", shape=None):
         r = lambda v: round(v, 4)
         return {"name": name, "cx": r(cx), "cy": r(cy), "z0": r(z), "z1": r(z + h), "hx": r(w / 2), "hy": r(d / 2), "yaw": round(yaw, 6), "colour": _colour(colour),
-                **({"shape": "cylinder"} if shape == "round" else {})}
+                **({"shape": "cylinder"} if shape in ("round", "ball") else {})}
 
     def solid(self, boxes):
         if len(self.boxes) + len(boxes) > SHAPE_LIMIT:
@@ -183,12 +183,15 @@ class _World:
         if known if known is not None else not THINGS[thing]["surprise"]:
             self.solid(parts)
             return
-        lo = [min(p[k] for p in THINGS[thing]["parts"]) for k in (0, 1)]
-        if len(parts) > 1 and (lo != [0, 0] or any(p[0] or p[1] for p in THINGS[thing]["parts"])):
+        own = THINGS[thing]["parts"]
+        if not THINGS[thing]["surprise"] and any(p[0] or p[1] for p in own):
             raise _No(f"a {thing} is made of parts that stand apart, so it cannot be a surprise yet: leave `known` out")
-        size = [round(2 * max(p[k] for p in parts), 4) for k in ("hx", "hy")] + [round(max(p["z1"] for p in parts), 4)]
-        self.objects.append({"id": name.replace(" ", "-"), "kind": f"{colour}_cube" if thing == "cube" and isinstance(colour, str) else THINGS[thing]["kind"] or thing.replace(" ", "_"), "label": name, "colour": parts[0]["colour"],
-                             "pose": {"x": round(x, 4), "y": round(y, 4), "yaw": round(yaw, 6)}, "size_m": size})
+        size = [round(max(2 * abs(p[k]) + p[k + 2] for p in own), 4) for k in (0, 1)] + [round(max(p["z1"] for p in parts), 4)]
+        shaped = len(own) > 1 or len(own[0]) > 7
+        self.objects.append({"id": name.replace(" ", "-"), "kind": f"{colour}_{thing}" if thing in NAMED_BY_COLOUR and isinstance(colour, str) else THINGS[thing]["kind"] or thing.replace(" ", "_"), "label": name, "colour": parts[0]["colour"],
+                             "pose": {"x": round(x, 4), "y": round(y, 4), "yaw": round(yaw, 6)}, "size_m": size,
+                             **({"parts": [{"shape": {"round": "cylinder", "ball": "ball"}.get(p[7] if len(p) > 7 else None, "box"), "at": [p[0], p[1], round(p[5] + p[4] / 2, 4)], "size": list(p[2:5]),
+                                            "colour": b["colour"]} for p, b in zip(own, parts)]} if shaped else {})})
 
     def solids_of_objects(self):
         return [as_box(o) for o in self.objects]

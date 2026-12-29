@@ -11,7 +11,7 @@ import math
 
 import mujoco
 
-from runfile.scenefile import mark_top
+from runfile.scenefile import mark_top, object_shapes
 
 GREY = [0.55, 0.55, 0.6, 1.0]
 
@@ -19,7 +19,7 @@ GREY = [0.55, 0.55, 0.6, 1.0]
 def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None, objects: list | tuple = (), markings: list | tuple = (), ground: dict | None = None) -> None:
     """The floor and every box as static geoms of the spec's world body. Default contact bits (1 and 1): the robot's geoms (contype 2)
     collide with these and not with each other. `objects` are the scene file's (runfile.scenefile.objects_of): each a coloured box geom named `obj/<id>`, `size_m` its x, y and z,
-    standing on the floor at its pose (its yaw about z), in its own `colour`; nothing reads an object's identity from the name (the scene's own list is the truth).
+    standing on the floor at its pose (its yaw about z), in its own `colour`, or its `parts` when it has some (object_shapes); nothing reads an object's identity from the name (the scene's own list is the truth).
     `markings` are paint, `mark/<i>`: drawn, and touched by nothing. `ground` gives the floor its colour."""
     if bounds is not None:
         x0, x1, y0, y1 = bounds
@@ -41,9 +41,10 @@ def add_scene(spec: "mujoco.MjSpec", boxes: list, bounds: list | None = None, ob
                                 size=[b.hx, half_z, 0.0] if round_ else [b.hx, b.hy, half_z], quat=[math.cos(b.yaw / 2), 0.0, 0.0, math.sin(b.yaw / 2)],
                                 rgba=list(b.colour or GREY))
     for o in objects:
-        p, size = o["pose"], o["size_m"]
-        spec.worldbody.add_geom(name=f"obj/{o['id']}", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[p["x"], p["y"], size[2] / 2], size=[v / 2 for v in size],
-                                quat=[math.cos(p["yaw"] / 2), 0.0, 0.0, math.sin(p["yaw"] / 2)], rgba=list(o["colour"]))
+        for q in object_shapes(o):
+            hx, hy, hz = q["half"]
+            kind, size = {"box": (mujoco.mjtGeom.mjGEOM_BOX, [hx, hy, hz]), "cylinder": (mujoco.mjtGeom.mjGEOM_CYLINDER, [hx, hz, 0.0]), "ball": (mujoco.mjtGeom.mjGEOM_SPHERE, [hx, 0.0, 0.0])}[q["shape"]]
+            spec.worldbody.add_geom(name=q["name"], type=kind, pos=q["pos"], size=size, quat=[math.cos(q["yaw"] / 2), 0.0, 0.0, math.sin(q["yaw"] / 2)], rgba=list(q["colour"]))
     for i, k in enumerate(markings):
         top = mark_top(i, len(markings))
         spec.worldbody.add_geom(name=f"mark/{i}", type=mujoco.mjtGeom.mjGEOM_BOX, pos=[k["cx"], k["cy"], top / 2], size=[k["hx"], k["hy"], top / 2],
