@@ -10,6 +10,7 @@ from .errors import PlanError
 from .planner import CONTACT_WORDS, match
 
 COME_BACK = "come back to where I started"
+SEVERAL_MIN = 15.0      # a search for several kinds is the whole tour, and a drive up to each
 DRIVE_S = 300.0         # a step crosses rooms: longer than a hand-made point goal's 60 s
 
 FIND = r"(?:find|look for|search for|locate|where(?:'s| is| are)|which room is|is there|do you see|can you find)"
@@ -21,7 +22,23 @@ def _words(kind: str) -> str:
     return kind.replace("_", " ")
 
 
-def _find(i: dict, seen: bool) -> dict:
+def kinds_of(inputs: dict) -> list:
+    """The kinds a find looks for: `what` is one, or a list of them."""
+    what = inputs["what"]
+    return what if isinstance(what, list) else [what]
+
+
+def _find(i: dict, seen_kinds) -> dict:
+    kinds = kinds_of(i)
+    if len(kinds) > 1:
+        blind = [k for k in kinds if k not in seen_kinds]
+        if blind:
+            raise PlanError("bad_inputs", f"one find looks for several kinds only by the robot's camera AI, which does not know {blind[0]!r}: find it alone")
+        return {"kind": "go_to_object", "params": {"kinds": kinds, "via": "perception", "search": True, **({"area": i["area"]} if i.get("area") else {})},
+                "budget": {"minutes": SEVERAL_MIN}, "done_when": {"within_s": SEVERAL_MIN * 60.0}}
+    if not kinds:
+        raise PlanError("bad_inputs", "find needs the kind to look for")
+    i, seen = {**i, "what": kinds[0]}, kinds[0] in seen_kinds
     p = {"kind": i["what"], **({"via": "perception", "search": True} if seen else {}), **({"area": i["area"]} if i.get("area") else {})}
     return {"kind": "go_to_object", "params": p, "budget": {"minutes": 8.0}, "done_when": {"within_s": 480.0}}
 
@@ -50,7 +67,7 @@ def goal_of(tool, inputs, tools, *, seen_kinds=(), must_not=(), name: str | None
     fields, make = TOOLS[tool]
     if not isinstance(inputs, dict) or set(inputs) - set(fields) or [f for f, needed in fields.items() if needed and f not in inputs]:
         raise PlanError("bad_inputs", f"{tool} takes {{{', '.join(f if n else f + '?' for f, n in fields.items())}}}, not {inputs!r}")
-    spec = _find(inputs, inputs["what"] in seen_kinds) if tool == "find" else make(inputs)
+    spec = _find(inputs, seen_kinds) if tool == "find" else make(inputs)
     return goals.validate({**spec, "name": name or tool, "must_not": list(must_not)})
 
 
@@ -91,8 +108,9 @@ class Task(Loop):
     def check(self, step: dict) -> None:
         self._goal(step)
         i = step["inputs"]
-        if self.kinds is not None and step["tool"] == "find" and i["what"] not in self.kinds:
-            raise PlanError("bad_inputs", f"this robot cannot recognise {i['what']!r}; it knows {', '.join(sorted(self.kinds)) or 'nothing by sight'}")
+        blind = [k for k in kinds_of(i) if k not in self.kinds] if self.kinds is not None and step["tool"] == "find" else []
+        if blind:
+            raise PlanError("bad_inputs", f"this robot cannot recognise {blind[0]!r}; it knows {', '.join(sorted(self.kinds)) or 'nothing by sight'}")
         if self.labels is not None and step["tool"] == "go_to_object" and i["label"] not in self.labels:
             raise PlanError("bad_inputs", f"there is no object called {i['label']!r}; there are {', '.join(sorted(self.labels)) or 'none'}")
         why = outside(step, self.within)
@@ -197,26 +215,56 @@ def short(step: dict) -> str:
         return r.get("reason") or "not found"
     if step["state"] == "failed":
         return "failed" + (f": {r['reason']}" if r.get("reason") else f" ({r['state']})")
-    obj = r.get("object")
-    return f"found {where(r)}" if obj else "done"
+    found = found_in(r)
+    return "found " + ", ".join(f"the {_words(o['kind'])}" for o in found) if len(found) > 1 else f"found {where(found[0])}" if found else "done"
 
 
-def where(result: dict) -> str:
-    obj = result["object"]
-    return (f"in the {result['area']}, " if result.get("area") else "") + f"at ({obj['x']:.1f}, {obj['y']:.1f})"
+def found_in(result: dict) -> list:
+    """The objects a step's result says it found and went up to, each {kind, x, y, area?}."""
+    if "found" in result:
+        return result["found"]
+    return [{**result["object"], **({"area": result["area"]} if result.get("area") else {})}] if result.get("object") else []
+
+
+def where(obj: dict) -> str:
+    return (f"in the {obj['area']}, " if obj.get("area") else "") + f"at ({obj['x']:.1f}, {obj['y']:.1f})"
+
+
+CODES = {"perception_over_budget": "it used up the pictures it may take in one search"}
+
+
+def plain(reason: str | None) -> str:
+    """A navigator's reason for a person: its code and its raw counts left out, the kinds as words."""
+    code, colon, rest = str(reason or "").partition(": ")
+    if colon and re.fullmatch(r"[a-z]+(?:_[a-z]+)+", code):
+        looked = re.search(r"looked from .*", rest)
+        reason = CODES[code] + (f"; it {looked[0]}" if looked else "") if code in CODES else rest
+    return _words(re.sub(r"\s*\(\{.*?\}\)", "", str(reason or ""))).strip()
+
+
+def _and(words: list) -> str:
+    return " and ".join(filter(None, (", ".join(words[:-1]), words[-1]))) if words else ""
+
+
+def _sought(step: dict) -> str:
+    """What a find still looked for when it ended."""
+    kinds = step["result"].get("missing") or kinds_of(step["inputs"])
+    return _and([f"the {_words(str(k))}" for k in kinds])
 
 
 def say_all(ended: list) -> str:
     """The answer to the task: what each step found, in words, from its result alone."""
     out = []
     for s in ended:
-        r = s["result"]
+        r, found = s["result"], found_in(s["result"])
+        why, find = plain(r.get("reason")), s["tool"] == "find" and isinstance(s["inputs"], dict) and "what" in s["inputs"]
+        out += [f"The {_words(o['kind'])} is {where(o)}. I went up to it." for o in found]
         if r["state"] == "not_found":
-            out.append(f"I did not find it ({s['say']}): {r.get('reason') or 'no more is known'}.")
+            out.append(f"I did not find {_sought(s) if find else 'it'}: {why or 'no more is known'}.")
+        elif s["state"] == "failed" and find:
+            out.append(f"I could not finish looking for {_sought(s)}: {why or _words(r['state'])}.")
         elif s["state"] == "failed":
-            out.append(f"I could not {s['say']}: {r.get('reason') or r['state']}.")
-        elif r.get("object"):
-            out.append(f"The {_words(r['object']['kind'])} is {where(r)}. I went up to it.")
-        else:
+            out.append(f"This did not work: {s['say'].rstrip('.')} ({why or _words(r['state'])}).")
+        elif not found:
             out.append(f"Done: {s['say']}.")
     return " ".join(out)

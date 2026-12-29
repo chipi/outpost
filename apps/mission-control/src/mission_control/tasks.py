@@ -11,6 +11,8 @@ result turned into facts, the record in the store, and the STOP latch.
 import contextlib
 import threading
 
+from missions.tasks import plain
+
 from . import planning, robotscene
 from .errors import ApiError, conflict, invalid, not_found
 from .geometry import area, point_in_polygon
@@ -277,16 +279,25 @@ class Tasks:
     def _facts(self, held: Held, rt, run: dict) -> dict:
         """A run's end as a step's result: what the robot reported, never the simulator's truth."""
         out = {"state": run["state"], **({"reason": run["reason"]} if run["reason"] else {})}
-        obj = (run["result"] or {}).get("object")
+        result = run["result"] or {}
+        obj = result.get("object")
         if obj:
-            out["object"] = {k: obj[k] for k in ("id", "kind", "x", "y") if k in obj}
-            hit = [(area(o), name) for name, o in held.rooms if point_in_polygon([obj["x"], obj["y"]], o)]
-            if hit:
-                out["area"] = min(hit)[1]          # of nested areas the smallest, as sites.area_at: the kitchen, not the flat it is in
+            place = self._place(held, obj)
+            out["object"] = {k: v for k, v in place.items() if k != "area"}
+            if "area" in place:
+                out["area"] = place["area"]
+        if "found" in result:           # a search for several kinds (navigator contract 1.15)
+            out.update(found=[self._place(held, f["object"]) for f in result["found"]], missing=result.get("missing") or [])
         pose = (run["progress"] or {}).get("pose")
         if pose:
             out["pose"] = {k: pose[k] for k in ("x", "y", "yaw")}
         return out
+
+    @staticmethod
+    def _place(held: Held, obj: dict) -> dict:
+        """An object the robot found, with the room it is in: of nested areas the smallest, as sites.area_at: the kitchen, not the flat it is in."""
+        hit = [(area(o), name) for name, o in held.rooms if point_in_polygon([obj["x"], obj["y"]], o)]
+        return {**{k: obj[k] for k in ("id", "kind", "x", "y") if k in obj}, **({"area": min(hit)[1]} if hit else {})}
 
     @staticmethod
     def _last_pose(task) -> dict | None:
@@ -304,6 +315,9 @@ class Tasks:
 
     def _view(self, row: dict) -> dict:
         doc = {"id": row["id"], "robot": row["robot"], "client": row["client"], "run": loads(row["run"]), **loads(row["doc"])}
+        for s in doc["steps"]:
+            if (s.get("result") or {}).get("reason"):
+                s["note"] = plain(s["result"]["reason"])       # for the page: the planner and the record keep the navigator's own words
         step = next((s for s in doc["steps"] if s["state"] == "now" and s.get("run")), None)
         if step is not None:
             said = self.mc.store.all("SELECT n, at, text, data FROM decisions WHERE run_id = ? ORDER BY n DESC LIMIT ?", (step["run"], SAID_KEPT + 1))

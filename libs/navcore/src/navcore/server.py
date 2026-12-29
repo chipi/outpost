@@ -580,15 +580,16 @@ class GoalRun:
 
     def _do_go_to_seen(self) -> tuple:
         """`go_to_object` with `via: "perception"` (RFC-0058 section 4)."""
-        name = str(self.params.get("kind"))
-        kind = self.nav.semantic.kind_of(name)
-        if kind is None:
-            return "not_found", f"no kind {name!r} the navigator knows", None
+        names = [str(n) for n in self.params.get("kinds") or [self.params.get("kind")]]
+        kinds = {self.nav.semantic.kind_of(n): n for n in names}
+        if None in kinds:
+            return "not_found", f"no kind {kinds[None]!r} the navigator knows", None
+        kind, name = next(iter(kinds.items()))
         area = next((a for a in self.areas if a.aid == self.params.get("area")), None)
         if area is None and "area" in self.params:
             return "refused", f"no area {self.params['area']!r} in the seed", None
         return Seeker(self.nav, self._explorer(), kind, name, self._minutes() * 60.0, area.polygon if area else None, lambda xy: setattr(self, "target", xy),
-                      search=self.params.get("search") is True).run()
+                      search=self.params.get("search") is True, more=kinds if "kinds" in self.params else None).run()
 
     def _do_go_to_object(self) -> tuple:
         if by_perception(self.spec):

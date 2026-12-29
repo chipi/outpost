@@ -18,10 +18,12 @@ NEXT is exactly one of:
 Rules:
 - "steps" is what has happened, with each result. It is the only truth: never say more than it holds.
 - Use only the rooms and kinds given. If the robot has no tool for what is asked (it cannot carry, open or press anything), report impossible at once.
-- "find" searches the whole home, or one room when "area" is given, drives up to the object and says where it is. To count or compare objects, find each kind.
+- "find" searches the whole home, or one room when "area" is given, drives up to the object and says where it is. "what" is one kind, or a list of kinds.
+- To find several kinds, give them all as one list in one find: it is one tour of the home, where a find for each would be a tour for each. "found" and "missing" in its result say which were found.
 - "home" is where the robot started: to come back, use go_to with its x and y.
 - When a step failed, choose another way or report; do not repeat it unchanged.
 - When a find ends not_found, say how much of the floor was seen, with the number from its result.
+- Do not report while a kind that was asked for has not been looked for and there are steps left.
 - Report as soon as the request is answered."""
 
 INPUTS = {name: {f: "required" if needed else "optional" for f, needed in fields.items()} for name, (fields, _) in tasks.TOOLS.items()}
@@ -37,12 +39,15 @@ def planner(llm, ctx, home: dict | None, kinds=()):
                                     "home": {k: round(home[k], 2) for k in ("x", "y")} if home else None, "steps": steps, "left": view["left"],
                                     "questions": view.get("questions", [])})
         try:
-            said = json_in(said)
-        except ValueError:
-            said = None
+            said, broken = json_in(said), "the planner's answer was not a JSON object"
+        except ValueError as exc:
+            said, broken = None, f"the planner's answer was not whole JSON ({exc})"
         if not isinstance(said, dict):
-            return {}               # refused by the task, which asks again a few times; a model that does not answer at all is an error, and ends it
+            return {"broken": broken}               # refused by the task, which asks again a few times; a model that does not answer at all is an error, and ends it
         nxt = said.get("next")
+        if isinstance(nxt, dict) and nxt.get("tool") == "report":        # a small model's way to write a report (gemma4 12B, 2026-12-29): what it says is checked like any other
+            given = nxt["inputs"] if isinstance(nxt.get("inputs"), dict) else {}
+            nxt = {"report": given.get("report") or "done", "answer": given.get("answer") or nxt.get("answer") or nxt.get("say")}
         if isinstance(nxt, dict) and "report" in nxt:
             return {**said, "next": checked(nxt, view["steps"], ctx)}
         return said
@@ -59,7 +64,7 @@ def checked(report: dict, steps: list, ctx) -> dict:
     wrong = None if answer else "it gave no answer"
     if says == "done" and not any(q in REACHED for q in states):
         says = came             # a search that found nothing did its work, but the task is not done
-        wrong = wrong or (None if came == "not_found" else "nothing was done")
+        wrong = wrong or ("not every kind was found" if any(s["result"].get("missing") for s in ended) else None if came == "not_found" else "nothing was done")
     elif says == "not_found" and "not_found" not in states:
         says, wrong = came, "no search ended without finding"
     wrong = wrong or _more_than(answer, ended, ctx)
@@ -76,7 +81,7 @@ CLAUSES = r"[.!?;:,\n]+|\s(?:and|but|so|then|because|while|although|yet)\s"
 
 def _more_than(answer: str, ended: list, ctx) -> str | None:
     """What an answer claims that no step found: an object, its room, or a share of the floor. Clause by clause; a clause that denies claims nothing."""
-    found = {s["result"]["object"]["kind"]: (s["result"].get("area") or "").lower() for s in ended if s["result"].get("object")}
+    found = {o["kind"]: (o.get("area") or "").lower() for s in ended for o in tasks.found_in(s["result"])}
     low = answer.lower().replace("\u2019", "'")
     measured = set(re.findall(r"(\d+)\s*%", " ".join(str(s["result"].get("reason") or "") for s in ended)))
     for share in re.findall(r"(\d+)(?:\.\d+)?\s*(?:%|per\s?cent)", low):

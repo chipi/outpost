@@ -191,5 +191,32 @@ m = Model(lambda u: RuntimeError("must not be asked"))
 rows = bench.bench(DOC, make=bench.with_model(m), only=[str(c["n"]) for c in DOC["sentences"] if c["expect"].get("needs") != "model"])
 check("a sentence the phrases cover, or know cannot be done, costs no call", m.calls == [] and rows and all(not r["wrong"] for r in rows), [r for r in rows if r["wrong"]])
 
+# several kinds in one find (navigator contract 1.15)
+def once(v):
+    return {**SAY, "next": {"tool": "find", "inputs": {"what": ["yellow_cube", "red_cube"]}, "say": "Searching for the cubes..."}} if not v["steps"] else {**SAY, "next": {"report": "done", "answer": ""}}
+
+
+got, m, wrong = run(once, text="find the yellow and the red cube", outcome="done", found=["yellow_cube", "red_cube"], runs=1)
+check("a find of two kinds is one goal, and the answer says where each is", not wrong, (wrong, got["task"].answer))
+got, m, wrong = run(once, text="find the yellow and the red cube", cubes={"red_cube": None}, outcome="not_found", found=["yellow_cube"], runs=1)
+check("... one of them nowhere: not found, with the one that was and the share of the floor", not wrong and "I did not find the red cube" in got["task"].answer and "93%" in got["task"].answer and "_" not in got["task"].answer, (wrong, got["task"].answer))
+got, m, wrong = run(lambda v: '{"why": "x", "next": {"tool": "find"}}}')
+check("a reply that is not whole JSON is told to the planner as that, not as a step it forgot", all("not whole JSON" in s["result"]["reason"] for s in got["task"].steps) and "not whole JSON" in m.calls[1]["steps"][0]["result"]["reason"], got["task"].steps)
+def as_tool(v):
+    return once(v) if not v["steps"] else {**SAY, "next": {"tool": "report", "inputs": {}, "say": "I found all the cubes."}}
+
+
+got, m, wrong = run(as_tool, text="find the yellow and the red cube", outcome="done", runs=1)
+check("a report written as a tool is a report", not wrong and len(m.calls) == 2, (wrong, got["task"].steps))
+got, m, wrong = run(as_tool, text="find the yellow and the red cube", cubes={"red_cube": None}, outcome="not_found", runs=1)
+check("... and is held to the facts like any other", not wrong and "I did not find the red cube" in got["task"].answer, (wrong, got["task"].answer))
+OVER = {"tool": "find", "inputs": {"what": "blue_cube"}, "say": "Searching for blue cubes...", "state": "failed", "result": {"state": "failed",
+        "reason": "perception_over_budget: no further call to the model is allowed in this goal, and no blue_cube is confirmed; looked from 8 places and saw 87% of the floor that can be seen"}}
+said = tasks.say_all([OVER])
+check("a failed search is told in plain words: no code, no broken sentence", said == "I could not finish looking for the blue cube: it used up the pictures it may take in one search; it looked from 8 places and saw 87% of the floor that can be seen.", said)
+said = tasks.say_all([{"tool": "find", "inputs": {"what": ["red_cube", "blue_cube"]}, "say": "x", "state": "failed", "result": {"state": "failed", "missing": ["blue_cube"], "found": [{"kind": "red_cube", "x": 1.0, "y": 2.0, "area": "Kitchen"}],
+        "reason": "perception_timeout: the model did not answer for all the robot looked at, so nothing can be said of what is there ({'timeout': 3})"}}])
+check("... and what it did find comes first", said.startswith("The red cube is in the Kitchen, at (1.0, 2.0). I went up to it. I could not finish looking for the blue cube: the model did not answer") and "{" not in said, said)
+
 print(f"test_thinker: {len(failures)} failed: {failures}" if failures else "test_thinker: all passed")
 sys.exit(1 if failures else 0)

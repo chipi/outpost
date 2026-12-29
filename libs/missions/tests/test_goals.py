@@ -106,6 +106,11 @@ check("an ad-hoc goal does not", goals.validate({"kind": "point", "params": {"x"
 check("folders are normalised", goals.normalise_folder("/tests//course/") == "tests/course")
 check("a folder cannot climb", refusal(goals.normalise_folder, "../x") is not None)
 
+SEVERAL = {"kinds": ["red_cube", "blue_cube"], "via": "perception", "search": True}
+check("a search may name several kinds", goals.validate({"name": "n", "kind": "go_to_object", "params": SEVERAL})["params"] == SEVERAL)
+for bad in ({"kinds": ["red_cube"]}, {"kinds": ["red_cube", "red_cube"]}, {"kinds": "red_cube"}, {"kinds": [f"k{n}" for n in range(9)]}, {"kind": "red_cube"}, {"search": False}, {"via": "camera"}, {"kinds": ["red_cube", 3]}):
+    check(f"... but not {bad}", refusal(goals.validate, {"name": "n", "kind": "go_to_object", "params": {**SEVERAL, **bad}}) is not None)
+
 # --- the checksum of a goal's content, and what the library raises ------------------------------------
 base = goals.validate({"name": "a", "kind": "point", "params": {"x": 1, "y": 2}})
 check("a goal's version is 16 hex characters of a sha256", goals.version(base).startswith("sha256:") and len(goals.version(base)) == len("sha256:") + 16)

@@ -40,8 +40,9 @@ def capability_refusal(caps: dict, goal: dict, merged: list, *, has_site: bool, 
         return f"this robot's navigator does not list the goal kind {goal['kind']}"
     kind = goal["kind"]
     seen = kind == "go_to_object" and goal["params"].get("via") == "perception"
-    if seen and not perceives(caps, goal["params"]["kind"]):
-        return f"this goal looks for an object through perception and this robot has no perception recogniser naming {goal['params']['kind']}"
+    blind = [k for k in goal["params"].get("kinds") or [goal["params"]["kind"]] if not perceives(caps, k)] if seen else []
+    if blind:
+        return f"this goal looks for an object through perception and this robot has no perception recogniser naming {blind[0]}"
     if map_mode in ("prior", "scene"):
         # RFC-0040 3.1 and 3.3: no prior plus live map in v1, and a given map is in the site frame, so the robot must be placed on it
         if kind in ("explore", "inventory", "go_to_object") and not seen:       # a perceived object needs no growing map: the walls are the given map's (RFC-0058 D1)

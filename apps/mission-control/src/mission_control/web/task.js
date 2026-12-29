@@ -55,8 +55,11 @@ function tkTake(rid, task) {
 }
 function resetTask() { TK.seq++; TK.task = null; TK.trail = []; TK.trailRun = null; TK.readSeq++; renderTask(); later("say-read", tkRead, 50); }
 
+// What a step found and went up to: one object, or (a search for several kinds) each of them.
+const tkFound = (s) => { const r = s.result || {}; return r.found || (r.object ? [{ ...r.object, area: r.area }] : []); };
 function tkStep(s) {
-  const r = s.result || {}, note = s.state === "failed" ? r.reason : r.object ? (r.area ? `in the ${r.area}` : `at ${r.object.x.toFixed(1)}, ${r.object.y.toFixed(1)}`) : r.state === "not_found" ? r.reason : null;
+  const r = s.result || {}, found = tkFound(s), at = (o) => o.area ? `in the ${o.area}` : `at ${o.x.toFixed(1)}, ${o.y.toFixed(1)}`;
+  const note = [...found.map((o) => found.length > 1 || r.found ? `${o.kind.replace(/_/g, " ")} ${at(o)}` : at(o)), s.state === "failed" || r.state === "not_found" ? s.note || r.reason : null].filter(Boolean).join("; ");
   const said = s.state === "now" ? (s.said || []) : [];
   return h("li", { "data-step": s.state }, tkIcon(s.state), h("div", {},
     h("div", { class: "tk-say" }, s.say),
@@ -152,7 +155,7 @@ function tkPaintFound(ctx, col) {
   if (TK.trail.length > 1) {
     ctx.strokeStyle = col("--data-belief"); ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.setLineDash([1, 7]); poly(ctx, TK.trail, true); ctx.stroke(); ctx.setLineDash([]);
   }
-  const hits = TK.task.steps.map((s) => (s.result || {}).object).filter(Boolean), all = tkRuns().flatMap((x) => (x.progress || {}).seen_objects || []);
+  const hits = TK.task.steps.flatMap(tkFound), all = tkRuns().flatMap((x) => (x.progress || {}).seen_objects || []);
   const others = all.filter((o, i) => !hits.some((k) => k.kind === o.kind) && all.findIndex((q) => q.kind === o.kind && Math.hypot(q.x - o.x, q.y - o.y) < 0.3) === i);
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   for (const [o, hit] of [...others.map((q) => [q, false]), ...hits.map((q) => [q, true])]) {

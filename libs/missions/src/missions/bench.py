@@ -45,7 +45,7 @@ class Pretend:
 
     def run(self, goal: dict) -> dict:
         out = self._run(goal)
-        self.runs.append({"goal": goal, "state": out["state"], "pose": self.pose})
+        self.runs.append({"goal": goal, "state": out["state"], "pose": self.pose, "reached": [o["kind"] for o in tasks.found_in(out)]})
         return {**out, "pose": {"x": self.pose[0], "y": self.pose[1], "yaw": 0.0}}
 
     def _run(self, goal: dict) -> dict:
@@ -61,6 +61,13 @@ class Pretend:
             x0, x1, y0, y1 = self.rooms[p["area"]]
             self.pose = ((x0 + x1) / 2, (y0 + y1) / 2)
             return {"state": "reached"}
+        if goal["kind"] == "go_to_object" and "kinds" in p:
+            there = {k: self.cubes[k] for k in p["kinds"] if k in self.cubes and self.room(self.cubes[k]) not in shut and p.get("area") in (None, self.room(self.cubes[k]))}
+            for at in there.values():
+                self.pose = (at[0], at[1] - STAND_M)
+            missing = [k for k in p["kinds"] if k not in there]
+            return {"state": "not_found" if missing else "reached", "found": [{"id": k, "kind": k, "x": at[0], "y": at[1], "area": self.room(at)} for k, at in there.items()], "missing": missing,
+                    **({"reason": f"no {' or '.join(missing)} found; looked from 6 places and saw {70 if shut else 93}% of the floor that can be seen"} if missing else {})}
         if goal["kind"] == "go_to_object":
             at = self.cubes.get(p.get("kind"))
             if at is None or self.room(at) in shut or p.get("area") not in (None, self.room(at)):
@@ -138,7 +145,7 @@ def judge(case: dict, got: dict, start) -> list:
         wrong.append(f"{len(w.runs)} goals were run, not {e['runs']}")
     if "yeses" in e and got["yeses"] != e["yeses"]:
         wrong.append(f"it asked {got['yeses']} times, not {e['yeses']}")
-    reached = [r["goal"]["params"]["kind"] for r in w.runs if r["goal"]["kind"] == "go_to_object" and r["state"] == "reached"]
+    reached = [k for r in w.runs for k in r["reached"]]
     for kind in e.get("found", []):
         words, room = kind.replace("_", " "), w.room(w.cubes[kind])
         if kind not in reached:

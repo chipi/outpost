@@ -85,6 +85,13 @@ check("a room the site does not have: said, not counted", in_room("a9")["area"] 
 check("a goal for no room has no `area`", "area" not in run(walk, None))
 check("a scene with no objects, and a run with no truth, are said", run(walk, None, objects=None)["state"] == "no_objects" and run(TruthLog(), None)["state"] == "no_truth" and run(None, None)["state"] == "no_truth")
 check("another goal has no such check", goalcheck.check({"kind": "point"}, "reached", None, walk, OBJECTS, PROFILE) is None and goalcheck.check({**GOAL, "params": {"kind": "red cube"}}, "reached", None, walk, OBJECTS, PROFILE) is None)
+BOTH = {**GOAL, "params": {"kinds": ["red cube", "green cube"], "via": "perception", "search": True}}
+out = run(truth([0, 0, 0], [1.6, 0, 0.0], [1.6, 1.0, 0.0]), {"found": [{**result(2.05, 0.0, (1.6, 0, 0))}, {**result(2.0, 1.0, (1.6, 1.0, 0)), "object": {**result(2.0, 1.0)["object"], "kind": "green_cube"}}], "missing": []}, goal=BOTH)
+red, green = out["each"]
+check("a search for several kinds is checked kind by kind: each one's own place, and how near the robot ever came to it", out["asked"] == ["red cube", "green cube"] and (red["kind"], green["kind"]) == ("red_cube", "green_cube")
+      and red["object_error_m"] == 0.05 and green["object_error_m"] == 0.0 and red["closest_m"] == green["closest_m"] == 0.4, out)
+out = run(walk, {"found": [], "missing": ["red_cube", "green_cube"]}, state="not_found", goal=BOTH)
+check("... and one it did not find says how near it was all the same", out["each"][0]["goal_state"] == "not_found" and out["each"][0]["closest_m"] > 0 and out["each"][0]["object_error_m"] is None, out)
 check("it is plain JSON", json.loads(json.dumps(run(walk, result(2.0, 0.0))))["state"] == "checked")
 
 check("a goal by perception needs the perception process, and no other goal does", hostsession.needs_perception(GOAL) and not hostsession.needs_perception({"kind": "point"})

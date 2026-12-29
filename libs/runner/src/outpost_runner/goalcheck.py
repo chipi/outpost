@@ -42,10 +42,28 @@ def _area(goal: dict, of_kind: list) -> dict:
     return {"area": {"id": aid, "name": (room or {}).get("name"), "of_kind": sum(inside((o["x"], o["y"]), outline) for o in of_kind) if outline else None}}
 
 
+def _several(goal: dict, state: str | None, result: dict | None, truth, objects: list | None, profile_data: dict | None) -> dict:
+    """The check of a search for several kinds (contract 1.15): each kind's own, with how near the robot ever came to one of them (`closest_m`), since it stands at the last alone when the goal ends."""
+    found = {_kind((f.get("object") or {}).get("kind"), profile_data): f for f in (result or {}).get("found") or []}
+    each = []
+    for name in goal["params"]["kinds"]:
+        kind = _kind(name, profile_data)
+        one = {**goal, "params": {**{k: v for k, v in goal["params"].items() if k != "kinds"}, "kind": name}}
+        got = check(one, "reached" if kind in found else "not_found", found.get(kind), truth, objects, profile_data)
+        of_kind = [o for o in _objects(objects) if o["kind"] == kind]
+        got.pop("stand_error_m", None)       # of the last stand only: the robot has driven on from the others
+        if of_kind and truth is not None and truth.samples:
+            got["closest_m"] = round(min(_nearest(of_kind, *s["pose"][:2])[0] for s in truth.samples), 3)
+        each.append(got)
+    return {"state": each[0]["state"] if len({e["state"] for e in each}) == 1 else "checked", "by": "truth", "goal_state": state, "asked": goal["params"]["kinds"], "note": NO_THRESHOLD, "each": each}
+
+
 def check(goal: dict, state: str | None, result: dict | None, truth, objects: list | None, profile_data: dict | None) -> dict | None:
     """`goal_check` for `runner.json`; None for a goal it is not about. `result`: the navigator's, or None; `truth`: the run's TruthLog, or None; `objects`: the scene's."""
     if not by_perception(goal):
         return None
+    if "kinds" in goal["params"]:
+        return _several(goal, state, result, truth, objects, profile_data)
     kind = _kind(goal["params"].get("kind"), profile_data)
     out = {"by": "truth", "goal_state": state, "asked": goal["params"].get("kind"), "kind": kind, "note": NO_THRESHOLD}
     placed = _objects(objects)

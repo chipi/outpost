@@ -99,7 +99,7 @@ class World:
         with self.lock:
             self.start, self.x, self.y, self.yaw = start, 0.0, 0.0, 0.0
             self.cmd, self.cmd_at, self.last, self.spin = (0.0, 0.0), 0.0, time.monotonic(), 0.0
-            self.n, self.moved, self.paces = 0, 0, []
+            self.n, self.moved, self.paces, self.been = 0, 0, [], set()
             self.now = {"seq": 0, "status": "unavailable", "reason": "starting", "final": False, "captured_at_ns": None, "answered_at_ns": None, "detections": [], "dropped": []}
 
     def advance(self) -> None:
@@ -148,6 +148,11 @@ class World:
             return {"moving": params["moving"]}
         raise jsonrpc.UnknownMethod(method)
 
+    def visited(self) -> list:
+        """The kinds the robot has stood in front of."""
+        self.been |= {k for k, x, y in self.cubes if math.dist(self.truth()[:2], (x, y)) < STAND_M + 0.2}
+        return sorted(self.been)
+
     def hidden(self, a: tuple, b: tuple) -> bool:
         if self.walls is None:
             return False
@@ -181,7 +186,7 @@ ids = iter(range(1, 100))
 
 
 def spec(start=(0.0, 0.0, 0.0), minutes=1.0, map=MAP, seed=None, **params) -> dict:
-    return {**({"seed": seed} if seed else {}), "kind": "go_to_object", "params": {"kind": "red cube", "via": "perception", **params}, "budget": {"minutes": minutes}, "map": map,
+    return {**({"seed": seed} if seed else {}), "kind": "go_to_object", "params": {k: v for k, v in {"kind": "red cube", "via": "perception", **params}.items() if v is not None}, "budget": {"minutes": minutes}, "map": map,
             "start_pose": dict(zip(("x", "y", "yaw"), start)), "goal_run": {"id": next(ids), "name": "seen"}}
 
 
@@ -327,6 +332,46 @@ got, rows, pose = run([("green_cube", 2.2, -0.9)], map=ROOMS, minutes=2.0, secon
 legs = [q for q in rows if q.get("event") == "search"]
 share = int(got["reason"].split("saw ")[1].split("%")[0]) if "saw " in (got["reason"] or "") else 0
 check("one that is nowhere is not_found after both rooms, and the reason says how much of the floor was seen", got["state"] == "not_found" and share >= 90 and len(legs) >= 1, (got["state"], got["reason"], len(legs)))
+
+# several kinds in one search (contract 1.15): one tour, an object of any of them kept and driven up to, the floor already seen not looked at again
+def several(cubes, *kinds, **kw):
+    return run(cubes, map=ROOMS, minutes=3.0, seconds=190.0, kind=None, kinds=list(kinds), search=True, **kw)
+
+
+got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], "red cube", "green cube")
+r = got["result"] or {}
+there = {f["object"]["kind"]: (f["object"]["x"], f["object"]["y"]) for f in r.get("found", [])}
+check("two kinds in two rooms: one goal finds both, goes up to each and ends reached", got["state"] == "reached" and r.get("missing") == [] and set(there) == {"red_cube", "green_cube"}
+      and off(there["green_cube"], (-1.5, 0.3)) < 0.3 and off(there["red_cube"], (2.2, -0.9)) < 0.3, (got["state"], got["reason"], r))
+check("... the near one first, and it stands at the last", [f["object"]["kind"] for f in r.get("found", [])] == ["green_cube", "red_cube"] and off(pose, (2.2, -0.9)) < STAND_M + 0.25, (there, pose))
+got, rows, pose = several([("green_cube", 0.2, 0.5), ("red_cube", 0.2, -0.6)], "red cube", "green cube", start=(-1.5, 0.0, 0.0))
+looks = [q for q in rows if q.get("event") in ("look_round", "look_again")]
+check("both in view from the start: the second is kept while it drives to the first, and nothing is searched again", got["state"] == "reached" and not [q for q in rows if q.get("event") == "search"] and len(looks) <= 6,
+      (got["state"], got["reason"], len(looks)))
+got, rows, pose = several([("green_cube", -1.5, 0.3)], "red cube", "green cube")
+r = got["result"] or {}
+check("one of two is nowhere: not_found after the whole tour, with the one it found, the one it did not and the share of the floor", got["state"] == "not_found" and [f["object"]["kind"] for f in r.get("found", [])] == ["green_cube"]
+      and r.get("missing") == ["red_cube"] and r.get("seen_share", 0) >= 0.9 and "red cube" in got["reason"] and "green" not in got["reason"], (got["state"], got["reason"], r))
+at_green = []
+
+
+def spent(world, n, seen):
+    """The calls end 3 s after the robot came to the green cube: it has been looked at again by then, and the tour has gone on."""
+    if world.visited() == ["green_cube"]:
+        at_green.append(n)
+    return {"status": "unavailable", "reason": "goal_cap", "final": True, "captured_at_ns": None, "detections": []} if at_green and n > at_green[0] + 15 else None
+
+
+got, rows, pose = several([("green_cube", -1.5, 0.3)], "red cube", "green cube", script=spent)
+r = got["result"] or {}
+check("the calls run out on the tour: failed, never not_found, and what it found is still told", got["state"] == "failed" and got["reason"].startswith("perception_over_budget") and [f["object"]["kind"] for f in r.get("found", [])] == ["green_cube"]
+      and r.get("missing") == ["red_cube"], (got["state"], got["reason"], r))
+GHOST = {"kind": "red_cube", "x": 1.0, "y": 0.0, "radius": 0.05, "z0": 0.0, "z1": 0.1, "range_m": 1.0, "confidence": 0.5, "source": "perception:stand-in", "evidence": {"ranged_by": "depth"}}
+got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], "red cube", "green cube", script=lambda w, n, seen: {"detections": seen + [GHOST]} if n <= 4 else None)
+r = got["result"] or {}
+check("a cube the model made up costs the drive to it, not the tour: both real ones are still found", got["state"] == "reached" and len(r.get("found", [])) == 2 and [q for q in rows if q.get("event") == "target_failed"], (got["state"], got["reason"], r))
+got, rows, pose = several([], "red cube", "purple cube")
+check("a kind the robot does not know is said before a step is taken", got["state"] == "not_found" and "purple cube" in got["reason"] and w.moved == 0, (got["state"], got["reason"], w.moved))
 w.walls = None
 
 # only an area is to be searched, and the cube stands in plain view outside it (bench sentence 15, 2026-12-28: the robot stood still, looking at it, until the calls were spent)

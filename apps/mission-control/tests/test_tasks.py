@@ -49,6 +49,23 @@ def until_end(mc, clock, tid, seconds=900.0):
     return mc.tasks.get(tid)
 
 
+# --- a search for several kinds: what the navigator says of each, with the room it is in ---------------------------------
+from types import SimpleNamespace as NS  # noqa: E402
+
+from mission_control.goals import capability_refusal  # noqa: E402
+from mission_control.tasks import Tasks  # noqa: E402
+
+rooms = NS(rooms=[("Flat", [[0, 0], [9, 0], [9, 9], [0, 9]]), ("Kitchen", KITCHEN)])
+spot = {"id": "o1", "kind": "red_cube", "x": 3.0, "y": 1.0, "label": None}
+said = Tasks._facts(NS(_place=Tasks._place), rooms, None, {"state": "not_found", "reason": "no blue cube found", "progress": None,
+                    "result": {"found": [{"object": spot, "stand": None}], "missing": ["blue_cube"], "seen_share": 0.9, "seen_but": {}}})
+check("each object found is told with the smallest room it is in, and what was not found", said["found"] == [{"id": "o1", "kind": "red_cube", "x": 3.0, "y": 1.0, "area": "Kitchen"}] and said["missing"] == ["blue_cube"], said)
+one = Tasks._facts(NS(_place=Tasks._place), rooms, None, {"state": "reached", "reason": None, "progress": None, "result": {"object": spot}})
+check("one object is told as before", one == {"state": "reached", "object": {"id": "o1", "kind": "red_cube", "x": 3.0, "y": 1.0}, "area": "Kitchen"}, one)
+caps = {"navigator": {"goal_kinds": ["go_to_object"]}, "recognisers": [{"interface": "perception", "kinds": ["red_cube"]}]}
+both = {"kind": "go_to_object", "params": {"kinds": ["red_cube", "blue_cube"], "via": "perception", "search": True}}
+check("a robot that cannot recognise one of the kinds is refused the search, and which is said", "blue_cube" in (capability_refusal(caps, both, [], has_site=True) or ""), capability_refusal(caps, both, [], has_site=True))
+
 # --- one Start, the whole plan ------------------------------------------------------------------------------------------
 mc, clock = boot()
 t = new(mc, "go to the kitchen, find the plant and come back here")

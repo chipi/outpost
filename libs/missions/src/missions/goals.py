@@ -23,6 +23,7 @@ DEFAULT_DONE_WHEN = {
     "inventory": {},
 }
 DEFAULT_BUDGET_MIN = 5.0
+KINDS_MAX = 8           # of one search
 
 BUDGET_KINDS = ("explore", "inventory", "go_to_object")
 
@@ -50,6 +51,13 @@ def _params(kind: str, p) -> dict:
         if frame not in ("site", "map"):
             raise invalid("a point's frame is 'site' or 'map'", "bad_goal")
         return {"x": _num(p["x"], "x", positive=False), "y": _num(p["y"], "y", positive=False), "frame": frame}
+    if kind == "go_to_object" and "kinds" in p:       # several kinds in one search (navigator contract 1.15)
+        if set(p) - {"kinds", "area", "via", "search"} or p.get("via") != "perception" or p.get("search") is not True:
+            raise invalid("go_to_object's kinds go with via 'perception' and search true, and an optional area", "bad_goal")
+        names = [_text(k, "a kind") for k in p["kinds"]] if isinstance(p["kinds"], list) else []
+        if not 2 <= len(names) <= KINDS_MAX or len(set(names)) != len(names):
+            raise invalid(f"go_to_object's kinds are 2 to {KINDS_MAX} different kinds", "bad_goal")
+        return {"kinds": names, "via": "perception", "search": True, **({"area": _text(p["area"], "area")} if "area" in p else {})}
     if kind == "go_to_object":
         keys = [k for k in ("kind", "id", "label") if k in p]
         if len(keys) != 1 or set(p) - {"kind", "id", "label", "area", "via", "search"}:

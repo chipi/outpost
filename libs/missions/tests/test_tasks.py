@@ -114,7 +114,7 @@ t.finished({"state": "failed", "reason": "perception_over_budget: no further cal
 check("a search whose pictures ran out still comes back", states(t) == ["failed", "now"] and t.goal()["kind"] == "point", t.steps)
 t.launched(2)
 t.finished({"state": "reached"}, 180.0)
-check("... and the task has failed, and says why", t.state == "failed" and "perception_over_budget" in t.answer, t.answer)
+check("... and the task has failed, and says why", t.state == "failed" and "it used up the pictures it may take in one search" in t.answer and "perception_over_budget" not in t.answer, t.answer)
 t = task("find the green cube and come back here")
 t.start(0.0)
 t.launched(1)
