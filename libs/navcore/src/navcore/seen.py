@@ -141,10 +141,11 @@ class Seeker:
                     break
                 if (n or event == "look_again") and not self.face(look["heading"]):
                     return False, ("failed", "no room to turn and look round")
+                stood = self.nav.loc.pose()
                 answers = self.look_here()
                 look["answers"] += answers
                 if answers:
-                    self.looked_from.append((*self.nav.loc.pose()[:2], look["heading"]))
+                    self.looked_from.append(stood)
                 self.explorer.note(event=event, step=look["step"], of=self.steps, heading_deg=round(math.degrees(self.nav.loc.pose()[2]), 1), answers=answers,
                                    confirmed=bool(self.known()))
                 if self.known():
@@ -202,11 +203,12 @@ class Seeker:
                     break
                 if not self.face(heading):
                     break
+                stood = nav.loc.pose()          # where the turn really ended: up to `face_tol` from the heading asked
                 answers = self.look_here()
                 self.explorer.note(event="look_round", step=headings.index(heading) + 1, of=self.steps, heading_deg=round(math.degrees(nav.loc.pose()[2]), 1), answers=answers,
                                    confirmed=bool(self.known()))
                 if answers:
-                    views.seen |= shows
+                    views.seen |= views.sector(stood[:2], stood[2], half)
                 if self.known():
                     return True, None
                 self.unanswered += not answers
