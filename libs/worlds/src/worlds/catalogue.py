@@ -48,6 +48,7 @@ THINGS = {
     "book": _thing([(0, 0, 0.2, 0.14, 0.03, 0, "red")], surprise=True),
     "ball": _thing([(0, 0, 0.16, 0.16, 0.16, 0, "blue")], surprise=True),
     "shoe": _thing([(0, 0, 0.27, 0.1, 0.09, 0, "dark")], "shoes", surprise=True),
+    "cube": _thing([(0, 0, 0.1, 0.1, 0.1, 0, "grey")], surprise=True),        # what a robot looks for by its colour: a red one is a `red_cube` (build.keep), the name its camera's model is asked for
     "box": _thing([(0, 0, 0.4, 0.3, 0.3, 0, "wood")], surprise=True),
     "shut door": _thing([(0, 0, 0.8, 0.05, 2.0, 0, "wood")], surprise=True),       # stands in a doorway the map shows open
     "armchair": _thing([(0, -0.08, 0.8, 0.64, 0.42, 0, "teal"), (0, 0.32, 0.8, 0.16, 0.85, 0, "teal")]),

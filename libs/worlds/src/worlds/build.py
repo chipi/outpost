@@ -170,7 +170,7 @@ class _World:
             hit = next((b for b in self.boxes if overlap(p, b, TOUCH)), None) or next((b for b in self.solids_of_objects() if overlap(p, b, TOUCH)), None)
             if hit:
                 raise _No(f"{name} at ({x:g}, {y:g}) would stand inside {hit['name'].split('/')[0]}")
-        self.keep(name, thing, x, y, yaw, known, parts)
+        self.keep(name, thing, x, y, yaw, known, parts, colour)
         self.placed[name] = (thing, x, y, yaw)
 
     def room(self, name):
@@ -179,7 +179,7 @@ class _World:
             raise _No(f"there is no room {name!r} yet; there are {', '.join(q['name'] for q in self.rooms) or 'none'}")
         return r
 
-    def keep(self, name, thing, x, y, yaw, known, parts):
+    def keep(self, name, thing, x, y, yaw, known, parts, colour=None):
         if known if known is not None else not THINGS[thing]["surprise"]:
             self.solid(parts)
             return
@@ -187,7 +187,7 @@ class _World:
         if len(parts) > 1 and (lo != [0, 0] or any(p[0] or p[1] for p in THINGS[thing]["parts"])):
             raise _No(f"a {thing} is made of parts that stand apart, so it cannot be a surprise yet: leave `known` out")
         size = [round(2 * max(p[k] for p in parts), 4) for k in ("hx", "hy")] + [round(max(p["z1"] for p in parts), 4)]
-        self.objects.append({"id": name.replace(" ", "-"), "kind": THINGS[thing]["kind"] or thing.replace(" ", "_"), "label": name, "colour": parts[0]["colour"],
+        self.objects.append({"id": name.replace(" ", "-"), "kind": f"{colour}_cube" if thing == "cube" and isinstance(colour, str) else THINGS[thing]["kind"] or thing.replace(" ", "_"), "label": name, "colour": parts[0]["colour"],
                              "pose": {"x": round(x, 4), "y": round(y, 4), "yaw": round(yaw, 6)}, "size_m": size})
 
     def solids_of_objects(self):

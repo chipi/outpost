@@ -180,6 +180,10 @@ with tempfile.TemporaryDirectory() as tmp:
     p = planner.load_planner(Path(tmp) / "planner.json")
     check("planner.json is {base_url, model, timeout_s, token_file}: the token is read from its file",
           p.base_url == "http://127.0.0.1:1/v1" and p.model == "m" and p.token == "from-a-file" and p.timeout_s == 8.0)
+    Path(tmp, "keys.env").write_text("# whose it is\nLITELLM_API_KEY='from-an-env-file'\nLITELLM_BASE_URL=http://elsewhere\n")
+    Path(tmp, "planner.json").write_text(json.dumps({**cfg, "token_file": str(Path(tmp) / "keys.env")}))
+    p = planner.load_planner(Path(tmp) / "planner.json")
+    check("a token file of NAME=value lines gives its LITELLM_API_KEY, and nothing else of it is used", p.token == "from-an-env-file" and p.base_url == "http://127.0.0.1:1/v1")
     Path(tmp, "planner.json").write_text(json.dumps({k: v for k, v in cfg.items() if k != "timeout_s"}))
     check("timeout_s defaults to 30", planner.load_planner(Path(tmp) / "planner.json").timeout_s == planner.LLM_TIMEOUT_S == 30.0)
 

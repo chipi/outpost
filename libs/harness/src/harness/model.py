@@ -55,6 +55,12 @@ def _error_type(exc: urllib.error.HTTPError) -> str | None:
     return kind if isinstance(kind, str) and re.fullmatch(r"[a-z_]{1,40}", kind) else None
 
 
+def _token(text: str) -> str:
+    """The token of a token file: the whole of it, or its LITELLM_API_KEY where the file is NAME=value lines, as the homelab hands keys out."""
+    named = [q.partition("=")[2].strip().strip("\"'") for q in text.splitlines() if q.strip().removeprefix("export ").startswith("LITELLM_API_KEY=")]
+    return named[0] if named else text.strip()
+
+
 def load(path, make=Model):
     """A `make` from planner.json: {"base_url" (ends in /v1), "model", "token_file", "timeout_s"?}. None when there is no file: the LLM is off. A file that
     holds a key (api_key, api_key_env, api_key_file or any other field) is refused: the proxy holds the provider's key, and the token is a file."""
@@ -74,7 +80,7 @@ def load(path, make=Model):
         raise ValueError(f"{path}: base_url ends in /v1 (the planner posts to base_url + /chat/completions): {cfg['base_url']!r}")
     token_file = Path(cfg["token_file"]).expanduser()
     try:
-        token = token_file.read_text().strip()
+        token = _token(token_file.read_text())
     except OSError as exc:
         raise ValueError(f"{path}: token_file {str(token_file)!r} is unreadable: {type(exc).__name__}") from None
     if not token:

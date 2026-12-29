@@ -171,6 +171,9 @@ refused("a step cannot be called what the ground is called", [{"do": "put", "thi
 # --- known, surprises, markings ---------------------------------------------------------------------------------------------
 s = build.build(build.apply(ROOM, [{"do": "put", "thing": "toy", "at": [1, 4]}, {"do": "put", "thing": "toy", "at": [2, 4], "known": True}, {"do": "paint", "colour": "red", "rect": [0, 6, 0, 5]}]))
 ok("a toy is a surprise unless the step says it is known", [o["label"] for o in s["objects"]] == ["toy 1"] and any(b["name"].startswith("toy 2/") for b in s["boxes"]))
+cubes = build.build(build.apply(ROOM, [{"do": "put", "thing": "cube", "at": [1, 4], "colour": "red", "name": "red cube"}, {"do": "scatter", "things": ["cube"], "count": 2, "in": [2, 4, 3, 4], "seed": 1}]))
+ok("a cube is named by its colour, as a robot's camera is asked for it, and one with no colour is only a cube", sorted(o["kind"] for o in cubes["objects"]) == ["cube", "cube", "red_cube"]
+   and next(o for o in cubes["objects"] if o["kind"] == "red_cube")["size_m"] == [0.1, 0.1, 0.1], [(o["kind"], o["size_m"]) for o in cubes["objects"]])
 ok("paint is no obstacle: it is in a list of its own", len(s["markings"]) == 1 and not any("paint" in b["name"] for b in s["boxes"]))
 ok("a start inside something is said", "too close" in check.check(world({"do": "put", "thing": "pillar", "at": [1, 1]}), ROBOT)["notes"][0])
 cells = build.build({"world": 1, "name": "M", "steps": [{"do": "site", "size": [16, 16], "start": [.4, .4, 0]}, {"do": "maze", "cells": [20, 20], "cell": .8, "seed": 5}]})

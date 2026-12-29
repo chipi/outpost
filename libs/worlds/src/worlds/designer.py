@@ -48,7 +48,8 @@ Answer with one JSON object and nothing else:
 - THING is a name from "catalogue": nothing else can be built. Its three numbers are how wide, deep and high it is. Colours are the catalogue's too.
 - What the person said comes first, with their own numbers and words. If they want something empty or bare, it stays so.
 - "detail" says how much to add to it.
-- Toys, books, balls, shoes, boxes, cats and shut doors are things the robot meets without having them on its map: plan them only when the person asked for them, or for a mess.
+- Toys, books, balls, shoes, boxes, cubes, cats and shut doors are things the robot meets without having them on its map: plan them only when the person asked for them, or for a mess.
+- A "cube" is a small block of one colour, made for a robot to look for: boxes, blocks or markers that somebody is to find by their colour are cubes. Say in "look" which colour lies in which place.
 - The things of a place take up at most a third of its floor, and a way of at least 0.8 m stays free from every door to every other."""
 
 SYSTEM = """You design worlds for a robot simulator from what a person asks for. You never write files or code: you give building steps, a program builds them and tells you what stands there.
@@ -78,7 +79,8 @@ STEP is one of (a field with ? may be left out):
 Rules:
 - Two rooms that share a wall: draw the outside as one room, the inner walls as walls with doorways, and name each inner room with a "room" whose four sides are all open.
 - Nothing may stand inside a wall or another thing. Keep doorways free, and leave the robot room to pass: "robot" says how wide a doorway it needs at least.
-- "known": false is for what the robot should meet without having it on its map. Toys, books, balls, shoes, boxes, cats and a shut door are that already.
+- "known": false is for what the robot should meet without having it on its map. Toys, books, balls, shoes, boxes, cubes, cats and a shut door are that already.
+- A "cube" is a small block for a robot to look for by its colour: boxes, blocks or markers to be found are cubes. Give each its own "put" with "at", a "colour" and a name such as "red cube", on open floor where the robot can drive up to it: 0.5 m or more from walls and furniture, and out of doorways.
 - After a build, "world" is what stands. "result" says what was put right for you ("fixed": moved to a free place, for one) and what was left out and why ("left_out"). Add what was left out again only in another way, and send only the new steps, not all of them.
 - "look_at" in "result" is what looks wrong in it, such as a sofa in a doorway or a large empty floor: put it right, unless the person wants it so.
 - "result" also says what the program measured. If the robot reaches too little of the floor and nobody asked for that, repair it.
