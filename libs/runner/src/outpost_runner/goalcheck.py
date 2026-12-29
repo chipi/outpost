@@ -45,11 +45,12 @@ def _area(goal: dict, of_kind: list) -> dict:
 def _several(goal: dict, state: str | None, result: dict | None, truth, objects: list | None, profile_data: dict | None) -> dict:
     """The check of a search for several kinds (contract 1.15): each kind's own, with how near the robot ever came to one of them (`closest_m`), since it stands at the last alone when the goal ends."""
     found = {_kind((f.get("object") or {}).get("kind"), profile_data): f for f in (result or {}).get("found") or []}
+    missed = "not_found" if state in ("reached", "not_found") else state      # a tour cut short or stopped says nothing of a kind it did not get to
     each = []
     for name in goal["params"]["kinds"]:
         kind = _kind(name, profile_data)
         one = {**goal, "params": {**{k: v for k, v in goal["params"].items() if k != "kinds"}, "kind": name}}
-        got = check(one, "reached" if kind in found else "not_found", found.get(kind), truth, objects, profile_data)
+        got = check(one, "reached" if kind in found else missed, found.get(kind), truth, objects, profile_data)
         of_kind = [o for o in _objects(objects) if o["kind"] == kind]
         got.pop("stand_error_m", None)       # of the last stand only: the robot has driven on from the others
         if of_kind and truth is not None and truth.samples:

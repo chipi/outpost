@@ -92,6 +92,11 @@ check("a search for several kinds is checked kind by kind: each one's own place,
       and red["object_error_m"] == 0.05 and green["object_error_m"] == 0.0 and red["closest_m"] == green["closest_m"] == 0.4, out)
 out = run(walk, {"found": [], "missing": ["red_cube", "green_cube"]}, state="not_found", goal=BOTH)
 check("... and one it did not find says how near it was all the same", out["each"][0]["goal_state"] == "not_found" and out["each"][0]["closest_m"] > 0 and out["each"][0]["object_error_m"] is None, out)
+half = {"found": [{**result(2.05, 0.0, (1.6, 0, 0))}], "missing": ["green_cube"]}
+out = run(walk, half, state="failed", goal=BOTH)
+check("a tour cut short says so of the kind it missed, never that it was not found: only a whole tour says that", [e["goal_state"] for e in out["each"]] == ["reached", "failed"], [e["goal_state"] for e in out["each"]])
+out = run(walk, None, state="stopped", goal=BOTH)
+check("... and one stopped with no result says neither kind was not found", [e["goal_state"] for e in out["each"]] == ["stopped", "stopped"], [e["goal_state"] for e in out["each"]])
 check("it is plain JSON", json.loads(json.dumps(run(walk, result(2.0, 0.0))))["state"] == "checked")
 
 check("a goal by perception needs the perception process, and no other goal does", hostsession.needs_perception(GOAL) and not hostsession.needs_perception({"kind": "point"})

@@ -38,6 +38,7 @@ class Seeker:
         self.face_tol = math.radians(nav.perception_hfov_deg - 360.0 / self.steps) / 2     # two neighbouring looks, each this far off, still leave no gap between their fields
         self.failed = set()
         self.lost = 0           # places of the search the robot could not get to
+        # `looked_from` keeps where the robot believed it was at each look: a later correction of the belief does not move them
         self.places, self.unanswered, self.looked_from = 1, 0, []      # of the search so far: places looked from, headings nobody answered for, the answered looks before it began (x, y, heading)
 
     @property

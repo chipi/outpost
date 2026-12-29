@@ -645,9 +645,12 @@ tour goes on. `result` is there however the tour ends:
 - `seen_but`: `{kind: why}`, a kind that was seen and not reached.
 
 The end is `reached` when every kind was found, `not_found` only after a complete tour, and `failed`
-when the time, the calls or five places the robot could not get to cut the tour short.
+when the time, the calls or five places the robot could not get to cut the tour short. A tour is
+complete, for one kind as for several, with up to four places the robot could not get to: the reason
+names how many, and `seen_share` says how much floor that left unseen.
 `goal_check` then has `each`, one check per kind, with `closest_m`: how near the robot ever came to
-an object of the kind.
+an object of the kind. A kind that was missed has the goal's own state there, and `not_found` only when
+the tour was complete.
 
 ## 1.14: `progress.looks` and `progress.seen_objects` (RFC-0061 step S4)
 
