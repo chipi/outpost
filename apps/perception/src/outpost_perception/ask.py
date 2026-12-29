@@ -116,7 +116,7 @@ class Asker:
             return None
         if self.cap is not None and self.counts["asks"] >= self.cap:
             return self._finish("unavailable", "goal_cap", final=True)
-        if self.max_usd is not None and self.counts["cost_usd"] + self.price() > self.max_usd:      # before the call: the last one does not go over
+        if self.max_usd is not None and self.counts["cost_usd"] + self.price() > self.max_usd:      # before the call: the limit is passed by at most what a call costs above the dearest before it
             return self._finish("unavailable", "mission_budget", final=True)
         self.counts["asks"] += 1
         goal = self._goal
@@ -217,6 +217,10 @@ class Asker:
         if inflight is not None:
             _, record = self.gateway.goal_ended(inflight[0], started_at_ns=inflight[1])
             self.counts["calls"] += 1
+            if record["mode"] == "live":      # nobody hears its price any more, and the provider may still bill it
+                self.counts["live_calls"] += 1
+                self.counts["cost_usd"] += self.price()
+                self.counts["unpriced"] += 1
             self.recording.write_call(record)
         return {**self.recording.stop(), "perception": {**self.counts, "final": self.final, "budget": self.budget}}
 

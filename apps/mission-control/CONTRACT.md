@@ -315,14 +315,15 @@ thinks or asks, until its 30 minutes are over.
 **What it may cost.** `spend_usd` is the most the request may spend on models, in dollars: 0.50 when
 it is not named, 422 `bad_spend` below 0. It covers the language model's thoughts and the camera's
 model in every step; each step is started with what is left (`budget.usd`, navigator contract 1.16),
-so no step and no thought goes over. `budget.usd` is the limit and `spent` `{usd, unpriced, unknown}`
-what went: `unpriced` counts the thoughts and pictures whose price nobody named, each counted as 0.01;
-`unknown` is true when a step ended without saying what it spent, and then nothing more is spent. A
-free model never reaches the limit. A request that does ends `failed` with what it found so far, but
-a plan made by the phrases still drives back when that is all that is left. The page shows the limit
-beside the Plan button, and offers what this robot's last request was given (`GET /robots/{id}/tools`,
-`spend_usd`). `POST /goal-runs` takes `spend_usd` too; the run's `conditions.spend_usd` is what it
-was given.
+and a call is made only when the dearest so far still fits, so at most the last one goes over, by
+what it costs above that. A call that brings no answer is counted too. `budget.usd` is the limit and
+`spent` `{usd, unpriced, unknown}` what went: `unpriced` counts the thoughts and pictures whose
+price nobody named, each counted as 0.01; `unknown` is true when a step ended without saying what it
+spent, and then nothing more is spent. A free model never reaches the limit. A request that does
+ends `failed` with what it found so far, but a plan made by the phrases still drives back when that
+is all that is left. The page shows the limit beside the Plan button, and offers what this robot's
+last request was given (`GET /robots/{id}/tools`, `spend_usd`). `POST /goal-runs` takes `spend_usd`
+too; the run's `conditions.spend_usd` is what it was given.
 
 - **One Start runs the whole plan on a simulated robot; one that runs real waits before every step**
   (the operator, 2026-12-27). No field turns that off. The simulator-first rule holds for each step.

@@ -314,7 +314,7 @@ t = new(mc, ODD)
 check("a request that names no sum may spend 0.50 dollars, and what planning cost is on it", t["budget"]["usd"] == 0.5 and t["spent"]["usd"] == 0.004, (t["budget"], t["spent"]))
 mc.tasks.stop(t["id"], "tester")
 t = new(mc, ODD, spend_usd=0.006)
-check("the sum is the person's to set", t["budget"]["usd"] == 0.006 and t["state"] == "proposed" or t["state"] == "failed", (t["budget"], t["state"]))
+check("the sum is the person's to set", t["budget"]["usd"] == 0.006 and t["state"] in ("proposed", "failed"), (t["budget"], t["state"]))
 check("... and the page is offered it again for this robot", mc.tasks.tools("fake-1")["spend_usd"] == 0.006, mc.tasks.tools("fake-1"))
 if t["state"] == "proposed":
     mc.tasks.stop(t["id"], "tester")

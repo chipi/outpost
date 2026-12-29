@@ -248,6 +248,8 @@ try:
     reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "conditions": {"guardrails": []}})
     hostsession.needs_perception = real_needs
     check("one that needs them and names no sum is refused, saying what is missing, and the navigator is never asked", "budget.usd" in reply.get("error", {}).get("message", "") and "goal.start" not in api_calls, reply)
+    endless = r.call("goal.start", {"kind": "point", "goal": [0, 0], "budget": {"usd": float("inf")}, "conditions": {"guardrails": []}})
+    check("must fail: a sum without end is no limit: refused", endless.get("error", {}).get("code") == "bad_goal", endless)
     reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "budget": {"usd": -1}, "conditions": {"guardrails": []}})
     check("a sum below nothing is refused", reply.get("error", {}).get("code") == "bad_goal", reply)
     r.close()

@@ -72,7 +72,7 @@ class Control:
             raise RpcError(-32602, f"param 'streams' is a list of {list(STREAMS)}")
         max_s, max_usd = params.get("max_s"), params.get("max_usd")
         for name, v, what in (("max_s", max_s, "seconds"), ("max_usd", max_usd, "dollars, 0 or more")):
-            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or (name == "max_usd" and v < 0)):
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not abs(v) < float("inf") or (name == "max_usd" and v < 0)):
                 raise RpcError(-32602, f"param '{name}' must be a number of {what}")
         if self.costs and max_usd is None:
             raise refusal("no_budget", "a goal that asks a model says what it may spend (`max_usd`): the goal's budget.usd")

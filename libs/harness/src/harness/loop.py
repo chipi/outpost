@@ -178,6 +178,8 @@ class Loop:
         if isinstance(out, dict) and "call" in out:
             self._pay((out["call"] or {}).get("cost_usd"))
         if isinstance(out, PlanError):
+            if out.code == "planner_failed" and self.by != "phrases":      # a call that brought no answer (a timeout) may still be billed
+                self._pay(None)
             self._end("failed", f"I could not plan the next step: {out}.", now)
             return
         nxt = out.get("next") if isinstance(out, dict) else None

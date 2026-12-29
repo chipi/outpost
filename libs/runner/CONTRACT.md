@@ -632,7 +632,9 @@ Additive, and the runner's alone: no navigator changes. `goal.start`'s `budget` 
 most the goal may spend on a remote model, in dollars, 0 or more. The runner takes it out before the
 navigator is asked and gives it to the perception process with the goal's own time (the shortest of
 `budget.minutes`, `done_when.within_s` and a `time_limit` guardrail). The process checks before each
-call, with the dearest call so far as the price of the next, so the last call does not go over.
+call, with the dearest call so far as the price of the next: the limit can be passed only by the last
+call, by what it costs above the dearest before it. A call still out when the goal ends is counted at
+that price too: the provider may bill it.
 
 - A goal that finds its object by perception must name `usd` when the gateway is a real one: without
   it the start is refused, and the message says so. Any other goal that names none pays for no picture.

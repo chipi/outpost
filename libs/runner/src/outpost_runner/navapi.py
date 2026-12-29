@@ -673,7 +673,7 @@ class NavRunner:
             return {"error": refused}
         budget = p.get("budget") if isinstance(p.get("budget"), dict) else {}
         usd = budget.get("usd")
-        if usd is not None and (isinstance(usd, bool) or not isinstance(usd, (int, float)) or not usd >= 0):
+        if usd is not None and (isinstance(usd, bool) or not isinstance(usd, (int, float)) or not 0 <= usd < float("inf")):
             return {"error": {"code": "bad_goal", "message": f"budget.usd is what the goal may spend, in dollars, 0 or more, not {usd!r}"}}
         if "usd" in budget:             # the perception process's alone (contract 1.16): the navigator never sees it
             p = {**p, "budget": {k: v for k, v in budget.items() if k != "usd"} or None}

@@ -107,7 +107,7 @@ try:
 
     refused = a("record.start", max_s=2.0)["error"]
     check("a goal that does not say what it may spend is refused, and no model is asked", refused["data"]["code"] == "no_budget" and "budget.usd" in refused["message"] and provider.requests == [], refused)
-    check("... as is one that says something else than a sum", all(a("record.start", max_usd=bad)["error"]["code"] == -32602 for bad in (-1, "0.5", True)))
+    check("... as is one that says something else than a sum", all(a("record.start", max_usd=bad)["error"]["code"] == -32602 for bad in (-1, "0.5", True, float("inf"), float("nan"))))
     started = a("record.start", streams=["answers", "calls"], max_s=2.0, max_usd=1.0)["result"]
     check("record.start gives the file, the streams and the time", Path(started["path"]).exists() and started["streams"] == ["answers", "calls"] and started["max_s"] == 2.0 and started["max_usd"] == 1.0, started)
     time.sleep(1.0)

@@ -132,6 +132,14 @@ ok("a reply that names no price is counted at the assumed one, and said to be", 
 asked = paid(0.004, "milk")
 t = work(asked, by="m", budget={"usd": 0.0})
 ok("nothing to spend: a model is never asked", t.state == "failed" and asked.seen == [] and t.steps == [], (t.state, t.answer))
+
+
+def silent(view):
+    raise PlanError("planner_failed", "the planner did not answer: TimeoutError")
+
+
+t = work(silent, by="m", budget={"usd": 0.5})
+ok("a call that brought no answer may still be billed: it is counted, as one with no price", t.state == "failed" and t.spent == {"usd": 0.01, "unpriced": 1, "unknown": False}, (t.state, t.spent))
 t = work(paid(0.004, "milk", "bread"), by="m")
 ok("with no limit it is counted and nothing ends", t.state == "done" and t.money_left() is None and t.spent["usd"] == 0.012, t.spent)
 

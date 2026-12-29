@@ -345,6 +345,8 @@ took = time.monotonic() - t
 check("record.stop does not wait for the call's timeout", took < 1.0, took)
 calls, answers = read(out["path"])
 check("the call in flight is written, no-answer, reason goal_ended, and there is no answer for it", [c["reason"] for c in calls] == ["goal_ended"] and calls[0]["status"] == "no_answer" and answers == [], (calls, answers))
+spent = out["perception"]
+check("... and what it may cost is counted: the provider can still bill it", (spent["calls"], spent["live_calls"], spent["unpriced"], spent["cost_usd"]) == (1, 1, 1, ask.PRICE_ASSUMED_USD), spent)
 check("the abandoned call is billed to no goal: its record's time is the stop's, after its start", modelcallmsg.completed_ns(calls[0]) >= calls[0]["started_at_ns"])
 size = Path(out["path"]).stat().st_size
 time.sleep(2.2)
