@@ -50,6 +50,9 @@
       "input": "post"
     },
     {
+      "input": "door"
+    },
+    {
       "input": "alpha"
     },
     {
@@ -182,6 +185,12 @@
         "ev3-us"
       ]
     },
+    "door": {
+      "from": "assumed",
+      "value": 0.8,
+      "unit": "m",
+      "why": "the width of an open door, to see where the echo of its frame is put; a reader can try any"
+    },
     "alpha": {
       "from": "assumed",
       "value": 20,
@@ -264,6 +273,18 @@
       "expr": "post_angle / beam",
       "unit": "%"
     },
+    "frame_read": {
+      "expr": "sqrt(d1 ** 2 + (door / 2) ** 2)",
+      "unit": "m"
+    },
+    "frame_side": {
+      "expr": "degrees(atan(door / (2 * d1)))",
+      "unit": "deg"
+    },
+    "frame_past": {
+      "expr": "frame_read - d1",
+      "unit": "mm"
+    },
     "read_tilt": {
       "expr": "d1 / sqrt(1 + tan(radians(alpha)) ** 2)",
       "unit": "m"
@@ -294,6 +315,7 @@
         "pulses": 12,
         "d1": 1,
         "post": 30,
+        "door": 0.8,
         "alpha": 20,
         "apart": 1
       },
@@ -315,6 +337,9 @@
         "post_angle": 1.7187444872893616,
         "post_angle_far": 0.6875411037429462,
         "post_share": 1.9097160969881795,
+        "frame_read": 1.0770329614269007,
+        "frame_side": 21.80140948635181,
+        "frame_past": 77.0329614269007,
         "read_tilt": 0.9396926207859084,
         "tilt_err": 60.30737921409157,
         "fake": 0.5

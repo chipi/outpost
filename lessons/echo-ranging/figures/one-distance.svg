@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 226" fill="none" stroke="currentColor" stroke-width="1.5">
+<defs><marker id="ar1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor" stroke="none"/></marker></defs>
+<line x1="30" y1="104" x2="320" y2="104" stroke="var(--text-3)" stroke-dasharray="4 4"/>
+<path d="M230 4H238V24H230zM230 184H238V212H230z" fill="var(--text-3)" stroke="var(--text-2)"/>
+<path d="M230 24A215.4 215.4 0 0 1 230 184" stroke="var(--accent)" stroke-dasharray="6 4"/>
+<line x1="30" y1="104" x2="228" y2="25" stroke="var(--accent)" marker-end="url(#ar1)"/>
+<line x1="30" y1="104" x2="228" y2="183" stroke="var(--accent)" marker-end="url(#ar1)"/>
+<path d="M239.4 98L251.4 110M251.4 98L239.4 110" stroke="var(--status-error)" stroke-width="2.5"/>
+<circle cx="30" cy="104" r="5" fill="currentColor" stroke="none"/>
+<text x="118" y="52" text-anchor="end" fill="currentColor" stroke="none" data-value="frame_read">frame_read</text>
+<line x1="286" y1="24" x2="286" y2="184" stroke="var(--text-2)" marker-start="url(#ar1)" marker-end="url(#ar1)"/>
+<text x="294" y="92" fill="currentColor" stroke="none" data-value="door">door</text>
+<line x1="30" y1="206" x2="228" y2="206" stroke="var(--text-2)" marker-start="url(#ar1)" marker-end="url(#ar1)"/>
+<text x="129" y="200" text-anchor="middle" fill="currentColor" stroke="none" data-value="d1">d1</text>
+</svg>

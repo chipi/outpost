@@ -65,6 +65,57 @@ LEGO's page does say that objects that are very thin or small can be difficult f
 detect (the sources below).
 <!-- end -->
 
+## One distance, no direction
+
+The reading is one number. It says how far the nearest echo came from and nothing about where in
+the cone it came from: every point of an arc around the sensor gives the same reading. A program
+that wants to mark the thing on a map has to choose a point of that arc, and the usual choice is
+the axis, straight ahead.
+
+An open door shows what that choice costs. Stand the sensor on the centre line of an opening
+{{door}} wide, {{d1}} in front of it. Nothing is straight ahead. The nearest thing is the frame, on
+both sides, and if it is inside the cone the reading is the distance to its edge:
+
+$$
+\mathrm{reading} = \sqrt{d^2 + \left(\frac{\mathrm{door}}{2}\right)^2}
+$$
+
+which is {{frame_read}}. The frame's edge is {{frame_side}} to the side of the axis. A program that
+puts the echo on the axis marks a thing {{frame_read}} straight ahead: in the middle of the open
+door, {{frame_past}} behind the line of the wall. The sensor was right and the mark is wrong.
+
+:::figure figures/one-distance.svg
+Caption: The nearest echo comes from the door's frame, {{frame_read}} away. Every point of the arc
+gives that same reading, and the cross is where a program puts it that takes every echo for
+something straight ahead: in the open door.
+
+Draws: seen from above and to scale. The opening {{door}} and the distance {{d1}} are the lesson's
+assumed inputs; {{frame_read}} is its formula. The cone is not drawn, because how wide it is in use
+is not published.
+:::
+
+<!-- only: ev3-us -->
+Whether this sensor hears the frame at {{frame_side}} is not known from the maker's pages: it is
+inside half the receiver's angle, {{half}}, and the usable cone is narrower than that angle.
+<!-- end -->
+
+<!-- only: nxt-us -->
+Whether this sensor hears the frame at {{frame_side}} is not known: LEGO does not publish how wide
+its cone is.
+<!-- end -->
+
+### What a program can do about it
+
+- **Ask what is already known.** If the map has a wall inside the cone at about the measured
+  distance, that wall can explain the echo, and there is no reason to mark a new thing.
+- **Look from another place or another heading.** The frame moves to another distance; a thing that
+  really stands in the opening stays where it was marked.
+
+The first has a price. A new thing that stands beside a known wall, at the same distance, is
+explained by the wall too, and so it is never marked. The wider the cone and the looser the rule,
+the more is explained away. What a program should do near a thing it may have missed is a separate
+question from what it draws on its map.
+
 ## A wall seen at an angle
 
 A wide flat wall that is turned away from square to the sensor's axis does not give the distance
