@@ -164,6 +164,7 @@ nav:
     - "RFC-0062 — One simulated clock for the LEGO robots": rfc/RFC-0062-one-simulated-clock.md
     - "RFC-0063 — Say what world you want": rfc/RFC-0063-worlds-and-the-shared-harness.md
     - "RFC-0064 — The harness: a job, its tools, its limits": rfc/RFC-0064-the-harness.md
+    - "RFC-0065 — A memory of things": rfc/RFC-0065-a-memory-of-things.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md
