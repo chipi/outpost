@@ -150,6 +150,10 @@ class RunLog:
         (the payload's `frame_t_ns` for a 1-D sensor's own clock, the range plugin's `payload()`)."""
         self._guard(sid, ts, lambda: self._rec.add(self._log._time(ts), self.frame_kind, dict(payload, t_src=ts)), thread=True)
 
+    def echo(self, sid: int, ts: float, payload: dict) -> None:
+        """What became of one echo of a 1-D range sensor (runfile's `echo` record), at the navigator's time `ts`."""
+        self._guard(sid, ts, lambda: self._rec.add(self._log._time(ts), "echo", dict(payload, t_src=ts)), thread=True)
+
     def signals(self, sid: int, ts: float, values: dict) -> None:
         if values:
             self._guard(sid, ts, lambda: self._rec.add(self._log._time(ts), "signals", {"values": values}), thread=True)

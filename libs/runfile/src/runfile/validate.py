@@ -228,6 +228,34 @@ def _range_frame(p):
     return None
 
 
+ECHO_BY = ("memory", "reflex")
+ECHO_OUTCOMES = ("stored", "already_known", "known_wall", "too_far", "no_pose")
+
+
+def _echo(p):
+    if not (isinstance(p.get("seq"), int) and not isinstance(p["seq"], bool)):
+        return "seq is not a whole number"
+    if not (isinstance(p.get("sensor"), str) and p["sensor"]):
+        return "sensor missing"
+    if not (_num(p.get("range_m")) and p["range_m"] >= 0):
+        return "range_m is not a finite number from 0"
+    if p.get("by") not in ECHO_BY:
+        return f"by is not one of {', '.join(ECHO_BY)}"
+    out = p.get("outcome")
+    if out not in ECHO_OUTCOMES:
+        return f"outcome is not one of {', '.join(ECHO_OUTCOMES)}"
+    for k, n in (("pose", 3), ("stored", 2), ("wall", 2)):
+        if k not in p or (p[k] is not None and not _nums(p[k], n)):
+            return f"{k} is not null or {n} finite numbers"
+    if (p["pose"] is None) != (out == "no_pose"):
+        return "pose is null for no_pose, and only for it"
+    if (p["stored"] is not None) != (out in ("stored", "already_known")):
+        return "stored is the point of a stored or already known echo, and of no other"
+    if (p["wall"] is not None) != (out == "known_wall"):
+        return "wall is the cell of a known wall, and of no other outcome"
+    return None
+
+
 def _object(o):
     if not isinstance(o, dict) or not (isinstance(o.get("id"), str) and isinstance(o.get("kind"), str)):
         return "an object has no id or kind"
@@ -299,7 +327,7 @@ def _sensor(p):
 
 
 CHECKS = {"run": _run, "epoch": _epoch, "tick": _tick, "signals": _signals, "plan": _plan, "world": _world, "event": _event,
-          "depth_frame": _depth_frame, "range_frame": _range_frame, "objects": _objects, "sighting": _sighting, "segment": _segment, "end": _end,
+          "depth_frame": _depth_frame, "range_frame": _range_frame, "echo": _echo, "objects": _objects, "sighting": _sighting, "segment": _segment, "end": _end,
           "sensor": _sensor, "alive": lambda p: None}
 
 

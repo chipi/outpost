@@ -16,7 +16,7 @@ from runfile import schemas, sensors
 from runfile.navcontract import stop_before
 from runfile.signals import SignalSet
 
-KINDS = ("run", "epoch", "tick", "signals", "plan", "world", "event", "depth_frame", "range_frame", "objects", "sighting", "segment", "end", "sensor", "alive")
+KINDS = ("run", "epoch", "tick", "signals", "plan", "world", "event", "depth_frame", "range_frame", "echo", "objects", "sighting", "segment", "end", "sensor", "alive")
 
 CHANNELS = {                          # topic -> schema
     "/miniview/run": "miniview.run",
@@ -28,6 +28,7 @@ CHANNELS = {                          # topic -> schema
     "/depth/status": "foxglove.RawImage",
     "/miniview/depth_frame": "miniview.depth_frame",
     "/miniview/range_frame": "miniview.range_frame",
+    "/miniview/echo": "miniview.echo",
     "/miniview/command": "miniview.command",
     "/miniview/tilt": "miniview.tilt",
     "/miniview/tick_extra": "miniview.tick_extra",
@@ -263,6 +264,9 @@ def to_messages(t: float, kind: str, p: dict, base_ns: int, sigs: SignalSet | No
                 m("/miniview/depth_frame", _depth_frame_meta(p))]
     if kind == "range_frame":
         return [m("/miniview/range_frame", _range_frame_meta(p))]
+    if kind == "echo":
+        spot = {k: None if p[k] is None else {"x": p[k][0], "y": p[k][1]} for k in ("stored", "wall")}
+        return [m("/miniview/echo", {**{k: p[k] for k in ("seq", "sensor", "range_m", "by", "outcome", "pose")}, **spot, **({"t_src": src} if src is not None else {})})]
     if kind == "objects":
         return [m("/miniview/objects", _objects_msg(p))]
     if kind == "sighting":
@@ -530,6 +534,12 @@ class Assembler:
             return [(t, "event", d)]
         if topic == "/miniview/objects":
             return [(t, "objects", _objects_rec(o, self.keep_raw))]
+        if topic == "/miniview/echo":
+            d = {k: o[k] for k in ("seq", "sensor", "range_m", "by", "outcome", "pose")}
+            d.update({k: None if o[k] is None else [o[k]["x"], o[k]["y"]] for k in ("stored", "wall")})
+            if self.keep_raw and o.get("t_src") is not None:
+                d["t_src"] = o["t_src"]
+            return [(t, "echo", d)]
         if topic in ("/miniview/sighting", "/miniview/look"):        # `look` is what a file written before the rename (ADR-0019) calls it
             d = {k: o[k] for k in ("pose", "hfov_deg", "range_m", "seen")}
             if self.keep_raw:

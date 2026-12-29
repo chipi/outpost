@@ -86,6 +86,13 @@ reader checks:
    7's signals were: no field of an existing record changed, so the format stays 2
    ([ADR-0034](ADR-0034-one-version-of-each-file-format.md) decision 3); a run written before it has
    none and reads as before.
+10. (Added 2026-12-29 with the [sensor scan](../wip/SENSOR-SCAN.md); built.) An **echo**, what the
+    navigator did with one echo of a 1-D range sensor, is a record of its own and one message:
+    `/miniview/echo`. It names its frame by `sensor` and `seq`, who read it (`by`: `memory`, the
+    obstacle memory, or `reflex`, the safety stop; one frame may have one of each), the `pose` used
+    and the `outcome`: `stored`, `already_known` (both with the point in `stored`), `known_wall`
+    (`wall` is the map's cell nearest in range, at equal range the one nearest the axis), `too_far`,
+    or `no_pose` (`pose` is null). Points are map metres. A new record kind, as item 9's.
 
 A reader emits a tick only when its last message has arrived. A tick or world that another message
 interrupts is dropped and counted as a reject with its reason. Frames are checked: `/belief/pose`,

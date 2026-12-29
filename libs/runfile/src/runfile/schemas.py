@@ -45,6 +45,7 @@ _OBJECT = _obj(["id", "kind", "x", "y", "confirmed", "parts"], id=_STR, kind=_ST
                parts={"type": "array", "items": _PART})
 _SEEN = _obj(["kind", "x", "y"], kind=_STR, x=_NUM, y=_NUM, radius=_NUM, z0=_NUM, z1=_NUM, range_m=_NUM, confidence=_NUM, source=_STR,
              evidence={"type": "object"})
+_SPOT = {"type": ["object", "null"], "properties": {"x": _NUM, "y": _NUM}, "required": ["x", "y"]}
 
 MINIVIEW = {
     "run": _obj(["format", "key", "uuid", "robot", "scene", "kind", "started_at_ns", "started_at_source", "writer"],
@@ -62,6 +63,11 @@ MINIVIEW = {
                         pair_dt_ms=_NUM, t_src=_NUM, state=_STATE, pose=_ARR, derived=_DERIVED, capture=_CAPTURE),
     "range_frame": _obj(["range_m", "frame_t_ns"], range_m={"type": ["number", "null"]}, frame_t_ns=_INT, seq=_INT, state_t_ns=_INT,
                         pair_dt_ms=_NUM, t_src=_NUM, pose=_ARR, derived=_DERIVED, capture=_CAPTURE),
+    # what the navigator did with one echo of a 1-D range sensor (docs/wip/SENSOR-SCAN.md): the frame by `sensor` and `seq`, who read it (the obstacle memory or the
+    # safety stop: one frame may have one of each), the pose it was placed with (null: none), where it was stored (the point already there for already_known), and
+    # for a known wall the map's cell nearest in range, at equal range the one nearest the axis. x, y in map metres.
+    "echo": _obj(["seq", "sensor", "range_m", "by", "outcome", "pose", "stored", "wall"], seq=_INT, sensor=_STR, range_m=_NUM, by=_STR, outcome=_STR,
+                 pose={"type": ["array", "null"], "items": _NUM}, stored=_SPOT, wall=_SPOT, t_src=_NUM),
     "plan": _obj(["path"], path=_POINTS, t_src=_NUM, raw=_RAW),
     "command": _obj(["vx", "vyaw"], vx=_NUM, vyaw=_NUM),
     "tilt": _obj(["pitch_deg", "roll_deg"], pitch_deg=_NUM, roll_deg=_NUM),

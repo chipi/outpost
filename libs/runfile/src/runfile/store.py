@@ -39,6 +39,7 @@ class RunData:
         self.frames = {"t": [], "belief": [], "truth": [], "truth_3d": [], "tilt": [], "cmd": [], "depth": [], "plan_at": [],
                        "world_at": [], "plans": [], "worlds": []}
         self.ranges = []              # a 1-D range sensor's frames (RFC-0038 step 9c): {t, range_m, frame_t_ns, seq, ...}, in time order
+        self.echoes = []              # what the navigator did with a 1-D range sensor's echoes: {t, seq, sensor, by, outcome, ...}, in time order
         self.sem = {"objects": [], "sightings": []}    # the semantic map's snapshots and the camera's sightings (RFC-0016), each {t, ...}, in time order
         self.sig = {"t": [], "v": {}}     # the signals ticks: times, and per declared signal its value at each (None: none then)
         self.sig_kinds = {}               # declared signal -> "number" | "text"
@@ -46,7 +47,7 @@ class RunData:
         self.log = []                 # (seq, t, kind, payload): what live followers send
         self.seq = 0
         self.last_t = 0.0
-        self.counts = {"truth": 0, "depth": 0, "tilt": 0, "raw": 0, "range": 0, "objects": 0, "sightings": 0, "f": 0, "o": 0, "v": 0, "b": 0}   # stream counts, kept as records arrive
+        self.counts = {"truth": 0, "depth": 0, "tilt": 0, "raw": 0, "range": 0, "echoes": 0, "objects": 0, "sightings": 0, "f": 0, "o": 0, "v": 0, "b": 0}   # stream counts, kept as records arrive
         self.mem = 0                  # an estimate of the bytes this run holds in memory (the cache's measure)
         self._spanned = False
 
@@ -152,6 +153,9 @@ class RunData:
         elif kind == "range_frame":
             self.ranges.append(dict(p, t=t))
             self.counts["range"] += 1
+        elif kind == "echo":
+            self.echoes.append(dict(p, t=t))
+            self.counts["echoes"] += 1
         elif kind == "segment":
             r["segments"].append(dict(p))
         elif kind == "end":

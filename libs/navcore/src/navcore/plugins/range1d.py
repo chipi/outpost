@@ -181,6 +181,27 @@ class Range1d:
                     return True
         return False
 
+    def wall_cell(self, frame: dict, pose: tuple, grid: dict, margin_m: float) -> tuple | None:
+        """The map's cell a `map_explains` that said yes had in its cone, for the record: the nearest in range, at equal range (a cell's size) the one nearest the axis. Its
+        centre, (x, y) in the map; None when there is none. Never asked for a decision."""
+        m = frame.get("range_m")
+        if m is None or self.half_cone_rad <= 0.0:
+            return None
+        res, (ox, oy), w, cells = grid["res_m"], grid["origin"], grid["width"], grid["cells"]
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        sx, sy = pose[0] + c * self.mount_x_m - s * self.mount_y_m, pose[1] + s * self.mount_x_m + c * self.mount_y_m
+        half, best = self.half_cone_rad + math.asin(min(1.0, res / max(m, res))), None
+        reach = m + margin_m
+        for i in range(max(0, math.floor((sx - reach - ox) / res)), min(w, math.floor((sx + reach - ox) / res) + 1)):
+            for j in range(max(0, math.floor((sy - reach - oy) / res)), min(grid["height"], math.floor((sy + reach - oy) / res) + 1)):
+                if cells[j * w + i] != "#":
+                    continue
+                x, y = ox + (i + 0.5) * res, oy + (j + 0.5) * res
+                r, off = math.dist((x, y), (sx, sy)), abs(math.remainder(math.atan2(y - sy, x - sx) - pose[2], math.tau))
+                if r <= reach + res and off <= half + math.asin(min(1.0, res / max(r, res))):      # a cell is met by its edge, its centre lies up to a cell away
+                    best = min(best or (math.inf,), (round(r / res), off, x, y))
+        return None if best is None else best[2:]
+
     def low_points(self, frame: dict, state: dict, within_m: float = WITHIN_M) -> list:
         """An ultrasonic has no low band."""
         return []

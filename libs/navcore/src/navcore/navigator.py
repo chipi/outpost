@@ -967,7 +967,12 @@ class Navigator:
         explains = getattr(self.range, "map_explains", None)       # only a sensor whose echo can come from off its axis (range1d@1's cone) has it
         if pts and explains is not None and explains(fv.frame, pose, self._map_raw or self.mapd_grid(), self.ring_m):
             pts = []       # the map's own surface, which the planner grows already: a point on the beam's axis would be a wall where there is none
+            self._log_echo(fv, "memory", "known_wall", pose)
+        elif not pts:
+            self._log_echo(fv, "memory", "too_far", pose)
         new = self._remember(pts, pose)
+        if pts:
+            self._log_echo(fv, "memory", "stored" if new else "already_known", pose, pts[0])
         if not self._low_counts:
             return new
         on = "low-reach" in self.nav_fixes
@@ -991,6 +996,30 @@ class Navigator:
                             points=[[round(v, 3) for v in q] for q in extra[:FIX_EVENT_POINTS]],
                             ranges_m=[round(math.hypot(*p), 3) for p in beyond[:FIX_EVENT_POINTS]])
         return new + fresh
+
+    _echoed: dict = {}          # who read it -> the seq of the last frame whose echo was recorded: a frame has at most one of each
+
+    def _log_echo(self, fv, by: str, outcome: str, pose: tuple | None, at: tuple | None = None) -> None:
+        """What became of a 1-D range sensor's echo, for the run's record (runfile's `echo`): an observer, which decides nothing and never stops the robot. `at` is the point (ahead,
+        left) the echo was placed on; for one already known the record has the remembered point nearest to it."""
+        r, seq = fv.frame.get("range_m"), fv.frame.get("seq")
+        if self.runlog is None or r is None or seq is None or self._echoed.get(by) == seq or getattr(self.runlog, "frame_kind", None) != "range_frame":
+            return
+        self._echoed = {**self._echoed, by: seq}
+        try:
+            stored = wall = None
+            if at is not None:
+                c, s_ = math.cos(pose[2]), math.sin(pose[2])
+                stored = (pose[0] + c * at[0] - s_ * at[1], pose[1] + s_ * at[0] + c * at[1])
+                if outcome == "already_known" and self.blocked:
+                    stored = min(self.blocked, key=lambda b: math.dist(b[:2], stored))[:2]
+            if outcome == "known_wall":
+                wall = self.range.wall_cell(fv.frame, pose, self._map_raw or self.mapd_grid(), self.ring_m)
+            self.runlog.echo(self._sid, time.monotonic() - self._t0, {
+                "seq": seq, "sensor": self.range.sensor_id, "range_m": r, "by": by, "outcome": outcome, "pose": None if pose is None else [round(v, 4) for v in pose[:3]],
+                "stored": None if stored is None else [round(v, 3) for v in stored], "wall": None if wall is None else [round(v, 3) for v in wall]})
+        except Exception as e:  # noqa: BLE001 - an observer must not stop the navigation
+            print(f"an echo is not recorded: {type(e).__name__}: {e}", file=sys.stderr)
 
     def _remember_low(self, pts: list, pose: tuple, frame_key) -> list:
         """Low-band points (cliff.low_points) join the memory once LOW_FRAMES different frames saw their LOW_CELL_M
@@ -1213,6 +1242,8 @@ class Navigator:
             self.suspects.add_frame(seen_floor)
             if self._returns is not None and fv.points:
                 self._returns.add(arrived, fv.points)
+        if getattr(fv, "placed", None) is False:
+            self._log_echo(fv, "memory", "no_pose", None)
         if self.runlog and not self._logging_failed:
             try:
                 self.runlog.frame(self._sid, arrived, fv.payload())
@@ -1774,7 +1805,12 @@ class Navigator:
                 self.move(Twist())
                 gv = self._newest_view()       # the newest frame with its pose: the newest placed one while the newest still waits (its block and echo set the stop, not its geometry)
                 seen = self.range.obstacle_points(gv.frame, gv.state) if gv is not None and gv.ok and self._is_placed(gv) else []
-                self._remember(seen, (gv.pose or pose) if seen else pose)       # placed with the frame's pose; with no placed frame at all the pose-free branch below
+                new = self._remember(seen, (gv.pose or pose) if seen else pose)       # placed with the frame's pose; with no placed frame at all the pose-free branch below
+                if gv is not None:
+                    if seen:
+                        self._log_echo(gv, "reflex", "stored" if new else "already_known", gv.pose or pose, seen[0])
+                    elif not self._is_placed(gv):
+                        self._log_echo(gv, "reflex", "no_pose", None)
                 if not seen:   # no geometry (no state yet): the nearest return straight ahead
                     ahead = near / 1000.0 if near is not None else self._block      # one of the two made the stop
                     self.blocked.append((pose[0] + ahead * math.cos(pose[2]), pose[1] + ahead * math.sin(pose[2])))
