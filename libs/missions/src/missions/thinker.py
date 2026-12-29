@@ -24,7 +24,9 @@ Rules:
 - When a step failed, choose another way or report; do not repeat it unchanged.
 - When a find ends not_found, say how much of the floor was seen, with the number from its result.
 - Do not report while a kind that was asked for has not been looked for and there are steps left.
-- Report as soon as the request is answered."""
+- Report as soon as the request is answered.
+- "Find all" of something is answered when one find has looked for every kind it can mean: report "done" with what was found and where, and say which kinds are not there. A kind that is missing after that is an answer, not a question.
+- Never ask about something the steps have already answered, or whether the request meant something other than what it says."""
 
 INPUTS = {name: {f: "required" if needed else "optional" for f, needed in fields.items()} for name, (fields, _) in tasks.TOOLS.items()}
 
@@ -33,7 +35,7 @@ def planner(llm, ctx, home: dict | None, kinds=()):
     """The planner function `missions.tasks.Task` takes, over `llm.chat`."""
 
     def think(view: dict) -> dict:
-        steps = [{"say": s["say"], "tool": s["tool"], "inputs": s["inputs"], "result": s["result"]} for s in view["steps"] if "result" in s]
+        steps = [{"say": s["say"], "tool": s["tool"], "inputs": s["inputs"], "result": {**s["result"], **means(s)}} for s in view["steps"] if "result" in s]
         said, call = llm.chat(SYSTEM, {"request": view["text"], "tools": {t: INPUTS[t] for t in view["tools"]}, "rooms": [{"id": a["id"], "name": a["name"]} for a in ctx.areas],
                                     "kinds": sorted(set(ctx.kinds) | set(kinds)), "names": [o["label"] for o in ctx.objects if o.get("label")],
                                     "home": {k: round(home[k], 2) for k in ("x", "y")} if home else None, "steps": steps, "left": view["left"],
@@ -53,6 +55,18 @@ def planner(llm, ctx, home: dict | None, kinds=()):
         return {**said, "call": call}
 
     return think
+
+
+def means(step: dict) -> dict:
+    """What a search that ended `not_found` comes to, in words, for the model: the navigator says `not_found` only when its tour is complete, and a small model asked back or searched again for the kind that is
+    not there (`free-navfix-2-after` and `-3-after`, 2026-12-29). Said only of what the result holds; nothing for any other end."""
+    result, inputs = step["result"], step["inputs"]
+    if step["tool"] != "find" or result["state"] != "not_found" or not isinstance(inputs, dict):
+        return {}
+    found = [o["kind"] for o in tasks.found_in(result)]
+    gone = result.get("missing") or [k for k in tasks.kinds_of(inputs) if k not in found]
+    place = f"the area {inputs['area']}" if inputs.get("area") else "the whole home"
+    return {"means": f"The search is complete: {place} was looked through once for all of these kinds. Found: {', '.join(found) or 'none'}. Looked for and seen nowhere there: {', '.join(gone)}."}
 
 
 def checked(report: dict, steps: list, ctx) -> dict:

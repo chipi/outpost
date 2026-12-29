@@ -218,5 +218,14 @@ said = tasks.say_all([{"tool": "find", "inputs": {"what": ["red_cube", "blue_cub
         "reason": "perception_timeout: the model did not answer for all the robot looked at, so nothing can be said of what is there ({'timeout': 3})"}}])
 check("... and what it did find comes first", said.startswith("The red cube is in the Kitchen, at (1.0, 2.0). I went up to it. I could not finish looking for the blue cube: the model did not answer") and "{" not in said, said)
 
+# what a finished search comes to, said to the model from the result alone
+SEARCH = {"tool": "find", "inputs": {"what": ["blue_cube", "green_cube"]}, "result": {"state": "not_found", "found": [{"id": "obj-2", "kind": "blue_cube", "x": 3.9, "y": -3.4}], "missing": ["green_cube"]}}
+said = thinker.means(SEARCH).get("means", "")
+check("a complete search says what it found and what is nowhere", "the whole home" in said and "Found: blue_cube." in said and "seen nowhere there: green_cube" in said, said)
+said = thinker.means({**SEARCH, "inputs": {"what": "red_cube", "area": "kitchen"}, "result": {"state": "not_found"}}).get("means", "")
+check("a search of one room claims that room only", "the area kitchen" in said and "whole home" not in said and "Found: none" in said and "red_cube" in said, said)
+check("a search cut short, one that reached, and another tool say nothing more", all(thinker.means(q) == {} for q in ({**SEARCH, "result": {**SEARCH["result"], "state": "failed"}},
+      {**SEARCH, "result": {"state": "reached"}}, {**SEARCH, "tool": "go_to"})))
+
 print(f"test_thinker: {len(failures)} failed: {failures}" if failures else "test_thinker: all passed")
 sys.exit(1 if failures else 0)
