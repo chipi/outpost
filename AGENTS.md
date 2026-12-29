@@ -125,7 +125,8 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    Code that disagrees with an accepted document is a bug in one of them.
 5. **A change that can move a robot's behaviour is compared before and after**, the same runs on
    both sides (`docs/wip/EV3-NOPATH.md` is the worked example). What the comparison needed and the
-   Observatory could not show is recorded there.
+   Observatory could not show is recorded there. Finished runs are read with the `run-analysis`
+   skill (the Observatory, from a scratch installation) before anyone says what they show.
 6. **Robot hardware is the operator's.** Never move a real robot, run a calibration session or
    change a real profile variant without the operator's go in this conversation. Simulators run
    under `outpost-host lock`; the `sim-run` skill covers the duck's simulator only.
@@ -188,7 +189,7 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 | The navigator and its contract | `libs/runner/CONTRACT.md`, RFC-0038 |
 | Running any training | [`docs/guides/how-we-train.md`](docs/guides/how-we-train.md), ADR-0045, RFC-0057 |
 | Learned controllers | ADR-0028, `docs/wip/LEARNING-ARC-PLAN.md` |
-| Running a simulator, a batch, reading a run | the skills in `.claude/skills/` (`sim-run`, `challenge-batch`, `robotics-run-read`, `training-run`) |
+| Running a simulator, a batch, reading a run | the skills in `.claude/skills/` (`sim-run`, `challenge-batch`, `run-analysis`, `robotics-run-read`, `training-run`) |
 | What every command does | [`docs/guides/command-line.md`](docs/guides/command-line.md) |
 | Which document holds what | [`docs/process.md`](docs/process.md) |
 

@@ -76,7 +76,8 @@ service's, under the installation's `state` (`outpost-host status`).
 4. No sudo prompt or `pam_unix(sudo:auth)` failure appeared in the journal during the job.
 5. The lock is free again afterwards (`preflight.py`: `lock ... is free`).
 
-`status` answering, or a pass line alone, is not proof the run was sound.
+`status` answering, or a pass line alone, is not proof the run was sound. Then read what the runs
+show with `run-analysis`.
 
 ## Never
 

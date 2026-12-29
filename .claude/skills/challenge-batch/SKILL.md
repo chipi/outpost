@@ -46,6 +46,8 @@ and reading are read only.
    `-s<sensor seed>`. A run with no build is not imported.
 5. **Compare.** `evh comparison-show --runs rules,learned --baseline rules --metric success` (add
    `--cluster scene` for several seeds of one scene).
+6. **Explain.** `run-analysis` over both arms' folders before reporting: it names every setting that
+   differs between the arms, and why each failed run failed.
 
 ## Preflight
 

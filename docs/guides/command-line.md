@@ -444,12 +444,13 @@ make up-observatory OBSERVATORY_DATA=~/scratch/lab/data OBSERVATORY_INDEX_DIR=~/
 # http://127.0.0.1:8070/
 ```
 
-**For an agent**, the repository carries four skills in `.claude/skills/`, each with a preflight, a
+**For an agent**, the repository carries five skills in `.claude/skills/`, each with a preflight, a
 list of signals that must agree, and a "Never" list:
 
 | Skill | Use it to | Starts the simulator? |
 | --- | --- | --- |
 | `robotics-run-read` | say what happened in one run: verdict, build, stops, guards, belief against truth | no |
+| `run-analysis` | read a set of finished runs with the Observatory: outcome, settings that differ, what the duck knew of what it touched | no |
 | `sim-run` | run one job on the simulator under the lock, with the sudo rule and the success checks | yes |
 | `challenge-batch` | freeze a set, run one batch per arm, score and compare | yes (via `sim-run`) |
 | `training-run` | ask for a training run and check it afterwards | no |
