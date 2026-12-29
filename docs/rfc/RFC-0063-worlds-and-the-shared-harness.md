@@ -365,17 +365,36 @@ prompt that sets the style, the complexity and the level of detail. Seen with th
 light, that is right: the rooms were correct and thin. Built since, not yet tried with a model:
 
 - **A design first.** For a new world the model is first asked what the place is like: its style,
-  its
-  colours, its size, and for each room or area the things in it. The person sets `detail` (plain,
+  its colours, its size, and for each room or area the things in it. The person sets `detail` (plain,
   furnished, rich) and `style` in their own words. The program keeps the design with the world,
-  tells
-  the model what of it does not stand yet, and holds back a report once while something is missing.
+  tells the model what of it does not stand yet, and holds back a report once while something is missing.
 - **Places worked out by the program.** A thing can stand "in a room, against a side" or "beside a
   thing, on a side"; the builder works out where and which way it faces. Before, the model computed
   every position, and beds stood in the middle of rooms.
 - **More to furnish with**: nine more kinds of things, seven more colours, a colour for a thing, and
   a room's whole floor in one step.
 - **A new world sent again from its start replaces the first try.** It was refused before, which
-  had a
-  part in at least three of the six worlds Gemma 4 31B did not make.
+  had a part in at least three of the six worlds Gemma 4 31B did not make.
 - A change of a world that is there is not designed again.
+
+## 18. After the first designed worlds (2026-12-29)
+
+Gemma 4 31B was asked for the seventeen briefs and five new ones, with a design first and detail
+"rich". It met 6 of the 22, and 6 of the first 17, where it had met 11 without a design. The richer
+worlds were not worse; they were thrown away. The builder took all steps or none, a rich world has
+twenty to a hundred of them, and three refusals end a task. Of the 22 first answers, 5 could be built.
+
+So what a model sends now goes through `worlds.fit` before the builder:
+
+- Each step is tried in turn. What is clearly meant is put right (a place given twice, a colour that
+  is nearly one of ours, a line through more points), a thing that would stand inside another is
+  moved to the nearest free place, and what still cannot be is left out.
+- **Nothing is repaired in silence.** Every repair and everything left out is a sentence the model
+  gets back (`fixed`, `left_out`), and the person is told how many things could not be built.
+- The builder is as strict as before and has the last word. Steps that were right come out as they
+  went in. A description a person or a program sends to the builder is still refused, not repaired.
+- With it all 22 of the same first answers can be built. That is a replay of old answers; what a
+  model does with the new reports has not been measured.
+- A change reported as done with nothing changed is held back once. "It is so already" is an answer
+  to a change; before, it ended the task as failed.
+- A grid can leave places free (`without`), and a painted circle can be filled (`full`).

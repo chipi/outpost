@@ -10,7 +10,7 @@ from harness.errors import PlanError
 from harness.loop import Loop
 from harness.model import Model, json_in, load as _load
 
-from . import build, check
+from . import build, check, fit
 from .catalogue import COLOURS, THINGS
 
 EXAMPLE = json.dumps({"why": "two rooms with one wall between them, furnished along the walls", "next": {"tool": "build", "say": "a workshop and a store room", "inputs": {"name": "Workshop", "steps": [
@@ -69,7 +69,7 @@ STEP is one of (a field with ? may be left out):
       "at": [x, y]     its middle. At turn 0 its width lies along x and its back is to the north. For what stands free
   {"do": "grid", "thing": THING, "from": [x, y], "step": [dx, dy], "count": [across, up], "turn"?: t, "colour"?: COLOUR}
   {"do": "scatter", "things": [THING, ...], "count": n, "in": RECT, "seed": n, "apart"?: metres}
-  {"do": "paint", "colour": COLOUR, "rect": RECT} or, instead of "rect", "in": "room's name" for its whole floor, "circle": [x, y, radius] or "line": [x, y, x, y]     flat on the floor, never in the way: floors, rugs, paths, markings
+  {"do": "paint", "colour": COLOUR, "rect": RECT} or, instead of "rect", "in": "room's name" for its whole floor, "circle": [x, y, radius] ("full": true fills it: a pond, a round rug) or "line": [x, y, x, y, ...] with "wide": metres (a path is 1 to 2 m wide)     flat on the floor, never in the way: floors, rugs, paths, water, markings
   {"do": "maze", "cells": [across, up], "cell": metres, "seed": n}
   {"do": "ring", "centre": [x, y], "radius": [rx, ry], "rows": n, "blocks": n, "gangway_every"?: n, "colours"?: [COLOUR, ...]}     rising terraces round a pitch
   {"do": "stairs", "from": [x, y], "count": n, "turn"?: t}   {"do": "slab", "rect": RECT, "top": h}   {"do": "hills", "high": h, "wide": w, "seed": n}
@@ -78,14 +78,14 @@ Rules:
 - Two rooms that share a wall: draw the outside as one room, the inner walls as walls with doorways, and name each inner room with a "room" whose four sides are all open.
 - Nothing may stand inside a wall or another thing. Keep doorways free, and leave the robot room to pass: "robot" says how wide a doorway it needs at least.
 - "known": false is for what the robot should meet without having it on its map. Toys, books, balls, shoes, boxes, cats and a shut door are that already.
-- All the steps of one build are taken, or none. When one is refused, its number and the reason are in "steps": send them all again, corrected.
-- After a build, "result" says what the program measured. If the robot reaches too little of the floor and nobody asked for that, repair it.
+- After a build, "world" is what stands. "result" says what was put right for you ("fixed": moved to a free place, for one) and what was left out and why ("left_out"). Add what was left out again only in another way, and send only the new steps, not all of them.
+- "result" also says what the program measured. If the robot reaches too little of the floor and nobody asked for that, repair it.
 - Change only what was asked. What the person did not mention stays.
 - What cannot be made of these steps, or is too large (400 m a side at most), is impossible: say so, and offer something near it.
 - What the person left open (a size, a colour, where a thing stands) you choose yourself, as such places usually are. Do not ask about it, and never ask again what is in "questions".
 - Many things alike are one step: "grid" for rows, "scatter" for things lying about. Never write one step for each of more than ten.
 - "plan", when it is there, is the design: build all of it, in its style and colours. "missing" is what of it does not stand yet. Leave something out only when there is no room for it.
-- Paint floors before rugs. Name what other things stand beside.
+- Things stay off paths, off water and away from the robot's start. Paint floors before rugs. Name what other things stand beside.
 - Report when the world is what was asked for and the plan stands.
 An example. For "a small workshop with a store room" the first answer is:
 """ + EXAMPLE + """
@@ -110,7 +110,7 @@ def measure(description: dict, robot: dict | None) -> dict:
     things: dict = {}
     for s in description["steps"]:
         if s["do"] in ("put", "grid"):
-            things[s["thing"]] = things.get(s["thing"], 0) + (s["count"][0] * s["count"][1] if s["do"] == "grid" else 1)
+            things[s["thing"]] = things.get(s["thing"], 0) + build.count(s)
     out = {"name": scene["name"], "size_m": build.size(description), "rooms": [r["name"] for r in scene["rooms"]], "things": things, "loose": len(scene.get("objects", [])),
            "doors": [d["width"] for d in build.doors(description)]}
     if robot is not None:
@@ -127,6 +127,8 @@ def in_words(m: dict) -> str:
     said = f"{m['name']}: {m['size_m'][0]:g} by {m['size_m'][1]:g} m" + (", " + ", ".join(parts) if parts else "") + "."
     if m.get("reach") is not None:
         said += f" The robot can reach {m['reach']:.0%} of the free floor."
+    if m.get("left_out"):
+        said += f" {len(m['left_out'])} thing{'s' if len(m['left_out']) != 1 else ''} asked for could not be built."
     return " ".join([said, *(q for q in m.get("notes", []) if "of the free floor" not in q)])
 
 
@@ -140,7 +142,8 @@ class Designer(Loop):
         if detail is not None and detail not in DETAIL:
             raise PlanError("bad_inputs", f"detail is {', '.join(DETAIL)}, not {detail!r}")
         self.detail, self.style = detail, style
-        self.plan, self.no_plan, self._held = None, None, False      # the design; why there is none; a report was held back once for what is missing
+        self.plan, self.no_plan, self._held = None, None, False      # the design; why there is none; a report was held back once
+        self._last = None       # the last build tried: (what was asked, what came of it)
         self.description, self.robot, self.built = description, robot, 0
         super().__init__(text, planner, ["build"], **loop)
         self.first = measure(description, robot) if description is not None else None
@@ -164,7 +167,7 @@ class Designer(Loop):
                 want[t] = want.get(t, 0) + n
         for s in build.named(self.description["steps"]):
             if s["do"] in ("put", "grid"):
-                there[s["thing"]] = there.get(s["thing"], 0) + (s["count"][0] * s["count"][1] if s["do"] == "grid" else 1)
+                there[s["thing"]] = there.get(s["thing"], 0) + build.count(s)
             elif s["do"] == "scatter":
                 for t in s["things"]:
                     there[t] = there.get(t, 0) + s["count"]           # which of them fell is the seed's: any of them may be all of it
@@ -179,20 +182,23 @@ class Designer(Loop):
         if isinstance(said, dict) and said.get("report") == "done" and self.wants and not self._held and self.missing() and self.thoughts + 2 <= self.budget["thoughts"]:
             self._held = True
             out = {"broken": "not all of the plan stands yet: " + ", ".join(f"{n} x {t}" for t, n in self.missing().items()) + ". Add what there is room for, then report"}
+        elif isinstance(said, dict) and said.get("report") == "done" and self.wants and not self._held and self.first is not None and not self.built:
+            self._held = True
+            out = {"broken": "nothing was changed. If the world is not yet as asked, build the change: the names of its steps are in \"world\", and scattered things are changed by their count. If it is, say so again"}
         super().take(out, now)
 
     def _made(self, inputs: dict) -> dict:
-        if not isinstance(inputs, dict) or set(inputs) - {"name", "steps"} or not isinstance(inputs.get("steps"), list) or not inputs["steps"]:
+        if not isinstance(inputs, dict) or not isinstance(inputs.get("steps"), list) or not inputs["steps"]:
             raise PlanError("bad_inputs", "build takes {name?, steps}: steps is a list of building steps, and a new world has a name")
-        try:
+        key = (json.dumps(inputs, sort_keys=True), json.dumps(self.description, sort_keys=True))
+        if self._last is None or self._last[0] != key:
             whole = self.first is None and isinstance(inputs["steps"][0], dict) and inputs["steps"][0].get("do") == "site"      # a new world sent again from its start takes the place of the first try
-            if self.description is not None and not whole:
-                return build.apply(self.description, inputs["steps"])
-            d = {"world": build.VERSION, "name": inputs.get("name") or (self.description or {}).get("name"), "steps": build.named(inputs["steps"])}
-            build.build(d)
-            return d
-        except ValueError as exc:
-            raise PlanError("bad_inputs", str(exc)) from None
+            try:
+                made = fit.fit(None if whole else self.description, inputs.get("name") or (self.description or {}).get("name"), inputs["steps"], self.text)
+            except ValueError as exc:
+                raise PlanError("bad_inputs", str(exc)) from None
+            self._last = (key, made)
+        return self._last[1]
 
     def check(self, step: dict) -> None:
         if step["tool"] not in self.tools:
@@ -203,8 +209,8 @@ class Designer(Loop):
         """Build the step that waits; the measure of the world as it stands then."""
         step = self.current()
         self.launched(self.built + 1)
-        self.description, self.built = self._made(step["inputs"]), self.built + 1
-        got = measure(self.description, self.robot)
+        (self.description, fixed, left), self.built = self._made(step["inputs"]), self.built + 1
+        got = {**measure(self.description, self.robot), **({"fixed": fixed[:20]} if fixed else {}), **({"left_out": left[:20]} if left else {})}
         self.finished({"state": "done", "world": got}, now)
         return got
 
@@ -273,9 +279,9 @@ def checked(report: dict, view: dict) -> dict:
     if report.get("report") != "done":
         return report
     built = [s["result"]["world"] for s in view["steps"] if "world" in (s.get("result") or {})]
-    if not built:
+    if not built and not view.get("now"):
         return {"report": "failed", "answer": "Nothing was built.", "replaced": "it reported a world, and nothing was built"}
-    m, answer = built[-1], str(report.get("answer") or "").strip()
+    m, answer = built[-1] if built else view["now"], str(report.get("answer") or "").strip()
     there = {f"{v:g}" for v in [*m["size_m"], len(m["rooms"]), sum(m["things"].values()), *m["things"].values(), m["loose"], *m["doors"], len(m["doors"]),
                                 *(round(100 * m[k]) for k in ("reach", "reach_with_surprises") if m.get(k) is not None)]}
     asked = set(re.findall(r"\d+(?:\.\d+)?", view["text"]))         # a number the person gave may be said back; whether it was kept to is in the measure beside it

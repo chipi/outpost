@@ -51,9 +51,13 @@ ok("... and what there is to build with, with sizes", s.asked[0]["catalogue"]["t
 
 bad = {"do": "put", "thing": "sofa", "at": [0.1, 3]}
 d, s = make("a cafe with a sofa", steps(SITE, ROOM, bad, name="Cafe"), steps(SITE, ROOM, {**bad, "at": [2, 5.4]}, name="Cafe"), done("With a sofa."))
-ok("a step that cannot be is refused by its number and reason, and none of the build is kept", s.asked[1]["world"] is None and s.asked[1]["steps"][0]["result"]["reason"].startswith("step 3 (put):"), s.asked[1]["steps"])
-ok("... the model sees what it had asked for, and corrects it", s.asked[1]["steps"][0]["asked"]["steps"][2] == bad and d.state == "done" and d.built == 1)
-d, s = make("a cafe", *[steps(SITE, ROOM, bad, name="Cafe")] * 9)
+got = s.asked[1]["steps"][0]["result"]["world"]
+ok("a thing that cannot stand where it was put is moved, the model is told, and the rest stands", got["things"] == {"sofa": 1} and got["fixed"][0].startswith("sofa 1: moved") and d.state == "done", got)
+nowhere = [{**SITE, "size": [0, 3]}, ROOM]
+d, s = make("a cafe", steps(*nowhere, name="Cafe"), steps(SITE, ROOM, name="Cafe"), done("Made."))
+ok("a world with no ground to stand on is refused, and nothing is kept", s.asked[1]["world"] is None and s.asked[1]["steps"][0]["result"]["state"] == "refused", s.asked[1]["steps"])
+ok("... the model sees what it had asked for, and corrects it", s.asked[1]["steps"][0]["asked"]["steps"] == nowhere and d.state == "done" and d.built == 1)
+d, s = make("a cafe", *[steps(*nowhere, name="Cafe")] * 9)
 ok("a model that cannot get it right is ended, and there is no half-built world", d.state == "failed" and d.description is None and "building steps that fit together" in d.answer, d.answer)
 
 flat = cli.read("family-flat")
@@ -65,7 +69,12 @@ ok("a change of a world that is there changes that, and nothing else moves", d.s
 ok("... the one it was given is not written on", flat == before)
 ok("... the model was given the world and its measure", s.asked[0]["world"]["name"] == "Family flat" and s.asked[0]["measured"]["rooms"][1] == "Living room")
 d, s = make("move the fridge", steps({"do": "change", "name": "the fridge", "set": {"at": [8, 1]}}), {"next": {"report": "failed", "answer": "I could not find it."}}, on=flat)
-ok("a name that is not there is refused with the names that are", "fridge 1" in s.asked[1]["steps"][0]["result"]["reason"] and d.state == "failed", s.asked[1]["steps"])
+got = s.asked[1]["steps"][0]["result"]["world"]
+ok("a name that is not there is told with the names that are", "fridge 1" in got["left_out"][0] and d.state == "failed", got)
+d, s = make("put a plant in the hall", done("There is one already."), steps({"do": "put", "thing": "plant", "at": [4, 4]}), done("A plant."), on=flat)
+ok("a change reported done with nothing changed is held back once", "nothing was changed" in json.dumps(s.asked[1]["steps"]) and d.state == "done" and d.built == 1, s.asked[1]["steps"])
+d, s = make("is there a sofa?", done("There is."), done("There is."), on=flat)
+ok("... and taken the second time", d.state == "done" and d.built == 0, d.answer)
 
 d, s = make("a cafe with six tables", steps(SITE, ROOM, TABLES, name="Cafe"), done("A lovely cafe with 14 tables."))
 ok("a number that nothing there measures is not repeated: the measure stands in its place", "14" not in d.answer and "6 things" in d.answer, d.answer)

@@ -23,10 +23,10 @@ STEPS = {
     "room": ({"rect"}, {"name", "doors", "open", "high", "colour"}),
     "wall": ({"from", "to"}, {"name", "doors", "high", "thick", "colour"}),
     "put": ({"thing"}, {"at", "in", "against", "along", "beside", "side", "name", "turn", "known", "colour"}),
-    "grid": ({"thing", "from", "step", "count"}, {"name", "turn", "known", "colour"}),
+    "grid": ({"thing", "from", "step", "count"}, {"name", "turn", "known", "colour", "without"}),
     "ring": ({"radius", "rows", "blocks"}, {"name", "centre", "deep", "first", "rise", "gangway_every", "colours"}),
     "scatter": ({"things", "count", "in", "seed"}, {"name", "apart", "known"}),
-    "paint": ({"colour"}, {"name", "rect", "circle", "line", "in", "wide"}),
+    "paint": ({"colour"}, {"name", "rect", "circle", "line", "in", "wide", "full"}),
     "maze": ({"cells", "cell", "seed"}, {"name", "from", "high"}),
     "stairs": ({"from", "count"}, {"name", "turn", "rise", "run", "wide"}),
     "slab": ({"rect", "top"}, {"name", "thick"}),
@@ -338,8 +338,13 @@ def _grid(w, name, s):
     nx, ny = (_whole(c, "count", 1, 200) for c in s["count"])
     if nx * ny > 1000:
         raise _No(f"that is {nx * ny} things in one grid; it can be 1000")
+    without = s.get("without", [])
+    if not isinstance(without, list) or any(isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= nx * ny for n in without) or len(set(without)) >= nx * ny:
+        raise _No(f"without is a list of places to leave free, by their numbers from 1 to {nx * ny}, counted up first, and not all of them")
     for i in range(nx):
         for j in range(ny):
+            if i * ny + j + 1 in without:
+                continue
             w.stand(f"{name} {i * ny + j + 1}", s["thing"], x + i * dx, y + j * dy, math.radians(_num(s.get("turn", 0), "turn")), s.get("known"), s.get("colour"))
 
 
@@ -406,6 +411,14 @@ def _paint(w, name, s):
         mark((ax + bx) / 2, (ay + by) / 2, math.dist((ax, ay), (bx, by)) / 2, wide / 2, math.atan2(by - ay, bx - ax))
     else:
         cx, cy, rad = _nums(s["circle"], 3, "circle")
+        if not isinstance(s.get("full", False), bool) or rad <= 0:
+            raise _No("a circle has a radius over 0, and full is true or false")
+        if s.get("full"):               # strips across it: a pond, a round rug
+            n = 24
+            for i in range(n):
+                y = rad * ((2 * i + 1) / n - 1)
+                mark(cx, cy + y, math.sqrt(rad * rad - y * y), rad / n)
+            return
         for i in range(48):
             a = i / 48 * 2 * math.pi
             mark(cx + rad * math.cos(a), cy + rad * math.sin(a), wide / 2, rad * math.tan(math.pi / 48), a)
@@ -487,6 +500,28 @@ def named(steps: list) -> list:
     return out
 
 
+def step(w: _World, s: dict) -> None:
+    """One step, with a name, made in the world. _No when it cannot be; the world may then hold a part of it."""
+    try:
+        _fields(0, s, STEPS)
+    except StepError as exc:
+        raise _No(exc.why) from None
+    name = s.get("name", "site")
+    if not isinstance(name, str) or not re.fullmatch(r"[^/\n]{1,60}", name) or name in w.names:
+        raise _No(f"the name {name!r} is used already" if name in w.names else "a name is a short text with no slash")
+    if name == "floor" or name.startswith("floor_"):
+        raise _No("the world's own ground is called floor: give this another name")
+    if "known" in s and not isinstance(s["known"], bool):
+        raise _No("known is true or false")
+    w.names.add(name)
+    MAKE[s["do"]](w, name, s)
+
+
+def count(s: dict) -> int:
+    """How many things a put or a grid sets out."""
+    return s["count"][0] * s["count"][1] - len(set(s.get("without", []))) if s["do"] == "grid" else 1
+
+
 def build(description: dict) -> dict:
     """The world file (`scene.json`, RFC-0063 section 9) of a description. StepError for the first step that cannot be."""
     if not isinstance(description, dict) or description.get("world") != VERSION:
@@ -499,16 +534,8 @@ def build(description: dict) -> dict:
         _fields(n, s, STEPS)
         if (s["do"] == "site") != (n == 1):
             raise StepError(n, s, "the first step is the site, and there is one")
-        name = s.get("name", "site")
-        if not isinstance(name, str) or not re.fullmatch(r"[^/\n]{1,60}", name) or name in w.names:
-            raise StepError(n, s, f"the name {name!r} is used already" if name in w.names else "a name is a short text with no slash")
-        if name == "floor" or name.startswith("floor_"):
-            raise StepError(n, s, "the world's own ground is called floor: give this another name")
-        if "known" in s and not isinstance(s["known"], bool):
-            raise StepError(n, s, "known is true or false")
-        w.names.add(name)
         try:
-            MAKE[s["do"]](w, name, s)
+            step(w, s)
         except _No as exc:
             raise StepError(n, s, str(exc)) from None
     _to_start(w)
