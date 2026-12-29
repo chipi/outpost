@@ -467,6 +467,35 @@ check("a door that is shut stays shut: the robot stops before it, looks again at
       (got["state"], got["reason"], pose, len(again)))
 w.walls = w.echo = None
 
+# the box it goes to is nearer than the camera put it (2026-12-30, the box searches): its own echo stood on the chosen place, and a box found and in plain view was given up, "no path on the map"
+FACE_M, SENSOR_X = 0.05, 0.086
+
+
+def echo_of(at: tuple):
+    """What the range sensor reads of the box at `at`: the nearest point of its outline in the cone."""
+    def reads(pose: tuple) -> float | None:
+        x, y, yaw = pose[0] + SENSOR_X * math.cos(pose[2]), pose[1] + SENSOR_X * math.sin(pose[2]), pose[2]
+        side = [k * FACE_M / 5 for k in range(-5, 6)]
+        edge = [(at[0] + a, at[1] + b) for a in side for b in side if max(abs(a), abs(b)) > FACE_M - 0.001]
+        return min((math.dist((x, y), q) for q in edge if abs(math.remainder(math.atan2(q[1] - y, q[0] - x) - yaw, math.tau)) <= math.radians(15)), default=None)
+    return reads
+
+
+def farther(by: float):
+    """A camera that puts everything `by` metres beyond where it is."""
+    def script(world, n, seen):
+        return {"detections": [{**d, "x": d["x"] * (1 + by / math.hypot(d["x"], d["y"])), "y": d["y"] * (1 + by / math.hypot(d["x"], d["y"])), "range_m": d["range_m"] + by} for d in seen]}
+    return script
+
+
+for name, box, start in (("straight ahead", (2.0, 0.0), (0.0, 0.0, 0.0)), ("off to the side", (1.6, 1.0), (0.0, 0.0, 0.0))):
+    w.echo = echo_of(box)
+    got, rows, pose = run([("red_cube", *box)], farther(0.11), start=start)
+    lost = [q.get("why") for q in rows if q.get("event") in ("target_failed", "no_survey_turn")]
+    check(f"a box nearer than the camera put it, {name}, is reached all the same", got["state"] == "reached" and not lost, (got["state"], got["reason"], pose, lost))
+    check(f"... and the robot keeps clear of it ({name})", off(pose, box) > FACE_M + 0.11, (off(pose, box), pose))
+w.echo = None
+
 # out of the goal's hands
 w.cubes, w.script = [], None
 w.reset((0.0, 0.0, 0.0))

@@ -1022,6 +1022,20 @@ class Navigator:
         at = find(frame, pose, parts, self.ring_m)
         return pts if at is None else [at]
 
+    def nearer_than_placed(self, obj) -> float:
+        """How much nearer the range sensor reads a known object than where it was placed, m; 0 with no echo of it. A camera places a box to some centimetres (0.1 m in the searches of 2026-12-29),
+        and a place to stand measured from there was on the box's own echo."""
+        find, gv, pose = getattr(self.range, "from_object", None), self._newest_view(), self.localisation.pose()
+        if find is None or pose is None or gv is None or not gv.ok or not self._is_placed(gv):
+            return 0.0
+        at = gv.pose or pose
+        echo = find(gv.frame, at, obj.parts, self.ring_m)
+        if echo is None:
+            return 0.0
+        c, s = math.cos(at[2]), math.sin(at[2])
+        point = (at[0] + c * echo[0] - s * echo[1], at[1] + s * echo[0] + c * echo[1])
+        return max(0.0, min(math.dist(point, q) for part in obj.parts for q in part.outline()))
+
     def _remember_stop(self, near: float | None, pose: tuple) -> None:
         """What a reflex stop leaves in the memory: the newest frame's returns, or with none the nearest return straight ahead."""
         gv = self._newest_view()       # the newest frame with its pose: the newest placed one while the newest still waits (its block and echo set the stop, not its geometry)

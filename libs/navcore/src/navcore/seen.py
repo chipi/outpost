@@ -244,13 +244,20 @@ class Seeker:
 
     # ---- going -----------------------------------------------------------------------------------------------------------
     def go(self, obj) -> dict:
-        nav = self.nav
+        """To a place to stand at the object. When that one could not be reached and the range sensor reads the object nearer than the camera placed it, once more to one that much farther back."""
+        nav, back = self.nav, 0.0
         while True:
             try:
                 costs = self.costs()
             except EmptyMap:
                 return {"status": "refused", "why": "the map is empty"}
-            out = self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0), face=self.face)
+            out = self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0), face=self.face, back_m=back)
+            if not back and out["status"] in ("refused", "stalled") and not self.over():
+                back = nav.nearer_than_placed(obj)
+                if back:
+                    self.explorer.note(event="stand_back", object=obj.oid, back_m=round(back, 3), why=out.get("why"),
+                                       decision=decision("stand_back", "the range sensor reads the object nearer than it was placed: a place to stand that much farther back", back_m=round(back, 3)))
+                    continue
             if out["status"] != "refused" or self.over() or not nav.second_look(nav.loc.pose(), (obj.x, obj.y)):
                 return out
 
