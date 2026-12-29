@@ -389,12 +389,15 @@
         }
       },
       "locomotion": {
+        "accel_mps2": 1.0,
+        "brake_mps2": 1.0,
+        "goal_tol_m": 0.08,
         "yaw_gain": 1.5,
         "lookahead_near_m": 0.20,
         "step_over_m": 0.01,
-        "provenance": {"yaw_gain": "chosen", "lookahead_near_m": "chosen", "step_over_m": "assumed"},
-        "measured": "step_over_m is not measured: the duck's number (robots/duck/profile.json locomotion.step_over_m). yaw_gain and lookahead_near_m were chosen in a model of the follower and driven in MuJoCo on 2026-12-28, 32 searches: 14 of 16 cubes reached against 10, with the slower turn on the spot in the same comparison (docs/wip/EV3-STEERING.md)",
-        "why": "yaw_gain and lookahead_near_m: gentler steering, so the robot swings less from side to side (the operator's go of 2026-12-28); step_over_m: an object's part lower than this is no obstacle; every kind of the vocabulary is 0.1 m high, so nothing it names is stepped over"
+        "provenance": {"accel_mps2": "chosen", "brake_mps2": "chosen", "goal_tol_m": "chosen", "yaw_gain": "chosen", "lookahead_near_m": "chosen", "step_over_m": "assumed"},
+        "measured": "step_over_m is not measured: the duck's number (robots/duck/profile.json locomotion.step_over_m). yaw_gain and lookahead_near_m were chosen in a model of the follower and driven in MuJoCo on 2026-12-28, 32 searches: 14 of 16 cubes reached against 10, with the slower turn on the spot in the same comparison (docs/wip/EV3-STEERING.md). accel_mps2, brake_mps2 and goal_tol_m were chosen and driven together in MuJoCo on 2026-12-29, 18 drives a side: 18 passed against 17, the roll after a stop 0.01 m against 0.08 (docs/wip/NAVIGATION-PLAN.md step 3)",
+        "why": "accel_mps2 and brake_mps2: a start at full power spins the wheels and loses 0.034 m of position, and a stop from full speed rolls about 0.09 m; goal_tol_m: without the roll the robot would stop where it first counts as arrived (the operator's go of 2026-12-29); yaw_gain and lookahead_near_m: gentler steering, so the robot swings less from side to side (the operator's go of 2026-12-28); step_over_m: an object's part lower than this is no obstacle; every kind of the vocabulary is 0.1 m high, so nothing it names is stepped over"
       },
       "looking": {
         "forget": {
