@@ -102,25 +102,39 @@ def scratch(out: Path, data: Path, sources: dict) -> dict:
     return {"OUTPOST_INSTALLATION": str(f), "OBSERVATORY_DATA": str(root / "data"), "OBSERVATORY_INDEX": str(root / "state" / "index.sqlite")}
 
 
+def judged(state: str | None, g: dict) -> tuple:
+    """(whether a goal's answer was right by the truth, or None; what to say of one left open), for one kind asked."""
+    there = (g.get("area") or {}).get("of_kind", g.get("of_kind"))      # in the room asked for, when the goal named one and the run says so
+    if there == 0:
+        return state == "not_found", None
+    if g.get("target") and state == "not_found" and (g.get("area") or {}).get("of_kind") is None:
+        # right when the goal named another room, wrong otherwise: the run does not record the room
+        return None, f"not found, and the scene has {g['of_kind']}: right only if another room was asked for, which the run does not say"
+    if g.get("target"):
+        return state == "reached" and g.get("object_is") == g["target"].get("id"), None
+    return state in ("reached", "done"), None
+
+
 def goal_result(runner: dict, ended: str | None = None) -> dict:
     """A goal's `runner.json` (Mission Control, the task bench) as a challenge's result.json says it. A goal has no pass of its own: for a
-    search the truth's `goal_check` tells whether the answer was right (the asked thing found, or "not found" where there is none); any other
-    goal passed when it was reached or done. This is this skill's reading, not a verdict of the referee."""
+    search the truth's `goal_check` tells whether the answer was right (the asked thing found, or "not found" where there is none); one for
+    several kinds (contract 1.15) is right when it is for each; any other goal passed when it was reached or done. This is this skill's
+    reading, not a verdict of the referee."""
     state, g = runner.get("state"), runner.get("goal_check") or {}
-    there = (g.get("area") or {}).get("of_kind", g.get("of_kind"))      # in the room asked for, when the goal named one and the run says so
-    if runner.get("no_verdict"):
-        right = None
-    elif there == 0:
-        right = state == "not_found"
-    elif g.get("target") and state == "not_found" and (g.get("area") or {}).get("of_kind") is None:
-        right = None        # right when the goal named another room, wrong otherwise: the run does not record the room
-        ended = f"not found, and the scene has {g['of_kind']}: right only if another room was asked for, which the run does not say" + (f"; {ended}" if ended else "")
-    elif g.get("target"):
-        right = state == "reached" and g.get("object_is") == g["target"].get("id")
-    else:
-        right = state in ("reached", "done")
-    why = "" if right or right is None else f"{state}" + (f", asked for {g['asked']}" if g.get("asked") else "") + (f", {g['of_kind']} there" if "of_kind" in g else "")
-    return {"run": runner.get("key"), "scene": (runner.get("evaluator_scene") or {}).get("id"), "pass": right, "failed": [why] if why else [],
+    parts = []
+    for e in g.get("each") or [{**g, "goal_state": state}]:
+        got = e.get("goal_state")
+        right, open_ = judged(got, e)
+        if g.get("each") and got == "reached" and "object_is" in e:
+            # the robot has driven on, so the kind's nearest object at the end is not the one it named: what stands nearest to the named place is
+            right = e["object_is"] is not None and (e.get("claimed_nearest") or {}).get("id") == e["object_is"]
+        parts.append((right, open_, f"{got}" + (f", asked for {e['asked']}" if e.get("asked") else "") + (f", {e['of_kind']} there" if "of_kind" in e else "")))
+    rights = [r for r, _, _ in parts]
+    right = None if runner.get("no_verdict") else False if False in rights else None if None in rights else True
+    said = [o for _, o, _ in parts if o] if not runner.get("no_verdict") else []
+    ended = "; ".join(said + ([ended] if ended else [])) or None
+    return {"run": runner.get("key"), "scene": (runner.get("evaluator_scene") or {}).get("id"), "pass": right,
+            "failed": [w for r, _, w in parts if r is False] if right is False else [],
             "no_verdict": runner.get("no_verdict"), "why": ended, "build": runner.get("build"), "goal": state}
 
 

@@ -71,6 +71,16 @@ check("a search is right when the asked thing was found, or not found where ther
 room = lambda n: {**there, "area": {"id": "a1", "name": "Office", "of_kind": n}}  # noqa: E731
 got = [A.goal_result({"key": "k", "state": "not_found", "goal_check": room(n)})["pass"] for n in (0, 1, None)]
 check("with the room recorded, not found is right where the room has none and wrong where it has one", got == [True, False, None], got)
+kind = lambda name, state, n=1, at=None: {"asked": name, "goal_state": state, "of_kind": n, **({"target": {"id": name}} if n else {}),  # noqa: E731
+                                          **({"object_is": name, "claimed_nearest": {"id": at or name}} if state == "reached" else {})}
+tour = lambda state, *each: A.goal_result({"key": "k", "state": state, "goal_check": {"asked": [e["asked"] for e in each], "each": list(each)}})  # noqa: E731
+got = [tour(s, *each)["pass"] for s, each in (
+    ("reached", (kind("red", "reached"), kind("green", "reached"))), ("reached", (kind("red", "reached"), kind("green", "reached", at="blue"))),
+    ("not_found", (kind("red", "reached"), kind("yellow", "not_found", 0))), ("failed", (kind("red", "reached"), kind("green", "failed"))),
+    ("not_found", (kind("red", "reached"), kind("green", "not_found"))))]
+check("a search for several kinds is right when each kind's own answer is, whatever the goal's state: the wrong object at one place makes it wrong", got == [True, False, True, False, None], got)
+wrong = tour("failed", kind("red", "reached"), kind("green", "failed"))["failed"]
+check("... and it names the kind that was not", len(wrong) == 1 and "green" in wrong[0] and "red" not in wrong[0], wrong)
 check("no verdict stays no verdict", A.goal_result({"key": "k", "state": "reached", "no_verdict": "rtf_low"})["pass"] is None)
 
 runs = [{"group": g, "build": f"brain@{b}+tof@x-s{i}", "settings": {"layer_m": r, "lethal_m": 0.12}}
