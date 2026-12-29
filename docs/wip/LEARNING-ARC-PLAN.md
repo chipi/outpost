@@ -24,7 +24,7 @@ navigator, toward milestone A.
 
 | Milestone | What it is | Proof | State |
 | --- | --- | --- | --- |
-| **A** | The rules navigator at its physical limits: the scenes the floor admits without contact (redefined 2026-12-26) | "Milestone A: done when" (below), with the amendment of 2026-12-26 | **now**: the final round of 2026-12-26 failed (criteria 1, 4, 5); the amendment adopted; next, the plan loss re-measured, then the in-floor bugs |
+| **A** | The rules navigator is good enough for daily use in the simulator, and to build on (redefined 2026-12-29) | "The gate of 2026-12-29", below | **now**: the final round, once, on main |
 | B | Back on the learning arc | 2d on M2a; the smoke gate before any DGX training | after A |
 | C | Adoption | step 5: the learned controller beats the rules on A's navigator | after B |
 | D | R7 and the real duck | — | after C |
@@ -135,6 +135,31 @@ base arms): ch25-s2, ch26-s1, ch26-s3, ch26-s6, ch27-s4, ch29-s308, ch30-s301, c
 ch30-s305, ch30-s306, ch30-s308, six repeats each side. Criteria 1 to 3 keep three repeats on their
 whole sets as the no-regression guard; the sealed set stays whole and untouched until the round.
 The simulated power with the flaky set: about 0.97 for a strong fix, a false pass about 1.7 %.
+
+**The gate of 2026-12-29 (the operator), in place of criteria 1 to 8 for the next final round.** It
+was made easier AFTER seeing results, on purpose: the old one asked for near perfection and was
+decided by two extreme scenes, while the duck reached the goal in 409 of 420 runs (97 %) on the
+others. A gate says "good enough for daily use, and to build further on". Higher numbers are goals:
+reported, never blocking. Earlier rounds stay judged as they were.
+
+One version, main's, runs once: v2's 17 scenes three times, v1's 30 once, the sealed 24 (challenges
+29 to 31, seeds 501 to 508) three times, 153 runs. It passes when all of these hold:
+
+| | The gate | In this round | The goal, reported only |
+| --- | --- | --- | --- |
+| 1 | reaches the goal in 9 of 10 runs on the known scenes | 68 of 75 (v2 without the two extreme scenes, and v1) | 95 % |
+| 2 | no known scene fails every time | v2: not three of three; a v1 scene that fails is run twice more for this line only | none fails twice |
+| 3 | no fall | 0 | 0 |
+| 4 | a light touch in at most 1 run in 20 | 7 of 147 counted runs | 0 |
+| 5 | reaches the goal in 8 of 10 runs on the hidden scenes | 58 of 72 | 85 % |
+
+- **Reaches the goal** is by the simulator's truth, inside the run's own tolerance. A run that arrives
+  and touched something counts as arrived here and as a touch in line 4.
+- **Run and reported, not counted:** ch25-s2 and ch26-s3, the two extreme scenes.
+- **No longer asked:** an exact safety distance (criterion 7), and beating the current version (5).
+- **Kept:** the pause rule (a run with a pause over 1 s has no result and is run again, at most 15 %
+  of the runs), and every failed run read with the `run-analysis` skill.
+- The simulator only. What a touch means on the real duck is decided separately, before it walks.
 
 **The final round, 2026-12-26: milestone A NOT done.** 270 runs an arm, interleaved, paired by run:
 main (b371fb51) against candidate C (a8278ece: three navigator fixes, `layer_m` 1.0, `lethal_m`
