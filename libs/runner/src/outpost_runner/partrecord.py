@@ -14,6 +14,9 @@ class PartRefused(Exception):
     """The reader will not record for this goal: another client is its controller, it cannot record, or it does not answer as the reader."""
 
 
+LIVE_S, LIVE_WAIT_S = 2.0, 0.5      # how often a running goal's cost is asked for, and how long its answer is waited for
+
+
 class PartRecording:
     def __init__(self, control: str, timeout: float = 10.0, hz: float | None = None, max_s: float | None = None, what: str = "sensor reader", max_usd: float | None = None, cap_s: float | None = CAP_S):
         """`hz`: the recording's rate, the profile's `record_hz` (RFC-0053 Q4), sent as `decimate_hz`; None sends none and the reader's own default applies. `max_s`: the time the goal may
@@ -21,6 +24,7 @@ class PartRecording:
         own limit on one recording; None is none, as the perception process has none."""
         self.control, self.timeout, self.hz, self.max_s, self.what = control, timeout, hz, max_s, what
         self.max_usd, self.cap_s = max_usd, cap_s
+        self.live, self.live_at = None, 0.0     # what `record.status` said last while it recorded, and when it was asked
         self.stopped: dict | None = None    # what `record.stop` answered: for the perception process, what the goal's asks did and cost
         self.path: Path | None = None       # the file the reader is writing; None until `start`, and when no stream was running
         self.none: str | None = None        # why there is no recording, when there is none
@@ -85,10 +89,25 @@ class PartRecording:
         self.close()
         return why
 
+    def ask_live(self) -> None:
+        """What the goal's asks did so far, asked at most every LIVE_S on a connection of its own: a late answer must not be taken for the recording's. No answer changes nothing."""
+        if self.path is None or self.stopped_at is not None or time.monotonic() - self.live_at < LIVE_S:
+            return
+        self.live_at = time.monotonic()
+        host, _, port = self.control.rpartition(":")
+        try:
+            with socket.create_connection((host, int(port)), timeout=LIVE_WAIT_S) as sock, sock.makefile("rwb") as fh:
+                fh.write(b'{"jsonrpc": "2.0", "id": 1, "method": "record.status"}\n')
+                fh.flush()
+                self.live = (json.loads(fh.readline()).get("result") or {}).get("perception") or self.live
+        except (OSError, ValueError, AttributeError):
+            pass
+
     @property
     def spend(self) -> dict | None:
-        """{usd, calls, unpriced} of a goal the perception process asked a model for, once stopped; None when it was not told (`unpriced`: calls whose price was assumed)."""
-        did = (self.stopped or {}).get("perception") or {}
+        """{usd, calls, unpriced} of a goal the perception process asked a model for: so far while it records (`ask_live`), all of it once stopped; None when it was not told (`unpriced`:
+        calls whose price was assumed)."""
+        did = (self.stopped or {}).get("perception") or self.live or {}
         return {"usd": round(did["cost_usd"], 6), "calls": did.get("live_calls", 0), "unpriced": did.get("unpriced", 0)} if "cost_usd" in did else None
 
     @property

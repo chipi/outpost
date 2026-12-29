@@ -643,8 +643,11 @@ class NavRunner:
             return self._calibrate(method, p)
         if method != "goal.start":
             reply = self.api(method, p)
-            if method == "goal.status" and self.goal is not None and isinstance(reply, dict) and reply.get("state") in ENDS:
-                self.goal.saw_end(reply["state"])      # before the answer: whoever reads the end reads it ended here too
+            if method == "goal.status" and self.goal is not None and isinstance(reply, dict) and "state" in reply:
+                if reply["state"] in ENDS:
+                    self.goal.saw_end(reply["state"])      # before the answer: whoever reads the end reads it ended here too
+                elif self.goal.pcp is not None:
+                    self.goal.pcp.ask_live()
                 if self.goal.pcp is not None and self.goal.pcp.spend is not None:        # the runner's own fact of the goal (contract 1.16): the navigator is not told of money
                     reply = {**reply, "progress": {**(reply.get("progress") or {}), "spend": self.goal.pcp.spend}}
             return reply
