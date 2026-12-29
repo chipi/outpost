@@ -41,11 +41,12 @@ from pathlib import Path
 import outpost_host
 from outpost_runner import robots
 from outpost_runner.navapi import referee_host
-from runfile import depthcamera, jsonrpc
+from runfile import depthcamera, depthslice, jsonrpc
 from runfile.navcontract import CAMERA_CONTRACT
 
 METHODS = ["camera.image"]
 MM_MAX = 65535
+VIEW_CONTRACT = 1
 MIN_INTERVAL_S = 0.2        # chosen: at most 5 frames a second from this face; the profile has no rate for the camera (RFC-0039 R4: the render is at the call and nothing reads a rate)
 
 
@@ -104,18 +105,23 @@ class ImageServer:
             return self.image()
         raise jsonrpc.UnknownMethod(method)
 
+    def rendered(self) -> dict:
+        """The gate's answer, one at a time and spaced, of the profile's size."""
+        with self._turn:
+            wait = self._last + self._gap - self._clock()
+            if wait > 0:
+                self._sleep(wait)
+            self._last = self._clock()
+            r = self._render()
+        if (r["width"], r["height"]) != (self.k["width"], self.k["height"]):
+            raise ValueError(f"the gate rendered {r['width']} by {r['height']}, the profile's camera is {self.k['width']} by {self.k['height']}")
+        return r
+
     def image(self) -> dict:
         if self.block is None:
             return {"status": "unavailable", "reason": "no_camera"}
         try:
-            with self._turn:
-                wait = self._last + self._gap - self._clock()
-                if wait > 0:
-                    self._sleep(wait)
-                self._last = self._clock()
-                r = self._render()
-            if (r["width"], r["height"]) != (self.k["width"], self.k["height"]):
-                raise ValueError(f"the gate rendered {r['width']} by {r['height']}, the profile's camera is {self.k['width']} by {self.k['height']}")
+            r = self.rendered()
             frame = png(base64.b64decode(r["rgb"]), r["width"], r["height"])
             depth = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)), float(self.block.get("range_m", float("inf"))))
             captured = int(r["wall_ns"])
@@ -180,6 +186,35 @@ class ImageServer:
         self.stop()
 
 
+class ViewServer(ImageServer):
+    """`range.view` on a socket of its own, the navigator's (map_fix@1): the same render as a planar view of distances (runfile.depthslice) and never a picture, so the image socket stays the
+    perception process's alone (RFC-0053 Q15). `{status: "answer", captured_at_ns, points: [[x, y], ...]}` in the robot's frame, metres, or `{status: "unavailable", reason}`. It takes its turn at the
+    gate with the image face it stands beside: the spacing is the gate's, whoever asks."""
+
+    def __init__(self, path: Path, beside: ImageServer):
+        super().__init__(path, beside._render, beside.sensor, beside.block, beside._gap, beside._clock, beside._sleep)
+        self._beside = beside
+
+    def call(self, method: str, p: dict):
+        if method == "hello":
+            return {"name": "sim-range-view", "version": 1, "contract": VIEW_CONTRACT, "methods": ["range.view"]}
+        if method == "range.view":
+            return self.view()
+        raise jsonrpc.UnknownMethod(method)
+
+    def view(self) -> dict:
+        if self.block is None:
+            return {"status": "unavailable", "reason": "no_camera"}
+        try:
+            r = self._beside.rendered()
+            raw = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)), float(self.block.get("range_m", float("inf"))))
+            values = struct.unpack(f"<{r['width'] * r['height']}H", raw)
+            return {"status": "answer", "captured_at_ns": int(r["wall_ns"]),
+                    "points": depthslice.points(values, r["width"], r["height"], self.k, self.block["mount"])}
+        except (LookupError, OSError, RuntimeError, ValueError, TypeError, struct.error):
+            return {"status": "unavailable", "reason": "render_failed"}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--host-service", help="the host service's URL, which describes the robot's simulator host (default: the installation's entry for the robot)")
@@ -195,6 +230,7 @@ def main() -> None:
     sensor, block = depth_block(robots.profile("sim"))
     try:
         server = ImageServer(path, lambda: outpost_host.render(host), (block or {}).get("sensor") or sensor, block).start()
+        view = ViewServer(outpost_host.socket(host, "view"), server).start()
     except (RuntimeError, ValueError, OSError) as exc:
         sys.exit(f"outpost-runner image-face: cannot serve the image: {exc}")
     stop = threading.Event()
@@ -204,6 +240,7 @@ def main() -> None:
     try:
         stop.wait()
     finally:
+        view.stop()
         server.stop()
 
 

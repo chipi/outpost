@@ -177,7 +177,7 @@ def stop(host: MujocoHost) -> None:
 
 def socket_of(host: MujocoHost, name: str) -> Path | None:
     """The host's `robot` or `depth` socket, the connector's, or its `image` socket, the image face's; None for any other name, for a host with no connector block and for one with no `image`."""
-    return host.image_socket if name == "image" else host.connector_sockets.get(name)
+    return {"image": host.image_socket, "view": host.view_socket}[name] if name in ("image", "view") else host.connector_sockets.get(name)
 
 
 def world(host: MujocoHost, scene, out=None) -> Path:
@@ -359,3 +359,4 @@ def down(host: MujocoHost, scene=None) -> None:
     stop(host)
     if host.image_socket is not None:          # the image face's, which `stop` leaves: a placement restarts the gate, not the face, and the perception process reads it after one (the service stops the face before this)
         host.image_socket.unlink(missing_ok=True)
+        host.view_socket.unlink(missing_ok=True)

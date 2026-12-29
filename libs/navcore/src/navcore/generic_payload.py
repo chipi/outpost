@@ -97,6 +97,7 @@ def main() -> None:
     ap.add_argument("--camera", type=Path, help="refused: this robot has no camera")
     ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
     ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: every wait is on it. In a simulator only")
+    ap.add_argument("--view", type=Path, metavar="SOCK", help="where views of distances are asked for (`range.view`): a localisation that is put right on a known map by them")
     ap.add_argument("--perception", type=Path, metavar="SOCK", help="the perception process's socket (contract 1.13): only for a robot whose profile has a perception sensor")
     a = ap.parse_args()
     if a.camera:
@@ -117,7 +118,7 @@ def main() -> None:
             ap.error("--clock is a simulator's: a real robot's time is real")
         use(steppedclock.Remote(a.clock))
     with steppedclock.counted(current(), "nav-start", drives=True):        # it waits for the robot's first state
-        payload = Payload({"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {})}, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
+        payload = Payload({"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {}), **({"view": a.view} if a.view else {})}, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
                           depth_impairment=a.depth_impairment, prior=prior)
     core.serve(payload, a.bind, "navcore-payload")
 
