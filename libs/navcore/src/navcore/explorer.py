@@ -106,15 +106,15 @@ class Explorer:
         self.nav.move(Twist())
         return True
 
-    def go_to_object(self, obj, pose: tuple, costs, timeout_s: float = GO_TIMEOUT_S, face=None) -> dict:
+    def go_to_object(self, obj, pose: tuple, costs, timeout_s: float = GO_TIMEOUT_S, face=None, back_m: float = 0.0) -> dict:
         """Go and stand in front of a found object: the approach point (semantic_map.approach, on cells the cost map
-        does not block), then turn to face it (`face(heading)` when given, else `turn`). A "found" event with the outcome (its truth is the evaluator's)."""
+        does not block, `back_m` farther from it than the profile's stand), then turn to face it (`face(heading)` when given, else `turn`). A "found" event with the outcome (its truth is the evaluator's)."""
         def free(p):     # not lethal, and room to turn there (the hold-off lesson: a stand with no room is a trap)
             c = costs.cell(*p)
             return (not costs.inside(*c) or costs.at(*c) < LETHAL_COST) and \
                 clearance(costs, p, self.nav.pivot_obstacle_m) >= self.nav.pivot_obstacle_m
         with self.nav._sem_lock:
-            stands = self.nav.semantic.approaches(obj, pose, free)
+            stands = self.nav.semantic.approaches(obj, pose, free, self.nav.semantic.limits.stand_m + back_m)
             summary = obj.summary()
         # the nearest stand the planner can reach (find-fridge-4: the nearest one was in unmapped space, "no path on
         # the map", and the fridge was never tried again)
