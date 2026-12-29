@@ -157,7 +157,7 @@ class Range1d:
 
     def map_explains(self, frame: dict, pose: tuple, grid: dict, margin_m: float) -> bool:
         """Is this frame's echo the map's own? `grid` is the planner's map (res_m, origin, width, height, cells: "#" occupied), `pose` the
-        robot's (x, y, yaw) in its frame. True when some ray across the cone meets an occupied cell no farther than the echo plus margin_m
+        robot's (x, y, yaw) in its frame. True when some ray across the cone, or up to one cell of the map past its edge, meets an occupied cell no farther than the echo plus margin_m
         (the lethal ring the planner already grows round every map surface); False for no echo, no declared cone, or when the nearest
         thing the map has is farther: the sensor read nearer than the map says, so something is there that the map does not have."""
         m = frame.get("range_m")
@@ -168,9 +168,12 @@ class Range1d:
         c, s = math.cos(pose[2]), math.sin(pose[2])
         sx, sy = pose[0] + c * self.mount_x_m - s * self.mount_y_m, pose[1] + s * self.mount_x_m + c * self.mount_y_m
         step = res / 2.0
-        rays = max(1, math.ceil(2.0 * self.half_cone_rad * reach / step))      # no cell wider than a step is passed between two rays
+        # the belief is a few centimetres off and the map a cell coarse: a door frame's corner at the very edge of the cone (15.1 and 14.7 degrees of
+        # 15, 0.6 m away) met no ray, its echo went on the axis, into the open door, and the robot shut itself out of the room (2026-12-29)
+        half = self.half_cone_rad + math.asin(min(1.0, res / max(m, res)))
+        rays = max(1, math.ceil(2.0 * half * reach / step))      # no cell wider than a step is passed between two rays
         for k in range(rays + 1):
-            a = pose[2] - self.half_cone_rad + 2.0 * self.half_cone_rad * k / rays
+            a = pose[2] - half + 2.0 * half * k / rays
             dx, dy = math.cos(a), math.sin(a)
             for i in range(int(reach / step) + 1):
                 cx, cy = math.floor((sx + i * step * dx - ox) / res), math.floor((sy + i * step * dy - oy) / res)
