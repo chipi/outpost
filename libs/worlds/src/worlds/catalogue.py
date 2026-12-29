@@ -45,9 +45,13 @@ THINGS = {
                    + [(0, 0, 2.54, 1.0, 0.06, 0.10 + k * 0.85, "yellow") for k in range(3)] + [(0, 0, 1.7, 0.8, 0.45, 0.16 + k * 0.85, "wood") for k in range(3)], "shelf"),
     "pallet": _thing([(0, 0, 1.2, 0.8, 0.14, 0, "wood"), (0, 0, 1.0, 0.7, 0.6, 0.14, "soft")]),
     "toy": _thing([(0, 0, 0.09, 0.09, 0.09, 0, "yellow")], surprise=True),
-    "book": _thing([(0, 0, 0.2, 0.05, 0.27, 0, "red"), (0.004, 0, 0.196, 0.038, 0.262, 0.004, "white")], surprise=True),        # it stands: lying down it is a line to a camera this low
+    "book": _thing([(0, 0, 0.2, 0.05, 0.27, 0, "red"), (0.006, 0, 0.196, 0.04, 0.262, 0.004, "white"), (0, -0.026, 0.13, 0.002, 0.035, 0.18, "cream"), (0, -0.026, 0.09, 0.002, 0.015, 0.15, "cream"),
+                    (-0.085, -0.026, 0.012, 0.002, 0.27, 0, "yellow")], surprise=True),        # it stands: lying down it is a line to a camera this low
     "ball": _thing([(0, 0, 0.16, 0.16, 0.16, 0, "blue", "ball")], surprise=True),
-    "shoe": _thing([(0, 0, 0.28, 0.1, 0.025, 0, "white"), (0.005, 0, 0.26, 0.09, 0.045, 0.025, "blue"), (-0.075, 0, 0.1, 0.09, 0.06, 0.07, "blue"), (0.1, 0, 0.06, 0.092, 0.03, 0.025, "white")], "shoes", surprise=True),
+    "shoe": _thing([(0, 0, 0.25, 0.09, 0.022, 0, "white"), (0.125, 0, 0.09, 0.09, 0.022, 0, "white", "round"), (-0.125, 0, 0.09, 0.09, 0.022, 0, "white", "round"), (0.115, 0, 0.075, 0.075, 0.075, 0.004, "white", "ball")]
+                   + [(0.09 - 0.022 * k, 0, 0.08 + 0.002 * k, 0.08 + 0.002 * k, 0.08 + 0.002 * k, 0.006 + 0.007 * k, "blue", "ball") for k in range(7)]
+                   + [(-0.09, 0, 0.095, 0.095, 0.12, 0.022, "blue", "round"), (-0.09, 0, 0.075, 0.075, 0.002, 0.142, "black", "round")]
+                   + [(0.062 - 0.022 * k, 0, 0.01, 0.05, 0.012, 0.078 + 0.011 * k, "white") for k in range(4)], "shoes", surprise=True),
     "cube": _thing([(0, 0, 0.1, 0.1, 0.1, 0, "grey")], surprise=True),        # what a robot looks for by its colour: a red one is a `red_cube` (build.keep), the name its camera's model is asked for
     "box": _thing([(0, 0, 0.4, 0.3, 0.3, 0, "wood")], surprise=True),
     "shut door": _thing([(0, 0, 0.8, 0.05, 2.0, 0, "wood")], surprise=True),       # stands in a doorway the map shows open
@@ -60,7 +64,8 @@ THINGS = {
     "whiteboard": _thing([(-0.75, 0, 0.05, 0.4, 0.9, 0, "grey"), (0.75, 0, 0.05, 0.4, 0.9, 0, "grey"), (0, 0, 1.6, 0.05, 1.0, 0.9, "white")]),
     "street lamp": _thing([(0, 0, 0.16, 0.16, 4.2, 0, "dark", "round"), (0, 0, 0.45, 0.45, 0.3, 4.2, "cream", "round")]),
     "picnic table": _thing([(0, 0, 1.8, 0.7, 0.06, 0.70, "wood"), (0, -0.62, 1.8, 0.28, 0.45, 0, "wood"), (0, 0.62, 1.8, 0.28, 0.45, 0, "wood"), (0, 0, 0.12, 0.5, 0.70, 0, "wood")]),
-    "can": _thing([(0, 0, 0.1, 0.1, 0.16, 0, "green", "round")], surprise=True),
+    "can": _thing([(0, 0, 0.1, 0.1, 0.13, 0.012, "green", "round"), (0, 0, 0.084, 0.084, 0.012, 0, "white", "round"), (0, 0, 0.09, 0.09, 0.009, 0.142, "white", "round"), (0, 0, 0.078, 0.078, 0.007, 0.151, "white", "round"),
+                   (0, 0, 0.022, 0.012, 0.002, 0.158, "dark"), (0, 0, 0.102, 0.102, 0.035, 0.06, "white", "round")], surprise=True),        # its rims and band: from the side a plain cylinder is a block
     "cone": _thing([(0, 0, 0.2, 0.2, 0.02, 0, "orange")] + [(0, 0, 0.15 - 0.022 * k, 0.15 - 0.022 * k, 0.045, 0.02 + 0.045 * k, "white" if k == 3 else "orange", "round") for k in range(6)], surprise=True),
     "mug": _thing([(0, 0, 0.1, 0.1, 0.12, 0, "red", "round"), (0, 0, 0.084, 0.084, 0.002, 0.12, "dark", "round"), (0.062, 0, 0.03, 0.016, 0.016, 0.085, "red"), (0.062, 0, 0.03, 0.016, 0.016, 0.025, "red"),
                    (0.077, 0, 0.016, 0.016, 0.076, 0.025, "red")], surprise=True),
