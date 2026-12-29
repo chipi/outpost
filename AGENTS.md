@@ -213,7 +213,20 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 ## Commands
 
 - `make ci-fast` is what every push must pass; `make ci` is the merge gate (`make help` lists the
-  targets each runs).
+  targets each runs). **Where they run** (the operator, 2026-12-29: less load on the workstation,
+  more on GitHub):
+  - **On the workstation:** the tests of the files you changed, `make lint`, `make docs-validate` for
+    a document, and what GitHub cannot run: the duck's simulator, drives with a model, a real robot.
+    One test job at a time, under `nice -n 10`. Not the whole of `ci-fast` or `ci`.
+  - **On GitHub, before main:** push the branch (no pull request) and run every check on it:
+    `gh workflow run ci.yml --ref <branch>`. It has its own queue and does not hold up main's. Push
+    to main when it is green on the commit you push; after a rebase that brought in code, run it
+    again.
+  - **A local pass counts only without `SKIP`**: a fresh worktree has no meshes, and the simulator
+    tests then print `SKIP` and exit 0. `make build-robot ROBOT=lego` builds the LEGO ones. GitHub
+    fails on a skip.
+  - **A page or timing test that fails on a loaded workstation** is run on GitHub, or on main's code
+    beside yours under the same load, before anyone calls it load.
 - `make check-boundaries` after moving an import; it also fails a Mission Control test that
   starts a gate, a referee, a connector or a simulator itself (`scripts/check_test_stacks.py`).
 - `make docs-validate` for any change under `docs/`, `mkdocs.yml` or a Markdown file.
