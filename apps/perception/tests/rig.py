@@ -32,10 +32,11 @@ def scratch(prefix: str) -> Path:
 
 class Face:
     """A face's image socket: `hello` and `camera.image` on a Unix socket, newline JSON-RPC. `depth_mm`: one value for every pixel (0 is no return), or None for a frame with no depth; `unavailable`:
-    a reason the face answers instead of a frame; `origin`: the frame's; `calls`: the `camera.image` calls so far."""
+    a reason the face answers instead of a frame; `origin`: the frame's; `data`: the picture's bytes; `calls`: the `camera.image` calls so far."""
 
-    def __init__(self, path, depth_mm=500, unavailable=None, origin="sim", contract=2, clock=None):
+    def __init__(self, path, depth_mm=500, unavailable=None, origin="sim", contract=2, clock=None, data=PNG):
         self.path, self.depth_mm, self.unavailable, self.origin, self.contract = Path(path), depth_mm, unavailable, origin, contract
+        self.data = data
         self.calls, self.clock = 0, clock or (lambda n: T0 + n * 3_000_000_000)
         face = self
 
@@ -60,7 +61,7 @@ class Face:
         self.calls += 1
         if self.unavailable:
             return {"status": "unavailable", "reason": self.unavailable}
-        frame = {"id": f"oak-{self.calls:06d}", "width": WIDTH, "height": HEIGHT, "encoding": "png", "data": base64.b64encode(PNG).decode(), "captured_at_ns": self.clock(self.calls),
+        frame = {"id": f"oak-{self.calls:06d}", "width": WIDTH, "height": HEIGHT, "encoding": "png", "data": base64.b64encode(self.data).decode(), "captured_at_ns": self.clock(self.calls),
                  "origin": self.origin}
         out = {"status": "answer", "frame": frame, "intrinsics": dict(INTRINSICS)}
         if self.depth_mm is not None:

@@ -1243,6 +1243,7 @@ Proposed block, `variants.sim.sensors.perception`:
 | `unscored_confidence` | 0.5 | `chosen` | Q34 |
 | `max_calls_per_goal` | a ceiling only, see 3.9.3 | `chosen` | Q40 |
 | `vocabulary.<kind>.radius_m`, `z0`, `z1` | per kind | `assumed` until the object's size is a declared fact | 3.8.1 |
+| `vocabulary.<kind>.hue_deg` and the four `colour_*` | optional, all or none: the hues a kind's colour may have, and how much of the square round a point must show one, or the point is dropped with its reason in `dropped` | `chosen` | built 2026-12-29, `colour.py` |
 
 `measured` says "not measured: B2 T1's latencies are one session's, on frames of the computer
 vision session's renders"; `why` says what each number does. The numbers above are a

@@ -4,6 +4,7 @@ in flight at the goal's end is written `goal_ended` and abandoned. No real model
 Run: cd apps/perception && uv run python tests/test_ask.py"""
 
 import argparse
+import copy
 import dataclasses
 import hashlib
 import json
@@ -15,9 +16,9 @@ import zlib
 from pathlib import Path
 
 from outpost_modelgate import Gateway
-from outpost_perception import ask, cli, config, gatewayconf, record, runclock
-from rig import HEIGHT, PROFILE, T0, WIDTH, Checks, Face, fakes, points, scratch
-from runfile import mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg, steppedclock
+from outpost_perception import ask, cli, colour, config, gatewayconf, record, runclock
+from rig import HEIGHT, PROFILE, REPO, T0, WIDTH, Checks, Face, fakes, points, scratch
+from runfile import mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg, profile, steppedclock
 
 check = Checks("PERCEPTION ASK")
 tmp = scratch("pa-")
@@ -349,6 +350,58 @@ size = Path(out["path"]).stat().st_size
 time.sleep(2.2)
 check("the late reply is not written: the closed file does not grow", Path(out["path"]).stat().st_size == size and r.asker.counts["answers"] == 0 and r.asker.latest["seq"] == 0)
 r.face.close(); r.provider.close()
+
+# ---- the colour at the point (colour.py): a grey object a model calls blue is no blue cube ----------------------------------------------------------
+def painted(squares, half=6, filtered=False):
+    """The picture as the image face writes it: grey, with a square of `rgb` round each `(x, y, rgb)`."""
+    lines = [bytearray(bytes((120, 118, 116)) * WIDTH) for _ in range(HEIGHT)]
+    for x, y, rgb in squares:
+        for row in range(y - half, y + half + 1):
+            lines[row][3 * (x - half):3 * (x + half + 1)] = bytes(rgb) * (2 * half + 1)
+    raw = b"".join((b"\1" if filtered else b"\0") + bytes(line) for line in lines)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+BLUE, RED = (30, 70, 200), (200, 25, 20)
+hued = dataclasses.replace(cfg, vocabulary={**cfg.vocabulary, "red_cube": {**cfg.vocabulary["red_cube"], "hue_deg": [[0, 18], [342, 360]]}},
+                           colour={"window_px": 9, "saturation_min": 0.45, "value_min": 0.08, "share_min": 0.2})
+said = good(("red cube", 200, 300), ("red cube", 400, 300), ("blue ball", 500, 300))
+shown = painted([(200, 300, RED), (400, 300, BLUE)])
+for name, config_, picture, want in (("hued", hued, shown, 1), ("plain", cfg, shown, 2), ("unread", hued, painted([(200, 300, RED)], filtered=True), 2)):
+    r = Rig(f"colour-{name}", said, face_kw={"data": picture}, config=config_)
+    res = r.asker.ask_once()
+    reds = [d for d in res["detections"] if d["kind"] == "red_cube"]
+    others = [d for d in res["detections"] if d["kind"] == "blue_ball"]
+    if name == "hued":
+        check("a red cube on red is kept and one on blue is not a detection: it is in `dropped` with why; a kind with no hue is not checked", len(reds) == want and reds[0]["evidence"]["px"] == [200, 300]
+              and len(others) == 1 and res["dropped"] == [{"label": "red cube: not that colour at its point", "n": 1}] and pc.check_result(res) == [], res)
+        check("... and the recording holds the drop", r.messages()[1][0]["dropped"] == res["dropped"])
+    else:
+        check(f"{'a profile with no hues checks none' if name == 'plain' else 'a picture the check cannot read drops nothing'}", len(reds) == want and len(others) == 1 and res["dropped"] == [], res)
+    r.close()
+square = colour.rows(painted([(300, 200, RED)], half=4))
+part = {at: colour.share(square, at, 200, [[0, 18]], 9, 0.45, 0.08) for at in (300, 304, 308, 309)}
+check("the share is the square's part: all of it, 5 of 9 columns, 1 of 9, none", [round(part[k] * 9) for k in (300, 304, 308, 309)] == [9, 5, 1, 0], part)
+check("a corner pixel's square is cut at the edge, not wrapped", colour.share(colour.rows(painted([(6, 6, RED)])), 0, 0, [[0, 18]], 9, 0.45, 0.08) == 1.0)
+check("a dark or a grey pixel has no colour", colour.share(colour.rows(painted([(300, 200, (15, 2, 2))])), 300, 200, [[0, 18]], 9, 0.45, 0.08) == 0.0
+      and colour.share(colour.rows(painted([])), 300, 200, [[0, 360]], 9, 0.45, 0.08) == 0.0)
+
+oak = config.load(REPO / "robots" / "ev3-base-oak" / "profile.json")
+check("the camera robot's profile gives every cube its hues, apart from each other", all(oak.vocabulary[k].get("hue_deg") for k in oak.vocabulary) and oak.colour is not None
+      and len({h for row in oak.vocabulary.values() for lo, hi in row["hue_deg"] for h in range(int(lo), int(hi) + 1)}) == sum(hi - lo + 1 for row in oak.vocabulary.values() for lo, hi in row["hue_deg"]))
+data = profile.load_profile(REPO / "robots" / "ev3-base-oak" / "profile.json", "sim").data
+for what, change in (("a hue with no rule", lambda b: [b.pop(k) for k in list(b) if k.startswith("colour_")]), ("a rule with one value missing", lambda b: b.pop("colour_share_min")),
+                     ("a rule and no hue", lambda b: [row.pop("hue_deg") for row in b["vocabulary"].values()]), ("a share over 1", lambda b: b.update(colour_share_min=20))):
+    bad = copy.deepcopy(data)
+    change(next(e for e in bad["sensors"].values() if e.get("kind") == "perception"))
+    try:
+        config.from_profile(bad)
+        check(f"must fail: {what}", False)
+    except config.ConfigError as exc:
+        check(f"must fail: {what}", "colour" in str(exc), exc)
 
 shutil.rmtree(tmp, True)
 check.done()

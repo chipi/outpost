@@ -18,7 +18,7 @@ from outpost_modelgate import Gateway
 from runfile import perceptioncontract as pc
 from runfile import steppedclock
 
-from outpost_perception import convert, imageclient, runclock
+from outpost_perception import colour, convert, imageclient, runclock
 from outpost_perception.config import Config
 
 BACKOFF_CAP = 10        # RFC-0053 3.2: after `unavailable`, the period doubled per failure in a row, at most 10 periods
@@ -158,8 +158,12 @@ class Asker:
         self.refused_in_a_row = self.unavailable_in_a_row = 0
         depth = (got.get("depth") or {}).get("values")
         evidence = {"frame_id": frame["id"], "answer_seq": self.seq + 1, "captured_at_ns": captured, "request_sha256": sha}
-        found, dropped, unranged = convert.detections(doc["items"], self.cfg.segment, self.cfg.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
+        items, off_colour, unread = colour.sift(doc["items"], frame, self.cfg.vocabulary, self.cfg.colour, convert.kind_of)
+        if unread:
+            self._say(f"the colours of {frame['id']} were not checked: {unread}")
+        found, dropped, unranged = convert.detections(items, self.cfg.segment, self.cfg.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
                                                       self.cfg.assoc_m, doc["model"], evidence)
+        dropped += off_colour
         self.counts["unranged"] += unranged
         if unranged:
             self._say(f"{unranged} item(s) of {frame['id']} had no depth and no ground range: not detections")

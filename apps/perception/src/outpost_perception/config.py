@@ -10,6 +10,8 @@ from runfile import profile
 SEGMENTS = ("vision.point", "vision.detect")
 MOUNT_KEYS = ("x_m", "y_m", "z_m", "roll_deg", "pitch_deg", "yaw_deg")
 
+COLOUR_KEYS = ("window_px", "saturation_min", "value_min", "share_min")
+
 
 class ConfigError(Exception):
     """The profile cannot give this process what it needs; said once at start, with the key."""
@@ -24,7 +26,7 @@ class Config:
     unscored_confidence: float
     max_calls_per_goal: int
     assoc_m: float
-    vocabulary: dict            # kind -> {radius_m, z0, z1, aliases?, radius_min_m?, radius_max_m?}
+    vocabulary: dict            # kind -> {radius_m, z0, z1, aliases?, radius_min_m?, radius_max_m?, hue_deg?}
     camera: str                 # the depth camera's sensor id
     mount: dict                 # x_m, y_m, z_m, roll_deg, pitch_deg, yaw_deg (a key the profile omits is 0), the pitch and height with the perception block's standing values added
     width_px: int
@@ -34,6 +36,7 @@ class Config:
     range_min_m: float
     moving_period_s: float      # start to start while the navigator says the robot is driving; the profile's period_s when it names none
     answer_delay_s: float | None = None      # how long an answer takes in a stepped run (RFC-0062), where the clock stands while the model works; None: such a run is refused
+    colour: dict | None = None               # window_px, saturation_min, value_min, share_min of the colour check (colour.py); None when no kind of the vocabulary names a hue
 
     @property
     def labels(self) -> list:
@@ -61,13 +64,19 @@ def from_profile(data: dict) -> Config:
         raise ConfigError(f"sensors.{perceiving[0]}.unscored_confidence {per['unscored_confidence']!r} is outside 0 to 1")
     if per.get("moving_period_s", per["period_s"]) < per["period_s"]:
         raise ConfigError(f"sensors.{perceiving[0]}.moving_period_s {per['moving_period_s']!r} is under period_s {per['period_s']!r}: driving asks less often, never more")
+    colour = {k: per[f"colour_{k}"] for k in COLOUR_KEYS if f"colour_{k}" in per}
+    hued = any("hue_deg" in row for row in per["vocabulary"].values())
+    if bool(colour) != hued or (hued and len(colour) != len(COLOUR_KEYS)):
+        raise ConfigError(f"sensors.{perceiving[0]}: the colour check needs a `hue_deg` in the vocabulary and all of {[f'colour_{k}' for k in COLOUR_KEYS]}, or none of them")
+    if hued and max(colour["saturation_min"], colour["value_min"], colour["share_min"]) > 1:
+        raise ConfigError(f"sensors.{perceiving[0]}: colour_saturation_min, colour_value_min and colour_share_min are parts of 1, not {colour}")
     mount = {k: float((cam.get("mount") or {}).get(k, 0.0)) for k in MOUNT_KEYS}
     mount["pitch_deg"] += float(per.get("standing_pitch_deg", 0.0))      # where the camera is when the body stands: the kit's weight tips it, and the mount says where it was built
     mount["z_m"] += float(per.get("standing_z_m", 0.0))
     return Config(per["segment"], float(per["period_s"]), float(per["max_answer_age_s"]), float(per["lost_after_s"]), float(per["unscored_confidence"]),
                   int(per["max_calls_per_goal"]), float(per["assoc_m"]), {k: dict(v) for k, v in per["vocabulary"].items()}, cameras[0], mount,
                   int(cam["width_px"]), int(cam["height_px"]), float(cam["hfov_deg"]), float(cam["range_m"]), float(cam["range_min_m"]),
-                  float(per.get("moving_period_s", per["period_s"])), float(per["answer_delay_s"]) if "answer_delay_s" in per else None)
+                  float(per.get("moving_period_s", per["period_s"])), float(per["answer_delay_s"]) if "answer_delay_s" in per else None, colour or None)
 
 
 def load(path) -> Config:

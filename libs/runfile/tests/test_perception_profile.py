@@ -64,6 +64,10 @@ CASES = {
     "a vocabulary row with z0 above z1": (lambda b: b["vocabulary"]["red_cube"].update(z0=0.2), "vocabulary"),
     "a vocabulary radius of 0": (lambda b: b["vocabulary"]["red_cube"].update(radius_m=0), "vocabulary"),
     "a vocabulary row with another key": (lambda b: b["vocabulary"]["red_cube"].update(colour="red"), "vocabulary"),
+    "a hue past 360": (lambda b: b["vocabulary"]["red_cube"].update(hue_deg=[[342, 378]]), "vocabulary"),
+    "a hue range the wrong way round": (lambda b: b["vocabulary"]["red_cube"].update(hue_deg=[[18, 0]]), "vocabulary"),
+    "no hue at all": (lambda b: b["vocabulary"]["red_cube"].update(hue_deg=[]), "vocabulary"),
+    "a hue with no provenance": (lambda b: b["vocabulary"]["red_cube"].update(hue_deg=[[0, 18]]), "vocabulary.red_cube.hue_deg"),
     "aliases that are not names": (lambda b: b["vocabulary"]["red_cube"].update(aliases=[1]), "vocabulary"),
     "no why": (lambda b: b.pop("why"), "why"),
 }

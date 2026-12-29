@@ -247,8 +247,10 @@ SENSOR_KINDS = {
     # gateway's (`vision.point` or `vision.detect`); `model` is the gateway block's alias the process asks (the host service refuses an alias the block lacks); the times are seconds; `assoc_m` is how close two detections of a kind in one answer are one (the process merges its own duplicates,
     # 3.8.1); `standing_pitch_deg` and `standing_z_m`, both optional, are what the body's rest adds to the camera's mount (the mount's signs: a nose-up body is a negative pitch), read by the
     # conversion only, since a world builds the camera from the mount and tips the body itself; `vocabulary` is the kinds the model is asked for, each with its nominal size (a declared prior, never read from the scene) and, optionally, other names for it
+    # and `hue_deg`, the hues its colour may have: a point the model gives for it is kept when `colour_share_min` of the `colour_window_px` square round it, in the picture the model saw, has one of them
+    # at `colour_saturation_min` and `colour_value_min` or more (all four, or no row with a `hue_deg`)
     "perception": {**SENSOR_ID, "segment": "str", "model": "alias", "period_s": "pos", "moving_period_s": "pos", "answer_delay_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos", "max_calls_per_goal": "int",
-                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "vocabulary": "vocab"},
+                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "colour_window_px": "int", "colour_saturation_min": "pos", "colour_value_min": "pos", "colour_share_min": "pos", "vocabulary": "vocab"},
 }
 
 
@@ -398,10 +400,12 @@ VOCAB_NUMBERS = ("radius_m", "z0", "z1", "radius_min_m", "radius_max_m")
 
 
 def _vocab_row(x) -> bool:
-    """One kind of a perception vocabulary: its nominal radius, its height band (metres above the floor), and optionally a range for a measured radius and other names for the kind."""
-    if not isinstance(x, dict) or not {"radius_m", "z0", "z1"} <= set(x) or set(x) - {*VOCAB_NUMBERS, "aliases"}:
+    """One kind of a perception vocabulary: its nominal radius, its height band (metres above the floor), and optionally a range for a measured radius, other names for the kind and the hues of its colour."""
+    if not isinstance(x, dict) or not {"radius_m", "z0", "z1"} <= set(x) or set(x) - {*VOCAB_NUMBERS, "aliases", "hue_deg"}:
         return False
     if not all(_is_number(x[k]) and (x[k] > 0 if k.startswith("radius") else True) for k in VOCAB_NUMBERS if k in x) or x["z0"] > x["z1"]:
+        return False
+    if "hue_deg" in x and not (isinstance(x["hue_deg"], list) and x["hue_deg"] and all(isinstance(r, list) and len(r) == 2 and all(_is_number(h) for h in r) and 0 <= r[0] < r[1] <= 360 for r in x["hue_deg"])):
         return False
     return "aliases" not in x or (isinstance(x["aliases"], list) and all(isinstance(a, str) and a for a in x["aliases"]))
 
@@ -454,7 +458,7 @@ def _leaf(v, kind: str, where: str) -> None:
                 "nonneg": "a number, 0 or more", "num": "a number", "strs": "a list of strings", "ints": "a list of whole numbers",
                 "nums": "a list of numbers above 0", "pos3": "a list of three numbers above 0", "num3": "a list of three numbers", "pos_map": "an object of numbers above 0",
                 "num_map": "an object of numbers", "str_map": "an object of field names to non-empty texts",
-                "vocab": "an object of kind name to {radius_m above 0, z0, z1 with z0 not above z1; optional radius_min_m, radius_max_m above 0, aliases a list of strings}"}[kind]
+                "vocab": "an object of kind name to {radius_m above 0, z0, z1 with z0 not above z1; optional radius_min_m, radius_max_m above 0, aliases a list of strings, hue_deg a list of [from, to] pairs in degrees, 0 to 360}"}[kind]
         raise FormatError(f"{where} must be {want}, not {v!r}")
 
 
@@ -500,7 +504,7 @@ def counted(raw: dict, schema, prefix: str = "") -> list:
         elif kind in ("pos_map", "num_map", "alias"):      # an alias is a text that is a choice, so it carries a provenance as a number does
             out.append(f"{prefix}{k}")
         elif kind == "vocab" and isinstance(v, dict):
-            out += [f"{prefix}{k}.{name}.{f}" for name, row in v.items() if isinstance(row, dict) for f in VOCAB_NUMBERS if f in row]
+            out += [f"{prefix}{k}.{name}.{f}" for name, row in v.items() if isinstance(row, dict) for f in (*VOCAB_NUMBERS, "hue_deg") if f in row]
         elif _is_number(v) or (isinstance(v, list) and any(_is_number(x) for x in v)):
             out.append(f"{prefix}{k}")
     return out
