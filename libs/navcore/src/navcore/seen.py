@@ -117,6 +117,7 @@ class Seeker:
                 sightings = sum(bool(self.sighted(a)) for a in got)
                 if sightings == 0 or n - sightings > 1 or n >= LOOK_ANSWERS:
                     break
+            self.nav.keep_lease()
             time.sleep(POLL_S)
         return n
 
@@ -265,6 +266,7 @@ class Seeker:
                 return f"target_not_where_it_was: the robot stands where the {self.wanted[obj.kind]} was seen and {len(got)} answers do not have it there"
             if self.nav.intake.final:
                 break
+            self.nav.keep_lease()
             time.sleep(POLL_S)
         return f"target_not_checked: the robot stands where the {self.wanted[obj.kind]} was seen and no answer after its arrival says it is still there"
 
