@@ -428,5 +428,33 @@ for what, change in (("a hue with no rule", lambda b: [b.pop(k) for k in list(b)
     except config.ConfigError as exc:
         check(f"must fail: {what}", "colour" in str(exc), exc)
 
+# ---- a thing the goal names in its own words -----------------------------------------------------------------------------------------------------
+naming = dataclasses.replace(cfg, unlisted={"radius_m": 0.08, "z0": 0.0, "z1": 0.3})
+r = Rig("named", good(("shoe", 320, 240), ("red cube", 200, 240), ("lamp", 10, 10)), config=naming)
+r.asker.begin(names=["Shoe"])
+res = r.asker.ask_once()
+kinds = {d["kind"]: d for d in res["detections"]}
+check("a goal's own word is asked for beside the kinds, and found as a kind of that name", set(kinds) == {"shoe", "red_cube"} and res["dropped"] == [{"label": "lamp", "n": 1}] and pc.check_result(res) == [], res)
+check("... placed by the depth, with the profile's size for things it does not list", kinds["shoe"]["evidence"]["ranged_by"] == "depth" and kinds["shoe"]["radius"] == 0.08 and kinds["shoe"]["z1"] == 0.3, kinds["shoe"])
+r.asker.begin()
+res = r.asker.ask_once()
+check("the next goal does not look for it", [d["kind"] for d in res["detections"]] == ["red_cube"] and {"label": "shoe", "n": 1} in res["dropped"], res)
+r.asker.begin(names=["cube", "red cube"])
+check("a word the profile lists, by its name or another, is that kind and nothing new", set(r.asker.vocabulary) == set(cfg.vocabulary))
+calls, _ = r.messages()
+check("the record says what was asked for, goal by goal", [c["request"]["query"]["labels"] for c in calls] == [["red cube", "blue ball", "shoe"], ["red cube", "blue ball"]], [c["request"]["query"] for c in calls])
+r.close()
+r = Rig("named-far", good(("shoe", 320, 300), ("red cube", 200, 300)), face_kw={"depth_mm": 0}, config=naming)
+r.asker.begin(names=["shoe"])
+res = r.asker.ask_once()
+check("with no depth there it is not placed by the floor, as a listed kind is: nobody declared its height", [d["kind"] for d in res["detections"]] == ["red_cube"] and r.asker.counts["unranged"] == 1, res)
+try:
+    r.asker.cfg = cfg
+    r.asker.begin(names=["shoe"])
+    check("must fail: a profile with no size for unlisted things looks for none", False)
+except ValueError as exc:
+    check("must fail: a profile with no size for unlisted things looks for none", "unlisted" in str(exc), exc)
+r.close()
+
 shutil.rmtree(tmp, True)
 check.done()

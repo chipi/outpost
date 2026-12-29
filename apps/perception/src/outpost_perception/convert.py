@@ -83,7 +83,8 @@ def kind_of(label: str, vocabulary: dict) -> str | None:
 
 def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: dict, depth: list | None, unscored: float, assoc_m: float, model: str, evidence: dict) -> tuple:
     """(the answer's detections, `dropped`, the count that could not be given a range). Seam 7's nine keys and an `evidence` object; one detection per kind within `assoc_m` of another, since the
-    semantic map counts one sighting per detection. A label outside the vocabulary is dropped and counted; an item with neither a depth nor a ground range is not a detection (counted, said by the caller)."""
+    semantic map counts one sighting per detection. A row with `depth_only` (a thing the goal named, whose height nobody declared: `ask.Asker.begin`) is placed by a depth or not at all.
+    A label outside the vocabulary is dropped and counted; an item with neither a depth nor a ground range is not a detection (counted, said by the caller)."""
     found, dropped, unranged = [], {}, 0
     for item in items:
         kind = kind_of(item["label"], vocabulary)
@@ -99,6 +100,9 @@ def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: d
         z = depth_at(depth, intr["width"], intr["height"], u, v) if depth is not None else None
         if z is not None:
             ranged, point = "depth", behind_face(mount, at_depth(mount, intr, u, v, z), row["radius_m"])
+        elif row.get("depth_only"):
+            unranged += 1
+            continue
         else:
             plane = (row["z0"] + row["z1"]) / 2.0 if box is None else 0.0        # a point is the object's middle, a box's bottom edge is on the floor
             hit = on_plane(mount, intr, u, v, plane)

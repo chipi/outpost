@@ -6,7 +6,8 @@ recording and the asking at once (the referee died: paid calls must not go on wi
     streams.list         {active: ["answers", "calls"], offered: [...]}      the streams the process always runs; the referee records "what runs"
     controller.acquire   {controller: true}  or the refusal `held`
     controller.release   {controller: false}
-    record.start         (the controller) {streams?, max_s?, max_usd?, decimate_hz?, note?} -> {path, streams, max_s, max_usd}: a recording and the asks begin, the goal's first moment
+    record.start         (the controller) {streams?, max_s?, max_usd?, names?, decimate_hz?, note?} -> {path, streams, max_s, max_usd, names}: a recording and the asks begin, the goal's first moment.
+                         `names`: things to look for in the goal's own words, beside the profile's kinds; `cannot_name` when the profile gives no size for them
     record.stop          (the controller) {path, messages, perception}: the file whole; a call in flight is written `goal_ended` and abandoned (Q27)
     record.status        {recording: bool, path?, messages?, perception?: what the goal's asks did and cost so far, while it records}
 
@@ -14,12 +15,17 @@ A command the reader has and this process has not (`settings.apply`, `streams.st
 """
 
 import json
+import re
 import socketserver
 import threading
 import uuid
 
 from outpost_perception import CONTROL_CONTRACT, PROTOCOL
 from outpost_perception.record import STREAMS, Recording, Refused, program_version
+
+
+NAME = re.compile(r"[^\W\d_][\w' -]{0,39}")      # a few plain words: they go into the model's prompt
+NAMES_MAX = 5
 
 
 class RpcError(Exception):
@@ -35,9 +41,9 @@ def refusal(code: str, message: str) -> RpcError:
 class Control:
     """The state behind the seam: who is the controller, and the goal's recording and loop. `start_goal(max_s)` -> a Loop (already started) and `recording`: the process's own."""
 
-    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True):
+    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True, can_name=lambda names: False):
         self.costs = costs          # its calls may cost money (every gateway but a test's stand-in): no goal starts without saying how much
-        self.recording, self.make_loop, self.say = recording, make_loop, say
+        self.recording, self.make_loop, self.say, self.can_name = recording, make_loop, say, can_name
         self._lock = threading.Lock()
         self._controller = None
         self.loop = None
@@ -74,6 +80,11 @@ class Control:
         for name, v, what in (("max_s", max_s, "seconds"), ("max_usd", max_usd, "dollars, 0 or more")):
             if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not abs(v) < float("inf") or (name == "max_usd" and v < 0)):
                 raise RpcError(-32602, f"param '{name}' must be a number of {what}")
+        names = params.get("names") or []
+        if not isinstance(names, list) or len(names) > NAMES_MAX or not all(isinstance(n, str) and NAME.fullmatch(n) for n in names):
+            raise RpcError(-32602, f"param 'names' is a list of at most {NAMES_MAX} things, each a few plain words of at most 40 characters")
+        if names and not self.can_name(names):
+            raise refusal("cannot_name", f"this robot's profile gives no size for a thing it does not list: it cannot look for {', '.join(names)}")
         if self.costs and max_usd is None:
             raise refusal("no_budget", "a goal that asks a model says what it may spend (`max_usd`): the goal's budget.usd")
         with self._lock:
@@ -86,9 +97,9 @@ class Control:
         except Refused as exc:
             raise refusal("write_failed", str(exc)) from None
         with self._lock:
-            self.loop = self.make_loop(max_s, max_usd)
+            self.loop = self.make_loop(max_s, max_usd, *([names] if names else []))
         self.loop.start()
-        return {"path": str(path), "streams": list(STREAMS), "max_s": max_s, "max_usd": max_usd}
+        return {"path": str(path), "streams": list(STREAMS), "max_s": max_s, "max_usd": max_usd, "names": names}
 
     def stop(self) -> dict:
         with self._lock:

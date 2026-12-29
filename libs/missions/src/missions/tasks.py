@@ -7,7 +7,7 @@ from harness.loop import ASKS, BUDGET, ENDS, OPEN, REFUSALS, Loop  # noqa: F401 
 
 from . import goals
 from .errors import PlanError
-from .planner import CONTACT_WORDS, match
+from .planner import CONTACT_WORDS, match, thing
 
 COME_BACK = "come back to where I started"
 SEVERAL_MIN = 15.0      # a search for several kinds is the whole tour, and a drive up to each
@@ -27,6 +27,14 @@ def kinds_of(inputs: dict) -> list:
     """The kinds a find looks for: `what` is one, or a list of them."""
     what = inputs["what"]
     return what if isinstance(what, list) else [what]
+
+
+def _named(i: dict, seen_kinds) -> tuple:
+    """The find's inputs with each unlisted name as a kind, and the kinds perception then sees; PlanError for words that name no thing."""
+    names = [k if k in seen_kinds else thing(k) for k in kinds_of(i)]
+    if None in names:
+        raise PlanError("bad_inputs", f"{kinds_of(i)[names.index(None)]!r} does not name one thing to look for")
+    return {**i, "what": names if isinstance(i["what"], list) else names[0]}, {*seen_kinds, *names}
 
 
 def _find(i: dict, seen_kinds) -> dict:
@@ -61,13 +69,15 @@ def tools_of(goal_kinds) -> list:
     return [t for t in TOOLS if need[t] in set(goal_kinds)]
 
 
-def goal_of(tool, inputs, tools, *, seen_kinds=(), must_not=(), name: str | None = None) -> dict:
-    """The validated goal a tool call is. PlanError when the tool is not this robot's or an input is not what it says."""
+def goal_of(tool, inputs, tools, *, seen_kinds=(), must_not=(), name: str | None = None, any_name: bool = False) -> dict:
+    """The validated goal a tool call is. `any_name`: a find may name a thing no recogniser lists, in plain words, and the robot looks for it through perception. PlanError when the tool is not this robot's or an input is not what it says."""
     if tool not in tools:
         raise PlanError("bad_tool", f"this robot has no tool {tool!r}; it has {', '.join(tools) or 'none'}")
     fields, make = TOOLS[tool]
     if not isinstance(inputs, dict) or set(inputs) - set(fields) or [f for f, needed in fields.items() if needed and f not in inputs]:
         raise PlanError("bad_inputs", f"{tool} takes {{{', '.join(f if n else f + '?' for f, n in fields.items())}}}, not {inputs!r}")
+    if tool == "find" and any_name:
+        inputs, seen_kinds = _named(inputs, seen_kinds)
     spec = _find(inputs, seen_kinds) if tool == "find" else make(inputs)
     return goals.validate({**spec, "name": name or tool, "must_not": list(must_not)})
 
@@ -89,16 +99,16 @@ class Task(Loop):
     WORKED = ("reached", *Loop.WORKED)
     STOPPED, NO_STEP = "the robot was stopped", "a step this robot can do"
 
-    def __init__(self, text: str, planner, tools: list, *, seen_kinds=(), must_not=(), kinds=None, areas=None, labels=None, within=None, **loop):
+    def __init__(self, text: str, planner, tools: list, *, seen_kinds=(), must_not=(), kinds=None, areas=None, labels=None, within=None, any_name=False, **loop):
         """`within`: the world's name and bounds, which a point must be inside (None: not checked). `kinds`, `areas`, `labels`: the only object kinds, area ids and names of known objects a step may name (None: not checked); a robot must not search for what it cannot recognise.
         The rest is the loop's."""
         super().__init__(text, planner, tools, **loop)
         self.seen_kinds, self.must_not = frozenset(seen_kinds), list(must_not)
-        self.within = within
+        self.within, self.any_name = within, any_name
         self.kinds, self.areas, self.labels = (None if q is None else frozenset(q) for q in (kinds, areas, labels))
 
     def _goal(self, step: dict) -> dict:
-        return goal_of(step["tool"], step["inputs"], self.tools, seen_kinds=self.seen_kinds, must_not=self.must_not, name=step["say"])
+        return goal_of(step["tool"], step["inputs"], self.tools, seen_kinds=self.seen_kinds, must_not=self.must_not, name=step["say"], any_name=self.any_name)
 
     def goal(self) -> dict:
         return self._goal(self.current())
@@ -109,7 +119,7 @@ class Task(Loop):
     def check(self, step: dict) -> None:
         self._goal(step)
         i = step["inputs"]
-        blind = [k for k in kinds_of(i) if k not in self.kinds] if self.kinds is not None and step["tool"] == "find" else []
+        blind = [k for k in kinds_of(i) if k not in self.kinds] if self.kinds is not None and not self.any_name and step["tool"] == "find" else []
         if blind:
             raise PlanError("bad_inputs", f"this robot cannot recognise {blind[0]!r}; it knows {', '.join(sorted(self.kinds)) or 'nothing by sight'}")
         if self.labels is not None and step["tool"] == "go_to_object" and i["label"] not in self.labels:
@@ -152,6 +162,10 @@ def _part(part: str, ctx, home, before: list) -> tuple:
         several = [_words(k) for k in ctx.kinds if name and _words(k).split()[-1] == name.rstrip("s")]
         if found is None and len(several) > 1:
             return None, f"I don't understand which {name} you mean: I know the {', the '.join(several[:-1])} and the {several[-1]}"
+        if found is None and ctx.any_name:
+            found = {"kind": thing(name)} if thing(name) else None
+            if found is None:
+                return None, f"I don't understand what {name!r} is"
         if found is None:
             return None, f"this robot cannot recognise {name!r}; it knows {', '.join(sorted(_words(k) for k in ctx.kinds)) or 'nothing by sight'}"
         if "label" in found:

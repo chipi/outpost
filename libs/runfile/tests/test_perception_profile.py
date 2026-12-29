@@ -69,6 +69,9 @@ CASES = {
     "no hue at all": (lambda b: b["vocabulary"]["red_cube"].update(hue_deg=[]), "vocabulary"),
     "a hue with no provenance": (lambda b: b["vocabulary"]["red_cube"].update(hue_deg=[[0, 18]]), "vocabulary.red_cube.hue_deg"),
     "aliases that are not names": (lambda b: b["vocabulary"]["red_cube"].update(aliases=[1]), "vocabulary"),
+    "a size for unlisted things with no height band": (lambda b: b.update(unlisted={"radius_m": 0.08}), "unlisted"),
+    "a size for unlisted things with a hue: nothing is known of their colour": (lambda b: b.update(unlisted={"radius_m": 0.08, "z0": 0.0, "z1": 0.3, "hue_deg": [[0, 18]]}), "unlisted"),
+    "a size for unlisted things with no provenance": (lambda b: b.update(unlisted={"radius_m": 0.08, "z0": 0.0, "z1": 0.3}), "provenance.unlisted"),
     "no why": (lambda b: b.pop("why"), "why"),
 }
 for name, (fn, word) in CASES.items():
@@ -85,4 +88,12 @@ try:
 except profile.FormatError as exc:
     good = str(exc)
 check("a radius range is a valid optional pair, each with its kind", good is True, good)
+row["unlisted"] = {"radius_m": 0.08, "z0": 0.0, "z1": 0.3}
+row["provenance"]["unlisted"] = "assumed"
+try:
+    profile.validate_profile(ok)
+    good = True
+except profile.FormatError as exc:
+    good = str(exc)
+check("a size for the things a goal names and the vocabulary does not is a valid option", good is True, good)
 check.done()

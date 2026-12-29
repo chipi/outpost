@@ -23,7 +23,7 @@ from pathlib import Path
 
 from outpost_modelgate.keyfile import KeyFileError
 
-from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, gatewayconf, imageclient, record, runclock, seam
+from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, convert, gatewayconf, imageclient, record, runclock, seam
 
 STEPPED_IMAGE_S = 60.0      # a stepped run stands still while the machine holds the simulator: only the clock's own limit ends the wait for a picture
 READY_S = 30.0      # chosen, as the reader's and the face's: the face binds its socket after the host service started the robot
@@ -71,11 +71,12 @@ def build(args, registry, key, gateway=None):
     asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), keep_depth=True, run_clock=clock,
                       **({} if clock is None else {"image": functools.partial(imageclient.image, timeout=STEPPED_IMAGE_S)}), say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
 
-    def make_loop(max_s, max_usd=None):
-        asker.begin(max_s, max_usd)
+    def make_loop(max_s, max_usd=None, names=()):
+        asker.begin(max_s, max_usd, names)
         return ask.Loop(asker)
 
-    return cfg, control.Control(rec, make_loop, say=asker._say, costs=not getattr(args, "stand_in", False)), asker
+    return cfg, control.Control(rec, make_loop, say=asker._say, costs=not getattr(args, "stand_in", False),
+                                can_name=lambda names: cfg.unlisted is not None or all(convert.kind_of(n, cfg.vocabulary) for n in names)), asker
 
 
 def serve(args, registry=None, key=None, gateway=None) -> None:

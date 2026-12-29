@@ -248,9 +248,10 @@ SENSOR_KINDS = {
     # 3.8.1); `standing_pitch_deg` and `standing_z_m`, both optional, are what the body's rest adds to the camera's mount (the mount's signs: a nose-up body is a negative pitch), read by the
     # conversion only, since a world builds the camera from the mount and tips the body itself; `vocabulary` is the kinds the model is asked for, each with its nominal size (a declared prior, never read from the scene) and, optionally, other names for it
     # and `hue_deg`, the hues its colour may have: a point the model gives for it is kept when `colour_share_min` of the `colour_window_px` square round it, in the picture the model saw, has one of them
-    # at `colour_saturation_min` and `colour_value_min` or more (all four, or no row with a `hue_deg`)
+    # at `colour_saturation_min` and `colour_value_min` or more (all four, or no row with a `hue_deg`). `unlisted`, optional, is the nominal size of a thing a goal names and the vocabulary does not:
+    # without it such a goal is refused
     "perception": {**SENSOR_ID, "segment": "str", "model": "alias", "period_s": "pos", "moving_period_s": "pos", "answer_delay_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos",
-                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "colour_window_px": "int", "colour_saturation_min": "pos", "colour_value_min": "pos", "colour_share_min": "pos", "vocabulary": "vocab"},
+                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "colour_window_px": "int", "colour_saturation_min": "pos", "colour_value_min": "pos", "colour_share_min": "pos", "vocabulary": "vocab", "unlisted": "unlisted"},
 }
 
 
@@ -448,6 +449,8 @@ def _leaf(v, kind: str, where: str) -> None:
                                                      for k, x in v.items())
     elif kind == "str_map":
         ok = isinstance(v, dict) and bool(v) and all(isinstance(k, str) and k and isinstance(x, str) and x.strip() for k, x in v.items())
+    elif kind == "unlisted":
+        ok = isinstance(v, dict) and set(v) == {"radius_m", "z0", "z1"} and _vocab_row(v)
     elif kind == "vocab":
         ok = isinstance(v, dict) and bool(v) and all(isinstance(k, str) and k and _vocab_row(x) for k, x in v.items())
     else:
@@ -460,6 +463,7 @@ def _leaf(v, kind: str, where: str) -> None:
                 "nonneg": "a number, 0 or more", "num": "a number", "strs": "a list of strings", "ints": "a list of whole numbers",
                 "nums": "a list of numbers above 0", "pos3": "a list of three numbers above 0", "num3": "a list of three numbers", "pos_map": "an object of numbers above 0",
                 "num_map": "an object of numbers", "str_map": "an object of field names to non-empty texts",
+                "unlisted": "{radius_m above 0, z0, z1 with z0 not above z1}",
                 "vocab": "an object of kind name to {radius_m above 0, z0, z1 with z0 not above z1; optional radius_min_m, radius_max_m above 0, aliases a list of strings, hue_deg a list of [from, to] pairs in degrees, 0 to 360}"}[kind]
         raise FormatError(f"{where} must be {want}, not {v!r}")
 
@@ -503,7 +507,7 @@ def counted(raw: dict, schema, prefix: str = "") -> list:
         if isinstance(v, dict) and isinstance(kind, dict):
             if "measured" not in v:
                 out += counted(v, kind, f"{prefix}{k}.")
-        elif kind in ("pos_map", "num_map", "alias"):      # an alias is a text that is a choice, so it carries a provenance as a number does
+        elif kind in ("pos_map", "num_map", "unlisted", "alias"):      # an alias is a text that is a choice, so it carries a provenance as a number does
             out.append(f"{prefix}{k}")
         elif kind == "vocab" and isinstance(v, dict):
             out += [f"{prefix}{k}.{name}.{f}" for name, row in v.items() if isinstance(row, dict) for f in (*VOCAB_NUMBERS, "hue_deg") if f in row]
