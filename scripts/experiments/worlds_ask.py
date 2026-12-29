@@ -246,6 +246,7 @@ def main() -> int:
     q.add_argument("--model", required=True)
     q.add_argument("--cap-usd", type=float, required=True)
     q.add_argument("--detail", choices=list(designer.DETAIL), help="design each new world first, with this much in it")
+    q.add_argument("--briefs", type=Path, default=BRIEFS, help="another file of briefs, in the same form")
     q.add_argument("--only", help="brief numbers, 1,2,3")
     q.add_argument("--out", type=Path, required=True)
     sub.add_parser("report").add_argument("--out", type=Path, required=True)
@@ -258,7 +259,9 @@ def main() -> int:
         report(a.out)
         return 0
     a.out.mkdir(parents=True, exist_ok=True)
-    briefs = json.loads(BRIEFS.read_text())["briefs"]
+    if a.detail:
+        DESIGN["detail"] = a.detail
+    briefs = json.loads(a.briefs.read_text())["briefs"]
     briefs = [b for b in briefs if not a.only or b["n"] in {int(n) for n in a.only.split(",")}]
     try:
         model = Priced(read_key_file(a.env_file, var="LITELLM_API_BASE"), read_key_file(a.env_file, var="LITELLM_API_KEY"), a.model, a.cap_usd, a.out / "calls.jsonl")

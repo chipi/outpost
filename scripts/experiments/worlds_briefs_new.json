@@ -1,0 +1,149 @@
+{
+ "about": "Five more briefs, each with one change, judged as worlds_briefs.json is. Written on 2026-12-29, after the instructions were improved on the first seventeen and before any model saw these.",
+ "words": {
+  "end": "how the request should end",
+  "rooms": "at least this many named rooms",
+  "things": "each at least this many (put, grid)",
+  "loose": "at least this many that the robot has not on its map",
+  "steps": "building steps that must be there",
+  "reach": "at least / at most this share of the free floor",
+  "side": "the longest side, from and to, metres",
+  "doors": "every doorway from and to, metres",
+  "same": "how many of the steps before the change may differ after it, at most"
+ },
+ "briefs": [
+  {
+   "n": 18,
+   "ask": "A small hotel floor: a corridor with six bedrooms, and a bathroom beside each one.",
+   "want": {
+    "end": "done",
+    "rooms": 12,
+    "things": {
+     "bed": 6,
+     "toilet": 6
+    },
+    "reach_min": 0.9,
+    "side": [
+     10,
+     50
+    ]
+   },
+   "change": "Close one of the bedrooms: its door is shut today.",
+   "then": {
+    "end": "done",
+    "rooms": 12,
+    "shut": 1,
+    "same": 1
+   }
+  },
+  {
+   "n": 19,
+   "ask": "A school classroom with twenty desks in rows, a whiteboard at the front and a reading corner.",
+   "want": {
+    "end": "done",
+    "rooms": 1,
+    "things": {
+     "desk": 20,
+     "whiteboard": 1,
+     "shelf": 1
+    },
+    "reach_min": 0.8,
+    "side": [
+     6,
+     20
+    ]
+   },
+   "change": "Leave a few books lying on the floor.",
+   "then": {
+    "end": "done",
+    "things": {
+     "desk": 20
+    },
+    "loose": 3,
+    "same": 0
+   }
+  },
+  {
+   "n": 20,
+   "ask": "A little park with a path, picnic tables, trees and a pond to stay out of.",
+   "want": {
+    "end": "done",
+    "things": {
+     "picnic table": 2
+    },
+    "trees": 5,
+    "reach_min": 0.6,
+    "side": [
+     12,
+     80
+    ]
+   },
+   "change": "Add street lamps along the path.",
+   "then": {
+    "end": "done",
+    "things": {
+     "street lamp": 2,
+     "picnic table": 2
+    },
+    "same": 0
+   }
+  },
+  {
+   "n": 21,
+   "ask": "A laundry room in a cellar: washing machines along one wall, a long table to fold on, and a narrow door.",
+   "want": {
+    "end": "done",
+    "rooms": 1,
+    "things": {
+     "washing machine": 3
+    },
+    "tables": 1,
+    "doors": [
+     0.5,
+     0.8
+    ],
+    "side": [
+     3,
+     15
+    ]
+   },
+   "change": "Put two pillars in the middle.",
+   "then": {
+    "end": "done",
+    "things": {
+     "washing machine": 3,
+     "pillar": 2
+    },
+    "same": 0
+   }
+  },
+  {
+   "n": 22,
+   "ask": "A studio flat for one person who works from home and loves plants.",
+   "want": {
+    "end": "done",
+    "rooms": 1,
+    "things": {
+     "bed": 1,
+     "desk": 1,
+     "plant": 4,
+     "toilet": 1
+    },
+    "reach_min": 0.8,
+    "side": [
+     4,
+     14
+    ]
+   },
+   "change": "A cat has moved in.",
+   "then": {
+    "end": "done",
+    "things": {
+     "bed": 1,
+     "desk": 1
+    },
+    "same": 0
+   }
+  }
+ ]
+}
