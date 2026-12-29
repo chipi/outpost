@@ -1,8 +1,9 @@
 # The navigation plan: what standard robots have and ours lack
 
-Status: **plan, 2026-12-29.** The operator approved steps 1 to 4 on that day, for the simulator only,
-and asked for a plan of the rest. Steps 5 to 9 are not built. It comes from two reviews of that day
-(how the robots know where they are; which standard parts are missing), checked against the code.
+Status: **plan, 2026-12-29.** The operator approved the steps on that day, for the
+simulator only, with the settings they need in the robots' profiles. The table says what is built. It
+comes from two reviews of that day (how the robots know where they are; which standard parts are
+missing), checked against the code.
 
 What the operator asked for: a robot that finds its way in a flat it knows, with the sensors it has.
 Not every robot has a lidar; most have a camera and some depth sensor. So every step takes
@@ -13,23 +14,38 @@ Not every robot has a lidar; most have a camera and some depth sensor. So every 
 | Step | What changes | What it is for | How it is proved | State |
 | --- | --- | --- | --- | --- |
 | 1 | The position is corrected against the known map from the depth camera (`map_fix@1`) | the robot lost track: up to 24 cm off, an echo then shut a doorway | 18 drives a side, then 3 three-box searches a side | built, being compared |
-| 2 | The same from the lidar, for a robot that has one | the camera sees one side only | the same drives, camera alone against camera and lidar | not built |
+| 2 | The same for the duck, from the depth sensor and camera it has | the duck has no lidar; what we build must work with cameras | first on its recorded runs, then before and after in its simulator | not built |
 | 3 | A speed that rises gently, and a stop that begins in time | wheels spin at every start; the robot rolls past its goal | shortfall on straight drives; distance past the goal | not built |
 | 4 | A simulated gyro that drifts like a real one; then the turn-slip constant goes | today's gyro is perfect, so the tests are too kind | steps 1 and 2 hold with it | not built |
-| 5 | Backing out when wedged, then turning and trying again (wheeled robots) | "no room to turn" ends the goal at once | the two kitchen drives, and the saved starts that ended so | not built, needs a go |
-| 6 | The depth camera sees obstacles too, and clears those that are gone | one narrow distance sensor sees everything today; an echo stays for good | saved drives: doorways shut by something not there | not built, needs a go |
-| 7 | More distance kept while the position is unsure, less when it is sure | margins are fixed however lost the robot is | touches and goals reached on the long drives | not built, needs a go |
-| 8 | One safety stop for every movement, with a slow zone before it | the stops sit in several places; turning and backing have their own | no more touches, no more stops than before | not built, needs a go |
-| 9 | One ordered list of what to try when stuck, with a count for each | the attempts are spread through one long loop | same drives, same or better; each attempt told in the run | not built, needs a go |
+| 5 | Backing out when wedged, then turning and trying again (wheeled robots) | "no room to turn" ends the goal at once | the two kitchen drives, and the saved starts that ended so | not built |
+| 6 | The depth camera sees obstacles too, and clears those that are gone | one narrow distance sensor sees everything today; an echo stays for good | saved drives: doorways shut by something not there | not built |
+| 7 | More distance kept while the position is unsure, less when it is sure | margins are fixed however lost the robot is | touches and goals reached on the long drives | not built |
+| 8 | One safety stop for every movement, with a slow zone before it | the stops sit in several places; turning and backing have their own | no more touches, no more stops than before | not built |
+| 9 | One ordered list of what to try when stuck, with a count for each | the attempts are spread through one long loop | same drives, same or better; each attempt told in the run | not built |
+| 10 | The same from a lidar, for a robot that has one | the camera sees one side only | the same drives, camera alone against camera and lidar | not built, last by the operator's order |
 
 ## Why this order
 
+- **Cameras before the lidar** (the operator, 2026-12-29): the duck has no lidar, and it must work well
+  with the camera and the depth sensor it has.
 - **Position first.** Steps 5 to 7 all act on where the robot believes it is and where it believes
   the obstacles are. Built on a wrong position they move the fault.
 - **Backing out before the rest of the new behaviour.** It is small and it ended both kitchen drives.
 - **Clearing only from a sensor that can clear.** The single wide echo sensor cannot say that a place
   is empty: a slanted wall gives no echo either. The depth camera and a lidar can.
 - **Step 8 before 9.** Whatever is tried when stuck then passes the same stop.
+
+## The duck, checked first (2026-12-29)
+
+- The duck builds its own map with its 8x8 depth sensor (`mapd@1`); step 1 corrects against a map
+  that is given. So step 2 is not a copy of step 1.
+- In 29 of the 30 runs of the final round finished by 21:56, its position was within 7 cm of the
+  truth at worst, 4 cm in the middle run. In the other, `ch26-s4`, the two agreed within about 4 cm
+  until its control program stopped for 5.7 s and it fell.
+- Its simulated odometry is nearly the truth, so today there is nothing for a correction to correct.
+  A real duck's will drift. So the duck's odometry gets a realistic drift first (step 4), and step 2
+  is judged with it.
+- No camera picture is used by its navigator today; step 6 is where its sensors gain most.
 
 ## What each new behaviour must keep
 
