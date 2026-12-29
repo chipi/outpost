@@ -640,7 +640,8 @@ that price too: the provider may bill it.
   it the start is refused, and the message says so. Any other goal that names none pays for no picture.
 - `usd` is what one run may spend. It is never part of a saved goal: Mission Control works it out from
   what its request has left (`spend_usd` there).
-- When the goal has ended, `goal.status`'s `progress` carries `spend {usd, calls, unpriced}`:
+- `goal.status`'s `progress` carries `spend {usd, calls, unpriced}`, so far while the goal runs (a
+  few seconds old, without the call that is out) and all of it once it has ended:
   `unpriced` counts the calls whose reply named no price, each taken to cost 0.01. The same is in
   `runner.json`, `perception_part.spend`.
 - A search with nothing found when no further call is allowed ends `failed`, and its reason says whose

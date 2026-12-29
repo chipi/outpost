@@ -69,7 +69,13 @@ def get(path):
 
 
 def wait(page, js, timeout=60000):
-    page.wait_for_function(js, timeout=timeout)
+    try:
+        page.wait_for_function(js, timeout=timeout)
+    except Exception:       # whose fault it is: what the server has, beside what the page shows
+        print("STUCK the server:", [{k: t[k] for k in ("id", "robot", "state", "thinking", "steps")} for t in get("/tasks?limit=2")["tasks"]])
+        print("STUCK the runs:", [{k: r.get(k) for k in ("id", "robot", "state", "reason")} for r in get("/goal-runs?limit=3")["runs"][:3]])
+        print("STUCK the page:", page.evaluate("JSON.stringify([window.__mc.S.robot, window.__mc.S.conn, window.__mc.task.task])"))
+        raise
 
 
 STATE_IS = "document.getElementById('task').dataset.state === '{}' && !!window.__mc.task.task"
@@ -144,10 +150,20 @@ with sync_playwright() as p:
         check(f"{view}: the sum typed is the request's", get("/tasks?robot=fake-1&limit=1")["tasks"][0]["budget"]["usd"] == 0.2)
         page.click("#task [data-action=task-option] >> nth=1")
         wait(page, STATE_IS.format("proposed"))
+        lost = []
+        page.route("**/api/v1/goal-runs/*", lambda route: (lost.append(route.request.url), route.abort()) if route.request.method == "GET" else route.continue_())
         page.click("#task [data-action=task-start]")
         wait(page, STATE_IS.format("done"))
+        check(f"{view}: the page says the task is over also when the run's own details did not come", len(lost) > 0, lost[:2])
+        page.unroute("**/api/v1/goal-runs/*")
         check(f"{view}: and when it is over it says what it cost", "about $0.030 of at most $0.20 spent" in page.locator("#task-meta").inner_text(), page.locator("#task-meta").inner_text())
         page.screenshot(path=str(SHOTS / f"task-{view}-spent.png"))
+        said = page.evaluate("""() => {
+            const t = JSON.parse(JSON.stringify(TK.task)), step = t.steps.find((s) => s.run), run = S.runs.find((r) => r.id === step.run), was = run.progress;
+            step.state = "now"; t.spent = { usd: 0.002, unpriced: 0, unknown: false };
+            run.progress = { ...was, spend: { usd: 0.21, calls: 90, unpriced: 0 } };
+            try { return tkSpent(t); } finally { run.progress = was; } }""")
+        check(f"{view}: while a step runs, what it has cost so far is counted in", said == ", $0.21 of at most $0.20 spent", said)
         page.click("#task [data-action=task-drop]")
 
         # a language model, and its question
