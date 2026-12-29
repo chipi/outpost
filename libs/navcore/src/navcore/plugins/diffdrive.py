@@ -27,6 +27,9 @@ def number(profile, path: str) -> float:
     return float(v)
 
 
+EASE_TICK_S = 0.1        # the navigator's tick: a pause between two commands is not time the wheels sped up in
+
+
 @dataclass(frozen=True)
 class ArcLimits:
     clear_mm: float
@@ -56,6 +59,8 @@ class DiffDrive:
         self.arc = ArcLimits(n("locomotion.arc.clear_mm"))
         self.tight_spots = []        # [(x, y), last tick] of each tight pivot: one per spot (navcore.pivot.spot_allowed)
         self.step_over_m = profile.get("locomotion.step_over_m")       # optional: the objects' limit, which a robot with no camera has no use for
+        self.accel_mps2 = profile.get("locomotion.accel_mps2")         # optional: without it a start is at once
+        self._eased = (0.0, None)    # the last forward speed sent, and when
         self.robot = None
 
     def bind(self, robot) -> None:
@@ -64,6 +69,18 @@ class DiffDrive:
     def stand_turn_rate(self, elapsed_s: float) -> float:
         """A differential drive turns on the spot at its turn rate from the first moment: no kick, no hold."""
         return self.yaw_max_rad_s
+
+    def eased(self, vx: float, now: float) -> float:
+        """The forward speed to send now: rising by at most `accel_mps2`, falling at once (a stop is never held back). Wheels that jump to full power spin, and what they
+        count then is not travelled."""
+        if self.accel_mps2 is None:
+            return vx
+        was, at = self._eased
+        dt = 0.0 if at is None else min(max(0.0, now - at), EASE_TICK_S)
+        if vx > max(0.0, was):
+            vx = min(vx, max(0.0, was) + float(self.accel_mps2) * (dt or EASE_TICK_S))
+        self._eased = (vx, now)
+        return vx
 
     def command(self, vx: float, vyaw: float, vy: float = 0.0) -> None:
         self.robot.call("robot.move", {"vx": vx, "vyaw": vyaw})

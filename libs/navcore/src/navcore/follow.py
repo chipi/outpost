@@ -12,7 +12,7 @@ The numbers are the profile's `locomotion` block (robots/duck/profile.json), pas
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 @dataclass
@@ -91,4 +91,12 @@ def step(path: list, pose: tuple, now: float, st: FollowState, loco, walker, nea
         return Twist(), True
     st.target_index, target = lookahead(path, pose, st.target_index, loco.lookahead_near_m if near else loco.lookahead_m)
     err = wrap(math.atan2(target[1] - y, target[0] - x) - yaw)
-    return walker.drive(err, yaw, now, st, near, pivot_ok, close), False
+    return slowed(walker.drive(err, yaw, now, st, near, pivot_ok, close), math.dist(path[-1], (x, y)) - loco.goal_tol_m, loco), False
+
+
+def slowed(tw: Twist, left_m: float, loco) -> Twist:
+    """The motion with its forward speed low enough to stop in the `left_m` still to go at `brake_mps2`, never under the slowest walk; as it is for a profile without the number."""
+    brake = loco.get("brake_mps2")
+    if brake is None or tw.vx <= loco.slowest_mps:
+        return tw
+    return replace(tw, vx=min(tw.vx, max(loco.slowest_mps, math.sqrt(2.0 * brake * max(0.0, left_m)))))
