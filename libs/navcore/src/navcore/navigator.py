@@ -24,7 +24,7 @@ import sys
 import threading
 from pathlib import Path
 
-from navcore import anomaly as anom, body, capture, guards, memory, pace as pacing, perception, pivot, rest, universal
+from navcore import anomaly as anom, body, capture, guards, memory, pace as pacing, perception, pivot, rest, trail, universal
 from navcore.client import LeaseLost, Rpc, StateStream, odom_pose
 from navcore.clock import current, stepped, thread, time, wait
 from navcore.decision import decision
@@ -51,6 +51,7 @@ REPLAN_S = 3.0
 # ch24-s3 2.1 s and ch24-s4 2.5 s before their touches, 15 of 171 passing runs at the 0.1175 m disc); at the walk's 0.2-0.3 m/s it is 0.10-0.15 m of
 # travel, about one body reach, and it is not tuned to anything else
 SWEEP_HORIZON_S = 0.5
+BACK_TRIES = 2            # how often one leg may back out: a second time at another place, then the place is given up
 FIX_EVENT_GAP_S = 1.0     # a fix that can fire every tick (low-reach, arc-room, stand-memory) records at most one event a second per kind
 FIX_EVENT_POINTS = 8     # ... naming at most this many points
 STUCK_MAX_GAP_S = 0.5    # robotd's deadman wants a move inside 0.5 s: a longer gap is a stop, not walking
@@ -183,6 +184,8 @@ class Navigator:
     _fix_last = None          # fix event kind -> [last time, firings suppressed since]; made on first use (_fix_event)
     nav_fixes = frozenset()   # the fixes under test (NAV_FIXES), none by default
     goal_clearance_m = None   # the goal's own lethal ring (go_to's clearance_m), None: the profile's
+    _back = _trail = None     # (max_m, mps) of locomotion.back and the ground just driven: a robot that may back out (back_out); None for one that may not
+    _backing = False
     recover_refusals = False  # a goal leg refused at its pose (no room to turn, start boxed in) recovers and tries again (go_to)
     map_source = None         # where the planner's grid comes from (navcore.interfaces.MapSource): the localisation's live map, else the free box (configure); a run may set another
     _map_told = False         # the run has been told the map source's `describe` (_go_to)
@@ -321,6 +324,9 @@ class Navigator:
         self.profile = profile
         loco, fp = profile.locomotion, profile.footprint
         self.loco, self.fp = loco, fp
+        may = getattr(loco, "back", None)
+        if may is not None:
+            self._back, self._trail = (may.max_m, may.mps), trail.Trail(may.max_m)
         self.pace_cfg = loco.pace
         self.cal_fields = self.kit.calibration(profile)      # what the robot's kit adds to the calibration event: the duck's `tof`, none for a kit with none
         self.plugins = self.kit.load_plugins(profile)
@@ -394,6 +400,8 @@ class Navigator:
         pose = self.localisation.pose()
         if pose is None:
             return
+        if self._back and not self._backing:
+            self._trail.add(pose[:2])
         # `vx`/`vyaw` stay the caller's command; `requested` and `applied` are what the robot was asked and what it was sent (the cap)
         asked = requested or tw
         side = (lambda v: {"vy": round(v, 4)}) if lateral else (lambda v: {})       # the tick has a "vy" only when the run is lateral
@@ -459,6 +467,8 @@ class Navigator:
         self.blocked = [mv(p) for p in self.blocked]
         self._seen = {(round(q[0] / LAYER_SPACING_M), round(q[1] / LAYER_SPACING_M)) for q in self.blocked}
         self._low = memory.moved_low(self._low, mv)
+        if self._trail:
+            self._trail.move(mv)
         self.drops = [mv(p) for p in self.drops]
         self.edges = [mv(p) for p in self.edges]
         self.glanced = [mv(p) for p in self.glanced]
@@ -802,6 +812,42 @@ class Navigator:
                                       attempt=attempt, action=kind, moved_m=round(moved, 3), nearest_mm=nearest_mm,
                                       room_m=round(room_now, 3), room_ahead_m=round(room_ahead, 3)))
         return {"action": kind, "moved_m": moved, "turned_rad": turned}
+
+    def back_out(self, why: str) -> bool:
+        """Back over the ground just driven until there is room to turn (trail.py), slowly and at most `locomotion.back.max_m`. It ends sooner when the trail does, when the way back is not behind
+        the robot, when its place does not change while it is told to move, or on a stop. True when there is room to turn at the end."""
+        max_m, mps = self._back
+        start, stood = self.localisation.pose(), StuckWatch(self.loco.stuck.window_s, self.loco.stuck.moved_max_m)
+        self._backing, gone, at, ended = True, 0.0, start, "the time"
+        until = time.monotonic() + 3.0 * max_m / mps
+        try:
+            while time.monotonic() < until:
+                pose = self.localisation.pose()
+                gone, at = gone + math.dist(at[:2], pose[:2]), pose
+                if clearance(self.costs_here(pose), pose[:2], self.pivot_obstacle_m) >= self.pivot_obstacle_m:
+                    ended = "room to turn"
+                    break
+                to = self._trail.behind(pose, 2 * trail.SPACING_M)
+                cmd = to and trail.back(pose, to, mps, self.loco.yaw_gain, self.loco.yaw_max_rad_s)
+                if self.abort or gone >= max_m or not cmd:
+                    ended = "a stop" if self.abort else "as far as it may" if gone >= max_m else "no driven ground straight behind"
+                    break
+                if stood.update(time.monotonic(), True, pose[:2]):
+                    ended = "it does not move"
+                    break
+                self.move(Twist(*cmd))
+                time.sleep(TICK_S)
+        except EmptyMap:
+            ended = "no map"
+        finally:
+            self.move(Twist())
+            self._backing = False
+        self.come_to_rest()
+        pose = self.localisation.pose()
+        room = ended == "room to turn"
+        self.record(event="backed_out", why=why, ended=ended, pose=start, after=pose, moved_m=round(gone, 3), room=room,
+                    decision=decision("back_out", f"{why}: back over the ground just driven", ended=ended, moved_m=round(gone, 3), max_m=max_m))
+        return room
 
     def _walk(self, turned_rad: float, dist_m: float, vx: float, vyaw: float, timeout_s: float = 3.0) -> str | None:
         """Walk at (vx, vyaw) until it has gone dist_m (a creep) or turned turned_rad (an arc), or something stops it: the depth
@@ -1602,7 +1648,12 @@ class Navigator:
         start = time.monotonic()
         try:
             out = self._leg(goal, timeout_s)
-            attempt = 0
+            attempt = backed = 0
+            while getattr(self, "_back", None) and backed < BACK_TRIES and self.kit.recovery.pose_refusal(out) and not self.abort and time.monotonic() - start < timeout_s:
+                backed += 1
+                if not self.back_out(out.get("why") or out["status"]):
+                    break
+                out = self._leg(goal, timeout_s - (time.monotonic() - start))
             while self.recover_refusals and attempt < self.kit.recovery.MAX_ATTEMPTS and self.kit.recovery.pose_refusal(out) and not self.abort:
                 left = timeout_s - (time.monotonic() - start)
                 if left <= 0:
