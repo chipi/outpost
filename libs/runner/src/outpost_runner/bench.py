@@ -286,7 +286,7 @@ def measure_step(raw: dict, index: int, step: dict, pose, mount: tuple, readings
 
 def measure_width_step(raw: dict, index: int, step: dict, pose, mount: tuple, readings, t_s: float) -> dict:
     """One sideways step's result: the bearings of the target's edges at the true pose, and which of the two true ranges each reading is nearer to. `near_edge_deg` is the edge nearest the axis, measured
-    towards the target's own side, so it is negative where the target covers the axis."""
+    towards the target's own side, so it is negative where the target covers the axis; both edges are over the whole box, so off the axis the near edge is its back corner."""
     if len(readings) != step["n_readings"]:
         raise BenchError(f"step {index} ({step['distance_m']:g} m, offset {step['offset_m']:g} m) asks for {step['n_readings']} readings, got {len(readings)}")
     boxes = {x["name"]: x for x in raw["scene"]["boxes"]}
