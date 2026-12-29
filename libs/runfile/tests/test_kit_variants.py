@@ -23,6 +23,7 @@ SEES = {"footprint.standoff_m": 0.25, "locomotion.step_over_m": 0.01, "looking.f
         "error_budget.assoc_m": 0.15, "error_budget.unique_m": 0.15,
         # the operator's go of 2026-12-28, in the simulator only: its turn slip, and gentler steering
         "localisation.odometry.turn_slip_m_per_rad": 0.0138, "locomotion.yaw_gain": 1.5, "locomotion.lookahead_near_m": 0.20}
+SEES_PLUGIN = {"localisation": "map_fix@1"}        # its position is put right on the known map by its depth camera, in the simulator only (the operator's go of 2026-12-29); every other plugin is the body's
 SEES_GOALS = ("go_to_object", "go_to_area")     # the second by the same go
 SEEN_BY = {"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube", "blue_cube", "yellow_cube"], "frame": "robot"}
 
@@ -62,6 +63,8 @@ def without_kit(raw):
         del p["variants"]["sim"]["sensors"]
     if "payload" in raw:           # and what a goal that finds its object by that block needs (RFC-0058 a4+; the operator's go of 2026-12-27): these values, no other
         sim = p["variants"]["sim"]
+        if sim.get("plugins") == {**p["plugins"], **SEES_PLUGIN}:
+            del sim["plugins"]
         for path, value in SEES.items():
             *blocks, key = path.split(".")
             at = sim
