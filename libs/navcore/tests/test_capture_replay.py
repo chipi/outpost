@@ -51,6 +51,12 @@ def scene_grid(prof):
     return SCENE
 
 
+def open_floor(prof):
+    """The scene's map with no wall in it: nothing explains an echo, so every frame near enough leaves its point."""
+    grid = scene_grid(prof)
+    return {**grid, "cells": grid["cells"].replace("#", ".")}
+
+
 class Loc:
     def on_odom(self, t_ns, pose): pass
     def to_map(self, odom): return tuple(odom)
@@ -64,12 +70,12 @@ class Mem:
     def add_frame(self, seen): self.frames += 1
 
 
-def navigator(prof) -> Navigator:
+def navigator(prof, walls=True) -> Navigator:
     nav = Navigator.__new__(Navigator)
     nav._init_capture()
     nav.range = plugins.load(prof)["range_sensing"]
     nav.layer_m, nav.fp, nav.goal_clearance_m = nav.range.layer_m, prof.footprint, None
-    nav.blocked, nav._seen, nav._low, nav._map_raw = [], set(), {}, scene_grid(prof)
+    nav.blocked, nav._seen, nav._low, nav._map_raw = [], set(), {}, scene_grid(prof) if walls else open_floor(prof)
     nav._states = collections.deque(maxlen=40)
     nav._fv, nav._depth, nav._signal_values = None, None, lambda st: {}
     nav.localisation, nav.loc, nav.suspects = Loc(), Mem(), Mem()
@@ -103,8 +109,8 @@ def prof_of(c, latency_ms=0.0):
     return prof
 
 
-def run(c, latency_ms=0.0, state_first=False, stamp_ns=None, next_state=None, deliver_next=True):
-    nav = navigator(prof_of(c, latency_ms))
+def run(c, latency_ms=0.0, state_first=False, stamp_ns=None, next_state=None, deliver_next=True, walls=True):
+    nav = navigator(prof_of(c, latency_ms), walls)
     for s, p in c["history"]:
         nav._on_state(state(s, p))
     if state_first:
@@ -149,15 +155,16 @@ def check_robot(robot: str, latency_ms: float, label: str) -> None:
     if robot != "ev3":
         return                  # the NXT's frames leave the same memory at either pose (the map explains them): its pose is the failing part
     prof = profile(robot)
-    pts_bad = []
+    pts_bad, left = [], 0
     for c in lagged:
-        nav = run(c, latency_ms=latency_ms)
+        nav = run(c, latency_ms=latency_ms, walls=False)
         want = expected_zero(c) if not latency_ms else expected_latency(c, latency_ms)
         new = nav._take_placed(tuple(want))
+        left += bool(new)
         exp = point_of(want, c["range_m"], prof)
         if c["range_m"] <= 0.8 and new and math.dist(new[0], exp) > 0.002:
             pts_bad.append((c["run"], c["seq"], round(math.dist(new[0], exp), 3)))
-    check(f"{label}: the point each frame leaves in the obstacle memory is the point of the capture-time pose, within 2 mm (EV3)", not pts_bad, pts_bad[:4])
+    check(f"{label}: the point each frame leaves in the obstacle memory is the point of the capture-time pose, within 2 mm (EV3, no walls; {left} leave one)", left and not pts_bad, pts_bad[:4])
 
 
 check_robot("ev3", 0.0, "EV3 ultrasonic, zero latency")
@@ -207,10 +214,10 @@ check("the state after the frame is of another epoch (the odometry restarted): t
       nav._fv.placed is False and "restarted" in nav._fv.capture["why"] and nav._take_placed((0.0, 0.0, 0.0)) == [], nav._fv.capture)
 
 # ---- the tick does not lose a frame that was waiting ---------------------------------------------------------------------------------------
-lag = next(c for c in ev3 if c["pair_dt_ms"] < -30 and run(c, state_first=True)._take_placed(tuple(expected_zero(c))))      # one whose exact pose leaves a point
-exact = run(lag)
+lag = next(c for c in ev3 if c["pair_dt_ms"] < -30 and run(c, state_first=True, walls=False)._take_placed(tuple(expected_zero(c))))      # one whose exact pose leaves a point
+exact = run(lag, walls=False)
 want_pts = exact._take_placed(tuple(expected_zero(lag)))
-nav = navigator(prof_of(lag))
+nav = navigator(prof_of(lag), walls=False)
 for s, p in lag["history"]:
     nav._on_state(state(s, p))
 nav._on_frame({"t_ns": lag["stamp_ns"], "range_m": lag["range_m"], "seq": 1})
