@@ -218,6 +218,17 @@ said = tasks.say_all([{"tool": "find", "inputs": {"what": ["red_cube", "blue_cub
         "reason": "perception_timeout: the model did not answer for all the robot looked at, so nothing can be said of what is there ({'timeout': 3})"}}])
 check("... and what it did find comes first", said.startswith("The red cube is in the Kitchen, at (1.0, 2.0). I went up to it. I could not finish looking for the blue cube: the model did not answer") and "{" not in said, said)
 
+# a thing by a name nobody listed
+FREE = bench._planner.Context([{"id": n, "name": n} for n in ("kitchen", "bath", "office")], [], bench.KINDS, None, any_name=True)
+m = Model(lambda u: {**SAY, "next": {"tool": "find", "inputs": {"what": "red ball"}, "say": "find the red ball"}})
+VIEW = {"text": "I lost the thing the dog plays with, it is red", "tools": ["find"], "steps": [], "left": {}}
+thinker.planner(m, FREE, None)(VIEW)
+thinker.planner(m, CTX, None)(VIEW)
+check("the model is told when the robot can look for any name, and only then", m.calls[0].get("any_name") is True and "any_name" not in m.calls[1])
+MISSED = [{"tool": "find", "inputs": {"what": ["red_ball", "blue_cube"]}, "state": "done", "result": {"state": "not_found", "found": [{"kind": "blue_cube", "x": 1.0, "y": 1.0, "area": "kitchen"}], "missing": ["red_ball"]}}]
+got = thinker.checked({"report": "not_found", "answer": "I found the red ball in the kitchen."}, MISSED, FREE)
+check("a report that claims an unlisted thing no step found is replaced", "replaced" in got and "red ball" in got["replaced"], got)
+
 # what a finished search comes to, said to the model from the result alone
 SEARCH = {"tool": "find", "inputs": {"what": ["blue_cube", "green_cube"]}, "result": {"state": "not_found", "found": [{"id": "obj-2", "kind": "blue_cube", "x": 3.9, "y": -3.4}], "missing": ["green_cube"]}}
 said = thinker.means(SEARCH).get("means", "")

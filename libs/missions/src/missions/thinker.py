@@ -19,6 +19,7 @@ Rules:
 - "steps" is what has happened, with each result. It is the only truth: never say more than it holds.
 - Use only the rooms and kinds given. If the robot has no tool for what is asked (it cannot carry, open or press anything), report impossible at once.
 - "find" searches the whole home, or one room when "area" is given, drives up to the object and says where it is. "what" is one kind, or a list of kinds.
+- When "any_name" is true the robot can also look for a thing that is not in "kinds": give "what" as its plain name of one to four words ("red ball"). Use a kind from the list when it means the same.
 - To find several kinds, give them all as one list in one find: it is one tour of the home, where a find for each would be a tour for each. "found" and "missing" in its result say which were found.
 - "home" is where the robot started: to come back, use go_to with its x and y.
 - When a step failed, choose another way or report; do not repeat it unchanged.
@@ -37,7 +38,7 @@ def planner(llm, ctx, home: dict | None, kinds=()):
     def think(view: dict) -> dict:
         steps = [{"say": s["say"], "tool": s["tool"], "inputs": s["inputs"], "result": {**s["result"], **means(s)}} for s in view["steps"] if "result" in s]
         said, call = llm.chat(SYSTEM, {"request": view["text"], "tools": {t: INPUTS[t] for t in view["tools"]}, "rooms": [{"id": a["id"], "name": a["name"]} for a in ctx.areas],
-                                    "kinds": sorted(set(ctx.kinds) | set(kinds)), "names": [o["label"] for o in ctx.objects if o.get("label")],
+                                    "kinds": sorted(set(ctx.kinds) | set(kinds)), **({"any_name": True} if ctx.any_name else {}), "names": [o["label"] for o in ctx.objects if o.get("label")],
                                     "home": {k: round(home[k], 2) for k in ("x", "y")} if home else None, "steps": steps, "left": view["left"],
                                     "questions": view.get("questions", [])})
         try:
@@ -102,9 +103,10 @@ def _more_than(answer: str, ended: list, ctx) -> str | None:
         if share not in measured:
             return f"no step measured {share} %"
     about = None
+    known = {*ctx.kinds, *found, *(str(k) for s in ended if s["tool"] == "find" and isinstance(s["inputs"], dict) and "what" in s["inputs"] for k in tasks.kinds_of(s["inputs"]))}
     for clause in re.split(CLAUSES, low):
         clause = re.sub(r"\b(?:see|saw|seen)\s+(?:\w+\s+)?\d+\s*(?:%|per\s?cent).*", " ", clause)       # the share is checked above
-        kinds = [k for k in ctx.kinds if re.search(rf"\b{re.escape(k.replace('_', ' '))}\b", clause)]
+        kinds = [k for k in known if re.search(rf"\b{re.escape(k.replace('_', ' '))}\b", clause)]
         about = kinds or about          # "it" is what the last clause that named something was about
         if re.search(DENIED, clause) or not re.search(CLAIM, clause):
             continue

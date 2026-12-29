@@ -1217,7 +1217,8 @@ class MissionControl:
     def plan_context(self, rt: RobotRuntime | None, site: str | None):
         """The words a sentence is read against: the site's areas and objects, and the kinds the robot (or any robot) can recognise."""
         kinds = {k for r in ([rt] if rt else self.robots.values()) for rec in r.cfg.capabilities.get("recognisers", []) for k in rec.get("kinds", [])}
-        return planning.Context(self.sites.areas(site) if site else [], self.sites.objects(site) if site else [], kinds, site)
+        named = rt is not None and any(rec.get("any_name") is True for rec in rt.cfg.capabilities.get("recognisers", []) if rec.get("interface") == "perception")
+        return planning.Context(self.sites.areas(site) if site else [], self.sites.objects(site) if site else [], kinds, site, any_name=named)
 
     def plan(self, text, robot: str | None = None, site: str | None = None) -> dict:
         """Words in, goals out (§3.4.5): proposals read back for the operator to confirm. Nothing runs, and no robot is touched."""

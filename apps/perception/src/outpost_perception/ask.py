@@ -53,9 +53,14 @@ class Asker:
         self._goal = 0                  # which goal an ask belongs to: one that comes back in the next goal is not its
         self.begin()
 
-    def begin(self, max_s: float | None = None, max_usd: float | None = None) -> None:
+    def begin(self, max_s: float | None = None, max_usd: float | None = None, names=()) -> None:
         """A goal's first moment: the counters are the goal's (Q21). What ends its asks is its own time, `max_s` over the period, and its own money, `max_usd` (3.9.3 as amended 2026-12-29);
-        None is no such limit, and `control.Control` lets no goal that may cost money start without one."""
+        None is no such limit, and `control.Control` lets no goal that may cost money start without one.
+        `names`: things the goal looks for in its own words (`shoe`), asked for beside the vocabulary's kinds, for this goal only. One the vocabulary lists already is its row, colour check included."""
+        own = {convert.normalise(n) for n in names if convert.kind_of(n, self.cfg.vocabulary) is None}
+        if own and self.cfg.unlisted is None:
+            raise ValueError("the profile's perception sensor has no `unlisted` size: it can look for its vocabulary's kinds only")
+        self.vocabulary = {**self.cfg.vocabulary, **{k: {**self.cfg.unlisted, "depth_only": True} for k in sorted(own)}}
         self._goal += 1
         self.seq = 0
         self.final = None                   # the reason of the last result when it was final
@@ -132,7 +137,7 @@ class Asker:
         if frame["origin"] != "sim":      # ADR-0028 decision 6: a remote model is the simulator's; this process never sends another frame's origin
             self.refused_in_a_row += 1
             return self._finish("unavailable", "refused", captured_at_ns=captured, frame_id=frame["id"], goal=goal)
-        request = {"contract_version": 1, "segment": self.cfg.segment, "frame": frame, "query": {"labels": self.cfg.labels}}
+        request = {"contract_version": 1, "segment": self.cfg.segment, "frame": frame, "query": {"labels": [k.replace("_", " ") for k in self.vocabulary]}}
         started = self._clock()
         with self._lock:
             if self._closed or goal != self._goal:
@@ -171,10 +176,10 @@ class Asker:
         self.refused_in_a_row = self.unavailable_in_a_row = 0
         depth = (got.get("depth") or {}).get("values")
         evidence = {"frame_id": frame["id"], "answer_seq": self.seq + 1, "captured_at_ns": captured, "request_sha256": sha}
-        items, off_colour, unread = colour.sift(doc["items"], frame, self.cfg.vocabulary, self.cfg.colour, convert.kind_of)
+        items, off_colour, unread = colour.sift(doc["items"], frame, self.vocabulary, self.cfg.colour, convert.kind_of)
         if unread:
             self._say(f"the colours of {frame['id']} were not checked: {unread}")
-        found, dropped, unranged = convert.detections(items, self.cfg.segment, self.cfg.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
+        found, dropped, unranged = convert.detections(items, self.cfg.segment, self.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
                                                       self.cfg.assoc_m, doc["model"], evidence)
         dropped += off_colour
         self.counts["unranged"] += unranged
