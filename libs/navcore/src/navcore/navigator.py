@@ -1019,7 +1019,7 @@ class Navigator:
             return pts
         with self._sem_lock:
             parts = [q for o in semantic.confirmed() for q in o.parts]
-        at = find(frame, pose, parts, self.ring_m)
+        at = find(frame, pose, parts, self.ring_m, self._map_raw["res_m"] if self._map_raw else 0.0)
         return pts if at is None else [at]
 
     def nearer_than_placed(self, obj) -> float:
@@ -1029,7 +1029,7 @@ class Navigator:
         if find is None or pose is None or gv is None or not gv.ok or not self._is_placed(gv):
             return 0.0
         at = gv.pose or pose
-        echo = find(gv.frame, at, obj.parts, self.ring_m)
+        echo = find(gv.frame, at, obj.parts, self.ring_m, self._map_raw["res_m"] if self._map_raw else 0.0)
         if echo is None:
             return 0.0
         c, s = math.cos(at[2]), math.sin(at[2])

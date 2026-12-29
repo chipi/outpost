@@ -181,10 +181,11 @@ class Range1d:
                     return True
         return False
 
-    def from_object(self, frame: dict, pose: tuple, parts: list, margin_m: float) -> tuple | None:
+    def from_object(self, frame: dict, pose: tuple, parts: list, margin_m: float, beside_m: float = 0.0) -> tuple | None:
         """Where a known object's echo came from, (ahead, left) of the robot's centre: at the echo's range, towards the nearest point of the object that is in the cone. `parts`: the objects'
-        boxes in the map (worldmodel.objects.Part). None when no object has a point within `margin_m` of the echo, in range and sideways of the cone; of several the one nearest to it.
-        Sideways too (2026-12-30): beside a box, in a turn, the belief had it 20 degrees past the cone's edge, 0.15 m away, and its echoes became points on the axis with nothing there."""
+        boxes in the map (worldmodel.objects.Part). None when no object has a point in the cone, or up to `beside_m` past its edge, within `margin_m` of the echo's range; of several the
+        one nearest to it. Past the edge as `map_explains` reads a wall, by a cell of the map (2026-12-30): beside a box, in a turn, the belief had it 1 to 4 cm outside the cone and its echoes
+        became points on the axis with nothing there."""
         m = frame.get("range_m")
         if m is None or self.half_cone_rad <= 0.0:
             return None
@@ -198,7 +199,7 @@ class Range1d:
 
         for part in parts:
             heard = [(math.dist((x, y), (sx, sy)), math.remainder(math.atan2(y - sy, x - sx) - pose[2], math.tau)) for x, y in part.outline()]
-            r, off = min(((r, off) for r, off in heard if beside(r, abs(off) - self.half_cone_rad) <= margin_m), default=(math.inf, 0.0))
+            r, off = min(((r, off) for r, off in heard if beside(r, abs(off) - self.half_cone_rad) <= beside_m), default=(math.inf, 0.0))
             if abs(r - m) <= margin_m and (best is None or abs(r - m) < best[0]):
                 best = (abs(r - m), off)
         return None if best is None else (self.mount_x_m + m * math.cos(best[1]), self.mount_y_m + m * math.sin(best[1]))
