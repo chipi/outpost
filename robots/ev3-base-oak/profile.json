@@ -373,6 +373,7 @@
   ],
   "variants": {
     "sim": {
+      "plugins": {"locomotion": "diffdrive@1", "range_sensing": "range1d@1", "localisation": "map_fix@1", "looking": "looking@none", "local_controller": "rules@1"},
       "footprint": {
         "standoff_m": 0.25,
         "provenance": {"standoff_m": "assumed"},
