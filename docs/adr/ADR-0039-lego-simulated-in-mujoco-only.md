@@ -18,8 +18,8 @@ made on 2026-12-08 (`docs/wip/lego-v1/compare_engines.py`, `COMPARISON.md`).
 
 Since then:
 
-- MuJoCo runs in CI on every push: the `unit` and `pages` jobs of `ci.yml` build the meshes
-  (`make ldraw-fetch robots-lego`, cached on the LDraw hash).
+- MuJoCo runs in CI on every push: the `unit` jobs and `pages-mission-control` of `ci.yml` build
+  the meshes (`make ldraw-fetch robots-lego`, cached on the LDraw hash).
 - The EV3 has only MuJoCo (`ev3-mujoco-sim`).
 - The kinematic world's numbers are guesses its own docstring admits (turn rate 1.5 rad/s, turn slip
   0.9, a 0.4 m track width: "none is a measurement"). The MuJoCo NXT does not share them: it turns by

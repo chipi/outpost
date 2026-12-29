@@ -174,7 +174,8 @@ Beside this repository:
 ## Checks and CI
 
 The same make targets run on the workstation and in CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)),
-so a red job reproduces locally with the target it names:
+so a red job reproduces locally with the target it names. CI runs `ci-fast` as its parts, side by side
+(`make ci-fast-libraries`, `ci-fast-gates`, `ci-fast-navigators`, `ci-fast-processes`):
 
 | Target | What |
 | --- | --- |
