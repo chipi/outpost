@@ -27,7 +27,7 @@ The camera robot's belief is off by 0.040 m (median), 0.124 m (95 %).
 | 1a | The wall rule stops at the cone's edge (`range1d.map_explains`; all LEGO robots) | false points stored: 2,499 of 5,907; with one cell of margin 1,602 of 4,915 | built, `18c41426`; comparison `door-ab` running |
 | 1b | A safety stop stores its echo without the wall rule (`navigator.py`, the reflex) | 445 of 669 stops had a wall to explain them; 94 of those points false, in 12 runs, none of which reached its goal | ask the wall rule there too |
 | 1c | A cube off the axis is stored on the axis | 1,191 of the 1,602 left after 1a | let a confirmed cube explain an echo as a wall does; count its cost first |
-| 1d | The search counts floor as seen for the heading asked, not the one the robot stopped at (`seen.search`) | by reading: up to 4.5 degrees off; cost not measured | count it for the heading reached |
+| 1d | The search counts floor as seen for the heading asked, not the one the robot stopped at (`seen.search`) | by reading: up to 4.5 degrees off; a cube on floor counted as seen but in no picture: 18 of 678, roughly (the headings were rebuilt, half of them over 6 degrees off), so inconclusive | count it for the heading reached |
 | 1e | The duck's stop strip, 0.123 m each side | 30 of 342 stops up to 3 cm outside it; 12 of the 30 in failed runs, against 102 of 305 for real ones | leave: no sign that it costs runs |
 | 1g | The ultrasonic's cone is 30 degrees in the profiles, assumed; LEGO's kit gives the EV3's receiver about 90 (`lessons/echo-ranging`), and the usable cone is not published | a wider real cone makes 1a to 1c worse on a real robot | measure it on the bench; the value is the operator's |
 | 1f | The Spike3r's infrared declares no cone, so 1a never applies | profile | leave until it is registered; the value is the operator's |
@@ -44,7 +44,7 @@ stops for them; the planner does not know they are there. No cube stood nearer a
 | Id | Where | Evidence | Plan |
 | --- | --- | --- | --- |
 | 2a | LEGO: a stop, the same route, "already facing it" (30 degrees), the same stop | 9 runs with 40 to 83 stops in place, all 9 failed; about 5 stops a second; 11 to 32 degrees were left to turn, and in all 9 the sensor was clear before the robot faced its route | turn all the way to the route, as the duck's fix does (`42a47ff7`, comparison `face-ab` running) |
-| 2b | The second look forgets an echo and does not move | 17 of 28 were refused within 5 s | look from another heading before believing it again |
+| 2b | The second look forgets an echo and does not move | 17 of 28 were refused within 5 s; replayed with 1a and 1b, 26 of 32 second looks would not have been needed | not built: count again once 1a and 1b are in |
 | 2c | No rule ends a reaction that repeats in place | 2a | after three stops in place, plan as if the way ahead were closed |
 | 2d | The duck's side changes at a position correction | 54 of 163 side changes | built, `82a99346`; its comparison is next |
 | 2e | New obstacles, glances and floor looks repeated in place | failures no more than in the same scenes without: 71 against 75.5 expected, 7 against 8.4, 5 against 6.3 | leave |
