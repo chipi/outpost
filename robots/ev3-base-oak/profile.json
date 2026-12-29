@@ -416,6 +416,9 @@
         "why": "a detection this close to a tracked object of its kind is that object, and an answer this close to the target after the arrival says it is still there"
       },
       "sensors": {
+          "gyro": {"noise": {"drift_deg_s": 0.5, "cw_under": 0.025}, "provenance": {"noise": "chosen"},
+                   "measured": "not measured on this robot: one experimenter's EV3 gyro, 40 or more turns by hand (docs/wip/ROBOT-DEFAULTS.md C6)",
+                   "why": "the simulated gyro was exact; a real one drifts, and the position must hold with it"},
         "perception": {
           "kind": "perception",
           "segment": "vision.point",
