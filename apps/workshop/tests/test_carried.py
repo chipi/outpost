@@ -1,8 +1,11 @@
 """The angle of a one-distance sensor, the maker's and each robot's: which robots are listed, what is a width, and that nothing is guessed."""
+import http.server
 import json
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -54,6 +57,73 @@ class Carried(unittest.TestCase):
 
     def test_a_sensor_that_is_no_one_distance_sensor_has_none(self):
         self.assertIsNone(self.workshop(None).sensor("oak")["carried"])
+
+
+WIDTH = [{"distance_m": 1.0, "side": "left", "last_seen_deg": 14.44, "first_lost_deg": 15.49, "gaps": []}]
+
+
+class Benched(unittest.TestCase):
+    """The newest width bench of a sensor, read through a stand-in Observatory: `runs` is {unit: [(key, session)]}, the newest first."""
+
+    setUp = Carried.setUp
+
+    def observatory(self, runs, status=200):
+        asked = []
+        full = {key: {"key": key, "started_at_ns": 5, "session": session} for rows in runs.values() for key, session in rows}
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                asked.append(self.path)
+                url = urllib.parse.urlsplit(self.path)
+                unit = urllib.parse.parse_qs(url.query).get("unit", [None])[0]
+                doc = [{"key": key} for key, _ in runs.get(unit, [])] if url.path == "/api/v1/runs" else full[urllib.parse.unquote(url.path.removeprefix("/api/v1/runs/"))]
+                body = json.dumps(doc).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_address[1]}", asked
+
+    def width(self, observatory, units=None):
+        f = self.tmp / "units.json"
+        f.write_text(json.dumps(units or {}))
+        return api.Workshop(ROOT / "sensors", f, observatory=observatory).sensor_width("ev3-us")
+
+    def test_the_newest_width_bench_is_given_as_the_run_says_it(self):
+        made = {"measures": "width", "mode": "sim", "bench": "b", "target_is": {"width_m": 0.2, "material": None}, "width": WIDTH, "notes": []}
+        url, _ = self.observatory({"ev3-us-sim": [("bench-rig/s/dist", {"measures": "distance"}), ("bench-rig/s/new", made), ("bench-rig/s/old", {**made, "bench": "older"})]})
+        got = self.width(url)
+        self.assertEqual([(s["key"], s["unit"], s["robot"], s["bench"], s["width"], s["at_ns"]) for s in got["sessions"]], [("bench-rig/s/new", "ev3-us-sim", "bench-rig", "b", WIDTH, 5)])
+        self.assertTrue(got["sessions"][0]["href"].startswith(url + "/web/three/#scene=s&run=bench-rig%2Fs%2Fnew"))
+
+    def test_your_own_sensors_bench_is_beside_the_simulated_one(self):
+        real = {"measures": "width", "mode": "real", "bench": "b", "width": WIDTH}
+        url, asked = self.observatory({"My EV3": [("bench-rig/s/mine", real)]})
+        got = self.width(url, {"My EV3": {"sensor": "ev3-us"}})
+        self.assertEqual([(s["unit"], s["mode"]) for s in got["sessions"]], [("My EV3", "real")])
+        self.assertEqual(len([a for a in asked if "/runs?" in a]), 2)
+
+    def test_none_yet_no_observatory_and_one_that_fails_are_three_answers(self):
+        url, _ = self.observatory({})
+        self.assertEqual(self.width(url), {"sensor": "ev3-us", "sessions": [], "why": None})
+        self.assertIn("no Observatory is named", self.width(None)["why"])
+        broken, _ = self.observatory({}, status=500)
+        with self.assertRaises(api.ApiError) as e:
+            self.width(broken)
+        self.assertEqual((e.exception.status, e.exception.code), (502, "observatory_unreachable"))
+
+    def test_a_page_that_is_not_there_is_a_404(self):
+        with self.assertRaises(api.ApiError) as e:
+            api.Workshop(ROOT / "sensors", self.tmp / "none.json").sensor_width("nope")
+        self.assertEqual(e.exception.status, 404)
 
 
 if __name__ == "__main__":

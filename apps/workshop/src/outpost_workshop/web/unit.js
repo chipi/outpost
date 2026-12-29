@@ -10,7 +10,7 @@
 // The page is UXS-003's device page: the live picture in a card with its view switch and a sentence from the stats numbers; beside it what the sensor sees and the folds asked for most
 // (Streams, Settings, Numbers now, Checks); under both, the rest as folds (folds.js), closed until asked for, each with its own address. What happened holds Moments (the unit's stored events
 // and this page session's own, marked so) and Lanes (the stats numbers this page has received since it opened).
-import { api, badge, drawing, fail, h, keepReaderToken, kindLook, link, onLoopback, plural, post, readerToken, sensorHref, shell, table, put } from './common.js';
+import { api, badge, drawing, fail, h, keepReaderToken, kindLook, link, onLoopback, plural, post, put, readerToken, runHref, sensorHref, shell, table, underMount } from './common.js';
 import { howItWorks } from './lessons.js';
 import { imuView, tofView } from './sensorviews.js';
 import { cameraView, detectionsView } from './cameraviews.js';
@@ -399,12 +399,6 @@ function ownMachine(address) {
 }
 const needsReaderMachine = (what, host) => h('p', { class: 'muted', id: 'remote-gap' },
   `The ${what} needs the machine the reader runs on. This page was opened at ${location.host}, and the reader's browser address (${host}) is that machine's own. Open the Workshop there (http://127.0.0.1:<port>/, or the Observatory's /workshop/ on that machine) to see it. To see it from here, view only, the installation names a public address for the reader (\`ws_public\`, behind a TLS terminator: docs/recipes/reader-behind-caddy.md), and this reader has none.`);
-
-// Under the Observatory's workshop mount the run's page is on this origin, at the Observatory's root (one level above the Workshop's root, the page's base);
-// the installation's URL (loopback on the X3) would be wrong there. Anywhere else it is the absolute one.
-const WORKSHOP_ROOT = new URL('.', document.baseURI);
-const underMount = (x) => Boolean(x.path) && WORKSHOP_ROOT.pathname.split('/').filter(Boolean).at(-1) === 'workshop';
-const runHref = (x) => (underMount(x) ? new URL(`../${x.path}`, WORKSHOP_ROOT).href : x.href);
 
 // the unit's runs as tables, each with its link to the Observatory's page for it: what the Runs tab and a remote unit page both draw (a GET of the Observatory through the Workshop, nothing written)
 function runTables(unitLabel, explore, snaps) {

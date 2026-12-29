@@ -1,7 +1,7 @@
 // A sensor's page (PRD-007 FR2, UXS-003): in front its picture, what it sees drawn from its own facts, and its lessons; behind folds everything else the API gives (`GET /sensors/{id}`): the
 // maker's facts with where each comes from, what was measured, your devices of this model (`GET /units?sensor=`), documents, driver, settings and, for a draft, Promote. The fold opened last is
 // kept in the address (`?tab=`).
-import { api, badge, catalogTag, click, drawing, fail, h, kindLook, link, plural, post, setThing, shell, table, unitHref, put } from './common.js';
+import { api, badge, catalogTag, click, drawing, fail, h, kindLook, link, plural, post, runHref, setThing, shell, table, unitHref, put } from './common.js';
 import { coverOf } from './lesson-covers.js';
 import { howItWorks } from './lessons.js';
 import { seesFigure } from './sensor-view.js';
@@ -156,8 +156,37 @@ function drawUnits(id, units) {
     h('p', { class: 'why' }, h('a', { href: './?sensor=' + encodeURIComponent(id), 'data-inventory': '' }, `${units.length} ${units.length === 1 ? 'unit' : 'units'} in My devices`)));
 }
 
+// The newest bench that moved a target sideways, for the simulated sensor and for each of your own: at each distance the last bearing where the target was still read and the first where it was not
+function drawBenched({ sessions, why }) {
+  const side = (s, d, which) => s.width.find((w) => w.distance_m === d && w.side === which), one = (v) => `${v.toFixed(1)}\u00b0`;
+  const said = (w) => (!w ? 'not tried' : w.last_seen_deg === null ? 'never read' : h('span', null, `read to ${one(w.last_seen_deg)}, `, w.first_lost_deg === null ? 'never lost' : `lost at ${one(w.first_lost_deg)}`,
+    w.gaps.length ? h('span', { class: 'warn-ink' }, `; missed at ${w.gaps.map(one).join(', ')}`) : null));
+  const drawn = (s, ds) => {
+    const W = 320, H = 190, mid = H / 2, top = Math.max(...ds), wide = Math.max(...s.width.map((w) => w.first_lost_deg ?? w.last_seen_deg ?? 0)), k = Math.min(W - 40, (mid - 8) / Math.sin(Math.min(90, wide) * Math.PI / 180)) / top;
+    const at = (d, a) => `${20 + d * k * Math.cos(a * Math.PI / 180)} ${mid - d * k * Math.sin(a * Math.PI / 180)}`, arc = (d, a, b, cls) => svg('path', { d: `M${at(d, a)}A${d * k} ${d * k} 0 0 1 ${at(d, b)}`, class: cls });
+    const parts = ds.flatMap((d) => [['left', 1], ['right', -1]].flatMap(([name, sign]) => {
+      const w = side(s, d, name);
+      if (!w || w.last_seen_deg === null) return [];
+      const order = (a, b) => (sign > 0 ? [b, a] : [-a, -b]);
+      return [arc(d, ...order(0, w.last_seen_deg), 'bench-read'), w.first_lost_deg === null ? null : arc(d, ...order(w.last_seen_deg, w.first_lost_deg), 'bench-edge')].filter(Boolean);
+    }));
+    return h('figure', { class: 'wide-fig' }, svg('svg', { viewBox: `0 0 ${top * k + 44} ${H}`, role: 'img', 'aria-label': `Seen from above: at ${ds.map((d) => `${d} m`).join(' and ')}, how far to each side the target was read` },
+      svg('path', { d: `M20 ${mid}H${20 + top * k}`, class: 'wide-maker' }), ...parts, svg('circle', { cx: 20, cy: mid, r: 5, class: 'wide-dot' })),
+      h('figcaption', { class: 'muted' }, h('span', { class: 'wide-key', 'data-k': 'robot' }, 'read'), h('span', { class: 'wide-key', 'data-k': 'edge' }, 'where it was lost')));
+  };
+  return h('div', { id: 'benched' }, h('h3', null, 'On a bench'),
+    sessions.length ? sessions.map((s) => {
+      const ds = [...new Set(s.width.map((w) => w.distance_m))].sort((a, b) => a - b), made = s.mode === 'sim';
+      return h('div', { class: 'wide-two', 'data-bench': s.unit }, drawn(s, ds), h('div', null,
+        h('p', null, h('strong', null, made ? 'Simulated' : s.unit), ` \u00b7 a target ${s.target_is?.width_m ? `${Math.round(s.target_is.width_m * 1000) / 10} cm wide` : ''}${s.target_is?.material ? `, ${s.target_is.material}` : ''} moved to each side`),
+        table(['Distance', 'To the left', 'To the right'], ds.map((d) => [`${d} m`, said(side(s, d, 'left')), said(side(s, d, 'right'))])),
+        h('p', { class: 'muted' }, 'The angle is to the target\u2019s nearer edge. ', made ? 'A simulated sensor gives back the width it was given, so this shows that the bench works and says nothing of a real one. ' : null, (s.notes ?? []).map((n) => `${n.text[0].toUpperCase()}${n.text.slice(1)}. `)),
+        h('p', null, h('a', { class: 'ui-btn', href: runHref(s), target: '_blank', rel: 'noopener', 'data-open': s.key }, 'Open in the Observatory'))));
+    }) : h('p', { class: 'muted' }, why ?? 'No bench has measured this sensor yet.'));
+}
+
 // How wide it senses: the maker's angle and the one each robot's profile assumes. They are different quantities, so each is drawn and named on its own and none is called wrong.
-function drawWide({ maker, robots }) {
+function drawWide({ maker, robots }, benched) {
   const W = 320, H = 190, mid = H / 2, angles = [...maker.map((m) => m.angle_deg), ...robots.flatMap((r) => [r.sim, r.real]).filter((v) => v && v.angle_deg !== null).map((v) => v.angle_deg)];
   // one radius for all: only the angles are compared, never a distance
   const far = Math.min(W - 40, (mid - 6) / Math.sin((Math.min(Math.max(0, ...angles), 180) / 2) * Math.PI / 180));
@@ -165,7 +194,7 @@ function drawWide({ maker, robots }) {
   const seen = [...new Set(robots.flatMap((r) => [r.sim, r.real]).filter((v) => v && v.angle_deg !== null).map((v) => v.angle_deg))];
   const said = (v) => (!v ? 'no such sensor' : v.angle_deg === null ? 'not given' : h('span', null, `${v.angle_deg}\u00b0`, v.from ? h('span', { class: 'muted' }, ` ${v.from}`) : null));
   const same = (r) => r.sim && r.real && r.sim.angle_deg === r.real.angle_deg && r.sim.from === r.real.from;
-  return h('div', { class: 'wide-two', id: 'wide' },
+  return h('div', { class: 'pane-stack', id: 'wide' }, h('div', { class: 'wide-two' },
     maker.length || seen.length ? h('figure', { class: 'wide-fig' },
       svg('svg', { viewBox: `0 0 ${far + 40} ${H}`, role: 'img', 'aria-label': [...maker.map((m) => `The maker's angle, ${m.angle_deg} degrees`), ...seen.map((a) => `a robot's angle, ${a} degrees`)].join('; ') },
         ...maker.map((m) => wedge(m.angle_deg, 'wide-maker')), ...seen.map((a) => wedge(a, 'wide-robot')), svg('circle', { cx: 20, cy: mid, r: 5, class: 'wide-dot' })),
@@ -177,7 +206,7 @@ function drawWide({ maker, robots }) {
       h('h3', null, 'What each robot assumes'),
       robots.length ? table(['Robot', 'In the simulator', 'On the real robot'], robots.map((r) => [r.robot, said(r.sim), same(r) ? 'the same' : said(r.real)]))
         : h('p', { class: 'muted' }, 'No robot registered here says in its profile that it carries this sensor.'),
-      h('p', { class: 'muted' }, (maker.length && robots.length ? 'These are not two answers to one question. The maker describes a part of the sensor; a robot\'s angle is the width within which its program expects a reading to come from. ' : '') + 'How wide this sensor really senses a thing depends on the thing, and only a bench can say. A robot whose profile does not name its sensor is not listed.')));
+      h('p', { class: 'muted' }, (maker.length && robots.length ? 'These are not two answers to one question. The maker describes a part of the sensor; a robot\'s angle is the width within which its program expects a reading to come from. ' : '') + 'How wide this sensor really senses a thing depends on the thing, and only a bench can say. A robot whose profile does not name its sensor is not listed.'))), benched);
 }
 
 const kv = (k, v, o = {}) => h('div', null, h('dt', null, k), h('dd', { class: o.mono ? 'mono' : null, title: o.title ?? null }, v));
@@ -229,7 +258,7 @@ async function load(notice) {
       h('div', { class: 'folds' },
         section('facts', 'Everything the maker says', plural(c.facts, 'fact'), drawFacts(p.facts, c)),
         how ? section('how', 'How it works', plural(lessons.length, 'lesson'), how.el) : null,
-        r.carried ? section('wide', 'How wide it senses', r.carried.robots.length ? plural(r.carried.robots.length, 'robot') : 'no robot', drawWide(r.carried)) : null,
+        r.carried ? section('wide', 'How wide it senses', r.carried.robots.length ? plural(r.carried.robots.length, 'robot') : 'no robot', drawWide(r.carried, h('div', { id: 'benched-here' }))) : null,
         measured.wanted.length ? section('measured', 'Measured on a real one', `${measured.wanted.filter((w) => w.measured).length} of ${measured.wanted.length}`, drawMeasured(measured)) : null,
         section('units', 'Your devices', unitsSum, ok ? drawUnits(p.id, units) : h('p', { class: 'error', role: 'alert' }, badge('error', 'could not load'), ' ', owned.message), stale ? 'warn' : null),
         section('driver', 'Driver', p.driver || 'none yet', drawDriver(p)),
@@ -241,6 +270,8 @@ async function load(notice) {
           kv('Id', p.id, { mono: true }), kv('Kinds', r.kinds.join(', '), { mono: true }), kv('Driver', p.driver || 'none named', { mono: !!p.driver }), kv('Stage', `${r.stage.n} of ${r.stage.of}: ${r.stage.name}`, { title: 'The furthest of eight onboarding stages (RFC-0042), computed, never stored' }),
           kv('Revision', String(p.revision)), kv('Match', match, { mono: !!p.match }), kv('Units', unitsSum), kv('Maker', p.maker), kv('Catalog', catalogTag(r.catalog)), kv('Documents', String(c.documents)))])));
     folds.start();
+    const here = document.getElementById('benched-here');        // read apart: the page never waits for the Observatory
+    if (here) api('sensors/' + encodeURIComponent(id) + '/width').then((b) => put(here, drawBenched(b)), (e) => put(here, h('h3', null, 'On a bench'), h('p', { class: 'error', role: 'alert' }, e.message)));
   } catch (e) { fail(main, e); }
 }
 load(null);

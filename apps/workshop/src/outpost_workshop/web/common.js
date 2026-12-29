@@ -58,6 +58,12 @@ export function badge(status, word) {
 // a state as a dot and its word, quiet (a status in a list that is fine or merely a fact): the dot is the status colour, the word is never left out
 export const dotWord = (status, word, extra = {}) => h('span', { class: 'dotw', 'data-status': status, ...extra }, h('i', { 'aria-hidden': 'true' }), word);
 
+// Under the Observatory's workshop mount the run's page is on this origin, at the Observatory's root (one level above the Workshop's root, the page's base);
+// the installation's URL (loopback on the X3) would be wrong there. Anywhere else it is the absolute one.
+const WORKSHOP_ROOT = new URL('.', document.baseURI);
+export const underMount = (x) => Boolean(x.path) && WORKSHOP_ROOT.pathname.split('/').filter(Boolean).at(-1) === 'workshop';
+export const runHref = (x) => (underMount(x) ? new URL(`../${x.path}`, WORKSHOP_ROOT).href : x.href);
+
 // an external link is an https:// one (a sensor page is validated so, a reader's own words are not): anything else is shown as text, never as a link that could run
 export const link = (text, href, external = false) => (external && !/^https:\/\/[^\s/?#]/.test(href) ? h('span', { class: 'why' }, text, ' (not a link)')
   : h('a', { href, ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, text));

@@ -318,6 +318,8 @@ class Handler(BaseHTTPRequestHandler):
             return w.camera_ruler(rest[1], query)
         if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "measured":
             return w.measured_facts(rest[1], query)
+        if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "width":
+            return w.sensor_width(rest[1])
         if rest == ["kinds"]:
             return w.kinds(owned=query.get("owned") in ("1", "true"))
         if rest == ["drivers"]:

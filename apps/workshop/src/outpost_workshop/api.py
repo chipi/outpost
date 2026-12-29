@@ -41,6 +41,7 @@ NEW_MODEL_LINKS = [
 
 RUN_METHODS = ("record.start", "snapshot")    # the controls that open a run: the Workshop gives the reader the header
 WIDTH_FACT = re.compile(r"(^|_)(beam|[hvd]?fov)(_|$)")      # a fact that is a width; an angle may also be how a part is turned (the EV3 infrared's emitter)
+WIDTH_RUNS = 20      # how many of a unit's newest runs are looked through for its last width bench
 RUN_ROLES = ("explore", "snapshot", depthview.BENCH_ROLE)  # `bench`: a session of the depth bench against the maker (none exists yet)
 
 
@@ -1085,16 +1086,41 @@ class Workshop:
         if self.observatory is None:
             return {"label": label, "role": role, "observatory": None, "runs": [],
                     "why": "no Observatory named: set `observatory` (a URL, e.g. http://127.0.0.1:8070) in the installation file, which is where the runs of a unit are listed from"}
-        url = f"{self.observatory}/api/v1/runs?" + urllib.parse.urlencode({"robot": runheader.STAND, "unit": label, "role": role})
-        try:
-            with urllib.request.urlopen(url, timeout=5) as r:
-                runs = json.load(r)
-            if not isinstance(runs, list):
-                raise ValueError("it did not answer a list of runs")
-        except (OSError, ValueError, urllib.error.URLError) as e:   # HTTPError is an OSError; a body that is not JSON is a ValueError
-            raise ApiError(502, "observatory_unreachable", f"the Observatory at {self.observatory} did not give the runs: {e}") from None
+        runs = self._observed("runs?" + urllib.parse.urlencode({"robot": runheader.STAND, "unit": label, "role": role}), list)
         out = [{**r, "href": self._run_href(r.get("key")), "path": self._run_path(r.get("key"))} for r in runs if isinstance(r, dict)]
         return {"label": label, "role": role, "observatory": self.observatory, "runs": out, "why": None}
+
+    def _observed(self, path: str, shape: type):
+        """The Observatory's answer to `GET /api/v1/<path>`, a JSON value of `shape`; 502 when it gives none."""
+        try:
+            with urllib.request.urlopen(f"{self.observatory}/api/v1/{path}", timeout=5) as r:
+                got = json.load(r)
+            if not isinstance(got, shape):
+                raise ValueError(f"it did not answer a {shape.__name__}")
+        except (OSError, ValueError) as e:      # HTTPError and URLError are OSErrors; a body that is not JSON is a ValueError
+            raise ApiError(502, "observatory_unreachable", f"the Observatory at {self.observatory} did not give the runs: {e}") from None
+        return got
+
+    def sensor_width(self, sid: str) -> dict:
+        """GET /api/v1/sensors/{id}/width: the newest bench sessions that measured how wide this sensor senses, of the simulated one (`<id>-sim`) and of each unit of the model: what each session's run
+        says, read through the Observatory. A bearing is a pair, the last at which the target was read and the first at which it was not; nothing is worked out of it here."""
+        if sid not in self._read()[0]:
+            raise ApiError(404, "not_found", f"no sensor page {sid!r}")
+        if self.observatory is None:
+            return {"sensor": sid, "sessions": [], "why": "no Observatory is named in the installation file, and a bench session is a run read from it"}
+        sessions = []
+        for unit in (f"{sid}-sim", *(u["label"] for u in self._unit_rows(self._read()[0]) if u["sensor"] == sid)):
+            for run in self._observed("runs?" + urllib.parse.urlencode({"unit": unit, "limit": WIDTH_RUNS}), list):
+                key = run.get("key") if isinstance(run, dict) else None
+                if self._run_path(key) is None:
+                    continue
+                full = self._observed("runs/" + urllib.parse.quote(key), dict)
+                said = full.get("session")
+                if isinstance(said, dict) and said.get("measures") == "width" and isinstance(said.get("width"), list):
+                    sessions.append({"key": key, "unit": unit, "href": self._run_href(key), "path": self._run_path(key), "at_ns": full.get("started_at_ns"), "robot": key.split("/")[0],
+                                     **{k: said.get(k) for k in ("mode", "bench", "target_is", "width", "notes")}})
+                    break
+        return {"sensor": sid, "sessions": sessions, "why": None}
 
     def _run_path(self, key) -> str | None:
         """The Observatory's page for a run, relative to the Observatory's root: scene and key in the hash, as Mission Control's links and the Observatory's own pages have them."""
