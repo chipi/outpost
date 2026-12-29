@@ -956,6 +956,27 @@ class Navigator:
                 new.append(q)
         return new
 
+    def _known_wall(self, frame: dict, pose: tuple) -> bool:
+        """Is this echo the map's own surface? Only a sensor whose echo can come from off its axis (range1d@1's cone) can say so."""
+        explains = getattr(self.range, "map_explains", None)
+        return explains is not None and explains(frame, pose, self._map_raw or self.mapd_grid(), self.ring_m)
+
+    def _remember_stop(self, near: float | None, pose: tuple) -> None:
+        """What a reflex stop leaves in the memory: the newest frame's returns, or with none the nearest return straight ahead."""
+        gv = self._newest_view()       # the newest frame with its pose: the newest placed one while the newest still waits (its block and echo set the stop, not its geometry)
+        seen = self.range.obstacle_points(gv.frame, gv.state) if gv is not None and gv.ok and self._is_placed(gv) else []
+        if seen and self._known_wall(gv.frame, gv.pose or pose):
+            self._log_echo(gv, "reflex", "known_wall", gv.pose or pose)
+            return      # the planner grows the map's walls already; on the axis it would stand in a way that is open (2026-12-29)
+        new = self._remember(seen, (gv.pose or pose) if seen else pose)       # placed with the frame's pose; with no placed frame at all the pose-free branch below
+        if seen:
+            self._log_echo(gv, "reflex", "stored" if new else "already_known", gv.pose or pose, seen[0])
+        elif gv is not None and not self._is_placed(gv):
+            self._log_echo(gv, "reflex", "no_pose", None)
+        if not seen:   # no geometry (no state yet): the nearest return straight ahead
+            ahead = near / 1000.0 if near is not None else self._block      # one of the two made the stop
+            self.blocked.append((pose[0] + ahead * math.cos(pose[2]), pose[1] + ahead * math.sin(pose[2])))
+
     def _remember_frame(self, fv, tick_pose: tuple) -> list:
         """Remember a frame's obstacle points within the range sensor's layer_m, placed with the pose of the state the frame was paired with
         (fv.pose), the tick's only when the frame has none: frames come at 15 Hz and ticks at 10 Hz, and during a pivot at
@@ -964,8 +985,7 @@ class Navigator:
             return []               # no pose at its capture time (navcore.capture): a wrong point is worse than a missing one the next frame replaces
         pose = fv.pose or tick_pose     # the tick's only for a frame nobody placed (placed None) and derived with no pose
         pts = self.range.obstacle_points(fv.frame, fv.state, within_m=self.layer_m)
-        explains = getattr(self.range, "map_explains", None)       # only a sensor whose echo can come from off its axis (range1d@1's cone) has it
-        if pts and explains is not None and explains(fv.frame, pose, self._map_raw or self.mapd_grid(), self.ring_m):
+        if pts and self._known_wall(fv.frame, pose):
             pts = []       # the map's own surface, which the planner grows already: a point on the beam's axis would be a wall where there is none
             self._log_echo(fv, "memory", "known_wall", pose)
         elif not pts:
@@ -1832,17 +1852,7 @@ class Navigator:
                 reflex_stops += 1
                 in_place.add(now, pose)
                 self.move(Twist())
-                gv = self._newest_view()       # the newest frame with its pose: the newest placed one while the newest still waits (its block and echo set the stop, not its geometry)
-                seen = self.range.obstacle_points(gv.frame, gv.state) if gv is not None and gv.ok and self._is_placed(gv) else []
-                new = self._remember(seen, (gv.pose or pose) if seen else pose)       # placed with the frame's pose; with no placed frame at all the pose-free branch below
-                if gv is not None:
-                    if seen:
-                        self._log_echo(gv, "reflex", "stored" if new else "already_known", gv.pose or pose, seen[0])
-                    elif not self._is_placed(gv):
-                        self._log_echo(gv, "reflex", "no_pose", None)
-                if not seen:   # no geometry (no state yet): the nearest return straight ahead
-                    ahead = near / 1000.0 if near is not None else self._block      # one of the two made the stop
-                    self.blocked.append((pose[0] + ahead * math.cos(pose[2]), pose[1] + ahead * math.sin(pose[2])))
+                self._remember_stop(near, pose)
                 self.record(event="reflex_stop", nearest_mm=near, block_m=self._block, pose=pose, decision=reflex)
                 self.survey()
                 # Face the path before walking again: the reflex watches straight ahead, the path may bend past what
