@@ -212,16 +212,22 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
 
 ## Commands
 
-- `make ci-fast` is what every push must pass; `make ci` is the merge gate (`make help` lists the
+- `make ci-fast` is what every branch must pass; `make ci` is the merge gate (`make help` lists the
   targets each runs). **Where they run** (the operator, 2026-12-29: less load on the workstation,
   more on GitHub):
   - **On the workstation:** the tests of the files you changed, `make lint`, `make docs-validate` for
     a document, and what GitHub cannot run: the duck's simulator, drives with a model, a real robot.
     One test job at a time, under `nice -n 10`. Not the whole of `ci-fast` or `ci`.
-  - **On GitHub, before main:** push the branch (no pull request) and run every check on it:
-    `gh workflow run ci.yml --ref <branch>`. It has its own queue and does not hold up main's. Push
-    to main when it is green on the commit you push; after a rebase that brought in code, run it
-    again.
+  - **Main takes a pull request only** (the operator, 2026-12-29; this repo's deviation from the
+    global "pushes need no go, main included"). GitHub refuses a direct push, a force push and a
+    delete of main, for everyone: the ruleset `main protection` has no bypass. All ten jobs of
+    `ci.yml` must be green on the pull request, and its branch up to date with main. No approval is
+    asked for: every session is the operator's own account, and nobody can approve their own.
+  - **Work in a branch, one pull request per batch.** Push the branch as often as you like: without
+    a pull request nothing runs. One session assembles the batch and opens it. To test a branch
+    before that: `gh workflow run ci.yml --ref <branch>`.
+  - **`docs.yml` is not one of the ten**, since it runs only when a document changes: read its result
+    before merging. A job renamed in `ci.yml` must be renamed in the ruleset too, or nothing merges.
   - **A local pass counts only without `SKIP`**: a fresh worktree has no meshes, and the simulator
     tests then print `SKIP` and exit 0. `make build-robot ROBOT=lego` builds the LEGO ones. GitHub
     fails on a skip.
