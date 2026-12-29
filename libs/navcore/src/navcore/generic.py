@@ -42,6 +42,11 @@ KIT = RobotKit(load_plugins=lambda profile: plugins.load(profile),
 class CoreNavigator(Navigator):
     kit = KIT
 
+    def __init__(self, *args, nav_fixes=frozenset({"detour"}), **kwargs):
+        """`detour` is on here: a new route longer than the best so far counts its progress from its own length. Without it the 15 s rule ended two paid searches for a cube while the robot was
+        driving the longer way and getting closer (8.3 m to 6.5 m left, 7.9 m to 4.7 m; 2026-12-29). The duck chooses for itself: there it made no difference."""
+        super().__init__(*args, nav_fixes=nav_fixes, **kwargs)
+
 
 def kit(profile) -> RobotKit:
     """The core's kit with the joints this profile names."""
