@@ -219,6 +219,7 @@ with sync_playwright() as p:
         pg.route("**/api/v1/robots/fake-1/stop", lambda r: held.append(r))
         pg.evaluate("document.getElementById('stop-robot').click()")
         check("item 14: while the STOP is in flight the button says so (aria-busy)", holds(pg, "document.getElementById('stop-robot').getAttribute('aria-busy') === 'true'"))
+        check("item 14: and the STOP is on its way to the server", until(pg, lambda: len(held) == 1), len(held))        # the button says so a moment before the request reaches this process
         held[0].fulfill(**HTML_502)
         check("item 14: a STOP that failed shows 'STOP NOT SENT: <reason>' in a persistent alert", holds(pg, "!!document.getElementById('stop-fail') && !document.getElementById('stop-fail').hidden")
               and pg.locator("#stop-fail").inner_text().startswith("STOP NOT SENT:") and "Unexpected token" not in pg.locator("#stop-fail").inner_text(), pg.locator("#stop-fail").inner_text() if pg.locator("#stop-fail").count() else "no #stop-fail")
