@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from worlds import designer
+from worlds import build, designer
 
 from .madeworlds import Refusal, Worlds, robot_of
 
@@ -42,7 +42,7 @@ class Asks:
         except (OSError, ValueError):
             raise Refusal(404, "not_found", "there is no such ask") from None
         if got["state"] in OPEN:            # the Workshop was stopped in the middle of it
-            got.update(state="failed", answer="The Workshop was stopped while this was being made. Nothing was saved.", thinking=False)
+            got.update(state="failed", answer="The Workshop was stopped while this was being made. Nothing was saved.", thinking=False, over=True)
         return got
 
     def list(self, world: str | None = None) -> dict:
@@ -58,6 +58,15 @@ class Asks:
             if len(rows) == 50:
                 break
         return {"asks": rows, **self.about()}
+
+    def scene(self, aid) -> dict:
+        """The world as the ask has it now: what it is building, or what it saved."""
+        q = self.read(aid)
+        if q.get("draft"):
+            return {"scene": build.build(q["draft"]), "size_m": build.size(q["draft"])}
+        if q.get("version"):
+            return {"scene": self.worlds.store.scene(q["world"], q["version"]), "size_m": build.size(self.worlds.store.description(q["world"], q["version"]))}
+        raise Refusal(404, "nothing_built", "nothing has been built yet")
 
     # ---- writing ----
     def start(self, body: dict, client: str) -> dict:
@@ -136,7 +145,7 @@ class _Ask:
 
     def view(self) -> dict:
         return {"id": self.id, **self.d.to_json(), "world": self.saved["id"] if self.saved else self.wid, "base": self.base, "version": self.saved["version"] if self.saved else None,
-                "client": self.client, "problem": self.problem, "draft": self.d.description if self.d.built and not self.saved else None, "cost_usd": None}
+                "client": self.client, "problem": self.problem, "draft": self.d.description if self.d.built and not self.saved else None, "cost_usd": None, "over": self.done_at is not None}
 
     def keep(self) -> None:
         self.asks.folder.mkdir(parents=True, exist_ok=True)

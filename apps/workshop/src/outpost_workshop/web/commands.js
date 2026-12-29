@@ -16,7 +16,7 @@ export async function refresh() {
 
 const usable = (id) => { const e = document.getElementById(id); return !!e && !e.disabled && !e.hidden; };
 const press = (id) => document.getElementById(id).click();
-const SECTION_IDS = { 'My devices': 'inventory', Sensors: 'sensors', 'Find devices': 'discover', Drivers: 'drivers', Learn: 'learn', Projects: 'projects' };
+const SECTION_IDS = { 'My devices': 'inventory', Sensors: 'sensors', 'Find devices': 'discover', Drivers: 'drivers', Learn: 'learn', Projects: 'projects', Worlds: 'worlds' };
 
 // app: {theme() presses the bar's theme icon, themeNow() 'light' or 'dark'}
 export function verbSpecs(app) {

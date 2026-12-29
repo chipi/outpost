@@ -93,7 +93,7 @@ class WorldStore:
         for p in sorted(self.root.glob("*/events.jsonl")) if self.root.is_dir() else []:
             try:
                 w = self.read(p.parent.name)
-                worlds.append({**{k: v for k, v in w.items() if k not in ("versions", "description")}, "scene": w["versions"][-1]["scene"], "site": self.scene(w["id"])["made"]["site"]})
+                worlds.append({**{k: v for k, v in w.items() if k not in ("versions", "description")}, "scene": w["versions"][-1]["scene"], "said": w["versions"][0]["said"], "site": self.scene(w["id"])["made"]["site"]})
             except (WorldError, OSError) as exc:
                 problems.append(str(exc))
         return {"worlds": sorted(worlds, key=lambda w: w["changed"], reverse=True), "problems": problems}

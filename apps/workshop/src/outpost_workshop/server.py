@@ -32,7 +32,7 @@ LIB_ALLOWED = ("tokens.css", "ui.css", "fonts", "status.js", "brand.js", "proven
                "vendor/controls", "vendor/npm")
 # what a page loads from /lib/: code, styles, data and fonts and images; the READMEs and licence texts that sit beside them are not served
 LIB_SUFFIXES = (".js", ".mjs", ".css", ".json", ".woff2", ".woff", ".png", ".svg", ".jpg", ".webp")
-PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html", "learn": "learn.html", "projects": "projects.html"}
+PAGES = {"": "inventory.html", "sensors": "sensors.html", "drivers": "drivers.html", "discover": "discover.html", "learn": "learn.html", "projects": "projects.html", "worlds": "worlds.html"}
 MAX_BODY = 1 << 20   # the frames route of the model tools takes FRAME_BODY_MAX (modelask)
 LINGER_S, LINGER_BYTES = 5.0, 64 << 20   # after a refusal sent before the body was read: how long and how much of it is still taken in
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2",
@@ -78,8 +78,8 @@ def page_policy(html: bytes) -> str:
     """The Content-Security-Policy of one page (RFC-0059 section 6.5): scripts are this app's files and the page file's own inline ones, each by its sha256 (the theme, and the import map, which
     a browser takes inline only). Anything else inline, a handler attribute included, does not run, so text that reached the page as markup could not act on an approval in the same origin.
     A page opens a reader's streams on other ports and machines itself (ADR-0042 decision 5), so `connect-src` is any http(s) and ws(s); a style attribute may be inline."""
-    # the unit page (the only one with an import map) decodes a stream's messages with protobufjs, which builds its decoder as a function: `unsafe-eval` there and nowhere else, and no inline script
-    evals = " 'unsafe-eval'" if b'type="importmap"' in html else ""
+    # the unit page (the only one whose import map names /npm/) decodes a stream's messages with protobufjs, which builds its decoder as a function: `unsafe-eval` there and nowhere else, and no inline script
+    evals = " 'unsafe-eval'" if b'"/npm/"' in html else ""
     hashes = "".join(f" 'sha256-{base64.b64encode(hashlib.sha256(m).digest()).decode()}'" for m in INLINE_SCRIPT.findall(html))
     return (f"default-src 'self'; script-src 'self'{hashes}{evals}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' blob: http: https:; font-src 'self' data:; "
             "connect-src 'self' data: blob: http: https: ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
@@ -345,6 +345,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(WEB / "unit.html")
         if len(segs) == 2 and segs[0] == "projects" and segs[1]:
             return self._file(WEB / "project.html")
+        if len(segs) == 2 and segs[0] == "worlds" and segs[1]:
+            return self._file(WEB / "world.html")
         if len(segs) == 2 and segs[0] == "web" and FILE_NAME.fullmatch(segs[1]) and (WEB / segs[1]).is_file():
             return self._file(WEB / segs[1])
         if segs[0] == "lib" and len(segs) > 1:

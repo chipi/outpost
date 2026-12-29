@@ -1365,7 +1365,7 @@ class Workshop:
             raise ApiError(e.status, e.code, e.message) from None
 
     def worlds_get(self, rest: list, query: dict) -> dict:
-        """GET /api/v1/worlds[?robot=], /worlds/asks[?world=], /worlds/asks/{id}, /worlds/examples, /worlds/scenes/{the world file's id} and /worlds/{id}[?version=&robot=]."""
+        """GET /api/v1/worlds[?robot=], /worlds/asks[?world=], /worlds/asks/{id}[/scene], /worlds/examples[/{id}], /worlds/scenes/{the world file's id} and /worlds/{id}[?version=&robot=]."""
         w = self.made_worlds()
         try:
             if rest == []:
@@ -1376,6 +1376,10 @@ class Workshop:
                 return self.world_asks().list(query.get("world"))
             if len(rest) == 2 and rest[0] == "asks":
                 return self.world_asks().read(rest[1])
+            if len(rest) == 3 and rest[0] == "asks" and rest[2] == "scene":
+                return self.world_asks().scene(rest[1])
+            if len(rest) == 2 and rest[0] == "examples":
+                return w.example(rest[1])
             if len(rest) == 2 and rest[0] == "scenes":
                 return w.by_scene(rest[1])
             if len(rest) == 1:

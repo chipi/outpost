@@ -79,7 +79,7 @@ class Worlds:
             n = int(version) if version is not None else None
             w = self.store.read(wid)
             d = self.store.description(wid, n)
-            out = {**w, "description": d, "shown": n or w["version"], "scene": self.store.scene(wid, n)}
+            out = {**w, "description": d, "size_m": build.size(d), "shown": n or w["version"], "scene": self.store.scene(wid, n)}
             return {**out, "facts": self.facts(out["scene"]["id"], d, r)} if r is not None else out
         return self._said(go)
 
@@ -87,7 +87,13 @@ class Worlds:
         return self._said(lambda: self.store.by_scene(scene))
 
     def examples(self) -> dict:
-        return {"examples": [{"id": p.stem, "name": cli.read(p.stem)["name"]} for p in sorted(cli.EXAMPLES.glob("*.json"))]}
+        return {"examples": [{"id": p.stem, "name": (d := cli.read(p.stem))["name"], "kind": d.get("kind")} for p in sorted(cli.EXAMPLES.glob("*.json"))]}
+
+    def example(self, eid: str) -> dict:
+        """One example, built: what the page draws before anything is saved."""
+        if eid not in {e["id"] for e in self.examples()["examples"]}:
+            raise Refusal(404, "not_found", f"there is no example {eid!r}")
+        return {"id": eid, "scene": self._said(lambda: build.build(cli.read(eid)))}
 
     def plan(self, wid: str, version: str | None = None) -> str:
         """The floor plan of a saved world, or of an example (`example:NAME`)."""
