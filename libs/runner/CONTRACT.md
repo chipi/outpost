@@ -513,7 +513,8 @@ row has a `perception` key (the host service starts `outpost-perception` for a r
 profile has a `perception` sensor; `ev3-base-oak` has one), the referee:
 
 - **records it as a second controller** over the control address of that row (`PartRecording(...,
-  what="perception process")`, the same seam as the reader's): a goal's `record.start` begins its
+  what="perception process")`, the same seam as the reader's): a goal's `record.start`, with what the
+  goal looks for as `names`, begins its
   asks, its end stops them and writes the call in flight as `goal_ended` (Q27); its file is a second
   part of the official run (`parts`, sensor `perception`). `runner.json` has `perception_part`.
   A row that says `failed`, a seam another client holds, or one that is gone refuses the goal

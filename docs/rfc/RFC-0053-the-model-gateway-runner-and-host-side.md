@@ -1290,6 +1290,10 @@ were billed and not parsed.
   `goal.start`'s `budget.usd` (navigator contract 1.16) and never sends it to the navigator; Mission
   Control gives each step what its request has left. `max_calls_per_goal` is out of the profile. The
   300 s cap is a sensor reader's: the perception process's recording has none, as a search takes minutes.
+- **Added 2026-12-30: `names` in `record.start`** (RFC-0061 S5): at most eight things the goal looks
+  for, in its own words, asked for beside the vocabulary for that goal only. One the vocabulary lists
+  is its row. For any other the profile's optional `unlisted` size is needed (`cannot_name` without
+  it), and only a depth gives it a range. The runner sends every perception goal's kinds.
 - **The per-goal cap (as it was).** The process stops asking after `max_calls_per_goal` asks and answers
   `unavailable` with `final: true` and the reason **`goal_cap`**, the process's own (3.2).
   Recommended: the cap is the goal's own time limit divided by `period_s`, so there is no new

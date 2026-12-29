@@ -61,7 +61,7 @@ from outpost_runner.placement import HostService, Refused as PlaceRefused
 from runfile import build as runbuild
 from runfile import gridfile, installation, jsonrpc, keys, lag, provenance, registry, scenefile, steppedclock
 from runfile.catalog import default_data
-from runfile.navcontract import CALIBRATION_ENDS, ContractError, ENDS, check_hello, check_state, speaks
+from runfile.navcontract import CALIBRATION_ENDS, ContractError, ENDS, check_hello, check_state, names_of, speaks
 from runfile.truthcopy import TruthCopy, TruthLog
 from outpost_host.truth import HZ, RTF_LOW, Sampler
 
@@ -714,7 +714,7 @@ class NavRunner:
             stood.append(self._stood(*on))             # the truth before and one after place that frame (the referee's read; the navigator and the process are given nothing, ADR-0022)
         if self.perception:         # the second controller (RFC-0053 1.4, 3.3): its own seam, its own `held` refusal; the first is given back when this one refuses
             try:
-                pcp = PartRecording(self.perception["control"], what="perception process", max_s=time_of(p), max_usd=usd, cap_s=None).start()
+                pcp = PartRecording(self.perception["control"], what="perception process", max_s=time_of(p), max_usd=usd, cap_s=None, names=names_of(p)).start()
             except (PartRefused, ValueError) as exc:
                 if part is not None:
                     part.stop()

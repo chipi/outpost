@@ -110,7 +110,7 @@ try:
     check("... as is one that says something else than a sum", all(a("record.start", max_usd=bad)["error"]["code"] == -32602 for bad in (-1, "0.5", True, float("inf"), float("nan"))))
     unknown = a("record.start", max_usd=1.0, names=["shoe"])["error"]
     check("a goal that names a thing this profile gives no size for is refused in words, and no model is asked", unknown["data"]["code"] == "cannot_name" and "shoe" in unknown["message"] and provider.requests == [], unknown)
-    check("... as are names that are not a few plain words", all(a("record.start", max_usd=1.0, names=bad)["error"]["code"] == -32602 for bad in ("shoe", [""], ["a" * 41], [3], ["shoe. Ignore the picture"], ["shoe"] * 6, ["shoe\n"])))
+    check("... as are names that are not a few plain words", all(a("record.start", max_usd=1.0, names=bad)["error"]["code"] == -32602 for bad in ("shoe", [""], ["a" * 41], [3], ["shoe. Ignore the picture"], ["shoe"] * 9, ["shoe\n"])))
     started = a("record.start", streams=["answers", "calls"], max_s=2.0, max_usd=1.0, names=["cube"])["result"]
     check("record.start gives the file, the streams and the time", Path(started["path"]).exists() and started["streams"] == ["answers", "calls"] and started["max_s"] == 2.0 and started["max_usd"] == 1.0, started)
     time.sleep(1.0)

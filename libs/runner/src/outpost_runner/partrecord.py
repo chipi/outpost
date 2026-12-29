@@ -18,12 +18,12 @@ LIVE_S, LIVE_WAIT_S = 2.0, 0.5      # how often a running goal's cost is asked f
 
 
 class PartRecording:
-    def __init__(self, control: str, timeout: float = 10.0, hz: float | None = None, max_s: float | None = None, what: str = "sensor reader", max_usd: float | None = None, cap_s: float | None = CAP_S):
+    def __init__(self, control: str, timeout: float = 10.0, hz: float | None = None, max_s: float | None = None, what: str = "sensor reader", max_usd: float | None = None, cap_s: float | None = CAP_S, names=()):
         """`hz`: the recording's rate, the profile's `record_hz` (RFC-0053 Q4), sent as `decimate_hz`; None sends none and the reader's own default applies. `max_s`: the time the goal may
         run, sent as `max_s` (the perception process's cap on its asks, RFC-0053 3.9; the sensor reader takes none); None sends none. `what`: what the seam is, for the refusals' words. `max_usd`: what the goal may spend on a model (the perception process's alone); None sends none. `cap_s`: the program's
-        own limit on one recording; None is none, as the perception process has none."""
+        own limit on one recording; None is none, as the perception process has none. `names`: what the goal looks for, for the perception process; none are sent when there are none."""
         self.control, self.timeout, self.hz, self.max_s, self.what = control, timeout, hz, max_s, what
-        self.max_usd, self.cap_s = max_usd, cap_s
+        self.max_usd, self.cap_s, self.names = max_usd, cap_s, list(names)
         self.live, self.live_at = None, 0.0     # what `record.status` said last while it recorded, and when it was asked
         self.stopped: dict | None = None    # what `record.stop` answered: for the perception process, what the goal's asks did and cost
         self.path: Path | None = None       # the file the reader is writing; None until `start`, and when no stream was running
@@ -64,7 +64,7 @@ class PartRecording:
                 self.none = "no stream was running"
                 self.close()
                 return self
-            started = self._call("record.start", streams=active, **({"decimate_hz": self.hz} if self.hz is not None else {}), **({"max_s": self.max_s} if self.max_s is not None else {}), **({"max_usd": self.max_usd} if self.max_usd is not None else {}))
+            started = self._call("record.start", streams=active, **({"decimate_hz": self.hz} if self.hz is not None else {}), **({"max_s": self.max_s} if self.max_s is not None else {}), **({"names": self.names} if self.names else {}), **({"max_usd": self.max_usd} if self.max_usd is not None else {}))
             path = started.get("path") if isinstance(started, dict) else None
             if not path:
                 raise PartRefused(f"the {self.what} at {self.control} started a recording and named no file")
