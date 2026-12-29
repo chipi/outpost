@@ -138,6 +138,7 @@ VIEW_MAX_AGE_NS = 200_000_000     # the newest placed frame serves as the view u
 PLACED_KEEP = 8          # frames placed and not yet taken by a tick: about 0.4 s of frames at 20 Hz
 RANGE_KEEP = 32          # depth frames held for the local controller: about two seconds at 15 Hz (RFC-0025 section 3.7)
 WATCHDOG_S = 0.5         # how often the streams' watchdog looks (the limits are the profile's anomalies.state_stale_s, depth_stale_s)
+KEEP_LEASE_S = 5.0        # between two renewals of a lease that lasts 20 s (robotgate.LEASE_SECONDS)
 VIEW_S = 0.4              # between two views of distances asked for: the match is 10 ms, the render the gate's
 STREAMS = ("state", "depth")     # the streams a navigator watches by default; `streams` narrows them to the robot's sockets
 HEALTH_S = 10.0          # how often a run asks robotd's health (the operator's decision, 2026-11-23: Mission Control's rate)
@@ -168,6 +169,7 @@ class Navigator:
     _parted_at = None
     _walking = False         # the last command asked for a forward walk (the head watch reads it on the state thread)
     _lease_said = False
+    _kept_at = None           # when the lease was last renewed without a motion (keep_lease)
     anomalies = _head = _beat = None      # the profile's anomalies block, the head watch and the streams' watchdog state (configure)
     _state_seen = None       # when the state stream last spoke (time.monotonic, `_on_state`) and the longest it was silent since the last tick row: every
     _state_gap = 0.0         # tick row says how stale the state it decided on was (`state_age_s`)
@@ -730,6 +732,18 @@ class Navigator:
 
     def clear_stop(self) -> None:
         self.abort = self.stop_end = None
+
+    def keep_lease(self) -> None:
+        """Renew the lease while the robot stands and waits: a motion does it by itself, a wait of more than 20 s for an answer would lose the robot."""
+        now = time.monotonic()
+        if self._kept_at is not None and now - self._kept_at < KEEP_LEASE_S:
+            return
+        self._kept_at = now
+        try:
+            self.robot.call("gate.keepalive")
+        except LeaseLost as exc:
+            self.lease_ended(exc)
+            raise
 
     def lease_ended(self, exc: LeaseLost) -> None:
         """stop_latched or lease_lost, once: the gate refused a command because this client has no lease. `stopped_by <who>` is a STOP
