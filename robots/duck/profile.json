@@ -360,6 +360,10 @@
       },
       "sensors": {
         "tof8x8": {
+          "layer_m": 1.0,
+          "provenance": {"layer_m": "chosen", "fov_deg": "assumed", "latency_ms": "assumed", "rows": "assumed", "cols": "assumed", "valid_status": "assumed", "no_target_status": "assumed", "range_m": "assumed", "look_m": "assumed", "extra_m": "assumed", "min_zones": "assumed", "floor_margin_m": "assumed", "floor_margin_per_m": "assumed", "low_margin_m": "assumed", "low_margin_per_m": "assumed", "emergency_mm": "assumed", "reflex_ahead_m": "assumed", "reflex_margin_m": "assumed", "drop_frames": "assumed", "floor_view.from_m": "assumed", "floor_view.to_m": "assumed", "floor_view.half_width_m": "assumed", "side_drops.below_slope": "assumed", "side_drops.suspect_frames": "assumed", "side_drops.suspect_ratio": "assumed", "side_drops.clear_m": "assumed"},
+          "measured": "2026-12-28, in the simulator, 1.0 against 0.6 as the only change, 98 runs a side (LEARNING-ARC-PLAN, the layer_m comparison): v2 66 of 68 passed against 61, v1's gating scenes 26 of 26 against 25, no contact on either side. 2026-12-29: at 0.6 three of seven chair-leg contacts were with a leg seen only beyond 0.6 m. Not measured on the real duck.",
+          "why": "How far from the sensor a return joins the obstacle memory. At 0.6 m a thin chair leg is remembered too late to be planned around; the real duck keeps 0.6 until its floor noise at 0.6 to 1.0 m is measured.",
           "mount": {
             "pitch_offset_deg": 2.5,
             "range_kind": "radial",

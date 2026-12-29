@@ -306,8 +306,8 @@ doors that failed (ch3-s4). Here it is the only change.
   for 2.2 s the reflex stopped the duck with no return straight ahead and divided a missing number.
   Fixed with its test (`test_capture_goto.py`). Without that run v1's gating scenes are level; the
   verdict is the same.
-- **Not changed:** the profile. The simulator's value waits for the final round, the real duck's for
-  a measurement of its floor noise.
+- **Changed on 2026-12-29 (the operator):** the simulator's value is 1.0 m on main, before the final
+  round. The real duck's stays 0.6 m until its floor noise at that range is measured.
 
 **The falls came in pauses of the readings (2026-12-28).** Over the 558 recorded runs of the floor
 baseline, the `detour` and the `layer_m` comparisons, the duck fell four times, twice at each
@@ -359,17 +359,43 @@ spot took the rest for a second turn. A test reproduces it. The fix is on its ow
 main: it needs its own before and after. In the other four the believed room was at or under the
 0.15 m limit. That limit is assumed, not measured, and is not changed.
 
-**Not covered:** the cause of ch26-s3's contact; the floor does not contain what the depth sensor
-cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need another capability; the
-interval is about the scenes drawn, not other builds.
+**The turning fix's own before and after: not kept (2026-12-29).** 387a760c against the same with the
+fix (515d7877, branch `one-turn`), 39 runs a side, no pause and no fall. ch25-s2 passed 5 of 12 on
+both; ch26-s3 5 of 12 before and 3 of 12 after; the other 15 scenes once each, all passed. The rule
+asked for no contact on the fixed side and it had 5, all with one chair leg; the other side had 5 too.
+The rule did not allow for contacts on the unfixed side and is not re-scored.
+
+**Its ten contacts, read with the `run-analysis` skill (2026-12-29).** Both sides ran at `layer_m`
+0.6; the 16 of the 24 earlier runs on these two scenes that had 1.0 m had no contact, nor had the 8
+at 0.6 m.
+
+- **Chair legs, ch26-s3, 7:** 4 seen as an obstacle only beyond 0.6 m (in one of them only beyond
+  1.0 m), then beside the duck, outside the sensor's 45 degrees; 2 seen at 0.2 to 0.4 m only while
+  the duck stood for a look, which the memory does not take (`stand-memory`, off because of the
+  pairing bug, branch `a-pairing-repro`); 1 remembered and touched anyway.
+- **The 8 cm box, ch25-s2, 3:** seen as low, not as an obstacle. Once remembered 1.7 s before the
+  contact, the plan until then going through it; twice known for 7 s or more. In one of those the
+  last plan passed 0.03 m from it; why is not known.
+- **1.0 against 0.6 on ch26-s3** over the comparisons since 2026-12-28: 0 contacts in 12 runs
+  against 7 in 32 (Fisher's exact test, two-sided, p 0.16; looked at afterwards). Not shown by the
+  counts alone; the replay shows the leg kept in 3 of the 7.
+
+**The memory trial (2026-12-29):** the simulator's working files on disk against in memory, 34 runs
+a side with the logs written behind the loop: no pause and no fall on either side, so nothing to
+choose between them.
+
+**Not covered:** the cause of ch26-s3's contact in the final round; the floor does not contain what
+the depth sensor cannot see (ch26-s3's 3.6 cm chair legs), so a scene above it can still need
+another capability; the interval is about the scenes drawn, not other builds.
 
 **In the profile, 2026-12-27 (the operator).** `plan_loss_m` 0.073 and `min_passage_width_m` 0.41:
 rounded to a centimetre, the floor is 0.205 m of clearance. All 17 v2 scenes gate. Of v1's, ch3-s4
-(0.195 m), ch2-s5 and ch3-s5 (0.203 m) and ch2-s2 (0.204 m) are under it and are reported; ch3-s1 and
-ch3-s2 gate. Challenges 29 to 31 are redrawn, so no earlier run of theirs compares with a new one, and
-the sealed seeds 501 to 508 draw their new scenes; nothing has run on them. **Before the next deploy:**
-the profile reader now refuses a duck profile that holds the old width as `derived`. This machine's
-store has no saved version; svc-1's (`<state>/profiles/duck/`) has not been looked at.
+(0.195 m), ch2-s5 and ch3-s5 (0.203 m) and ch2-s2 (0.204 m) are under it and are reported; ch3-s1
+and ch3-s2 gate. Challenges 29 to 31 are redrawn, so no earlier run of theirs compares with a new
+one, and the sealed seeds 501 to 508 draw their new scenes; nothing has run on them. **Before the
+next deploy:** the profile reader now refuses a duck profile that holds the old width as `derived`.
+This machine's store has no saved version; svc-1's (`<state>/profiles/duck/`) has not been looked
+at.
 
 **Order of the work after the amendment:** re-measure the plan loss (no tuning); then the in-floor
 navigator bugs the round found (the start-pose phantom refusal, ch14-s1 and others; the route
