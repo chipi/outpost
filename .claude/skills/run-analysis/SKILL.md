@@ -10,8 +10,11 @@ metadata:
 
 # run-analysis
 
-Run it when runs finish, before you say what they show. It reads the recordings and writes only
-under `--out`; the operator's data folder, index and installation are not touched.
+Run it after every pass, before you say what it shows. When a pass is not as wanted (a failure, a
+contact, a fall, a refusal, a stall, fewer passes than before), do this first: no fix, no rerun and
+no next pass until each such run has a cause from its recording, or is named as unexplained. It
+reads the recordings and writes only under `--out`; the operator's data folder, index and
+installation are not touched.
 
 ## Run
 
@@ -58,6 +61,8 @@ $O events <key>;  $O state <key> --at 42.5;  $O sensor <key> --at 27.6;  $O film
 
 ## Before you report
 
+- Every run that was not as wanted is in the report, with its cause and the evidence, or with "not
+  explained" and what was checked. Group the ones with the same cause.
 - Say what was seen in how many of how many runs; with few runs, give the test's p and say that
   chance is not excluded.
 - A verdict is evidence for one run, not a cause for all of them. Look in

@@ -125,8 +125,11 @@ The plan: [`docs/wip/CORE-PATH-PLAN.md`](docs/wip/CORE-PATH-PLAN.md).
    Code that disagrees with an accepted document is a bug in one of them.
 5. **A change that can move a robot's behaviour is compared before and after**, the same runs on
    both sides (`docs/wip/EV3-NOPATH.md` is the worked example). What the comparison needed and the
-   Observatory could not show is recorded there. Finished runs are read with the `run-analysis`
-   skill (the Observatory, from a scratch installation) before anyone says what they show.
+   Observatory could not show is recorded there. Every pass of runs is read with the
+   `run-analysis` skill (the Observatory, from a scratch installation) before anyone says what it
+   shows. When a pass is not as wanted (a failure, a contact, a fall, a refusal, a stall, fewer
+   passes than before), that analysis comes before any fix, rerun or next pass, and its report
+   goes with the result (the operator, 2026-12-29).
 6. **Robot hardware is the operator's.** Never move a real robot, run a calibration session or
    change a real profile variant without the operator's go in this conversation. Simulators run
    under `outpost-host lock`; the `sim-run` skill covers the duck's simulator only.
