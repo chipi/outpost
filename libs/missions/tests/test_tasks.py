@@ -208,5 +208,22 @@ t.finished({"state": "reached"}, 1.0)
 check("a planner cannot rewrite what happened, nor claim a step it did not run", [(s["say"], s["state"]) for s in t.steps] == [("first", "done")], t.steps)
 check("the task as JSON has what a page needs", set(t.to_json()) >= {"text", "state", "answer", "steps", "versions", "budget", "confirm_each"})
 
+# --- a search is not made twice -------------------------------------------------------------------------------------------
+def searches(*finds):
+    """A task whose planner asks for these finds in turn, each ending not_found; its steps."""
+    asks = [{"why": "still missing", "next": {"tool": "find", "inputs": f, "say": "look"}, "plan": []} for f in finds] + [{"why": "enough", "next": {"report": "not_found", "answer": "no"}, "plan": []}]
+    t = tasks.Task("find the cubes", lambda view: asks.pop(0), ALL, seen_kinds=CUBES, kinds=CUBES, areas=[a["id"] for a in AREAS], now=0.0)
+    t.propose(0.0)
+    t.start(0.0)
+    while t.ready():
+        t.launched(1)
+        t.finished({"state": "not_found", "reason": "looked from 10 places and saw 96% of the floor that can be seen"}, 60.0)
+    return [s["result"]["state"] for s in t.steps]
+
+
+check("a second tour of the home for kinds the first did not find is refused (the paid tour of 2026-12-29 made one)", searches({"what": CUBES}, {"what": ["green_cube", "red_cube"]}) == ["not_found", "refused"])
+check("... one room may be looked at again, once", searches({"what": CUBES}, {"what": "red_cube", "area": "kitchen"}, {"what": "red_cube", "area": "kitchen"}) == ["not_found", "not_found", "refused"])
+check("... and a kind not looked for yet, or the home after one room, is a new search", searches({"what": "red_cube", "area": "kitchen"}, {"what": "red_cube"}, {"what": "green_cube"}) == ["not_found"] * 3)
+
 print(f"{'FAIL' if failures else 'PASS'} tasks" + (f": {failures}" if failures else ""))
 sys.exit(1 if failures else 0)

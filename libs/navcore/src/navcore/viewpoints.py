@@ -37,6 +37,7 @@ class Viewpoints:
         step = max(1, round(FLOOR_M / self.res))
         self.floor = {(x, y) for x in range(0, self.w, step) for y in range(0, self.h, step) if self.cells[y * self.w + x] == "." and within(self.centre((x, y)))}
         self.seen, self.useless, self._views = set(), set(), {}
+        self.orphans = set()    # the floor of places the robot could not get to: another place that shows half of what is left of it is worth the drive, however little that is
         self.can = set()        # the floor some reachable place shows; what no place shows is not counted against the search. It only grows: a door found shut hides floor, it does not make it seen
 
     def centre(self, c: tuple) -> tuple:
@@ -82,7 +83,8 @@ class Viewpoints:
         stands = {c: d for c, d in ways.items() if clearance(costs, costs.centre(*c), self.room_m) >= self.room_m}
         self.can = self.can.union(self.view(at), self.seen, *(self.view(costs.centre(*c)) for c in stands))
         gains = {c: len(self.view(costs.centre(*c)) - self.seen) for c in stands}
-        worth = [c for c in stands if gains[c] >= max(1, LEAST_GAIN * len(self.can))]
+        left = self.orphans - self.seen
+        worth = [c for c in stands if gains[c] >= max(1, LEAST_GAIN * len(self.can)) or left and 2 * len(self.view(costs.centre(*c)) & left) >= len(left)]
         if not worth:
             return None
         best = max(worth, key=lambda c: (gains[c] / (WAY_M + stands[c]), c))

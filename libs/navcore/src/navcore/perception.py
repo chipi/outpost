@@ -97,7 +97,7 @@ class Intake:
         self.trail = trail
         self._last = None
         self.why = None                     # the latest reason a result gave for having no answer
-        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame]}, oldest first (`look` adds them)
+        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame], stood: the robot's pose then}, oldest first (`look` adds them)
         self.looks = collections.deque(maxlen=PLACED_KEEP)      # where each placed answer looked, the camera's pose (x, y, yaw) in the map frame, oldest first (`look` adds them)
         self.moving = False                 # what a goal that looks for something says of the robot (`Seeker`): driving, or standing to look; `watch` passes it on
         self.far = set()                    # the kinds seen as a bearing only
@@ -165,7 +165,7 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
         changes = nav.semantic.integrate(got["found"], pose, time.monotonic() - nav._t0)
         objects = [o.summary() for o in nav.semantic.objects] if got["found"] else None
     parts = [(d.kind, d.part().moved(pose)) for d in got["found"]]
-    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts]})      # after the map has it: a reader of this finds the object there
+    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts], "stood": tuple(pose)})      # after the map has it: a reader of this finds the object there
     if objects is not None:
         nav.record(event="semantic", changes=[[c, o.oid] for c, o in changes], objects=objects)
     return got

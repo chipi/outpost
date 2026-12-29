@@ -640,12 +640,18 @@ that price too: the provider may bill it.
   it the start is refused, and the message says so. Any other goal that names none pays for no picture.
 - `usd` is what one run may spend. It is never part of a saved goal: Mission Control works it out from
   what its request has left (`spend_usd` there).
-- When the goal has ended, `goal.status`'s `progress` carries `spend {usd, calls, unpriced}`:
+- `goal.status`'s `progress` carries `spend {usd, calls, unpriced}`, so far while the goal runs (a
+  few seconds old, without the call that is out) and all of it once it has ended:
   `unpriced` counts the calls whose reply named no price, each taken to cost 0.01. The same is in
   `runner.json`, `perception_part.spend`.
 - A search with nothing found when no further call is allowed ends `failed`, and its reason says whose
   limit it was: `perception_over_budget` (the goal's time), `perception_mission_budget` (`usd`) or
   `perception_key_budget` (the key's own budget at the gateway).
+
+A search that sees a wanted kind in passing, fewer times than makes an object sure, stops to look
+into it: from where it stands, then from where the picture was taken. It does so once for a place
+and at most eight times in a goal, each with a `noticed` event in the run; a drive ended for it has
+a `left` event. No status of the goal changes.
 
 There is no fixed number of pictures per goal any more: the profile's `max_calls_per_goal` is gone.
 

@@ -274,6 +274,7 @@ class Navigator:
         self.drops = []      # where the cliff check found no floor, in map metres
         self.edges = []      # drop edges a glance measured (and the hole beyond them), in map metres: a smaller ring
         self.abort = None    # stop now, with this reason (stop_goal); every loop ends at its next tick
+        self._leave = None          # `go_to`'s `leave`, while it runs
         self.stop_end = None  # what the stop ends the goal as: stopped_by_guardrail or cancelled (the contract's ends)
         # a goal's guardrails (RFC-0014 §3.4.8), set by whoever runs the goal: a forward speed cap (m/s), the points of the
         # no-go areas (map metres: obstacles for the planner, so a path never enters), and a listener for every decision
@@ -1522,20 +1523,21 @@ class Navigator:
         """The lethal ring the current goal plans with (goal_ring)."""
         return self.fp.lethal_m if self.goal_clearance_m is None else self.goal_clearance_m
 
-    def go_to(self, goal: tuple, timeout_s: float = 90.0, clearance_m: float | None = None) -> dict:
+    def go_to(self, goal: tuple, timeout_s: float = 90.0, clearance_m: float | None = None, leave=None) -> dict:
         """One goal leg. With `recover_refusals` on, a refusal about the pose, not the goal (no room to turn, start boxed in: the
         explorer's rule, explore_run.recovered) costs a recovery at that pose (recover: a creep or an arc away, then a survey) and the
         leg is tried again in the time left, up to recovery.MAX_ATTEMPTS times; off, the leg ends at its first refusal, as before.
         Before it, the lab's goal legs had no recovery: 21 of the rules' and M2a's 36 avoidance_v2 failures ended at a refusal for no
         room to turn (docs/wip/LEARNING-ARC-FINDINGS.md, "No room to turn, read").
-        `clearance_m`: this goal's lethal ring in place of the profile's (goal_ring); one out of its bounds refuses the goal."""
+        `clearance_m`: this goal's lethal ring in place of the profile's (goal_ring); one out of its bounds refuses the goal.
+        `leave`: asked each tick; True ends the leg with the status "left" (a search that saw something on its way)."""
         try:
             ring = goal_ring(self.fp, clearance_m)
         except ValueError as e:
             return {"status": "refused", "why": str(e)}
         self.goal_clearance_m = None if clearance_m is None else ring
         self.record(event="clearance", goal=list(goal), ring_m=ring, source="profile" if clearance_m is None else "goal")
-        start = time.monotonic()
+        start, self._leave = time.monotonic(), leave
         try:
             out = self._leg(goal, timeout_s)
             attempt = 0
@@ -1550,7 +1552,7 @@ class Navigator:
             return out
         finally:
             self.sense = {}
-            self._following = None
+            self._following = self._leave = None
             self.goal_clearance_m = None
 
     def _leg(self, goal: tuple, timeout_s: float) -> dict:
@@ -1602,6 +1604,10 @@ class Navigator:
                 end = self.stop_end or "stopped_by_guardrail"     # a stop set as `abort` alone is a watchdog's: a guardrail
                 self.record(event=end, why=self.abort, decision=decision(end, self.abort))
                 return {"status": end, "why": self.abort}
+            if self._leave is not None and self._leave():
+                self.move(Twist())
+                self.record(event="left", goal=list(goal), why="the goal left this leg")
+                return {"status": "left", "why": "the goal left this leg"}
             if len(self._moves) > moves_seen:
                 # the memory moved with the belief's frame: the goal, a place in the world, and the path to it move too
                 for d in self._moves[moves_seen:]:

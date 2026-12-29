@@ -20,6 +20,9 @@ LOOK_ANSWERS = 6        # a heading is held for this many answers at most: three
 TARGETS = 2             # D6: the target, and once another of its kind when the first fails
 POLL_S = 0.05
 SURE = 0.75             # a search counts the floor out to this share of the range an object can be placed at: the paid runs of 2026-12-27 had cubes missed at the far end of it
+NOTICED_M = 0.5         # a sighting this near one of its kind already looked into is the same: not looked into again
+NOTICES = 8             # sightings in passing one goal looks into: a model that sees the thing everywhere must not hold the search
+BACK_M = 0.3            # nearer than this to where the picture was taken, the view is the same
 LEGS_LOST = 5           # a search ends after this many places the robot could not get to
 TURN_S, TURN_TRIES = 8.0, 3     # one turn takes at most this long (explorer.turn's), and is corrected from rest this many times at most
 
@@ -40,6 +43,8 @@ class Seeker:
         self.face_tol = math.radians(nav.perception_hfov_deg - 360.0 / self.steps) / 2     # two neighbouring looks, each this far off, still leave no gap between their fields
         self.failed = set()
         self.gone = {}          # an object that was not where it was tracked on arrival: how often it had been seen by then
+        self.noticed = []       # the sightings in passing that were looked into, (kind, where)
+        self.began_ns = self.now_ns()
         self.lost = 0           # places of the search the robot could not get to
         # `looked_from` keeps where the robot believed it was at each look: a later correction of the belief does not move them
         self.places, self.unanswered, self.looked_from = 1, 0, []      # of the search so far: places looked from, headings nobody answered for, the answered looks before it began (x, y, heading)
@@ -96,16 +101,17 @@ class Seeker:
         return True
 
     # ---- looking ---------------------------------------------------------------------------------------------------------
-    def look_here(self) -> int:
-        """Hold still until the kind is confirmed, or an answer to a picture taken here does not have it; a sighting holds the robot until it is confirmed, one miss allowed.
+    def look_here(self, misses: int = 0) -> int:
+        """Hold still until the kind is confirmed, or an answer to a picture taken here does not have it (`misses`: so many first answers without it are let pass); a sighting holds the robot
+        until it is confirmed, one miss allowed.
         Returns how many answers this heading had."""
         self.nav.intake.moving = False
         try:
-            return self.answered_here()
+            return self.answered_here(misses)
         finally:
             self.nav.intake.moving = True
 
-    def answered_here(self) -> int:
+    def answered_here(self, misses: int = 0) -> int:
         t_ns, until = self.now_ns(), time.monotonic() + self.wait_s
         n = 0
         while not self.over() and time.monotonic() < until and not self.known():
@@ -115,7 +121,7 @@ class Seeker:
             if len(got) > n:
                 n, until = len(got), time.monotonic() + self.wait_s
                 sightings = sum(bool(self.sighted(a)) for a in got)
-                if sightings == 0 or n - sightings > 1 or n >= LOOK_ANSWERS:
+                if sightings == 0 and n > misses or n - sightings > 1 or n >= LOOK_ANSWERS:
                     break
             time.sleep(POLL_S)
         return n
@@ -156,6 +162,42 @@ class Seeker:
             return self.search(unanswered)
         return False, self.nothing(unanswered)
 
+    def hints(self) -> list:
+        """The sightings of this goal nobody has looked into, oldest first: of a kind still wanted, not where one was looked into before, and not of an object that is confirmed already."""
+        with self.nav._sem_lock:
+            done = self.noticed + [(o.kind, (o.x, o.y)) for o in self.nav.semantic.confirmed()]
+        return [{"kind": k, "at": (x, y), "stood": a["stood"]} for a in self.since(self.began_ns) for k, x, y in a["at"]
+                if k in self.wanted and (self.within is None or inside((x, y), self.within)) and all(k != kind or math.dist((x, y), at) > NOTICED_M for kind, at in done)]
+
+    def look_into(self, hint: dict) -> None:
+        """Look along one sighting until it is sure: from where the robot stands when nothing on the map is between, then from where the picture was taken, for an answer comes seconds after it and
+        the thing may show from there alone (a cube between a bed and a cupboard, seen once at 1.8 m and passed by, the paid tour of 2026-12-29)."""
+        nav, at, stood = self.nav, hint["at"], hint["stood"][:2]
+        self.noticed.append((hint["kind"], at))
+        here, answers, back = nav.loc.pose()[:2], 0, None
+        if self.views.clear(here, at) and self.face(math.atan2(at[1] - here[1], at[0] - here[0])):
+            answers = self.look_here(misses=1)
+        if not self.known() and not self.over() and math.dist(here, stood) > BACK_M:
+            nav.intake.moving = True
+            back = nav.go_to(stood, max(self.end - time.monotonic(), 0.0))["status"]
+            now = nav.loc.pose()
+            if back == "reached" and self.face(math.atan2(at[1] - now[1], at[0] - now[0])):
+                answers += self.look_here(misses=1)
+        self.explorer.note(event="noticed", kind=hint["kind"], at=[round(v, 2) for v in at], stood=[round(v, 2) for v in stood], back=back, answers=answers, confirmed=bool(self.known()),
+                           decision=decision("noticed", f"a {self.wanted[hint['kind']]} was seen in passing: looking there until it is sure"))
+
+    def leg(self, stand: tuple) -> dict:
+        """Drive to a place of the search, stopping on the way to look into what is seen in passing."""
+        while True:
+            for hint in self.hints()[:1] if len(self.noticed) < NOTICES else []:
+                self.look_into(hint)
+            if self.known() or self.over() or self.nav.intake.final:
+                return {"status": "left"}
+            self.nav.intake.moving = True
+            out = self.nav.go_to(stand, max(self.end - time.monotonic(), 0.0), leave=lambda: bool(self.known() or len(self.noticed) < NOTICES and self.hints()))
+            if out["status"] != "left":
+                return out
+
     def costs(self):
         return self.nav.grid().with_points(self.nav.blocked + self.nav.semantic_points())
 
@@ -183,12 +225,15 @@ class Seeker:
             stand, gain = best
             self.explorer.note(event="search", to=[round(v, 2) for v in stand], seen=round(views.share(), 3), places=self.places,
                                decision=decision("search", f"no {self.name} yet: the place that shows the most unseen floor for the way to it", gain=round(gain, 3), seen=round(views.share(), 3)))
-            out = nav.go_to(stand, max(self.end - time.monotonic(), 0.0))
+            out = self.leg(stand)
             if self.known():
                 return True, None
+            if self.over() or nav.intake.final:
+                break
             if out["status"] != "reached":
                 self.lost += 1
                 views.drop(costs, stand)
+                views.orphans |= views.view(stand)
                 self.explorer.note(event="search_leg_failed", to=[round(v, 2) for v in stand], why=out.get("why") or out["status"])
                 continue
             self.places += 1
@@ -229,7 +274,7 @@ class Seeker:
         return "not_found", f"no {self.name} found; {over}" + ("; one was seen, too far to say where" if far else "") + (f"; {unanswered} headings had no answer" if unanswered else "")
 
     def looked(self, places: int) -> str:
-        return f"looked from {places} place{'s' * (places != 1)} and saw {self.views.share():.0%} of the floor that can be seen" + (f"; {self.lost} places could not be reached" if self.lost else "")
+        return f"looked from {places} place{'s' * (places != 1)} and saw {self.views.share():.0%} of the floor that can be seen" + (f"; {self.lost} place{'s' * (self.lost != 1)} could not be reached" if self.lost else "")
 
     def model_failed(self) -> str:
         """The reason of a goal the model let down (RFC-0053 Q39): whose limit it was when no further call is allowed (the goal's time, the mission's money, the key's own cap: each is put right elsewhere), else the latest cause it gave."""

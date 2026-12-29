@@ -148,6 +148,12 @@ with sync_playwright() as p:
         wait(page, STATE_IS.format("done"))
         check(f"{view}: and when it is over it says what it cost", "about $0.030 of at most $0.20 spent" in page.locator("#task-meta").inner_text(), page.locator("#task-meta").inner_text())
         page.screenshot(path=str(SHOTS / f"task-{view}-spent.png"))
+        said = page.evaluate("""() => {
+            const t = JSON.parse(JSON.stringify(TK.task)), step = t.steps.find((s) => s.run), run = S.runs.find((r) => r.id === step.run), was = run.progress;
+            step.state = "now"; t.spent = { usd: 0.002, unpriced: 0, unknown: false };
+            run.progress = { ...was, spend: { usd: 0.21, calls: 90, unpriced: 0 } };
+            try { return tkSpent(t); } finally { run.progress = was; } }""")
+        check(f"{view}: while a step runs, what it has cost so far is counted in", said == ", $0.21 of at most $0.20 spent", said)
         page.click("#task [data-action=task-drop]")
 
         # a language model, and its question

@@ -94,12 +94,14 @@ class World:
             threading.Thread(target=socketserver.ThreadingUnixStreamServer(str(self.paths[k]), h).serve_forever, daemon=True).start()
         threading.Thread(target=self.see, daemon=True).start()
 
+    age_s = AGE_S
+
     def reset(self, start: tuple) -> None:
         """A goal's robot stands at `start` of the map; its odometry begins at zero there."""
         with self.lock:
             self.start, self.x, self.y, self.yaw = start, 0.0, 0.0, 0.0
             self.cmd, self.cmd_at, self.last, self.spin = (0.0, 0.0), 0.0, time.monotonic(), 0.0
-            self.n, self.moved, self.paces, self.been = 0, 0, [], set()
+            self.n, self.moved, self.paces, self.been, self.fast = 0, 0, [], set(), 0
             self.now = {"seq": 0, "status": "unavailable", "reason": "starting", "final": False, "captured_at_ns": None, "answered_at_ns": None, "detections": [], "dropped": []}
 
     def advance(self) -> None:
@@ -131,6 +133,7 @@ class World:
                 self.advance()
                 self.cmd, self.cmd_at = (float(params["vx"]), float(params["vyaw"])), time.monotonic()
                 self.moved += self.cmd != (0.0, 0.0)
+                self.fast += self.cmd[0] > 0.2 and bool(self.paces) and not self.paces[-1][0]
             return {}
         if method == "robot.state":
             return self.state()
@@ -170,7 +173,7 @@ class World:
                 if abs(math.atan2(left, ahead)) < HALF_FIELD and not self.hidden((x, y), (cx, cy)):
                     seen.append({"kind": kind, "x": ahead, "y": left, "radius": 0.05, "z0": 0.0, "z1": 0.1, "range_m": r, "confidence": 0.5, "source": "perception:stand-in",
                                  "evidence": {"ranged_by": "ground_plane" if r > 4.0 or r < 0.8 else "depth"}})
-            time.sleep(AGE_S - PERIOD_S)
+            time.sleep(self.age_s - PERIOD_S)
             with self.lock:
                 self.n += 1
                 row = {"seq": self.n, "status": "answer", "final": False, "captured_at_ns": captured, "answered_at_ns": time.time_ns(), "detections": seen, "dropped": []}
@@ -347,6 +350,7 @@ there = {f["object"]["kind"]: (f["object"]["x"], f["object"]["y"]) for f in r.ge
 check("two kinds in two rooms: one goal finds both, goes up to each and ends reached", got["state"] == "reached" and r.get("missing") == [] and set(there) == {"red_cube", "green_cube"}
       and off(there["green_cube"], (-1.5, 0.3)) < 0.3 and off(there["red_cube"], (2.2, -0.9)) < 0.3, (got["state"], got["reason"], r))
 check("... the near one first, and it stands at the last", [f["object"]["kind"] for f in r.get("found", [])] == ["green_cube", "red_cube"] and off(pose, (2.2, -0.9)) < STAND_M + 0.25, (there, pose))
+check("the way on from an object that was reached counts as driving for the pictures", w.fast < 10, w.fast)
 got, rows, pose = several([("green_cube", 0.2, 0.5), ("red_cube", 0.2, -0.6)], "red cube", "green cube", start=(-1.5, 0.0, 0.0))
 looks = [q for q in rows if q.get("event") in ("look_round", "look_again")]
 check("both in view from the start: the second is kept while it drives to the first, and nothing is searched again", got["state"] == "reached" and not [q for q in rows if q.get("event") == "search"] and len(looks) <= 6,
@@ -400,6 +404,67 @@ def never_sure(world, n, seen):
 got, rows, pose = several([("green_cube", -1.5, 0.3)], "red cube", "green cube", script=never_sure)
 looks = [q["answers"] for q in rows if q.get("event") in ("look_round", "look_again")]
 check("sightings that never agree do not hold the robot at one heading", looks and max(looks) <= 8, (got["state"], got["reason"], looks))
+
+
+def by_the_door(world, n, seen):
+    """The red cube shows only from near the doorway, as a cube does between a bed and a cupboard: the robot passes there and stops elsewhere (the first paid tour, 2026-12-29)."""
+    return {"detections": [d for d in seen if d["kind"] != "red_cube" or 0.7 < world.truth()[0] < 1.7 or off(world.truth(), (2.4, 0.3)) < 0.6]}
+
+
+got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.4, 0.3)], "red cube", "green cube", script=by_the_door)
+r = got["result"] or {}
+noticed = [q for q in rows if q.get("event") == "noticed"]
+check("a cube seen once on the way to a place stops the robot, which looks along it until it is sure", noticed and got["state"] == "reached" and "red_cube" in [f["object"]["kind"] for f in r.get("found", [])],
+      (got["state"], got["reason"], r, noticed))
+check("... once for one place: it does not stop for it again and again", 1 <= len(noticed) <= 2, noticed)
+
+
+def once_by_the_door(world, n, seen):
+    """As `by_the_door`, but one picture alone has it while the robot drives: the others there are taken too late to help."""
+    show = 0.7 < world.truth()[0] < 1.7 and (not flashed or world.cmd == (0.0, 0.0)) or off(world.truth(), (2.4, 0.3)) < 0.6
+    if show and world.cmd != (0.0, 0.0) and any(d["kind"] == "red_cube" for d in seen):
+        flashed.append(n)
+    return {"detections": [d for d in seen if d["kind"] != "red_cube" or show]}
+
+
+flashed = []
+w.age_s = 1.5
+got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.4, 0.3)], "red cube", "green cube", script=once_by_the_door)
+noticed = [q for q in rows if q.get("event") == "noticed"]
+check("... also when the answer comes 1.5 s after the picture, the robot long past the place", noticed and got["state"] == "reached", (got["state"], got["reason"], noticed))
+w.age_s = AGE_S
+
+
+def in_passing(world, n, seen):
+    """The red cube shows from one stretch of the way to the green one only, and only once while the robot drives by."""
+    x = world.truth()[0]
+    show = (-1.0 < x < -0.5 and not flashed) or (-1.3 < x < -0.2 and world.cmd == (0.0, 0.0)) or off(world.truth(), (-2.6, -0.6)) < 0.6
+    if show and any(d["kind"] == "red_cube" for d in seen) and world.cmd != (0.0, 0.0):
+        flashed.append(n)
+    return {"detections": [d for d in seen if d["kind"] != "red_cube" or show]}
+
+
+flashed = []
+got, rows, pose = several([("green_cube", -2.4, 0.3), ("red_cube", -2.6, -0.6)], "red cube", "green cube", start=(0.0, 0.0, math.pi), script=in_passing)
+noticed = [q for q in rows if q.get("event") == "noticed"]
+check("a cube seen in passing on the way to another is looked into after that one", flashed and noticed and got["state"] == "reached" and len((got["result"] or {}).get("found", [])) == 2, (got["state"], got["reason"], flashed[:3], noticed))
+
+
+def one_false(world, n, seen):
+    """Once, while the robot drives to a place of the search, the model sees a red cube that is not there."""
+    if world.cmd[0] > 0.2 and not flashed:
+        flashed.append(n)
+        return {"detections": seen + [GHOST]}
+    return None
+
+
+flashed = []
+got, rows, pose = several([("green_cube", 2.4, 0.3)], "red cube", "green cube", script=one_false)
+noticed = [q for q in rows if q.get("event") == "noticed" and q["kind"] == "red_cube"]
+after = [q for q in rows if q.get("event") in ("search", "look_round") and noticed and q["t"] > noticed[0]["t"]]
+check("a false sighting on the way costs one stop of at most four pictures, and the search goes on", len(noticed) == 1 and noticed[0]["answers"] <= 4 and not noticed[0]["confirmed"] and after
+      and [f["object"]["kind"] for f in (got["result"] or {}).get("found", [])] == ["green_cube"],
+      (got["state"], len(noticed), [q["answers"] for q in noticed], len(after), [f["object"]["kind"] for f in (got["result"] or {}).get("found", [])], noticed))
 got, rows, pose = several([], "red cube", "purple cube")
 check("a kind the robot does not know is said before a step is taken", got["state"] == "not_found" and "purple cube" in got["reason"] and w.moved == 0, (got["state"], got["reason"], w.moved))
 w.walls = None

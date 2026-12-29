@@ -114,12 +114,24 @@ class Task(Loop):
             raise PlanError("bad_inputs", f"this robot cannot recognise {blind[0]!r}; it knows {', '.join(sorted(self.kinds)) or 'nothing by sight'}")
         if self.labels is not None and step["tool"] == "go_to_object" and i["label"] not in self.labels:
             raise PlanError("bad_inputs", f"there is no object called {i['label']!r}; there are {', '.join(sorted(self.labels)) or 'none'}")
-        why = outside(step, self.within)
+        why = outside(step, self.within) or self.searched(step)
         if why:
             raise PlanError("bad_inputs", why)
         named = [i["area"]] if i.get("area") is not None else list(i.get("areas") or [])
         if self.areas is not None and set(named) - self.areas:
             raise PlanError("bad_inputs", f"there is no place {sorted(set(named) - self.areas)[0]!r}; there are {', '.join(sorted(self.areas)) or 'none'}")
+
+
+    def searched(self, step: dict) -> str | None:
+        """Why a find would only repeat one of this task: the same kinds were looked for in the same place, or in the whole home, and not found. None when it would not. One room of a home that was
+        searched whole may be looked at again."""
+        if step["tool"] != "find":
+            return None
+        kinds, area = set(kinds_of(step["inputs"])), step["inputs"].get("area")
+        for s in self.steps:
+            if s["tool"] == "find" and (s.get("result") or {}).get("state") == "not_found" and kinds <= set(kinds_of(s["inputs"])) and s["inputs"].get("area") == area:
+                return f"{'that room' if area else 'the whole home'} was searched for that already: {'search another room' if area else 'search one room (area)'}, or report what was found"
+        return None
 
 
 # --- the planner that needs no model -----------------------------------------------------------------------------------------

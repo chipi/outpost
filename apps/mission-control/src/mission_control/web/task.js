@@ -71,8 +71,10 @@ function tkSpent(t) {
   const s = t.spent, most = (t.budget || {}).usd;
   if (!s || most == null) return "";
   if (s.unknown) return ", cost not known";
-  if (!s.usd) return "";
-  return `, ${s.unpriced ? "about " : ""}$${s.usd.toFixed(s.usd < 0.1 ? 3 : 2)} of at most $${most.toFixed(2)} spent`;
+  const step = t.steps.find((x) => x.state === "now" && x.run != null), run = step && tkRuns().find((x) => x.id === step.run);      // the ended steps are in `spent`, the one that runs is not yet
+  const live = (run && (run.progress || {}).spend) || {}, usd = s.usd + (live.usd || 0);
+  if (!usd) return "";
+  return `, ${s.unpriced || live.unpriced ? "about " : ""}$${usd.toFixed(usd < 0.1 ? 3 : 2)} of at most $${most.toFixed(2)} spent`;
 }
 const tkSteps = (t) => h("ol", { class: "tk-steps" }, t.steps.map(tkStep));
 function tkMeta(t) {

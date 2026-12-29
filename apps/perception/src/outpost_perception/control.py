@@ -8,7 +8,7 @@ recording and the asking at once (the referee died: paid calls must not go on wi
     controller.release   {controller: false}
     record.start         (the controller) {streams?, max_s?, max_usd?, decimate_hz?, note?} -> {path, streams, max_s, max_usd}: a recording and the asks begin, the goal's first moment
     record.stop          (the controller) {path, messages, perception}: the file whole; a call in flight is written `goal_ended` and abandoned (Q27)
-    record.status        {recording: bool, path?, messages?}
+    record.status        {recording: bool, path?, messages?, perception?: what the goal's asks did and cost so far, while it records}
 
 A command the reader has and this process has not (`settings.apply`, `streams.start`, `snapshot`) is -32601: this process is not a device.
 """
@@ -102,8 +102,8 @@ class Control:
 
     def status(self) -> dict:
         with self._lock:
-            running = self.loop is not None
-        return {"recording": running, **({"path": str(self.recording.path), "messages": dict(self.recording.messages)} if self.recording.path else {})}
+            loop = self.loop
+        return {"recording": loop is not None, **({"perception": dict(loop.asker.counts)} if loop is not None else {}), **({"path": str(self.recording.path), "messages": dict(self.recording.messages)} if self.recording.path else {})}
 
     def call(self, who, method: str, params: dict):
         if method == "hello":
