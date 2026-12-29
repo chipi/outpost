@@ -62,9 +62,11 @@ class Tasks:
         run = {"target": target, **({"site": site} if site else {}), **self._where(rt, body, real, bool(seen))}
         home = run.get("start_pose") or ((rt.status or {}).get("pose") if ((rt.status or {}).get("pose") or {}).get("frame") == "site" else None)
         steps, must_not, why_not = planning.parse_task(body["text"], ctx, home=home)
+        within = self._within(rt, real, run)
+        why_not = why_not or next((w for w in (planning.outside(s, within) for s in steps) if w), None)
         llm = mc.planner if planning.beyond(why_not) else None      # the phrases first; the model only for a sentence they do not understand
         task = planning.Task(body["text"], planning.thinker(llm, ctx, home, seen) if llm else planning.rules(steps, why_not), planning.tools_of(rt.cfg.capabilities["navigator"].get("goal_kinds", [])), now=mc.wall(),
-                             confirm_each=real, seen_kinds=seen, must_not=must_not, kinds=ctx.kinds, areas=[a["id"] for a in ctx.areas],
+                             confirm_each=real, seen_kinds=seen, must_not=must_not, within=within, kinds=ctx.kinds, areas=[a["id"] for a in ctx.areas],
                              labels=[o["label"] for o in ctx.objects if o.get("label")], later=llm is not None, by=llm.model if llm else "phrases")
         task.propose(mc.wall())
         self._think_out(task)
@@ -258,6 +260,13 @@ class Tasks:
             pose = start_pose(dict(zip(("x", "y", "yaw"), spawn)) if isinstance(spawn, (list, tuple)) else {k: spawn[k] for k in ("x", "y", "yaw")})
         return {**({"map_mode": mode} if mode else {}), **({"map": ref} if ref else {}), **({"start_pose": pose} if pose else {})}
 
+    def _within(self, rt, real: bool, run: dict) -> tuple | None:
+        """(name, bounds) of the simulated world whose own frame the run is placed in: a point beyond it is nowhere. None when the frame is another map's or not known."""
+        if real or run.get("map_mode") != "scene" or self.mc.environments is None:
+            return None
+        scene = robotscene.of_robot(self.mc, rt.cfg.id).get("scene") or {}
+        return (scene.get("name") or "the world", scene["bounds"]) if scene.get("bounds") else None
+
     def _rooms(self, rt, site) -> list:
         """(name, outline) to say a place by: the site's areas, else the rooms of the world the robot is up in. For the answer's words only."""
         if site and self.mc.sites.areas(site):
@@ -297,6 +306,7 @@ class Tasks:
         doc = {"id": row["id"], "robot": row["robot"], "client": row["client"], "run": loads(row["run"]), **loads(row["doc"])}
         step = next((s for s in doc["steps"] if s["state"] == "now" and s.get("run")), None)
         if step is not None:
-            said = self.mc.store.all("SELECT n, at, text FROM decisions WHERE run_id = ? ORDER BY n DESC LIMIT ?", (step["run"], SAID_KEPT))
+            said = self.mc.store.all("SELECT n, at, text, data FROM decisions WHERE run_id = ? ORDER BY n DESC LIMIT ?", (step["run"], SAID_KEPT + 1))
+            said = [d for d in said if loads(d["data"]).get("rule") != "placed"][:SAID_KEPT]      # where it was placed is in the plan already
             step["said"] = [{"n": d["n"], "at": d["at"], "text": d["text"]} for d in reversed(said)]
         return doc

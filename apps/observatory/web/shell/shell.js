@@ -627,7 +627,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     else { runPage.removeAttribute('href'); runPage.setAttribute('aria-current', 'page'); $('watchLink').removeAttribute('aria-current'); }
     // the watch page cannot change its run, so its crumbs are words beside the hidden pickers: Scenes / the scene / the run
     if (M.watch) {
-      for (const [id, word] of [['sceneBtn', M.sceneId], ['runBtn', M.runId.split('/').pop()]]) {
+      for (const [id, word] of [['sceneBtn', sceneWord(M.index?.scenes.find((s) => s.id === M.sceneId) || { id: M.sceneId })], ['runBtn', M.runId.split('/').pop()]]) {
         const btn = $(id);
         let w = btn.nextElementSibling?.classList.contains('watchcrumb') ? btn.nextElementSibling : null;
         if (!w) { w = Object.assign(document.createElement('span'), { className: 'watchcrumb' }); btn.after(w); }
@@ -657,6 +657,8 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     onReload: () => { const sc = M.sceneId, r = M.runId; if (r) openRun(sc, r).catch((e) => console.warn(e)); },
   });
   let built = false;                           // the adapter has the run: from now on it is told what was appended
+  // a world a person made is named by what is in its file (world-<16 hex>), which says nothing: its name does. Every other scene goes by its id
+  const sceneWord = (s) => (/^world-[0-9a-f]{16}$/.test(s.id) && s.name) || s.id;
   const ensureIndex = async (fresh) => { if (!M.index || fresh) M.index = await json(API + 'scenes'); return M.index; };
   const runsOf = (sc) => sc.runs;
   // a run of a scene by key, or by name when only one run has it
@@ -1526,7 +1528,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     // the chrome follows the run that is open: on the scenes page (M.runId null) M.run is only the last one opened
     const r = M.runId ? M.run : null, sc = r && M.index?.scenes.find((s) => s.id === M.sceneId), live = r?.status === 'live';
     if (!r) TM.close();
-    $('sceneName').textContent = sc ? sc.id : '—';
+    $('sceneName').textContent = sc ? sceneWord(sc) : '—';
     $('runName').textContent = r ? runLabel(r.id) : 'choose a run';
     $('runBtn').title = r ? r.id : '';
     $('runVerdict').innerHTML = r ? runBadge(r) : '';
@@ -2034,12 +2036,12 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   $('tm-badge').onclick = () => setFollow(!M.follow);
   $('sigBtn').onclick = () => { M.sigs = !M.sigs; renderChrome(); renderSignals(); };
   $('sensorsBtn').onclick = () => showSensors(!M.sensorsOn);
-  $('sceneBtn').onclick = (e) => ensureIndex().then(() => popover(e.currentTarget, '<h6>Scenes</h6>' + M.index.scenes.map((s) => `<button class="item ${s.id === M.sceneId ? 'cur' : ''}" data-scene="${esc(s.id)}"><span>${esc(s.id)}</span><span class="mono dim">${s.runs.length} runs</span><small>${esc(s.name)}</small></button>`).join(''),
+  $('sceneBtn').onclick = (e) => ensureIndex().then(() => popover(e.currentTarget, '<h6>Scenes</h6>' + M.index.scenes.map((s) => `<button class="item ${s.id === M.sceneId ? 'cur' : ''}" data-scene="${esc(s.id)}"><span>${esc(sceneWord(s))}</span><span class="mono dim">${s.runs.length} runs</span><small>${esc(sceneWord(s) === s.id ? s.name : s.id)}</small></button>`).join(''),
     (p) => p.querySelectorAll('[data-scene]').forEach((b) => (b.onclick = () => { closePop(); window.miniview.load(b.dataset.scene); }))));
   $('runBtn').onclick = (e) => ensureIndex().then(() => {
     const sc = M.index.scenes.find((s) => s.id === M.sceneId) || M.index.scenes[0];
     if (!sc) return;
-    popover(e.currentTarget, `<h6>Runs in ${esc(sc.id)}</h6>` + sc.runs.map((r) => `<button class="item ${r.key === M.runId ? 'cur' : ''}" data-run="${esc(r.key)}"><span>${esc(r.id)}</span><span class="mono dim">${r.length_s} s</span>`
+    popover(e.currentTarget, `<h6>Runs in ${esc(sceneWord(sc))}</h6>` + sc.runs.map((r) => `<button class="item ${r.key === M.runId ? 'cur' : ''}" data-run="${esc(r.key)}"><span>${esc(r.id)}</span><span class="mono dim">${r.length_s} s</span>`
       + `<small>${esc(r.kind)} · ${runBadge(r)} · ${r.events} events</small></button>`).join(''),
     (p) => p.querySelectorAll('[data-run]').forEach((b) => (b.onclick = () => { closePop(); window.miniview.load(sc.id, b.dataset.run); })));
   });

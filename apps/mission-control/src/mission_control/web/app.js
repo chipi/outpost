@@ -352,7 +352,10 @@ async function refreshRobot(id) {
   if (id === S.robot) renderSites();
   // moved to another place by someone else: what was typed was in the old place's frame, and its areas and maps are not this one's
   if (id === S.robot && fresh.site !== S.site) { S.site = fresh.site; resetForm(); renderSites(); await Promise.all([loadSite(), loadMapChoices()]); }
+  // it came up while the page was open: the world and the map it plans on were asked for when it had none
+  if (id === S.robot && mcUp(fresh) && S.sceneOf !== whereNow(fresh)) await Promise.all([loadRobotScene(), loadMapChoices()]);
 }
+const whereNow = (r) => (r ? `${r.id} ${r.environment_state || ""} ${r.environment_world || ""}` : null);
 
 // What was set for one robot is not the next one's: a drawn corner is in the old site's frame, a tapped point and a placed start are on its map, a proposal
 // was planned for it. Left over, they would be posted to another site or another robot.
@@ -541,7 +544,7 @@ function followEnvironment(id) {
   S.envWatch[id] = setInterval(async () => {
     try { await refreshRobot(id); } catch (e) { /* the next read will do */ }
     const r = S.robots.find((x) => x.id === id);
-    if (!r || !["starting", "placing"].includes(r.environment_state) || Date.now() > until) { clearInterval(S.envWatch[id]); delete S.envWatch[id]; }
+    if (!r || !["starting", "placing"].includes(r.environment_state) || Date.now() > until) { clearInterval(S.envWatch[id]); delete S.envWatch[id]; if (r && r.environment_state === "up") toast(`${labelOf(id)} is ready.`); }
   }, 2000);
 }
 // What the host service says it is doing while it brings the environment up or restarts the simulator: "restarting the simulator, try 2 of 6".
@@ -1750,6 +1753,9 @@ let sceneSeq = 0;
 async function loadRobotScene() {
   const id = S.robot, seq = ++sceneSeq;
   if (!id) return;
+  const at = whereNow(robot());
+  if (S.sceneOf !== at) S.scene = null;
+  S.sceneOf = at;
   let j;
   try { j = await api("GET", `/robots/${encodeURIComponent(id)}/scene`); } catch (e) { j = { scene: null, why: e.message }; }
   if (S.robot !== id || seq !== sceneSeq) return;

@@ -181,6 +181,15 @@ check("a tool the robot has not is refused, given back, and the planner may do b
 t = tasks.Task("x", lambda v: {"plan": [], "next": {"tool": "fire", "inputs": {}}, "why": "try"}, ALL, now=0.0)
 t.propose(0.0)
 check("but not for ever", t.state == "failed" and len(t.steps) == tasks.REFUSALS, t.steps)
+cafe = ("Small cafe", [-1.0, 5.0, -4.0, 4.0])
+there = lambda x, y: {"tool": "go_to", "inputs": {"x": x, "y": y}, "say": "go there"}
+check("a point in the world, its walls included, is not outside it", [tasks.outside(there(*p), cafe) for p in ((4.5, 1.3), (5.0, -4.0))] == [None, None])
+check("one beyond it is, and the words say how far the world goes", tasks.outside(there(6.5, 1.5), cafe) == "6.5, 1.5 is outside Small cafe: x goes from -1 to 5 and y from -4 to 4", tasks.outside(there(6.5, 1.5), cafe))
+check("no world known: nothing is said", tasks.outside(there(99, 99), None) is None)
+asks = iter([{"plan": [], "next": there(6.5, 1.5)}, {"plan": [], "next": there(4.5, 1.3)}])
+t = tasks.Task("go", lambda view: next(asks), ALL, now=0.0, within=cafe)
+t.propose(0.0)
+check("a planner's point beyond the world is refused, given back, and it may do better", states(t) == ["failed", "now"] and "outside Small cafe" in t.steps[0]["result"]["reason"] and t.goal()["params"]["x"] == 4.5, t.steps)
 
 
 def rewriter(view):

@@ -54,17 +54,29 @@ def goal_of(tool, inputs, tools, *, seen_kinds=(), must_not=(), name: str | None
     return goals.validate({**spec, "name": name or tool, "must_not": list(must_not)})
 
 
+def outside(step: dict, within) -> str | None:
+    """Why a go_to of a point beyond `within` = (name, [x0, x1, y0, y1]) cannot be done, in words; None when it can or `within` is None."""
+    if within is None or step["tool"] != "go_to":
+        return None
+    name, (x0, x1, y0, y1) = within
+    x, y = step["inputs"]["x"], step["inputs"]["y"]
+    if x0 <= x <= x1 and y0 <= y <= y1:
+        return None
+    return f"{x:g}, {y:g} is outside {name}: x goes from {x0:g} to {x1:g} and y from {y0:g} to {y1:g}"
+
+
 class Task(Loop):
     """One sentence's work for a robot. When `ready()`, `goal()` is the goal to run."""
 
     WORKED = ("reached", *Loop.WORKED)
     STOPPED, NO_STEP = "the robot was stopped", "a step this robot can do"
 
-    def __init__(self, text: str, planner, tools: list, *, seen_kinds=(), must_not=(), kinds=None, areas=None, labels=None, **loop):
-        """`kinds`, `areas`, `labels`: the only object kinds, area ids and names of known objects a step may name (None: not checked); a robot must not search for what it cannot recognise.
+    def __init__(self, text: str, planner, tools: list, *, seen_kinds=(), must_not=(), kinds=None, areas=None, labels=None, within=None, **loop):
+        """`within`: the world's name and bounds, which a point must be inside (None: not checked). `kinds`, `areas`, `labels`: the only object kinds, area ids and names of known objects a step may name (None: not checked); a robot must not search for what it cannot recognise.
         The rest is the loop's."""
         super().__init__(text, planner, tools, **loop)
         self.seen_kinds, self.must_not = frozenset(seen_kinds), list(must_not)
+        self.within = within
         self.kinds, self.areas, self.labels = (None if q is None else frozenset(q) for q in (kinds, areas, labels))
 
     def _goal(self, step: dict) -> dict:
@@ -83,6 +95,9 @@ class Task(Loop):
             raise PlanError("bad_inputs", f"this robot cannot recognise {i['what']!r}; it knows {', '.join(sorted(self.kinds)) or 'nothing by sight'}")
         if self.labels is not None and step["tool"] == "go_to_object" and i["label"] not in self.labels:
             raise PlanError("bad_inputs", f"there is no object called {i['label']!r}; there are {', '.join(sorted(self.labels)) or 'none'}")
+        why = outside(step, self.within)
+        if why:
+            raise PlanError("bad_inputs", why)
         named = [i["area"]] if i.get("area") is not None else list(i.get("areas") or [])
         if self.areas is not None and set(named) - self.areas:
             raise PlanError("bad_inputs", f"there is no place {sorted(set(named) - self.areas)[0]!r}; there are {', '.join(sorted(self.areas)) or 'none'}")

@@ -176,8 +176,9 @@ function paintLive(r) {
 
 // the view: the world in 3D with the robot in it, the map one can tap, or, before it runs anywhere, the robot
 function paintView(r) {
-  const scene = S.scene && S.scene.scene, idle = r.environments && !mcUp(r), panelNeedsMap = MC.view === "map" && !$("mc-side").hidden;
-  const view = idle && !panelNeedsMap ? "photo" : scene && MC.view !== "map" && !MC.no3d ? "above" : "map";
+  const scene = S.scene && S.scene.scene, placing = r.environment_state === "placing" && scene, idle = r.environments && !mcUp(r) && !placing, panelNeedsMap = MC.view === "map" && !$("mc-side").hidden;
+  const reading = r.environments && !idle && !S.scene && MC.view !== "map";       // up, and its world not read yet: the robot stays, not an empty map
+  const view = (idle || reading) && !panelNeedsMap ? "photo" : scene && MC.view !== "map" && !MC.no3d ? "above" : "map";
   $("mc-photo").hidden = view !== "photo"; $("mc-3d").hidden = view !== "above"; $("mapcard").hidden = view !== "map";
   $("mc-switch").hidden = view === "photo" || !scene || MC.no3d;
   for (const b of $("mc-switch").children) b.setAttribute("aria-pressed", String(b.dataset.mview === view));
@@ -292,7 +293,7 @@ async function startWhere() {
         await refreshRobot(id);
       }
     }
-    S.scene = null; MC.shown = null;
+    S.scene = null; S.sceneOf = null; MC.shown = null;
     await chooseEnvironment(id, W.env, true, world);
     if (MC.where === W) closeWhere();
     if (MC.view === "map" && $("mc-side").hidden) MC.view = null;

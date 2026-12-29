@@ -205,8 +205,12 @@ with sync_playwright() as p:
     wait("/Building the world/.test(document.getElementById('mc-live').textContent)", "the second try")
     check("Try again asks for the same world", len(CALLS) == n + 1 and CALLS[-1][1].get("scene", {}).get("id") == FLAT, CALLS[-1:])
     flat = ask("GET", f"{W}/worlds/scenes/{FLAT}")[1]["scene"]
+    page.evaluate("window.__maps = 0; new MutationObserver(() => { if (!document.getElementById('mapcard').hidden) window.__maps++; }).observe(document.getElementById('mapcard'), { attributes: true })")
     up("ev3-base", FLAT, flat["starts"]["default"])
     wait("/Ready/.test(document.getElementById('mc-state').textContent) && !document.getElementById('say').disabled", "ready")
+    wait("document.querySelector('#mc-3d canvas') && !document.getElementById('mc-3d').hidden && document.getElementById('mapcard').hidden && document.getElementById('mc-tools').textContent", "the world in 3D, with no reload")
+    check("... and no empty map was shown before it", page.evaluate("window.__maps") == 0, page.evaluate("window.__maps"))
+    check("the page the robot was started from shows its world by itself", "not up" not in page.evaluate("document.getElementById('mapnote').textContent"), page.evaluate("document.getElementById('mapnote').textContent"))
     page.reload()
     wait("window.__mc && window.__mc.ready && document.querySelector('#mc-3d canvas') && document.getElementById('mc-tools').textContent", "the world in 3D")
     check("ready: it says what it can do and find", "I can find a thing" in page.inner_text("#mc-hello") and "plant" in page.inner_text("#mc-hello"), page.inner_text("#mc-hello"))
@@ -222,6 +226,8 @@ with sync_playwright() as p:
         got = ask("GET", f"{BASE}/api/v1/robots/{path}")
         check(f"{what}: 404", got[0] == 404 and got[1]["ok"] is False, got)
 
+    st, far = ask("POST", BASE + "/api/v1/tasks", {"robot": "ev3-base", "text": "go to 40, 40", "map_mode": "scene"})
+    check("a point outside the world is answered with how far the world goes, and nothing is started", st in (200, 201) and far["task"]["state"] == "impossible" and "40, 40 is outside" in far["task"]["answer"] and flat["name"] in far["task"]["answer"], far)
     page.fill("#say", "go to 1, 1 and find the plant")
     wait("/find the plant/.test(document.getElementById('say-read').textContent)", "the sentence read back")
     page.press("#say", "Enter")

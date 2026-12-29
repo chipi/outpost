@@ -355,6 +355,7 @@ async function main() {
   const listed = (Array.isArray(index.body) ? index.body : index.body?.scenes || []).find((x) => x.id === sceneId);
   const sc = listed && listed.kind !== 'no layout' ? await json(`${API}scenes/${encodeURIComponent(sceneId)}`) : { status: 404 };
   const scene = sc.status === 200 && sc.body ? withCorners({ boxes: [], hazards: [], ...sc.body }) : null;
+  if (/^world-[0-9a-f]{16}$/.test(sceneId) && scene?.name) $('topbar').querySelector('.ui-crumbs a[href*="scene="]').textContent = scene.name;      // a made world's id says nothing (as the run view)
   const n = S.claims.filter((c) => c.pin).length;
   const hasT = !!S.body.track?.points?.length, hasB = !!S.body.belief_track?.points?.length;
   const swatch = (cls, word) => { const k = el('span', 'db-key'); k.append(el('i', `db-swatch ${cls}`), document.createTextNode(word)); return k; };
