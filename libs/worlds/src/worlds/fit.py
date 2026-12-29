@@ -179,6 +179,11 @@ def _tidy(w, s: dict, said: list) -> dict:
         s.pop("known")
     if isinstance(s.get("line"), list) and s["line"] and all(isinstance(p, (list, tuple)) for p in s["line"]):
         s["line"] = [v for p in s["line"] for v in p]
+    for k in ("rect", "in"):
+        r = s.get(k)
+        if isinstance(r, list) and len(r) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in r) and not (r[0] < r[1] and r[2] < r[3]) and r[0] < r[2] and r[1] < r[3]:
+            s[k] = [r[0], r[2], r[1], r[3]]
+            said.append(f"{k} {r} was read as two corners: [left, right, bottom, top] is {s[k]}")
     if s["do"] == "scatter" and isinstance(s.get("in"), str):
         q = next((r for r in w.rooms if r["name"] == s["in"]), None)
         if q:
@@ -330,6 +335,8 @@ def _free(w, s, x, y, turn, room):
                 except B._No:
                     break
             for px, py, t in sorted(spots, key=lambda q: math.dist(q[:2], (x, y))):
+                if math.dist((px, py), (x, y)) > NEAR_M:
+                    break
                 if ok(px, py, t):
                     return round(px, 3), round(py, 3), t
     k = int(NEAR_M / STEP_M)

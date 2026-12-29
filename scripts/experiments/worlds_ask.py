@@ -164,7 +164,7 @@ def run(model, out: Path, briefs: list, robot: dict) -> str | None:
             if d.description is not None and d.built:
                 cli.write(d.description, folder)
                 world = d.description
-            row = {"n": b["n"], "part": part, "ask": text, "state": d.state, "asked": asked, "answer": d.answer, "wrong": bad, "calls": len(model.log.read_text().splitlines()) - calls,
+            row = {"n": b["n"], "part": part, "ask": text, "state": d.state, "unfinished": d.unfinished, "asked": asked, "answer": d.answer, "wrong": bad, "calls": len(model.log.read_text().splitlines()) - calls,
                    "refused": [s["result"]["reason"] for s in d.steps if (s.get("result") or {}).get("state") == "refused"], "cost_usd": round(model.spent - spent, 6)}
             with log.open("a") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")

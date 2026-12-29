@@ -400,3 +400,14 @@ So what a model sends now goes through `worlds.fit` before the builder:
 - A grid can leave places free (`without`), and a painted circle can be filled (`full`).
 - The model is told what a person would see at once and the reach does not say (`look_at`): a thing
   in a doorway, a large floor with nothing on it. A report over a blocked doorway is held back once.
+
+**The second run with it** (the same 22, Gemma 4 31B, 204 calls, $0.14): 9 of 22 new worlds and 9 of
+21 changes met. All 22 stood; 7 ended as failed because the tries ran out. The model did not know what
+it had done: asked for one more shut door it added one at every try, asked to turn a sofa round it
+moved it to and fro. Since then, not yet measured:
+
+- The model is shown what it has done for the request (`done`), and told to report when that is it.
+- What is missing from the plan is asked for twice, not until the tries run out.
+- A new world that stands when the tries run out is given as far as it got, and says so
+  (`unfinished`). A change that was not finished leaves the world as it was.
+- A rectangle given as two corners is read as that, when it cannot be read in our order.

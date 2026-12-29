@@ -67,6 +67,11 @@ ok("a ground and a start that cannot be", d["steps"][0]["ground"] == "floor" and
 d, fixed, left = one(SITE, ROOM, {"do": "put", "thing": "sofa", "at": [4, 1]})
 ok("the robot does not start inside a thing", d["steps"][0]["start"] != SITE["start"] and any("the robot starts at" in q for q in fixed), (d["steps"][0], fixed))
 
+d, fixed, left = one(SITE, ROOM, {"do": "paint", "colour": "blue", "rect": [3, 2, 5, 4]}, {"do": "scatter", "things": ["toy"], "count": 3, "in": [1, 1, 7, 5], "seed": 1})
+ok("a rect given as two corners is put in our order, and told", d["steps"][2]["rect"] == [3, 5, 2, 4] and d["steps"][3]["in"] == [1, 7, 1, 5] and len(fixed) == 2, (d["steps"][2:], fixed))
+d, fixed, left = fit.fit(None, "Hall", [{"do": "site", "size": [30, 30]}, {"do": "room", "name": "Hall", "rect": [0, 30, 0, 30]}, *[{"do": "put", "thing": "wardrobe", "in": "Hall", "against": "north", "along": 15}] * 12])
+ok("a thing is never moved further than said", len(fixed) > 5 and all(float(q.split("moved ")[1].split(" m")[0]) <= fit.NEAR_M + 0.01 for q in fixed), (fixed, left))
+
 base = one(SITE, ROOM, {"do": "put", "name": "bed", "thing": "bed", "at": [2, 3]}, {"do": "put", "name": "desk", "thing": "desk", "at": [6, 3]})[0]
 kept = json.dumps(base)
 d, fixed, left = one({"do": "change", "name": "bed", "set": {"thing": "dragon"}}, {"do": "remove", "name": "desk"}, on=base)

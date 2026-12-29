@@ -96,7 +96,7 @@ for odd in ("no JSON here", "{broken", "[]", {"next": {"tool": "shell", "inputs"
             steps({"do": "site", "size": [float("inf"), 5]}, name="x"), steps({**SITE, "do": ["site"]}, name="x")):
     try:
         d, s = make("anything", *[odd] * 4)
-        ok(f"an answer such as {str(odd)[:60]} ends in words, never in a crash", d.state == "failed" or d.description["name"] == "../../etc", d.to_json())
+        ok(f"an answer such as {str(odd)[:60]} ends in words, never in a crash", d.state == "failed" or d.description["name"] in ("../../etc", "x"), d.to_json())
     except Exception as exc:        # noqa: BLE001
         ok(f"an answer such as {str(odd)[:60]} ends in words, never in a crash", False, f"{type(exc).__name__}: {exc}")
 
@@ -163,6 +163,20 @@ w = json.loads(designer.EXAMPLE)["next"]["inputs"]
 ok("nothing looks wrong in the example", designer.odd({"world": 1, **w}) == [], designer.odd({"world": 1, **w}))
 d, s = make("a cafe with a sofa", steps(*block["steps"], name="Cafe"), done("Made."), steps({"do": "change", "name": "sofa 1", "set": {"at": [6.5, 0.6]}}), done("Made."))
 ok("a report over a blocked doorway is held back once, and it is put right", d.state == "done" and d.built == 2 and "in the doorway" in json.dumps(s.asked[2]["steps"][-1]), s.asked[-1]["steps"])
+
+# --- knowing when it is finished --------------------------------------------------------------------------------------------------
+plant = {"do": "put", "name": "plant", "thing": "plant", "at": [6, 4]}
+d, s = make("add a plant", steps(plant), done("Added."), on={"world": 1, "name": "Cafe", "steps": [SITE, ROOM]})
+ok("the model is shown what it has already done for a change", s.asked[1]["steps"][0]["done"] == [plant] and d.state == "done", s.asked[1]["steps"])
+d, s = make("a cafe", steps(SITE, ROOM, name="Cafe"), done("Made."))
+ok("... and a whole new world is not told twice", "done" not in s.asked[1]["steps"][0], s.asked[1]["steps"][0].keys())
+more = [steps({"do": "put", "thing": "plant", "at": [1 + i % 6, 2 + i // 6]}) for i in range(9)]
+d, s = make("a cafe with plants", steps(SITE, ROOM, name="Cafe"), *more, budget={"thoughts": 4})
+ok("a new world that stands when the tries run out is given, and says so", d.state == "done" and d.unfinished and d.answer.startswith("This is as far as I got") and d.description is not None, d.answer)
+d, s = make("add plants", *more, on={"world": 1, "name": "Cafe", "steps": [SITE, ROOM]}, budget={"thoughts": 4})
+ok("a change that was not finished is not", d.state == "failed" and not d.unfinished, d.answer)
+d, s = make("a cafe", steps(SITE, ROOM, name="Cafe"), {"next": {"report": "failed", "answer": "I cannot."}})
+ok("nor is a world the model itself gave up", d.state == "failed" and d.answer == "I cannot.", d.answer)
 
 # --- the prompt says what the builder does ------------------------------------------------------------------------------------
 said = set(re.findall(r'"do": "(\w+)"', designer.SYSTEM))

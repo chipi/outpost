@@ -414,7 +414,7 @@ def _paint(w, name, s):
         if not isinstance(s.get("full", False), bool) or rad <= 0:
             raise _No("a circle has a radius over 0, and full is true or false")
         if s.get("full"):               # strips across it: a pond, a round rug
-            n = 24
+            n = 60
             for i in range(n):
                 y = rad * ((2 * i + 1) / n - 1)
                 mark(cx, cy + y, math.sqrt(rad * rad - y * y), rad / n)

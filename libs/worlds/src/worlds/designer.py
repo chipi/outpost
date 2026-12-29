@@ -88,7 +88,8 @@ Rules:
 - Many things alike are one step: "grid" for rows, "scatter" for things lying about. Never write one step for each of more than ten.
 - "plan", when it is there, is the design: build all of it, in its style and colours. "missing" is what of it does not stand yet. Leave something out only when there is no room for it.
 - Things stay off paths, off water and away from the robot's start. Paint floors before rugs. Name what other things stand beside.
-- Report when the world is what was asked for and the plan stands.
+- "done" in "steps" is what you have already done for this request, and it stands in "world". Do not do it again or turn it back: when the request's change is among it, report.
+- Report when the world is what was asked for and the plan stands. It need not be perfect: after two repairs, report what stands.
 An example. For "a small workshop with a store room" the first answer is:
 """ + EXAMPLE + """
 and, when "steps" shows that it was built:
@@ -185,6 +186,8 @@ class Designer(Loop):
             raise PlanError("bad_inputs", f"detail is {', '.join(DETAIL)}, not {detail!r}")
         self.detail, self.style = detail, style
         self.plan, self.no_plan, self._held = None, None, False      # the design; why there is none; a report was held back once
+        self._gave_up = False
+        self.unfinished = False         # a new world that stands, though the planner never said it was finished
         self._last = None       # the last build tried: (what was asked, what came of it)
         self.description, self.robot, self.built = description, robot, 0
         super().__init__(text, planner, ["build"], **loop)
@@ -193,11 +196,11 @@ class Designer(Loop):
     def view(self, now: float) -> dict:
         design = self.detail is not None and self.first is None and self.plan is None and self.no_plan is None
         return {**super().view(now), "world": self.description, "now": self.first if not self.built else None, "design": {"detail": DETAIL[self.detail], "style": self.style} if design else None,
-                "plan": self.plan, "missing": self.missing() if self.built else {},
+                "plan": self.plan, "missing": self.missing() if self.built and self.built < 3 else {},           # asked for twice; after that there is no room for it
                 "robot": {"height_m": self.robot["height_m"], "narrowest_doorway_m": round(2 * self.robot["lethal_m"], 3)} if self.robot else None}
 
     def to_json(self) -> dict:
-        return {**super().to_json(), "detail": self.detail, "style": self.style, "plan": self.plan, "no_plan": self.no_plan, "missing": self.missing() if self.built else {}}
+        return {**super().to_json(), "detail": self.detail, "style": self.style, "plan": self.plan, "no_plan": self.no_plan, "missing": self.missing() if self.built else {}, "unfinished": self.unfinished}
 
     def missing(self) -> dict:
         """What the plan has and the world has not: {thing: how many}."""
@@ -215,6 +218,14 @@ class Designer(Loop):
                     there[t] = there.get(t, 0) + s["count"]           # which of them fell is the seed's: any of them may be all of it
         return {t: n - there.get(t, 0) for t, n in want.items() if n > there.get(t, 0)}
 
+    def _end(self, state: str, answer: str, now: float) -> None:
+        """A new world that stands is not thrown away because the tries ran out: it is given as far as it got, and says so. A change that was not finished leaves the world as it was."""
+        if state == "failed" and self.first is None and self.built and not self._gave_up:
+            short = ", ".join(f"{n} x {t}" for t, n in self.missing().items())
+            self.unfinished, state = True, "done"
+            answer = f"This is as far as I got{f'; not in it: {short}' if short else ''}. {self.say_all([s for s in self.steps if 'result' in s])}"
+        super()._end(state, answer, now)
+
     def _seen(self) -> list:
         """The blocked doorways of the last build. An empty floor is only told: a person may want one."""
         return [q for q in next((s["result"]["world"].get("look_at", []) for s in reversed(self.steps) if "world" in (s.get("result") or {})), []) if "doorway" in q]
@@ -225,6 +236,7 @@ class Designer(Loop):
             self.plan, self.no_plan = out["plan_of"], out.get("why_not")
             return                                                  # it still wants: the next thought builds it
         said = out.get("next") if isinstance(out, dict) else None
+        self._gave_up = isinstance(said, dict) and said.get("report") in ("failed", "impossible", "not_found")
         if isinstance(said, dict) and said.get("report") == "done" and self.wants and not self._held and (self.missing() or self._seen()) and self.thoughts + 2 <= self.budget["thoughts"]:
             self._held = True
             short = ", ".join(f"{n} x {t}" for t, n in self.missing().items())
@@ -286,7 +298,7 @@ def planner(model):
                 return {"plan_of": plan_in(json_in(said))}
             except ValueError as exc:
                 return {"plan_of": None, "why_not": str(exc)}           # it is built from the words alone, and the record says so
-        steps = [{"say": s["say"], "result": s["result"], **({"asked": s["inputs"]} if s["result"]["state"] == "refused" else {})} for s in view["steps"] if "result" in s]
+        steps = [{"say": s["say"], "result": s["result"], **_did(s, view)} for s in view["steps"] if "result" in s]
         said, _ = model.chat(SYSTEM, {"request": view["text"], "world": view["world"], "measured": view["now"], "robot": view["robot"], "steps": steps, "questions": view.get("questions", []), "left": view["left"],
                                       **({"plan": view["plan"], "missing": view["missing"]} if view.get("plan") else {}),
                                       "catalogue": CATALOGUE})
@@ -302,6 +314,17 @@ def planner(model):
         return {**said, "next": checked(nxt, view)} if "report" in nxt else said
 
     return think
+
+
+def _did(step: dict, view: dict) -> dict:
+    """What a step was: all of it when it was refused; when it was a change of the world, what was done, so that it is not done again. A whole new world is in "world" already."""
+    inputs = step["inputs"]
+    if step["result"]["state"] == "refused":
+        return {"asked": inputs}
+    some = inputs.get("steps") if isinstance(inputs, dict) else None
+    if not isinstance(some, list) or (some and isinstance(some[0], dict) and some[0].get("do") == "site"):
+        return {}
+    return {"done": some[:12], **({"and": f"{len(some) - 12} more"} if len(some) > 12 else {})}
 
 
 def plan_in(said) -> dict:
