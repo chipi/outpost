@@ -49,6 +49,11 @@ def data_folder(folder: Path, key: str, given: list) -> Path | None:
     return next((d for d in [*given, *near, installation_data()] if d and (d / "runs" / key / "run.mcap").exists()), None)
 
 
+def near_data(root: Path) -> list:
+    """Data folders under root: a goal's recording is not above its navigator's folder but beside it (the task bench: d/ and s/)."""
+    return sorted({p.parent for p in root.rglob("runs") if p.is_dir() and next(p.glob("*/*/*/run.mcap"), None)})
+
+
 def calibration(folder: Path) -> dict:
     """The navigator's own record of the settings it ran with (the log's calibration event), {} when there is none."""
     try:
@@ -97,15 +102,65 @@ def scratch(out: Path, data: Path, sources: dict) -> dict:
     return {"OUTPOST_INSTALLATION": str(f), "OBSERVATORY_DATA": str(root / "data"), "OBSERVATORY_INDEX": str(root / "state" / "index.sqlite")}
 
 
-def read_run(folder: Path, group: str, given: list, out: Path, sources: dict) -> dict:
-    r = jload(folder / "result.json")
+def goal_result(runner: dict, ended: str | None = None) -> dict:
+    """A goal's `runner.json` (Mission Control, the task bench) as a challenge's result.json says it. A goal has no pass of its own: for a
+    search the truth's `goal_check` tells whether the answer was right (the asked thing found, or "not found" where there is none); any other
+    goal passed when it was reached or done. This is this skill's reading, not a verdict of the referee."""
+    state, g = runner.get("state"), runner.get("goal_check") or {}
+    if runner.get("no_verdict"):
+        right = None
+    elif g.get("of_kind") == 0:
+        right = state == "not_found"
+    elif g.get("target") and state == "not_found":
+        right = None        # right when the goal named another room, wrong otherwise: the run does not record the room
+        ended = f"not found, and the scene has {g['of_kind']}: right only if another room was asked for, which the run does not record" + (f"; {ended}" if ended else "")
+    elif g.get("target"):
+        right = state == "reached" and g.get("object_is") == g["target"].get("id")
+    else:
+        right = state in ("reached", "done")
+    why = "" if right or right is None else f"{state}" + (f", asked for {g['asked']}" if g.get("asked") else "") + (f", {g['of_kind']} there" if "of_kind" in g else "")
+    return {"run": runner.get("key"), "scene": (runner.get("evaluator_scene") or {}).get("id"), "pass": right, "failed": [why] if why else [],
+            "no_verdict": runner.get("no_verdict"), "why": ended, "build": runner.get("build"), "goal": state}
+
+
+def last_reason(folder: Path) -> str | None:
+    """The reason of the last decision that ended a leg, a look or the goal, in the navigator's own words."""
+    said = None
+    try:
+        with (folder / "ticks.jsonl").open() as f:
+            for line in f:
+                if '"event"' in line and '"decision"' in line:
+                    r = json.loads(line)
+                    if r.get("event") in ("refused", "stalled", "timeout", "not_found", "seek_end", "stopped_by_guardrail", "failed", "budget"):
+                        said = f"{r['event']} at {r.get('t')} s: {(r.get('decision') or {}).get('reason')}"
+    except (OSError, ValueError):
+        pass
+    return said
+
+
+def find_runs(root: Path) -> list:
+    """(the run's folder, its result) of every run under root: a challenge's result.json, and a goal's runner.json that no result.json is for,
+    each key once; a goal's folder is the navigator's, with its ticks.jsonl, when it is under root too."""
+    found = [(p.parent.resolve(), jload(p)) for p in sorted(root.rglob("result.json"))]
+    keys = {(r or {}).get("run") for _, r in found if isinstance(r, dict)}
+    logs = {p.parent.name: p.parent.resolve() for p in root.rglob("ticks.jsonl")}
+    for p in sorted(root.rglob("runner.json")):
+        r = jload(p)
+        if isinstance(r, dict) and r.get("key") and r["key"] not in keys:
+            keys.add(r["key"])
+            folder = logs.get(r["key"].rsplit("/", 1)[-1], p.parent.resolve())
+            found.append((folder, goal_result(r, last_reason(folder))))
+    return found
+
+
+def read_run(folder: Path, r: dict | None, group: str, given: list, out: Path, sources: dict) -> dict:
     if not isinstance(r, dict) or not r.get("run"):
         return {"folder": str(folder), "group": group, "error": "result.json has no run key"}
     c = r.get("contact") or {}
     run = {"folder": str(folder), "group": group, "key": r["run"], "scene": r.get("scene"), "pass": r.get("pass"), "failed": r.get("failed"),
            "no_verdict": r.get("no_verdict"), "why": r.get("why"), "build": (r.get("build") or {}).get("id"), "clearance_m": r.get("min_clearance_m"),
            "contact": c.get("first_obstacle") if c.get("contact_samples") else None, "contact_t": c.get("first_t") if c.get("contact_samples") else None,
-           "contact_checked": bool(c.get("checked")), "settings": calibration(folder)}
+           "contact_checked": bool(c.get("checked")), "goal": r.get("goal"), "settings": calibration(folder)}
     data = data_folder(folder, r["run"], given)
     if data is None:
         return {**run, "error": "its run.mcap was not found: give --data"}
@@ -172,6 +227,9 @@ def report(runs: list, pictures: bool) -> str:
     out += ["", "## Settings that differ between the runs", ""]
     diff = differing(good)
     out += [f"- `{k}`: " + "; ".join(f"{v} in {n}" for v, n in vs.items()) for k, vs in diff] or ["None found in the runs' own records."]
+    if any(r.get("goal") for r in good):
+        out += ["", "A goal (no result.json) counts as passed when its answer was right by the truth: the asked thing found, or \"not found\" where there "
+                "is none. \"Not found\" where the scene has one is no verdict: the run does not record which room was asked for. That is this report's reading; the referee sets no threshold (`goal_check`)."]
     chains = [r for r in good if r.get("chain")]
     if chains:
         out += ["", "## What the duck knew of what it touched", "",
@@ -219,10 +277,10 @@ def main() -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     out, sources, runs = a.out.resolve(), {}, []
     for root, group in zip(a.runs, group_names(a.runs)):
-        found = sorted({p.parent.resolve() for p in root.rglob("result.json")})
+        found = find_runs(root)
         if not found:
-            print(f"no result.json under {root}", file=sys.stderr)
-        runs += [read_run(f, group, a.data, out, sources) for f in found]
+            print(f"no result.json and no runner.json under {root}", file=sys.stderr)
+        runs += [read_run(f, r, group, [*a.data, *near_data(root)], out, sources) for f, r in found]
     if not runs:
         return 2
     for env in {json.dumps(r["env"]): r["env"] for r in runs if r.get("env")}.values():

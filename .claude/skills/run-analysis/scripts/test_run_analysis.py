@@ -45,6 +45,31 @@ with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as tmp:
     check("the data folder beside the runs is found", A.data_folder(run, key, []) == top / "after" / "data-1", A.data_folder(run, key, []))
     check("the settings come from the run's own calibration", A.calibration(run)["layer_m"] == 0.6)
 
+    goal = top / "bench" / "s" / "nav" / "mc1-x"
+    rec = top / "bench" / "d" / "runs" / "ev3-base-oak" / "room" / "mc1-x"
+    goal.mkdir(parents=True), rec.mkdir(parents=True)
+    (goal / "ticks.jsonl").write_text(json.dumps({"t": 9.0, "event": "refused", "decision": {"reason": "no path on the map"}}) + "\n")
+    (rec / "run.mcap").write_bytes(b"")
+    (rec / "runner.json").write_text(json.dumps({"key": "ev3-base-oak/room/mc1-x", "state": "failed", "evaluator_scene": {"id": "room"},
+                                                 "goal_check": {"asked": "red_cube", "of_kind": 1, "target": {"id": "red-cube"}, "object_is": None}}))
+    (goal / "runner.json").write_text((rec / "runner.json").read_text())
+    got = A.find_runs(top / "bench")
+    check("a goal without a result.json is found once, in the navigator's folder, with why it ended", len(got) == 1 and got[0][0] == goal.resolve()
+          and got[0][1]["pass"] is False and "no path on the map" in got[0][1]["why"] and got[0][1]["scene"] == "room", got)
+    check("its recording is found beside the navigator's folder", A.near_data(top / "bench") == [top / "bench" / "d"], A.near_data(top / "bench"))
+    check("a challenge's run is not counted twice", len(A.find_runs(top / "after")) == 0)
+    (run / "result.json").write_text(json.dumps({"run": key, "pass": True}))
+    (top / "after" / "data-1" / "runs" / key / "runner.json").write_text(json.dumps({"key": key, "state": "reached"}))
+    check("... with its runner.json there too", [r["run"] for _, r in A.find_runs(top / "after")] == [key])
+
+there = {"asked": "red_cube", "of_kind": 1, "target": {"id": "red-cube"}}
+got = [A.goal_result({"key": "k", "state": s, "goal_check": g})["pass"] for s, g in (
+    ("reached", {**there, "object_is": "red-cube"}), ("reached", {**there, "object_is": "blue-cube"}), ("not_found", there),
+    ("not_found", {"asked": "red_cube", "of_kind": 0}), ("failed", {"asked": "red_cube", "of_kind": 0}), ("reached", {"asked": "red_cube", "of_kind": 0}),
+    ("reached", None), ("stalled", None))]
+check("a search is right when the asked thing was found, or not found where there is none; not found where there is one is left open", got == [True, False, None, True, False, False, True, False], got)
+check("no verdict stays no verdict", A.goal_result({"key": "k", "state": "reached", "no_verdict": "rtf_low"})["pass"] is None)
+
 runs = [{"group": g, "build": f"brain@{b}+tof@x-s{i}", "settings": {"layer_m": r, "lethal_m": 0.12}}
         for g, b, r in (("old", "aa", 1.0), ("new", "bb", 0.6)) for i in (1, 2)]
 diff = dict(A.differing(runs))

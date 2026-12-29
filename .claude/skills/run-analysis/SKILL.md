@@ -27,6 +27,8 @@ python3 $S <yesterday's runs> <today's runs> --out <scratch>       # different f
 
 - Each argument is a group: one run's folder or any folder above several. `--data` names the data
   folder with their `run.mcap` when it is not beside the runs. `--all` looks into clean passes too.
+- A challenge's run is read from its `result.json`; a goal from Mission Control or the task bench
+  from its `runner.json`. A goal counts as passed when its answer was right by the truth.
 - It needs `make sync-observatory`, and `make sync-robots` for the duck's chain. About 40 s for 80
   runs, a few seconds more for each picture.
 - It ends `RUN-ANALYSIS DONE` (exit 0) or `PARTIAL` (1: the report names what it could not read).
