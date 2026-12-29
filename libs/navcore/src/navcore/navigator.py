@@ -961,6 +961,17 @@ class Navigator:
         explains = getattr(self.range, "map_explains", None)
         return explains is not None and explains(frame, pose, self._map_raw or self.mapd_grid(), self.ring_m)
 
+    def _at_its_object(self, frame: dict, pts: list, pose: tuple) -> list:
+        """The echo's point moved to the confirmed object that gave it, when one did: on the axis it would stand in a way that is open beside the object, and the object itself would not be in the
+        memory (2026-12-29). Only for a sensor whose echo can come from off its axis, as `_known_wall`."""
+        find, semantic = getattr(self.range, "from_object", None), getattr(self, "semantic", None)
+        if not pts or find is None or semantic is None:
+            return pts
+        with self._sem_lock:
+            parts = [q for o in semantic.confirmed() for q in o.parts]
+        at = find(frame, pose, parts, self.ring_m)
+        return pts if at is None else [at]
+
     def _remember_stop(self, near: float | None, pose: tuple) -> None:
         """What a reflex stop leaves in the memory: the newest frame's returns, or with none the nearest return straight ahead."""
         gv = self._newest_view()       # the newest frame with its pose: the newest placed one while the newest still waits (its block and echo set the stop, not its geometry)
@@ -968,6 +979,8 @@ class Navigator:
         if seen and self._known_wall(gv.frame, gv.pose or pose):
             self._log_echo(gv, "reflex", "known_wall", gv.pose or pose)
             return      # the planner grows the map's walls already; on the axis it would stand in a way that is open (2026-12-29)
+        if seen:
+            seen = self._at_its_object(gv.frame, seen, gv.pose or pose)
         new = self._remember(seen, (gv.pose or pose) if seen else pose)       # placed with the frame's pose; with no placed frame at all the pose-free branch below
         if seen:
             self._log_echo(gv, "reflex", "stored" if new else "already_known", gv.pose or pose, seen[0])
@@ -985,7 +998,10 @@ class Navigator:
             return []               # no pose at its capture time (navcore.capture): a wrong point is worse than a missing one the next frame replaces
         pose = fv.pose or tick_pose     # the tick's only for a frame nobody placed (placed None) and derived with no pose
         pts = self.range.obstacle_points(fv.frame, fv.state, within_m=self.layer_m)
-        if pts and self._known_wall(fv.frame, pose):
+        wall = bool(pts) and self._known_wall(fv.frame, pose)
+        if not wall:
+            pts = self._at_its_object(fv.frame, pts, pose)
+        if wall:
             pts = []       # the map's own surface, which the planner grows already: a point on the beam's axis would be a wall where there is none
             self._log_echo(fv, "memory", "known_wall", pose)
         elif not pts:

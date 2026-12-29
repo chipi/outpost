@@ -181,6 +181,22 @@ class Range1d:
                     return True
         return False
 
+    def from_object(self, frame: dict, pose: tuple, parts: list, margin_m: float) -> tuple | None:
+        """Where a known object's echo came from, (ahead, left) of the robot's centre: at the echo's range, towards the nearest point of the object that is in the cone. `parts`: the objects'
+        boxes in the map (worldmodel.objects.Part). None when no object has a point in the cone within `margin_m` of the echo's range; of several the one nearest to it."""
+        m = frame.get("range_m")
+        if m is None or self.half_cone_rad <= 0.0:
+            return None
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        sx, sy = pose[0] + c * self.mount_x_m - s * self.mount_y_m, pose[1] + s * self.mount_x_m + c * self.mount_y_m
+        best = None
+        for part in parts:
+            heard = [(math.dist((x, y), (sx, sy)), math.remainder(math.atan2(y - sy, x - sx) - pose[2], math.tau)) for x, y in part.outline()]
+            r, off = min(((r, off) for r, off in heard if abs(off) <= self.half_cone_rad), default=(math.inf, 0.0))
+            if abs(r - m) <= margin_m and (best is None or abs(r - m) < best[0]):
+                best = (abs(r - m), off)
+        return None if best is None else (self.mount_x_m + m * math.cos(best[1]), self.mount_y_m + m * math.sin(best[1]))
+
     def wall_cell(self, frame: dict, pose: tuple, grid: dict, margin_m: float) -> tuple | None:
         """The map's cell a `map_explains` that said yes had in its cone, for the record: the nearest in range, at equal range (a cell's size) the one nearest the axis. Its
         centre, (x, y) in the map; None when there is none. Never asked for a decision."""
