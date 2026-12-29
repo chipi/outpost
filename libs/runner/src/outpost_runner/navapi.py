@@ -529,7 +529,8 @@ class NavRunner:
         self.scene_id, self.client, self.profile_file = scene, client, profile
         self.models_folder = robots.models_folder()              # the installation's, handed on as --models: the navigator never reads the installation
         self.host_service = HostService(host_service) if host_service else None
-        self._cmd_tail = ["--robot", str(robot), "--depth", str(outpost_host.require_socket(host, "depth"))] + mapped
+        self._cmd_tail = ["--robot", str(robot), "--depth", str(outpost_host.require_socket(host, "depth"))] + mapped + \
+            (["--view", str(outpost_host.require_socket(host, "view"))] if robots.takes_views(self.variant) else [])
         self._place_lock = threading.Lock()
         self.log = open(self.out / "navigator.log", "a")
         self.proc = None

@@ -126,6 +126,7 @@ def main() -> None:
     ap.add_argument("--depth-impairment", type=int, metavar="SEED", help="the simulated range sensor's impairments on, with this seed (the simulator only)")
     ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
     ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: every wait is on it. In a simulator only")
+    ap.add_argument("--view", type=Path, metavar="SOCK", help="where views of distances are asked for (`range.view`): a localisation that is put right on a known map by them")
     ap.add_argument("--perception", type=Path, metavar="SOCK", help="the perception process's socket (contract 1.13): only for a robot whose profile has a perception sensor")
     args = ap.parse_args()
     if args.perception and (why := perception_refused(args.variant, args.profile)):
@@ -134,7 +135,7 @@ def main() -> None:
         if args.variant != "sim":
             ap.error("--clock is a simulator's: a real robot's time is real")
         use(steppedclock.Remote(args.clock))
-    links = {"robot": args.robot, "depth": args.depth, **({"perception": args.perception} if args.perception else {})}
+    links = {"robot": args.robot, "depth": args.depth, **({"perception": args.perception} if args.perception else {}), **({"view": args.view} if args.view else {})}
     nav = NavServer(links, args.data, args.out, args.scene, args.client, args.variant, args.profile,
                     args.depth_impairment)
     core.serve(nav, args.bind)

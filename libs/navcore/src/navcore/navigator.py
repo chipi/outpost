@@ -138,6 +138,7 @@ VIEW_MAX_AGE_NS = 200_000_000     # the newest placed frame serves as the view u
 PLACED_KEEP = 8          # frames placed and not yet taken by a tick: about 0.4 s of frames at 20 Hz
 RANGE_KEEP = 32          # depth frames held for the local controller: about two seconds at 15 Hz (RFC-0025 section 3.7)
 WATCHDOG_S = 0.5         # how often the streams' watchdog looks (the limits are the profile's anomalies.state_stale_s, depth_stale_s)
+VIEW_S = 0.4              # between two views of distances asked for: the match is 10 ms, the render the gate's
 STREAMS = ("state", "depth")     # the streams a navigator watches by default; `streams` narrows them to the robot's sockets
 HEALTH_S = 10.0          # how often a run asks robotd's health (the operator's decision, 2026-11-23: Mission Control's rate)
 NO_MAP = "none: the robot's localisation names no map service"      # what a result says in place of a grid or a coverage count the navigator has no map to give
@@ -163,6 +164,7 @@ class Navigator:
     frames_on = True         # (class defaults: a test builds a navigator without __init__)
     fault_grid = False
     on_move = None
+    _view_rpc = None          # where views of distances are asked for, for a localisation that takes them (_watch_views)
     _parted_at = None
     _walking = False         # the last command asked for a forward walk (the head watch reads it on the state thread)
     _lease_said = False
@@ -295,6 +297,7 @@ class Navigator:
         if self._body:
             self.record(event="body_watch", **self._body.checked())     # the body's limits in force, and what is not checked
         self.log_written()             # what the run ran on is on the disk before the robot moves
+        self._watch_views(sockets.get("view"))
         self._start_health()           # after the calibration event: a run's first event says what it ran on
 
     def _record_calibration(self) -> None:
@@ -406,6 +409,31 @@ class Navigator:
         self._watch_frames()
         self._watch_fix()
         return True
+
+    def _watch_views(self, path) -> None:
+        """The views of distances the localisation is put right by, asked for on a thread of their own; matched on the navigator's (`_put_right`)."""
+        if path is None or not hasattr(self.localisation, "sight"):
+            return
+        self._view_rpc = Rpc(Path(path))
+        thread("nav-view", self._ask_views, ()).start()
+
+    def _ask_views(self) -> None:
+        said = set()
+        while not wait(self._closing, VIEW_S):
+            try:
+                got = self._view_rpc.call("range.view")
+                why = got.get("reason") if got["status"] != "answer" else None
+                if why is None:
+                    self.localisation.sight(got["captured_at_ns"], [tuple(p) for p in got["points"]])
+            except Exception as e:  # noqa: BLE001 - a view that does not come leaves the odometry: it must not stop the run, nor the asking
+                why = f"{type(e).__name__}: {e}"
+            if why is not None and why not in said:
+                said.add(why)
+                self.record(event="view_failed", why=why)
+
+    def _put_right(self) -> None:
+        if self._view_rpc is not None:
+            self.fix()
 
     def sync_memory(self) -> None:
         """The belief's frame moved (a fix taken after a jump, a landmarks' nudge): everything the navigator placed with the
@@ -930,12 +958,17 @@ class Navigator:
         self.sync_memory()
         return self.map_source.grid(self.frames_on, self.fix_fault, self.fault_grid, self._t0)
 
+    def _map_stands(self) -> bool:
+        return getattr(self.localisation, "walls", None) is not None
+
     def _tell_map(self) -> None:
         """Once per navigator: what the run records of its map source (`map {mode, extent, ...}`), so a run planned on a free box is
         never read as one planned on a map. The localisation's own live map is not told: the duck's run is as it was."""
         if self._map_told or isinstance(self.map_source, LiveMap):
             return
         self._map_told = True
+        if hasattr(self.localisation, "know") and hasattr(self.map_source, "file"):
+            self.localisation.know(self.map_source.grid())
         self.record(event="map", **self.map_source.describe())
 
     def grid(self) -> CostGrid:
@@ -1602,10 +1635,12 @@ class Navigator:
                 end = self.stop_end or "stopped_by_guardrail"     # a stop set as `abort` alone is a watchdog's: a guardrail
                 self.record(event=end, why=self.abort, decision=decision(end, self.abort))
                 return {"status": end, "why": self.abort}
+            self._put_right()
             if len(self._moves) > moves_seen:
-                # the memory moved with the belief's frame: the goal, a place in the world, and the path to it move too
+                # the memory moved with the belief's frame: the goal, a place in the world, and the path to it move too. On a known map the goal is
+                # a place on that map, which has not moved: the belief was put right on it
                 for d in self._moves[moves_seen:]:
-                    goal = move_xy(d, goal)[:2]
+                    goal = goal if self._map_stands() else move_xy(d, goal)[:2]
                     held_at = move_xy(d, held_at)[:2] if held_at else None
                 moves_seen = len(self._moves)
                 path = following = None
@@ -2079,6 +2114,8 @@ class Navigator:
                 pass
         self.state.close()
         self.range.close()
+        if self._view_rpc is not None:
+            self._view_rpc.close()
         try:
             self.log_written()
         except OSError as e:

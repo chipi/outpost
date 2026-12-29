@@ -167,6 +167,11 @@ class MujocoHost:
         """The image face's Unix socket (`<robot>-image.sock` in the state folder), served by `outpost-runner image-face`; None for a host with no camera to render (the vanilla robots')."""
         return self.state / f"{self.robot}-image.sock" if self.image else None
 
+    @property
+    def view_socket(self) -> Path | None:
+        """The same face's other Unix socket (`<robot>-view.sock`): the depth picture as a planar view of distances, the navigator's (map_fix@1). It gives no picture."""
+        return self.state / f"{self.robot}-view.sock" if self.image else None
+
     def connections(self) -> dict:
         return {"truth": f"http://{self.gate.rpartition(':')[0]}:{self.truth_port}", "gate": self.gate}
 

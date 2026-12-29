@@ -103,6 +103,11 @@ def declares_map(variant: str, name: str | None = None) -> bool:
     return bool(load_profile(profile_file(name), variant).get("localisation.source"))
 
 
+def takes_views(variant: str, name: str | None = None) -> bool:
+    """Whether the robot's localisation puts it on a known map by views of distances (`map_fix`), so its navigator is given the `view` socket. Read from the profile alone."""
+    return str(load_profile(profile_file(name), variant).get("plugins.localisation") or "").startswith("map_fix@")
+
+
 def variant(host, name: str | None = None) -> str:
     """The profile variant this machine runs the robot in, for its navigator and its evaluator alike: the installation's
     `robots.<name>.variant`, else `sim` on a host with a truth and `real`, the base profile, on one with none."""
