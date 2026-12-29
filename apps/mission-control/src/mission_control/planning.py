@@ -12,7 +12,7 @@ from missions.errors import PlanError
 from missions.goals import version
 from missions.guardrails import LEVELS, NAMES, merge
 from missions.planner import Context, LlmPlanner, load_planner, match, read_back
-from missions.tasks import beyond, outside, rules, tools_of
+from missions.tasks import beyond, outside, plain, rules, tools_of
 from missions.thinker import planner as thinker
 
 from .errors import ApiError
@@ -40,5 +40,5 @@ parse_task = _wrapped(_tasks.parse)
 task_start = _wrapped(_tasks.Task.start)
 task_reply = _wrapped(_tasks.Task.reply)
 
-__all__ = ["Context", "LEVELS", "LlmPlanner", "NAMES", "Task", "beyond", "load_planner", "match", "merge", "normalise", "normalise_folder", "normalise_list", "outside", "parse_task", "plan",
+__all__ = ["Context", "LEVELS", "LlmPlanner", "NAMES", "Task", "beyond", "load_planner", "match", "merge", "normalise", "normalise_folder", "normalise_list", "outside", "parse_task", "plain", "plan",
            "read_back", "rules", "task_reply", "task_start", "thinker", "tools_of", "validate", "version"]

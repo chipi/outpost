@@ -11,8 +11,6 @@ result turned into facts, the record in the store, and the STOP latch.
 import contextlib
 import threading
 
-from missions.tasks import plain
-
 from . import planning, robotscene
 from .errors import ApiError, conflict, invalid, not_found
 from .geometry import area, point_in_polygon
@@ -317,7 +315,7 @@ class Tasks:
         doc = {"id": row["id"], "robot": row["robot"], "client": row["client"], "run": loads(row["run"]), **loads(row["doc"])}
         for s in doc["steps"]:
             if (s.get("result") or {}).get("reason"):
-                s["note"] = plain(s["result"]["reason"])       # for the page: the planner and the record keep the navigator's own words
+                s["note"] = planning.plain(s["result"]["reason"])       # for the page: the planner and the record keep the navigator's own words
         step = next((s for s in doc["steps"] if s["state"] == "now" and s.get("run")), None)
         if step is not None:
             said = self.mc.store.all("SELECT n, at, text, data FROM decisions WHERE run_id = ? ORDER BY n DESC LIMIT ?", (step["run"], SAID_KEPT + 1))
