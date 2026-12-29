@@ -2,7 +2,6 @@
 Run from apps/observatory, whose environment has Playwright: PYTHONPATH=<the libraries> .venv/bin/python ../workshop/tests/test_world_page.py [--shots DIR]"""
 
 import argparse
-import os
 import sys
 import tempfile
 import threading
@@ -39,7 +38,7 @@ def wait(page, expression, timeout=30000):
             if "navigat" not in str(e) and "destroyed" not in str(e):
                 raise
         time.sleep(0.1)
-    raise TimeoutError(expression + "\n" + page.inner_text("body")[:1500])
+    raise TimeoutError(expression + "\n" + page.inner_text("body")[:1500] + f"\nerrors: {page.bad}\nasked and not answered: {sorted(page.asked)}")
 
 
 class Slow(Script):
@@ -58,6 +57,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", type=Path)
     shots = ap.parse_args().shots
+    from test_workshop_pages import host_noise, launch      # the Workshop's one way to a Chromium: OBSERVATORY_CHROMIUM, else this machine's own, else Playwright's
     from playwright.sync_api import sync_playwright        # not at the top: the Workshop's own environment has none, and its test finder imports this file
     with tempfile.TemporaryDirectory() as t, sync_playwright() as p:
         root = Path(t)
@@ -66,15 +66,23 @@ def main():
         server = WorkshopServer(0, w)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}/"
-        browser = p.chromium.launch(executable_path=os.environ.get("OBSERVATORY_CHROMIUM"), args=["--enable-unsafe-swiftshader"])
+        browser = launch(p)
 
         def page_at(path, width=1440, scheme="dark"):
             ctx = browser.new_context(viewport={"width": width, "height": 900 if width > 700 else 844}, color_scheme=scheme)
             page = ctx.new_page()
             page.bad = []
             page.on("pageerror", lambda e: page.bad.append(str(e)))
-            page.on("console", lambda m: m.type == "error" and page.bad.append(m.text))
+            page.on("console", lambda m: m.type == "error" and not host_noise(m.text) and page.bad.append(m.text))
+            page.asked = set()      # what a page that never comes is still waiting for
+            page.on("request", lambda r: page.asked.add(r.url))
+            for end in ("requestfinished", "requestfailed"):
+                page.on(end, lambda r: page.asked.discard(r.url))
+            cut = []        # a script the machine's own network change cut off: the page never starts, as the Observatory's `boot` helper has it, and is loaded once more
+            page.on("requestfailed", lambda r: host_noise(r.failure) and r.resource_type == "script" and cut.append(r.url))
             page.goto(base + path)
+            if cut:
+                page.reload()
             return page
 
         def shot(page, name):
