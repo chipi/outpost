@@ -138,6 +138,11 @@ class Client:
         return msg.get("result", {})
 
     def close(self) -> None:
+        """Ends the connection now: closing the socket alone leaves it open for as long as `_f`, the file made of it, is held."""
+        try:
+            self._sock.shutdown(socket.SHUT_RDWR)       # a call waiting in another thread ends too, with ConnectionError
+        except OSError:
+            pass
         self._sock.close()
 
 

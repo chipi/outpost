@@ -75,6 +75,13 @@ end = time.monotonic() + 5
 while r.asker.moving and time.monotonic() < end:
     time.sleep(0.02)
 check("a navigator that leaves while driving leaves the standing pace behind it", r.asker.moving is False)
+kept = jsonrpc.Client(r.path)
+kept.call("perception.pace", {"moving": True})
+kept.close()        # and its object is still held, as a goal that has ended holds its link: closing is what ends the connection
+end = time.monotonic() + 5
+while r.asker.moving and time.monotonic() < end:
+    time.sleep(0.02)
+check("a goal that ended while driving leaves the standing pace to the next one, its link's object still held", r.asker.moving is False)
 for method in ("camera.image", "camera.detect", "camera.info", "record.start"):
     try:
         got = r.client.call(method)
