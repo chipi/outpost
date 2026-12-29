@@ -1,6 +1,8 @@
 """The things a world is furnished with: each a real size, made of simple shapes. A part is (dx, dy, width, depth, height, from the floor, colour[, "round" or "ball"]), in metres, in the thing's own
 frame: its back is at +y. `kind` is the name libs/worldmodel has for it, where it has one. `surprise`: it is not on the robot's map unless a step says so."""
 
+import math
+
 COLOURS = {"wall": (0.80, 0.80, 0.77), "wood": (0.65, 0.45, 0.28), "dark": (0.25, 0.22, 0.20), "white": (0.93, 0.93, 0.93), "steel": (0.65, 0.70, 0.77), "blue": (0.20, 0.42, 0.80),
            "red": (0.80, 0.22, 0.20), "yellow": (0.90, 0.75, 0.15), "green": (0.20, 0.50, 0.25), "soft": (0.85, 0.75, 0.58), "sofa": (0.27, 0.45, 0.60), "stone": (0.55, 0.55, 0.53),
            "grass": (0.25, 0.52, 0.24), "grass2": (0.29, 0.58, 0.28), "sand": (0.86, 0.76, 0.50), "black": (0.08, 0.08, 0.09), "orange": (0.92, 0.50, 0.15),
@@ -78,9 +80,14 @@ THINGS = {
                            (0, 0.085, 0.05, 0.05, 0.05, 0.08, "yellow", "ball")] + [(x, -0.09, 0.016, 0.016, 0.016, 0.19, "black", "ball") for x in (-0.024, 0.024)], surprise=True),
     "toy car": _thing([(0, 0, 0.26, 0.12, 0.055, 0.03, "blue"), (-0.015, 0, 0.13, 0.105, 0.05, 0.085, "blue"), (-0.015, 0, 0.1, 0.109, 0.03, 0.095, "black")]
                       + [(x, y, 0.06, 0.06, 0.06, 0, "black", "ball") for x in (-0.08, 0.08) for y in (-0.05, 0.05)], surprise=True),
-    "cat": _thing([(0, 0, 0.3, 0.12, 0.12, 0.12, "orange"), (0.17, 0, 0.12, 0.12, 0.12, 0.19, "orange", "ball"), (-0.16, 0, 0.025, 0.025, 0.2, 0.2, "orange", "round"), (0.228, 0, 0.02, 0.02, 0.02, 0.235, "pink", "ball")]
-                  + [(x, y, 0.035, 0.035, 0.13, 0, "orange", "round") for x in (-0.12, 0.12) for y in (-0.04, 0.04)] + [(0.17, y, 0.03, 0.03, 0.05, 0.29, "orange") for y in (-0.035, 0.035)]
-                  + [(0.22, y, 0.016, 0.016, 0.016, 0.26, "black", "ball") for y in (-0.025, 0.025)], surprise=True),
+    # sitting, facing you: pointed ears wide apart on a round head, the tail round its side; standing on four legs it was called a dog (2026-12-29)
+    "cat": _thing([(0, 0.02, 0.17, 0.17, 0.17, 0, "orange", "ball"), (0, 0, 0.14, 0.14, 0.14, 0.1, "orange", "ball"), (0, -0.045, 0.075, 0.075, 0.075, 0.115, "white", "ball"),
+                   (0, -0.015, 0.135, 0.135, 0.135, 0.2, "orange", "ball"), (0, -0.081, 0.014, 0.014, 0.014, 0.252, "pink", "ball")]
+                  + [(x, -0.065, 0.034, 0.034, 0.14, 0, "orange", "round") for x in (-0.03, 0.03)] + [(x, -0.08, 0.042, 0.042, 0.042, 0, "white", "ball") for x in (-0.03, 0.03)]
+                  + [(x, -0.068, 0.036, 0.036, 0.036, 0.226, "white", "ball") for x in (-0.014, 0.014)] + [(x, -0.074, 0.022, 0.022, 0.022, 0.27, "green", "ball") for x in (-0.028, 0.028)]
+                  + [(x, -0.084, 0.006, 0.006, 0.018, 0.272, "black") for x in (-0.028, 0.028)]
+                  + [(side * (0.042 + 0.0025 * k), -0.015, 0.046 - 0.007 * k, 0.018, 0.0105, 0.31 + 0.01 * k, "orange") for side in (-1, 1) for k in range(6)]
+                  + [(round(0.085 + 0.02 * math.sin(k / 2.2), 4), 0.07 - 0.026 * k, 0.034, 0.034, 0.034, 0.002, "orange", "ball") for k in range(7)], surprise=True),
 }
 
 NAMED_BY_COLOUR = ("cube", "ball", "can", "mug")       # a red one is a `red_cube`: what a person asks for, and what tells it from its lookalikes
