@@ -336,6 +336,7 @@ def main():
                 learn_checks(browser, base)
                 visual_checks(browser, base)
                 sensor_how_checks(browser, base)
+                recognition_checks(browser, base)
                 unit_how_checks(browser, base)
                 width_checks(browser, base)
                 palette_lesson_checks(browser, base)
@@ -4876,6 +4877,60 @@ def how_chips(page, root, listed, sid, path):
 def pick_lesson(page, root, lid):
     page.click(f"{root} .les-chips a[data-lesson={lid}]")
     page.wait_for_function("(a) => { const x = document.querySelector(a[0] + ' article.lesson'); return !!x && x.id === a[1] && !!x.querySelector('.les-content'); }", arg=[root, lid], timeout=20000)
+
+
+def recognition_checks(browser, base):
+    """A camera page's two parts on recognition: the tiles and the misses are the API's, the thing in the view is as wide as the API says, and a page with nothing tested or no angle does not show them."""
+    r = get_json(base, "/sensors/oak/recognition")
+    t, s = r["tested"], r["seen"]
+    for scheme in ("dark", "light"):
+        for width in (1440, 390):
+            tag = f"recognition {scheme} {width}"
+            ctx, page, problems = open_page(browser, base + "/sensors/oak", scheme, width=width)
+            page.wait_for_selector("#recognises .rec-tile")
+            settle(page)
+            tiles = page.evaluate("[...document.querySelectorAll('#recognises .rec-tile')].map(b => [b.dataset.thing, ...[...b.querySelectorAll('.rec-text > *')].map(x => x.textContent)])")
+            check(f"{tag}: a tile for each thing tested, with how often each model found it", tiles == [[x["id"], x["name"]] + [f"{m['name']} {x['found'][m['id']]} of {x['asked']}" for m in t["models"]] for x in t["things"]], tiles)
+            check(f"{tag}: it says the test was in the simulator and not on a real camera", "in the simulator, not on a real camera" in page.inner_text("#recognises .rec-head"))
+            check(f"{tag}: every picture loaded", page.evaluate("[...document.querySelectorAll('#recognises img, #seen-from img')].every(i => i.complete && i.naturalWidth > 0)"))
+            check(f"{tag}: nothing is open at first", page.locator("#rec-more").count() == 0)
+            bad = next(x for x in t["things"] if x["missed"])
+            good = next(x for x in t["things"] if not x["missed"])
+            page.click(f"[data-thing={bad['id']}]")
+            page.wait_for_function("[...document.querySelectorAll('#rec-more img')].every(i => i.complete && i.naturalWidth > 0)")
+            check(f"{tag}: a click shows each miss with its distance and width", page.evaluate("[...document.querySelectorAll('#rec-more figcaption')].map(f => f.textContent)") == [f"{q['away_m']:.1f} m away, {q['wide_px']} pixels wide" for m in t["models"] for q in bad["missed"] if q["model"] == m["id"]], page.inner_text("#rec-more"))
+            check(f"{tag}: the misses open under the tile's own row", page.evaluate("(id) => { const b = document.querySelector(`[data-thing=${id}]`).getBoundingClientRect(), m = document.getElementById('rec-more').getBoundingClientRect(); return m.top >= b.bottom && m.top - b.bottom < 40; }", bad["id"]))
+            page.click(f"[data-thing={good['id']}]")
+            check(f"{tag}: a thing never missed says so, and only one is open", page.inner_text("#rec-more") == f"{good['name']}: nothing missed" and page.locator("#recognises [aria-expanded=true]").count() == 1, page.inner_text("#rec-more"))
+            page.click(f"[data-thing={good['id']}]")
+            check(f"{tag}: a second click closes it", page.locator("#rec-more").count() == 0 and page.locator("#recognises [aria-expanded=true]").count() == 0)
+            thing = min(s["things"], key=lambda x: x["wide_m"])
+            page.select_option("#seen-thing", thing["id"])
+            for metres in (0.5, 2.0, 8.0):
+                i = s["distances_m"].index(metres)
+                page.evaluate("(i) => { const e = document.getElementById('seen-far'); e.value = i; e.dispatchEvent(new Event('input', { bubbles: true })); }", i)
+                got = page.evaluate("[document.querySelector('.seen-num').innerText, document.querySelector('.seen-view img').getBoundingClientRect().width / document.querySelector('.seen-view').clientWidth, document.getElementById('seen-line').innerText]")
+                n = round(thing["wide_px"][i])
+                check(f"{tag}: {metres} m: the words and the picture are as wide as the API says", got[0] == f"{n} pixels wide" and abs(got[1] - thing["wide_px"][i] / s["width_px"]) < 0.004, got)
+                check(f"{tag}: {metres} m: it says whether that size was tested", got[2].startswith("Smaller than anything we tested" if n < thing["narrowest_px"] else "We tested it down to"), got[2])
+            w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+            check(f"{tag}: no sideways scroll", w[0] <= w[1], w)
+            if width == 390:
+                phone_audit(page, f"phone {tag}")
+            check(f"{tag}: no console error or failed request", not problems, problems)
+            if SHOTS:
+                page.click(f"[data-thing={bad['id']}]")
+                page.evaluate("scrollTo(0, 0)")
+                settle(page)
+                page.screenshot(path=str(SHOTS / f"recognition-{scheme}-{width}.png"), full_page=True)
+            ctx.close()
+    for sid, seen in (("d435", 1), ("ev3-us", 0)):
+        ctx, page, problems = open_page(browser, base + f"/sensors/{sid}", "dark", width=1440)
+        page.wait_for_selector("#sensor-lessons")
+        settle(page)
+        check(f"recognition {sid}: nothing was tested with it, so no results; the size part only where its page gives a picture's angle", page.locator("#recognises").count() == 0 and page.locator("#seen-from").count() == seen, [page.locator("#recognises").count(), page.locator("#seen-from").count()])
+        check(f"recognition {sid}: no console error or failed request", not problems, problems)
+        ctx.close()
 
 
 def sensor_how_checks(browser, base):

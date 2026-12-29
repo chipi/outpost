@@ -25,6 +25,13 @@ answered 403). The pattern is therefore the C series, a choice that a first C1 s
 then becomes its byte). It gives no `usb`: the ids `10C4:EA60` are Slamtec's udev rule for its
 RPLIDAR adapter, which the driver uses to find candidate ports, and not a statement about the C1.
 
+## What a camera's pictures let a model recognise
+
+`benches/recognition/<name>/` holds a recognition set: `result.json` (what two models found and
+missed) and its small pictures, shown on the sensor's page. `scripts/experiments/turntable.py page`
+writes it from a set of pictures both models were asked about; it is not edited by hand. The sets
+so far are of drawn things in the simulator, and the page says so.
+
 ## A private catalog
 
 This folder is the **shared** catalog: the repository is public, so everything here is shared. Pages

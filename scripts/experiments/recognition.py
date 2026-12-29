@@ -53,13 +53,13 @@ SETTINGS = {"width": WIDTH, "height": HEIGHT, "fovy_deg": FOVY, "eye_m": EYE_M, 
 
 # ---- PNG, the two kinds written here ----------------------------------------------------------------------------------------------------------------
 def write_png(path, pixels):
-    """`pixels`: a uint8 array, (h, w, 3) for a picture or (h, w) for a mask."""
+    """`pixels`: a uint8 array, (h, w, 3) for a picture, (h, w, 4) for one with see-through parts, or (h, w) for a mask."""
     h, w = pixels.shape[:2]
     raw = b"".join(b"\x00" + pixels[y].tobytes() for y in range(h))
 
     def chunk(tag, body):
         return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
-    Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2 if pixels.ndim == 3 else 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0 if pixels.ndim == 2 else {3: 2, 4: 6}[pixels.shape[2]], 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
 def read_png(path):

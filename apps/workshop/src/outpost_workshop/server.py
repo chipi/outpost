@@ -207,6 +207,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self.server.workshop.world_plan(segs[3], query.get("version")), "image/svg+xml", {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
             if len(segs) == 6 and segs[:2] == ["api", "v1"] and segs[2] == "sensors" and segs[4] == "pictures":
                 return self._file(self.server.workshop.picture(segs[3], segs[5]))
+            if len(segs) == 4 and segs[:3] == ["api", "v1", "recognition"]:
+                return self._file(self.server.workshop.recognition_picture(segs[3]))
             if len(segs) == 5 and segs[:3] == ["api", "v1", "robots"] and segs[4] == "picture":
                 return self._file(self.server.workshop.robot_picture(segs[3]))
             if len(segs) == 8 and segs[:3] == ["api", "v1", "units"] and segs[4:6] == ["model", "datasets"] and segs[7] == "export":
@@ -318,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
             return w.camera_ruler(rest[1], query)
         if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "measured":
             return w.measured_facts(rest[1], query)
+        if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "recognition":
+            return w.recognition(rest[1])
         if len(rest) == 3 and rest[0] == "sensors" and rest[2] == "width":
             return w.sensor_width(rest[1])
         if rest == ["kinds"]:

@@ -6,6 +6,7 @@ import { coverOf } from './lesson-covers.js';
 import { howItWorks } from './lessons.js';
 import { seesFigure } from './sensor-view.js';
 import { pageFolds } from './folds.js';
+import { recognitionParts } from './recognition.js';
 import { item, kindWords, pageHead, picture } from '../lib/parts/parts.js';
 import { svg } from './sensorviews.js';
 
@@ -213,7 +214,7 @@ const kv = (k, v, o = {}) => h('div', null, h('dt', null, k), h('dd', { class: o
 
 async function load(notice) {
   try {
-    const [r, owned, measured] = await Promise.all([api('sensors/' + encodeURIComponent(id)), api('units?sensor=' + encodeURIComponent(id)).catch((e) => e), api('sensors/' + encodeURIComponent(id) + '/measured').catch(() => ({ wanted: [], facts: [] }))]);
+    const [r, owned, measured, known] = await Promise.all([api('sensors/' + encodeURIComponent(id)), api('units?sensor=' + encodeURIComponent(id)).catch((e) => e), api('sensors/' + encodeURIComponent(id) + '/measured').catch(() => ({ wanted: [], facts: [] })), api('sensors/' + encodeURIComponent(id) + '/recognition').catch(() => null)]);
     const p = r.sensor, c = r.counts;
     document.title = `${p.name} · Workshop`;
     setThing('Sensors', p.name);
@@ -254,6 +255,7 @@ async function load(notice) {
           : h('a', { class: 'ui-btn ui-btn--primary', href: 'discover' }, 'Find devices')]),
       notice,
       h('div', { class: 'looks', 'data-one': !view }, drawPicture(p, r), view),
+      recognitionParts(known),
       lessons.length && !once ? h('section', { class: 'shelf-sec', id: 'sensor-lessons' }, h('h2', null, 'Learn how it works'), h('div', { class: 'rl-minis' }, minis)) : null,
       h('div', { class: 'folds' },
         section('facts', 'Everything the maker says', plural(c.facts, 'fact'), drawFacts(p.facts, c)),
