@@ -46,6 +46,12 @@ def by_perception(goal: dict) -> bool:
     return goal.get("kind") == "go_to_object" and isinstance(params, dict) and params.get("via") == "perception"
 
 
+def names_of(goal: dict) -> list:
+    """What a goal through perception looks for, as it names it: its `kinds`, or its one `kind`; none for any other goal."""
+    params = goal.get("params") or {}
+    return [str(k) for k in params.get("kinds") or [params["kind"]]] if by_perception(goal) else []
+
+
 GUARDRAILS = ("contact", "fall", "stuck", "time_limit", "max_speed", "drop_clearance", "no_go_area")
 # the ones evaluated by the truth, the runner's evaluator (no_go_area: the robot inside it)
 TRUTH_GUARDRAILS = ("contact", "fall", "drop_clearance", "no_go_area")

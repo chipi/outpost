@@ -528,6 +528,19 @@ none = NavServer(w.paths, tmp / "data", tmp / "out", "unmapped", "seen-test", "s
 e = none.call("goal.start", spec()).get("error") or {}
 check("a profile with no object limits cannot start it, and says so", e.get("code") == "start_failed" and "no limits" in e.get("message", ""), e)
 
+# a thing the goal names and the profile does not list (RFC-0061 S5), for a robot whose recogniser says `any_name`: ev3-base-oak's does not, and is refused above
+p = json.loads(kit_profile().read_text())
+next(r for r in p["variants"]["sim"]["capabilities"]["recognisers"] if r.get("interface") == "perception")["any_name"] = True
+(tmp / "any-name.json").write_text(json.dumps(p))
+listed, srv = srv, NavServer(w.paths, tmp / "data-any", tmp / "out-any", "unmapped", "seen-test", "sim", tmp / "any-name.json")
+w.walls = None
+got, rows, pose = run([("red_cube", 1.2, 0.0), ("red_ball", -1.2, 0.3)], kind="Red ball")
+r = got["result"] or {}
+check("a thing outside the profile's list is looked for by its name and reached, not the listed cube in front", got["state"] == "reached" and r["object"]["kind"] == "red_ball" and off(pose, (-1.2, 0.3)) < STAND_M + 0.25, (got["state"], got["reason"], r))
+got, rows, pose = run([("red_cube", 1.2, 0.0)], kind="red ball")
+check("... and when it is not there the cube is not taken for it", got["state"] == "not_found" and "red ball" in got["reason"], got)
+srv = listed
+
 # a point goal does not open the link
 w.reset((0.0, 0.0, 0.0))
 before = w.links

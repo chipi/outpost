@@ -21,7 +21,8 @@ import types
 from pathlib import Path
 
 from outpost_runner import hostsession, navapi, robots
-from runfile import childenv, installation, keys, mcapio, registry, sensors
+from outpost_runner.partrecord import PartRecording, PartRefused
+from runfile import childenv, installation, keys, mcapio, navcontract, registry, sensors
 from runfile.navcontract import CONTRACT
 from runfile.scratch import scratch_root
 from runfile.truthcopy import TruthLog
@@ -258,12 +259,27 @@ try:
     check("must fail: a sum without end is no limit: refused", endless.get("error", {}).get("code") == "bad_goal", endless)
     reply = r.call("goal.start", {"kind": "point", "goal": [0, 0], "budget": {"usd": -1}, "conditions": {"guardrails": []}})
     check("a sum below nothing is refused", reply.get("error", {}).get("code") == "bad_goal", reply)
+    # ---- the names a goal looks for ----
+    looks_for = lambda **p: {"kind": "go_to_object", "params": {"via": "perception", **p}}
+    check("a goal's names are its kinds or its one kind, and only a goal through perception has any", navcontract.names_of(looks_for(kind="red ball")) == ["red ball"]
+          and navcontract.names_of(looks_for(kinds=["red_cube", "shoe"])) == ["red_cube", "shoe"] and navcontract.names_of({"kind": "go_to_object", "params": {"kind": "fridge"}}) == []
+          and navcontract.names_of({"kind": "point", "goal": [0, 0]}) == [])
+    part = PartRecording(row["control"], what="perception process", max_usd=1.0, names=["red_cube"]).start()
+    check("a goal for a listed kind sends its name and is recorded as before", part.path is not None and part.stop() is None)
+    try:
+        PartRecording(row["control"], what="perception process", max_usd=1.0, names=["shoe"]).start()
+        said = None
+    except PartRefused as exc:
+        said = str(exc)
+    check("a thing this profile gives no size for is refused in words", said is not None and "shoe" in said, said)
+    held = Seam(row["control"])
+    check("... and nothing is left held", "result" in held("controller.acquire"))
+    held.close()
     r.close()
     time.sleep(0.3)
     for p, want in (({"budget": {"minutes": 8}}, 480.0), ({"budget": {"minutes": 8}, "conditions": {"done_when": {"within_s": 60}}}, 60.0),
                     ({"budget": {"minutes": 8}, "conditions": {"guardrails": [{"name": "time_limit", "seconds": 30}, {"name": "stuck"}]}}, 30.0), ({"budget": None}, None), ({}, None)):
         check(f"a goal's own time is the shortest it names: {want}", navapi.time_of(p) == want, (p, navapi.time_of(p)))
-    from outpost_runner.partrecord import PartRecording
     for cap, want in ((300.0, True), (None, False)):
         part = PartRecording(row["control"], cap_s=cap)
         part.began, part.stopped_at = 0.0, 400.0
