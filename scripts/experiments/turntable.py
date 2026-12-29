@@ -6,6 +6,7 @@ NOT THE CORE PATH, and never an evaluated run: still pictures from the camera ro
     outpost-host lock -- libs/mujoco/.venv/bin/python scripts/experiments/turntable.py render --out DIR
     libs/mujoco/.venv/bin/python scripts/experiments/turntable.py ask --set-dir DIR --model NAME --coords xy1000 --key-file FILE --base-var NAME --cap-usd 0 [--stand 0] [--way named|together|list]
     libs/mujoco/.venv/bin/python scripts/experiments/turntable.py report --set-dir DIR
+    libs/mujoco/.venv/bin/python scripts/experiments/turntable.py page --set-dir DIR --date YYYY-MM-DD --out sensors/benches/recognition/NAME
 
 `render` stands at STANDS in both showrooms and looks 8 ways from each. A picture is asked for up to two things in it and for one that is not: a lookalike of what is there (its colour or its shape)
 when the room has one. `ask` writes DIR/answers-MODEL.jsonl, goes on with what has no line yet, and stops before `--cap-usd`: at 0 it stops at the first call that has a price.
@@ -194,6 +195,57 @@ def report(a):
     return 0
 
 
+MODELS = (("best", "robot-er2", "Best model"), ("free", "robot-gemma4-12b-local", "Free model"))
+NAMES = {"shoes": "Shoe", "cube": "Cube", "ball": "Ball", "can": "Can", "mug": "Mug"}
+
+
+def page(a):
+    """What the Workshop's camera page shows of a set asked `together` by both models: a picture of each thing with nothing round it, how often each model found it, and what was missed."""
+    import numpy as np
+    doc, things = json.loads((a.set_dir / "truth.json").read_text()), {}
+    got = {m: {(x["picture"], x["kind"]): x for x in lines(a.set_dir / f"answers-{alias}-together.jsonl")} for m, alias, _ in MODELS}
+    sizes = {o["kind"]: o["size_m"] for r in ROOMS for o in json.loads((a.set_dir / f"{r}.scene.json").read_text())["objects"]}
+    absent = {"asked": 0, "made_up": {m: 0 for m, _, _ in MODELS}}
+    a.out.mkdir(parents=True, exist_ok=True)
+    whole = lambda f, n: np.array([list(r) for r in R.read_png(f)[3]], np.uint8).reshape(HEIGHT, WIDTH, *([n] if n > 1 else []))
+    for p in doc["pictures"]:
+        rgb, mask = whole(a.set_dir / "pictures" / f"{p['picture']}.png", 3), whole(a.set_dir / "masks" / f"{p['picture']}.png", 1)
+        judged = {q["kind"]: {m: R.judge(q, got[m][(p["picture"], q["kind"])]["points"], mask.tolist()) for m in got} for q in p["asks"]}
+        for q in p["asks"]:
+            if q["target"] is None:
+                absent["asked"] += 1
+                for m in got:
+                    absent["made_up"][m] += judged[q["kind"]][m] == "made_up"
+        for t in p["there"]:
+            tid = t["kind"] if t["kind"] in WORDS and t["kind"] != "shoes" else "shoe" if t["kind"] == "shoes" else t["kind"].rpartition("_")[2]
+            size = sizes[t["kind"]]
+            o = things.setdefault(tid, {"id": tid, "name": NAMES.get(t["kind"], NAMES.get(tid, tid.replace("_", " ").capitalize())), "wide_m": max(size[:2]), "tall_m": size[2], "picture": f"{tid}.png", "asked": 0,
+                                        "found": {m: 0 for m in got}, "narrowest_px": None, "missed": [], "best": 0})
+            v, u = np.nonzero(mask == t["number"])
+            wide = int(u.max() - u.min() + 1)
+            if t["kind"] in judged:
+                o["asked"] += 1
+                o["narrowest_px"] = min(wide, o["narrowest_px"] or wide)
+                for m in got:
+                    if judged[t["kind"]][m] == "right":
+                        o["found"][m] += 1
+                        continue
+                    x0, y0 = int(np.clip((u.min() + u.max()) // 2 - 120, 0, WIDTH - 240)), int(np.clip((v.min() + v.max()) // 2 - 67, 0, HEIGHT - 135))
+                    name = f"{tid}-missed-{len(o['missed']) + 1}.png"
+                    R.write_png(a.out / name, rgb[y0:y0 + 135, x0:x0 + 240].copy())
+                    o["missed"].append({"model": m, "picture": name, "away_m": t["away_m"], "wide_px": wide})
+            if len(u) > o["best"] and v.min() > EDGE_PX and v.max() < HEIGHT - EDGE_PX:
+                o["best"], cut = len(u), np.s_[v.min():v.max() + 1, u.min():u.max() + 1]
+                R.write_png(a.out / o["picture"], np.dstack([rgb[cut], np.where(mask[cut] == t["number"], 255, 0).astype(np.uint8)]))
+    for o in things.values():
+        del o["best"]
+    (a.out / "result.json").write_text(json.dumps({"recognition_version": 1, "date": a.date, "where": "simulator", "sensor": "oak", "hfov_deg": camera_of()["hfov_deg"], "width_px": WIDTH,
+                                                   "models": [{"id": m, "alias": alias, "name": name} for m, alias, name in MODELS], "not_there": absent,
+                                                   "things": sorted(things.values(), key=lambda o: o["name"])}, indent=1) + "\n")
+    print(f"page PASS: {len(things)} things, {sum(o['asked'] for o in things.values())} asked, {sum(len(o['missed']) for o in things.values())} missed")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -208,10 +260,13 @@ def main():
     s.add_argument("--cap-usd", type=float, required=True)
     s.add_argument("--way", choices=("named", "together", "list"), default="named")
     s.add_argument("--stand", type=int, help="only the pictures of this stand")
-    for q in (s, sub.add_parser("report")):
+    g = sub.add_parser("page")
+    g.add_argument("--date", required=True)
+    g.add_argument("--out", type=Path, required=True)
+    for q in (s, g, sub.add_parser("report")):
         q.add_argument("--set-dir", type=Path, required=True)
     a = ap.parse_args()
-    return render(a.out, a.round) if a.cmd == "render" else ask(a) if a.cmd == "ask" else report(a)
+    return render(a.out, a.round) if a.cmd == "render" else ask(a) if a.cmd == "ask" else page(a) if a.cmd == "page" else report(a)
 
 
 if __name__ == "__main__":

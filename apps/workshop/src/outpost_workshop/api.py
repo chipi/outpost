@@ -18,7 +18,7 @@ from pathlib import Path
 from runfile import keys, provenance
 
 from . import cameraview, catalogs as catalogs_mod, depthview, desk, detectionsview, lesson as lesson_mod, lessonview, measured as measured_mod, promote as promote_mod, imuview, runheader, scanview, seam, sensorpage, tofview, units
-from . import launch as launch_mod, legoview, madeworlds, modelask, projects as projects_mod, worldasks
+from . import launch as launch_mod, legoview, madeworlds, modelask, projects as projects_mod, recognition, worldasks
 from .desk import draft_unit, model_matches, stale_check, today
 
 CONTRACT = 1
@@ -599,6 +599,19 @@ class Workshop:
         if target.parent != folder.resolve() or not target.is_file():
             raise ApiError(404, "not_found", f"sensor page {sid!r} has no picture {name!r}")
         return target
+
+    def recognition(self, sid: str) -> dict:
+        """GET /api/v1/sensors/{id}/recognition: what a model recognised in this camera's pictures, and how big a thing looks to it from a distance."""
+        pages, _ = self._pages()
+        if sid not in pages:
+            raise ApiError(404, "not_found", f"no sensor page {sid!r}")
+        return recognition.of(self.sensors, pages[sid], lambda name: f"api/v1/recognition/{urllib.parse.quote(name)}")
+
+    def recognition_picture(self, name: str) -> Path:
+        f = recognition.picture(self.sensors, name)
+        if f is None:
+            raise ApiError(404, "not_found", f"no recognition picture {name!r}")
+        return f
 
     def _picture_urls(self, page: dict | None) -> list:
         return [f"api/v1/sensors/{urllib.parse.quote(page['id'])}/pictures/{urllib.parse.quote(p['file'])}" for p in page["pictures"]] if page else []

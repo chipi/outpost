@@ -981,3 +981,35 @@ input[type="file"].ui-input::file-selector-button { height: 24px; margin-right: 
 @media (max-width: 719.98px) { .looks { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } .fact-one > summary { align-items: center; } }
 .u-centre { overflow: visible; }      /* the view's popovers may stand past its edge */
 #rec-status:empty { display: none; }
+
+/* a camera page: what a model recognised, and how big a thing looks (recognition.js). The wall and floor are the simulator's own, whatever the theme: they are part of the pictures. */
+.rec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+.rec-head p, .rec-line { margin: 0; color: var(--text-2); }
+.rec-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-3); }
+.rec-tile { display: grid; padding: 0; font: inherit; color: inherit; text-align: left; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); overflow: hidden; cursor: pointer; }
+.rec-tile:hover { border-color: var(--text-2); }
+.rec-tile[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.rec-pic { height: 112px; display: grid; place-items: center; background: linear-gradient(var(--drawn-wall) 0 66%, var(--drawn-floor) 66%); }
+.rec-pic img { height: 84px; max-width: 76%; object-fit: contain; }
+.rec-text { display: grid; gap: 2px; padding: var(--sp-2) 10px 10px; }
+.rec-text b { font-weight: 500; }
+.rec-text span { color: var(--text-2); font-size: var(--fs-2); }
+.rec-more { grid-column: 1 / -1; display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); }
+.rec-more h3 { margin: 0; font-size: var(--fs-3); font-weight: 600; }
+.rec-missed { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.rec-missed figure { margin: 0; width: 240px; max-width: 100%; }
+.rec-missed img { display: block; width: 100%; border-radius: var(--radius-2); }
+.rec-missed figcaption { padding-top: var(--sp-1); color: var(--text-2); font-size: var(--fs-2); }
+.seen-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); overflow: hidden; }
+.seen-view { position: relative; aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; background: linear-gradient(var(--drawn-wall) 0 44%, var(--drawn-floor) 44%); }
+.seen-view > * { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -62%); }
+.seen-view i { box-sizing: content-box; padding: 5px; border: 1.5px solid var(--accent); border-radius: var(--radius-2); }
+.seen-side { display: grid; align-content: start; gap: var(--sp-4); padding: var(--sp-4); }
+.seen-side label { display: grid; gap: var(--sp-1); color: var(--text-2); }
+.seen-side output { color: var(--text-1); font-weight: 500; }
+.seen-side input[type="range"] { width: 100%; accent-color: var(--accent); }
+.seen-side p { margin: 0; }
+.seen-num { color: var(--text-2); }
+.seen-num b { color: var(--text-1); font-size: calc(var(--fs-5) * 1.6); font-weight: 500; font-variant-numeric: tabular-nums; }
+@media (max-width: 1000px) { .rec-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .seen-two { grid-template-columns: minmax(0, 1fr); } .rec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .seen-side input[type="range"] { min-height: var(--tap-min); } }

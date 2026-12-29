@@ -1,0 +1,262 @@
+{
+ "recognition_version": 1,
+ "date": "2026-12-29",
+ "where": "simulator",
+ "sensor": "oak",
+ "hfov_deg": 69.0,
+ "width_px": 640,
+ "models": [
+  {
+   "id": "best",
+   "alias": "robot-er2",
+   "name": "Best model"
+  },
+  {
+   "id": "free",
+   "alias": "robot-gemma4-12b-local",
+   "name": "Free model"
+  }
+ ],
+ "not_there": {
+  "asked": 48,
+  "made_up": {
+   "best": 0,
+   "free": 3
+  }
+ },
+ "things": [
+  {
+   "id": "ball",
+   "name": "Ball",
+   "wide_m": 0.16,
+   "tall_m": 0.16,
+   "picture": "ball.png",
+   "asked": 14,
+   "found": {
+    "best": 14,
+    "free": 14
+   },
+   "narrowest_px": 27,
+   "missed": []
+  },
+  {
+   "id": "book",
+   "name": "Book",
+   "wide_m": 0.208,
+   "tall_m": 0.27,
+   "picture": "book.png",
+   "asked": 3,
+   "found": {
+    "best": 3,
+    "free": 1
+   },
+   "narrowest_px": 44,
+   "missed": [
+    {
+     "model": "free",
+     "picture": "book-missed-1.png",
+     "away_m": 2.99,
+     "wide_px": 44
+    },
+    {
+     "model": "free",
+     "picture": "book-missed-2.png",
+     "away_m": 1.97,
+     "wide_px": 58
+    }
+   ]
+  },
+  {
+   "id": "bottle",
+   "name": "Bottle",
+   "wide_m": 0.09,
+   "tall_m": 0.3,
+   "picture": "bottle.png",
+   "asked": 4,
+   "found": {
+    "best": 4,
+    "free": 4
+   },
+   "narrowest_px": 21,
+   "missed": []
+  },
+  {
+   "id": "can",
+   "name": "Can",
+   "wide_m": 0.102,
+   "tall_m": 0.16,
+   "picture": "can.png",
+   "asked": 12,
+   "found": {
+    "best": 12,
+    "free": 9
+   },
+   "narrowest_px": 17,
+   "missed": [
+    {
+     "model": "free",
+     "picture": "can-missed-1.png",
+     "away_m": 2.41,
+     "wide_px": 23
+    },
+    {
+     "model": "free",
+     "picture": "can-missed-2.png",
+     "away_m": 2.92,
+     "wide_px": 17
+    },
+    {
+     "model": "free",
+     "picture": "can-missed-3.png",
+     "away_m": 2.66,
+     "wide_px": 26
+    }
+   ]
+  },
+  {
+   "id": "cat",
+   "name": "Cat",
+   "wide_m": 0.476,
+   "tall_m": 0.4,
+   "picture": "cat.png",
+   "asked": 3,
+   "found": {
+    "best": 3,
+    "free": 1
+   },
+   "narrowest_px": 73,
+   "missed": [
+    {
+     "model": "free",
+     "picture": "cat-missed-1.png",
+     "away_m": 2.23,
+     "wide_px": 88
+    },
+    {
+     "model": "free",
+     "picture": "cat-missed-2.png",
+     "away_m": 2.81,
+     "wide_px": 73
+    }
+   ]
+  },
+  {
+   "id": "cone",
+   "name": "Cone",
+   "wide_m": 0.2,
+   "tall_m": 0.29,
+   "picture": "cone.png",
+   "asked": 3,
+   "found": {
+    "best": 3,
+    "free": 3
+   },
+   "narrowest_px": 46,
+   "missed": []
+  },
+  {
+   "id": "cube",
+   "name": "Cube",
+   "wide_m": 0.1,
+   "tall_m": 0.1,
+   "picture": "cube.png",
+   "asked": 11,
+   "found": {
+    "best": 11,
+    "free": 11
+   },
+   "narrowest_px": 20,
+   "missed": []
+  },
+  {
+   "id": "mug",
+   "name": "Mug",
+   "wide_m": 0.17,
+   "tall_m": 0.122,
+   "picture": "mug.png",
+   "asked": 8,
+   "found": {
+    "best": 8,
+    "free": 6
+   },
+   "narrowest_px": 24,
+   "missed": [
+    {
+     "model": "free",
+     "picture": "mug-missed-1.png",
+     "away_m": 2.92,
+     "wide_px": 24
+    },
+    {
+     "model": "free",
+     "picture": "mug-missed-2.png",
+     "away_m": 2.62,
+     "wide_px": 29
+    }
+   ]
+  },
+  {
+   "id": "rubber_duck",
+   "name": "Rubber duck",
+   "wide_m": 0.251,
+   "tall_m": 0.23,
+   "picture": "rubber_duck.png",
+   "asked": 4,
+   "found": {
+    "best": 4,
+    "free": 4
+   },
+   "narrowest_px": 28,
+   "missed": []
+  },
+  {
+   "id": "shoe",
+   "name": "Shoe",
+   "wide_m": 0.34,
+   "tall_m": 0.144,
+   "picture": "shoe.png",
+   "asked": 4,
+   "found": {
+    "best": 4,
+    "free": 3
+   },
+   "narrowest_px": 69,
+   "missed": [
+    {
+     "model": "free",
+     "picture": "shoe-missed-1.png",
+     "away_m": 2.67,
+     "wide_px": 70
+    }
+   ]
+  },
+  {
+   "id": "teddy",
+   "name": "Teddy",
+   "wide_m": 0.24,
+   "tall_m": 0.315,
+   "picture": "teddy.png",
+   "asked": 3,
+   "found": {
+    "best": 3,
+    "free": 3
+   },
+   "narrowest_px": 45,
+   "missed": []
+  },
+  {
+   "id": "toy_car",
+   "name": "Toy car",
+   "wide_m": 0.26,
+   "tall_m": 0.135,
+   "picture": "toy_car.png",
+   "asked": 3,
+   "found": {
+    "best": 3,
+    "free": 3
+   },
+   "narrowest_px": 54,
+   "missed": []
+  }
+ ]
+}
