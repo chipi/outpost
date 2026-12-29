@@ -1098,6 +1098,8 @@ class Workshop:
             if not isinstance(got, shape):
                 raise ValueError(f"it did not answer a {shape.__name__}")
         except (OSError, ValueError) as e:      # HTTPError and URLError are OSErrors; a body that is not JSON is a ValueError
+            if isinstance(e, urllib.error.HTTPError):
+                e.close()       # an error answer holds its connection until it is read or closed
             raise ApiError(502, "observatory_unreachable", f"the Observatory at {self.observatory} did not give the runs: {e}") from None
         return got
 

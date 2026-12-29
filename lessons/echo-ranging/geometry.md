@@ -100,8 +100,8 @@ inside half the receiver's angle, {{half}}, and the usable cone is narrower than
 <!-- end -->
 
 <!-- only: nxt-us -->
-Whether this sensor hears the frame at {{frame_side}} is not known: LEGO does not publish how wide
-its cone is.
+LEGO does not publish how wide this sensor's cone is, so whether it hears the frame at
+{{frame_side}} is not known.
 <!-- end -->
 
 ### What a program can do about it
