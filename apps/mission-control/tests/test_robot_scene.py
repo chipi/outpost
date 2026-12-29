@@ -100,7 +100,7 @@ check("GET /robots/{id}/scene: the world the robot is up in, from the Observator
       st == 200 and b["scene_id"] == "apartment" and b["running"] is True and b["scene"]["frame"] == "world" and b["scene"]["rooms"][0]["name"] == "kitchen"
       and b["spawn"] == [0, 2.3, 1.5708] and b["environment"] == "mujoco" and "why" not in b, (st, b))
 check("... asked of the Observatory by the world's id", "/api/v1/scenes/apartment" in ASKED, ASKED[-3:])
-check("... and only the scene's keys are passed on (no format, no more)", set(b["scene"]) == {"id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts"}, sorted(b["scene"]))
+check("... and only the scene's keys are passed on (no format, no more)", set(b["scene"]) == {"id", "name", "kind", "frame", "bounds", "rooms", "boxes", "hazards", "starts", "objects", "markings", "ground", "terrain"}, sorted(b["scene"]))
 st, b = get(f"/robots/{EV3}/scene")
 check("a robot that is not up: no scene and no start, the reason (an entry names no world, RFC-0048)", st == 200 and b["scene"] is None
       and "not up in a world" in b["why"] and b["spawn"] is None and b["running"] is False, (st, b))
