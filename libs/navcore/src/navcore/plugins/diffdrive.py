@@ -16,7 +16,7 @@ import math
 from dataclasses import dataclass
 
 from navcore import pivot, rest
-from navcore.follow import Twist
+from navcore.follow import Twist, still_facing
 
 
 def number(profile, path: str) -> float:
@@ -75,7 +75,9 @@ class DiffDrive:
         """The follower's state in, one motion out: turning on the spot (or, with no room for that, while walking at the slowest speed)
         from `pivot_first_deg` of error to `pivot_done_deg`; else the walk, steered by yaw_gain, at the slowest speed when something is
         near or close and the turn is hard (over half the robot's turn rate)."""
-        if st.turning and abs(err) <= self.pivot_done_rad:
+        # a safety stop's turn goes on to the route itself, but this turn slows down towards its heading and would never quite end: a tenth of the band is there
+        facing = st.turning and pivot_ok and abs(err) > self.pivot_done_rad / 10 and still_facing(st, err)
+        if st.turning and abs(err) <= self.pivot_done_rad and not facing:
             st.turning, st.turn_started = False, None
         elif not st.turning and abs(err) > self.pivot_first_rad:
             st.turning, st.turn_started, st.check_t = True, now, None
