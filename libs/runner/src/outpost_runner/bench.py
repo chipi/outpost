@@ -28,7 +28,12 @@ from pathlib import Path
 from runfile import keys, mcapio, provenance, scenefile
 
 BENCH_VERSION = 1
+WIDTH_VERSION = 2                 # adds `measures`: "distance" (version 1's bench) or "width" (where a target moved sideways is lost)
+MEASURES = ("distance", "width")
 KEYS = {"bench_version", "id", "kind", "sensor", "robot", "target", "scene", "steps", "truth", "rules", "score", "needs_motion", "needs_render", "rate_hz_min"}
+DISTANCE_ONLY = {"rules", "score"}
+WIDTH_ONLY = {"background", "target_is"}
+APART_M = 0.1                     # the target's range must be this much under the background's at every step, or a reading cannot be told as one or the other
 RULES = {"range": {"range_error_mm"}}       # the gap rules each kind has been built with; the others (`lost_returns`, `angle_error_deg`, `rate_hz`) come with their kinds
 TRUTH_SOURCES = ("sim", "tape", "iphone", "marker", "calibration")
 ROLES = ("sweep", "baseline", "fit", "held_out")
@@ -60,13 +65,20 @@ def check(raw, where: str = "the bench file") -> dict:
 
     if not isinstance(raw, dict):
         raise bad("not a JSON object")
-    if raw.get("bench_version") != BENCH_VERSION:
-        raise bad(f"bench_version {raw.get('bench_version')!r}, expected {BENCH_VERSION}")
-    missing = sorted(KEYS - set(raw))
+    version = raw.get("bench_version")
+    if isinstance(version, bool) or version not in (BENCH_VERSION, WIDTH_VERSION):
+        raise bad(f"bench_version {version!r}, expected {BENCH_VERSION} or {WIDTH_VERSION}")
+    if version == WIDTH_VERSION and raw.get("measures") not in MEASURES:
+        raise bad(f"measures is one of {list(MEASURES)}, not {raw.get('measures')!r}")
+    width = measures(raw) == "width"
+    known = KEYS if version == BENCH_VERSION else KEYS | {"measures"}
+    if width:
+        known = (known - DISTANCE_ONLY) | WIDTH_ONLY
+    missing = sorted(known - set(raw))
     if missing:
         raise bad(f"no {', '.join(missing)}")
-    if set(raw) - KEYS:
-        raise bad(f"unknown keys {sorted(set(raw) - KEYS)} (known: {sorted(KEYS)})")
+    if set(raw) - known:
+        raise bad(f"unknown keys {sorted(set(raw) - known)} (known: {sorted(known)})")
     for k in ("id", "robot"):
         _part(raw[k], k)
     if raw["kind"] not in RULES:
@@ -98,13 +110,17 @@ def check(raw, where: str = "the bench file") -> dict:
     steps = raw["steps"]
     if not (isinstance(steps, list) and steps):
         raise bad("steps is a list of at least one step")
-    for s in steps:
+    if width:
+        _check_width(raw, bad)
+    for s in steps if not width else ():
         if not (isinstance(s, dict) and set(s) == {"distance_m", "n_readings"} and _num(s["distance_m"]) and s["distance_m"] > 0
                 and isinstance(s["n_readings"], int) and not isinstance(s["n_readings"], bool) and s["n_readings"] >= 1):
             raise bad(f"a step is {{distance_m above 0, n_readings of at least 1}}, not {s!r}")
     truth = raw["truth"]
     if not (isinstance(truth, dict) and set(truth) == {"source", "error_mm"} and truth["source"] in TRUTH_SOURCES and _num(truth["error_mm"]) and truth["error_mm"] >= 0):
         raise bad(f"truth is {{source: one of {list(TRUTH_SOURCES)}, error_mm: 0 or more}}")
+    if width:
+        return raw
     rules = raw["rules"]
     if not (isinstance(rules, dict) and rules and set(rules) <= RULES[raw["kind"]]):
         raise bad(f"rules are the kind's gap rules, {sorted(RULES[raw['kind']])}, at least one (got {rules!r})")
@@ -117,6 +133,45 @@ def check(raw, where: str = "the bench file") -> dict:
     if not (isinstance(score, dict) and set(score) == {"penalty_mm"} and _num(score["penalty_mm"]) and score["penalty_mm"] >= 0):
         raise bad("score is {penalty_mm: 0 or more}")
     return raw
+
+
+def measures(raw: dict) -> str:
+    """What the bench measures: "distance", or "width"."""
+    return raw.get("measures", "distance")
+
+
+def _check_width(raw: dict, bad) -> None:
+    """The parts only a width bench has: the wall behind the target, what the target is, and steps with a sideways offset at two distances or more."""
+    boxes = {x["name"]: x for x in raw["scene"]["boxes"]}
+    target, wall = boxes[raw["target"]], boxes.get(raw["background"]) if isinstance(raw["background"], str) else None
+    if wall is None or wall is target:
+        raise bad(f"background {raw['background']!r} is not another box of the scene ({sorted(boxes)})")
+    if wall.get("yaw", 0.0) != 0.0:
+        raise bad("the background is turned: it stands square to the sensor's axis")
+    if wall["cx"] - wall["hx"] < target["cx"] + target["hx"]:
+        raise bad("the background is not behind the target")
+    what = raw["target_is"]
+    if not (isinstance(what, dict) and set(what) == {"width_m", "material"} and _num(what["width_m"]) and (what["material"] is None or (isinstance(what["material"], str) and what["material"]))):
+        raise bad("target_is is {width_m, material: its name, or null in the simulator}")
+    if abs(what["width_m"] - 2 * target["hy"]) > 1e-6:
+        raise bad(f"target_is.width_m {what['width_m']:g} is not the target box's width, {2 * target['hy']:g} m")
+    b, seen = raw["scene"]["bounds"], set()
+    for s in raw["steps"]:
+        if not (isinstance(s, dict) and set(s) == {"distance_m", "offset_m", "n_readings"} and _num(s["distance_m"]) and s["distance_m"] > 0 and _num(s["offset_m"])
+                and isinstance(s["n_readings"], int) and not isinstance(s["n_readings"], bool) and s["n_readings"] >= 1):
+            raise bad(f"a width step is {{distance_m above 0, offset_m (positive: the target is to the left), n_readings of at least 1}}, not {s!r}")
+        at = (s["distance_m"], s["offset_m"])
+        if at in seen:
+            raise bad(f"the step at {at[0]:g} m, offset {at[1]:g} m is there twice")
+        seen.add(at)
+        x, y, _ = place_pose(raw, s["distance_m"], (0.0, 0.0), s["offset_m"])
+        if not (b[0] < x < b[1] and b[2] < y < b[3]):
+            raise bad(f"the step at {at[0]:g} m, offset {at[1]:g} m puts the sensor outside the scene's bounds")
+        near, far = seen_from(target, (x, y, 0.0), (0.0, 0.0))["range_m"], seen_from(wall, (x, y, 0.0), (0.0, 0.0))["range_m"]
+        if far - near < APART_M:
+            raise bad(f"the step at {at[0]:g} m, offset {at[1]:g} m: the target is {near:.2f} m away and the background {far:.2f} m, under {APART_M:g} m apart: a reading could be either")
+    if len({s["distance_m"] for s in raw["steps"]}) < 2:
+        raise bad("a width bench has two distances or more: one cannot tell an angle from a fixed width")
 
 
 def load(path) -> dict:
@@ -164,9 +219,33 @@ def mount_of(profile_data: dict, kind: str) -> tuple:
     raise BenchError(f"the profile has no sensor of kind {kind!r}")
 
 
-def place_pose(raw: dict, distance_m: float, mount: tuple) -> tuple:
-    """`(x, y, yaw)` of the robot that puts its sensor `distance_m` from the wall's face, on the wall's centre line, facing it (yaw 0)."""
-    return (wall_x(raw) - distance_m - mount[0], _target(raw)["cy"] - mount[1], 0.0)
+def place_pose(raw: dict, distance_m: float, mount: tuple, offset_m: float = 0.0) -> tuple:
+    """`(x, y, yaw)` of the robot that puts its sensor `distance_m` from the target's face, facing it (yaw 0), with the target's centre `offset_m` to the left of the sensor's axis."""
+    return (wall_x(raw) - distance_m - mount[0], _target(raw)["cy"] - offset_m - mount[1], 0.0)
+
+
+def seen_from(box: dict, pose, mount: tuple) -> dict:
+    """An unturned box from the sensor at `mount` on a robot at `pose`: `range_m` to its nearest point, and the bearings of its two sides from the sensor's axis in degrees, `right_deg` and `left_deg`
+    (left is positive)."""
+    x, y, yaw = pose
+    c, s = math.cos(yaw), math.sin(yaw)
+    sx, sy = x + mount[0] * c - mount[1] * s, y + mount[0] * s + mount[1] * c
+    dx, dy = max(abs(sx - box["cx"]) - box["hx"], 0.0), max(abs(sy - box["cy"]) - box["hy"], 0.0)
+    bearings = []
+    for ex in (-box["hx"], box["hx"]):
+        for ey in (-box["hy"], box["hy"]):
+            wx, wy = box["cx"] + ex - sx, box["cy"] + ey - sy
+            bearings.append(math.degrees(math.atan2(wy * c - wx * s, wx * c + wy * s)))
+    return {"range_m": math.hypot(dx, dy), "right_deg": min(bearings), "left_deg": max(bearings)}
+
+
+def check_cone(raw: dict, half_cone_deg: float) -> None:
+    """BenchError unless the background fills the sensor's cone at every step: past its end nothing would answer, and that is not the target being lost."""
+    wall = next(x for x in raw["scene"]["boxes"] if x["name"] == raw["background"])
+    for i, s in enumerate(raw["steps"]):
+        v = seen_from(wall, place_pose(raw, s["distance_m"], (0.0, 0.0), s["offset_m"]), (0.0, 0.0))
+        if v["right_deg"] > -half_cone_deg or v["left_deg"] < half_cone_deg:
+            raise BenchError(f"step {i} ({s['distance_m']:g} m, offset {s['offset_m']:g} m): the background spans {v['right_deg']:.1f} to {v['left_deg']:.1f} degrees, not the whole cone of {half_cone_deg:g} a side")
 
 
 def truth_range_m(raw: dict, pose, mount: tuple) -> float | None:
@@ -203,6 +282,38 @@ def measure_step(raw: dict, index: int, step: dict, pose, mount: tuple, readings
     return {"step": index, "distance_m": step["distance_m"], "pose": [round(float(v), 5) for v in pose], "truth_m": round(truth, 5), "readings_m": list(readings), "lost": len(readings) - len(got),
             "mean_m": round(sum(got) / len(got), 5) if got else None, "error_mm": error, "bias_mm": round(sum(errors) / len(errors), 3) if errors else None,
             "within_rule": error is not None and error <= raw["rules"]["range_error_mm"], "t_s": t_s}
+
+
+def measure_width_step(raw: dict, index: int, step: dict, pose, mount: tuple, readings, t_s: float) -> dict:
+    """One sideways step's result: the bearings of the target's edges at the true pose, and which of the two true ranges each reading is nearer to. `near_edge_deg` is the edge nearest the axis, measured
+    towards the target's own side, so it is negative where the target covers the axis."""
+    if len(readings) != step["n_readings"]:
+        raise BenchError(f"step {index} ({step['distance_m']:g} m, offset {step['offset_m']:g} m) asks for {step['n_readings']} readings, got {len(readings)}")
+    boxes = {x["name"]: x for x in raw["scene"]["boxes"]}
+    target, wall = seen_from(boxes[raw["target"]], pose, mount), seen_from(boxes[raw["background"]], pose, mount)
+    near, far = (target["right_deg"], target["left_deg"]) if step["offset_m"] >= 0 else (-target["left_deg"], -target["right_deg"])
+    of = ["nothing" if r is None else "target" if abs(r - target["range_m"]) < abs(r - wall["range_m"]) else "background" for r in readings]
+    return {"step": index, "distance_m": step["distance_m"], "offset_m": step["offset_m"], "pose": [round(float(v), 5) for v in pose], "near_edge_deg": round(near, 2) + 0.0, "far_edge_deg": round(far, 2) + 0.0,
+            "target_m": round(target["range_m"], 5), "background_m": round(wall["range_m"], 5), "readings_m": list(readings), "on_target": of.count("target"),
+            "seen": of[0] if len(set(of)) == 1 else "mixed", "t_s": t_s}
+
+
+def summarise_width(raw: dict, results: list) -> list:
+    """Per distance and side, where the target is lost. A step reads the target when any of its readings does. `last_seen_deg` is the near edge at the outermost step that reads it, `first_lost_deg` at
+    the next step out (null: the sweep ended with the target still read), and `gaps` the near edges of the steps inside `last_seen_deg` that do not read it. A step with no offset belongs to both sides."""
+    if not results:
+        raise BenchError("no steps measured: no width")
+    out = []
+    for d in sorted({r["distance_m"] for r in results}):
+        for side, sign in (("left", 1), ("right", -1)):
+            row = sorted((r for r in results if r["distance_m"] == d and r["offset_m"] * sign >= 0), key=lambda r: abs(r["offset_m"]))
+            if not any(r["offset_m"] for r in row):
+                continue
+            read = [i for i, r in enumerate(row) if r["on_target"]]
+            last = read[-1] if read else -1
+            out.append({"distance_m": d, "side": side, "last_seen_deg": row[last]["near_edge_deg"] if read else None, "first_lost_deg": row[last + 1]["near_edge_deg"] if last + 1 < len(row) else None,
+                        "gaps": [r["near_edge_deg"] for r in row[:max(last, 0)] if not r["on_target"]]})
+    return out
 
 
 def summarise(raw: dict, results: list) -> dict:
@@ -248,6 +359,8 @@ def versions() -> dict:
 
 def _text(raw: dict, r: dict) -> str:
     n = raw["steps"][r["step"]]["n_readings"]
+    if measures(raw) == "width":
+        return f"{r['distance_m']:g} m, {abs(r['offset_m']):g} m to the {'left' if r['offset_m'] >= 0 else 'right'}: near edge at {r['near_edge_deg']:.1f} degrees, {r['on_target']} of {n} readings on the target"
     rule = raw["rules"]["range_error_mm"]
     if r["error_mm"] is None:
         return f"{r['distance_m']:g} m: no return in {n} readings, outside the rule of {rule:g} mm"
@@ -265,9 +378,15 @@ def write_run(data, raw: dict, *, run: str, results: list, inputs: dict, robot: 
     if [r.get("step") for r in results] != list(range(len(raw["steps"]))):
         raise BenchError(f"the results are not the file's {len(raw['steps'])} steps in order")
     key = keys.make_key(raw["robot"], raw["scene"]["id"], run)
-    score = summarise(raw, results)
+    if measures(raw) == "width":
+        made = {"measures": "width", "target_is": raw["target_is"], "steps": results, "width": summarise_width(raw, results)}
+        ended = {}
+    else:
+        score = summarise(raw, results)
+        made = {**({"measures": "distance"} if "measures" in raw else {}), "rules": raw["rules"], "steps": results, "score": score}
+        ended = {"score": score["value"]}
     session = {"role": role, "bench": raw["id"], "kind": raw["kind"], "note": "", "units": [{"label": f"{raw['sensor']}-sim", "sensor": raw["sensor"]}], "preset": None, "mode": mode,
-               "inputs": inputs, "truth": raw["truth"], "rules": raw["rules"], "steps": results, "score": score, **({"notes": notes} if notes else {})}
+               "inputs": inputs, "truth": raw["truth"], **made, **({"notes": notes} if notes else {})}
     version = (inputs.get("versions") or {}).get("outpost_runner") or "unknown"
     rec = mcapio.new_run(key, robot, raw["scene"]["id"], "bench", started_at_ns, writer={"program": PROGRAM, "version": version}, session=session, provenance=provenance)
     run_dir = keys.run_dir(data, key)
@@ -275,10 +394,10 @@ def write_run(data, raw: dict, *, run: str, results: list, inputs: dict, robot: 
     try:
         for r in results:
             recorder.add(r["t_s"], "event", {"kind": EVENT, "text": _text(raw, r), "raw": r})
-        recorder.add(max(r["t_s"] for r in results), "end", {"verdict": "ended", "score": score["value"], "bench": raw["id"]})
+        recorder.add(max(r["t_s"] for r in results), "end", {"verdict": "ended", **ended, "bench": raw["id"]})
         path = recorder.close()
-        report = {"bench": raw["id"], "kind": raw["kind"], "sensor": raw["sensor"], "robot": raw["robot"], "mode": mode, "inputs": inputs, "truth": raw["truth"], "rules": raw["rules"],
-                  "steps": results, "score": score, **({"notes": notes} if notes else {})}
+        report = {"bench": raw["id"], "kind": raw["kind"], "sensor": raw["sensor"], "robot": raw["robot"], "mode": mode, "inputs": inputs, "truth": raw["truth"],
+                  **made, **({"notes": notes} if notes else {})}
         tmp = run_dir / "report.json.tmp"
         tmp.write_text(json.dumps(report, indent=1) + "\n")
         tmp.replace(run_dir / "report.json")

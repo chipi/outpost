@@ -8,6 +8,9 @@ is placed so the sensor is `distance_m` from the wall (the pose is computed from
 its own ticks (SENSOR_EVERY_S) to read the new place, `n_readings` of `robot.state.range_m` are taken (None is no echo), and the truth is the simulator's pose at that moment, the wall and the
 mount. The session is scored (outpost_runner.bench), written as a run under the data folder, and the robot taken down if this command brought it up.
 
+A bench that `measures` "width" moves the robot sideways between steps instead, with a wall behind the target, and reports where the target is lost (bench.summarise_width): no rule and no score. In the
+simulator the ultrasonic is SIM_RAYS rays across the profile's cone, so the result is the simulator's cone, and a target thinner than the gap between two rays can vanish inside it; the report says so.
+
 The sim truth has error 0, so a session on it tests the simulated sensor's conformance to the page and the rule, not a real sensor. The simulated ultrasonic rounds to whole centimetres
 (libs/mujoco `WorldParams.us_resolution_cm`, the world's own: no profile has it), so half a step, 5 mm, is in every error; the report says how much of the rule that is."""
 
@@ -16,6 +19,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import math
 import os
 import socket
 import sys
@@ -30,6 +34,7 @@ from runfile.profile import checksum, load_profile
 
 SENSOR_EVERY_S = 0.05             # the gate reads its sensors at most this often (ev3_gate.SENSOR_EVERY_S): a placement is read after one tick, and readings are spaced by it
 SIM_STEP_MM = 10.0                # the simulated ultrasonic's resolution, one centimetre (libs/mujoco WorldParams.us_resolution_cm); a readings test of the command holds the readings to it
+SIM_RAYS = 9                      # the simulated ultrasonic's rays across its cone (libs/mujoco WorldParams.us_rays)
 NOTE_SHARE = 0.2                  # rounding that is this share of the rule or more is said in the report
 SENSORS = Path(__file__).resolve().parents[4] / "sensors"
 CLIENT = "outpost-runner-bench"
@@ -52,6 +57,16 @@ def quantisation_note(rule_mm: float, step_mm: float = SIM_STEP_MM) -> dict | No
     return {"kind": "quantisation", "half_step_mm": half, "rule_mm": rule_mm, "share_of_rule": share,
             "text": f"the simulated sensor reads whole centimetres, so up to {half:g} mm of any step's error is rounding ({share:.0%} of the {rule_mm:g} mm rule): "
                     f"a step outside the rule can be the rounding and not the adapter"}
+
+
+def ray_note(raw: dict, fov_deg: float, rays: int = SIM_RAYS) -> dict:
+    """How far apart the simulated sensor's rays are at the farthest step, against the target's width."""
+    apart = fov_deg / (rays - 1)
+    far = max(s["distance_m"] for s in raw["steps"])
+    gap, width = far * math.tan(math.radians(apart)), raw["target_is"]["width_m"]
+    return {"kind": "rays", "rays": rays, "apart_deg": round(apart, 3), "gap_m": round(gap, 4), "at_m": far, "target_thinner": width < gap,
+            "text": f"the simulated sensor is {rays} rays over {fov_deg:g} degrees, {gap * 100:.1f} cm apart at {far:g} m: "
+                    + (f"the {width * 100:.1f} cm target is thinner, so its gaps are the simulator's and not the sensor's" if width < gap else f"the {width * 100:.1f} cm target cannot fall between two of them")}
 
 
 def read_ranges(address: str, n: int, interval_s: float = SENSOR_EVERY_S) -> list:
@@ -104,9 +119,10 @@ def truth_pose(host) -> tuple:
 def measure(raw: dict, session, host_of, mount: tuple, clock=time.monotonic) -> list:
     """Every step: place, wait one tick, read, take the truth; the results (bench.measure_step)."""
     results, t0 = [], clock()
+    result_of = bench.measure_width_step if bench.measures(raw) == "width" else bench.measure_step
     host = None
     for i, step in enumerate(raw["steps"]):
-        want = bench.place_pose(raw, step["distance_m"], mount)
+        want = bench.place_pose(raw, step["distance_m"], mount, step.get("offset_m", 0.0))
         host = session.restart(start=want) if i else host
         host = host or host_of()
         time.sleep(SETTLE_S + SENSOR_EVERY_S)
@@ -117,7 +133,7 @@ def measure(raw: dict, session, host_of, mount: tuple, clock=time.monotonic) -> 
             raise bench.BenchError(f"step {i}: the robot moved while it was read ({before} then {pose}): a bench holds the sensor still")
         if max(abs(a - b) for a, b in zip(want[:2], pose[:2])) > 0.02:
             raise bench.BenchError(f"step {i}: the simulator placed the robot at {pose}, not at {want}")
-        results.append(bench.measure_step(raw, i, step, pose, mount, readings, round(clock() - t0, 3)))
+        results.append(result_of(raw, i, step, pose, mount, readings, round(clock() - t0, 3)))
     return results
 
 
@@ -134,8 +150,20 @@ def run(path: Path, url: str | None, environment: str | None, data: Path, run_na
     far = max(s["distance_m"] for s in raw["steps"])
     if top is not None and far > top:
         raise bench.BenchError(f"the farthest step, {far:g} m, is beyond the sensor's range in {robot}'s profile, {top:g} m")
+    width = bench.measures(raw) == "width"
+    if width:
+        fov = merged.get("sensors.range.fov_deg")
+        if fov is None:
+            raise bench.BenchError(f"{robot}'s profile gives its range sensor no fov_deg: a width bench needs the cone its background must fill")
+        bench.check_cone(raw, fov / 2.0)
+        wall = next(x for x in raw["scene"]["boxes"] if x["name"] == raw["background"])
+        behind = far + (wall["cx"] - wall["hx"]) - bench.wall_x(raw)
+        if top is not None and behind > top:
+            raise bench.BenchError(f"the background is {behind:g} m away at the farthest step, beyond the sensor's range in {robot}'s profile, {top:g} m: a lost target would read as nothing")
+    first = raw["steps"][0]
+    start = bench.place_pose(raw, first["distance_m"], mount, first.get("offset_m", 0.0))
     entry = bench.robot_entry(raw, merged.data)
-    content = bench.scene_content(raw, bench.place_pose(raw, raw["steps"][0]["distance_m"], mount))
+    content = bench.scene_content(raw, start)
     try:
         inst = installation.load(required=False)
     except installation.InstallationError:
@@ -147,16 +175,16 @@ def run(path: Path, url: str | None, environment: str | None, data: Path, run_na
     was_up = bool(session.row().get("up"))
     started = time.time_ns()
     try:
-        host = session.restart(scene=content, start=bench.place_pose(raw, raw["steps"][0]["distance_m"], mount)) if was_up else session.up(content)
+        host = session.restart(scene=content, start=start) if was_up else session.up(content)
         results = measure(raw, session, lambda: host, mount)
     finally:
         if not was_up:
             session.down()
-    note = quantisation_note(raw["rules"]["range_error_mm"])
+    note = ray_note(raw, fov) if width else quantisation_note(raw["rules"]["range_error_mm"])
     notes = [note] if note else []
     name = run_name or default_run(raw)
     written = bench.write_run(data, raw, run=name, results=results, inputs=inputs, robot=entry, started_at_ns=started, provenance=block, notes=notes)
-    return {"run": written.parent, "key": f"{robot}/{raw['scene']['id']}/{name}", "score": bench.summarise(raw, results), "results": results, "notes": notes, "taken_down": not was_up}
+    return {"run": written.parent, "key": f"{robot}/{raw['scene']['id']}/{name}", **({"width": bench.summarise_width(raw, results)} if width else {"score": bench.summarise(raw, results)}), "results": results, "notes": notes, "taken_down": not was_up}
 
 
 def _units(inst):
@@ -183,6 +211,15 @@ def main() -> int:
     except (bench.BenchError, Refused) as exc:
         print(f"outpost-runner bench run: {exc}", file=sys.stderr)
         return 2
+    if "width" in out:
+        for w in out["width"]:
+            seen = "never read" if w["last_seen_deg"] is None else f"last read at {w['last_seen_deg']:.1f} degrees"
+            lost = "still read at the end of the sweep" if w["first_lost_deg"] is None else f"first lost at {w['first_lost_deg']:.1f}"
+            print(f"  {w['distance_m']:>5g} m, {w['side']:<5}: {seen}, {lost}, {len(w['gaps'])} gaps inside")
+        for n in out["notes"]:
+            print("  note: " + n["text"])
+        print(f"run {out['key']} written to {out['run']}")
+        return 0
     s = out["score"]
     for r in out["results"]:
         print(f"  {r['distance_m']:>5g} m: truth {r['truth_m']:.4f} m, mean error {'-' if r['error_mm'] is None else format(r['error_mm'], '.1f')} mm, "
