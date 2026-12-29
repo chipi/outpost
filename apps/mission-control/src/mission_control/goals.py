@@ -25,9 +25,9 @@ REHEARSAL_MAX_AGE_S = 24 * 3600.0
 
 
 def perceives(caps: dict, kind: str) -> bool:
-    """Whether a recogniser of this robot with `interface: "perception"` (a remote model behind the perception seam, RFC-0053 3.10) names the kind; `red cube` is `red_cube`, as the model's words are."""
+    """Whether a recogniser of this robot with `interface: "perception"` (a remote model behind the perception seam, RFC-0053 3.10) names the kind, or says it looks for any name (`any_name`); `red cube` is `red_cube`, as the model's words are."""
     name = "_".join(kind.strip().lower().split())
-    return any(r.get("interface") == "perception" and name in r.get("kinds", []) for r in caps.get("recognisers") or [])
+    return any(r.get("interface") == "perception" and (name in r.get("kinds", []) or r.get("any_name") is True) for r in caps.get("recognisers") or [])
 
 
 def capability_refusal(caps: dict, goal: dict, merged: list, *, has_site: bool, map_mode: str | None = None, placed: bool = False) -> str | None:

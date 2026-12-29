@@ -67,7 +67,7 @@ class Tasks:
         why_not = why_not or next((w for w in (planning.outside(s, within) for s in steps) if w), None)
         llm = mc.planner if planning.beyond(why_not) else None      # the phrases first; the model only for a sentence they do not understand
         task = planning.Task(body["text"], planning.thinker(llm, ctx, home, seen) if llm else planning.rules(steps, why_not), planning.tools_of(rt.cfg.capabilities["navigator"].get("goal_kinds", [])), now=mc.wall(),
-                             confirm_each=real, seen_kinds=seen, must_not=must_not, within=within, kinds=ctx.kinds, areas=[a["id"] for a in ctx.areas],
+                             confirm_each=real, seen_kinds=seen, must_not=must_not, within=within, any_name=ctx.any_name, kinds=ctx.kinds, areas=[a["id"] for a in ctx.areas],
                              labels=[o["label"] for o in ctx.objects if o.get("label")], later=llm is not None, by=llm.model if llm else "phrases", budget={"usd": spend})
         task.propose(mc.wall())
         self._think_out(task)
@@ -101,7 +101,7 @@ class Tasks:
         nav = rt.cfg.capabilities.get("navigator") or {}
         ctx = self.mc.plan_context(rt, self.mc._site_of({}, rt))
         sees = any(q.get("interface") == "perception" for q in rt.cfg.capabilities.get("recognisers", []))
-        return {"tools": planning.tools_of(nav.get("goal_kinds", [])), "sees": sees, "kinds": ctx.kinds, "areas": [a["name"] for a in ctx.areas],
+        return {"tools": planning.tools_of(nav.get("goal_kinds", [])), "sees": sees, "kinds": ctx.kinds, "any_name": ctx.any_name, "areas": [a["name"] for a in ctx.areas],
                 "model": self.mc.planner.model if self.mc.planner is not None else None, "spend_usd": self._last_spend(rid)}
 
     def _last_spend(self, rid: str) -> float:

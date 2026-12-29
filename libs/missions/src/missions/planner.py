@@ -30,10 +30,23 @@ def _clean(s: str) -> str:
     return re.sub(r"[^a-z0-9 _\-.]", " ", s).strip()
 
 
-class Context:
-    """What the planner knows: the site's areas and objects, and the kinds the robots can recognise."""
+NO_THING = {"me", "you", "it", "them", "that", "this", "all", "every", "each", "everything", "something", "anything", "nothing", "way", "out", "which", "who", "what", "where", "how", "or", "not", "of", "with"}
 
-    def __init__(self, areas=(), objects=(), kinds=(), site=None):
+
+def thing(words) -> str | None:
+    """The name of a thing in a person's own words as a kind (`my red ball` is `red_ball`), None for words that do not name one thing: more than four, or one that points or counts."""
+    low = re.sub(r"^(?:the|a|an|any|some|my|our)\s+", "", " ".join(str(words).lower().replace("_", " ").split()))
+    parts = low.split()
+    if not 1 <= len(parts) <= 4 or len(low) > 40 or set(parts) & NO_THING or not all(re.fullmatch(r"[^\W\d_][\w'-]*", q) for q in parts):
+        return None
+    return "_".join(parts)
+
+
+class Context:
+    """What the planner knows: the site's areas and objects, and the kinds the robots can recognise. `any_name`: the robot can also look for a thing by a name nobody listed."""
+
+    def __init__(self, areas=(), objects=(), kinds=(), site=None, any_name=False):
+        self.any_name = any_name
         self.areas, self.objects, self.kinds, self.site = list(areas), list(objects), sorted(set(kinds)), site
 
     def area(self, words: str):

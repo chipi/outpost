@@ -37,6 +37,8 @@ class Config:
     answer_delay_s: float | None = None      # how long an answer takes in a stepped run (RFC-0062), where the clock stands while the model works; None: such a run is refused
     colour: dict | None = None               # window_px, saturation_min, value_min, share_min of the colour check (colour.py); None when no kind of the vocabulary names a hue
 
+    unlisted: dict | None = None             # radius_m, z0, z1 of a thing a goal names and the vocabulary does not; None: no goal may name one
+
     @property
     def labels(self) -> list:
         """What the model is asked for: the vocabulary's kinds as words (`red_cube` is `red cube`), in the profile's order."""
@@ -75,7 +77,7 @@ def from_profile(data: dict) -> Config:
     return Config(per["segment"], float(per["period_s"]), float(per["max_answer_age_s"]), float(per["lost_after_s"]), float(per["unscored_confidence"]),
                   float(per["assoc_m"]), {k: dict(v) for k, v in per["vocabulary"].items()}, cameras[0], mount,
                   int(cam["width_px"]), int(cam["height_px"]), float(cam["hfov_deg"]), float(cam["range_m"]), float(cam["range_min_m"]),
-                  float(per.get("moving_period_s", per["period_s"])), float(per["answer_delay_s"]) if "answer_delay_s" in per else None, colour or None)
+                  float(per.get("moving_period_s", per["period_s"])), float(per["answer_delay_s"]) if "answer_delay_s" in per else None, colour or None, dict(per["unlisted"]) if "unlisted" in per else None)
 
 
 def load(path) -> Config:

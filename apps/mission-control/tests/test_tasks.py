@@ -65,6 +65,8 @@ check("one object is told as before", one == {"state": "reached", "object": {"id
 caps = {"navigator": {"goal_kinds": ["go_to_object"]}, "recognisers": [{"interface": "perception", "kinds": ["red_cube"]}]}
 both = {"kind": "go_to_object", "params": {"kinds": ["red_cube", "blue_cube"], "via": "perception", "search": True}}
 check("a robot that cannot recognise one of the kinds is refused the search, and which is said", "blue_cube" in (capability_refusal(caps, both, [], has_site=True) or ""), capability_refusal(caps, both, [], has_site=True))
+free = {**caps, "recognisers": [{**caps["recognisers"][0], "any_name": True}]}
+check("one that looks for any name takes it", capability_refusal(free, both, [], has_site=True) is None, capability_refusal(free, both, [], has_site=True))
 
 # --- one Start, the whole plan ------------------------------------------------------------------------------------------
 mc, clock = boot()

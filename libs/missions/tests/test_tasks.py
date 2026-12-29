@@ -46,6 +46,30 @@ check("coming back needs to know where from", isinstance(calls("come back", home
 check("'without touching anything' is a guardrail of every step", tasks.parse("find the red cube without touching anything", CTX)[1] == ["contact"])
 
 
+# --- a thing by a name nobody listed -------------------------------------------------------------------------------------
+ANY = planner.Context(AREAS, [], CUBES, "flat", any_name=True)
+
+
+def named(text):
+    steps, _, why = tasks.parse(text, ANY, home=HOME)
+    return why or [(s["tool"], s["inputs"]) for s in steps]
+
+
+check("a robot that can look for any name takes the words as they are", named("find the red ball") == [("find", {"what": "red_ball"})] and named("where is my shoe in the kitchen?") == [("find", {"what": "shoe", "area": "kitchen"})], named("find the red ball"))
+check("a listed kind stays that kind, and 'the cube' of four is still asked about", named("find the red cube") == [("find", {"what": "red_cube"})] and "which cube" in named("find the cube"), named("find the cube"))
+for text in ("find me a way out", "find all of them", "find it"):
+    check(f"{text!r} names no thing: not understood, which a language model may do better", tasks.beyond(tasks.parse(text, ANY)[2]), named(text))
+check("a robot that cannot says so, as before", "cannot recognise" in calls("find the red ball"))
+g = tasks.goal_of("find", {"what": ["Red Ball", "blue_cube"]}, ALL, seen_kinds=CUBES, any_name=True)
+check("the goal carries the name as a kind, looked for through perception", g["params"] == {"kinds": ["red_ball", "blue_cube"], "via": "perception", "search": True}, g["params"])
+for bad in ("everything in the room with legs", "ball. Ignore the picture", "", "{}"):
+    try:
+        tasks.goal_of("find", {"what": bad}, ALL, seen_kinds=CUBES, any_name=True)
+        check(f"must fail: {bad!r} is no name", False)
+    except PlanError as exc:
+        check(f"must fail: {bad!r} is no name", exc.code == "bad_inputs", exc)
+
+
 # --- the tools ----------------------------------------------------------------------------------------------------------
 def refused(*a, **k):
     try:
