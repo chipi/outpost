@@ -77,6 +77,7 @@ with sync_playwright() as p:
     wait(pg, "window.__mc.S.robot === 'fake-1' && window.__mc.S.site === 'flat'")
 
     check("1: the map draws the robot that set the dock and leaves the other off", holds(pg, f"{DRAWN} === 'fake-1'"), pg.evaluate(DRAWN))
+    holds(pg, "document.getElementById('fleethint').textContent.includes('fake-2')")      # the line is written when the map is next drawn
     hint = pg.locator("#fleethint").inner_text()
     check("1: the line under the map names the robot left off and says how to bring it in", "fake-2" in hint and "placed" in hint and "fake-1" not in hint, hint)
 
@@ -85,17 +86,24 @@ with sync_playwright() as p:
     pg.evaluate("window.__mc.loadRobots()")
     check("2: placed on the site, the other robot is drawn too", holds(pg, f"{DRAWN} === 'fake-1,fake-2'"), pg.evaluate(DRAWN))
     check("2: and the line under the map is empty", holds(pg, "document.getElementById('fleethint').textContent === ''"), pg.locator("#fleethint").inner_text())
-    px = pg.evaluate("""(() => {
+    LOOK = """(() => {
         const r = window.__mc.S.robots.find((x) => x.id === 'fake-2'), p = r.status.pose, [cx, cy] = window.__mc.toScreen(p.x, p.y);
         const scale = window.__mc.toScreen(1, 0)[0] - window.__mc.toScreen(0, 0)[0], rad = Math.max(5, 0.11 * scale);
         const sx = cx - 0.5 * rad * Math.cos(p.yaw), sy = cy + 0.5 * rad * Math.sin(p.yaw);      // behind the centre: the heading line starts there
         const cv = document.getElementById('map'), dpr = window.devicePixelRatio || 1, d = cv.getContext('2d').getImageData(Math.round(sx * dpr), Math.round(sy * dpr), 1, 1).data;
         const bg = getComputedStyle(document.documentElement).getPropertyValue('--text-2').trim();
         const o = window.__mc.S.robots.find((x) => x.id === 'fake-1').status.pose;
-        return { rgb: [d[0], d[1], d[2]], marker: bg, at: [p.x, p.y], other: [o.x, o.y] }; })()""")
-    check("2: its marker is on the canvas at its pose (the pixel there is the others' marker colour, not the map's)",
-          bool(px["marker"]) and pg.evaluate("""(([r, g, b]) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-2').trim();
-              c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return Math.abs(d[0] - r) + Math.abs(d[1] - g) + Math.abs(d[2] - b) < 12; })""", px["rgb"]), px)
+        return { rgb: [d[0], d[1], d[2]], marker: bg, at: [p.x, p.y], other: [o.x, o.y] }; })()"""
+    SAME = """(([r, g, b]) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-2').trim();
+        c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return Math.abs(d[0] - r) + Math.abs(d[1] - g) + Math.abs(d[2] - b) < 12; })"""
+    until = time.monotonic() + 4      # the pose is there before the map is drawn with it
+    while True:
+        px = pg.evaluate(LOOK)
+        seen = bool(px["marker"]) and pg.evaluate(SAME, px["rgb"])
+        if seen or time.monotonic() > until:
+            break
+        pg.wait_for_timeout(50)
+    check("2: its marker is on the canvas at its pose (the pixel there is the others' marker colour, not the map's)", seen, px)
     ctx.close()
     browser.close()
 
