@@ -262,8 +262,9 @@ is Mono (`.kv .v.n`, `.kv .u`). Pills and counts use the tabular Sans `.num`.
 - **Observatory run view**: a grid of bar 48 px, panes, the timeline, and a 30 px footer (`.app`
   rows); side panes `--left` and `--right` 280 px by default (page-local sizes, `--row` 22 px).
   Panes are flush with hairlines, no gutters.
-- **Mission Control**: bar 52 px minimum (it holds STOP), robot list, map and runs, goal column;
-  breakpoints at 900 and 1300 px; 700 px is the phone line (STOP 56 px tall).
+- **Mission Control**: bar 52 px minimum (it holds STOP); the robots as tiles; a robot at work is a
+  360 px conversation or panel and the view; breakpoint at 900 px (the view first, then the talk);
+   700 px is the phone line (STOP 56 px tall).
 - **Chrome breakpoints**: the app switcher folds to a menu under 720 px or when the bar is short of
   width; Commands loses its word under 1500 px and its key under 1000 px; the footer wraps and hides
   its keys under 1000 px.

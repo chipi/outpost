@@ -23,7 +23,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, robot_file, ERROR_BUDGET
-from pageboot import boot, unfold_home
+from pageboot import boot, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -131,7 +131,7 @@ with sync_playwright() as p:
 
     def go(pg, hash_=""):
         boot(pg, BASE + "/" + hash_, "window.__mc && window.__mc.ready")
-        unfold_home(pg)            # the lower panels are folded until opened (redesign step 7)
+        open_robot(pg, "fake-1", "drive")            # the library and the runs are in "Drive it by hand"
 
     def reqs(pg):
         seen = []
@@ -160,6 +160,7 @@ with sync_playwright() as p:
         check("8A: a library goal that the simulator rehearses first starts on one press, as Run now does", until(pg, lambda: ("POST", f"/goals/{G_SIM}/runs") in seen), runs_posted(seen))
 
         wait(pg, "window.__mc.S.runs.every((r) => r.robot !== 'fake-1' || window.__mc.S.robot !== 'fake-1' || ['reached','refused','failed','timeout','stalled','cancelled'].includes(r.state))", 60000)
+        open_robot(pg, "fake-1")        # the conversation
         pg.fill("#say", "go to 0.3, 0.1")
         pg.click("#say-go")
         start = "document.querySelector('#task [data-action=task-start]')"
@@ -170,7 +171,7 @@ with sync_playwright() as p:
         pg.evaluate(f"{start}.click()")
         check("8A: its second press starts the step", until(pg, lambda: len(begun()) == 1), begun())
 
-        pg.evaluate("document.getElementById('robot-fake-2').click()")
+        open_robot(pg, "fake-2", "drive")
         wait(pg, "window.__mc.S.robot === 'fake-2'")
         before = len(runs_posted(seen))
         pg.evaluate(f"document.querySelector(\"{btn(G_NOSIM)}\").click()")
@@ -364,7 +365,9 @@ with sync_playwright() as p:
             ok = m["found"] and m["w"] > 0 and m["h"] > 0 and m["left"] >= 0 and m["right"] <= m["vw"] and not m["clipped"] and not m["covered"] and not m["hscroll"]
             check(f"phone: {what} is visible, whole, uncovered, and the page does not scroll sideways", ok, m)
 
+        open_robot(pg, "fake-1", "details")
         fits("the REAL badge on the robot's card", "#robot-fake-1 .real-badge")
+        open_robot(pg, "fake-1", "drive")
 
         btn = f"#goal-list [data-goal='{G_NOSIM}'] [data-action=run]"
         pg.evaluate(f"document.querySelector(\"{btn}\").click()")

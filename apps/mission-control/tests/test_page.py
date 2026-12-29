@@ -20,7 +20,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import FAKE_FILE, check, finish, robot_file
-from pageboot import boot, unfold_home
+from pageboot import boot, open_robot, unfold_home
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -89,9 +89,11 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
-    unfold_home(page)            # the lower panels are folded until opened (redesign step 7)
 
     # --- the first screen, at phone width ----------------------------------------------------------
+    check("the first page shows the robot as a tile, and STOP ALL alone (no STOP for a robot not yet chosen)", page.locator("#fleet [data-item=fake-1]").is_visible()
+          and page.locator("#stop-all").is_visible() and not page.locator("#stop-robot").is_visible())
+    open_robot(page, "fake-1", "details")       # the robot's card is in "About this robot"
     check("the robot list shows the robot, online, its lock free", page.locator("#robot-fake-1").get_attribute("data-online") == "true"
           and page.locator("#robot-fake-1 .lock").inner_text() == "free" and page.locator("#robot-fake-1 .online").inner_text() == "online")
     wait(page, "document.getElementById('conn').textContent === 'live'")     # `ready` is set when the EventSource is made, before it is open
@@ -109,6 +111,7 @@ with sync_playwright() as p:
     page.evaluate("window.scrollTo(0, 0)")
     check("STOP names the robot it stops by its label, the id in its tooltip", page.locator("#stop-robot").inner_text() == "STOP Fake robot"
           and page.locator("#stop-robot").get_attribute("title") == "Stop fake-1 now", (page.locator("#stop-robot").inner_text(), page.locator("#stop-robot").get_attribute("title")))
+    unfold_home(page)            # the lower panels are folded until opened (redesign step 7)
 
     # --- the map -----------------------------------------------------------------------------------
     wait(page, "window.__mc.S.map !== null")
@@ -140,8 +143,10 @@ with sync_playwright() as p:
           and page.locator("#run-progress").inner_text().startswith("elapsed"))
     check("Watch is there and disabled while run_key is null: nothing to open", page.locator("#watch").get_attribute("aria-disabled") == "true"
           and page.locator("#watch").get_attribute("href") == "#")
+    open_robot(page, "fake-1", "details")
     wait(page, "document.querySelector('#robot-fake-1 .lock').textContent === 'free'")     # the card follows the run's end by a debounced reload of the robots
-    check("the robot card follows: free again, the robot's pose moved", page.locator("#robot-fake-1 .lock").inner_text() == "free")
+    check("the robot card follows: free again, the robot's pose moved", page.locator("#robot-fake-1 .lock").inner_text() == "free" and page.locator("#robot-fake-1").is_visible())
+    open_robot(page, "fake-1", "drive")
 
     # --- a start pose: the operator places the robot on the map (navigator contract 1.5, phase 5 item 4b unit B7) ------
     runs_before = len(get("/goal-runs")["runs"])
@@ -197,6 +202,7 @@ with sync_playwright() as p:
         loc = page.locator("#robot-fake-1 .holder")
         return loc.inner_text() if loc.count() else None
 
+    open_robot(page, "fake-1", "details")
     try:    # a run's end reloads the runs first and the robots after (app.js, the run event), so "reached" can show before the card
         wait(page, "document.querySelector('#robot-fake-1 .holder')?.textContent === 'free'", 10000)
     except Exception:
@@ -216,11 +222,14 @@ with sync_playwright() as p:
     send("DELETE", "/robots/fake-1/lock", {"session": b["session"]})
     wait(page, "document.querySelector('#robot-fake-1 .holder')?.textContent === 'free'")
     check("released: the line says free again", holder_line() == "free", holder_line())
+    open_robot(page, "fake-1", "drive")
     check("an empty field of a run is not written as 'null' (a bug a screenshot found)", "null" not in page.locator("#run-detail").inner_text())
+    url_before = page.url
     page.click("#watch", force=True)
-    check("clicking the disabled Watch goes nowhere", page.url == BASE + "/")
+    check("clicking the disabled Watch goes nowhere", page.url == url_before)
 
     # --- a site, by the form ---------------------------------------------------------------------
+    open_robot(page, "fake-1", "places")       # the place, the areas and the objects, with the map beside
     page.locator("summary", has_text="New place").click()
     page.fill("#site-name", "Home")
     page.fill("#site-kind", "apartment")
@@ -238,6 +247,14 @@ with sync_playwright() as p:
     page.click("#area-draw")
     check("Draw an area opens the draft form", page.locator("#area-draft").is_visible() and page.locator("#area-draw").get_attribute("aria-pressed") == "true")
     check("Save is off until there are three corners", page.locator("#area-save").is_disabled())
+    # a corner near the map's edge is outside what the map shows by itself: the map stays where it is until the drawing is over, or the next corner lands elsewhere
+    page.locator("#map").scroll_into_view_if_needed()
+    held, box = page.evaluate("window.__mc.toScreen(0, 0)"), page.locator("#map").bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.98, box["y"] + box["height"] * 0.5)
+    wait(page, "window.__mc.S.draft.length === 1")
+    page.wait_for_timeout(300)
+    check("the map does not move under the pointer while an area is drawn", page.evaluate("window.__mc.toScreen(0, 0)") == held, (held, page.evaluate("window.__mc.toScreen(0, 0)")))
+    page.click("#area-undo")
     for cx, cy in ((2.0, 0.5), (3.9, 0.5), (3.9, 2.9), (2.0, 2.9)):
         tap(page, cx, cy)
     wait(page, "window.__mc.S.draft.length === 4")
@@ -252,6 +269,7 @@ with sync_playwright() as p:
     check("and listed on the page with its objects", page.locator("#area-list input").input_value() == "Kitchen")
 
     # --- goals by form, and the objects layer --------------------------------------------------------
+    open_robot(page, "fake-1", "drive")
     page.select_option("#g-kind", "go_to_object")
     page.fill("#g-obj", "fridge")
     page.click("#g-limits > summary")           # the limits are folded until asked for
@@ -267,15 +285,18 @@ with sync_playwright() as p:
           dock.get("set_from") == "robot_pose" and "from the robot's own pose" in page.locator("#site-dock").inner_text(), (dock, page.locator("#site-dock").inner_text()))
     wait(page, "window.__mc.S.objects.length >= 1")
     check("the objects layer holds what the run found, with the site's stable ids", page.evaluate("window.__mc.S.objects.some((o) => o.kind === 'fridge' && o.id.startsWith('obj-'))"))
+    open_robot(page, "fake-1", "places")
     check("the fridge is in the operator's Kitchen, by geometry", "1 object" in page.locator("#area-list").inner_text())
     check("a run created no area: still the one the operator drew", len(get("/sites/home/areas")["areas"]) == 1)
 
+    open_robot(page, "fake-1", "drive")
     page.select_option("#g-kind", "go_to_area")
     page.select_option("#g-area", "kitchen")
     page.click("#g-run")
     wait_state(page, ["reached", "refused", "failed", "timeout"], 30000)
     check("go_to_area by form", get("/goal-runs")["runs"][0]["state"] == "reached")
     runs_before = len(get("/goal-runs")["runs"])
+    open_robot(page, "fake-1")        # the conversation
     page.fill("#say", "go to the kitchen")
     wait(page, "/go to the Kitchen/.test(document.getElementById('say-read').textContent)")
     check("a sentence is read back while it is typed, and that makes no task", get("/tasks")["tasks"] == [], page.locator("#say-read").inner_text())
@@ -291,6 +312,7 @@ with sync_playwright() as p:
     page.click("#say-go")
     wait(page, "document.getElementById('task').dataset.state === 'impossible'")
     check("what it does not understand is said, and there is no Start", "sandwich" in page.locator("#task-answer").inner_text() and page.locator("#task [data-action=task-start]").count() == 0)
+    open_robot(page, "fake-1", "drive")
     page.select_option("#g-kind", "explore")
     page.click("#g-run")
     wait_state(page, ["done", "refused", "failed", "timeout"], 60000)
@@ -336,9 +358,10 @@ with sync_playwright() as p:
     check("Save to library from an ad-hoc run: the run's goal is saved", {g["name"] for g in get("/goals")["goals"]} == {"to the desk", "to the desk, rehearsed", "to the plant"})
 
     # --- renaming and deleting an area ---------------------------------------------------------------
+    open_robot(page, "fake-1", "places")
     page.fill("#area-list input", "Galley")
     page.press("#area-list input", "Enter")
-    page.locator("#robots").click()  # leave the field: the change is committed
+    page.locator("#mc-side-name").click()  # leave the field: the change is committed
     wait(page, "window.__mc.S.areas[0].name === 'Galley'")
     check("rename an area", get("/sites/home/areas")["areas"][0]["name"] == "Galley")
 
@@ -366,6 +389,7 @@ with sync_playwright() as p:
           and "Imported" in page.locator("#toast").inner_text())
 
     # --- STOP --------------------------------------------------------------------------------------
+    open_robot(page, "fake-1", "drive")
     tap(page, -3.5, -2.5)
     page.click("#g-run")
     wait_state(page, ["running"], 10000)
@@ -382,6 +406,7 @@ with sync_playwright() as p:
     check("STOP is still on screen", stop_visible())
 
     # --- an offline robot ---------------------------------------------------------------------------
+    open_robot(page, "fake-1", "details")
     mc.robots["fake-1"].adapter.robot.set_offline(True)
     wait(page, "document.getElementById('robot-fake-1').dataset.online === 'false'", 15000)
     check("an offline robot says so on its card", page.locator("#robot-fake-1 .online").inner_text() == "offline")
@@ -434,9 +459,11 @@ with sync_playwright() as p:
     page.set_viewport_size({"width": 1500, "height": 900})
     page.emulate_media(color_scheme="dark")
     page.evaluate("delete document.documentElement.dataset.theme; localStorage.removeItem('rl.theme')")
+    open_robot(page, "fake-1", "drive")
     wait(page, "window.__mc.toScreen(0, 0)[0] > 0")
-    boxes = page.evaluate("""() => Object.fromEntries(['robots', 'mapcard', 'runs'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [id, [r.left, r.right]]; }))""")
-    check("at 1500 px three columns: robots left, the map in the middle, runs right", boxes["robots"][1] <= boxes["mapcard"][0] + 1 and boxes["mapcard"][1] <= boxes["runs"][0] + 1, boxes)
+    boxes = page.evaluate("""() => Object.fromEntries(['mc-side', 'mapcard', 'runs'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [id, [r.left, r.right]]; }))""")
+    check("at 1500 px two columns: the panel (with the runs) left, the map right", boxes["mc-side"][1] <= boxes["mapcard"][0] + 1 and boxes["runs"][1] <= boxes["mapcard"][0] + 1
+          and boxes["runs"][1] > boxes["runs"][0], boxes)
     check("no sideways scrolling at 1500 px", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
     check("STOP is still on screen (in the top bar from 700 px: 40 px for a pointer)", stop_visible(40))
 

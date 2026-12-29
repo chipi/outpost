@@ -145,17 +145,17 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a restart of Mission Control ends the task and nothing resumes it", end["state"] == "stopped" and "restarted" in end["answer"] and len(mc.list_runs()) == 1, end["answer"])
     mc.close()
 
-# --- the store: 12 to 14 ----------------------------------------------------------------------------------------------------
+# --- the store: 12 to 15 ----------------------------------------------------------------------------------------------------
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "s.sqlite"
     fresh = Store(path)
     want = fresh.one("SELECT sql FROM sqlite_master WHERE name = 'tasks'")["sql"]
     fresh.close()
     db = sqlite3.connect(path)
-    db.executescript("DROP TABLE tasks; DROP TABLE promotions; PRAGMA user_version = 12;")
+    db.executescript("DROP TABLE tasks; DROP TABLE promotions; DROP TABLE world_rooms; PRAGMA user_version = 12;")
     db.close()
     old = Store(path)
-    check("a store of version 12 gains the tasks table a new one has", SCHEMA_VERSION == 14 and old.one("SELECT sql FROM sqlite_master WHERE name = 'tasks'")["sql"] == want)
+    check("a store of version 12 gains the tasks table a new one has", SCHEMA_VERSION == 15 and old.one("SELECT sql FROM sqlite_master WHERE name = 'tasks'")["sql"] == want)
     old.close()
 
 # --- the command line, against a running Mission Control ---------------------------------------------------------------------

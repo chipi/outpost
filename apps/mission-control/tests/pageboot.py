@@ -23,8 +23,25 @@ def slow_boot(page, seconds: float) -> None:
     page.route("**/*", hold)
 
 
-def unfold_home(page) -> None:
-    """Open the home page's folded lower panels (Library, Areas and objects, Events), as the operator does before using them."""
+def open_robot(page, rid: str | None = None, panel: str | None = None) -> None:
+    """Open a robot at work (#mission/<robot>), as pressing its picture on the first page does; `panel` is one of mission.js's MC_PANELS, which takes the
+    conversation's place: details (its card, its environment), drive (Goal, runs, Library), drives (runs, the Observatory's runs), places (areas, objects, maps),
+    models, training, events, earlier. No `rid`: the chosen robot, else the first. The map is the view of drive, drives and places."""
+    page.evaluate("""([rid, panel]) => { const S = window.__mc.S; location.hash = '#mission/' + encodeURIComponent(rid || S.robot || S.robots[0].id) + (panel ? '/' + panel : ''); }""", [rid, panel])
+    page.wait_for_function("""([rid, panel]) => { const S = window.__mc.S; return !document.getElementById('mission').hidden && (!rid || S.robot === rid)
+        && document.getElementById('mc-side').hidden === !panel && document.getElementById('ask').hidden === !!panel; }""", arg=[rid, panel])
+
+
+def show_map(page) -> None:
+    """Press "Map" over the view, when the world is drawn in 3D."""
+    page.evaluate("window.__mc.MC.view = 'map'; window.__mc.renderMission()")
+    page.wait_for_function("!document.getElementById('mapcard').hidden")
+
+
+def unfold_home(page, rid: str | None = None) -> None:
+    """Open the chosen robot's "Drive it by hand" beside its map, every fold open: where most of what the operator sets by hand is. Areas, objects and maps are in
+    open_robot(page, panel="places"), a robot's card in panel="details"."""
+    open_robot(page, rid, "drive")
     page.evaluate("for (const b of document.querySelectorAll('button.panelhead[aria-expanded=false]')) b.click()")
     open_map_more(page)
     open_manual(page)

@@ -11,13 +11,14 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 from common import FAKE_FILE, check, finish, robot_file
-from pageboot import boot
+from pageboot import boot, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -48,10 +49,14 @@ class Model:
 
     model = "a-test-model"
 
+    def __init__(self):
+        self.go = threading.Event()        # the plan is worked out when the test says so
+
     def chat(self, system, user):
         if not user["questions"]:
             nxt = {"ask": "Which plant do you mean?", "options": ["The tall one", "Any plant"]}
         elif not user["steps"]:
+            self.go.wait(20)
             nxt = {"tool": "find", "inputs": {"what": "plant"}, "say": "look for the plant"}
         else:
             nxt = {"report": "done", "answer": "There it is: I am in front of the plant."}
@@ -79,11 +84,12 @@ with sync_playwright() as p:
         page = browser.new_context(viewport=size, color_scheme="dark").new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
         boot(page, BASE + "/", "window.__mc && window.__mc.ready")
-        page.evaluate("document.getElementById('robot-fake-1').click()")
-        wait(page, "window.__mc.S.robot === 'fake-1'")
+        open_robot(page, "fake-1")
         n = len(get("/tasks")["tasks"])
         box, card = page.locator("#ask").bounding_box(), page.locator("#mapcard").bounding_box()
-        check(f"{view}: the question stands over the map, and nothing is wider than the page", box["y"] < card["y"] and page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (box, card))
+        # the page's own layout: at desktop width the conversation is the column at the left of the view; under 900 px the view comes first and the box stays below it
+        side_by_side = box["x"] + box["width"] <= card["x"] + 1 if view == "desktop" else card["y"] < box["y"]
+        check(f"{view}: the question stands {'beside' if view == 'desktop' else 'under'} the map, and nothing is wider than the page", side_by_side and page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (box, card))
         page.fill("#say", "go to 1, 1 and find the plant")
         wait(page, "/find the plant/.test(document.getElementById('say-read').textContent)")
         check(f"{view}: read back in the order it will be done", page.locator("#say-read").inner_text() == "It will go to (1, 1), then find the plant.", page.locator("#say-read").inner_text())
@@ -94,8 +100,12 @@ with sync_playwright() as p:
         page.screenshot(path=str(SHOTS / f"task-{view}-plan.png"))
         page.click("#task [data-action=task-start]")
         wait(page, "document.querySelector('#task [data-step=done]') && document.querySelector('#task [data-step=now]')")
+        said = page.locator("#task").inner_text()        # before the picture: the second step can end while it is taken
+        until = time.time() + 5        # a step is marked as the one being done just before its run is made
+        while (started := len(get("/goal-runs")["runs"])) < runs + 2 and time.time() < until:
+            page.wait_for_timeout(50)
         page.screenshot(path=str(SHOTS / f"task-{view}-running.png"))
-        check(f"{view}: one Start: the first step is ticked and the second runs", "Working on it" in page.locator("#task").inner_text() and len(get("/goal-runs")["runs"]) == runs + 2)
+        check(f"{view}: one Start: the first step is ticked and the second runs", "Working on it" in said and started == runs + 2, (said, started, runs))
         wait(page, STATE_IS.format("done"))
         check(f"{view}: the answer in words is the server's", page.locator("#task-answer").inner_text() == get("/tasks?robot=fake-1&limit=1")["tasks"][0]["answer"], page.locator("#task").inner_text())
         page.screenshot(path=str(SHOTS / f"task-{view}-done.png"))
@@ -123,6 +133,14 @@ with sync_playwright() as p:
               and page.locator("#task-reply").is_visible() and page.locator("#task [data-action=task-start]").count() == 0, page.locator("#task").inner_text())
         page.screenshot(path=str(SHOTS / f"task-{view}-asking.png"))
         page.click("#task [data-action=task-option] >> nth=1")
+        end = time.time() + 10
+        while not get("/tasks?robot=fake-1&limit=1")["tasks"][0]["thinking"] and time.time() < end:
+            page.wait_for_timeout(50)
+        page.evaluate("window.__mc.loadTask()")        # as its event, or a page opened now, reads it
+        wait(page, STATE_IS.format("thinking"))
+        check(f"{view}: while the plan is worked out it says so, and there is no Start", page.locator("#task [data-action=task-start]").count() == 0 and "Working out the steps" in page.locator("#task").inner_text()
+              and page.locator("#task-status").text_content() == "Working out the steps", (page.locator("#task").inner_text(), page.locator("#task-status").text_content()))
+        mc.planner.go.set()
         wait(page, STATE_IS.format("proposed"))
         check(f"{view}: the answer makes the plan", "look for the plant" in page.locator("#task").inner_text() and get("/tasks?robot=fake-1&limit=1")["tasks"][0]["questions"][0]["answer"] == "Any plant")
         page.click("#task [data-action=task-start]")
@@ -154,8 +172,7 @@ with sync_playwright() as p:
 
         # a robot that runs real
         mc.planner = None
-        page.evaluate("document.getElementById('robot-fake-2').click()")
-        wait(page, "window.__mc.S.robot === 'fake-2'")
+        open_robot(page, "fake-2")
         page.fill("#say", "go to 1, 1, go to 0, 1")
         page.click("#say-go")
         wait(page, STATE_IS.format("proposed"))
@@ -173,6 +190,7 @@ with sync_playwright() as p:
             page.click("#task [data-action=task-start]")
         page.click("#task [data-action=task-start]")
         page.evaluate("() => { const t = window.__mc.task; t.task = { ...t.task, steps: t.task.steps.map((x) => ({ ...x, say: 'something else' })) }; return window.__mc.loadTask(); }")
+        wait(page, "!document.querySelector('#task [data-action=task-start][data-armed]')")        # an event may have asked for the task again meanwhile: the last read is the one that draws
         check(f"{view}: a plan that changed under the first press forgets it, and posts nothing", page.locator("#task [data-action=task-start][data-armed]").count() == 0 and posts == [], posts)
         press_twice("the first step")
         wait(page, STATE_IS.format("waiting"))

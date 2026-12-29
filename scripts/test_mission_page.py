@@ -176,9 +176,10 @@ with sync_playwright() as p:
     shot("fleet")
 
     page.click("[data-item=ev3-base]")
-    wait("document.getElementById('mc-choose')", "the choice of where to run")
+    wait("!document.getElementById('mission').hidden && window.__mc.S.robot === 'ev3-base' && document.getElementById('mc-choose')", "the robot's page, with the choice of where to run")
     check("not started: the box to write in is closed and says what to do first", page.is_disabled("#say") and page.get_attribute("#say", "placeholder") == "Start the robot first")
-    check("its own STOP is there", page.is_visible("#stop-robot") and "EV3" in page.inner_text("#stop-robot"))
+    check("its own STOP is there", page.is_visible("#stop-robot") and "EV3" in page.inner_text("#stop-robot"),
+          page.evaluate("[document.getElementById('stop-robot').hidden, document.getElementById('stop-robot').textContent, location.hash, window.__mc.S.robot, document.querySelector('h1.sr').textContent]"))
     shot("not-started")
     page.click("#mc-choose")
     wait("document.querySelectorAll('[data-world-pick]').length === 8 && [...document.querySelectorAll('.mc-worlds img')].every((i) => i.src)", "eight worlds with their pictures", 90)
@@ -212,6 +213,14 @@ with sync_playwright() as p:
     check("the world is named over the view", "flat" in page.inner_text("#world-pill").lower(), page.inner_text("#world-pill"))
     page.wait_for_timeout(1200)
     shot("ready")
+    # the two routes behind this page, asked as another program would
+    st, b = ask("GET", f"{BASE}/api/v1/robots/ev3-base/tools")
+    check("its tools, by the API: what it can do, the things it can find, the rooms it knows, no model", st == 200 and "find" in " ".join(b["tools"]) and "plant" in b["kinds"] and len(b["areas"]) > 2 and b["model"] is None, b)
+    st, b = ask("GET", f"{BASE}/api/v1/robots/ev3-base/worlds/{FLAT}/scene")
+    check("a listed world's file, by the API, is the one the Workshop made", st == 200 and b["scene"]["boxes"] == flat["boxes"] and b["scene"]["bounds"] == flat["bounds"], str(b)[:200])
+    for what, path in (("a world that is not listed", "ev3-base/worlds/nowhere/scene"), ("a path for a world", "ev3-base/worlds/..%2F..%2Fsecret/scene"), ("a robot that is not there", "nobody/tools"), ("a robot that is not there, for a world", f"nobody/worlds/{FLAT}/scene")):
+        got = ask("GET", f"{BASE}/api/v1/robots/{path}")
+        check(f"{what}: 404", got[0] == 404 and got[1]["ok"] is False, got)
 
     page.fill("#say", "go to 1, 1 and find the plant")
     wait("/find the plant/.test(document.getElementById('say-read').textContent)", "the sentence read back")

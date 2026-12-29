@@ -1096,10 +1096,10 @@ def checks(browser, base):
         sw = page.evaluate("[...document.querySelectorAll('header .ui-switcher a')].map((a) => [a.textContent, a.getAttribute('aria-current'), a.hasAttribute('href')])")
         check(f"{scheme}: the app switcher lists the three apps, the Workshop current; on its own origin the other two are disabled (the page is not behind the Observatory)",
               sw == [["Observatory", None, False], ["Mission Control", None, False], ["Workshop", "page", True]], sw)
-        check(f"{scheme}: the crumbs' section is My devices, a menu of the six sections with the current one marked",
+        check(f"{scheme}: the crumbs' section is My devices, a menu of the seven sections with the current one marked",
               page.evaluate("document.querySelector('.ui-crumbs-menu').textContent.replace('▾', '')") == "My devices"
               and page.evaluate("[...document.querySelectorAll('.ui-crumbs-section a')].map(a => [a.textContent, a.getAttribute('aria-current')])")
-              == [["Projects", None], ["My devices", "page"], ["Sensors", None], ["Drivers", None], ["Find devices", None], ["Learn", None]])
+              == [["Projects", None], ["Worlds", None], ["My devices", "page"], ["Sensors", None], ["Drivers", None], ["Find devices", None], ["Learn", None]])
         bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
         page.click("[data-slot=theme] button")
         flipped = page.evaluate("[document.documentElement.dataset.theme, localStorage.getItem('rl.theme'), getComputedStyle(document.body).backgroundColor]")

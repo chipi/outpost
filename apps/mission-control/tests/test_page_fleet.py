@@ -16,7 +16,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, robot_file
-from pageboot import boot
+from pageboot import boot, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -73,6 +73,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     pg.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
     boot(pg, BASE + "/", "window.__mc && window.__mc.ready")
+    open_robot(pg, "fake-1")
     wait(pg, "window.__mc.S.robot === 'fake-1' && window.__mc.S.site === 'flat'")
 
     check("1: the map draws the robot that set the dock and leaves the other off", holds(pg, f"{DRAWN} === 'fake-1'"), pg.evaluate(DRAWN))

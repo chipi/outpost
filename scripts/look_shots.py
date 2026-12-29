@@ -209,18 +209,21 @@ def mc_ready(page):
     page.wait_for_function("window.__mc && window.__mc.ready", timeout=30000)
 
 
-def pick_robot(page, rid):
-    page.click(f"#robot-{rid}")
+def pick_robot(page, rid, panel="drive"):
+    """A robot at work with one of its panels open: "drive" has the goal form, "drives" the runs, "places" the objects, "details" its card; "" is the conversation."""
+    page.evaluate("(h) => { location.hash = h; }", f"#mission/{rid}" + (f"/{panel}" if panel else ""))
+    page.wait_for_function(f"!document.getElementById('mission').hidden", timeout=10000)
     page.wait_for_function(f"window.__mc.S.robot === '{rid}'", timeout=10000)
 
 
 def stage_real(page, armed):
     """The real-variant robot (a fake adapter behind a robot file whose profile variant is real): its REAL badge on its card, and with `armed` the
     unrehearsed Run now pressed once, which arms it (the second press is never made: allow_real_runs is false here and nothing moves)."""
-    pick_robot(page, "duck-real")
+    pick_robot(page, "duck-real", "details")
     page.wait_for_selector("#robot-duck-real .real-badge", timeout=10000)
     if not armed:
         return
+    pick_robot(page, "duck-real")
     page.select_option("#g-kind", "point")      # the guide arrives here from a go-to-object goal
     page.wait_for_selector("#g-x", timeout=5000)
     page.fill("#g-x", "1.0")           # typed, not a tap on the map: on a phone the map is far from the form
@@ -233,10 +236,11 @@ def stage_real(page, armed):
 def stage_objects(page, goal):
     """Objects at the selected site (merged by the sites store, as a run's survey would), one named by the operator in the Objects list; with `goal`,
     that name put in a go-to-object goal by the row's own Use in a goal."""
+    pick_robot(page, "duck-1", "places")
     site = page.evaluate("window.__mc.S.site")
     assert site, "stage_objects: no site selected"
     if not page.evaluate("window.__mc.S.objects.length"):
-        STAGE["mc"].sites.merge_run_objects(site, OBJECTS, "duck-1", {})
+        STAGE["mc"].sites.merge_run_objects(site, OBJECTS, "duck-1", {}, {"assoc_m": 0.5, "unique_m": 1.5})
         page.evaluate("window.__mc.loadSite()")
     page.wait_for_function("document.querySelectorAll('#object-list [data-object]').length === 2", timeout=10000)
     row = page.locator("#object-list [data-object]:has-text('mug')")
@@ -247,6 +251,11 @@ def stage_objects(page, goal):
     if goal:
         row.locator("[data-action=use]").click()
         page.wait_for_function(f"document.getElementById('g-kind').value === 'go_to_object' && document.getElementById('g-obj').value === '{OBJECT_NAME}'", timeout=5000)
+
+
+def open_place(page):
+    """The map's own fold with the site, the layers and New site."""
+    page.evaluate("document.getElementById('map-more').open = true")
 
 
 def pick_site(page, name):
@@ -273,7 +282,7 @@ def stage_cancelling(page, mc_base):
                 x["state"], x["cancel_requested_at"] = "running", 1234.5
         r.fulfill(response=resp, json=j)
     page.route(RUN_URL, route)
-    pick_robot(page, "duck-1")
+    pick_robot(page, "duck-1", "drives")
     page.wait_for_selector("#run-list .run", timeout=10000)
     page.locator("#run-list .run").first.click()
     page.wait_for_function("document.getElementById('run-state')?.textContent === 'cancelling'", timeout=10000)
@@ -300,7 +309,7 @@ def stage_stop_unconfirmed(page):
 
 def stage_silent(page, age_s):
     """A robot that stopped answering, in the page only: its event stream closed and its last state dated age_s ago (12 s is stale, 40 s offline)."""
-    pick_robot(page, "duck-1")
+    pick_robot(page, "duck-1", "details")
     page.evaluate(f"(() => {{ const mc = window.__mc, r = mc.S.robots.find((x) => x.id === 'duck-1'); mc.S.es.close(); r.state_at = Date.now() - {age_s * 1000}; mc.tickFreshness(); }})()")
     page.wait_for_function("!!document.querySelector('#robot-duck-1 [data-age]')", timeout=10000)
 
@@ -350,7 +359,8 @@ def take_control(page, view, base, mc_base, desc):
             stage_real(page, armed=True)
             page.locator("#g-run").scroll_into_view_if_needed()
         elif view in ("objects", "objectgoal"):
-            pick_robot(page, "duck-1")
+            pick_robot(page, "duck-1", "places")
+            open_place(page)
             pick_site(page, SHOTS_SITE)
             stage_objects(page, goal=view == "objectgoal")
             page.locator("#object-list" if view == "objects" else "#g-run").scroll_into_view_if_needed()
@@ -466,8 +476,9 @@ def guide_control(page, snap, mc_base, desc):
     page.click("#rp-back")
     page.wait_for_function("document.getElementById('robot-page').hidden", timeout=10000)
 
-    page.click("#robot-duck-1")
-    page.click("#maphint ~ details summary, details summary:has-text('New site')")
+    pick_robot(page, "duck-1", "places")
+    open_place(page)
+    page.click("details summary:has-text('New place')")
     page.fill("#site-name", "Test flat")
     page.fill("#site-kind", "apartment")
     page.click("#site-create")
@@ -492,7 +503,14 @@ def guide_control(page, snap, mc_base, desc):
     page.click("#area-save")
     page.wait_for_selector("#area-list [data-area]", timeout=10000)
 
-    tap(0.74, 0.66)
+    pick_robot(page, "duck-1")
+    def tap_at(x, y):
+        """A tap at a point of the world: the fake robot's is small, and a goal outside it is refused."""
+        page.locator("#map").scroll_into_view_if_needed()
+        box, (sx, sy) = page.locator("#map").bounding_box(), page.evaluate("(p) => window.__mc.toScreen(p[0], p[1])", [x, y])
+        page.mouse.click(box["x"] + sx, box["y"] + sy)
+
+    tap_at(2.4, -1.2)
     page.wait_for_function("document.getElementById('g-x').value !== ''", timeout=5000)
     snap("07-goal-form")
     page.click("#g-run")
@@ -502,7 +520,7 @@ def guide_control(page, snap, mc_base, desc):
     page.wait_for_function("/reached|stalled|timeout|failed|cancelled/.test(document.querySelector('#run-state')?.textContent || '')", timeout=60000)
     snap("09-run-reached")
 
-    tap(0.12, 0.15)
+    tap_at(-3.2, 1.8)
     page.click("#g-run")
     page.wait_for_function("/Run #2/.test(document.querySelector('#run-detail')?.textContent || '') && /running/.test(document.querySelector('#run-state')?.textContent || '')", timeout=15000)
     page.wait_for_function("(() => { const t = document.querySelector('#run-progress'); return !!t && /elapsed\\s*[1-9]/.test(t.textContent); })()", timeout=15000)
@@ -548,6 +566,7 @@ def guide_maps(page, snap, base, ready):
     page.goto(f"{base}/")
     ready()
     page.wait_for_function("window.__mc.S.site === 'test-flat' && window.__mc.maps.state().site === 'test-flat'", timeout=15000)
+    pick_robot(page, "fake-1", "places")
     page.locator("#map-import summary").click()
     page.set_input_files("#mi-file", str(plan))
     page.wait_for_function("!document.getElementById('fp-wizard').hidden && document.getElementById('fp-canvas').clientWidth > 100", timeout=15000)
@@ -575,6 +594,7 @@ def guide_maps(page, snap, base, ready):
     page.fill("#mp-y", "-3")
     page.click("#mp-save")
     page.wait_for_function("document.getElementById('map-place').hidden && window.__mc.maps.state().maps[0].anchor.by === 'hand'", timeout=15000)
+    open_place(page)
     page.uncheck("#layer-grid")
     snap("20-maps-panel", before=lambda: page.locator("#mapcard").scroll_into_view_if_needed())
 

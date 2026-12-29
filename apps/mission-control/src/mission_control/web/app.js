@@ -350,7 +350,8 @@ async function refreshRobot(id) {
   stamp(fresh, prev);
   renderRobots();
   if (id === S.robot) renderSites();
-  if (id === S.robot && fresh.site !== S.site) await loadSite();
+  // moved to another place by someone else: what was typed was in the old place's frame, and its areas and maps are not this one's
+  if (id === S.robot && fresh.site !== S.site) { S.site = fresh.site; resetForm(); renderSites(); await Promise.all([loadSite(), loadMapChoices()]); }
 }
 
 // What was set for one robot is not the next one's: a drawn corner is in the old site's frame, a tapped point and a placed start are on its map, a proposal
@@ -1210,7 +1211,7 @@ async function setPlace(rid, site, sel) {
   try { await api("PUT", `/robots/${rid}/site`, { site }); }
   catch (e) { if (sel) sel.value = (S.robots.find((x) => x.id === rid) || {}).site || ""; throw e; }
   await refreshRobot(rid);
-  if (rid === S.robot) { S.site = site; resetForm(); renderSites(); await Promise.all([loadSite(), loadMapChoices()]); }
+  if (rid === S.robot && S.site !== site) { S.site = site; resetForm(); renderSites(); await Promise.all([loadSite(), loadMapChoices()]); }
 }
 function renderSites() {
   const sel = $("site-sel"), r = robot(), inWorld = !!(r && r.environment_world);
@@ -1822,7 +1823,7 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
   ctx.fillStyle = col("--surface-1"); ctx.fillRect(0, 0, w, hh);
-  V = computeView(w, hh);
+  if (!(S.mode === "draw" && V && V.w === w && V.h === hh)) V = computeView(w, hh);        // held while an area is drawn: a map that moved under the pointer would put the next corner elsewhere
 
   // a 1 m grid
   ctx.strokeStyle = col("--scene-grid"); ctx.lineWidth = 1; ctx.beginPath();

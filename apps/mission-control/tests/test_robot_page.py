@@ -20,7 +20,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import FAKE_FILE, check, finish, installation_file
-from pageboot import boot, slow_boot
+from pageboot import boot, open_robot, show_map, slow_boot
 
 from observatory.shots import launch
 from mission_control import alarms as alarms_mod
@@ -110,12 +110,13 @@ with sync_playwright() as p:
 
     # --- the robot page opens from the robot's card, and goes back -----------------------------------------------
     with soft("the page opens from the card"):
-        link = page.locator("a[data-robot='duck-1']")
+        open_robot(page, "duck-1", "details")
+        link = page.locator("#mc-links a", has_text="Its page")
         check("must fail: the robot's card has a link to its page", link.count() == 1, link.count())
         link.click()
         wait(page, "!document.getElementById('robot-page').hidden")
         check("must fail: it opens the robot's page and hides the overview's panels", page.locator("#robot-page").is_visible()
-              and page.locator("main.page").is_hidden() and page.url.endswith("#robot/duck-1"))
+              and page.locator("main#mission").is_hidden() and page.url.endswith("#robot/duck-1"))
         check("must fail: six tabs, in order, in a tablist; Overview is the selected one and its panel the only one shown",
               page.locator(".tabs[role=tablist]").count() == 1
               and [t.split("\n")[0].strip() for t in page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.map((e) => e.textContent)")] == TABS
@@ -337,7 +338,9 @@ with sync_playwright() as p:
         page.click("#rp-back")
         wait(page, "document.getElementById('robot-page').hidden")
         check("must fail: back: the overview's panels are there, the robot page is gone, and the address has no route",
-              page.locator("main.page").is_visible() and page.locator("#robot-page").is_hidden() and "#robot" not in page.url)
+              page.locator("main#fleet").is_visible() and page.locator("#fleet-list [data-item]").count() == 2 and page.locator("#robot-page").is_hidden() and "#robot" not in page.url)
+        open_robot(page, "duck-1")          # the map is not on the first page: it is the view of a robot at work
+        show_map(page)
         check("the map is drawn again after being hidden", page.evaluate("document.getElementById('map').getBoundingClientRect().width > 100"))
 
     # --- the address is the page: a direct visit ------------------------------------------------------

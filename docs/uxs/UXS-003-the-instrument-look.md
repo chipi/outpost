@@ -159,7 +159,14 @@ And with them:
   no label over the headline, no coloured left border on a sentence (the craft floor's bans). The
   Commands button, the belief track, "Try next run" and "Ready for" built 2026-12-23 (D-3 and
   after).
-- **Mission Control**: the robot list left, the map and its runs in the middle, the goal right;
+- **Mission Control, since 2026-12-29 (RFC-0063 section 12)**: the first page is the robots as
+  pictures with their state; a robot at work has the conversation at the left (360 px) and its world
+  at the right, in 3D or as the map; where it runs is chosen from pictures of the worlds; the older
+  sections are panels in the conversation's place, so the map stays beside them. On a phone the view
+  comes first and the box to write in stays above STOP. What follows is the page before it; the bar,
+  STOP and the folds are as described there.
+- **Mission Control before that**: the robot list left, the map and its runs in the middle, the
+  goal right;
   every control of today's page kept, the rare ones folded with a summary; previews of STOP not
   reaching the robot, a stale state and an offline robot.
   **Built: the bar** (`Robots / <robot ▾>` crumbs, the nav's link and the picker; pills for the

@@ -19,7 +19,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, robot_file
-from pageboot import boot, open_limits, open_map_more
+from pageboot import boot, open_limits, open_map_more, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -79,6 +79,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
+    open_robot(page, "fake-1", "places")        # the Maps panel, with the map beside it
     open_map_more(page)
     wait(page, "window.__mc.S.site === 'flat' && window.__mc.maps.state().site === 'flat'")
 
@@ -215,6 +216,7 @@ with sync_playwright() as p:
     page.click("#gi-import")
     wait(page, "document.querySelectorAll('#map-list li').length === 1")
     wait(page, "!document.getElementById('g-map-row').hidden")
+    open_robot(page, "fake-1", "drive")        # the Goal panel is in "Drive it by hand"
     open_limits(page)       # the map a run plans on is in the Goal pane's limits fold (RFC-0048 W4)
     page.select_option("#map-sel", "")
     page.select_option("#g-map", "prior:third")
@@ -232,6 +234,7 @@ with sync_playwright() as p:
     wait(page, "window.__mc.maps.state().show === 'third'")
     check("the selector's map is shown and the Goal panel's choice (the run's map) stays on the live map", page.input_value("#g-map") == "live")
     page.unroute("**/api/v1/robots/fake-1/map-choices")
+    open_robot(page, "fake-1", "places")
 
     # --- two reads of the choices in flight: the newer answer is the page's, however late the older one arrives ------------------------------
     def with_label(label):
@@ -262,9 +265,11 @@ with sync_playwright() as p:
     while not older_answered and time.time() < end:
         page.wait_for_timeout(30)
     page.evaluate("new Promise((r) => setTimeout(r, 0))")
+    open_robot(page, "fake-1", "drive")
     offered = page.locator("#g-map option").all_inner_texts()
     check("the older read answers last and the page still shows the newer answer's choices", bool(older_answered) and "NEWER answer" in offered and "OLDER answer" not in offered, (len(sent), offered))
     page.unroute("**/api/v1/robots/fake-1/map-choices")
+    open_robot(page, "fake-1", "places")
     page.fill(name, "third")
     page.press(name, "Enter")
     wait(page, "window.__mc.maps.state().maps.some(m => m.name === 'third')")

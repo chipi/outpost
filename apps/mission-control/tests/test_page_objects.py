@@ -17,7 +17,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, robot_file, ERROR_BUDGET
-from pageboot import boot, unfold_home
+from pageboot import boot, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -88,7 +88,7 @@ with sync_playwright() as p:
 
     def go(pg):
         boot(pg, BASE + "/", "window.__mc && window.__mc.ready")
-        unfold_home(pg)            # the lower panels are folded until opened (redesign step 7)
+        open_robot(pg, "fake-1", "places")            # the objects are in "Rooms, things and maps"; the goal form is in "Drive it by hand"
 
     def reqs(pg):
         seen = []
@@ -134,6 +134,7 @@ with sync_playwright() as p:
 
     # --- where a goal can use the name: the goal form --------------------------------------------------------------------------------------
     pg.click(f"{row(MUG)} [data-action=use]")
+    check("goal: Use in a goal opens the panel with the goal form, so what it filled is seen", until(pg, lambda: pg.evaluate("location.hash") == "#mission/fake-1/drive" and pg.is_visible("#g-obj")), pg.evaluate("location.hash"))
     check("goal: Use in a goal sets 'go to object' by label with the name", pg.evaluate("[document.getElementById('g-kind').value, document.getElementById('g-objby').value, document.getElementById('g-obj').value]")
           == ["go_to_object", "label", "my mug"], pg.evaluate("[document.getElementById('g-kind').value, document.getElementById('g-objby').value, document.getElementById('g-obj').value]"))
     labels = pg.evaluate("[...document.querySelectorAll('#g-obj-list option')].map((o) => o.value).sort()")
@@ -146,6 +147,7 @@ with sync_playwright() as p:
     check("goal: Run now posts the go_to_object goal by that label", until(pg, lambda: any(
         s[0] == "POST" and s[1] == "/goal-runs" and json.loads(s[2])["goal"]["params"] == {"label": "my mug"} for s in seen)), [s[:2] for s in seen if s[0] == "POST"])
 
+    open_robot(pg, "fake-1", "places")
     # --- clearing --------------------------------------------------------------------------------------------------------------------------
     pg.fill(f"{row(MUG)} input", "")
     pg.click(f"{row(MUG)} [data-action=name]")

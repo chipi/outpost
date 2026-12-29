@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, installation_file, robot_file
-from pageboot import boot, unfold_home
+from pageboot import boot, open_robot, show_map
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -121,7 +121,7 @@ with sync_playwright() as p:
     pg = newpage()
     go(pg)
     wait(pg, "document.querySelector('#robot-duck-1')?.getAttribute('data-online') === 'true'")
-    pg.locator("#robot-duck-1").click()          # a row opens on its details when the robot is chosen
+    open_robot(pg, "duck-1", "details")          # a robot's card is in its details panel, open on the robot chosen
     wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('chosen')")
     card = pg.locator("#robot-duck-1 .kv").inner_text()
     check("3: the overview card prints the battery as a whole percent, the number and its unit apart (UXS-003, the mockup)", "battery 99 %" in card.replace("\n", " ") and "98.7" not in card, card)
@@ -138,24 +138,29 @@ with sync_playwright() as p:
     check("rows: the fake robot, with no picture, shows its initials", pg.locator("#robot-fake-1 .thumb.glyph").inner_text() == "FR",
           pg.locator("#robot-fake-1 .thumb").inner_text())
     check("rows: the robot not chosen shows no details", not pg.locator('[data-card="fake-1"] .rdetail').is_visible() and not pg.locator("#robot-fake-1 .kv").is_visible())
-    check("rows: the chosen robot's row shows its environment, details and link", pg.locator('[data-card="duck-1"] a.open').is_visible())
+    check("rows: the chosen robot's row shows its environment, details and link", pg.locator('[data-card="duck-1"] .rdetail').is_visible() and pg.locator('#mc-links a[href="#robot/duck-1"]').is_visible())
     # the chosen robot's runs, from the Observatory: each by its title, newest first, a link to the run there, and a link to all of them
+    open_robot(pg, "duck-1", "drives")
     wait(pg, "document.querySelectorAll('#rr-list a.rrun').length === 2")
     links = pg.evaluate("[...document.querySelectorAll('#rr-list a.rrun')].map((a) => [a.querySelector('.rt').textContent, a.getAttribute('href'), a.dataset.tone])")
     check("runs: the duck's runs, newest first, each by its title and a link to it in the Observatory", links == [
         ["Goal run in the apartment", f"{OBS_URL}/watch/duck/apartment/r2", "ok"], ["Goal run in the apartment", f"{OBS_URL}/watch/duck/apartment/r1", "ok"]], links)
     check("runs: the pane links all the robot's runs, the Observatory's list filtered to it", pg.get_attribute("#rr-all", "href") == f"{OBS_URL}/web/three/?robot=duck#scenes"
           and pg.locator("#rr-all").is_visible(), pg.get_attribute("#rr-all", "href"))
-    pg.click("#robot-fake-1")
+    open_robot(pg, "fake-1", "drives")
     wait(pg, "document.querySelectorAll('#rr-list li').length === 0 && /No runs/.test(document.getElementById('rr-why').textContent)")
     check("runs: a robot with no runs says so, and has no link to a list", pg.locator("#rr-all").is_hidden())
-    pg.click("#robot-duck-1")
+    open_robot(pg, "duck-1", "drives")
     wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('chosen') && document.querySelectorAll('#rr-list a.rrun').length === 2")
+    open_robot(pg, "duck-1")
+    show_map(pg)
     # the words box (RFC-0061 S4) stands over the map and names the robot; the goal pane (item 6): the limits and the name folded with what they hold said
     box = pg.locator("#say").bounding_box()
-    asks, label = pg.locator("label[for=say]").inner_text(), pg.evaluate("window.__mc.S.robots.find((r) => r.id === 'duck-1').label")
-    check("goal: the words box is a textarea over the map, at least 44 px tall and wide enough for a sentence, asking what the chosen robot should do", pg.evaluate("document.getElementById('say').tagName") == "TEXTAREA"
-          and box["height"] >= 44 and box["width"] >= 280 and box["y"] < pg.locator("#mapcard").bounding_box()["y"] and asks == f"What should {label} do?", (box, asks, label))
+    asks, label = pg.get_attribute("#say", "aria-label"), pg.evaluate("window.__mc.S.robots.find((r) => r.id === 'duck-1').label")
+    check("goal: the words box is a textarea beside the map, at least 44 px tall and wide enough for a sentence, asking what the chosen robot should do", pg.evaluate("document.getElementById('say').tagName") == "TEXTAREA"
+          and box["height"] >= 44 and box["width"] >= 280 and box["x"] + box["width"] <= pg.locator("#mapcard").bounding_box()["x"] and asks == f"What should {label} do?", (box, asks, label))
+    open_robot(pg, "duck-1", "drive")
+    pg.click("#g-manual > summary")
     check("goal: 'Set it yourself' is folded under the plan, saying what it holds (UXS-003, the mockup), and Plan is the pane's primary",
           not pg.locator("#g-kind").is_visible() and pg.locator("#g-manual > summary").inner_text().replace("\n", " ").startswith("Set it yourself")
           and "point, area, object" in pg.locator("#g-manual-sum").inner_text() and "primary" in pg.get_attribute("#say-go", "class"))
@@ -172,17 +177,25 @@ with sync_playwright() as p:
     pg.uncheck(".g-must[value=fall]")
     pg.fill("#g-maxspeed", "")
     # the lower panels (step 7): folded until opened, each saying what it holds, and an opened one stays open on this browser
+    # a panel opens its own folds on arrival, so this runs in a new page (a new browser profile), reading the folds in the details panel, which holds none of them
+    pg.context.close()
+    pg = newpage()
+    go(pg)
+    open_robot(pg, "duck-1", "details")
     folded = pg.evaluate("[...document.querySelectorAll('button.panelhead')].map((b) => [b.id, b.getAttribute('aria-expanded'), document.getElementById(b.getAttribute('aria-controls')).hidden])")
-    check("folds: Library, Trained models, Training, Areas and objects and Events are folded", folded == [["library-head", "false", True], ["winners-head", "false", True], ["training-head", "false", True], ["areas-head", "false", True], ["log-head", "false", True]], folded)
+    check("folds: Library, Trained models, Training, Areas and objects and Events are folded", folded == [["library-head", "false", True], ["areas-head", "false", True], ["winners-head", "false", True], ["training-head", "false", True], ["log-head", "false", True]], folded)
     check("folds: each says what it holds while folded", pg.inner_text("#library-sum") == "0 goals" and pg.inner_text("#areas-sum") == "0 areas · 0 objects"
           and pg.inner_text("#log-sum").endswith("events"), [pg.inner_text(x) for x in ("#library-sum", "#areas-sum", "#log-sum")])
+    open_robot(pg, "duck-1", "places")          # the places panel opens Areas and objects; one click shuts it, the next opens it
+    pg.click("#areas-head")
     pg.click("#areas-head")
     check("folds: a click opens one", pg.locator("#area-draw").is_visible() and pg.get_attribute("#areas-head", "aria-expanded") == "true")
     pg.reload()
     wait(pg, "window.__mc && window.__mc.ready")
+    open_robot(pg, "duck-1", "details")
     check("folds: an opened one is open again after a reload, the others folded", pg.get_attribute("#areas-head", "aria-expanded") == "true"
           and pg.get_attribute("#library-head", "aria-expanded") == "false")
-    pg.click("#robot-duck-1")
+    open_robot(pg, "duck-1", "details")
     wait(pg, "document.querySelector('[data-card=\"duck-1\"]')?.classList.contains('chosen')")
     pg.goto(BASE + "/#robot/duck-1")
     wait(pg, "!document.getElementById('robot-page').hidden && /battery/.test((document.querySelector('#rp-facts') || {}).textContent || '')")      # filled, not only present: CI read it empty
@@ -234,7 +247,7 @@ with sync_playwright() as p:
     pg = newpage()
     go(pg)
     wait(pg, "!!document.getElementById('robot-fake-1')")
-    unfold_home(pg)
+    open_robot(pg, None, "places")
     pg.evaluate("document.getElementById('area-draft').hidden = false")
     lab = pg.evaluate("""['area-name', 'area-type'].map((id) => { const l = document.querySelector(`label[for=${id}]`) || document.getElementById(id).closest('label');
         return l && l.getBoundingClientRect().width > 0 ? l.textContent.trim().replace(/\\s+/g, ' ').slice(0, 30) : null; })""")

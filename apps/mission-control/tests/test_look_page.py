@@ -44,7 +44,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, installation_file
-from pageboot import boot, unfold_home
+from pageboot import boot, open_robot, unfold_home
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -315,7 +315,7 @@ with sync_playwright() as p:
     # a kit module that fails to load leaves the page, STOP and the plain chip as they are
     broken = ctx.new_page()
     broken.route(re.compile(r".*/lib/(brand|status)\.js$"), lambda r: r.abort())
-    boot(broken, BASE + "/", "window.__mc && window.__mc.ready && document.getElementById('conn').textContent === 'live'", timeout=8000)
+    boot(broken, BASE + "/#mission/duck-1", "window.__mc && window.__mc.ready && document.getElementById('conn').textContent === 'live'", timeout=8000)
     check("kit failed to load: no brand link, the static brand stays, STOP and STOP ALL are visible and enabled", broken.evaluate(
         "!document.querySelector('.ui-brand') && document.querySelector('[data-slot=brand]').textContent === 'Mission Control' && ['stop-robot', 'stop-all'].every((i) => { const b = document.getElementById(i), r = b.getBoundingClientRect(); return !b.disabled && r.width > 0 && r.height > 0; })"))
     with soft("kit failed: a click on stop-robot"):
@@ -366,6 +366,7 @@ with sync_playwright() as p:
             check(f"{view}: one press on {sid} posts {route} with confirm.js still unfetched", not [u for u in reqs if "/lib/confirm." in u])
         arm_page.wait_for_function("!document.getElementById('toast').hidden")
 
+        open_robot(arm_page, "duck-1", "places")          # Areas and objects are in the places panel
         del_btn = lambda: arm_page.locator("#area-list [data-action=delete]").first
         is_del = lambda r: r.method == "DELETE" and "/areas/" in r.url
         del_btn().click()
@@ -708,8 +709,10 @@ with sync_playwright() as p:
             popen_page()
             pp.wait_for_timeout(600)
             check(f"{view}: the overview fetches no palette module and no palette style before it is used", not [u for u in preqs if "palette" in u], [u for u in preqs if "palette" in u])
-            check(f"{view}: the caption over the map names the chosen robot and what it does (UXS-003)", pp.evaluate("(() => { const h = document.getElementById('mapcap-h'); return !document.getElementById('mapcap').hidden && !!h.querySelector('em')?.textContent && / is (idle|online|offline|running|held)/.test(h.textContent); })()"),
-                  pp.evaluate("document.getElementById('mapcap-h').textContent"))
+            open_robot(pp, "duck-1")          # the caption, the words box and the map are on a robot at work
+            says = pp.evaluate("[document.getElementById('rp-picker').selectedOptions[0].textContent, document.getElementById('mc-state').textContent, document.querySelector('h1.sr').textContent, document.getElementById('mapcap').hidden]")
+            check(f"{view}: the bar over the view names the chosen robot and what it does, the page's heading too; no second caption repeats it while it answers (UXS-003)",
+                  says[0] == "Microduck" and re.search(r"(Ready|Driving|Not answering|Held by .+)$", says[1]) and says[2].startswith("Microduck, ") and says[3] is True and pp.is_visible("#mc-state"), says)
             check(f"{view}: the provenance footer says what is live and where the runs come from (UXS-003)", pp.evaluate("(() => { const r = document.querySelector('#prov [data-prov=real]'); return !!r && r.querySelector('b').textContent === 'Live:' && /from this machine's gates, \\d+ online/.test(r.textContent); })()"),
                   pp.evaluate("document.getElementById('prov').textContent"))
             check(f"{view}: the top bar has the one Commands button (UXS-003 rule 2), static HTML, outside the STOP bar",
@@ -827,8 +830,8 @@ with sync_playwright() as p:
             palette_via_key()
             ask("open duck-1")
             pp.keyboard.press("Enter")
-            wait(pp, "location.hash === '#robot/duck-1'")
-            check(f"{view}: 'open duck-1' opens the robot's page", True)
+            wait(pp, "location.hash === '#mission/duck-1' && !document.getElementById('mission').hidden")
+            check(f"{view}: 'open duck-1' opens the robot at work", True)
 
         with soft(f"{view}: palette, panels and layouts"):
             popen_page("#robot/duck-1")
@@ -1044,6 +1047,7 @@ with sync_playwright() as p:
             if held:
                 break
             dp2.wait_for_timeout(100)
+        open_robot(dp2, "duck-1", "drives")          # a run's box is in the drives panel
         dp2.fill("#save-name", "my goal")
         dp2.evaluate("window.__typed = document.getElementById('save-name')")
         check("a run's box with its link still loading holds an empty slot, not a link, and evidence.js is asked for once", len(held) == 1 and dp2.locator("#run-detail .evidence-slot").count() == 1 and dp2.locator("#run-detail a.evidence").count() == 0, len(held))

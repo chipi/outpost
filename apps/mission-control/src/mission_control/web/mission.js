@@ -105,7 +105,7 @@ function paintSide(at) {
   $("mc-side-back").textContent = at.page === "mission" ? "Back to the conversation" : "Back to the robots";
   for (const s of side.querySelectorAll(":scope > section")) s.hidden = !p[1].includes(s.id);
   for (const id of p[1]) { const head = $(id + "-head"); if (head && head.dataset.collapse) setOpen(head, true); }
-  if (at.panel === "drive") $("g-manual").open = true;
+  if (at.panel === "drive") { $("g-manual").open = true; if (S.robot === at.id) guard(loadMapChoices)(); }        // a map may have been stored since the robot was chosen
   if (p[2]) MC.view = p[2];
   if (at.panel === "earlier") guard(loadEarlier)();
   side.scrollTop = 0;
@@ -157,6 +157,8 @@ function paintLine(r) {
   $("mc-earlier").href = missionOf(r.id, "earlier");
   if (say.disabled === up) { say.disabled = !up; $("say-go").disabled = !up || TK.sent; }
   const ph = up ? "What should the robot do?" : "Start the robot first";
+  const asks = `What should ${r.label} do?`;
+  if ($("say").getAttribute("aria-label") !== asks) $("say").setAttribute("aria-label", asks);
   if (say.placeholder !== ph) say.placeholder = ph;
 }
 // while its host service starts it: the service's own words, and since when; a start that failed says why, and can be tried again
@@ -208,6 +210,8 @@ function renderMission() {
   document.body.classList.toggle("on-fleet", at.page === "fleet" || shared);
   $("stop-robot").hidden = !(mission || at.page === "robot");
   $("rp-crumbs").hidden = !(mission || at.page === "robot");
+  const title = document.querySelector("h1.sr"), here = mission && S.robots.find((x) => x.id === at.id), name = here ? `${here.label}, ${mcState(here)[1]}` : shared ? MC_PANELS[at.panel][0] : "Robots";
+  if (title.textContent !== name) title.textContent = name;        // the page's heading for a reader that does not see it
   if (mission) paintPicker(at.id);
   paintElsewhere(at);
   if (MC.where && !mission) closeWhere();

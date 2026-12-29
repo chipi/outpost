@@ -30,7 +30,7 @@ body.on-mission > :is(header, footer, .stopfail, .alarms) { flex: none; }
 .mc-ask .tk-read { margin: 0 var(--sp-1) var(--sp-2); font-size: var(--fs-2); }
 .mc-box { display: grid; gap: var(--sp-2); padding: 9px 10px 8px; border: 1px solid var(--control-border); border-radius: var(--radius-3); background: var(--surface-field); }
 .mc-box:focus-within { border-color: var(--line-focus); }
-.mc-box textarea { width: 100%; min-height: 24px; max-height: 144px; field-sizing: content; padding: 2px; border: 0; outline: 0; background: none; resize: none; line-height: var(--lh-body); }
+.mc-box textarea { width: 100%; box-sizing: border-box; min-height: 44px; max-height: 144px; field-sizing: content; padding: 2px; border: 0; outline: 0; background: none; resize: none; line-height: var(--lh-body); }
 .mc-box textarea::placeholder { color: var(--text-3); } .mc-box textarea:disabled { cursor: not-allowed; }
 .mc-line { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-2); }
 .mc-line > .btn { margin-left: auto; } #mc-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

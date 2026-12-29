@@ -1,7 +1,8 @@
 # RFC-0063: Say what world you want: a world designer, and the harness as a library of its own
 
 **Status:** Accepted by the operator, 2026-12-28, with the use of made worlds for
-missions (section 9) added on their word. Nothing here is built yet. The measurements in section 6
+missions (section 9) added on their word. What is built is in section 13 and after; sections 1 to 12
+are the plan as it was accepted. The measurements in section 6
 are from throwaway code that is not in the repository. The robotics lab session reviewed it the
 same day; section 12 lists what that changed. **From:** the operator, 2026-12-28: "we have a
 simulator that always loads the same apartment"; "generate a simulated environment ... I should
@@ -411,3 +412,17 @@ moved it to and fro. Since then, not yet measured:
 - A new world that stands when the tries run out is given as far as it got, and says so
   (`unfinished`). A change that was not finished leaves the world as it was.
 - A rectangle given as two corners is read as that, when it cannot be read in our order.
+
+## 19. The pages (W4 and W5, 2026-12-29)
+
+- **The Workshop's Worlds pages**: the library as pictures, a new world from words or an example, the
+  versions, the plan and 3D views, the check for a chosen robot, and what the model did.
+- **Mission Control**: the robots as pictures, a robot's world chosen by its picture, the
+  conversation beside the world in 3D or as the map. A world that does not suit the robot can be seen
+  and not chosen, and says why. Both apps draw a world with the same code (`libs/web/worldview.js`).
+- **One local model was compared with the cloud one**, on the same 22 descriptions: Gemma 4 12B on
+  the lab's own machine met 7 of 22 new worlds and 5 of 21 changes, in 76 minutes; Gemma 4 31B met 11
+  and 11, counting what stands, in 6 minutes for $0.14. The local run had the newer program.
+- **Not built:** choosing the model or a money limit on the page, conversations over more than one
+  task, drawings and photos, the robot's camera beside the world. **Not run:** no goal has yet been
+  driven in a simulator from these pages; the checks use stand-in robots.

@@ -26,7 +26,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, installation_file, robot_file
-from pageboot import boot
+from pageboot import boot, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -151,17 +151,19 @@ with sync_playwright() as p:
     pg = newpage()
     go(pg, "")
     wait(pg, "!!document.getElementById('robot-nxt-sim')")
-    pg.evaluate("document.getElementById('robot-nxt-sim').click()")
+    open_robot(pg, "nxt-sim", "details")        # its card is in "About this robot"
     wait(pg, "window.__mc.S.robot === 'nxt-sim'")
     card = lambda: pg.locator("#robot-nxt-sim").inner_text().replace("\n", " ")        # noqa: E731
     holds(pg, "document.getElementById('robot-nxt-sim').innerText.includes('pose')")
     check("N6: a robot that reports no pose says why on its card, not a dash", "no localisation" in card(), card())
+    open_robot(pg, "nxt-sim", "drive")        # the map is the view of "Drive it by hand"
     check("N6: the map says which map it shows", holds(pg, "((document.getElementById('mapnote') || {}).innerText || '').includes(\"the simulator's scene\")", 4000),
           pg.evaluate("(document.getElementById('mapnote') || {}).innerText"))
     got = pg.evaluate(PROBE, [[-0.5, -0.5, "--data-occupied"], [0.5, 0.5, "--data-free"]])
     check("N6: with no live map the map draws the scene it was offered (the occupied cell, then a free one)", got == [True, True], got)
     rid = call("POST", "/goal-runs", {"goal": {**POINT, "params": {"x": 3.0, "y": 0.0}, "sim_first": True}, "robots": ["nxt-sim"]})["run"]["id"]
     wait(pg, f"window.__mc.S.runs.some((r) => r.id === {rid} && r.state === 'running' && r.progress && r.progress.pose)", 15000)
+    open_robot(pg, "nxt-sim", "details")
     check("N6: while a goal runs the card shows the navigator's belief of the pose",
           holds(pg, "/pose\\s+-?\\d+\\.\\d\\d, -?\\d+\\.\\d\\d/.test(document.getElementById('robot-nxt-sim').innerText)", 6000), card())
     call("POST", f"/goal-runs/{rid}/cancel")
@@ -170,6 +172,7 @@ with sync_playwright() as p:
     # --- D1: the home map during a goal --------------------------------------------------------------------------------------------
     pg = newpage()
     go(pg, "")
+    open_robot(pg, "fake-1", "drive")        # the home map is the view of "Drive it by hand"
     wait(pg, "!!window.__mc.S.robots.find((r) => r.id === 'fake-1' && r.status && r.status.pose) && window.__mc.S.robot === 'fake-1'")
     check("D1: the robot has no site", pg.evaluate("window.__mc.S.site") is None)
     pose = pg.evaluate("window.__mc.S.robots.find((r) => r.id === 'fake-1').status.pose")
@@ -242,6 +245,7 @@ with sync_playwright() as p:
         pg = newpage()
         pg.route(re.compile(rf".*/api/v1/goal-runs(/{RUN})?(\?.*)?$"), rewrite_run(RUN, **over))
         go(pg, "")
+        open_robot(pg, "fake-1", "drive")
         wait(pg, f"!!document.querySelector('#run-list [data-run=\"{RUN}\"]')")
         pg.evaluate(f"document.querySelector('#run-list [data-run=\"{RUN}\"]').click()")
         wait(pg, "!!document.getElementById('run-state')")
@@ -279,11 +283,10 @@ with sync_playwright() as p:
     os.environ[installation.ENV] = str(installation_file(tmp / "training-installation.json", {}, observatory=f"http://127.0.0.1:{tobs.server_address[1]}",
                                                          trainers=[{"name": "colab", "kind": "manual", "accelerator": "cuda", "memory_gb": 16}]))
     pg = newpage()
-    go(pg, "")
+    go(pg, "#training")
     wait(pg, "!!document.getElementById('training-head')")
-    check("T4: the Training panel is on the home page, folded, and says there are no requests", pg.get_attribute("#training-head", "aria-expanded") == "false"
-          and not pg.is_visible("#training-body"), pg.get_attribute("#training-head", "aria-expanded"))
-    pg.click("#training-head")
+    check("T4: the Training panel is a page of its own (#training), opened, and says there are no requests", pg.get_attribute("#training-head", "aria-expanded") == "true"
+          and pg.is_visible("#training-body"), pg.get_attribute("#training-head", "aria-expanded"))
     check("T4: opened it says so, and says nothing reaches a trainer and there is no STOP", "No training request yet." in pg.inner_text("#training-list")
           and "no STOP" in pg.inner_text("#training-body"), pg.inner_text("#training-body")[:300])
     pg.click("#training-new > summary")
@@ -357,9 +360,8 @@ with sync_playwright() as p:
                  "recipe": {**TRAIN_JOB["recipe"], "entry": "scripts/train_nav.py", "args": {"template": {"seed": "--seed"}, "extra": ["--task", "Nav", LONG_ARG]}}, "requirements": {"accelerator": "cuda", "memory_gb": 8, "gpu_hours_cap": 3, "usd_cap": 5, "ends_before": "2026-12-27T23:20:00Z"}}
     call("POST", "/training-requests", {"job": local_job})
     pg = newpage()
-    go(pg, "")
+    go(pg, "#training")
     wait(pg, "!!document.getElementById('training-head')")
-    pg.click("#training-head")
     wait(pg, "!!document.querySelector('#training-list [data-training]')")
     laptop = pg.locator("#training-list [data-training]", has_text="laptop")
     colab = pg.locator("#training-list [data-training]", has_text="colab")
@@ -508,8 +510,7 @@ with sync_playwright() as p:
     made = call("POST", "/training-requests", {"job": {**TRAIN_JOB, "attempt": 5, "recipe": {**TRAIN_JOB["recipe"], "args": {"template": {}, "extra": [MARK]}}}, "note": MARK})
     close(pg)
     pg = newpage()
-    go(pg, "")
-    pg.click("#training-head")
+    go(pg, "#training")
     wait(pg, f"!!document.querySelector('[data-training=\"{made['request']['id']}\"]')")
     card = pg.locator(f"[data-training='{made['request']['id']}']")
     check("T5: a note holding markup is shown as text: the characters are there, no element was made, nothing ran", MARK in card.locator(".tr-note").inner_text() and card.locator("img, b.x").count() == 0

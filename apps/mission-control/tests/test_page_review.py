@@ -19,7 +19,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import FAKE_FILE, check, finish, installation_file, robot_file
-from pageboot import boot, unfold_home
+from pageboot import boot, open_robot, unfold_home
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -113,7 +113,12 @@ with sync_playwright() as p:
 
     def go(pg, hash_="", ready="window.__mc && window.__mc.ready"):
         boot(pg, BASE + "/" + hash_, ready)
-        unfold_home(pg)            # the lower panels are folded until opened (redesign step 7)
+        if not hash_ and pg.evaluate("window.__mc.S.robots.length"):
+            unfold_home(pg)        # a robot at work with its Drive it by hand panel open, every fold open: the goal, the runs, the map and its place
+
+    def pick(pg, rid, panel=None):
+        """Choose a robot as a person does now: by its address (a card in the details panel does not move the page off the robot the address names)."""
+        open_robot(pg, rid, panel)
 
     def reqs(pg):
         seen = []
@@ -270,14 +275,14 @@ with sync_playwright() as p:
         for fx, fy in ((0.2, 0.2), (0.9, 0.2), (0.9, 0.9)):
             tap(fx, fy)
         wait(pg, "window.__mc.S.draft.length === 3")
+        open_robot(pg)          # the conversation: where the words are said and the plan is shown
         pg.fill("#say", "go to 1, 1")
         pg.click("#say-go")
         wait(pg, "document.querySelectorAll('#task [data-action=task-start]').length === 1")
         # item 11 and 4 first: fake-2's map is held, so selectRobot awaits
         mapheld = []
         pg.route("**/api/v1/robots/fake-2/map", lambda r: mapheld.append(r))
-        pg.evaluate("document.getElementById('robot-fake-2').click()")
-        wait(pg, "window.__mc.S.robot === 'fake-2'")
+        pick(pg, "fake-2")
         check("item 4: the label follows the robot at once, while selectRobot still awaits; two robots share the label, so it names the id too",
               pg.locator("#stop-robot").inner_text() == "STOP Fake robot (fake-2)", pg.locator("#stop-robot").inner_text())
         mapheld[0].continue_()
@@ -292,24 +297,23 @@ with sync_playwright() as p:
         pg.fill("#say", "go to 1, 1")
         pg.click("#say-go")
         until(pg, lambda: len(planned) == 1)
-        pg.evaluate("document.getElementById('robot-fake-1').click()")
-        wait(pg, "window.__mc.S.robot === 'fake-1'")
+        pick(pg, "fake-1")
         planned[0].continue_()
         check("item 5: a plan that comes back after the switch to another robot is not shown", not holds(pg, "(window.__mc.task.task && window.__mc.task.task.robot !== 'fake-1')", 1500))
         pg.unroute("**/api/v1/tasks")
         # item 11: a late reply of a robot left behind (its runs, its map) does not overwrite the robot now shown
-        pg.evaluate("document.getElementById('robot-fake-1').click()")
+        pick(pg, "fake-1")
         wait(pg, "window.__mc.S.robot === 'fake-1' && window.__mc.S.runs.length > 0")
         late = []
         pg.route(re.compile(r".*/goal-runs\?robot=fake-1$"), lambda r: late.append(r))
         settle = lambda: pg.evaluate("new Promise((ok) => setTimeout(ok, 100))")      # the page has read what the browser just got   # noqa: E731
         with pg.expect_response(lambda r: "goal-runs?robot=fake-2" in r.url):
-            pg.evaluate("document.getElementById('robot-fake-2').click()")
+            pick(pg, "fake-2")
         settle()
-        pg.evaluate("document.getElementById('robot-fake-1').click()")
+        pick(pg, "fake-1")
         until(pg, lambda: len(late) == 1)
         with pg.expect_response(lambda r: "goal-runs?robot=fake-2" in r.url):
-            pg.evaluate("document.getElementById('robot-fake-2').click()")
+            pick(pg, "fake-2")
         settle()
         wait(pg, "window.__mc.S.robot === 'fake-2' && document.getElementById('run-list').textContent.includes('No goal runs')")
         with pg.expect_response(lambda r: "goal-runs?robot=fake-1" in r.url):
@@ -319,9 +323,9 @@ with sync_playwright() as p:
               pg.evaluate("window.__mc.S.runs.length"))
         maps = []
         pg.route(re.compile(r".*/robots/fake-1/map$"), lambda r: maps.append(r))
-        pg.evaluate("document.getElementById('robot-fake-1').click()")
+        pick(pg, "fake-1")
         until(pg, lambda: len(maps) == 1)
-        pg.evaluate("document.getElementById('robot-fake-2').click()")
+        pick(pg, "fake-2")
         wait(pg, "window.__mc.S.robot === 'fake-2' && window.__mc.S.map && window.__mc.S.map.kind === 'occupancy_grid'")
         resp = maps[0].fetch()
         body = resp.json()
@@ -349,6 +353,7 @@ with sync_playwright() as p:
         corners()
         wait(pg, "window.__mc.S.draft.length === 3")
         pg.evaluate(f"window.__mc.S.site = '{site_a}'")          # a site change that did not go through the select
+        open_robot(pg, None, "places")
         pg.fill("#area-name", "wrong place")
         pg.evaluate("document.getElementById('area-save').click()")
         wait(pg, "!document.getElementById('toast').hidden")
@@ -424,6 +429,7 @@ with sync_playwright() as p:
         pg = newpage()
         go(pg)
         wait(pg, "!!document.querySelector('[data-slot=nav] a')")
+        open_robot(pg, "fake-1", "details")          # the robot's card is in its details panel
         pg.evaluate("(() => { const b = document.getElementById('robot-fake-1'); b.focus(); window.__f = b; const n = b.querySelector('.name'); const r = document.createRange(); r.selectNodeContents(n);"
                     " getSelection().removeAllRanges(); getSelection().addRange(r); window.__sel = getSelection().toString(); window.__n0 = window.__mc.S.robots[0].state_at; })()")
         wait(pg, "window.__mc.S.robots[0].state_at > window.__n0")

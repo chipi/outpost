@@ -14,7 +14,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import Clock, check, finish, installation_file
-from pageboot import boot
+from pageboot import boot, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -47,6 +47,7 @@ with sync_playwright() as p:
     page.on("response", lambda r: failed.append(f"http {r.status}: {r.url}") if r.status >= 400 and "favicon" not in r.url else None)
 
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
+    open_robot(page, "duck", "details")
     page.wait_for_selector('[data-card="duck"]')
     card = page.locator('[data-card="duck"]')
     check("the robot is listed offline, with why", "offline" in card.inner_text() and "does not answer" in card.inner_text(), card.inner_text()[:300])

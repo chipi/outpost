@@ -12,7 +12,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, installation_file
-from pageboot import boot
+from pageboot import boot, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -47,8 +47,11 @@ with sync_playwright() as p:
         page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
         boot(page, BASE + "/", READY)
 
-        labels = page.evaluate("""[...document.querySelectorAll('main h2')].map((h) => {
-            const s = getComputedStyle(h); return [h.textContent.trim(), s.textTransform, s.letterSpacing]; })""")
+        labels = []
+        for panel in ("drive", "drives", "places", "details"):
+            open_robot(page, "duck-1", panel)
+            labels += page.evaluate("""[...document.querySelectorAll('main h2')].filter((h) => h.offsetParent).map((h) => {
+                const s = getComputedStyle(h); return [h.textContent.trim(), s.textTransform, s.letterSpacing]; })""")
         check(f"{view}: every section label is untransformed and unspaced", labels and all(t == "none" and ls in ("normal", "0px") for _, t, ls in labels), labels)
         check(f"{view}: labels are written in sentence case", all(t != t.upper() for t, _, _ in labels), labels)
         names = [t for t, _, _ in labels]
@@ -63,9 +66,9 @@ with sync_playwright() as p:
         check(f"{view}: Import a map is a fold with the shared chevron and no native marker", imp and imp[0][1] and imp[0][2] == "none" and imp[0][3] == "flex", imp)
         check(f"{view}: every page fold draws the shared chevron", all(f[1] for f in folds if f[0] in ("map-import", "map-more", "g-manual", "g-limits", "g-savefold")), folds)
 
-        link = page.locator('[data-card="duck-1"] a.open')
-        check(f"{view}: the robot's link is a button without a glyph arrow", link.count() == 1 and "→" not in link.inner_text()
-              and link.evaluate("(a) => getComputedStyle(a).textDecorationLine") == "none" and "btn" in (link.get_attribute("class") or ""), link.inner_text())
+        link = page.locator('#mc-links a', has_text="Its page")
+        check(f"{view}: the robot's link is a row without a glyph arrow", link.count() == 1 and "→" not in link.inner_text()
+              and link.evaluate("(a) => getComputedStyle(a).textDecorationLine") == "none" and "mc-row" in (link.get_attribute("class") or ""), link.inner_text())
 
         boot(page, BASE + "/#robot/duck-1", READY + " && !document.getElementById('robot-page').hidden")
         back = page.locator("#rp-back")
@@ -77,7 +80,7 @@ with sync_playwright() as p:
             back.click()
             page.wait_for_function("location.hash === '' || location.hash === '#'")
             page.wait_for_function("document.getElementById('robot-page').hidden")
-            check(f"{view}: the back chevron returns to the robot list", page.locator("#robots").is_visible(), page.url)
+            check(f"{view}: the back chevron returns to the robot list", page.locator("#fleet-list").is_visible(), page.url)
         ctx.close()
     browser.close()
 

@@ -20,7 +20,7 @@ REPO = Path(__file__).resolve().parents[3]
 from playwright.sync_api import sync_playwright
 
 from common import Clock, check, finish, robot_file, scratch_registration
-from pageboot import boot, open_map_more
+from pageboot import boot, open_map_more, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -115,6 +115,8 @@ with sync_playwright() as p:
         counting[0] = False         # the requests in flight are aborted by the navigation; counting resumes with the new page's first wait
         page.reload()
         counting[0] = True
+        wait("window.__mc && window.__mc.ready")
+        open_robot(page, "fake-1", "drives")        # the runs listed are the chosen robot's, in the panel of its drives
 
     def held(js, timeout=5000):
         try:
@@ -131,8 +133,7 @@ with sync_playwright() as p:
 
     boot(page, BASE + "/", "window.__mc && window.__mc.ready")
     open_map_more(page)
-    wait(f"!!document.getElementById('env-{NXT}')")
-    page.click(f"#robot-{NXT}")         # a row shows its environment, its state and its buttons once its robot is chosen (the redesign's robot list)
+    open_robot(page, NXT, "drive")      # the map, with the layers and the place; the card (its environment) is in the robot's details
     wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen')")
     card = page.locator(f'[data-card="{NXT}"]')
     check("scene: a robot that is down is in no world (RFC-0048: an entry names none): no scene", page.evaluate("!window.__mc.S.scene || window.__mc.S.scene.scene === null"))
@@ -140,8 +141,8 @@ with sync_playwright() as p:
     # odometry frame until a goal is placed, so the note says the world is drawn alone
     HOST["status"][NXT] = {"state": "up", "environment": "mujoco"}
     HOST["rows"][(NXT, "mujoco")].update(up=True, world="apartment", start=[0.0, 2.3, 1.5708])
-    page.click("#robot-fake-1")
-    page.click(f"#robot-{NXT}")
+    open_robot(page, "fake-1", "drive")
+    open_robot(page, NXT, "drive")
     wait("window.__mc.S.scene && window.__mc.S.scene.scene_id === 'apartment'")
     check("scene: the NXT is up in the apartment, read through Mission Control from the Observatory; the World layer is on and can be turned off",
           page.evaluate("window.__mc.S.scene.scene.rooms[0].name") == "kitchen" and page.is_checked("#layer-scene") and page.is_enabled("#layer-scene"))
@@ -170,24 +171,18 @@ with sync_playwright() as p:
     wait("document.getElementById('scenenote').textContent === ''")
     check("scene: Scene off, the note goes, and the robot's own map is drawn as before", True)
     page.check("#layer-scene")
-    page.click("#robot-fake-1")
+    open_robot(page, "fake-1", "drive")
     wait("window.__mc.S.scene && window.__mc.S.scene.scene === null")
     check("scene: a robot with no entries has no scene: the layer is off and disabled, its tooltip says why", not page.is_checked("#layer-scene") and page.is_disabled("#layer-scene")
           and "no environment entry" in (page.get_attribute("#layer-scene-label", "title") or ""), page.get_attribute("#layer-scene-label", "title"))
     HOST["status"][NXT] = {"state": "down"}
     HOST["rows"][(NXT, "mujoco")] = {"robot": NXT, "environment": "mujoco", "up": False, "host": URL}
-    page.click(f"#robot-{NXT}")
-    wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen') && !!document.getElementById('env-{NXT}')")
-    check("the robot is chosen first, from the list of robots, and where it runs second (step 1): the card has a chooser with the installation's two",
-          page.locator(f"#env-{NXT} option").all_inner_texts() == ["Simulator · mujoco", "The real robot"]
-          and page.locator(f"#env-{NXT}").input_value() == "mujoco", page.locator(f"#env-{NXT} option").all_inner_texts())
-    wait(f"!!document.getElementById('world-{NXT}')")
-    check("for a simulator the world is step 2: the Observatory's worlds (not a challenge's seed), the first chosen (an entry names none)",
-          page.locator(f"#world-{NXT} option").all_inner_texts() == ["The simulated apartment"] and page.locator(f"#world-{NXT}").input_value() == "apartment",
-          page.locator(f"#world-{NXT} option").all_inner_texts())
+    open_robot(page, NXT, "details")
+    wait(f"!!document.querySelector('[data-card=\"{NXT}\"].chosen') && !!document.querySelector('[data-card=\"{NXT}\"] .env-choose')")
+    card = page.locator(f'[data-card="{NXT}"]')
     check("a robot with no entries (the fake) has no chooser: its robot file binds the environment", page.locator('[data-card="fake-1"] .envrow').count() == 0)
-    check("a robot whose chosen environment is down is offline, says why, and has Bring up", "offline" in card.inner_text() and "not up in mujoco" in card.inner_text()
-          and card.locator(".env-state").get_attribute("data-state") == "down" and card.locator(".env-up").count() == 1, card.inner_text()[:300])
+    check("a robot whose chosen environment is down is offline, says why, and has the way to start it: Choose where it runs", "offline" in card.inner_text() and "not up in mujoco" in card.inner_text()
+          and card.locator(".env-state").get_attribute("data-state") == "down" and card.locator(".env-choose").count() == 1, card.inner_text()[:300])
 
     page.set_viewport_size({"width": 390, "height": 800})
     check("at phone width the card and its chooser do not scroll the page sideways", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
@@ -196,37 +191,71 @@ with sync_playwright() as p:
 
     check("the card says the chosen environment's status: a verified one reads verified, with no warning", card.locator(".env-status").get_attribute("data-status") == "verified"
           and card.locator(".env-status").inner_text() == "verified" and card.locator(".env-status.warn").count() == 0, card.locator(".env-status").inner_text())
-    page.select_option(f"#env-{NXT}", "real")
-    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment === 'real'")
-    check("a draft environment is shown as a warning, in words, and the card still has Bring up (a draft can be driven)", card.locator(".env-status").get_attribute("data-status") == "draft"
-          and card.locator(".env-status.warn").count() == 1 and "draft" in card.locator(".env-status").inner_text() and card.locator(".env-up").count() == 1, card.locator(".env-status").inner_text())
-    check("choosing `real` only chooses: the host service was not asked for anything, and the card is the REAL robot's", HOST["calls"] == []
-          and card.locator("[data-real]").count() == 1 and card.locator(".env-state").get_attribute("data-state") == "down", HOST["calls"])
-    check("the real robot has no world: no World step", page.locator(f"#world-{NXT}").count() == 0)
-    wait(f"!!document.getElementById('place-{NXT}')")
+
+    # where it runs is chosen in the sheet "Where should it run?": where first, then, for a simulator, the world; nothing is asked of the host service until Start
+    card.locator(".env-choose").click()
+    wait("!document.getElementById('where').hidden")
+    check("the robot is chosen first, and where it runs second (step 1): the sheet has the installation's two, the simulator chosen",
+          page.locator("#where [data-env]").all_inner_texts() == ["Simulator", "Real robot"] and page.get_attribute("#where [data-env=mujoco]", "aria-pressed") == "true"
+          and page.get_attribute("#where [data-env=real]", "aria-pressed") == "false", page.locator("#where [data-env]").all_inner_texts())
+    wait("document.querySelectorAll('#where [data-world-pick]').length > 0")
+    check("for a simulator the world is step 2: the Observatory's worlds (not a challenge's seed); an entry names none, so none is chosen and Start waits for one",
+          page.locator("#where [data-world-pick] b").all_inner_texts() == ["The simulated apartment"] and page.get_attribute("[data-world-pick=apartment]", "aria-pressed") == "false"
+          and page.is_disabled("#where-go"), page.locator("#where [data-world-pick] b").all_inner_texts())
+    page.click("#where [data-env=real]")
+    check("choosing `real` only chooses: the host service was not asked for anything, and the sheet is the REAL robot's", HOST["calls"] == []
+          and page.get_attribute("#where [data-env=real]", "aria-pressed") == "true" and page.locator("#where-go").inner_text() == "Start the real robot", HOST["calls"])
+    check("the real robot has no world: no World step", page.locator("#where [data-world-pick]").count() == 0)
+    wait("!!document.getElementById('where-place')")
     check("its step 2 is the place it is at (RFC-0048 point 4): the operator's places, not a world's",
-          page.locator(f"#place-{NXT} option").all_inner_texts() == ["(no place)", "Home (flat)"], page.locator(f"#place-{NXT} option").all_inner_texts())
-    page.select_option(f"#place-{NXT}", HOME)
+          page.locator("#where-place option").all_inner_texts() == ["(no place)", "Home (flat)"], page.locator("#where-place option").all_inner_texts())
+    page.select_option("#where-place", HOME)
     wait(f"(window.__mc.S.robots.find((r) => r.id === '{NXT}') || {{}}).site === '{HOME}'")
-    check("choosing a place on the card puts the robot there (PUT /robots/{id}/site), the host service asked for nothing",
+    check("choosing a place in the sheet puts the robot there (PUT /robots/{id}/site), the host service asked for nothing",
           mc.sites.robot_site(NXT) == HOME and HOST["calls"] == [], (mc.sites.robot_site(NXT), HOST["calls"]))
     wait(f"document.getElementById('site-sel').value === '{HOME}'")
     check("... and the place fold shows it, chosen", page.input_value("#site-sel") == HOME, page.input_value("#site-sel"))
-    page.select_option(f"#env-{NXT}", "mujoco")
-    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment === 'mujoco' && !document.querySelector('[data-card=nxt-shooterbot] [data-real]')")
-    wait(f"!!document.getElementById('world-{NXT}')")
-    page.select_option(f"#world-{NXT}", "apartment")
+    page.click("#where [data-env=mujoco]")
+    wait("!!document.querySelector('#where [data-world-pick]')")
+    page.click("#where [data-world-pick=apartment]")
     page.wait_for_timeout(300)
-    check("back on the simulator, step 2 is the World again; choosing a world does not move the robot's place (the card's selects are read by class, "
-          "not by a listener the reconciled element keeps)", page.locator(f"#place-{NXT}").count() == 0 and mc.sites.robot_site(NXT) == HOME and HOST["calls"] == [],
+    check("back on the simulator, step 2 is the World again; choosing a world does not move the robot's place",
+          page.locator("#where-place").count() == 0 and page.get_attribute("[data-world-pick=apartment]", "aria-pressed") == "true" and mc.sites.robot_site(NXT) == HOME and HOST["calls"] == [],
           (mc.sites.robot_site(NXT), HOST["calls"]))
 
-    card.locator(".env-up").click()
+    # the real robot, started from the sheet: a draft is a warning in words, never a lock
+    page.click("#where [data-env=real]")
+    page.click("#where-go")
+    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment === 'real'")
+    wait("document.getElementById('where').hidden")
+    check("a draft environment is shown as a warning, in words, and the real robot's card is its own", card.locator(".env-status").get_attribute("data-status") == "draft"
+          and card.locator(".env-status.warn").count() == 1 and "draft" in card.locator(".env-status").inner_text() and card.locator("[data-real]").count() == 1, card.locator(".env-status").inner_text())
+    check("Start the real robot asks the host service for /up of the real environment and nothing else", [c[0] for c in HOST["calls"]] == ["/up"] and HOST["calls"][0][1]["environment"] == "real"
+          and "scene" not in HOST["calls"][0][1], HOST["calls"])
+    HOST["status"][NXT] = {"state": "up", "environment": "real"}
+    HOST["rows"][(NXT, "real")].update(up=True)
+    wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment_state === 'up'", 30000)
+    HOST["calls"].clear()
+
+    # the simulator, from where the real robot is up: it is taken down first, then started in the world chosen
+    page.click("#world-pill")
+    wait("!document.getElementById('where').hidden")
+    page.click("#where [data-env=mujoco]")
+    wait("!!document.querySelector('#where [data-world-pick]')")
+    page.click("#where [data-world-pick=apartment]")
+    page.click("#where-go")
+    for _ in range(50):
+        if ("/down", {"robot": NXT}) in HOST["calls"]:
+            break
+        page.wait_for_timeout(100)
+    check("Start, from where it is up, takes it down first: the host service is asked for /down", ("/down", {"robot": NXT}) in HOST["calls"], HOST["calls"])
+    HOST["status"][NXT] = {"state": "down"}
+    HOST["rows"][(NXT, "real")].update(up=False)
     wait("window.__mc.S.robots.find((r) => r.id === 'nxt-shooterbot').environment_state === 'starting'")
-    check("Bring up asks the host service for /up of the chosen environment in the chosen world, and the card says starting",
-          HOST["calls"] == [("/up", {"robot": NXT, "environment": "mujoco", "scene": "apartment"})]
-          and card.locator(".env-state").get_attribute("data-state") == "starting" and card.locator(".env-up").count() == 0, (HOST["calls"], card.locator(".env-state").inner_text()))
-    check("while it starts, where it runs is read only: no chooser, the simulator and the world said", page.locator(f"#env-{NXT}").count() == 0 and page.locator(f"#world-{NXT}").count() == 0
+    check("Start asks the host service for /up of the chosen environment in the chosen world, and the card says starting",
+          HOST["calls"] == [("/down", {"robot": NXT}), ("/up", {"robot": NXT, "environment": "mujoco", "scene": "apartment"})]
+          and card.locator(".env-state").get_attribute("data-state") == "starting" and card.locator(".env-choose").count() == 0, (HOST["calls"], card.locator(".env-state").inner_text()))
+    check("while it starts, where it runs is read only: no chooser, the simulator and the world said", card.locator(".env-choose").count() == 0
           and "Simulator · mujoco" in card.locator(".envnow").inner_text(), card.locator(".envrow").inner_text())
     HOST["status"][NXT] = {"state": "up", "environment": "mujoco"}
     HOST["rows"][(NXT, "mujoco")].update(up=True, gate="127.0.0.1:1", referee="127.0.0.1:2", world="apartment", start=[0.0, 2.3, 1.5708])

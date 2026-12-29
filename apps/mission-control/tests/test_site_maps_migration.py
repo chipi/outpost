@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     before = dump(path)
 
     store = Store(path)
-    check("opened by this build the store is at the current version, 14", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 14)
+    check("opened by this build the store is at the current version, 15", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 15)
     check("the site_maps table is there and empty", store.all("SELECT * FROM site_maps") == [])
     check("every row of every older table is as it was: no site, area, object, run or token dropped or changed", dump(path) == before,
           [t for t in V5_TABLES if dump(path)[t] != before[t]])
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory() as tmp:
     db.close()
     before = dump10(path)
     store = Store(path)
-    check("a version 10 store opened by this build goes straight to version 14", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 14)
+    check("a version 10 store opened by this build goes straight to version 15", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 15)
     check("every row of every older table is as it was: the site, the run, the tokens and their scopes, the robot's environment", dump10(path) == before and before["tokens"][1][3:] == (5.0, None, "no-real"), [t for t in V10_TABLES if dump10(path)[t] != before[t]])
     check("the three training tables are there and empty", all(store.all(f"SELECT * FROM {t}") == [] for t in NEW))
     fresh = {n: sql_of(Store(None).all, n) for n in (*NEW, "training_events_no_update", "training_events_no_delete")}
@@ -165,7 +165,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("an event of a request that does not exist is refused (the foreign key)", not orphan)
     store.close()
     again = Store(path)
-    check("a second open converts nothing: the same version, the older rows, and the request that was added", again.one("PRAGMA user_version")["user_version"] == 14 and dump10(path) == before
+    check("a second open converts nothing: the same version, the older rows, and the request that was added", again.one("PRAGMA user_version")["user_version"] == 15 and dump10(path) == before
           and again.one("SELECT COUNT(*) AS n FROM training_requests")["n"] == 1)
     again.close()
 
@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory() as tmp:
     db.close()
     before = dump_training(path)
     store = Store(path)
-    check("opened by this build it is at version 14", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 14)
+    check("opened by this build it is at version 15", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 15)
     after = dump_training(path)
     check("every request, event and import is as it was, with job_json NULL on the requests (a request from before has no stored job)",
           [r[:13] for r in after["training_requests"]] == [r[:13] for r in before["training_requests"]] and all(r[13] is None for r in after["training_requests"])
@@ -205,7 +205,7 @@ with tempfile.TemporaryDirectory() as tmp:
           == [c["name"] for c in Store(None).all("PRAGMA table_info(training_requests)")] and "job_json" in fresh, fresh)
     store.close()
     again = Store(path)
-    check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 14 and dump_training(path) == after)
+    check("a second open converts nothing", again.one("PRAGMA user_version")["user_version"] == 15 and dump_training(path) == after)
     again.close()
 
 # --- version 13 to 14 (RFC-0059 step P4): the promotions table and its two append-only triggers; nothing that was there changes ------------------------------
@@ -217,7 +217,7 @@ with tempfile.TemporaryDirectory() as tmp:
     want = {t: sql_of(seed.all, t) for t in ("promotions", "promotions_no_update", "promotions_no_delete")}
     seed.close()
     db = sqlite3.connect(path)
-    db.executescript("DROP TRIGGER promotions_no_update; DROP TRIGGER promotions_no_delete; DROP TABLE promotions; PRAGMA user_version = 13;")
+    db.executescript("DROP TRIGGER promotions_no_update; DROP TRIGGER promotions_no_delete; DROP TABLE promotions; DROP TABLE world_rooms; PRAGMA user_version = 13;")
     db.commit()
     old_rows = {t: db.execute(f"SELECT * FROM {t}").fetchall() for t in ("tokens", "tasks")}
     check("the version 13 store (this build's schema without the promotions table) has a token and a task and no promotions",
@@ -225,7 +225,7 @@ with tempfile.TemporaryDirectory() as tmp:
           and not db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'promotions%'").fetchall())
     db.close()
     store = Store(path)
-    check("opened by this build it is at version 14", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 14)
+    check("opened by this build it is at version 15", store.one("PRAGMA user_version")["user_version"] == SCHEMA_VERSION == 15)
     check("the promotions table is there and empty, and the migration and the schema say the same of it and of its two triggers",
           store.all("SELECT * FROM promotions") == [] and {t: sql_of(store.all, t) for t in want} == want, {t: sql_of(store.all, t) for t in want})
     check("every row of the older tables is as it was", {t: [tuple(r.values()) for r in store.all(f"SELECT * FROM {t}")] for t in old_rows} == old_rows)
@@ -245,7 +245,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("must fail: a kind other than promote or back is refused", refused and len(store.all("SELECT * FROM promotions")) == 1)
     store.close()
     again = Store(path)
-    check("a second open converts nothing: version 14, the one row", again.one("PRAGMA user_version")["user_version"] == 14 and len(again.all("SELECT * FROM promotions")) == 1)
+    check("a second open converts nothing: version 15, the one row", again.one("PRAGMA user_version")["user_version"] == 15 and len(again.all("SELECT * FROM promotions")) == 1)
     again.close()
 
 finish("SITE MAPS MIGRATION")

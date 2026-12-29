@@ -9,8 +9,6 @@ import threading
 import time
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
 from outpost_workshop import api
 from outpost_workshop.server import WorkshopServer
 from worlds.designer import Script
@@ -60,6 +58,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", type=Path)
     shots = ap.parse_args().shots
+    from playwright.sync_api import sync_playwright        # not at the top: the Workshop's own environment has none, and its test finder imports this file
     with tempfile.TemporaryDirectory() as t, sync_playwright() as p:
         root = Path(t)
         (root / "units.json").write_text("{}\n")

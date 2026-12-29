@@ -60,7 +60,7 @@ from playwright.sync_api import sync_playwright
 import standin
 from common import FAKE_FILE, NXT_POINTER, check, finish
 from corepath import Stack, Stop
-from pageboot import boot, open_limits, open_manual, open_map_more
+from pageboot import boot, open_limits, open_manual, open_map_more, open_robot
 
 from observatory.shots import launch
 from mission_control import description
@@ -164,8 +164,9 @@ with sync_playwright() as p:
                 boot(page, BASE + "/", "window.__mc && window.__mc.ready")
                 open_map_more(page)
                 open_limits(page)
-                check(f"[{variant}] the NXT has a card with a link to its page", page.locator(f"a[data-robot='{rid}']").count() == 1)
-                page.click(f"a[data-robot='{rid}']")
+                open_robot(page, rid, "details")        # the card, and its link to the robot's own page, are in the robot's details
+                check(f"[{variant}] the NXT has a card with a link to its page", page.locator(f"[data-card='{rid}']").count() == 1 and page.locator(f"#mc-links a[href='#robot/{rid}']").count() == 1)
+                page.click(f"#mc-links a[href='#robot/{rid}']")
                 wait("!document.getElementById('robot-page').hidden")
                 wait("document.querySelectorAll('#rp-parts [data-part]').length > 0")
                 check(f"[{variant}] the page names the robot and its variant", "NXT Shooterbot" in page.locator("#rp-title").inner_text() and variant in page.locator("#rp-facts").inner_text(),
@@ -406,10 +407,9 @@ with sync_playwright() as p:
                             page.click("#g-run")
                         return json.loads(sent.value.post_data), sent.value.response().json()
 
-                    page.evaluate("location.hash = ''")       # back to the home page's Goal panel; not a reload, which would abort the event stream the check below counts
+                    open_robot(page, rid, "drive")       # back to the robot's Goal panel; not a reload, which would abort the event stream the check below counts
+                    open_manual(page)
                     wait(f"!document.getElementById('goal-panel').hidden && !!document.getElementById('robot-{rid}')")
-                    shown(f"#robot-{rid}")
-                    page.click(f"#robot-{rid}")
                     wait("window.__mc.S.robot === 'nxt-1' && !!window.__mc.S.mapChoices && window.__mc.S.mapChoices.choices.length > 0")
                     check("[sim] the NXT with no site and no stored map: the scene is its one choice, so the choice is hidden and the reason is on the panel in a line",
                           not page.locator("#g-map-row").is_visible() and page.locator("#g-map-why").is_visible()
@@ -437,8 +437,7 @@ with sync_playwright() as p:
                     mcall("PUT", f"/sites/flat/maps/{stored['id']}", {"default": True})
                     page.evaluate(f"window.__mc.refreshRobot('{rid}')")
                     wait("(window.__mc.S.robots.find((x) => x.id === 'nxt-1') || {}).site === 'flat'")
-                    shown(f"#robot-{rid}")
-                    page.click(f"#robot-{rid}")
+                    open_robot(page, rid, "drive")
                     wait("window.__mc.S.robot === 'nxt-1' && !!window.__mc.S.mapChoices && window.__mc.S.mapChoices.choices.length > 1")
                     # one read that never waits: CI once timed out in the failure message's own input_value("#g-map") (15 s, 2026-12-15) and lost what the page showed
                     shown_map = page.evaluate("""() => { const s = document.getElementById('g-map'), row = document.getElementById('g-map-row'), why = document.getElementById('g-map-why');

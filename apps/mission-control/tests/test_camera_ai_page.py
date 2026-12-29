@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parents[3]
 from playwright.sync_api import sync_playwright
 
 from common import check, finish, robot_file
-from pageboot import boot
+from pageboot import boot, open_robot
 
 from observatory.shots import launch
 from mission_control.api import serve
@@ -116,16 +116,17 @@ with sync_playwright() as p:
         say_up(PLAIN)
         say_up(OAK)
         boot(page, BASE + "/", "window.__mc && window.__mc.ready")
-        page.click(f"#robot-{PLAIN}")
+        open_robot(page, PLAIN, "details")
         check(f"{scheme}: a robot with no perception sensor has no Camera AI row", wait(f"!!document.querySelector('[data-env-for=\"{PLAIN}\"]')")
               and page.locator(".env-ai").count() == 0 and "Camera AI" not in page.inner_text(f"[data-card=\"{PLAIN}\"]"), page.inner_text(f"[data-card=\"{PLAIN}\"]")[:200])
-        page.click(f"#robot-{OAK}")
+        open_robot(page, OAK, "details")
         for state, row, words, refused in STATES:
             say_up(OAK, perception=row)
             page.evaluate("window.__mc.loadRobots()")
             ok = wait(f"(() => {{ const e = document.querySelector('[data-env-for=\"{OAK}\"] .env-ai'); return !!e && e.dataset.ai === '{state}'; }})()")
             got = " ".join(page.locator(f'[data-env-for="{OAK}"] .env-ai').inner_text().split()) if ok else None
             check(f"{scheme} 390: {state}: the card says '{words}'", ok and got == words, got)
+            open_robot(page, OAK, "drive")
             note = page.locator("#goal-fresh")
             if refused:
                 check(f"{scheme} 390: failed: Run now is said to be refused before it is sent, with the reason", wait("!document.getElementById('goal-fresh').hidden")
@@ -135,7 +136,9 @@ with sync_playwright() as p:
                       or "refuse" not in note.text_content(), note.text_content())
             check(f"{scheme} 390: {state}: no control address, key path or gateway address on the page", CONTROL not in page.content() and "43517" not in page.content(), None)
             check(f"{scheme} 390: {state}: no horizontal scroll", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.evaluate("[document.documentElement.scrollWidth, innerWidth]"))
+            open_robot(page, OAK, "details")
         say_up(OAK, perception={"name": OAK, "socket": "/x/i.sock", "control": CONTROL, "recordings_dir": "/x", "pid": 1, "contract": 1})
+        open_robot(page, OAK, "drives")
         page.evaluate("window.__mc.loadRobots()")
         ok = wait("!!document.querySelector('#rr-list .rr-ai')")
         check(f"{scheme} 390: the robot's run shows the Observatory's one line, with a link to its score", ok and LINE in page.locator("#rr-list .rr-ai-v").text_content()

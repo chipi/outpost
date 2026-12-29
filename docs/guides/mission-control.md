@@ -96,13 +96,21 @@ start the Observatory with `OBSERVATORY_CONTROL=http://127.0.0.1:18160` and open
 The shots come from `make screenshots-guides GUIDE_APPS=mission-control`, which starts its own
 Mission Control and Observatory on free ports.
 
-1. **Open the page and read the robot list.** Each card shows online, lock holder, mode, battery,
-   pose and site. The top bar has STOP ALL and the STOP of the selected robot at all times.
-   Below the list are the Goal form, the Map, the Goal runs and the Areas.
+1. **Open the page.** Each robot is a picture with what it is doing: *Not started*, *Starting*,
+   *Ready*, *Driving*, *Waits for your yes*, or what is wrong. A robot in a simulator shows a small
+   picture of the world it is in. The top bar has STOP ALL at all times, and on a robot's own
+   screen its STOP beside it.
+
+   Press a robot to work with it. At the left is the conversation: say what it should do, read the
+   plan, press Start. At the right is its world, *From above* or as the *Map*. The first button over
+   the view says where the robot runs; press it to choose a world by its picture, or the real robot.
+   The `···` button has the rest: *Drive it by hand*, *Rooms, things and maps*, *Its drives*,
+   *Trained models*, *Its page* and *Events*. When another robot waits for your yes, a line under
+   the top bar says so and takes you there.
 
     ![The robots overview](../assets/screenshots/guides/mission-control/01-robot-list.png)
 
-2. **Open a robot's page** (the card's link, or `#robot/duck-1`). The Overview tab has
+2. **Open a robot's page** (`···`, then *Its page*, or `#robot/duck-1`). The Overview tab has
    *Readiness*: each named check with its value. The verdict is `check first` for a warning (a
    robot held by someone, or one that declares no guardrail at all, neither its own limits nor
    any it can enforce), and an unknown is not a pass. *Alarms, last 60 s* lists what the
@@ -151,16 +159,18 @@ Mission Control and Observatory on free ports.
 
     ![The Settings tab](../assets/screenshots/guides/mission-control/05-robot-settings.png)
 
-6. **Create a site and draw an area.** Back on the overview: open *New site*, give a name and kind,
+6. **Create a site and draw an area.** Back at the robot, open `···`, *Rooms, things and maps*, and
+   under the map *Place and layers*: open *New place*, give a name and kind,
    Create site, then pick it in the Site list. *Draw an area*, tap three or more corners on the map,
    name it and Save area. The site's dock is set by the robot's first run.
 
     ![A site with an area being drawn](../assets/screenshots/guides/mission-control/06-site-and-area.png)
 
-7. **Set a goal.** Tap the map: the goal becomes a *Point* with that x and y (site frame, metres).
-   The other kinds are in the Goal list; *Say it in words* + Plan proposes goals from text, which
-   you read back and run (it needs an LLM planner configured, or a phrase the built-in matcher
-   knows). Nothing runs until you press **Run now**. *Save to library* keeps the goal for later.
+7. **Set a goal.** Open `···`, *Drive it by hand*, and tap the map: the goal becomes a *Point*
+   with that x and y (site frame, metres).
+   The other kinds are in the Kind list. (In the conversation, *Plan* makes the goals from your
+   words; it needs an LLM planner configured, or a phrase the built-in matcher knows.) Nothing
+   runs until you press **Run now**. *Save to library* keeps the goal for later.
 
     ![A point goal on the map](../assets/screenshots/guides/mission-control/07-goal-form.png)
 

@@ -83,7 +83,7 @@ function tkStart(t, words) {
 }
 function renderTask() {
   const box = $("task"), t = TK.task, typed = $("task-reply") ? $("task-reply").value : "", note = $("task-status");
-  const words = !t ? "" : t.state === "asking" ? t.asked.question : t.state === "waiting" ? "The robot waits for your yes" : t.state === "running" ? "Working on it: " + ((t.steps.find((s) => s.state === "now") || {}).say || "") : t.state === "proposed" ? "The plan is ready" : t.answer;
+  const words = !t ? "" : t.state === "asking" ? t.asked.question : t.state === "waiting" ? "The robot waits for your yes" : t.state === "running" ? "Working on it: " + ((t.steps.find((s) => s.state === "now") || {}).say || "") : t.state === "proposed" ? (t.thinking ? "Working out the steps" : "The plan is ready") : t.answer;
   if (note.textContent !== words) note.textContent = words;       // what a screen reader says: a change of state, never the clock
   keepFocus(box, () => {
     if (robot()) { paintHello(robot()); paintLine(robot()); }
@@ -100,9 +100,10 @@ function renderTask() {
       TK.dismissed = t.id;           // only once it is over: a task that could not be stopped stays in sight
       TK.seq++; TK.task = null; TK.trail = []; $("say").value = ""; renderTask(); requestDraw(); tkRead(); $("say").focus();
     }) }, words);
-    box.dataset.state = t.state;
+    box.dataset.state = t.state === "proposed" && t.thinking ? "thinking" : t.state;        // answered, and the plan is not made yet: there is nothing to start
     const said = h("div", { class: "mc-you", id: "task-said" }, t.text);
-    if (t.state === "proposed") setKids(box, said, h("h3", {}, "The plan"),
+    if (t.state === "proposed" && t.thinking) setKids(box, said, h("h3", {}, "Working out the steps"), h("div", { class: "tk-meta" }, "Nothing moves before you have seen the plan."), h("div", { class: "row" }, drop("Not this")));
+    else if (t.state === "proposed") setKids(box, said, h("h3", {}, "The plan"),
       h("div", { class: "tk-meta" }, t.confirm_each ? "The robot is real: it asks you before every step." : "One Start runs all of it. STOP ends it at any moment.",
         !t.confirm_each && t.run && t.run.start_pose ? ` It is first placed at ${t.run.start_pose.x.toFixed(1)}, ${t.run.start_pose.y.toFixed(1)}.` : null),
       tkSteps(t), h("div", { class: "row" }, tkStart(t, t.confirm_each ? "Start step 1" : "Start"), drop("Not this")));
