@@ -22,7 +22,9 @@ VARIANTS = {"ev3-base": ["ev3-base-oak"]}
 SEES = {"footprint.standoff_m": 0.25, "locomotion.step_over_m": 0.01, "looking.forget.vantage_m": 0.25, "looking.forget.vantage_deg": 15.0,
         "error_budget.assoc_m": 0.15, "error_budget.unique_m": 0.15,
         # the operator's go of 2026-12-28, in the simulator only: its turn slip, and gentler steering
-        "localisation.odometry.turn_slip_m_per_rad": 0.0138, "locomotion.yaw_gain": 1.5, "locomotion.lookahead_near_m": 0.20}
+        "localisation.odometry.turn_slip_m_per_rad": 0.0138, "locomotion.yaw_gain": 1.5, "locomotion.lookahead_near_m": 0.20,
+        # the operator's go of 2026-12-29, in the simulator only: a gentle start, a brake before the goal, and nearer to it before it counts as reached
+        "locomotion.accel_mps2": 1.0, "locomotion.brake_mps2": 1.0, "locomotion.goal_tol_m": 0.08}
 SEES_PLUGIN = {"localisation": "map_fix@1"}        # its position is put right on the known map by its depth camera, in the simulator only (the operator's go of 2026-12-29); every other plugin is the body's
 SEES_GOALS = ("go_to_object", "go_to_area")     # the second by the same go
 SEEN_BY = {"name": "remote-model", "interface": "perception", "kinds": ["red_cube", "green_cube", "blue_cube", "yellow_cube"], "frame": "robot"}
