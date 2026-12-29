@@ -548,3 +548,30 @@ The G1 design draft is in [the findings log](LEARNING-ARC-FINDINGS.md) ("G1, the
 The order after 2d depends on the readings; the costs are estimates (a training run about 2.5 h on
 the DGX, a harness plan 15 to 40 min, a lab round about 3 h). G1 to G6 are named, not designed;
 each gets its design when its step comes. The real-robot gate (G6) has no date.
+
+## The 1.0 m memory's verification, and the stalls read (2026-12-29)
+
+**The verification failed once, then passed.** The first `make test-core-path ROBOT=duck
+ENV=pollen VERIFY=1` at 1.0 m failed the no-go case: stalled after 0.155 m, where the test wants
+0.25 m (16 earlier passes walked 0.66 to 1.96 m). Its recording was deleted by the test, so its
+cause is not proven. By a rule written first, the case ran 6 times at 0.6 m and 6 times at 1.0 m:
+12 of 12 passed, none short. The full verification was then run once more and passed.
+
+**What those 12 recordings show.** The two ways round are about equally long. While it turns, the
+duck sees new obstacles, plans again and may change sides before its first step: in 4 of 6 runs at
+1.0 m and 1 of 6 at 0.6 m (too few to tell apart). The 15 s rule compares with the first, shorter
+route, so 11 of 12 ended `stalled` while the real way was 3 to 4 m long.
+
+**The 30 unwanted runs of the turning fix's comparison (78 runs):**
+
+| What ended it | Runs | Cause |
+| --- | --- | --- |
+| stalled while walking | 11 | the way closed, a longer route, the 15 s rule still on the old one |
+| stalled standing | 3 | the same reflex stop 3 to 4 times: see below |
+| contact | 10 | chair legs 7, the low box 3 (one of the 10 also stalled) |
+| refused, "no room to turn" | 6 | tight spots: 0.15 to 0.21 m of true room, believed 0.14 to 0.17 |
+
+**The standing stalls.** The obstacle is in the memory and the route clears it, bending about 14
+degrees away. The turn after a reflex stop ends within `pivot_done_deg` (15), so it ended at once
+and the duck walked on into the same stop. A failing test and a fix are on the branch
+`face-the-route`, not on main: it needs its own before and after.
