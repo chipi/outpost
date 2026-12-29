@@ -68,6 +68,9 @@ got = [A.goal_result({"key": "k", "state": s, "goal_check": g})["pass"] for s, g
     ("not_found", {"asked": "red_cube", "of_kind": 0}), ("failed", {"asked": "red_cube", "of_kind": 0}), ("reached", {"asked": "red_cube", "of_kind": 0}),
     ("reached", None), ("stalled", None))]
 check("a search is right when the asked thing was found, or not found where there is none; not found where there is one is left open", got == [True, False, None, True, False, False, True, False], got)
+room = lambda n: {**there, "area": {"id": "a1", "name": "Office", "of_kind": n}}  # noqa: E731
+got = [A.goal_result({"key": "k", "state": "not_found", "goal_check": room(n)})["pass"] for n in (0, 1, None)]
+check("with the room recorded, not found is right where the room has none and wrong where it has one", got == [True, False, None], got)
 check("no verdict stays no verdict", A.goal_result({"key": "k", "state": "reached", "no_verdict": "rtf_low"})["pass"] is None)
 
 runs = [{"group": g, "build": f"brain@{b}+tof@x-s{i}", "settings": {"layer_m": r, "lethal_m": 0.12}}

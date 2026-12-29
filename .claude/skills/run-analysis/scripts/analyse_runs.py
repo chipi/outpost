@@ -107,13 +107,14 @@ def goal_result(runner: dict, ended: str | None = None) -> dict:
     search the truth's `goal_check` tells whether the answer was right (the asked thing found, or "not found" where there is none); any other
     goal passed when it was reached or done. This is this skill's reading, not a verdict of the referee."""
     state, g = runner.get("state"), runner.get("goal_check") or {}
+    there = (g.get("area") or {}).get("of_kind", g.get("of_kind"))      # in the room asked for, when the goal named one and the run says so
     if runner.get("no_verdict"):
         right = None
-    elif g.get("of_kind") == 0:
+    elif there == 0:
         right = state == "not_found"
-    elif g.get("target") and state == "not_found":
+    elif g.get("target") and state == "not_found" and (g.get("area") or {}).get("of_kind") is None:
         right = None        # right when the goal named another room, wrong otherwise: the run does not record the room
-        ended = f"not found, and the scene has {g['of_kind']}: right only if another room was asked for, which the run does not record" + (f"; {ended}" if ended else "")
+        ended = f"not found, and the scene has {g['of_kind']}: right only if another room was asked for, which the run does not say" + (f"; {ended}" if ended else "")
     elif g.get("target"):
         right = state == "reached" and g.get("object_is") == g["target"].get("id")
     else:
@@ -229,7 +230,7 @@ def report(runs: list, pictures: bool) -> str:
     out += [f"- `{k}`: " + "; ".join(f"{v} in {n}" for v, n in vs.items()) for k, vs in diff] or ["None found in the runs' own records."]
     if any(r.get("goal") for r in good):
         out += ["", "A goal (no result.json) counts as passed when its answer was right by the truth: the asked thing found, or \"not found\" where there "
-                "is none. \"Not found\" where the scene has one is no verdict: the run does not record which room was asked for. That is this report's reading; the referee sets no threshold (`goal_check`)."]
+                "is none. \"Not found\" where the scene has one is no verdict when the run does not say which room was asked for (runs before 2026-12-29). That is this report's reading; the referee sets no threshold (`goal_check`)."]
     chains = [r for r in good if r.get("chain")]
     if chains:
         out += ["", "## What the duck knew of what it touched", "",

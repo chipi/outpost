@@ -546,6 +546,8 @@ profile has a `perception` sensor; `ev3-base-oak` has one), the referee:
   the navigator's own answer was from an object of the kind (`object_error_m`) and what really
   stands nearest to it (`claimed_nearest`), its error about itself (`stand_error_m`), and when an
   object of the kind was first in the camera's field (`in_view_after_s`, occlusion not modelled).
+  A goal limited to a room has `area` {id, name, of_kind}: how many of the kind stand in that room
+  (null when the site has no outline for it), so a "not found" can be judged.
   Its states: `checked`, `none_of_kind`, `no_objects`, `no_truth`, `error`. No threshold, no verdict
   (RFC-0058 D7). Test: `test_goal_check.py`.
 

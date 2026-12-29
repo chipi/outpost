@@ -70,6 +70,19 @@ check("... or that it never was", out["in_view_after_s"] is None, out)
 check("an alias of the vocabulary is its kind", run(walk, None, goal={**GOAL, "params": {"kind": "crimson cube", "via": "perception"}})["kind"] == "red_cube")
 out = run(walk, None, objects=[obj("green-1", "green_cube", 2.0, 1.0)], state="not_found")
 check("the scene has none of the kind: said, with nothing measured", out["state"] == "none_of_kind" and "target" not in out, out)
+ROOMS = [{"id": "a1", "name": "Office", "outline": [[1.0, -1.0], [3.0, -1.0], [3.0, 2.0], [1.0, 2.0]]}, {"id": "a2", "name": "Bath", "outline": [[-1.0, 1.0], [0.0, 1.0], [0.0, 2.0], [-1.0, 2.0]]}]
+
+
+def in_room(area, **kw):
+    return run(walk, None, goal={**GOAL, "params": {**GOAL["params"], "area": area}, "seed": {"areas": ROOMS}}, **kw)
+
+
+out = in_room("a1")
+check("a goal for one room says which, and how many of the kind stand in it", out["area"] == {"id": "a1", "name": "Office", "of_kind": 1} and out["of_kind"] == 2, out)
+check("... none there, though the scene has two", in_room("a2", state="not_found")["area"] == {"id": "a2", "name": "Bath", "of_kind": 0})
+check("... also when the scene has none at all", in_room("a1", objects=[obj("green-1", "green_cube", 2.0, 1.0)])["area"]["of_kind"] == 0)
+check("a room the site does not have: said, not counted", in_room("a9")["area"] == {"id": "a9", "name": None, "of_kind": None})
+check("a goal for no room has no `area`", "area" not in run(walk, None))
 check("a scene with no objects, and a run with no truth, are said", run(walk, None, objects=None)["state"] == "no_objects" and run(TruthLog(), None)["state"] == "no_truth" and run(None, None)["state"] == "no_truth")
 check("another goal has no such check", goalcheck.check({"kind": "point"}, "reached", None, walk, OBJECTS, PROFILE) is None and goalcheck.check({**GOAL, "params": {"kind": "red cube"}}, "reached", None, walk, OBJECTS, PROFILE) is None)
 check("it is plain JSON", json.loads(json.dumps(run(walk, result(2.0, 0.0))))["state"] == "checked")

@@ -6,6 +6,7 @@ import math
 
 from outpost_runner.perceptioncheck import _camera, _in_field, _objects
 from runfile.navcontract import by_perception
+from worldmodel.site import inside
 
 NO_THRESHOLD = "no threshold is set (RFC-0058 D7): the numbers are read, not judged; the check changes no verdict"
 
@@ -31,6 +32,16 @@ def _brief(at: tuple) -> dict:
     return {"id": at[1]["id"], "kind": at[1]["kind"], "centre_m": round(at[0], 3)}
 
 
+def _area(goal: dict, of_kind: list) -> dict:
+    """The room the goal was limited to and how many of the kind stand in it, so that a "not found" can be judged; nothing for a goal over the whole site."""
+    aid = goal["params"].get("area")
+    if aid is None:
+        return {}
+    room = next((a for a in (goal.get("seed") or {}).get("areas") or [] if a.get("id") == aid), None)
+    outline = (room or {}).get("outline")
+    return {"area": {"id": aid, "name": (room or {}).get("name"), "of_kind": sum(inside((o["x"], o["y"]), outline) for o in of_kind) if outline else None}}
+
+
 def check(goal: dict, state: str | None, result: dict | None, truth, objects: list | None, profile_data: dict | None) -> dict | None:
     """`goal_check` for `runner.json`; None for a goal it is not about. `result`: the navigator's, or None; `truth`: the run's TruthLog, or None; `objects`: the scene's."""
     if not by_perception(goal):
@@ -44,7 +55,7 @@ def check(goal: dict, state: str | None, result: dict | None, truth, objects: li
         return {"state": "no_truth", **out, "why": "the run has no truth sample"}
     of_kind = [o for o in placed if o["kind"] == kind]
     pose = truth.samples[-1]["pose"]
-    out = {**out, "of_kind": len(of_kind), "nearest": _brief(_nearest(placed, *pose[:2]))}
+    out = {**out, "of_kind": len(of_kind), "nearest": _brief(_nearest(placed, *pose[:2])), **_area(goal, of_kind)}
     if not of_kind:
         return {"state": "none_of_kind", **out, "why": f"the scene has no {kind}"}
     away, target = _nearest(of_kind, *pose[:2])
