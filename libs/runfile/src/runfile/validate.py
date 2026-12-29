@@ -229,7 +229,7 @@ def _range_frame(p):
 
 
 ECHO_BY = ("memory", "reflex")
-ECHO_OUTCOMES = ("stored", "already_known", "known_wall", "too_far", "no_pose")
+ECHO_OUTCOMES = ("stored", "already_known", "known_wall", "same_look", "too_far", "no_pose")
 
 
 def _echo(p):

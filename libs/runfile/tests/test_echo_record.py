@@ -21,7 +21,7 @@ def echo(seq=3, by="memory", outcome="stored", pose=(0.1, 0.0, 0.0), stored=None
 
 
 ECHOES = [(1.0, "echo", echo(stored=[0.6, 0.0], t_src=1.0)), (1.05, "echo", echo(by="reflex", outcome="already_known", stored=[0.61, 0.0])),
-          (1.1, "echo", echo(4, outcome="known_wall", wall=[0.55, 0.12])), (1.2, "echo", echo(5, outcome="too_far")), (1.3, "echo", echo(6, outcome="no_pose", pose=None))]
+          (1.1, "echo", echo(4, outcome="known_wall", wall=[0.55, 0.12])), (1.15, "echo", echo(7, outcome="same_look")), (1.2, "echo", echo(5, outcome="too_far")), (1.3, "echo", echo(6, outcome="no_pose", pose=None))]
 
 
 def written(name: str, records: list) -> Path:
@@ -37,7 +37,7 @@ view = [p for _, k, p in mcapio.read(run.parent) if k == "echo"]
 check("the pages' view leaves out t_src and keeps the rest", "t_src" not in view[0] and view[1:] == [p for _, _, p in ECHOES[1:]], view[0])
 d = build(mcapio.read(run.parent))
 check("the run is built with no reject, its echoes in order, one frame with one by the memory and one by the safety stop",
-      d.run["rejects"] == 0 and [(e["seq"], e["by"]) for e in d.echoes] == [(3, "memory"), (3, "reflex"), (4, "memory"), (5, "memory"), (6, "memory")] and d.counts["echoes"] == 5,
+      d.run["rejects"] == 0 and [(e["seq"], e["by"]) for e in d.echoes] == [(3, "memory"), (3, "reflex"), (4, "memory"), (7, "memory"), (5, "memory"), (6, "memory")] and d.counts["echoes"] == 6,
       (d.run["first_error"], d.echoes))
 check("the run's format is still 2", mcapio.read(run.parent)[0][2]["format"] == 2)
 plain = build(mcapio.read(written("without", [(1.0, "end", {"verdict": "reached"})]).parent))

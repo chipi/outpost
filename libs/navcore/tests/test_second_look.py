@@ -2,6 +2,9 @@
 shut in. Echoes that alone close the only way are forgotten once and read again. No robot, no simulator.
 Run: `uv run python tests/test_second_look.py` in libs/navcore."""
 
+import math
+from types import SimpleNamespace
+
 from navcore import plugins
 from navcore.navigator import Navigator
 
@@ -28,5 +31,42 @@ nav._moves, nav._doubted, nav.blocked = [], kept, [ASIDE, (1.50, 0.84)]
 check("with no way on the map itself nothing is forgotten", not nav.second_look(AT, (2.4, 9.0)) and len(nav.blocked) == 2, nav.blocked)
 nav._doubted, nav.range = [], object()
 check("a sensor that places what it sees (no wide cone) is believed at once", not nav.second_look(AT, THERE) and len(nav.blocked) == 2, nav.blocked)
+
+# Forgotten is not enough (2026-12-29, the NXT's challenges 6 and 10): the next frame, from the same spot, put the echo back 0.04 to 0.24 s later and the goal was refused.
+def frame(range_m: float, seq: int):
+    raw = {"kind": "range1d", "seq": seq, "t_ns": seq, "range_m": range_m}
+    return SimpleNamespace(ok=True, frame=raw, state=None, pose=None, placed=None)
+
+
+def reads(pose: tuple, seq: int) -> list:
+    """What the memory takes from an echo of the doubted place, read from `pose`."""
+    ahead = math.dist(pose[:2], ECHO) - MOUNT_X
+    return nav._remember_frame(frame(ahead, seq), pose)
+
+
+def doubt() -> None:
+    nav._doubted, nav._reread, nav._moves, nav._seen, nav.blocked = [], [], [], set(), [ECHO, ASIDE]
+    check("(the echo is doubted)", nav.second_look(NEAR, THERE) and nav.blocked == [ASIDE], nav.blocked)
+
+
+nav.range, nav.layer_m, nav._low_counts = plugins.load(prof)["range_sensing"], 1.0, False
+nav.range.map_explains = lambda *a: False      # the wall rule has nothing to say here: the belief is a few degrees off
+MOUNT_X, NEAR = nav.range.mount_x_m, (0.9, 0.82, 0.0)
+doubt()
+check("the same echo from the same spot says nothing new: it is not remembered", reads(NEAR, 1) == [] and nav.blocked == [ASIDE], nav.blocked)
+check("... nor from a few centimetres on", reads((0.96, 0.82, 0.0), 2) == [] and nav.blocked == [ASIDE], nav.blocked)
+check("read from a new place it is believed", len(reads((1.08, 0.82, 0.0), 3)) == 1 and len(nav.blocked) == 2, nav.blocked)
+check("... and a second look does not forget it again", not nav.second_look((1.08, 0.82, 0.0), THERE), nav.blocked)
+doubt()
+turn = nav.range.half_cone_rad * 1.1
+at = (ECHO[0] - 0.62 * math.cos(turn), ECHO[1] - 0.62 * math.sin(turn), turn)
+nav._reread = [(ECHO, (at[0], at[1], 0.0), 0)]
+check("read from the same place turned by more than half the cone it is believed", len(reads(at, 4)) == 1, nav.blocked)
+doubt()
+check("an echo from another place than the doubted one is remembered at once", len(nav._remember_frame(frame(0.2, 5), NEAR)) == 1, nav.blocked)
+doubt()
+nav._moves = [(0.5, 0.0, 0.0)]
+moved = (NEAR[0] + 0.5, NEAR[1], 0.0)
+check("the spot and the place follow the memory's moves", nav._remember_frame(frame(math.dist(NEAR[:2], ECHO) - MOUNT_X, 6), moved) == [], nav.blocked)
 
 finish("SECOND LOOK")

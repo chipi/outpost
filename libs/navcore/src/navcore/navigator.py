@@ -970,6 +970,9 @@ class Navigator:
             self._log_echo(fv, "memory", "known_wall", pose)
         elif not pts:
             self._log_echo(fv, "memory", "too_far", pose)
+        elif self._reread and all(self._same_look(p, pose) for p in pts):
+            self._log_echo(fv, "memory", "same_look", pose)
+            pts = []
         new = self._remember(pts, pose)
         if pts:
             self._log_echo(fv, "memory", "stored" if new else "already_known", pose, pts[0])
@@ -1003,7 +1006,7 @@ class Navigator:
         """What became of a 1-D range sensor's echo, for the run's record (runfile's `echo`): an observer, which decides nothing and never stops the robot. `at` is the point (ahead,
         left) the echo was placed on; for one already known the record has the remembered point nearest to it."""
         r, seq = fv.frame.get("range_m"), fv.frame.get("seq")
-        if self.runlog is None or r is None or seq is None or self._echoed.get(by) == seq or getattr(self.runlog, "frame_kind", None) != "range_frame":
+        if getattr(self, "runlog", None) is None or r is None or seq is None or self._echoed.get(by) == seq or getattr(self.runlog, "frame_kind", None) != "range_frame":
             return
         self._echoed = {**self._echoed, by: seq}
         try:
@@ -1374,6 +1377,25 @@ class Navigator:
 
     _doubted: list = []         # remembered echoes that were in the only way and are looked at again, each place once: (place, how many moves of the memory it has had)
 
+    _reread: list = []          # the doubted echoes nobody has read from anywhere else yet: (place, the pose it was doubted from, how many moves of the memory both have had)
+
+    def _same_look(self, p: tuple, pose: tuple) -> bool:
+        """Is this echo the one a second look has just forgotten, from the same spot? It says nothing new, and believed again it ended the goal 0.04 to 0.24 s later (the NXT's
+        challenges 6 and 10, 2026-12-29). A new spot is the lethal ring away or half the cone round: what stands beside the way leaves the axis there, what stands in it does not.
+        From then on the place is believed. The reflex does not ask: it reads the sensor, and what it stops for is remembered."""
+        c, s_ = math.cos(pose[2]), math.sin(pose[2])
+        q = (pose[0] + c * p[0] - s_ * p[1], pose[1] + s_ * p[0] + c * p[1])
+        kept, same = [], False
+        for place, at, had in self._reread:
+            for d in self._moves[had:]:
+                place, at = move_xy(d, place), (*move_xy(d, at[:2]), at[2] + d[2])
+            if math.dist(at[:2], pose[:2]) >= self.ring_m or abs(math.remainder(pose[2] - at[2], math.tau)) >= self.range.half_cone_rad:
+                continue
+            kept.append((place, at, len(self._moves)))
+            same = same or math.dist(q, place) <= self.ring_m
+        self._reread = kept
+        return same
+
     def second_look(self, pose: tuple, goal: tuple) -> bool:
         """No way with the remembered echoes and one without them: forget the ones in it, so that the robot goes on and reads them again. True when it did. Only for a sensor with a
         wide cone (range1d@1), whose echo is placed on the axis wherever in the cone it came from: a wall's end read in passing stood in the open door beside it (2026-12-28). What is
@@ -1392,6 +1414,7 @@ class Navigator:
         if not echoes or any(math.dist(e, place) <= self.ring_m for e in echoes for place, _ in doubted):
             return False
         self._doubted = doubted + [(e, len(self._moves)) for e in echoes]
+        self._reread = self._reread + [(e, tuple(pose[:3]), len(self._moves)) for e in echoes]
         self._keep_blocked([b for b in self.blocked if b not in echoes])
         self.record(event="second_look", goal=list(goal[:2]), pose=pose, points=[[round(v, 3) for v in e] for e in echoes],
                     decision=decision("second_look", "the only way is closed by remembered echoes alone: going on to read them again", echoes=len(echoes)))
