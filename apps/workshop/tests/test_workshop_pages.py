@@ -337,6 +337,7 @@ def main():
                 visual_checks(browser, base)
                 sensor_how_checks(browser, base)
                 unit_how_checks(browser, base)
+                width_checks(browser, base)
                 palette_lesson_checks(browser, base)
                 tiles_checks(browser, base, scratch)
                 driver_tiles_checks(browser, base)
@@ -5238,6 +5239,40 @@ def stereo_view_checks(browser, base):
     check(f"{tag}: the page asked for the unit's runs with role bench", any("role=bench" in u for u in asked), asked)
     page.unroute_all(behavior="ignoreErrors")
     ctx.close()
+
+
+def width_checks(browser, base):
+    """A range sensor's "How wide it senses": the maker's angle beside the robots', and under it the newest width bench (GET /sensors/{id}/width, answered here): each bearing stays a pair."""
+    side = {"distance_m": 1.0, "side": "left", "last_seen_deg": 14.44, "first_lost_deg": 15.49, "gaps": []}
+    sim = {"key": "bench-rig/s/w1", "unit": "ev3-us-sim", "href": "http://127.0.0.1:1/x", "path": "web/three/#run=x", "at_ns": 1, "robot": "bench-rig", "mode": "sim", "bench": "b",
+           "target_is": {"width_m": 0.2, "material": None}, "notes": [], "width": [side, {**side, "side": "right", "first_lost_deg": None, "gaps": [6.2]}]}
+    real = {**sim, "key": "bench-rig/s/w2", "unit": "My EV3", "mode": "real", "target_is": {"width_m": 0.2, "material": "wood"}, "width": [side, {**side, "side": "right", "last_seen_deg": None, "first_lost_deg": 0.0}]}
+
+    def answered(doc, status=200):
+        return ("**/api/v1/sensors/ev3-us/width", lambda r: r.fulfill(status=status, content_type="application/json", body=json.dumps(doc)))
+    for scheme, width in (("dark", 1440), ("light", 390)):
+        tag = f"width {scheme} {width}"
+        ctx, page, problems = open_page(browser, base + "/sensors/ev3-us?tab=wide", scheme, width=width, route=answered({"sensor": "ev3-us", "sessions": [sim, real], "why": None}))
+        page.wait_for_selector("#benched [data-bench]", timeout=15000)
+        rows = page.evaluate("[...document.querySelectorAll('#benched [data-bench]')].map(b => [b.dataset.bench, b.innerText.replace(/\\s+/g, ' ')])")
+        check(f"{tag}: the maker's 90 degrees is there with its words", "90\u00b0" in page.inner_text("#wide") and "beam angle of approximately 90 degree" in page.inner_text("#wide"))
+        check(f"{tag}: the simulated bench and your own sensor's are two blocks, and only the simulated one says it says nothing of a real one",
+              [r[0] for r in rows] == ["ev3-us-sim", "My EV3"] and "says nothing of a real one" in rows[0][1] and "says nothing of a real one" not in rows[1][1] and "wood" in rows[1][1], rows)
+        check(f"{tag}: a side is the last bearing read and the first lost, never one angle; a side never lost, one never read and a miss in between are said",
+              "read to 14.4\u00b0, lost at 15.5\u00b0" in rows[0][1] and "read to 14.4\u00b0, never lost; missed at 6.2\u00b0" in rows[0][1] and "never read" in rows[1][1], rows)
+        check(f"{tag}: each opens its session in the Observatory, in a new tab", page.evaluate("[...document.querySelectorAll('#benched a[data-open]')].map(a => [a.getAttribute('href'), a.target])") == [[sim["href"], "_blank"]] * 2)
+        check(f"{tag}: nothing is wider than the page", page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        check(f"{tag}: no console error or failed request", not problems, problems)
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
+    for what, doc, status, want in (("no bench yet", {"sensor": "ev3-us", "sessions": [], "why": None}, 200, "No bench has measured this sensor yet."),
+                                    ("no Observatory", {"sensor": "ev3-us", "sessions": [], "why": "no Observatory is named"}, 200, "no Observatory is named"),
+                                    ("the Observatory does not answer", {"error": {"code": "observatory_unreachable", "message": "the Observatory did not give the runs"}}, 502, "the Observatory did not give the runs")):
+        ctx, page, _ = open_page(browser, base + "/sensors/ev3-us?tab=wide", "dark", route=answered(doc, status))
+        page.wait_for_function("(document.querySelector('#benched-here')?.innerText || '').includes('On a bench')", timeout=15000)
+        check(f"width: {what} is said, and the maker's angle is still there", want in page.inner_text("#benched-here") and "90\u00b0" in page.inner_text("#wide"), page.inner_text("#benched-here"))
+        page.unroute_all(behavior="ignoreErrors")
+        ctx.close()
 
 
 def palette_lesson_checks(browser, base):
