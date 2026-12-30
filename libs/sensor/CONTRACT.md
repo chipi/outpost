@@ -845,10 +845,13 @@ starts it for a simulated robot whose depth camera is rendered.
 - **A picture only while somebody watches.** A render holds the gate, so `read` asks for one only
   while `Device.watched(stream)` says a browser is subscribed or a recording runs, and at most
   twice a second. The reader sets `watched`; any other driver may ignore it.
-- **Its row is view only**: it names no `control` and no `recordings` address. The referee records
+- **Its row is view only**: it keeps `ws`, by which a navigator that connected would be counted
+  (ADR-0022), and names no `control` and no `recordings` address. The referee records
   for a goal through the control address a row names, and that would render for the whole drive.
 - It reads the picture and its intrinsics alone. No pose, no truth, nothing sent back (ADR-0022).
-- Not measured: what two pictures a second cost a drive that is being watched.
+- Not measured: what two pictures a second cost a drive that is being watched, in the simulator's
+  tick times and in the age of `range.view`, which the same simulator renders. If watching moves
+  either, a watched run has to say so in its record; none does today.
 
 ## Detections (V7)
 

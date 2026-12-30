@@ -536,7 +536,8 @@ The gateway's own description of it is RFC-0052 section 6.
   child's connections are not counted under the parent's pid.
 - **Three sockets in all, and the navigator is handed two** (Q13, answered: option A). The face
   keeps the navigator's camera socket (`--camera`, detections only); the face serves a third,
-  **perception-only image socket** (Q15); the perception process serves a **second
+  **image socket the navigator never gets** (Q15, amended 2026-12-30); the perception process
+  serves a **second
   navigator-facing socket**, the perception seam (3.2), which the navigator is handed as
   `--perception` (3.4). The navigator never gets the image socket. **Revision 1: that
   is the duck's case.** A LEGO robot's host has no camera socket, so its navigator gets no
@@ -1402,8 +1403,9 @@ hold from stage (c).
 
 ### 4.2 Design
 
-- **An image method, `camera.image`, on a new image socket** that the face serves and only the
-  perception process holds (Q15, answered). It returns the frame, its depth and the intrinsics
+- **An image method, `camera.image`, on a new image socket** that the face serves and the
+  perception process holds (Q15, answered; since 2026-12-30 the simulated camera's reader holds it
+  too). It returns the frame, its depth and the intrinsics
   (4.3). **`camera.info` and `camera.detect` are unchanged**, and so is the seam-7 socket the
   navigator is handed.
 - **`unavailable` lives in the image method and in the perception seam (3.2) only.** A face that
@@ -1453,7 +1455,7 @@ session asked for after checking the accepted keys against its renderer
 The renderer is `libs/mujoco/src/outpost_mujoco/render.py`, built and tested on the `b2-vision`
 branch (`3f291177`) and **not on `main`** (4.6, step 0).
 
-On the image socket (newline JSON-RPC 2.0, Unix, perception-only). Its `hello` answers
+On the image socket (newline JSON-RPC 2.0, Unix, its holders named in Q15). Its `hello` answers
 `{name, version, contract: 2, methods: ["camera.image"]}`. The result keys are the **proposal of
 this RFC**, to settle with the sensor owner; the frame's keys are RFC-0052 section 1's.
 
@@ -1553,6 +1555,14 @@ same time; deploying is the operator's (AGENTS.md section 1).
 **Q15. Who may call the image method? Answered: a perception-only socket.** The face's image
 socket is held by the perception process only; the navigator is handed two other sockets (3.4);
 the alternative, the same socket with a caller check, was not chosen.
+
+**Amended 2026-12-30: a second holder, the simulated camera's reader.** The host service starts
+`outpost-sensor serve --device simcamera` on the image socket of a simulated robot whose depth
+camera is rendered, so Mission Control can show the picture (`libs/sensor/CONTRACT.md`, "The
+simulated camera"). What Q15 protects stands: the navigator gets neither the image socket nor the
+reader. The reader's row keeps its `ws` address, so `reader_routes` counts a navigator that connects
+to it (ADR-0022, expected 0), and names no `control`, so no goal records through it. The reader
+asks for a picture only while somebody watches. Not measured: what watching costs a drive.
 
 **Q23. Does rendered depth carry the depth impairment? Answered: yes, impaired, and the frame says
 so** (the `impairment` field of 4.3). The simulator's depth is degraded to a real sensor's noise
@@ -2006,7 +2016,7 @@ or "(a)" in the Part column says which stage the question belongs to.
 | Q12 | 2 | Fix `privatehost.py:77` in the same change | yes | yes |
 | Q13 | 3 | How the navigator reaches the perception process's detections | one socket, a proxy (option B) | **differs:** option A, two sockets, with navigator contract 1.13 and `--perception` (3.4) |
 | Q14 | 4 | The camera contract's version (RFC-0052 leaves it to this RFC) | under 1, `hello` listing methods per socket | **differs:** bump to 2, every client and server together (4.5); **re-answered "Bump to 2 anyway" the same day** (the version marks the change); lands with the first server of `camera.image` (4.6) |
-| Q15 | 4 | Who may call the image method | a second socket only the perception process holds | a perception-only socket |
+| Q15 | 4 | Who may call the image method | a second socket only the perception process holds | a perception-only socket; amended 2026-12-30: also the simulated camera's reader, never the navigator |
 | Q16 | 5 | Does PRD-002 need an amendment for the planner's move | no | no amendment for the move itself |
 | Q16a | 5 | Where a planner call's record goes | the proxy's ledger | (not among the 27; unchanged) |
 | Q17 | 6 | Replay-only, never-promoted closed loops, the cache hash as identity | confirm | confirmed, all three |

@@ -238,6 +238,9 @@ try:
     check("a row with a face gives its socket", hostsession.face_of(row) == face, hostsession.face_of(row))
     check("... and a reader's routes are its three addresses (the stream, the control seam, the recordings), loopback ports",
           hostsession.reader_routes(row) == (("127.0.0.1", 8123), ("127.0.0.1", 8124), ("127.0.0.1", 8125)), hostsession.reader_routes(row))
+    watch = {"robot": "r", "sensors": {"r": {"r": {"name": "r", "ws": "ws://127.0.0.1:8123", "device": {"maker": "Simulator"}, "contract": 1}}}}      # the row of outpost_host.reader for a simulated camera
+    check("a reader for watching only: its stream is still counted (ADR-0022), and it gives no control address, so no goal records through it",
+          hostsession.reader_routes(watch) == (("127.0.0.1", 8123),) and hostsession.reader_control(watch) is None, (hostsession.reader_routes(watch), hostsession.reader_control(watch)))
 finally:
     robots.get, navapi.subprocess.Popen, navapi.NavRunner.api, navapi.NavRunner._connect = real_get, real_popen, real_api, real_connect
     navapi.GoalWatch.start, registry.module = real_start, real_module
