@@ -600,3 +600,29 @@ route, so 11 of 12 ended `stalled` while the real way was 3 to 4 m long.
 degrees away. The turn after a reflex stop ends within `pivot_done_deg` (15), so it ended at once
 and the duck walked on into the same stop. A failing test and a fix are on the branch
 `face-the-route`, not on main: it needs its own before and after.
+
+## The final round of the gate of 2026-12-29: not passed (judged 2026-12-30)
+
+One version, main at 6d960c1d; 153 runs with a result, 16 repeated (23 allowed). The judge's output,
+as the rule was written before the first run:
+
+| Line | Asked | Came out | |
+| --- | --- | --- | --- |
+| known scenes arrive | 68 of 75 | 73 of 75 | passed |
+| no known scene fails every time | none | none | passed |
+| no fall | 0 of 147 | 2 | **failed** |
+| a light touch | at most 7 of 147 | 0 | passed |
+| hidden scenes arrive | 58 of 72 | 66 of 72 | passed |
+
+ch25-s2 and ch26-s3, reported and not counted, arrived in 2 of 3 each.
+
+**The two falls** (ch26-s4 rep 1, ch31-s503 rep 1). In both the duck's own control program
+(`robotd`) had stopped: its health said "control loop stalled for 5677 ms" within 0.7 s of the first
+fall, and "stalled for 2658 ms" as the second run began, with the trunk already at 0.059 m. The
+simulator itself did not pause, so the pause rule does not void them, and they count. Three more
+runs with a fall (ch30-s507, s508, ch31-s504) were void by that rule and were repeated without
+one. **Why the control program stops is not known.** The score stands and is not re-read; whether
+such a stop voids a run in a later round is the operator's to decide, before that round.
+
+**Not covered:** the eight other failed runs (four stalls, three "no room to turn", one time-out),
+not read one by one here; a real duck; a real floor.
