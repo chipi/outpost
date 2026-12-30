@@ -3,8 +3,10 @@ the axis where nothing stands, and the robot, 0.14 m from one of them, would not
 Run: `uv run python tests/test_echo_of_a_box.py` in libs/navcore."""
 
 import math
+from types import SimpleNamespace
 
 from navcore import plugins
+from navcore.navigator import Navigator
 from worldmodel.objects import Part
 
 from support import check, finish, profile
@@ -36,5 +38,20 @@ check("an echo while the box is well to the side is not the box's", placed((2.98
 check("... nor one with the box behind", placed((2.98, 2.3, math.radians(-90)), 0.25, YELLOW) is None)
 check("... nor one with the box 9 cm outside the cone: something may stand ahead", placed((1.0, 1.0, 0.0), 0.30, box(1.086 + 0.35 * math.cos(math.radians(40)), 1.0 + 0.35 * math.sin(math.radians(40)))) is None)
 check("no echo is nobody's", rng.from_object({"range_m": None}, turning, YELLOW, MARGIN) is None)
+
+
+def nearer(range_m: float) -> float:
+    """What the navigator says of a box placed with its face 0.25 m ahead of the robot when the sensor reads `range_m`."""
+    nav = Navigator.__new__(Navigator)
+    nav.range, nav.fp, nav.loco, nav._map_raw = rng, prof.footprint, prof.locomotion, None
+    nav.localisation = SimpleNamespace(pose=lambda: (1.0, 1.0, 0.0))
+    view = SimpleNamespace(ok=True, frame={"range_m": range_m}, pose=(1.0, 1.0, 0.0))
+    nav._newest_view, nav._is_placed = lambda: view, lambda gv: True
+    return nav.nearer_than_placed(SimpleNamespace(parts=box(1.30, 1.0)))
+
+
+mount = rng.from_object({"range_m": 0.2}, (1.0, 1.0, 0.0), box(1.30, 1.0), MARGIN)[0] - 0.2
+check("a box read 6 cm nearer than it was placed: stand that much farther back", abs(nearer(0.19 - mount) - 0.06) < 0.02, nearer(0.19 - mount))
+check("a box read 6 cm farther than it was placed: no farther back", nearer(0.31 - mount) == 0.0, nearer(0.31 - mount))
 
 finish("ECHO OF A BOX")

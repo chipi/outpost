@@ -1083,9 +1083,7 @@ class Navigator:
         echo = find(gv.frame, at, obj.parts, self.ring_m, self._map_raw["res_m"] if self._map_raw else 0.0)
         if echo is None:
             return 0.0
-        c, s = math.cos(at[2]), math.sin(at[2])
-        point = (at[0] + c * echo[0] - s * echo[1], at[1] + s * echo[0] + c * echo[1])
-        return max(0.0, min(math.dist(point, q) for part in obj.parts for q in part.outline()))
+        return max(0.0, min(math.dist(at[:2], q) for part in obj.parts for q in part.outline()) - math.hypot(*echo))
 
     def _remember_stop(self, near: float | None, pose: tuple) -> None:
         """What a reflex stop leaves in the memory: the newest frame's returns, or with none the nearest return straight ahead."""
