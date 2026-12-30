@@ -327,10 +327,13 @@ async function mpImport(body) {
 
 // The page's own elements are wired once, when app.js has defined what these use (it calls Maps.init() before it starts).
 function mpWire() {
+  let down = null;        // where the pointer went down, to a fraction of a pixel: a click's own place is cut to a whole one, more than a pixel of a picture shown smaller
+  $("fp-canvas").addEventListener("pointerdown", (ev) => { down = ev; });
   $("fp-canvas").addEventListener("click", (ev) => {
     const fp = MP.fp, cv = $("fp-canvas");
     if (!fp.img) return;
-    const rect = cv.getBoundingClientRect(), f = mpFpScale(), p = [Math.round((ev.clientX - rect.left) / f * 100) / 100, Math.round((ev.clientY - rect.top) / f * 100) / 100];
+    const rect = cv.getBoundingClientRect(), f = mpFpScale(), at = down && Math.hypot(down.clientX - ev.clientX, down.clientY - ev.clientY) < 2 ? down : ev;
+    const p = [Math.round((at.clientX - rect.left) / f * 100) / 100, Math.round((at.clientY - rect.top) / f * 100) / 100];
     fp.prev = null; fp.prevImg = null; setKids($("fp-result")); $("fp-leak-row").hidden = true;
     if (fp.step === "scale") { fp.scale = fp.scale.length >= 2 ? [p] : [...fp.scale, p]; if (fp.scale.length === 2) fp.step = "origin"; }
     else if (fp.step === "origin") { fp.origin = p; fp.step = "xaxis"; }

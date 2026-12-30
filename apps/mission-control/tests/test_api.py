@@ -628,6 +628,23 @@ fresh_server.shutdown()
 fresh_server.server_close()
 fresh.close()
 
+# --- a number JSON has no word for: a navigator's "nearest drop" is infinite when it remembers none -------------------------------------
+_strict = lambda text: json.loads(text, parse_constant=lambda word: (_ for _ in ()).throw(ValueError(word)))        # as a browser reads it        # noqa: E731
+_from = mc.bus.emit("probe")["seq"]
+mc.bus.emit("decision", robot="fake-1", decision={"why": "room to turn", "nearest_drop_m": math.inf, "parts": [math.nan, 1.5, {"far": -math.inf}]})
+_lines = []
+with urllib.request.urlopen(f"{BASE}/events?since={_from}", timeout=5) as _r:
+    while not any(line.startswith("data:") and "room to turn" in line for line in _lines):
+        _lines.append(_r.readline().decode())
+_data = next(line for line in _lines if "room to turn" in line)[5:]
+try:
+    _said = _strict(_data)["decision"]
+except ValueError as e:
+    _said = f"not JSON: {e}"
+check("an event with an infinite distance is still JSON a page can read: the distance is null", _said == {"why": "room to turn", "nearest_drop_m": None, "parts": [None, 1.5, {"far": None}]}, _said)
+from mission_control import api as _api        # noqa: E402
+check("so is a reply, and one without such a number is unchanged", _strict(_api.to_json({"ok": True, "x": math.inf, "y": 1.0})) == {"ok": True, "x": None, "y": 1.0} and _api.to_json({"a": [1, "é"]}) == json.dumps({"a": [1, "é"]}))
+
 # --- STOP is never raised to the caller; the session table is one thread at a time ----------------------------------------
 from mission_control import robots as robots_mod  # noqa: E402
 from robotgate import GateError  # noqa: E402
