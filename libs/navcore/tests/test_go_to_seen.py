@@ -370,7 +370,7 @@ r = got["result"] or {}
 check("the calls run out on the tour: failed, never not_found, and what it found is still told", got["state"] == "failed" and got["reason"].startswith("perception_over_budget") and [f["object"]["kind"] for f in r.get("found", [])] == ["green_cube"]
       and r.get("missing") == ["red_cube"], (got["state"], got["reason"], r))
 GHOST = {"kind": "red_cube", "x": 1.0, "y": 0.0, "radius": 0.05, "z0": 0.0, "z1": 0.1, "range_m": 1.0, "confidence": 0.5, "source": "perception:stand-in", "evidence": {"ranged_by": "depth"}}
-got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], "red cube", "green cube", script=lambda w, n, seen: {"detections": seen + [GHOST]} if n <= 4 else None)
+got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], "red cube", "green cube", script=lambda w, n, seen: None if w.moved else {"detections": seen + [GHOST]})
 r = got["result"] or {}
 check("a cube the model made up costs the drive to it, not the tour: both real ones are still found", got["state"] == "reached" and len(r.get("found", [])) == 2 and [q for q in rows if q.get("event") == "target_failed"], (got["state"], got["reason"], r))
 late = []
@@ -403,6 +403,21 @@ check("sightings that never agree do not hold the robot at one heading", looks a
 got, rows, pose = several([], "red cube", "purple cube")
 check("a kind the robot does not know is said before a step is taken", got["state"] == "not_found" and "purple cube" in got["reason"] and w.moved == 0, (got["state"], got["reason"], w.moved))
 w.walls = None
+
+# what the site remembers (RFC-0065 M1): the search is told of the goal's own kinds, and a remembered thing is a place to look, never a find
+def known(oid, kind, x, y) -> dict:
+    return {"id": oid, "kind": kind, "x": x, "y": y, "n": 5, "confirmed": True, "confidence": 0.9, "label": None, "parts": [[x, y, 0.05, 0.05, 0.0, 0.0, 0.1]]}
+
+
+SITE = {"areas": [], "objects": [known("obj-7", "red_cube", 1.2, 0.0), known("obj-8", "green_cube", 0.0, 1.2), known("obj-9", "sofa", 2.0, 2.0)]}
+got, rows, pose = run([], seed=SITE)
+told = [q for q in rows if q.get("event") == "remembered"]
+check("a camera search is told where the site last had its kind, a coloured cube included, and of no other kind", [[(o["id"], o["kind"], o["x"], o["y"]) for o in q["objects"]] for q in told] == [[("obj-7", "red_cube", 1.2, 0.0)]], told)
+check("... and a remembered cube that is not there is never found: not_found, and it is not among the goal's objects", got["state"] == "not_found" and not srv.run.nav.semantic.confirmed(), (got["state"], got["reason"]))
+got, rows, pose = run([("red_cube", 1.2, 0.0)], seed=SITE)
+check("... one that is there is found by this run's own pictures", got["state"] == "reached" and got["result"]["object"]["seed"] is None, (got["state"], got["reason"], got["result"]))
+got, rows, pose = run([("red_cube", 1.2, 0.0)])
+check("... and a site that remembers nothing says nothing", got["state"] == "reached" and not [q for q in rows if q.get("event") == "remembered"], got["state"])
 
 # only an area is to be searched, and the cube stands in plain view outside it (bench sentence 15, 2026-12-28: the robot stood still, looking at it, until the calls were spent)
 def in_area(outline, **kw):
