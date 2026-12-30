@@ -1,152 +1,160 @@
-# RFC-0066: What things are: knowledge that grows, for the memory and the worlds
+# RFC-0066: What things are: asked when needed, noted when seen
 
-**Status:** Proposed 2026-12-30. Nothing is built.
+**Status:** Proposed 2026-12-30. Nothing is built. The operator agreed to this shape on that day.
 **Date:** 2026-12-30
-**Reviewed** by the robotics lab on 2026-12-30, against the code that reads `kinds.json`; its points
-are in sections 2 to 7.
 **Follows:** [RFC-0016](RFC-0016-objects-and-semantic-map.md) (the kinds catalogue),
 [RFC-0061](RFC-0061-say-it-and-the-robot-works-it-out.md) step S5 (any object, by its words),
 [RFC-0063](RFC-0063-worlds-and-the-shared-harness.md) (worlds),
 [RFC-0065](RFC-0065-a-memory-of-things.md) (where a thing was seen).
 
+The first text of this RFC had a store of facts for each kind of thing, filled from four sources. An
+advisor's review the same day showed that almost nothing would have read it: of its seven uses, five
+were forbidden by its own rules. What is left is below.
+
 ## 1. The problem
 
-RFC-0065 remembers where a thing was seen. This text is about what the thing is.
+RFC-0065 remembers where a thing was seen. This is about what the thing is, and what that is good
+for.
 
-Today that is a file, `libs/worldmodel/src/worldmodel/kinds.json`: 33 kinds, each fixed or movable,
-with the rooms it is usually in. It changes only with the code. Counted on 2026-12-30:
+Today a file says it, `libs/worldmodel/src/worldmodel/kinds.json`: 33 kinds. It cannot follow what
+people ask for or what a new world brings. Counted on 2026-12-30, 32 of the 50 things a world can
+hold
+are not in it, the mug, the ball and the table among them. Who reads it:
 
-- of the 50 things a world can hold (`libs/worlds`, `catalogue.py`), 32 are not in it: the mug, the
-  book, the ball, the table, the tree;
-- the coloured cubes the camera robot searches for are not in it either;
-- a thing asked for by name ("the red ball") has a name and nothing else;
-- a camera search reads none of it.
-
-The operator, 2026-12-30: go beyond the file, take in new things on the fly, and take in the worlds,
-since they bring new things too.
+| In the file | Read by |
+| --- | --- |
+| `unique` | how near two sightings must be to be one thing |
+| `landmark`, `permanence` | which things a position may be told by |
+| `rooms` | a guess of which room the robot stands in. No search reads it |
 
 ## 2. The idea
 
-One **book of things** for an installation. The file becomes its first pages. An entry is a kind of
-thing, and it is a list of facts, each with where it came from.
+1. **Asked when needed.** The planner's model already gets the request and the names of the rooms.
+It
+   also says where such a thing would usually be. This works for any word, in any world, and there
+is
+   nothing to fill in or keep up to date.
+2. **Noted when seen.** Each thing the robot really saw carries a short note, in the memory of
+   RFC-0065: what it is, and who says so.
+3. **The file stays what it is:** the few kinds a robot's behaviour is tuned to. It does not grow
+into
+   a book of everything.
 
-| Fact | Example: mug |
-| --- | --- |
-| Names | mug, cup |
-| What sort of thing | a container, a kitchen thing |
-| Fixed or moved | is moved |
-| Usual rooms | kitchen, office, living room |
-| Usually on or in | a table, a counter, a shelf |
-| Usual size | 8 to 12 cm |
-| One of a place, or many (`unique`) | many |
-| Good to tell a position by (`landmark`) | no |
+## 3. Asked when needed: likely rooms first
 
-The last two are in the file today. `unique` decides how near two sightings must be to be one thing,
-and `landmark` what the position may be told by. So they come from the shipped catalogue or a
-person only, as "fixed" does. A guessed "one of a place"
-could turn two mugs into one.
+`find` gets one more input, `first`: rooms in the order to try, with a few words why ("mugs are
+usually in a kitchen"). It is part of the answer the planner gives already, so it costs no extra
+call.
 
-What belongs to one thing and not to its kind stays with the memory (RFC-0065): its colour, the name
-a person gave it, its room, what it was on or next to when it was seen.
+- **It is an order, never a limit.** Every room is still searched. Under a time limit a wrong first
+  room can use up the time; the comparison measures how often.
+- **A place where the thing was seen before comes first** (RFC-0065), then the likely rooms.
+- **A room the person named wins:** "find the mug in the bedroom" searches there only, as today.
+- **With no model, no rooms, or an answer that names no room of this home,** the search goes as
+today.
+- The model is told the request and the names of the rooms. It is not told what the world holds.
 
-**Four sources, and the stronger wins:** a person; the shipped catalogue; what the robots saw; a
-language model's guess. A weaker source never replaces a stronger one. Both are kept, so a page can
-show them. A guess is always shown as a guess.
+## 4. Names
 
-## 3. How it grows on the fly
+The camera's model is asked for the word the person used, and for close ones the planner gives with
+it
+(cup: mug, coffee cup). The word the model answered with is kept beside the kind.
 
-1. **A new name turns up:** somebody asks for it, or a model names it in a picture.
-2. **The book is asked first,** by every name it has.
-3. **If it is not there, a language model is asked once for the facts of the table,** in the
-   background. Its answer is a fixed form; anything outside it is dropped. The search does not wait
-   and does not fail when there is no model.
-4. **The entry is kept.** The next search has it, and no kind is asked about twice.
-5. **Seeing adds to it.** A thing confirmed in the kitchen on three days is a kitchen thing here,
-   whatever the guess was. Only finds in real rooms of that site count, for that site.
-6. **A person corrects it** in Mission Control, and that stays.
+A thing seen under a close name is shown for what it is: "I found a mug; you asked for a cup". The
+goal is reached by it only when the person says that will do, now or once for all. The search of a
+person who is not there ends with what it has: the mug, and that it saw no cup.
 
-**Two names for one thing** are the likely mistake (mug, cup, coffee mug). A model may propose that
-two entries are one. A person joins them; the program does not do it alone, and joining can be
-undone.
-Until then the other name may only help the search. The robot asked for a cup that sees a mug says
-"I
-found a mug; you asked for a cup", and the goal is not `reached` by it.
+Colour is not a kind. "Red ball" goes to the camera's model whole, and the note says ball and red.
+The coloured cubes keep their kinds: their colour is checked in the picture, and that works.
 
-## 4. The worlds
+## 5. The note
 
-A world needs a thing's shape. The robot needs its meaning. Today they are two lists that do not
-know
-each other. They become two halves of one entry, joined by the kind.
+| In the note | From | Example |
+| --- | --- | --- |
+| What it is, in the words it was asked and answered by | the camera's model | mug, asked as "cup" |
+| Colour | the camera's model, or the picture where that is checked | white |
+| Room | the map: where it stood | kitchen |
+| Can be moved | the file or a person; else yes | yes |
+| Its own name, and anything a person wants to say | a person | "Ana's mug" |
 
-- **The shipped things:** the 32 get their meaning, and a test fails when a thing has a shape and no
-  meaning.
-- **A new thing in a world:** when the designer model makes a thing that is not there yet (RFC-0063
-  plans this; it is not built), it gives the facts with the shape. The person accepts both at once.
-- **The other way:** a kind the robots met and the worlds lack is offered to the designer as a thing
-  worth making, so practice worlds follow what is met in real rooms.
+Each value says who said it. **A person's word wins,** and the model's stays readable under it. The
+note holds only what was seen or said; what mugs are like in general is not in it. "What do you know
+about the kitchen?" is a question to the memory, not a fact to store.
 
-**What must never pass from a world to a robot** (ADR-0022): that this world has such a thing, how
-many, where, or in which colour. So a robot is given the whole book, never "the things of this
-world",
-and an entry that came with a world does not say which world. Knowing what a mug is, is knowledge.
-Knowing that there is one here is the answer to the test. In a comparison both sides get the same
-book, fixed before the first run: finds in one run must not help the next one.
+"The cup on the table" needs what a thing stands on. That is left for later: nothing here measures
+it.
 
-Three more rules keep it so:
-
-- **Which entries a robot gets depends on the goal's words alone,** never on the world. A choice
-made
-  by the world would itself tell what is there.
-- **Usual rooms are written without the world's layout.** The model that placed a thing would else
-  pass its place on as "usual". A robot is not scored in the world that brought the entry.
-- **Each run records the book's checksum and the entries it was given,** so that "the same book on
-  both sides" can be checked afterwards.
-
-## 5. What it may decide
+## 6. What meaning may decide
 
 | Used for | Rule |
 | --- | --- |
-| The order in which rooms are searched | Yes. It never ends a search and strikes out no room. Under a time limit a wrong first room can still use up the time: K4 measures how often |
-| Understanding a request ("the cup", "something to sit on") | Yes. The answer says which thing was taken |
-| How soon a remembered place is doubted | Yes: a mug's sooner than a fridge's |
-| Correcting the position; whether two sightings are one thing | Only by what the shipped catalogue or a person says, as today. Never by a guess |
-| Where a thing is placed, how near the robot goes | No. The size for that is the profile's, as today. The usual size does not replace it without its own before and after |
+| The order in which rooms are searched | Yes |
+| Understanding a request ("something to sit on") | Yes. The answer says which thing was taken |
+| How soon a remembered place is doubted | Yes: what can be moved, sooner |
+| Whether two sightings are one thing; correcting the position | Only by the file, as today |
+| Where a thing is placed, how near the robot goes | No. The robot's profile has the size |
 | Obstacles, distances to keep, stops | No. That is measured |
-| Whether a thing was found | No. Only a picture of this run says so, and only by the name asked for or one a person joined to it |
+| Whether a thing was found | No. Only a picture of this run says so |
 
-## 6. Where it lives
+## 7. The worlds
 
-Mission Control keeps the book beside the sites' objects: it already has the sites, the planner and
-the page. The navigator is handed the entries it needs with the goal, as it is handed the map, and
-reads no store. A goal with no entries means `load_kinds()` as today, unchanged. The navigator's
-contract gets a new version for them. `navcore/payload.py` is a path of its own (the duck's objects,
-and its check that a kind exists) and gets its own test. The Workshop reads and offers entries over
-the API. A robot's profile still says what
-its own eyes can tell apart; the book says nothing of a robot.
+- **A thing in a world has a name and says whether it can be moved.** A test fails for one that does
+  not. When the designer can make new things (RFC-0063, not built), it gives both with the shape.
+- **A world never tells a robot what it holds,** how many, where, or in which colour (ADR-0022).
+- **The search order never reads the file's `rooms`.** Six coloured shapes in it (`red_cylinder` and
+  five more) stand in the duck's simulated apartment (`robots/duck/sim/apartment_objects.json`), and
+  their "usual rooms" are where they were put. The duck's guess of its own room keeps using them.
+- **Each run records what it was given:** the order of rooms, the names asked for and the file's
+  checksum, so that two sides of a comparison can be checked afterwards.
 
-## 7. Steps
+## 8. In the apps
+
+One record, in Mission Control's site, and one card that shows it, a shared part in `libs/web`. Each
+app shows it where its own question comes up; none keeps a copy.
+
+| App | Its question | What is added |
+| --- | --- | --- |
+| **Mission Control**, asking | What will it do? | The plan says where it looks first and why: "Kitchen first: mugs are usually there". The person can change the order before the start |
+| **Mission Control**, driving | What does it think it sees? | A thing appears on the map with its picture and name when it is seen, faint until it is sure |
+| **Mission Control**, the place | What is in my home? | "Areas and objects" becomes tiles by room, each with the picture, the name, the room and "seen 2 hours ago". A tile opens the card: who said what, correct it, name it, forget it, go there |
+| **Observatory**, replay and debrief | Why did it go there? | What it knew at that moment: the remembered place, the order of rooms and its reason, the word the model answered with. It is the run's own record, not today's memory |
+| **Workshop**, Worlds | Will a robot know this thing? | Each thing's name, close names and "can be moved" where it is picked. It says that this is never shown to the robot |
+| **Workshop**, a camera | Which names does this camera's model know? | The guided test that is there keeps its results by name: found, missed, from how far. The card links to it: "this model misses mugs beyond 2 m" |
+| **Workshop**, a recognition project | What should we train next? | Things people corrected are offered as pictures to label. A person chooses; nothing is collected by itself |
+
+The loop this makes: a person asks, the robot finds or misses, the person corrects, and the misses
+become the next training or practice world.
+
+Real homes: pictures and names of things in somebody's home stay on their installation. An export
+has
+them only when the person ticks it.
+
+## 9. Steps
+
+Each step works by itself, and is seen in an app.
 
 | Step | What | Proved by |
 | --- | --- | --- |
-| K1 | The book with its sources, filled from `kinds.json`; the 32 missing things and the cubes added; the test that shape and meaning go together | old behaviour unchanged; the test fails with an entry taken out |
-| K2 | A new name gets its entry from a language model, in the background | 30 things nobody wrote down, against answers a person wrote before; what is wrong is listed |
-| K3 | The planner reads the book: "the cup", "something to sit on" | new sentences in the request bench, and none of the old ones worse |
-| K4 | Likely rooms first (this is M5 of RFC-0065, with the book in place of the file) | before and after, by RFC-0065 section 7 |
-| K5 | The page: what the robot knows of a thing, from where, and correcting it | a mockup first |
-| K6 | New things of a world bring their meaning; kinds met by robots are offered to the designer | with RFC-0063's new catalogue entries |
+| T1 | "Find the mug": the search by name switched on for the camera robot in the simulator, in the showroom | ten goals each for mug, ball, book, bottle and teddy, the free local model, scored by the truth; every miss listed |
+| T2 | Likely rooms first, with the reason in the plan | before and after in homes where 7 of 10 things are where one expects them and 3 are not (RFC-0065 section 7); the 3 reported by themselves |
+| T3 | A mockup of the card and its places in the three apps | the operator's look |
+| T4 | The note, the card, Mission Control's tiles and corrections | a correction is there in the next run and in the plan |
+| T5 | The Observatory's "what it knew" | a debrief of a T2 run says why the first room was first |
+| T6 | The Workshop's three places | a corrected thing reaches a project's pictures by a person's choice |
 
-K1 is first: everything else needs it. It comes after the memory can tell whether two sightings are
-one thing: a description of the wrong thing is worse than none. The robotics lab would also keep it
-behind the three-box test; the operator decides.
+T1 waits for the camera robot to keep clear of things it has no size for (the navigation plan's step
+6) and for the operator's yes. The mockup, T3, needs neither and can come at any time.
 
-## 8. Cost
+## 10. Not covered
 
-One small question to a language model for each new kind, once per installation. The planner's model
-cost about 0.00013 dollars a call when it was measured. A free local model is tried first in K2.
+What a thing is worth, whom it belongs to, whether it is dangerous. Things on or in other things.
+Asking the camera's model openly what it sees during a search: such an answer has no size and no
+measured place; a separate look round while standing may do it later (RFC-0065 M3). Sharing between
+installations.
 
-## 9. Not covered
+## 11. Open questions
 
-Photographs or sounds in the book. What a thing is worth, whom it belongs to, whether it is
-dangerous.
-Learning to recognise a new thing by training: this is about knowing, not seeing. Two installations
-sharing a book.
+1. **Where the note is kept.** The site's `objects` table has no place for it, so T4 needs a new
+   version of Mission Control's store, or a file beside it. The operator decides before T4.
+2. **Pictures.** A picture of a thing is in its run today. If runs are deleted, the card loses it.
+   Keeping one small picture with the note would solve that.
