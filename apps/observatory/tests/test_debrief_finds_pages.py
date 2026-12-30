@@ -60,7 +60,7 @@ def stood(t, o):
 
 LOOK = """() => { const t = (id) => document.getElementById(id).textContent; return { head: t('headline'), note: t('note'), missing: t('missing'), gone: document.getElementById('missing').hidden,
   finds: [...document.querySelectorAll('.db-find')].map((li) => [li.querySelector('b').textContent, li.querySelector('a > span:last-child').textContent, !!li.querySelector('img')?.naturalWidth]),
-  marks: [...document.querySelectorAll('.db-tick')].map((a) => [a.getAttribute('aria-label'), parseFloat(a.style.left)]), pins: document.querySelectorAll('.pl .pl-thing').length,
+  marks: [...document.querySelectorAll('.db-tick')].map((a) => [a.getAttribute('aria-label'), parseFloat(a.style.left)]), pins: document.querySelectorAll('.floor .floor-thing').length,
   wide: document.documentElement.scrollWidth > innerWidth }; }"""
 
 up = ThreadingHTTPServer(("127.0.0.1", 0), Control)
