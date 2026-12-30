@@ -4,7 +4,8 @@ A detection (from a camera: a kind, a range and bearing, a size and a height ban
 with the duck's belief and associated with a tracked object of the same kind nearby — within the robot's limits.assoc_m, or
 unique_m for a kind a home has one of (kinds.json "unique": a fridge seen again after the belief drifted is the same fridge) —
 else it starts a new one. An object's position follows its recent detections (the belief drifts; the object should
-drift with it, not anchor the old frame), and it is confirmed after CONFIRM_N detections (one per camera look). From
+drift with it, not anchor the old frame), and it is confirmed after CONFIRM_N detections (one per camera look), for a
+remote model's from two places the robot stood at (SemanticMap.places_needed). From
 the confirmed objects: the room the duck is in (objects near and in sight vote for their kinds' rooms; the room
 changes only after it wins ROOM_TICKS looks in a row), an object by kind, and where to stand to reach one.
 """
@@ -74,9 +75,16 @@ class Tracked:
     gone_t: float | None = None
     missing: bool = False          # a pinned object expected and not seen for FORGET_N looks: flagged, never forgotten
     miss_pose: tuple | None = None # the pose (x, y, yaw) of the last counted miss; not saved: after a load the next look counts
+    places_needed: int = 1         # from how many places it must have been seen to be confirmed (SemanticMap.places_needed)
+    seen_from: list = field(default_factory=list)  # where the robot stood when it was seen, one (x, y) a place, no more than are needed
 
     @property
     def confirmed(self) -> bool:
+        return self.answered and (self.places_needed <= 1 or len(self.seen_from) >= self.places_needed)
+
+    @property
+    def answered(self) -> bool:
+        """Seen often enough, from however few places: worth driving to."""
         return self.n >= CONFIRM_N and not self.gone
 
     def summary(self) -> dict:
@@ -86,6 +94,7 @@ class Tracked:
                 "last_t": round(self.last_t, 1), "confidence": round(self.confidence, 2), "sources": self.sources,
                 "evidence": self.evidence, "label": self.label, "named_by": self.named_by, "pinned": self.pinned,
                 "misses": self.misses, "gone": self.gone, "gone_t": self.gone_t, "missing": self.missing,
+                **({"places": len(self.seen_from)} if self.places_needed > 1 else {}),
                 "parts": [[round(v, 3) for v in (q.x, q.y, q.hx, q.hy, q.yaw, q.z0, q.z1)] for q in self.parts]}
 
 
@@ -129,6 +138,7 @@ class SemanticMap:
         self.kinds = kinds
         self.limits = limits            # what the robot is: walk-over and overhead heights, where to stand, the association gates
         self.site_kind = site_kind      # a site's kind may change a kind's area hints (kinds.json "rooms_by_site")
+        self.places_needed = 1          # a new object is confirmed once seen from this many places, limits.vantage_m apart: 2 for a remote model's (enable_perception), whose answers to one view repeat its mistake
         self.objects: list = []
         self._next = {}
         self._room, self._lead, self._lead_n = None, None, 0
@@ -188,11 +198,13 @@ class SemanticMap:
                 o.misses, o.miss_pose, o.missing = 0, None, False
                 o.parts = [q.shifted(nx - o.x, ny - o.y) for q in o.parts]
                 o.x, o.y, o.n, o.last_t = nx, ny, o.n + 1, t
+                self._stood(o, pose)
                 self._matched.add(o.oid)
                 if o.confirmed and not was:
                     changes.append(("confirmed", o))
             else:
-                o = Tracked(self.new_id(d.kind), d.kind, cx, cy, [part], 1, t, t, self.kinds.get(d.kind, {}))
+                o = Tracked(self.new_id(d.kind), d.kind, cx, cy, [part], 1, t, t, self.kinds.get(d.kind, {}), places_needed=self.places_needed)
+                self._stood(o, pose)
                 self.objects.append(o)
                 self._matched.add(o.oid)
                 changes.append(("new", o))
@@ -202,6 +214,25 @@ class SemanticMap:
             if d.evidence:
                 o.evidence = (o.evidence + [d.evidence])[-EVIDENCE_KEEP:]
         return changes
+
+    def _stood(self, o: Tracked, pose: tuple) -> None:
+        """Count the place this look was made from, when it is a new one: a turn on the spot shows the same side of the thing."""
+        if len(o.seen_from) < o.places_needed and all(math.dist(pose[:2], q) > self.limits.vantage_m for q in o.seen_from):
+            o.seen_from.append(tuple(pose[:2]))
+
+    def stood_at(self, oid: str) -> None:
+        """The robot stands in front of it and saw it there: no further place is needed."""
+        for o in self.objects:
+            if o.oid == oid:
+                o.places_needed = 1
+
+    def drop(self, oid: str, t: float = 0.0) -> bool:
+        """The robot went to look and it is not there: an object not confirmed yet is gone, and one seen there later starts its places anew. True when it was dropped."""
+        for o in self.sighted():
+            if o.oid == oid:
+                o.gone, o.gone_t, o.seen_from = True, t, []
+                return True
+        return False
 
     def in_part(self, detections: list, pose: tuple) -> None:
         """The look also had these, cut by the picture's side: a part of a thing has no place, so nothing is added, counted or moved by it, but a known thing of its kind there is not missed in this look.
@@ -219,10 +250,10 @@ class SemanticMap:
         same wall end hides the object each time, which is not evidence it is gone; fullb-3, 8 misses from about one spot). A counted miss
         costs confidence; FORGET_N of them in a row and the object is gone (kept, not deleted; summary() says so), or, pinned (named by
         the operator), only flagged missing. A sighting resets the count. Returns the changes as
-        ("gone" | "missing", object) pairs. Call once per look, after integrate(). With `sighted` it is asked of the things not yet confirmed instead, and SIGHTED_FORGET_N is enough."""
+        ("gone" | "missing", object) pairs. Call once per look, after integrate(). With `sighted` it is asked of the things seen fewer than CONFIRM_N times instead, and SIGHTED_FORGET_N is enough."""
         changes = []
         half = math.radians(hfov_deg) / 2 * FORGET_FOV
-        for o in self.sighted() if sighted else self.confirmed():
+        for o in [q for q in self.sighted() if not q.answered] if sighted else self.confirmed():
             if o.oid in self._matched:
                 continue
             r = math.dist(pose[:2], (o.x, o.y))
@@ -266,6 +297,10 @@ class SemanticMap:
 
     def confirmed(self) -> list:
         return [o for o in self.objects if o.confirmed]
+
+    def answered(self) -> list:
+        """The things seen often enough to go and look at, confirmed or not: all of them where one place is enough."""
+        return [o for o in self.objects if o.answered]
 
     def sighted(self) -> list:
         """The things seen and not confirmed, and not found gone."""
@@ -373,6 +408,7 @@ class SemanticMap:
         for o in self.objects:
             o.x, o.y = math.cos(t[2]) * o.x - math.sin(t[2]) * o.y + t[0], math.sin(t[2]) * o.x + math.cos(t[2]) * o.y + t[1]
             o.parts = [q.moved(t) for q in o.parts]
+            o.seen_from = [(math.cos(t[2]) * x - math.sin(t[2]) * y + t[0], math.sin(t[2]) * x + math.cos(t[2]) * y + t[1]) for x, y in o.seen_from]
 
     def to_json(self) -> dict:
         return {"objects": [o.summary() for o in self.objects]}
