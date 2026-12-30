@@ -357,6 +357,7 @@ def main():
                 ask_model_checks(browser, scratch)
                 projects_checks(browser, base, scratch)
                 launch_checks(browser, sensors, scratch)
+                practice_checks(browser, sensors, scratch)
                 project_tiles_checks(browser, base)
             finally:
                 browser.close()
@@ -6679,6 +6680,95 @@ def projects_checks(browser, base, scratch):
     finally:
         proxy.shutdown()
         proxy.server_close()
+
+
+def practice_checks(browser, sensors, scratch):
+    """What a vision project practises (RFC-0066 T6): the test's misses and a person's corrections as two lists of pictures, nothing picked by itself, a pick kept as names, and each list alone when the
+    other cannot be had. Mission Control is a stand-in that answers as its CONTRACT.md says."""
+    folder = scratch / "practice"
+    folder.mkdir()
+    (folder / "units.json").write_text("{}")
+    ws, wport = start([str(WORKSHOP / ".venv" / "bin" / "outpost-workshop"), "serve", "--port", "0", "--units", str(folder / "units.json"), "--sensors", str(sensors), "--state", str(folder / "state")], ["workshop: "])
+    port = int(wport["workshop: "].rstrip("/").rsplit(":", 1)[1])
+    base, proxy, up = f"http://127.0.0.1:{port}", PrefixProxy(port, "/workshop"), [True]
+    pictures = sensors / "benches" / "recognition" / "showroom-1"
+    note = lambda value, by: {"is": {"value": value, "by": by}, "colour": None, "moves": {"value": True, "by": "assumed"}}
+    objects = [{"id": "o1", "kind": "bowl", "picture": "a" * 64, "note": note("mug", "operator")}, {"id": "o2", "kind": "teddy", "picture": "b" * 64, "note": note("cat", "operator")},
+               {"id": "o3", "kind": "red_cube", "picture": None, "note": note("red cube", "camera")}, {"id": "o4", "kind": "red_cube", "picture": None, "note": note("cube", "operator")}]
+
+    def answer(route):
+        path = urllib.parse.urlsplit(route.request.url).path
+        if not up[0]:
+            return route.fulfill(status=503, content_type="application/json", body=json.dumps({"ok": False, "error": {"code": "down", "message": "it is being restarted"}}))
+        if path.endswith("/picture"):
+            return route.fulfill(status=200, content_type="image/png", body=(pictures / ("mug-red.png" if "/o1/" in path else "cat.png")).read_bytes())
+        body = {"/control/api/v1/sites": {"ok": True, "sites": [{"id": "home", "name": "Home"}]}, "/control/api/v1/sites/home/objects": {"ok": True, "objects": objects, "forgotten": []}}.get(path)
+        return route.fulfill(status=200 if body else 404, content_type="application/json", body=json.dumps(body or {"ok": False, "error": {"code": "not_found", "message": path}}))
+
+    def post_project(path, body):
+        req = urllib.request.Request(f"{base}/api/v1/projects{path}", json.dumps(body).encode(), {"Content-Type": "application/json", "X-Client": "operator"})
+        with urllib.request.urlopen(req) as r:
+            return json.load(r)
+    try:
+        about = {"problem": "It misses small things from far away.", "baseline": {"used": "the free model", "commit": "a" * 40},
+                 "goal": {"measure": "things recognised in the showroom", "direction": "higher", "limits": [], "decision_rule": {"runs_per_scene": 1}}}
+        vid = post_project("", {"title": "Recognise things at home", "kind": "vision", **about})["id"]
+        robot = post_project("", {"title": "Drive better", "kind": "policy", "robot": "duck", "environment": "pollen", **about})["id"]
+        things = get_json(base, "/worlds/things")
+        free = things["models"][-1]["id"]
+        want = [f"test:{t['name']}" for t in sorted((t for t in things["things"] if t["found"][free] < t["asked"]), key=lambda t: t["found"][free] / t["asked"])]
+        for scheme, width in (("dark", 1440), ("light", 1440), ("dark", 390)):
+            tag = f"practice {scheme} {width}"
+            post_project(f"/{vid}/practice", {"things": []})
+            ctx, page, problems = open_page(browser, "about:blank", scheme, width=width)
+            ctx.route("**/control/**", answer)
+            page.goto(f"{proxy.base}/workshop/projects/{vid}")
+            page.wait_for_selector("#practice-test .pp-tile")
+            settle(page)
+            keys = lambda where: page.evaluate("(w) => [...document.querySelectorAll(w + ' .pp-tile')].map(b => b.dataset.practice)", where)
+            check(f"{tag}: the corrected things and the test's misses are two lists, worst first; a camera's own word and a shorter name for the same thing are no corrections",
+                  keys("#practice-corrected") == ["corrected:home/o1", "corrected:home/o2"] and keys("#practice-test") == want, [keys("#practice-corrected"), keys("#practice-test"), want])
+            check(f"{tag}: each says why it is there, with its picture", "it said bowl" in page.inner_text("#practice-corrected") and "missed 2 of 8" in page.inner_text("#practice-test")
+                  and page.evaluate("[...document.querySelectorAll('.pp-tile img')].every(i => i.complete && i.naturalWidth > 0)"), page.inner_text("#practice"))
+            check(f"{tag}: nothing is picked by itself, and there is nothing to save", page.locator(".pp-tile[aria-pressed=true]").count() == 0 and page.is_disabled("#practice-save"))
+            page.click("[data-practice='corrected:home/o1']")
+            page.click("[data-practice='test:Book']")
+            check(f"{tag}: a pick is not kept before Save", "2 things picked, not saved yet" in page.inner_text("#practice-said") and get_json(base, f"/projects/{vid}")["practice"]["things"] == [], page.inner_text("#practice-said"))
+            if SHOTS:
+                page.screenshot(path=str(SHOTS / f"practice-{scheme}-{width}.png"))
+            page.click("#practice-save")
+            page.wait_for_function("document.querySelector('#practice-said')?.textContent === '2 things picked'")
+            check(f"{tag}: Save keeps the names, and no picture", get_json(base, f"/projects/{vid}")["practice"]["things"] == [{"name": "Mug", "from": "corrected", "taken_for": "bowl", "object": "home/o1"},
+                  {"name": "Book", "from": "test", "taken_for": None, "object": None}], get_json(base, f"/projects/{vid}")["practice"])
+            page.wait_for_selector("#practice-test .pp-tile")        # drawn again after the save, its lists read again
+            settle(page)
+            up[0] = False
+            page.reload()
+            page.wait_for_selector("#practice-test .pp-tile")
+            settle(page)
+            check(f"{tag}: with Mission Control away the test's list is there, and what was picked stays", keys("#practice-corrected") == ["corrected:home/o1"] and keys("#practice-test") == want
+                  and page.locator(".pp-tile[aria-pressed=true]").count() == 2, [keys("#practice-corrected"), page.inner_text("#practice")])
+            up[0] = True
+            w = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+            left = [p for p in problems if "503" not in p]
+            check(f"{tag}: no sideways scroll, and no error but Mission Control's absence", w[0] <= w[1] and not left, [w, left])
+            ctx.close()
+        ctx, page, problems = open_page(browser, f"{base}/projects/{vid}", "dark", width=1440)
+        page.wait_for_selector("#practice-test .pp-tile")
+        check("practice: on the Workshop's own address it says how to see the corrections", "through the Observatory" in page.inner_text("#practice-corrected") or page.locator("#practice-corrected .pp-tile").count() == 1, page.inner_text("#practice-corrected"))
+        page.goto(f"{base}/sensors/oak")
+        page.wait_for_function(f"document.querySelector('#rec-practise')?.getAttribute('href') === 'projects/{vid}#practice'")
+        check("practice: a camera's page leads to the open vision project", True)
+        ctx.close()
+        ctx, page, problems = open_page(browser, f"{base}/projects/{robot}", "dark", width=1440)      # a page of its own: leaving the camera's page cuts off its pictures
+        page.wait_for_selector("#project-title")
+        check("practice: a robot policy's project has no such part", page.locator("#practice").count() == 0 and not problems, problems)
+        ctx.close()
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        ws.terminate()
+        ws.wait(10)
 
 
 def launch_checks(browser, sensors, scratch):

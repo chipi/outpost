@@ -1458,7 +1458,7 @@ class Workshop:
             raise ApiError(e.status, e.code, e.message) from None
 
     # ---- training projects (RFC-0059, P1): a record only ----
-    PROJECT_WRITES = {"attempts": "add_attempt", "refs": "attach_ref", "outcome": "record_outcome", "scores": "record_scores", "rooms": "record_rooms", "draft": "draft_conclusion", "conclude": "conclude",
+    PROJECT_WRITES = {"attempts": "add_attempt", "refs": "attach_ref", "outcome": "record_outcome", "scores": "record_scores", "rooms": "record_rooms", "practice": "practice", "draft": "draft_conclusion", "conclude": "conclude",
                       "goal": "edit_goal", "goal/lock": "lock_goal", "goal/amend": "amend_goal"}
 
     def _projects(self) -> "projects_mod.ProjectStore":
