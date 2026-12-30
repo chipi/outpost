@@ -148,7 +148,8 @@ function pairItem(p, isVerdict) {
     box.append(el('span', 'cp-who', `${name} · ${s.verdict}`), words, link);
     sides.append(box);
   }
-  li.append(sides);
+  const both = el('a', 'cp-open cp-both', 'See both drives side by side'); both.href = `../../drives?${new URLSearchParams({ a: p.a.run, b: p.b.run })}`;
+  li.append(sides, both);
   return li;
 }
 

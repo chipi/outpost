@@ -146,6 +146,7 @@ function finish() { $('cp').setAttribute('aria-busy', 'false'); S.ready = window
 mountPage([], () => [
   ...S.list.map((e) => ({ id: `pick.${e.id}`, title: `${S.picked.includes(e.id) ? 'Unpick' : 'Pick'} ${title(e)}, ${day(e.started)}`, section: 'Evaluations', keywords: [e.id], run: () => pick(e.id) })),
   ...(ordered().length ? [{ id: 'compare', title: 'Compare the two picked', section: 'Page', run: () => $('compareGo').click() }] : []),
+  { id: 'drives', title: 'Compare single drives', section: 'Page', run: () => $('drivesLink').click() },
   { id: 'search', title: 'Search the evaluations', section: 'Page', keywords: ['find', 'filter'], run: () => search.focus() },
 ], 'Evaluations');
 
