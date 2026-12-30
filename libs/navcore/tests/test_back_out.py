@@ -41,7 +41,7 @@ def robot(may=(0.6, 0.08), at=(0.5, 1.0, 0.0)):
     nav = Navigator.__new__(Navigator)
     nav._init_capture()
     nav.fp, nav.loco, nav._map_raw, nav.goal_clearance_m = prof.footprint, prof.locomotion, GRID, None
-    nav._back, nav._trail = may, Trail(may[0]) if may else None
+    nav._allow_back(SimpleNamespace(max_m=may[0], mps=may[1]) if may else None)
     nav.blocked, nav.drops, nav.edges, nav.abort, nav.speed_cap, nav._log, nav.runlog, nav._depth = [], [], [], None, None, None, None, None
     nav.pivot_obstacle_m, nav.object_costs, nav.semantic, nav.keepout = 0.16, False, None, []
     nav.drop_lethal_m = nav.drop_inflate_m = nav.edge_lethal_m = nav.edge_inflate_m = 0.1
@@ -98,6 +98,20 @@ nav = robot()
 drive(nav, 0.25, 0.0, 6.0)
 nav.abort = "stopped by the operator"
 check("a stop is a stop", not nav.back_out("no room to turn") and told(nav)["moved_m"] == 0.0 and all(v == 0.0 for v, _ in rob.sent[-2:]), told(nav))
+
+# the whole robot's own parts: the state stream still reaches the odometry when backing out is on (its record of the driven ground had the odometry trail's name: the belief stood still while the robot drove)
+nav = robot()
+drive(nav, 0.25, 0.0, 1.0)
+odom, late = [], []
+nav.localisation.on_odom = lambda t_ns, pose: odom.append(t_ns)
+nav._state_seen, nav._state_gap, nav._states, nav._pending, nav._beat = None, 0.0, [], [], None
+state = {"t_ns": 5, "odom": {"position": [0.0, 0.0, 0.0], "yaw": 0.0}}
+try:
+    nav._on_state(state)
+    why = None
+except Exception as exc:  # noqa: BLE001 - what the state stream's thread would die of
+    why = f"{type(exc).__name__}: {exc}"
+check("with backing out on, a robot's state is still taken in", odom == [5] and why is None, why)
 
 # the leg: refused, backed out, tried again; at most twice; never for a robot that may not
 NO = {"status": "refused", "why": "no room to turn (0.11 m to an obstacle, inf m to a drop)"}
