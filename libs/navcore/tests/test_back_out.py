@@ -41,7 +41,7 @@ def robot(may=(0.6, 0.08), at=(0.5, 1.0, 0.0)):
     nav = Navigator.__new__(Navigator)
     nav._init_capture()
     nav.fp, nav.loco, nav._map_raw, nav.goal_clearance_m = prof.footprint, prof.locomotion, GRID, None
-    nav._allow_back(SimpleNamespace(max_m=may[0], mps=may[1]) if may else None)
+    nav._allow_back(SimpleNamespace(retrace_m=may[0], retrace_mps=may[1]) if may else None)
     nav.blocked, nav.drops, nav.edges, nav.abort, nav.speed_cap, nav._log, nav.runlog, nav._depth = [], [], [], None, None, None, None, None
     nav.pivot_obstacle_m, nav.object_costs, nav.semantic, nav.keepout = 0.16, False, None, []
     nav.drop_lethal_m = nav.drop_inflate_m = nav.edge_lethal_m = nav.edge_inflate_m = 0.1
