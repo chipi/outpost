@@ -48,6 +48,33 @@ def drive(setup, nearest_mm=600, goal=(2.0, 1.0)):
     return nav, [json.loads(line) for line in nav._log.getvalue().splitlines()]
 
 
+# ---- the reflex on the floor (ch29-s505 and ch27-s4 of 2026-12-30: straight after a look down the nearest return was the floor's) ----
+def on_the_floor(low=False, rel=((0.14, 0.0, 0.004, "floor"), (0.3, 0.0, 0.01, "floor"), (1.2, 0.2, 0.2, "obstacle")), block=None):
+    def setup(nav):
+        view = stub(placed=True, pose=(1.0, 1.0, 0.0), points=[], block=block)
+        view.rel = list(rel)
+        nav._last_placed = nav._fv = view
+        if low:
+            nav.range.low_points = lambda *a, **k: [(0.14, 0.0)]
+
+        def hook(n, k):
+            n.range._nearest_mm = 600       # the head is up again after the stop
+        nav.hook = hook
+    return setup
+
+
+AHEAD_POINT = [(1.14, 1.0)]
+nav, rows = drive(on_the_floor(), nearest_mm=140)
+stops = [r for r in rows if r.get("event") == "reflex_stop"]
+check("a stop for a return the placed frame reads as floor: it stops, and remembers no obstacle there", len(stops) == 1 and nav.blocked == [], (len(stops), nav.blocked))
+near_point = lambda n: [b for b in n.blocked if math.dist(b, AHEAD_POINT[0]) < 0.01]  # noqa: E731
+nav, rows = drive(on_the_floor(low=True), nearest_mm=140)
+check("... but with a low return in that frame (a box a few cm high reads as floor) the point ahead is kept, as before", len(near_point(nav)) >= 1, nav.blocked[:3])
+nav, rows = drive(on_the_floor(rel=((0.14, 0.0, 0.2, "overhead"), (0.3, 0.0, 0.01, "floor"))), nearest_mm=140)
+check("... and with something else nearest in that frame too", len(near_point(nav)) >= 1, nav.blocked[:3])
+nav, rows = drive(on_the_floor(block=0.14), nearest_mm=140)
+check("... and when the corridor was blocked as well", len(near_point(nav)) >= 1, nav.blocked[:3])
+
 # ---- depth ----------------------------------------------------------------------------------------------------------------------
 P = stub(placed=True, pose=(1.0, 1.0, 0.0), points=[[1.2, 1.0, 0.1, "o"]])
 
