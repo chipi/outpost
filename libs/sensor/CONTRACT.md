@@ -849,9 +849,11 @@ starts it for a simulated robot whose depth camera is rendered.
   (ADR-0022), and names no `control` and no `recordings` address. The referee records
   for a goal through the control address a row names, and that would render for the whole drive.
 - It reads the picture and its intrinsics alone. No pose, no truth, nothing sent back (ADR-0022).
-- Not measured: what two pictures a second cost a drive that is being watched, in the simulator's
-  tick times and in the age of `range.view`, which the same simulator renders. If watching moves
-  either, a watched run has to say so in its record; none does today.
+- **What watching costs a drive:** nothing measurable (2026-12-30, four drives watched and four not):
+  position corrections 1.12 and 1.11 a second, tick gaps 119.5 and 118.8 ms, view age 247 and
+  216 ms (95th percentiles). It asks with `max_age_ms`, so it is given the render the navigator's
+  view just made: 170 of 171 asks. Without that, corrections fell to 78 %. While no navigator asks
+  for views, the watcher's pictures are renders of its own. A watched run needs no mark.
 
 ## Detections (V7)
 
