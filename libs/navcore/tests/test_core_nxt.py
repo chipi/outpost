@@ -268,6 +268,42 @@ finally:
     stub.close()
     time.sleep(0.1)
 
+# a goal so near a wall the map knows that the safety stop holds the robot short of it: every new route is stopped in the same place, so the leg ends there and does not
+# try for the 15 s without progress (2026-12-30: 10 of 10 such waits in 91 searches ended "stalled", up to 47 stops each; none got on after the third stop's new route)
+class ByTheWall(Stub):
+    @property
+    def range_m(self):
+        return max(0.03, 0.45 - self.x - 0.08)
+
+    @range_m.setter
+    def range_m(self, _):
+        pass
+
+
+stub = ByTheWall("held")
+log = tmp / "held.jsonl"
+nav = Core({"robot": stub.robot_path, "depth": stub.depth_path}, lambda: profile("nxt"), log=log, client="lego-core-test")
+nav.map_source = PriorStub()
+try:
+    deadline = time.monotonic() + 5
+    while nav.state.latest is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    nav.loco = Profile({**nav.loco.data, "goal_tol_m": 0.08})        # as the camera robot's: the NXT's own calls it reached before the stop has held it
+    began = time.monotonic()
+    out = nav.go_to((0.25, 0.0), 30.0)
+    took = time.monotonic() - began
+    nav.log_written()
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    stops = [r for r in rows if r.get("event") == "reflex_stop"]
+    said = [r for r in rows if r.get("event") == "stalled"]
+    check("held short of a goal by the safety stop, the leg ends stalled after the sixth stop in one place, not after 15 s", out.get("status") == "stalled" and len(stops) == 6 and took < 10.0,
+          (out, len(stops), round(took, 1)))
+    check("... and says that it was the safety stop, with how often", len(said) == 1 and "safety stop" in out.get("why", "") and said[0]["decision"]["values"].get("stops") == 6, (out, said))
+finally:
+    nav.close()
+    stub.close()
+    time.sleep(0.1)
+
 # a goal run of the NXT written by the navigator (RFC-0038 step 9c): the core, given navcore's RunWriter with the NXT's robot record, its signals and
 # its sensor's frame kind, drives to a goal 0.6 m ahead with the ultrasonic reading 2.0 m; the run is a file the run format's reader, its validator and the
 # catalog the Observatory serves from read without a reject

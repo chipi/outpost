@@ -30,7 +30,7 @@ from navcore.clock import current, stepped, thread, time, wait
 from navcore.decision import decision
 from navcore.follow import FollowState, Twist, face_route, faced, step, wrap
 from navcore.frames import compose, inverse, move_xy
-from navcore.goals import STALLED_WHY, NO_PROGRESS_S, PROGRESS_M, Progress, goal_ring, goal_rings, plan_narrowing
+from navcore.goals import HELD_WHY, STALLED_WHY, NO_PROGRESS_S, PROGRESS_M, Progress, goal_ring, goal_rings, plan_narrowing
 from navcore.grid import FREE_COST, LETHAL_COST, CostGrid, EmptyMap, clearance, keep_current, nearest_free, path_length, plan, thin
 from navcore.interfaces import RULES, RunWriter
 from navcore.mapsource import LiveMap, free_box_of
@@ -1989,6 +1989,11 @@ class Navigator:
                 self.move(Twist())
                 self._remember_stop(near, pose)
                 self.record(event="reflex_stop", nearest_mm=near, block_m=self._block, pose=pose, decision=reflex)
+                if in_place.held:
+                    left = math.dist(pose[:2], goal)
+                    self.record(event="stalled", goal=goal, pose=pose, path_left_m=round(left, 2),
+                                decision=decision("stalled", HELD_WHY, stops=in_place.count, path_left_m=round(left, 2)))
+                    return {"status": "stalled", "why": HELD_WHY, "time_s": round(now - start, 1), "reflex_stops": reflex_stops}
                 self.survey()
                 # Face the path before walking again: the reflex watches straight ahead, the path may bend past what
                 # stopped it (exploring b3 r2: the cabinet's corner 0.11 m to the side of the heading, the path clear

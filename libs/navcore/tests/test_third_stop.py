@@ -23,6 +23,8 @@ check("one stop and a second say nothing", not stops.add(0.0, HERE) and not stop
 check("the third in the same place does", stops.add(0.6, (1.52, 1.51, 0.3)) and stops.repeated)
 check("... and stays so until a stop comes elsewhere", stops.add(0.9, HERE) and not stops.add(1.2, (1.6, 1.5, 0.0)) and not stops.repeated)
 stops = StopsInPlace()
+check("the sixth in one place: the robot is held there", [stops.add(0.5 * k, HERE) and stops.held for k in range(6)] == [False] * 5 + [True])
+stops = StopsInPlace()
 check("stops far apart in time are not one place's", not any(stops.add(t, HERE) for t in (0.0, 7.0, 14.0, 21.0)))
 stops = StopsInPlace()
 check("a robot that gets on between its stops is not stuck", not any(stops.add(0.5 * k, (1.0 + 0.05 * k, 1.5, 0.0)) for k in range(10)))

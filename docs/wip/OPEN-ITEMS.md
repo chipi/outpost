@@ -37,6 +37,11 @@ operator's file, all six failed "which robot?".
 
 ## 3. Decided or planned, not built
 
+**The Observatory, two runs side by side (the operator, 2026-12-30: "on backlog"):** pick two runs and
+see them together on one page: both on the same plan, played on one clock or lined up at a chosen
+event, with where the robot was and where it believed it was, and the numbers that differ. Used for
+before and after comparisons, which are drawn by hand from two runs today. Not designed yet.
+
 **Phase C leftovers:**
 
 - ~~C2's consolidations 2 and 6: the gate programs as one component (`outpost_gate`), the MuJoCo

@@ -13,6 +13,7 @@ from navcore.grid import plan
 PROGRESS_M = 0.10
 NO_PROGRESS_S = 15.0
 # The path is the one it planned on its own map, from where it believes it is: the true way can get shorter while it stalls.
+HELD_WHY = "the safety stop holds the robot here, whatever the route"
 STALLED_WHY = f"{NO_PROGRESS_S:.0f} s without getting closer, by its own map"
 
 # The navigator's fixes under test, each off unless named (--nav-fix; docs/wip/LEARNING-ARC-FINDINGS.md, the navigator's failures):
