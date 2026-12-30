@@ -32,10 +32,11 @@ class NotInTheRecording(RuntimeError):
 
 
 class Answers:
-    """The map service as the drive heard it: a call is answered with the recorded answer to the same call between this row and the end of the correction (`fixed`)."""
+    """The map service as the drive heard it: a call is answered with the recorded answer to the same call between this row and the end of the correction (`fixed`). What arrived while the drive waited
+    for that answer is `told` first, as it was then."""
 
-    def __init__(self, rows: list):
-        self._rows, self.at = rows, 0
+    def __init__(self, rows: list, told=lambda row: None):
+        self._rows, self._told, self.at = rows, told, 0
 
     def call(self, method: str, params: dict | None = None) -> dict:
         for k in range(self.at, len(self._rows)):
@@ -43,6 +44,8 @@ class Answers:
             if r["kind"] == "note" and r["what"] == "fixed":
                 break
             if r["kind"] == "call" and r["method"] == method and r["link"] == "map":
+                for passed in range(self.at, k):
+                    self._told(passed)
                 self.at = k + 1
                 if "failed" in r:
                     raise ConnectionError(f"{method}: {r['failed']} in the drive")
@@ -76,35 +79,46 @@ def read(path) -> list:
 
 
 def play(rows: list, plugin, clock: Clock | None = None) -> list:
-    answers, fixes, got = Answers(rows), [], None
-    plugin.bind(answers if plugin.source else None)
-    for k, r in enumerate(rows):
+    fixes, got, given = [], None, set()
+
+    def told(k: int) -> None:
+        """Row k's message handed to the plugin, once."""
+        r = rows[k]
+        if k in given or r["kind"] not in ("stream", "call"):
+            return
+        given.add(k)
         if clock is not None:
             clock.now = r["t"]
-        if r["kind"] == "stream":
-            if r["msg"].get("method") == "robot.state":
-                s = r["msg"]["params"]
-                plugin.on_odom(s["t_ns"], odom_pose(s))
-        elif r["kind"] == "call":
-            view = (r.get("msg") or {}).get("result") if r["method"] == "range.view" else None
-            if view and view.get("status") == "answer" and hasattr(plugin, "sight"):
+        if r["kind"] == "stream" and r["msg"].get("method") == "robot.state":
+            s = r["msg"]["params"]
+            plugin.on_odom(s["t_ns"], odom_pose(s))
+        elif r["kind"] == "call" and r["method"] == "range.view" and hasattr(plugin, "sight"):
+            view = (r.get("msg") or {}).get("result")
+            if view and view.get("status") == "answer":
                 plugin.sight(view["captured_at_ns"], [tuple(p) for p in view["points"]])
-        elif r["kind"] == "note":
-            answers.at = k + 1
-            what = r["what"]
-            if what == "commanded":
-                plugin.commanded(r["vx"], r["vyaw"], r["vy"])
-            elif what == "know" and hasattr(plugin, "know"):
-                plugin.know(r["grid"])
-            elif what == "place":
-                plugin.place(tuple(r["pose"]))
-            elif what == "nudge":
-                plugin.nudge(r["dx"], r["dy"])
-            elif what == "fix":
-                got = plugin.fix(lambda **event: None)
-            elif what == "fixed":
-                pose = plugin.pose()
-                fixes.append(Fix(r["i"], r["t"], bool(got), tuple(pose) if pose else None, bool(r["taken"]), tuple(r["pose"]) if r["pose"] else None))
+
+    answers = Answers(rows, told)
+    plugin.bind(answers if plugin.source else None)
+    for k, r in enumerate(rows):
+        told(k)
+        if r["kind"] != "note":
+            continue
+        if clock is not None:
+            clock.now = r["t"]
+        answers.at, what = k + 1, r["what"]
+        if what == "commanded":
+            plugin.commanded(r["vx"], r["vyaw"], r["vy"])
+        elif what == "know" and hasattr(plugin, "know"):
+            plugin.know(r["grid"])
+        elif what == "place":
+            plugin.place(tuple(r["pose"]))
+        elif what == "nudge":
+            plugin.nudge(r["dx"], r["dy"])
+        elif what == "fix":
+            got = plugin.fix(lambda **event: None)
+        elif what == "fixed":
+            pose = plugin.pose()
+            fixes.append(Fix(r["i"], r["t"], bool(got), tuple(pose) if pose else None, bool(r["taken"]), tuple(r["pose"]) if r["pose"] else None))
     return fixes
 
 
