@@ -14,16 +14,17 @@ records the inventory in its run, and saves a site back."""
 
 import json
 import socketserver
+import sys
 import threading
 from pathlib import Path
 
 from navcore import contract
 from navcore.camera import CameraClient
 from navcore.client import LeaseLost
-from navcore.clock import current, thread
+from navcore.clock import current, thread, time
 from navcore.decision import decision
 from navcore.explorer import ENDS, Explorer
-from runfile import jsonrpc, parentwatch, steppedclock
+from runfile import jsonrpc, parentwatch, steppedclock, told
 from runfile.jsonrpc import UnknownMethod
 from runfile.navcontract import ENDS as GOAL_ENDS
 from worldmodel.objects import load_kinds
@@ -105,6 +106,7 @@ class Payload:
             self.state, self.reason, self.result, self.broken, self.cancelled = "running", None, None, None, None
         for name in spec.get("not_enforced") or []:
             self.nav.anomaly("guardrail_unenforced", f"the runner cannot check {name}: it has no truth", values={"guardrail": str(name)})
+        told.note("goal", spec=spec)
         thread(f"goal-{kind}", self._work, (kind, spec)).start()
         return {"run_key": self.runlog.key}
 
@@ -248,6 +250,16 @@ class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
 
+def add_inputs_arg(ap) -> None:
+    ap.add_argument("--inputs", type=Path, metavar="FILE", help="everything the navigator is told is kept in this file, for a playback (RFC-0067); off unless given")
+
+
+def keep_inputs(path: Path | None, sockets: dict, name: str, version: str, variant: str | None) -> None:
+    """Called before the payload is built: its navigator listens from its first line on. `serve` closes the file. Nothing when no file is asked for."""
+    if path is not None:
+        told.keep(path, sockets, {"program": name, "version": version, "args": sys.argv[1:], "variant": variant}, time.monotonic)
+
+
 def serve(payload: Payload, listen: Path, label: str = "payload") -> None:
     """Answer the runner on the unix socket `listen` until the payload is stopped. A robot's command parses its own arguments, builds its
     Payload and calls this."""
@@ -260,5 +272,6 @@ def serve(payload: Payload, listen: Path, label: str = "payload") -> None:
         srv.serve_forever()
     finally:
         payload.close()
+        told.stop()
         listen.unlink(missing_ok=True)
 
