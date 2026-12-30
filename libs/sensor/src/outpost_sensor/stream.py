@@ -366,6 +366,11 @@ class BrowserFace:
                 channel.mode = self._modes[channel.mode.name]
                 channel.image = self._modes[channel.mode.image]
 
+    def watched(self, stream: str) -> bool:
+        """Whether anybody is subscribed to the stream's channel; True for a channel that is not one Foxglove channel and so cannot say."""
+        channel = getattr(self._images[stream], "_channel", None)
+        return channel.has_sinks() if hasattr(channel, "has_sinks") else True
+
     def publish_frame(self, frame: Frame | DetectionSet | ImuSample | PoseSample | ReadingSample) -> None:
         self._images[frame.stream].log(frame)
 
