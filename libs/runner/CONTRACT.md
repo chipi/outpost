@@ -470,8 +470,10 @@ service changes nothing.
   none is sent when the profile names none, and the run's `parts.rate_hz` says what the reader
   used). The file goes to
   `TruthCopy.add_part` before the first pump, so the run record names it (`parts`).
-- **The end.** `GoalWatch.finish` stops the recording and releases the controller before the copy's
-  last pump, and finishes the copy with `part_until_ns`, the stop's wall time: the copy's last
+- **The end.** `GoalWatch.finish` stops the recording and releases the controller
+  (`controller.release`, answered before the connection closes, so a goal that starts at once is not
+  refused; 2026-12-30) before the copy's last pump,
+  and finishes the copy with `part_until_ns`, the stop's wall time: the copy's last
   window is extended to it (RFC-0053 Q29, `TruthCopy.finish`), so a record written at the stop is
   merged and not cut as `outside`. Only the last window is extended; a gap between two windows is
   cut as before, and so is a record after the stop.

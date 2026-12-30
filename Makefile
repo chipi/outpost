@@ -282,7 +282,7 @@ test-mission-control: sync-mission-control sync-gate sync-libs sync-modelgate-se
 .PHONY: test-runner-sim
 test-runner-sim: sync-libs sync-gate sync-perception ## The runner and the NXT's and the EV3's navigators end to end on MuJoCo (RFC-0038 steps 10 and 11): the scene mode and a prior map judged by the simulator's truth, the free box refused, the truth guard, the run read as the Observatory reads it; a reader's recording (libs/sensor's fake device, run as a program) merged into the official run (VIEWER-PLATFORM-PLAN step 2); on free loopback ports, taking the simulator lock itself (outpost_host); the goal as Mission Control sends it is sim-core-goals
 	@(cd libs/sensor && uv sync --frozen --quiet) || exit 1
-	@for t in test_nxt_navigator_sim test_ev3_navigator_sim test_part_fake_reader test_part_hand_off test_perception_hand_off; do \
+	@for t in test_nxt_navigator_sim test_ev3_navigator_sim test_part_fake_reader test_part_give_back test_part_hand_off test_perception_hand_off; do \
 	  log=$$(mktemp); \
 	  if (cd libs/runner && uv run --frozen python tests/$$t.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/runner/tests/$$t.py"; \
 	  else echo "FAIL libs/runner/tests/$$t.py"; cat $$log; rm -f $$log; echo "test-runner-sim FAIL"; exit 1; fi; rm -f $$log; \
