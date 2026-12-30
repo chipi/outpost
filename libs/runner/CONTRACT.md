@@ -288,7 +288,7 @@ field a goal of Mission Control has. An evaluation's runs are `evaluation:<evalu
 | `pass` | the end is `reached` or `done` and the truth is within `reached_m` of the goal |
 | `fail` | any other end, a belief of reached with the truth farther away, or a goal over its time limit plus 120 s (cancelled, state `unfinished`) |
 | `refused` | the placement failed (`cannot_place`...), or the referee or the navigator refused the goal (`free_box_blind_hazard`, `no path on the map`...); `reason` says which |
-| `no_verdict` | the referee found the run's clock too slow to judge (`rtf_low`) |
+| `no_verdict` | the referee found the run's clock too slow to judge (`rtf_low`), or its truth sampler stopped on the way (`truth_lost`) |
 | `missing` | the robot did not come up, or the repeat did not run |
 
 A goal item's record in `items[]` adds `kind: "goal"`, `start`, `goal` and `map`, and its `counts`

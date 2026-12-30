@@ -392,7 +392,8 @@ class GoalWatch:
         return {"key": self.key, "state": self.state, "broken": self.broken, "truth_checked": self.guard.checked if self.guard else [], "not_enforced": self.not_enforced,
                 "clock": self.sampler.clock() if self.sampler else None, "sampler": self.sampler.timing() if self.sampler else None,
                 **({"real_s": round(time.monotonic() - self._began, 3)} if self.clock is not time else {}),
-                "no_verdict": f"rtf_low: {self.rtf_low['rtf']} under {self.runner.rtf_low}" if self.rtf_low else None,
+                "no_verdict": f"rtf_low: {self.rtf_low['rtf']} under {self.runner.rtf_low}" if self.rtf_low else
+                f"truth_lost: {self.sampler.error}" if self.sampler and self.sampler.error else None,      # the sampler does not try again: what broke a rule in between was not seen
                 "truth_samples": self.sampler.samples if self.sampler else 0, "truth_error": self.sampler.error if self.sampler else None, "truth_copy": self.copy.stats(),
                 "truth_connections": dict(self.route), "evaluator_profile": self.evaluator, "navigator_profile": self.navigator_profile,
                 "evaluator_scene": self.runner.evaluator_scene, "evaluator_truth": self.evaluator_truth, "build": self.build,
