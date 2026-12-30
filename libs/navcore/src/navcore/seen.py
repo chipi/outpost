@@ -25,12 +25,16 @@ TURN_S, TURN_TRIES = 8.0, 3     # one turn takes at most this long (explorer.tur
 
 
 class Seeker:
-    def __init__(self, nav, explorer: Explorer, kind: str, name: str, seconds: float, within: list | None = None, on_target=lambda xy: None, search: bool = False, more: dict | None = None):
+    def __init__(self, nav, explorer: Explorer, kind: str, name: str, seconds: float, within: list | None = None, on_target=lambda xy: None, search: bool = False, more: dict | None = None,
+                 remembered: list | None = None):
         """`within`: the outline of the area the goal is limited to, or None. `search`: when the look round finds nothing, go on to where the unseen floor of the map can be seen (RFC-0061).
-        `more`: {kind: its name} to find in one search, `kind` and `name` among them; the search goes on until each has been driven up to (contract 1.15)."""
+        `more`: {kind: its name} to find in one search, `kind` and `name` among them; the search goes on until each has been driven up to (contract 1.15).
+        `remembered`: where the site last had such things ({id, kind, x, y, last_seen}): a search looks there before anywhere else, and finds only by its own pictures (RFC-0065)."""
         self.wanted = dict(more or {kind: name})        # the kinds still to be found
         self.several = more is not None
         self.within, self.search_on = within, search
+        self.remembered = [q for q in remembered or [] if within is None or inside((q["x"], q["y"]), within)] if search else []       # the places not looked at yet
+        self.whole = False      # a whole round of looks was made where the search began
         self.views = None       # what floor a search has looked at (navcore.viewpoints)
         self.nav, self.explorer, self.on_target = nav, explorer, on_target
         self.end = time.monotonic() + seconds
@@ -151,7 +155,7 @@ class Seeker:
                                    confirmed=bool(self.known()))
                 if self.known():
                     return True, None
-        self.looked_from = []       # the round is complete: the search counts all the floor round here
+        self.whole = True       # the search counts all the floor round here
         unanswered = sum(q["answers"] == 0 for q in looks)
         if self.search_on and not self.over() and not self.nav.intake.final and self.nav.intake.counts["placed"]:
             return self.search(unanswered)
@@ -159,6 +163,64 @@ class Seeker:
 
     def costs(self):
         return self.nav.grid().with_points(self.nav.blocked + self.nav.semantic_points())
+
+    def viewpoints(self) -> Viewpoints:
+        nav = self.nav
+        if nav._map_raw is None:
+            self.costs()        # the map is fetched with the first grid
+        return Viewpoints(nav._map_raw, SURE * float(nav.perception_info["range_m"]), nav.pivot_obstacle_m, lambda p: self.within is None or inside(p, self.within))
+
+    # ---- what the site remembers (RFC-0065) --------------------------------------------------------------------------------
+    def next_remembered(self, views: Viewpoints) -> dict | None:
+        """The place to look at next, taken off the list: one in view from here first, then the latest seen."""
+        at = self.nav.loc.pose()[:2]
+        self.remembered = [q for q in self.remembered if q["kind"] in self.wanted]
+        if not self.remembered:
+            return None
+        best = min(self.remembered, key=lambda q: (not (math.dist(at, (q["x"], q["y"])) <= views.range_m and views.clear(at, (q["x"], q["y"]))), -(q["last_seen"] or 0.0)))
+        self.remembered.remove(best)
+        return best
+
+    def look_first(self) -> bool:
+        """Whether a look at the places where the site last had a wanted thing confirms one. Each gets two looks at most, from two places, the second nearer; a place the robot cannot get to or see says
+        nothing, and is left. What is found is found by this run's pictures, and it need not be the thing remembered."""
+        nav, views = self.nav, None
+        nav.intake.moving = nav.intake.moving or bool(self.remembered)
+        while self.remembered and not self.over() and not nav.intake.final and not self.known():
+            views = views or self.viewpoints()
+            place = self.next_remembered(views)
+            if place is None:
+                break
+            at, before = (place["x"], place["y"]), None
+            for far_m in (views.range_m, views.range_m / 2):
+                if self.over() or nav.intake.final:
+                    break
+                here = nav.loc.pose()[:2]
+                stand = views.stand_for(self.costs(), here, at, far_m, before)
+                self.explorer.note(event="look_first", object=place["id"], kind=place["kind"], at=[round(v, 2) for v in at], to=stand and [round(v, 2) for v in stand],
+                                   decision=decision("look_first", f"the site last had a {self.wanted[place['kind']]} there" + ("" if stand else ": no place to look at it from"), last_seen=place["last_seen"]))
+                if stand is None:
+                    break
+                if stand != here:
+                    out = nav.go_to(stand, max(self.end - time.monotonic(), 0.0))
+                    if self.known():
+                        return True
+                    if out["status"] != "reached":
+                        self.explorer.note(event="search_leg_failed", to=[round(v, 2) for v in stand], why=out.get("why") or out["status"])
+                        break
+                x, y, _ = nav.loc.pose()
+                if not self.face(math.atan2(at[1] - y, at[0] - x)):
+                    break
+                stood = nav.loc.pose()
+                answers = self.look_here()
+                self.places += bool(self.looked_from) and stand != here
+                if answers:
+                    self.looked_from.append(stood)
+                self.explorer.note(event="looked_first", object=place["id"], answers=answers, confirmed=bool(self.known()))
+                if self.known():
+                    return True
+                before = stood[:2]
+        return bool(self.known())
 
     def search(self, unanswered: int) -> tuple:
         """(whether the kind is confirmed, why not): from place to place, each the one that shows the most unseen floor for the way to it, looking only along the headings that show some (or that
@@ -169,11 +231,10 @@ class Seeker:
         costs = self.costs()
         views = self.views
         if views is None:
-            views = self.views = Viewpoints(nav._map_raw, SURE * float(nav.perception_info["range_m"]), nav.pivot_obstacle_m, lambda p: self.within is None or inside(p, self.within))
-            if self.looked_from:        # the round was left for an object: only the headings it had an answer for are seen
-                for x, y, heading in self.looked_from:
-                    views.seen |= views.sector((x, y), heading, half)
-            else:
+            views = self.views = self.viewpoints()
+            for x, y, heading in self.looked_from:      # a round left for an object, or a look at a remembered place: only the headings that had an answer are seen
+                views.seen |= views.sector((x, y), heading, half)
+            if self.whole:
                 views.seen |= views.view(nav.loc.pose()[:2])
         began_ns = self.now_ns()
         while not self.over() and not nav.intake.final and self.lost < LEGS_LOST:
@@ -285,7 +346,7 @@ class Seeker:
             self.nav.intake.moving = False
 
     def find(self) -> tuple:
-        ok, why = self.look_round()
+        ok, why = (True, None) if self.look_first() else self.look_round()
         if not ok:
             return (*why, None)
         last = None
@@ -325,11 +386,11 @@ class Seeker:
         """One tour for every kind wanted: each object confirmed on it is driven up to and checked as one alone is, and the tour goes on from there with the kinds left and the floor not seen yet.
         `not_found` only when the tour is complete; one cut short by the time, the calls or places the robot could not get to has failed, and says what it did find."""
         found, missed = [], {}
-        ok, why = self.look_round()
+        ok, why = (True, None) if self.look_first() else self.look_round()
         while ok and self.wanted and not self.over():
             known = self.known()
             if not known:
-                ok, why = self.search(0)
+                ok, why = (True, None) if self.look_first() else self.search(0)
                 continue
             stood, last = self.visit(known)
             if stood:

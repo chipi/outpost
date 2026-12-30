@@ -419,6 +419,35 @@ check("... one that is there is found by this run's own pictures", got["state"] 
 got, rows, pose = run([("red_cube", 1.2, 0.0)])
 check("... and a site that remembers nothing says nothing", got["state"] == "reached" and not [q for q in rows if q.get("event") == "remembered"], got["state"])
 
+# ... and it looks there first (RFC-0065 M2), when the goal may search
+def recall(cubes, *places, seconds=130.0, **kw) -> tuple:
+    return run(cubes, map=ROOMS, minutes=2.0, seconds=seconds, search=True, seed={"areas": [], "objects": [{**known(f"obj-{n}", kind, x, y), "last_seen": seen} for n, (kind, x, y, seen) in enumerate(places)]}, **kw)
+
+
+def events(rows, *names) -> list:
+    return [q["event"] for q in rows if q.get("event") in names]
+
+
+w.walls = (rooms, (-3.0, -1.5))
+got, rows, pose = recall([("red_cube", 2.2, -0.9)], ("red_cube", 2.2, -0.9, 100.0))
+check("a cube remembered in the other room is driven to at once: found with no look round and no search", got["state"] == "reached" and off(pose, (2.2, -0.9)) < STAND_M + 0.25
+      and events(rows, "look_round", "look_again", "search") == [], (got["state"], got["reason"], pose, events(rows, "look_first", "looked_first", "look_round", "search")))
+got, rows, pose = recall([("red_cube", -1.5, 0.3)], ("red_cube", 2.2, -0.9, 100.0))
+stood = [q["to"] for q in rows if q.get("event") == "look_first" and q["to"]]
+check("one that was moved: two looks from two places at most, then the search finds it where it is now", got["state"] == "reached" and off(pose, (-1.5, 0.3)) < STAND_M + 0.25 and 1 <= len(stood) <= 2
+      and (len(stood) < 2 or off(stood[0], stood[1]) >= 0.45) and "look_round" in events(rows, "look_round"), (got["state"], got["reason"], pose, stood))
+got, rows, pose = recall([], ("red_cube", 2.2, -0.9, 100.0))
+share = int(got["reason"].split("saw ")[1].split("%")[0]) if "saw " in (got["reason"] or "") else 0
+check("one that is nowhere is still not_found, after all the floor was looked at", got["state"] == "not_found" and share >= 90, (got["state"], got["reason"]))
+got, rows, pose = recall([("red_cube", -1.5, 0.3)], ("red_cube", 5.0, 5.0, 100.0))
+check("a place that cannot be looked at costs no drive and ends nothing", got["state"] == "reached" and [q["to"] for q in rows if q.get("event") == "look_first"] == [None], (got["state"], got["reason"]))
+got, rows, pose = recall([("red_cube", 2.2, -0.9)], ("red_cube", 2.2, 0.9, 50.0), ("red_cube", 2.2, -0.9, 100.0))
+check("of two places out of sight the latest seen is looked at first", got["state"] == "reached" and [q["object"] for q in rows if q.get("event") == "look_first"][:1] == ["obj-1"], (got["state"], got["reason"]))
+got, rows, pose = recall([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], ("red_cube", 2.2, -0.9, 100.0), ("green_cube", -1.5, 0.3, 50.0), kind=None, kinds=["red cube", "green cube"], seconds=190.0)
+check("two kinds, both remembered: the one in view first, then the other, and nothing is searched", got["state"] == "reached" and [f["object"]["kind"] for f in got["result"]["found"]] == ["green_cube", "red_cube"]
+      and events(rows, "look_round", "search") == [], (got["state"], got["reason"], events(rows, "look_first", "look_round", "search")))
+w.walls = None
+
 # only an area is to be searched, and the cube stands in plain view outside it (bench sentence 15, 2026-12-28: the robot stood still, looking at it, until the calls were spent)
 def in_area(outline, **kw):
     return run(**kw, seed={"areas": [{"id": "a", "name": "the far end", "outline": outline}], "objects": []}, area="a")

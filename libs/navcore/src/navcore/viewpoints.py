@@ -10,6 +10,9 @@ FLOOR_M = 0.2           # the floor is counted in points this far apart
 STANDS_M = 0.3          # places to stand are tried this far apart
 LEAST_GAIN = 0.02       # a place that shows less than this share of the floor is not worth the drive
 WAY_M = 1.0             # a look costs as much as driving this far
+NEAR_M = 0.6            # a known place is looked at from no nearer than this
+APART_M = 0.5           # two looks at one place are from places at least this far apart: two from one place would repeat one mistake
+SIDE_M = 0.15           # ... and seen from this far to either side of where the robot stands as well: a line that grazes a door frame shows nothing once the belief is a little off
 RAYS = 12               # a look's outline has this many steps across the camera's field
 
 
@@ -87,6 +90,22 @@ class Viewpoints:
             return None
         best = max(worth, key=lambda c: (gains[c] / (WAY_M + stands[c]), c))
         return costs.centre(*best), gains[best] / len(self.can)
+
+    def stand_for(self, costs, at: tuple, place: tuple, far_m: float, apart_from: tuple | None = None) -> tuple | None:
+        """Where to stand to look at `place` from at most `far_m`: `at` itself when it will do, else the nearest by the way driven, the walls not in between; None when there is none.
+        `apart_from`: a place looked from before, which the new one is not beside."""
+        def shows(p: tuple) -> bool:
+            d = math.dist(p, place)
+            if not NEAR_M <= d <= far_m or apart_from is not None and math.dist(p, apart_from) < APART_M:
+                return False
+            sx, sy = SIDE_M * (place[1] - p[1]) / d, SIDE_M * (p[0] - place[0]) / d
+            return all(self.clear((p[0] + k * sx, p[1] + k * sy), place) for k in (0, 1, -1))
+
+        if shows(at):
+            return at
+        step = max(1, round(STANDS_M / costs.res))
+        stands = sorted((d, c) for c, d in self.ways(costs, at).items() if c[0] % step == 0 and c[1] % step == 0)
+        return next((costs.centre(*c) for _, c in stands if shows(costs.centre(*c)) and clearance(costs, costs.centre(*c), self.room_m) >= self.room_m), None)
 
     def drop(self, costs, at: tuple) -> None:
         """A place looked from, or one the robot could not get to: not tried again."""

@@ -361,7 +361,7 @@ class GoalRun:
             if self.remembered:
                 n = len(self.remembered)
                 self.nav.record(event="remembered", objects=self.remembered,
-                                decision=decision("remembered", f"the site remembers {n} thing{'s' if n > 1 else ''} of what is looked for; a place to look, not yet used", objects=[o["id"] for o in self.remembered]))
+                                decision=decision("remembered", f"the site remembers {n} thing{'s' if n > 1 else ''} of what is looked for; a place to look first, when the goal may search", objects=[o["id"] for o in self.remembered]))
         elif cam:
             self.camera = CameraClient(cam)
             self.nav.enable_objects(self.camera, kinds, semantic=semantic,
@@ -600,7 +600,7 @@ class GoalRun:
         if area is None and "area" in self.params:
             return "refused", f"no area {self.params['area']!r} in the seed", None
         return Seeker(self.nav, self._explorer(), kind, name, self._minutes() * 60.0, area.polygon if area else None, lambda xy: setattr(self, "target", xy),
-                      search=self.params.get("search") is True, more=kinds if "kinds" in self.params else None).run()
+                      search=self.params.get("search") is True, more=kinds if "kinds" in self.params else None, remembered=self.remembered).run()
 
     def _do_go_to_object(self) -> tuple:
         if by_perception(self.spec):
