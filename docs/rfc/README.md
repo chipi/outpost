@@ -188,5 +188,8 @@ the work was in use.
   (Accepted, 2026-12-28)
 - [RFC-0065 — A memory of things: what was seen, where, and whether it is still there](RFC-0065-a-memory-of-things.md)
   (Proposed: nothing built)
+- [RFC-0067 — Playback: a recorded drive through today's navigator](RFC-0067-playback-a-recorded-drive-through-todays-navigator.md)
+  (Draft, 2026-12-30, reviewed: what the navigator was told during a drive, given to today's code; the
+  position first; it never judges the driving)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).
