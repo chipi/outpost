@@ -46,8 +46,14 @@ into
 usually in a kitchen"). It is part of the answer the planner gives already, so it costs no extra
 call.
 
-- **It is an order, never a limit.** Every room is still searched. Under a time limit a wrong first
-  room can use up the time; the comparison measures how often.
+- **It is a preference, never a limit.** The search picks its next place by the new floor it would
+see
+  for the way to it (`Viewpoints.next`). Floor in a likely room counts for more. What is worth a
+drive
+  at all is judged without that weight, so no room drops out for being unlikely. The weight is fixed
+  before the comparison, which also counts how often the robot drove past near, unseen floor to a
+far
+  likely room, and how often a wrong first room used up the time.
 - **A place where the thing was seen before comes first** (RFC-0065), then the likely rooms.
 - **A room the person named wins:** "find the mug in the bedroom" searches there only, as today.
 - **With no model, no rooms, or an answer that names no room of this home,** the search goes as
@@ -61,8 +67,9 @@ it
 (cup: mug, coffee cup). The word the model answered with is kept beside the kind.
 
 A thing seen under a close name is shown for what it is: "I found a mug; you asked for a cup". The
-goal is reached by it only when the person says that will do, now or once for all. The search of a
-person who is not there ends with what it has: the mug, and that it saw no cup.
+goal ends there, as "found something close", and nothing waits with a goal open. The person then
+says
+that it will do, now or once for all, or starts the search again for the cup alone.
 
 Colour is not a kind. "Red ball" goes to the camera's model whole, and the note says ball and red.
 The coloured cubes keep their kinds: their colour is checked in the picture, and that works.
@@ -90,8 +97,8 @@ it.
 | --- | --- |
 | The order in which rooms are searched | Yes |
 | Understanding a request ("something to sit on") | Yes. The answer says which thing was taken |
-| How soon a remembered place is doubted | Yes: what can be moved, sooner |
-| Whether two sightings are one thing; correcting the position | Only by the file, as today |
+| How soon a remembered place is looked at again | Yes: what can be moved, sooner. It clears no obstacle: a chair blocks until a view passes through where it stood |
+| Whether two sightings are one thing; correcting the position | Only by the file, as today. A person's "cannot be moved" does not change that |
 | Where a thing is placed, how near the robot goes | No. The robot's profile has the size |
 | Obstacles, distances to keep, stops | No. That is measured |
 | Whether a thing was found | No. Only a picture of this run says so |
@@ -122,6 +129,12 @@ app shows it where its own question comes up; none keeps a copy.
 | **Workshop**, a camera | Which names does this camera's model know? | The guided test that is there keeps its results by name: found, missed, from how far. The card links to it: "this model misses mugs beyond 2 m" |
 | **Workshop**, a recognition project | What should we train next? | Things people corrected are offered as pictures to label. A person chooses; nothing is collected by itself |
 
+**For each choice of a next place, the Observatory shows:** the three best places with their floor,
+way
+and room weight; the floor not seen yet; the remembered places and how sure they were; what blocked
+the route and which sensor or sighting put it there; and why a leg was given up. The robotics lab
+missed the second and the fourth most when it read failed searches.
+
 The loop this makes: a person asks, the robot finds or misses, the person corrects, and the misses
 become the next training or practice world.
 
@@ -142,8 +155,16 @@ Each step works by itself, and is seen in an app.
 | T5 | The Observatory's "what it knew" | a debrief of a T2 run says why the first room was first |
 | T6 | The Workshop's three places | a corrected thing reaches a project's pictures by a person's choice |
 
-T1 waits for the camera robot to keep clear of things it has no size for (the navigation plan's step
-6) and for the operator's yes. The mockup, T3, needs neither and can come at any time.
+T1 waits for three things: the camera robot keeps clear of things it has no size for (the navigation
+plan's step 6); a short bench of the five things from close by, since the depth camera sees nothing
+nearer than 0.8 m and nobody has checked that the echo sensor hears a mug, a ball or a teddy; and
+the
+operator's yes to the switch, which also changes the test that guards the robots' differences. The
+mockup, T3, waits for nothing.
+
+T2 is a new field of the goal (navigator contract 1.17). The robotics lab agreed on 2026-12-30 that
+it
+fits, and that this session builds it once step 6 has left `navcore/seen.py`.
 
 ## 10. Not covered
 
