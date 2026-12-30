@@ -225,7 +225,8 @@ How long the steps take is not estimated here.
   camera robot and two of the duck came out exactly. They were recorded in real time, not on the
   stepped clock. The duck's ten drives of step 2 are still to be made.
 - **The test of its worth, first part (7.1):** failed at the first try, passed at the second.
-- **Not built:** the whole navigator (4.3), the set of recordings (4.5), the how-to page.
+- **Not built:** the whole navigator (4.3), the set of recordings (4.5).
+- **How to use it:** [Compare two versions of the position code](../guides/compare-position-code.md).
 - **The page that compares drives (built 2026-12-30, the operator's yes to the mockup):** the
   Observatory's `/drives`. `playback --set NAME --as old|new` keeps each answer for it, and refuses
   a robot whose profile comes from another checkout than the program.
