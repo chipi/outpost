@@ -505,5 +505,22 @@ except ValueError as exc:
     check("must fail: a profile with no size for unlisted things looks for none", "unlisted" in str(exc), exc)
 r.close()
 
+# ---- the things it may be taken for (find-things run 2, 2026-12-30: with "ball" alone in the question a teddy bear was a ball) ----
+alike = dataclasses.replace(naming, lookalikes=["teddy", "shoes", "blue ball"])
+r = Rig("lookalikes", good(("teddy", 320, 240), ("red cube", 200, 240)), config=alike)
+r.asker.begin(names=["mug"])
+res = r.asker.ask_once()
+check("what the model gives another name is no detection of the thing looked for, and the answer keeps that it was said", [d["kind"] for d in res["detections"]] == ["red_cube"] and res["dropped"] == [{"label": "teddy", "n": 1}], res)
+r.asker.begin(names=["shoe"])
+r.asker.ask_once()
+r.asker.begin()
+r.asker.ask_once()
+calls, _ = r.messages()
+asked = [c["request"]["query"]["labels"] for c in calls]
+check("the lookalikes are in the question of a goal that names a thing of its own, each once", asked[0] == ["red cube", "blue ball", "mug", "teddy", "shoes"], asked)
+check("... never the thing itself in the plural", asked[1] == ["red cube", "blue ball", "shoe", "teddy"], asked)
+check("... and a goal for the profile's own kinds asks as before", asked[2] == ["red cube", "blue ball"], asked)
+r.close()
+
 shutil.rmtree(tmp, True)
 check.done()

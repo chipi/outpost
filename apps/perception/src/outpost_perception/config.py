@@ -2,7 +2,7 @@
 frames come from (the `depth_image` sensor whose `source` is `image`, RFC-0053 4.4: its mount, which the conversion places a pixel by, its field and range). Nothing else of the robot, and
 nothing of the scene."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from runfile import profile
@@ -38,6 +38,7 @@ class Config:
     colour: dict | None = None               # window_px, saturation_min, value_min, share_min of the colour check (colour.py); None when no kind of the vocabulary names a hue
 
     unlisted: dict | None = None             # radius_m, z0, z1 of a thing a goal names and the vocabulary does not; None: no goal may name one
+    lookalikes: list = field(default_factory=list)      # other names put in the question when a goal names a thing of its own: a model offered one name gives it to whatever is nearest
 
     @property
     def labels(self) -> list:
@@ -77,7 +78,7 @@ def from_profile(data: dict) -> Config:
     return Config(per["segment"], float(per["period_s"]), float(per["max_answer_age_s"]), float(per["lost_after_s"]), float(per["unscored_confidence"]),
                   float(per["assoc_m"]), {k: dict(v) for k, v in per["vocabulary"].items()}, cameras[0], mount,
                   int(cam["width_px"]), int(cam["height_px"]), float(cam["hfov_deg"]), float(cam["range_m"]), float(cam["range_min_m"]),
-                  float(per.get("moving_period_s", per["period_s"])), float(per["answer_delay_s"]) if "answer_delay_s" in per else None, colour or None, dict(per["unlisted"]) if "unlisted" in per else None)
+                  float(per.get("moving_period_s", per["period_s"])), float(per["answer_delay_s"]) if "answer_delay_s" in per else None, colour or None, dict(per["unlisted"]) if "unlisted" in per else None, list(per.get("lookalikes", ())))
 
 
 def load(path) -> Config:

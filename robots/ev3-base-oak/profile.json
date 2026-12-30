@@ -446,6 +446,8 @@
             "z0": 0.0,
             "z1": 0.3
           },
+          "decide_m": 1.1,
+          "lookalikes": ["teddy", "shoes", "toy car", "rubber duck", "cat", "bottle", "book", "cone", "can", "mug", "ball"],
           "vocabulary": {
             "red_cube": {
               "radius_m": 0.05,
@@ -487,6 +489,7 @@
             "standing_pitch_deg": "sim-measured",
             "standing_z_m": "sim-measured",
             "unlisted": "assumed",
+            "decide_m": "chosen",
             "vocabulary.red_cube.radius_m": "chosen",
             "vocabulary.red_cube.z0": "chosen",
             "vocabulary.red_cube.z1": "chosen",
@@ -505,7 +508,7 @@
             "vocabulary.yellow_cube.hue_deg": "chosen"
           },
           "measured": "standing_pitch_deg and standing_z_m: measured in MuJoCo 2026-12-26, zero power, 3 s simulated, four starts and headings, the same to 4 decimals: the camera rests at pitch 13.7626 where its mount says 15 (nose up) and 0.1463 m high where it says 0.145; x moves -1.8 mm and is left out; 13.64 while pivoting at power 20; hard starts and stops not measured; test_mj_ev3_oak.py measures both again. answer_delay_s: the median latency of the 90 answers robot-er2 gave in the eight paid cube goals of 2026-12-28 (their call records; 0.93 s at least, 3.40 s for nine in ten, 7.71 s at most). colour_* and hue_deg: chosen on 95 pictures of 2026-12-29 and then tried once, unchanged, on the saved pictures of ten paid robot-er2 runs (77 right points, none dropped, the smallest share 0.44; under 1 m to about 4 m) and of one drive with a small open model (6 right, none dropped; 29 wrong, 24 dropped); shade not tried apart. The rest is not measured: every number is chosen for the c9 run of RFC-0053 (one capped goal on a live model, the operator's order of 2026-12-26); the latencies B2 T1 measured are one session's, on frames of the computer vision session's renders. The vocabulary is one kind per colour (RFC-0058 D3): the kinds of the four objects of scenes/apartment-objects, 0.1 m on a side (radius_m is half of that); the referee's check pairs a detection with an object of its own kind, so a wrong colour is a wrong answer, and an answer of plain `cube` is outside the vocabulary: dropped and counted. unlisted: assumed (the operator's yes of 2026-12-30), 16 cm wide and up to 0.3 m tall: the showroom's ball is 0.16 m, its mug and teddy 0.12 to 0.29 m high; a shoe or a cat is longer, and its place is then off by several centimetres",
-          "why": "answer_delay_s: only a stepped run (RFC-0062) reads it: the clock stands while the model works, and the answer arrives this much later. moving_period_s: a picture this often while the robot drives, period_s while it stands to look (33 to 37 of 49 pictures of the failed searches of 2026-12-28 were taken driving; the operator's go of that day). The rest: how often the perception process asks a model, how old an answer may be, when silence is `perception_lost`, and what a kind's nominal size is; the block is in the simulator's variant only, a remote model being the simulator's (ADR-0028 decision 6). unlisted: the nominal size of a thing a goal names and the vocabulary does not; it is placed by the depth camera or not at all"
+          "why": "decide_m: a thing the goal names is decided from this far before the robot drives up to it: 0.94 m from the camera to its near face, 0.14 m past where the depth begins, and a 0.3 m high thing is whole in the picture (2026-12-30: one answer from 0.26 m took a teddy bear for a ball). lookalikes: with them in the question the free model gave 2 wrong names on 171 pictures against 8. answer_delay_s: only a stepped run (RFC-0062) reads it: the clock stands while the model works, and the answer arrives this much later. moving_period_s: a picture this often while the robot drives, period_s while it stands to look (33 to 37 of 49 pictures of the failed searches of 2026-12-28 were taken driving; the operator's go of that day). The rest: how often the perception process asks a model, how old an answer may be, when silence is `perception_lost`, and what a kind's nominal size is; the block is in the simulator's variant only, a remote model being the simulator's (ADR-0028 decision 6). unlisted: the nominal size of a thing a goal names and the vocabulary does not; it is placed by the depth camera or not at all"
         }
       },
       "subsystems": [

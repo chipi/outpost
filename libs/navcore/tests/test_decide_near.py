@@ -6,6 +6,7 @@ import math
 import threading
 import types
 
+from navcore.plugins.perception_sensor import deciding
 from navcore.seen import Seeker
 from worldmodel.objects import Limits
 from worldmodel.semantic_map import Detection, SemanticMap
@@ -118,6 +119,13 @@ r = Robot(lambda pose, n: [("ball", *THING)] if away(pose) > FAR else [])
 got = search(r)
 check("answers that have nothing there decide against it too", got[0] == "not_found" and set(outcomes(r)) == {"not_it"}, (got, outcomes(r)))
 
+r = Robot(lambda pose, n: [("ball", *THING), ("teddy", THING[0], 0.25)])
+got = search(r)
+check("a teddy bear 0.25 m beside the ball does not speak against it", got[0] == "reached" and outcomes(r) == ["it"] and got[2]["object"]["y"] == 0.0, (got, outcomes(r)))
+r = Robot(lambda pose, n: [("ball", 3.0, 0.25)] if away(pose) > FAR else [("teddy", 3.0, 0.25), ("ball", *THING)])
+got = search(r)
+check("... and a bear taken for the ball from afar, with the ball beside it, ends at the ball", got[0] == "reached" and abs(got[2]["object"]["y"]) < 0.05, (got, outcomes(r)))
+
 # ---- seen from one place only ----
 START = (1.9, 0.0, 0.0)
 r = Robot(ball)
@@ -159,6 +167,22 @@ for beside, what in ((0.0, "the same place"), (0.2, "a second record beside it")
         for _ in range(3):
             r.keep_lease()
     check(f"a place decided against that the far view keeps reporting, as {what}, is gone to once more and then not again", len(outcomes(r)) == 2, (outcomes(r), [o.summary()["id"] for o in r.semantic.objects]))
+
+# ---- the distance, from the profile ----
+OWN = {"unlisted": {"radius_m": 0.08, "z0": 0.0, "z1": 0.3}, "standing_pitch_deg": -1.24, "standing_z_m": 0.0013}
+CAMERA = {"hfov_deg": 69.0, "width_px": 640, "height_px": 480, "range_min_m": 0.8, "range_m": 4.0, "mount": {"x_m": 0.08, "z_m": 0.145, "pitch_deg": 15.0}}
+band = deciding({**OWN, "decide_m": 1.1}, CAMERA)
+check("the band begins where the camera has a depth of the near face and ends where it has none", abs(band.near_m - 0.96) < 1e-6 and abs(band.far_m - 4.16) < 1e-6 and band.at_m == 1.1, band)
+tall = deciding({**OWN, "unlisted": {**OWN["unlisted"], "z1": 0.45}, "decide_m": 1.6}, CAMERA)
+check("... and farther off for a thing too high to be whole there", 1.3 < tall.near_m < 1.6, tall)
+for d, what in ((0.9, "nearer than the depth begins"), (4.5, "out of the depth's reach")):
+    try:
+        deciding({**OWN, "decide_m": d}, CAMERA)
+        said = None
+    except ValueError as exc:
+        said = str(exc)
+    check(f"must fail: a distance {what}", said is not None and "decide_m" in said, said)
+check("a profile with no such distance decides nothing", deciding(OWN, CAMERA) is None)
 
 # ---- what the profile lists keeps its path ----
 r = Robot(ball, named=False)
