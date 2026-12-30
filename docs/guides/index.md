@@ -11,6 +11,7 @@ ends with what it does not cover yet.
 | [The Observatory](observatory.md) | Watching and replaying every run: the 3D scene, belief against truth, the timeline, alarms |
 | [The NXT web app](nxt-web.md) | Driving and debugging the NXT directly; the brick's gate that Mission Control drives through |
 | [The lab from the command line](command-line.md) | The simulator, one run, the challenge course, scenario sets, training, the checks, the sensor reader and the Workshop |
+| [Compare two versions of the position code](compare-position-code.md) | Which version knows better where the robot is, from recorded drives, before driving again |
 | [Bring your own sensor](bring-your-own-sensor.md) | A sensor page, a driver and a unit for the Workshop: what each is and how it is checked |
 | [Set up a machine](set-up-a-machine.md) | A development or a production host from a bare Ubuntu: packages, environments, meshes, Pollen's simulator, the host service, the deploy, the check |
 | [How we train](how-we-train.md) | Start here for any training: the one way it runs, the steps, which machine, what a recipe must do |

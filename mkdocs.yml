@@ -84,6 +84,7 @@ nav:
     - The Observatory: guides/observatory.md
     - The NXT web app: guides/nxt-web.md
     - The lab from the command line: guides/command-line.md
+    - Compare two versions of the position code: guides/compare-position-code.md
     - Bring your own sensor: guides/bring-your-own-sensor.md
     - The simulator targets in CI and at night: guides/nightly-duck.md
     - Set up a machine (development or production): guides/set-up-a-machine.md
