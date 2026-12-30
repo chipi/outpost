@@ -68,6 +68,7 @@ def main() -> None:
     ap.add_argument("--no-frames", action="store_true", help="the grid stays in mapd's frame (a test)")
     ap.add_argument("--fix-fault", help="T,DX,DY: from T s on, mapd's pose is shifted by (DX, DY) m (a test)")
     ap.add_argument("--frame-fault", help="T,DX,DY: as --fix-fault, and mapd's grid shifts with its pose (a test)")
+    core.add_inputs_arg(ap)
     a = ap.parse_args()
     if a.fix_fault and a.frame_fault:
         ap.error("--fix-fault and --frame-fault are one fault: give one")
@@ -76,7 +77,9 @@ def main() -> None:
     fault = a.fix_fault or a.frame_fault
     faults = {"no_fix_gate": a.no_fix_gate, "no_frames": a.no_frames, "fault_grid": bool(a.frame_fault),
               "fault": [float(v) for v in fault.split(",")] if fault else None}
-    payload = Payload({"robot": a.robot, "depth": a.depth, "map": a.map}, a.out, a.data, a.scene, a.name,
+    sockets = {"robot": a.robot, "depth": a.depth, "map": a.map}
+    core.keep_inputs(a.inputs, sockets, Payload.name, Payload.version, a.variant)
+    payload = Payload(sockets, a.out, a.data, a.scene, a.name,
                       None if a.variant == "real" else a.variant, camera=a.camera, sites=a.sites, faults=faults, client=a.client,
                       profile=a.profile, depth_impairment=a.depth_impairment, local_controller=controller_args.setting(a, ap), nav_fixes=a.nav_fix)
     payload.nav.recover_refusals = a.recover_refusals

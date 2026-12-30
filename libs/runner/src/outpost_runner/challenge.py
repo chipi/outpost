@@ -81,7 +81,7 @@ def add_tag_arg(ap) -> None:
 def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out: Path, payload: list | None = None,
         start: tuple | None = None, goal: tuple | None = None, depth_impairment: int | None = None,
         recover_refusals: bool = False, nav_fixes: tuple = (),
-        clearance_m: float | None = None, gap_m: float | None = None, tag: str | None = None) -> dict:
+        clearance_m: float | None = None, gap_m: float | None = None, tag: str | None = None, inputs: bool = False) -> dict:
     """One challenge run, the navigator as a payload process (RFC-0021 §3): it gets the robot's sockets and nothing else;
     the runner reads the truth (its own sampler), evaluates, and writes the official run with the truth put in (runner.Remote,
     runfile.truthcopy). `start` and `goal`: a probe of one moment of a seed's run (challenges.build)."""
@@ -112,7 +112,7 @@ def one(session: hostsession.Session, challenge: str, seed: int, data: Path, out
         evaluator = Evaluator(scene, contact_by="circle" if source and source.by == "circle" else "mujoco")
         nav = Remote(host, run_out, scene.id, name, data, key, truth_log, payload=payload, scene_file=sc, depth_impairment=depth_impairment,
                      recover_refusals=recover_refusals, nav_fixes=nav_fixes, clearance_m=clearance_m,
-                     extra=scene_map_args(sc, run_out, robots.variant(host)) if payload is None else [],      # a navigator named by --payload is on its own options
+                     extra=(scene_map_args(sc, run_out, robots.variant(host)) if payload is None else []) + (["--inputs", str(run_out / "inputs.jsonl")] if inputs else []),      # a navigator named by --payload is on its own options
                      run=run_fields(tag, seed), part=part)
         evaluator.on_alert = lambda a: nav.anomaly(a["values"]["truth_t"], a)
         evaluator.on_broken = breaker(nav)
@@ -349,6 +349,7 @@ def main() -> None:
     add_nav_fix_arg(ap)
     add_clearance_arg(ap)
     add_tag_arg(ap)
+    ap.add_argument("--inputs", action="store_true", help="keep everything the navigator is told in the run's inputs.jsonl, for a playback (RFC-0067); off by default, about 1.4 MB a minute on the camera robot")
     robots.add_robot_arg(ap)
     robots.add_profile_version_arg(ap)
     args = ap.parse_args()
@@ -367,7 +368,7 @@ def main() -> None:
             row = one(session, args.challenge, args.seed + (0 if probe else i), args.data, args.out,
                       shlex.split(args.payload) if args.payload else None, start=args.start, goal=args.goal,
                       depth_impairment=impairment_seed(args.depth_impairment, i, probe),
-                      recover_refusals=args.recover_refusals, nav_fixes=args.nav_fix, clearance_m=args.clearance, gap_m=args.gap_m, tag=args.tag)
+                      recover_refusals=args.recover_refusals, nav_fixes=args.nav_fix, clearance_m=args.clearance, gap_m=args.gap_m, tag=args.tag, inputs=args.inputs)
             rows.append(row)
             keys = ("scene", "run", "pass", "failed", "status", "error_m", "min_clearance_m", "min_drop_m")
             more = ("reached", "belief_error_m", "heading_error_deg", "coverage", "end", "entered", "no_verdict")      # challenges 21-23

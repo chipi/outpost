@@ -17,7 +17,7 @@ from navcore.clock import current, time, use
 from navcore.generic import CoreNavigator, kit, load, perception_refused
 from navcore.mapsource import PriorMap
 from navcore.universal import CELL
-from runfile import steppedclock
+from runfile import steppedclock, told
 from runfile.navcontract import MAP_SOURCES
 
 NAME, VERSION = "navcore-payload", "0.1.0"
@@ -72,6 +72,7 @@ class Payload(core.Payload):
         place = nav.localisation.place
         if place is None:
             raise RuntimeError(f"the {nav.localisation.name} localisation of this robot cannot be placed on the map")
+        told.note("place", pose=tuple(prior["start"]))
         place(tuple(prior["start"]))
 
 
@@ -99,6 +100,7 @@ def main() -> None:
     ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: every wait is on it. In a simulator only")
     ap.add_argument("--view", type=Path, metavar="SOCK", help="where views of distances are asked for (`range.view`): a localisation that is put right on a known map by them")
     ap.add_argument("--perception", type=Path, metavar="SOCK", help="the perception process's socket (contract 1.13): only for a robot whose profile has a perception sensor")
+    core.add_inputs_arg(ap)
     a = ap.parse_args()
     if a.camera:
         ap.error("this robot has no camera: --camera is the duck's")
@@ -118,7 +120,9 @@ def main() -> None:
             ap.error("--clock is a simulator's: a real robot's time is real")
         use(steppedclock.Remote(a.clock))
     with steppedclock.counted(current(), "nav-start", drives=True):        # it waits for the robot's first state
-        payload = Payload({"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {}), **({"view": a.view} if a.view else {})}, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
+        sockets = {"robot": a.robot, "depth": a.depth, **({"perception": a.perception} if a.perception else {}), **({"view": a.view} if a.view else {})}
+        core.keep_inputs(a.inputs, sockets, NAME, VERSION, a.variant)
+        payload = Payload(sockets, a.out, a.data, a.scene, a.name, a.variant, a.profile, client=a.client,
                           depth_impairment=a.depth_impairment, prior=prior)
     core.serve(payload, a.bind, "navcore-payload")
 
