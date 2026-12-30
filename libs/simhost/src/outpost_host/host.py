@@ -42,7 +42,8 @@ Without the block the host has neither socket and no connector is started. The t
 it (ADR-0022).
 
 `image` (true; the EV3's gate program only) says the robot's profile declares a depth camera the gate renders (RFC-0039's revision of 2026-12-25, R5): the host then has an
-`image` socket, `<robot>-image.sock` in `state`, which `outpost-runner image-face` serves (`camera.image`, RFC-0053 4.3) and only the perception process holds; it is no
+`image` socket, `<robot>-image.sock` in `state`, which `outpost-runner image-face` serves (`camera.image`, RFC-0053 4.3) and the perception process and the simulated camera's
+reader (outpost_host.reader, for a page to watch) hold; it is no
 `camera` socket, so no navigator is handed it. A host without the key has none (`outpost_host.socket(host, "image")` is None) and is as it was.
 
     "connector": {"profile": "robots/nxt-shooterbot/profile.json"}
