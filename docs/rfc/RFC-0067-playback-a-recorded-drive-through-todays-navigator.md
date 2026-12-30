@@ -267,6 +267,15 @@ The rule. It has passed when:
 - each answer took at most a tenth of the time its 20 drives last in real time, which is what they
   would cost on the duck.
 
+**First try, 2026-12-30: failed.** Playback said "no difference" to question 5, the change broken on
+purpose. Its answers were wrong in no direction, but in four of the ten short drives wheels alone
+were as good as the correction, so losing it cost nothing there. The 60 drives were not made.
+
+**Second try, with the operator's yes, 2026-12-30.** Ten new drives, each a long way from one room to
+another, chosen by the length of the way alone. Only a drive with a difference above the least one
+counts: at least 6 of the 10 must count, and at least 9 in 10 of those must agree. The rest of the
+rule stays. The first try stays on record as failed, and there is no third by a changed count.
+
 ### 7.2 One real change, on the duck
 
 The duck's next position change (put right from its own depth sensor) is made with playback: the
