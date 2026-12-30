@@ -42,23 +42,36 @@ see them together on one page: both on the same plan, played on one clock or lin
 event, with where the robot was and where it believed it was, and the numbers that differ. Used for
 before and after comparisons, which are drawn by hand from two runs today. Not designed yet.
 
-**Learned from ROS 2, built our own way (the operator, 2026-12-30).** ROS 2 is not our base
-(ADR-0001); its good ideas are looked for and built here in our own way. They come after the goals
-already planned (the box search closed, then milestones A to C), in this order; the first has to be
-there before milestone D, the real duck:
+**The order of the work (the operator, 2026-12-30):**
 
-1. **One safety guard under the navigator** (step 8 of [the navigation plan](NAVIGATION-PLAN.md)):
-   it checks every movement command, slows the robot near things and stops it, whatever the
-   navigator wants. Theirs: Nav2's
-   [collision monitor](https://docs.nav2.org/tutorials/docs/using_collision_monitor.html).
-2. **A recorded drive played through today's navigator:** the recorded sensor data and wheel
-   readings go into the whole navigator on the recording's own clock, for any robot, and the answer
-   is where it believed it was against the truth, and what it saw as in the way, old code against
-   new. It says in minutes what a round says in hours. It cannot judge the driving: once the new
-   code would turn differently, the recording no longer fits. Today `duck.replay` (ADR-0014) checks
-   the duck's depth frames, and about a dozen probes each replay one part. Theirs:
-   [rosbag2](https://github.com/ros2/rosbag2). Not designed yet.
-3. **One ordered list of what to try when stuck** (step 9 of the navigation plan).
+1. The box search is closed, once its one paid drive has passed.
+2. **Milestone A:** the duck's final round, by the rules of 2026-12-29. The navigator gets no new
+   part before it.
+3. **Replay** (below): designed first, then built, before any training.
+4. **Milestone B:** the learned driver is trained again.
+5. **Milestone C:** the learned driver against the rules, on the same rooms. **The safety guard**
+   (below) is built during it.
+6. **Milestone D,** the real duck: only with the guard in place, after the safety review, and with
+   the operator's go.
+
+If the final round does not pass, its cause comes before replay.
+
+**Learned from ROS 2, built our own way (the operator, 2026-12-30).** ROS 2 is not our base
+(ADR-0001); its good ideas are looked for and built here in our own way:
+
+- **Replay, a recorded drive played through today's navigator:** the recorded sensor data and wheel
+  readings go into the whole navigator on the recording's own clock, for any robot, and the answer
+  is where it believed it was against the truth, and what it saw as in the way, old code against
+  new. It is meant to answer in minutes what a round answers in hours. It cannot judge the driving:
+  once the new code would turn differently, the recording no longer fits. Today `duck.replay`
+  (ADR-0014) checks the duck's depth frames, and about a dozen probes each replay one part. Theirs:
+  [rosbag2](https://github.com/ros2/rosbag2). Not designed yet.
+- **One safety guard under the navigator** (step 8 of [the navigation plan](NAVIGATION-PLAN.md)):
+  it checks every movement command, slows the robot near things and stops it, whatever the
+  navigator or a learned driver wants. Theirs: Nav2's
+  [collision monitor](https://docs.nav2.org/tutorials/docs/using_collision_monitor.html).
+- **One ordered list of what to try when stuck** (step 9 of the navigation plan): only if robots
+  still get stuck after milestone A.
 
 **Phase C leftovers:**
 
