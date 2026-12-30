@@ -11,7 +11,7 @@ export const thingWord = (kind) => String(kind ?? '').replaceAll('_', ' ').repla
 export const thingColour = (kind) => COLOURS.find((c) => thingWord(kind).split(' ').includes(c)) ?? null;
 export function thingMark(kind) {
   const i = document.createElement('i');
-  i.className = 'pl-mark'; i.dataset.colour = thingColour(kind) ?? 'none'; i.setAttribute('aria-hidden', 'true');
+  i.className = 'floor-mark'; i.dataset.colour = thingColour(kind) ?? 'none'; i.setAttribute('aria-hidden', 'true');
   return i;
 }
 
@@ -33,27 +33,27 @@ export function floorPlan(scene, { route = null, belief = null, things = [], nam
   const k = Math.min((width - 2 * pad) / Math.max(x1 - x0, .5), (height - 2 * pad) / Math.max(y1 - y0, .5));
   if (!(k > 0)) return null;      // a box too small to draw in (a page still being laid out)
   const ox = (width - k * (x1 - x0)) / 2, oy = (height - k * (y1 - y0)) / 2, X = (x) => ox + (x - x0) * k, Y = (y) => height - oy - (y - y0) * k;
-  const big = width >= 600, svg = s('svg', { viewBox: `0 0 ${width} ${height}`, class: big ? 'pl pl--big' : 'pl', role: 'img', 'aria-label': label });
+  const big = width >= 600, svg = s('svg', { viewBox: `0 0 ${width} ${height}`, class: big ? 'floor floor--big' : 'floor', role: 'img', 'aria-label': label });
   const rect = (cls, a0, a1, c0, c1) => s('rect', { class: cls, x: f1(X(a0)), y: f1(Y(c1)), width: f1((a1 - a0) * k), height: f1((c1 - c0) * k) });
   const rooms = roomsOf(scene);
-  svg.append(...rooms.map((r) => rect('pl-room', r.x0, r.x1, r.y0, r.y1)));
-  if (!rooms.length && b) svg.append(rect('pl-room', b[0], b[1], b[2], b[3]));
+  svg.append(...rooms.map((r) => rect('floor-room', r.x0, r.x1, r.y0, r.y1)));
+  if (!rooms.length && b) svg.append(rect('floor-room', b[0], b[1], b[2], b[3]));
   for (const q of boxes) {
     const wall = WALL.test(q.name ?? '');
-    svg.append(s('rect', { class: wall ? 'pl-wall' : 'pl-furn', x: f1(-q.hx * k), y: f1(-q.hy * k), width: f1(2 * q.hx * k), height: f1(2 * q.hy * k), rx: wall ? 0 : f1(Math.min(4, .05 * k)),
+    svg.append(s('rect', { class: wall ? 'floor-wall' : 'floor-furn', x: f1(-q.hx * k), y: f1(-q.hy * k), width: f1(2 * q.hx * k), height: f1(2 * q.hy * k), rx: wall ? 0 : f1(Math.min(4, .05 * k)),
       transform: `translate(${f1(X(q.cx))} ${f1(Y(q.cy))}) rotate(${f1(-(q.yaw ?? 0) * 180 / Math.PI)})` }));
   }
-  if (names) for (const r of rooms) svg.append(s('text', { class: 'pl-name', x: f1(X(r.x0) + 14), y: f1(Y(r.y1) + 24) }, document.createTextNode(r.name.replace(/^./, (c) => c.toUpperCase()))));
-  if (belief?.points?.length > 1) svg.append(s('polyline', { class: 'pl-belief', points: belief.points.map((p) => `${f1(X(p[0]))},${f1(Y(p[1]))}`).join(' ') }));
+  if (names) for (const r of rooms) svg.append(s('text', { class: 'floor-name', x: f1(X(r.x0) + 14), y: f1(Y(r.y1) + 24) }, document.createTextNode(r.name.replace(/^./, (c) => c.toUpperCase()))));
+  if (belief?.points?.length > 1) svg.append(s('polyline', { class: 'floor-belief', points: belief.points.map((p) => `${f1(X(p[0]))},${f1(Y(p[1]))}`).join(' ') }));
   if (pts.length) {
-    svg.append(s('polyline', { class: 'pl-route', points: pts.map((p) => `${f1(X(p[0]))},${f1(Y(p[1]))}`).join(' ') }));
+    svg.append(s('polyline', { class: 'floor-route', points: pts.map((p) => `${f1(X(p[0]))},${f1(Y(p[1]))}`).join(' ') }));
     const q = big ? 6 : 4, a = pts[0], z = pts.at(-1);
-    svg.append(s('circle', { class: 'pl-start', cx: f1(X(a[0])), cy: f1(Y(a[1])), r: q }), s('circle', { class: 'pl-end', cx: f1(X(z[0])), cy: f1(Y(z[1])), r: q }));
+    svg.append(s('circle', { class: 'floor-start', cx: f1(X(a[0])), cy: f1(Y(a[1])), r: q }), s('circle', { class: 'floor-end', cx: f1(X(z[0])), cy: f1(Y(z[1])), r: q }));
   }
   const m = big ? 20 : 13;
   things.forEach((t, i) => {
     if (!t.at) return;
-    svg.append(s('g', { class: 'pl-thing', 'data-colour': thingColour(t.kind) ?? 'none', 'data-thing': i, transform: `translate(${f1(X(t.at[0]))} ${f1(Y(t.at[1]))})` },
+    svg.append(s('g', { class: 'floor-thing', 'data-colour': thingColour(t.kind) ?? 'none', 'data-thing': i, transform: `translate(${f1(X(t.at[0]))} ${f1(Y(t.at[1]))})` },
       s('circle', { r: m * .85 + 4 }), s('rect', { x: -m / 2, y: -m / 2, width: m, height: m, rx: big ? 4 : 3 }), s('title', {}, document.createTextNode(thingWord(t.kind)))));
   });
   svg.place = (p) => [X(p[0]), Y(p[1])];      // where a point of the world is in the drawing, for a page's own marks

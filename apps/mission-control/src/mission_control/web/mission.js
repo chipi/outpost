@@ -225,12 +225,14 @@ function renderMission() {
   const things = at.page === "things";
   $("place").hidden = !things;
   document.body.classList.toggle("on-mission", mission);
+  document.body.classList.toggle("on-place", things);
   document.body.classList.toggle("on-fleet", at.page === "fleet" || shared || things);
   $("stop-robot").hidden = !(mission || things || at.page === "robot");
   $("rp-crumbs").hidden = !(mission || things || at.page === "robot");
-  $("mc-crumb").hidden = !shared;
+  const crumb = shared ? MC_PANELS[at.panel][0] : things ? "My place" : "";
+  $("mc-crumb").hidden = !crumb;
   if (at.page === "fleet") $("rp-back").setAttribute("aria-current", "page"); else $("rp-back").removeAttribute("aria-current");
-  if (shared && $("mc-crumb").textContent !== "/" + MC_PANELS[at.panel][0]) setKids($("mc-crumb"), [h("span", { class: "ui-crumbs-sep", "aria-hidden": "true" }, "/"), h("b", null, MC_PANELS[at.panel][0])]);
+  if (crumb && $("mc-crumb").textContent !== "/" + crumb) setKids($("mc-crumb"), [h("span", { class: "ui-crumbs-sep", "aria-hidden": "true" }, "/"), h("b", null, crumb)]);
   const title = document.querySelector("h1.sr"), here = mission && S.robots.find((x) => x.id === at.id), name = here ? `${here.label}, ${mcState(here)[1]}` : shared ? MC_PANELS[at.panel][0] : things ? "My place" : "Robots";
   if (title.textContent !== name) title.textContent = name;        // the page's heading for a reader that does not see it
   if (mission || things) paintPicker(at.id);
@@ -333,5 +335,6 @@ function wireMission() {
   $("mc-tools").addEventListener("click", () => { const l = $("mc-tool-list"); l.hidden = !l.hidden; $("mc-tools").setAttribute("aria-expanded", String(!l.hidden)); });
   window.addEventListener("hashchange", renderMission);
   new ResizeObserver(() => { if (!$("mc-plan").hidden && tkPlan()) tkPaintPlan($("mc-plan")); }).observe($("mc-plan"));
+  new ResizeObserver(() => { if (!$("place").hidden) plPlan(); }).observe($("pl-plan"));
   setInterval(() => { const r = robot(); if (r && mcPlace().page === "mission") paintLive(r); }, 1000);
 }

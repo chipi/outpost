@@ -24,11 +24,11 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
   transition: border-color var(--dur-base) var(--ease); }
 .db-find a:hover { border-color: var(--line-strong); } .db-find a:focus-visible, .db-tick:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; }
 .db-face { display: grid; place-items: center; height: 86px; background: var(--surface-2); } .db-face img { width: 100%; height: 100%; object-fit: cover; }
-.db-face .pl-mark { width: 34px; height: 34px; border-radius: 6px; }
+.db-face .floor-mark { width: 34px; height: 34px; border-radius: 6px; }
 .db-find b { padding: var(--sp-2) var(--sp-2) 0; font-weight: 600; } .db-find a > span:last-child { padding: 2px var(--sp-2) var(--sp-2); color: var(--text-2); font-size: var(--fs-1); }
 .db-missing { list-style: none; margin: 0 0 var(--sp-4); padding: 0; }
 .db-missing li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--sp-2); padding: var(--sp-2) var(--sp-1); font-size: var(--fs-3); } .db-missing p { margin: 0; }
-.pl-mark.db-gone { justify-self: center; margin-top: 3px; background: none; border: 1.5px dashed var(--c); box-sizing: border-box; }
+.floor-mark.db-gone { justify-self: center; margin-top: 3px; background: none; border: 1.5px dashed var(--c); box-sizing: border-box; }
 .db-fold { border-top: 1px solid var(--line); padding: var(--sp-3) 0; font-size: var(--fs-2); } .db-fold[hidden] { display: none; }
 .db-fold summary { cursor: pointer; color: var(--text-2); font-weight: 600; } .db-fold summary:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; }
 .db-fold > ol { margin-top: var(--sp-2); } .db-ready { margin-top: var(--sp-4); }
@@ -38,7 +38,7 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 
 .db-time { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border-top: 1px solid var(--line); background: var(--surface-1); color: var(--text-2); font: var(--fs-2) / 1 var(--font-ui); font-variant-numeric: tabular-nums; }
 .db-line { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--surface-3, var(--surface-2)); }
-.db-tick { position: absolute; top: 50%; display: grid; place-items: center; width: 24px; height: 24px; transform: translate(-50%, -50%); border-radius: 4px; } .db-tick .pl-mark { border: 2px solid var(--surface-1); }
+.db-tick { position: absolute; top: 50%; display: grid; place-items: center; width: 24px; height: 24px; transform: translate(-50%, -50%); border-radius: 4px; } .db-tick .floor-mark { border: 2px solid var(--surface-1); }
 
 .db-headline { margin: 0 0 var(--sp-2); font: 600 var(--fs-5) / 1.3 var(--font-ui); text-wrap: balance; color: var(--text-1); }
 .db-sub { margin: 0 0 var(--sp-4); max-width: 60ch; color: var(--text-2); font-size: var(--fs-2); }
