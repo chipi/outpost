@@ -32,13 +32,14 @@ class PerceptionClient:
             if hello.get("contract") != PERCEPTION_CONTRACT:
                 raise ValueError(f"perception socket {path}: contract {hello.get('contract')!r}, this navigator reads {PERCEPTION_CONTRACT}")
             self.labels = list(hello["labels"])
+            self._ask = {"too_near": True} if "too_near" in hello.get("also", ()) else {}        # one that cannot say it is asked for what it can
             self.info = self._rpc.call("perception.info")        # period_s, range_m, max_answer_age_s, segment, budget
         except BaseException:
             self._rpc.close()
             raise
 
     def detect(self) -> dict:
-        result = self._rpc.call("perception.detect")
+        result = self._rpc.call("perception.detect", self._ask)
         problems = check_result(result)
         if problems:
             raise ValueError(f"perception.detect breaks its contract: {'; '.join(problems)}")
@@ -104,7 +105,8 @@ class Intake:
         self.trail = trail
         self._last = None
         self.why = None                     # the latest reason a result gave for having no answer
-        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame], toward: the same for what was cut by the picture's side}, oldest first (`look` adds them)
+        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame], toward: the same for what was cut by the picture's side}, oldest first (`look` adds them);
+        # with something nearer than the camera measures also `too_near`: [(kind, x, y)], the floor it hides and so the farthest it can be, and `stood`: the robot's (x, y) then
         self.looks = collections.deque(maxlen=PLACED_KEEP)      # where each placed answer looked, the camera's pose (x, y, yaw) in the map frame, oldest first (`look` adds them)
         self.moving = False                 # what a goal that looks for something says of the robot (`Seeker`): driving, or standing to look; `watch` passes it on
         self.far = set()                    # the kinds seen too far away to be placed
@@ -117,7 +119,7 @@ class Intake:
             return None
         self._last = key
         out = {"seq": result["seq"], "status": result["status"], "reason": result.get("reason"), "final": result["final"], "age_ms": None, "dropped": None, "why": None,
-               "odom": None, "captured_ns": None, "found": [], "bearings": []}
+               "odom": None, "captured_ns": None, "found": [], "bearings": [], "too_near": []}
         if result["final"]:
             self.final = result.get("reason") or "answer"
         if result["captured_at_ns"] is not None:
@@ -144,6 +146,9 @@ class Intake:
         for d in (Detection(**d) for d in result["detections"]):
             out["bearings" if is_bearing(d, self.range_m) else "found"].append(d)
         self.counts["bearings"] += len(out["bearings"])
+        out["too_near"] = list(result.get("too_near", ()))      # no detection, no bearing: it is no reason to drive closer, and no part of a known thing
+        if out["too_near"]:
+            self.counts["too_near"] = self.counts.get("too_near", 0) + len(out["too_near"])
         self.far |= {d.kind for d in out["bearings"] if is_far(d, self.range_m)}
         return out
 
@@ -175,6 +180,12 @@ def seen_from(d: Detection, pose: tuple, sure: dict | None) -> Detection:
     return dataclasses.replace(d, evidence={**(d.evidence or {}), "seen_from": {"pose": [round(v, 4) for v in pose], "at": [round(d.x, 3), round(d.y, 3)], "sure": sure}})
 
 
+def on_map(n: dict, pose: tuple) -> tuple:
+    """A point of the robot's frame, from where the robot stood."""
+    c, s = math.cos(pose[2]), math.sin(pose[2])
+    return pose[0] + c * n["x"] - s * n["y"], pose[1] + s * n["x"] + c * n["y"]
+
+
 def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     """One question to the seam, and what follows from a new answer: the run's `perception` event, and for a placed one its `sighting` and the semantic map. Returns what `take` gave."""
     if nav.localisation.pose() is None or (nav.frames_on and nav.loc.memory_pending()):
@@ -184,7 +195,8 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
         return None
     pose, sure = stood(nav.localisation, got["odom"], got["captured_ns"]) if got["odom"] is not None else (None, None)
     nav.record(event="perception", **{k: got[k] for k in ("seq", "status", "reason", "final", "age_ms", "dropped", "why")},
-               found=len(got["found"]), bearings=[{"kind": d.kind, "bearing_deg": round(math.degrees(math.atan2(d.y, d.x)), 1)} for d in got["bearings"]])
+               found=len(got["found"]), bearings=[{"kind": d.kind, "bearing_deg": round(math.degrees(math.atan2(d.y, d.x)), 1)} for d in got["bearings"]],
+               **({"too_near": [n["kind"] for n in got["too_near"]]} if got["too_near"] else {}))
     if pose is None:
         return got
     intake.looks.append(tuple(pose))
@@ -198,7 +210,8 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
         objects = [o.summary() for o in nav.semantic.objects] if got["found"] or changes else None
     parts = [(d.kind, d.part().moved(pose)) for d in got["found"]]
     toward = [(d.kind, d.part().moved(pose)) for d in cut]
-    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts], "toward": [(k, q.x, q.y) for k, q in toward]})      # after the map has it: a reader of this finds the object there
+    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts], "toward": [(k, q.x, q.y) for k, q in toward],
+                          **({"too_near": [(n["kind"], *on_map(n, pose)) for n in got["too_near"]], "stood": tuple(pose[:2])} if got["too_near"] else {})})      # after the map has it: a reader of this finds the object there
     if objects is not None:
         nav.record(event="semantic", changes=[[c, o.oid] for c, o in changes], objects=objects)
     return got
