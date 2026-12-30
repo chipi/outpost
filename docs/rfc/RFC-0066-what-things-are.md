@@ -1,7 +1,8 @@
 # RFC-0066: What things are: asked when needed, noted when seen
 
 **Status:** Accepted 2026-12-30 (the operator, on this plan and its mockup: "close both plans and
-start building this"), with both answers of section 11. Step T1 is being built; nothing else is.
+start building this"), with both answers of section 11. Step T1 is built (the notes, the pictures
+and the page *My place*); its proof by a drive is still open. Nothing else is built.
 **Date:** 2026-12-30
 **Follows:** [RFC-0016](RFC-0016-objects-and-semantic-map.md) (the kinds catalogue),
 [RFC-0061](RFC-0061-say-it-and-the-robot-works-it-out.md) step S5 (any object, by its words),
