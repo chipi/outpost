@@ -47,6 +47,12 @@ class _NoMap(Exception):
     """A map to show that cannot be had now: said as the reason of a `given-map` with none, not as an error."""
 
 
+def _seen_from(pose: dict, at: list) -> list:
+    """[x, y] in the site frame of what stood `at` ([ahead, left], metres) from a robot at `pose`."""
+    c, s = math.cos(pose["yaw"]), math.sin(pose["yaw"])
+    return [round(pose["x"] + c * at[0] - s * at[1], 3), round(pose["y"] + s * at[0] + c * at[1], 3)]
+
+
 class ActiveRun:
     """The goal run on a robot now."""
 
@@ -312,7 +318,16 @@ class MissionControl:
             got = ask(names[:LOOKED_FOR_MAX])
         except (OSError, RuntimeError, ValueError) as exc:
             return {"status": "unavailable", "reason": f"{type(exc).__name__}: {exc}"[:300], "boxes": []}
-        return {"status": "unavailable", "reason": str(got["error"].get("message"))[:300], "boxes": []} if "error" in got else got
+        if "error" in got:
+            return {"status": "unavailable", "reason": str(got["error"].get("message"))[:300], "boxes": []}
+        pose = self._pose_at(rt, got.get("captured_at_ns"))
+        return got if pose is None else {**got, "boxes": [{**b, "place": _seen_from(pose, b["at"])} if b.get("at") else b for b in got["boxes"]]}
+
+    @staticmethod
+    def _pose_at(rt, ns) -> dict | None:
+        """Where the robot was when a picture was taken, or None: known while a goal runs (`wire.NavigatorClient.pose_at`)."""
+        pose_at = getattr(rt.navigator, "pose_at", None)
+        return pose_at(ns) if pose_at and isinstance(ns, int) else None
 
     def robot_seen_remember(self, rid: str, body: dict) -> dict:
         """A person says that what the camera named is to be remembered, under its own name or another: the thing in the home's memory. `body` is a box of `robot_seen` ({label, at}), the time of
@@ -330,12 +345,11 @@ class MissionControl:
         site = rt.active.site_id if rt.active is not None else self.sites.robot_site(rid)
         if site is None:
             raise conflict("no_site", f"{rid} is in no home: there is nothing to remember it in", robot=rid)
-        pose_at = getattr(rt.navigator, "pose_at", None)
-        pose = pose_at(ns) if pose_at else None
+        pose = self._pose_at(rt, ns)
         if pose is None:
             raise conflict("no_place", "the robot did not know well enough where it was when it took that picture: it does during a mission, when it is not turning fast", robot=rid)
-        c, s = math.cos(pose["yaw"]), math.sin(pose["yaw"])
-        thing = {"id": "seen", "kind": label.replace(" ", "_"), "x": round(pose["x"] + c * at[0] - s * at[1], 3), "y": round(pose["y"] + s * at[0] + c * at[1], 3), "n": 1, "confirmed": True,
+        x, y = _seen_from(pose, at)
+        thing = {"id": "seen", "kind": label.replace(" ", "_"), "x": x, "y": y, "n": 1, "confirmed": True,
                  "confidence": 1.0, "evidence": [{"captured_at_ns": ns, "by": "person"}]}
         changes = self.sites.merge_run_objects(site, [thing], rid, {}, rt.cfg.error_budget)
         oid = self.sites.object(site, changes[0][1])["id"]

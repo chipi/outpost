@@ -220,6 +220,10 @@ try:
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read())
     rt.navigator.pose_at = lambda ns: {"x": 3.0, "y": 1.0, "yaw": math.pi / 2} if ns == 7 else None
+    rt.navigator.reply = {"status": "answer", "boxes": [{**BOX, "at": [1.0, 0.5]}, BOX], "captured_at_ns": 7}
+    check("a box with a distance has its place in the home, when the robot's own was known at the picture", [q.get("place") for q in call(f"/robots/{NXT}/seen")[1]["boxes"]] == [[2.5, 2.0], None])
+    rt.navigator.reply = {**rt.navigator.reply, "captured_at_ns": 8}
+    check("... and none when it was not", all("place" not in q for q in call(f"/robots/{NXT}/seen")[1]["boxes"]))
     st, b = post({"label": "ball", "at": [1.0, 0.5], "captured_at_ns": 8})
     check("a picture taken when the robot's place was not known: refused in words, and nothing is remembered", st == 409 and b["error"]["code"] == "no_place" and mc.sites.objects("seen") == before, b)
     check("a robot whose profile says nothing of how exact its places are: refused, as its own sightings are", post({"label": "ball", "at": [1.0, 0.5], "captured_at_ns": 7})[1]["error"]["code"] == "no_error_budget")
