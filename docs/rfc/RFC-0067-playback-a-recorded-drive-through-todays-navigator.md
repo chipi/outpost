@@ -307,7 +307,11 @@ of the 60 drives. In each cell: starts better / starts worse, of ten, above the 
 - Limits: one robot, one home, long ways only, in the simulator. Three comparisons that agree on
   "better" or "worse" and two on "no difference" are few.
 
-### 7.2 One real change, on the duck
+### 7.2 One real change
+
+**Changed 2026-12-31 (the operator):** this was to be the duck's next position change. The duck's
+position was then found to need none (`docs/wip/NAVIGATION-PLAN.md`), so the test waits for the next
+position change that is really needed, on any robot. The rest stands as written.
 
 The duck's next position change (put right from its own depth sensor) is made with playback: the
 versions tried are compared by it, and each one's answer and time is written down. **The version
