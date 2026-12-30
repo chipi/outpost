@@ -1254,7 +1254,7 @@ answer then has `facts`, the check of what that robot can do there.
 | `GET /worlds/{id}/plan.svg[?version=]` | the floor plan, from straight above; `{id}` may be `example:NAME` |
 | `GET /worlds/things` | the things tested with a camera, by the builder's name for each: `{where, models, things: [{thing, name, picture, colours, asked, found, wide_m, tall_m}]}` |
 | `GET /worlds/scenes/{scene id}` | the version that has this world file: `{world, version, newest, name, site, scene}` |
-| `GET /worlds/examples`, `GET /worlds/examples/{id}` | the examples; one of them built, with nothing saved |
+| `GET /worlds/examples`, `GET /worlds/examples/{id}` | the examples, each `{id, name, kind, line, turn}` in the order the page shows them (`line`: what is under its name; `turn`: degrees round it for its picture); one of them built, with nothing saved |
 | `POST /worlds` | exactly one of `description`, `example` or `copy {world, version?}`, with `name?` (an example or a copy) and `said?`: 201, the new world |
 | `POST /worlds/{id}/steps` | `{base, steps, said?}`: all the steps or none (`422 bad_step` says which and why): 201 |
 | `POST /worlds/{id}/back` | `{base, to}`: a new version that is what version `to` was: 201 |

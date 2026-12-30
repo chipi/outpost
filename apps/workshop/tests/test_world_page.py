@@ -97,8 +97,13 @@ def main():
 
         drawn = "[...document.querySelectorAll('img.world-pic')].filter(i => i.naturalWidth > 0).length"
         page = page_at("worlds")
-        page.wait_for_selector(".rl-empty")
-        check("with no worlds the page says so and offers a new one", page.locator(".rl-empty a[href='worlds/new']").count() == 1)
+        wait(page, f"{drawn} === 12", timeout=60000)
+        check("with no worlds the page asks what world you want, and shows every example with its picture and a line", page.is_visible("#text") and page.locator("#examples .rl-item--tile").count() == 12
+              and page.evaluate("[...document.querySelectorAll('#examples .rl-line')].filter(e => e.textContent).length") == 12 and page.inner_text("#examples .rl-item:first-of-type b") == "Family flat", page.inner_text("#examples")[:200])
+        check("... there is one box until something is written", not page.is_visible("#more"))
+        page.fill("#text", "a small cafe")
+        check("... then its style and how much is in it", page.is_visible("#style") and page.is_visible("[data-detail='rich']"))
+        shot(page, "none")
         clean(page, "no worlds")
 
         page = page_at("worlds/new")

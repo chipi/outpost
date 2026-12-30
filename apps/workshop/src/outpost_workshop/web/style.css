@@ -562,7 +562,7 @@ a.ui-btn { text-decoration: none; }
   .why-line .what { white-space: normal; overflow: visible; }
   .top .ui-crumbs { white-space: normal; }
   .top .ui-crumbs b { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-  body:has(.rl-head h1) .top .ui-crumbs > :is(b, .ui-crumbs-sep:has(+ b)) { display: none; }      /* one row: the name is the page's own heading, right under the bar */
+  body:has(.rl-head h1, .wd-start h1) .top .ui-crumbs > :is(b, .ui-crumbs-sep:has(+ b)) { display: none; }      /* one row: the name is the page's own heading, right under the bar */
   #viewer .vw-btn, #viewer .vw-num, #viewer input[type="range"], .viewtools .vw-btn { min-height: var(--tap-min); }
   #viewer .vw-pop label { min-height: var(--tap-min); }
   #fit { min-width: var(--tap-min); min-height: var(--tap-min); }
