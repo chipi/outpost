@@ -19,8 +19,8 @@ or moves the belief far (the next jump shows its source: mapd's raw pose and its
 """
 
 import math
-import time
 
+from navcore.clock import time
 from navcore.decision import decision
 from navcore.frames import Localizer, compose, inverse, move_grid
 
