@@ -518,8 +518,12 @@ when it does. **Only the operator's calls create, change or delete an area;** a 
 | `POST /sites/{s}/areas/{a}/merge` | `{other, name?, type?, outline?}`: `other` is folded in; the outline is the convex hull of both unless given |
 | `POST /sites/{s}/areas/{a}/split` | `{line: [[x, y], [x, y]], name, name_kept?}`: the area keeps the left of the directed line, a new area `name` takes the right |
 | `GET /sites/{s}/areas/at?x=&y=` | which area holds the point (of nested areas the smallest), or `area: null` and `message: "none defined"` |
-| `GET /sites/{s}/objects` | `[{id, kind, label, x, y, frame, parts, confirmed, landmark, confidence, n, unique, first_seen, last_seen, seen_by, evidence, area}]` |
+| `GET /sites/{s}/objects` | `[{id, kind, label, x, y, frame, parts, confirmed, landmark, confidence, n, unique, first_seen, last_seen, seen_by, evidence, area, note, records, maybe_same}]`, and `forgotten`, the hidden ones in the same form (without `maybe_same`) |
 | `POST /sites/{s}/objects/{id}/label` | `{label}` (null clears); unique in the site, case-insensitively |
+| `POST /sites/{s}/objects/{id}/note` | `{is?, colour?, moves?}`: a person's word on what it is, its colour, whether it can be moved; null takes it back |
+| `POST /sites/{s}/objects/{id}/forget` | hides it, undone by `/remember` or by the next sighting; `{forever: true}` deletes its records and what was said of them |
+| `POST /sites/{s}/objects/{id}/remember` | takes a forgotten one back |
+| `POST /sites/{s}/objects/{id}/same` | `{as, same}`: with the thing `as` it is one (`true`), or they are two and are not asked about again (`false`), or that is taken back (`null`). Returns the things the two are now |
 | `GET /sites/{s}/inventory` | the confirmed objects by area, and `none_defined` |
 | `POST /sites/{s}/export` | the site, the operator's areas, its labelled objects and its guardrails as one JSON document: `{bundle}` with `format: "mission-control-site"`, `version: 1`, `site`, `areas`, `objects`, `guardrails` (no-go areas by name), and `maps` (additive: `[{name, sha256, source}]` of the site's maps, a list only: no file is in it, the pair downloads from `.../files`; an import ignores it). Objects nobody named are not in it |
 | `POST /sites/{s}/import` | `{bundle}` (or the bundle as the body), merged into this site, all or nothing. An area of the same name has its type and outline replaced; a labelled object joins an unnamed object of its kind within the association gate (the widest `error_budget` among the robots that saw that object; none that has one: the file's object is skipped and reported) and names it, else becomes a new confirmed object; a label another object here has is skipped and reported; the guardrails are added. Returns `{imported: {areas: {created, updated}, objects: {created, labelled, skipped}, guardrails}}`; a file that is not a site file is `422 bad_bundle` |
@@ -530,6 +534,16 @@ sensor has `seen_from`: `pose`, the robot's `[x, y, yaw]` on the map when the pi
 the thing from there, `[ahead, left]` in metres; and `sure`, how sure that pose was: `{m, rad,
 view_s}` as the robot's localisation gives it, or `null` for not known. `sure` says nothing of the
 error in measuring the thing. It is recorded only: nothing decides by it yet.
+
+**What a thing is** (RFC-0066). `kind` is the camera's own word and never changes: a sighting is
+matched to a known thing by it. `note` is `{is, colour, moves}`, each `{value, by}`: `by` is
+`person`, `camera`, `catalogue` or `assumed`, and `colour` is null when nobody said it. A person's
+word wins wherever a thing is shown, and a goal's `seed` carries it as the kind, so a search for a
+mug is told of the bowl a person called a mug. Two records a person said are one are one thing in
+every list, at the place of the one seen more often, with the sightings of both; `records` names
+them, and either id finds it. `maybe_same` names a thing of the same sort nearer than twice the
+robot's `assoc_m`, for a person to say. Notes are in the store's table `object_notes`, one row a
+value (`site_id`, `object_id`, `field`, `value`, `by`, `at`; schema 16).
 
 An **outline** is a list of at least three `[x, y]` in the site frame, simple (no crossing), with an
 area above zero; it is stored counter-clockwise. A split line must cross the outline in exactly two
@@ -697,7 +711,7 @@ JSON `{seq, t, kind, robot, ...}`. Query:
 | `goal-run` | a state change or progress, with `goal_run`; a run `queued` for its placement repeats `queued` with its `placement` each time it changes |
 | `decision` | the navigator's decisions with their reasons, with `goal_run` |
 | `anomaly` | an anomaly the navigator raised (`anomaly`: RFC-0019's record, its `t` the run's clock), with `goal_run` and `watch` (the Observatory's page for the run at `#t=`); the kinds the runner and the robot's own guards add are below |
-| `objects` | objects merged into a site (`changes`) |
+| `objects` | objects merged into a site, or changed by a person (`changes`: `new`, `updated`, `confirmed`, `noted`, `forgotten`, `remembered`, `joined`, `apart`) |
 | `object-named` | an operator's label |
 | `error` | something a robot's loop raised, with `message`; counted, and logged by telemetry |
 
@@ -851,8 +865,8 @@ accepted). The same confirm again is the row that is there; other hashes for a r
 one: `409 import_already_confirmed`. Mission Control imports `learning` for the job's rules only;
 it never runs an import and holds no import key.
 
-**The store** is at schema version 14
-(13 to 14 adds the table `promotions`, "Promotions"; 12 to 13 adds the table `tasks`, "Tasks").
+**The store** is at schema version 16 (15 to 16 adds the table `object_notes`, "Sites, areas and
+objects"; 14 to 15 `world_rooms`; 13 to 14 `promotions`, "Promotions"; 12 to 13 `tasks`, "Tasks").
 Migration 10 to 11 adds three tables and changes nothing that
 was there; migration 11 to 12 adds one nullable column, `job_json`, to `training_requests` (a store
 at 10 goes straight to 12, and every request it had keeps its rows, with `job_json` null):
@@ -864,8 +878,8 @@ at 10 goes straight to 12, and every request it had keeps its rows, with `job_js
 | `training_imports` | `request_id` (one row per request), `bundle_sha256`, `model_sha256`, `at`, `client` |
 
 **Deploying this build runs a production migration (to 12; from 10 it runs 10 to 11 and 11 to 12)
-on the operator's store, and an older build refuses a version 14 store** (`schema version 14, this
-build knows 11`, or 10). Back the store up
+on the operator's store, and an older build refuses a version 16 store** (`schema version 16, this
+build knows 15`). Back the store up
 first, with Mission Control stopped: `cp -a <state folder>/mission-control.sqlite* <a folder of your
 own>/`. To go back, stop it, restore that copy and start the previous image. The image now carries
 `libs/learning` and `libs/modelgate` (the Dockerfile copies them).

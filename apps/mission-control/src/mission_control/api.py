@@ -705,7 +705,7 @@ def area_split(c: Ctx):
 
 @route("GET", "/sites/{s}/objects")
 def objects_list(c: Ctx):
-    return {"ok": True, "frame": "site", "objects": c.mc.sites.objects(c.args["s"])}
+    return {"ok": True, "frame": "site", "objects": c.mc.sites.objects(c.args["s"]), "forgotten": c.mc.sites.forgotten(c.args["s"])}
 
 
 @route("POST", "/sites/{s}/objects/{o}/label")
@@ -713,6 +713,38 @@ def object_label(c: Ctx):
     obj = c.mc.sites.label(c.args["s"], c.args["o"], c.body.get("label"))
     c.mc.bus.emit("object-named", site=c.args["s"], object=obj["id"], label=obj["label"])
     return {"ok": True, "object": obj}
+
+
+def _thing_changed(c: Ctx, change: str, *ids: str) -> None:
+    c.mc.bus.emit("objects", site=c.args["s"], changes=[{"change": change, "id": i} for i in ids])
+
+
+@route("POST", "/sites/{s}/objects/{o}/note")
+def object_note(c: Ctx):
+    obj = c.mc.sites.note(c.args["s"], c.args["o"], c.body)
+    _thing_changed(c, "noted", obj["id"])
+    return {"ok": True, "object": obj}
+
+
+@route("POST", "/sites/{s}/objects/{o}/forget")
+def object_forget(c: Ctx):
+    obj = c.mc.sites.forget(c.args["s"], c.args["o"], c.body.get("forever") is True)
+    _thing_changed(c, "forgotten", c.args["o"])
+    return {"ok": True, "object": obj}
+
+
+@route("POST", "/sites/{s}/objects/{o}/remember")
+def object_remember(c: Ctx):
+    obj = c.mc.sites.remember(c.args["s"], c.args["o"])
+    _thing_changed(c, "remembered", obj["id"])
+    return {"ok": True, "object": obj}
+
+
+@route("POST", "/sites/{s}/objects/{o}/same")
+def object_same(c: Ctx):
+    things = c.mc.sites.same(c.args["s"], c.args["o"], str(c.body.get("as")), c.body.get("same"))
+    _thing_changed(c, "joined" if len(things) == 1 else "apart", *[t["id"] for t in things])
+    return {"ok": True, "objects": things}
 
 
 @route("GET", "/sites/{s}/inventory")
