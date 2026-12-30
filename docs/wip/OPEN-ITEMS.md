@@ -48,16 +48,18 @@ start; open it from a compared pair. Not built: lining up at a chosen event.
 1. ~~The box search.~~ Closed: its one paid drive passed (2026-12-30).
 2. ~~Milestone A.~~ Done: the duck's final round passed by the rules of 2026-12-29 (2026-12-30,
    [the result](LEARNING-ARC-PLAN.md)).
-3. **Replay** (below): built before any training, once its design
+3. **Replay** (below): built, its first test of worth passed (2026-12-30); the second waits for the
+   next real change of a robot's position. Its design
    ([RFC-0067](../rfc/RFC-0067-playback-a-recorded-drive-through-todays-navigator.md), "playback")
-   is accepted (2026-12-30), with a test of its worth against real drives (its section 7).
-4. **Milestone B:** the learned driver is trained again.
+   is accepted (2026-12-30).
+4. **Milestone B:** the learned driver is trained again. Under way since 2026-12-31: first the old
+   model is driven on today's navigator (the plan's last section).
 5. **Milestone C:** the learned driver against the rules, on the same rooms. **The safety guard**
    (below) is built during it.
 6. **Milestone D,** the real duck: only with the guard in place, after the safety review, and with
    the operator's go.
 
-Replay is the step under way.
+Milestone B is the step under way.
 
 **Learned from ROS 2, built our own way (the operator, 2026-12-30).** ROS 2 is not our base
 (ADR-0001); its good ideas are looked for and built here in our own way:
@@ -85,7 +87,8 @@ Replay is the step under way.
   can read. Mission Control sends null instead (branch `thing-notes`); the navigator should say
   None.
 
-**For the duck's position work (step 2 of the navigation plan):** in ch26-s3 on 2026-12-30 its map
+**The duck's position (step 2 of the navigation plan, dropped 2026-12-31: it has no error to put
+right):** in ch26-s3 on 2026-12-30 its map
 service moved the belief back and forth beside the chairs, 0.06 to 0.10 m and about 2 to 3 degrees,
 six times in ten seconds, and the run ended "no room to turn". The plan was made again each time.
 Not known: whether that caused the end; this room passed about half of its earlier runs.

@@ -25,7 +25,7 @@ navigator, toward milestone A.
 | Milestone | What it is | Proof | State |
 | --- | --- | --- | --- |
 | **A** | The rules navigator is good enough for daily use in the simulator, and to build on (redefined 2026-12-29) | "The gate of 2026-12-29", below | **done 2026-12-30**: passed on main eda95c05 ("The second final round", at the end) |
-| B | Back on the learning arc | 2d on M2a; the smoke gate before any DGX training | after replay (RFC-0067), the next step |
+| B | Back on the learning arc | "Milestone B, started again", at the end (draft 2026-12-31) | being prepared; no training before the operator's go |
 | C | Adoption | step 5: the learned controller beats the rules on A's navigator | after B |
 | D | R7 and the real duck | — | after C |
 
@@ -689,3 +689,43 @@ rules. Read with `run-analysis` and from the runs' own events:
 
 **Not covered:** whether the moved positions cause the failures (runs that arrive were not counted for
 comparison); where ch29-s505's false obstacle came from; a real duck; a real floor.
+
+## Milestone B, started again (draft, 2026-12-31; not yet reviewed)
+
+The operator said to prepare B on 2026-12-31. No training runs before a go for that run.
+
+**What changed since B was written (2026-12-01).** Then the rules arrived in 23 of 40 runs of
+`avoidance_v2` and the best learned model, M2a, in 21. Since then the navigator around both was
+repaired, and only the rules were driven on it. In the saved runs since 2026-12-28 the rules arrive
+in all 64 runs of v1's rooms, and nearly every failure in v2's and the hidden rooms is in a few
+scenes (ch25-s2, ch26-s2, ch26-s3, ch27-s4, ch30-s501, ch30-s502). M2a has not been driven on
+today's navigator at all.
+
+**So the first question is not how to train, but where a learned driver could still be better.** Where
+the rules arrive every time, nothing better can be shown there by counting arrivals.
+
+| Step | What | What it decides | Needs |
+| --- | --- | --- | --- |
+| B0 | **Drive M2a as it is, against the rules, on today's navigator.** Same rooms and seeds, sides interleaved: the harder rooms that never counted for A (challenges 24, 25 and 28, seeds 1 to 8) and v1's 30 as the guard | whether there is room to win, whether M2a is near the rules at all, and what it fails on now | the simulator, about half a day; no training |
+| B1 | **Read every failure of B0** with the `run-analysis` skill, both sides, with the rule of 2026-12-01: "and then what", would the run have arrived without it | the one change to train, or that none is worth it | reading |
+| B2 | **One change to the training**, its reason and its pass line written before | what the training is for | the operator's yes to the change |
+| B3 | **The checks before a training**: the CPU tests with the step's task, then a watched first few minutes in place of a smoke gate of its own (the advisor's review of G1) | that hours of training are not lost to a broken setup | this computer |
+| B4 | **One training run** | the new model | the operator's go for that run, and the machine's owner |
+| B5 | **The new model against M2a and the rules**, B0's rooms again | B done, or back to B1 | the simulator |
+
+**B is done when** a newly trained model drives today's navigator at least as well as M2a does in B0,
+by a line written before the training, and it is known where, if anywhere, it is better than the
+rules. Beating the rules is C, not B.
+
+**What of the old plan is not taken over as it was.** Step 2d (a floor under the learned forward
+speed) was to be next, but its own check said it explained 1 of M2a's 19 failures. It is one candidate
+for B2, not the plan. The scene test ranks models differently from the lab, so it may stop a model,
+never choose one.
+
+**Open, for the review:**
+
+1. Is "arrives" still the right measure for C where the rules arrive nearly every time? Others we
+   record: time to the goal, closest distance, stops, and how it does with a worse sensor.
+2. Does B0 need more than one run a room to say anything?
+3. Is a residual on top of the rules' path still the right thing to train, now that the failures are
+   the navigator's own refusals and not the driving?
