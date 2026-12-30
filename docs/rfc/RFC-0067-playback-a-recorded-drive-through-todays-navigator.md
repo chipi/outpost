@@ -1,7 +1,8 @@
 # RFC-0067: Playback: a recorded drive through today's navigator
 
 **Status:** Accepted by the operator, 2026-12-30, to be built after milestone A's final round and
-before milestone B ([open items](../wip/OPEN-ITEMS.md), "The order of the work"). Nothing is built.
+before milestone B ([open items](../wip/OPEN-ITEMS.md), "The order of the work"). Built: the
+recording (step 1) and the position alone (step 2) except its ten duck drives; see section 6.1.
 The operator asked with it for a test, before and after, that shows whether playback is worth
 having: section 7. An advisor reviewed the text against the code twice before that (section 11);
 section 7 was written after those reviews.
@@ -211,6 +212,19 @@ it ends there. If step 3 fails its rule, it ends there too. If step 5 is
 not exact, the second part ends.
 
 How long the steps take is not estimated here.
+
+### 6.1 Where it stands, 2026-12-30
+
+- **Recording:** `runfile.told`, off unless asked for: `outpost-runner challenge --inputs` (the
+  run's `inputs.jsonl`), or `"referee": {"inputs": true}` in an installation's environment entry
+  (`inputs-<n>.jsonl` in the navigator's folder, one for each navigator the referee starts; not
+  yet copied into the run's folder). About 1.4 MB a minute on the camera robot and 6 MB on the
+  duck. One row takes about 2 microseconds of the program's time. Four short drives, two with it and
+  two without, showed no clear difference in their ticks; that is too few to rule out a small one.
+- **The position alone:** `outpost-runner playback RUN --position`. Twelve recorded drives of the
+  camera robot and two of the duck came out exactly. They were recorded in real time, not on the
+  stepped clock. The duck's ten drives of step 2 are still to be made.
+- **Not built:** the whole navigator (4.3), the set of recordings (4.5), any page.
 
 ## 7. The test of its worth: before and after
 

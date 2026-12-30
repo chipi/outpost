@@ -144,6 +144,8 @@ seed. Take the sim lock first, set your scratch installation, and run in the for
 | `outpost-runner go X Y` | one goal, in the navigator's map, `X Y` metres |
 | `outpost-runner explore --minutes N` | the apartment's exploration; `--find KIND` explores until an object (say `fridge`) is found, then goes to it; `--inventory` lists what is where |
 | `outpost-runner challenge N --runs 1 --seed S` | challenge `N` on seed `S`, evaluated |
+| `outpost-runner challenge N --seed S --inputs` | the same, and everything the navigator is told is kept in the run's `inputs.jsonl` (RFC-0067), about 1.4 MB a minute on the camera robot and 6 MB on the duck |
+| `outpost-runner playback RUN --position --robot R` | no simulator: the recorded drive's position found again by this checkout's code. One JSON line: `apart` (from the drive's own positions; nothing with the code that drove) and `error_m` (from the truth). Two codes are compared by running it in both checkouts on the same recordings |
 
 Common to all three: `--data DIR` (the data folder the run is written to while it runs;
 default `$OBSERVATORY_DATA`), `--out DIR` (the navigator's own files), `--run NAME`, `--robot NAME`,
