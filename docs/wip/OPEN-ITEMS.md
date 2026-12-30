@@ -42,6 +42,23 @@ see them together on one page: both on the same plan, played on one clock or lin
 event, with where the robot was and where it believed it was, and the numbers that differ. Used for
 before and after comparisons, which are drawn by hand from two runs today. Not designed yet.
 
+**Learned from ROS 2, built our own way (the operator, 2026-12-30).** ROS 2 is not our base
+(ADR-0001); its good ideas are looked for and built here in our own way. After milestone A, in this
+order:
+
+1. **One safety guard under the navigator** (step 8 of [the navigation plan](NAVIGATION-PLAN.md)):
+   it checks every movement command, slows the robot near things and stops it, whatever the
+   navigator wants. Theirs: Nav2's
+   [collision monitor](https://docs.nav2.org/tutorials/docs/using_collision_monitor.html).
+2. **A recorded drive played through today's navigator:** the recorded sensor data and wheel
+   readings go into the whole navigator on the recording's own clock, for any robot, and the answer
+   is where it believed it was against the truth, and what it saw as in the way, old code against
+   new. It says in minutes what a round says in hours. It cannot judge the driving: once the new
+   code would turn differently, the recording no longer fits. Today `duck.replay` (ADR-0014) checks
+   the duck's depth frames, and about a dozen probes each replay one part. Theirs:
+   [rosbag2](https://github.com/ros2/rosbag2). Not designed yet.
+3. **One ordered list of what to try when stuck** (step 9 of the navigation plan).
+
 **Phase C leftovers:**
 
 - ~~C2's consolidations 2 and 6: the gate programs as one component (`outpost_gate`), the MuJoCo
