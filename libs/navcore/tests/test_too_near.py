@@ -5,6 +5,7 @@ import math
 import threading
 import types
 
+from navcore.grid import CostGrid
 from navcore.seen import NEAR_LOOKS, Seeker
 from worldmodel.objects import Limits
 from worldmodel.semantic_map import Detection, SemanticMap
@@ -115,5 +116,34 @@ r = Robot(lambda pose: [("ball", *THING)])
 r.decide = None
 got = search(r)
 check("a profile with no distance to decide from steps off for nothing", not outcomes(r) and not r.stood, (got, outcomes(r)))
+
+# ---- on a search, between two places: the robot stops beside it on the way round (as it did beside the ball) ----
+N = 160                 # an open room of 8 m a side, cells of 0.05 m
+RAW = {"res_m": 0.05, "origin": (-4.0, -4.0), "width": N, "height": N, "cells": "".join("#" if x in (0, N - 1) or y in (0, N - 1) else "." for y in range(N) for x in range(N))}
+
+
+def floor_search(says) -> tuple:
+    r = Robot(says, start=(-2.5, -2.5, 0.3))
+    grid = CostGrid(0.05, (-4.0, -4.0), N, N, [math.inf if c == "#" else 0.0 for c in RAW["cells"]])
+    r._map_raw, r.pivot_obstacle_m, r.perception_info = RAW, 0.2, {**r.perception_info, "range_m": 4.0}
+    drives = []
+
+    def go_to(stand, seconds):
+        drives.append(tuple(stand))
+        if len(drives) > 1:
+            return {"status": "stalled", "why": "one place is enough"}
+        r.pose, r.state.latest["t_ns"] = (2.6, 0.0, 2.0), r.n         # beside it, facing away: a turn brings it into the picture
+        return {"status": "reached"}
+
+    r.go_to = go_to
+    s = Seeker(r, r, "ball", "ball", 30.0, search=True)
+    s.costs, s.face = lambda: grid, lambda heading: r.state.latest.update(t_ns=r.n) or setattr(r, "pose", (*r.pose[:2], heading)) or True
+    return r, s.run(), drives
+
+
+r, got, drives = floor_search(lambda pose: [("ball", *THING)] if off(pose) < 1.8 else [])
+check("a search that stops beside the ball looks again from further off, and reaches it", got[0] == "reached" and outcomes(r) == ["seen"] and outcomes(r, "decided") == ["it"] and len(drives) == 1, (got, outcomes(r), drives))
+r, got, drives = floor_search(lambda pose: [("ball", *THING)] if off(pose) < BLIND_M else [])
+check("... and one that is a ball from there alone is left, and the search goes on to the next place", got[0] == "not_found" and outcomes(r) == ["not_it"] and len(drives) > 1, (got, outcomes(r), len(drives)))
 
 finish("TOO NEAR")

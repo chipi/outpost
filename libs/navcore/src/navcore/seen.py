@@ -168,6 +168,8 @@ class Seeker:
     def from_further(self) -> bool:
         """Whether a named thing is known after a look from further off at one seen from too near: that has a direction and no place, so the robot drives to where it would have one, by the ordinary
         route, and looks. What it sees there is decided like any other sighting; the near answer itself confirms nothing (the ball of 2026-12-30: named four times from 0.33 m, and driven past)."""
+        if not any(a.get("too_near") for a in self.since(self.began_ns)):
+            return bool(self.known())
         nav, band = self.nav, self.nav.decide
         while band is not None and len(self.near) < NEAR_LOOKS and not self.known() and not self.over() and not nav.intake.final:
             got = self.too_near()
@@ -405,9 +407,10 @@ class Seeker:
                 if answers:
                     views.seen |= views.sector(stood[:2], stood[2], half)
                 self.unanswered += not answers and not self.known()
+                stepped = len(self.near)
                 if self.known() or self.from_further():
                     return True, None
-                if math.dist(nav.loc.pose()[:2], at) > nav.limits.vantage_m:
+                if len(self.near) > stepped:
                     break       # it drove off to look: the headings left are another place's
             views.drop(costs, stand)
         return False, self.nothing(self.unanswered, self.places)
