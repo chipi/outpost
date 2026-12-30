@@ -66,7 +66,7 @@ def settled(lk, names=()):
 lk = make()
 check("nobody asks: no picture is taken and no model is asked", not asked and not images)
 REPLY["items"] = [box("red cube", 4, 10, 8, 14), box("ball", 40, 10, 50, 20), box("red cube", 40, 10, 44, 14), box("red cube", 2, 2, 30, 30)]
-first = lk.seen(["blue mug", "ball"])
+first = lk.seen(["red cube", "blue mug", "ball"])
 check("the first call answers at once, with nothing yet", first == {"status": "starting", "boxes": [], "model": "free-model"}, first)
 while lk._out is not None:
     time.sleep(0.005)
@@ -75,7 +75,7 @@ check("the boxes come with a distance, and the time and size of the picture they
       [(b["label"], b["distance_m"], b["x0"]) for b in got["boxes"]] == [("red cube", 1.5, 4.0), ("ball", 1.5, 40.0)] and (got["captured_at_ns"], got["width"]) == (7, W), got)
 check("... and where each is from the robot: a thing left of the picture's middle is on its left", all(b["at"][0] > 0.5 for b in got["boxes"]) and got["boxes"][0]["at"][1] > 0 > got["boxes"][1]["at"][1], [b["at"] for b in got["boxes"]])
 check("... a listed colour that is not there is left out, and one on a thing far wider than the listed one", len(got["boxes"]) == 2)
-check("asked by box, for the profile's names, this home's and the lookalikes, each once", asked[0]["segment"] == "vision.detect" and asked[0]["query"]["labels"] == ["red cube", "blue mug", "ball", "mug"], asked[0]["query"])
+check("asked by box, for the names it is given and the everyday things, each once", asked[0]["segment"] == "vision.detect" and asked[0]["query"]["labels"] == ["red cube", "blue mug", "ball", "mug"], asked[0]["query"])
 check("the picture is one the robot's own view just made when there is one: no turn of the camera's is taken", images == [500], images)
 for t in (0.5, 2.0, 4.9):
     clock[0] = t
@@ -168,4 +168,5 @@ said = lk.seen()
 check("while a goal asks the same model the look gives way: nothing is asked, and it says so", said["reason"] == "goal_asking" and not said["boxes"] and len(asked) == n and lk._out is None, said)
 going[0] = False
 check("... and goes on after it", settled(lk)["status"] == "answer" and len(asked) == n + 1)
+check("the profile's coloured things are asked for only when named: a red mug was called a red cube", make().labels(["blue mug"]) == ["blue mug", "mug", "ball"], make().labels(["blue mug"]))
 check.done()

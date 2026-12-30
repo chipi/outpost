@@ -17,7 +17,7 @@ from pathlib import Path
 from common import Clock, check, finish, robot_file
 
 from mission_control.api import serve
-from mission_control.core import MissionControl
+from mission_control.core import ActiveRun, MissionControl
 from mission_control.environments import Environments, robot_configs
 from mission_control.robots import RobotConfig
 from runfile import installation
@@ -192,6 +192,10 @@ try:
     call(f"/robots/{NXT}/seen")
     check("... asked for what this home remembers, by name", asked_for[-1] == ["red cube"], asked_for)
     check("... and nothing it says becomes a remembered thing", mc.sites.objects("seen") == before)
+    rt.active = ActiveRun(1, {"kind": "go_to_object", "params": {"kind": "yellow_cube"}}, "seen")
+    call(f"/robots/{NXT}/seen")
+    rt.active = None
+    check("... and, while a goal runs, for what it looks for", asked_for[-1] == ["yellow cube", "red cube"], asked_for[-1])
 
     # ---- a person remembers one of them: its place is the robot's when the picture was taken, and the box's from it --------------------------------------------------------------------------
     from mission_control.wire import NavigatorClient
