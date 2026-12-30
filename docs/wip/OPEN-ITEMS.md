@@ -43,8 +43,9 @@ event, with where the robot was and where it believed it was, and the numbers th
 before and after comparisons, which are drawn by hand from two runs today. Not designed yet.
 
 **Learned from ROS 2, built our own way (the operator, 2026-12-30).** ROS 2 is not our base
-(ADR-0001); its good ideas are looked for and built here in our own way. After milestone A, in this
-order:
+(ADR-0001); its good ideas are looked for and built here in our own way. They come after the goals
+already planned (the box search closed, then milestones A to C), in this order; the first has to be
+there before milestone D, the real duck:
 
 1. **One safety guard under the navigator** (step 8 of [the navigation plan](NAVIGATION-PLAN.md)):
    it checks every movement command, slows the robot near things and stops it, whatever the
