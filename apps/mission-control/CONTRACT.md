@@ -1410,6 +1410,9 @@ Mission Control has and where each runs. A robot that has entries is **environme
   step}` (the duck's stand-up: "restarting the simulator", try 2 of 6). The listing's row has it as
   `progress`. The page shows it on the card and reads a robot that has environments every 3 s, since
   a restart for a placed goal is no state event.
+  When the chosen environment's row has a `reason` (it failed, its host service does not answer, or
+  that service has no such entry), the same text is `environment_reason`; for a failed start the page
+  shows it under "It did not start".
 
 - **Each environment's status (RFC-0046, CAT-5; built 2026-12-18).** A registration carries a
   `status` for the robot and one for each environment (`runfile.registry`, `runfile.catalogstatus`),
