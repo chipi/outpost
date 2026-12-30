@@ -66,6 +66,9 @@ class Asker:
         if own and self.cfg.unlisted is None:
             raise ValueError("the profile's perception sensor has no `unlisted` size: it can look for its vocabulary's kinds only")
         self.vocabulary = {**self.cfg.vocabulary, **{k: {**self.cfg.unlisted, "depth_only": True} for k in sorted(own)}}
+        one = {k.removesuffix("s") for k in self.vocabulary}        # `shoes` beside a goal's `shoe` would be the same thing under two names
+        others = [n for n in self.cfg.lookalikes if convert.kind_of(n, self.vocabulary) is None and convert.normalise(n).removesuffix("s") not in one] if own else []
+        self.labels = [k.replace("_", " ") for k in (*self.vocabulary, *others)]
         self._goal += 1
         self.seq = 0
         self.final = None                   # the reason of the last result when it was final
@@ -142,7 +145,7 @@ class Asker:
         if frame["origin"] != "sim":      # ADR-0028 decision 6: a remote model is the simulator's; this process never sends another frame's origin
             self.refused_in_a_row += 1
             return self._finish("unavailable", "refused", captured_at_ns=captured, frame_id=frame["id"], goal=goal)
-        request = {"contract_version": 1, "segment": self.cfg.segment, "frame": frame, "query": {"labels": [k.replace("_", " ") for k in self.vocabulary]}}
+        request = {"contract_version": 1, "segment": self.cfg.segment, "frame": frame, "query": {"labels": self.labels}}
         started = self._clock()
         with self._lock:
             if self._closed or goal != self._goal:
