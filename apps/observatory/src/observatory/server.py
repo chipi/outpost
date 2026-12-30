@@ -38,6 +38,8 @@
     GET /api/v1/evaluations/{id}                      one evaluation's record, as the runner wrote it
     GET /api/v1/compare/{a}/{b}                       two evaluations compared claim by claim, pair by pair (RFC-0051 section 3.5): {a, b, headline, arm_diff,
                                                       verdicts, rules, facts, excluded, only_a, only_b, how}; reads every pair's two runs, kept after the first ask
+    GET /api/v1/playbacks                             the sets of played drives under <data>/playbacks, newest first (RFC-0067): {sets: [{id, drives, one_sided, made_ns}]}
+    GET /api/v1/playbacks/{set}[/{drive}]             one set, each drive's old and new error and the word for it; one drive, both believed paths and the true one
     GET /api/v1/training                              the imported training runs under <data>/training, newest import first (RFC-0057 step 3): {training: [{job_id,
                                                       damaged, state, late, trainer: {name, kind}, owner, imported_at, model_sha256, robot, layer, model_stored, preview: {name, count, points}} | {job_id, damaged: true,
                                                       code, why}]}; read only: receipt.json, result.json and curves.json, never a .pt or a tfevents file
@@ -53,6 +55,7 @@
     GET /debrief/{robot}/{scene}/{run}                 the debrief page (RFC-0050): one finished run in sentences, each with its evidence
     GET /evaluations                                   the evaluations page (RFC-0051): the list, newest first, and two of one dataset picked to compare
     GET /compare/{a}/{b}                               the comparison page (RFC-0051): two evaluations claim by claim
+    GET /drives                                        the drives page (RFC-0067): the sets of played drives, ?set=&drive= one drive with two versions, ?a=&b= two runs
     GET /training and /training/{job id}               the training runs page (RFC-0057 step 3): the list, and one run with its curves
     GET /api/v1/render                                the render service's engines (OBSERVATORY_RENDER), or {"available": false, "why"}
     POST /api/v1/runs/{robot}/{scene}/{run}/video     a video of the run: {"engine", "from"?, "to"?, "size"?} -> 202 {"id"}
@@ -92,7 +95,7 @@ from pathlib import Path
 
 from runfile import env, keys, scenefile, sensors, wire
 from runfile.profile import checksum as profile_checksum, merge_variant
-from observatory import camera_ai, card, compare, query, robots, seek, training
+from observatory import camera_ai, card, compare, playbacks, query, robots, seek, training
 from runfile.catalog import Catalog, evaluations_folder
 
 log = logging.getLogger("observatory")
@@ -823,6 +826,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._evaluations_page()
         elif parts[0] == "compare":
             self._compare_page(parts[1:])
+        elif parts == ["drives"]:
+            self._drives_page()
         elif parts[0] == "training":
             self._training_page(parts[1:])
         elif parts[:2] == ["api", "v1"]:
@@ -899,6 +904,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not (evaluations_folder(self.catalog.data) / eid).is_dir():
                 raise HttpError(404, f"no evaluation {eid!r}")
         self._file(WEB / "compare" / "index.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
+
+    def _drives_page(self) -> None:
+        """/drives (RFC-0067): the sets of played drives; `?set=&drive=` one drive with two versions of the position code, `?a=&b=` two drives side by side. The page reads the API and says
+        itself what is not there."""
+        if self.path.split("?")[0].endswith("/"):
+            query_ = self.path.partition("?")[2]
+            return self._send(301, b"", "text/plain", {"Location": "../drives" + (f"?{query_}" if query_ else "")})
+        self._file(WEB / "drives" / "index.html", "text/html", "no-cache", {"Content-Security-Policy": CSP})
 
     def _training_page(self, rest: list) -> None:
         """/training (the list) and /training/<job id> (one run), RFC-0057 step 3: the pages read GET /api/v1/training[/<id>] and say themselves when a folder is damaged. A
@@ -1001,6 +1014,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise HttpError(409, str(e)) from None
         if len(parts) == 3 and parts[0] == "compare":
             return self._json(evaluation_comparison(cat, parts[1], parts[2]))
+        if parts[:1] == ["playbacks"] and len(parts) <= 3:
+            try:
+                return self._json((playbacks.listing, playbacks.one_set, playbacks.one_drive)[len(parts) - 1](cat.data, *parts[1:]))
+            except playbacks.NotFound as e:
+                raise HttpError(404, str(e)) from None
+            except playbacks.Damaged as e:
+                raise HttpError(409, str(e)) from None
         if parts == ["training"]:
             return self._json(training.listing(cat.data))
         if len(parts) == 2 and parts[0] == "training":
