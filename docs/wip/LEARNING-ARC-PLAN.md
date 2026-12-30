@@ -24,8 +24,8 @@ navigator, toward milestone A.
 
 | Milestone | What it is | Proof | State |
 | --- | --- | --- | --- |
-| **A** | The rules navigator is good enough for daily use in the simulator, and to build on (redefined 2026-12-29) | "The gate of 2026-12-29", below | **now**: the final round, once, on main |
-| B | Back on the learning arc | 2d on M2a; the smoke gate before any DGX training | after A |
+| **A** | The rules navigator is good enough for daily use in the simulator, and to build on (redefined 2026-12-29) | "The gate of 2026-12-29", below | **done 2026-12-30**: passed on main eda95c05 ("The second final round", at the end) |
+| B | Back on the learning arc | 2d on M2a; the smoke gate before any DGX training | after replay (RFC-0067), the next step |
 | C | Adoption | step 5: the learned controller beats the rules on A's navigator | after B |
 | D | R7 and the real duck | — | after C |
 
@@ -648,3 +648,44 @@ known scenes with the log in memory is under way (`duck-next/SMALL-RULE.md`).
 
 **Not covered:** the eight other failed runs (four stalls, three "no room to turn", one time-out),
 not read one by one here; a real duck; a real floor.
+
+## The second final round of the gate of 2026-12-29: passed (2026-12-30)
+
+**Milestone A is done.** One version, main at eda95c05, the same gate and the same judge as the round
+before; 153 runs with a result, none repeated.
+
+| Line | Asked | Came out | |
+| --- | --- | --- | --- |
+| known scenes arrive | 68 of 75 | 73 of 75 | passed |
+| no known scene fails every time | none | none | passed |
+| no fall | 0 of 147 | 0 | passed |
+| a light touch | at most 7 of 147 | 0 | passed |
+| hidden scenes arrive | 58 of 72 | 70 of 72 | passed |
+
+Reported, not counted: ch25-s2 arrived in 2 of 3, ch26-s3 in 1 of 3.
+
+**The hidden scenes were not new this time.** They had run once before, in the round judged earlier
+the same day (66 of 72). No fix was tuned on them between the two rounds: the changes were the logs
+in memory and the recorder's hand-over. The next gate that needs unseen scenes needs a new set.
+
+**The round itself was sound.** The longest pause in the true positions was 0.07 s, the simulator
+kept real time in every run, and the freeze watcher saw no stop of the control program over its
+limit. The round before had seven stops over 1 s. The logs were in memory this time; how busy the
+disk was during this round was not compared with that evening, so the round alone does not prove
+the cause. The test with the held log does (above).
+
+**The seven runs that did not arrive.** None fell or touched anything; the duck gave up by its own
+rules. Read with `run-analysis` and from the runs' own events:
+
+| Run | Ended | What the run shows |
+| --- | --- | --- |
+| ch26-s2 rep 1 | no room to turn | 0.13 m from a chair leg at the closest; its position was moved by the map 4 times |
+| ch26-s2 rep 3 | 15 s without getting closer | position moved 6 times in 41 s |
+| ch30-s501 rep 2 | 15 s without getting closer | position moved 4 times in 68 s |
+| ch29-s505 rep 3 | no room to turn, 16 s in | **an obstacle that is not there:** the map had one 0.15 m ahead, the depth sensor saw floor there, the true nearest thing was 0.68 m away; the duck had hardly moved |
+| ch25-s2 rep 2 | no room to turn | position moved twice |
+| ch26-s3 rep 1 | 15 s without getting closer | position moved 17 times in 86 s |
+| ch26-s3 rep 3 | walking without moving | position moved 4 times in 43 s |
+
+**Not covered:** whether the moved positions cause the failures (runs that arrive were not counted for
+comparison); where ch29-s505's false obstacle came from; a real duck; a real floor.

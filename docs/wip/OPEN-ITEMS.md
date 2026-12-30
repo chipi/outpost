@@ -45,8 +45,8 @@ before and after comparisons, which are drawn by hand from two runs today. Not d
 **The order of the work (the operator, 2026-12-30):**
 
 1. ~~The box search.~~ Closed: its one paid drive passed (2026-12-30).
-2. **Milestone A:** the duck's final round, by the rules of 2026-12-29. The navigator gets no new
-   part before it.
+2. ~~Milestone A.~~ Done: the duck's final round passed by the rules of 2026-12-29 (2026-12-30,
+   [the result](LEARNING-ARC-PLAN.md)).
 3. **Replay** (below): built before any training, once its design
    ([RFC-0067](../rfc/RFC-0067-playback-a-recorded-drive-through-todays-navigator.md), "playback")
    is accepted (2026-12-30), with a test of its worth against real drives (its section 7).
@@ -56,7 +56,7 @@ before and after comparisons, which are drawn by hand from two runs today. Not d
 6. **Milestone D,** the real duck: only with the guard in place, after the safety review, and with
    the operator's go.
 
-If the final round does not pass, its cause comes before replay.
+Replay is the step under way.
 
 **Learned from ROS 2, built our own way (the operator, 2026-12-30).** ROS 2 is not our base
 (ADR-0001); its good ideas are looked for and built here in our own way:
