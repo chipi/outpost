@@ -1,0 +1,12 @@
+/* The floor plan (plan.js), on the tokens only. */
+.pl { display: block; width: 100%; height: 100%; background: var(--scene-bg); }
+.pl-room { fill: var(--scene-floor); stroke: var(--scene-bg); stroke-width: 1; } .pl--big .pl-room { stroke-width: 2; }
+.pl-wall { fill: var(--scene-wall); } .pl-furn { fill: var(--scene-box); stroke: var(--scene-box-line); stroke-width: .75; }
+.pl-name { fill: var(--text-2); font: 500 14px var(--font-ui); }
+.pl-route { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; opacity: .9; } .pl--big .pl-route { stroke-width: 3; opacity: .75; }
+.pl-start { fill: var(--scene-floor); stroke: var(--accent); stroke-width: 2.2; } .pl-end { fill: var(--accent); }
+.pl-thing, .pl-mark { --c: var(--text-2); }
+[data-colour="red"]:is(.pl-thing, .pl-mark) { --c: var(--thing-red); } [data-colour="blue"]:is(.pl-thing, .pl-mark) { --c: var(--thing-blue); }
+[data-colour="green"]:is(.pl-thing, .pl-mark) { --c: var(--thing-green); } [data-colour="yellow"]:is(.pl-thing, .pl-mark) { --c: var(--thing-yellow); }
+.pl-thing circle { fill: var(--c); opacity: .28; } .pl-thing rect { fill: var(--c); stroke: var(--scene-select); stroke-width: 1.5; } .pl--big .pl-thing rect { stroke-width: 2; }
+.pl-mark { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 3px; background: var(--c); }

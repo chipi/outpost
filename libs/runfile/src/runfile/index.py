@@ -6,6 +6,7 @@
     segments  each goal's span
     scenes    the scenes on disk
     readings  the comparison's reading of a run (RFC-0051), with what it was made from; a reading made from other files or rules is not used
+    cards     what a run's tile shows (the Observatory's start page), with what it was made from, used the same way
 
 Derived from the run files and rebuilt from them at any time. WAL with a busy timeout, so the commands
 read it while the service writes it; a service holds the lock file beside it, and `observatory index`
@@ -47,6 +48,7 @@ create table if not exists events (run text, t real, kind text, text text);
 create table if not exists segments (run text, idx integer, goal text, outcome text, t_start real, t_end real,
   origin_src real, primary key (run, idx));
 create table if not exists readings (key text primary key, made text, json text);
+create table if not exists cards (key text primary key, made text, json text);
 create index if not exists events_kind on events (kind);
 create index if not exists events_run on events (run);
 """
@@ -135,7 +137,7 @@ class Index:
     def clear(self) -> None:
         """Empty the runs' tables, for a rebuild. The caller has checked that no service holds the index."""
         with self.mutex, self.db:
-            for table in ("runs", "streams", "events", "segments", "readings"):
+            for table in ("runs", "streams", "events", "segments", "readings", "cards"):
                 self.db.execute(f"delete from {table}")
 
     # ---- scenes -----------------------------------------------------------------------------------------
@@ -162,7 +164,7 @@ class Index:
 
     def drop(self, key: str) -> None:
         with self.mutex, self.db:
-            for table, col in (("runs", "key"), ("streams", "run"), ("events", "run"), ("segments", "run"), ("readings", "key")):
+            for table, col in (("runs", "key"), ("streams", "run"), ("events", "run"), ("segments", "run"), ("readings", "key"), ("cards", "key")):
                 self.db.execute(f"delete from {table} where {col} = ?", (key,))
 
     def write(self, row: dict, streams: list, events: list, segments: list, from_event: int, from_segment: int) -> None:
@@ -194,6 +196,17 @@ class Index:
     def put_reading(self, key: str, made: str, reading: dict) -> None:
         with self.mutex, self.db:
             self.db.execute("insert or replace into readings values (?, ?, ?)", (key, made, json.dumps(reading)))
+
+    # ---- cards ------------------------------------------------------------------------------------------
+    def card(self, key: str) -> tuple | None:
+        """(the text of what run `key`'s kept card was made from, the card), or None. Whether it still holds is the caller's to say."""
+        with self.mutex:
+            r = self.db.execute("select made, json from cards where key = ?", (key,)).fetchone()
+        return (r[0], json.loads(r[1])) if r else None
+
+    def put_card(self, key: str, made: str, card: dict) -> None:
+        with self.mutex, self.db:
+            self.db.execute("insert or replace into cards values (?, ?, ?)", (key, made, json.dumps(card)))
 
     def runs(self, robot: str | None = None, scene: str | None = None, status: str | None = None, unit: str | None = None,
              serial: str | None = None, role: str | None = None) -> list:

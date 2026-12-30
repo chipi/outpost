@@ -461,20 +461,21 @@ mark { background: color-mix(in srgb, var(--status-warn) 30%, transparent); colo
 .help h3 { grid-column: 1 / -1; margin: 0 0 var(--sp-2); font-size: var(--fs-3); }
 
 /* the scenes page: every scene and its runs, the way in when no run is open */
-.scenespage { display: none; grid-column: 1 / -1; grid-row: 2 / 4; overflow: auto; padding: var(--sp-5) var(--sp-7); background: var(--surface-1); }
+.scenespage { display: none; grid-column: 1 / -1; grid-row: 2 / 4; overflow: auto; padding: var(--sp-4); background: var(--surface-0); }
 .app.scenes .left, .app.scenes .view, .app.scenes .right, .app.scenes .tl { display: none; }
 .app.scenes .scenespage { display: block; }
-.scenespage h2 { margin: 0 0 2px; font-size: var(--fs-4); }
-.scenespage .sc { margin-bottom: var(--sp-6); }
-.scenespage table { border-collapse: collapse; margin-top: var(--sp-2); min-width: 560px; }
-.scenespage th { text-align: left; font: 600 var(--fs-1) var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); padding: var(--sp-1) var(--sp-4) var(--sp-1) 0; border-bottom: 1px solid var(--line); }
-.scenespage td { padding: var(--sp-2) var(--sp-4) var(--sp-2) 0; border-bottom: 1px solid var(--hairline-1); font-variant-numeric: tabular-nums; }
-.scenespage tbody tr { cursor: pointer; }
-.scenespage tbody tr:hover { background: var(--surface-hover); }
-.scenespage .runfilter { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-5); }
-.scenespage .runfilter label { font-weight: 600; }
-.scenespage .runfilter select { min-height: 30px; }
-.scenespage td.rtitle { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scenespage .rl-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+.app:not(.scenes) #startCrumbs, .app.scenes .ui-crumbs:not(#startCrumbs) { display: none; }
+.runs-day { margin: var(--sp-5) 0 var(--sp-3); font: 600 var(--fs-base) / var(--lh-tight) var(--font-ui); }
+.runs-pic { aspect-ratio: 340 / 196; background: var(--scene-bg); } .runs-plan { width: 100%; height: 100%; } .runs-plan[data-none] { background: var(--surface-2); }
+.runs-face { position: absolute; left: 10px; bottom: 10px; width: 44px; height: 44px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-2); }
+.runs-face img, .runs-chip img { display: block; width: 100%; height: 100%; object-fit: cover; } .runs-chip { flex: none; width: 24px; height: 24px; margin-left: -8px; overflow: hidden; border-radius: 3px; }
+.runs-plan[data-none] + .runs-face { inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: var(--photo-ground); } .runs-plan[data-none] + .runs-face img { object-fit: contain; }
+.runs-len { position: absolute; right: 10px; bottom: 10px; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--photo-veil); color: var(--photo-ink); font-size: var(--fs-1); }
+.runs-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-3); margin-top: 6px; } .runs-found { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.rl-item--row .runs-end { flex: none; width: 190px; margin: 0; } .rl-item--row :is(.runs-face, .runs-len) { display: none; } .rl-item--row .runs-plan[data-none] + .runs-face { display: block; }
+.runs-more { display: block; margin: var(--sp-5) auto; }
+@media (max-width: 719.98px) { .scenespage .rl-item--row { flex-wrap: wrap; } .scenespage .rl-item--row .rl-fact { display: none; } .rl-item--row .runs-end { width: auto; } }
 
 /* 1100 to 1279 px, before the bar wraps: the pickers give way (their "Scene" and "Run" words are kept for a screen reader, the names shorten), so Export,
    Help and the theme switch stay in the bar with a long scene and run open (they were 94 px past the edge at 1100 px) */

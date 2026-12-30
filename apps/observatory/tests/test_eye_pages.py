@@ -367,7 +367,7 @@ with tempfile.TemporaryDirectory() as tmp:
               el == "./#scene=pit-floor&run=duck%2Fpit-floor%2Feye1&view=eye&frame=world&t=2.05" and not w.evaluate("document.getElementById('runPage').hasAttribute('aria-current')")
               and w.evaluate("document.getElementById('watchLink').getAttribute('aria-current')") == "page", el)
         crumbs = w.evaluate("[...document.querySelectorAll('#topbar .ui-crumbs > *')].filter((e) => !e.classList.contains('ui-crumbs-sep') && e.checkVisibility()).map((e) => e.textContent.trim())")
-        check("... and its crumbs are words, Scenes / the scene / the run, with no empty crumb", crumbs == ["Scenes", "pit-floor", "eye1"], crumbs)
+        check("... and its crumbs are words, Runs / the scene / the run, with no empty crumb", crumbs == ["Runs", "pit-floor", "eye1"], crumbs)
         shot(w, "watch")
         back = open_page(b, w.evaluate("document.getElementById('runPage').href"), whole=False)
         back.wait_for_function("Math.abs(window.miniview.state().t - 2.05) < 1e-6", timeout=15000)

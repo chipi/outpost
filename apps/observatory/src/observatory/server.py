@@ -20,6 +20,7 @@
         .../anomalies?on=&off=                        what the analysis found in the run (RFC-0019 section 3.2): the default track, with the
                                                       detectors named in `on` added and those in `off` left out; computed on request and kept
                                                       until the run, its layout, a detector or the choice changes
+        .../card                                      what the run's tile on the start page shows: its route, what it found, what was asked
         .../debrief                                   the run told in sentences, each from a rule with its evidence (RFC-0050): {headline,
                                                       held, weak, facts, try, ready, how, track}; a finished run only (409 while it is live)
         .../perception                                the camera AI's score of the run (observatory.camera_ai): {available, state: scored|no_score|off|none|pending|damaged,
@@ -91,7 +92,7 @@ from pathlib import Path
 
 from runfile import env, keys, scenefile, sensors, wire
 from runfile.profile import checksum as profile_checksum, merge_variant
-from observatory import camera_ai, compare, query, robots, seek, training
+from observatory import camera_ai, card, compare, query, robots, seek, training
 from runfile.catalog import Catalog, evaluations_folder
 
 log = logging.getLogger("observatory")
@@ -522,6 +523,39 @@ def _kept_reading(cat, key: str) -> dict | None:
     return kept[1]
 
 
+def run_card(cat, key: str) -> dict:
+    """What the run's tile shows (observatory.card). A finished run's is kept in the index with the files it was made from, so a list of tiles reads each run
+    once and not again after a restart; a live run's is made each time it is asked."""
+    with cat.lock:
+        k = cat.resolve(key)
+        run_dir = cat.paths.get(k) if k else None
+    made = None
+    if run_dir is not None:
+        try:
+            made = json.dumps([_stamp(sorted(Path(run_dir).iterdir())), card.VERSION], default=str)
+            kept = cat.index.card(k)
+            if kept is not None and kept[0] == made:
+                return kept[1]
+        except (sqlite3.Error, OSError, ValueError):            # the index is a cache of what the files say
+            made = None
+    ld = cat.get(key)
+    if ld is None:
+        raise HttpError(404, f"no run {key!r}")
+    if ld.error:
+        raise HttpError(409, f"the run is broken: {ld.error}")
+    d = ld.data
+    with d.changed:
+        run = dict(d.run, epochs=list(d.run["epochs"]), events=list(d.run["events"]))
+        n, frames, sem = len(d.frames["t"]), {q: list(d.frames[q]) for q in ("t", "truth", "belief")}, {q: list(v) for q, v in d.sem.items()}
+    out = card.card(run, frames, n, sem)
+    if made is not None and cat.status(ld) in ("ended", "stopped"):
+        try:
+            cat.index.put_card(k, made, out)
+        except sqlite3.Error:
+            pass
+    return out
+
+
 def run_reading(cat, key: str) -> dict:
     """compare.reading of the run `key`, from its debrief computed now by the rules as they are (never from a kept debrief of an older version: the key holds the
     rules' versions). compare.Unreadable for a run the catalog does not have, one that is live or broken, or whose debrief cannot be made.
@@ -917,7 +951,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json({"ok": True, "runs": len(cat.paths), "data": str(cat.data), "cache_mb": round(cat.cache_used() / 1048576, 1),
                                "record_kinds": sorted(wire.KINDS)})
         if parts == ["scenes"]:
-            return self._json(cat.scenes_with_runs())
+            out = cat.scenes_with_runs()
+            ids = sorted({r["robot"] for s in out["scenes"] for r in s["runs"] if r["robot"]})
+            return self._json({**out, "pictures": [r for r in ids if robots.picture(r) is not None]})
         if len(parts) == 2 and parts[0] == "scenes":
             sc = cat.scene(parts[1]) if keys.PART.match(parts[1]) else None
             if sc is None:
@@ -940,6 +976,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except ValueError as e:
                 raise HttpError(400, str(e)) from None
             what = parts[4] if len(parts) > 4 else ""
+            if what == "card" and len(parts) == 5:
+                return self._json(run_card(cat, key))
             if len(parts) > 5 or what not in ("", "frames", "signals", "sensor", "state", "events", "semantic", "clearance", "tightest", "anomalies", "debrief", "perception", "presence", "live", "streams", "stream"):
                 raise HttpError(404, "not found")
             ld = cat.get(key)

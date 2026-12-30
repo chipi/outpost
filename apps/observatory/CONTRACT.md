@@ -295,7 +295,8 @@ Tables `runs` (key, uuid, robot, scene, kind, status, verdict, started_at_ns, t0
 rejects,
 first_error, error, rewritten, epochs, size, mtime_ns, inode), `streams`, `events`, `segments`,
 `scenes`, and `readings` (the comparison's reading of a run, RFC-0051: its key, the text of
-what it was made from and the reading as JSON; see `GET /compare` below). WAL with a busy
+what it was made from and the reading as JSON; see `GET /compare` below) and `cards` (a run's tile,
+kept the same way; see `GET /runs/{key}/card`). WAL with a busy
 timeout; `observatory index` (the rebuild) refuses while a service holds the index. States: `live` (a
 writer whose PID is
 alive, or growth in the last 120 s), `ended`, `stopped` (no live writer, no growth for 120 s),
@@ -307,10 +308,11 @@ are final until the file changes (size, mtime, inode). A restart opens only runs
 | Endpoint | Answers |
 | --- | --- |
 | `GET /api/v1/health` | `{"ok": true, "runs": n, "data": path, "cache_mb": n, "record_kinds": [...]}`; `record_kinds` is the run-record kinds this Observatory reads (`runfile.wire.KINDS`, sorted), additive: one that is older has no such field. A machine's reader writes runs only when `alive` is listed (an older Observatory counts each heartbeat as a rejected record); the Workshop and the deploy smoke check it |
-| `GET /api/v1/scenes` | `{"format": 2, "scenes": [...]}` the scenes with their runs, newest first |
+| `GET /api/v1/scenes` | `{"format": 2, "scenes": [...], "pictures": [...]}` the scenes with their runs, newest first; `pictures`: the runs' robots that have a picture (`GET /robots/{id}/picture`), so a page asks for no other |
 | `GET /api/v1/scenes/{id}` | a scene (below) |
 | `GET /api/v1/runs?robot=&scene=&status=&unit=&serial=&role=&limit=` | the runs, from the index (`limit`: only the newest n; every filter given must match, AND; `unit`, `serial` and `role` are a `bench` run's session, NULL and so matched by no filter for any other kind: the first unit's label (`session.units[0]`; a session of several units is indexed by its first), `session.device.serial`, `session.role`: `explore` or `snapshot`); each with `unit`, `serial` and `role` (null for a run that is not a bench run), `title` (its readable name, `runfile.catalog.run_title`: "Challenge 5, seed 10", "Goal run in the apartment"; the key stays its identity), `verdict` (the navigator's) and `outcome` (the evaluator's, below) |
 | `GET /api/v1/runs/{robot}/{scene}/{run}` | the run (below), with `status` and `seq` |
+| `GET /api/v1/runs/{key}/card` | what the run's tile on the start page shows (`observatory.card`): `goal` `{name, kind}` (null where the run has none), `route` `{basis, points}` or null (`basis` `truth` where the run has one, else `belief`; at most 161 `[x, y]` in the world frame), `found` `[{kind, id, t, at}]`: each object a `found` event says it stood at, `at` its last place in the semantic map, in the world frame (null when the map has none). Two of a kind within 0.3 m are one, at the later place and the first time: the navigator can list one thing twice. A finished run's is kept in the index (`cards`) with the files it was made from; 404 for no such run, 409 for a broken one |
 | `.../frames?from=&to=` | the ticks in the window and only the plans and worlds they refer to (below) |
 | `.../signals?from=&to=` | the signals ticks in the window, columnar (below) |
 | `.../sensor?t=` | the raw depth frame at or before t, with its number, the count, the pairing (`state_t_ns`, `pair_dt_ms`) and, when recorded, the paired `state` and the `pose` (404 when the run has none) |

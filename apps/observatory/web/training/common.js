@@ -47,7 +47,7 @@ export function plain(name) {
 export const points = (c) => (Array.isArray(c) && c.length > 0 && c.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && Number.isFinite(v))) ? c : null);
 
 // the bar: the sections as a menu, as the Workshop has them, and Commands (verbs.js, loaded on the first ask)
-const SECTIONS = [{ label: 'Training', href: '../../training' }, { label: 'Evaluations', href: '../../evaluations' }, { label: 'Scenes', href: '../three/#scenes' }];
+const SECTIONS = [{ label: 'Runs', href: '../three/#scenes' }, { label: 'Training', href: '../../training' }, { label: 'Evaluations', href: '../../evaluations' }];
 // `specs()` gives the page's own verbs; the sections and the theme are added here
 export function mountPage(path, specs = () => [], here = 'Training') {
   document.documentElement.dataset.density = matchMedia('(max-width: 720px)').matches ? 'regular' : 'compact';

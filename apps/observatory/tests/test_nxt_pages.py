@@ -147,9 +147,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
 
     for lib in ("three",):
         ctx, page, logs = run_page(b, base)
-        rows = page.evaluate("[...document.querySelectorAll('#scenespage tr[data-run]')].map((r) => r.dataset.run)")
-        check("the scenes page lists the scene `unmapped` with the NXT runs although it has no scene.json",
-              {A, B} <= set(rows) and "unmapped" in page.evaluate("document.getElementById('scenespage').innerText"), rows)
+        rows = page.evaluate("[...document.querySelectorAll('#scenespage [data-run]')].map((r) => r.dataset.run)")
+        check("the start page lists the NXT runs of a scene with no scene.json (`unmapped`), and says no place",
+              {A, B} <= set(rows) and page.evaluate("document.querySelector('#scenespage [data-run]').dataset.scene") == "unmapped" and "unmapped" not in page.evaluate("document.getElementById('scenespage').innerText"), rows)
         call(page, f"window.miniview.load('unmapped', '{A}')")
         call(page, OPEN_SECTIONS)
         check("the run opens: the workbench shows, the Signals view takes the viewport, no layout/frame buttons",
