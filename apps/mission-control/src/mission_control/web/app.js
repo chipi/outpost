@@ -765,7 +765,7 @@ function renderRobotPage() {
   loadLayout();
   paintPicker();
   const chip = $("verdict");
-  syncKids($("rp-title"), r ? [r.label, " ", h("span", { class: "faint mono" }, r.id), r.real ? " " : null, realBadge(r)] : S.ready ? `No robot "${id}"` : "Loading");
+  syncKids($("rp-title"), r ? [r.label, " ", r.model && r.model !== r.label ? h("span", { class: "faint" }, r.model) : h("span", { class: "faint mono" }, r.id), r.real ? " " : null, realBadge(r)] : S.ready ? `No robot "${id}"` : "Loading");
   if (!r) {
     chip.hidden = true; chip.removeAttribute("data-status");
     for (const k of ["facts", "alarms-body", "alarms-sum", "parts-body", "parts-sum", "body-sum", "readiness-body", "readiness-sum", "joints-body", "joints-sum", "modules-body", "settings-body", "calibration-body", "robotfacts-body", "actions-body"]) syncKids($("rp-" + k));
