@@ -208,7 +208,7 @@ with sync_playwright() as p:
     # --- 4: the Parts table keeps a name whole ---------------------------------------------------------------------------------------------------------------
     for w in (1440, 390):
         pg2 = newpage(w, 900)
-        go(pg2, "#robot/duck-1")
+        go(pg2, "#robot/duck-1/checks")
         wait(pg2, "document.querySelectorAll('#rp-parts [data-part]').length > 0")
         broken = pg2.evaluate("""[...document.querySelectorAll('#rp-parts td.k')].filter((td) => {
             const r = document.createRange(); r.selectNodeContents(td); return r.getClientRects().length > 1; }).map((td) => td.textContent)""")

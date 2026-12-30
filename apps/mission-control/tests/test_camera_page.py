@@ -104,7 +104,7 @@ with sync_playwright() as p:
             ws.on_message(lambda m: s["sent"].append(m))
         page.route_web_socket("**/*", stand_in)
         page.on("response", lambda r: s["bodies"].append(r.text()) if "/api/v1/robots/" in r.url and r.ok else None)
-        boot(page, f"http://{host}:{PORT}/#robot/{NXT}", "window.__mc && window.__mc.ready")
+        boot(page, f"http://{host}:{PORT}/#robot/{NXT}/checks", "window.__mc && window.__mc.ready")
         page.wait_for_function(f"!!document.getElementById('rp-title') && document.getElementById('rp-title').textContent.includes('{NXT}')")
         page.wait_for_function(f"window.__mc.S.robots.some((r) => r.id === '{NXT}' && r.environment_state === '{HOST['status'][NXT]['state']}')")
         return s

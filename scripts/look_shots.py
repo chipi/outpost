@@ -453,7 +453,7 @@ def guide_control(page, snap, mc_base, desc):
     page.wait_for_function("document.querySelector('#robot-fake-1')?.getAttribute('data-online') === 'true'", timeout=15000)
     snap("01-robot-list")
 
-    page.goto(f"{mc_base}/#robot/duck-1")
+    page.goto(f"{mc_base}/#robot/duck-1/checks")
     ready()
     page.wait_for_function("!document.getElementById('robot-page').hidden && document.querySelectorAll('#rp-parts [data-part]').length === 3", timeout=15000)
     snap("02-robot-readiness")

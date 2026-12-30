@@ -5,6 +5,13 @@
   "does": "Finds things you name and tells you which room they are in",
   "profile": "profile.json",
   "image": "image.png",
+  "parts": [
+    {"called": "All round", "at": [0.495, 0.18], "sensor": "lidar"},
+    {"called": "Computer", "at": [0.24, 0.375]},
+    {"called": "Camera", "at": [0.665, 0.465], "sensor": "depth_camera"},
+    {"called": "Distance", "at": [0.685, 0.75], "sensor": "range"},
+    {"called": "Wheels", "at": [0.39, 0.78], "drive": true}
+  ],
   "status": "active",
   "environments": {
     "mujoco": {"status": "draft"}

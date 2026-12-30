@@ -1,6 +1,6 @@
 """Mission Control's robot page (RFC-0023 D3, phase 5 item 4a unit A1) in headless Chromium, as test_page.py does it: the real server,
 the page driven by what a person does and checked against the API. A pointer robot to the duck's profile behind the fake adapter
-(its Parts come from the profile) beside the fake robot that holds itself (no profile). Six tabs in the address (the sixth, Actions, for a robot that has a catalogue), collapsible cards, the Readiness card and the header verdict that follows it,
+(its Parts come from the profile) beside the fake robot that holds itself (no profile). Seven tabs in the address (the last, Actions, for a robot that has a catalogue), collapsible cards, the Readiness card and the header verdict that follows it,
 Calibration. Phone width, desktop, dark and light.
 
 Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
@@ -42,7 +42,7 @@ BASE = f"http://127.0.0.1:{srv.server_address[1]}"
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 mc.start()
 duck = mc.robots["duck-1"].adapter.robot
-TABS = ["Overview", "Body", "Modules", "Settings", "Calibration", "Actions"]
+TABS = ["Overview", "All checks", "Body", "Modules", "Settings", "Calibration", "Actions"]
 
 
 class Bare:
@@ -117,17 +117,27 @@ with sync_playwright() as p:
         wait(page, "!document.getElementById('robot-page').hidden")
         check("must fail: it opens the robot's page and hides the overview's panels", page.locator("#robot-page").is_visible()
               and page.locator("main#mission").is_hidden() and page.url.endswith("#robot/duck-1"))
-        check("must fail: six tabs, in order, in a tablist; Overview is the selected one and its panel the only one shown",
+        check("must fail: seven tabs, in order, in a tablist; Overview is the selected one and its panel the only one shown",
               page.locator(".tabs[role=tablist]").count() == 1
               and [t.split("\n")[0].strip() for t in page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.map((e) => e.textContent)")] == TABS
-              and page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.map((e) => e.getAttribute('aria-selected'))") == ["true", "false", "false", "false", "false", "false"]
-              and page.eval_on_selector_all("section[role=tabpanel]", "(els) => els.map((e) => e.hidden)") == [False, True, True, True, True, True])
+              and page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.map((e) => e.getAttribute('aria-selected'))") == ["true"] + ["false"] * 6
+              and page.eval_on_selector_all("section[role=tabpanel]", "(els) => els.map((e) => e.hidden)") == [False] + [True] * 6)
         check("each tab is a real button that names its panel", page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.every((e) => e.tagName === 'BUTTON' && document.getElementById(e.getAttribute('aria-controls'))?.getAttribute('aria-labelledby') === e.id)"))
         check("must fail: the page names the robot and goes back", "Microduck" in page.locator("#rp-title").inner_text() and page.locator("#rp-back").count() == 1)
         check("STOP is still the robot's: it names the robot whose page is open", page.locator("#stop-robot").inner_text() == "STOP Microduck")
         check("must fail: on a phone STOP and STOP ALL are pinned at the bottom, 56 px tall, STOP ALL left and the robot's STOP right and wider (the operator, 2026-12-22)", page.evaluate("""() => {
             const a = document.getElementById('stop-robot').getBoundingClientRect(), b = document.getElementById('stop-all').getBoundingClientRect();
             return a.height === 56 && b.height === 56 && a.bottom <= window.innerHeight && b.bottom <= window.innerHeight && b.left < a.left && a.width > b.width && a.top > window.innerHeight - 100; }"""))
+        check("the front says in plain words that it is ready, and nothing needs a person", page.locator("#rp-says h1").inner_text() == "It is ready."
+              and page.locator("#rp-says [data-says=free]").get_attribute("data-status") == "ok" and page.locator("#rp-says li[data-status=error], #rp-says li[data-status=warn]").count() == 0, page.locator("#rp-says").inner_text())
+        page.wait_for_function("document.querySelector('#rp-stage img')?.naturalWidth > 0")
+        check("its picture has the parts its registration names, each on the picture and with its word", page.eval_on_selector_all("#rp-stage .look-part", "(els) => els.map((e) => e.dataset.part)") == ["Distance", "Legs"]
+              and page.evaluate("""() => { const b = document.querySelector('#rp-stage img').getBoundingClientRect(); return [...document.querySelectorAll('#rp-stage .look-part > i')].every((e) => {
+                  const r = e.getBoundingClientRect(); return r.left > b.left && r.right < b.right && r.top > b.top && r.bottom < b.bottom; }); }"""))
+        check("the page's other sections are links under it, 44 px to touch", page.eval_on_selector_all(".tabs .tab:not([aria-selected=true])", "(els) => els.length === 6 && els.every((e) => e.getBoundingClientRect().height >= 44)"))
+        check("no sideways scrolling on the front at 390 px", no_scroll())
+        page.click("#tab-checks")
+        wait(page, "!document.getElementById('rp-checks').hidden")
         check("touch targets are at least 44 px on the phone: the tabs, the section heads, the back button, the picker", page.evaluate(
             "() => ['.tab', '#rp-readiness-head', '#rp-back', '#rp-picker', '#theme'].every((s) => [...document.querySelectorAll(s)].every((e) => e.getBoundingClientRect().height >= 44 || !e.offsetParent))"))
         check("no sideways scrolling on the robot page at 390 px", no_scroll())
@@ -136,9 +146,10 @@ with sync_playwright() as p:
         for w in (390, 320):
             page.set_viewport_size({"width": w, "height": 800})
             whole = page.evaluate(TABS_WHOLE)
-            check(f"at {w} px every tab is on screen with its whole label (Overview, Body, Modules, Settings, Calibration, Actions: none clipped, none behind a scroll)",
-                  len(whole) == 6 and all(t["ok"] for t in whole), whole)
+            check(f"at {w} px every tab is on screen with its whole label (Overview, All checks, Body, Modules, Settings, Calibration, Actions: none clipped, none behind a scroll)",
+                  len(whole) == 7 and all(t["ok"] for t in whole), whole)
         page.set_viewport_size({"width": 390, "height": 800})
+        page.click("#tab-overview")
 
     # --- tabs: the selected one is in the address, so reload and back keep it ------------------------------------------
     with soft("tabs"):
@@ -147,7 +158,7 @@ with sync_playwright() as p:
         check("must fail: a tab click selects it, shows its panel only and writes it in the address", page.url.endswith("#robot/duck-1/settings")
               and page.locator("#tab-settings").get_attribute("aria-selected") == "true" and page.locator("#tab-overview").get_attribute("aria-selected") == "false"
               and page.locator("#rp-overview").is_hidden() and page.locator("#rp-settings").is_visible(), page.url)
-        check("only the selected tab is in the tab order", page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.map((e) => e.tabIndex)") == [-1, -1, -1, 0, -1, -1])
+        check("only the selected tab is in the tab order", page.eval_on_selector_all(".tabs [role=tab]", "(els) => els.map((e) => e.tabIndex)") == [-1, -1, -1, -1, 0, -1, -1])
         page.reload()
         wait(page, "window.__mc && window.__mc.ready && !document.getElementById('rp-settings').hidden")
         check("must fail: a reload keeps the tab", page.locator("#tab-settings").get_attribute("aria-selected") == "true" and page.url.endswith("#robot/duck-1/settings"))
@@ -155,6 +166,8 @@ with sync_playwright() as p:
         wait(page, "!document.getElementById('rp-overview').hidden")
         check("must fail: back goes to the tab before", page.locator("#tab-overview").get_attribute("aria-selected") == "true" and page.locator("#rp-settings").is_hidden(), page.url)
         page.focus("#tab-overview")
+        page.keyboard.press("ArrowRight")
+        wait(page, "!document.getElementById('rp-checks').hidden")
         page.keyboard.press("ArrowRight")
         wait(page, "!document.getElementById('rp-body').hidden")
         check("must fail: the arrow keys move between the tabs, and the focus goes with the selection", page.locator("#tab-body").get_attribute("aria-selected") == "true"
@@ -166,7 +179,7 @@ with sync_playwright() as p:
         wait(page, "!document.getElementById('rp-overview').hidden")
         page.evaluate("location.hash = '#robot/duck-1/nonsense'")
         check("an address with a tab that does not exist shows Overview", page.locator("#tab-overview").get_attribute("aria-selected") == "true")
-        page.evaluate("location.hash = '#robot/duck-1'")
+        page.evaluate("location.hash = '#robot/duck-1/checks'")
 
     # --- a card opens and closes ------------------------------------------------------------------------------------------
     with soft("collapsible cards"):
@@ -195,9 +208,9 @@ with sync_playwright() as p:
         check("Calibration offers odometry_scale above the measured lines (test_calibration_page.py is the procedure's own)",
               page.locator("[data-procedure=odometry_scale]").count() == 1 and page.locator("#cal-open-odometry_scale").is_enabled())
         check("no sideways scrolling on Calibration at 390 px", no_scroll())
-        page.click("#tab-overview")
+        page.click("#tab-checks")
 
-    # --- Overview: the one verdict, and why --------------------------------------------------------------------------
+    # --- All checks: the one verdict, and why --------------------------------------------------------------------------
     with soft("Overview"):
         f, reasons = fit()
         reasons_rows = page.locator("#readiness-checks li[data-status=unknown]").evaluate_all("(els) => els.map((e) => e.dataset.check)")
@@ -219,6 +232,9 @@ with sync_playwright() as p:
         fit_is("error")
         f, reasons = fit()
         check("must fail: offline: not ready, and the reason is offline", f == "error" and any("offline" in r for r in reasons) and "not ready" in page.locator("#verdict").inner_text().lower(), reasons)
+        says = lambda: (page.locator("#rp-says h1").text_content(), page.eval_on_selector_all("#rp-says li", "(els) => els.filter((e) => ['error', 'warn'].includes(e.dataset.status)).map((e) => e.dataset.says)"))
+        check("the front says the same in plain words: one thing, that it does not answer, and nothing it cannot know", says() == ("One thing needs you.", ["answers"])
+              and page.locator("#rp-says [data-says=battery], #rp-says [data-says=free]").count() == 0, (says(), page.locator("#rp-says").inner_text()))
         duck.set_offline(False)
         fit_is(IDLE)
 
@@ -226,6 +242,7 @@ with sync_playwright() as p:
         wait(page, "document.querySelector('#readiness-checks [data-check=free]')?.dataset.status === 'warn'")      # the baseline is warn too: wait for the holder row itself
         f, reasons = fit()
         check("must fail: held by someone else: check first (a warning, not an error), and the reason names who", f == "warn" and any("operator-a" in r and "held" in r for r in reasons), (f, reasons))
+        check("... and the front names them too", says() == ("One thing needs you.", ["free"]) and "operator-a" in page.locator("#rp-says [data-says=free]").inner_text(), page.locator("#rp-says").inner_text())
         check("must fail: the strip shows the holder line: who, since, the lease, what is left", all(s in page.locator("#rp-holder").inner_text() for s in
               ("operator-a", "since", f"lease {a['lease_id']}", "expires in")), page.locator("#rp-holder").inner_text())
         send("DELETE", "/robots/duck-1/lock", {"session": a["session"]})
@@ -345,25 +362,30 @@ with sync_playwright() as p:
 
     # --- the address is the page: a direct visit ------------------------------------------------------
     with soft("a direct visit"):
-        boot(page, BASE + "/?visit=1#robot/duck-1", "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
+        boot(page, BASE + "/?visit=1#robot/duck-1/checks", "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
         wait(page, "document.querySelectorAll('#rp-parts [data-part]').length === 3")
         check("must fail: opening #robot/<id> directly lands on the robot page, loaded", fit()[0] == IDLE)
 
     # --- light, and desktop -----------------------------------------------------------------------------------------------
     with soft("light and desktop"):
-        boot(page, BASE + "/?visit=2#robot/duck-1", "window.__mc && window.__mc.ready && document.querySelectorAll('#rp-parts [data-part]').length === 3")
+        boot(page, BASE + "/?visit=2#robot/duck-1/checks", "window.__mc && window.__mc.ready && document.querySelectorAll('#rp-parts [data-part]').length === 3")
         page.emulate_media(color_scheme="light")
         check("light: the robot page follows the system, no sideways scrolling", page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface-0').trim()") == "#eef0f3" and no_scroll())
         page.screenshot(path=str(SHOTS / "mc-robot-page-phone-light.png"), full_page=True)
         page.set_viewport_size({"width": 1500, "height": 900})
         page.emulate_media(color_scheme="dark")
-        check("desktop: no sideways scrolling, and Overview and Parts sit side by side", no_scroll() and page.evaluate(
+        check("desktop: no sideways scrolling, and Readiness and Parts sit side by side", no_scroll() and page.evaluate(
             "() => { const a = document.getElementById('rp-readiness-head').closest('.card').getBoundingClientRect(), b = document.getElementById('rp-parts').getBoundingClientRect(); return a.right <= b.left + 1; }"))
         page.screenshot(path=str(SHOTS / "mc-robot-page-desktop-dark.png"), full_page=True)
         check("desktop: STOP ALL (outlined) and STOP Microduck (solid) are in the top bar, always visible, with the picker and the live chip", page.evaluate(
             "() => { const t = document.querySelector('header.top').getBoundingClientRect(), ids = ['stop-all', 'stop-robot', 'rp-picker', 'conn']; return ids.every((i) => { const r = document.getElementById(i).getBoundingClientRect(); return r.top >= t.top - 1 && r.bottom <= t.bottom + 1; }); }")
               and page.locator("#stop-robot").inner_text() == "STOP Microduck")
         page.set_viewport_size({"width": 1440, "height": 960})
+        page.click("#tab-overview")
+        wait(page, "!document.getElementById('rp-overview').hidden")
+        check("desktop: the front has its words at the left and the robot at the right, both in the window with the sections' links", page.evaluate("""() => {
+            const s = document.getElementById('rp-says').getBoundingClientRect(), r = document.getElementById('rp-stage').getBoundingClientRect(), t = document.querySelector('.tabs').getBoundingClientRect();
+            return s.width === 400 && r.left >= s.right - 1 && r.right === innerWidth && r.bottom <= innerHeight && t.bottom <= innerHeight && document.documentElement.scrollHeight <= innerHeight; }""") and no_scroll(), page.evaluate("['rp-says', 'rp-stage', 'robot-page', 'prov'].map((i) => { const r = document.getElementById(i).getBoundingClientRect(); return [i, r.left, r.top, r.right, r.bottom]; }).concat([innerWidth, innerHeight, document.documentElement.scrollHeight])"))
         page.screenshot(path=str(SHOTS / "rp-overview-desktop-dark.png"))
         page.emulate_media(color_scheme="light")
         page.screenshot(path=str(SHOTS / "rp-overview-desktop-light.png"))
@@ -371,15 +393,17 @@ with sync_playwright() as p:
         page.set_viewport_size({"width": 390, "height": 844})
         page.screenshot(path=str(SHOTS / "rp-overview-phone-dark.png"))
         page.set_viewport_size({"width": 390, "height": 800})
+        page.click("#tab-checks")
+        wait(page, "!document.getElementById('rp-checks').hidden")
         check("and at 390 px again, the sections are one column", page.evaluate(
             "() => { const a = document.getElementById('rp-readiness-head').closest('.card').getBoundingClientRect(), b = document.getElementById('rp-parts').getBoundingClientRect(); return b.top >= a.bottom - 1; }"))
 
     # --- RFC-0032 phase 1: Facts and "Driven by" on the Overview, the read-only Actions tab; a robot with none shows none --------------------
     with soft("facts, driven by and the Actions tab"):
-        boot(page, BASE + "/?visit=3#robot/duck-1", "window.__mc && window.__mc.ready && !document.getElementById('rp-robotfacts').hidden")
+        boot(page, BASE + "/?visit=3#robot/duck-1/checks", "window.__mc && window.__mc.ready && !document.getElementById('rp-robotfacts').hidden")
         page.set_viewport_size({"width": 1440, "height": 960})
         card = page.locator("#rp-robotfacts")
-        check("the Facts card is on the Overview: identity, software and the interface from the robot, and 'read N s ago'",
+        check("the Facts card is with the checks: identity, software and the interface from the robot, and 'read N s ago'",
               card.is_visible() and "fake-0001" in page.locator("#rp-robotfacts [data-fact=identity]").inner_text()
               and "fake-robot 1.0.0" in page.locator("#rp-robotfacts [data-fact=software]").inner_text()
               and "model_api 1" in page.locator("#rp-robotfacts [data-fact=interface]").inner_text()
@@ -472,6 +496,8 @@ with sync_playwright() as p:
               and page.locator("#rp-facts .drivenby").get_attribute("data-bad") == "false" and "bad" not in (page.locator("#rp-facts .drivenby b").get_attribute("class") or ""))
         duck.control = {"source": "pad", "autonomous": False}
         wait(page, "document.querySelectorAll('#rp-facts .drivenby[data-bad=true]').length === 1")
+        wait(page, "document.querySelector('#rp-says [data-says=free]')?.dataset.status === 'warn'")
+        check("the front says who drives it", "pad" in page.locator("#rp-says [data-says=free]").text_content(), page.locator("#rp-says").text_content())
         wait(page, "document.querySelector('#rp-facts .drivenby')?.textContent.includes('move.source') && document.querySelectorAll('#robot-list .drivenby[data-bad=true]').length === 1")      # the notice comes with the state after the first one
         check("driven by a pad: 'not ours', in the error colour and with the word, on the robot's page and on its card, with the gate's notice",
               "pad (not ours)" in page.locator("#rp-facts .drivenby").inner_text() and "move.source" in page.locator("#rp-facts .drivenby").inner_text()

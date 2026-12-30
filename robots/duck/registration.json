@@ -6,6 +6,10 @@
   "profile": "profile.json",
   "status": "active",
   "image": "image.png",
+  "parts": [
+    {"called": "Distance", "at": [0.69, 0.3], "sensor": "tof8x8"},
+    {"called": "Legs", "at": [0.36, 0.68], "drive": true}
+  ],
   "environments": {
     "pollen": {"status": "verified", "verified": {"at": "2026-12-29", "by": "make test-core-path VERIFY=1", "commit": "33b3f881b94bcb581ea52bd4b403cd2a334a0807", "profile_sha256": "986061104f4ad1a136b6aea98db229f4fde61670832d3b9c413d115bb7457ed4", "check": "verified-pollen.json"}},
     "real": {"status": "draft"}
