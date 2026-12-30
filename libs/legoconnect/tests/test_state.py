@@ -106,6 +106,12 @@ check("inverted ports: a negative count is forward", close(pose(st), (1.0, 0.0, 
 b, g = StateBuilder(S), Gate()
 ts = [b.build(g.state(), w)["t_ns"] for w in (100, 100, 90, 500)]
 check("t_ns only goes forward, whatever the wall clock does", ts == [100, 101, 102, 500], ts)
+aged = StateBuilder(S)
+old = [aged.build({**g.state(), **extra}, w) for w, extra in ((1_000_000_000, {"age_s": 0.04}), (1_050_000_000, {"age_s": 0.09}), (1_100_000_000, {"age_s": 0.02}))]
+check("t_ns is when the gate read the wheels: the receipt less the age it says", [s["t_ns"] for s in old] == [960_000_000, 960_000_001, 1_080_000_000], [s["t_ns"] for s in old])
+check("... and wall_ns is still the receipt", [s["wall_ns"] for s in old] == [1_000_000_000, 1_050_000_000, 1_100_000_000], [s["wall_ns"] for s in old])
+for bad in (None, "0.1", True, -0.1, float("nan"), float("inf"), 5.0):
+    check(f"an age that cannot be one is not used: {bad}", StateBuilder(S).build({**g.state(), "age_s": bad}, 9_000_000_000)["t_ns"] == 9_000_000_000)
 check("wall_ns is the wall clock at receipt, epoch starts at 0", b.build(g.state(), 900)["wall_ns"] == 900 and b.build(g.state(), 901)["epoch"] == 0)
 drive(b, g, 1.0, 1.0)
 b.new_epoch()

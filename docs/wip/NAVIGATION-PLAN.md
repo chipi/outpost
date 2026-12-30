@@ -34,9 +34,11 @@ The operator's, after an advisor read the code and the recordings:
    too, then faces the box (tested without the simulator; not yet seen in a search).
 2. Step 6, the small version. Every "no room to turn" of the searches of 2026-12-30 was beside a box
    the robot had seen and not confirmed; backing out frees it, step 6 keeps it from going there.
-3. The odometry's time stamp. It is the time of receipt: at more than 0.3 m/s the position lies 0.038
-   m behind the truth, and nothing with the truth taken 0.08 s earlier. Standing, 0.02 m is left and
-   is not explained. `sure_at` in `map_fix` carries 0.04 m for this until then.
+3. The odometry's time stamp. Built, not yet driven: the EV3's gate says how old its reading is
+   and the state is stamped with when the wheels were read. Measured on the odometry alone (24
+   searches of 2026-12-30) it was 0.03 s late, not the 0.08 s written here before: that number
+   took a steady 0.02 m, there at a stand too and not explained, for a part of the delay. So the
+   certainty keeps its allowance (`UNRECKONED_SD`).
 4. One three-box run with the real AI, with the operator's go for the cost.
 5. Step 8, then step 9. Step 10 stays last.
 
@@ -51,12 +53,12 @@ No more long rounds of single searches: 16 a side cannot tell 13 from 10.
 - **Backing out before the rest of the new behaviour.** It is small and it ended both kitchen drives.
 - **Clearing only from a sensor that can clear.** The single wide echo sensor cannot say that a place
   is empty: a slanted wall gives no echo either. The depth camera and a lidar can.
-- **Step 6 takes in what a search sees.** In a search by camera, no object the robot has
-  recognised is in the way the route is planned (`Seeker.costs` adds the no-go areas only;
-  `object_costs` is never set for it). It is kept off them by the echo sensor's memory and the
-  gate's stop alone. The depth camera measures where a thing stands, so its points go into the
-  route's costs, not an outline of an assumed size. The target itself must stay reachable, and a
-  false sighting must not shut a way.
+- **Step 6 takes in what a search sees.** Until its small version, no object the robot had
+  recognised in a search by camera was in the way the route is planned; the echo sensor's memory
+  and the stand-off kept it off them, or nothing did. The small version puts an outline of the
+  thing's size there; the full one puts in the depth camera's points, which measure where it
+  stands. In both, the target itself must stay reachable, and a false sighting must not shut a
+  way.
 - **Step 8 before 9.** Whatever is tried when stuck then passes the same stop.
 
 ## The duck, checked first (2026-12-29)
