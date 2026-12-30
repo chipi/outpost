@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="web/style.css">
 <link rel="stylesheet" href="web/mission.css">
 <link rel="stylesheet" href="web/place.css">
+<link rel="stylesheet" href="web/robotlook.css">
 <script type="importmap">
 {"imports": {"three": "./lib/vendor/three.module.js", "three/addons/": "./lib/vendor/", "/npm/": "./lib/vendor/npm/"}}
 </script>
@@ -368,6 +369,7 @@
   </div>
   <div class="tabs" role="tablist" aria-label="Robot sections">
     <button id="tab-overview" class="tab" role="tab" type="button" data-tab="overview" aria-controls="rp-overview" aria-selected="true" tabindex="0">Overview</button>
+    <button id="tab-checks" class="tab" role="tab" type="button" data-tab="checks" aria-controls="rp-checks" aria-selected="false" tabindex="-1">All checks</button>
     <button id="tab-body" class="tab" role="tab" type="button" data-tab="body" aria-controls="rp-body" aria-selected="false" tabindex="-1">Body</button>
     <button id="tab-modules" class="tab" role="tab" type="button" data-tab="modules" aria-controls="rp-modules" aria-selected="false" tabindex="-1">Modules</button>
     <button id="tab-settings" class="tab" role="tab" type="button" data-tab="settings" aria-controls="rp-settings" aria-selected="false" tabindex="-1">Settings<span id="tab-settings-badge" class="badge n" hidden></span></button>
@@ -375,7 +377,11 @@
     <button id="tab-actions" class="tab" role="tab" type="button" data-tab="actions" aria-controls="rp-actions" aria-selected="false" tabindex="-1" hidden>Actions</button>
   </div>
   <div class="content">
-    <section id="rp-overview" class="grid2" role="tabpanel" aria-labelledby="tab-overview">
+    <section id="rp-overview" class="rl-look" role="tabpanel" aria-labelledby="tab-overview">
+      <div id="rp-says" class="look-says"></div>
+      <div id="rp-stage" class="look-stage"></div>
+    </section>
+    <section id="rp-checks" class="grid2" role="tabpanel" aria-labelledby="tab-checks" hidden>
       <section id="rp-readiness" class="card" data-panel="readiness" aria-label="Readiness">
         <button id="rp-readiness-head" class="shead" type="button" data-collapse="readiness" aria-expanded="true" aria-controls="rp-readiness-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Readiness<span class="sp"></span><span id="rp-readiness-sum" class="sum"></span></button>
         <div id="rp-readiness-body" class="cbody"></div>

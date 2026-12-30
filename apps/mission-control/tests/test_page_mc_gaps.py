@@ -195,7 +195,7 @@ with sync_playwright() as p:
 
     # --- R1: the robot's own goal run holds it: busy, not a warning --------------------------------------------------------------------
     pg = newpage()
-    go(pg, "#robot/fake-1")
+    go(pg, "#robot/fake-1/checks")
     wait(pg, "!!document.querySelector('#readiness-checks [data-check=free]')")
     check("R1: a free robot reads ready", pg.locator("#verdict").get_attribute("data-status") == "ok" and pg.locator("#readiness-checks [data-check=free]").get_attribute("data-status") == "ok",
           pg.locator("#verdict").inner_text())
@@ -209,10 +209,12 @@ with sync_playwright() as p:
     check("R1: the header says busy, not check first", pg.locator("#verdict").inner_text().split()[-1] == "busy" and pg.locator("#readiness-overall").inner_text().split()[-1] == "busy"
           and pg.locator("#verdict").get_attribute("data-status") == "neutral", (pg.locator("#verdict").inner_text(), pg.locator("#verdict").get_attribute("data-status")))
     pg.screenshot(path=str(SHOTS / "r1-busy-desktop-dark.png"))
+    check("R1: the page's front says it is driving, and that nothing needs a person", pg.locator("#rp-says h1").text_content() == "It is driving."
+          and pg.locator("#rp-says li[data-status=warn], #rp-says li[data-status=error]").count() == 0, pg.locator("#rp-says").text_content())
     call("POST", f"/goal-runs/{rid}/cancel")
     wait(pg, f"window.__mc.S.runs.some((r) => r.id === {rid} && r.state === 'cancelled')", 15000)
     call("POST", "/robots/fake-2/lock", {"client": "someone-else"})
-    pg.evaluate("location.hash = '#robot/fake-2'")
+    pg.evaluate("location.hash = '#robot/fake-2/checks'")
     wait(pg, "window.__mc.S.robot === 'fake-2'")
     pg.evaluate("window.__mc.refreshRobot('fake-2')")
     holds(pg, "document.querySelector('#readiness-checks [data-check=free]')?.dataset.status === 'warn'", 6000)

@@ -111,14 +111,14 @@ def mesh_file(robot: str, rel: str, detail: str = "display") -> Path | None:
 
 @functools.lru_cache(maxsize=64)
 def words(robot: str | None) -> dict:
-    """The registered robot's own words for people, `{called?, does?}` (its registration's); empty for a robot that gives none."""
+    """The registered robot's own words for people, `{called?, does?, parts?}` (its registration's); empty for a robot that gives none."""
     if not robot:
         return {}
     try:
         m = registry.module(robot)
     except (LookupError, registry.RegistrationError):
         return {}
-    return {k: v for k, v in (("called", getattr(m, "CALLED", None)), ("does", getattr(m, "DOES", None))) if v}
+    return {k: v for k, v in (("called", getattr(m, "CALLED", None)), ("does", getattr(m, "DOES", None)), ("parts", getattr(m, "PARTS", None))) if v}
 
 
 def senses(profile) -> list:

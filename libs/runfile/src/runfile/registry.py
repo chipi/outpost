@@ -27,7 +27,10 @@ the profile of the variant the environment runs, `sim` for a simulator and `real
 `image` is optional: a PNG beside the registration that pictures the robot (a still of its model, rendered once by scripts/robot_image.py), what Mission
 Control shows in its robot list and on the robot's page. It is what the robot looks like, not a robot value (rule 1). Read as `IMAGE`: the path, or
 None (no `image`, or its file is not there: a missing picture never refuses the robot). `called` and `does` are optional, for people: the robot's short
-name ("Camera robot") and one line on what it does, shown with its picture and never read by a program. Read as `CALLED` and `DOES`, None when left out."""
+name ("Camera robot") and one line on what it does, shown with its picture and never read by a program. Read as `CALLED` and `DOES`, None when left out.
+`parts` is optional too: the parts a person can see on the picture, each `{called, at: [x, y], sensor?, drive?}`: its word, where it is on the picture (from
+0 to 1, from the top left), and what it reads (an id of the profile's `sensors`) or that it moves the robot. It is about the picture, never read by a
+program; a sensor's mount stays the profile's. Read as `PARTS`, [] when left out."""
 
 from __future__ import annotations
 
@@ -43,7 +46,7 @@ from runfile import catalogstatus, sensors
 
 GROUP = "outpost.robots"
 REGISTRATION = 1
-REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "image", "called", "does"}
+REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "image", "called", "does", "parts"}
 ENVIRONMENT_NAME = re.compile(r"[a-z0-9_-]+")
 
 
@@ -53,6 +56,13 @@ class ProfileSourceError(ValueError):
 
 class RegistrationError(LookupError):
     """A registration file that is missing or does not describe the robot the installation names it for."""
+
+
+def _part_ok(p) -> bool:
+    """One part of the robot's picture: its word, where it is on the picture, and what it reads (`sensor`, an id of the profile's) or that it moves the robot (`drive`)."""
+    return (isinstance(p, dict) and not set(p) - {"called", "at", "sensor", "drive"} and isinstance(p.get("called"), str) and 0 < len(p["called"].strip()) <= 24
+            and isinstance(p.get("at"), list) and len(p["at"]) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 1 for x in p["at"])
+            and ("sensor" not in p or (isinstance(p["sensor"], str) and bool(p["sensor"]))) and p.get("drive", True) is True)
 
 
 def _inst(inst):
@@ -137,6 +147,9 @@ def load_registration(path: Path, name: str):
     for k in ("called", "does"):
         if k in d and not (isinstance(d[k], str) and d[k].strip() and len(d[k]) <= 80 and "\n" not in d[k]):
             raise bad(f"'{k}' must be one line of words, at most 80 characters")
+    parts = d.get("parts", [])
+    if not (isinstance(parts, list) and all(_part_ok(p) for p in parts)):
+        raise bad("'parts' must be a list of the picture's parts: {called, at: [x, y] from 0 to 1, sensor? or drive?}")
     image = None
     if "image" in d:
         if not (isinstance(d["image"], str) and d["image"].endswith(".png")):
@@ -146,7 +159,7 @@ def load_registration(path: Path, name: str):
             image = None        # a picture is what the robot looks like, never a reason to refuse it: a copy of the file without its picture still runs
     return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"], TOOLS=tools,
                                  SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path,
-                                 STATUS=status, ENVIRONMENTS=environments, IMAGE=image, CALLED=d.get("called"), DOES=d.get("does"))
+                                 STATUS=status, ENVIRONMENTS=environments, IMAGE=image, CALLED=d.get("called"), DOES=d.get("does"), PARTS=parts)
 
 
 def _status(d: dict, here: Path, bad) -> tuple:

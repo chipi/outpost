@@ -690,7 +690,7 @@ function renderRobots() {
 }
 
 // --- the robot's page (RFC-0023 D3): #robot/<id>[/<tab>]; Overview and Parts are built from what GET /robots/{id} gives and the alarm feed ----
-const TABS = ["overview", "body", "modules", "settings", "calibration", "actions"];
+const TABS = ["overview", "checks", "body", "modules", "settings", "calibration", "actions"];
 function route() {
   const m = /^#robot\/([^/]+)(?:\/([a-z]+))?$/.exec(location.hash);
   return m ? { id: decodeURIComponent(m[1]), tab: TABS.includes(m[2]) ? m[2] : "overview" } : null;
@@ -716,6 +716,7 @@ function alarmChecks(r, now = nowS()) {
 const sensorText = (v) => ("range_m" in v ? (v.range_m == null ? "nothing in range" : Math.round(v.range_m * 100) + " cm") : v.label ?? v.value ?? "-");
 
 function applyTab(tab) {
+  $("robot-page").dataset.at = tab;
   for (const b of document.querySelectorAll(".tabs .tab")) {
     const on = b.dataset.tab === tab;
     b.setAttribute("aria-selected", String(on));
@@ -757,6 +758,7 @@ function renderRobotPage() {
   $("robot-page").hidden = !rt;
   renderMission();
   document.body.classList.toggle("on-robot", !!rt);
+  document.body.classList.toggle("on-look", !!rt && rt.tab === "overview");
   paintBar();
   if (!rt) { closeBody(); closeCamera(); stCloseDrawers(); requestDraw(); return; }
   const r = S.robots.find((x) => x.id === id);
@@ -768,7 +770,7 @@ function renderRobotPage() {
   syncKids($("rp-title"), r ? [r.label, " ", r.model && r.model !== r.label ? h("span", { class: "faint" }, r.model + " ") : null, h("span", { class: "faint mono" }, r.id), r.real ? " " : null, realBadge(r)] : S.ready ? `No robot "${id}"` : "Loading");
   if (!r) {
     chip.hidden = true; chip.removeAttribute("data-status");
-    for (const k of ["facts", "alarms-body", "alarms-sum", "parts-body", "parts-sum", "body-sum", "readiness-body", "readiness-sum", "joints-body", "joints-sum", "modules-body", "settings-body", "calibration-body", "robotfacts-body", "actions-body"]) syncKids($("rp-" + k));
+    for (const k of ["says", "stage", "facts", "alarms-body", "alarms-sum", "parts-body", "parts-sum", "body-sum", "readiness-body", "readiness-sum", "joints-body", "joints-sum", "modules-body", "settings-body", "calibration-body", "robotfacts-body", "actions-body"]) syncKids($("rp-" + k));
     stForget();
     closeBody();
     closeCamera();
@@ -799,6 +801,7 @@ function renderRobotPage() {
           s.logs ? h("div", {}, "logs " + s.logs) : null, (s.conflicts || []).length ? h("div", {}, "conflicts with " + s.conflicts.join(", ")) : null),
         h("td", {}, h("span", { class: "tag" }, "not reported"))))))));
   paintReadiness(r, now);
+  paintLook(r, now);
   paintProfile(r);
   paintBody(r);
   paintAbilities(r);
@@ -1120,6 +1123,17 @@ function paintReadiness(r, now) {
   const w = fit.find((c) => c.id === "alarms").alarm, held = r.lock && r.lock.holder && r.goal_run != null ? runKeyOfRun(r.goal_run) : null;
   readyMod.paint({ host: $("rp-readiness-body"), sum: $("rp-readiness-sum"), chip: $("verdict"), list: readyMod.checks(r, fit), h, badge, label: (s) => (KIT.status ? KIT.status.label(s) : s), sync: syncKids,
     extras: { alarms: w && momentLink(runKeyOf(w.watch), w.a.t), free: held && momentLink(held, 0) } });
+}
+
+// The page's front (robotlook.js): what needs you, in plain words, and the robot with its parts named where they are. It says what the checks say.
+let lookMod = null, lookBusy = null;
+function paintLook(r, now) {
+  lookBusy ||= import("./robotlook.js").then((m) => { lookMod = m; renderRobotPage(); }).catch((e) => { setKids($("rp-says"), h("div", { class: "empty" }, "This page could not be loaded: " + e.message)); });
+  if (!lookMod || !readyMod) return;
+  const w = alarmChecks(r, now)[0].alarm, up = !r.environments || r.environment_state === "up";
+  const seen = lookMod.says(r, readyMod.checks(r, alarmChecks(r, now)), { fresh: freshOf(r), up, starting: MC_BRINGING.includes(r.environment_state), readers: CAM.robot === r.id ? CAM.readers : [], cameraName, stranger: drivenBad(r) ? (r.driven_by || {}).source || 'something it does not know' : null });
+  lookMod.paint({ says: $("rp-says"), stage: $("rp-stage"), r, seen, h, sync: syncKids, glyph: (s) => (KIT.status ? KIT.status.glyph(s) : ""), look: KIT.senses ? KIT.senses.SENSE_LOOK : {}, where: mcWhere(r), badge: realBadge(r),
+    start: missionOf(r.id), image: r.image ? `${API}/robots/${encodeURIComponent(r.id)}/image${S.token ? "?token=" + encodeURIComponent(S.token) : ""}` : null, link: w && momentLink(runKeyOf(w.watch), w.a.t) });
 }
 
 // --- evidence links (look-and-feel U24): "open in the Observatory at this moment", in the one format both apps share (libs/web/evidence.js) ----------
@@ -2041,8 +2055,8 @@ function renderAlarmInspector() {
 }
 
 $("alarm").addEventListener("click", () => {
-  if (routeId() != null) {          // the robot page has no alarm panel: its Overview has the card
-    goTab("overview");
+  if (routeId() != null) {          // the robot page has no alarm panel: its checks have the card
+    goTab("checks");
     setOpen($("rp-alarms-head"), true);
     $("rp-alarms-head").focus();
     return;
