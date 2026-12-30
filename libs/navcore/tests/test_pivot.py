@@ -43,6 +43,15 @@ check("carry_pause moves a pivot that was going on past the pause, so the tick a
 stale = [[O, 30.0]]
 pivot.carry_pause(stale, 30.0 + GAP + 0.01, 1.2, GAP)
 check("carry_pause leaves a pivot that had already ended before the pause (its last tick more than gap_s before) as it was", stale == [[O, 30.0]], stale)
+turning = [[O, 30.0]]
+for i in range(1, 13):
+    pivot.carry_on(turning, 30.0 + i / 10, GAP)
+check("carry_on: a turn that goes on for 1.2 s with the usual room is the same turn when the room is tight again", turning[0][1] == 31.2
+      and pivot.spot_allowed(turning, O, 31.3, SPOT, GAP), turning)
+ended = [[O, 30.0]]
+pivot.carry_on(ended, 30.0 + GAP + 0.01, GAP)
+check("carry_on does not wake a turn that had ended: a second one at its spot is still refused", ended == [[O, 30.0]]
+      and not pivot.spot_allowed(ended, O, 30.6, SPOT, GAP), ended)
 check("a pose exactly spot_m away is the same spot (refused after the gap), a hair further is a new spot",
       not ok(1.0, (SPOT, 0.0), 20.0) and ok(1.0, (math.nextafter(SPOT, 1.0), 0.0), 20.0) and len(spots) == 2, spots)
 n = len(spots)

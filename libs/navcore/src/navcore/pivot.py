@@ -56,6 +56,14 @@ def carry_pause(spots: list, since: float, paused_s: float, gap_s: float) -> Non
             spot[1] += paused_s
 
 
+def carry_on(spots: list, now: float, gap_s: float) -> None:
+    """The robot turns on the spot with the usual room this tick: a tight pivot whose last tick is within gap_s is still going on. The room moves across the usual limit
+    by a centimetre or two within one turn, and that made one turn two: the second was refused at its own spot (ch26-s3, ch26-s2 and ch30-s502 of the duck, 2026-12-30)."""
+    for spot in spots:
+        if now - spot[1] <= gap_s:
+            spot[1] = now
+
+
 def tight_pivot_ok(room_m: float, xy: tuple, drops: list, edges: list, now: float, tight_m: float, drop_m: float, edge_m: float,
                    spots: list, spot_m: float, gap_s: float) -> bool:
     """No room for the usual turn: pivot anyway while room_m stays at least tight_m, clear of the drops, once per spot."""

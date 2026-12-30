@@ -115,8 +115,14 @@ No more long rounds of single searches: 16 a side cannot tell 13 from 10.
   with a camera as judge, its odometry alone stayed within about 5 cm over four minutes; between two
   stops a few centimetres and about 1 degree. One duck, one session.
 - So step 2 has no error to put right, in the simulator or in what is known of the real robot.
-- Of the ten recorded drives two did not arrive: ch26-s3 "no room to turn" (not explained; not a jump
-  of the position), ch27-s4 "stuck" while it had stood for a look (branch `stuck-after-a-look`).
+- Of the ten recorded drives two did not arrive, both for a rule that was wrong (branch
+  `stuck-after-a-look`, not driven before and after): ch27-s4 "stuck" while it had stood for a look;
+  ch26-s3 "no room to turn" in the middle of a turn. The careful turn is allowed once per spot, and
+  its clock stood still while the room was just over the usual 0.17 m, so one turn counted as two.
+  Seven drives of the last two final rounds and these ten ended "no room to turn": three by this
+  rule (ch26-s2, ch30-s502, ch26-s3), one that fits but is not shown by its record (ch25-s2), one
+  after a reflex stop (ch26-s2, not explained), two with truly under 0.15 m by the robot's own map
+  (ch30-s503; ch29-s505, by a point that is not there).
 
 ## What each new behaviour must keep
 
