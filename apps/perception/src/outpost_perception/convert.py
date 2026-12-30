@@ -13,6 +13,7 @@ import math
 import statistics
 
 DEPTH_HALF_WINDOW = 2       # chosen: the depth at a pixel is the median of the valid values in the (2 * 2 + 1) square round it (Q37, option A)
+REACH = 0.9              # of the camera's range: floor this near should have a depth, with room for the mount's tilt being a little off
 
 
 def _rotation(roll_deg: float, pitch_deg: float, yaw_deg: float) -> tuple:
@@ -90,11 +91,24 @@ def is_cut(row: dict, box: dict | None, u: float, z: float, intr: dict) -> bool:
     return u < half or u > intr["width"] - half
 
 
+def hides(mount: dict, hit: tuple | None, depth: list | None, near_m: float, far_m: float) -> tuple | None:
+    """The farthest (x, y) a thing with no depth can be at, when it must be nearer than the camera measures (`near_m`), else None. `hit`: the floor behind its pixel. Floor nearer than that is the farthest
+    itself. Floor the camera reaches (`far_m`) has a depth unless something nearer is in the way (or the depth has a hole), so the thing is then within `near_m` along the ray."""
+    if hit is None:
+        return None
+    (x, y, _), t = hit
+    if t < near_m:
+        return x, y
+    if t < REACH * far_m and depth is not None and any(depth):
+        return mount["x_m"] + (x - mount["x_m"]) * near_m / t, mount["y_m"] + (y - mount["y_m"]) * near_m / t
+    return None
+
+
 def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: dict, depth: list | None, unscored: float, assoc_m: float, model: str, evidence: dict,
-               near_m: float = 0.0, too_near: list | None = None) -> tuple:
+               near_m: float = 0.0, far_m: float = 0.0, too_near: list | None = None) -> tuple:
     """(the answer's detections, `dropped`, the count that could not be given a range). Seam 7's nine keys and an `evidence` object; one detection per kind within `assoc_m` of another, since the
     semantic map counts one sighting per detection. One cut by the picture's side is marked `cut` in its evidence: its direction is known, its place is not. A row with `depth_only` (a thing the goal named, whose height nobody declared: `ask.Asker.begin`) is placed by a depth or not at all.
-    `too_near`: a list that gets {kind, x, y} for each such thing seen over floor nearer than `near_m`, the least depth the camera measures: it hides that floor, so (x, y), the floor there, is the farthest it can be.
+    `too_near`: a list that gets {kind, x, y} for each such thing that must be nearer than `near_m`, the least depth the camera measures (`hides`); (x, y) is the farthest it can be.
     A label outside the vocabulary is dropped and counted; an item with neither a depth nor a ground range is not a detection (counted, said by the caller)."""
     found, dropped, unranged = [], {}, 0
     for item in items:
@@ -113,9 +127,9 @@ def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: d
             ranged, point = "depth", behind_face(mount, at_depth(mount, intr, u, v, z), row["radius_m"])
         elif row.get("depth_only"):
             unranged += 1
-            hit = on_plane(mount, intr, u, v, 0.0)
-            if too_near is not None and hit is not None and hit[1] < near_m:
-                too_near.append({"kind": kind, "x": round(hit[0][0], 4), "y": round(hit[0][1], 4)})
+            at = hides(mount, on_plane(mount, intr, u, v, 0.0), depth, near_m, far_m) if too_near is not None else None
+            if at is not None:
+                too_near.append({"kind": kind, "x": round(at[0], 4), "y": round(at[1], 4)})
             continue
         else:
             plane = (row["z0"] + row["z1"]) / 2.0 if box is None else 0.0        # a point is the object's middle, a box's bottom edge is on the floor
