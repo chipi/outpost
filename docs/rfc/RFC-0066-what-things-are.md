@@ -1,6 +1,7 @@
 # RFC-0066: What things are: asked when needed, noted when seen
 
-**Status:** Proposed 2026-12-30. Nothing is built. The operator agreed to this shape on that day.
+**Status:** Accepted 2026-12-30 (the operator, on this plan and its mockup: "close both plans and
+start building this"), with both answers of section 11. Step T1 is being built; nothing else is.
 **Date:** 2026-12-30
 **Follows:** [RFC-0016](RFC-0016-objects-and-semantic-map.md) (the kinds catalogue),
 [RFC-0061](RFC-0061-say-it-and-the-robot-works-it-out.md) step S5 (any object, by its words),
@@ -208,7 +209,7 @@ Asking the camera's model openly what it sees during a search: such an answer ha
 measured place; a separate look round while standing may do it later (RFC-0065 M3). Sharing between
 installations.
 
-## 11. Two answers the operator gives before T1
+## 11. Two answers the operator gave on 2026-12-30
 
 1. **Where the note is kept: a new table in Mission Control's store,** one row per value: the thing,
    what it says, who said it, when. That is version 16 of the store, with the step up from 15. The
