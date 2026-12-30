@@ -198,6 +198,11 @@ alternative.
    - Once decided, the robot drives up and checks only that something stands there, with the range
      sensor, turning a cone's width to each side if need be. At that distance the model sees a
      part of the thing, and its name is not asked.
+   **Seen from too near.** A named thing that stands nearer than the depth camera measures has a
+   direction and no place (`too_near`, RFC-0053 section 3.2). The robot drives by the ordinary
+   route to where it would have a depth, and looks again; what it sees there is decided as above,
+   and the near answer itself confirms nothing. It does so once for a place and twice for a goal
+   at most. With no place to look from, the goal says that it could not be checked.
    The kinds the profile lists keep steps 4 to 6 as they are. A wrong name can only keep a thing
    from being confirmed.
 7. **Time.** The budget is the goal's own (`within_s`, 300 s by default, `goals.py:20`) and the
@@ -289,8 +294,14 @@ each of five things, the same starts on both sides:
 No false `reached` on either side. A second run of the new side gave the same five ends. This is a
 small sample in one home, not a rate. The price is time: a search that used to end at the wrong
 thing now goes on. Not proven: the turn on arrival was never needed (`turned_deg` 0.0 in every
-reached goal). Not solved by it: the ball named from too near to have a depth, the mug seen from
-the side without its handle (called a red cube), and the book, which this model does not name.
+reached goal). Not solved by it: the mug seen from the side without its handle (called a red
+cube), and the book, which this model does not name.
+
+**The look from further off, compared the same evening:** the same five goals, 3 of 5 against 2 of
+5, no false `reached`. The ball, missed in both earlier runs, was named from too near, seen again
+from 1.5 m, decided and reached at 0.29 m (270 s). The step ran in that one search only. A first
+version of the rule gained nothing: it looked only at how near the floor behind the thing was. One
+search each in one home, the two sides not driven in the same hour.
 
 ## 5. Staleness
 
