@@ -252,7 +252,11 @@ For each: playback answers first, on ten recorded drives of the old code, and it
 down with the time it took. Then the same question is driven, old and new, on the same ten starts.
 The measure is one for both: how far the believed position is from the true one, the median over
 each drive and the worst moment. "Better" and "worse" need the same direction in at least 9 of 10
-drives; else the answer is "no difference".
+drives; else the answer is "no difference". A drive whose two medians differ by less than two
+drives with the same code usually do counts for neither (the operator's yes, 2026-12-30, before any
+answer): two drives are never the same drive, while playback has no such noise and would otherwise
+call the smallest difference one. "Usually" is the middle of question 1's ten driven differences, and
+playback's numbers are written down before those are driven.
 
 The rule. It has passed when:
 
