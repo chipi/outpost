@@ -370,7 +370,7 @@ r = got["result"] or {}
 check("the calls run out on the tour: failed, never not_found, and what it found is still told", got["state"] == "failed" and got["reason"].startswith("perception_over_budget") and [f["object"]["kind"] for f in r.get("found", [])] == ["green_cube"]
       and r.get("missing") == ["red_cube"], (got["state"], got["reason"], r))
 GHOST = {"kind": "red_cube", "x": 1.0, "y": 0.0, "radius": 0.05, "z0": 0.0, "z1": 0.1, "range_m": 1.0, "confidence": 0.5, "source": "perception:stand-in", "evidence": {"ranged_by": "depth"}}
-got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], "red cube", "green cube", script=lambda w, n, seen: {"detections": seen + [GHOST]} if n <= 4 else None)
+got, rows, pose = several([("green_cube", -1.5, 0.3), ("red_cube", 2.2, -0.9)], "red cube", "green cube", script=lambda w, n, seen: None if w.moved else {"detections": seen + [GHOST]})
 r = got["result"] or {}
 check("a cube the model made up costs the drive to it, not the tour: both real ones are still found", got["state"] == "reached" and len(r.get("found", [])) == 2 and [q for q in rows if q.get("event") == "target_failed"], (got["state"], got["reason"], r))
 late = []
