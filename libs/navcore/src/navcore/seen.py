@@ -64,14 +64,14 @@ class Seeker:
         return [(x, y) for k, x, y in answer["at"] if k in self.wanted and (self.within is None or inside((x, y), self.within))]
 
     def known(self) -> list:
-        """The confirmed objects of the kinds still wanted that have not failed, the nearest first."""
+        """The objects of the kinds still wanted seen often enough to go to, that have not failed, the nearest first. One seen from a single place is not sure yet: going to it is the second look."""
         pose = self.nav.loc.pose()
         with self.nav._sem_lock:
-            for o in self.nav.semantic.confirmed():     # seen there again as often as a new object needs: the arrival's answers were wrong, and it is gone to once more
+            for o in self.nav.semantic.answered():     # seen there again as often as a new object needs: the arrival's answers were wrong, and it is gone to once more
                 if o.n >= self.gone.get(o.oid, math.inf) + CONFIRM_N:
                     self.gone[o.oid] = math.inf
                     self.failed.discard(o.oid)
-            found = [o for o in self.nav.semantic.confirmed() if o.kind in self.wanted and o.oid not in self.failed and (self.within is None or inside((o.x, o.y), self.within))]
+            found = [o for o in self.nav.semantic.answered() if o.kind in self.wanted and o.oid not in self.failed and (self.within is None or inside((o.x, o.y), self.within))]
         return sorted(found, key=lambda o: math.dist((o.x, o.y), pose[:2])) if pose else found
 
     # ---- turning ---------------------------------------------------------------------------------------------------------
@@ -311,7 +311,12 @@ class Seeker:
             last = self.still_there(obj)
             if last is not None:
                 self.gone.setdefault(obj.oid, obj.n)
+                if last.startswith("target_not_where_it_was"):
+                    with self.nav._sem_lock:
+                        self.nav.semantic.drop(obj.oid, obj.last_t)
             else:
+                with self.nav._sem_lock:
+                    self.nav.semantic.stood_at(obj.oid)
                 stand = out["stand"]
                 return {"object": {"id": obj.oid, "seed": None, "kind": obj.kind, "x": round(obj.x, 3), "y": round(obj.y, 3), "label": None, "frame": "site"},
                         "stand": {"x": stand[0], "y": stand[1], "yaw": stand[2], "frame": "site"}, "candidates": others, "seen_on_arrival": True}, None

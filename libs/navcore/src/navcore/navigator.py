@@ -2164,6 +2164,7 @@ class Navigator:
             raise ValueError("this robot's profile has no perception sensor with a camera: its navigator reads no answers")
         self.semantic = semantic if semantic is not None else SemanticMap(kinds, limits=self.limits)
         self.semantic.limits = self.limits
+        self.semantic.places_needed = 2
         self._trail = perception.PoseTrail(client.info["max_answer_age_s"] + client.info["period_s"])
         self.perception_info, self.perception_hfov_deg = client.info, sensor.hfov_deg
         self.intake = perception.Intake(client.info, self._trail, sensor.latency_ms)
