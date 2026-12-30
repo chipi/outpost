@@ -82,7 +82,7 @@ end = time.monotonic() + 5
 while r.asker.moving and time.monotonic() < end:
     time.sleep(0.02)
 check("a goal that ended while driving leaves the standing pace to the next one, its link's object still held", r.asker.moving is False)
-for method in ("camera.image", "camera.detect", "camera.info", "record.start"):
+for method in ("picture", "camera.image", "camera.detect", "camera.info", "record.start"):
     try:
         got = r.client.call(method)
     except jsonrpc.RpcError as exc:

@@ -75,7 +75,7 @@ def build(args, registry, key, gateway=None):
         asker.begin(max_s, max_usd, names)
         return ask.Loop(asker)
 
-    return cfg, control.Control(rec, make_loop, say=asker._say, costs=not getattr(args, "stand_in", False),
+    return cfg, control.Control(rec, make_loop, say=asker._say, pictures=asker.pictures, costs=not getattr(args, "stand_in", False),
                                 can_name=lambda names: cfg.unlisted is not None or all(convert.kind_of(n, cfg.vocabulary) for n in names)), asker
 
 

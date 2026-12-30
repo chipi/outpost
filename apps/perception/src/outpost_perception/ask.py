@@ -12,18 +12,21 @@ import struct
 import threading
 import time
 import zlib
+from collections import OrderedDict
+from hashlib import sha256
 from pathlib import Path
 
 from outpost_modelgate import Gateway
 from runfile import perceptioncontract as pc
 from runfile import steppedclock
 
-from outpost_perception import colour, convert, imageclient, runclock
+from outpost_perception import colour, convert, cutout, imageclient, runclock
 from outpost_perception.config import Config
 
 PRICE_ASSUMED_USD = 0.01    # what a call is taken to cost before a reply has named a price, and one whose reply names none: chosen, about four times robot-er2's 0.0024 USD of 2026-12-28
 
 BACKOFF_CAP = 10        # RFC-0053 3.2: after `unavailable`, the period doubled per failure in a row, at most 10 periods
+PICTURES_KEPT = 200     # small pictures of things held for a reader, the oldest dropped: about 2 MB
 LOOK_S = 0.05           # how often a stepped run's loop looks at the pace and the goal's end while it waits for the next ask
 
 
@@ -42,6 +45,7 @@ class Asker:
                  run_clock=None):
         """`run_clock`: a stepped run's (`runclock.RunClock`), then `clock_ns` is its own; None on real time."""
         self.run_clock = run_clock
+        self.pictures = OrderedDict()       # {sha256: PNG}, the control seam's `picture` answers from it
         clock_ns = clock_ns if run_clock is None else run_clock.time_ns
         self.cfg, self.image_path, self.gateway, self.key, self.recording = config, image_path, gateway, key, recording
         self._clock, self._image, self._say = clock_ns, image, say
@@ -182,10 +186,27 @@ class Asker:
         found, dropped, unranged = convert.detections(items, self.cfg.segment, self.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
                                                       self.cfg.assoc_m, doc["model"], evidence)
         dropped += off_colour
+        self._cut_out(frame, found, got["intrinsics"]["fx"])
         self.counts["unranged"] += unranged
         if unranged:
             self._say(f"{unranged} item(s) of {frame['id']} had no depth and no ground range: not detections")
         return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha, goal=goal)
+
+    def _cut_out(self, frame: dict, found: list, fx: float) -> None:
+        """Each thing seen whole gets a small picture: its checksum and the thing's width in it go with the sighting, the picture itself to who asks for it."""
+        try:
+            picture = colour.rows(base64.b64decode(frame["data"])) if found and frame["encoding"] == "png" else None
+        except colour.Unreadable:
+            picture = None
+        for det in found if picture else ():
+            if det["evidence"].get("cut"):
+                continue
+            png, wide = cutout.cut(picture, det, fx)
+            sha = sha256(png).hexdigest()
+            det["evidence"]["picture"] = {"sha256": sha, "px": wide}
+            self.pictures[sha] = png
+            while len(self.pictures) > PICTURES_KEPT:
+                self.pictures.popitem(last=False)
 
     def _keep(self, frame: dict, record: dict, depth: dict | None = None) -> None:
         """The frame the call carried, byte for byte, as `<image_sha256>.<png|jpg>` in the folder `keep_frames` names, so an answer can be checked against what the model saw; with `keep_depth` and a depth, `<image_sha256>.depth.png` beside it (16-bit greyscale, the uint16 millimetres). A failure to write is said, never raised."""

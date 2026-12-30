@@ -407,6 +407,26 @@ for name, config_, picture, want in (("hued", hued, shown, 1), ("plain", cfg, sh
     else:
         check(f"{'a profile with no hues checks none' if name == 'plain' else 'a picture the check cannot read drops nothing'}", len(reds) == want and len(others) == 1 and res["dropped"] == [], res)
     r.close()
+
+# a thing's small picture (RFC-0066 section 11): cut from the frame that was asked about, named by its checksum in the sighting
+r = Rig("pictures", good(("red cube", 200, 300), ("blue ball", 500, 300), ("red cube", 1, 300)), face_kw={"data": painted([(200, 300, RED)])}, config=cfg)
+res = r.asker.ask_once()
+whole, side = [[d for d in res["detections"] if bool(d["evidence"].get("cut")) == c] for c in (False, True)]
+named = [d["evidence"]["picture"] for d in whole]
+check("each thing seen whole names its picture and how wide it is in it; one cut by the frame's side has none", len(named) == 2 and len(side) == 1 and "picture" not in side[0]["evidence"]
+      and all(set(p) == {"sha256", "px"} and p["px"] > 0 for p in named) and pc.check_result(res) == [], res["detections"])
+png = r.asker.pictures[next(d for d in whole if d["kind"] == "red_cube")["evidence"]["picture"]["sha256"]]
+w, h, raw = colour.rows(png)
+middle = raw[(h // 2) * (3 * w + 1) + 1 + 3 * (w // 2):][:3]
+check("the picture is a square PNG of at most 96 a side with the thing in its middle, under its own checksum", w == h <= 96 and tuple(middle) == RED and hashlib.sha256(png).hexdigest() in {p["sha256"] for p in named},
+      (w, h, tuple(middle)))
+check("the recording has the checksum and not the picture", r.messages()[1][0]["detections"] == res["detections"] and len(json.dumps(res)) < 4000)
+r.close()
+r = Rig("pictures-none", good(("red cube", 200, 300)), face_kw={"data": painted([(200, 300, RED)], filtered=True)}, config=cfg)
+res = r.asker.ask_once()
+check("a frame this process cannot read gives the sighting and no picture", len(res["detections"]) == 1 and "picture" not in res["detections"][0]["evidence"] and not r.asker.pictures, res)
+r.close()
+
 square = colour.rows(painted([(300, 200, RED)], half=4))
 part = {at: colour.share(square, at, 200, [[0, 18]], 9, 0.45, 0.08) for at in (300, 304, 308, 309)}
 check("the share is the square's part: all of it, 5 of 9 columns, 1 of 9, none", [round(part[k] * 9) for k in (300, 304, 308, 309)] == [9, 5, 1, 0], part)

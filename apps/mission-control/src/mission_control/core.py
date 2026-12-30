@@ -48,6 +48,7 @@ class ActiveRun:
 
     def __init__(self, run_id: int, goal: dict, site_id: str | None):
         self.id, self.goal, self.site_id = run_id, goal, site_id
+        self.pictures: set = set()      # the pictures of things asked for in this run
         self.assoc: dict = {}  # navigator object ids -> the site's (sites.merge_run_objects)
         self.decisions = 0
         self.objects_refused = False        # said once in the run's decisions: its robot has no error_budget to match sightings with
@@ -1119,9 +1120,29 @@ class MissionControl:
                 act.objects_refused = True
                 self._decision(rt, f"its objects are not merged into the site: {exc}", {})
             return
+        changes += [("picture", i) for i in self._pictures(rt, act, objs)]
         if changes:
             self.bus.emit("objects", robot=rt.cfg.id, goal_run=act.id, site=act.site_id,
                           changes=[{"change": c, "id": i} for c, i in changes])
+
+    def _pictures(self, rt: RobotRuntime, act, objs: list) -> list:
+        """The best small picture of each thing the drive reports, kept with the site; the ids of the things that gained one. A picture is asked for once: one that does not come costs the page
+        its picture and the drive nothing."""
+        ask, gained = getattr(rt.navigator, "picture", None), []
+        for o in objs if ask else ():
+            oid = act.assoc.get("ids", {}).get(o["id"])
+            seen = [p for p in (e.get("picture") for e in o.get("evidence", [])) if p]
+            best = max(seen, key=lambda p: p["px"], default=None)
+            if oid is None or best is None or best["sha256"] in act.pictures or not self.sites.wants_picture(act.site_id, oid, best["px"]):
+                continue
+            act.pictures.add(best["sha256"])
+            try:
+                png = ask(best["sha256"])
+                if png is not None and self.sites.keep_picture(act.site_id, oid, best["sha256"], best["px"], png):
+                    gained.append(oid)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self._decision(rt, f"no picture of {oid} was kept: {exc}", {})
+        return gained
 
     def _watch(self, row: dict):
         """The Observatory's page for the run (RFC-0014 §3.11), when the robot's adapter has a run key and an Observatory."""

@@ -10,10 +10,13 @@ recording and the asking at once (the referee died: paid calls must not go on wi
                          `names`: things to look for in the goal's own words, beside the profile's kinds; `cannot_name` when the profile gives no size for them
     record.stop          (the controller) {path, messages, perception}: the file whole; a call in flight is written `goal_ended` and abandoned (Q27)
     record.status        {recording: bool, path?, messages?, perception?: what the goal's asks did and cost so far, while it records}
+    picture              {sha256} -> {sha256, png}: the small picture a detection's `evidence.picture` names, base64, for a person to look at; null when it is not held (any more). It is asked
+                         here and not on the perception seam: a navigator gets no picture (ADR-0022)
 
 A command the reader has and this process has not (`settings.apply`, `streams.start`, `snapshot`) is -32601: this process is not a device.
 """
 
+import base64
 import json
 import re
 import socketserver
@@ -41,9 +44,10 @@ def refusal(code: str, message: str) -> RpcError:
 class Control:
     """The state behind the seam: who is the controller, and the goal's recording and loop. `start_goal(max_s)` -> a Loop (already started) and `recording`: the process's own."""
 
-    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True, can_name=lambda names: False):
+    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True, can_name=lambda names: False, pictures=None):
         self.costs = costs          # its calls may cost money (every gateway but a test's stand-in): no goal starts without saying how much
         self.recording, self.make_loop, self.say, self.can_name = recording, make_loop, say, can_name
+        self.pictures = {} if pictures is None else pictures      # {sha256: PNG}, the process's
         self._lock = threading.Lock()
         self._controller = None
         self.loop = None
@@ -127,6 +131,9 @@ class Control:
         if method == "controller.release":
             self.release(who)
             return {"controller": False}
+        if method == "picture":
+            png = self.pictures.get(str(params.get("sha256")))
+            return {"sha256": params.get("sha256"), "png": None if png is None else base64.b64encode(png).decode()}
         if method == "record.status":
             return self.status()
         if method in ("record.start", "record.stop"):

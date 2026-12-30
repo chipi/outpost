@@ -1,11 +1,13 @@
 """What is noted of the things of a site (RFC-0066 T1): what a person says a thing is, forgetting and taking back, two records that are one thing, and what a search is told of all that.
 Run: cd apps/mission-control && uv run python tests/test_things.py"""
 
+import hashlib
 import sqlite3
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
-from common import Clock, check, finish
+from common import Clock, check, finish, make_mc
 
 from mission_control.errors import ApiError
 from mission_control.sites import Sites
@@ -101,6 +103,43 @@ check("the drive that knew it goes on: it is a new thing then", saw(*FIRST, asso
 sites.label("home", "obj-4", "Marta's mug")
 sites.forget("home", "obj-4")
 check("a forgotten thing keeps its name, so that it can come back with it", refusal(sites.label, "home", "obj-3", "Marta's mug") == "label_taken")
+
+# --- pictures -----------------------------------------------------------------------------------------
+def png(body: bytes) -> tuple:
+    data = b"\x89PNG\r\n\x1a\n" + body
+    return hashlib.sha256(data).hexdigest(), data
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    mc = make_mc(clock, state_dir=tmp)
+    mc.sites.create("Home", "home")
+    mc.assign_site("fake-1", "home")
+    folder, (far, far_png), (near, near_png) = Path(tmp) / "thing-pictures", png(b"far"), png(b"near")
+    held, asked = {far: far_png, near: near_png}, []
+    rt = mc.robots["fake-1"]
+    rt.navigator.picture = lambda sha: asked.append(sha) or held.get(sha)
+    said = []
+    mc._decision = lambda rt, text, data: said.append(text)
+    rt.active = SimpleNamespace(site_id="home", assoc={}, pictures=set(), id=1, objects_refused=False)
+    report = lambda *seen: mc._objects(rt, [{"id": "a", "kind": "mug", "x": 1.0, "y": 1.0, "n": len(seen), "confirmed": True, "evidence": [{"k": k, "picture": {"sha256": s, "px": px}} for k, (s, px) in enumerate(seen)]}])
+    kept = lambda: sorted(p.name for p in folder.iterdir())
+    report((far, 20))
+    check("a sighting's picture is fetched and kept with the thing", mc.sites.objects("home")[0]["picture"] == far and mc.sites.picture("home", "obj-1") == far_png and kept() == [f"{far}.png"])
+    report((far, 20), (near, 60))
+    report((far, 20), (near, 60))
+    check("the one that shows it larger takes its place, the other's file goes, and none is asked for twice", mc.sites.picture("home", "obj-1") == near_png and kept() == [f"{near}.png"] and asked == [far, near], (kept(), asked))
+    report((far, 20), (near, 60), ("0" * 64, 90))
+    held["1" * 64] = near_png
+    report((far, 20), (near, 60), ("1" * 64, 95))
+    check("one that is gone, or is not what its checksum says, changes nothing", mc.sites.picture("home", "obj-1") == near_png and kept() == [f"{near}.png"]
+          and len(said) == 1 and "is not that picture" in said[0], (kept(), said))
+    check("no export has it", near not in str(mc.sites.export_site("home")))
+    mc.sites.forget("home", "obj-1")
+    check("a forgotten thing keeps its picture, for when it is taken back", kept() == [f"{near}.png"])
+    mc.sites.forget("home", "obj-1", forever=True)
+    check("forgotten for good, its picture is deleted", kept() == [])
+    rt.active = None
+    mc.close()
 
 # --- a store of version 15 ----------------------------------------------------------------------------
 with tempfile.TemporaryDirectory() as tmp:

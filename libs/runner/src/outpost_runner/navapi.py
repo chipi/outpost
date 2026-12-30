@@ -39,6 +39,7 @@ import json
 import math
 import os
 import signal
+import socket
 import socketserver
 import subprocess
 import sys
@@ -634,6 +635,8 @@ class NavRunner:
             return self.truth_now()
         if method == "runner.posture":
             return self.posture_now()
+        if method == "runner.picture":
+            return self.picture(str(p.get("sha256")))
         if method in READS:
             return self.read(method, p)
         if method == "scene.map":
@@ -790,6 +793,20 @@ class NavRunner:
         except (OSError, ValueError):
             return None
         return clock.time_ns(), pose, z, quat, sim_time
+
+    def picture(self, sha: str) -> dict:
+        """`runner.picture`: a thing's small picture by the checksum a sighting's evidence names, from the camera process's control seam, which holds it; no render and no model is asked for it. The
+        referee answers it itself: the navigator gets no picture (ADR-0022, RFC-0053)."""
+        if not self.perception:
+            return {"sha256": sha, "png": None}
+        try:
+            host, _, port = self.perception["control"].rpartition(":")
+            with socket.create_connection((host, int(port)), timeout=2.0) as sock:
+                sock.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": "picture", "params": {"sha256": sha}}) + "\n").encode())
+                with sock.makefile("r") as answer:
+                    return json.loads(answer.readline())["result"]
+        except (OSError, ValueError, KeyError) as exc:
+            return {"error": {"code": "picture_unreadable", "message": f"the camera process gave no picture: {type(exc).__name__}: {exc}"}}
 
     def posture_now(self) -> dict:
         """`runner.posture`: the chassis's posture now, read by the referee like `runner.truth` (the token is its alone): the tilt, its peaks and each drive element's floor contact since the
