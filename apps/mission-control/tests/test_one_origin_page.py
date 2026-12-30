@@ -266,6 +266,7 @@ with sync_playwright() as p:
             page.set_viewport_size({"width": width, "height": 900})
             boot(page, BASE + "/control/", "window.__mc && window.__mc.ready")
             here = page.evaluate(END)
+            page.evaluate("document.fonts.ready.then(() => null)")        # left while a font is still on its way, that request would be cut short
             page.goto(BASE + "/web/three/")
             page.wait_for_load_state("networkidle")
             there = page.evaluate(END)
