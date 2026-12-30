@@ -510,7 +510,7 @@ def adhoc_run(c: Ctx):
 @route("GET", "/goal-runs")
 def runs_list(c: Ctx):
     goal, parent = c.q("goal"), c.q("parent")
-    runs, more = c.mc.runs_page(robot=c.q("robot"), state=c.q("state"),
+    runs, more = c.mc.runs_page(robot=c.q("robot"), state=c.q("state"), run_key=c.q("run"),
                                 goal_id=_int(goal, "goal") if goal is not None else None,
                                 parent=_int(parent, "goal run") if parent is not None else None,
                                 limit=_whole(c.q("limit", "100"), "limit", 1, 500), before=_whole(c.q("before"), "before", 0))

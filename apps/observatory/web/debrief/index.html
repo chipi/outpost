@@ -10,20 +10,14 @@
 <link rel="stylesheet" href="../../lib/fonts/fonts.css">
 <link rel="stylesheet" href="../../lib/tokens.css">
 <link rel="stylesheet" href="../../lib/ui.css">
+<link rel="stylesheet" href="../../lib/parts/plan.css">
 <link rel="stylesheet" href="debrief.css">
-<script type="importmap">
-{"imports": {
-  "three": "../../lib/vendor/three.module.js",
-  "three/addons/": "../../lib/vendor/"
-}}
-</script>
 </head>
 <body>
 <header class="ui-topbar" id="topbar">
   <span data-slot="brand"></span>
   <span data-slot="crumbs"></span>
   <nav data-slot="nav" aria-label="Views of this run"></nav>
-  <span class="db-pills" id="pills"></span>
   <span class="db-grow"></span>
   <span data-slot="commands"></span>
   <span data-slot="theme"><button class="ui-btn ui-btn--icon" id="themeBtn" type="button"></button></span>
@@ -32,29 +26,32 @@
   <section class="db-story" aria-labelledby="headline">
     <h1 class="db-headline" id="headline">Reading the run</h1>
     <p class="db-sub" id="sub"></p>
+    <ul class="db-finds" id="finds" aria-label="What it found" hidden></ul>
+    <ul class="db-missing" id="missing" aria-label="What it did not find" hidden></ul>
     <div id="groups"></div>
+    <details class="db-fold" id="camai" hidden>
+      <summary id="camaih">Camera AI</summary>
+      <p class="db-hint" id="camailine"></p>
+      <dl class="db-kv" id="camaikv"></dl>
+    </details>
+    <details class="db-fold" id="how">
+      <summary id="howh">How this was written</summary>
+      <p class="db-hint" id="howline"></p>
+      <dl class="db-kv" id="howkv"></dl>
+    </details>
+    <p class="db-note" id="note"></p>
   </section>
   <section class="db-map" aria-label="The run on the map">
     <div class="db-stage" id="stage"><div class="db-pins" id="pins"></div></div>
     <p class="db-mapcap" id="mapcap"></p>
-  </section>
-  <aside class="db-side">
-    <section class="db-pane" id="evidence" aria-labelledby="evh" aria-live="polite">
+    <div class="db-time" id="timeline" hidden></div>
+    <aside class="db-side" id="evidence" aria-labelledby="evh" aria-live="polite" hidden>
+      <button class="ui-btn ui-btn--icon db-close" id="evclose" type="button" aria-label="Close the evidence" title="Close">×</button>
       <h2 class="db-h" id="evh">Evidence</h2>
-      <p class="db-hint" id="evhint">Pick a sentence: the records it was written from show here, each with its time and source.</p>
       <ol class="db-rows" id="evrows"></ol>
       <a class="ui-btn db-open" id="openRun" hidden>Open the moment in Run</a>
-    </section>
-    <section class="db-pane" id="camai" aria-labelledby="camaih" hidden>
-      <h2 class="db-h" id="camaih">Camera AI</h2>
-      <p class="db-hint" id="camailine"></p>
-      <dl class="db-kv" id="camaikv"></dl>
-    </section>
-    <section class="db-pane" id="how" aria-labelledby="howh">
-      <h2 class="db-h" id="howh">How this was written</h2>
-      <dl class="db-kv" id="howkv"></dl>
-    </section>
-  </aside>
+    </aside>
+  </section>
 </main>
 <footer class="ui-prov db-prov" id="prov"></footer>
 <script type="module" src="debrief.js"></script>

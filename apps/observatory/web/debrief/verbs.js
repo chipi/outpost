@@ -1,5 +1,5 @@
 // The debrief's palette verbs (UXS-003 rule 2, on libs/web/palette): pick a sentence by its words, step through the weak ones, open the picked
-// moment in Run, open the run in Run or Watch, fit the map, the theme, copy the debrief as JSON. Loaded by the first Ctrl/Cmd+K or press of Commands.
+// moment in Run, open the run in Run or Watch, the theme, copy the debrief as JSON. Loaded by the first Ctrl/Cmd+K or press of Commands.
 // Nothing here acts on a robot: the Observatory has none to act on.
 import { createRegistry } from '../../lib/palette/registry.js';
 import { createPalette } from '../../lib/palette/palette.js';
@@ -31,7 +31,6 @@ export function verbSpecs(app) {
   });
   add({ id: 'open.run', title: 'Open this run in Run', section: 'Open', keywords: ['explorer', 'replay', '3d'] }, () => { location.href = app.runHref(null); });
   add({ id: 'open.watch', title: 'Watch this run', section: 'Open', keywords: ['eye', 'watch'] }, () => { location.href = app.watchHref; });
-  add({ id: 'map.fit', title: 'Fit the map to the scene', section: 'Map', keywords: ['zoom', 'reset', 'fit'] }, () => app.fitAll());
   add({ id: 'theme', title: 'Switch the theme', section: 'Page', keywords: ['dark', 'light'] }, () => app.theme());
   add({ id: 'copy.json', title: 'Copy the debrief as JSON', section: 'Page', keywords: ['json', 'export', 'copy'] }, async () => {
     await navigator.clipboard.writeText(JSON.stringify(body, null, 1));

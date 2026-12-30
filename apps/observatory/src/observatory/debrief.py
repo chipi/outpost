@@ -12,6 +12,7 @@ truth, belief and the scene, `basis` other than `recorded`, the index cache (D-1
 (D-3)."""
 
 import math
+import re
 
 from observatory.anomalies import Run
 
@@ -123,7 +124,48 @@ def refused_legs(rule: Rule, run: Run, ctx=None):
     return claim(rule, "weak", words, numbers, rows, at=at, t=round(first["t"], 3))
 
 
+SAME_M = 0.3                    # two of a kind this near each other are one thing the navigator listed twice (the run's tile counts them so too, card.py)
+COLOURS = ("red", "blue", "green", "yellow")
+
+
+def thing_words(kind: str) -> str:
+    """A kind as a person says it: the lab's coloured cubes are boxes."""
+    return re.sub(r"\bcube\b", "box", kind.replace("_", " "))
+
+
+def _listed(words: list) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def _stood_at(run: Run, found: list) -> list:
+    """The different things a search stood at, [{kind, p, rows: [index in `found`]}], in the order it did."""
+    out = []
+    for i, e in enumerate(found):
+        o = e.get("object")
+        if e.get("status") != "reached" or not isinstance(o, dict) or not isinstance(o.get("kind"), str) or not _pt([o.get("x"), o.get("y")]):
+            continue
+        p = _world(run, e["t"], (o["x"], o["y"]))
+        same = next((x for x in out if x["kind"] == o["kind"] and (x["id"] == o.get("id") or math.dist(x["p"], p) <= SAME_M)), None)
+        if same:
+            same["rows"].append(i)
+        else:
+            out.append({"kind": o["kind"], "id": o.get("id"), "p": p, "rows": [i]})
+    return out
+
+
+def _several(rule: Rule, things: list, rows: list, t: float):
+    words = [thing_words(x["kind"]) for x in things]
+    pairs = [w.split(" ") for w in words]
+    n = {"n": {"v": len(things), "ev": [i for x in things for i in x["rows"]]}}
+    if all(len(p) == 2 and p[0] in COLOURS and p[1] == pairs[0][1] for p in pairs) and len(set(words)) == len(words):
+        noun = pairs[0][1]
+        return claim(rule, "held", f"Found {{n}} {noun}{'es' if noun.endswith('x') else 's'}: {_listed([p[0] for p in pairs])}.", n, rows, t=t)
+    count = {w: words.count(w) for w in words}
+    return claim(rule, "held", f"Found {{n}} things: {_listed([w if c == 1 else f'{w} (x{c})' for w, c in count.items()])}.", n, rows, t=t)
+
+
 def found_object(rule: Rule, run: Run, ctx=None):
+    """One object: whether it stood at it, on which try. Several different ones (a search for more than one): what it found."""
     found = [e for e in run.events if e["kind"] == "found"]
     if not found:
         return None
@@ -132,10 +174,13 @@ def found_object(rule: Rule, run: Run, ctx=None):
     what = next((e["object"].get("kind") for e in reversed(known) if isinstance(e["object"].get("kind"), str)), None)
     # the found event's own `kind` (the object's) is the event's name in the record: the object's kind is in its summary, and a "not found" has
     # none, so its sentence says "the object it looked for" and its row keeps the navigator's own reason
-    name = f"the {what}" if what else "the object it looked for"
+    name = f"the {thing_words(what)}" if what else "the object it looked for"
     rows = [{"t": round(e["t"], 3), "words": f"{e.get('status')}" + (f": {e['why']}" if e.get("why") else "")
              + (f" ({(e.get('decision') or {}).get('reason')})" if e.get("status") == "not_found" and (e.get("decision") or {}).get("reason") else ""),
              "from": ["events · found"]} for e in found]
+    things = _stood_at(run, found)
+    if len(things) > 1:
+        return _several(rule, things, rows, round(found[things[-1]["rows"][0]]["t"], 3))
     obj = last.get("object") if isinstance(last.get("object"), dict) else (known[-1]["object"] if known else None)
     at = _world(run, last["t"], (obj["x"], obj["y"])) if obj and isinstance(obj.get("x"), (int, float)) and isinstance(obj.get("y"), (int, float)) else None
     tries = [i for i, e in enumerate(found) if e.get("status") != "not_found"]
@@ -290,7 +335,7 @@ def belief_drift(rule: Rule, run: Run, ctx=None):
             {"t": [round(max(t1 - WINDOW_S, t0), 3), round(t1, 3)], "words": f"median {med(late) * 100:.1f} cm over the last {WINDOW_S:.0f} s", "from": ["frames.belief", "frames.truth"]},
             {"t": round(worst[0], 3), "words": f"{worst[1] * 100:.1f} cm at {worst[0]:.1f} s, the worst", "from": ["frames.belief", "frames.truth"]}]
     numbers = {"a": {"v": round(med(early) * 100, 1), "ev": [0]}, "b": {"v": round(med(late) * 100, 1), "ev": [1]}, "c": {"v": round(worst[1] * 100, 1), "ev": [2]}}
-    return claim(rule, None, "Its belief was {a} cm from the truth (median) in the first 20 s and {b} cm in the last 20 s, {c} cm at worst.",
+    return claim(rule, None, "It knew where it was to within {c} cm: {a} cm off (median) in the first 20 s, {b} cm in the last.",
                  numbers, rows, at=worst[2], t=round(worst[0], 3))
 
 
@@ -344,13 +389,13 @@ def analysis_clean(rule: Rule, run: Run, ctx=None):
 # the list's order is the rank the headline chooses by (RFC-0050 section 2): the object a run looked for before the places it walked to on the
 # way, the places before the refusals that explain them
 RULES = {r.id: r for r in (
-    Rule("found_object", 1, found_object, ("events",), "the object it looked for: whether it stood at it, and when it was first known"),
+    Rule("found_object", 2, found_object, ("events",), "the object it looked for: whether it stood at it, and when it was first known; of several, which it found"),
     Rule("goals_reached", 1, goals_reached, ("events",), "the places it set out for (an explorer's legs, else the navigator's goals) and which it reached"),
     Rule("rooms_entered", 1, rooms_entered, ("truth", "scene.rooms"), "in an exploration, which of the scene's rooms the true position entered"),
     Rule("hazard_margin", 1, hazard_margin, ("truth", "scene"), "the true position's closest approach to the scene's drops, against the profile's drop_lethal_m"),
     Rule("refused_legs", 1, refused_legs, ("events",), "the navigator's refusals, with their reasons"),
     Rule("analysis_clean", 1, analysis_clean, ("anomalies",), "what the analysis's default detectors found"),
-    Rule("belief_drift", 1, belief_drift, ("belief", "truth"), "the belief's distance from the truth, early, late and at worst (a fact)"),
+    Rule("belief_drift", 2, belief_drift, ("belief", "truth"), "the belief's distance from the truth, early, late and at worst (a fact)"),
     Rule("stood_still", 1, stood_still, ("frames.cmd",), "the share of the run with no speed and no turn commanded (a fact)"),
 )}
 
@@ -362,7 +407,7 @@ WHY_NONE = {
 
 
 OUTCOME = {"pass": "The evaluator passed it.", "fail": "The evaluator failed it.", "no_verdict": "The evaluator gave no verdict."}
-HEADLINE_VERSION = 1
+HEADLINE_VERSION = 2
 
 
 def outcome_words(run: Run) -> str:
@@ -384,6 +429,10 @@ def headline(run: Run, held: list, weak: list) -> dict:
     rank = list(RULES)
     pick = min(weak, key=lambda c: rank.index(c["rule"])) if weak else min(held, key=lambda c: rank.index(c["rule"])) if held else None
     head = outcome_words(run)
+    several = next((c for c in held if c["rule"] == "found_object" and "n" in c["numbers"]), None)
+    if several and run.run.get("outcome") not in OUTCOME:       # a search for several says what it found: "not found" is only that one of them is missing
+        return {"rule": "headline", "version": HEADLINE_VERSION, "words": several["words"], "numbers": several["numbers"], "evidence": several["evidence"],
+                "from": several["rule"], "outcome": run.run.get("outcome")}
     if pick is None:
         return {"rule": "headline", "version": HEADLINE_VERSION, "words": head, "numbers": {}, "evidence": [], "from": None, "outcome": run.run.get("outcome")}
     return {"rule": "headline", "version": HEADLINE_VERSION, "words": f"{head} {pick['words']}", "numbers": pick["numbers"], "evidence": pick["evidence"],

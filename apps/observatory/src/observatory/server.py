@@ -949,7 +949,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         cat = self.catalog
         if parts == ["health"]:
             return self._json({"ok": True, "runs": len(cat.paths), "data": str(cat.data), "cache_mb": round(cat.cache_used() / 1048576, 1),
-                               "record_kinds": sorted(wire.KINDS)})
+                               "record_kinds": sorted(wire.KINDS), "control": bool(env.get("CONTROL", ""))})
         if parts == ["scenes"]:
             out = cat.scenes_with_runs()
             ids = sorted({r["robot"] for s in out["scenes"] for r in s["runs"] if r["robot"]})

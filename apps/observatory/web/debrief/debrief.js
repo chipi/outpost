@@ -1,15 +1,11 @@
 // The debrief page (RFC-0050 section 2): one finished run told in sentences, each from a versioned rule with its numbers underlined, its
-// evidence and its pin. It only shows what GET .../debrief answers; it writes no sentence of its own. The map is the run view's top view
-// (three/views.js, three/build.js), shared, not copied. window.__debrief is the tests' handle: {ready, select(rule), state()}.
-import * as THREE from 'three';
-import { Views } from '../three/views.js';
-import { buildScene, readPalette, C } from '../three/build.js';
-import { createStage } from '../../lib/stage/stage.js';
-import { withCorners } from '../shell/shell.js';
+// evidence and its pin. It only shows what GET .../debrief answers; it writes no sentence of its own but what Mission Control's
+// record of the goal adds (what is missing). The map is the lab's shared floor plan (parts/plan.js). window.__debrief is the tests' handle: {ready, select(rule), state()}.
 import { svgI } from '../shell/icons.js';
 import { mountTopBar } from '../../lib/brand.js';
+import { floorPlan, roomAt, thingMark, thingWord } from '../../lib/parts/plan.js';
 import { mountProvenance } from '../../lib/provenance.js';
-import { glyph, label, statusOf } from '../../lib/status.js';
+import { glyph } from '../../lib/status.js';
 import { lazyOpen } from '../../lib/lazy.js';
 
 const API = '../../api/v1/';
@@ -27,10 +23,10 @@ const watchHref = `../../watch/${key.split('/').map(encodeURIComponent).join('/'
 // the verdict's status by the ladder (UXS-003): held is ok, weak a warning, a fact (no verdict) neutral; never colour alone, the word is said
 const STATUS = { held: 'ok', weak: 'warn' };
 const WORD = { held: 'held', weak: 'weak' };
-const GROUPS = [['held', 'What held'], ['weak', 'What was weak'], ['facts', 'Measured, with no verdict']];
+const GROUPS = [['weak', 'What was weak'], ['facts', 'Measured, with no verdict'], ['held', 'What held']];      // what wants a look first; what held is folded
 
-const S = { camaiTries: 0, body: null, run: null, claims: [], sel: null, views: null, renderer: null, scene: null, stage: null, ready: false };
-window.__debrief = { ready: false, select: (rule) => select(rule), palette: () => palette, state: () => ({ camai: S.camai ? S.camai.state : null, sel: S.sel, pins: pinState(), claims: S.claims.map((c) => c.rule), lines: { truth: !!trackObj, belief: !!beliefObj } }) };
+const S = { camaiTries: 0, body: null, run: null, claims: [], sel: null, card: null, asked: null, layout: null, plan: null, lines: { truth: false, belief: false }, ready: false };
+window.__debrief = { ready: false, select: (rule) => select(rule), palette: () => palette, state: () => ({ camai: S.camai ? S.camai.state : null, sel: S.sel, pins: pinState(), claims: S.claims.map((c) => c.rule), lines: S.lines }) };
 
 // ---- theme: the lab's one switch (shell.js D1): dark by default, the system's when it says light, a choice remembered ----
 const mq = matchMedia('(prefers-color-scheme: light)');
@@ -43,13 +39,12 @@ function applyTheme(name, remember) {
   b.innerHTML = svgI(t === 'dark' ? 'sun' : 'moon', 14);
   b.title = t === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme';
   b.setAttribute('aria-label', b.title);
-  if (S.renderer) { readPalette(); S.stage?.setTokens?.(); rebuildMap(); }
 }
 applyTheme(stored() || (mq.matches ? 'light' : 'dark'));
 mq.addEventListener?.('change', () => { if (!stored()) applyTheme(mq.matches ? 'light' : 'dark'); });
 $('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
 
-// ---- the bar: Scenes / the scene / the run; the page switch Run, Debrief, Watch (no Compare: its own RFC) ----
+// ---- the bar: Runs / the scene / the run; the page switch Run, Debrief, Watch (no Compare: its own RFC) ----
 const bar = mountTopBar($('topbar'), {
   app: 'observatory', themeControl: $('themeBtn'), commands: true,
   crumbs: { path: [{ label: 'Runs', href: '../three/#scenes' }, { label: sceneId, href: `../three/#${new URLSearchParams({ scene: sceneId })}` }, { label: runName }] },
@@ -61,7 +56,7 @@ bar.commands.id = 'paletteBtn';
 const palette = lazyOpen({
   button: bar.commands, onError: (m) => say(m, true),
   load: () => import('./verbs.js').then((m) => m.mount({
-    claims: () => S.claims, sel: () => S.sel, select, fill, body: () => S.body, runHref, watchHref, fitAll, say,
+    claims: () => S.claims, sel: () => S.sel, select, fill, body: () => S.body, runHref, watchHref, say,
     theme: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true),
   })),
 });
@@ -111,14 +106,16 @@ function renderStory(d) {
   const h = d.headline || {};
   $('headline').textContent = h.words ? fill(h) : 'No sentence could be written of this run.';
   const ran = (d.how?.ran || []).length, all = Object.keys(d.how?.rules || {}).length;
-  $('sub').textContent = `Written by ${ran} of ${all} rules over the run's records, none freehand. Each number is underlined; pick a sentence for its evidence.`;
+  $('howline').textContent = `Written by ${ran} of ${all} rules over the run's records, none freehand.`;
+  $('sub').textContent = / /.test(S.card?.goal?.name || '') ? S.card.goal.name : '';      // an evaluation's goal is named by its id: nothing to read
+  $('note').textContent = `The sentences with a mark come from the run's own records: pick one to see them.${S.asked?.missing.length ? ' What is missing comes from Mission Control\'s record of the goal.' : ''}`;
   const g = $('groups'); g.replaceChildren();
   let pin = 0;
   for (const [k, title] of GROUPS) {
     const list = d[k] || [];
-    if (!list.length && k === 'facts') continue;
-    const sec = el('section', 'db-group'); sec.append(el('h2', null, title));
-    if (!list.length) { sec.append(el('p', 'db-empty', k === 'weak' ? 'Nothing the rules judge weak.' : 'Nothing the rules judge held.')); g.append(sec); continue; }
+    if (!list.length) continue;
+    const fold = k === 'held', sec = el(fold ? 'details' : 'section', fold ? 'db-fold' : 'db-group');
+    if (fold) { sec.append(el('summary', null, `${title} (${list.length})`)); sec.open = !(d.weak || []).length && !S.card?.found?.length; } else sec.setAttribute('aria-label', title);
     const ol = el('ol');
     for (const c of list) {
       if (c.at?.p) c.pin = ++pin;
@@ -134,7 +131,7 @@ function renderStory(d) {
 const READY = { yes: ['ok', 'Ready'], partly: ['warn', 'Partly ready'], no: ['neutral', 'Not ready'] };
 function renderNext(d, g) {
   const tries = d.try || [];
-  const sec = el('section', 'db-group db-next'); sec.append(el('h2', null, 'Try next run'));
+  const sec = el('details', 'db-fold db-next'); sec.append(el('summary', null, 'Next run'));
   if (!tries.length) sec.append(el('p', 'db-empty', 'Nothing to try: no claim is weak and no input was missing.'));
   else {
     const ol = el('ol', 'db-try');
@@ -153,7 +150,7 @@ function renderNext(d, g) {
   g.append(sec);
   const rd = d.ready;
   if (!rd) return;
-  const rs = el('section', 'db-group db-ready'); rs.append(el('h2', null, 'Ready for'));
+  const rs = el('div', 'db-ready'); rs.append(el('h3', 'db-h', 'Ready for'));
   const dl = el('dl', 'db-kv');
   for (const [k, name] of [['comparison', 'A before-and-after comparison'], ['map', 'A map to keep']]) {
     const v = rd[k] || {}, [st, word] = READY[v.state] || ['unknown', 'Unknown'];
@@ -164,7 +161,7 @@ function renderNext(d, g) {
     if (v.missing?.length) dd.append(el('span', 'db-why', `Missing: ${v.missing.join('; ')}`));
     dl.append(dt, dd);
   }
-  rs.append(dl); g.append(rs);
+  rs.append(dl); sec.append(rs);
 }
 
 // the headline's words are the outcome then the chosen claim's, with its numbers filled in (text only: the claim below carries the underlines)
@@ -176,9 +173,12 @@ function select(rule) {
   const c = S.claims.find((x) => x.rule === rule);
   if (!c) return false;
   S.sel = rule;
-  for (const li of document.querySelectorAll('.db-claim')) li.setAttribute('aria-pressed', String(li.dataset.rule === rule));
+  for (const li of document.querySelectorAll('.db-claim')) {
+    const on = li.dataset.rule === rule, fold = on && li.closest('details');
+    li.setAttribute('aria-pressed', String(on)); if (fold) fold.open = true;
+  }
   $('evh').replaceChildren(document.createTextNode('Evidence'), el('span', 'db-rule', `${c.rule} v${c.version}`));
-  $('evhint').hidden = true;
+  $('evidence').hidden = false;
   const rows = $('evrows'); rows.replaceChildren();
   for (const r of c.evidence) {
     const li = el('li');
@@ -189,10 +189,16 @@ function select(rule) {
   const t = c.t ?? firstT(c.evidence.find((r) => r.t != null)?.t);
   const open = $('openRun');
   open.hidden = t == null; open.href = runHref(t);
-  if (c.at?.p) focusOn(c.at.p); else fitAll();
   drawPins();
   return true;
 }
+function unselect() {
+  S.sel = null; $('evidence').hidden = true;
+  for (const li of document.querySelectorAll('.db-claim')) li.setAttribute('aria-pressed', 'false');
+  drawPins();
+}
+$('evclose').onclick = () => { const li = document.querySelector('.db-claim[aria-pressed="true"]'); unselect(); li?.focus(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sel && !document.querySelector('.pal:not([hidden])')) unselect(); });
 
 function renderHow(d) {
   const how = d.how || {}, kv = $('howkv'); kv.replaceChildren();
@@ -219,52 +225,30 @@ function renderFooter(d, run) {
   });
 }
 
-// ---- the map: the run view's top view of the scene, the truth's track, the pins ----
-let trackObj = null, beliefObj = null, sceneObj = null, sceneData = null;
-const line = (pts, color, z) => {
-  const g = new THREE.BufferGeometry().setFromPoints(pts.map(([, x, y]) => new THREE.Vector3(x, y, z)));
-  const o = new THREE.Line(g, new THREE.LineBasicMaterial({ color, toneMapped: false, depthTest: false }));
-  o.renderOrder = 5; return o;
-};
-function rebuildMap() {
-  if (!S.scene) return;
-  if (sceneObj) S.scene.remove(sceneObj);
-  if (sceneData) { sceneObj = buildScene(sceneData); S.scene.add(sceneObj); }
-  for (const o of [trackObj, beliefObj]) if (o) { S.scene.remove(o); o.geometry.dispose(); }
-  trackObj = beliefObj = null;
-  // the belief under the truth, in its own colour (the run view's): where the two part is the drift belief_drift measures
-  const bel = S.body?.belief_track?.points || [], pts = S.body?.track?.points || [];
-  if (bel.length > 1) { beliefObj = line(bel, C.belief, 0.015); S.scene.add(beliefObj); }
-  if (pts.length > 1) { trackObj = line(pts, C.truth, 0.02); S.scene.add(trackObj); }
-  render();
-}
-function render() { if (S.views) { S.views.render(); drawPins(); } }
-function slot() { return S.views?.slots?.[0]; }
-function fitAll() { const s = slot(); if (!s) return; s.held = false; S.views.resetCamera(s); render(); }
-function focusOn(p) {
-  const s = slot(); if (!s) return;
-  S.views.resetCamera(s);
-  // about three metres round the pin, never closer than the whole scene: near enough to read, far enough to see where it is
-  const b = S.views.bounds, span = Math.max(b[1] - b[0], b[3] - b[2]), cam = s.camera;
-  cam.zoom = Math.min(3, Math.max(1, span / 3)); cam.position.set(p[0], p[1], cam.position.z); s.controls.target.set(p[0], p[1], 0);
-  cam.updateProjectionMatrix(); s.controls.update(); s.held = true;
-  render();
+// ---- the map: the whole floor from above, the route, what it found, the pins ----
+const xy = (track) => (track?.points?.length > 1 ? { points: track.points.map(([, x, y]) => [x, y]) } : null);
+function drawMap() {
+  const stage = $('stage'), w = Math.round(stage.clientWidth), h = Math.round(stage.clientHeight);
+  stage.querySelector('.pl')?.remove(); S.plan = null;
+  if (!w || !h || !S.body) return;
+  const truth = xy(S.body.track), belief = xy(S.body.belief_track);
+  S.lines = { truth: !!truth, belief: !!belief };
+  S.plan = floorPlan(S.layout, { route: truth ?? belief, belief: truth ? belief : null, things: S.card?.found ?? [], names: w >= 600, width: w, height: h, pad: w >= 600 ? 26 : 14, label: 'The floor from above, with the route it drove' });
+  if (S.plan) stage.prepend(S.plan);
+  drawPins();
 }
 function pinState() {
   return [...document.querySelectorAll('.db-dot')].map((d) => ({ n: d.textContent.split(', ').map(Number), x: parseFloat(d.style.left), y: parseFloat(d.style.top), current: d.getAttribute('aria-current') === 'true' }));
 }
 function drawPins() {
-  const host = $('pins'), r = $('stage').getBoundingClientRect();
+  const host = $('pins');
   host.replaceChildren();
-  if (!S.views) return;
+  if (!S.plan) return;
   // claims at one place (a goal not reached and the refusal there) share one dot that names them all: none hides under another
   const dots = [];
   for (const c of S.claims) {
     if (!c.pin) continue;
-    const q = S.views.project([c.at.p[0], c.at.p[1], 0]);
-    if (!q) continue;
-    const x = q[0] - r.left, y = q[1] - r.top;
-    if (x < -10 || y < -10 || x > r.width + 10 || y > r.height + 10) continue;
+    const [x, y] = S.plan.place(c.at.p);
     const near = dots.find((o) => Math.hypot(o.x - x, o.y - y) < 14);
     if (near) near.claims.push(c); else dots.push({ x, y, claims: [c] });
   }
@@ -279,22 +263,55 @@ function drawPins() {
   }
 }
 
-async function initMap(scene) {
-  sceneData = scene;
-  const stage = $('stage');
-  const canvas = document.createElement('canvas');
-  stage.prepend(canvas);
-  S.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  S.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-  S.scene = new THREE.Scene();
-  readPalette();
-  const bounds = scene?.bounds ?? [-4, 4, -3, 3];
-  S.stage = createStage(THREE, S.scene, S.renderer, { bounds });
-  S.views = new Views(stage, S.renderer, S.scene, () => render());
-  S.views.coords = false;
-  S.views.setup('top', bounds, 'world');
-  rebuildMap();
-  new ResizeObserver(() => { S.views.resize(); render(); }).observe(stage);
+// ---- what it found: a card each (its picture where Mission Control kept one, else its colour), what it did not find, and when ----
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const cap = (w) => w.replace(/^./, (c) => c.toUpperCase());
+function renderFinds() {
+  const ul = $('finds'), found = S.card?.found || [];
+  ul.hidden = !found.length;
+  ul.replaceChildren(...found.map((f) => {
+    const li = el('li', 'db-find'), a = el('a'), face = el('span', 'db-face'), room = cap(roomAt(S.layout, f.at) || ''), word = cap(thingWord(f.kind));
+    a.href = runHref(f.t); a.title = `Open the moment it stood at the ${thingWord(f.kind)} in Run`;
+    if (f.picture) { const img = el('img'); img.alt = ''; img.src = f.picture; img.onerror = () => img.replaceWith(thingMark(f.kind)); face.append(img); } else face.append(thingMark(f.kind));
+    a.append(face, el('b', null, word), el('span', null, [room, clock(f.t)].filter(Boolean).join(' · '))); li.append(a); return li;
+  }));
+  const miss = $('missing'), gone = S.asked?.missing || [];
+  miss.hidden = !gone.length;
+  miss.replaceChildren(...gone.map((kind, i) => {
+    const li = el('li'), p = el('p'), m = thingMark(kind); m.classList.add('db-gone');
+    p.append(el('b', null, `No ${thingWord(kind)}.`));
+    if (i === 0) p.append(` It ${[S.asked.places ? `looked from ${S.asked.places} place${S.asked.places === 1 ? '' : 's'}` : null, S.asked.share != null ? `saw ${Math.round(S.asked.share * 100)}% of the floor` : null].filter(Boolean).join(' and ') || 'did not see one'}.`);
+    li.append(m, p); return li;
+  }));
+}
+function renderTimeline() {
+  const t1 = S.run?.t1 ?? S.body.track?.points?.at(-1)?.[0], box = $('timeline');
+  box.hidden = !(t1 > 0); if (box.hidden) return;
+  const line = el('div', 'db-line');
+  for (const f of S.card?.found || []) {
+    const a = el('a', 'db-tick'); a.href = runHref(f.t); a.style.left = `${Math.min(100, f.t / t1 * 100)}%`;
+    a.setAttribute('aria-label', `${cap(thingWord(f.kind))} at ${clock(f.t)}: open in Run`); a.title = `${cap(thingWord(f.kind))}, ${clock(f.t)}`;
+    a.append(thingMark(f.kind)); line.append(a);
+  }
+  box.replaceChildren(el('span', null, '0:00'), line, el('span', null, clock(t1)));
+}
+
+// Mission Control's own record of the goal, when it is behind this Observatory: what is missing, how much of the floor was seen, and the small pictures. The run
+// has none of these; without Mission Control the page says only what the run says.
+async function askControl(found) {
+  const h = await json(`${API}health`);
+  if (!h.body?.control) return;
+  const C = '../../control/api/v1/', q = await json(`${C}goal-runs?run=${encodeURIComponent(key)}`), g = q.body?.runs?.[0];
+  if (!g) return;
+  const r = g.result || {}, places = /looked from (\d+) places?/.exec(g.reason || '');
+  if (Array.isArray(r.missing)) S.asked = { missing: r.missing, places: places ? +places[1] : null, share: typeof r.seen_share === 'number' ? r.seen_share : null };
+  const site = g.site_id ?? g.site, objects = (r.found || []).map((x) => x.object).filter((o) => o?.id && o.kind);
+  if (!site || !objects.length) return;
+  const s = await json(`${C}sites/${encodeURIComponent(site)}/objects`), has = new Set((s.body?.objects || []).filter((o) => o.picture).map((o) => o.id));
+  for (const kind of new Set(found.map((f) => f.kind))) {      // the same things in the same order, only where both list as many of a kind
+    const mine = found.filter((f) => f.kind === kind), theirs = objects.filter((o) => o.kind === kind);
+    if (mine.length === theirs.length) mine.forEach((f, i) => { if (has.has(theirs[i].id)) f.picture = `${C}sites/${encodeURIComponent(site)}/objects/${encodeURIComponent(theirs[i].id)}/picture`; });
+  }
 }
 
 // The camera AI's score (GET .../perception, observatory.camera_ai): the API's words and numbers, none of the page's own; no pass or fail, since the check sets no threshold.
@@ -338,33 +355,33 @@ async function main() {
     return;
   }
   S.body = d.body;
+  const card = await json(`${API}runs/${key}/card`);
+  S.card = card.status === 200 ? card.body : null;
+  await askControl(S.card?.found || []).catch(() => {});
   renderStory(S.body);
   renderHow(S.body);
   renderFooter(S.body, S.run);
-  const v = S.run?.verdict;
-  if (v) {
-    // number first (UXS-003 rule 4), the verdict's status by the ladder with its glyph and word
-    const st = statusOf('verdict', v), p = el('span', 'ui-badge'), end = S.body.track?.points?.slice(-1)[0]?.[0];
-    p.dataset.status = st;
-    p.append(el('span', 'ui-glyph', glyph(st)), el('span', 'ui-word', `${end != null ? `${(+end).toFixed(1)} s ` : ''}${String(v).replace(/_/g, ' ')}`));
-    p.title = `the run's end: ${label(st)}`;
-    $('pills').append(p);
-  }
   // the index says which scenes have a layout (as the run view reads it): no request for one it does not have
   const index = await json(`${API}scenes`);
   const listed = (Array.isArray(index.body) ? index.body : index.body?.scenes || []).find((x) => x.id === sceneId);
   const sc = listed && listed.kind !== 'no layout' ? await json(`${API}scenes/${encodeURIComponent(sceneId)}`) : { status: 404 };
-  const scene = sc.status === 200 && sc.body ? withCorners({ boxes: [], hazards: [], ...sc.body }) : null;
-  if (/^world-[0-9a-f]{16}$/.test(sceneId) && scene?.name) $('topbar').querySelector('.ui-crumbs a[href*="scene="]').textContent = scene.name;      // a made world's id says nothing (as the run view)
+  const scene = sc.status === 200 && sc.body ? sc.body : null;
+  // the names a person knows it by: the world's, and when it was driven; the ids stay in the tooltips
+  const crumb = $('topbar').querySelector('.ui-crumbs a[href*="scene="]'), here = $('topbar').querySelector('.ui-crumbs [aria-current]'), at = S.run?.started_at_ns ? new Date(S.run.started_at_ns / 1e6) : null;
+  if (scene?.name) { crumb.textContent = scene.name; crumb.title = sceneId; }
+  if (here && at) {
+    const today = at.toDateString() === new Date().toDateString();
+    here.textContent = `${today ? 'Today' : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} ${at.toTimeString().slice(0, 5)}`; here.title = runName;
+  }
   const n = S.claims.filter((c) => c.pin).length;
   const hasT = !!S.body.track?.points?.length, hasB = !!S.body.belief_track?.points?.length;
   const swatch = (cls, word) => { const k = el('span', 'db-key'); k.append(el('i', `db-swatch ${cls}`), document.createTextNode(word)); return k; };
   $('mapcap').replaceChildren(document.createTextNode(scene ? '' : 'No scene layout. '),
-    ...(hasT ? [swatch('db-sw-truth', 'the truth')] : [el('b', null, 'No truth recorded')]), ...(hasB ? [swatch('db-sw-belief', 'where it believed it was')] : []),
-    document.createTextNode(`${n ? `${n} ${n === 1 ? 'pin' : 'pins'}. ` : ''}Pick a sentence or a pin to fly to its evidence.`));
-  try { await initMap(scene); } catch (e) { $('mapcap').textContent = `The map could not be drawn: ${e.message}`; }
-  const first = S.body.weak?.[0] || S.body.held?.[0];
-  if (first) select(first.rule);
+    ...(hasT ? [swatch('db-sw-route', 'where it drove (the truth)')] : [el('b', null, 'No truth recorded')]), ...(hasB ? [swatch(hasT ? 'db-sw-belief' : 'db-sw-route', 'where it believed it was')] : []),
+    document.createTextNode(`${n ? `${n} ${n === 1 ? 'pin' : 'pins'}. ` : ''}Pick a sentence or a pin for its evidence.`));
+  S.layout = scene;
+  renderFinds(); renderTimeline(); drawMap();
+  new ResizeObserver(drawMap).observe($('stage'));
   $('db').setAttribute('aria-busy', 'false');
   requestAnimationFrame(() => { S.ready = window.__debrief.ready = true; });
 }

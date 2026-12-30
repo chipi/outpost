@@ -1,5 +1,5 @@
-/* The debrief (RFC-0050 section 2, UXS-003): the run in sentences on the left, the map in the middle, the evidence and how it was written on
-   the right; on a tablet or a phone one column. Tokens only. */
+/* The debrief (RFC-0050 section 2, UXS-003): what it found and the run in sentences on the left, the whole floor and the run's time on the right; a
+   picked sentence's evidence opens over the map. On a tablet or a phone one column. Tokens only. */
 
 html, body { height: 100%; }
 body { margin: 0; display: flex; flex-direction: column; background: var(--surface-0); color: var(--text-1); font: var(--fs-base) / var(--lh-body) var(--font-ui); }
@@ -8,21 +8,43 @@ body { margin: 0; display: flex; flex-direction: column; background: var(--surfa
 svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #themeBtn { color: var(--text-2); }
 
-.db-pills { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.db-pills .ui-badge { font-size: var(--fs-2); }
 .db-grow { display: none; }
 
-.db { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 440px) minmax(0, 1fr) minmax(280px, 340px); }
-.db-story, .db-side { min-height: 0; overflow: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
-.db-story { padding: var(--sp-6) var(--sp-6) var(--sp-7); background: var(--surface-1); border-right: 1px solid var(--line); }
-.db-side { background: var(--surface-1); border-left: 1px solid var(--line); }
+.db { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); }
+.db-story, .db-side { min-height: 0; overflow: auto; box-sizing: border-box; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+.db-story { padding: var(--sp-5) var(--sp-4) var(--sp-4); display: flex; flex-direction: column; background: var(--surface-1); border-right: 1px solid var(--line); }
+.db-side { position: absolute; z-index: 5; top: var(--sp-4); right: var(--sp-4); width: 340px; max-width: calc(100% - 2 * var(--sp-4)); max-height: calc(100% - 132px); padding: var(--sp-4);
+  background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-3, 8px); box-shadow: var(--elev-2); }
+.db-side[hidden] { display: none; }
+.db-close { float: right; font-size: var(--fs-4, 18px); line-height: 1; }
+
+.db-finds { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.db-finds[hidden], .db-missing[hidden], .db-time[hidden] { display: none; }
+.db-find a { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-3, 8px); background: var(--surface-0); color: var(--text-1); text-decoration: none; font-size: var(--fs-2);
+  transition: border-color var(--dur-base) var(--ease); }
+.db-find a:hover { border-color: var(--line-strong); } .db-find a:focus-visible, .db-tick:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; }
+.db-face { display: grid; place-items: center; height: 86px; background: var(--surface-2); } .db-face img { width: 100%; height: 100%; object-fit: cover; }
+.db-face .pl-mark { width: 34px; height: 34px; border-radius: 6px; }
+.db-find b { padding: var(--sp-2) var(--sp-2) 0; font-weight: 600; } .db-find a > span:last-child { padding: 2px var(--sp-2) var(--sp-2); color: var(--text-2); font-size: var(--fs-1); }
+.db-missing { list-style: none; margin: 0 0 var(--sp-4); padding: 0; }
+.db-missing li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--sp-2); padding: var(--sp-2) var(--sp-1); font-size: var(--fs-3); } .db-missing p { margin: 0; }
+.pl-mark.db-gone { justify-self: center; margin-top: 3px; background: none; border: 1.5px dashed var(--c); box-sizing: border-box; }
+.db-fold { border-top: 1px solid var(--line); padding: var(--sp-3) 0; font-size: var(--fs-2); } .db-fold[hidden] { display: none; }
+.db-fold summary { cursor: pointer; color: var(--text-2); font-weight: 600; } .db-fold summary:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; }
+.db-fold > ol { margin-top: var(--sp-2); } .db-ready { margin-top: var(--sp-4); }
+.db-fold > .db-hint { margin-top: var(--sp-2); }
+.db-note { margin: auto 0 0; padding-top: var(--sp-4); color: var(--text-3); font-size: var(--fs-1); }
+.db-note:empty { display: none; }
+
+.db-time { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border-top: 1px solid var(--line); background: var(--surface-1); color: var(--text-2); font: var(--fs-2) / 1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.db-line { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--surface-3, var(--surface-2)); }
+.db-tick { position: absolute; top: 50%; display: grid; place-items: center; width: 24px; height: 24px; transform: translate(-50%, -50%); border-radius: 4px; } .db-tick .pl-mark { border: 2px solid var(--surface-1); }
 
 .db-headline { margin: 0 0 var(--sp-2); font: 600 var(--fs-5) / 1.3 var(--font-ui); text-wrap: balance; color: var(--text-1); }
-.db-sub { margin: 0 0 var(--sp-6); max-width: 60ch; color: var(--text-2); font-size: var(--fs-2); }
+.db-sub { margin: 0 0 var(--sp-4); max-width: 60ch; color: var(--text-2); font-size: var(--fs-2); }
 
-.db-group { margin: 0 0 var(--sp-6); }
-.db-group > h2 { margin: 0 0 var(--sp-2); font: 600 var(--fs-base) / var(--lh-tight) var(--font-ui); color: var(--text-2); }
-.db-group > ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.db-group { margin: 0 0 var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.db-group > ol, .db-fold > ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 
 .db-claim { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--sp-2); align-items: start; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-1);
   border-radius: var(--radius-2); border: 1px solid transparent; cursor: pointer;
@@ -39,6 +61,7 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 .db-claim[aria-pressed="true"] .db-n { text-decoration-color: var(--accent); }
 .db-dashed .db-n { text-decoration-style: dashed; }
 .db-meta { grid-column: 2 / 3; margin-top: 2px; color: var(--text-3); font-size: var(--fs-1); display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); }
+.db-claim:not([aria-pressed="true"], .db-dashed) .db-meta { display: none; }      /* layered: the picked sentence says its verdict and its records */
 .db-meta .db-word { color: var(--text-2); }
 .db-meta .db-caveat { color: var(--status-warn-on); }
 .db-pin { grid-row: 1; grid-column: 3; }
@@ -49,7 +72,6 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 
 .db-empty { margin: 0; color: var(--text-3); font-size: var(--fs-2); }
 
-.db-next, .db-ready { padding-top: var(--sp-4); border-top: 1px solid var(--line); }
 .db-try { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .db-try li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--sp-2); }
 .db-tn { padding-top: 2px; color: var(--text-3); font: 500 var(--fs-1) / 1.5 var(--font-mono); text-align: center; }
@@ -64,9 +86,6 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 
 .db-map { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface-0); }
 .db-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.db-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.db-stage .slot, .db-stage .labels { position: absolute; pointer-events: none; }
-.db-stage .cap { display: none; }
 .db-pins { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .db-dot { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: auto; cursor: pointer; box-shadow: var(--elev-1);
   transition: background-color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease); }
@@ -76,13 +95,12 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 .db-mapcap b { color: var(--text-1); font-weight: 600; }
 .db-key { display: inline-flex; align-items: center; gap: var(--sp-1); margin-right: var(--sp-3); color: var(--text-1); }
 .db-swatch { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
-.db-sw-truth { background: var(--data-truth); }
-.db-sw-belief { background: var(--data-belief); }
+.db-sw-route { background: var(--accent); }
+.db-sw-belief { height: 0; border-top: 2px dotted var(--data-belief); }
 .db-msg { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--line-strong); border-radius: var(--radius-2); background: var(--surface-2); color: var(--text-1); box-shadow: var(--elev-2); font-size: var(--fs-2); }
 .db-msg--err { border-color: var(--status-error); }
 
-.db-pane { padding: var(--sp-5) var(--sp-5); border-bottom: 1px solid var(--line); }
 .db-h { margin: 0 0 var(--sp-2); font: 600 var(--fs-base) / var(--lh-tight) var(--font-ui); color: var(--text-2); }
 .db-h .db-rule { color: var(--text-3); font-weight: 400; font-family: var(--font-mono); font-size: var(--fs-1); margin-left: var(--sp-2); }
 .db-hint { margin: 0; color: var(--text-3); font-size: var(--fs-2); }
@@ -94,7 +112,7 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
 .db-from { grid-column: 2; color: var(--text-3); font-size: var(--fs-1); }
 .db-open { text-decoration: none; }
 
-.db-pane .db-hint + .db-kv { margin-top: var(--sp-3); }
+.db-fold .db-kv { margin-top: var(--sp-3); }
 .db-kv { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); font-size: var(--fs-2); }
 .db-kv dt { color: var(--text-2); }
 .db-kv dd { margin: 0; color: var(--text-1); min-width: 0; overflow-wrap: anywhere; }
@@ -109,10 +127,10 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
   html, body { height: auto; }
   body { display: block; }
   .db { display: block; }
-  .db-story, .db-side { overflow: visible; border: 0; }
-  .db-story { padding: var(--sp-5) var(--sp-4) var(--sp-4); }
-  .db-map { height: 56vh; min-height: 300px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .db-pane { padding: var(--sp-4); }
+  .db-story { overflow: visible; border: 0; }
+  /* the picked sentence's evidence is a sheet at the foot of the screen: the map is below the sentences here */
+  .db-side { position: fixed; z-index: 15; top: auto; bottom: var(--sp-2); left: var(--sp-2); right: var(--sp-2); width: auto; max-width: none; max-height: 46vh; }
+  .db-map { height: 72vh; min-height: 340px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 }
 @media (max-width: 600px) {
   /* the bar takes two rows on a phone: the brand and the theme, then where you are and the page switch; nothing is cut off */
@@ -122,7 +140,8 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-widt
   .ui-topbar [data-slot="commands"], .ui-topbar [data-slot="theme"] { order: 3; }
   .ui-topbar [data-slot="nav"] { order: 4; flex: 1 0 100%; }
   .db-words { font-size: 15px; }
-  .db-map { height: 44vh; min-height: 260px; }
-  .db-pills { display: none; }
+  .db-map { height: auto; min-height: 0; }
+  .db-stage { flex: none; height: 330px; }
+  .db-time { padding: var(--sp-4); }
   .db-rows li { grid-template-columns: 56px minmax(0, 1fr); }
 }

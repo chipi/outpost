@@ -1190,15 +1190,15 @@ class MissionControl:
     def list_runs(self, robot=None, state=None, goal_id=None, parent=None, limit: int = 100, before: int | None = None) -> list:
         return self.runs_page(robot, state, goal_id, parent, limit, before)[0]
 
-    def runs_page(self, robot=None, state=None, goal_id=None, parent=None, limit: int = 100, before: int | None = None) -> tuple:
+    def runs_page(self, robot=None, state=None, goal_id=None, parent=None, run_key=None, limit: int = 100, before: int | None = None) -> tuple:
         """(runs, more): newest first, only those with an id under `before`; `more` is whether older ones match too. Without a robot or
         a parent, the children of a group are not listed on their own: the group is."""
         where, args = [], []
-        for col, val in (("robot", robot), ("state", state), ("goal_id", goal_id), ("parent_id", parent)):
+        for col, val in (("robot", robot), ("state", state), ("goal_id", goal_id), ("parent_id", parent), ("run_key", run_key)):
             if val is not None:
                 where.append(f"{col} = ?")
                 args.append(val)
-        if robot is None and parent is None:
+        if robot is None and parent is None and run_key is None:
             where.append("parent_id IS NULL")
         if before is not None:
             where.append("id < ?")

@@ -241,7 +241,12 @@ data folder, then these rules from that recording. Nothing of the drone is built
   and is weak only when the run never stood at it. "Never saw" names no object: a `not_found`
   record has none (the event's own name takes the `kind` field), so its row keeps the
   navigator's reason ("no fridge: never seen").
-- **The headline** (`HEADLINE_VERSION` 1): the evaluator's outcome ("The evaluator failed it.")
+- **Several objects** (`found_object` 2, 2026-12-30): a search for more than one says what it found,
+  "Found {n} boxes: yellow, blue and red."; two of a kind within 0.3 m are one thing listed twice.
+  That claim is the headline unless an evaluator judged the run, since the run's `not_found` only
+  says that one of them is missing. Which one is missing is not in the run: the page asks Mission
+  Control's goal run for it (`GET /goal-runs?run=`) and says so.
+- **The headline** (`HEADLINE_VERSION` 2): the evaluator's outcome ("The evaluator failed it.")
   or, with none, how the run ended ("It ended: timeout."), then the weak claim the rule list
   ranks first, else the held one. The list ranks `found_object`, then `goals_reached`, then
   `refused_legs`; it carries the chosen claim's numbers and evidence and names it in `from`.
@@ -287,7 +292,8 @@ sides of a before-and-after comparison.
   how many of the detectors could run ("found nothing, but only 3 of its 6 detectors could
   run").
 - **`belief_drift`** and **`stood_still`**: facts (section 5, answer 1: no profile key gives
-  them a verdict). The belief's median distance from the truth over the first and last 20 s and
+  them a verdict). `belief_drift` 2 leads with the worst: "It knew where it was to within {c} cm".
+  The belief's median distance from the truth over the first and last 20 s and
   at worst; the share of the run with no speed and no turn commanded.
 - **Facts**: a claim with no verdict goes in the answer's `facts`, never in held or weak, and is
   never the headline's pick.
