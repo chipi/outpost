@@ -1,7 +1,8 @@
 """The connector's state: the core's minimum (RFC-0038 section 3.4), built from a LEGO gate's `robot.state`.
 
-    t_ns, wall_ns   the connector's wall clock at receipt (RFC-0025 section 3.6 rule 2: the connector is where the clocks meet); t_ns
-                    never goes back
+    wall_ns         the connector's wall clock at receipt (RFC-0025 section 3.6 rule 2: the connector is where the clocks meet)
+    t_ns            when the wheels were read: the receipt less the `age_s` the gate gives with its reading (the receipt itself from a gate
+                    that gives none); it never goes back. A picture is paired with the pose of its instant by it
     epoch           counts the times the dead-reckoning frame restarted (the gate was lost and came back: its tachos start again, so
                     odom restarts at the origin); a consumer pairing states across a reset reads it
     odom            {"position": [x, y, 0.0], "yaw"}: the tachos by dead reckoning, counter-clockwise positive, as the recorder's; the
@@ -24,6 +25,7 @@ from runfile.adapters import nxt as nxt_run
 from .settings import Settings, to_twist
 
 STOPS = ("obstacle_stop", "deadman_stop")
+OLDEST_S = 1.0              # an age over this is no reading's: the gate reads every 0.05 s
 
 
 class NoTachos(RuntimeError):
@@ -140,6 +142,13 @@ def _angle(gate: dict):
     return float(a) if isinstance(a, (int, float)) and not isinstance(a, bool) and math.isfinite(a) else None
 
 
+def _read_ns(gate: dict, wall_ns: int) -> int:
+    """When the gate's reading was taken, on the connector's clock."""
+    age = gate.get("age_s")
+    ok = isinstance(age, (int, float)) and not isinstance(age, bool) and 0.0 <= age <= OLDEST_S
+    return wall_ns - round(age * 1e9) if ok else wall_ns
+
+
 class StateBuilder:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -177,13 +186,14 @@ class StateBuilder:
         if not isinstance(tacho, dict):
             raise NoTachos("the gate's robot.state has no `tacho` (nxt-web before the connector): no odometry to give")
         self._ports(gate)
-        x, y, yaw = self.odom.step(tacho, _angle(gate), wall_ns / 1e9) if self.settings.gyro else self.odom.step(tacho)
+        read_ns = _read_ns(gate, wall_ns)
+        x, y, yaw = self.odom.step(tacho, _angle(gate), read_ns / 1e9) if self.settings.gyro else self.odom.step(tacho)
         self._seen = True
         stops = gate.get("stops") or {}
         flags = {k: bool(stops.get(k)) for k in STOPS}
         halted = any(flags.values())        # a brick that stopped itself is not moving, whatever was last commanded
         vx, vyaw = (0.0, 0.0) if halted else to_twist(self.settings, gate.get("left") or 0, gate.get("right") or 0)
-        self._t_ns = max(wall_ns, self._t_ns + 1)
+        self._t_ns = max(read_ns, self._t_ns + 1)
         out = {"t_ns": self._t_ns, "wall_ns": wall_ns, "epoch": self.epoch,
                "odom": {"position": [x, y, 0.0], "yaw": yaw},
                "move": {"applied": [vx, 0.0, vyaw], "limited_by": [k for k in STOPS if flags[k]]},

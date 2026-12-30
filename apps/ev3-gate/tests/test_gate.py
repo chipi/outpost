@@ -247,6 +247,18 @@ check("the plain fake and the brick carry no simulator block; the brick's link d
 
 # --- a lease that is not renewed expires on the gate's own clock, braking the motors (the lease is outpost_gate's; this holds the brick's wiring of it) ---
 now = [100.0]
+clock = [100.0]
+aged = g.Gate(g.FakeHardware(), clock=lambda: clock[0])
+check("a state before the first reading claims no age", "age_s" not in aged._state(), aged._state().get("age_s"))
+aged.tick()
+clock[0] += 0.04
+check("a state says how old the reading it holds is", aged._state().get("age_s") == 0.04, aged._state().get("age_s"))
+aged.tick()
+check("... a watchdog's look that reads nothing new does not make it younger", aged._state().get("age_s") == 0.04, aged._state().get("age_s"))
+clock[0] += 0.02
+aged.tick()
+check("... a new reading does", aged._state().get("age_s") == 0.0, aged._state().get("age_s"))
+
 quiet = g.Gate(g.FakeHardware(), clock=lambda: now[0])
 holder = g.Conn()
 quiet.call(holder, "hello", {"client": "navigator"})

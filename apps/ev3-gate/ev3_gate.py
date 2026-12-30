@@ -20,7 +20,7 @@ pass --host with the address of the USB or Wi-Fi link, on a network you trust.
 | `gate.release` | yes | `{protocol, ok}` |
 | `robot.move {left, right}` | yes | `{ok}`: each side in percent, -100 to 100 |
 | `robot.stop` | no | `{ok, confirmed, errors}` |
-| `robot.state` | no | the two duty cycles, positions, joints, gyro, range, `sensors` (by port, `{kind, value, ...}`: the NXT gate's shape), battery, mode, `fake`, `simulated`, and `simulator {engine}` when the hardware says it is simulated (ev3_sim.py's); the ports `motors`, the NXT's `tacho` by port, `powers`, `speeds` and `joint_velocities` |
+| `robot.state` | no | the two duty cycles, positions, joints, gyro, range, `sensors` (by port, `{kind, value, ...}`: the NXT gate's shape), battery, mode, `fake`, `simulated`, and `simulator {engine}` when the hardware says it is simulated (ev3_sim.py's); the ports `motors`, the NXT's `tacho` by port, `powers`, `speeds` and `joint_velocities`; `age_s`, how long ago the sensors were read (up to SENSOR_EVERY_S and a tick) |
 | `robot.health` | no | `{ok, error, battery_mv, link, link_detail}` |
 | `fake.set {...}` | no | `{ok}`: with --fake only, sets the simulated sensors and wheel positions |
 
@@ -543,6 +543,7 @@ class Gate(object):
         self.stops = {"deadman_stop": False, "obstacle_stop": False}
         self.reading = None             # the newest sensor read
         self.reading_at = 0.0
+        self.read_at = None         # when the reading was taken; reading_at goes back to 0 to ask for a new one
         self.read_error = None
         self.last_error = None          # the newest motor error
 
@@ -580,7 +581,7 @@ class Gate(object):
                 self._safe_brake()
 
     def _sense(self, now):
-        self.reading_at = now
+        self.reading_at = self.read_at = now
         try:
             self.reading = self.hw.read()
             self.read_error = None
@@ -677,6 +678,8 @@ class Gate(object):
                 "range_m": None if cm is None else round(cm / 100.0, 3), "has_range": bool(r.get("has_range")), "sensors": r.get("sensors") or {},
                 "battery_mv": r.get("battery_mv"), "link": "local", "stops": dict(self.stops),
                 "mode": "moving" if moving else "stopped" if halted else "idle"}
+        if self.read_at is not None:
+            out["age_s"] = round(max(0.0, self.clock() - self.read_at), 4)
         if out["simulated"]:
             out["simulator"] = {"engine": getattr(self.hw, "engine", None)}
         if out["fake"]:
