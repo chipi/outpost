@@ -162,6 +162,12 @@ alternative.
    model latency (RFC-0053 3.8.4). A robot that moves meanwhile adds sightings from new angles; one
    that holds still adds them from the same one. A far sighting ranged by the ground plane is not
    allowed to confirm by itself (D4, section 6).
+   **Changed on 2026-12-30:** three answers from one place repeat one mistake. A thing a remote
+   model saw is confirmed only once it was also seen from two places the robot stood at, more than
+   `looking.forget.vantage_m` apart, or seen by the robot standing in front of it. Three answers
+   from one place still make it a place to drive to, and that drive is the second look. A thing
+   that is not there on arrival is dropped; one the robot could not get nearer to stays listed as
+   not sure, and the search goes on. The duck's own recognisers keep three answers alone.
 4. **Approach.** `approaches(object, pose, free)` on the prior map's cost map
    (`semantic_map.py:331`) gives the stand points; the nearest the planner can reach is the stand
    (`explorer.py:115`); `nav.go_to`; then turn to face (`explorer.py:121-125`). `stand_m` (the
