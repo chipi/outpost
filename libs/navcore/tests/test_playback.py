@@ -98,4 +98,38 @@ except ConnectionError:
     failed = True
 check("the map service answers what it said then, at that correction; a question the drive did not ask is said, and one that failed fails again", first == {"n": 1} and beyond and second == {"n": 2} and failed,
       (first, beyond, second, failed))
+
+
+class Asks:
+    """A plugin that asks its map service, as the duck's does, and pairs the answer with the newest odometry it has then."""
+    source = "mapd"
+
+    def __init__(self):
+        self.odom, self.at = [], None
+
+    def bind(self, rpc):
+        self.rpc = rpc
+
+    def on_odom(self, t_ns, pose):
+        self.odom.append(t_ns)
+
+    def fix(self, record):
+        self.rpc.call("map.status")
+        self.at = self.odom[-1]
+        return True
+
+    def pose(self):
+        return (float(self.at), 0.0, 0.0)
+
+
+def state(t_ns):
+    return {"kind": "stream", "link": "robot", "t": 0.0, "msg": {"method": "robot.state", "params": {"t_ns": t_ns, "odom": {"position": [0.0, 0.0, 0.0], "yaw": 0.0}}}}
+
+
+late = [{"kind": "about", "i": 0, "t": 0.0}, state(1), {"kind": "note", "what": "fix", "t": 0.0}, state(2), {**call, "t": 0.0}, state(3),
+        {"kind": "note", "what": "fixed", "i": 6, "t": 0.0, "taken": True, "pose": [2.0, 0.0, 0.0]}, state(4)]
+asks = Asks()
+got = playback.play(late, asks)
+check("what arrived while the plugin waited for its map service is there when the answer is, and what came after the answer is not", got[0].pose[0] == 2.0, got)
+check("... and every state is given once, in order", asks.odom == [1, 2, 3, 4], asks.odom)
 finish("PLAYBACK")
