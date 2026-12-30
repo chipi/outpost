@@ -84,6 +84,11 @@ If the final round does not pass, its cause comes before replay.
   can read. Mission Control sends null instead (branch `thing-notes`); the navigator should say
   None.
 
+**For the duck's position work (step 2 of the navigation plan):** in ch26-s3 on 2026-12-30 its map
+service moved the belief back and forth beside the chairs, 0.06 to 0.10 m and about 2 to 3 degrees,
+six times in ten seconds, and the run ended "no room to turn". The plan was made again each time.
+Not known: whether that caused the end; this room passed about half of its earlier runs.
+
 **Phase C leftovers:**
 
 - ~~C2's consolidations 2 and 6: the gate programs as one component (`outpost_gate`), the MuJoCo
