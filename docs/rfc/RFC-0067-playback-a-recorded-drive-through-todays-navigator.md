@@ -226,9 +226,13 @@ On the camera robot, because its drives on the stepped clock are cheap enough to
 | --- | --- | --- |
 | 1 | none: the same code twice | no difference |
 | 2 | the map correction on, against wheels alone | better (known from driving) |
-| 3 | the gyro's rest rule off, wheels alone in both | worse (from its design, not known from a comparison) |
+| 3 | views taken while the robot turns fast are used too, not left out | worse (from its design, never tested) |
 | 4 | the views matched against a finer map | better (calculated only, never driven) |
 | 5 | broken on purpose: each view stamped 0.3 s late | worse |
+
+Question 3 was another one at first: the gyro's rest rule off. That rule runs in the program that
+drives the motors, before the navigator is told anything, so no recording of the navigator can answer
+it. Replaced with the operator's yes, 2026-12-30, before any answer was made.
 
 For each: playback answers first, on ten recorded drives of the old code, and its answer is written
 down with the time it took. Then the same question is driven, old and new, on the same ten starts.
