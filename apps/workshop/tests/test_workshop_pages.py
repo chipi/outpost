@@ -6667,15 +6667,19 @@ def projects_checks(browser, base, scratch):
         page.click("#new-project-open")
         page.fill("#np-title", "Through the mount")
         page.fill("#np-problem", "A write behind the prefix.")
+        # a vision project asks Mission Control, on the same address, which things a person corrected (RFC-0066 T6): that one read, and nothing else, is outside the prefix
+        page.route("**/control/api/v1/sites", lambda r: r.fulfill(status=200, content_type="application/json", body='{"ok": true, "sites": []}'))
         page.select_option("#np-kind", "vision")
         page.fill("#np-used", "the paid model")
         page.fill("#np-commit", base_commit)
         page.fill("#np-goal-measure", "cubes found")
         page.click("#new-project-go")
         page.wait_for_selector("#project-title", timeout=15000)
+        page.wait_for_selector("#practice-corrected")
         check("behind /workshop/: a project made from the page through the mount is written, with the page's X-Client", page.url.startswith(f"{root}/projects/through-the-mount-")
               and json.loads((scratch / "state" / "projects" / page.url.rsplit("/", 1)[1] / "events.jsonl").read_text().splitlines()[0])["client"] == "operator", page.url)
-        check("behind /workshop/: no request left the prefix, none failed, no console error", not proxy.outside and all(u.path.startswith("/workshop/") for u in requested) and not problems, [proxy.outside, problems])
+        check("behind /workshop/: no request left the prefix but the one to Mission Control for the corrected things, none failed, no console error", not proxy.outside
+              and {u.path for u in requested if not u.path.startswith("/workshop/")} == {"/control/api/v1/sites"} and not problems, [proxy.outside, problems, sorted({u.path for u in requested if not u.path.startswith("/workshop/")})])
         ctx.close()
     finally:
         proxy.shutdown()
