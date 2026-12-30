@@ -214,6 +214,11 @@ def seed_map(objects: list, kinds: dict) -> tuple:
     return SeededMap.from_json({"objects": data}, kinds), ids
 
 
+def places_of(objects: list, kinds: set) -> list:
+    """Where the site last had a thing of `kinds`: places for a camera search to look at (RFC-0065). They never join its map, where a confirmed object is a find: only a picture taken in the run finds."""
+    return [{"id": o["id"], "kind": o["kind"], "x": o["x"], "y": o["y"], "last_seen": o.get("last_seen")} for o in objects if o.get("kind") in kinds]
+
+
 class GoalRun:
     """One goal: its Observatory run, its navigator, its thread."""
 
@@ -243,6 +248,7 @@ class GoalRun:
         self.t0 = time.monotonic()
         self.target = None
         self.seed_ids: dict = {}
+        self.remembered: list = []       # places_of: what the site remembers of what a camera search looks for
         self.areas: list = []
         self.camera = None
         self.perception = None               # the goal's link to the perception process (a goal `by_perception` alone opens one)
@@ -351,6 +357,11 @@ class GoalRun:
             sensor = perception_sensor.of(self.nav.profile)
             kinds = sensor.kinds_for(names_of(self.spec)) if sensor else {}
             self.nav.enable_perception(self.perception, kinds)
+            self.remembered = places_of(seed.get("objects", []), sensor.named(names_of(self.spec)) & set(kinds))
+            if self.remembered:
+                n = len(self.remembered)
+                self.nav.record(event="remembered", objects=self.remembered,
+                                decision=decision("remembered", f"the site remembers {n} thing{'s' if n > 1 else ''} of what is looked for; a place to look, not yet used", objects=[o["id"] for o in self.remembered]))
         elif cam:
             self.camera = CameraClient(cam)
             self.nav.enable_objects(self.camera, kinds, semantic=semantic,

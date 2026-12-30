@@ -1,6 +1,7 @@
 # RFC-0065: A memory of things: what was seen, where, and whether it is still there
 
-**Status:** Proposed 2026-12-29. Nothing in it is built.
+**Status:** Proposed 2026-12-29. Step M1 is built (2026-12-30): a camera search is told where the site
+last had what it looks for, and does nothing with it yet.
 **Date:** 2026-12-29
 **Follows:** [RFC-0016](RFC-0016-objects-and-semantic-map.md) (the semantic map),
 [RFC-0058](RFC-0058-go-to-object-by-perception.md) (a remote model's answers in it),
@@ -102,7 +103,12 @@ memories of one kind, the robot tries the newer first, unless the older is in th
 | M4 | The map and the task's words in Mission Control | |
 | M5 | Likely rooms first | `navcore/seen.py` |
 
-M1 waits for the lab's branch `map-fix` to be on main, and M3 for finding a thing by its words
+**M1, built 2026-12-30.** `navcore.server.places_of` takes the site's objects of the goal's own kinds,
+the coloured cubes and things outside `kinds.json` included. The run's log has them (`remembered`) and
+no robot drives differently. They are kept apart from the search's own map, where a confirmed object
+counts as found. The table in section 1 is as it was before this step.
+
+M3 waits for finding a thing by its words
 (RFC-0061 S5). A shared file is changed by one session at a time, after asking.
 
 ## 7. How we know it helps
