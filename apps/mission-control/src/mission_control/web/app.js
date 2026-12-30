@@ -900,7 +900,7 @@ $("rp-robotfacts-refresh").addEventListener("click", guard(async () => { if (rou
 // replayed through the Observatory's seek API, not the reader. The reader's ws address is loopback, so off loopback the panel says so instead of a broken view
 // (the remote entrance is the operator's, not built).
 const CAM = { robot: null, key: null, readers: [], open: false, sig: null, views: [] };
-let viewerMod = null;
+let viewerMod = null, seeMod = null;
 const onLoopback = () => ["127.0.0.1", "localhost", "::1", "[::1]"].includes(location.hostname);
 const cameraName = (rd) => (rd.device && rd.device.maker ? `${rd.device.maker} ${rd.device.model || ""}`.trim() : rd.name);
 
@@ -932,13 +932,16 @@ async function readReaders(id, key) {
 
 async function mountCamera(sig, targets) {
   try {
-    viewerMod ||= await import("../lib/viewer/viewer.js");
+    [viewerMod, seeMod] = await Promise.all([import("../lib/viewer/viewer.js"), import("./seeing.js")]);
   } catch (e) {
     if (CAM.sig === sig) for (const [, box] of targets) box.replaceChildren(h("div", { class: "bad" }, "The camera's view could not be loaded: " + e.message));
     return;
   }
   if (CAM.sig !== sig) return;               // closed, or another robot's, while the module loaded
-  for (const [rd, box] of targets) CAM.views.push(viewerMod.mount(box, { source: viewerMod.live(rd.ws) }));
+  for (const [rd, box] of targets) {
+    const viewer = viewerMod.mount(box, { source: viewerMod.live(rd.ws), detectionHistory: { seconds: 3 } });
+    CAM.views.push(seeMod.mount(box, viewer, { h, things: () => S.objects }), viewer);
+  }
 }
 
 function paintCamera(r) {

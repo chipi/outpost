@@ -1176,6 +1176,22 @@ Observatory the page's `/control/lib/...` arrives here as `/lib/...`, and a prox
 own address (a folder named `control`), never from a root. `make lint` fails on a root-absolute
 path in these files (`scripts/check_web_paths.py`).
 
+### What the robot sees, by name (built 2026-12-30)
+
+The camera panel draws the boxes of the reader's detections over the live picture, and lists them
+beside it (`web/seeing.js`). It reads the one form every reader sends (`foxglove.ImageAnnotations`,
+libs/sensor's CONTRACT.md), so a camera's own recognition needs nothing of its own here.
+
+- **Green: known.** The robot's site remembers a thing of that name (`GET /sites/{s}/objects`,
+  `note.is`). It is the name that is compared, not the place: a second mug in a home that
+  remembers one is green too.
+- **Blue: new here.** Recognised, and no thing of that name is remembered.
+- **Display only.** Nothing is sent to the camera, the robot or its memory.
+- **The switch** ("Name what it sees") is there only when the reader has sent detections. With none,
+  the panel says so. Boxes older than 3 s are taken off the picture.
+- **Not built:** boxes from the connected visual AI for the simulated camera, naming a thing by
+  clicking it, and marking what stands there unnamed. Never run on a real camera.
+
 ## The simulated duck and the navigator API
 
 The adapter type `duck-sim` (`duck.py`; a robot with environment entries gets it from its
