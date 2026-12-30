@@ -224,6 +224,7 @@ How long the steps take is not estimated here.
 - **The position alone:** `outpost-runner playback RUN --position`. Twelve recorded drives of the
   camera robot and two of the duck came out exactly. They were recorded in real time, not on the
   stepped clock. The duck's ten drives of step 2 are still to be made.
+- **The test of its worth, first part (7.1):** failed at the first try, passed at the second.
 - **Not built:** the whole navigator (4.3), the set of recordings (4.5), any page.
 
 ## 7. The test of its worth: before and after
@@ -275,6 +276,31 @@ were as good as the correction, so losing it cost nothing there. The 60 drives w
 another, chosen by the length of the way alone. Only a drive with a difference above the least one
 counts: at least 6 of the 10 must count, and at least 9 in 10 of those must agree. The rest of the
 rule stays. The first try stays on record as failed, and there is no third by a changed count.
+
+**Result of the second try, 2026-12-30: passed.** Playback's answers were written before the first
+of the 60 drives. In each cell: starts better / starts worse, of ten, above the least difference
+(0.25 cm).
+
+| | The change | Playback | Driven | Seconds: playback, its 20 drives |
+| --- | --- | --- | --- | --- |
+| 1 | none | no difference (0 / 0) | no difference (3 / 2) | 26, 895 |
+| 2 | the map correction, against wheels alone | better (10 / 0) | better (10 / 0) | 17, 1077 |
+| 3 | views during fast turns used too | no difference (3 / 2) | no difference (3 / 2) | 30, 869 |
+| 4 | a finer map | better (10 / 0) | better (10 / 0) | 39, 860 |
+| 5 | broken: views 0.3 s late | worse (1 / 9) | worse (0 / 10) | 18, 1041 |
+
+- **What the driver sees and playback cannot:** with the code as it is all 20 drives reached the
+  goal, with wheels alone 1 of 10, with the late views 7 of 10. Playback says how well the robot
+  knew where it was, never whether it arrived.
+- **The size of a difference is less sure than its direction.** Question 5 on one start: 14.5 cm
+  worse by playback, 0.7 cm driven. Playback is read for the direction over ten drives.
+- Question 3 was expected to be worse and is not, in this simulator. A real camera's blur is not in
+  it.
+- Two drives, one of question 3 and one of 4, ended early on the same way with "no room to turn":
+  the red box stands on that way, the robot saw it late, and it knew its position well. Not a
+  matter of the changes.
+- Limits: one robot, one home, long ways only, in the simulator. Three comparisons that agree on
+  "better" or "worse" and two on "no difference" are few.
 
 ### 7.2 One real change, on the duck
 
