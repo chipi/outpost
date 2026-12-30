@@ -1,8 +1,8 @@
 # RFC-0065: A memory of things: what was seen, where, and whether it is still there
 
-**Status:** Proposed 2026-12-29. Step M1 is built (2026-12-30): a camera search is told where the
-site
-last had what it looks for, and does nothing with it yet.
+**Status:** Accepted 2026-12-30 (the operator: "close both plans and start building this"). Step
+M1 is built: a camera search is told where the site last had what it looks for. M2, looking there
+first, is built on a branch and not compared yet.
 **Date:** 2026-12-29
 **Follows:** [RFC-0016](RFC-0016-objects-and-semantic-map.md) (the semantic map),
 [RFC-0058](RFC-0058-go-to-object-by-perception.md) (a remote model's answers in it),
