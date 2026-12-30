@@ -2,9 +2,10 @@
 Run: `uv run python tests/test_back_out.py` in libs/navcore."""
 
 import math
+import threading
 from types import SimpleNamespace
 
-from navcore import navigator
+from navcore import explorer, navigator
 from navcore.follow import Twist
 from navcore.frames import compose
 from navcore.grid import CostGrid
@@ -119,6 +120,29 @@ try:
 except Exception as exc:  # noqa: BLE001 - what the state stream's thread would die of
     why = f"{type(exc).__name__}: {exc}"
 check("with backing out on, a robot's state is still taken in", odom == [5] and why is None, why)
+
+# arrived at an object with no room to turn: it backs until it can, then faces the object from where it stands (3 of 24 searches of 2026-12-30 stood beside the right box and looked past it)
+explorer.plan = lambda costs, start, goal: [start, goal]       # the way there is not this test's
+
+
+def arrive(may):
+    """(the headings it was told to face, where it stood then) of a robot that drove 0.5 m into the passage to an object beside its way."""
+    nav = robot(may=may)
+    drive(nav, 0.25, 0.0, 6.0)
+    nav.semantic, nav._sem_lock = SimpleNamespace(approaches=lambda *a: [(2.0, 1.0, 0.0)], limits=SimpleNamespace(stand_m=0.3)), threading.Lock()
+    nav.go_to = lambda goal, timeout_s: {"status": "reached"}
+    nav.loc.pose, nav.semantic_points = nav.localisation.pose, lambda: []
+    ex, faced = explorer.Explorer.__new__(explorer.Explorer), []
+    ex.nav, ex.note = nav, lambda **e: nav.said.append(e)
+    ex.go_to_object(SimpleNamespace(kind="red_cube", oid="red_cube_1", x=2.0, y=1.3, summary=lambda: {}), nav.loc.pose(), nav.grid(), face=lambda h: faced.append((h, tuple(rob.pose), ex.room_to_turn())))
+    return faced
+
+
+(h, at, room), = arrive((0.6, 0.08))
+check("arrived with no room to turn, it backs until it has it", room and at[0] < 1.9, (h, at, room))
+check("... and faces the object from where it then stands", abs(h - math.atan2(1.3 - at[1], 2.0 - at[0])) < 1e-6, (h, at))
+(h, at, room), = arrive(None)
+check("a robot that may not back stands where it arrived", not room and abs(at[0] - 2.0) < 0.01, (h, at, room))
 
 # the leg: refused, backed out, tried again; at most twice; never for a robot that may not
 NO = {"status": "refused", "why": "no room to turn (0.11 m to an obstacle, inf m to a drop)"}

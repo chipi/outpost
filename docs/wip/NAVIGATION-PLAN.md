@@ -29,6 +29,9 @@ Not every robot has a lidar; most have a camera and some depth sensor. So every 
 The operator's, after an advisor read the code and the recordings:
 
 1. The three-box test with the free stand-in for the AI, watched in Mission Control.
+   Before it, the eight searches three times with steps 4 and 5 on: 21 of 24. The 3 that failed stood
+   beside the right box, had no room to turn to it and looked past it. The robot now backs out there
+   too, then faces the box (tested without the simulator; not yet seen in a search).
 2. Step 6, the small version. Every "no room to turn" of the searches of 2026-12-30 was beside a box
    the robot had seen and not confirmed; backing out frees it, step 6 keeps it from going there.
 3. The odometry's time stamp. It is the time of receipt: at more than 0.3 m/s the position lies 0.038
