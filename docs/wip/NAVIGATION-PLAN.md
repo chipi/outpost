@@ -43,8 +43,11 @@ The operator's, after an advisor read the code and the recordings:
    better. It was 0.03 s late, not the 0.08 s written here before: that number took a steady 0.02
    m, there at a stand too and not explained, for a part of the delay. So the certainty keeps its
    allowance (`UNRECKONED_SD`).
-4. One three-box run with the real AI, with the operator's go for the cost.
-5. Changed later that day (the operator): with the paid run passed, this work is closed and goes
+4. One three-box run with the real AI, with the operator's go for the cost. Done, 2026-12-30:
+   passed, by Computer vision's rule written before it (on 95a94c8d, 0.30 USD, 597 s). Yellow, blue
+   and red were reached, green, which is not there, was not found, and nothing was touched. The
+   yellow box was again kept as two.
+5. Changed later that day (the operator): with the paid run passed, this work is closed and it goes
    back to milestone A ([the plan](LEARNING-ARC-PLAN.md)). Step 8 is built during milestone C and
    is there before the real duck; step 9 only if robots still get stuck after milestone A; step 10
    has no date. The whole order: [open items](OPEN-ITEMS.md), "The order of the work".

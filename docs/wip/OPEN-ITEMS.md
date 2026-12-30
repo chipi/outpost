@@ -44,10 +44,12 @@ before and after comparisons, which are drawn by hand from two runs today. Not d
 
 **The order of the work (the operator, 2026-12-30):**
 
-1. The box search is closed, once its one paid drive has passed.
+1. ~~The box search.~~ Closed: its one paid drive passed (2026-12-30).
 2. **Milestone A:** the duck's final round, by the rules of 2026-12-29. The navigator gets no new
    part before it.
-3. **Replay** (below): designed first, then built, before any training.
+3. **Replay** (below): built before any training, once its design
+   ([RFC-0067](../rfc/RFC-0067-playback-a-recorded-drive-through-todays-navigator.md), "playback")
+   is reviewed and the operator has accepted it.
 4. **Milestone B:** the learned driver is trained again.
 5. **Milestone C:** the learned driver against the rules, on the same rooms. **The safety guard**
    (below) is built during it.
@@ -65,13 +67,22 @@ If the final round does not pass, its cause comes before replay.
   new. It is meant to answer in minutes what a round answers in hours. It cannot judge the driving:
   once the new code would turn differently, the recording no longer fits. Today `duck.replay`
   (ADR-0014) checks the duck's depth frames, and about a dozen probes each replay one part. Theirs:
-  [rosbag2](https://github.com/ros2/rosbag2). Not designed yet.
+  [rosbag2](https://github.com/ros2/rosbag2). Design: RFC-0067, a draft.
 - **One safety guard under the navigator** (step 8 of [the navigation plan](NAVIGATION-PLAN.md)):
   it checks every movement command, slows the robot near things and stops it, whatever the
   navigator or a learned driver wants. Theirs: Nav2's
   [collision monitor](https://docs.nav2.org/tutorials/docs/using_collision_monitor.html).
 - **One ordered list of what to try when stuck** (step 9 of the navigation plan): only if robots
   still get stuck after milestone A.
+
+**Left from the box search, after milestone A:**
+
+- The heading is not corrected during a look round: in one drive it was 7 degrees off at the fifth
+  stop, and a yellow box 4 m away was then kept as a second one. To do: correct the position at each
+  stop, before the picture is placed.
+- A decision with no drop remembered says `nearest_drop_m` infinity, which is not JSON a browser
+  can read. Mission Control sends null instead (branch `thing-notes`); the navigator should say
+  None.
 
 **Phase C leftovers:**
 
