@@ -306,8 +306,8 @@ class Checks(Served):
         self.assertEqual((body["lessons"], body["checks"]), ([], []))
 
     def test_the_sensor_answer_lists_the_lessons_that_cover_it_with_their_levels(self):
-        x, d, _ = self.check_of("oak")["lessons"]
-        self.assertEqual(d["id"], "detections")
+        x, d, r, _ = self.check_of("oak")["lessons"]
+        self.assertEqual((d["id"], r["id"]), ("detections", "recognition"))
         self.assertEqual((x["id"], x["title"]), ("stereo-depth", "Stereo depth: from disparity to a point in space"))
         self.assertEqual([lv["id"] for lv in x["levels"]], ["basics", "uncertainty", "3d"])
         self.assertEqual([x["id"] for x in self.check_of("ev3-us")["lessons"]], ["echo-ranging"])
