@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from navcore import navigator
 from navcore.follow import Twist
+from navcore.frames import compose
 from navcore.grid import CostGrid
 from navcore.navigator import Navigator
 from navcore.recovery import pose_refusal
@@ -46,7 +47,8 @@ def robot(may=(0.6, 0.08), at=(0.5, 1.0, 0.0)):
     nav.pivot_obstacle_m, nav.object_costs, nav.semantic, nav.keepout = 0.16, False, None, []
     nav.drop_lethal_m = nav.drop_inflate_m = nav.edge_lethal_m = nav.edge_inflate_m = 0.1
     nav.controller = SimpleNamespace(lateral=False)
-    nav.localisation = SimpleNamespace(pose=lambda: tuple(rob.pose), commanded=lambda *a: None)
+    nav.localisation = SimpleNamespace(pose=lambda: compose(nav.loc.map_from_odom, tuple(rob.pose)), commanded=lambda *a: None)
+    nav.loc = SimpleNamespace(map_from_odom=(0.0, 0.0, 0.0))
     nav.locomotion = SimpleNamespace(command=command)
     nav.grid = lambda: CostGrid.from_map_grid(GRID, lethal_m=0.15, inflate_m=0.31)
     nav.sync_memory, nav._tilt, nav.come_to_rest, nav.said = lambda: None, lambda: 0.0, lambda: None, []
@@ -73,6 +75,11 @@ rob.sent = []
 check("wedged in a passage it backs out until it has room to turn", nav.back_out("no room to turn") and told(nav)["ended"] == "room to turn" and rob.pose[0] < 1.5, (into, rob.pose, told(nav)))
 check("... slowly, and it stands at the end", all(-0.08 - 1e-9 <= v <= 0.0 for v, _ in rob.sent) and rob.sent[-1] == (0.0, 0.0), rob.sent[-3:])
 check("... over the ground it drove", abs(rob.pose[1] - 1.0) < 0.03, rob.pose)
+
+nav = robot()
+drive(nav, 0.25, 0.0, 6.0)
+nav.loc.map_from_odom = (-0.1, 0.0, 0.0)         # the place put right as it stands wedged (the depth camera's correction): the ground it drove is still behind it
+check("a correction of its place does not lose the ground it drove", nav.back_out("no room to turn") and told(nav)["ended"] == "room to turn", told(nav))
 
 nav = robot(may=(0.2, 0.08))
 drive(nav, 0.25, 0.0, 6.0)
