@@ -1039,7 +1039,7 @@ input[type="file"].ui-input::file-selector-button { height: 24px; margin-right: 
 .pp-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .pp-pic { display: grid; place-items: center; height: 116px; background: linear-gradient(var(--drawn-wall) 0 64%, var(--drawn-floor) 64%); }
 .pp-pic img { height: 88px; max-width: 80%; object-fit: contain; }
-.pp-tile > i { position: absolute; top: 8px; left: 8px; width: 20px; height: 20px; border: 2px solid #fff; border-radius: 50%; background: #0009; }
+.pp-tile > i { position: absolute; top: 8px; left: 8px; width: 20px; height: 20px; border: 2px solid var(--drawn-mark); border-radius: 50%; background: var(--drawn-shade); }
 .pp-tile[aria-pressed="true"] > i { background: var(--accent); }
 .pp-tile[aria-pressed="true"] > i::after { content: ""; position: absolute; left: 6px; top: 2px; width: 4px; height: 9px; border: solid var(--accent-on); border-width: 0 2px 2px 0; rotate: 42deg; }
 .pp-text { display: grid; gap: 2px; padding: var(--sp-2) 10px 10px; }
