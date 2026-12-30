@@ -21,6 +21,7 @@ TARGETS = 2             # D6: the target, and once another of its kind when the 
 POLL_S = 0.05
 SURE = 0.75             # a search counts the floor out to this share of the range an object can be placed at: the paid runs of 2026-12-27 had cubes missed at the far end of it
 DECIDE_ANSWERS, DECIDE_AGREE = 3, 2     # what a named thing is: so many new answers from the place to look from, and so many of them have to name it there
+ECHO_S = 0.5            # the range sensor is asked for this long along one heading: several of its frames
 DECIDE_STEP_M = 0.25    # with no room at the profile's distance, others this far apart are tried
 VISITS = 2              # a place decided on is gone to once more when it is seen again, then not again in this goal
 LEGS_LOST = 5           # a search ends after this many places the robot could not get to
@@ -155,6 +156,21 @@ class Seeker:
         t = max(d - self.nav.decide.radius_m, 0.0) / d if d else 0.0
         return sees_through(raw, p, (p[0] + (obj.x - p[0]) * t, p[1] + (obj.y - p[1]) * t))
 
+    def stands_there(self, obj) -> bool:
+        """Whether the range sensor has something where the thing is: straight ahead, then a cone's width to each side, since this near a few centimetres of placing error put it outside the cone."""
+        x, y, _ = self.nav.loc.pose()
+        ahead, cone = math.atan2(obj.y - y, obj.x - x), 2 * getattr(self.nav.range, "half_cone_rad", 0.0)
+        for turn in (0.0, cone, -cone) if cone else (0.0,):
+            if self.over() or turn and not self.face(wrap(ahead + turn)):
+                break
+            until = time.monotonic() + ECHO_S
+            while time.monotonic() < until:
+                if self.nav.something_at(obj):
+                    return True
+                self.nav.keep_lease()
+                time.sleep(POLL_S)
+        return False
+
     def visit_named(self, obj) -> tuple:
         """`visit` for a named thing: decided first, then driven up to, where only that something still stands there is asked."""
         name = self.wanted[obj.kind]
@@ -173,15 +189,11 @@ class Seeker:
         self.nav.intake.moving = True
         out = self.go(got)
         self.nav.intake.moving = False
-        until = time.monotonic() + self.wait_s
-        while out["status"] == "reached" and not self.over() and time.monotonic() < until:
-            if self.nav.something_at(got):
-                with self.nav._sem_lock:
-                    self.nav.semantic.stood_at(got.oid)
-                return {"object": {"id": got.oid, "seed": None, "kind": got.kind, "x": round(got.x, 3), "y": round(got.y, 3), "label": None, "frame": "site"},
-                        "stand": dict(zip(("x", "y", "yaw"), out["stand"]), frame="site"), "seen_on_arrival": True}, None
-            self.nav.keep_lease()
-            time.sleep(POLL_S)
+        if out["status"] == "reached" and self.stands_there(got):
+            with self.nav._sem_lock:
+                self.nav.semantic.stood_at(got.oid)
+            return {"object": {"id": got.oid, "seed": None, "kind": got.kind, "x": round(got.x, 3), "y": round(got.y, 3), "label": None, "frame": "site"},
+                    "stand": dict(zip(("x", "y", "yaw"), out["stand"]), frame="site"), "seen_on_arrival": True}, None
         last = f"the {name} was seen from near by, and nothing stands there on arrival" if out["status"] == "reached" else f"the {name} was found but the robot could not get to it: {out.get('why') or out['status']}"
         self.explorer.note(event="target_failed", object=got.oid, why=last, decision=decision("target_failed", last, object=got.oid))
         self.failed |= {obj.oid, got.oid}

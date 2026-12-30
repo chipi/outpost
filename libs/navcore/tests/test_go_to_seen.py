@@ -548,8 +548,9 @@ p = json.loads(kit_profile().read_text())
 next(r for r in p["variants"]["sim"]["capabilities"]["recognisers"] if r.get("interface") == "perception")["any_name"] = True
 (tmp / "any-name.json").write_text(json.dumps(p))
 listed, srv = srv, NavServer(w.paths, tmp / "data-any", tmp / "out-any", "unmapped", "seen-test", "sim", tmp / "any-name.json")
-w.walls = None
+w.walls, w.echo = None, echo_of((-1.2, 0.3))      # on arrival the range sensor has to have something there
 got, rows, pose = run([("red_cube", 1.2, 0.0), ("red_ball", -1.2, 0.3)], kind="Red ball")
+w.echo = None
 r = got["result"] or {}
 check("a thing outside the profile's list is looked for by its name and reached, not the listed cube in front", got["state"] == "reached" and r["object"]["kind"] == "red_ball" and off(pose, (-1.2, 0.3)) < STAND_M + 0.25, (got["state"], got["reason"], r))
 got, rows, pose = run([("red_cube", 1.2, 0.0)], kind="red ball")
