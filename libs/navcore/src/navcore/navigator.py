@@ -29,7 +29,7 @@ from navcore.client import LeaseLost, Rpc, StateStream, odom_pose
 from navcore.clock import current, stepped, thread, time, wait
 from navcore.decision import decision
 from navcore.follow import FollowState, Twist, face_route, faced, step, wrap
-from navcore.frames import compose, move_xy
+from navcore.frames import compose, inverse, move_xy
 from navcore.goals import STALLED_WHY, NO_PROGRESS_S, PROGRESS_M, Progress, goal_ring, goal_rings, plan_narrowing
 from navcore.grid import FREE_COST, LETHAL_COST, CostGrid, EmptyMap, clearance, keep_current, nearest_free, path_length, plan, thin
 from navcore.interfaces import RULES, RunWriter
@@ -399,7 +399,7 @@ class Navigator:
         if pose is None:
             return
         if self._back and not self._backing:
-            self._driven.add(pose[:2])
+            self._driven.add(self._by_wheels(pose)[:2])
         # `vx`/`vyaw` stay the caller's command; `requested` and `applied` are what the robot was asked and what it was sent (the cap)
         asked = requested or tw
         side = (lambda v: {"vy": round(v, 4)}) if lateral else (lambda v: {})       # the tick has a "vy" only when the run is lateral
@@ -465,8 +465,6 @@ class Navigator:
         self.blocked = [mv(p) for p in self.blocked]
         self._seen = {(round(q[0] / LAYER_SPACING_M), round(q[1] / LAYER_SPACING_M)) for q in self.blocked}
         self._low = memory.moved_low(self._low, mv)
-        if self._driven:
-            self._driven.move(mv)
         self.drops = [mv(p) for p in self.drops]
         self.edges = [mv(p) for p in self.edges]
         self.glanced = [mv(p) for p in self.glanced]
@@ -815,26 +813,31 @@ class Navigator:
         """`locomotion.back` of the robot's profile; None: it never backs."""
         self._back, self._driven = (None, None) if may is None else ((may.retrace_m, may.retrace_mps), trail.Trail(may.retrace_m))
 
+    def _by_wheels(self, pose: tuple) -> tuple:
+        """A pose of the belief where the wheels have it: the ground just driven is kept there, for a correction of the robot's place on the map does not move it from behind the robot."""
+        return compose(inverse(self.loc.map_from_odom), pose)
+
     def back_out(self, why: str) -> bool:
         """Back over the ground just driven until there is room to turn (trail.py), slowly and at most `locomotion.back.retrace_m`. It ends sooner when the trail does, when the way back is not behind
         the robot, when its place does not change while it is told to move, or on a stop. True when there is room to turn at the end."""
         max_m, mps = self._back
         start, stood = self.localisation.pose(), StuckWatch(self.loco.stuck.window_s, self.loco.stuck.moved_max_m)
-        self._backing, gone, at, ended = True, 0.0, start, "the time"
+        self._backing, gone, at, ended = True, 0.0, self._by_wheels(start), "the time"
         until = time.monotonic() + 3.0 * max_m / mps
         try:
             while time.monotonic() < until:
                 pose = self.localisation.pose()
-                gone, at = gone + math.dist(at[:2], pose[:2]), pose
+                here = self._by_wheels(pose)
+                gone, at = gone + math.dist(at[:2], here[:2]), here
                 if clearance(self.costs_here(pose), pose[:2], self.pivot_obstacle_m) >= self.pivot_obstacle_m:
                     ended = "room to turn"
                     break
-                to = self._driven.behind(pose, 2 * trail.SPACING_M)
-                cmd = to and trail.back(pose, to, mps, self.loco.yaw_gain, self.loco.yaw_max_rad_s)
+                to = self._driven.behind(here, 2 * trail.SPACING_M)
+                cmd = to and trail.back(here, to, mps, self.loco.yaw_gain, self.loco.yaw_max_rad_s)
                 if self.abort or gone >= max_m or not cmd:
                     ended = "a stop" if self.abort else "as far as it may" if gone >= max_m else "no driven ground straight behind"
                     break
-                if stood.update(time.monotonic(), True, pose[:2]):
+                if stood.update(time.monotonic(), True, here[:2]):
                     ended = "it does not move"
                     break
                 self.move(Twist(*cmd))

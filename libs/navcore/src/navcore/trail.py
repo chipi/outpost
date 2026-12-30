@@ -1,5 +1,5 @@
 """The ground a robot has just driven, and driving back over it (docs/wip/NAVIGATION-PLAN.md step 5). No robot here has a sensor behind it, so what it drove a moment ago is the only ground behind
-it that is known to be free. Off for a profile without `locomotion.back` ({retrace_m, retrace_mps}); the duck does not walk backwards and has none."""
+it that is known to be free. Kept where the wheels have it, not on the map: a correction of the robot's place would leave the driven ground beside or ahead of it. Off for a profile without `locomotion.back` ({retrace_m, retrace_mps}); the duck does not walk backwards and has none."""
 
 import math
 
@@ -25,9 +25,6 @@ class Trail:
                 return
         self.points.append((xy[0], xy[1]))
         del self.points[:-int(self.keep_m / SPACING_M) - 2]
-
-    def move(self, mv) -> None:
-        self.points = [mv(p) for p in self.points]
 
     def behind(self, pose: tuple, ahead_m: float) -> tuple | None:
         """The point to back towards: the newest one at least `ahead_m` away, or the oldest left. Points passed are forgotten. None when the trail is used up."""
