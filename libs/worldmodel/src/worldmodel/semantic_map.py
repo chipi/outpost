@@ -22,6 +22,7 @@ EVIDENCE_KEEP = 3          # evidence (frames) kept per object
 LANDMARK_MIN = 0.7         # a landmark value (kinds.json) this high, and fixed in place: it can correct the duck's position
 FORGET_N = 8              # looks an object was expected in view and not seen, in a row, before it is gone (or flagged)
                            # (each from a new vantage: Limits.vantage_m and vantage_rad, the robot's, say what is new)
+SIGHTED_FORGET_N = 2       # ... and for a thing seen and never confirmed: a second place that shows its place without it
 FORGET_DECAY = 0.85        # its confidence's factor per such look
 FORGET_FOV = 0.8           # "in view" for forgetting: this fraction of the field's half-angle and of the range (the
                            # belief's drift and the camera's falling chance near its edge must not count as a miss)
@@ -202,7 +203,7 @@ class SemanticMap:
                 o.evidence = (o.evidence + [d.evidence])[-EVIDENCE_KEEP:]
         return changes
 
-    def forget(self, pose: tuple, hfov_deg: float, range_m: float, grid: dict = None, t: float = 0.0) -> list:
+    def forget(self, pose: tuple, hfov_deg: float, range_m: float, grid: dict = None, t: float = 0.0, sighted: bool = False) -> list:
         """After a look's integrate(): each confirmed object that should be in the camera's view — inside the field and
         range (FORGET_FOV of both) with the whole sight line mapped and free in mapd's grid (sight_clear) — and was not matched in this look
         counts a miss, but only from a new vantage: the pose has moved more than limits.vantage_m or turned more than limits.vantage_rad
@@ -210,10 +211,10 @@ class SemanticMap:
         same wall end hides the object each time, which is not evidence it is gone; fullb-3, 8 misses from about one spot). A counted miss
         costs confidence; FORGET_N of them in a row and the object is gone (kept, not deleted; summary() says so), or, pinned (named by
         the operator), only flagged missing. A sighting resets the count. Returns the changes as
-        ("gone" | "missing", object) pairs. Call once per look, after integrate()."""
+        ("gone" | "missing", object) pairs. Call once per look, after integrate(). With `sighted` it is asked of the things not yet confirmed instead, and SIGHTED_FORGET_N is enough."""
         changes = []
         half = math.radians(hfov_deg) / 2 * FORGET_FOV
-        for o in self.confirmed():
+        for o in self.sighted() if sighted else self.confirmed():
             if o.oid in self._matched:
                 continue
             r = math.dist(pose[:2], (o.x, o.y))
@@ -227,7 +228,7 @@ class SemanticMap:
             o.misses += 1
             o.miss_pose = tuple(pose[:3])
             o.confidence *= FORGET_DECAY
-            if o.misses < FORGET_N:
+            if o.misses < (SIGHTED_FORGET_N if sighted else FORGET_N):
                 continue
             if o.pinned:
                 if not o.missing:
@@ -257,6 +258,10 @@ class SemanticMap:
 
     def confirmed(self) -> list:
         return [o for o in self.objects if o.confirmed]
+
+    def sighted(self) -> list:
+        """The things seen and not confirmed, and not found gone."""
+        return [o for o in self.objects if not o.confirmed and not o.gone]
 
     def find(self, name: str, pose: tuple = None):
         """The confirmed object a goal names — an id, a label the operator gave ("my desk"), or a kind or one of its
@@ -306,11 +311,11 @@ class SemanticMap:
 
     room_at = area_type_at      # the name it had before areas were the operator's
 
-    def blocking_points(self, spacing: float = 0.03, seen: list = (), seen_m: float = SEEN_M) -> list:
+    def blocking_points(self, spacing: float = 0.03, seen: list = (), seen_m: float = SEEN_M, sighted: bool = False) -> list:
         """Outline points of the confirmed objects' parts the duck must go around (the semantic cost layer, off by
         default: RFC-0016 §5). With seen (the depth sensor's remembered points): only the parts it has no point within
         seen_m of — the camera fills what the depth sensor missed (b8 r1: no depth point on the 18 cm wide lm_office
-        passing it at 0.5 m, then 3 placed 20 cm off; the duck grazed it) and does not double what it saw."""
+        passing it at 0.5 m, then 3 placed 20 cm off; the duck grazed it) and does not double what it saw. With `sighted` the things seen and not confirmed too."""
         cell = seen_m
         near = {}
         for p in seen:
@@ -325,7 +330,7 @@ class SemanticMap:
                             return True
             return False
 
-        return [p for o in self.confirmed() for q in blocking(o.parts, self.limits) if not (seen and seen_by_depth(q))
+        return [p for o in self.confirmed() + (self.sighted() if sighted else []) for q in blocking(o.parts, self.limits) if not (seen and seen_by_depth(q))
                 for p in q.outline(spacing)]
 
     def approaches(self, o: Tracked, pose: tuple, free=lambda p: True, stand_m: float | None = None,

@@ -186,7 +186,9 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     nav.record(event="sighting", pose=[round(v, 4) for v in pose], hfov_deg=hfov_deg, range_m=intake.range_m, seen=[seen(d) for d in got["found"]], seq=got["seq"], age_ms=got["age_ms"])
     with nav._sem_lock:
         changes = nav.semantic.integrate([seen_from(d, pose, sure) for d in got["found"]], pose, time.monotonic() - nav._t0)
-        objects = [o.summary() for o in nav.semantic.objects] if got["found"] else None
+        if getattr(nav, "sighted_costs", False):        # what is in the way since it was seen is out of it again when its place is shown without it
+            changes += nav.semantic.forget(pose, hfov_deg, intake.range_m, nav._map_raw, time.monotonic() - nav._t0, sighted=True)
+        objects = [o.summary() for o in nav.semantic.objects] if got["found"] or changes else None
     parts = [(d.kind, d.part().moved(pose)) for d in got["found"]]
     intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts]})      # after the map has it: a reader of this finds the object there
     if objects is not None:
