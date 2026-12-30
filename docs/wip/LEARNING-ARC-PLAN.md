@@ -621,7 +621,7 @@ ch25-s2 and ch26-s3, reported and not counted, arrived in 2 of 3 each.
 fall, and "stalled for 2658 ms" as the second run began, with the trunk already at 0.059 m. The
 simulator itself did not pause, so the pause rule does not void them, and they count. Three more
 runs with a fall (ch30-s507, s508, ch31-s504) were void by that rule and were repeated without
-one. **Why the control program stops is not known.** The score stands and is not re-read; whether
+one. Why the control program stops is told below. The score stands and is not re-read; whether
 such a stop voids a run in a later round is the operator's to decide, before that round.
 
 **The control program's stops: a cause suspected since 2026-12-28 and left unfixed.** Our own
@@ -631,12 +631,20 @@ open. It writes its text log from the loop that balances the duck, with nothing 
 holds up the loop. The memory trial of 2026-12-29 ended without an answer (34 runs a side, no stop
 on either), the folder was left on the disk "unless pauses return", and this round was run that
 way. They returned: all seven stops over 1 s came between 20:44 and 22:58, while programs waited
-for the disk 5 to 46 % of the time; none later, when it was mostly quiet. Memory read back from
-disk does not explain the longest: 1,300 page reads on the whole machine in that run. Not proven:
-that the log's write is what it waited in. From now on (the operator, 2026-12-30) every duck round
-keeps the simulator's folder, `robotd`'s log in it, in memory (`/dev/shm`, about 20 MB a duck);
-each run's own files still go to the disk. To show it: hold the log up on purpose and see the loop
-stop.
+for the disk 5 to 46 % of the time; none later, when it was mostly quiet. The recordings
+of the control thread from 2026-12-28 (`ring-ab`) show what it waited in: disk writes, up to 8.2 s,
+with no page read in any wait of 0.2 s or more.
+
+**Shown on purpose, 2026-12-30** (`loghold/`). The duck stood in the simulator with a pipe in the
+place of `robotd`'s log. While the pipe was read, its control loop ran in all 120 samples of 0.1 s;
+with the pipe full and unread it stood still in 43 of 50 and then 80 of 80, waiting in the write;
+read again, it ran in all 60. The line it stops at is an ordinary one, written whenever the walking
+commands pause.
+
+**The change** (branch `logs-in-memory`): the host service keeps the text logs of every program it
+starts, for every robot and simulator, in memory (`libs/simhost/README.md`, "The disk stays out of a
+run"). Each run's own files still go to the disk, written behind the program. A round of the 17
+known scenes with the log in memory is under way (`duck-next/SMALL-RULE.md`).
 
 **Not covered:** the eight other failed runs (four stalls, three "no room to turn", one time-out),
 not read one by one here; a real duck; a real floor.

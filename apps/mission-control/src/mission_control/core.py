@@ -215,6 +215,8 @@ class MissionControl:
         deadline = time.monotonic() + 2.0
         for t in self._threads:
             t.join(timeout=max(0.0, deadline - time.monotonic()))
+        for rt in self.robots.values():
+            rt.log_written()
         self.store.close()
 
     # --- robots --------------------------------------------------------------------------------------

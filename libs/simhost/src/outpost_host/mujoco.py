@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from outpost_host import lock
+from outpost_host import lock, memlog
 from outpost_host.contactsource import Source
 from outpost_host.host import HostError, MujocoHost, parse_mujoco
 from outpost_host.simulator import command_of, own, terminate
@@ -271,7 +271,7 @@ def _connector_ready(host: MujocoHost) -> bool:
 def _start_connector(host: MujocoHost, cmd: list) -> None:
     """outpost-connect started after the gate, returned when both its sockets answer and `robot.state` has the gate's first state; a failure
     stops this kind's processes."""
-    log = open(host.state / "outpost-connect.log", "w")
+    log = open(memlog.at(host.state / "outpost-connect.log"), "w")
     proc = own(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=lock.child_env()))
     (host.state / "outpost-connect.pid").write_text(str(proc.pid))
     deadline = time.monotonic() + SETTLE_S[host.gate_program]
@@ -337,7 +337,7 @@ def reset(host: MujocoHost, scene=None) -> None:
         raise RuntimeError(f"something already answers at {_truth_url(host, '')} or {host.gate} that this reset did not start: stop it first")
     host.state.mkdir(parents=True, exist_ok=True)
     name = host.gate_program
-    log = open(host.state / f"{name}.log", "w")
+    log = open(memlog.at(host.state / f"{name}.log"), "w")
     env = {**lock.child_env(), **({TOKEN_ENV: host.truth_token} if host.truth_token else {}),       # the token is the truth server's, by environment: never an argument
            **({"MUJOCO_GL": os.environ.get("MUJOCO_GL") or "egl"} if host.image else {})}       # the gate renders offscreen: headless EGL, before MuJoCo is imported
     proc = own(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env))

@@ -36,7 +36,7 @@ import threading
 import time
 from pathlib import Path
 
-from robotgate import LEASE_SECONDS, PROTOCOL, Gate, GateError, JsonlLog, load_names
+from robotgate import LEASE_SECONDS, PROTOCOL, Gate, GateError, JsonlLog, LateLog, load_names
 from runfile import jsonrpc
 
 TICK_S = 0.25
@@ -244,7 +244,7 @@ class Proxy:
                  lease_s: float = LEASE_SECONDS, upstream_timeout_s: float = UPSTREAM_TIMEOUT_S, own_sources=(),
                  client_name: str = CLIENT_NAME, open_methods=()):
         self.listen, self.upstream_path = Path(listen), Path(upstream)
-        self._log = JsonlLog(log) if log else (lambda entry: None)
+        self._log = LateLog(JsonlLog(log)) if log else (lambda entry: None)
         self.upstream = Upstream(self.upstream_path, self._on_notification, upstream_timeout_s)
         own_sources, omits_false_autonomous = set(own_sources), False
         try:
@@ -257,6 +257,7 @@ class Proxy:
         except (UpstreamError, ConnectionError, TimeoutError) as exc:
             # a v59 robotd refuses `client` (INVALID_PARAMS): the watch then leaves move.source "not watched", as before the name
             self.log({"event": "upstream_hello_refused", "client": client_name, "error": str(exc)})
+        self._log_written()        # nothing is driven yet: the start may wait for its own lines
         self.gate = Gate(self.upstream.call, lease_s=lease_s, takeover_names=takeover_names, log=self.log, own_sources=own_sources,
                          omits_false_autonomous=omits_false_autonomous, open_methods=open_methods)
         # the gate's stop calls robotd and waits for the answer the upstream reader delivers: the watch runs on its own thread
@@ -284,6 +285,10 @@ class Proxy:
 
     def log(self, entry: dict) -> None:
         self._log(entry)
+
+    def _log_written(self) -> None:
+        if isinstance(self._log, LateLog):
+            self._log.flush()
 
     def _watch_states(self) -> None:
         while not self._stop.is_set():
@@ -424,6 +429,7 @@ class Proxy:
         for t in self.threads():
             if t is not threading.current_thread():
                 t.join(timeout=2.0)
+        self._log_written()
 
 
 def main() -> None:

@@ -6,10 +6,11 @@ import json
 import shutil
 import atexit
 import tempfile
+import threading
 from pathlib import Path
 
 import robotgate
-from robotgate import Gate, GateError, JsonlLog, load_names
+from robotgate import Gate, GateError, JsonlLog, LateLog, load_names
 
 failures = []
 
@@ -325,6 +326,31 @@ gate = Gate(Robot(), clock=Clock(), log=jl)
 gate.handle(gate.open("mission-control"), "gate.acquire")
 lines = (tmp / "gate" / "gate.jsonl").read_text().splitlines()
 check("the jsonl log writes one json line per event", len(lines) == 1 and json.loads(lines[0])["event"] == "acquired" and json.loads(lines[0])["at"] == 5.0, lines)
+
+# --- the log behind its caller: a disk that holds a write up holds up neither the gate nor a STOP ------------------------------
+class StuckDisk:
+    def __init__(self):
+        self.free, self.wrote = threading.Event(), []
+
+    def __call__(self, entry):
+        self.free.wait(20)
+        self.wrote.append(entry)
+
+
+disk = StuckDisk()
+late = LateLog(disk, wall=lambda: 7.0)
+robot = Robot()
+gate = Gate(robot, clock=Clock(), log=late)
+conn = gate.open("mission-control")
+stopped = []
+driver = threading.Thread(target=lambda: (gate.handle(conn, "gate.acquire"), stopped.append(gate.handle(conn, "robot.stop"))), daemon=True)
+driver.start()
+driver.join(3.0)
+check("a STOP is taken while the log cannot be written", len(stopped) == 1 and stopped[0]["ok"] is True and not disk.wrote, (stopped, disk.wrote))
+check("... and flush says it is not all written", late.flush(0.1) is False)
+disk.free.set()
+check("the events are then written, in order, with the time they happened", late.flush(3.0) and [e["event"] for e in disk.wrote][:2] == ["acquired", "stop"]
+      and all(e["at"] == 7.0 for e in disk.wrote), disk.wrote)
 
 names = tmp / "takeover.txt"
 names.write_text("# the operator's own\noperator-laptop\n\n  operator-phone  # the phone\n")

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from outpost_host import host as H
 from outpost_host import kinds as K
-from outpost_host import lock, mujoco
+from outpost_host import lock, memlog, mujoco
 from outpost_host.service import REFEREE_PROGRAM, TOKEN_ENV, Job, Refused, Running, scene_start
 from outpost_host.simulator import STAND_TRIES, command_of, own, terminate
 
@@ -54,7 +54,7 @@ def start_daemon(argv: list, state: Path, name: str, env: dict | None = None, pr
     and the reader keep the merge, which passes the service's whole environment."""
     stop_daemon(state, name, program=program)
     state.mkdir(parents=True, exist_ok=True)
-    proc = own(subprocess.Popen(argv, stdout=open(state / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True,
+    proc = own(subprocess.Popen(argv, stdout=open(memlog.at(state / f"{name}.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True,
                                 env=dict(env or {}) if replace_env else {**lock.child_env(), **(env or {})}))
     (state / f"{name}.pid").write_text(str(proc.pid))
     return proc

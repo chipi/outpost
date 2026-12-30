@@ -34,7 +34,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable, Protocol, runtime_checkable
 
-from robotgate import Gate, GateError, JsonlLog, ProtocolError
+from robotgate import Gate, GateError, JsonlLog, LateLog, ProtocolError
 from runfile import registry
 from runfile.profile import FormatError, Profile, checksum, merge_variant, validate_profile
 from runfile.profilestore import StoreError
@@ -397,7 +397,7 @@ class RobotRuntime:
     def __init__(self, cfg: RobotConfig, adapter: RobotAdapter, *, clock, wall, bus, log_dir=None):
         self.cfg, self.adapter, self.clock, self.bus, self.wall = cfg, adapter, clock, bus, wall
         self.link = Link(adapter.call, clock, cfg.call_timeout_s)
-        sink = JsonlLog(Path(log_dir) / f"gate-{cfg.id}.jsonl", wall) if log_dir else None
+        sink = LateLog(JsonlLog(Path(log_dir) / f"gate-{cfg.id}.jsonl", wall), wall) if log_dir else None
         self._sink = sink
         if isinstance(adapter, UnreadableAdapter):
             self.gate = NoGate(self.link, adapter.reason)      # nothing to lease: the robot's file could not be read
@@ -448,6 +448,10 @@ class RobotRuntime:
         if self._sink:
             self._sink(entry)
         self.bus.emit("lock", robot=self.cfg.id, **entry)
+
+    def log_written(self) -> None:
+        if self._sink:
+            self._sink.flush()
 
     # --- measured facts ----------------------------------------------------------------------------
 
