@@ -621,12 +621,15 @@ than the camera measures. `(x, y)`, in the robot's frame, is the farthest it can
 direction and never a place. A navigator that does not ask gets the result it always got, so the
 number stays 2. It is claimed only from a picture taken standing, since the mount's tilt is a
 standing robot's, and only when the floor behind the thing's pixel is nearer than `range_min_m`, or
-is within 0.9 of `range_m` and has no depth in a picture that has some. A hole in a real camera's
-depth (glass, a black or shiny thing) looks the same and costs a needless drive, two a goal at
-most. A thing higher than the camera hides no floor, so nothing is said of it (not covered). It is
-not in the recording; the navigator's `perception` event has each one's kind and point on the map
-with where the robot stood (`stood`), and its counts have `too_near`. Why: in the drives of
-2026-12-30 the model named a ball four times from 0.33 m, and the navigator got an empty answer.
+is within 0.9 of `range_m` and has no depth in a picture that has some. Not covered: a thing whose
+middle is about as high as the camera or higher (in the simulator's home: the book, the bottle and
+the teddy bear), and one on a table or a shelf, has no such floor behind it, and nothing is said of
+it. Open before this runs on a real robot: a hole in a real camera's depth (glass, a black or shiny
+thing) looks the same as a thing too near. The simulator's depth has no such holes, so its results
+say nothing about them; each costs a needless drive, two a goal at most. It is not in the
+recording; the navigator's `perception` event has each one's kind and point on the map with where
+the robot stood (`stood`), and its counts have `too_near`. Why: in the drives of 2026-12-30 the
+model named a ball four times from 0.33 m, and the navigator got an empty answer.
 
 **One result, two carriers.** The result of `perception.detect` is the result of one finished ask.
 In stage (c) the process writes it to its recording, one message per finished ask (3.8.6); in
