@@ -76,6 +76,7 @@ def seeker(m, still, walks=True):
     s = Seeker(nav, types.SimpleNamespace(note=lambda **e: None), "blue_cube", "blue cube", 60.0)
     s.go = lambda obj: {"status": "reached", "stand": (2.7, 0.0, 0.0)} if walks else {"status": "refused", "why": "no way"}
     s.still_there = lambda obj: still
+    s.beside = lambda kind: None
     return s
 
 
@@ -108,6 +109,42 @@ for still, walks in (("target_not_checked: no answer", True), (None, False)):
     s = seeker(m, still, walks)
     s.visit(s.known())
     check("a nearer look that could not be made leaves it listed, not sure, and the search goes on without it", not m.objects[0].gone and not m.confirmed() and not s.known(), m.objects[0].summary())
+
+# ---- a thing placed a little wrong from far off: seen again beside its place on arrival ----
+def arrival(answers):
+    """A robot standing where a cube was tracked at CUBE, given these answers one poll apart: each a list of where cubes are seen."""
+    m = known_map()
+    see(m, (0.0, 0.0, 0.0), times=3)
+    here, left, placed, notes, clock = (2.7, 0.0, 0.0), list(answers), [], [], [0]
+
+    def turn_of_the_poll():
+        clock[0] += 1
+        if left:
+            cubes = left.pop(0)
+            for c in cubes:
+                see(m, here, at=c)
+            placed.append({"captured_ns": clock[0], "at": [("blue_cube", *c) for c in cubes], "toward": []})
+
+    nav = types.SimpleNamespace(perception_info={"period_s": 0.05, "max_answer_age_s": 0.15}, perception_hfov_deg=69.0, semantic=m, _sem_lock=threading.Lock(), abort=None, limits=LIMITS,
+                                loc=types.SimpleNamespace(pose=lambda: here), intake=types.SimpleNamespace(moving=False, final=None, placed=placed), keep_lease=turn_of_the_poll,
+                                state=types.SimpleNamespace(latest={"t_ns": 0}))
+    s = Seeker(nav, types.SimpleNamespace(note=lambda **e: notes.append(e)), "blue_cube", "blue cube", 60.0)
+    s.go = lambda obj: {"status": "reached", "stand": here}
+    return m, s, notes
+
+
+REAL = (3.1, 0.17)      # 0.20 m from where it was tracked: over assoc_m
+m, s, notes = arrival([[], [REAL], [REAL], [], [REAL], [REAL]])
+stood, why = s.visit(s.known())
+check("a cube seen beside its place on arrival is waited for, not driven away from", stood is None and [round(v, 2) for v in (s.known()[0].x, s.known()[0].y)] == list(REAL), (why, [o.summary() for o in m.objects]))
+stood, why = s.visit(s.known())
+check("... and it is found there, and is the only one left", stood is not None and stood["object"]["x"] == REAL[0] and len(m.confirmed()) == 1 and len([o for o in m.objects if not o.gone]) == 1, (why, stood))
+m, s, notes = arrival([[], [], []])
+stood, why = s.visit(s.known())
+check("with nothing of the kind in the arrival's answers the search goes on at once", stood is None and not s.known() and "seen_beside" not in [e["event"] for e in notes], notes)
+m, s, notes = arrival([[], [REAL]] + [[]] * 20)
+stood, why = s.visit(s.known())
+check("... and one stray answer holds it for a few more only", stood is None and not s.known() and notes[-1]["event"] == "seen_beside" and notes[-1]["found"] is False and notes[-1]["answers"] <= 8, notes[-1])
 
 nav = Navigator.__new__(Navigator)
 nav.limits, nav.profile, nav._closing = LIMITS, None, threading.Event()
