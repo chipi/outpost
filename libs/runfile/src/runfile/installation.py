@@ -23,7 +23,7 @@ service's `real` driver gives them to the referee); a sensor in the robot's prof
 runs in that environment (`host`, the URL of the host service on that machine, which Mission Control asks to bring it up), and `takeover`, the client
 names that may take the control lock from its holder
 (RFC-0017 §8 question 1; the host service gives the gate its list at `up`; absent: nobody may). The list is the machine's policy, not the robot's: it is per entry, and the
-profile's `control.takeover` stays empty. `referee` ({"rtf_low": number, "truth": false}) sets the referee's `--rtf-low` (the factor under which a run has no verdict) and `--no-truth` (it reads no truth, as on a real robot). The gate program is the robot's own
+profile's `control.takeover` stays empty. `referee` ({"rtf_low": number, "truth": false}) sets the referee's `--rtf-low` (the factor under which a run has no verdict) and `--no-truth` (it reads no truth, as on a real robot); `"inputs": true` its `--inputs` (what the navigator is told is kept, for a playback). The gate program is the robot's own
 (`robot.json`), not an entry's. `allow_real_runs` (true or false, default false) lets a run that moves the real robot go, in this entry's environment: the
 robot file's key of that name, for a robot that has entries and so no robot file (ADR-0040 decision 4); the first-run safety review comes first. A robot that has entries is brought up, and its gate's and navigator's addresses are given, by that host service
 (Mission Control reads them there): it needs no `navigator`, `gate` or `connections` of its own under `robots`, and has no Mission Control robot file.
@@ -102,7 +102,7 @@ SECRET_RX = re.compile(r"sk-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*" r"PRIVATE KEY
                        r"|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{30,}")
 ENVIRONMENT_KEYS = {"robot", "environment", "host", "takeover", "referee", "allow_real_runs"}
 WORLD_KEYS = ("scene", "spawn")        # an entry's world and start before RFC-0048: refused, with where they went
-REFEREE_KEYS = {"rtf_low", "truth"}
+REFEREE_KEYS = {"rtf_low", "truth", "inputs"}
 TELEMETRY_KEYS = {"environment", "traces", "metrics", "logs", "metrics_interval_s"}
 SIGNALS = ("traces", "metrics", "logs")
 RUNS_KEYS = {"archive_after_days"}
@@ -153,7 +153,7 @@ class Environment:
     environment: str
     host: str                             # the URL of the host service that brings it up (outpost-host serve)
     takeover: tuple = ()                  # client names that may take the control lock from its holder in this environment; (): nobody
-    referee: dict = field(default_factory=dict)       # the referee's settings here: rtf_low (the factor under which a run has no verdict), truth (false: it reads none)
+    referee: dict = field(default_factory=dict)       # the referee's settings here: rtf_low (the factor under which a run has no verdict), truth (false: it reads none), inputs (true: what the navigator is told is kept, RFC-0067)
     allow_real_runs: bool = False         # a run that moves the real robot in this environment (`real`) is allowed: the machine's key, written after the safety review
 
 
@@ -592,6 +592,8 @@ def _environments(raw, named: set, bad) -> tuple:
             raise bad(f"{where}.referee.rtf_low must be a positive number, not {rtf!r}")
         if "truth" in referee and not isinstance(referee["truth"], bool):
             raise bad(f"{where}.referee.truth must be true or false, not {referee['truth']!r}")
+        if "inputs" in referee and not isinstance(referee["inputs"], bool):
+            raise bad(f"{where}.referee.inputs must be true or false (true: what the navigator is told is kept, for a playback), not {referee['inputs']!r}")
         allow = e.get("allow_real_runs", False)
         if not isinstance(allow, bool):
             raise bad(f"{where}.allow_real_runs must be true or false, not {allow!r}")

@@ -486,7 +486,8 @@ class NavRunner:
                  robot_socket: Path | None = None, rtf_low: float = RTF_LOW, depth_impairment: int | None = None,
                  host_service: str | None = None, no_truth: bool = False,
                  scene_root: Path | None = None, face: Path | None = None, reader_routes: tuple = (), reader: str | None = None,
-                 perception: dict | None = None):
+                 perception: dict | None = None, inputs: bool = False):
+        self.inputs, self._starts = inputs, 0                   # --inputs: each navigator this starts keeps what it is told in a file of its own (RFC-0067)
         self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
         self.truth_known = outpost_host.truth_address(host)    # kept when the truth is not read: the connections to it are still counted (ADR-0022)
         host = blind(host) if no_truth else host
@@ -552,11 +553,12 @@ class NavRunner:
             (["--camera", str(self.camera_path)] if self.camera_path else []) + \
             ["--profile", str(self.profile_file)] + (["--depth-impairment", str(self.depth_impairment)] if self.depth_impairment is not None else []) + \
             models_options(self.models_folder) + perception_options(hostsession.perception_socket(self.perception)) + \
-            (["--clock", str(self.clock_socket)] if self.clock_socket else [])
+            (["--clock", str(self.clock_socket)] if self.clock_socket else []) + (["--inputs", str(self.out / f"inputs-{self._starts}.jsonl")] if self.inputs else [])
 
     def _start_navigator(self) -> None:
         """The navigator API as its own process, with only the robot's sockets and the camera's, and its `hello` checked (another major version of
         the contract is refused before it serves). Started again by a placement, after the simulator restarted."""
+        self._starts += 1
         env = navigator_env(self.log)                           # only the listed names (runfile.childenv); the names left out go to navigator.log
         self.proc = subprocess.Popen(self._command(), stdout=self.log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
         self._connect()
@@ -1157,6 +1159,8 @@ def main() -> None:
                     "a test raises it to prove the check on a simulator that is not slow")
     ap.add_argument("--no-truth", action="store_true", help="run as on a real robot: read no truth from the simulator host (a simulated duck, for the runner's "
                     "no-truth path; the host service passes it for an entry whose `referee` says `truth: false`)")
+    ap.add_argument("--inputs", action="store_true", help="keep everything the navigator is told in inputs-<n>.jsonl under --out, for a playback (RFC-0067); off by default. The host service "
+                    "passes it for an entry whose `referee` says `inputs: true`")
     ap.add_argument("--client", default="outpost-runner referee", help="the name the navigator takes the lease under")
     ap.add_argument("--host-service", help="the host service's URL (http://127.0.0.1:8050), which restarts the simulator at a start pose for runner.place: the host "
                     "service gives it when it starts this (ADR-0040 decision 11); without it a placement fails no_host_service")
@@ -1183,7 +1187,7 @@ def main() -> None:
     host = referee_host(args.host_service)
     face, readers, reader = served_by_service(args.host_service, version)
     runner = NavRunner(host, args.data, args.out, args.scene, args.client, args.gate, args.rtf_low, args.depth_impairment,
-                       args.host_service, args.no_truth, args.scene_root, face, readers, reader, perception_served(args.host_service))
+                       args.host_service, args.no_truth, args.scene_root, face, readers, reader, perception_served(args.host_service), args.inputs)
     srv = Server((listen or "127.0.0.1", int(port)), runner, token)
     runner.listen_port = srv.server_address[1]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # a terminate stops the navigator API too (runner.close)

@@ -214,6 +214,7 @@ for name, d, why in [
         ("a blank takeover name", {"environments": [{**ENTRY, "takeover": [" "]}]}, "takeover must be a list of client names"),
         ("a referee with a key it has not", {"environments": [{**ENTRY, "referee": {"camera": 1}}]}, "referee must be an object"),
         ("a referee rtf_low of zero", {"environments": [{**ENTRY, "referee": {"rtf_low": 0}}]}, "referee.rtf_low must be a positive number"),
+        ("a referee inputs that is a string", {"environments": [{**ENTRY, "referee": {"inputs": "yes"}}]}, "referee.inputs must be true or false"),
         ("a referee truth that is a string", {"environments": [{**ENTRY, "referee": {"truth": "no"}}]}, "referee.truth must be true or false"),
         ("allow_real_runs that is a string", {"environments": [{**ENTRY, "allow_real_runs": "yes"}]}, "allow_real_runs must be true or false"),
         ("a non-list", {"environments": {"a": 1}}, "must be a list"),

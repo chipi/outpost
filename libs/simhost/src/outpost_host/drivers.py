@@ -425,9 +425,9 @@ class Pollen:
 
 
 def _referee_args(entry) -> list:
-    """The entry's `referee` settings as the referee's own flags: `rtf_low` (the factor under which a run has no verdict), `truth: false` (no truth read, as on a real robot)."""
+    """The entry's `referee` settings as the referee's own flags: `rtf_low` (the factor under which a run has no verdict), `truth: false` (no truth read, as on a real robot), `inputs: true` (what the navigator is told is kept, for a playback)."""
     ref = getattr(entry, "referee", None) or {}
-    return (["--rtf-low", str(ref["rtf_low"])] if "rtf_low" in ref else []) + (["--no-truth"] if ref.get("truth") is False else [])
+    return (["--rtf-low", str(ref["rtf_low"])] if "rtf_low" in ref else []) + (["--no-truth"] if ref.get("truth") is False else []) + (["--inputs"] if ref.get("inputs") else [])
 
 
 def _referee_version_args(job) -> list:

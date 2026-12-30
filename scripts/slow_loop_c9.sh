@@ -16,10 +16,11 @@ MODE=$1; D=$2; PORT=$3; KEY=; shift 3
 FIRST=
 case "${1:-}" in ""|--*) ;; *) FIRST=$1; shift ;; esac
 if [ "$MODE" = live ]; then KEY=$FIRST; elif [ -n "$FIRST" ]; then echo "unknown argument $FIRST"; exit 2; fi
-KEEP=; GOALARGS=(); FAKEARGS=()
+KEEP=; INPUTS=; GOALARGS=(); FAKEARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --keep-frames) KEEP=--keep-frames; shift ;;
+    --inputs) INPUTS=--inputs; shift ;;      # keep what the navigator is told, for a playback (RFC-0067): DIR/state/.../inputs-1.jsonl
     --fixed-fake) FAKEARGS+=(--fixed); shift ;;
     --oracle-variant) FAKEARGS+=(--variant "$2"); shift 2 ;;
     --search) GOALARGS+=(--search); shift ;;
@@ -51,9 +52,9 @@ if [ "$MODE" = fake ]; then
   $PY $REPO/scripts/slow_loop_c9.py fake-gateway "$D" "${FAKEARGS[@]}" > "$D/fake-gateway.log" 2>&1 &
   GW=$!
   for i in $(seq 50); do [ -s "$D/fake-gateway.url" ] && break; sleep 0.2; done
-  $PY $REPO/scripts/slow_loop_c9.py prepare "$D" --port "$PORT" --key-file "$D/fake-key.env" --fake-key --gateway-base "$(cat "$D/fake-gateway.url")" || exit 1
+  $PY $REPO/scripts/slow_loop_c9.py prepare "$D" --port "$PORT" --key-file "$D/fake-key.env" --fake-key --gateway-base "$(cat "$D/fake-gateway.url")" $INPUTS || exit 1
 else
-  $PY $REPO/scripts/slow_loop_c9.py prepare "$D" --port "$PORT" --key-file "$KEY" || exit 1
+  $PY $REPO/scripts/slow_loop_c9.py prepare "$D" --port "$PORT" --key-file "$KEY" $INPUTS || exit 1
 fi
 "$HOST" serve --bind 127.0.0.1:$PORT --installation "$D/installation.json" $KEEP > "$D/service.log" 2>&1 &
 SVC=$!
