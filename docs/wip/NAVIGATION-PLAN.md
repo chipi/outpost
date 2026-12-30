@@ -55,6 +55,15 @@ no robot got on after a fourth. Someone who stands in a robot's only way ends it
 3 s now, not 15. For the camera's side: a first sighting from 3 m lands up to 0.26 m off, so one
 box is listed twice and doubted on arrival; three answers to one picture count as three.
 
+**The steady 3 cm behind, its cause found (2026-12-30), not fixed.** In five drives the corrected
+position lay 3.2 cm behind the robot whichever way it faced (1836 views). The map the views are
+matched against marks a whole 5 cm cell as wall as soon as a wall touches it (`scenemap.to_grid`):
+right for planning, but its walls are too thick, so the robot places itself too far back.
+Calculated with perfect distances from 86 true positions in the flat: 3.0 cm behind on the 5 cm
+map, 0.1 cm ahead on a 2 cm map; the typical miss 4.5 and 1.4 cm. The fix: match the views against
+a finer map of the same scene and leave the planner's as it is. Not built, and not driven. It is
+most of why a first sighting from 3 m lands to one side.
+
 No more long rounds of single searches: 16 a side cannot tell 13 from 10.
 
 ## Why this order
