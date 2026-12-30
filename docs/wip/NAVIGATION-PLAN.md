@@ -106,6 +106,18 @@ No more long rounds of single searches: 16 a side cannot tell 13 from 10.
   is judged with it.
 - No camera picture is used by its navigator today; step 6 is where its sensors gain most.
 
+**Checked again on 2026-12-30, before building step 2:**
+
+- In 159 drives (the last final round and ten recorded ones) the corrected position and the plain
+  odometry are equally good: at worst 3.8 cm off in the middle drive for both. The map service's
+  corrections helped in 155 of 353 cases, which is no better than chance.
+- A real duck was measured by its maker (`mapping-design.md` in Pollen's checkout): in a scanned room
+  with a camera as judge, its odometry alone stayed within about 5 cm over four minutes; between two
+  stops a few centimetres and about 1 degree. One duck, one session.
+- So step 2 has no error to put right, in the simulator or in what is known of the real robot.
+- Of the ten recorded drives two did not arrive: ch26-s3 "no room to turn" (not explained; not a jump
+  of the position), ch27-s4 "stuck" while it had stood for a look (branch `stuck-after-a-look`).
+
 ## What each new behaviour must keep
 
 - **Backing out:** no robot here has a sensor behind it. It backs only over ground it has just driven,

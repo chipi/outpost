@@ -223,7 +223,8 @@ How long the steps take is not estimated here.
   two without, showed no clear difference in their ticks; that is too few to rule out a small one.
 - **The position alone:** `outpost-runner playback RUN --position`. Twelve recorded drives of the
   camera robot and two of the duck came out exactly. They were recorded in real time, not on the
-  stepped clock. The duck's ten drives of step 2 are still to be made.
+  stepped clock. **The duck's ten drives of step 2 (2026-12-30, known rooms): all ten exact,** where
+  the limit written before was 1 cm and 0.5 degrees in eight of ten.
 - **The test of its worth, first part (7.1):** failed at the first try, passed at the second.
 - **Not built:** the whole navigator (4.3), the set of recordings (4.5).
 - **How to use it:** [Compare two versions of the position code](../guides/compare-position-code.md).
