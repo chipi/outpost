@@ -6,6 +6,7 @@
     "tof-zones",
     "inertial",
     "detections",
+    "recognition",
     "camera-image",
     "light-and-colour",
     "ir-proximity",

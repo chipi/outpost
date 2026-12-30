@@ -60,6 +60,11 @@ result beside the fact.
 threshold; three levels: `basics`, `geometry`, `uncertainty`, step L-12) quotes only Luxonis' own
 pages, holds no model accuracy and types no checksum, and has no `compare` block.
 
+`recognition` (the OAK's and the D435f's colour cameras: how a model names a thing, how many pixels
+a thing gets, how to know whether it is right; three levels) holds no model's score: what the lab's
+own test found is on the camera's page. Its first drawing is that test's mug, redrawn in squares. It
+has no `compare` block and no `checks`.
+
 `ir-proximity` (the EV3 infrared sensor: a reflected level and not a distance, two parts turned
 outward, colour and sunlight, beacon mode as another thing; three levels, step L-15) and `touch`
 (the EV3 and NXT touch sensors: a switch, bounce and debounce, how often a program looks, Bumped as
@@ -68,11 +73,11 @@ Help pages and its archived NXT page. LEGO gives no maximum range for the infrar
 bounce time or sample rate for a touch sensor, so the first types no range and every number of the
 second is `assumed`. Neither has a `compare` block.
 
-`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones", "inertial",
-"detections", "camera-image", "light-and-colour", "ir-proximity", "touch"]}`) is the order the Learn
-list follows (RFC-0049 section 4: the OAK's stereo first). The lint refuses an order that names a
-lesson with no folder, a lesson folder it does not name, a name given twice and a file that is
-missing or malformed, so a new lesson step must add its id here.
+`order.json` (`{"order": ["stereo-depth", "scanning-lidar", "echo-ranging", "tof-zones",
+"inertial", "detections", "recognition", "camera-image", "light-and-colour", "ir-proximity",
+"touch"]}`) is the order the Learn list follows (RFC-0049 section 4: the OAK's stereo first). The
+lint refuses an order that names a lesson with no folder, a lesson folder it does not name, a name
+given twice and a file that is missing or malformed, so a new lesson step must add its id here.
 
 A lesson that covers several sensors reads each one's page: a fact input's `keys` names another
 fact for a sensor (`hfov` is the OAK's `mono_hfov_deg` and the D435f's `depth_hfov_vga_deg`), an

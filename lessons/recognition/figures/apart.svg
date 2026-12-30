@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<text x="12" y="20" fill="currentColor">To practise on</text>
+<g><rect x="12" y="32" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="12" y="56" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="12" y="80" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="12" y="104" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="36" y="32" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="36" y="56" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="36" y="80" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="36" y="104" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="60" y="32" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="60" y="56" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="60" y="80" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="60" y="104" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="84" y="32" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="84" y="56" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="84" y="80" width="19" height="19" rx="3" fill="var(--kind-detect)"/><rect x="84" y="104" width="19" height="19" rx="3" fill="var(--kind-detect)"/></g>
+<path d="M118 77h30M141 70l7 7-7 7" stroke="var(--text-2)" stroke-width="2"/>
+<rect x="158" y="50" width="58" height="54" rx="10" fill="var(--surface-section)" stroke="var(--line-strong)" stroke-width="1.5"/>
+<text x="187" y="82" text-anchor="middle" fill="currentColor">Model</text>
+<path d="M256 77h-30M233 70l-7 7 7 7" stroke="var(--text-2)" stroke-width="2"/>
+<text x="268" y="44" fill="currentColor">To test with</text>
+<g><rect x="268" y="55" width="19" height="19" rx="3" fill="var(--kind-picture)"/><rect x="268" y="79" width="19" height="19" rx="3" fill="var(--kind-picture)"/><rect x="292" y="55" width="19" height="19" rx="3" fill="var(--kind-picture)"/><rect x="292" y="79" width="19" height="19" rx="3" fill="var(--kind-picture)"/><rect x="316" y="55" width="19" height="19" rx="3" fill="var(--kind-picture)"/><rect x="316" y="79" width="19" height="19" rx="3" fill="var(--kind-picture)"/></g>
+<path d="M242 128V24" stroke="var(--status-warn)" stroke-width="2" stroke-dasharray="5 5"/>
+<text x="242" y="144" text-anchor="middle" fill="var(--text-2)">never mixed</text>
+</svg>

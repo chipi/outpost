@@ -1,0 +1,358 @@
+{
+ "lesson_version": 1,
+ "id": "recognition",
+ "title": "Recognition: how a model puts a name to a thing",
+ "sensors": [
+  "oak",
+  "d435"
+ ],
+ "sources": [
+  {
+   "input": "hfov"
+  },
+  {
+   "input": "W"
+  },
+  {
+   "input": "mug"
+  },
+  {
+   "input": "shoe"
+  },
+  {
+   "input": "Z1"
+  },
+  {
+   "input": "Z2"
+  },
+  {
+   "input": "Z4"
+  },
+  {
+   "input": "small"
+  },
+  {
+   "input": "cells_a"
+  },
+  {
+   "input": "cells_b"
+  },
+  {
+   "input": "cells_c"
+  },
+  {
+   "input": "n_few"
+  },
+  {
+   "input": "n30"
+  },
+  {
+   "input": "n300"
+  },
+  {
+   "input": "one_in"
+  },
+  {
+   "text": "Written for the Workshop from the sources listed here; the pinhole arithmetic is elementary and no outside text was adapted. The mug in the first drawing is a picture from the lab's own simulator."
+  },
+  {
+   "text": "Radford, A. and others, \"Learning Transferable Visual Models From Natural Language Supervision\", 2021, https://arxiv.org/abs/2103.00020, read 2026-12-30: \"State-of-the-art computer vision systems are trained to predict a fixed set of predetermined object categories.\"; \"natural language is used to reference learned visual concepts\" (abstract)."
+  },
+  {
+   "text": "The COCO evaluation program, https://github.com/cocodataset/cocoapi/blob/master/PythonAPI/pycocotools/cocoeval.py, read 2026-12-30: areaRng gives 'small' the areas from 0 ** 2 to 32 ** 2."
+  },
+  {
+   "text": "The rule of three: \"the interval from 0 to 3/n is a 95% confidence interval for the rate of occurrences in the population\", https://en.wikipedia.org/wiki/Rule_of_three_(statistics), read 2026-12-30."
+  }
+ ],
+ "levels": [
+  {
+   "id": "basics",
+   "title": "Beginner",
+   "file": "basics.md"
+  },
+  {
+   "id": "geometry",
+   "title": "How many pixels a thing gets",
+   "file": "geometry.md"
+  },
+  {
+   "id": "uncertainty",
+   "title": "Is it right, and how would you know",
+   "file": "uncertainty.md"
+  }
+ ],
+ "inputs": {
+  "hfov": {
+   "from": "fact",
+   "key": "colour_hfov_deg",
+   "unit": "deg"
+  },
+  "W": {
+   "from": "assumed",
+   "value": 640,
+   "unit": "px",
+   "why": "the width of the picture that is sent to the model in the example; a larger one gives every thing more pixels"
+  },
+  "mug": {
+   "from": "assumed",
+   "value": 10,
+   "unit": "cm",
+   "why": "about the width of a mug with its handle, chosen for the worked example"
+  },
+  "shoe": {
+   "from": "assumed",
+   "value": 30,
+   "unit": "cm",
+   "why": "about the length of a shoe, chosen for the worked example"
+  },
+  "Z1": {
+   "from": "assumed",
+   "value": 1,
+   "unit": "m",
+   "why": "a near distance, chosen for the worked example"
+  },
+  "Z2": {
+   "from": "assumed",
+   "value": 2,
+   "unit": "m",
+   "why": "a middle distance, chosen for the worked example"
+  },
+  "Z4": {
+   "from": "assumed",
+   "value": 4,
+   "unit": "m",
+   "why": "a far distance in a home, chosen for the worked example"
+  },
+  "small": {
+   "from": "assumed",
+   "value": 32,
+   "unit": "px",
+   "why": "the side of the square under which the COCO evaluation counts a thing as small (its areaRng, 32 ** 2)"
+  },
+  "cells_a": {
+   "from": "assumed",
+   "value": 28,
+   "unit": "1",
+   "why": "how many squares across the first drawing has, the lesson's own choice"
+  },
+  "cells_b": {
+   "from": "assumed",
+   "value": 10,
+   "unit": "1",
+   "why": "about a third of the first drawing's"
+  },
+  "cells_c": {
+   "from": "assumed",
+   "value": 4,
+   "unit": "1",
+   "why": "a seventh of the first drawing's"
+  },
+  "n_few": {
+   "from": "assumed",
+   "value": 3,
+   "unit": "1",
+   "why": "a test of three pictures, chosen for the worked example"
+  },
+  "n30": {
+   "from": "assumed",
+   "value": 30,
+   "unit": "1",
+   "why": "about where the rule of three starts to hold, chosen for the worked example"
+  },
+  "n300": {
+   "from": "assumed",
+   "value": 300,
+   "unit": "1",
+   "why": "ten times as many pictures, chosen for the worked example"
+  },
+  "one_in": {
+   "from": "assumed",
+   "value": 10,
+   "unit": "1",
+   "why": "one look in ten that shows a thing that is not there, chosen for the worked example; no model's rate"
+  }
+ },
+ "formulas": {
+  "f": {
+   "expr": "W / (2 * tan(radians(hfov) / 2))",
+   "unit": "px"
+  },
+  "m1": {
+   "expr": "f * mug / Z1",
+   "unit": "px"
+  },
+  "m2": {
+   "expr": "f * mug / Z2",
+   "unit": "px"
+  },
+  "m4": {
+   "expr": "f * mug / Z4",
+   "unit": "px"
+  },
+  "s4": {
+   "expr": "f * shoe / Z4",
+   "unit": "px"
+  },
+  "Z_small": {
+   "expr": "f * mug / small",
+   "unit": "m"
+  },
+  "left": {
+   "expr": "(m4 / m1) ** 2",
+   "unit": "%"
+  },
+  "p": {
+   "expr": "1 / one_in",
+   "unit": "%"
+  },
+  "both": {
+   "expr": "p * p",
+   "unit": "%"
+  },
+  "lucky": {
+   "expr": "(1 - p) ** 3",
+   "unit": "%"
+  },
+  "up30": {
+   "expr": "3 / n30",
+   "unit": "%"
+  },
+  "up300": {
+   "expr": "3 / n300",
+   "unit": "%"
+  }
+ },
+ "examples": [
+  {
+   "given": {
+    "hfov": 69.0,
+    "W": 640,
+    "mug": 10,
+    "shoe": 30,
+    "Z1": 1,
+    "Z2": 2,
+    "Z4": 4,
+    "small": 32,
+    "cells_a": 28,
+    "cells_b": 10,
+    "cells_c": 4,
+    "n_few": 3,
+    "n30": 30,
+    "n300": 300,
+    "one_in": 10
+   },
+   "expect": {
+    "f": 465.60288917518244,
+    "m1": 46.56028891751825,
+    "m2": 23.280144458759125,
+    "m4": 11.640072229379562,
+    "s4": 34.92021668813868,
+    "Z_small": 1.4550090286724453,
+    "left": 6.25,
+    "p": 10,
+    "both": 1,
+    "lucky": 72.9,
+    "up30": 10,
+    "up300": 1
+   },
+   "tolerance": 1e-06
+  }
+ ],
+ "checks": [],
+ "charts": {
+  "pixels": {
+   "alt": "How many pixels wide a mug and a shoe are, against the distance",
+   "x": {
+    "label": "Distance",
+    "unit": "m",
+    "from": "Z1 * 0.5",
+    "to": "Z4 * 1.25"
+   },
+   "panel_height": 170,
+   "panels": [
+    {
+     "y": {
+      "label": "Width in the picture",
+      "unit": "px",
+      "from": 0
+     },
+     "series": [
+      {
+       "label": "A mug",
+       "expr": "f * mug / x"
+      },
+      {
+       "label": "A shoe",
+       "expr": "f * shoe / x",
+       "tone": 1
+      }
+     ],
+     "legend": "tr",
+     "marks_at": {
+      "series": 0,
+      "at": [
+       "Z1",
+       "Z2",
+       "Z4"
+      ],
+      "text": "{y}",
+      "dx": 10,
+      "dy": -12
+     }
+    }
+   ]
+  },
+  "how-sure": {
+   "alt": "The highest likely rate of mistakes after a test with none, against the number of pictures",
+   "x": {
+    "label": "Pictures without a mistake",
+    "unit": "1",
+    "from": "n30",
+    "to": "n300 * 1.1"
+   },
+   "panel_height": 150,
+   "panels": [
+    {
+     "y": {
+      "label": "Mistakes, at most about",
+      "unit": "%",
+      "from": 0
+     },
+     "series": [
+      {
+       "expr": "3 / x"
+      }
+     ],
+     "marks_at": {
+      "at": [
+       "n30",
+       "n300"
+      ],
+      "text": "{y}",
+      "dx": 8,
+      "dy": -8
+     }
+    }
+   ]
+  }
+ },
+ "further_reading": [
+  {
+   "authors": "Radford, A. and others",
+   "title": "Learning Transferable Visual Models From Natural Language Supervision",
+   "year": 2021,
+   "venue": "arXiv 2103.00020",
+   "url": "https://arxiv.org/abs/2103.00020",
+   "covers": "how pictures and sentences are learned together, so that a thing can be asked for in words"
+  },
+  {
+   "authors": "Szeliski, R.",
+   "title": "Computer Vision: Algorithms and Applications, 2nd edition",
+   "year": 2022,
+   "venue": "Springer (a free electronic copy from the author)",
+   "url": "https://szeliski.org/Book/",
+   "covers": "the chapter on recognition: what it is, how it is trained and how it is tested"
+  }
+ ]
+}

@@ -90,9 +90,9 @@ def _panel(p, x_axis, rect, axis_title_x, out, cid, equal=False) -> None:
         yy = sy(t)
         out.append(_text(left - 4, bottom - 2 if abs(yy - bottom) < 6 else top + 10 if abs(yy - top) < 6 else yy + 4, fmt(t), "end"))
     if axis_title_x:
-        out.append(_text((left + right) / 2, bottom + 28, f"{xa['label']} ({xa['unit']})" if xa.get("unit") else xa["label"], "middle", "currentColor"))
+        out.append(_text((left + right) / 2, bottom + 28, f"{xa['label']} ({xa['unit']})" if xa.get("unit") not in (None, "", "1") else xa["label"], "middle", "currentColor"))
     ty = (top + bottom) / 2
-    out.append(f'<g transform="translate({_n(left - 36)} {_n(ty)}) rotate(-90)">{_text(0, 0, ya["label"] + (" (" + ya["unit"] + ")" if ya.get("unit") else ""), "middle", "currentColor")}</g>')
+    out.append(f'<g transform="translate({_n(left - 36)} {_n(ty)}) rotate(-90)">{_text(0, 0, ya["label"] + (" (" + ya["unit"] + ")" if ya.get("unit") not in (None, "", "1") else ""), "middle", "currentColor")}</g>')
     out.append("</g>")
     clip = _q(cid)
     out.append(f'<clipPath id="{clip}"><rect x="{_n(left)}" y="{_n(top)}" width="{_n(right - left)}" height="{_n(bottom - top)}"/></clipPath>')
