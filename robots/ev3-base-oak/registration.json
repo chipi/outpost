@@ -2,6 +2,7 @@
   "registration": 1,
   "name": "ev3-base-oak",
   "profile": "profile.json",
+  "image": "image.png",
   "status": "active",
   "environments": {
     "mujoco": {"status": "draft"}
