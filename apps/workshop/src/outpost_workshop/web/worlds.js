@@ -2,6 +2,7 @@
 import { api, badge, click, fail, h, pills, plural, put, shell } from './common.js';
 import { empty, filterChip, item, viewSwitch } from '../lib/parts/parts.js';
 import { picture } from '../lib/worldview.js';
+import { start } from './worldstart.js';
 
 const main = shell('Worlds', null, { real: 'the worlds you made, as they were built', derived: 'their pictures, drawn from the world files', notShown: 'which robots have driven in them' });
 const state = { q: '', away: '', ...Object.fromEntries([...new URLSearchParams(location.search)].filter(([k]) => ['q', 'away'].includes(k))) };
@@ -42,7 +43,6 @@ function draw() {
   const here = answer.worlds.filter((w) => w.away === (state.away === '1')), shown = here.filter(fits), away = answer.worlds.filter((w) => w.away).length;
   put(chips, away || state.away ? [['', 'In use'], ['1', 'Put away']].map(([v, word]) => click(filterChip({ word, on: state.away === v, n: v ? away : answer.worlds.length - away, key: 'away=' + v }), () => change({ away: v }))) : null);
   count.textContent = shown.length === here.length ? plural(here.length, 'world') : `${shown.length} of ${plural(here.length, 'world')}`;
-  if (!answer.worlds.length) return put(list, empty('No worlds yet', 'Say what you want, or start from an example.', h('a', { class: 'ui-btn ui-btn--primary', href: 'worlds/new' }, 'New world')));
   if (!shown.length) return put(list, empty('Nothing matches', null, click(h('button', { class: 'ui-btn', type: 'button' }, 'Show everything'), () => { search.value = ''; change({ q: '', away: '' }); })));
   const grid = view.view === 'grid';
   put(list, h('div', { class: grid ? 'rl-grid' : 'rl-list', role: 'list' }, shown.map((w) => h('div', { role: 'listitem' },
@@ -59,10 +59,15 @@ search.addEventListener('input', () => change({ q: search.value }));
 
 try {
   answer = await api('worlds');
-  pills([[answer.worlds.filter((w) => !w.away).length, answer.worlds.length === 1 ? 'world' : 'worlds']]);
-  main.classList.add('wide', 'shelf');
-  put(main, h('h1', { class: 'sr' }, 'Worlds'),
-    h('div', { class: 'rl-tools', id: 'tools' }, search, chips, h('span', { class: 'rl-right' }, view.el, h('a', { class: 'ui-btn ui-btn--primary', href: 'worlds/new', id: 'new-world' }, 'New world'))),
-    answer.problems.map((p) => h('p', { class: 'error' }, badge('error', 'not listed'), ' ', p)), list, h('div', { class: 'inv-foot' }, count));
-  draw();
+  if (!answer.worlds.length && !answer.problems.length) {      // nothing made yet: the page asks, and shows what a world can be
+    const [about, shown] = await Promise.all([api('worlds/asks'), api('worlds/examples')]);
+    start(main, about, shown.examples, { begin: (q) => location.assign('worlds/new?ask=' + q.id), open: (id) => location.assign('worlds/' + encodeURIComponent(id)) });
+  } else {
+    pills([[answer.worlds.filter((w) => !w.away).length, answer.worlds.length === 1 ? 'world' : 'worlds']]);
+    main.classList.add('wide', 'shelf');
+    put(main, h('h1', { class: 'sr' }, 'Worlds'),
+      h('div', { class: 'rl-tools', id: 'tools' }, search, chips, h('span', { class: 'rl-right' }, view.el, h('a', { class: 'ui-btn ui-btn--primary', href: 'worlds/new', id: 'new-world' }, 'New world'))),
+      answer.problems.map((p) => h('p', { class: 'error' }, badge('error', 'not listed'), ' ', p)), list, h('div', { class: 'inv-foot' }, count));
+    draw();
+  }
 } catch (e) { fail(main, e); }
