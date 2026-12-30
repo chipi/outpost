@@ -258,5 +258,36 @@ for bad in ({"turn_slip_m_per_rad": 0.01}, {"turn_slip_m_per_rad": float("nan"),
     except ValueError:
         check(f"refused: {bad}", True)
 
+# a gyro that drifts (the profile's gyro_rest_deg_s): with the wheels still the robot does not turn
+def drifting(rest, plan, drift=0.5):
+    """The heading at the end, degrees, of a robot whose gyro reads whole degrees and drifts: `plan` is (seconds, metres driven, degrees really turned clockwise, wheels turn)."""
+    b, g = StateBuilder(Settings(0.3, 1.5, D, W, gyro=True, gyro_rest_deg_s=rest)), Ev3Gate()
+    true = said = 0.0
+    st = b.build(g.state(), 1)
+    for seconds, metres, turned, wheels in plan:
+        for _ in range(round(seconds * 20)):
+            true, said = true + turned / (seconds * 20), said + turned / (seconds * 20) + drift / 20
+            g.move(metres / (seconds * 20) + (0.002 if wheels else 0.0), metres / (seconds * 20) - (0.002 if wheels else 0.0))
+            g.angle = float(math.floor(said))
+            st = b.build(g.state(), b._t_ns + 50_000_000)
+    return math.remainder(math.degrees(pose(st)[2]) + true, 360.0)
+
+
+LOOKS = [(6.0, 0.0, 0.0, False), (1.0, 0.0, 60.0, True)] * 6
+check("without the number a look round drifts as the gyro does: 21 degrees in 42 s", abs(drifting(None, LOOKS) + 21.0) < 1.5, drifting(None, LOOKS))
+check("with it the stands turn nothing, and the turns lose what was learnt: within 2 degrees", abs(drifting(1.5, LOOKS)) < 2.0, drifting(1.5, LOOKS))
+check("... and the other way", abs(drifting(1.5, LOOKS, drift=-0.5)) < 2.5, drifting(1.5, LOOKS, drift=-0.5))
+LONG = [(10.0, 0.0, 0.0, False), (30.0, 3.0, 0.0, False)]
+check("the drift learnt at a stand is taken off a long drive: 15 degrees of it, all but 3", abs(drifting(1.5, LONG)) < 3.0 and abs(drifting(None, LONG) + 20.0) < 1.5, drifting(1.5, LONG))
+check("a robot turned by hand has turned: 90 degrees in 3 s, the wheels still", abs(drifting(1.5, [(3.0, 0.0, 0.0, False), (3.0, 0.0, 90.0, False), (3.0, 0.0, 0.0, False)])) < 4.0,
+      drifting(1.5, [(3.0, 0.0, 0.0, False), (3.0, 0.0, 90.0, False), (3.0, 0.0, 0.0, False)]))
+check("a gyro that does not drift is left as it is", abs(drifting(1.5, LOOKS, drift=0.0)) < 1.5, drifting(1.5, LOOKS, drift=0.0))
+for bad in ({"gyro_rest_deg_s": 1.5}, {"gyro_rest_deg_s": 0.0, "gyro": True}, {"gyro_rest_deg_s": True, "gyro": True}):
+    try:
+        Settings(0.3, 1.5, D, W, **bad)
+        check(f"refused: {bad}", False)
+    except ValueError:
+        check(f"refused: {bad}", True)
+
 print("STATE", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

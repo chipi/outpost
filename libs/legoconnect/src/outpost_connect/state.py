@@ -54,6 +54,52 @@ def range_frame(gate: dict, t_ns: int, seq: int) -> dict | None:
     return {"t_ns": t_ns, "range_m": m, "seq": seq} if has else None
 
 
+SETTLE_S = 0.5              # after its wheels stop a robot still rocks and coasts: what the gyro says until then is a turn
+LEARN_S = 2.0               # a stand shorter than this says too little of the drift: the gyro's angle comes in whole degrees
+REMEMBER_S = 60.0           # how much standing the learnt drift weighs at most: a gyro's drift changes as it warms
+STEP_DEG = 1.0              # the smallest change the EV3's gyro reports
+
+
+class GyroRest:
+    """A gyro read by a robot that knows when it stands (docs/wip/NAVIGATION-PLAN.md step 4). With the wheels still, a change no faster than `rest_deg_s` is the gyro's drift: the heading stays, and the
+    drift's rate is learnt and taken off while the robot drives. A faster one is a turn (somebody turned the robot) and is taken whole. Off (every change is a turn) without `rest_deg_s`."""
+
+    def __init__(self, rest_deg_s: float | None):
+        self.rest, self.drift = rest_deg_s, 0.0       # deg/s, in the gyro's own direction
+        self._learnt, self._t, self._moved, self._stand = 0.0, None, None, None
+
+    def turned(self, angle: float, was: float, wheels: bool, t: float) -> float:
+        """The degrees turned since the last sample, the gyro reading `angle` now and `was` then; `wheels`: a wheel turned."""
+        if self.rest is None:
+            return angle - was
+        dt = 0.0 if self._t is None else max(0.0, t - self._t)
+        self._t = t
+        if wheels or self._moved is None:
+            self._learn(was, t - dt)
+            self._moved = t
+        if t - self._moved < SETTLE_S:
+            return angle - was - self.drift * dt
+        if self._stand is None:
+            self._stand = (t - dt, was)
+        since, start = self._stand
+        if abs(angle - start) > self.rest * (t - since) + STEP_DEG:
+            self._stand = (t, angle)
+            return angle - start
+        return 0.0
+
+    def gap(self) -> None:
+        self._t = self._stand = None
+
+    def _learn(self, angle: float, t: float) -> None:
+        if self._stand is None:
+            return
+        (since, start), self._stand = self._stand, None
+        stood = t - since
+        if stood >= LEARN_S:
+            self._learnt = min(REMEMBER_S, self._learnt + stood)
+            self.drift += (stood / self._learnt if stood < self._learnt else 1.0) * ((angle - start) / stood - self.drift)
+
+
 class GyroOdometry(nxt_run.Odometry):
     """The tachos' distance along a heading the gyro gives: the gyro's change since the last sample, reversed (its angle counts clockwise), is the
     yaw turned. A sample with no gyro reading, or the first after a gap in them, turns by the tachos' own difference: the gyro's angle across
@@ -62,11 +108,11 @@ class GyroOdometry(nxt_run.Odometry):
     `slip` (the profile's localisation.odometry.turn_slip_m_per_rad, 0 when it names none): the metres the robot is carried backwards for each radian
     it turns, either way, which the tachos do not count. It is taken off the distance only while a wheel turns: the gyro's noise at a stand is no turn."""
 
-    def __init__(self, g, slip: float = 0.0):
+    def __init__(self, g, slip: float = 0.0, rest_deg_s: float | None = None):
         super().__init__(g)
-        self._angle, self._slip = None, slip
+        self._angle, self._slip, self._rest = None, slip, GyroRest(rest_deg_s)
 
-    def step(self, tacho: dict, angle=None) -> tuple:
+    def step(self, tacho: dict, angle=None, t: float = 0.0) -> tuple:
         g = self.g
         cur = (tacho.get(g.left), tacho.get(g.right))
         if None in cur:
@@ -74,7 +120,11 @@ class GyroOdometry(nxt_run.Odometry):
         if self.last is not None:
             dl = (cur[0] - self.last[0]) * (-1 if g.invert_left else 1) * self.m_per_deg
             dr = (cur[1] - self.last[1]) * (-1 if g.invert_right else 1) * self.m_per_deg
-            dyaw = -math.radians(angle - self._angle) if angle is not None and self._angle is not None else (dr - dl) / g.track_width_m
+            if angle is not None and self._angle is not None:
+                dyaw = -math.radians(self._rest.turned(angle, self._angle, bool(dl or dr), t))
+            else:
+                dyaw = (dr - dl) / g.track_width_m
+                self._rest.gap()
             d = (dl + dr) / 2.0 - (self._slip * abs(dyaw) if dl or dr else 0.0)
             self.x += d * math.cos(self.yaw + dyaw / 2.0)
             self.y += d * math.sin(self.yaw + dyaw / 2.0)
@@ -101,7 +151,7 @@ class StateBuilder:
     def _new_odometry(self) -> None:
         s = self.settings
         g = nxt_run.Geometry(s.sprocket_diameter_m, s.track_width_m, s.left, s.right, s.invert_left, s.invert_right, "connector settings")
-        self.odom = GyroOdometry(g, s.turn_slip_m_per_rad) if s.gyro else nxt_run.Odometry(g)
+        self.odom = GyroOdometry(g, s.turn_slip_m_per_rad, s.gyro_rest_deg_s) if s.gyro else nxt_run.Odometry(g)
 
     def _ports(self, gate: dict) -> None:
         """The ports are the gate's own when it says them (`motors`, the EV3's and nxt-web's status): the odometry reads its tachos by port, and
@@ -127,7 +177,7 @@ class StateBuilder:
         if not isinstance(tacho, dict):
             raise NoTachos("the gate's robot.state has no `tacho` (nxt-web before the connector): no odometry to give")
         self._ports(gate)
-        x, y, yaw = self.odom.step(tacho, _angle(gate)) if self.settings.gyro else self.odom.step(tacho)
+        x, y, yaw = self.odom.step(tacho, _angle(gate), wall_ns / 1e9) if self.settings.gyro else self.odom.step(tacho)
         self._seen = True
         stops = gate.get("stops") or {}
         flags = {k: bool(stops.get(k)) for k in STOPS}
