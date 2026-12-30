@@ -120,6 +120,7 @@ def beside(robot, obj):
 r = Robot(ball, stands=beside)
 got = search(r)
 check("one a little to the side of where it was placed is found by turning a cone's width each way", got[0] == "reached", got)
+check("... and the run says that the turn found it", [(e["there"], e["turned_deg"]) for e in r.notes if e.get("event") == "stands_there"] == [(True, -30.0)], r.notes[-2:])
 
 # ---- it is not ----
 r = Robot(lambda pose, n: [("ball", *THING)] if away(pose) > FAR or n % 3 == 1 else [("teddy", *THING)])       # answer 4, the first after the drive, is the wrong one
