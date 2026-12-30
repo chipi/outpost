@@ -184,7 +184,7 @@ class Navigator:
     _fix_last = None          # fix event kind -> [last time, firings suppressed since]; made on first use (_fix_event)
     nav_fixes = frozenset()   # the fixes under test (NAV_FIXES), none by default
     goal_clearance_m = None   # the goal's own lethal ring (go_to's clearance_m), None: the profile's
-    _back = _trail = None     # (max_m, mps) of locomotion.back and the ground just driven: a robot that may back out (back_out); None for one that may not
+    _back = _driven = None     # (max_m, mps) of locomotion.back and the ground just driven: a robot that may back out (back_out); None for one that may not
     _backing = False
     recover_refusals = False  # a goal leg refused at its pose (no room to turn, start boxed in) recovers and tries again (go_to)
     map_source = None         # where the planner's grid comes from (navcore.interfaces.MapSource): the localisation's live map, else the free box (configure); a run may set another
@@ -324,9 +324,7 @@ class Navigator:
         self.profile = profile
         loco, fp = profile.locomotion, profile.footprint
         self.loco, self.fp = loco, fp
-        may = getattr(loco, "back", None)
-        if may is not None:
-            self._back, self._trail = (may.max_m, may.mps), trail.Trail(may.max_m)
+        self._allow_back(getattr(loco, "back", None))
         self.pace_cfg = loco.pace
         self.cal_fields = self.kit.calibration(profile)      # what the robot's kit adds to the calibration event: the duck's `tof`, none for a kit with none
         self.plugins = self.kit.load_plugins(profile)
@@ -401,7 +399,7 @@ class Navigator:
         if pose is None:
             return
         if self._back and not self._backing:
-            self._trail.add(pose[:2])
+            self._driven.add(pose[:2])
         # `vx`/`vyaw` stay the caller's command; `requested` and `applied` are what the robot was asked and what it was sent (the cap)
         asked = requested or tw
         side = (lambda v: {"vy": round(v, 4)}) if lateral else (lambda v: {})       # the tick has a "vy" only when the run is lateral
@@ -467,8 +465,8 @@ class Navigator:
         self.blocked = [mv(p) for p in self.blocked]
         self._seen = {(round(q[0] / LAYER_SPACING_M), round(q[1] / LAYER_SPACING_M)) for q in self.blocked}
         self._low = memory.moved_low(self._low, mv)
-        if self._trail:
-            self._trail.move(mv)
+        if self._driven:
+            self._driven.move(mv)
         self.drops = [mv(p) for p in self.drops]
         self.edges = [mv(p) for p in self.edges]
         self.glanced = [mv(p) for p in self.glanced]
@@ -813,6 +811,10 @@ class Navigator:
                                       room_m=round(room_now, 3), room_ahead_m=round(room_ahead, 3)))
         return {"action": kind, "moved_m": moved, "turned_rad": turned}
 
+    def _allow_back(self, may) -> None:
+        """`locomotion.back` of the robot's profile; None: it never backs."""
+        self._back, self._driven = (None, None) if may is None else ((may.max_m, may.mps), trail.Trail(may.max_m))
+
     def back_out(self, why: str) -> bool:
         """Back over the ground just driven until there is room to turn (trail.py), slowly and at most `locomotion.back.max_m`. It ends sooner when the trail does, when the way back is not behind
         the robot, when its place does not change while it is told to move, or on a stop. True when there is room to turn at the end."""
@@ -827,7 +829,7 @@ class Navigator:
                 if clearance(self.costs_here(pose), pose[:2], self.pivot_obstacle_m) >= self.pivot_obstacle_m:
                     ended = "room to turn"
                     break
-                to = self._trail.behind(pose, 2 * trail.SPACING_M)
+                to = self._driven.behind(pose, 2 * trail.SPACING_M)
                 cmd = to and trail.back(pose, to, mps, self.loco.yaw_gain, self.loco.yaw_max_rad_s)
                 if self.abort or gone >= max_m or not cmd:
                     ended = "a stop" if self.abort else "as far as it may" if gone >= max_m else "no driven ground straight behind"
