@@ -571,6 +571,19 @@ confirmed; honest, and it makes a goal in a room with two red cubes impossible.
 a false `failed` when a model returns `[]` at the arrival (20 % in B2): the re-check should take
 two answers, which is 6 s. Moving targets in motion are not supported.
 
+*Changed on 2026-12-30*, after the first five goals by name (0 of 5, `sim_find_things.py`):
+
+- **The arrival takes a direction.** At the bottle and at the teddy the model pointed at the thing
+  in both answers. The depth camera reads nothing nearer than 0.8 m, and a thing the goal named is
+  placed by a depth or not at all, so both answers were lost. Such an answer now carries which way
+  the thing is (`toward`, RFC-0053 3.2), and the arrival accepts it when that direction passes
+  within `assoc_m` of the place the robot drove to. It places nothing and counts for nothing else.
+- **With `search`, a wrong guess does not end the goal.** The mug and the ball were wrong guesses in
+  the first 45 s, and the goal ended there with most of the home unseen. The search now goes on over
+  the floor not seen yet, as one for several kinds already did. It ends `not_found` when the guesses
+  were wrong, and `failed` when a thing was seen and could not be reached. Without `search` the one
+  retry stays.
+
 **D7. The truth check of a goal.** **Report only, as c7 (chosen).** *Cost:* the operator reads
 the first runs; no verdict changes. Alternative: a threshold on distance and colour now, which is a
 change to a gate and has no measurement behind it.

@@ -104,7 +104,7 @@ class Intake:
         self.trail = trail
         self._last = None
         self.why = None                     # the latest reason a result gave for having no answer
-        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame], toward: the same for what was cut by the picture's side}, oldest first (`look` adds them)
+        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame], toward: the same for what was cut by the picture's side, rays: a direction alone (`on_map`)}, oldest first (`look` adds them)
         self.looks = collections.deque(maxlen=PLACED_KEEP)      # where each placed answer looked, the camera's pose (x, y, yaw) in the map frame, oldest first (`look` adds them)
         self.moving = False                 # what a goal that looks for something says of the robot (`Seeker`): driving, or standing to look; `watch` passes it on
         self.far = set()                    # the kinds seen too far away to be placed
@@ -117,7 +117,7 @@ class Intake:
             return None
         self._last = key
         out = {"seq": result["seq"], "status": result["status"], "reason": result.get("reason"), "final": result["final"], "age_ms": None, "dropped": None, "why": None,
-               "odom": None, "captured_ns": None, "found": [], "bearings": []}
+               "odom": None, "captured_ns": None, "found": [], "bearings": [], "toward": []}
         if result["final"]:
             self.final = result.get("reason") or "answer"
         if result["captured_at_ns"] is not None:
@@ -143,7 +143,8 @@ class Intake:
         self.counts["placed"] += 1
         for d in (Detection(**d) for d in result["detections"]):
             out["bearings" if is_bearing(d, self.range_m) else "found"].append(d)
-        self.counts["bearings"] += len(out["bearings"])
+        out["toward"] = result.get("toward", [])
+        self.counts["bearings"] += len(out["bearings"]) + len(out["toward"])
         self.far |= {d.kind for d in out["bearings"] if is_far(d, self.range_m)}
         return out
 
@@ -175,6 +176,12 @@ def seen_from(d: Detection, pose: tuple, sure: dict | None) -> Detection:
     return dataclasses.replace(d, evidence={**(d.evidence or {}), "seen_from": {"pose": [round(v, 4) for v in pose], "at": [round(d.x, 3), round(d.y, 3)], "sure": sure}})
 
 
+def on_map(d: dict, pose: tuple) -> tuple:
+    """A direction the model gave with no place (`perceptioncontract`, `toward`), on the map: (kind, the camera's x, y, the heading of the ray)."""
+    c, s = math.cos(pose[2]), math.sin(pose[2])
+    return d["kind"], pose[0] + c * d["x"] - s * d["y"], pose[1] + s * d["x"] + c * d["y"], pose[2] + math.radians(d["bearing_deg"])
+
+
 def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     """One question to the seam, and what follows from a new answer: the run's `perception` event, and for a placed one its `sighting` and the semantic map. Returns what `take` gave."""
     if nav.localisation.pose() is None or (nav.frames_on and nav.loc.memory_pending()):
@@ -184,7 +191,7 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
         return None
     pose, sure = stood(nav.localisation, got["odom"], got["captured_ns"]) if got["odom"] is not None else (None, None)
     nav.record(event="perception", **{k: got[k] for k in ("seq", "status", "reason", "final", "age_ms", "dropped", "why")},
-               found=len(got["found"]), bearings=[{"kind": d.kind, "bearing_deg": round(math.degrees(math.atan2(d.y, d.x)), 1)} for d in got["bearings"]])
+               found=len(got["found"]), bearings=[{"kind": d.kind, "bearing_deg": round(math.degrees(math.atan2(d.y, d.x)), 1)} for d in got["bearings"]] + [{"kind": d["kind"], "bearing_deg": round(d["bearing_deg"], 1)} for d in got["toward"]])
     if pose is None:
         return got
     intake.looks.append(tuple(pose))
@@ -198,7 +205,7 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
         objects = [o.summary() for o in nav.semantic.objects] if got["found"] or changes else None
     parts = [(d.kind, d.part().moved(pose)) for d in got["found"]]
     toward = [(d.kind, d.part().moved(pose)) for d in cut]
-    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts], "toward": [(k, q.x, q.y) for k, q in toward]})      # after the map has it: a reader of this finds the object there
+    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts], "toward": [(k, q.x, q.y) for k, q in toward], "rays": [on_map(d, pose) for d in got["toward"]]})      # after the map has it: a reader of this finds the object there
     if objects is not None:
         nav.record(event="semantic", changes=[[c, o.oid] for c, o in changes], objects=objects)
     return got

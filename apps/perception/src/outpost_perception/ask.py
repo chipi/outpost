@@ -79,10 +79,10 @@ class Asker:
 
     # ---- the result of one finished ask ---------------------------------------------------------------------------------------------------------------
 
-    def result(self, status: str, reason: str | None, captured_at_ns=None, detections=(), dropped=(), final=False, answered=None) -> dict:
+    def result(self, status: str, reason: str | None, captured_at_ns=None, detections=(), dropped=(), final=False, answered=None, toward=()) -> dict:
         """3.2's result as the socket serves it: `seq` is 0 before any ask has finished, then one more for every ask, answer or no-answer."""
         out = {"wall_ns": self._clock(), "seq": self.seq, "status": status, "final": bool(final), "captured_at_ns": captured_at_ns,
-               "answered_at_ns": answered, "detections": list(detections), "dropped": list(dropped)}
+               "answered_at_ns": answered, "detections": list(detections), "dropped": list(dropped), **({"toward": list(toward)} if toward else {})}
         if reason is not None:
             out["reason"] = reason
         return out
@@ -102,7 +102,7 @@ class Asker:
             if final:
                 self.final = reason or "answer"
             self.latest = res
-            self.recording.write_answer({**{k: v for k, v in res.items() if k != "wall_ns"}, "frame_id": frame_id, "request_sha256": sha})
+            self.recording.write_answer({**{k: v for k, v in res.items() if k not in ("wall_ns", "toward")}, "frame_id": frame_id, "request_sha256": sha})
             return res
 
     def served(self) -> dict:
@@ -190,7 +190,8 @@ class Asker:
         self.counts["unranged"] += unranged
         if unranged:
             self._say(f"{unranged} item(s) of {frame['id']} had no depth and no ground range: not detections")
-        return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha, goal=goal)
+        toward = convert.toward(items, self.cfg.segment, self.vocabulary, got["intrinsics"], self.cfg.mount, depth)
+        return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, toward=toward, frame_id=frame["id"], sha=sha, goal=goal)
 
     def _cut_out(self, frame: dict, found: list, fx: float) -> None:
         """Each thing seen whole gets a small picture: its checksum and the thing's width in it go with the sighting, the picture itself to who asks for it."""

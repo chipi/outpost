@@ -9,6 +9,9 @@ stage (a) serves, and `check_result` holds both.
 seam 7. The socket is `outpost_perception.seam`'s (RFC-0058 step a2): contract 1 only served; 2 adds `perception.pace {moving}`
 -> `{moving}` (Q31): whether the robot is driving or stands to look, so that fewer pictures are taken on the way.
 
+A served result may also have `toward` (2026-12-30): `[{kind, x, y, bearing_deg}]`, a thing the goal named that is in the picture and has no depth, so no place: the camera's place on the robot and the
+direction from it, in the robot's frame. Close by it is all a camera with a nearest depth can say. It is no detection; the recording leaves it out, since the call's record holds the pixel.
+
 Standard library only and importing nothing of the repository's but the camera contract's nine detection keys, which a perception detection carries with an optional
 `evidence` object beside them (`cameracontract._check_detection` requires exactly the nine, so the seam has its own check).
 """
@@ -26,6 +29,7 @@ REASONS = GATEWAY_REASONS + OWN_REASONS
 ALWAYS_FINAL = ("over_budget", "cache_miss", "no_camera", "goal_cap", "mission_budget")
 REFUSED_FINAL_N = 3
 RESULT_KEYS = ("wall_ns", "seq", "status", "final", "captured_at_ns", "answered_at_ns", "detections", "dropped")
+TOWARD_KEYS = ("kind", "x", "y", "bearing_deg")
 RECORDED_KEYS = ("frame_id", "request_sha256")      # what the recording adds to the result: the ask's frame and its line in /perception/calls
 METHODS = ("hello", "perception.info", "perception.detect", "perception.pace")
 INFO_KEYS = ("period_s", "range_m", "max_answer_age_s", "segment", "budget")
@@ -80,10 +84,10 @@ def check_result(result, recorded: bool = False) -> list:
     if not isinstance(result, dict):
         return [f"the result is {result!r}, not an object"]
     want = {k for k in RESULT_KEYS if recorded is False or k != "wall_ns"} | ({*RECORDED_KEYS} if recorded else set())
-    optional = {"reason"}
+    optional = {"reason"} if recorded else {"reason", "toward"}
     out = []
     if not want <= set(result) or set(result) - want - optional:
-        out.append(f"keys are {sorted(result)}, must be {sorted(want)} and optionally reason")
+        out.append(f"keys are {sorted(result)}, must be {sorted(want)} and optionally {' and '.join(sorted(optional))}")
         return out
     if not recorded and not _int(result["wall_ns"]):
         out.append(f"wall_ns is {result['wall_ns']!r}, not an integer")
@@ -114,6 +118,11 @@ def check_result(result, recorded: bool = False) -> list:
     else:
         for i, d in enumerate(found):
             out += _check_detection(f"detections[{i}]", d)
+    toward = result.get("toward", [])
+    if not isinstance(toward, list) or not all(isinstance(d, dict) and set(d) == set(TOWARD_KEYS) and _text(d["kind"]) and all(_number(d[k]) for k in TOWARD_KEYS[1:]) for d in toward):
+        out.append(f"toward is {toward!r}, not a list of {{{', '.join(TOWARD_KEYS)}}}")
+    elif toward and result["status"] != "answer":
+        out.append("an unavailable result has directions: it is no information, never something seen")
     dropped = result["dropped"]
     if not isinstance(dropped, list) or not all(isinstance(d, dict) and set(d) == {"label", "n"} and _text(d["label"]) and _int(d["n"]) and d["n"] > 0 for d in dropped):
         out.append(f"dropped is {dropped!r}, not a list of {{label, n}}")

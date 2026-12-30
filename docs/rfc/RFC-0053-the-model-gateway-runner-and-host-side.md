@@ -632,6 +632,7 @@ stage (a) serves.
 | `answered_at_ns` | the process's clock when the ask finished; `null` while `seq` is 0 |
 | `detections` | a list of seam 7's nine keys, plus an optional `evidence` object (3.8.1) |
 | `dropped` | `[{label, n}]`: labels the model gave that are not in the vocabulary, counted for this answer (3.8.2); `[]` when none |
+| `toward` | optional (2026-12-30), served and not recorded: `[{kind, x, y, bearing_deg}]`, a thing the goal named that the picture has and the depth does not: the camera's place on the robot and the direction from it. A direction, never a detection |
 
 **A correction to the accepted text of 3.2.** It said the contract check "does not constrain"
 `Detection.evidence`. `_check_detection` requires the key set to equal `DETECTION_KEYS` exactly

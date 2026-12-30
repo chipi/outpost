@@ -468,6 +468,9 @@ r = Rig("named-far", good(("shoe", 320, 300), ("red cube", 200, 300)), face_kw={
 r.asker.begin(names=["shoe"])
 res = r.asker.ask_once()
 check("with no depth there it is not placed by the floor, as a listed kind is: nobody declared its height", [d["kind"] for d in res["detections"]] == ["red_cube"] and r.asker.counts["unranged"] == 1, res)
+check("... but which way it is, is said: the camera's place and the bearing of the pixel", [t["kind"] for t in res["toward"]] == ["shoe"] and abs(res["toward"][0]["bearing_deg"]) < 1.0 and pc.check_result(res) == [], res)
+r.asker.begin()
+check("a goal that names nothing has no such field", "toward" not in r.asker.ask_once())
 try:
     r.asker.cfg = cfg
     r.asker.begin(names=["shoe"])

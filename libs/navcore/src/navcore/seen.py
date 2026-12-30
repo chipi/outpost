@@ -24,6 +24,13 @@ LEGS_LOST = 5           # a search ends after this many places the robot could n
 TURN_S, TURN_TRIES = 8.0, 3     # one turn takes at most this long (explorer.turn's), and is corrected from rest this many times at most
 
 
+def passes(eye: tuple, heading: float, at: tuple) -> float:
+    """How near the ray from `eye` along `heading` comes to `at`, m."""
+    dx, dy = at[0] - eye[0], at[1] - eye[1]
+    ahead = dx * math.cos(heading) + dy * math.sin(heading)
+    return abs(dy * math.cos(heading) - dx * math.sin(heading)) if ahead > 0 else math.hypot(dx, dy)
+
+
 class Seeker:
     def __init__(self, nav, explorer: Explorer, kind: str, name: str, seconds: float, within: list | None = None, on_target=lambda xy: None, search: bool = False, more: dict | None = None):
         """`within`: the outline of the area the goal is limited to, or None. `search`: when the look round finds nothing, go on to where the unseen floor of the map can be seen (RFC-0061).
@@ -262,13 +269,15 @@ class Seeker:
                 return out
 
     def still_there(self, obj) -> str | None:
-        """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked, cut by the picture's side or not; else why not."""
+        """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked, cut by the picture's side or not, or has it in a direction that passes that
+        near to there: this close the camera may have no depth, and a thing the goal named has then no place (find-things run 1, 2026-12-30). Else why not."""
         self.nav.intake.moving = False
         t_ns, at, until = self.now_ns(), (obj.x, obj.y), time.monotonic() + self.wait_s * ARRIVAL_ANSWERS
         self.arrived_ns = t_ns
         while not self.over() and time.monotonic() < until:
             got = self.since(t_ns)
-            if any(k == obj.kind and math.dist((x, y), at) <= self.nav.limits.assoc_m for a in got for k, x, y in [*a["at"], *a.get("toward", ())]):
+            if any(k == obj.kind and math.dist((x, y), at) <= self.nav.limits.assoc_m for a in got for k, x, y in [*a["at"], *a.get("toward", ())]) \
+                    or any(k == obj.kind and passes((x, y), heading, at) <= self.nav.limits.assoc_m for a in got for k, x, y, heading in a.get("rays", ())):
                 return None
             if len(got) >= ARRIVAL_ANSWERS:
                 return f"target_not_where_it_was: the robot stands where the {self.wanted[obj.kind]} was seen and {len(got)} answers do not have it there"
@@ -302,18 +311,27 @@ class Seeker:
             self.nav.intake.moving = False
 
     def find(self) -> tuple:
+        """Without `search` two targets at most (D6). With it a wrong guess costs the drive to it and no more: the search goes on over the floor not seen yet, as a tour for several kinds does."""
         ok, why = self.look_round()
         if not ok:
             return (*why, None)
-        last = None
-        for _ in range(TARGETS):
+        last, tried = None, 0
+        while ok and not self.over() and (self.search_on or tried < TARGETS):
             known = self.known()
-            if not known or self.over():
+            if known:
+                tried += 1
+                stood, last = self.visit(known)
+                if stood:
+                    return "reached", None, stood
+            elif self.search_on:
+                ok, why = self.search(0)
+            else:
                 break
-            stood, last = self.visit(known)
-            if stood:
-                return "reached", None, stood
-        return "failed", last or "the time was spent before the robot could go to it", None
+        if ok:
+            return "failed", last or "the time was spent before the robot could go to it", None
+        state, reason = why
+        wrong = last is None or last.startswith("target_not_where_it_was")
+        return state if wrong else "failed", f"{reason}; {last}" if last else reason, None
 
     def visit(self, known: list) -> tuple:
         """Go to the nearest of the known objects and look once more: (what the goal answers of it, None), or (None, why not), and it is not tried again."""

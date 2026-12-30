@@ -29,6 +29,13 @@ HOMES, WITHIN_S, NEAR_M, CLEAR_M, APART_M = 5, 480, 0.6, 0.45, 1.0
 ROOMS = ("Living room", "Kitchen", "Bedroom", "Bathroom", "Child's room")
 
 
+class Kept(WithWorkshop):
+    """The stack with every picture the model was sent kept, in the entry's perception/frames: a miss is read from what the model saw."""
+
+    def _start(self, name, argv, env):
+        return super()._start(name, [*argv, "--keep-frames"] if name == "host" else argv, env)
+
+
 def built(description: dict) -> dict:
     """The world file of a description, by the world builder's own command."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -188,7 +195,7 @@ def main() -> None:
     for k in ks:
         d, goals = home(k)
         goals = [g for g in goals if g["thing"] in a.things.split(",") and g["try"] <= a.tries]
-        with WithWorkshop(ROBOT, ENV, keep=True, prefix="ft-", seed_profile=profile, top={"gateway": gateway}) as s:
+        with Kept(ROBOT, ENV, keep=True, prefix="ft-", seed_profile=profile, top={"gateway": gateway}) as s:
             if not wait_for(lambda: s.worlds("GET")[0] == 200, 60):
                 raise Stop("the Workshop did not come up: " + s.log_tail("workshop", 600))
             st, w = s.worlds("POST", "", {"description": d})

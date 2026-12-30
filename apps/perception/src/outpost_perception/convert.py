@@ -51,6 +51,26 @@ def on_plane(mount: dict, intr: dict, u: float, v: float, plane_z: float) -> tup
     return (mount["x_m"] + t * d[0], mount["y_m"] + t * d[1], plane_z), t     # d is unit length in the sensor's x: t is the optical axis's distance
 
 
+def bearing_deg(mount: dict, intr: dict, u: float, v: float) -> float:
+    """The direction over the floor of the pixel's ray, degrees to the left of the robot's own ahead."""
+    d = _apply(_rotation(mount["roll_deg"], mount["pitch_deg"], mount["yaw_deg"]), (1.0, -(u - intr["cx"]) / intr["fx"], -(v - intr["cy"]) / intr["fy"]))
+    return math.degrees(math.atan2(d[1], d[0]))
+
+
+def toward(items: list, segment: str, vocabulary: dict, intr: dict, mount: dict, depth: list | None) -> list:
+    """The things the goal named (`depth_only`) that are in the picture where it has no depth: which way each is, and no place (`perceptioncontract`, `toward`)."""
+    out = []
+    for item in items:
+        kind = kind_of(item["label"], vocabulary)
+        if kind is None or not vocabulary[kind].get("depth_only"):
+            continue
+        b = item.get("box")
+        u, v = (item["x"], item["y"]) if segment == "vision.point" else ((b["x0"] + b["x1"]) / 2.0, b["y1"])
+        if depth is None or depth_at(depth, intr["width"], intr["height"], u, v) is None:
+            out.append({"kind": kind, "x": mount["x_m"], "y": mount["y_m"], "bearing_deg": round(bearing_deg(mount, intr, u, v), 2)})
+    return out
+
+
 def behind_face(mount: dict, point: tuple, by_m: float) -> tuple:
     """The centre of an object whose near face is at `point`: `by_m` farther from the camera, level. A depth is the face's, and a detection's place is the disc's centre."""
     dx, dy = point[0] - mount["x_m"], point[1] - mount["y_m"]
