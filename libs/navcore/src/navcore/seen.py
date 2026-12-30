@@ -265,6 +265,7 @@ class Seeker:
         """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked, cut by the picture's side or not; else why not."""
         self.nav.intake.moving = False
         t_ns, at, until = self.now_ns(), (obj.x, obj.y), time.monotonic() + self.wait_s * ARRIVAL_ANSWERS
+        self.arrived_ns = t_ns
         while not self.over() and time.monotonic() < until:
             got = self.since(t_ns)
             if any(k == obj.kind and math.dist((x, y), at) <= self.nav.limits.assoc_m for a in got for k, x, y in [*a["at"], *a.get("toward", ())]):
@@ -276,6 +277,22 @@ class Seeker:
             self.nav.keep_lease()
             time.sleep(POLL_S)
         return f"target_not_checked: the robot stands where the {self.wanted[obj.kind]} was seen and no answer after its arrival says it is still there"
+
+    def beside(self, kind: str) -> None:
+        """The arrival's answers have the kind, but not where it was tracked: from far off a small error of the heading puts a thing beside its place, and the robot now stands near the real one. Hold still
+        until that one is seen often enough to be gone to, so that the search does not drive away from what it is looking at (free-place-1, 2026-12-30: 0.30 m from the cube, seen 0.19 m from its place)."""
+        if not any(k == kind and (self.within is None or inside((x, y), self.within)) for a in self.since(self.arrived_ns) for k, x, y in a["at"]):
+            return
+        self.nav.intake.moving = False
+        n, until = len(self.since(self.arrived_ns)), time.monotonic() + self.wait_s
+        most = n + LOOK_ANSWERS
+        while not self.over() and time.monotonic() < until and n < most and not self.nav.intake.final and not any(o.kind == kind for o in self.known()):
+            got = len(self.since(self.arrived_ns))
+            if got > n:
+                n, until = got, time.monotonic() + self.wait_s
+            self.nav.keep_lease()
+            time.sleep(POLL_S)
+        self.explorer.note(event="seen_beside", kind=kind, answers=n, found=any(o.kind == kind for o in self.known()))
 
     def run(self) -> tuple:
         """(state, reason, result) of the goal. While it runs the vision process is told when the robot drives and when it stands to look, so that few pictures are spent on the way."""
@@ -324,6 +341,8 @@ class Seeker:
             last = f"the {name} was found but the robot could not get to it: {out.get('why') or out['status']}"
         self.explorer.note(event="target_failed", object=obj.oid, why=last, decision=decision("target_failed", last, object=obj.oid))
         self.failed.add(obj.oid)
+        if last.startswith("target_not_where_it_was"):
+            self.beside(obj.kind)
         return None, last
 
     def find_several(self) -> tuple:
