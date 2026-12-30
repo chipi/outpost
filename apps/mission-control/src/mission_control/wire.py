@@ -20,7 +20,7 @@ from runfile.navcontract import ContractError, ENDS, check_calibration_state, ch
 
 CALL_TIMEOUT_S = 5.0
 POLL_EVERY_S = 0.2
-POSES_KEPT = 300            # a minute of polls: a person names a thing in a picture they are looking at now
+POSES_KEPT = 1800           # six minutes of polls: the page keeps a thing that left the view for five (web/seeing.js, PAST_S)
 POSE_STEP_M, POSE_STEP_RAD = 0.2, 0.3       # chosen: more than this between two polls, and where the robot was in the middle is a guess
 # what the navigator server says when its own link to the robot or mapd fails around a simulator reset (a JSON-RPC internal error naming the exception)
 NAVIGATOR_LINK_ERRORS = ("ConnectionRefusedError", "ConnectionResetError", "BrokenPipeError", "ConnectionAbortedError", "TimeoutError")

@@ -195,6 +195,35 @@ try:
         page.wait_for_function("!document.querySelector('.see-pop')")
         kept = [(o["note"]["is"]["value"], o["x"], o["y"]) for o in mc.sites.objects("home") if o["kind"] == "mug"]
         check("... and with a place known it is remembered under the name that was given", kept == [("Tea cup", 2.2, 1.1)], kept)
+        # a thing whose place is known stays in the list after it left the view
+        PAST = "#rp-camera .see-past .see-row"
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "teddy", "at": [1.2, 0.1], "place": [2.2, 1.1]}, {**BOX, "label": "book", "x0": 0.1, "x1": 0.3}]})
+        page.wait_for_function(f"[...document.querySelectorAll('{LAYER}')].some((e) => e.textContent.startsWith('Teddy'))")
+        check("what is in view is not in Just seen", page.locator(".see-past").is_hidden())
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": []})
+        page.wait_for_selector(PAST)
+        check("a new thing that left the view is in Just seen, and one whose place is not known is not", page.locator(PAST).count() == 1 and "Teddy" in page.locator(PAST).inner_text() and " ago" in page.locator(PAST).inner_text(), page.locator(".see-past").inner_text())
+        check("... with its piece of the picture it was seen in", page.evaluate("(q) => { const c = document.querySelector(q + ' canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v); }", PAST))
+        page.click(PAST)
+        check("a click offers it under its name, and says when and how far away it was", page.locator(".see-pop input").input_value() == "Teddy" and "1.2 m from the robot" in page.locator(".see-pop").inner_text() and page.locator(".see-pop canvas").count() == 1,
+              page.locator(".see-pop").inner_text())
+        if os.environ.get("SEE_SHOTS"):
+            page.locator("#rp-camera").screenshot(path=os.environ["SEE_SHOTS"] + "/past.png")
+        page.fill(".see-pop input", "Bear")
+        page.click(".see-pop button[type=submit]")
+        page.wait_for_function("!document.querySelector('.see-pop') && document.querySelector('.see-past').hidden")
+        kept = [(o["note"]["is"]["value"], o["x"], o["y"]) for o in mc.sites.objects("home") if o["kind"] == "teddy"]
+        check("... and remembers it where it stood, and it leaves the list", kept == [("Bear", 2.2, 1.1)], kept)
+        page.evaluate("(d) => { __seen.doc = d; }", {"ok": True, "status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": n, "at": [1.2, 0.1], "place": [i, 0.0]} for i, n in enumerate(("cone", "can", "cat", "shoe", "duck", "car"))]})
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 6")
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": []})
+        page.wait_for_selector(PAST)
+        check("it keeps the last five", page.locator(PAST).count() == 5, page.locator(".see-past").inner_text())
+        page.click(".see-clear")
+        page.wait_for_timeout(500)
+        check("Clear empties it", page.locator(".see-past").is_hidden())
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "block"}, {**BOX, "label": "mug", "at": [1.2, 0.1], "x0": 0.1, "x1": 0.3}]})
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 2")
         page.click(".see-sw")
         page.wait_for_timeout(300)
         n = asks()
