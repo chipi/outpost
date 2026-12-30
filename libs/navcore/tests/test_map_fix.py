@@ -1,6 +1,7 @@
 """map_fix@1: the belief is carried by the odometry and put back on the known map by views of distances."""
 
 import math
+import threading
 import unittest
 
 from navcore.interfaces import Localisation
@@ -107,6 +108,33 @@ class MapFixTest(unittest.TestCase):
         self.assertEqual(d.p.cov, cov, "asking changes nothing")
         d.p.place(d.true)
         self.assertIsNone(d.p.sure_at(d.t))
+
+    def test_how_sure_is_never_told_between_the_two_halves_of_a_correction(self):
+        d = Drive()
+        while not d.step(0.25, 0.25):
+            pass
+        for _ in range(9):
+            d.step(0.25, 0.25, look=False)
+        told, asked, moved = [], threading.Event(), d.p.belief.on_fix
+
+        def ask():
+            asked.set()
+            told.append((d.p.sure_at(d.t), d.p.pose()))
+
+        def on_fix(*a):
+            other = threading.Thread(target=ask)
+            other.start()
+            asked.wait(2.0)
+            other.join(0.2)
+            self.assertEqual(told, [], "told before the place had moved")
+            moved(*a)
+            self.other = other
+
+        d.p.belief.on_fix = on_fix
+        d.p.sight(d.t, view(d.true, 69, 40))
+        self.assertTrue(d.p.fix(lambda **e: None))
+        self.other.join(2.0)
+        self.assertEqual(told, [(d.p.sure_at(d.t), d.p.pose())])
 
     def test_a_placement_starts_afresh(self):
         d = Drive()

@@ -81,11 +81,12 @@ class MapFix(DeadReckoning):
         if why is not None:
             self.counts[why] = self.counts.get(why, 0) + 1
             return False
-        after, self.cov = scanmatch.fuse(before, cov, fit)
-        self._from = (t_ns, odom)
+        after, sure = scanmatch.fuse(before, cov, fit)
+        with self._lock:            # how sure and the place change together: another thread's `sure_at` waits for both
+            self.cov, self._from = sure, (t_ns, odom)
+            self.frame = compose(after, inverse(odom))
+            self.belief.on_fix(t_ns, after)
         self.counts["taken"] += 1
-        self.frame = compose(after, inverse(odom))
-        self.belief.on_fix(t_ns, after)
         record(event="map_fix", t_view_ns=t_ns, points=len(points), before=[round(v, 4) for v in before], after=[round(v, 4) for v in after],
                cost_m2=round(fit.cost, 5), sure_m=[round(math.sqrt(self.cov[0][0]), 4), round(math.sqrt(self.cov[1][1]), 4)], counts=dict(self.counts))
         return True
@@ -94,11 +95,12 @@ class MapFix(DeadReckoning):
         """How sure the pose of that instant is when the odometry of then is mapped with the belief of now (how an answer about a picture is placed): `m` along the less sure axis, one
         standard deviation with what the reckoning leaves out added, `rad` by the reckoning alone (not checked against a truth), and `view_s`, the seconds between that instant and the last view taken. It grows with the driving between the two, whichever came
         first. None: no view taken since the robot was placed, or no odometry held for that instant."""
-        odom = self._odom_at(t_ns)[0]
-        if self._from is None or odom is None:
-            return None
-        cov = self._grown(t_ns, odom)
-        return {"m": round(math.hypot(UNRECKONED_SD, SPREAD * math.sqrt(max(cov[0][0], cov[1][1]))), 4), "rad": round(math.sqrt(cov[2][2]), 4), "view_s": round((t_ns - self._from[0]) / 1e9, 3)}
+        with self._lock:
+            odom = self._odom_at(t_ns)[0]
+            if self._from is None or odom is None:
+                return None
+            cov, view_ns = self._grown(t_ns, odom), self._from[0]
+        return {"m": round(math.hypot(UNRECKONED_SD, SPREAD * math.sqrt(max(cov[0][0], cov[1][1]))), 4), "rad": round(math.sqrt(cov[2][2]), 4), "view_s": round((t_ns - view_ns) / 1e9, 3)}
 
     def _odom_at(self, t_ns: int) -> tuple:
         """(the odometry at the view's instant, read between its two samples; how fast the robot was turning), (None, 0) when none is held."""
