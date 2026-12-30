@@ -123,6 +123,7 @@ def main() -> None:
     ap.add_argument("--scene", default="apartment", help="the scene the runs are filed under")
     ap.add_argument("--variant", default="sim", help="the robot profile's variant (sim, or real)")
     ap.add_argument("--profile", type=Path, required=True, help="the profile version to run (its runner's choice): a file, or a store folder")
+    ap.add_argument("--inputs", type=Path, metavar="FILE", help="everything the navigator is told is kept in this file, for a playback (RFC-0067); off unless given")
     ap.add_argument("--depth-impairment", type=int, metavar="SEED", help="the simulated range sensor's impairments on, with this seed (the simulator only)")
     ap.add_argument("--models", type=Path, metavar="DIR", help="the installation's folder of learned models, handed on by the runner; this robot's navigator has no learned plugin and ignores it")
     ap.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: every wait is on it. In a simulator only")
@@ -138,7 +139,7 @@ def main() -> None:
     links = {"robot": args.robot, "depth": args.depth, **({"perception": args.perception} if args.perception else {}), **({"view": args.view} if args.view else {})}
     nav = NavServer(links, args.data, args.out, args.scene, args.client, args.variant, args.profile,
                     args.depth_impairment)
-    core.serve(nav, args.bind)
+    core.serve(nav, args.bind, args.inputs)
 
 
 if __name__ == "__main__":

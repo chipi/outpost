@@ -94,13 +94,14 @@ def main() -> None:
     ap.add_argument("--scene", default="apartment", help="the Observatory scene of the runs")
     ap.add_argument("--variant", default="sim", help="the robot profile's variant (sim, or real)")
     ap.add_argument("--profile", type=Path, help="the profile version to run (its runner's choice, phase 5 step 1); default the robot's own")
+    ap.add_argument("--inputs", type=Path, metavar="FILE", help="everything the navigator is told is kept in this file, for a playback (RFC-0067); off unless given")
     ap.add_argument("--depth-impairment", type=int, metavar="SEED", help="the simulated depth sensor's impairments on, with this seed (the simulator only)")
     controller_args.add_args(ap)
     args = ap.parse_args()
     sockets = {"robot": args.robot, "depth": args.depth, "map": args.map, **({"camera": args.camera} if args.camera else {})}
     nav = NavServer(sockets, args.data, args.out, args.scene, args.client, None if args.variant == "real" else args.variant,
                     args.profile, args.depth_impairment, controller_args.setting(args, ap))
-    core.serve(nav, args.bind)
+    core.serve(nav, args.bind, args.inputs)
 
 
 if __name__ == "__main__":

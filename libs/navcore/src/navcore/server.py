@@ -51,6 +51,7 @@ import json
 import math
 import re
 import socketserver
+import sys
 import threading
 from pathlib import Path
 
@@ -70,7 +71,7 @@ from navcore.plugins import perception_sensor
 from navcore.seen import SURE, Seeker
 from navcore.universal import CELL
 from navcore.viewpoints import outline
-from runfile import gridfile, jsonrpc, parentwatch, steppedclock
+from runfile import gridfile, jsonrpc, parentwatch, steppedclock, told
 from runfile.jsonrpc import UnknownMethod
 from runfile.navcontract import CALIBRATION_METHODS, ENDS, GOAL_KINDS, HARNESS_ANOMALIES, LIVE_MAP_KINDS, MAP_SOURCES, by_perception, names_of
 from worldmodel.objects import load_kinds
@@ -335,6 +336,7 @@ class GoalRun:
         if place is None:
             raise RuntimeError(f"the {self.nav.localisation.name} localisation of this robot cannot be placed on the map")
         pose = (float(sp["x"]), float(sp["y"]), float(sp["yaw"]))
+        told.note("place", pose=pose)
         frame = [round(v, 4) for v in place(pose)]
         shown = {"x": pose[0], "y": pose[1], "yaw": pose[2], "frame": "site"}
         self.nav.record(event="placed", pose=list(pose), frame=frame,
@@ -834,6 +836,7 @@ class NavServer:
             holder = self._gate_holder()
             if holder not in (None, self.client, self.client + "-probe"):
                 return {"error": {"code": "held", "message": f"driven by {holder}", "holder": holder}}
+            told.note("goal", spec=spec)
             run = self.new_run(spec)
             run.prior_file = prior
             try:
@@ -916,9 +919,11 @@ class UnixServer(socketserver.ThreadingUnixStreamServer):
         self.nav = nav
 
 
-def serve(nav: NavServer, listen: str) -> None:
+def serve(nav: NavServer, listen: str, inputs: Path | None = None) -> None:
     """Serve `nav` on `listen` (a unix socket's path, or host:port on loopback: the API has no login) until interrupted. A robot's command
-    parses its own arguments, builds its NavServer and calls this."""
+    parses its own arguments, builds its NavServer and calls this. `inputs`: the file everything the navigator is told is kept in, for a playback (RFC-0067); none unless asked for."""
+    if inputs is not None:
+        told.keep(inputs, nav.links, {"program": nav.name, "version": nav.version, "args": sys.argv[1:], "variant": nav.variant}, time.monotonic)
     if "/" in listen:
         Path(listen).unlink(missing_ok=True)
         srv = UnixServer(listen, nav)
@@ -932,5 +937,6 @@ def serve(nav: NavServer, listen: str) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        told.stop()
         if "/" in listen:
             Path(listen).unlink(missing_ok=True)

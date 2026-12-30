@@ -39,6 +39,7 @@ from navcore.plugins import perception_sensor
 from navcore.side_drops import SuspectMemory, continuation, continues, edge_from_glance, in_the_way, look_targets
 from navcore.stuck import StopsInPlace, StuckWatch
 from navcore.sweep import sweep_hit
+from runfile import told
 from runfile.behind import Behind
 from runfile.navcontract import TICKS_VERSION
 from worldmodel.objects import Limits
@@ -388,6 +389,7 @@ class Navigator:
         self._walking = tw.vx > 0.05
         lateral = bool(self.controller.lateral)
         vy = tw.vy if lateral else 0.0       # sideways reaches the walker only from a local controller with `lateral` on
+        told.note("commanded", vx=vx, vyaw=tw.vyaw, vy=vy)
         self.localisation.commanded(vx, tw.vyaw, vy)
         try:
             self.locomotion.command(vx, tw.vyaw, vy)
@@ -412,7 +414,10 @@ class Navigator:
 
     def fix(self) -> bool:
         """A fix from the localisation source, applied to the belief; then the memory follows the belief's frame."""
-        if not self.localisation.fix(self.record, self.frames_on, self.fix_fault, self._t0):
+        told.note("fix")
+        taken = self.localisation.fix(self.record, self.frames_on, self.fix_fault, self._t0)
+        told.note("fixed", taken=taken, pose=self.localisation.pose())
+        if not taken:
             return False
         self.sync_memory()
         self._watch_frames()
@@ -552,6 +557,8 @@ class Navigator:
         if v is None:
             return False
         taken = v["status"] == "agrees" and self.loc.accept_closure() is not None
+        if taken:
+            told.note("closure", pose=self.loc.pose())
         self.record(event="closure_check", **v, taken=taken, frame=[round(x, 4) for x in h], pose=[round(x, 4) for x in pose],
                     decision=decision("closure_check", f"the landmarks {v['status']} with the held loop closure: median {v['median']} m "
                                       f"off their anchors under it (within {agree_m} m to agree)" + ("; taken" if taken else "; held"),
@@ -1036,7 +1043,9 @@ class Navigator:
             return
         self._map_told = True
         if hasattr(self.localisation, "know") and hasattr(self.map_source, "file"):
-            self.localisation.know(self.map_source.grid())
+            known = self.map_source.grid()
+            told.note("know", grid=known)
+            self.localisation.know(known)
         self.record(event="map", **self.map_source.describe())
 
     def grid(self) -> CostGrid:
@@ -2092,6 +2101,7 @@ class Navigator:
             now = time.monotonic() - self._t0
             fixed = self.reloc.observe(found, pose, now) if relocalise else None
             if fixed and fixed["status"] == "corrected":
+                told.note("nudge", dx=fixed["dx"], dy=fixed["dy"])
                 step = self.localisation.nudge(fixed["dx"], fixed["dy"])
                 fixed["step"] = [round(v, 3) for v in step]
                 fixed["offset"] = [round(v, 3) for v in self.loc.offset]
@@ -2187,6 +2197,8 @@ class Navigator:
         """Every row so far is in ticks.jsonl: at a goal's end, before its runner reads it. Never while driving."""
         if self._log:
             self._log.flush()
+        if (kept := told.kept()) is not None:
+            kept.flush()
 
     def close(self) -> None:
         if self._real_ms:
