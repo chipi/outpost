@@ -7,6 +7,8 @@ to the truth's address; a failed row, or a seam another client holds, refuses th
 `runner.json` and changes nothing of the run.
 Run: cd libs/runner && uv run python tests/test_perception_hand_off.py   (apps/perception synced: make sync-perception)"""
 
+import base64
+import hashlib
 import atexit
 import dataclasses
 import json
@@ -20,7 +22,7 @@ import time
 import types
 from pathlib import Path
 
-from outpost_runner import hostsession, navapi, robots
+from outpost_runner import image_face, hostsession, navapi, robots
 from outpost_runner.partrecord import PartRecording, PartRefused
 from runfile import childenv, installation, keys, mcapio, navcontract, registry, sensors
 from runfile.navcontract import CONTRACT
@@ -42,7 +44,7 @@ if not PROGRAM.exists():
     raise SystemExit("FAIL apps/perception is not built: make sync-perception")
 sys.path.insert(0, str(REPO / "libs" / "modelgate" / "src"))       # the gateway library, standard library only: the fake provider imports it, and this venv does not carry it
 sys.path.insert(0, str(REPO / "apps" / "perception" / "tests"))
-from rig import Face, PROFILE as FIXTURE, fakes, points  # noqa: E402
+from rig import Face, HEIGHT, PROFILE as FIXTURE, WIDTH, fakes, points  # noqa: E402
 
 tmp = Path(tempfile.mkdtemp(prefix="pc-hand-off-", dir=scratch_root()))
 spawned = []
@@ -69,7 +71,7 @@ provider = fakes.FakeProvider(lambda *a: fakes.reply(payload=fakes.chat(points((
 key_file = tmp / "vision.env"
 key_file.write_text(f"LITELLM_API_KEY={fakes.KEY}\n")
 key_file.chmod(0o600)
-face = Face(tmp / "i.sock", clock=lambda n: time.time_ns())
+face = Face(tmp / "i.sock", clock=lambda n: time.time_ns(), data=image_face.png(bytes((120, 90, 60)) * (WIDTH * HEIGHT), WIDTH, HEIGHT))
 
 
 def start_process(name):
@@ -220,6 +222,10 @@ try:
     check("the process's own file has answers of the red cube, and its last call is the one in flight at the goal's end: no-answer, reason `goal_ended` (Q27)",
           len(answers_file) >= 2 and answers_file[0]["detections"][0]["kind"] == "red_cube" and calls_file[-1]["reason"] == "goal_ended" and calls_file[-1]["status"] == "no_answer",
           ([a["status"] for a in answers_file], [(c["status"], c["reason"]) for c in calls_file]))
+    shown = answers_file[0]["detections"][0]["evidence"].get("picture") or {"sha256": "none"}
+    got, none = r.call("runner.picture", {"sha256": shown["sha256"]}), r.call("runner.picture", {"sha256": "0" * 64})
+    check("the referee gives the small picture a sighting names, from the process itself; one it does not hold is null; the navigator was asked for neither (ADR-0022)",
+          hashlib.sha256(base64.b64decode(got.get("png") or "")).hexdigest() == shown["sha256"] and none == {"sha256": "0" * 64, "png": None} and "runner.picture" not in asked, (shown, str(got)[:200], none))
     check("every record of it that was written is in the official run: the run's calls and answers are the file's", sum(1 for p in sensor_recs if p["topic"] == "/perception/calls") == len(calls_file)
           and sum(1 for p in sensor_recs if p["topic"] == "/perception/answers") == len(answers_file), (len(sensor_recs), len(calls_file), len(answers_file)))
     spend = summary["perception_part"].get("spend") or {}

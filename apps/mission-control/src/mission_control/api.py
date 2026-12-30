@@ -715,6 +715,11 @@ def object_label(c: Ctx):
     return {"ok": True, "object": obj}
 
 
+@route("GET", "/sites/{s}/objects/{o}/picture")
+def object_picture(c: Ctx):
+    return "bytes", c.mc.sites.picture(c.args["s"], c.args["o"]), "image/png"
+
+
 def _thing_changed(c: Ctx, change: str, *ids: str) -> None:
     c.mc.bus.emit("objects", site=c.args["s"], changes=[{"change": change, "id": i} for i in ids])
 

@@ -4,6 +4,7 @@
 It is a Unix socket here; the LEGO gate's (lego.py) is TCP and overrides `_open`. `NavigatorClient` is the navigator API of RFC-0014 section 3.7 over TCP
 to outpost-runner referee, for goal runs: goal.start, goal.status, goal.cancel. Any robot with a navigator is given it, the duck's and the LEGO robots' alike."""
 
+import base64
 import json
 import os
 import re
@@ -191,6 +192,11 @@ class NavigatorClient:
                 return None
             self._senses = bool(reply.get("drops")) if isinstance(reply, dict) and "drops" in reply else None
         return self._senses
+
+    def picture(self, sha: str) -> bytes | None:
+        """A thing's small picture by the checksum its sighting names (`runner.picture`, libs/runner/CONTRACT.md); None when it is not held any more."""
+        png = self._rpc("runner.picture", {"sha256": sha}, 2.0).get("png")
+        return None if png is None else base64.b64decode(png)
 
     def scene_map(self) -> dict:
         """The simulator's scene as the runner would hand it to a goal as its map (`scene.map`, libs/runner/CONTRACT.md), an occupancy grid."""

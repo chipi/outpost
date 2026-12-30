@@ -518,10 +518,11 @@ when it does. **Only the operator's calls create, change or delete an area;** a 
 | `POST /sites/{s}/areas/{a}/merge` | `{other, name?, type?, outline?}`: `other` is folded in; the outline is the convex hull of both unless given |
 | `POST /sites/{s}/areas/{a}/split` | `{line: [[x, y], [x, y]], name, name_kept?}`: the area keeps the left of the directed line, a new area `name` takes the right |
 | `GET /sites/{s}/areas/at?x=&y=` | which area holds the point (of nested areas the smallest), or `area: null` and `message: "none defined"` |
-| `GET /sites/{s}/objects` | `[{id, kind, label, x, y, frame, parts, confirmed, landmark, confidence, n, unique, first_seen, last_seen, seen_by, evidence, area, note, records, maybe_same}]`, and `forgotten`, the hidden ones in the same form (without `maybe_same`) |
+| `GET /sites/{s}/objects` | `[{id, kind, label, x, y, frame, parts, confirmed, landmark, confidence, n, unique, first_seen, last_seen, seen_by, evidence, area, note, picture, records, maybe_same}]`, and `forgotten`, the hidden ones in the same form (without `maybe_same`) |
 | `POST /sites/{s}/objects/{id}/label` | `{label}` (null clears); unique in the site, case-insensitively |
 | `POST /sites/{s}/objects/{id}/note` | `{is?, colour?, moves?}`: a person's word on what it is, its colour, whether it can be moved; null takes it back |
-| `POST /sites/{s}/objects/{id}/forget` | hides it, undone by `/remember` or by the next sighting; `{forever: true}` deletes its records and what was said of them |
+| `POST /sites/{s}/objects/{id}/forget` | hides it, undone by `/remember` or by the next sighting; `{forever: true}` deletes its records, what was said of them and its picture |
+| `GET /sites/{s}/objects/{id}/picture` | the best small picture of it, a PNG; 404 when it has none (`picture` is null) |
 | `POST /sites/{s}/objects/{id}/remember` | takes a forgotten one back |
 | `POST /sites/{s}/objects/{id}/same` | `{as, same}`: with the thing `as` it is one (`true`), or they are two and are not asked about again (`false`), or that is taken back (`null`). Returns the things the two are now |
 | `GET /sites/{s}/inventory` | the confirmed objects by area, and `none_defined` |
@@ -544,6 +545,10 @@ every list, at the place of the one seen more often, with the sightings of both;
 them, and either id finds it. `maybe_same` names a thing of the same sort nearer than twice the
 robot's `assoc_m`, for a person to say. Notes are in the store's table `object_notes`, one row a
 value (`site_id`, `object_id`, `field`, `value`, `by`, `at`; schema 16).
+
+**A thing's picture** is cut out of the camera's picture it was seen in, at most 96 pixels a side.
+During a drive Mission Control asks the referee for it (`runner.picture`) and keeps the one that
+shows the thing largest, in `<state>/thing-pictures/<sha256>.png`. No export has it.
 
 An **outline** is a list of at least three `[x, y]` in the site frame, simple (no crossing), with an
 area above zero; it is stored counter-clockwise. A split line must cross the outline in exactly two

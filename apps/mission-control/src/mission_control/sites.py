@@ -29,6 +29,7 @@ EXPORT_FORMAT = "mission-control-site"
 # What a person may say of a thing (RFC-0066 section 5). Beside these a note holds what a person did with it: `forgotten`, `same_as` (another record of the one thing) and `apart:<id>` (not that one)
 NOTE_FIELDS = ("is", "colour", "moves")
 COLOURS = ("red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "white", "grey")
+PICTURE_MAX = 64_000     # bytes of a thing's picture at most: 96 pixels square, uncompressed, is 28 kB
 ASK_SAME = 2.0          # two things of one kind are asked about up to this many times the robot's own distance for one thing: the doubles of 2026-12-30 were 1.0 to 1.7 times it apart
 # A site's maps (RFC-0040 section 3.1): the sources a map may have, which of them this build imports (the rest need a converter: steps S4
 # to S6), the stored format, and the names of the stored pair (its folder is named for its sha256)
@@ -716,6 +717,7 @@ class Sites:
             out.append({**views[0], "confirmed": any(v["confirmed"] for v in views), "confidence": max(v["confidence"] for v in views), "n": sum(v["n"] for v in views),
                         "first_seen": min(v["first_seen"] for v in views), "last_seen": max(v["last_seen"] for v in views),
                         "seen_by": list(dict.fromkeys(r for v in views for r in v["seen_by"])), "evidence": seen[-MAX_EVIDENCE:],
+                        "picture": max((notes[i]["picture"]["value"] for i in joined[oid] if "picture" in notes.get(i, {})), key=lambda p: p["px"], default={"sha256": None})["sha256"],
                         "note": self._noted(row, said), "records": [v["id"] for v in views], "forgotten": "forgotten" in notes.get(oid, {})})
         return out
 
@@ -742,6 +744,45 @@ class Sites:
                 return t
         raise not_found("object", oid)
 
+    # --- a thing's picture (RFC-0066 section 11): one small PNG, a file beside the store under its checksum. It stays on this installation: no export has it ---
+
+    @property
+    def pictures_dir(self):
+        return self.maps_dir.with_name("thing-pictures") if self.maps_dir is not None else None
+
+    def _picture_of(self, sid: str, oid: str) -> dict | None:
+        row = self.store.one("SELECT value FROM object_notes WHERE site_id = ? AND object_id = ? AND field = 'picture'", (sid, oid))
+        return loads(row["value"]) if row else None
+
+    def wants_picture(self, sid: str, oid: str, px: float) -> bool:
+        """Whether a picture with the thing `px` pixels wide is better than the one that is kept."""
+        have = self._picture_of(sid, oid)
+        return self.pictures_dir is not None and (have is None or px > have["px"])
+
+    def keep_picture(self, sid: str, oid: str, sha: str, px: float, png: bytes) -> bool:
+        if hashlib.sha256(png).hexdigest() != sha or png[:8] != b"\x89PNG\r\n\x1a\n" or len(png) > PICTURE_MAX:
+            raise ValueError(f"what came for the picture {sha[:12]} is not that picture")
+        had = self._picture_of(sid, oid)
+        self.pictures_dir.mkdir(parents=True, exist_ok=True)
+        stage = self.pictures_dir / f".incoming-{uuid.uuid4().hex}"
+        stage.write_bytes(png)
+        os.replace(stage, self.pictures_dir / f"{sha}.png")
+        self._say(sid, oid, "picture", {"sha256": sha, "px": px}, by="camera")
+        self._drop_picture(had)
+        return True
+
+    def _drop_picture(self, had: dict | None) -> None:
+        """The file of a picture no thing has any more goes."""
+        if had and self.pictures_dir is not None and not self.store.one("SELECT 1 FROM object_notes WHERE field = 'picture' AND value LIKE ?", (f'%{had["sha256"]}%',)):
+            (self.pictures_dir / f"{had['sha256']}.png").unlink(missing_ok=True)
+
+    def picture(self, sid: str, oid: str) -> bytes:
+        sha = self.object(sid, oid)["picture"]
+        path = self.pictures_dir / f"{sha}.png" if sha and self.pictures_dir else None
+        if path is None or not path.is_file():
+            raise not_found("picture of the object", oid)
+        return path.read_bytes()
+
     def note(self, sid: str, oid: str, values: dict) -> dict:
         """A person says what a thing is, its colour, or whether it can be moved; null takes their word back and what the camera said shows again."""
         thing = self.object(sid, oid)
@@ -762,13 +803,18 @@ class Sites:
     def forget(self, sid: str, oid: str, forever: bool = False) -> dict | None:
         """A thing is hidden, and nobody looks for it, until it is seen again or a person takes it back. `forever`: its records go, which nothing brings back."""
         thing = self.object(sid, oid)
+        had = [self._picture_of(sid, i) for i in thing["records"]] if forever else []
         with self.store.transaction():
             if forever:
                 for i in reversed(thing["records"]):
                     self.store.execute("DELETE FROM object_notes WHERE site_id = ? AND object_id = ?", (sid, i))
                     self.store.execute("DELETE FROM objects WHERE site_id = ? AND id = ?", (sid, i))
-                return None
-            self._say(sid, thing["id"], "forgotten", True)
+            else:
+                self._say(sid, thing["id"], "forgotten", True)
+        for each in had:
+            self._drop_picture(each)
+        if forever:
+            return None
         return self.object(sid, oid)
 
     def remember(self, sid: str, oid: str) -> dict:
