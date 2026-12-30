@@ -716,7 +716,7 @@ JSON `{seq, t, kind, robot, ...}`. Query:
 | `goal-run` | a state change or progress, with `goal_run`; a run `queued` for its placement repeats `queued` with its `placement` each time it changes |
 | `decision` | the navigator's decisions with their reasons, with `goal_run` |
 | `anomaly` | an anomaly the navigator raised (`anomaly`: RFC-0019's record, its `t` the run's clock), with `goal_run` and `watch` (the Observatory's page for the run at `#t=`); the kinds the runner and the robot's own guards add are below |
-| `objects` | objects merged into a site, or changed by a person (`changes`: `new`, `updated`, `confirmed`, `noted`, `forgotten`, `remembered`, `joined`, `apart`) |
+| `objects` | objects merged into a site, or changed by a person (`changes`: `new`, `updated`, `confirmed`, `noted`, `forgotten`, `remembered`, `joined`, `apart`, `picture`) |
 | `object-named` | an operator's label |
 | `error` | something a robot's loop raised, with `message`; counted, and logged by telemetry |
 

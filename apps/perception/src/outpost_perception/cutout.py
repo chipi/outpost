@@ -4,7 +4,7 @@ simulated camera's PNG; a frame in another form gives none."""
 import struct
 import zlib
 
-ROOM = 1.6          # how much wider than the thing the cut is, so that what it stands on shows
+ROOM = 2.6          # how much wider than the thing the cut is: a box seen from near fills 1.6 of its width from corner to corner, and a tile shows the middle 5/8 of the height
 SIDE_MAX = 96       # pixels a side at most: about 8 kB of a rendered picture. A larger cut is thinned to it
 SIDE_MIN = 24       # pixels a side at least, of a thing far away
 

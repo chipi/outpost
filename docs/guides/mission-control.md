@@ -104,9 +104,9 @@ Mission Control and Observatory on free ports.
    Press a robot to work with it. At the left is the conversation: say what it should do, read the
    plan, press Start. At the right is its world, *From above* or as the *Map*. The first button over
    the view says where the robot runs; press it to choose a world by its picture, or the real robot.
-   The `···` button has the rest: *Drive it by hand*, *Rooms, things and maps*, *Its drives*,
-   *Trained models*, *Its page* and *Events*. When another robot waits for your yes, a line under
-   the top bar says so and takes you there.
+   The `···` button has the rest: *Drive it by hand*, *My place*, *Rooms and maps*,
+   *Its drives*, *Trained models*, *Its page* and *Events*. When another robot waits for your yes,
+   a line under the top bar says so and takes you there.
 
     ![The robots overview](../assets/screenshots/guides/mission-control/01-robot-list.png)
 
@@ -159,7 +159,7 @@ Mission Control and Observatory on free ports.
 
     ![The Settings tab](../assets/screenshots/guides/mission-control/05-robot-settings.png)
 
-6. **Create a site and draw an area.** Back at the robot, open `···`, *Rooms, things and maps*, and
+6. **Create a site and draw an area.** Back at the robot, open `···`, *Rooms and maps*, and
    under the map *Place and layers*: open *New place*, give a name and kind,
    Create site, then pick it in the Site list. *Draw an area*, tap three or more corners on the map,
    name it and Save area. The site's dock is set by the robot's first run.
@@ -179,6 +179,12 @@ Mission Control and Observatory on free ports.
    left, the area it is in, and a log of its decisions.
 
     ![Run #1 under way](../assets/screenshots/guides/mission-control/08-run-under-way.png)
+
+   What it finds on the way is on *My place* (`···`): one picture for each thing, by room. Press
+   one to see what it is and who says so (the camera, the map, you), to correct it, name it or
+   forget it. A thing you forgot can be taken back. When the robot noted one thing twice, the page
+   asks you whether it is one. *Go there* fills in the goal form; it does not start the robot.
+   The pictures stay on this machine and are in no site export.
 
 9. **See it end.** The run reaches the point: state `reached`, "as expected yes". *Save to
    library* turns the run's goal into a library entry. The *Watch* link opens the run in the

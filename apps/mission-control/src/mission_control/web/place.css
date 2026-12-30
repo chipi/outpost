@@ -1,0 +1,47 @@
+/* My place (place.js), on the tokens only: tiles by room, and the card of one thing at the right. */
+.pl[hidden], .pl-card[hidden] { display: none; }
+.pl { position: relative; }
+.pl-page { box-sizing: border-box; max-width: 1180px; margin: 0 auto; padding: var(--sp-5) var(--sp-4) 40px; display: grid; gap: var(--sp-5); align-content: start; }
+.pl h2, .pl h3, .pl p, .pl ul { margin: 0; padding: 0; } .pl ul { list-style: none; }
+.pl p, .pl small { color: var(--text-2); } .pl small { display: block; font-size: var(--fs-2); }
+.pl a.btn { text-decoration: none; }
+.pl-head { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: flex-end; justify-content: space-between; }
+.pl-head h2, .pl-body h2 { font-size: 20px; font-weight: 600; line-height: 1.25; color: var(--text-1); overflow-wrap: anywhere; }
+.pl h3 { font-size: 16px; font-weight: 600; color: var(--text-1); }
+.pl-rooms { display: flex; flex-wrap: wrap; gap: 6px; } .pl-rooms .mc-chip { min-height: 30px; padding: 0 12px; font-size: var(--fs-base); }
+.pl-rooms .mc-chip[aria-pressed="true"] { background: var(--surface-selected); border-color: var(--accent); color: var(--text-1); }
+.pl-room { display: grid; gap: 10px; }
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
+.pl-tile { padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; align-content: start; min-width: 0; }
+.pl-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pl-tile.unsure { border-style: dashed; } .pl-tile.unsure .pl-pic img { opacity: .6; }
+.pl-tile .rl-text { padding: 9px 12px 11px; } .pl-tile .rl-line { font-size: var(--fs-2); }
+.pl-hold { position: relative; display: block; width: 100%; }
+.pl-pic { display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden; background: var(--surface-2); }
+.pl-pic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; display: block; }
+.pl-nopic { color: var(--text-3); font-size: var(--fs-2); padding: 0 40px 0 0; }
+.pl-mini { position: absolute; right: 7px; bottom: 7px; width: 62px; height: 42px; box-sizing: border-box; padding: 3px; border-radius: var(--radius-2); background: var(--photo-veil); }
+.pl-mini polygon { fill: none; stroke: var(--photo-ink); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .6; } .pl-mini polygon[data-on="true"] { fill: var(--photo-ink); fill-opacity: .28; opacity: 1; }
+.pl-mini circle { fill: var(--now); }
+.pl-ask { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); align-items: center; padding: 10px 14px 10px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-3); background: var(--surface-1); }
+.pl-ask b { font-weight: 500; } .pl-ask p { font-size: var(--fs-2); } .pl-ask > .row { margin-left: auto; }
+.pl-two { display: flex; gap: 4px; } .pl-two .pl-pic { width: 64px; border-radius: 6px; } .pl-two .pl-nopic, .pl-gone .pl-nopic { display: none; }
+.pl-none { display: grid; justify-items: center; gap: var(--sp-3); padding: 48px var(--sp-4); text-align: center; }
+.pl-gone > summary { padding: var(--sp-2) 0; cursor: pointer; color: var(--text-2); } .pl-gone li { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-top: 1px solid var(--line-subtle); }
+.pl-gone li > span:nth-child(2) { flex: 1 1 200px; } .pl-gone li .pl-pic { width: 64px; border-radius: 6px; } .pl-gone b { font-weight: 500; }
+
+.pl-card { position: fixed; z-index: var(--z-drawer); right: 0; top: var(--pl-top, 56px); bottom: 0; box-sizing: border-box; width: min(400px, 100%); overflow: auto; background: var(--surface-1); border-left: 1px solid var(--line-strong); box-shadow: var(--elev-2); }
+.pl-card .pl-pic { aspect-ratio: 16 / 9; } .pl-card .pl-mini { width: 110px; height: 74px; right: 12px; bottom: 12px; }
+#pl-x { position: absolute; z-index: 1; right: 10px; top: 10px; background: var(--photo-veil); color: var(--photo-ink); border-color: transparent; }
+.pl-body { display: grid; gap: var(--sp-4); padding: var(--sp-4); }
+.pl-facts li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 42px; border-top: 1px solid var(--line-subtle); } .pl-facts li:first-child { border-top: 0; }
+.pl-facts .k { color: var(--text-2); } .pl-facts .who { color: var(--text-2); font-size: var(--fs-2); } .pl-facts .who[data-by="person"] { color: var(--accent-ink); }
+.pl-say { padding: 4px 0; border: 0; border-bottom: 1px dashed var(--control-border); background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; } .pl-say:hover { border-bottom-color: var(--text-1); }
+.pl-facts form { grid-column: 2 / 4; display: flex; gap: 6px; padding: 4px 0; } .pl-facts form input { flex: 1; min-width: 0; min-height: 32px; } .pl-facts form .quiet { border-color: transparent; background: none; padding: 0 6px; }
+.pl-n { font-size: var(--fs-2); }
+@media (min-width: 1000px) { .pl:has(> .pl-card:not([hidden])) .pl-page { margin-right: 400px; max-width: none; } }
+@media (max-width: 700px) {
+  .pl-page { padding: var(--sp-4) var(--sp-4) 110px; } .pl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pl-ask > .row { margin-left: 0; }
+  .pl .btn, .pl-rooms .mc-chip, .pl-say { min-height: 40px; }
+  .pl-card { top: auto; bottom: 0; max-height: 78dvh; padding-bottom: 84px; border-left: 0; border-top: 1px solid var(--line-strong); }
+}

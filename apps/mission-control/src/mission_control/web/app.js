@@ -400,11 +400,11 @@ async function loadSites() { const seq = ++sitesSeq, sites = (await api("GET", "
 async function loadSite() {
   const site = S.site, seq = ++siteSeq;
   if (site) {
-    const [objects, areas] = await Promise.all([api("GET", `/sites/${site}/objects`).then((j) => j.objects),
+    const [seen, areas] = await Promise.all([api("GET", `/sites/${site}/objects`),
                                                 api("GET", `/sites/${site}/areas`).then((j) => j.areas)]);
     if (S.site !== site || seq !== siteSeq) return;
-    [S.objects, S.areas] = [objects, areas];
-  } else { S.objects = []; S.areas = []; }
+    [S.objects, S.forgotten, S.areas] = [seen.objects, seen.forgotten, areas];
+  } else { S.objects = []; S.forgotten = []; S.areas = []; }
   renderSites(); renderAreas(); renderObjects(); renderGoalFields(); paintObjSuggest(); requestDraw();
   await Maps.load();
 }
@@ -1281,9 +1281,7 @@ function renderAreas() {
   })));
 }
 
-// The site's objects (RFC-0014 section 3.5.2). A name typed here is posted, and the answer puts it on the page at once; the `object-named` event brings
-// the same name to every other page. A name being typed survives a repaint (drafts), and an unchanged list is left alone (the focus stays in its field).
-const objDrafts = {};
+// The site's things (RFC-0014 section 3.5.2): shown on My place (place.js); here, what a goal can name.
 const objValues = (by) => [...new Set(S.objects.map((o) => (by === "label" ? o.label : by === "kind" ? o.kind : o.id)).filter(Boolean))].sort();
 // the goal form's "go to object" field suggests what the site has under the chosen way of finding it, so a name is where a goal can use it
 function paintObjSuggest() {
@@ -1292,43 +1290,20 @@ function paintObjSuggest() {
   const want = objValues($("g-objby").value), have = [...dl.children].map((o) => o.value);
   if (JSON.stringify(want) !== JSON.stringify(have)) dl.replaceChildren(...want.map((v) => h("option", { value: v })));
 }
-async function nameObject(o, text) {
-  const site = S.site, j = await api("POST", `/sites/${site}/objects/${o.id}/label`, { label: text.trim() || null });
-  if (S.site !== site) return;
-  const cur = S.objects.find((x) => x.id === o.id);
-  if (cur) cur.label = j.object.label;
-  delete objDrafts[o.id];
-  renderObjects();
-}
 // "Set it yourself" is folded (UXS-003, the mockup); whatever fills it from elsewhere (a map tap, an object) opens it, so the goal it set is seen
 function openManual() { $("g-manual").open = true; goPanel("drive"); }
 function useObject(o) {
   openManual();
   $("g-kind").value = "go_to_object"; renderGoalFields();
-  $("g-objby").value = "label"; $("g-obj").value = o.label; paintObjSuggest();
+  $("g-objby").value = o.label ? "label" : "id"; $("g-obj").value = o.label || o.id; paintObjSuggest();
   $("g-fields").scrollIntoView({ block: "nearest" });
 }
 function renderObjects() {
   queueMicrotask(paintFoldSums);
-  const box = $("object-list"), areaName = (id) => (S.areas.find((a) => a.id === id) || {}).name || id;
-  const sig = JSON.stringify([S.site, S.objects.map((o) => [o.id, o.kind, o.label, o.confidence, o.area, o.confirmed]), S.areas.map((a) => [a.id, a.name])]);
   paintObjSuggest();
-  if (box.dataset.sig === sig && box.firstChild) return;
-  box.dataset.sig = "";
-  if (!S.site) { box.replaceChildren(h("div", { class: "dim" }, "Pick a site for this robot to see its objects.")); return; }
-  if (!S.objects.length) { box.replaceChildren(h("div", { class: "dim" }, "No objects found here yet. A goal that looks around finds them.")); return; }
-  box.dataset.sig = sig;
-  keepFocus(box, () => box.replaceChildren(h("ul", { class: "list" }, S.objects.map((o) => {
-    const input = h("input", { class: "grow", value: objDrafts[o.id] ?? o.label ?? "", placeholder: "Name", "aria-label": `Name for ${o.id}`, "data-fk": "obj:" + o.id,
-      oninput: (ev) => { objDrafts[o.id] = ev.target.value; }, onkeydown: (ev) => { if (ev.key === "Enter") ev.target.nextSibling.click(); } });
-    return h("li", { "data-object": o.id },
-      h("div", {}, h("b", { class: "mono" }, o.id), " ", o.kind, o.label ? [" ", h("span", { class: "olabel" }, o.label)] : null),
-      h("div", { class: "faint", style: "font-size:12px" }, `confidence ${Number(o.confidence).toFixed(2)} · ${o.area ? areaName(o.area) : "no area"}${o.confirmed ? "" : " · unconfirmed"}`),
-      h("div", { class: "row" }, input,
-        h("button", { class: "btn sm", type: "button", "data-action": "name", onclick: guard(() => nameObject(o, input.value)) }, o.label ? "Rename" : "Name"),
-        o.label ? h("button", { class: "btn sm", type: "button", "data-action": "use", title: "Fill the goal form: go to this object by its name",
-          onclick: () => useObject(o) }, "Use in a goal") : null));
-  }))));
+  $("things-sum").textContent = !S.site ? "This robot is in no place yet" : S.objects.length ? `${plural(S.objects.length, "thing")} it has seen here` : "Nothing seen here yet";
+  $("to-things").href = missionOf(S.robot || "", "things");
+  renderPlace();
 }
 
 function setMode(mode) {
