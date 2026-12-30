@@ -4,7 +4,7 @@ import { empty, filterChip, viewSwitch } from '../../lib/parts/parts.js';
 import { floorPlan, thingMark } from '../../lib/parts/plan.js';
 
 const STEP = 60;
-const ROBOTS = { duck: 'Duck', 'nxt-shooterbot': 'NXT', 'ev3-base': 'EV3', 'ev3-track3r': 'EV3 Track3r', 'ev3-base-oak': 'Camera robot' };
+const ROBOTS = { duck: 'Microduck', 'nxt-shooterbot': 'NXT', 'ev3-base': 'EV3', 'ev3-track3r': 'EV3 Track3r', 'ev3-base-oak': 'Camera robot' };
 const GOAL = { point: 'Drive to a place', route: 'Drive a route', explore: 'Explore', go_to_object: 'Find a thing' };
 const NO_SCENE = new Set(['', 'unmapped', 'bench']);
 const h = (tag, cls = null, text = null) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== null) e.textContent = text; return e; };

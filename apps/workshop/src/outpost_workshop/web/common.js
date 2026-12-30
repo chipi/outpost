@@ -4,6 +4,7 @@ import { mountTopBar } from '../lib/brand.js';
 import { mountProvenance } from '../lib/provenance.js';
 import { glyph, label } from '../lib/status.js';
 import { lazyOpen } from '../lib/lazy.js';
+import { SENSE_LOOK } from '../lib/parts/parts.js';
 
 // an API path has no leading slash: it is appended to `api/v1/`, which is relative to the page's <base>
 export async function api(path) {
@@ -161,14 +162,10 @@ export function drawing(path) {
   return { art };
 }
 
-// A kind as a list shows it: the colour it belongs to (parts.js's KINDS) and its plain word. The API's kinds are finer than the colours: three of them measure a distance.
-// One the table does not know shows the API's own short word and no colour.
-const KIND_LOOK = { depth_image: ['depth', 'Depth'], image: ['picture', 'Pictures'], camera: ['picture', 'Camera'], detections: ['detect', 'Finds objects'], range: ['range', 'Distance'], tof8x8: ['range', 'Distance grid'],
-  scan2d: ['range', 'All round'], colour: ['light', 'Colour'], imu: ['motion', 'Motion'], gyro: ['motion', 'Turning'], odometry: ['motion', 'Travel'], touch: ['touch', 'Touch'] };
-const rank = (k) => (k in KIND_LOOK ? Object.keys(KIND_LOOK).indexOf(k) : 99);
+const rank = (k) => (k in SENSE_LOOK ? Object.keys(SENSE_LOOK).indexOf(k) : 99);
 export const kindOrder = (kinds) => [...kinds].sort((a, b) => rank(a) - rank(b));
 const plain = (id) => (id[0]?.toUpperCase() ?? '') + id.slice(1).replaceAll('_', ' ');
-export const kindLook = (k, words = {}) => ({ id: k, kind: KIND_LOOK[k]?.[0] ?? null, word: KIND_LOOK[k]?.[1] ?? words[k]?.short ?? plain(k) });
+export const kindLook = (k, words = {}) => ({ id: k, kind: SENSE_LOOK[k]?.[0] ?? null, word: SENSE_LOOK[k]?.[1] ?? words[k]?.short ?? plain(k) });
 
 // a kind's glyph is the kind table's own path data (`icon`), drawn in a 16 px box in the text colour
 export function icon(d, size = 14) {

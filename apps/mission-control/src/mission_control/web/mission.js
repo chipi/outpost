@@ -80,13 +80,19 @@ const robotPhoto = (r) => (r.image ? h("img", { class: "mc-bot", src: `${API}/ro
 
 /* --- the robots ------------------------------------------------------------------------------------------------------------------------------------ */
 function mark(status, word) { return h("span", { class: "rl-state", "data-status": status }, h("span", { class: "ui-glyph", "aria-hidden": "true" }, KIT.status ? KIT.status.glyph(status) : ""), word); }
+function mcSenses(r) {
+  const P = KIT.senses, look = P ? P.SENSE_LOOK : {}, seen = new Map();
+  for (const k of r.senses || []) if (look[k] && !seen.has(look[k][1])) seen.set(look[k][1], { kind: look[k][0], word: look[k][1] });
+  return seen.size ? P.kindWords([...seen.values()].sort((a, b) => P.KINDS.indexOf(a.kind) - P.KINDS.indexOf(b.kind))) : null;
+}
 function renderFleet() {
   const box = $("fleet-list");
   const tiles = S.robots.map((r) => {
     const [status, word] = mcState(r), w = r.environment_world;
     return h("a", { class: "rl-item rl-item--tile", href: missionOf(r.id), "data-item": r.id },
       h("span", { class: "rl-pic mc-pic" }, robotPhoto(r), w ? worldPicture(r.id, w, "mc-inset") : null, mark(status, word)),
-      h("span", { class: "rl-text" }, h("b", null, r.label, r.real ? " " : null, realBadge(r)), h("span", { class: "rl-line" }, mcWhere(r) || r.id)));
+      h("span", { class: "rl-text" }, h("b", null, r.label, r.real ? " " : null, realBadge(r)), h("span", { class: "rl-line mc-model" }, [r.model !== r.label ? r.model : null, mcWhere(r)].filter(Boolean).join(" · ") || r.id),
+        r.does ? h("span", { class: "rl-line mc-does" }, r.does) : null, mcSenses(r)));
   });
   if (!tiles.length) { syncKids(box, S.ready ? h("div", { class: "rl-empty" }, h("b", null, "No robots here yet"), h("p", null, "Name one in this machine's installation file.")) : null); return; }
   let grid = box.firstElementChild;
@@ -183,10 +189,13 @@ function paintLive(r) {
 function paintView(r) {
   const scene = S.scene && S.scene.scene, placing = r.environment_state === "placing" && scene, idle = r.environments && !mcUp(r) && !placing, panelNeedsMap = MC.view === "map" && !$("mc-side").hidden;
   const reading = r.environments && !idle && !S.scene && MC.view !== "map";       // up, and its world not read yet: the robot stays, not an empty map
-  const view = (idle || reading) && !panelNeedsMap ? "photo" : scene && MC.view !== "map" && !MC.no3d ? "above" : "map";
-  $("mc-photo").hidden = view !== "photo"; $("mc-3d").hidden = view !== "above"; $("mapcard").hidden = view !== "map";
-  $("mc-switch").hidden = view === "photo" || !scene || MC.no3d;
+  const plan = $("mc-side").hidden && (MC.view === "plan" || !MC.view) && !!tkPlan();       // a search that ended: its floor plan, with the route and what it found
+  const view = plan ? "plan" : (idle || reading) && !panelNeedsMap ? "photo" : scene && MC.view !== "map" && !MC.no3d ? "above" : "map";
+  $("mc-photo").hidden = view !== "photo"; $("mc-3d").hidden = view !== "above"; $("mapcard").hidden = view !== "map"; $("mc-plan").hidden = view !== "plan";
+  $("mc-switch").hidden = idle || view === "photo" || !scene || MC.no3d;
+  $("mc-switch").querySelector("[data-mview=plan]").hidden = !tkPlan();
   for (const b of $("mc-switch").children) b.setAttribute("aria-pressed", String(b.dataset.mview === view));
+  if (view === "plan") { tkPaintPlan($("mc-plan")); return; }
   if (view === "photo") { syncKids($("mc-photo"), robotPhoto(r)); return; }
   if (view === "map") { requestDraw(); return; }
   const key = r.id + " " + S.scene.scene_id, spot = robotSpot(r);
@@ -238,7 +247,7 @@ function renderMission() {
   const [status, word] = mcState(r), pill = $("world-pill");
   $("mc-state").dataset.state = status;
   syncKids($("mc-state"), mark(status, word));
-  syncKids($("mc-age"), ageEl(r));
+  syncKids($("mc-age"), r.environments && !mcUp(r) ? null : ageEl(r));        // not started: there is no state to have an age
   pill.hidden = !r.environments;
   const where = r.environment === "real" ? "Real robot" : mcUp(r) || MC_BRINGING.includes(r.environment_state) ? (r.environment_world || (MC.asked || {})[r.id] ? worldName(r.id, r.environment_world || MC.asked[r.id]) : "Simulator") : "Choose where it runs";
   syncKids(pill, h("b", null, where), h("span", { "aria-hidden": "true" }, "▾"));
@@ -319,5 +328,6 @@ function wireMission() {
   $("say-spend").addEventListener("change", (e) => { if (e.target.value.trim() !== "" && Number(e.target.value) >= 0) e.target.value = Number(e.target.value).toFixed(2); });
   $("mc-tools").addEventListener("click", () => { const l = $("mc-tool-list"); l.hidden = !l.hidden; $("mc-tools").setAttribute("aria-expanded", String(!l.hidden)); });
   window.addEventListener("hashchange", renderMission);
+  new ResizeObserver(() => { if (!$("mc-plan").hidden && tkPlan()) tkPaintPlan($("mc-plan")); }).observe($("mc-plan"));
   setInterval(() => { const r = robot(); if (r && mcPlace().page === "mission") paintLive(r); }, 1000);
 }

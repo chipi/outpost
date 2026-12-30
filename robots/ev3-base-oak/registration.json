@@ -1,6 +1,8 @@
 {
   "registration": 1,
   "name": "ev3-base-oak",
+  "called": "Camera robot",
+  "does": "Finds things you name and tells you which room they are in",
   "profile": "profile.json",
   "image": "image.png",
   "status": "active",

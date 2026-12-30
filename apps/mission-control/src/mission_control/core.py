@@ -240,9 +240,17 @@ class MissionControl:
         return {"id": rt.cfg.id, "label": rt.cfg.label, "kind": rt.cfg.kind, "real": rt.cfg.runs_real, "online": online,
                 "lock": lock, "last_seen_age_s": self._age(rt), "driven_by": rt.driven_by(lock.get("holder")),
                 **({} if online else {"offline_reason": rt.link.last_error}),      # a robot that never answered says why, not only that
-                **({"image": True} if description.image_file(rt.cfg.robot) else {}),
+                **({"image": True} if description.image_file(rt.cfg.robot) else {}), **self._words(rt),
+                "senses": description.senses(getattr(rt.cfg, "profile", None)),
                 **({} if getattr(rt.adapter, "drive", True) else {"driveable": False}),        # a profile that declares body.drive none (the bench rig): it can be brought up and read, not driven
                 **self._environment_brief(rt)}
+
+    def _words(self, rt: RobotRuntime) -> dict:
+        """The library's words for a robot: what it does, and its short name as `label` (the longer one is then `model`), unless the operator named it or another robot here has the same."""
+        w = description.words(rt.cfg.robot)
+        same = [x for x in self.robots.values() if x is not rt and w.get("called") and w["called"] in (x.cfg.label, description.words(x.cfg.robot).get("called"))]
+        short = {"label": w["called"], "model": rt.cfg.label} if w.get("called") and not rt.cfg.label_given and not same else {}
+        return {**short, **({"does": w["does"]} if w.get("does") else {})}
 
     def _environment_brief(self, rt: RobotRuntime) -> dict:
         """What a robot with installation entries adds to its brief: the environment chosen, its state, and the choices (ADR-0040 decision 4)."""

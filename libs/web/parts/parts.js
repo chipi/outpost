@@ -2,10 +2,11 @@
 // switch, the head of an inner page, a fold, and an empty list. They draw what they are given: text only, never markup, and a state's word and
 // status come from the caller. parts.css has the looks; it is linked the first time one is used.
 import { STATUS, glyph } from '../status.js';
+import { KINDS, SENSE_LOOK, kindWords } from './senses.js';
+export { KINDS, SENSE_LOOK, kindWords };
 import { needSheet } from '../sheet.js';
 import { createLayoutStore } from '../layout/store.js';
 
-export const KINDS = ['depth', 'picture', 'detect', 'range', 'light', 'motion', 'touch', 'robot'];
 export const GROUNDS = ['cut', 'paper', 'dark'];   // how a picture sits: cut out on its kind's colour, a white-backed photo on a tinted card, a dark photo on dark
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -36,8 +37,6 @@ export function stateMark({ status = null, word }) {
   return el('span', { class: 'rl-state', 'data-status': status }, status ? el('span', { class: 'ui-glyph', 'aria-hidden': 'true' }, glyph(status)) : null, word);
 }
 
-// what a thing measures, each as its colour and its word: [{kind, word}]
-export const kindWords = (kinds) => el('span', { class: 'rl-kinds' }, kinds.map((k) => el('span', { 'data-rl-kind': known(k.kind) }, el('i', { 'aria-hidden': 'true' }), k.word)));
 
 // the picture of an item: {src, alt, ground} for an image, or {art: Node} for a drawing; none gives an empty ground in the kind's colour
 export function picture({ kind = null, picture: p = null, state = null } = {}) {

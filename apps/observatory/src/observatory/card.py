@@ -10,8 +10,8 @@ import re
 from observatory import query
 from runfile.se2 import compose
 
-VERSION = 1
-POINTS_MAX = 160
+VERSION = 2
+POINTS_MAX = 400
 SAME_M = 0.3
 
 

@@ -1,6 +1,8 @@
 {
   "registration": 1,
   "name": "duck",
+  "called": "Microduck",
+  "does": "Walks on two legs to a point or a room",
   "profile": "profile.json",
   "status": "active",
   "image": "image.png",

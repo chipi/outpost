@@ -59,7 +59,7 @@ function noteServerTime(t) {
 const KIT = {};
 function loadKit() {
   const one = (key, url) => import(url).then((m) => { KIT[key] = m; }).catch((e) => { KIT[key + "Error"] = e.message; });
-  return Promise.all([one("status", "../lib/status.js"), one("brand", "../lib/brand.js"), one("motion", "../lib/motion.js"), one("lazy", "../lib/lazy.js"), one("prov", "../lib/provenance.js")]).then(() => { if (KIT.lazy) wirePalette(); paintKit(); });
+  return Promise.all([one("status", "../lib/status.js"), one("brand", "../lib/brand.js"), one("motion", "../lib/motion.js"), one("lazy", "../lib/lazy.js"), one("prov", "../lib/provenance.js"), one("plan", "../lib/parts/plan.js"), one("senses", "../lib/parts/senses.js")]).then(() => { if (KIT.lazy) wirePalette(); paintKit(); if (S.ready) renderMission(); });
 }
 
 // A freshness check with the signature of libs/web/time/freshness.js (U6, built at the same time): replace this with an import of it.

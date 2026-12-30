@@ -95,6 +95,7 @@ class RobotConfig:
             hint = "".join(f"; {k} moved to {MOVED[k]}" for k in sorted(extra) if k in MOVED)
             raise ConfigError(f"unknown fields {sorted(extra)}{hint}")
         self.robot, self.variant, self.profile = raw.get("robot"), "real", None
+        self.label_given = "label" in raw        # the operator's own name for it: never replaced by the library's short one
         if "variant" in raw and self.robot is None:
             raise ConfigError(f"{raw.get('id')}: variant is the environment of the robot's profile: it needs robot")
         if self.robot is not None:

@@ -154,4 +154,15 @@ check("an image whose file is not there reads IMAGE None, and the robot still re
       registry.module("rover", inst({"rover": {"registration": str(reg({**GOOD, "image": "nope.png"}, "gone.json"))}})).IMAGE is None)
 check("a registration with no image reads IMAGE None", registry.module("rover", inst({"rover": {"registration": str(reg(GOOD, "noimg.json"))}})).IMAGE is None)
 
+said = registry.module("rover", inst({"rover": {"registration": str(reg({**GOOD, "called": "Rover", "does": "Drives about"}, "words.json"))}}))
+check("a registration's words for people are read as CALLED and DOES, None when left out", (said.CALLED, said.DOES) == ("Rover", "Drives about")
+      and (pic.CALLED, pic.DOES) == (None, None), (said.CALLED, said.DOES))
+for bad in ({"called": ""}, {"does": 3}, {"does": "a\nb"}, {"called": "x" * 81}):
+    try:
+        registry.module("rover", inst({"rover": {"registration": str(reg({**GOOD, **bad}, "badwords.json"))}}))
+        why = "accepted"
+    except RegistrationError as exc:
+        why = str(exc)
+    check(f"refused: {str(bad)[:40]}", next(iter(bad)) in why and "one line of words" in why, why)
+
 check.done()

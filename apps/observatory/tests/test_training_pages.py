@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     check(f"{tag} list: a damaged folder says its code and why, and still links to its page",
                           rows[5]["damaged"] and "bad_json" in rows[5]["text"] and rows[5]["href"] == f"../../training/{bad}" and rows[5]["img"] is None, rows[5])
                     check(f"{tag} list: each tile links to its run, with a plain name, the trainer, the owner, the job, the robot's picture and its reward as a line", rows[1]["href"] == f"../../training/{a}" and "this-laptop" in rows[1]["text"]
-                          and "the-operator" in rows[1]["text"] and "Duck: driving past obstacles" in rows[1]["text"] and a in rows[1]["title"]
+                          and "the-operator" in rows[1]["text"] and "Microduck: driving past obstacles" in rows[1]["text"] and a in rows[1]["title"]
                           and (rows[1]["img"] or "").endswith("/api/v1/robots/duck/picture") and rows[1]["spark"] == "Reward per try: from -37.3 to 12.5", rows[1])
                     page.wait_for_function("[...document.querySelectorAll('#list .rl-pic img')].every(i => i.complete)", timeout=20000)
                     check(f"{tag} list: the robot's picture is one the server has", page.evaluate(f"document.querySelector('[data-id=\"{a}\"] .rl-pic img').naturalWidth") > 0)
@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     page = visit(f"/training/{a}", RUNY, errs)
                     cm, run = page.evaluate(COMMON), page.evaluate(RUN)
                     check(f"{tag} run: no console error, page error or failed request", errs == [], errs[:3])
-                    check(f"{tag} run: the headline names it in plain words with the state under it; the job is in the bar, and the robot is pictured", run["badge"] == "Finished" and cm["headline"] == "Duck: driving past obstacles" and a[:8] in page.inner_text("#topbar") and run["face"]
+                    check(f"{tag} run: the headline names it in plain words with the state under it; the job is in the bar, and the robot is pictured", run["badge"] == "Finished" and cm["headline"] == "Microduck: driving past obstacles" and a[:8] in page.inner_text("#topbar") and run["face"]
                           and not run["late"], (cm["headline"], run["badge"]))
                     check(f"{tag} run: in front are the reward, large, and the charts this training has numbers for; every other curve waits in its fold", run["main"] == "Train/mean_reward" and run["panels"] == ["length"]
                           and run["curves"] == [] and run["facts"]["Rounds"] == "200" and run["facts"]["Trained on"] == "this-laptop", (run["panels"], run["facts"]))

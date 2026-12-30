@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import calibration, description, mapsave, profiles, robotruns, robotscene, worlds
+from . import calibration, description, mapsave, profiles, robotruns, robotscene, runplan, worlds
 from .auth import APPROVER, NO_REAL, SCOPES, approver_required, scope_forbids_approval, scope_forbids_real, scope_not_grantable, unauthorized
 from .core import MissionControl
 from .errors import ApiError, invalid, not_found
@@ -515,6 +515,12 @@ def runs_list(c: Ctx):
                                 parent=_int(parent, "goal run") if parent is not None else None,
                                 limit=_whole(c.q("limit", "100"), "limit", 1, 500), before=_whole(c.q("before"), "before", 0))
     return {"ok": True, "runs": runs, "more": more}
+
+
+@route("GET", "/goal-runs/{id}/plan")
+def run_plan(c: Ctx):
+    """The run on its world's floor plan, through the Observatory (runplan): `{run_key, watch, scene, route, found, why?}`."""
+    return {"ok": True, **runplan.of_run(c.mc, _int(c.args["id"], "goal run"))}
 
 
 @route("GET", "/goal-runs/{id}")

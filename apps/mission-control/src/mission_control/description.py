@@ -110,6 +110,24 @@ def mesh_file(robot: str, rel: str, detail: str = "display") -> Path | None:
 
 
 @functools.lru_cache(maxsize=64)
+def words(robot: str | None) -> dict:
+    """The registered robot's own words for people, `{called?, does?}` (its registration's); empty for a robot that gives none."""
+    if not robot:
+        return {}
+    try:
+        m = registry.module(robot)
+    except (LookupError, registry.RegistrationError):
+        return {}
+    return {k: v for k, v in (("called", getattr(m, "CALLED", None)), ("does", getattr(m, "DOES", None))) if v}
+
+
+def senses(profile) -> list:
+    """The kinds of sensor in a robot's profile (the variant it runs in), each once, in the profile's order: what its tile says it senses."""
+    entries = (profile.data.get("sensors") if profile is not None else None) or {}
+    return list(dict.fromkeys(e.get("kind", i) for i, e in entries.items() if isinstance(e, dict)))
+
+
+@functools.lru_cache(maxsize=64)
 def image_file(robot: str | None) -> Path | None:
     """The registered robot's picture (its registration's `image`, a PNG beside the file), or None: what the robot list and the robot's page show.
     Kept per robot for the process: every robot brief asks, and a registration does not change under a running Mission Control."""

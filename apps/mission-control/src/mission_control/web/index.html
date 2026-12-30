@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="lib/fonts/fonts.css">
 <link rel="stylesheet" href="lib/ui.css">
 <link rel="stylesheet" href="lib/parts/parts.css">
+<link rel="stylesheet" href="lib/parts/plan.css">
 <link rel="stylesheet" href="web/style.css">
 <link rel="stylesheet" href="web/mission.css">
 <link rel="stylesheet" href="web/place.css">
@@ -305,9 +306,10 @@
       <a id="mc-dots" class="btn icon sm" href="#" aria-label="More about this robot"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></a>
     </div>
     <div id="mc-view" class="mc-view">
-      <span id="mc-switch" class="mc-switch" role="group" aria-label="View"><button type="button" data-mview="above">From above</button><button type="button" data-mview="map">Map</button></span>
+      <span id="mc-switch" class="mc-switch" role="group" aria-label="View"><button type="button" data-mview="plan" hidden>Its route</button><button type="button" data-mview="above">From above</button><button type="button" data-mview="map">Map</button></span>
       <div id="mc-3d" class="mc-3d"><p id="mc-3d-note" class="mc-note"></p></div>
       <div id="mc-photo" class="mc-photo" hidden></div>
+      <div id="mc-plan" class="mc-plan" hidden></div>
   <section id="mapcard" class="panel" aria-label="Map">
     <h2>Map</h2>
     <div class="mapcap" id="mapcap" hidden aria-live="polite"><h1 id="mapcap-h"></h1><p id="mapcap-p"></p></div>
