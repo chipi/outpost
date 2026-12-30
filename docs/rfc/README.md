@@ -187,6 +187,7 @@ the work was in use.
 - [RFC-0064 — The harness: one way to give an AI a job, its tools and its limits](RFC-0064-the-harness.md)
   (Accepted, 2026-12-28)
 - [RFC-0065 — A memory of things: what was seen, where, and whether it is still there](RFC-0065-a-memory-of-things.md)
+- [RFC-0066 — What things are: knowledge that grows, for the memory and the worlds](RFC-0066-what-things-are.md)
   (Proposed: nothing built)
 - [RFC-0067 — Playback: a recorded drive through today's navigator](RFC-0067-playback-a-recorded-drive-through-todays-navigator.md)
   (Draft, 2026-12-30, reviewed: what the navigator was told during a drive, given to today's code; the
