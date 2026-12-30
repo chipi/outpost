@@ -37,7 +37,8 @@ class Robot:
         self.loc = types.SimpleNamespace(pose=lambda: self.pose)
         self.intake = types.SimpleNamespace(moving=False, final=None, placed=[], far=set(), why=None, counts={"placed": 1, "unavailable": {}})
         self.state = types.SimpleNamespace(latest={"t_ns": 0})
-        self.something_at = lambda obj: stands
+        self.something_at = (lambda obj: stands(self, obj)) if callable(stands) else lambda obj: stands
+        self.range = types.SimpleNamespace(half_cone_rad=math.radians(15))
         for _ in range(seen):
             self.keep_lease()
 
@@ -83,6 +84,7 @@ def search(robot, rounds=1) -> tuple:
     """The goal's (state, reason, result) when the look round finds what the robot has already seen, and nothing after that."""
     s = Seeker(robot, robot, "ball", "ball", 30.0)
     s.costs = lambda: None
+    s.face = lambda heading: setattr(robot, "pose", (*robot.pose[:2], heading)) or True
     s.look_round = lambda: (True, None) if s.known() else (False, s.nothing(0))
     return s.run()
 
@@ -108,6 +110,16 @@ check("a thing whole at 1.1 m of which only an edge is in view on arrival is rea
 r = Robot(ball, stands=False)
 got = search(r)
 check("one taken away before the last stretch is not", got[0] != "reached" and outcomes(r)[:1] == ["it"], (got, outcomes(r)))
+
+def beside(robot, obj):
+    """The thing really stands 31 degrees to the right of where the robot faces it: in the range sensor's cone only after a turn (the bottle of find-things run 2, 0 of 60 readings)."""
+    x, y, yaw = robot.pose
+    return abs(math.remainder(math.atan2(obj.y - y, obj.x - x) - math.radians(31) - yaw, math.tau)) <= math.radians(15)
+
+
+r = Robot(ball, stands=beside)
+got = search(r)
+check("one a little to the side of where it was placed is found by turning a cone's width each way", got[0] == "reached", got)
 
 # ---- it is not ----
 r = Robot(lambda pose, n: [("ball", *THING)] if away(pose) > FAR or n % 3 == 1 else [("teddy", *THING)])       # answer 4, the first after the drive, is the wrong one
