@@ -84,6 +84,7 @@ class Reader:
             self._latest_ns: dict[str, int] = {}  # the host's wall clock when each of those arrived: the navigator's face stamps a detection set with it (CONTRACT.md, seam 7)
             self.refused: dict[str, str] = {}  # a stream whose messages were refused, and why: a detections stream that does not name its model
             self.fault: dict | None = None  # why the pump stopped the streams: {reason, time_ns}; cleared when streams are started again
+            device.watched = self.watched
             self.recorder = Recorder(self, recordings, state, min_free_bytes, disk_usage, clock, runs, runs_why)
         except BaseException:
             try:
@@ -109,6 +110,10 @@ class Reader:
     @property
     def ws_port(self) -> int:
         return self.face.port
+
+    def watched(self, stream: str) -> bool:
+        """Whether a browser is subscribed to the stream's channel or a recording is running on it."""
+        return self.face.watched(stream) or stream in self.recorder.recording_streams()
 
     def active(self) -> list[str]:
         return list(self._active)

@@ -468,6 +468,11 @@ class Device:
 
     offers_status = False  # True for a device that sends its own state beside its streams (the phone's `status`): the reader opens `/<name>/phone_status` for it
 
+    def watched(self, stream: str) -> bool:
+        """Whether anybody wants this stream's messages now. The reader puts its own answer here (a subscriber on the channel, or a recording); a device whose frames cost somebody else
+        something asks before it makes one. A device read on its own is always watched."""
+        return True
+
     def telemetry(self) -> dict | None:
         """What the device says about itself that is not a stream (the phone's heat and battery), as `streams.list` shows it; None for a device with none."""
         return None
