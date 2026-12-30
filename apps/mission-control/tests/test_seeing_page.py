@@ -1,0 +1,169 @@
+"""What the robot sees, by name (web/seeing.js), in headless Chromium: the camera panel with the boxes of a reader's detections, green for a thing this home remembers and blue for one it
+does not. The reader is libs/sensor's own program on its fake camera with its made-up detector (two blocks and a disc), so the boxes come over the wire a real camera's own recognition
+uses; the host service is a fake one. No simulator, no camera. A reader that names nothing has no switch, and says so.
+Runs in the viewer's environment (see test_page.py), with libs/sensor synced: make test-mission-control-pages"""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+
+from playwright.sync_api import sync_playwright
+
+from common import check, finish, robot_file
+from pageboot import boot
+
+from observatory.shots import launch
+from mission_control.api import serve
+from mission_control.core import MissionControl
+from mission_control.environments import Environments, robot_configs
+from mission_control.robots import RobotConfig
+from runfile import installation
+
+tmp = Path(tempfile.mkdtemp(prefix="seepage-"))
+HOST = {"status": {}, "rows": {}}
+
+
+class FakeHost(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        raw = json.dumps({"environments": list(HOST["rows"].values())} if self.path == "/environments" else {"robots": HOST["status"], "lock": {"held": False}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeHost)
+fake.daemon_threads = True
+threading.Thread(target=fake.serve_forever, daemon=True).start()
+URL = f"http://127.0.0.1:{fake.server_address[1]}"
+NXT = "nxt-shooterbot"
+DEVICE = {"maker": "Luxonis", "model": "OAK-D Pro", "serial": "14442C10D1"}
+
+
+def say(sensors=None, state="up"):
+    HOST["status"][NXT] = {"state": state, "environment": "mujoco", **({"sensors": sensors} if sensors else {})}
+    HOST["rows"][(NXT, "mujoco")] = {"robot": NXT, "environment": "mujoco", "up": state == "up", "host": URL, "gate": "127.0.0.1:1", "referee": "127.0.0.1:2",
+                                     **({"sensors": sensors} if sensors else {})}
+
+
+SENSOR = REPO / "libs" / "sensor"
+readers = []
+
+
+def reader(*flags):
+    """libs/sensor's reader on its fake camera, and the row a host service gives for it."""
+    p = subprocess.Popen([str(SENSOR / ".venv" / "bin" / "python"), str(SENSOR / "tests" / "serve_fake_drops.py"), str(tmp / "recordings"), *flags], stdout=subprocess.PIPE, text=True)
+    readers.append(p)
+    ws = p.stdout.readline().split(": ", 1)[1].strip()
+    return {NXT: {NXT: {"name": NXT, "ws": ws, "device": DEVICE, "contract": 1}}}
+
+
+say()
+path = tmp / "installation.json"
+path.write_text(json.dumps({"installation": 1, "environments": [{"robot": NXT, "environment": "mujoco", "host": URL}],
+                            "robots": {NXT: {"registration": str(REPO / "robots" / NXT / "registration.json")}}}))
+os.environ["OUTPOST_INSTALLATION"] = str(path)
+inst = installation.load(path)
+envs = Environments(inst, ttl=0.0)
+mc = MissionControl([RobotConfig(robot_file()), *robot_configs(inst, envs, set())], state_dir=tmp / "state", environments=envs)
+srv = serve(mc, "127.0.0.1", 0)
+PORT = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+BUDGET = {"assoc_m": 0.15, "unique_m": 0.15}
+mc.sites.create("Home", "home")
+mc.sites.merge_run_objects("home", [{"id": "b1", "kind": "block", "x": 1.0, "y": 0.5, "n": 4, "confirmed": True, "confidence": 0.9, "evidence": [{"captured_at_ns": 1}]}], NXT, {}, BUDGET)
+mc.assign_site(NXT, "home")
+mc.start()
+
+errors, failed = [], []
+LAYER = "#rp-camera .see-layer .see-box"
+
+
+def boxes(page):
+    return page.evaluate("""() => { const s = document.querySelector('#rp-camera .see-layer').getBoundingClientRect();
+      return [...document.querySelectorAll('#rp-camera .see-box')].map((e) => { const r = e.getBoundingClientRect();
+        return { text: e.textContent, see: e.dataset.see, x: (r.x - s.x) / s.width, y: (r.y - s.y) / s.height, w: r.width / s.width, colour: getComputedStyle(e).borderTopColor }; }); }""")
+
+
+try:
+    with sync_playwright() as p:
+        browser = launch(p)
+
+        def session(width=1280, theme="dark"):
+            page = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=theme).new_page()
+            page.set_default_timeout(15000)
+            page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            page.on("console", lambda m: errors.append(f"console {m.type}: {m.text}") if m.type in ("error", "warning") and "GL Driver Message" not in m.text else None)
+            page.on("response", lambda r: failed.append(f"http {r.status}: {r.url}") if r.status >= 400 and "favicon" not in r.url else None)
+            boot(page, f"http://127.0.0.1:{PORT}/#robot/{NXT}/checks", "window.__mc && window.__mc.ready")
+            page.wait_for_selector("#rp-camera:not([hidden])")
+            page.click("#rp-camera-head")
+            page.wait_for_selector("#rp-camera .see-side")
+            return page
+
+        say(reader("detections"))
+        page = session()
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 3")
+        page.wait_for_timeout(500)
+        got = boxes(page)
+        kinds = sorted((b["text"].split(" ")[0], b["see"]) for b in got)
+        check("every box the camera sends is on the picture, a thing this home remembers as known and another as new", kinds == [("Block", "known"), ("Block", "known"), ("Disc", "new")], got)
+        check("... with its distance, and none for the disc, where the camera has no depth reading", sorted(b["text"] for b in got) == ["Block 1.0 m", "Block 1.0 m", "Disc"], [b["text"] for b in got])
+        disc = next(b for b in got if b["see"] == "new")
+        check("... where the camera said it is", abs(disc["x"] - 0.15) < 0.02 and abs(disc["y"] - 0.20) < 0.02 and abs(disc["w"] - 0.20) < 0.02, disc)
+        check("... known and new in two colours", len({b["colour"] for b in got}) == 2, {b["colour"] for b in got})
+        check("the viewer's own boxes are not drawn a second time", page.evaluate("[...document.querySelectorAll('#rp-camera .vw-overlay')].every((e) => getComputedStyle(e).display === 'none')"))
+        side = page.locator("#rp-camera .see-side").inner_text()
+        check("the list beside it says the same in words", side.count("This home remembers one") == 2 and side.count("Not in this home's memory yet") == 1, side)
+        check("the counts are on the filters", page.locator(".see-chip").all_inner_texts() == ["Known 2", "New here 1"], page.locator(".see-chip").all_inner_texts())
+        page.click(".see-chip[data-see=known]")
+        check("a filter hides its boxes and keeps its count", [b["see"] for b in boxes(page)] == ["new"] and page.locator(".see-chip").first.inner_text() == "Known 2", boxes(page))
+        page.click(".see-chip[data-see=known]")
+        page.click(".see-sw")
+        check("switched off: the plain picture", not boxes(page) and page.locator(".see-sw").get_attribute("aria-checked") == "false" and "plain picture" in page.locator(".see-side").inner_text())
+        page.click(".see-sw")
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 3")
+        readers[0].kill()
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 0", timeout=8000)
+        check("a camera that stopped leaves no old box on the picture", True)
+        page.context.close()
+        errors[:] = [e for e in errors if "WebSocket" not in e]          # the reader was stopped on purpose
+
+        say(reader("detections"))
+        page = session(width=390, theme="light")
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 3")
+        check("on a phone the list is under the picture and nothing runs off the side", page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.see-side').getBoundingClientRect().top > document.querySelector('.see-layer').getBoundingClientRect().bottom"),
+              page.evaluate("document.documentElement.scrollWidth"))
+        page.context.close()
+
+        say(reader("noinference"))
+        page = session()
+        page.wait_for_function("document.querySelector('.see-side').textContent.includes('Nothing here names')")
+        check("a camera that names nothing: no switch, no filter, and it says what would", page.locator(".see-sw").is_hidden() and page.locator(".see-chips").is_hidden() and not boxes(page), page.locator(".see-side").inner_text())
+        page.context.close()
+        browser.close()
+finally:
+    for r in readers:
+        r.kill()
+        r.wait()
+
+check("no console error or warning, no script error", not errors, errors[:6])
+check("no response was 4xx or 5xx", not failed, failed[:6])
+srv.shutdown()
+mc.close()
+fake.shutdown()
+shutil.rmtree(tmp, True)
+finish("test_seeing_page")

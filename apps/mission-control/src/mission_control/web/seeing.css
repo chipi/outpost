@@ -1,0 +1,40 @@
+/* What the robot sees, by name (seeing.js): over the viewer's colour picture, so its colours are the ones for drawing on a photo, the same in both themes. */
+#rp-camera:has(.see) { grid-column: 1 / -1; container-type: inline-size; }
+.see { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--sp-3) var(--sp-4); align-items: start; }
+.see-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; }
+.see > .vw { min-width: 0; }
+.see .vw-overlay, .see .vw-det, .see .vw-det-summary { display: none; }        /* the viewer's own boxes and their floor: this page draws them */
+/* the viewer's own frame around the picture: here the picture is the page, and the frame rates and channel names are the Workshop's */
+.see .vw-stats, .see .vw-panel[data-rank="1"] > h3, .see .vw-panel[data-rank="1"] > .vw-readout { display: none; }
+.see .vw-device { flex: none; }
+.see .vw-link { margin-left: 0; }
+.see .vw-header { padding: 0; border: 0; background: none; color: var(--text-2); }
+.see .vw-panel[data-rank="1"] { grid-column: 1 / -1; padding: 0; border: 0; background: none; }
+.see .vw-panel[data-rank="1"] > .vw-stage { max-width: calc((100vh - 220px) * 4 / 3); border-radius: 12px; background: var(--photo-ground); }
+.see [data-see="known"] { --see: var(--photo-ok); }
+.see [data-see="new"] { --see: var(--photo-info); }
+.see-sw { display: flex; gap: var(--sp-2); align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.see-sw > span { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--control-track); transition: background .15s; }
+.see-sw > span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--control-knob); transition: left .15s; }
+.see-sw[aria-checked="true"] > span { background: var(--accent); }
+.see-sw[aria-checked="true"] > span::after { left: 18px; background: var(--accent-on); }
+.see-chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.see-chip { display: inline-flex; gap: 7px; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--line-subtle); border-radius: 999px; background: var(--surface-2); color: inherit; font: inherit; font-size: var(--fs-2); cursor: pointer; }
+.see-chip::before { content: ""; width: 11px; height: 11px; border: 2px solid var(--see); border-radius: 2px; }
+.see-chip[aria-pressed="false"] { opacity: .5; }
+.see-layer { position: absolute; inset: 0; line-height: 1.3; pointer-events: none; }
+.see-box { position: absolute; border: 2px solid var(--see); border-radius: 3px; outline: 1px solid var(--photo-veil); transition: left .3s, top .3s, width .3s, height .3s; }
+.see-tag { position: absolute; left: -2px; bottom: 100%; padding: 2px 7px; border-radius: 3px 3px 3px 0; background: var(--see); color: var(--photo-ground); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.see-box.top .see-tag { bottom: auto; top: 0; }
+.see-box.right .see-tag { left: auto; right: -2px; }
+.see-side { min-width: 0; }
+.see-side h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-3); font-weight: 600; }
+.see-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2); margin-bottom: var(--sp-2); border: 1px solid var(--line-subtle); border-radius: 10px; background: var(--surface-2); }
+.see-row canvas { width: 52px; height: 52px; border: 2px solid var(--see); border-radius: 7px; background: var(--photo-ground); }
+.see-row b { display: block; font-weight: 600; }
+.see-row small, .see-m, .see-none { color: var(--text-2); }
+.see-m { font-variant-numeric: tabular-nums; }
+.see-none { margin: 0; padding: var(--sp-4); border: 1px dashed var(--line-subtle); border-radius: 10px; }
+.see [hidden] { display: none; }
+@container (max-width: 760px) { .see { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .see-box { transition: none; } }

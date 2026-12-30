@@ -4,8 +4,8 @@
 
 Serves `camera.image` on the host's `image` socket, from the gate's render (outpost_host.render: the truth port's `/api/sim/render`, with the truth token the service gives it by
 environment). It is the runner's, not the navigator's: it reads the truth side, and no navigator may import it (check_boundaries). It is not `outpost-runner face`: that program serves
-seam 7 (the navigator's camera, detections from the truth pose) on a `camera` socket, which a LEGO host does not have; this one serves the image socket, which only the perception process
-holds, so a navigator is never handed it (`--camera` stays unset). Newline JSON-RPC 2.0 on a Unix socket:
+seam 7 (the navigator's camera, detections from the truth pose) on a `camera` socket, which a LEGO host does not have; this one serves the image socket, which the perception process
+and the simulated camera's reader hold (RFC-0053 Q15), so a navigator is never handed it (`--camera` stays unset). Newline JSON-RPC 2.0 on a Unix socket:
 
   hello         -> {name, version, contract, methods: ["camera.image"]}      contract: runfile.navcontract.CAMERA_CONTRACT
   camera.image  -> {status: "answer", frame, depth, intrinsics}  or  {status: "unavailable", reason}
@@ -187,8 +187,8 @@ class ImageServer:
 
 
 class ViewServer(ImageServer):
-    """`range.view` on a socket of its own, the navigator's (map_fix@1): the same render as a planar view of distances (runfile.depthslice) and never a picture, so the image socket stays the
-    perception process's alone (RFC-0053 Q15). `{status: "answer", captured_at_ns, points: [[x, y], ...]}` in the robot's frame, metres, or `{status: "unavailable", reason}`. It takes its turn at the
+    """`range.view` on a socket of its own, the navigator's (map_fix@1): the same render as a planar view of distances (runfile.depthslice) and never a picture, so the navigator never
+    needs the image socket, which the perception process and the simulated camera's reader hold (RFC-0053 Q15). `{status: "answer", captured_at_ns, points: [[x, y], ...]}` in the robot's frame, metres, or `{status: "unavailable", reason}`. It takes its turn at the
     gate with the image face it stands beside: the spacing is the gate's, whoever asks."""
 
     def __init__(self, path: Path, beside: ImageServer):
