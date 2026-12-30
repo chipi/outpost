@@ -1892,6 +1892,8 @@ class Navigator:
             faced(st, self._block, self.reflex_ahead_m)
             tw, done = step(path, pose, now, st, self.loco, self.locomotion, near=near, pivot_ok=pivot_ok,
                             close=room < self.loco.slow_clearance_m)
+            if st.turning and pivot_ok:
+                pivot.carry_on(self.locomotion.tight_spots, now, self.locomotion.tight_gap_s)
             self.sense = {"room_m": round(room, 3), "turning": int(st.turning)}
             self._following = (path, st)
             if done:

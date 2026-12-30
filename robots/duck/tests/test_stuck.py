@@ -80,5 +80,25 @@ def look_in_a_goal():
 ended = look_in_a_goal()
 check("a goal leg: standing for a look is not walking without moving, and the goal is reached", ended.get("status") == "reached", ended)
 
+
+def turn_in_a_squeeze(away_s):
+    """ch26-s3 of 2026-12-30: a turn that starts with 0.16 m of room (tight), has 0.18 m for `away_s` (the usual turn), then 0.16 m again: one turn, not two."""
+    from navsim import build
+
+    def hook(nav, n):
+        if n == 3:
+            sim.x -= 0.02
+        if n == 3 + round(away_s / 0.1):
+            sim.x += 0.02
+
+    wall = [(x, 2.5 + y / 100) for x in (1.16, 1.30) for y in range(-30, 31, 3)]
+    clock, sim, nav = build((1.0, 2.5, 0.0), hook=hook, blocked=wall, nearest_mm=280)     # 280 mm: under the 300 an arc needs
+    return nav.go_to((0.4, 2.5), 20)
+
+
+for away in (0.3, 1.0):
+    ended = turn_in_a_squeeze(away)
+    check(f"a turn on the spot that has more room for {away} s and then less is still the same turn: the goal is reached", ended.get("status") == "reached", ended)
+
 print("STUCK", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)
