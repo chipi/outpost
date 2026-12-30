@@ -229,7 +229,7 @@ function renderFooter(d, run) {
 const xy = (track) => (track?.points?.length > 1 ? { points: track.points.map(([, x, y]) => [x, y]) } : null);
 function drawMap() {
   const stage = $('stage'), w = Math.round(stage.clientWidth), h = Math.round(stage.clientHeight);
-  stage.querySelector('.pl')?.remove(); S.plan = null;
+  stage.querySelector('.floor')?.remove(); S.plan = null;
   if (!w || !h || !S.body) return;
   const truth = xy(S.body.track), belief = xy(S.body.belief_track);
   S.lines = { truth: !!truth, belief: !!belief };

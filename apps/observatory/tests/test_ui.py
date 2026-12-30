@@ -169,8 +169,8 @@ def run_page(b, base, rid, other):
     check("no run in the URL: the scenes page, with its runs", ev("document.getElementById('app').classList.contains('scenes') && document.querySelectorAll('#scenespage [data-run]').length >= 2"))
     check("each run is a link with words for its title, its key in the tooltip", ev("""(() => { const a = [...document.querySelectorAll('#scenespage a[data-run]')];
         return a.length >= 2 && a.every((x) => x.title.split('/').length === 3 && x.querySelector('.runs-title').textContent.trim() && !x.textContent.includes(x.title.split('/')[2])); })()"""))
-    page.wait_for_function("document.querySelectorAll('#scenespage .pl-route').length >= 1", timeout=20000)
-    check("a run's tile draws its route on the floor plan, with the scene's walls", ev("document.querySelector('#scenespage .pl-route').getAttribute('points').split(' ').length > 5 && document.querySelectorAll('#scenespage .pl-wall, #scenespage .pl-furn').length > 5"))
+    page.wait_for_function("document.querySelectorAll('#scenespage .floor-route').length >= 1", timeout=20000)
+    check("a run's tile draws its route on the floor plan, with the scene's walls", ev("document.querySelector('#scenespage .floor-route').getAttribute('points').split(' ').length > 5 && document.querySelectorAll('#scenespage .floor-wall, #scenespage .floor-furn').length > 5"))
     check("the runs are under their days, newest first", ev("document.querySelectorAll('#scenespage .runs-day').length >= 1"))
     check("the robot filter offers the runs' robots", ev("[...document.querySelectorAll('#robotFilter button')].map((o) => o.dataset.robot).includes('duck')"))
     check("with one robot there is nothing to filter: the chips are hidden", ev("document.getElementById('robotFilter').hidden"))
