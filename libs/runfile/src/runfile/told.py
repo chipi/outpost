@@ -85,6 +85,12 @@ def kept() -> Told | None:
     return _kept
 
 
+def note(what: str, **more) -> None:
+    """What the program itself did at this moment and a playback has to do again; nothing when nothing is kept."""
+    if _kept is not None:
+        _kept.note(what, **more)
+
+
 def stop() -> None:
     global _kept
     was, _kept = _kept, None
