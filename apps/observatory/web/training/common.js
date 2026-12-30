@@ -11,7 +11,7 @@ export const STATE = { done: ['ok', 'Finished'], stopped_with_checkpoint: ['neut
 export const stateOf = (s) => { const [status, word] = STATE[s] ?? ['unknown', String(s).replaceAll('_', ' ')]; return { status, word }; };
 
 const LAYER = { local_controller: 'driving past obstacles', walking: 'walking', policy: 'driving' };
-const ROBOT = { duck: 'Duck', 'nxt-shooterbot': 'NXT', 'ev3-base': 'EV3', 'ev3-track3r': 'EV3 Track3r' };
+const ROBOT = { duck: 'Microduck', 'nxt-shooterbot': 'NXT', 'ev3-base': 'EV3', 'ev3-track3r': 'EV3 Track3r', 'ev3-base-oak': 'Camera robot' };
 export const nameOf = (robot, layer) => {
   const what = LAYER[layer] ?? (layer ? String(layer).replaceAll('_', ' ') : 'a model');
   return robot ? `${ROBOT[robot] ?? robot}: ${what}` : what[0].toUpperCase() + what.slice(1);

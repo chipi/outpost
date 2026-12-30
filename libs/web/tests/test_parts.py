@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 LIB = Path(__file__).resolve().parents[1]
-js = (LIB / "parts" / "parts.js").read_text()
+js = (LIB / "parts" / "parts.js").read_text() + (LIB / "parts" / "senses.js").read_text()        # the kinds are in a file of their own, which parts.js passes on
 css = re.sub(r"/\*.*?\*/", "", (LIB / "parts" / "parts.css").read_text(), flags=re.S)
 tokens = (LIB / "tokens.css").read_text()
 failures = []

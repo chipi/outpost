@@ -1,6 +1,8 @@
 {
   "registration": 1,
   "name": "ev3-track3r",
+  "called": "EV3 Track3r",
+  "does": "Drives on tracks to a point or a room",
   "profile": "profile.json",
   "status": "active",
   "environments": {

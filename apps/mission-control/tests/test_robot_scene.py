@@ -1,4 +1,4 @@
-"""The world a robot is up in (redesign step 6, RFC-0048): `GET /robots/{id}/scene` over a real socket, the world the host service reports read
+"""The world a robot is up in, and an ended goal run on its floor plan (redesign step 6, RFC-0048): `GET /robots/{id}/scene` over a real socket, the world the host service reports read
 through the Observatory's API (`GET /api/v1/scenes/<id>`, AGENTS.md rule 3), here a stand-in server, as the host service is. The start the host
 service gives comes with it; a robot that is not up, a robot with no entries, a world the Observatory has not, and no Observatory are each
 `scene: null` with the reason.
@@ -27,6 +27,8 @@ SCENE = {"id": "apartment", "name": "The simulated apartment", "kind": "apartmen
          "rooms": [{"name": "kitchen", "x0": -4.0, "x1": -1.0, "y0": 0.5, "y1": 3.0}],
          "boxes": [{"name": "table", "cx": 1.0, "cy": 1.0, "z0": 0.0, "z1": 0.7, "hx": 0.4, "hy": 0.3, "yaw": 0.0}],
          "hazards": [{"name": "stairs", "kind": "drop", "x0": -0.4, "x1": 0.0, "y0": -1.4, "y1": -0.7, "depth": 0.4}], "format": 3}
+KEY = "nxt-shooterbot/apartment/mc1-1"
+CARD = {"goal": None, "route": {"basis": "truth", "points": [[0, 0], [1, 1]]}, "found": [{"id": "obj-1", "kind": "red_cube", "at": [1.0, 1.0], "t": 3}]}
 ASKED: list = []
 WORLD = {}          # the world the stand-in host service reports a robot up in
 
@@ -51,6 +53,8 @@ class Stand(BaseHTTPRequestHandler):
         elif self.path == "/status":
             self._send(200, {"robots": {r: ({"state": "up", "environment": "mujoco"} if r in WORLD else {"state": "down"}) for r in (NXT, EV3)},
                              "lock": {"held": False}})
+        elif self.path == f"/api/v1/runs/{KEY}/card":
+            self._send(200, CARD)
         elif self.path == "/api/v1/scenes/apartment":
             self._send(200, SCENE)
         else:
@@ -109,6 +113,25 @@ check("a robot with no entries: no scene, and the reason", st == 200 and b["scen
 st, b = get("/robots/nope/scene")
 check("an unknown robot is a 404", st == 404, (st, b))
 
+from mission_control import runplan  # noqa: E402
+
+
+def run(key):
+    """A goal run that has ended, written into the store: its row's own columns, `key` the recording it left."""
+    return mc.store.execute("INSERT INTO goal_runs (goal, robot, target, state, guardrails, conditions, run_key, created_at, ended_at) VALUES (?, ?, 'sim', 'succeeded', '{}', '{}', ?, 1, 2)",
+                            (json.dumps({"kind": "explore", "params": {}, "expect": {}}), NXT, key))
+
+
+st, b = get(f"/goal-runs/{run(KEY)}/plan")
+check("an ended run on its floor plan: the world, the route and the finds as the Observatory gives them", st == 200 and b["scene"]["rooms"][0]["name"] == "kitchen"
+      and b["route"] == CARD["route"] and b["found"] == CARD["found"] and b["watch"] == f"watch/{KEY}" and "why" not in b, (st, b))
+st, b = get(f"/goal-runs/{run(None)}/plan")
+check("a run with no recording: nothing to draw, and it says so", st == 200 and b["scene"] is None and b["route"] is None and "no recording" in b["why"], (st, b))
+st, b = get(f"/goal-runs/{run('nxt-shooterbot/apartment/gone')}/plan")
+check("a run the Observatory has not: nothing to draw, and its answer is named", st == 200 and b["scene"] is None and b["watch"] is None and "404" in b["why"], (st, b))
+st, b = get("/goal-runs/99999/plan")
+check("a run that never was is a 404", st == 404, (st, b))
+
 WORLD[NXT] = "attic"
 from mission_control import robotscene  # noqa: E402
 b = robotscene.of_robot(mc, NXT)
@@ -117,6 +140,8 @@ WORLD[NXT] = "apartment"
 write(observatory=False)
 mc3 = MissionControl([*robot_configs(installation.load(path), Environments(installation.load(path), token=None, ttl=0.0), set())],
                      clock=clock, wall=clock, environments=Environments(installation.load(path), token=None, ttl=0.0))
+b = runplan.of_run(mc, 1)
+check("... nor for a run's floor plan", b["scene"] is None and "No Observatory is named" in b["why"], b)
 b = robotscene.of_robot(mc3, NXT)
 check("no Observatory named: no scene, the reason says where to name one", b["scene"] is None and "installation file's `observatory`" in b["why"], b)
 

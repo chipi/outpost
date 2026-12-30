@@ -1,6 +1,8 @@
 {
   "registration": 1,
   "name": "ev3-base",
+  "called": "EV3",
+  "does": "Drives to a point or a room and stops before walls",
   "profile": "profile.json",
   "status": "active",
   "image": "image.png",

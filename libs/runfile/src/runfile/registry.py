@@ -26,7 +26,8 @@ the profile of the variant the environment runs, `sim` for a simulator and `real
 
 `image` is optional: a PNG beside the registration that pictures the robot (a still of its model, rendered once by scripts/robot_image.py), what Mission
 Control shows in its robot list and on the robot's page. It is what the robot looks like, not a robot value (rule 1). Read as `IMAGE`: the path, or
-None (no `image`, or its file is not there: a missing picture never refuses the robot)."""
+None (no `image`, or its file is not there: a missing picture never refuses the robot). `called` and `does` are optional, for people: the robot's short
+name ("Camera robot") and one line on what it does, shown with its picture and never read by a program. Read as `CALLED` and `DOES`, None when left out."""
 
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ from runfile import catalogstatus, sensors
 
 GROUP = "outpost.robots"
 REGISTRATION = 1
-REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "image"}
+REG_KEYS = {"registration", "name", "profile", "status", "environments", "payload", "navigator_api", "sim", "placements", "tools", "image", "called", "does"}
 ENVIRONMENT_NAME = re.compile(r"[a-z0-9_-]+")
 
 
@@ -133,6 +134,9 @@ def load_registration(path: Path, name: str):
     placements = d.get("placements", [])
     if not (isinstance(placements, list) and all(isinstance(x, str) and x for x in placements)):
         raise bad("'placements' must be a list of non-empty names, like workstation")
+    for k in ("called", "does"):
+        if k in d and not (isinstance(d[k], str) and d[k].strip() and len(d[k]) <= 80 and "\n" not in d[k]):
+            raise bad(f"'{k}' must be one line of words, at most 80 characters")
     image = None
     if "image" in d:
         if not (isinstance(d["image"], str) and d["image"].endswith(".png")):
@@ -142,7 +146,7 @@ def load_registration(path: Path, name: str):
             image = None        # a picture is what the robot looks like, never a reason to refuse it: a copy of the file without its picture still runs
     return types.SimpleNamespace(NAME=name, PROFILE=profile, PAYLOAD=commands["payload"], NAVIGATOR_API=commands["navigator_api"], TOOLS=tools,
                                  SIM=rel(sim) if sim else None, PLACEMENTS=placements, REGISTRATION=path,
-                                 STATUS=status, ENVIRONMENTS=environments, IMAGE=image)
+                                 STATUS=status, ENVIRONMENTS=environments, IMAGE=image, CALLED=d.get("called"), DOES=d.get("does"))
 
 
 def _status(d: dict, here: Path, bad) -> tuple:

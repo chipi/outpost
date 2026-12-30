@@ -1,9 +1,10 @@
 /* The robots and one robot at work (mission.js), on the tokens only. The conversation is 360 px at the left, the view takes the rest; under 900 px the view comes first and the
    box to write in stays above STOP. */
 .fleet { padding: var(--sp-4); display: grid; gap: var(--sp-5); align-content: start; }
-.fleet .rl-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 340px)); }
-.mc-pic { aspect-ratio: 4 / 3; background: var(--photo-ground); }
-.rl-pic > img.mc-bot { width: 100%; height: 100%; object-fit: contain; -webkit-mask-image: linear-gradient(90deg, transparent 12%, var(--photo-ink) 26%, var(--photo-ink) 74%, transparent 88%); mask-image: linear-gradient(90deg, transparent 12%, var(--photo-ink) 26%, var(--photo-ink) 74%, transparent 88%); }
+.fleet .rl-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.mc-pic { aspect-ratio: 6 / 5; background: var(--photo-ground); }
+.rl-pic > img.mc-bot { width: 100%; height: 100%; object-fit: cover; }
+.fleet .rl-text { gap: 4px; padding: 14px 16px 16px; } .fleet .rl-text b { font-size: var(--fs-4); } .mc-model { font-size: var(--fs-2); } .fleet .mc-does { margin-top: 6px; color: var(--text-1); }
 .mc-letters { font-size: 34px; font-weight: 600; color: var(--photo-ink); opacity: .55; }
 .rl-pic > img.mc-inset { position: absolute; right: 10px; bottom: 10px; width: 36%; height: auto; aspect-ratio: 16 / 10; object-fit: contain; border: 1px solid var(--line-strong); border-radius: var(--radius-2); background: var(--scene-bg); }
 .mc-inset:not([src]), .mc-worlds img:not([src]) { visibility: hidden; }
@@ -73,9 +74,15 @@ body.on-mission > :is(header, footer, .stopfail, .alarms) { flex: none; }
 .mc-pill b { font-weight: 500; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; } button.mc-pill:hover { background: var(--surface-hover); }
 #mc-dots { color: var(--text-2); width: 30px; border-color: transparent; background: none; } #mc-dots:hover { background: var(--surface-hover); }
 .mc-view { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--scene-bg); }
-.mc-3d, .mc-photo { position: absolute; inset: 0; } .mc-3d[hidden], .mc-photo[hidden] { display: none; }
+.mc-3d, .mc-photo, .mc-plan { position: absolute; inset: 0; } .mc-3d[hidden], .mc-photo[hidden], .mc-plan[hidden] { display: none; }
 .mc-3d > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .mc-photo { background: var(--photo-ground); display: grid; place-items: center; } .mc-photo img { width: 100%; height: 100%; object-fit: contain; }
+.tk-finds, .tk-missing { list-style: none; margin: var(--sp-2) 0 var(--sp-3); padding: 0; display: grid; gap: var(--sp-2); }
+.tk-finds li { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: var(--sp-3); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface-0); }
+.tk-face { display: grid; place-items: center; height: 84px; background: var(--surface-2); } .tk-face img { width: 100%; height: 100%; object-fit: cover; } .tk-face .pl-mark { width: 32px; height: 32px; border-radius: 6px; }
+.tk-finds b, .tk-missing b { display: block; font-weight: 600; } .tk-finds small, .tk-missing small { color: var(--text-2); font-size: var(--fs-2); line-height: var(--lh-body); }
+.tk-missing li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--sp-3); } .tk-missing .pl-mark { margin: 3px 0 0 4px; box-sizing: border-box; background: none; border: 1.5px dashed var(--c); }
+#task .row a.btn { text-decoration: none; color: var(--text-1); } .tk-how { margin-bottom: var(--sp-3); } .tk-how > summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-2); } #task .tk-how p { margin: var(--sp-2) 0; color: var(--text-2); }
 .mc-note { position: absolute; z-index: 1; left: 0; right: 0; bottom: 12px; margin: 0; padding: 0 var(--sp-4); text-align: center; color: var(--scene-label); font-size: var(--fs-2); pointer-events: none; }
 .mc-switch { position: absolute; z-index: 2; top: 10px; left: 12px; display: inline-flex; border: 1px solid var(--control-border); border-radius: var(--radius-2); overflow: hidden; background: var(--surface-field); }
 .mc-switch.still { position: static; flex: none; } .mc-switch[hidden] { display: none; }

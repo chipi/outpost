@@ -5,7 +5,7 @@
    app.js; it uses app.js's h, $, api, S, guard, toast, setKids, keepFocus, robot, loadRuns, pressTwiceIf, startBody, mapBody, poly, toScreen and requestDraw, only
    when called. */
 
-const TK = { task: null, readAt: 0, seq: 0, readSeq: 0, trail: [], trailRun: null, dismissed: null, sent: false };
+const TK = { task: null, readAt: 0, seq: 0, readSeq: 0, trail: [], trailRun: null, plan: null, things: null, dismissed: null, sent: false };
 const TK_OPEN = ["running", "waiting", "asking"];
 const TK_ICONS = {
   done: ["Done", [["circle", { cx: 11, cy: 11, r: 9 }], ["path", { d: "M7 11.3l2.8 2.7L15 8.4" }]]],
@@ -78,6 +78,70 @@ function tkSpent(t) {
   if (!usd) return "";
   return `, ${s.unpriced || live.unpriced ? "about " : ""}$${usd.toFixed(usd < 0.1 ? 3 : 2)} of at most $${most.toFixed(2)} spent`;
 }
+/* --- the answer of a search for several things: what it found, with a picture and a room each; what it did not find; what it took ----------------- */
+const tkThing = (kind) => (KIT.plan ? KIT.plan.thingWord(kind) : String(kind).replace(/_/g, " "));
+const tkCount = (n) => (n < 10 ? ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][n] : String(n));
+const tkSearched = (t) => (t && t.ended_at && t.started_at ? t.steps.filter((s) => ((s.result || {}).found || []).length) : []);
+function tkHeadline(found) {
+  const words = found.map((o) => tkThing(o.kind)), last = words.map((w) => w.split(" ").pop());
+  if (found.length === 1) return `I found the ${words[0]}.`;
+  const noun = last.every((w) => w === last[0]) ? last[0] : "thing";
+  return `I found ${found.length} ${noun}${/(x|s|ch|sh)$/.test(noun) ? "es" : "s"}.`;
+}
+function tkFinds(t, steps) {
+  const things = new Map((S.siteData ? S.siteData.objects || [] : []).concat(TK.things || []).map((o) => [o.id, o])), site = (t.run || {}).site;
+  return h("ul", { class: "tk-finds", "aria-label": "What it found" }, steps.flatMap(tkFound).map((o) => {
+    const kept = site && things.get(o.id), mark = () => (KIT.plan ? KIT.plan.thingMark(o.kind) : null);
+    const src = kept && kept.picture ? `${API}/sites/${encodeURIComponent(site)}/objects/${encodeURIComponent(o.id)}/picture?v=${kept.picture.slice(0, 12)}${S.token ? "&token=" + encodeURIComponent(S.token) : ""}` : null;
+    return h("li", { "data-found": o.id }, h("span", { class: "tk-face" }, src ? h("img", { alt: "", src, onerror: (e) => e.target.replaceWith(mark() || "") }) : mark()),
+      h("span", {}, h("b", {}, tkUpper(tkThing(o.kind))), h("small", {}, o.area ? tkUpper(o.area) : `At ${o.x.toFixed(1)}, ${o.y.toFixed(1)}`)));
+  }));
+}
+function tkMissing(steps) {
+  return steps.filter((s) => (s.result.missing || []).length).map((s) => {
+    const why = s.result.reason || s.note || "", looked = /looked from (\d+) places?/.exec(why), saw = /saw (\d+)%/.exec(why), lost = /(\d+) places? could not be reached/.exec(why);
+    const line = [[looked ? `I looked from ${looked[1]} place${looked[1] === "1" ? "" : "s"}` : null, saw ? `${looked ? "" : "I "}saw ${saw[1]}% of the floor` : null].filter(Boolean).join(" and "), lost ? `${tkCount(+lost[1])} place${lost[1] === "1" ? "" : "s"} I could not reach` : null].filter(Boolean);
+    return h("ul", { class: "tk-missing", "aria-label": "What it did not find" }, s.result.missing.map((kind, i) => {
+      const mark = KIT.plan ? KIT.plan.thingMark(kind) : null;
+      if (mark) mark.classList.add("gone");
+      return h("li", {}, mark, h("span", {}, h("b", {}, `No ${tkThing(kind)}`), i === 0 && line.length ? h("small", {}, line.join(". ") + ".") : null));
+    }));
+  });
+}
+function tkTook(t) {
+  const s = Math.max(0, t.ended_at - t.started_at), looks = tkRuns().reduce((n, x) => n + (((x.progress || {}).looks) || []).length, 0), c = t.spent || {};
+  const cost = c.unknown ? "cost not known" : c.usd ? `${c.unpriced ? "about " : ""}$${c.usd.toFixed(c.usd < 0.1 ? 3 : 2)}` : null;
+  return h("div", { class: "tk-meta", id: "task-meta" }, [s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`, looks ? plural(looks, "picture") : null, cost].filter(Boolean).join(" · "));
+}
+function tkAgain(t, steps) {
+  const gone = [...new Set(steps.flatMap((s) => s.result.missing || []))], plan = TK.plan && TK.plan.task === t.id ? TK.plan : null, watch = plan && plan.watch ? obsHref(S.observatory, plan.watch) : null;
+  const one = gone.length === 1 ? tkThing(gone[0]).split(" ") : [];
+  return [watch ? h("a", { class: "btn", href: watch, "data-action": "task-watch" }, "Watch it again") : null,
+    gone.length ? h("button", { class: "btn", type: "button", "data-action": "task-again", onclick: () => {
+      $("say").value = `Find ${listOf(gone.map((k) => "the " + k.replace(/_/g, " ")))}.`; later("say-read", tkRead, 50);
+      if (robot() && !mcUp(robot())) openWhere(); else $("say").focus();       // it is not started: where it should run comes first, and what was asked waits in the box
+    } }, `Look again for ${one.length === 2 ? one[0] : one.length ? "the " + one.join(" ") : "the rest"}`) : null];
+}
+// The ended run on its world's floor plan, and the pictures of what it found: asked once for each task.
+async function tkLoadPlan(t) {
+  const steps = tkSearched(t), last = steps.length && [...steps].reverse().find((s) => s.run != null);
+  if (!last || (TK.plan && TK.plan.task === t.id)) return;
+  TK.plan = { task: t.id };
+  const site = (t.run || {}).site, [plan, things] = await Promise.all([api("GET", `/goal-runs/${last.run}/plan`, undefined, { quiet: true }).catch(() => null), site ? api("GET", `/sites/${encodeURIComponent(site)}/objects`, undefined, { quiet: true }).catch(() => null) : null]);
+  if (!TK.task || TK.task.id !== t.id) { TK.plan = null; return; }
+  TK.things = things ? things.objects : [];
+  TK.plan = { task: t.id, ...(plan || {}) };
+  renderTask(); renderMission();
+}
+const tkPlan = () => { const p = TK.plan, t = TK.task; return p && t && p.task === t.id && KIT.plan && (p.scene || p.route) ? p : null; };
+function tkPaintPlan(box) {
+  const p = tkPlan(), w = Math.round(box.clientWidth), hh = Math.round(box.clientHeight), key = [p.task, w, hh].join(" ");
+  if (box.dataset.drawn === key || !w || !hh) return;
+  const svg = KIT.plan.floorPlan(p.scene, { route: p.route, things: p.found, names: w >= 600, width: w, height: hh, pad: w >= 600 ? 26 : 14, label: "The floor from above, with the route it drove and what it found" });
+  box.dataset.drawn = key;
+  box.replaceChildren(...(svg ? [svg] : []));
+}
+
 const tkSteps = (t) => h("ol", { class: "tk-steps" }, t.steps.map(tkStep));
 function tkMeta(t) {
   if (!t.started_at) return null;
@@ -129,7 +193,14 @@ function renderTask() {
     else if (t.state === "waiting") setKids(box, said, h("h3", {}, "Next step?"), h("div", { class: "tk-meta" }, "The robot stands still until you say yes."),
       tkSteps(t), h("div", { class: "row" }, tkStart(t, `Yes, ${next ? next.say : "go on"}`)));
     else if (t.state === "running") setKids(box, said, h("h3", {}, t.thinking ? "Thinking about the next step" : "Working on it"), tkMeta(t), tkSteps(t));
-    else setKids(box, said, h("p", { class: "tk-answer", id: "task-answer" }, t.answer), t.started_at ? tkMeta(t) : h("div", { class: "tk-meta" }, "Nothing moved."),
+    else if (tkSearched(t).length) {
+      const steps = tkSearched(t);
+      setKids(box, said, h("p", { class: "tk-answer", id: "task-answer" }, tkHeadline(steps.flatMap(tkFound))), tkFinds(t, steps), tkMissing(steps), tkTook(t),
+        h("div", { class: "row" }, tkAgain(t, steps)),
+        h("details", { class: "fold tk-how", "data-fk": "task-how" }, h("summary", {}, "How it went"), h("div", { class: "foldbody" }, h("p", {}, t.answer), tkSteps(t))),
+        h("div", { class: "row" }, drop("Ask for something else")));
+      tkLoadPlan(t);
+    } else setKids(box, said, h("p", { class: "tk-answer", id: "task-answer" }, t.answer), t.started_at ? tkMeta(t) : h("div", { class: "tk-meta" }, "Nothing moved."),
       t.steps.length ? tkSteps(t) : null, h("div", { class: "row" }, drop("Ask for something else")));
   });
   if (typed && $("task-reply")) $("task-reply").value = typed;
