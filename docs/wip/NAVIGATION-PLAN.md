@@ -18,7 +18,7 @@ Not every robot has a lidar; most have a camera and some depth sensor. So every 
 | 3 | A speed that rises gently, and a stop that begins in time | wheels spin at every start; the robot rolls past its goal | shortfall on straight drives; distance past the goal | built and kept, on for the camera robot in the simulator (1.0 m/s² both ways, a goal reached at 0.08 m). First comparison not kept: 16 of 18 passed against 18, it stopped at the 0.15 m it called reached. Second, nearer to the goal: 18 of 18 against 17, roll 1 cm against 8, no full-power starts against 7 a drive, distance from the goal the same (0.079 m, 0.081) |
 | 4 | A simulated gyro that drifts like a real one; then the turn-slip constant goes | today's gyro is perfect, so the tests are too kind | steps 1 and 2 hold with it | the gyro's drift is built (`sensors.gyro.noise`) and on for the camera robot in the simulator: 0.5 deg/s and clockwise turns 2.5 % short, the worst one experimenter measured on a real EV3 gyro by hand (`ROBOT-DEFAULTS.md` C6); this robot's own gyro is not measured. Step 1 holds with it: 17 of 18 passed against 1 of 18 by the odometry alone, position error 13 cm at worst against 55. The turn-slip constant stays: without it 4 of 6 replayed searches were more than 15 cm off, with it 2 of 6 (short drives 18 of 18 either way). Standing still, the drift turned the believed heading (3 degrees in 6 s in a search of 2026-12-30, and its box was placed 0.23 m off): `localisation.odometry.gyro_rest_deg_s` keeps the heading while the wheels stand, learns the drift there and takes it off in the drive; built, and on for the camera robot in the simulator (`gyro_rest_deg_s` 1.5; the operator's go of 2026-12-30). Compared in 16 searches a side: 13 found their box against 10, the heading 0.5 degrees off when the box was confirmed against 5.4. The duck's odometry: not built |
 | 5 | Backing out when wedged, then turning and trying again (wheeled robots) | "no room to turn" ends the goal at once | the two kitchen drives, and the saved starts that ended so | built, and on for the camera robot in the simulator (`locomotion.back`: at most 0.4 m at 0.1 m/s; the operator's go of 2026-12-30). The keys are `retrace_m` and `retrace_mps`. Compared at the place where the searches wedge, 12 a side: 11 found their box against 6; wedged 5 times it backed out 4 times, 0.14 m each, and all 4 went on to the box. After that comparison the driven ground was moved from the map's frame to the wheels': in the one failure a correction of the robot's place had left it ahead of the robot |
-| 6 | The depth camera sees obstacles too, and clears those that are gone | one narrow distance sensor sees everything today; an echo stays for good | saved drives: doorways shut by something not there | the small version is built, not yet driven: in a search by camera a thing is in the way of the route from its first sighting, and out of it when pictures from two places show where it stood without it (the depth view starts 0.08 m above the floor, too high to show a 0.1 m box gone). All 19 times the robot had no room to turn in the searches of 2026-12-30 it was beside a box it had seen before, mostly 20 s earlier; the 39 things seen and not confirmed in the last 24 were all real. A real model will misread more |
+| 6 | The depth camera sees obstacles too, and clears those that are gone | one narrow distance sensor sees everything today; an echo stays for good | saved drives: doorways shut by something not there | the small version is built and driven twice in the three-box test, no harm seen: in a search by camera a thing is in the way of the route from its first sighting, and out of it when pictures from two places show where it stood without it (the depth view starts 0.08 m above the floor, too high to show a 0.1 m box gone). All 19 times the robot had no room to turn in the searches of 2026-12-30 it was beside a box it had seen before, mostly 20 s earlier; the 39 things seen and not confirmed in the last 24 were all real. A real model will misread more |
 | 7 | More distance kept while the position is unsure, less when it is sure | margins are fixed however lost the robot is | touches and goals reached on the long drives | dropped (the operator, 2026-12-30): the position is good enough that it would only add a number to tune |
 | 8 | One safety stop for every movement, with a slow zone before it | the stops sit in several places; turning and backing have their own | no more touches, no more stops than before | not built |
 | 9 | One ordered list of what to try when stuck, with a count for each | the attempts are spread through one long loop | same drives, same or better; each attempt told in the run | not built |
@@ -28,19 +28,28 @@ Not every robot has a lidar; most have a camera and some depth sensor. So every 
 
 The operator's, after an advisor read the code and the recordings:
 
-1. The three-box test with the free stand-in for the AI, watched in Mission Control.
-   Before it, the eight searches three times with steps 4 and 5 on: 21 of 24. The 3 that failed stood
-   beside the right box, had no room to turn to it and looked past it. The robot now backs out there
-   too, then faces the box (tested without the simulator; not yet seen in a search).
-2. Step 6, the small version. Every "no room to turn" of the searches of 2026-12-30 was beside a box
-   the robot had seen and not confirmed; backing out frees it, step 6 keeps it from going there.
-3. The odometry's time stamp. Built, not yet driven: the EV3's gate says how old its reading is
-   and the state is stamped with when the wheels were read. Measured on the odometry alone (24
-   searches of 2026-12-30) it was 0.03 s late, not the 0.08 s written here before: that number
-   took a steady 0.02 m, there at a stand too and not explained, for a part of the delay. So the
-   certainty keeps its allowance (`UNRECKONED_SD`).
+1. The three-box test with the free stand-in for the AI, watched in Mission Control. Done: passed
+   3 of 3 on main (0aa9c1f9), the first passes it has had, one touch of the yellow box; then 2 of
+   2 with points 2 and 3 below (7835dac4), no touch. Before it, the eight searches three times
+   with steps 4 and 5 on: 21 of 24. The 3 that failed stood beside the right box, had no room to
+   turn to it and looked past it. The robot now backs out there too, then faces the box; no
+   arrival in the two drives needed it, so it is tested without the simulator only.
+2. Step 6, the small version. Built, driven twice, no harm seen; two drives cannot show that it
+   helps. Every "no room to turn" of the searches of 2026-12-30 was beside a box the robot had
+   seen and not confirmed; backing out frees it, step 6 keeps it from going there.
+3. The odometry's time stamp. Built and driven: the EV3's gate says how old its reading is and the
+   state is stamped with when the wheels were read. Over about 0.1 s the heading's change is now
+   0.17 degrees from the truth's (two drives), 1.00 before (three), and no other delay fits
+   better. It was 0.03 s late, not the 0.08 s written here before: that number took a steady 0.02
+   m, there at a stand too and not explained, for a part of the delay. So the certainty keeps its
+   allowance (`UNRECKONED_SD`).
 4. One three-box run with the real AI, with the operator's go for the cost.
 5. Step 8, then step 9. Step 10 stays last.
+
+Left from the five drives, for step 9: a look round with no room to turn does not back out (3
+times, late in one drive), and one leg beside the sofa stalls for 15 s in every drive. For the
+camera's side: a first sighting from 3 m lands up to 0.26 m off, so one box is listed twice and
+doubted on arrival; three answers to one picture count as three.
 
 No more long rounds of single searches: 16 a side cannot tell 13 from 10.
 
