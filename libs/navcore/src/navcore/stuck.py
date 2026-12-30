@@ -18,10 +18,11 @@ MIN_SAMPLES = 10      # samples in the window before a verdict
 
 
 STOPS_IN_PLACE, SAME_PLACE_M, SAME_PLACE_S = 3, 0.04, 6.0       # safety stops this near each other in place and time are one place's; so many of them, and the route is the cause
+HELD_STOPS = 6          # and so many, new routes tried between them: the goal is nearer something than the stop lets the robot come (after a fourth none got on, in 91 searches and 160 duck drives)
 
 
 class StopsInPlace:
-    """Safety stops in one place: `repeated` once the last ones, STOPS_IN_PLACE or more, came within SAME_PLACE_M and SAME_PLACE_S of each other. StuckWatch cannot see
+    """Safety stops in one place: `repeated` once the last ones, STOPS_IN_PLACE or more, came within SAME_PLACE_M and SAME_PLACE_S of each other, `held` at HELD_STOPS. StuckWatch cannot see
     them: every stop breaks the walk it measures."""
 
     def __init__(self):
@@ -30,6 +31,10 @@ class StopsInPlace:
     @property
     def repeated(self) -> bool:
         return self.count >= STOPS_IN_PLACE
+
+    @property
+    def held(self) -> bool:
+        return self.count >= HELD_STOPS
 
     def add(self, t: float, pose: tuple) -> bool:
         near = self.last is not None and t - self.last[0] <= SAME_PLACE_S and math.dist(pose[:2], self.last[1]) <= SAME_PLACE_M

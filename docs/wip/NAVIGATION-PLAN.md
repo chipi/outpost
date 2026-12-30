@@ -47,9 +47,13 @@ The operator's, after an advisor read the code and the recordings:
 5. Step 8, then step 9. Step 10 stays last.
 
 Left from the five drives, for step 9: a look round with no room to turn does not back out (3
-times, late in one drive), and one leg beside the sofa stalls for 15 s in every drive. For the
-camera's side: a first sighting from 3 m lands up to 0.26 m off, so one box is listed twice and
-doubted on arrival; three answers to one picture count as three.
+times, late in one drive). The 15 s lost beside the sofa in every drive, and at the red box in
+four of five, had one cause: a place to stand nearer something than the safety stop lets the robot
+come. It stopped 24 to 47 times in one place until the time without progress ran out. Such a leg
+now ends at the sixth stop (built, not yet driven): in 91 searches and the duck's 160 last drives
+no robot got on after a fourth. Someone who stands in a robot's only way ends its leg after about
+3 s now, not 15. For the camera's side: a first sighting from 3 m lands up to 0.26 m off, so one
+box is listed twice and doubted on arrival; three answers to one picture count as three.
 
 No more long rounds of single searches: 16 a side cannot tell 13 from 10.
 
