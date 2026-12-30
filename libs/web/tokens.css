@@ -83,7 +83,8 @@
   --chart-fill: .13; --chart-edge: 1; --chart-strip: .62;
   /* on a photo, the same in both themes: the ground of a dark photo, the veil and the ink of a word on it, and a state's glyph there */
   /* a made world in 3D (worldview.js), a picture like a photo: the same in both themes */
-  --world-robot: #f59632; --world-plain: #bdb8ad; --world-floor: #ede8db; --world-drop: #9e332e; --drawn-wall: #7d7f79; --drawn-floor: #d3b98f;
+  --world-robot: #f59632; --world-plain: #bdb8ad; --world-floor: #ede8db; --world-drop: #9e332e; --drawn-wall: #7d7f79; --drawn-floor: #d3b98f; --drawn-mark: #ffffff; --drawn-shade: #0009;
+  --thing-red: #b32d2b; --thing-blue: #2f63b8; --thing-green: #3a7a42; --thing-yellow: #d9b32a;
   --world-sky: #ffffff; --world-ground: #a5a8b0; --world-sun: #fff4e2;
   --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
   --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;
@@ -140,7 +141,8 @@
   --kind-light: #457500; --kind-motion: #925c34; --kind-touch: #c2337e; --kind-robot: #148f80;
   --chart-1: #2f74d0; --chart-2: #d2544a; --chart-3: #7a63d2; --chart-4: #a87a12; --chart-5: #16897f; --chart-other: #727b8b;
   --chart-fill: .82; --chart-edge: 0; --chart-strip: 1;
-  --world-robot: #f59632; --world-plain: #bdb8ad; --world-floor: #ede8db; --world-drop: #9e332e; --drawn-wall: #7d7f79; --drawn-floor: #d3b98f;
+  --world-robot: #f59632; --world-plain: #bdb8ad; --world-floor: #ede8db; --world-drop: #9e332e; --drawn-wall: #7d7f79; --drawn-floor: #d3b98f; --drawn-mark: #ffffff; --drawn-shade: #0009;
+  --thing-red: #b32d2b; --thing-blue: #2f63b8; --thing-green: #3a7a42; --thing-yellow: #d9b32a;
   --world-sky: #ffffff; --world-ground: #a5a8b0; --world-sun: #fff4e2;
   --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
   --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;
@@ -197,7 +199,8 @@
     --kind-light: #457500; --kind-motion: #925c34; --kind-touch: #c2337e; --kind-robot: #148f80;
     --chart-1: #2f74d0; --chart-2: #d2544a; --chart-3: #7a63d2; --chart-4: #a87a12; --chart-5: #16897f; --chart-other: #727b8b;
     --chart-fill: .82; --chart-edge: 0; --chart-strip: 1;
-    --world-robot: #f59632; --world-plain: #bdb8ad; --world-floor: #ede8db; --world-drop: #9e332e; --drawn-wall: #7d7f79; --drawn-floor: #d3b98f;
+    --world-robot: #f59632; --world-plain: #bdb8ad; --world-floor: #ede8db; --world-drop: #9e332e; --drawn-wall: #7d7f79; --drawn-floor: #d3b98f; --drawn-mark: #ffffff; --drawn-shade: #0009;
+  --thing-red: #b32d2b; --thing-blue: #2f63b8; --thing-green: #3a7a42; --thing-yellow: #d9b32a;
     --world-sky: #ffffff; --world-ground: #a5a8b0; --world-sun: #fff4e2;
     --photo-ground: #141517; --photo-veil: rgba(11, 13, 16, .85); --photo-ink: #f1f4f8; --photo-ok: #3cc85a;
     --photo-info: #4aa8e8; --photo-warn: #e0a030; --photo-error: #ff8a80; --photo-live: #f5df2e;

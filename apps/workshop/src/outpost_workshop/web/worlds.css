@@ -68,8 +68,8 @@ img.world-pic:not([src]) { visibility: hidden; }
 }
 
 /* "Put a thing in" (worldthings.js) */
-.wt { --thing-red: #b32d2b; --thing-blue: #2f63b8; --thing-green: #3a7a42; --thing-yellow: #d9b32a; width: min(1140px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); box-sizing: border-box; padding: var(--sp-5); border: 1px solid var(--line-strong); border-radius: var(--radius-3); background: var(--surface-1); color: var(--text-1); }
-.wt::backdrop { background: rgb(0 0 0 / .55); }
+.wt { width: min(1140px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); box-sizing: border-box; padding: var(--sp-5); border: 1px solid var(--line-strong); border-radius: var(--radius-3); background: var(--surface-1); color: var(--text-1); }
+.wt::backdrop { background: var(--veil-scrim); }
 .wt > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }
 .wt h2, .wt h3, .wt p { margin: 0; }
 .wt h2 { font-size: var(--fs-5); font-weight: 600; } .wt h3 { font-size: var(--fs-4); font-weight: 600; }
@@ -93,7 +93,7 @@ img.world-pic:not([src]) { visibility: hidden; }
 .wt-known b { font-weight: 500; }
 .wt-map { position: relative; justify-self: center; width: min(100%, calc(44dvh * var(--wide, 1))); overflow: hidden; border-radius: var(--radius-2); background: var(--scene-bg); cursor: crosshair; }
 .wt-map img { display: block; width: 100%; height: 100%; user-select: none; }
-.wt-map i { position: absolute; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #000a; transform: translate(-50%, -50%); pointer-events: none; }
+.wt-map i { position: absolute; width: 18px; height: 18px; border: 3px solid var(--drawn-mark); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--drawn-shade); transform: translate(-50%, -50%); pointer-events: none; }
 .wt-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 @media (max-width: 860px) {
   .wt { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: var(--sp-4); border: 0; border-radius: 0; }
