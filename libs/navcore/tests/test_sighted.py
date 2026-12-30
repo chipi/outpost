@@ -33,8 +33,8 @@ def robot(sighted=True):
     return nav
 
 
-def picture(nav, pose, *cubes):
-    """One answered picture taken standing at `pose` that has the cubes at these places of the map."""
+def picture(nav, pose, *cubes, cut=False):
+    """One answered picture taken standing at `pose` that has the cubes at these places of the map; `cut`: by the picture's side."""
     nav.seq += 1
     t = nav.seq * 10 * S
     for k in range(-2, 3):
@@ -44,7 +44,7 @@ def picture(nav, pose, *cubes):
     for x, y in cubes:
         dx, dy = x - pose[0], y - pose[1]
         found.append({"kind": "blue_cube", "x": c * dx + s * dy, "y": -s * dx + c * dy, "radius": 0.05, "z0": 0.0, "z1": 0.1, "range_m": math.hypot(dx, dy), "confidence": 0.5,
-                      "source": "perception:stand-in", "evidence": {"ranged_by": "depth"}})
+                      "source": "perception:stand-in", "evidence": {"ranged_by": "depth", **({"cut": True} if cut else {})}})
     answer = {"wall_ns": t + 3 * S, "seq": nav.seq, "status": "answer", "final": False, "captured_at_ns": t, "answered_at_ns": t + 2 * S, "detections": found, "dropped": []}
     look(nav, types.SimpleNamespace(detect=lambda: answer), nav.intake, 69.0)
 
@@ -82,6 +82,23 @@ for _ in range(3):
 for pose in ((0.5, 0.6, 0.3), (0.4, 1.4, -0.3), (0.8, 1.0, 0.0)):
     picture(nav, pose)
 check("a confirmed one is not dropped by a few misses", nav.semantic.confirmed() and nearest(nav) > 0.18, nearest(nav))
+
+# close by, a cube is cut from about 25 degrees off the middle, well inside the field a miss is counted in: a picture that has a part of it is no miss of it
+AT_SIDE = ((1.17, 0.86, -0.05), (1.51, 0.64, 1.15), (1.37, 1.34, -1.65))        # 0.36 m from the cube, 25 degrees off the middle, three places apart
+for much, times in (("seen once", 1), ("confirmed", 3)):
+    nav = robot()
+    for _ in range(times):
+        picture(nav, (0.4, 1.0, 0.0), CUBE)
+    for pose in AT_SIDE:
+        picture(nav, pose, (1.52, 1.02), cut=True)
+    o = nav.semantic.objects
+    check(f"a cube {much} and then cut by the picture's side from three places is not missed, and not counted or moved by it", len(o) == 1 and not o[0].gone and o[0].misses == 0 and o[0].n == times
+          and math.dist((o[0].x, o[0].y), CUBE) < 1e-6, [(q.x, q.y, q.n, q.misses, q.gone) for q in o])
+nav = robot()
+picture(nav, (0.4, 1.0, 0.0), CUBE)
+for pose in AT_SIDE:
+    picture(nav, pose, (2.4, 1.5), cut=True)
+check("... a cut one somewhere else is no reason to keep it", nav.semantic.objects[0].gone, [(q.x, q.n, q.misses) for q in nav.semantic.objects])
 
 nav = robot(sighted=False)
 picture(nav, (0.4, 1.0, 0.0), CUBE)
