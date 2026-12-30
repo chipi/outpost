@@ -71,6 +71,10 @@ goal ends there, as "found something close", and nothing waits with a goal open.
 says
 that it will do, now or once for all, or starts the search again for the cup alone.
 
+"Once for all" is a word of the person's own, kept for the site ("a mug will do for a cup"), not on
+the mug's note. For all this the camera process adds the model's own word to a detection, which it
+throws away today, and the goal gets the new ending. That is step T3.
+
 Colour is not a kind. "Red ball" goes to the camera's model whole, and the note says ball and red.
 The coloured cubes keep their kinds: their colour is checked in the picture, and that works.
 
@@ -84,7 +88,20 @@ The coloured cubes keep their kinds: their colour is checked in the picture, and
 | Can be moved | the file or a person; else yes | yes |
 | Its own name, and anything a person wants to say | a person | "Ana's mug" |
 
-Each value says who said it. **A person's word wins,** and the model's stays readable under it. The
+Each value says who said it. **A person's word wins** wherever a thing is shown or searched for, and
+the model's stays readable under it. A new sighting is still matched to a known thing by the model's
+own kind: a mug that the camera calls a bowl will be called a bowl again tomorrow, and must not
+become a second thing.
+
+**One thing noted twice** happens: each of the first two passed three-box drives (2026-12-30) left
+two
+yellow cubes in the site for one real cube, 0.16 m apart, where 0.15 m is the most for one thing. A
+person can say "these are one". Doing it better by itself is RFC-0065's work on how sure a place is.
+
+**Forgetting hides a thing** and can be undone; its sightings stay. If it is seen again, it is back.
+
+A thing that is not sure yet is shown as that, after the sure ones. Eight mugs are told apart by a
+small map with a dot on each tile, and by their names. The
 note holds only what was seen or said; what mugs are like in general is not in it. "What do you know
 about the kitchen?" is a question to the memory, not a fact to store.
 
@@ -98,15 +115,16 @@ it.
 | The order in which rooms are searched | Yes |
 | Understanding a request ("something to sit on") | Yes. The answer says which thing was taken |
 | How soon a remembered place is looked at again | Yes: what can be moved, sooner. It clears no obstacle: a chair blocks until a view passes through where it stood |
-| Whether two sightings are one thing; correcting the position | Only by the file, as today. A person's "cannot be moved" does not change that |
+| Whether two sightings are one thing; correcting the position | As today: by the distances in the robot's profile, `unique` and `landmark` from the file; or a person says that two are one. A person's "cannot be moved" does not change that |
 | Where a thing is placed, how near the robot goes | No. The robot's profile has the size |
 | Obstacles, distances to keep, stops | No. That is measured |
 | Whether a thing was found | No. Only a picture of this run says so |
 
 ## 7. The worlds
 
-- **A thing in a world has a name and says whether it can be moved.** A test fails for one that does
-  not. When the designer can make new things (RFC-0063, not built), it gives both with the shape.
+- **A thing in a world has a name, as today,** and nothing more. Close names and "can be moved" are
+  not
+  added to it: nothing would read them.
 - **A world never tells a robot what it holds,** how many, where, or in which colour (ADR-0022).
 - **The search order never reads the file's `rooms`.** Six coloured shapes in it (`red_cylinder` and
   five more) stand in the duck's simulated apartment (`robots/duck/sim/apartment_objects.json`), and
@@ -125,15 +143,26 @@ app shows it where its own question comes up; none keeps a copy.
 | **Mission Control**, driving | What does it think it sees? | A thing appears on the map with its picture and name when it is seen, faint until it is sure |
 | **Mission Control**, the place | What is in my home? | "Areas and objects" becomes tiles by room, each with the picture, the name, the room and "seen 2 hours ago". A tile opens the card: who said what, correct it, name it, forget it, go there |
 | **Observatory**, replay and debrief | Why did it go there? | What it knew at that moment: the remembered place, the order of rooms and its reason, the word the model answered with. It is the run's own record, not today's memory |
-| **Workshop**, Worlds | Will a robot know this thing? | Each thing's name, close names and "can be moved" where it is picked. It says that this is never shown to the robot |
+| **Workshop**, Worlds | Will a robot know this thing? | How often the camera's model recognised it in the test, where it is picked. It says that the robot is never told what is there |
 | **Workshop**, a camera | Which names does this camera's model know? | The guided test that is there keeps its results by name: found, missed, from how far. The card links to it: "this model misses mugs beyond 2 m" |
-| **Workshop**, a recognition project | What should we train next? | Things people corrected are offered as pictures to label. A person chooses; nothing is collected by itself |
+| **Workshop**, a recognition project | What should we train next? | Two lists, kept apart: things a person corrected, and what the test missed. Both are offered as pictures to label. A person chooses; nothing is collected by itself |
+
+**How a page of another app gets a thing:** the page asks Mission Control's API itself. All three
+apps
+are served from one address, so no program of the Workshop or the Observatory calls Mission Control,
+and no import rule changes. When Mission Control is not there, the card says so.
+
+**While it searches,** Mission Control says what is found, what is still sought and how much of the
+floor is seen, and offers "Stop here, that is enough": the search ends with what it has. In both
+drives above the robot looked three more minutes for a green cube that was not there.
 
 **For each choice of a next place, the Observatory shows:** the three best places with their floor,
 way
 and room weight; the floor not seen yet; the remembered places and how sure they were; what blocked
 the route and which sensor or sighting put it there; and why a leg was given up. The robotics lab
-missed the second and the fourth most when it read failed searches.
+missed the second and the fourth most when it read failed searches. Today a run records only the
+place
+that was chosen; step T4 records the rest, else there is nothing to show.
 
 The loop this makes: a person asks, the robot finds or misses, the person corrects, and the misses
 become the next training or practice world.
@@ -144,27 +173,33 @@ them only when the person ticks it.
 
 ## 9. Steps
 
-Each step works by itself, and is seen in an app.
+Each step works by itself, and is seen in an app. The mockup is made; the operator said on
+2026-12-30
+that it looks good.
 
 | Step | What | Proved by |
 | --- | --- | --- |
-| T1 | "Find the mug": the search by name switched on for the camera robot in the simulator, in the showroom | ten goals each for mug, ball, book, bottle and teddy, the free local model, scored by the truth; every miss listed |
-| T2 | Likely rooms first, with the reason in the plan | before and after in homes where 7 of 10 things are where one expects them and 3 are not (RFC-0065 section 7); the 3 reported by themselves |
-| T3 | A mockup of the card and its places in the three apps | the operator's look |
-| T4 | The note, the card, Mission Control's tiles and corrections | a correction is there in the next run and in the plan |
-| T5 | The Observatory's "what it knew" | a debrief of a T2 run says why the first room was first |
-| T6 | The Workshop's three places | a corrected thing reaches a project's pictures by a person's choice |
+| T1 | **The note and the card,** on what the robot sees today: Mission Control's tiles by room, who said what, correct, name, "these are one", forget and undo; a small picture of each thing | after a three-box drive the site shows its cubes; two yellow ones are made one and a kind is corrected; the next drive is told of three places and makes no second entry for the corrected one |
+| T2 | **"Find the mug":** the search by name switched on for the camera robot in the simulator | ten goals each for mug, ball, book, bottle and teddy, the free local model, scored by the truth; every miss listed |
+| T3 | **Names:** the model's own word kept, "I found a mug; you asked for a cup", "that will do" | a cup asked for where only a mug is: the goal ends as "found something close"; asked again after "that will do", the mug is the answer |
+| T4 | **Likely rooms first,** with the reason in the plan; each choice of a place recorded with the places it was chosen from | before and after in homes where 7 of 10 things are where one expects them and 3 are not (RFC-0065 section 7); the 3 reported by themselves |
+| T5 | **The Observatory's "what it knew"** | a debrief of a T4 run says why the first room was first |
+| T6 | **The Workshop's three places** | a corrected thing reaches a project's pictures by a person's choice |
 
-T1 waits for three things: the camera robot keeps clear of things it has no size for (the navigation
-plan's step 6); a short bench of the five things from close by, since the depth camera sees nothing
-nearer than 0.8 m and nobody has checked that the echo sensor hears a mug, a ball or a teddy; and
-the
-operator's yes to the switch, which also changes the test that guards the robots' differences. The
-mockup, T3, waits for nothing.
+T1 changes nothing in how the robot drives and waits for nothing but the answer to section 11.
 
-T2 is a new field of the goal (navigator contract 1.17). The robotics lab agreed on 2026-12-30 that
+T2 waits for three things: the camera robot keeps clear of things it has no size for (the navigation
+plan's step 6, built on 2026-12-30 and not yet driven); a check that they are heard from close by,
+where
+the depth camera is blind; and the operator's yes to the switch, which also changes the test that
+guards the robots' differences. For the second the robotics lab worked out from the simulated sensor
+that a mug, ball, bottle or teddy 0.3 to 0.8 m ahead is always heard, a book on its edge in 56 to
+96 %
+of places, and a book lying flat never. A real soft toy may swallow the sound.
+
+T4 is a new field of the goal (navigator contract 1.17). The robotics lab agreed on 2026-12-30 that
 it
-fits, and that this session builds it once step 6 has left `navcore/seen.py`.
+fits, and that this session builds it.
 
 ## 10. Not covered
 
@@ -173,9 +208,15 @@ Asking the camera's model openly what it sees during a search: such an answer ha
 measured place; a separate look round while standing may do it later (RFC-0065 M3). Sharing between
 installations.
 
-## 11. Open questions
+## 11. Two answers the operator gives before T1
 
-1. **Where the note is kept.** The site's `objects` table has no place for it, so T4 needs a new
-   version of Mission Control's store, or a file beside it. The operator decides before T4.
-2. **Pictures.** A picture of a thing is in its run today. If runs are deleted, the card loses it.
-   Keeping one small picture with the note would solve that.
+1. **Where the note is kept: a new table in Mission Control's store,** one row per value: the thing,
+   what it says, who said it, when. That is version 16 of the store, with the step up from 15. The
+   object's own `evidence` cannot hold it: it keeps the last five sightings and drops the rest.
+2. **A small picture of each thing: yes.** A run keeps only the checksum of a picture, not the
+   picture,
+   so without this the card has none. The camera process cuts the thing out of the frame it was
+   seen in, about 8 kB, and Mission Control keeps the best one beside its store, as it keeps maps.
+   Forgetting a thing for good deletes its picture. It leaves the installation only by an export
+   where
+   the person ticked it.
