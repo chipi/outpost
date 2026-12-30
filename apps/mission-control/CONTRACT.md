@@ -525,6 +525,12 @@ when it does. **Only the operator's calls create, change or delete an area;** a 
 | `POST /sites/{s}/import` | `{bundle}` (or the bundle as the body), merged into this site, all or nothing. An area of the same name has its type and outline replaced; a labelled object joins an unnamed object of its kind within the association gate (the widest `error_budget` among the robots that saw that object; none that has one: the file's object is skipped and reported) and names it, else becomes a new confirmed object; a label another object here has is skipped and reported; the guardrails are added. Returns `{imported: {areas: {created, updated}, objects: {created, labelled, skipped}, guardrails}}`; a file that is not a site file is `422 bad_bundle` |
 | `GET`, `PUT /sites/{s}/guardrails` | `{guardrails: [...]}`, including `no_go_area`; an area that a guardrail names is not deleted, merged away or split |
 
+An object's `evidence` is its last five sightings, each kept once. A sighting by a robot's perception
+sensor has `seen_from`: `pose`, the robot's `[x, y, yaw]` on the map when the picture was taken; `at`,
+the thing from there, `[ahead, left]` in metres; and `sure`, how sure that pose was: `{m, rad,
+view_s}` as the robot's localisation gives it, or `null` for not known. `sure` says nothing of the
+error in measuring the thing. It is recorded only: nothing decides by it yet.
+
 An **outline** is a list of at least three `[x, y]` in the site frame, simple (no crossing), with an
 area above zero; it is stored counter-clockwise. A split line must cross the outline in exactly two
 places and miss every corner. An object's `area` is the outline that holds its position, by
