@@ -290,7 +290,7 @@ function paintConn() {
 // the top bar's brand and nav slots; STOP, the chips and the theme button are the page's own markup and are not touched
 function paintBar() {
   if (!KIT.brand) return;
-  const nav = [{ label: "Robots", href: "#", current: !route() }];
+  const nav = [{ label: "Robots", href: "#", current: mcPlace().page === "fleet" }];
   const sig = JSON.stringify(nav);
   if (S.barSig === sig && document.querySelector("header.top [data-slot=nav] a")) return;      // the bar is rebuilt only when its links change: a rebuilt link loses the focus
   S.barSig = sig;

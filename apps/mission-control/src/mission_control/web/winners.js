@@ -1,9 +1,9 @@
 "use strict";
-/* The home page's Trained models panel (RFC-0059 step P4; PRD-005 FR6): which model each simulated robot runs, going back to what it ran before, and, from a Workshop project's
+/* The Trained models page (RFC-0059 step P4; PRD-005 FR6): which model each simulated robot runs, going back to what it ran before, and, from a Workshop project's
    winner (#model/<project>/<attempt>), the operator's press that puts it on a robot. The project and its numbers are read from the Workshop when the link is opened, never from the
    link. Loaded after training.js: it uses that file's trKey, TR_REFUSED, trShort and trDay, and app.js's h, api, guard, toast, icon, keepFocus and $ only when called. */
 
-const WN = { rows: [], seq: 0, loaded: false, error: null, asked: null, linked: null, project: null, why: null, refused: null };
+const WN = { rows: [], seq: 0, loaded: false, error: null, asked: null, linked: null, project: null, why: null, refused: null, going: null };      // going: the robot whose way back is being written
 const wnWanted = () => { const m = /^#model\/([0-9A-Za-z_-]+)\/(a[1-9][0-9]{0,3})$/.exec(location.hash); return m ? { project: m[1], attempt: m[2] } : null; };
 const wnSim = () => S.robots.filter((r) => r.profile && r.profile.variant === "sim");
 const wnCount = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -52,7 +52,7 @@ function wnOffer() {
 }
 
 const wnRuns = (row) => (row.on ? ["the trained model ", h("span", { class: "mono", title: row.on.model_sha256 }, trShort(row.on.model_sha256))] : ["its rules"]);
-const wnWhen = (t) => trDay(t * 1000);
+const wnWhen = (t) => trDay(t * 1000), wnDate = (t) => new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 function wnCompare(o, today) {
   const runs = o.score.scenes * o.score.runs_per_scene, line = (word, passes, contacts, cls) => h("div", { class: "wn-side " + cls }, h("span", {}, word), h("b", {}, String(passes), h("small", {}, ` of ${runs}`)),
@@ -114,22 +114,29 @@ async function wnPromote(ev, row, o, version) {
   await loadRobots(); await loadWinners();
 }
 
+// one robot, as a picture with what drives it: a trained model with its numbers and the way back, or its own rules
 function wnRobot(row) {
-  const on = row.on, id = row.robot.id, why = h("input", { class: "w", id: "wnb-" + id, maxlength: "2000", placeholder: "Why (it is kept with the record)", "aria-label": `Why ${row.robot.label} goes back`, "data-keep": "", "data-fk": "wnb:" + id });
+  const on = row.on, r = row.robot, id = r.id, c = on && on.comparison, before = on && row.models.some((m) => m.version === on.from_version);
   const past = (p) => h("li", {}, h("b", {}, p.kind === "promote" ? "Trained model put on" : "Went back"), ` ${wnWhen(p.at)}, by ${p.client}`, h("span", {}, p.reason),
     p.comparison ? h("span", {}, `${p.comparison.passes} of ${p.comparison.scenes * p.comparison.runs_per_scene} passed on ${p.comparison.set}, against ${p.comparison.baseline_passes}; from project ${p.project}, attempt ${p.attempt}`) : null);
-  return h("article", { class: "wn-card", "data-winner-robot": id, "data-model": on ? on.model_sha256 : "" },
-    h("div", { class: "tr-top" }, h("b", {}, row.robot.label), badge(on ? "live" : "neutral", on ? "Trained model" : "Its rules")),
-    on ? h("p", { class: "tr-note" }, `Since ${wnWhen(on.at)}: ${on.reason}`) : null,
-    on ? h("form", { class: "wn-back", "data-winner-back": id, onsubmit: guard(async (ev) => {
-      ev.preventDefault();
-      if (!why.value.trim()) { why.focus(); throw new Error("Say why, in a few words: it is kept with the record."); }
-      const was = $("wnb-" + id).value.trim();
-      await api("POST", `/robots/${encodeURIComponent(id)}/promotions/back`, { reason: was });
-      $("wnb-" + id).value = "";
-      toast(`${row.robot.label} is back on what it ran before, from its next goal.`); await loadRobots(); await loadWinners();
-    }) }, why, h("button", { class: "btn", type: "submit", "data-action": "promotion-back" }, "Go back")) : null,
-    row.promotions.length ? h("details", { class: "fold", "data-winner-history": id }, h("summary", {}, icon("chev", "chev"), h("b", {}, "History")), h("ol", { class: "tr-past" }, row.promotions.map(past))) : null);
+  const back = on ? h("form", { class: "wn-back", id: "wnf-" + id, "data-winner-back": id, onsubmit: guard(async (ev) => {
+    ev.preventDefault();
+    const field = $("wnb-" + id);
+    if (field.hidden) { WN.going = id; field.hidden = false; }
+    if (!field.value.trim()) { field.focus(); throw new Error("Say why, in a few words: it is kept with the record."); }
+    await api("POST", `/robots/${encodeURIComponent(id)}/promotions/back`, { reason: field.value.trim() });
+    field.value = ""; WN.going = null;
+    toast(`${r.label} is back on what it ran before, from its next goal.`); await loadRobots(); await loadWinners();
+  }) }, h("input", { class: "w", id: "wnb-" + id, hidden: WN.going !== id, maxlength: "2000", placeholder: "Why (it is kept with the record)", "aria-label": `Why ${r.label} goes back`, "data-keep": "", "data-fk": "wnb:" + id }),
+    h("button", { class: "btn", type: "submit", "data-action": "promotion-back" }, before ? "Go back to the model before" : "Go back to its rules"),
+    on.project && behindObservatory() ? h("a", { class: "btn", href: `../workshop/projects/${encodeURIComponent(on.project)}` }, "How it was trained") : null) : null;
+  return h("article", { class: "rl-item rl-item--tile wn-tile", "data-winner-robot": id, "data-model": on ? on.model_sha256 : "" },
+    h("span", { class: "rl-pic mc-pic" }, robotPhoto(r), h("span", { class: "wn-what", "data-on": String(!!on) }, on ? "Trained model" : "Rules")),
+    h("div", { class: "rl-text" }, h("b", {}, r.label), h("p", { class: "wn-line" }, on ? on.reason : "Its own rules"),
+      h("p", { class: "tr-hint" }, c ? `Passed ${c.passes} of ${c.scenes * c.runs_per_scene} on the rooms kept for deciding. ${before ? "The model before" : "Its rules"} passed ${c.baseline_passes}. On it since ${wnDate(on.at)}.` : on ? `On it since ${wnDate(on.at)}.`
+        : !(r.profile && r.profile.variant === "sim") ? "Not simulated: it keeps its rules." : row.models.length ? `${wnCount(row.models.length, "trained model")} saved for it, not in use.` : "No trained model fits it yet."),
+      back,
+      row.promotions.length ? h("details", { class: "fold", "data-winner-history": id }, h("summary", {}, icon("chev", "chev"), h("b", {}, "History")), h("ol", { class: "tr-past" }, row.promotions.map(past))) : null));
 }
 
 function renderWinners() {
@@ -137,7 +144,7 @@ function renderWinners() {
   const opened = [...box.querySelectorAll("details[open]")].map((e) => e.dataset.winnerHistory), on = WN.rows.filter((r) => r.on).length;
   $("winners-sum").textContent = on ? `on ${wnCount(on, "robot")}` : "none on a robot";
   keepFocus(box, () => setKids(box, WN.error ? h("p", { class: "tr-err", role: "alert", "data-winners-error": "" }, `The record of trained models did not answer: ${WN.error}`) : null, wnOfferCard(),
-    WN.rows.length ? WN.rows.map(wnRobot) : WN.error ? null : h("div", { class: "dim" }, "No simulated robot is set up here.")));
+    WN.error ? null : S.robots.length ? h("div", { class: "rl-grid wn-robots" }, S.robots.map((r) => WN.rows.find((x) => x.robot.id === r.id) || { robot: r, on: null, models: [], promotions: [] }).sort((a, b) => !!b.on - !!a.on).map(wnRobot)) : h("div", { class: "dim" }, "No robot is set up here.")));
   for (const [id, value] of kept) { const again = $(id); if (again) again.value = value; }
   for (const id of opened) { const again = box.querySelector(`[data-winner-history="${CSS.escape(id)}"]`); if (again) again.open = true; }
   if (wnWanted() && WN.linked !== location.hash && WN.loaded) {

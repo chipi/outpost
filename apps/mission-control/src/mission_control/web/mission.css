@@ -16,6 +16,8 @@
 .page { display: grid; grid-template-columns: 360px minmax(0, 1fr); }
 .page.alone { display: block; background: none; }
 .page.alone .mc-left { max-width: 860px; margin: 0 auto; border: 0; background: none; }
+.page.alone.tiles .mc-left { max-width: none; } .page.tiles .mc-side > header { display: none; } .page.tiles .mc-side > .panel { background: none; border: 0; padding: var(--sp-5) var(--sp-4); }      /* its own heading is on the page, the way back is in the bar */
+.mc-crumb { display: flex; align-items: center; gap: 6px; min-width: 0; } .mc-crumb[hidden] { display: none; } .mc-crumb b { font-weight: 500; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.on-fleet { display: flex; flex-direction: column; min-height: 100dvh; } body.on-fleet > main { flex: 1; }
 body.on-mission { display: flex; flex-direction: column; height: 100dvh; }
 body.on-mission > .page { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
