@@ -11,10 +11,12 @@ import argparse
 from pathlib import Path
 
 from duck.nav import controller_args
+from duck.nav.kit import DUCK_KIT
 from duck.nav.run import Navigator
 from duck.nav.runlog import RunLog
 from duck.robot import SITES
-from navcore import payload as core
+from navcore import payload as core, playback
+from navcore.generic import load
 from navcore.goals import NAV_FIXES, nav_fixes
 
 NAME, VERSION = "duck-lab", "0.2.0"
@@ -44,6 +46,8 @@ class Payload(core.Payload):
 
 
 def main() -> None:
+    if playback.asked():
+        return playback.main(load, DUCK_KIT.load_plugins)
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)      # `--model` (gone, RFC-0044 step 6b) must not read as `--models`
     for k in ("robot", "depth", "map"):
         ap.add_argument(f"--{k}", type=Path, required=True, help=f"the robot's {k} socket")

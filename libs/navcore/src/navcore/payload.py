@@ -257,7 +257,7 @@ def add_inputs_arg(ap) -> None:
 def keep_inputs(path: Path | None, sockets: dict, name: str, version: str, variant: str | None) -> None:
     """Called before the payload is built: its navigator listens from its first line on. `serve` closes the file. Nothing when no file is asked for."""
     if path is not None:
-        told.keep(path, sockets, {"program": name, "version": version, "args": sys.argv[1:], "variant": variant}, time.monotonic)
+        told.keep(path, sockets, {"program": name, "version": version, "args": sys.argv[1:], "variant": variant, "wall_ns": time.time_ns()}, time.monotonic)
 
 
 def serve(payload: Payload, listen: Path, label: str = "payload") -> None:
