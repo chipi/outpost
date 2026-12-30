@@ -397,6 +397,9 @@ test-host: sync-libs sync-gate ## The NXT host kinds start the LEGO connector in
 	  if (cd libs/simhost && uv run --frozen python tests/test_image_face.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/simhost/tests/test_image_face.py"; \
 	  else echo "FAIL libs/simhost/tests/test_image_face.py"; cat $$log; rm -f $$log; echo "test-host FAIL"; exit 1; fi; rm -f $$log
 	@log=$$(mktemp); \
+	  if (cd libs/simhost && uv run --frozen python tests/test_reader_simcamera.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/simhost/tests/test_reader_simcamera.py"; \
+	  else echo "FAIL libs/simhost/tests/test_reader_simcamera.py"; cat $$log; rm -f $$log; echo "test-host FAIL"; exit 1; fi; rm -f $$log
+	@log=$$(mktemp); \
 	  if (cd libs/simhost && uv run --frozen python tests/test_perception.py) >$$log 2>&1; then grep -E "^SKIP" $$log || true; echo "PASS libs/simhost/tests/test_perception.py"; \
 	  else echo "FAIL libs/simhost/tests/test_perception.py"; cat $$log; rm -f $$log; echo "test-host FAIL"; exit 1; fi; rm -f $$log
 	@echo "test-host PASS"

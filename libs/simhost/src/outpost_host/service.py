@@ -565,15 +565,6 @@ class Service:
                     cancelled = slot.cancel
                 if cancelled:
                     raise _Cancelled()
-                sensors = self.reader.start(job, running) if self.reader is not None else None      # beside the gate, before the referee: a reader that fails is a row that says so, the robot is up
-                why = self.reader.failure(sensors) if self.reader is not None else None
-                if why:
-                    self.say(f"outpost-host: {job.robot}: its sensor reader failed, and the robot is up without it: {why}")
-                with self._mutex:
-                    slot.sensors = sensors
-                    cancelled = slot.cancel
-                if cancelled:
-                    raise _Cancelled()
                 face = self.face.start(job, running) if self.face is not None else None       # before the referee, which finds its socket answering: a face that fails fails the `up`
                 with self._mutex:
                     slot.face = face
@@ -583,6 +574,15 @@ class Service:
                 image = self.image_face.start(job, running) if self.image_face is not None else None      # the depth camera's, beside the face and never in its place: a face that fails fails the `up`
                 with self._mutex:
                     slot.image = image
+                sensors = self.reader.start(job, running) if self.reader is not None else None      # after the image face, whose socket a simulated camera's reader reads, and before the referee: a reader that fails is a row that says so, the robot is up
+                why = self.reader.failure(sensors) if self.reader is not None else None
+                if why:
+                    self.say(f"outpost-host: {job.robot}: its sensor reader failed, and the robot is up without it: {why}")
+                with self._mutex:
+                    slot.sensors = sensors
+                    cancelled = slot.cancel
+                if cancelled:
+                    raise _Cancelled()
                 perception = self.perception.start(job, running) if self.perception is not None else None      # after the face and the image face (its image socket) and before the referee; one that fails is a row that says so, the robot is up
                 why = self.perception.failure(perception) if self.perception is not None else None
                 if why:

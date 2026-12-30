@@ -836,6 +836,20 @@ revert is made before another client can acquire the controller. `device.setting
 follows `fake.preset`). A device that refuses the revert is logged and its names are retried at the
 next release.
 
+## The simulated camera (`simcamera`, built 2026-12-30)
+
+A simulated robot's camera as one stream, `color`, read from the image face's socket
+(`camera.image`, RFC-0053 4.3), so a page shows it as it shows a real camera. The host service
+starts it for a simulated robot whose depth camera is rendered.
+
+- **A picture only while somebody watches.** A render holds the gate, so `read` asks for one only
+  while `Device.watched(stream)` says a browser is subscribed or a recording runs, and at most
+  twice a second. The reader sets `watched`; any other driver may ignore it.
+- **Its row is view only**: it names no `control` and no `recordings` address. The referee records
+  for a goal through the control address a row names, and that would render for the whole drive.
+- It reads the picture and its intrinsics alone. No pose, no truth, nothing sent back (ADR-0022).
+- Not measured: what two pictures a second cost a drive that is being watched.
+
 ## Detections (V7)
 
 A device whose camera runs a model declares `compute.inference` and offers a stream of kind

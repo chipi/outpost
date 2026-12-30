@@ -6,7 +6,10 @@ Who gets a reader (ADR-0042's amendment of 2026-12-22 (second), RFC-0043's amend
 entry whose robot's merged profile (the `real` variant) has a sensor that names a sensor page (`sensors.<id>.sensor`) whose page has a `driver` (runfile.sensorreaders). The device is
 the page's driver, the serial the unit's on the sensor's port, and `--gate` is the robot's gate address, so a setting on the reader needs the Workshop to hold the gate's lease
 (libs/sensor's lease rule; watching and recording do not). No setting is passed: the maker's defaults (no real camera is on a robot yet; the profile's `driver` settings are open, RFC-0043). A simulated entry never
-gets a real reader (it may get the simulated camera's face, `outpost_host.face`, which asks `names_a_driver`). The registration's temporary `reader` switch, and the fake reader it
+gets a real reader (it may get the simulated camera's face, `outpost_host.face`, which asks `names_a_driver`).
+A simulated robot whose depth camera is rendered (`declares_image`) gets the reader on that camera's image socket instead (device `simcamera`), so a page shows it as it shows a real one.
+That row is for watching only and gives no control and no recordings address: whoever starts a goal records through every control address it finds, and a recording would render for the
+whole drive. The registration's temporary `reader` switch, and the fake reader it
 started, are gone.
 
 A reader that cannot start does not fail the robot: the robot is up and the reader's row says `{state: "failed", reason}` (also for a profile that names more than one sensor with a
@@ -24,10 +27,11 @@ from pathlib import Path
 
 from runfile import profile, registry, sensorreaders
 
-from outpost_host.drivers import _profile, _repo_path, start_daemon
+from outpost_host.drivers import _profile, _repo_path, declares_image, start_daemon
 from outpost_host.simulator import command_of, terminate
 
 PROGRAM = "outpost-sensor"
+SIM_CAMERA = "simcamera"        # libs/sensor's driver of the image socket
 READY_S = 30.0                  # the contract's bound for the address file: chosen there, not measured
 CONTRACT = 1
 ADDRESS_FILE = "outpost-sensor.address.json"        # in the entry's folder; its path is the token a stop matches the command line by
@@ -80,7 +84,7 @@ def names_a_driver(job) -> bool:
         return False
 
 
-def _plan(job) -> dict | None:
+def _plan(job, running=None) -> dict | None:
     """None: this entry has no reader. `{"device", "serial", "unit"}` to start one, or `{"reason"}` when the profile names one that cannot be started (with `unit` when the unit was found:
     a unit with no serial is a failure after it was found, and the row names it). `serial` None with `gate` True is a gate driver's (ADR-0042's amendment of 2026-12-23): its device is
     the robot's gate, whose address `_start` gives, and it is the one reader for every sensor of the robot that names such a page, real or simulated."""
@@ -93,6 +97,9 @@ def _plan(job) -> dict | None:
         for sid in sorted(found):       # the simulated brick puts a sensor in its `sensors` by the port the profile names, so with none the gate would list nothing and the reader would fail with no word about why
             if not (isinstance(declared.get(sid), dict) and isinstance(declared[sid].get("port"), str) and declared[sid]["port"]):
                 return {"reason": f"sensors.{sid}: the profile names no port, so the simulated gate lists no reading for it"}
+        if not found:
+            image = _image_socket(job, running)
+            return {"device": SIM_CAMERA, "serial": str(image), "unit": None, "view_only": True} if image is not None else None
     else:
         found = _sensors_of(job, "real")
     if not found:
@@ -108,6 +115,15 @@ def _plan(job) -> dict | None:
     if not row["serial"]:      # no guessing on a robot: the first device found may be another one (the desk, with no --gate, keeps that)
         return {"reason": f"the unit at port {row['port']!r} has no serial: the reader would guess the device", "unit": row["unit"]}
     return {"device": row["driver"], "serial": row["serial"], "unit": row["unit"]}
+
+
+def _image_socket(job, running) -> Path | None:
+    """The image socket of a simulated robot whose profile declares a rendered depth camera, or None. Read from the running host as the image face reads it."""
+    from outpost_host.imageface import _socket_of
+    try:
+        return _socket_of(job, running) if declares_image(_profile(job)) else None
+    except Exception:       # as `_plan`: what cannot be read is the simulator's and the referee's to say
+        return None
 
 
 def _failed(job, reason: str, unit: dict | None = None) -> dict:
@@ -132,10 +148,12 @@ def _unit_of(job) -> dict | None:
     return plan.get("unit") if plan else None
 
 
-def _sensors(job, doc: dict, unit: dict | None = None) -> dict:
+def _sensors(job, doc: dict, unit: dict | None = None, view_only: bool = False) -> dict:
     """What the row and /status give for the robot's readers: `{<robot>: {<reader name>: {...}}}`, the reader's addresses, the folder its recordings go to (what the run's
     merge, TruthCopy.add_part, reads a recording from: the service and the runner are on one machine), and its device and contract as its address file states them. One
     reader per robot is all that is built (`_plan` refuses more); the shape holds several, and the folder here is then per reader."""
+    if view_only:
+        return {job.robot: {doc["name"]: {"name": doc["name"], "ws": doc["ws"], "device": doc.get("device"), "contract": doc["contract"]}}}
     return {job.robot: {doc["name"]: {"name": doc["name"], "ws": doc["ws"], "control": doc["control"], "recordings": doc["recordings"],
                                       "recordings_dir": str(job.state / STATE / "recordings"), "device": doc.get("device"), "contract": doc["contract"],
                                       **({"unit": unit} if unit else {})}}}
@@ -158,7 +176,7 @@ class Reader:
         """The reader started for this entry, its sensors (see `_sensors`); None when the entry has no reader (nothing is started, nothing is written); or the failed row
         (`{state: "failed", reason}`) when its profile names one that cannot be started: the robot is up all the same (ADR-0042's amendment of 2026-12-22 (second), point 5)."""
         try:
-            plan = _plan(job)
+            plan = _plan(job, running)
         except Exception as exc:        # a profile or a registration that cannot be read is the reader's row too: the robot's own up says its own errors
             return _failed(job, f"{type(exc).__name__}: {exc}")
         if plan is None:
@@ -199,7 +217,7 @@ class Reader:
                 raise RuntimeError(f"{PROGRAM} exited {code}: {self._line(job)}")
             doc = _read_address(job)
             if doc is not None and doc.get("pid") == proc.pid and self._ready(doc):
-                return _sensors(job, doc, plan.get("unit"))
+                return _sensors(job, doc, plan.get("unit"), plan.get("view_only", False))
             time.sleep(0.2)
         raise RuntimeError(f"{PROGRAM} did not answer within {self.ready_s:g} s (its address file {address}): {self._line(job)}")
 
@@ -230,7 +248,10 @@ class Reader:
         """What up.json keeps so that a later service looks for this reader: no address (the address file has them), no secret. A reader that failed to start is kept as the failure
         (`failed`), so the row survives a restart of the service and nothing is looked for."""
         reason = self.failure(sensors)
-        return {"name": job.robot, "failed": reason} if reason else {"name": job.robot, "address_file": str(address_file(job))}
+        if reason:
+            return {"name": job.robot, "failed": reason}
+        view_only = any("control" not in r for rows in (sensors or {}).values() for r in rows.values())
+        return {"name": job.robot, "address_file": str(address_file(job)), **({"view_only": True} if view_only else {})}
 
     def stop(self, job) -> None:
         """The entry's reader stopped, whether or not the profile names a camera now (the pid file says there is one): SIGTERM, SIGKILL after the grace, reaped; only
@@ -262,4 +283,4 @@ class Reader:
         hello = _rpc(doc["control"], "hello")
         if not (isinstance(hello, dict) and hello.get("protocol") == PROGRAM and hello.get("contract") == CONTRACT):
             return None
-        return _sensors(job, doc, _unit_of(job))
+        return _sensors(job, doc, _unit_of(job), isinstance(record, dict) and record.get("view_only") is True)
