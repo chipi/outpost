@@ -31,7 +31,8 @@ import { sensorFromFrame, sensorFromTrunk, trunkQuat, axes as sensorAxes, FOV_DE
 import { statusOf, glyph, label } from '../../lib/status.js';
 import { aboutT, problemSpans } from './problems.js';
 import { lowest, clearanceAt, segmentsOf, scaleOf } from './clearance.js';
-import { mountTopBar } from '../../lib/brand.js';
+import { crumbsOf, mountTopBar } from '../../lib/brand.js';
+import { createRunsPage } from './runs.js';
 import { lazyOpen } from '../../lib/lazy.js';
 import { mountProvenance } from '../../lib/provenance.js';
 import { createTimeMode } from './timemode.js';
@@ -235,11 +236,14 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   let busy = 0, laidOut = false;
 
   document.body.innerHTML = TEMPLATE;
-  // the bar (UXS-003): the crumbs are Scenes / the scene's picker / the run's picker; the page switch is this run's views; one Commands button
+  // the bar (UXS-003): the crumbs are Runs / the scene's picker / the run's picker; the page switch is this run's views; one Commands button
   const bar = mountTopBar($('topbar'), { app: 'observatory', themeControl: $('themeBtn'), commands: true,
-    crumbs: { path: [{ label: 'Scenes', href: '#scenes' }, { node: $('sceneBtn') }, { node: $('runBtn') }] } });
+    crumbs: { path: [{ label: 'Runs', href: '#scenes' }, { node: $('sceneBtn') }, { node: $('runBtn') }] } });
+  // the start page is a section of the app, as Training and Evaluations are: its crumb is their menu, and the run's crumbs go (shell.css)
+  const sections = crumbsOf({ section: { label: 'Runs', items: [{ label: 'Runs', href: '#scenes', current: true }, { label: 'Training', href: '../../training' }, { label: 'Evaluations', href: '../../evaluations' }] } });
+  sections.id = 'startCrumbs'; $('topbar').querySelector('[data-slot="crumbs"]').append(sections);
   const scenesLink = $('topbar').querySelector('.ui-crumbs > a');
-  scenesLink.id = 'scenes-link'; scenesLink.title = 'All scenes and runs';
+  scenesLink.id = 'scenes-link'; scenesLink.title = 'All runs';
   bar.commands.id = 'paletteBtn';
   const runPage = Object.assign(document.createElement('a'), { textContent: 'Run', id: 'runPage' });
   runPage.setAttribute('aria-current', 'page');
@@ -738,35 +742,24 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     if (M.sensorsOn) await sensors.show(M.t); else sensors.hide();
     if (T?.nodes['g.channels']) renderTree();       // the channel rows say whether the pane shows them
   }
+  let runsPage = null;
   function scenesPage() {
     play(false);
     sensors.close(); M.sensorsOn = false;
     app.classList.add('scenes');
     M.runId = null; store.close(); built = false;
     writeHash();
-    // the run list: each run by its readable title (the API's `title`; its key in the tooltip), when it started, and a robot filter that
-    // Mission Control's "all runs of this robot" opens with ?robot=<id>
-    const robots = [...new Set(M.index.scenes.flatMap((s) => s.runs.map((r) => r.robot)).filter(Boolean))].sort();
-    const want = robots.includes(M.robotFilter) ? M.robotFilter : '';
-    const scenes = M.index.scenes.map((s) => ({ ...s, runs: want ? s.runs.filter((r) => r.robot === want) : s.runs })).filter((s) => !want || s.runs.length);
-    const total = scenes.reduce((n, s) => n + s.runs.length, 0);
-    const when = (ns) => (ns ? new Date(ns / 1e6).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-    $('scenespage').innerHTML = `<div class="runfilter"><label for="robotFilter">Robot</label><select id="robotFilter"><option value="">all robots</option>`
-      + robots.map((r) => `<option value="${esc(r)}" ${r === want ? 'selected' : ''}>${esc(r)}</option>`).join('') + `</select>`
-      + `<span class="dim">${total} runs${want ? ` of ${esc(want)}` : ''}</span></div>`
-      + scenes.map((s) => `<div class="sc"><h2>${esc(s.name)}</h2><span class="dim">${esc(s.id === s.kind ? s.kind : s.id + ' · ' + s.kind)} · ${s.runs.length} runs</span>`
-      + '<table><thead><tr><th>run</th><th>started</th><th>robot</th><th>length</th><th>verdict</th><th>events</th></tr></thead><tbody>'
-      + s.runs.map((r) => `<tr data-scene="${esc(s.id)}" data-run="${esc(r.key)}"><td class="rtitle" title="${esc(r.key)}"><b>${esc(r.title || r.id)}</b></td>`
-        + `<td class="dim">${esc(when(r.started_at_ns))}</td><td>${esc(r.robot)}</td><td class="num">${r.length_s} s</td>`
-        + `<td>${runBadge(r)}</td><td class="num">${r.events}</td></tr>`).join('')
-      + '</tbody></table></div>').join('');
-    $('robotFilter').onchange = (e) => {
-      M.robotFilter = e.target.value;
-      const q = new URLSearchParams(location.search);
-      if (M.robotFilter) q.set('robot', M.robotFilter); else q.delete('robot');
-      history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
-      scenesPage();
-    };
+    // every run as a tile (runs.js); a robot filter that Mission Control's "all runs of this robot" opens with ?robot=<id>
+    runsPage ??= createRunsPage({
+      host: $('scenespage'), api: API, json, badge: runBadge, open: (scene, run) => window.miniview.load(scene, run), robot: () => M.robotFilter,
+      setRobot(id) {
+        M.robotFilter = id;
+        const q = new URLSearchParams(location.search);
+        if (id) q.set('robot', id); else q.delete('robot');
+        history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+      },
+    });
+    runsPage.show(M.index);
     renderChrome();
     return null;
   }
@@ -1519,7 +1512,7 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
     const r = M.runId ? M.run : null, live = r?.status === 'live';
     const real = r ? `${M.sceneId} / ${r.id}, ${live ? (M.follow ? 'recording, following its end' : 'recording') : `${r.status} · ${endWord(r)}`}` : 'no run open';
     const truth = r && !stream('truth.pose')?.missing;
-    const parts = { real, live, keys: KEYS,
+    const parts = { real, live, keys: r ? KEYS : [],
       derived: truth ? 'the belief\'s distance from truth, from the two poses' : '',
       notShown: [r && !truth ? 'truth (the run recorded none)' : '', M.clr && !M.clr.available ? `clearance (${plainWhy(M.clr.why)})` : ''].filter(Boolean).join('; ') };
     if (setProv) setProv(parts); else setProv = mountProvenance($('prov'), parts);
@@ -2028,7 +2021,6 @@ export function createShell(adapter, { title = 'miniview', eye = false, watch = 
   };
 
   $('scenes-link').onclick = (e) => { e.preventDefault(); window.miniview.scenes(); };
-  $('scenespage').onclick = (e) => { const tr = e.target.closest('tr[data-run]'); if (tr) window.miniview.load(tr.dataset.scene, tr.dataset.run); };
   $('layoutSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) window.miniview.setView(b.dataset.view); };
   $('frameSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) window.miniview.setFrame(b.dataset.frame); };
   $('beliefBtn').onclick = () => setBelief(!M.belief);

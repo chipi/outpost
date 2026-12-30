@@ -52,7 +52,7 @@ $('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme 
 // ---- the bar: Scenes / the scene / the run; the page switch Run, Debrief, Watch (no Compare: its own RFC) ----
 const bar = mountTopBar($('topbar'), {
   app: 'observatory', themeControl: $('themeBtn'), commands: true,
-  crumbs: { path: [{ label: 'Scenes', href: '../three/#scenes' }, { label: sceneId, href: `../three/#${new URLSearchParams({ scene: sceneId })}` }, { label: runName }] },
+  crumbs: { path: [{ label: 'Runs', href: '../three/#scenes' }, { label: sceneId, href: `../three/#${new URLSearchParams({ scene: sceneId })}` }, { label: runName }] },
   nav: [{ label: 'Run', href: runHref(null) }, { label: 'Debrief', current: true }, { label: 'Watch', href: watchHref }],
 });
 

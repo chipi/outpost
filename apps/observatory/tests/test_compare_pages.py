@@ -176,7 +176,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     check(f"{tag}: a tile says how many tries passed and draws one dot a try, from the API's verdicts",
                           all(t["forms"] == [form.get(v, "unjudged") for p in e["played"] for v in p["verdicts"]] and t["lines"][0].startswith(f"{e['counts']['pass']} of {e['runs']} passed")
                               and t["said"].endswith(f"{e['counts']['pass']} of {e['runs']} passed") for t, e in zip(st["tiles"], listing)) and any("unjudged" in t["forms"] for t in st["tiles"]), st["tiles"])
-                    check(f"{tag}: the bar's section menu marks Evaluations", st["section"] == [["Training", None], ["Evaluations", "page"], ["Scenes", None]], st["section"])
+                    check(f"{tag}: the bar's section menu marks Evaluations", st["section"] == [["Runs", None], ["Training", None], ["Evaluations", "page"]], st["section"])
                     check(f"{tag}: Compare is disabled until two are picked; the footer says Real, Derived, Not shown",
                           st["go"] == "true" and all(wd in st["prov"] for wd in ("Real", "Derived", "Not shown")), (st["go"], st["prov"][:100]))
                     check(f"{tag}: the body is the theme's own --surface-0 and the headline Sans", st["bg"] == rgb(st["surface0"]) and "IBM Plex Sans" in st["hfont"], (st["bg"], st["surface0"]))

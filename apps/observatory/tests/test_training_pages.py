@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     check(f"{tag} list: the robot's picture is one the server has", page.evaluate(f"document.querySelector('[data-id=\"{a}\"] .rl-pic img').naturalWidth") > 0)
                     check(f"{tag} list: the headline counts them, in the text face; the footer says Real and Not shown", cm["headline"] == "6 trainings"
                           and "IBM Plex Sans" in cm["hfont"] and "Real" in cm["prov"] and "Not shown" in cm["prov"], (cm["headline"], cm["hfont"]))
-                    check(f"{tag} list: the bar's section menu names both pages and marks Training", [x for x in cm["nav"] if x[0] != "Scenes"] == [["Training", "page"], ["Evaluations", None]], cm["nav"])
+                    check(f"{tag} list: the bar's section menu names both pages and marks Training", [x for x in cm["nav"] if x[0] != "Runs"] == [["Training", "page"], ["Evaluations", None]], cm["nav"])
                     check(f"{tag} list: the body is the theme's own --surface-0", cm["bg"] == rgb(cm["surface0"]) and cm["theme"] == scheme, (cm["bg"], cm["surface0"], cm["theme"]))
                     check(f"{tag} list: no horizontal scroll of the page", not cm["hscroll"])
                     page.click("[data-view=list]")
@@ -170,7 +170,7 @@ with tempfile.TemporaryDirectory() as tmp:
                           and "mean_reward" in run["words"]["Metrics"] and run["words"]["Hardware it reported"] == "a test machine" and not run["wordsHidden"], (run["wordsLabel"], run["words"]))
                     check(f"{tag} run: the recipe is shown as submitted", json.loads(run["recipe"]) == F.RECIPE)
                     check(f"{tag} run: the body is the theme's own --surface-0, and the footer says Real", cm["bg"] == rgb(cm["surface0"]) and cm["theme"] == scheme and "Real" in cm["prov"])
-                    check(f"{tag} run: the bar marks Training", [x for x in cm["nav"] if x[0] != "Scenes"] == [["Training", "page"], ["Evaluations", None]], cm["nav"])
+                    check(f"{tag} run: the bar marks Training", [x for x in cm["nav"] if x[0] != "Runs"] == [["Training", "page"], ["Evaluations", None]], cm["nav"])
                     if w < 600:
                         check(f"{tag} run: no horizontal scroll on a phone", not cm["hscroll"])
 

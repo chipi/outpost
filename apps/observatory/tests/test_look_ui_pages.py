@@ -399,14 +399,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         check("the page links the kit's ui.css", pg.evaluate("[...document.styleSheets].some((s) => (s.href || '').endsWith('/lib/ui.css'))"))
 
         # the runs list: five benign verdicts and one abnormal, one coloured verdict (a glyph and a word with it)
-        rows = pg.evaluate("""[...document.querySelectorAll('#scenespage tr[data-run]')].filter((r) => r.dataset.scene === 'empty-floor').map((r) => {
-          const b = r.querySelector('.ui-badge'); return [r.dataset.run.split('/').pop(), b ? b.dataset.status : null, b ? b.textContent.trim() : r.cells[4].textContent.trim()]; })""")
+        rows = pg.evaluate("""[...document.querySelectorAll('#scenespage [data-run]')].filter((r) => r.dataset.scene === 'empty-floor').map((r) => {
+          const b = r.querySelector('.ui-badge'); return [r.dataset.run.split('/').pop(), b ? b.dataset.status : null, b ? b.textContent.trim() : null]; })""")
         by = {r[0]: r for r in rows}
         coloured = [r for r in rows if r[1] not in ("neutral", None, "live", "ok")]
         check("the runs list shows 5 benign and 1 abnormal verdict as exactly one coloured badge", [r[0] for r in coloured] == ["trap"], rows)
         check("... a correct end is neutral, the trap is an alert with its glyph and word", by["ended1"][1] == "neutral" and by["trap"][1] == "alert"
               and "trapped" in by["trap"][2] and by["trap"][2] != "trapped", by)
-        reached = pg.evaluate("[...document.querySelectorAll('#scenespage tr[data-run]')].filter((r) => r.dataset.run.endsWith('0042')).map((r) => r.querySelector('.ui-badge')?.dataset.status)")
+        reached = pg.evaluate("[...document.querySelectorAll('#scenespage [data-run]')].filter((r) => r.dataset.run.endsWith('0042')).map((r) => r.querySelector('.ui-badge')?.dataset.status)")
         check("... reached reads as ok", reached == ["ok"], reached)
 
         # the live indicator is --status-live, with the live glyph, never the error colour

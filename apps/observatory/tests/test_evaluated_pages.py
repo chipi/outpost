@@ -236,8 +236,8 @@ with tempfile.TemporaryDirectory() as tmp:
         check("a run recorded before time_s has the refusal's time from the run's start", seen["stopped2"][0].endswith("stopped after 2 s: no room to turn"), seen["stopped2"])
         check("a goal refused before it moved is `refused`", seen["refused0"][0].endswith("refused") and seen["refused0-status"].endswith("refused"), seen["refused0"])
         page.evaluate("window.miniview.scenes()")
-        page.wait_for_function("document.querySelectorAll('#scenespage tr[data-run]').length >= 10", timeout=20000)
-        listed = dict(page.evaluate("[...document.querySelectorAll('#scenespage tr[data-run]')].map((r) => [r.dataset.run.split('/').pop(), "
+        page.wait_for_function("document.querySelectorAll('#scenespage [data-run]').length >= 10", timeout=20000)
+        listed = dict(page.evaluate("[...document.querySelectorAll('#scenespage [data-run]')].map((r) => [r.dataset.run.split('/').pop(), "
                                     "r.querySelector('.ui-badge .ui-word').textContent])"))
         check("must fail: the scenes page lists each run with the evaluator's verdict where it has one",
               (listed["fail1"], listed["low1"], listed["pass1"], listed["old1"]) == ("FAIL", "NO VERDICT", "PASS", "timeout"), listed)

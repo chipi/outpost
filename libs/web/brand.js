@@ -144,7 +144,7 @@ function slot(el, name) {
 // link when it has an href, and the last one is the page itself. A page with none passes none and needs no [data-slot="crumbs"].
 // A part may be the page's own element instead (`node`, e.g. a picker button that opens a list): it is placed as it is, and the page keeps it up to date.
 //   crumbs: { section: { label, items: [{label, href, current?}] }, path: [{label, href?} | {node}] }
-function crumbsOf({ section, path = [] }) {
+export function crumbsOf({ section, path = [] }) {
   const nav = document.createElement('nav');
   nav.className = 'ui-crumbs'; nav.setAttribute('aria-label', 'Where you are');
   const sep = () => Object.assign(document.createElement('span'), { className: 'ui-crumbs-sep', textContent: '/' });
