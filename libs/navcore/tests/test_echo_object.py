@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 from navcore import plugins
 from navcore.navigator import Navigator
-from worldmodel.objects import Part
+from worldmodel.objects import Limits, Part
+from worldmodel.semantic_map import CONFIRM_N, Detection, SemanticMap
 
 from support import check, finish, profile
 
@@ -25,11 +26,12 @@ def cube(range_m, deg, side=0.10, confirmed=True):
     return SimpleNamespace(confirmed=confirmed, x=x, y=y, parts=[Part(x, y, side / 2, side / 2, 0.0, 0.0, side)])
 
 
-def remembered(range_m, *objects, stop=False, grid=OPEN, tag="ev3"):
+def remembered(range_m, *objects, stop=False, grid=OPEN, tag="ev3", semantic=None):
     nav = Navigator.__new__(Navigator)
     nav.range, nav.fp, nav.goal_clearance_m = plugins.load(profile(tag))["range_sensing"], profile(tag).footprint, None
     nav.blocked, nav._seen, nav._map_raw, nav._reread, nav._low_counts, nav.layer_m = [], set(), grid, [], False, 0.8
-    nav.semantic = SimpleNamespace(confirmed=lambda: [o for o in objects if o.confirmed]) if objects else None
+    nav.semantic = SimpleNamespace(answered=lambda: [o for o in objects if o.confirmed]) if objects else None
+    nav.semantic = semantic or nav.semantic
     nav._sem_lock = threading.RLock()
     view = nav.range.derive({"range_m": range_m, "t_ns": 1, "seq": 1}, {"t_ns": 1}, 0.0, POSE)
     view.placed, nav._block = True, view.block
@@ -61,4 +63,12 @@ got = remembered(0.55, cube(0.60, 0))
 check("one straight ahead is remembered straight ahead", on_axis(got), got)
 wall = {**OPEN, "cells": "".join("#" if 1.55 <= (i % W + 0.5) * RES <= 1.65 and 1.05 <= (i // W + 0.5) * RES <= 1.60 else "." for i in range(W * H))}
 check("a wall the map has comes first: its echo is not remembered at all", remembered(0.50, cube(0.60, 12), grid=wall) == [], remembered(0.50, cube(0.60, 12), grid=wall))
+m = SemanticMap({"cube": {}}, limits=Limits(walk_over_m=0.01, overhead_m=0.3, stand_m=0.25, assoc_m=0.15, unique_m=1.5, vantage_m=0.25, vantage_rad=0.26))
+m.places_needed = 2
+side = cube(0.60, 12)
+for n in range(1, CONFIRM_N + 1):
+    m.integrate([Detection("cube", side.x - POSE[0], side.y - POSE[1], 0.05, 0.0, 0.1, 0.6)], POSE)
+    got = remembered(0.55, semantic=m)
+    check(f"a cube a remote model saw {n} times from one place, so not sure yet: its echo is " + ("at the cube" if n == CONFIRM_N else "on the axis"),
+          not m.confirmed() and (got[0][1] > 1.04 and m.objects[0].parts[0].distance(got[0]) < 0.03 if n == CONFIRM_N else on_axis(got)), got)
 finish("ECHO OBJECT")
