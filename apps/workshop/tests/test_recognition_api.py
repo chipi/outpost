@@ -13,6 +13,7 @@ from pathlib import Path
 
 from outpost_workshop import api
 from outpost_workshop.server import WorkshopServer
+from worlds import build
 
 REPO = Path(__file__).resolve().parents[3]
 SETS = Path("benches") / "recognition"
@@ -50,6 +51,7 @@ class Recognition(unittest.TestCase):
         self.assertEqual((t["where"], len(t["things"])), ("simulator", len(self.doc["things"])))
         for x in t["things"]:
             for m in t["models"]:
+                self.assertEqual((len(x["looks"]), sum(k["found"][m["id"]] for k in x["looks"])), (x["asked"], x["found"][m["id"]]), (x["id"], m["id"]))
                 self.assertEqual(x["asked"] - x["found"][m["id"]], sum(q["model"] == m["id"] for q in x["missed"]), (x["id"], m["id"]))
             for url in (x["picture"], *(q["picture"] for q in x["missed"])):
                 status, kind, body = self.get(url.removeprefix("api/v1"))
@@ -75,6 +77,27 @@ class Recognition(unittest.TestCase):
         for name in ("result.json", "nothing.png", "..%2F..%2Foak%2Foak-front.webp", "%2Fetc%2Fpasswd"):
             self.assertEqual(self.get(f"/recognition/{name}")[0], 404, name)
         self.assertEqual(self.get("/sensors/nothing/recognition")[0], 404)
+
+    def test_the_tested_things_can_be_put_in_a_world_and_each_colour_has_its_picture(self):
+        r = json.loads(self.get("/worlds/things")[2])
+        self.assertEqual([t["name"] for t in r["things"]], [t["name"] for t in self.doc["things"]])
+        site = {"do": "site", "size": [4, 4], "start": [0.5, 0.5, 0]}
+        for t in r["things"]:
+            build.build({"world": 1, "name": "one thing", "steps": [site, {"do": "put", "thing": t["thing"], "at": [2, 2], **({"colour": next(iter(t["colours"]))} if t["colours"] else {})}]})
+            self.assertEqual(t["picture"], next(iter(t["colours"].values()), t["picture"]), t["name"])
+            for url in (t["picture"], *t["colours"].values()):
+                self.assertEqual(self.get(url.removeprefix("api/v1"))[:2], (200, "image/png"), url)
+
+    def test_with_no_set_there_is_no_thing_to_pick(self):
+        shutil.rmtree(self.sensors / SETS)
+        self.assertEqual(json.loads(self.get("/worlds/things")[2]), {"where": None, "models": [], "things": []})
+
+    def test_a_worlds_floor_plan_is_served_whole_and_by_version(self):
+        w = self.server.workshop.worlds_post([], {"example": "family-flat"}, [])[1]
+        for path in (f"/worlds/{w['id']}/plan.svg", f"/worlds/{w['id']}/plan.svg?version=1", "/worlds/example:family-flat/plan.svg"):
+            status, kind, body = self.get(path)
+            self.assertEqual((status, kind, body[:4]), (200, "image/svg+xml", b"<svg"), path)
+        self.assertEqual(self.get(f"/worlds/{w['id']}/plan.svg?version=9")[0] in (400, 404), True)
 
     def test_a_picture_that_is_a_link_out_of_the_set_is_not_served(self):
         p = next((self.sensors / SETS).glob("*/ball.png"))

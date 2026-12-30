@@ -3,6 +3,7 @@
 import { api, badge, click, fail, h, plural, post, put, setThing, shell } from './common.js';
 import { item } from '../lib/parts/parts.js';
 import { live, picture } from '../lib/worldview.js';
+import { putThings } from './worldthings.js';
 
 const OPEN = ['proposed', 'running', 'asking', 'waiting'];
 const DETAIL = [['plain', 'Plain', 'only what you name'], ['furnished', 'Furnished', 'what belongs in such a place'], ['rich', 'Rich', 'furnished, with small things and colour']];
@@ -199,6 +200,7 @@ function drawWorld() {
   const v = world.versions[shownVersion() - 1];
   put(facts, wide, h('span', { class: 'muted', id: 'saved' }, `Version ${v.version}, saved`), h('span', { class: 'grow' }),
     at ? click(h('button', { class: 'ui-btn', type: 'button', id: 'back', disabled: !!ask }, `Go on from version ${at}`), async () => { try { await post(`worlds/${world.id}/back`, { base: world.version, to: at }); await load(world.id); } catch (e) { put(now, badge('error', 'not done'), ' ', words(e)); } }) : null,
+    at ? null : click(h('button', { class: 'ui-btn', type: 'button', id: 'put-things', disabled: !!ask }, 'Put a thing in'), () => putThings({ world: () => world, changed: () => load(world.id) })),
     click(h('button', { class: 'ui-btn', type: 'button', id: 'copy' }, 'Make a copy'), async () => { try { open((await post('worlds', { copy: { world: world.id, version: shownVersion() } })).id); } catch (e) { put(now, badge('error', 'not copied'), ' ', words(e)); } }),
     click(h('button', { class: 'ui-btn', type: 'button', id: 'away' }, world.away ? 'Bring back' : 'Put away'), async () => { try { world.away = (await post(`worlds/${world.id}/away`, { away: !world.away })).away; drawWorld(); } catch (e) { put(now, badge('error', 'not done'), ' ', words(e)); } }));
   if (strip.childElementCount !== world.versions.length) {
