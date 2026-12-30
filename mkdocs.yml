@@ -165,6 +165,7 @@ nav:
     - "RFC-0063 — Say what world you want": rfc/RFC-0063-worlds-and-the-shared-harness.md
     - "RFC-0064 — The harness: a job, its tools, its limits": rfc/RFC-0064-the-harness.md
     - "RFC-0065 — A memory of things": rfc/RFC-0065-a-memory-of-things.md
+    - "RFC-0066 — What things are": rfc/RFC-0066-what-things-are.md
     - "RFC-0067 — Playback: a recorded drive through today's navigator": rfc/RFC-0067-playback-a-recorded-drive-through-todays-navigator.md
   - Product (PRD):
     - Overview: prd/README.md
