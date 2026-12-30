@@ -171,6 +171,34 @@ with image_face.ImageServer(tmp / "gap.sock", spaced, "oak", BLOCK, min_interval
         g.image()
         now[0] += 0.05                 # the client comes back 50 ms after each answer
     check("three asks in quick succession: the first at once, the next two wait out the 0.2 s between renders' starts", slept == [0.15, 0.15] and [round(b - a, 3) for a, b in zip(shots, shots[1:])] == [0.2, 0.2], (slept, shots))
+now, slept, shots = [0.0], [], []
+server = image_face.ImageServer(tmp / "unused2.sock", lambda: shots.append(now[0]) or render(), "oak", BLOCK, clock=lambda: now[0], sleep=lambda t: slept.append(t))
+view = image_face.ViewServer(tmp / "unused3.sock", server)
+view.view()
+now[0] = 0.1
+seen = [server.image({"max_age_ms": 500}), server.image({"max_age_ms": 500})]
+check("a watcher (`max_age_ms`) is given the render the navigator's view just made: no render, no wait", len(shots) == 1 and slept == [] and all(a["status"] == "answer" for a in seen), (shots, slept))
+check("... the same picture under the same id, encoded once", seen[0] is seen[1] and server.watched == {"shared": 2, "turns": 0}, server.watched)
+now[0] = 0.3
+view.view()
+check("... the view after it is a render of its own at once: the watcher took no turn", len(shots) == 2 and slept == [], (shots, slept))
+now[0] = 0.9
+server.image({"max_age_ms": 500})
+check("... and with nothing that young the watcher's is a render, at one turn", len(shots) == 3 and server.watched["turns"] == 1, (shots, server.watched))
+now[0] = 1.2
+server.image({})
+check("a caller that names no age always gets a new render, under a new id", len(shots) == 4 and server.image({})["frame"]["id"] != server.image({})["frame"]["id"], shots)
+
+
+def broken():
+    raise RuntimeError("the gate is restarting")
+
+
+server._render, now[0] = broken, now[0] + 0.3
+check("a render that fails is a failure to its caller, not the kept picture", server.image({}) == {"status": "unavailable", "reason": "render_failed"})
+check("... a watcher still has the last good one while it is young enough", server.image({"max_age_ms": 500})["status"] == "answer")
+now[0] += 0.3
+check("... and the failure once it is too old", server.image({"max_age_ms": 500}) == {"status": "unavailable", "reason": "render_failed"})
 check("the default spacing is a chosen 0.2 s (5 frames a second at most)", image_face.MIN_INTERVAL_S == 0.2)
 
 # ---- the host's image socket is no camera socket -------------------------------------------------------------------------------------------------------------------------------

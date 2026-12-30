@@ -630,6 +630,12 @@ the truth token for a face that needs one.
 **Tests:** `libs/simhost/tests/test_face.py` (the service), `libs/runner/tests/test_navapi_face.py`
 (the referee), `robots/duck/tests/test_face_program.py` (the program, against a fake body server).
 
+`camera.image` takes an optional `max_age_ms` (additive, 2026-12-30): when the last good render is no
+older, it is given again, the same picture under the same `id` and `captured_at_ns`, and no turn is
+used; otherwise the call is a render at its turn, and a render that fails is `render_failed`. Without
+it every call is a render, as before. Only the simulated camera's reader sends it (500), so somebody
+watching the camera takes next to no views from the navigator; the perception process never does.
+
 ## 1.16: `budget.usd` and `progress.spend`, what a goal may cost and what it did
 
 Additive, and the runner's alone: no navigator changes. `goal.start`'s `budget` may carry `usd`, the

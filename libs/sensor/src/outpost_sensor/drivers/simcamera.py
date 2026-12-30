@@ -18,6 +18,7 @@ from outpost_sensor.device import Device, DeviceError, Driver, Frame, Identity, 
 
 METHOD = "camera.image"
 RATE_HZ = 2          # chosen: the face gives at most 5 a second to all who ask, and the robot's own questions come first
+MAX_AGE_MS = 500     # the render the robot's own view just made is taken when it is this young (one comes every 0.44 s while it drives), so watching takes none of its turns
 TIMEOUT_S = 10.0     # as apps/perception's client of the same socket
 STREAM = "color"
 
@@ -46,12 +47,12 @@ class SimCameraDevice(Device):
         self._mode = self._intrinsics = None
         self._active, self._sequence, self._next, self._version = False, 0, 0.0, ""
 
-    def _call(self, method: str) -> dict:
+    def _call(self, method: str, **params) -> dict:
         try:
             with socket.socket(socket.AF_UNIX) as s:
                 s.settimeout(self.timeout)
                 s.connect(self.serial)
-                s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": {}}) + "\n").encode())
+                s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n").encode())
                 reply = json.loads(s.makefile("rb").readline())
             return reply["result"]
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -59,7 +60,7 @@ class SimCameraDevice(Device):
 
     def _picture(self) -> tuple[dict, dict] | None:
         """(frame, intrinsics) of one render, or None when the face says it cannot give one now."""
-        r = self._call(METHOD)
+        r = self._call(METHOD, max_age_ms=MAX_AGE_MS)
         return (r["frame"], r["intrinsics"]) if r.get("status") == "answer" else None
 
     def open(self) -> None:

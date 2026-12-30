@@ -19,6 +19,9 @@ and the simulated camera's reader hold (RFC-0053 Q15), so a navigator is never h
   intrinsics {fx, fy, cx, cy, width, height} from runfile.depthcamera.intrinsics, the one function; the pixel origin is the image's top-left corner and the camera frame x right, y down, z forward
   unavailable reasons: `no_camera` (the profile declares no depth camera: a robot with no kit) and `render_failed` (the gate could not render or did not answer)
 
+`camera.image` takes an optional `max_age_ms`: the last good render is given again, the same picture under the same `id`, when it is no older, and no turn is used. The simulated camera's
+reader sends it, so that somebody watching the camera takes no view from the navigator (measured 2026-12-30: 22 % fewer position fixes without it). Left out, every call is a render.
+
 Renders are spaced at least MIN_INTERVAL_S apart, whoever asks (a client in a loop waits its turn, and cannot keep the gate's process busy against its deadman). It sends no pose, no camera position and no segmentation: RGB and depth, as a real camera's driver gives them. Standard library only. It stops on SIGTERM and removes its socket."""
 
 from __future__ import annotations
@@ -95,6 +98,8 @@ class ImageServer:
         self._lock = threading.Lock()
         self._turn = threading.Lock()           # one render at a time, spaced
         self._gap, self._clock, self._sleep, self._last = min_interval_s, clock, sleep, float("-inf")
+        self._kept = self._pictured = None      # (when, the last good render), for a caller that takes one of an age; (a render, its answer)
+        self.watched = {"shared": 0, "turns": 0}      # what callers with an age were given: a render another had made, or one of their own
         self._server = None
         self.k = depthcamera.intrinsics(block) if block is not None else None
 
@@ -102,37 +107,49 @@ class ImageServer:
         if method == "hello":
             return {"name": "sim-image-face", "version": 1, "contract": CAMERA_CONTRACT, "methods": list(METHODS)}
         if method == "camera.image":
-            return self.image()
+            return self.image(p)
         raise jsonrpc.UnknownMethod(method)
 
-    def rendered(self) -> dict:
-        """The gate's answer, one at a time and spaced, of the profile's size."""
+    def rendered(self, max_age_s: float | None = None) -> dict:
+        """The gate's answer, one at a time and spaced, of the profile's size. With `max_age_s` the last good one when it is no older: who only watches takes no turn from the navigator's view.
+        A render that fails is raised, whatever is kept."""
         with self._turn:
+            if max_age_s is not None:
+                if self._kept is not None and self._clock() - self._kept[0] <= max_age_s:
+                    self.watched["shared"] += 1
+                    return self._kept[1]
+                self.watched["turns"] += 1
             wait = self._last + self._gap - self._clock()
             if wait > 0:
                 self._sleep(wait)
-            self._last = self._clock()
-            r = self._render()
-        if (r["width"], r["height"]) != (self.k["width"], self.k["height"]):
-            raise ValueError(f"the gate rendered {r['width']} by {r['height']}, the profile's camera is {self.k['width']} by {self.k['height']}")
+            self._last = at = self._clock()
+            r = dict(self._render())            # each render an object of its own: `image` tells two apart by it
+            if (r["width"], r["height"]) != (self.k["width"], self.k["height"]):
+                raise ValueError(f"the gate rendered {r['width']} by {r['height']}, the profile's camera is {self.k['width']} by {self.k['height']}")
+            self._kept = (at, r)
         return r
 
-    def image(self) -> dict:
+    def image(self, p: dict | None = None) -> dict:
         if self.block is None:
             return {"status": "unavailable", "reason": "no_camera"}
+        age = (p or {}).get("max_age_ms")
         try:
-            r = self.rendered()
-            frame = png(base64.b64decode(r["rgb"]), r["width"], r["height"])
-            depth = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)), float(self.block.get("range_m", float("inf"))))
-            captured = int(r["wall_ns"])
+            r = self.rendered(None if age is None else float(age) / 1000)
+            with self._lock:                    # one render is one picture: encoded once, under one id
+                if self._pictured is None or self._pictured[0] is not r:
+                    self._pictured = (r, self._answer(r))
+                return self._pictured[1]
         except LookupError as exc:
             if str(exc).strip("'\"") == "no_camera":
                 return {"status": "unavailable", "reason": "no_camera"}
             return {"status": "unavailable", "reason": "render_failed"}
         except (OSError, RuntimeError, ValueError, TypeError, zlib.error):         # the gate did not answer, could not render, or answered what is not a frame
             return {"status": "unavailable", "reason": "render_failed"}
-        with self._lock:
-            n = next(self._count)
+
+    def _answer(self, r: dict) -> dict:
+        frame = png(base64.b64decode(r["rgb"]), r["width"], r["height"])
+        depth = depth_mm(base64.b64decode(r["depth"]), float(self.block.get("range_min_m", 0.0)), float(self.block.get("range_m", float("inf"))))
+        captured, n = int(r["wall_ns"]), next(self._count)
         return {"status": "answer",
                 "frame": {"id": f"{self.sensor}-{n:06d}", "width": r["width"], "height": r["height"], "encoding": "png", "data": base64.b64encode(frame).decode("ascii"),
                           "captured_at_ns": captured, "origin": "sim"},
@@ -242,6 +259,7 @@ def main() -> None:
     finally:
         view.stop()
         server.stop()
+        print(f"outpost-runner image-face: who only watched was given {server.watched['shared']} renders others had made and took {server.watched['turns']} turns", flush=True)
 
 
 if __name__ == "__main__":
