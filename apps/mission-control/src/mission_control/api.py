@@ -33,6 +33,22 @@ STREAM_TIMEOUT_S = 60.0       # the event stream's own: its keepalive comes ever
 SSE_BATCH = 200
 
 
+def _finite(value):
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {k: _finite(v) for k, v in value.items()}
+    return [_finite(v) for v in value] if isinstance(value, (list, tuple)) else value
+
+
+def to_json(value) -> str:
+    """JSON a browser reads. It has no word for an infinite number (the nearest drop, when none is known), which Python would write as `Infinity`: null instead."""
+    try:
+        return json.dumps(value, allow_nan=False)
+    except ValueError:
+        return json.dumps(_finite(value), allow_nan=False)
+
+
 def redact_token(path: str) -> str:
     """A path for a log line, with the value of any `token` query parameter hidden (a `?token=` is a credential)."""
     return re.sub(r"(?i)([?&;]token=)[^&#\s]*", r"\1***", path)
@@ -930,7 +946,7 @@ def serve_events(h, c: Ctx) -> None:
     while not stopping.is_set():
         batch, gap = mc.bus.since(seq, SSE_BATCH)
         if gap:
-            h.wfile.write(f"event: gap\ndata: {json.dumps({'after': seq})}\n\n".encode())
+            h.wfile.write(f"event: gap\ndata: {to_json({'after': seq})}\n\n".encode())
             if not batch:
                 seq = 0                  # a Last-Event-ID from before a restart is ahead of the bus, which holds nothing yet: go on from its start
         for e in batch:
@@ -943,7 +959,7 @@ def serve_events(h, c: Ctx) -> None:
                 if e["t"] - last_state.get(e["robot"], -1e18) < 1.0 / state_hz - 1e-6:
                     continue
                 last_state[e["robot"]] = e["t"]
-            h.wfile.write(f"id: {e['seq']}\nevent: {e['kind']}\ndata: {json.dumps(e)}\n\n".encode())
+            h.wfile.write(f"id: {e['seq']}\nevent: {e['kind']}\ndata: {to_json(e)}\n\n".encode())
         h.wfile.flush()
         if not batch:
             if mc.bus.wait(seq, 1.0):
@@ -967,7 +983,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, status: int, payload: dict) -> None:
-        data = json.dumps(payload).encode()
+        data = to_json(payload).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
