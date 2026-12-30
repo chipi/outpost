@@ -844,7 +844,8 @@ class Sites:
             seen_by = loads(row["seen_by"])
             if robot not in seen_by:
                 seen_by.append(robot)
-            evidence = (loads(row["evidence"]) + list(rep.get("evidence", [])))[-MAX_EVIDENCE:]
+            had = loads(row["evidence"])
+            evidence = (had + [e for e in rep.get("evidence", []) if e not in had])[-MAX_EVIDENCE:]        # the whole map comes each time, with what was kept already
             self.store.execute(
                 "UPDATE objects SET x = ?, y = ?, parts = ?, confirmed = ?, landmark = MAX(landmark, ?), confidence = MAX(confidence, ?),"
                 " n = n + ?, last_seen = ?, seen_by = ?, evidence = ? WHERE site_id = ? AND id = ?",

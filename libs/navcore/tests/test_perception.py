@@ -167,6 +167,54 @@ nav.localisation.off = 0.05
 seam.now = answer(10, T0 + 11 * S, det("green_cube", x=1.0), age_s=1.0)
 look(nav, client, intake, 69.0)
 check("a correction of the belief since the capture is applied", any(q.kind == "green_cube" and math.isclose(q.x, 6.55, abs_tol=1e-6) for q in nav.semantic.objects), [(q.kind, q.x) for q in nav.semantic.objects])
+# where a thing was seen from, and how sure that was, is kept with the sighting; it decides nothing
+class Sure(Place):
+    """A localisation that says how sure it is. `lands`: corrections of 0.2 m that come while it is asked, one a time."""
+    def __init__(self, says, lands=0):
+        self.says, self.lands, self.asked = says, lands, []
+
+    def sure_at(self, t_ns):
+        self.asked.append(t_ns)
+        if self.lands:
+            self.lands, self.off = self.lands - 1, self.off + 0.2
+        return self.says
+
+
+def seen_with(loc):
+    n = navigator()
+    n.localisation, i = loc, Intake(INFO, straight)
+    for k, (cap, ahead, side) in enumerate(((9, 1.5, 0.0), (10, 1.0, 0.04), (11, 0.5, 0.0), (11, 0.9, 0.6)), 1):
+        seam.now = answer(k, T0 + cap * S, det(x=ahead, y=side), age_s=1.0)
+        look(n, client, i, 69.0)
+    return n, i
+
+
+SAYS = {"m": 0.045, "rad": 0.01, "view_s": 0.3}
+told, mute, unknown = Sure(SAYS), Place(), Sure(None)
+(a_nav, a_in), (b_nav, b_in), (c_nav, _) = seen_with(told), seen_with(mute), seen_with(unknown)
+first = a_nav.semantic.objects[0].evidence[0]
+check("a sighting keeps the robot's pose at the picture, the thing from there, and how sure the pose was", first["seen_from"] == {"pose": [4.5, 0.0, 0.0], "at": [1.5, 0.0], "sure": SAYS} and first["ranged_by"] == "depth", first)
+check("the sureness is asked for the picture's own time", told.asked[0] == T0 + 9 * S, told.asked)
+check("a localisation that cannot say, and one that does not know, are kept as not known", all(n.semantic.objects[0].evidence[0]["seen_from"]["sure"] is None for n in (b_nav, c_nav)))
+bare = lambda n: [{**o.summary(), "evidence": None} for o in n.semantic.objects]
+strip = lambda n: [{k: v for k, v in r.items() if k != "objects"} for r in n.rows]
+check("it only records: the same objects, places, events and placed answers with and without it", len(bare(a_nav)) == 2 and bare(a_nav) == bare(b_nav) == bare(c_nav) and strip(a_nav) == strip(b_nav) and list(a_in.placed) == list(b_in.placed)
+      and list(a_in.looks) == list(b_in.looks), (bare(a_nav), bare(b_nav)))
+
+
+def one(loc):
+    n = navigator()
+    n.localisation = loc
+    seam.now = answer(1, T0 + 9 * S, det(x=1.5), age_s=1.0)
+    look(n, client, Intake(INFO, straight), 69.0)
+    o = n.semantic.objects[0]
+    return o, o.evidence[0]["seen_from"]
+
+
+o, kept = one(Sure(SAYS, lands=1))
+check("a correction that lands while the sureness is asked: pose, thing and sureness are of one belief", kept["sure"] == SAYS and math.isclose(kept["pose"][0] + kept["at"][0], o.x, abs_tol=1e-3) and math.isclose(o.x, 6.2, abs_tol=1e-6), (kept, o.x))
+o, kept = one(Sure(SAYS, lands=99))
+check("one that never stands still is kept as not known, and the thing is still placed", kept["sure"] is None and math.isclose(kept["pose"][0] + kept["at"][0], o.x, abs_tol=1e-3), (kept, o.x))
 nav.frames_on, nav.loc, asked = True, types.SimpleNamespace(memory_pending=lambda: True), seam.asked
 seam.now = answer(11, T0 + 11 * S, det(), age_s=1.0)
 check("while the map's frame is being moved the seam is not asked", look(nav, client, intake, 69.0) is None and seam.asked == asked)

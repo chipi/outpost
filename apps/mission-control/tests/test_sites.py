@@ -106,6 +106,13 @@ ch = sites.merge_run_objects("home", [rep("nav-0", "fridge", 3.0, 1.5, n=2, conf
 check("the same navigator object again is the same site object: counted by what is new, confirmed on the second sighting",
       ch == [("confirmed", "obj-1")] and sites.object("home", "obj-1")["n"] == 2 and sites.object("home", "obj-1")["confirmed"], ch)
 check("resending the same map changes nothing", sites.merge_run_objects("home", [rep("nav-0", "fridge", 3.0, 1.5, n=2, confirmed=True)], "fake-1", assoc, ERROR_BUDGET) == [])
+seen_at = lambda k: {"frame_id": k, "seen_from": {"pose": [k, 0.0, 0.0], "at": [1.0, 0.0], "sure": None}}
+sites.create("evidence", "home")
+told = {}
+for n in (1, 1, 1, 2, 2, 2, 3):
+    sites.merge_run_objects("evidence", [{**rep("nav-0", "sofa", 1.0, 1.0, n=n), "evidence": [seen_at(k) for k in range(1, n + 1)]}], "fake-1", told, ERROR_BUDGET)
+kept = [e["frame_id"] for e in sites.objects("evidence")[0]["evidence"]]
+check("the whole map comes each time: a sighting is kept once, and does not push out the others", kept == [1, 2, 3], kept)
 
 # a later run has its own ids: the same kind nearby is the same object
 assoc2: dict = {}
