@@ -1224,6 +1224,59 @@ behind the `/workshop/` mount. **Not built (P3b):** the approval is not carried 
 the go a person types one command on it. An agent reads projects through the MCP server below and
 cannot change them there.
 
+## Worlds (RFC-0063, built 2026-12-28 and 2026-12-29)
+
+A world is a simulated place a person made: a short list of building steps, and the world file built
+from them. The Workshop keeps worlds and makes them from words. It brings no robot up in one: Mission
+Control reads a world through the Observatory's `/workshop/` and sends its content to the robot's
+host service, and each run keeps its own copy for the replay.
+
+**Where.** `<state>/worlds/<id>/events.jsonl`, one line an event, appended and never rewritten, and
+`<state>/worlds/<id>/<n>.json`, the world file of version `n` as it was built then
+(`libs/worlds/src/worlds/store.py`). Requests in words are `<state>/world-asks/<id>.json`. Without
+`--state`, every route is `503 no_state_folder`.
+
+**Versions.** Every change makes a new version, going back to an old one included. Nothing is deleted:
+a world is put `away`. A change names the version it was made on (`base`); when another came in
+between it is `409 world_stale`. A world file that no longer matches its id, or a history that cannot
+be read, is `500 world_broken`, and nothing repairs it. At most 500 worlds, 500 versions a world and
+500 steps a version (`409 world_too_many`).
+
+All under `/api/v1/worlds`. `robot` is four numbers of a robot's profile in metres,
+`height,lethal,inflate,cell`: the Workshop does not know the robot, so who asks gives them, and the
+answer then has `facts`, the check of what that robot can do there.
+
+| Route | Answer |
+| --- | --- |
+| `GET /worlds[?robot=]` | `{worlds, problems}`, the last changed first, without versions and steps. A check not done within 2 s is `checking: true` in place of `facts`; it goes on, so asking again gets it. A world that cannot be read is a line in `problems` |
+| `GET /worlds/{id}[?version=&robot=]` | the world with its `versions`, and the `description`, `size_m` and `scene` (the world file) of the version `shown` |
+| `GET /worlds/{id}/plan.svg[?version=]` | the floor plan, from straight above; `{id}` may be `example:NAME` |
+| `GET /worlds/scenes/{scene id}` | the version that has this world file: `{world, version, newest, name, site, scene}` |
+| `GET /worlds/examples`, `GET /worlds/examples/{id}` | the examples; one of them built, with nothing saved |
+| `POST /worlds` | exactly one of `description`, `example` or `copy {world, version?}`, with `name?` (an example or a copy) and `said?`: 201, the new world |
+| `POST /worlds/{id}/steps` | `{base, steps, said?}`: all the steps or none (`422 bad_step` says which and why): 201 |
+| `POST /worlds/{id}/back` | `{base, to}`: a new version that is what version `to` was: 201 |
+| `POST /worlds/{id}/name`, `POST /worlds/{id}/away` | `{name}`; `{away: true or false}`: 200, no new version |
+
+**Asking in words.** A model answers with building steps; a program builds them and checks each one.
+What was made is saved only when the request ends `done`: a new world, or the next version of the one
+it was about.
+
+| Route | Answer |
+| --- | --- |
+| `POST /worlds/asks` | `{text, world?, base?, robot?, detail?, style?}`: 202, the request, which goes on by itself. `text` is at most 4000 characters; `detail` is `plain`, `furnished` or `rich`, and with it a new world is designed before it is built; `style` is at most 500 characters |
+| `GET /worlds/asks[?world=]` | the last 50, with the `model` (or `why_none`), its `tools`, `budget` and `detail` choices |
+| `GET /worlds/asks/{id}` | everything said, built and refused so far; `over: true` once it has ended, `problem` when it could not be saved, `cost_usd` always `null` (the cost is not read yet) |
+| `GET /worlds/asks/{id}/scene` | the world as the request has it now; `404 nothing_built` before the first step |
+| `POST /worlds/asks/{id}/reply` | `{answer}` to a question it asked |
+| `POST /worlds/asks/{id}/stop` | ends it; nothing is saved |
+
+The model is named in a `planner.json` (`base_url`, `model`, `token_file`, `timeout_s`): `--designer`,
+else `<state>/designer.json`. With neither, `POST /worlds/asks` is `503 no_model` and worlds start from
+an example. Three requests run at once (`429 too_many`), one a world (`409 busy`). A question nobody
+answers for an hour ends the request, and so does stopping the Workshop. The page is `/worlds`, one
+world `/worlds/{id}`. The MCP server reads no worlds.
+
 ## Not covered
 
 The lesson screens (the sensor page's "How it works" and the stacked Learn list: they wait for
