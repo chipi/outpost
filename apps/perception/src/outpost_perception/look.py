@@ -24,9 +24,10 @@ class Look:
         self.held = lambda: False       # true while the look gives way: a goal asks the same model, whose server answers one at a time (measured 2026-12-30: a goal's ask took 1 s longer)
 
     def labels(self, names) -> list:
-        listed = [k.replace("_", " ") for k in self.cfg.vocabulary]
-        known, out = {convert.normalise(n).removesuffix("s") for n in listed}, list(listed)
-        for n in (*names, *self.cfg.lookalikes):
+        """`names` and the everyday things. The profile's own coloured things are asked for only when named: offered with every picture they were 11 of the 15 wrong names the free model gave
+        ("red cube" for a red mug; 47 things in 40 pictures, 2026-12-31)."""
+        known, out = set(), []
+        for n in (*names, *self.cfg.lookalikes) if names or self.cfg.lookalikes else [k.replace("_", " ") for k in self.cfg.vocabulary]:
             if (k := convert.normalise(n).removesuffix("s")) not in known:
                 known.add(k)
                 out.append(n)

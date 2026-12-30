@@ -302,9 +302,10 @@ class MissionControl:
         ask = getattr(rt.navigator, "look", None)
         if ask is None:
             return {"status": "off", "boxes": []}
-        site, names = self.sites.robot_site(rid), []
-        for o in self.sites.objects(site) if site is not None else []:
-            name = " ".join(str((o["note"].get("is") or {}).get("value") or "").replace("_", " ").split())
+        site, names, act = self.sites.robot_site(rid), [], rt.active
+        wanted = [((act.goal or {}).get("params") or {}).get("kind")] if act is not None else []
+        for word in (*wanted, *((o["note"].get("is") or {}).get("value") for o in (self.sites.objects(site) if site is not None else []))):
+            name = " ".join(str(word or "").replace("_", " ").split())
             if name not in names and LOOKED_FOR.fullmatch(name):
                 names.append(name)
         try:
