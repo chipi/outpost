@@ -352,7 +352,9 @@ SCHEMA = {
                      # sprocket diameter, and the effective track width for turning (tracks slip: it is what makes a measured turn come out right)
                      "sprocket_diameter_m": "pos", "track_width_m": "pos",
                      # metres carried backwards per radian turned, either way, that the wheels do not count (needs a gyro: legoconnect settings.py)
-                     "turn_slip_m_per_rad": "num"},
+                     "turn_slip_m_per_rad": "num",
+                     # optional: with the wheels still, a gyro's change no faster than this is its drift and not a turn (needs a gyro: legoconnect state.py)
+                     "gyro_rest_deg_s": "pos"},
         "fix": {"jump_m": "pos", "jump_rad": "pos", "record_m": "pos", "loop_credit_s": "pos", "hold_n": "int", "hold_agree_m": "pos",
                 "hold_agree_rad": "pos", "offset_max_m": "pos", "offset_half_s": "pos", "move_m": "pos", "move_rad": "pos",
                 "parted_m": "pos", "parted_rad": "pos"},

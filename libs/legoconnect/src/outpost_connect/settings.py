@@ -37,6 +37,7 @@ class Settings:
     joints: tuple = ()
     gyro: bool = False
     turn_slip_m_per_rad: float = 0.0
+    gyro_rest_deg_s: float | None = None
 
     def __post_init__(self):
         for name in ("full_speed_mps", "full_turn_rps", "sprocket_diameter_m", "track_width_m"):
@@ -48,6 +49,9 @@ class Settings:
             raise SettingsError(f"turn_slip_m_per_rad must be a number, got {v!r}")
         if v and not self.gyro:
             raise SettingsError("turn_slip_m_per_rad needs a gyro: without one the turn is the tachos' own, and the slip is what they do not see")
+        v = self.gyro_rest_deg_s
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0 or not self.gyro):
+            raise SettingsError(f"gyro_rest_deg_s must be a number above 0, for a robot with a gyro, got {v!r}")
 
 
 def _clamp(v: float) -> int:
@@ -102,6 +106,8 @@ def load(profile: Path | None, variant: str, **given) -> Settings:
             values[key] = value
     if odometry.get("turn_slip_m_per_rad") is not None:
         values["turn_slip_m_per_rad"] = odometry["turn_slip_m_per_rad"]
+    if odometry.get("gyro_rest_deg_s") is not None:
+        values["gyro_rest_deg_s"] = odometry["gyro_rest_deg_s"]
     values["joints"] = tuple(declared.get("joints", {}).get("names", ()))
     values["gyro"] = any(isinstance(v, dict) and v.get("kind") == "gyro" for v in declared.get("sensors", {}).values())
     return Settings(**values)
