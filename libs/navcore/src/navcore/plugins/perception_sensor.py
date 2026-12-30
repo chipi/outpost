@@ -12,9 +12,13 @@ class PerceptionSensor:
 
     def kinds_for(self, names) -> dict:
         """`kinds`, and with `any_name` each name of a goal that is none of them, as a kind of its own (`Red ball` is `red_ball`, as the process says it)."""
-        known = {n for k, v in self.kinds.items() for n in (k, *("_".join(a.lower().split()) for a in v["aliases"]))}
-        own = {"_".join(str(n).lower().split()) for n in names} - known if self.any_name else ()
+        own = self.named(names) - set(self.kinds) if self.any_name else ()
         return {**self.kinds, **{n: {"aliases": []} for n in sorted(own)}}
+
+    def named(self, names) -> set:
+        """The kinds a goal's names mean: an alias is its kind, any other name is itself."""
+        kind_of = {"_".join(a.lower().split()): k for k, v in self.kinds.items() for a in (k, *v["aliases"])}
+        return {kind_of.get(n, n) for n in ("_".join(str(n).lower().split()) for n in names)}
 
 
 def declared(profile) -> bool:
