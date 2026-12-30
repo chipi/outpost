@@ -170,6 +170,17 @@ lost = make([(10.0, "plan_kept", {"goal": [1.0, 0.0]}), (20.0, "reached", {"goal
 check("a run that reached its places but never saw its object: the headline is the object (the list ranks it first), not the places",
       D.debrief(lost)["headline"]["from"] == "found_object" and D.debrief(lost)["headline"]["words"] == "It ended. Never saw the object it looked for.")
 
+# a search for several: what it found, one box listed twice counted once, and never "try 4" at the last of them
+BOX = lambda i, kind, x, y: {"object": {"id": f"{kind}_{i}", "kind": kind, "x": x, "y": y, "n": 3, "confirmed": True}, "status": "reached", "why": None}
+boxes = D.debrief(make([(94.6, "found", BOX(1, "yellow_cube", 2.8, 2.6)), (110.4, "found", BOX(2, "yellow_cube", 2.9, 2.5)),
+                        (261.1, "found", BOX(1, "blue_cube", 4.0, -3.4)), (392.6, "found", BOX(1, "red_cube", -4.0, -3.4))], end="not_found"))
+f = by_rule(boxes)["found_object"]
+check("three boxes, one of them listed twice: held, 'Found 3 boxes: yellow, blue and red.', its rows all four looks", f["verdict"] == "held"
+      and filled(f) == "Found 3 boxes: yellow, blue and red." and f["numbers"]["n"]["ev"] == [0, 1, 2, 3] and f["t"] == 392.6 and shaped(f), f)
+check("and that is the headline: 'not found' is only that another one is missing", boxes["headline"]["words"] == f["words"] and boxes["headline"]["from"] == "found_object", boxes["headline"])
+mugs = by_rule(D.debrief(make([(1.0, "found", BOX(1, "mug", 0, 0)), (2.0, "found", BOX(2, "mug", 2, 0)), (3.0, "found", BOX(1, "red_cube", 4, 0))])))["found_object"]
+check("things of different kinds are named, two of a kind counted", filled(mugs) == "Found 3 things: mug (x2) and red box.", mugs["words"])
+
 # ---- a rule that raises is its own result ----
 bad = D.Rule("boom", 1, lambda rule, run, ctx: 1 / 0, ("events",), "raises")
 D.RULES["boom"] = bad
@@ -264,7 +275,7 @@ drift = ticked([(0.0, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.2, 0.0]), (10.0, [1.0
 out = D.debrief(drift)
 facts = {c["rule"]: c for c in out["facts"]}
 check("belief_drift: the median early and late and the worst, in cm, as a fact with no verdict, pinned where it was worst",
-      filled(facts["belief_drift"]) == "Its belief was 0.0 cm from the truth (median) in the first 20 s and 20.0 cm in the last 20 s, 20.0 cm at worst."
+      filled(facts["belief_drift"]) == "It knew where it was to within 20.0 cm: 0.0 cm off (median) in the first 20 s, 20.0 cm in the last."
       and facts["belief_drift"]["verdict"] is None and facts["belief_drift"]["at"] == {"frame": "world", "p": [3.0, 0.2]} and shaped(facts["belief_drift"]), facts.get("belief_drift"))
 check("stood_still: the share of the run with no speed and no turn commanded (40 of 50 s), a fact",
       filled(facts["stood_still"]) == "Stood still for 80 % of the run, 40.0 s." and facts["stood_still"]["verdict"] is None, facts.get("stood_still"))

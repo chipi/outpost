@@ -343,6 +343,11 @@ check("POST /goal-runs/{id}/save puts its goal in the library", st == 201 and b[
 check("GET /goal-runs lists, filtered", [r["id"] for r in call("GET", "/goal-runs?robot=fake-1")[1]["runs"]] == [adhoc, rid]
       and [r["id"] for r in call("GET", "/goal-runs?state=reached")[1]["runs"]] == [rid]
       and [r["id"] for r in call("GET", f"/goal-runs?goal={gid}")[1]["runs"]] == [rid])
+made = call("GET", f"/goal-runs/{rid}")[1]["run"]["run_key"]
+mc.store.execute("UPDATE goal_runs SET run_key = 'fake-1/flat/r1' WHERE id = ?", (rid,))
+check("GET /goal-runs?run= is the goal run that made that run, and none for a key nobody made", [r["id"] for r in call("GET", "/goal-runs?run=fake-1%2Fflat%2Fr1")[1]["runs"]] == [rid]
+      and call("GET", "/goal-runs?run=fake-1%2Fflat%2Fnone")[1]["runs"] == [])
+mc.store.execute("UPDATE goal_runs SET run_key = ? WHERE id = ?", (made, rid))
 st, b = call("POST", "/goal-runs", {"goal": {"kind": "point", "params": {"x": 3.5, "y": -2.0}}, "robots": ["fake-1"]})
 long_run = b["run"]["id"]
 ticks(1.0)

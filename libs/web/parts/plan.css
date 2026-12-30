@@ -10,3 +10,5 @@
 [data-colour="green"]:is(.pl-thing, .pl-mark) { --c: var(--thing-green); } [data-colour="yellow"]:is(.pl-thing, .pl-mark) { --c: var(--thing-yellow); }
 .pl-thing circle { fill: var(--c); opacity: .28; } .pl-thing rect { fill: var(--c); stroke: var(--scene-select); stroke-width: 1.5; } .pl--big .pl-thing rect { stroke-width: 2; }
 .pl-mark { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 3px; background: var(--c); }
+
+.pl-belief { fill: none; stroke: var(--data-belief); stroke-width: 1.5; stroke-dasharray: 3 4; stroke-linejoin: round; opacity: .8; }

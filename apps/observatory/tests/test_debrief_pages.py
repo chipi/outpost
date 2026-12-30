@@ -91,11 +91,11 @@ with tempfile.TemporaryDirectory() as tmp:
                         page.goto(f"{base}/debrief/{k}")
                         page.wait_for_function("window.__debrief && window.__debrief.ready", timeout=60000)
                         st = page_state(page)
-                        everyone = d["held"] + d["weak"] + d["facts"]
+                        everyone = d["weak"] + d["facts"] + d["held"]
                         check(f"{tag}: no console error, page error or failed request", errs == [], errs[:3])
                         check(f"{tag}: the headline is the API's, its numbers filled in, in IBM Plex Sans",
                               st["headline"] == filled(d["headline"]) and "IBM Plex Sans" in st["hfont"], (st["headline"], st["hfont"]))
-                        check(f"{tag}: one sentence for every claim, held then weak then the facts, each the API's words in Sans",
+                        check(f"{tag}: one sentence for every claim, weak then the facts then what held, each the API's words in Sans",
                               [c["rule"] for c in st["claims"]] == [c["rule"] for c in everyone]
                               and [c["text"] for c in st["claims"]] == [filled(c) for c in everyone]
                               and all("IBM Plex Sans" in c["font"] for c in st["claims"]), [c["rule"] for c in st["claims"]])
@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
                               == [[js(c["numbers"][m]["v"]) for m in re.findall(r"\{(\w+)\}", c["words"])] for c in everyone],
                               [c["nums"][:1] for c in st["claims"]][:3])
                         check(f"{tag}: held is ok, weak a warning, a fact neutral (the status ladder)",
-                              [c["mark"] for c in st["claims"]] == ["ok"] * len(d["held"]) + ["warn"] * len(d["weak"]) + ["neutral"] * len(d["facts"]))
+                              [c["mark"] for c in st["claims"]] == ["warn"] * len(d["weak"]) + ["neutral"] * len(d["facts"]) + ["ok"] * len(d["held"]))
                         dashed = [c for c in everyone if c.get("basis") == "scene-unrecorded"]
                         shown = {c["rule"]: c for c in st["claims"]}
                         check(f"{tag}: a claim on a scene the run did not record is dashed and says so; the others are not",
@@ -132,6 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         check(f"{tag}: Ready for a comparison and a map: the API's state with its status glyph, and what is missing", nx["ready"] == want, (nx["ready"], want))
                         weak_try = next((x for x in d["try"] if x["for"] != "input"), None)
                         if weak_try:
+                            page.click(".db-next > summary")
                             page.click(f'.db-try li[data-id="{weak_try["id"]}"] .db-for')
                             got = page.evaluate("document.querySelector('.db-claim[aria-pressed=\"true\"]')?.dataset.rule")
                             check(f"{tag}: a suggestion's 'for' picks the weak claim it is for", got == weak_try["for"], got)
@@ -191,8 +192,8 @@ with tempfile.TemporaryDirectory() as tmp:
             page.wait_for_selector(".pal input", state="visible", timeout=20000)
             verbs = page.evaluate("[...document.querySelectorAll('.pal-row')].map((r) => r.dataset.verb)")
             d = answers[duck_key]
-            want = {f"claim.{c['rule']}" for c in d["held"] + d["weak"] + d["facts"]} | {"open.run", "open.watch", "map.fit", "theme", "copy.json"}
-            check("Commands lists a verb for every sentence, and open in Run, Watch, fit the map, the theme, copy as JSON", want <= set(verbs), sorted(verbs))
+            want = {f"claim.{c['rule']}" for c in d["held"] + d["weak"] + d["facts"]} | {"open.run", "open.watch", "theme", "copy.json"}
+            check("Commands lists a verb for every sentence, and open in Run, Watch, the theme, copy as JSON", want <= set(verbs), sorted(verbs))
             weak0 = d["weak"][0]["rule"] if d["weak"] else None
             if weak0:
                 page.fill(".pal input", "next weak")
