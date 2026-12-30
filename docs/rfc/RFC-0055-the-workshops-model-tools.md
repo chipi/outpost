@@ -80,6 +80,7 @@ mode check.** No environment variable carries any of it. This is built (`runfile
 | `aliases` | object, non-empty | yes | `{model alias: coordinate convention}`. The convention is `"pixels"`, `"xy1000"` or `"yx1000"`: how that model states a point or a box. Example: `{"robot-er2": "yx1000", "robot-vlm": "xy1000"}`. |
 | `allow_test_frames` | boolean | no, default `false` | A fake reader's frame may be held and sent as origin `sim` (section 2.1). |
 | `stand_in` | boolean | no, default `false` | What answers at `base_url` is a test's fake: a perception run made with it is labelled `stand-in`, never `live` (2026-12-26). |
+| `free` | list of aliases | no, default none | The models that cost nothing. LiteLLM sends no price for a model priced 0, and a reply with no price otherwise counts as 0.01 USD against a goal's spending limit (2026-12-30). |
 
 `runfile` refuses any other key in the block, and checks its shape only. The Workshop checks the
 base and the file. **What the Workshop needs and the block does not have** (proposed, not built;

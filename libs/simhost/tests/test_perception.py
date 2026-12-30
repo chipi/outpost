@@ -180,7 +180,7 @@ import json, os, socketserver, sys, threading
 from pathlib import Path
 args = sys.argv[1:]
 assert args[0] == "serve", args
-pairs = [a for a in args[1:] if a != "--stand-in"]
+pairs = [a for a in args[1:] if a not in ("--stand-in", "--free")]
 opt = {pairs[i]: pairs[i + 1] for i in range(0, len(pairs), 2)}
 Path(opt["--state"]).mkdir(parents=True, exist_ok=True)
 Path(opt["--state"], "argv.json").write_text(json.dumps(args))
@@ -371,6 +371,16 @@ check("a service started with keep_frames gives the process `--keep-frames <entr
       and kept[kept.index("--keep-frames") + 1] == str(folder("p1") / "perception" / "frames"), kept)
 down(url2, "p1")
 svc2.shutdown()
+
+free = installation.parse({**d, "gateway": {**GATEWAY, "free": ["robot-er2"]}}, tmp / "installation.json")
+other = installation.parse({**d, "gateway": {**GATEWAY, "free": ["robot-vlm"]}}, tmp / "installation.json")
+for lab, given in ((free, True), (other, False)):
+    svc2, url2 = start(Perception(program=OK), lab=lab)
+    st = up(url2, "p1")
+    said = json.loads((folder("p1") / "perception" / "argv.json").read_text())
+    check(f"`gateway.free` {'names this model: the process is given `--free`' if given else 'names another model: it is not'}", st["state"] == "up" and ("--free" in said) == given, said)
+    down(url2, "p1")
+    svc2.shutdown()
 
 svc2, url2 = start(Perception(program=OK), lab=faked)
 st = up(url2, "p1")
