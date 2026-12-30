@@ -86,6 +86,28 @@ class MapFixTest(unittest.TestCase):
         self.assertTrue(d.p.fix(lambda **e: None))
         self.assertLess(off(d.p.pose(), d.true), 0.03)
 
+    def test_how_sure_a_moment_is_grows_with_the_driving_from_the_last_view(self):
+        d = Drive()
+        self.assertIsNone(d.p.sure_at(d.t), "no view yet")
+        while not d.step(0.25, 0.25):
+            pass
+        seen, at_view = d.t, d.p.sure_at(d.t)
+        self.assertEqual(at_view["view_s"], 0.0)
+        for _ in range(9):
+            d.step(0.25, 0.25, look=False)
+        after = d.p.sure_at(d.t)
+        self.assertGreater(after["m"], at_view["m"])
+        self.assertGreater(after["rad"], at_view["rad"])
+        before = d.p.sure_at(seen - 8 * TICK)
+        self.assertGreater(before["m"], at_view["m"])
+        self.assertLess(before["view_s"], 0.0)
+        self.assertIsNone(d.p.sure_at(d.t + TICK), "no odometry held for it")
+        cov = [r[:] for r in d.p.cov]
+        d.p.sure_at(d.t)
+        self.assertEqual(d.p.cov, cov, "asking changes nothing")
+        d.p.place(d.true)
+        self.assertIsNone(d.p.sure_at(d.t))
+
     def test_a_placement_starts_afresh(self):
         d = Drive()
         d.lap()

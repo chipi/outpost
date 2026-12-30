@@ -5,6 +5,7 @@ map's walls. The views come from whatever the robot has that measures distance o
     know(grid)              the prior map's grid dict, in the site's frame; None: no map, no fix
     sight(t_ns, points)     one view, in the robot's frame (x forward, y left), at its own instant; any thread
     fix(record)             the newest view matched and weighed against the belief; the navigator's thread
+    sure_at(t_ns)           how sure a pose of that instant is, mapped with the belief of now
 
 A view is left out, and said so in the run, when it has too few points, when the robot turned fast while it was taken (its instant and the odometry's differ by more than the turn allows), when no
 odometry is held for its instant, or when no placing near the belief puts it on the walls (`off_the_map`).
@@ -26,6 +27,9 @@ MAX_TURN_RAD_S = 0.35
 OFF_THE_MAP_M2 = 0.006      # the best placing's mean squared distance above this: the view is of things the map does not have
 START_COV = (0.02 ** 2, 0.02 ** 2, 0.02 ** 2)
 PER_M, PER_RAD, YAW_PER_RAD, YAW_PER_S = 7.5e-4, 1.44e-4, 1e-4, 1e-6        # variance gained per metre driven, per radian turned, and the heading's
+# what the reckoning above leaves out, for a reader of `sure_at` only: the corrected position lay a steady 0.035 m behind the truth and the rest spread 1.4 times wider than reckoned (1296 views of
+# 28 simulated searches, 2026-12-30)
+UNRECKONED_SD, SPREAD = 0.04, 1.4
 MAX_COV = (0.2 ** 2, 0.2 ** 2, 0.1 ** 2)
 
 
@@ -86,6 +90,16 @@ class MapFix(DeadReckoning):
                cost_m2=round(fit.cost, 5), sure_m=[round(math.sqrt(self.cov[0][0]), 4), round(math.sqrt(self.cov[1][1]), 4)], counts=dict(self.counts))
         return True
 
+    def sure_at(self, t_ns: int) -> dict | None:
+        """How sure the pose of that instant is when the odometry of then is mapped with the belief of now (how an answer about a picture is placed): `m` along the less sure axis, one
+        standard deviation with what the reckoning leaves out added, `rad` by the reckoning alone (not checked against a truth), and `view_s`, the seconds between that instant and the last view taken. It grows with the driving between the two, whichever came
+        first. None: no view taken since the robot was placed, or no odometry held for that instant."""
+        odom = self._odom_at(t_ns)[0]
+        if self._from is None or odom is None:
+            return None
+        cov = self._grown(t_ns, odom)
+        return {"m": round(math.hypot(UNRECKONED_SD, SPREAD * math.sqrt(max(cov[0][0], cov[1][1]))), 4), "rad": round(math.sqrt(cov[2][2]), 4), "view_s": round((t_ns - self._from[0]) / 1e9, 3)}
+
     def _odom_at(self, t_ns: int) -> tuple:
         """(the odometry at the view's instant, read between its two samples; how fast the robot was turning), (None, 0) when none is held."""
         held = list(self.belief._odom)
@@ -96,15 +110,16 @@ class MapFix(DeadReckoning):
         return None, 0.0
 
     def _grown(self, t_ns: int, odom: tuple) -> list:
-        """The belief's covariance now: what the last view left, and what the path since has added."""
+        """The belief's covariance at an instant: what the last view left, and what the path between the two has added."""
         if self._from is None:
             return self.cov
         t0, a = self._from
-        path = [p for t, p in self.belief._odom if t0 < t < t_ns] + [odom]
+        path = [p for t, p in self.belief._odom if min(t0, t_ns) < t < max(t0, t_ns)]
+        path = path + [odom] if t_ns >= t0 else path[::-1] + [odom]
         m = turned = 0.0
         for p in path:
             m, turned, a = m + math.dist(a[:2], p[:2]), turned + abs(math.remainder(p[2] - a[2], math.tau)), p
-        add = (PER_M * m + PER_RAD * turned,) * 2 + (YAW_PER_RAD * turned + YAW_PER_S * (t_ns - t0) / 1e9,)
+        add = (PER_M * m + PER_RAD * turned,) * 2 + (YAW_PER_RAD * turned + YAW_PER_S * abs(t_ns - t0) / 1e9,)
         return [[self.cov[i][j] if i != j else min(MAX_COV[i], self.cov[i][i] + add[i]) for j in range(3)] for i in range(3)]
 
 
