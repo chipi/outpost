@@ -44,10 +44,10 @@ The operator's, after an advisor read the code and the recordings:
    m, there at a stand too and not explained, for a part of the delay. So the certainty keeps its
    allowance (`UNRECKONED_SD`).
 4. One three-box run with the real AI, with the operator's go for the cost.
-5. Changed later that day (the operator): with the paid run passed, this work is closed. Steps 8,
-   9 and 10 go to the backlog, and the work goes back to milestone A ([the
-   plan](LEARNING-ARC-PLAN.md)), first to why the duck's control program stops, the cause of its
-   last round's two falls.
+5. Changed later that day (the operator): with the paid run passed, this work is closed and goes
+   back to milestone A ([the plan](LEARNING-ARC-PLAN.md)). Step 8 is built during milestone C and
+   is there before the real duck; step 9 only if robots still get stuck after milestone A; step 10
+   has no date. The whole order: [open items](OPEN-ITEMS.md), "The order of the work".
 
 Left from the five drives, for step 9: a look round with no room to turn does not back out (3
 times, late in one drive). The 15 s lost beside the sofa in every drive, and at the red box in
