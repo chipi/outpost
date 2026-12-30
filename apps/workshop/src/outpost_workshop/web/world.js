@@ -1,12 +1,11 @@
 // One world (RFC-0063): what was asked and what was done about it at the left, the world at the right, its versions under it. /worlds/new is the same page before there is a world.
 // An ask is worked on by the Workshop (worldasks.py); this page reads it until it ends, shows each step, and draws the world as it stands after each build.
 import { api, badge, click, fail, h, plural, post, put, setThing, shell } from './common.js';
-import { item } from '../lib/parts/parts.js';
+import { start } from './worldstart.js';
 import { live, picture } from '../lib/worldview.js';
 import { putThings } from './worldthings.js';
 
 const OPEN = ['proposed', 'running', 'asking', 'waiting'];
-const DETAIL = [['plain', 'Plain', 'only what you name'], ['furnished', 'Furnished', 'what belongs in such a place'], ['rich', 'Rich', 'furnished, with small things and colour']];
 const main = shell('Worlds', 'World', { real: 'what was asked, what was built and what was refused', derived: 'the 3D view, drawn from the world file', notShown: 'what the model costs; how a robot drives there' });
 const here = decodeURIComponent(location.pathname.split('/').pop());
 let world = null, asks = [], ask = null, about = null, at = null, stage = null, asked = 0, timer = null;
@@ -33,49 +32,6 @@ function maker() {
   put(main, h('h1', { class: 'sr', id: 'name' }, world?.name ?? 'New world'), h('div', { class: 'wd' }, h('section', { class: 'wd-talk', 'aria-label': 'Conversation' }, log, now, form), h('section', { class: 'wd-show', 'aria-label': 'The world' }, facts, view, strip)));
   put(view, sides, h('p', { class: 'wd-note', id: 'view-note' }, 'The world appears here after the first build'));
   stage = live(view);
-}
-
-// ---- before there is a world ----
-function start(examples) {
-  main.className = 'page wide shelf';
-  const say = h('textarea', { id: 'text', rows: '3', 'aria-label': 'Describe the world', placeholder: 'A small café with six tables and a bar', maxlength: '4000' });
-  const style = h('input', { class: 'ui-input', id: 'style', type: 'text', maxlength: '500', placeholder: 'Style, if it matters: warm, old, bright colours', 'aria-label': 'Style' });
-  const why = h('p', { class: 'error', id: 'start-error', role: 'alert', hidden: true });
-  const build = h('button', { class: 'ui-btn ui-btn--primary', type: 'submit', id: 'build', disabled: !about.model }, 'Build it');
-  let detail = 'furnished';
-  const line = h('span', { class: 'muted', id: 'detail-line' });
-  const pick = h('span', { class: 'rl-switch', role: 'group', 'aria-label': 'How much is in it' }, DETAIL.map(([v, word]) => click(h('button', { type: 'button', 'data-detail': v }, word), () => paint(v))));
-  function paint(v) {
-    detail = v;
-    for (const b of pick.children) b.setAttribute('aria-pressed', String(b.dataset.detail === v));
-    line.textContent = DETAIL.find((d) => d[0] === v)[2];
-  }
-  paint(detail);
-  const f = h('form', { class: 'wd-box', id: 'make' }, say, style, h('div', { class: 'wd-line' }, pick, line, build));
-  const bad = (e) => { why.hidden = false; put(why, badge('error', 'not started'), ' ', words(e)); build.disabled = !about.model; };
-  f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!say.value.trim()) return say.focus();
-    build.disabled = true;
-    try { begin(await post('worlds/asks', { text: say.value.trim(), detail, ...(style.value.trim() ? { style: style.value.trim() } : {}) })); } catch (err) { bad(err); }
-  });
-  const ideas = h('div', { class: 'wd-ideas', id: 'examples' });
-  put(main, h('div', { class: 'wd-start' }, h('h1', null, 'What world do you want?'), about.model ? null : h('p', { id: 'no-model' }, badge('warn', 'No model'), ' ', about.why_none), f, why, h('p', { class: 'muted' }, 'Or start from one of these'), ideas));
-  setThing('Worlds', 'New world');
-  document.title = 'New world · Workshop';
-  if (about.model) say.focus();
-  (async () => {
-    for (const x of examples) {
-      const img = h('img', { alt: '', class: 'world-pic' });
-      const a = item({ href: '#', id: x.id, name: x.name, picture: { art: img } });
-      a.addEventListener('click', async (e) => {
-        e.preventDefault();
-        try { open((await post('worlds', { example: x.id })).id); } catch (err) { bad(err); }
-      });
-      ideas.append(a);
-      try { img.src = picture((await api('worlds/examples/' + x.id)).scene, 480, 270); } catch (e) { img.remove(); }
-    }
-  })();
 }
 
 // ---- an ask at work ----
@@ -257,7 +213,11 @@ try {
     about = await api('worlds/asks');
     const id = new URLSearchParams(location.search).get('ask');
     if (id) begin(await api('worlds/asks/' + encodeURIComponent(id)));
-    else start((await api('worlds/examples')).examples);
+    else {
+      setThing('Worlds', 'New world');
+      document.title = 'New world · Workshop';
+      start(main, about, (await api('worlds/examples')).examples, { begin, open });
+    }
   } else {
     await load(here);
     if (ask) poll();

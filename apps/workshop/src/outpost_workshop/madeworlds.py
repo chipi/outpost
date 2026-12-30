@@ -103,8 +103,17 @@ class Worlds:
     def by_scene(self, scene: str) -> dict:
         return self._said(lambda: self.store.by_scene(scene))
 
+    # in the order the page shows them, each with a line under its name; an example with none is shown last, with no line
+    LINES = {"family-flat": "Home, 6 rooms with furniture", "childs-room": "Home, toys all over the floor", "two-storey-house": "Home, with stairs", "office": "Work, desks and plants", "warehouse": "Work, rows of racks",
+             "maze": "Test, narrow corridors", "park": "Outdoors, trees and a path", "stadium": "Outdoors, a full pitch with stands", "hilly-field": "Outdoors, rough ground",
+             "showroom-things": "Test, things to recognise", "showroom-shapes": "Test, shapes and colours", "shut-in-room": "Test, a room nobody can reach"}
+
+    TURNS = {"childs-room": -45}      # degrees round the world for its picture: from the usual side the wardrobe hides the toys
+
     def examples(self) -> dict:
-        return {"examples": [{"id": p.stem, "name": (d := cli.read(p.stem))["name"], "kind": d.get("kind")} for p in sorted(cli.EXAMPLES.glob("*.json"))]}
+        order = list(self.LINES)
+        found = sorted((p.stem for p in cli.EXAMPLES.glob("*.json")), key=lambda i: (order.index(i) if i in order else len(order), i))
+        return {"examples": [{"id": i, "name": (d := cli.read(i))["name"], "kind": d.get("kind"), "line": self.LINES.get(i), "turn": self.TURNS.get(i, 0)} for i in found]}
 
     def example(self, eid: str) -> dict:
         """One example, built: what the page draws before anything is saved."""

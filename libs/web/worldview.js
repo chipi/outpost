@@ -81,10 +81,10 @@ function build(s, at) {
 }
 
 // far enough that every corner of the world is inside the picture
-function aim(camera, s, from) {
+function aim(camera, s, from, turn = 0) {
   const [x0, x1, y0, y1] = s.bounds, mid = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, 0), wide = Math.max(x1 - x0, y1 - y0);
   const top = Math.min(Math.max(0.5, ...(s.boxes || []).map((b) => b.z1)), 0.4 * wide);
-  const dir = from === 'top' ? new THREE.Vector3(0, -0.0001, 1) : new THREE.Vector3(-0.36, -0.8, 0.72).normalize();
+  const dir = from === 'top' ? new THREE.Vector3(0, -0.0001, 1) : new THREE.Vector3(-0.36, -0.8, 0.72).normalize().applyAxisAngle(new THREE.Vector3(0, 0, 1), turn * Math.PI / 180);
   let far = 0.5 * wide;
   for (let i = 0; i < 100; i++, far *= 1.03) {
     camera.position.copy(mid).addScaledVector(dir, far);
@@ -110,12 +110,12 @@ function renderer(canvas) {
 
 // stills, one after another on one renderer: a browser allows few of them
 let still = null;
-export function picture(scene, width = 640, height = 360) {
+export function picture(scene, width = 640, height = 360, turn = 0) {      // turn: degrees round the world, where the usual side hides what is in it
   still ??= renderer(document.createElement('canvas'));
   still.setSize(width, height, false);
   const root = build(scene), camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 1000);
   camera.up.set(0, 0, 1);
-  aim(camera, scene);
+  aim(camera, scene, 'above', turn);
   still.render(root, camera);
   const url = still.domElement.toDataURL('image/png');
   free(root);
