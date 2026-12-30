@@ -2162,18 +2162,20 @@ class Navigator:
         self._trail = perception.PoseTrail(client.info["max_answer_age_s"] + client.info["period_s"])
         self.perception_info, self.perception_hfov_deg = client.info, sensor.hfov_deg
         self.intake = perception.Intake(client.info, self._trail, sensor.latency_ms)
+        self.sighted_costs = True
         thread("nav-perception", perception.watch, (self, client, self.intake, sensor.hfov_deg, sensor.lost_after_s)).start()
 
     object_costs = False
+    sighted_costs = False       # what a remote model saw is in the way from its first sighting (enable_perception): a robot that waited for the third drove up to a box and had no room to turn
 
     def semantic_points(self) -> list:
-        """The semantic cost layer's points; none unless enable_objects(costs=True): every grid the brain builds is
+        """The semantic cost layer's points; none unless enable_objects(costs=True) or enable_perception: every grid the brain builds is
         then the one it built before objects existed."""
-        if self.semantic is None or not self.object_costs:
+        if self.semantic is None or not (self.object_costs or self.sighted_costs):
             return list(self.keepout)
         seen = list(self.blocked)
         with self._sem_lock:
-            return list(self.keepout) + self.semantic.blocking_points(seen=seen)     # only where the depth sensor has no points
+            return list(self.keepout) + self.semantic.blocking_points(seen=seen, sighted=self.sighted_costs)     # only where the depth sensor has no points
 
     def log_written(self) -> None:
         """Every row so far is in ticks.jsonl: at a goal's end, before its runner reads it. Never while driving."""
