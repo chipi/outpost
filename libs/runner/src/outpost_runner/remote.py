@@ -295,8 +295,8 @@ class Remote:
             self.copy = copy
             copy.next_source(src)
         self._lock = threading.Lock()                             # the copy is written by the pump and by the runner's events
-        # what the runner says before the payload has opened its run (a touch already on at the first truth sample): held, and written
-        # once the run is open and a paired tick gives the clocks' offset, at the run time it is about
+        # the runner's records on their way to the copy (`_hand`); what it says before the payload has opened its run (a touch already on at the first truth
+        # sample) is held, and written once the run is open and a paired tick gives the clocks' offset, at the run time it is about
         self._early = []
         self._stop = threading.Event()
         robot = robot or outpost_host.require_socket(host, "robot")
@@ -364,20 +364,27 @@ class Remote:
                 pass                       # the payload has not opened its run yet
             self._write_early()
 
-    def _say(self, write, *args) -> None:
-        """One of the runner's records, now, or held while the payload's run is not open yet (under the lock)."""
-        if self.copy.rec is None:
-            self._early.append((write, args))
-            return
-        self._write_early()
-        write(*args)
+    def _hand(self, write, *args) -> None:
+        """One of the runner's records: written now, or by whoever is writing the copy at this moment (the next pump at the latest), or held while the payload's run is not open yet. The truth
+        sampler says them on its own thread, and a pump can take seconds: it does not wait for one."""
+        self._early.append((write, args, self.copy.rec is not None))
+        if self._lock.acquire(blocking=False):
+            try:
+                self._write_early()
+            finally:
+                self._lock.release()
 
     def _write_early(self, force: bool = False) -> None:
-        """What was held, once the run is open and the clocks' offset is known (`force`: the run ends, the offset or not)."""
-        if self._early and self.copy.rec is not None and (force or self.copy.run_time(0.0) is not None):
-            early, self._early = self._early, []
-            for write, args in early:
-                write(*args)
+        """What was handed over (under the lock). What came before the run was open waits for the clocks' offset too, not only for the run (`force`: the run ends, the offset or not)."""
+        if self.copy.rec is None:
+            return
+        placed = force or self.copy.run_time(0.0) is not None
+        for _ in range(len(self._early)):
+            held = self._early.pop(0)
+            if placed or held[2]:
+                held[0](*held[1])
+            else:
+                self._early.append(held)
 
     def record(self, at: float | None = None, **row) -> None:
         """A runner's event in the official run (the course's per-goal row, an invariant, the verdict), at the run's time; with `at`
@@ -385,8 +392,7 @@ class Remote:
         alert from the same sample keep their order in the file."""
         ev = row.pop("event")
         text = row.get("why") or " ".join(f"{k} {v}" for k, v in row.items() if k in ("n", "status", "rule"))
-        with self._lock:
-            self._say(self._record, at, ev, text, row)
+        self._hand(self._record, at, ev, text, row)
 
     def _record(self, at, ev, text, row) -> None:
         if at is None:
@@ -406,8 +412,7 @@ class Remote:
         record is the event's raw, with `t`, the run's time of `sampler_t`, beside its `truth_t`. A reading, not a verdict."""
         said = (f"{record['part']} touched {record['obstacle']}, {record['depth_m'] * 1000:.1f} mm deep" if record["phase"] == "enter"
                 else f"{record['part']} off {record['obstacle']} after {record['duration_s']:.2f} s, deepest {record['deepest_m'] * 1000:.1f} mm")
-        with self._lock:
-            self._say(self._contact, sampler_t, record, said)
+        self._hand(self._contact, sampler_t, record, said)
 
     def _contact(self, sampler_t: float, record: dict, said: str) -> None:
         t = self.copy.run_time(sampler_t)
@@ -420,8 +425,7 @@ class Remote:
         Its values get `t`, that run time, beside their `truth_t`: an exit is said ONSET_GAP_S after the sample it names, when the copy has
         passed it, so the record's own time is when it was said and `t` is the moment it is about."""
         text = f"anomaly {record['anomaly']} ({record['severity']}): {record['summary']}"
-        with self._lock:
-            self._say(self._anomaly, sampler_t, record, text)
+        self._hand(self._anomaly, sampler_t, record, text)
 
     def _anomaly(self, sampler_t: float, record: dict, text: str) -> None:
         t = self.copy.run_time(sampler_t)
