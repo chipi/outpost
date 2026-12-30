@@ -95,6 +95,17 @@ step = (aside["x"] - fx, aside["y"] - fy)
 ray = (fx - M["x_m"], fy - M["y_m"])
 check("... to the side of the picture too: the step is radius_m long, level, and away from the camera, not from the robot's middle", close(math.hypot(*step), V["red_cube"]["radius_m"], 2e-4)
       and close(step[0] * ray[1] - step[1] * ray[0], 0.0, 2e-4) and step[0] * ray[0] + step[1] * ray[1] > 0, (step, ray))
+# a thing cut by the picture's side: only its direction is known (free-merged-3, 2026-12-30: slivers of a blue bed at pixels 3.2 and 638.72 became two blue cubes)
+half_px = V["red_cube"]["radius_m"] / 0.5 * INTRINSICS["fx"]
+cut_at = lambda u, **k: run([{"label": "red cube", "x": u, "y": 240.0, "confidence": None}], **k)[0][0]["evidence"].get("cut", False)
+check("a point so near the picture's side that a thing of that width, there, would reach past it is marked cut, on both sides", cut_at(3.2) and cut_at(638.72) and cut_at(half_px - 1) and cut_at(WIDTH - half_px + 1))
+check("... and one that fits in the picture is not", not cut_at(half_px + 1) and not cut_at(WIDTH - half_px - 1) and not cut_at(320.0))
+check("... the farther it is the narrower it looks: the same pixel can be cut near by and whole far off", cut_at(half_px - 5) and not cut_at(half_px - 5, depth=[2000] * (WIDTH * HEIGHT)))
+box_at = lambda x0, x1: run([{"label": "red cube", "box": {"x0": x0, "y0": 200.0, "x1": x1, "y1": 260.0}, "confidence": None}], segment="vision.detect")[0][0]["evidence"].get("cut", False)
+check("a box that touches the picture's side is cut; one that does not is whole", box_at(0.0, 30.0) and box_at(600.0, float(WIDTH)) and not box_at(4.0, 34.0))
+pair = run([{"label": "red cube", "x": half_px - 1, "y": 240.0, "confidence": None}, {"label": "red cube", "x": half_px + 1, "y": 240.0, "confidence": None}])[0]
+check("two answers for one thing, one of them cut: the whole one is kept", len(pair) == 1 and not pair[0]["evidence"].get("cut"), pair)
+
 nodepth, _, _ = run([{"label": "red cube", "x": 320.0, "y": 300.0, "confidence": None}], depth=None)
 n = nodepth[0]
 mid = (V["red_cube"]["z0"] + V["red_cube"]["z1"]) / 2

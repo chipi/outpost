@@ -122,9 +122,9 @@ class Seeker:
         return n
 
     def glimpses(self, t_ns: int) -> list:
-        """The bearings on the map, from where the robot stands, of every sighting of the kind in the pictures taken after t_ns."""
+        """The bearings on the map, from where the robot stands, of every sighting of the kind in the pictures taken after t_ns, one cut by the picture's side too: there it is worth a look."""
         x, y, _ = self.nav.loc.pose()
-        return [math.atan2(oy - y, ox - x) for a in self.since(t_ns) for ox, oy in self.sighted(a)]
+        return [math.atan2(oy - y, ox - x) for a in self.since(t_ns) for ox, oy in self.sighted(a) + self.sighted({"at": a.get("toward", ())})]
 
     def look_round(self) -> tuple:
         """(whether the kind is confirmed, why not): `steps` headings, a camera's field apart, each held until it is answered for. A round that confirms nothing is made once more, the headings
@@ -262,12 +262,12 @@ class Seeker:
                 return out
 
     def still_there(self, obj) -> str | None:
-        """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked; else why not."""
+        """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked, cut by the picture's side or not; else why not."""
         self.nav.intake.moving = False
         t_ns, at, until = self.now_ns(), (obj.x, obj.y), time.monotonic() + self.wait_s * ARRIVAL_ANSWERS
         while not self.over() and time.monotonic() < until:
             got = self.since(t_ns)
-            if any(k == obj.kind and math.dist((x, y), at) <= self.nav.limits.assoc_m for a in got for k, x, y in a["at"]):
+            if any(k == obj.kind and math.dist((x, y), at) <= self.nav.limits.assoc_m for a in got for k, x, y in [*a["at"], *a.get("toward", ())]):
                 return None
             if len(got) >= ARRIVAL_ANSWERS:
                 return f"target_not_where_it_was: the robot stands where the {self.wanted[obj.kind]} was seen and {len(got)} answers do not have it there"

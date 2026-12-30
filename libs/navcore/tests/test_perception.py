@@ -12,10 +12,12 @@ import threading
 import time
 import types
 from pathlib import Path
+from types import SimpleNamespace
 
 from navcore import anomaly
 from navcore.generic import CoreNavigator
 from navcore.perception import Intake, PerceptionClient, PoseTrail, look, watch
+from navcore.seen import ARRIVAL_ANSWERS, Seeker
 from runfile import jsonrpc, perceptioncontract as pc
 from worldmodel.objects import Limits
 from worldmodel.semantic_map import SemanticMap
@@ -163,6 +165,27 @@ for n in range(6, 10):
     seam.now = answer(n, T0 + 11 * S, det("green_cube", x=4.5, ranged="ground_plane"), age_s=1.0)
     look(nav, client, intake, 69.0)
 check("four far ground-plane answers put no object on the map; the run says the direction", all(q.kind != "green_cube" for q in nav.semantic.objects) and nav.rows[-2]["bearings"] == [{"kind": "green_cube", "bearing_deg": 0.0}], nav.rows[-2])
+cut = det("green_cube", x=1.0, y=0.5)
+cut["evidence"]["cut"] = True
+for n in range(20, 24):
+    seam.now = answer(n, T0 + 11 * S, cut, age_s=1.0)
+    look(nav, client, intake, 69.0)
+check("a thing cut by the picture's side is a direction too, however near: nothing on the map, and never 'too far to say where'", all(q.kind != "green_cube" for q in nav.semantic.objects)
+      and nav.rows[-2]["bearings"] == [{"kind": "green_cube", "bearing_deg": 26.6}], nav.rows[-2:])
+fresh = Intake(INFO, trail())
+fresh.take(answer(1, T0 + 9 * S, cut))
+check("... and the end of a search does not say it was too far", fresh.far == set() and fresh.counts["bearings"] == 1, fresh.far)
+check("... it is kept as where to look next, apart from what was placed", intake.placed[-1]["at"] == [] and [(k, round(x, 2), round(y, 2)) for k, x, y in intake.placed[-1]["toward"]] == [("green_cube", 6.5, 0.5)], intake.placed[-1])
+# arrived at a known thing, close by and to one side, the picture often cuts it: it is still there (11 such sightings in the three drives of 2026-12-30)
+def arrived(place, key):
+    seeker = object.__new__(Seeker)
+    seeker.nav = SimpleNamespace(limits=LIMITS, intake=SimpleNamespace(moving=True, placed=[{"captured_ns": 2, "at": [], "toward": [], key: [("red_cube", *place)]}] * ARRIVAL_ANSWERS))
+    seeker.now_ns, seeker.over, seeker.wait_s, seeker.wanted = (lambda: 1), (lambda: False), 1.0, {"red_cube": "red cube"}
+    return seeker.still_there(SimpleNamespace(kind="red_cube", x=2.0, y=0.0))
+
+
+check("on arrival a cut sighting at the thing's known place says it is there; one elsewhere does not", arrived((2.05, 0.05), "toward") is None and arrived((2.05, 0.05), "at") is None
+      and "target_not_where_it_was" in arrived((2.6, 0.0), "toward"), (arrived((2.05, 0.05), "toward"), arrived((2.6, 0.0), "toward")))
 nav.localisation.off = 0.05
 seam.now = answer(10, T0 + 11 * S, det("green_cube", x=1.0), age_s=1.0)
 look(nav, client, intake, 69.0)

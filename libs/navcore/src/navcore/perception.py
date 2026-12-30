@@ -85,7 +85,12 @@ class PoseTrail:
 
 
 def is_bearing(d: Detection, range_m: float) -> bool:
-    """Whether a detection says a direction and no distance (RFC-0058 D4): ranged by the ground plane beyond the camera's range, where one row of pixels is metres of floor."""
+    """Whether a detection says a direction and no place: too far (RFC-0058 D4), or cut by the picture's side, so that what is seen may be a part of anything."""
+    return is_far(d, range_m) or bool((d.evidence or {}).get("cut"))
+
+
+def is_far(d: Detection, range_m: float) -> bool:
+    """Ranged by the ground plane beyond the camera's range, where one row of pixels is metres of floor."""
     return (d.evidence or {}).get("ranged_by") == "ground_plane" and d.range_m > range_m
 
 
@@ -99,10 +104,10 @@ class Intake:
         self.trail = trail
         self._last = None
         self.why = None                     # the latest reason a result gave for having no answer
-        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame]}, oldest first (`look` adds them)
+        self.placed = collections.deque(maxlen=PLACED_KEEP)     # the placed answers, {captured_ns, at: [(kind, x, y) in the map frame], toward: the same for what was cut by the picture's side}, oldest first (`look` adds them)
         self.looks = collections.deque(maxlen=PLACED_KEEP)      # where each placed answer looked, the camera's pose (x, y, yaw) in the map frame, oldest first (`look` adds them)
         self.moving = False                 # what a goal that looks for something says of the robot (`Seeker`): driving, or standing to look; `watch` passes it on
-        self.far = set()                    # the kinds seen as a bearing only
+        self.far = set()                    # the kinds seen too far away to be placed
         self.final = None                   # the reason of the result that said no further ask will come in this goal
         self.counts = {"answers": 0, "placed": 0, "perception_late": 0, "perception_unplaced": 0, "bearings": 0, "unavailable": {}}
 
@@ -139,7 +144,7 @@ class Intake:
         for d in (Detection(**d) for d in result["detections"]):
             out["bearings" if is_bearing(d, self.range_m) else "found"].append(d)
         self.counts["bearings"] += len(out["bearings"])
-        self.far |= {d.kind for d in out["bearings"]}
+        self.far |= {d.kind for d in out["bearings"] if is_far(d, self.range_m)}
         return out
 
 
@@ -190,7 +195,8 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
             changes += nav.semantic.forget(pose, hfov_deg, intake.range_m, nav._map_raw, time.monotonic() - nav._t0, sighted=True)
         objects = [o.summary() for o in nav.semantic.objects] if got["found"] or changes else None
     parts = [(d.kind, d.part().moved(pose)) for d in got["found"]]
-    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts]})      # after the map has it: a reader of this finds the object there
+    toward = [(d.kind, d.part().moved(pose)) for d in got["bearings"] if not is_far(d, intake.range_m)]
+    intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts], "toward": [(k, q.x, q.y) for k, q in toward]})      # after the map has it: a reader of this finds the object there
     if objects is not None:
         nav.record(event="semantic", changes=[[c, o.oid] for c, o in changes], objects=objects)
     return got
