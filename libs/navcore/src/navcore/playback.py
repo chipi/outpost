@@ -2,19 +2,27 @@
 with no robot, no thread and no goal. What the program did at its own moments (asked for a correction, took the map, was placed, commanded a speed) is done again at the same rows.
 
     fixes = play(rows, plugin)      # one Fix for each correction the drive asked for: what this code answers, and what the drive's did
+    trail: list given to `play`     # the believed position after each state of the wheels, (the drive's clock, pose)
     apart(fixes)                    # how far the two lie from each other
 
 The same code must give the drive's own positions; if it does not, something it used is not in the file, and the recording gives no answer (4.4). A plugin that asks its map service is answered with what
 the service said then (`Answers`). It never says pass or fail, and it reads no truth.
 
+A robot's course navigator is the program that runs it (`--play FILE --profile P --out OUT`, `main` below): it has the robot's plugins. `outpost-runner playback` starts it and measures the trail
+against the truth, which this module never gets.
+
 Not played: a look for a place to map from (`settle`), which moves no belief; and a loop closure taken by landmarks, which another part of the navigator decides (`closures` counts them).
 """
 
+import argparse
 import dataclasses
 import json
 import math
+import sys
+from pathlib import Path
 
 from navcore.client import odom_pose
+from navcore.clock import use
 
 
 @dataclasses.dataclass(frozen=True)
@@ -78,7 +86,7 @@ def read(path) -> list:
     return rows
 
 
-def play(rows: list, plugin, clock: Clock | None = None) -> list:
+def play(rows: list, plugin, clock: Clock | None = None, trail: list | None = None) -> list:
     fixes, got, given = [], None, set()
 
     def told(k: int) -> None:
@@ -92,6 +100,8 @@ def play(rows: list, plugin, clock: Clock | None = None) -> list:
         if r["kind"] == "stream" and r["msg"].get("method") == "robot.state":
             s = r["msg"]["params"]
             plugin.on_odom(s["t_ns"], odom_pose(s))
+            if trail is not None and (pose := plugin.pose()) is not None:
+                trail.append((r["t"], tuple(pose)))
         elif r["kind"] == "call" and r["method"] == "range.view" and hasattr(plugin, "sight"):
             view = (r.get("msg") or {}).get("result")
             if view and view.get("status") == "answer":
@@ -133,3 +143,25 @@ def apart(fixes: list) -> dict:
     deg = sorted(abs(math.degrees(math.remainder(f.pose[2] - f.was[2], math.tau))) for f in both)
     return {"asked": len(fixes), "answered_otherwise": sum(f.taken != f.was_taken for f in fixes), "placed_otherwise": sum((f.pose is None) != (f.was is None) for f in fixes),
             "m": {"median": m[len(m) // 2], "max": m[-1]} if m else None, "deg": {"median": deg[len(deg) // 2], "max": deg[-1]} if deg else None}
+
+
+def asked(argv: list | None = None) -> bool:
+    return "--play" in (sys.argv[1:] if argv is None else argv)
+
+
+def main(load, plugins) -> None:
+    """The program: `load(variant, path)` reads the profile, `plugins(profile)` makes the robot's plugins, as its navigator does. It writes one JSON object to --out."""
+    ap = argparse.ArgumentParser(description="a recorded drive's position found again by this code (RFC-0067)", allow_abbrev=False)
+    ap.add_argument("--play", type=Path, required=True, metavar="FILE", help="the recording (a run's inputs.jsonl)")
+    ap.add_argument("--profile", type=Path, required=True)
+    ap.add_argument("--variant", default="sim")
+    ap.add_argument("--out", type=Path, required=True, metavar="FILE", help="where the answer goes: `apart`, `fixes`, `trail`, `closures`, `about`")
+    a = ap.parse_args()
+    rows, clock, trail = read(a.play), Clock(), []
+    clock.now = rows[0]["t"]
+    before = use(clock)
+    try:
+        fixes = play(rows, plugins(load(a.variant, a.profile))["localisation"], clock, trail)
+    finally:
+        use(before)
+    a.out.write_text(json.dumps({"apart": apart(fixes), "fixes": [dataclasses.asdict(f) for f in fixes], "trail": trail, "closures": closures(rows), "about": rows[0]["about"], "started": rows[0]["t"]}))

@@ -12,7 +12,7 @@ it, as a goal's `map` and `start_pose` do for the navigator API (RFC-0040 S1, `n
 import argparse
 from pathlib import Path
 
-from navcore import payload as core, runlog
+from navcore import payload as core, playback, runlog
 from navcore.clock import current, time, use
 from navcore.generic import CoreNavigator, kit, load, perception_refused
 from navcore.mapsource import PriorMap
@@ -77,6 +77,8 @@ class Payload(core.Payload):
 
 
 def main() -> None:
+    if playback.asked():
+        return playback.main(load, lambda profile: kit(profile).load_plugins(profile))
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)      # `--model` (gone, RFC-0044 step 6b) must not read as `--models`
     for k in ("robot", "depth"):
         ap.add_argument(f"--{k}", type=Path, required=True, help=f"the robot's {k} socket")
