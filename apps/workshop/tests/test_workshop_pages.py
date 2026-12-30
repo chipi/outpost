@@ -13,6 +13,7 @@ import hashlib
 import http.client
 import http.server
 import json
+import math
 import re
 import os
 import shutil
@@ -4880,26 +4881,35 @@ def pick_lesson(page, root, lid):
 
 
 def recognition_checks(browser, base):
-    """A camera page's two parts on recognition: the tiles and the misses are the API's, the thing in the view is as wide as the API says, and a page with nothing tested or no angle does not show them."""
+    """A camera page's two parts on recognition: the rows, their dots and the misses are the API's, the thing in the view is as wide as the API says, and a page with nothing tested or no angle does not show them."""
     r = get_json(base, "/sensors/oak/recognition")
     t, s = r["tested"], r["seen"]
     for scheme in ("dark", "light"):
         for width in (1440, 390):
             tag = f"recognition {scheme} {width}"
             ctx, page, problems = open_page(browser, base + "/sensors/oak", scheme, width=width)
-            page.wait_for_selector("#recognises .rec-tile")
+            page.wait_for_selector("#recognises .rec-row")
             settle(page)
-            tiles = page.evaluate("[...document.querySelectorAll('#recognises .rec-tile')].map(b => [b.dataset.thing, ...[...b.querySelectorAll('.rec-text > *')].map(x => x.textContent)])")
-            check(f"{tag}: a tile for each thing tested, with how often each model found it", tiles == [[x["id"], x["name"]] + [f"{m['name']} {x['found'][m['id']]} of {x['asked']}" for m in t["models"]] for x in t["things"]], tiles)
             check(f"{tag}: it says the test was in the simulator and not on a real camera", "in the simulator, not on a real camera" in page.inner_text("#recognises .rec-head"))
             check(f"{tag}: every picture loaded", page.evaluate("[...document.querySelectorAll('#recognises img, #seen-from img')].every(i => i.complete && i.naturalWidth > 0)"))
             check(f"{tag}: nothing is open at first", page.locator("#rec-more").count() == 0)
-            bad = next(x for x in t["things"] if x["missed"])
+            for m in t["models"]:
+                page.click(f"#recognises [data-model={m['id']}]")
+                rows = page.evaluate("[...document.querySelectorAll('#recognises .rec-row')].map(b => [b.dataset.thing, b.querySelector('b').textContent, b.querySelector('.rec-n').textContent, b.querySelectorAll('.rec-line i:not(.no)').length, b.querySelectorAll('.rec-line i.no').length])")
+                want = [[x["id"], x["name"], f"{x['found'][m['id']]} of {x['asked']}", x["found"][m["id"]], x["asked"] - x["found"][m["id"]]] for x in sorted(t["things"], key=lambda x: (x["found"][m["id"]] / x["asked"], x["name"]))]
+                check(f"{tag}: the {m['name']}: a row for each thing, what it misses most first, a dot for each picture", rows == want, rows)
+                check(f"{tag}: the {m['name']}: what it pointed at when the thing was not there", ("never pointed" in page.inner_text("#rec-not-there")) == (not t["not_there"]["made_up"][m["id"]]), page.inner_text("#rec-not-there"))
+            free = t["models"][-1]["id"]
+            far = page.evaluate("[...document.querySelectorAll('[data-thing=mug] .rec-line i')].map(e => parseFloat(e.style.left))")
+            all_m = [k["away_m"] for x in t["things"] for k in x["looks"]]
+            lo, hi, mug = math.floor(min(all_m)), math.ceil(max(all_m)), next(x for x in t["things"] if x["id"] == "mug")
+            check(f"{tag}: a dot stands at its picture's distance", all(abs(a - 100 * (k["away_m"] - lo) / (hi - lo)) < 3 for a, k in zip(far, mug["looks"])), far)
+            bad = next(x for x in t["things"] if any(q["model"] == free for q in x["missed"]))
             good = next(x for x in t["things"] if not x["missed"])
             page.click(f"[data-thing={bad['id']}]")
             page.wait_for_function("[...document.querySelectorAll('#rec-more img')].every(i => i.complete && i.naturalWidth > 0)")
-            check(f"{tag}: a click shows each miss with its distance and width", page.evaluate("[...document.querySelectorAll('#rec-more figcaption')].map(f => f.textContent)") == [f"{q['away_m']:.1f} m away, {q['wide_px']} pixels wide" for m in t["models"] for q in bad["missed"] if q["model"] == m["id"]], page.inner_text("#rec-more"))
-            check(f"{tag}: the misses open under the tile's own row", page.evaluate("(id) => { const b = document.querySelector(`[data-thing=${id}]`).getBoundingClientRect(), m = document.getElementById('rec-more').getBoundingClientRect(); return m.top >= b.bottom && m.top - b.bottom < 40; }", bad["id"]))
+            check(f"{tag}: a click shows each miss with its distance and width", page.evaluate("[...document.querySelectorAll('#rec-more figcaption')].map(f => f.textContent)") == [f"{q['away_m']:.1f} m away, {q['wide_px']} pixels wide" for q in sorted(bad["missed"], key=lambda q: q["away_m"]) if q["model"] == free], page.inner_text("#rec-more"))
+            check(f"{tag}: the misses open under the row", page.evaluate("(id) => document.querySelector(`[data-thing=${id}]`).nextElementSibling?.id === 'rec-more'", bad["id"]))
             page.click(f"[data-thing={good['id']}]")
             check(f"{tag}: a thing never missed says so, and only one is open", page.inner_text("#rec-more") == f"{good['name']}: nothing missed" and page.locator("#recognises [aria-expanded=true]").count() == 1, page.inner_text("#rec-more"))
             page.click(f"[data-thing={good['id']}]")

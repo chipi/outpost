@@ -984,17 +984,29 @@ input[type="file"].ui-input::file-selector-button { height: 24px; margin-right: 
 
 /* a camera page: what a model recognised, and how big a thing looks (recognition.js). The wall and floor are the simulator's own, whatever the theme: they are part of the pictures. */
 .rec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
-.rec-head p, .rec-line { margin: 0; color: var(--text-2); }
-.rec-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-3); }
-.rec-tile { display: grid; padding: 0; font: inherit; color: inherit; text-align: left; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); overflow: hidden; cursor: pointer; }
-.rec-tile:hover { border-color: var(--text-2); }
-.rec-tile[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.rec-pic { height: 112px; display: grid; place-items: center; background: linear-gradient(var(--drawn-wall) 0 66%, var(--drawn-floor) 66%); }
-.rec-pic img { height: 84px; max-width: 76%; object-fit: contain; }
-.rec-text { display: grid; gap: 2px; padding: var(--sp-2) 10px 10px; }
-.rec-text b { font-weight: 500; }
-.rec-text span { color: var(--text-2); font-size: var(--fs-2); }
-.rec-more { grid-column: 1 / -1; display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); }
+.rec-head p, .rec-note { margin: 0; color: var(--text-2); }
+.rec-key { display: flex; gap: var(--sp-3); color: var(--text-2); font-size: var(--fs-2); }
+.rec-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.rec-key i, .rec-line i { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: var(--chart-1); }
+.rec-key i.no, .rec-line i.no { background: var(--surface-1); border: 2px solid var(--chart-2); }
+.rec-list { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); overflow: hidden; }
+.rec-row, .rec-scale { display: grid; grid-template-columns: 64px 112px minmax(0, 1fr) 64px; align-items: center; gap: 0 var(--sp-3); padding-right: var(--sp-4); }
+.rec-row { width: 100%; min-height: 52px; padding-block: 0; padding-left: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.rec-row:not(:first-child) { border-top: 1px solid var(--line); }
+.rec-row:hover, .rec-row[aria-expanded="true"] { background: var(--surface-2); }
+.rec-row:focus-visible { outline-offset: -2px; }
+.rec-row b { font-weight: 500; }
+.rec-pic { height: 52px; display: grid; place-items: center; background: linear-gradient(var(--drawn-wall) 0 62%, var(--drawn-floor) 62%); }
+.rec-pic img { height: 38px; max-width: 76%; object-fit: contain; }
+.rec-line { position: relative; height: 1px; margin-inline: 8px; background: var(--line-strong); }
+.rec-line i { position: absolute; top: calc(var(--up) * 11px); transform: translate(-50%, -50%); }
+.rec-n { text-align: right; font-variant-numeric: tabular-nums; }
+.rec-scale { margin-top: calc(-1 * var(--sp-2)); color: var(--text-2); font-size: var(--fs-2); }
+.rec-scale > div { grid-column: 3; position: relative; height: 1.4em; margin-inline: 8px; }
+.rec-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.rec-scale span:first-child { transform: none; }
+.rec-scale span:last-child { transform: translateX(-100%); }
+.rec-more { display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface-2); }
 .rec-more h3 { margin: 0; font-size: var(--fs-3); font-weight: 600; }
 .rec-missed { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .rec-missed figure { margin: 0; width: 240px; max-width: 100%; }
@@ -1011,5 +1023,4 @@ input[type="file"].ui-input::file-selector-button { height: 24px; margin-right: 
 .seen-side p { margin: 0; }
 .seen-num { color: var(--text-2); }
 .seen-num b { color: var(--text-1); font-size: calc(var(--fs-5) * 1.6); font-weight: 500; font-variant-numeric: tabular-nums; }
-@media (max-width: 1000px) { .rec-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .seen-two { grid-template-columns: minmax(0, 1fr); } .rec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .seen-side input[type="range"] { min-height: var(--tap-min); } }
+@media (max-width: 760px) { .seen-two { grid-template-columns: minmax(0, 1fr); } .rec-row, .rec-scale { grid-template-columns: 52px 76px minmax(0, 1fr) 52px; gap: 0 var(--sp-2); padding-right: var(--sp-3); } .seen-side input[type="range"] { min-height: var(--tap-min); } }

@@ -37,7 +37,126 @@
     "free": 14
    },
    "narrowest_px": 27,
-   "missed": []
+   "looks": [
+    {
+     "away_m": 1.29,
+     "wide_px": 63,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.37,
+     "wide_px": 76,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.37,
+     "wide_px": 66,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.71,
+     "wide_px": 47,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.78,
+     "wide_px": 48,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.97,
+     "wide_px": 41,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.02,
+     "wide_px": 40,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.14,
+     "wide_px": 38,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.35,
+     "wide_px": 39,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.35,
+     "wide_px": 41,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.74,
+     "wide_px": 29,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.92,
+     "wide_px": 27,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.93,
+     "wide_px": 28,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.99,
+     "wide_px": 30,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    }
+   ],
+   "missed": [],
+   "colours": {
+    "blue": "ball-blue.png",
+    "red": "ball-red.png",
+    "yellow": "ball-yellow.png"
+   }
   },
   {
    "id": "book",
@@ -51,6 +170,32 @@
     "free": 1
    },
    "narrowest_px": 44,
+   "looks": [
+    {
+     "away_m": 1.71,
+     "wide_px": 63,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.97,
+     "wide_px": 58,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    },
+    {
+     "away_m": 2.99,
+     "wide_px": 44,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    }
+   ],
    "missed": [
     {
      "model": "free",
@@ -78,6 +223,40 @@
     "free": 4
    },
    "narrowest_px": 21,
+   "looks": [
+    {
+     "away_m": 1.59,
+     "wide_px": 30,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.3,
+     "wide_px": 21,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.66,
+     "wide_px": 23,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.66,
+     "wide_px": 26,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    }
+   ],
    "missed": []
   },
   {
@@ -92,6 +271,104 @@
     "free": 9
    },
    "narrowest_px": 17,
+   "looks": [
+    {
+     "away_m": 1.29,
+     "wide_px": 40,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.46,
+     "wide_px": 38,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.59,
+     "wide_px": 33,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.3,
+     "wide_px": 22,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.35,
+     "wide_px": 27,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.35,
+     "wide_px": 29,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.41,
+     "wide_px": 23,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    },
+    {
+     "away_m": 2.66,
+     "wide_px": 23,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.66,
+     "wide_px": 26,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    },
+    {
+     "away_m": 2.67,
+     "wide_px": 24,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.67,
+     "wide_px": 25,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.92,
+     "wide_px": 17,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    }
+   ],
    "missed": [
     {
      "model": "free",
@@ -111,7 +388,12 @@
      "away_m": 2.66,
      "wide_px": 26
     }
-   ]
+   ],
+   "colours": {
+    "green": "can-green.png",
+    "red": "can-red.png",
+    "blue": "can-blue.png"
+   }
   },
   {
    "id": "cat",
@@ -125,6 +407,32 @@
     "free": 1
    },
    "narrowest_px": 73,
+   "looks": [
+    {
+     "away_m": 1.61,
+     "wide_px": 133,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.23,
+     "wide_px": 88,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    },
+    {
+     "away_m": 2.81,
+     "wide_px": 73,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    }
+   ],
    "missed": [
     {
      "model": "free",
@@ -152,6 +460,32 @@
     "free": 3
    },
    "narrowest_px": 46,
+   "looks": [
+    {
+     "away_m": 1.23,
+     "wide_px": 94,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.4,
+     "wide_px": 50,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.72,
+     "wide_px": 46,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    }
+   ],
    "missed": []
   },
   {
@@ -166,7 +500,102 @@
     "free": 11
    },
    "narrowest_px": 20,
-   "missed": []
+   "looks": [
+    {
+     "away_m": 1.33,
+     "wide_px": 51,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.61,
+     "wide_px": 39,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.65,
+     "wide_px": 41,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.88,
+     "wide_px": 47,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.88,
+     "wide_px": 43,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.23,
+     "wide_px": 30,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.62,
+     "wide_px": 28,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.62,
+     "wide_px": 33,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.63,
+     "wide_px": 22,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.81,
+     "wide_px": 22,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.92,
+     "wide_px": 20,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    }
+   ],
+   "missed": [],
+   "colours": {
+    "red": "cube-red.png",
+    "yellow": "cube-yellow.png",
+    "blue": "cube-blue.png"
+   }
   },
   {
    "id": "mug",
@@ -180,6 +609,72 @@
     "free": 6
    },
    "narrowest_px": 24,
+   "looks": [
+    {
+     "away_m": 1.33,
+     "wide_px": 56,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.65,
+     "wide_px": 45,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.88,
+     "wide_px": 46,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.88,
+     "wide_px": 43,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.62,
+     "wide_px": 29,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    },
+    {
+     "away_m": 2.62,
+     "wide_px": 34,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.63,
+     "wide_px": 27,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.92,
+     "wide_px": 24,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    }
+   ],
    "missed": [
     {
      "model": "free",
@@ -193,7 +688,11 @@
      "away_m": 2.62,
      "wide_px": 29
     }
-   ]
+   ],
+   "colours": {
+    "red": "mug-red.png",
+    "blue": "mug-blue.png"
+   }
   },
   {
    "id": "rubber_duck",
@@ -207,6 +706,40 @@
     "free": 4
    },
    "narrowest_px": 28,
+   "looks": [
+    {
+     "away_m": 1.37,
+     "wide_px": 78,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 1.37,
+     "wide_px": 66,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.02,
+     "wide_px": 40,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.93,
+     "wide_px": 28,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    }
+   ],
    "missed": []
   },
   {
@@ -221,6 +754,40 @@
     "free": 3
    },
    "narrowest_px": 69,
+   "looks": [
+    {
+     "away_m": 1.46,
+     "wide_px": 120,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.41,
+     "wide_px": 69,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.67,
+     "wide_px": 70,
+     "found": {
+      "best": true,
+      "free": false
+     }
+    },
+    {
+     "away_m": 2.67,
+     "wide_px": 75,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    }
+   ],
    "missed": [
     {
      "model": "free",
@@ -242,6 +809,32 @@
     "free": 3
    },
    "narrowest_px": 45,
+   "looks": [
+    {
+     "away_m": 1.78,
+     "wide_px": 69,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.14,
+     "wide_px": 56,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.74,
+     "wide_px": 45,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    }
+   ],
    "missed": []
   },
   {
@@ -256,6 +849,32 @@
     "free": 3
    },
    "narrowest_px": 54,
+   "looks": [
+    {
+     "away_m": 1.23,
+     "wide_px": 119,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.4,
+     "wide_px": 58,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    },
+    {
+     "away_m": 2.72,
+     "wide_px": 54,
+     "found": {
+      "best": true,
+      "free": true
+     }
+    }
+   ],
    "missed": []
   }
  ]

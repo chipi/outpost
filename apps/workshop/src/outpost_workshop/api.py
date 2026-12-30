@@ -1417,13 +1417,15 @@ class Workshop:
             raise ApiError(e.status, e.code, e.message) from None
 
     def worlds_get(self, rest: list, query: dict) -> dict:
-        """GET /api/v1/worlds[?robot=], /worlds/asks[?world=], /worlds/asks/{id}[/scene], /worlds/examples[/{id}], /worlds/scenes/{the world file's id} and /worlds/{id}[?version=&robot=]."""
+        """GET /api/v1/worlds[?robot=], /worlds/asks[?world=], /worlds/asks/{id}[/scene], /worlds/examples[/{id}], /worlds/things, /worlds/scenes/{the world file's id} and /worlds/{id}[?version=&robot=]."""
         w = self.made_worlds()
         try:
             if rest == []:
                 return w.list(query.get("robot"))
             if rest == ["examples"]:
                 return w.examples()
+            if rest == ["things"]:
+                return recognition.things(self.sensors, lambda name: f"api/v1/recognition/{urllib.parse.quote(name)}")
             if rest == ["asks"]:
                 return self.world_asks().list(query.get("world"))
             if len(rest) == 2 and rest[0] == "asks":

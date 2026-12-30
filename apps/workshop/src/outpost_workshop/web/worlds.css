@@ -64,5 +64,41 @@ img.world-pic:not([src]) { visibility: hidden; }
   .wd-log { overflow: visible; }
   .wd-box { position: sticky; bottom: 8px; z-index: 1; }
   .page.shelf > .wd-start:not(.card):not(table):not(.error) { padding-top: 12px; }
-  .wd-facts { flex-wrap: nowrap; } .wd-facts .ui-btn { white-space: nowrap; }
+  .wd-facts .grow { flex-basis: 100%; height: 0; } .wd-facts .ui-btn { flex: 1; white-space: nowrap; }
+}
+
+/* "Put a thing in" (worldthings.js) */
+.wt { --thing-red: #b32d2b; --thing-blue: #2f63b8; --thing-green: #3a7a42; --thing-yellow: #d9b32a; width: min(1140px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); box-sizing: border-box; padding: var(--sp-5); border: 1px solid var(--line-strong); border-radius: var(--radius-3); background: var(--surface-1); color: var(--text-1); }
+.wt::backdrop { background: rgb(0 0 0 / .55); }
+.wt > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.wt h2, .wt h3, .wt p { margin: 0; }
+.wt h2 { font-size: var(--fs-5); font-weight: 600; } .wt h3 { font-size: var(--fs-4); font-weight: 600; }
+.wt header p, .wt-known p { color: var(--text-2); }
+.wt-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+.wt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.wt-tile { display: grid; padding: 0; overflow: hidden; font: inherit; color: inherit; text-align: left; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-3); cursor: pointer; }
+.wt-tile:hover { border-color: var(--line-hover); }
+.wt-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.wt-tile b { padding: 8px 10px 9px; font-weight: 500; }
+.wt-pic { display: grid; place-items: center; height: 96px; background: linear-gradient(var(--drawn-wall) 0 64%, var(--drawn-floor) 64%); }
+.wt-pic img { height: 72px; max-width: 78%; object-fit: contain; } .wt-pic img[src=""] { visibility: hidden; }
+.wt-side { display: grid; gap: var(--sp-3); }
+.wt-one { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: var(--sp-4); align-items: center; }
+.wt-one > div { display: grid; gap: var(--sp-2); }
+.wt-one .wt-pic { height: 140px; border-radius: var(--radius-2); overflow: hidden; } .wt-one .wt-pic img { height: 108px; }
+.wt-colours { display: flex; flex-wrap: wrap; gap: 6px; } .wt-colours:empty { display: none; }
+.wt-colours button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 9px; font: inherit; font-size: var(--fs-2); color: var(--text-1); background: none; border: 1px solid var(--line-strong); border-radius: var(--radius-2); cursor: pointer; }
+.wt-colours button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-selected); }
+.wt-colours i { width: 12px; height: 12px; border-radius: 50%; }
+.wt-known b { font-weight: 500; }
+.wt-map { position: relative; justify-self: center; width: min(100%, calc(44dvh * var(--wide, 1))); overflow: hidden; border-radius: var(--radius-2); background: var(--scene-bg); cursor: crosshair; }
+.wt-map img { display: block; width: 100%; height: 100%; user-select: none; }
+.wt-map i { position: absolute; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #000a; transform: translate(-50%, -50%); pointer-events: none; }
+.wt-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+@media (max-width: 860px) {
+  .wt { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: var(--sp-4); border: 0; border-radius: 0; }
+  .wt-two { grid-template-columns: minmax(0, 1fr); }
+  .wt-grid { display: flex; overflow-x: auto; padding-bottom: 4px; } .wt-tile { flex: 0 0 112px; }
+  .wt-one { grid-template-columns: 116px minmax(0, 1fr); } .wt-one .wt-pic { height: 116px; } .wt-one .wt-pic img { height: 84px; }
+  .wt-colours button { min-height: var(--tap-min); }
 }

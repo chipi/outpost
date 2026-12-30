@@ -202,10 +202,11 @@ NAMES = {"shoes": "Shoe", "cube": "Cube", "ball": "Ball", "can": "Can", "mug": "
 def page(a):
     """What the Workshop's camera page shows of a set asked `together` by both models: a picture of each thing with nothing round it, how often each model found it, and what was missed."""
     import numpy as np
+    from worlds.catalogue import NAMED_BY_COLOUR
     doc, things = json.loads((a.set_dir / "truth.json").read_text()), {}
     got = {m: {(x["picture"], x["kind"]): x for x in lines(a.set_dir / f"answers-{alias}-together.jsonl")} for m, alias, _ in MODELS}
     sizes = {o["kind"]: o["size_m"] for r in ROOMS for o in json.loads((a.set_dir / f"{r}.scene.json").read_text())["objects"]}
-    absent = {"asked": 0, "made_up": {m: 0 for m, _, _ in MODELS}}
+    absent, nearest = {"asked": 0, "made_up": {m: 0 for m, _, _ in MODELS}}, {}
     a.out.mkdir(parents=True, exist_ok=True)
     whole = lambda f, n: np.array([list(r) for r in R.read_png(f)[3]], np.uint8).reshape(HEIGHT, WIDTH, *([n] if n > 1 else []))
     for p in doc["pictures"]:
@@ -220,12 +221,13 @@ def page(a):
             tid = t["kind"] if t["kind"] in WORDS and t["kind"] != "shoes" else "shoe" if t["kind"] == "shoes" else t["kind"].rpartition("_")[2]
             size = sizes[t["kind"]]
             o = things.setdefault(tid, {"id": tid, "name": NAMES.get(t["kind"], NAMES.get(tid, tid.replace("_", " ").capitalize())), "wide_m": max(size[:2]), "tall_m": size[2], "picture": f"{tid}.png", "asked": 0,
-                                        "found": {m: 0 for m in got}, "narrowest_px": None, "missed": [], "best": 0})
+                                        "found": {m: 0 for m in got}, "narrowest_px": None, "looks": [], "missed": [], "best": 0})
             v, u = np.nonzero(mask == t["number"])
             wide = int(u.max() - u.min() + 1)
             if t["kind"] in judged:
                 o["asked"] += 1
                 o["narrowest_px"] = min(wide, o["narrowest_px"] or wide)
+                o["looks"].append({"away_m": t["away_m"], "wide_px": wide, "found": {m: judged[t["kind"]][m] == "right" for m in got}})
                 for m in got:
                     if judged[t["kind"]][m] == "right":
                         o["found"][m] += 1
@@ -234,11 +236,20 @@ def page(a):
                     name = f"{tid}-missed-{len(o['missed']) + 1}.png"
                     R.write_png(a.out / name, rgb[y0:y0 + 135, x0:x0 + 240].copy())
                     o["missed"].append({"model": m, "picture": name, "away_m": t["away_m"], "wide_px": wide})
-            if len(u) > o["best"] and v.min() > EDGE_PX and v.max() < HEIGHT - EDGE_PX:
-                o["best"], cut = len(u), np.s_[v.min():v.max() + 1, u.min():u.max() + 1]
-                R.write_png(a.out / o["picture"], np.dstack([rgb[cut], np.where(mask[cut] == t["number"], 255, 0).astype(np.uint8)]))
+            if v.min() > EDGE_PX and v.max() < HEIGHT - EDGE_PX:
+                cut = np.s_[v.min():v.max() + 1, u.min():u.max() + 1]
+                own = [(o, "best", o["picture"])]
+                if tid in NAMED_BY_COLOUR:
+                    colour = t["kind"].partition("_")[0]
+                    o.setdefault("colours", {})[colour] = f"{tid}-{colour}.png"
+                    own.append((nearest, (tid, colour), f"{tid}-{colour}.png"))
+                for kept, key, name in own:
+                    if len(u) > kept.get(key, 0):
+                        kept[key] = len(u)
+                        R.write_png(a.out / name, np.dstack([rgb[cut], np.where(mask[cut] == t["number"], 255, 0).astype(np.uint8)]))
     for o in things.values():
         del o["best"]
+        o["looks"].sort(key=lambda k: k["away_m"])
     (a.out / "result.json").write_text(json.dumps({"recognition_version": 1, "date": a.date, "where": "simulator", "sensor": "oak", "hfov_deg": camera_of()["hfov_deg"], "width_px": WIDTH,
                                                    "models": [{"id": m, "alias": alias, "name": name} for m, alias, name in MODELS], "not_there": absent,
                                                    "things": sorted(things.values(), key=lambda o: o["name"])}, indent=1) + "\n")
