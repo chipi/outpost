@@ -5,6 +5,7 @@ Time is injected (`clock` for durations, `wall` for stamps), and `tick()` is wha
 service each robot has two threads (one reads it, one drives its run), so a robot that stops answering holds up
 only itself (§3.3.1); a test calls `tick()` by hand with a fake clock."""
 
+import math
 import re
 import sys
 import threading
@@ -36,6 +37,7 @@ SLOW_CANCEL_S = 5.0
 PLACE_POLL_S = 0.5          # how often a queued run asks its navigator server for the placement (a call each, none longer than CALL_TIMEOUT_S)
 PLACE_FAILS = 10            # polls in a row with no answer before a placement is called lost
 PLACE_STALL_S = 540.0       # a placement that has not moved (its shown state, its host's progress step) for this long fails the run; never a bound on the total: the duck's up or place may take 12 restarts of 420 s. The referee gives up on the host service after 480 s with no step (navapi.PLACE_STALL_S), so its own answer is read first
+SEEN_WITHIN_M = 10.0        # a thing named in the live picture is no farther from the robot than this: past it the numbers are not a depth camera's
 LOOKED_FOR, LOOKED_FOR_MAX = re.compile(r"[^\W\d_][\w' -]{0,39}"), 20      # what a home calls a thing, as the camera process takes a name (outpost_perception.control)
 PLANNED_KEEP = 256          # how many planned goals are remembered, for the run that is made from one (RFC-0053 part 5)
 LEFTOVER_CANCEL_S = 3.0     # at most this long at start for the navigators to take the cancel of a run the last process left
@@ -310,6 +312,37 @@ class MissionControl:
         except (OSError, RuntimeError, ValueError) as exc:
             return {"status": "unavailable", "reason": f"{type(exc).__name__}: {exc}"[:300], "boxes": []}
         return {"status": "unavailable", "reason": str(got["error"].get("message"))[:300], "boxes": []} if "error" in got else got
+
+    def robot_seen_remember(self, rid: str, body: dict) -> dict:
+        """A person says that what the camera named is to be remembered, under its own name or another: the thing in the home's memory. `body` is a box of `robot_seen` ({label, at}), the time of
+        its picture and, optional, `name`. Its place is the robot's at that picture and the box's from it, so there is none, and it is refused, when no goal ran then."""
+        rt = self.robot(rid)
+        at, ns, label = body.get("at"), body.get("captured_at_ns"), " ".join(str(body.get("label") or "").replace("_", " ").split()).lower()
+        said = body.get("name") if body.get("name") is not None else label
+        number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        if not (isinstance(at, list) and len(at) == 2 and all(number(v) and abs(v) <= SEEN_WITHIN_M for v in at)):
+            raise invalid("at is [x, y], how far ahead of the robot and to its left the thing is, in metres", "no_distance")
+        if not (isinstance(ns, int) and not isinstance(ns, bool)):
+            raise invalid("captured_at_ns is the time of the picture the box is of")
+        if not LOOKED_FOR.fullmatch(label) or not isinstance(said, str) or not LOOKED_FOR.fullmatch(" ".join(said.split())):
+            raise invalid("a thing's name is up to 40 letters, digits and spaces, a letter first", "bad_name")
+        site = rt.active.site_id if rt.active is not None else self.sites.robot_site(rid)
+        if site is None:
+            raise conflict("no_site", f"{rid} is in no home: there is nothing to remember it in", robot=rid)
+        pose_at = getattr(rt.navigator, "pose_at", None)
+        pose = pose_at(ns) if pose_at else None
+        if pose is None:
+            raise conflict("no_place", "the robot did not know well enough where it was when it took that picture: it does during a mission, when it is not turning fast", robot=rid)
+        c, s = math.cos(pose["yaw"]), math.sin(pose["yaw"])
+        thing = {"id": "seen", "kind": label.replace(" ", "_"), "x": round(pose["x"] + c * at[0] - s * at[1], 3), "y": round(pose["y"] + s * at[0] + c * at[1], 3), "n": 1, "confirmed": True,
+                 "confidence": 1.0, "evidence": [{"captured_at_ns": ns, "by": "person"}]}
+        changes = self.sites.merge_run_objects(site, [thing], rid, {}, rt.cfg.error_budget)
+        oid = self.sites.object(site, changes[0][1])["id"]
+        said = " ".join(said.split())
+        if said.lower() != label:
+            self.sites.note(site, oid, {"is": said})
+        self.bus.emit("objects", robot=rid, site=site, changes=[{"change": "remembered", "id": oid}])
+        return self.sites.object(site, oid)
 
     def robot_readers(self, rid: str) -> dict:
         """The sensor readers of the robot's chosen environment, for the page's camera panel: none (and no error) for a robot with no entries or no reader."""

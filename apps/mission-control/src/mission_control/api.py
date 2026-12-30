@@ -195,6 +195,11 @@ def robot_seen(c: Ctx):
     return {"ok": True, **c.mc.robot_seen(c.args["id"])}
 
 
+@route("POST", "/robots/{id}/seen/remember")
+def robot_seen_remember(c: Ctx):
+    return {"ok": True, "object": c.mc.robot_seen_remember(c.args["id"], c.body)}
+
+
 @route("POST", "/robots/{id}/environment")
 def robot_environment(c: Ctx):
     bring_up = c.body.get("up", True)

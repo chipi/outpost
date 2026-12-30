@@ -940,7 +940,8 @@ async function mountCamera(sig, targets) {
   if (CAM.sig !== sig) return;               // closed, or another robot's, while the module loaded
   for (const [rd, box] of targets) {
     const viewer = viewerMod.mount(box, { source: viewerMod.live(rd.ws), detectionHistory: { seconds: 3 } });
-    CAM.views.push(seeMod.mount(box, viewer, { h, things: () => S.objects, ask: () => api("GET", `/robots/${CAM.robot}/seen`) }), viewer);
+    CAM.views.push(seeMod.mount(box, viewer, { h, things: () => S.objects, ask: () => api("GET", `/robots/${CAM.robot}/seen`),
+      remember: async (thing) => { await api("POST", `/robots/${CAM.robot}/seen/remember`, thing); await loadSite(); }, page: () => missionOf(CAM.robot, "things") }), viewer);
   }
 }
 
