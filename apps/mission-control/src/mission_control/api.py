@@ -190,6 +190,11 @@ def robot_readers(c: Ctx):
     return {"ok": True, **c.mc.robot_readers(c.args["id"])}
 
 
+@route("GET", "/robots/{id}/seen")
+def robot_seen(c: Ctx):
+    return {"ok": True, **c.mc.robot_seen(c.args["id"])}
+
+
 @route("POST", "/robots/{id}/environment")
 def robot_environment(c: Ctx):
     bring_up = c.body.get("up", True)

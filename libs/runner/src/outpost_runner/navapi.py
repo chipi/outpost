@@ -641,6 +641,8 @@ class NavRunner:
             return self.posture_now()
         if method == "runner.picture":
             return self.picture(str(p.get("sha256")))
+        if method == "runner.look":
+            return self.look(p.get("names"))
         if method in READS:
             return self.read(method, p)
         if method == "scene.map":
@@ -799,18 +801,32 @@ class NavRunner:
         return clock.time_ns(), pose, z, quat, sim_time
 
     def picture(self, sha: str) -> dict:
-        """`runner.picture`: a thing's small picture by the checksum a sighting's evidence names, from the camera process's control seam, which holds it; no render and no model is asked for it. The
+        """`runner.picture`: a thing's small picture by the checksum a sighting's evidence names, from the camera process's control seam, which holds it; no render and no model is asked. The
         referee answers it itself: the navigator gets no picture (ADR-0022, RFC-0053)."""
         if not self.perception:
             return {"sha256": sha, "png": None}
+        got = self._ask_perception("picture", {"sha256": sha})
+        return got["result"] if "result" in got else {"error": {"code": "picture_unreadable", "message": f"the camera process gave no picture: {got['error']}"}}
+
+    def look(self, names) -> dict:
+        """`runner.look`: what the camera sees by name, for a person who watches the live picture: the camera process's latest boxes, and its next ask on its way (`look`, a free model; nothing is
+        recorded). The referee answers it itself: the navigator gets neither the boxes nor the question."""
+        if not (self.perception and self.perception.get("look")):
+            return {"status": "off", "boxes": []}
+        got = self._ask_perception("look", {"names": names} if names else {})
+        return got["result"] if "result" in got else {"error": {"code": "look_unreadable", "message": f"the camera process did not say what it sees: {got['error']}"}}
+
+    def _ask_perception(self, method: str, params: dict) -> dict:
+        """`{result}` of one call of the camera process's control seam, or `{error: why}`."""
         try:
             host, _, port = self.perception["control"].rpartition(":")
             with socket.create_connection((host, int(port)), timeout=2.0) as sock:
-                sock.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": "picture", "params": {"sha256": sha}}) + "\n").encode())
+                sock.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n").encode())
                 with sock.makefile("r") as answer:
-                    return json.loads(answer.readline())["result"]
-        except (OSError, ValueError, KeyError) as exc:
-            return {"error": {"code": "picture_unreadable", "message": f"the camera process gave no picture: {type(exc).__name__}: {exc}"}}
+                    reply = json.loads(answer.readline())
+            return {"result": reply["result"]} if "result" in reply else {"error": str((reply.get("error") or {}).get("message"))}
+        except (OSError, ValueError, KeyError, AttributeError) as exc:
+            return {"error": f"{type(exc).__name__}: {exc}"}
 
     def posture_now(self) -> dict:
         """`runner.posture`: the chassis's posture now, read by the referee like `runner.truth` (the token is its alone): the tilt, its peaks and each drive element's floor contact since the

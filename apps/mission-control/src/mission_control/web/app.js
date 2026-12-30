@@ -940,7 +940,7 @@ async function mountCamera(sig, targets) {
   if (CAM.sig !== sig) return;               // closed, or another robot's, while the module loaded
   for (const [rd, box] of targets) {
     const viewer = viewerMod.mount(box, { source: viewerMod.live(rd.ws), detectionHistory: { seconds: 3 } });
-    CAM.views.push(seeMod.mount(box, viewer, { h, things: () => S.objects }), viewer);
+    CAM.views.push(seeMod.mount(box, viewer, { h, things: () => S.objects, ask: () => api("GET", `/robots/${CAM.robot}/seen`) }), viewer);
   }
 }
 
@@ -2197,7 +2197,7 @@ function retryLoad() {
   }, backoffMs(S.loadTries++));
 }
 
-window.__mc = { S, KIT, MC, renderMission, mcState, maps: Maps, task: TK, loadTask, freshOf, tickFreshness, applyFreshness, renderAreas, renderRobotPage, loadRobots, refreshRobot, loadAll, loadRunDetail, loadSite, loadAbilities, get body() { return bodyMod; }, siteRobots, toScreen: (x, y) => toScreen(x, y), toWorld: (x, y) => toWorld(x, y), draw, get ready() { return S.ready; } };
+window.__mc = { S, KIT, camera: () => CAM.views.find((v) => v.colourDeviceTime), MC, renderMission, mcState, maps: Maps, task: TK, loadTask, freshOf, tickFreshness, applyFreshness, renderAreas, renderRobotPage, loadRobots, refreshRobot, loadAll, loadRunDetail, loadSite, loadAbilities, get body() { return bodyMod; }, siteRobots, toScreen: (x, y) => toScreen(x, y), toWorld: (x, y) => toWorld(x, y), draw, get ready() { return S.ready; } };
 async function start() {
   renderGoalFields(); wireTrainingForm();
   try { await loadAll(); } catch (e) { toast(e.message, true); retryLoad(); }

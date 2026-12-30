@@ -102,9 +102,11 @@ try:
     with sync_playwright() as p:
         browser = launch(p)
 
-        def session(width=1280, theme="dark"):
+        def session(width=1280, theme="dark", script=None):
             page = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=theme).new_page()
             page.set_default_timeout(15000)
+            if script:
+                page.add_init_script(script)
             page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
             page.on("console", lambda m: errors.append(f"console {m.type}: {m.text}") if m.type in ("error", "warning") and "GL Driver Message" not in m.text else None)
             page.on("response", lambda r: failed.append(f"http {r.status}: {r.url}") if r.status >= 400 and "favicon" not in r.url else None)
@@ -122,6 +124,8 @@ try:
         kinds = sorted((b["text"].split(" ")[0], b["see"]) for b in got)
         check("every box the camera sends is on the picture, a thing this home remembers as known and another as new", kinds == [("Block", "known"), ("Block", "known"), ("Disc", "new")], got)
         check("... with its distance, and none for the disc, where the camera has no depth reading", sorted(b["text"] for b in got) == ["Block 1.0 m", "Block 1.0 m", "Disc"], [b["text"] for b in got])
+        for what, ok, detail in page.evaluate((Path(__file__).parent / "follow_checks.js").read_text().split("\n", 2)[2].replace("./follow.js", page.evaluate("new URL('follow.js', document.querySelector('script[src$=\"settings.js\"]').src).href"))):
+            check(f"a box between two answers: {what}", ok, detail)
         disc = next(b for b in got if b["see"] == "new")
         check("... where the camera said it is", abs(disc["x"] - 0.15) < 0.02 and abs(disc["y"] - 0.20) < 0.02 and abs(disc["w"] - 0.20) < 0.02, disc)
         check("... known and new in two colours", len({b["colour"] for b in got}) == 2, {b["colour"] for b in got})
@@ -147,6 +151,42 @@ try:
         page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 3")
         check("on a phone the list is under the picture and nothing runs off the side", page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.see-side').getBoundingClientRect().top > document.querySelector('.see-layer').getBoundingClientRect().bottom"),
               page.evaluate("document.documentElement.scrollWidth"))
+        page.context.close()
+
+        # a camera that names nothing itself, and a connected visual AI that does (GET /robots/{id}/seen): the same boxes, from an answer that is some pictures old
+        # the fake camera's picture changes all over from one to the next, so nothing in it can be followed: each answer here is about the picture on show (following is follow_checks.js's)
+        STAND_IN = """window.__seen = { doc: { ok: true, status: "starting", boxes: [] }, asks: 0 };
+          const real = window.fetch;
+          window.fetch = (url, ...rest) => { if (!String(url).endsWith("/seen")) return real(url, ...rest);
+            __seen.asks += 1;
+            const t = window.__mc.camera() && window.__mc.camera().colourDeviceTime();
+            return Promise.resolve(new Response(JSON.stringify({ ...__seen.doc, captured_at_ns: (t || 0) * 1e9 }), { status: 200, headers: { "Content-Type": "application/json" } })); };"""
+        answers = lambda doc: page.evaluate("(d) => { __seen.doc = d; }", {"ok": True, **doc})
+        asks = lambda: page.evaluate("__seen.asks")
+
+        say(reader("noinference"))
+        page = session(script=STAND_IN)
+        page.wait_for_function("document.querySelector('.see-side').textContent.includes('The visual AI is looking')")
+        check("a connected visual AI that has not answered yet: it says so, and draws nothing", page.locator(".see-sw").is_visible() and not boxes(page))
+        BOX = {"confidence": None, "distance_m": 1.2, "x0": 0.4, "y0": 0.4, "x1": 0.6, "y1": 0.6}
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "block"}, {**BOX, "label": "mug", "x0": 0.1, "x1": 0.3}]})
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 2")
+        check("its boxes are drawn as a camera's own are: known green, new blue", sorted((b["text"], b["see"]) for b in boxes(page)) == [("Block 1.2 m", "known"), ("Mug 1.2 m", "new")], boxes(page))
+        page.click(".see-sw")
+        page.wait_for_timeout(300)
+        n = asks()
+        page.wait_for_timeout(2500)
+        check("switched off: no box, and nothing is asked", not boxes(page) and asks() == n, (n, asks()))
+        page.click(".see-sw")
+        page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 2")
+        answers({"status": "unavailable", "reason": "timeout", "boxes": []})
+        page.wait_for_function("document.querySelector('.see-side').textContent.includes('does not answer now')", timeout=20000)
+        check("one that stopped answering: it says so, and its last boxes go when they are old", not boxes(page))
+        page.click("#rp-camera-head")
+        page.wait_for_timeout(300)
+        n = asks()
+        page.wait_for_timeout(2500)
+        check("the panel closed: nothing is asked", asks() == n, (n, asks()))
         page.context.close()
 
         say(reader("noinference"))

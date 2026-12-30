@@ -10,6 +10,8 @@ recording and the asking at once (the referee died: paid calls must not go on wi
                          `names`: things to look for in the goal's own words, beside the profile's kinds; `cannot_name` when the profile gives no size for them
     record.stop          (the controller) {path, messages, perception}: the file whole; a call in flight is written `goal_ended` and abandoned (Q27)
     record.status        {recording: bool, path?, messages?, perception?: what the goal's asks did and cost so far, while it records}
+    look                 {names?} -> {status: "starting" | "answer" | "unavailable", model, boxes: [{label, confidence, distance_m, x0, y0, x1, y1}], captured_at_ns?, width?, height?, reason?}: what the camera
+                         sees by name, for a person who watches (look.py); the latest, at once, and the next ask on its way; the refusal `no_look` when no free model was named for it
     picture              {sha256} -> {sha256, png}: the small picture a detection's `evidence.picture` names, base64, for a person to look at; null when it is not held (any more). It is asked
                          here and not on the perception seam: a navigator gets no picture (ADR-0022)
 
@@ -28,6 +30,7 @@ from outpost_perception.record import STREAMS, Recording, Refused, program_versi
 
 
 NAME = re.compile(r"[^\W\d_][\w' -]{0,39}")      # a few plain words: they go into the model's prompt
+LOOK_NAMES_MAX = 20      # what a home calls its things, for the live picture
 NAMES_MAX = 8       # the kinds of one search (missions.goals.KINDS_MAX): a goal's listed kinds are sent too
 
 
@@ -44,7 +47,8 @@ def refusal(code: str, message: str) -> RpcError:
 class Control:
     """The state behind the seam: who is the controller, and the goal's recording and loop. `start_goal(max_s)` -> a Loop (already started) and `recording`: the process's own."""
 
-    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True, can_name=lambda names: False, pictures=None, free: bool = False):
+    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True, can_name=lambda names: False, pictures=None, free: bool = False, look=None):
+        self.look = look            # look.Look, or None: this process names nothing for a person who watches
         self.free = free            # its replies count as 0, so no sum ever ends a goal's asks: the goal's time has to
         self.costs = costs          # its calls may cost money (every gateway but a test's stand-in): no goal starts without saying how much
         self.recording, self.make_loop, self.say, self.can_name = recording, make_loop, say, can_name
@@ -77,6 +81,13 @@ class Control:
             if self._controller != who:
                 raise refusal("not_controller", "this call needs the controller: call controller.acquire")
 
+    @staticmethod
+    def _names(params: dict, most: int) -> list:
+        names = params.get("names") or []
+        if not isinstance(names, list) or len(names) > most or not all(isinstance(n, str) and NAME.fullmatch(n) for n in names):
+            raise RpcError(-32602, f"param 'names' is a list of at most {most} things, each a few plain words of at most 40 characters")
+        return names
+
     def start(self, params: dict):
         streams = params.get("streams")
         if streams is not None and (not isinstance(streams, list) or not set(streams) <= set(STREAMS)):
@@ -85,9 +96,7 @@ class Control:
         for name, v, what in (("max_s", max_s, "seconds"), ("max_usd", max_usd, "dollars, 0 or more")):
             if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not abs(v) < float("inf") or (name == "max_usd" and v < 0)):
                 raise RpcError(-32602, f"param '{name}' must be a number of {what}")
-        names = params.get("names") or []
-        if not isinstance(names, list) or len(names) > NAMES_MAX or not all(isinstance(n, str) and NAME.fullmatch(n) for n in names):
-            raise RpcError(-32602, f"param 'names' is a list of at most {NAMES_MAX} things, each a few plain words of at most 40 characters")
+        names = self._names(params, NAMES_MAX)
         if names and not self.can_name(names):
             raise refusal("cannot_name", f"this robot's profile gives no size for a thing it does not list: it cannot look for {', '.join(names)}")
         if self.costs and max_usd is None:
@@ -137,6 +146,10 @@ class Control:
         if method == "picture":
             png = self.pictures.get(str(params.get("sha256")))
             return {"sha256": params.get("sha256"), "png": None if png is None else base64.b64encode(png).decode()}
+        if method == "look":
+            if self.look is None:
+                raise refusal("no_look", "this process has no free model to name what the camera sees")
+            return self.look.seen(self._names(params, LOOK_NAMES_MAX))
         if method == "record.status":
             return self.status()
         if method in ("record.start", "record.stop"):

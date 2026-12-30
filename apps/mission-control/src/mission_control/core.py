@@ -5,6 +5,7 @@ Time is injected (`clock` for durations, `wall` for stamps), and `tick()` is wha
 service each robot has two threads (one reads it, one drives its run), so a robot that stops answering holds up
 only itself (§3.3.1); a test calls `tick()` by hand with a fake clock."""
 
+import re
 import sys
 import threading
 import time
@@ -35,6 +36,7 @@ SLOW_CANCEL_S = 5.0
 PLACE_POLL_S = 0.5          # how often a queued run asks its navigator server for the placement (a call each, none longer than CALL_TIMEOUT_S)
 PLACE_FAILS = 10            # polls in a row with no answer before a placement is called lost
 PLACE_STALL_S = 540.0       # a placement that has not moved (its shown state, its host's progress step) for this long fails the run; never a bound on the total: the duck's up or place may take 12 restarts of 420 s. The referee gives up on the host service after 480 s with no step (navapi.PLACE_STALL_S), so its own answer is read first
+LOOKED_FOR, LOOKED_FOR_MAX = re.compile(r"[^\W\d_][\w' -]{0,39}"), 20      # what a home calls a thing, as the camera process takes a name (outpost_perception.control)
 PLANNED_KEEP = 256          # how many planned goals are remembered, for the run that is made from one (RFC-0053 part 5)
 LEFTOVER_CANCEL_S = 3.0     # at most this long at start for the navigators to take the cancel of a run the last process left
 
@@ -291,6 +293,23 @@ class MissionControl:
     def robot_environments(self, rid: str) -> list:
         self._environment_robot(rid)
         return self.environments.listing(rid)
+
+    def robot_seen(self, rid: str) -> dict:
+        """What a connected visual AI names in the robot's camera picture, for the page's camera panel: `{status, boxes, ...}` of `runner.look`; `off` when nothing does."""
+        rt = self.robot(rid)
+        ask = getattr(rt.navigator, "look", None)
+        if ask is None:
+            return {"status": "off", "boxes": []}
+        site, names = self.sites.robot_site(rid), []
+        for o in self.sites.objects(site) if site is not None else []:
+            name = " ".join(str((o["note"].get("is") or {}).get("value") or "").replace("_", " ").split())
+            if name not in names and LOOKED_FOR.fullmatch(name):
+                names.append(name)
+        try:
+            got = ask(names[:LOOKED_FOR_MAX])
+        except (OSError, RuntimeError, ValueError) as exc:
+            return {"status": "unavailable", "reason": f"{type(exc).__name__}: {exc}"[:300], "boxes": []}
+        return {"status": "unavailable", "reason": str(got["error"].get("message"))[:300], "boxes": []} if "error" in got else got
 
     def robot_readers(self, rid: str) -> dict:
         """The sensor readers of the robot's chosen environment, for the page's camera panel: none (and no error) for a robot with no entries or no reader."""

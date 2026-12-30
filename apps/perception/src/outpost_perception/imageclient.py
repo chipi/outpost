@@ -24,12 +24,12 @@ class ImageError(Exception):
     """The image socket cannot be spoken to as the contract says: not an unavailable answer (that is a state), but a face that is not there or not what it says."""
 
 
-def _call(path, method: str, timeout: float):
+def _call(path, method: str, timeout: float, **params):
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(timeout)
             s.connect(str(path))
-            s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": {}}) + "\n").encode())
+            s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n").encode())
             line = s.makefile("rb").readline()      # no line limit: a frame and its depth are 1 to 2 MB of JSON
     except OSError as exc:
         raise ImageError(f"the image socket {path} did not answer {method}: {exc}") from None
@@ -50,10 +50,10 @@ def hello(path, timeout: float = TIMEOUT_S) -> dict:
     return result
 
 
-def image(path, timeout: float = TIMEOUT_S) -> dict:
+def image(path, timeout: float = TIMEOUT_S, max_age_ms: int | None = None) -> dict:
     """One `camera.image` answer, checked for its shape. `{status: "unavailable", reason}` is returned as it is; an answer is `{status: "answer", frame, depth, intrinsics}` with the depth's
-    values decoded: `depth["values"]` is the list of uint16 millimetres."""
-    result = _call(path, METHOD, timeout)
+    values decoded: `depth["values"]` is the list of uint16 millimetres. `max_age_ms`: the face's last render will do when it is no older (`look.py`; a goal's ask never says so)."""
+    result = _call(path, METHOD, timeout, **({} if max_age_ms is None else {"max_age_ms": max_age_ms}))
     if not isinstance(result, dict) or result.get("status") not in ("answer", "unavailable"):
         raise ImageError(f"camera.image: the result is {str(result)[:200]}, not an answer or an unavailable")
     if result["status"] == "unavailable":
