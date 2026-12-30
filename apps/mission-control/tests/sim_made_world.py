@@ -18,7 +18,7 @@ ap.add_argument("--env", default="mujoco")
 ap.add_argument("--world", default="family-flat", help="one of the Workshop's examples")
 ap.add_argument("--room", default="Kitchen")
 ap.add_argument("--keep", action="store_true")
-args = ap.parse_args()
+args = ap.parse_args(None if __name__ == "__main__" else [])      # sim_find_things.py uses its Workshop
 WITHIN_S = 300
 RUG = {"do": "paint", "colour": "red", "rect": [1, 2, 1, 2]}
 

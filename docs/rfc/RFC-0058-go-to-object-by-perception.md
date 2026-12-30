@@ -182,6 +182,24 @@ alternative.
    `profile.json:385`) of the tracked position, the goal is `reached`; if its detections are empty
    or elsewhere, the goal is `failed`, reason `target_not_where_it_was`. This catches a target that
    was moved. It costs one model call and a period.
+   **Built on 2026-12-30: a thing the goal names, and nobody listed, is decided before the robot
+   drives up to it.** One answer from 0.26 m took a teddy bear for a ball, and the goal ended
+   there. When the profile has `decide_m` (`ev3-base-oak`'s simulator variant: 1.1 m, chosen),
+   such a goal runs like this (`navcore.seen`):
+   - The question names the profile's `lookalikes` beside the thing, so that the model has another
+     name to give.
+   - The robot drives to a place about `decide_m` from the thing with a clear line to it on the
+     wall map. It is the thing when two of three new answers there name it, with a depth at its
+     place, and it was also named from another standing place.
+   - If not, it is dropped and the search goes on. It is gone to once more only after three new
+     sightings.
+   - With no place to look from, or no answers, the goal ends `failed` and says that it could not
+     be checked: neither "found" nor "not there".
+   - Once decided, the robot drives up and checks only that something stands there, with the range
+     sensor, turning a cone's width to each side if need be. At that distance the model sees a
+     part of the thing, and its name is not asked.
+   The kinds the profile lists keep steps 4 to 6 as they are. A wrong name can only keep a thing
+   from being confirmed.
 7. **Time.** The budget is the goal's own (`within_s`, 300 s by default, `goals.py:20`) and the
    goal's money (`budget.usd`, RFC-0053 3.9.3 as amended 2026-12-29). At the end of either, or at a
    `final` result (RFC-0053 Q39, answered: end `failed`, reason `perception_over_budget`), the goal
@@ -255,6 +273,24 @@ and scene, facing away from the red cube, `gemini-robotics-er-2-preview`, `build
 
 One goal of each is not a measurement. The core paths of `ev3-base-oak`, `ev3-base` and
 `nxt-shooterbot` pass on this version.
+
+**Compared (2026-12-30, MuJoCo, the free `robot-gemma4-12b-local`,
+`apps/mission-control/tests/sim_find_things.py --homes 1 --tries 1`).** One home, one search for
+each of five things, the same starts on both sides:
+
+| Asked for | Before | With the decision first |
+| --- | --- | --- |
+| mug | stopped at the shoes, 60 s | not found, 306 s |
+| ball | stopped at the rubber duck, 66 s | not found, 323 s |
+| book | not found, 264 s | not found, 313 s |
+| bottle | gave up beside it, 116 s | reached, 0.30 m, 120 s |
+| teddy | gave up beside it, 132 s | reached, 0.22 m, 137 s |
+
+No false `reached` on either side. A second run of the new side gave the same five ends. This is a
+small sample in one home, not a rate. The price is time: a search that used to end at the wrong
+thing now goes on. Not proven: the turn on arrival was never needed (`turned_deg` 0.0 in every
+reached goal). Not solved by it: the ball named from too near to have a depth, the mug seen from
+the side without its handle (called a red cube), and the book, which this model does not name.
 
 ## 5. Staleness
 
