@@ -301,7 +301,9 @@ cube), and the book, which this model does not name.
 5, no false `reached`. The ball, missed in both earlier runs, was named from too near, seen again
 from 1.5 m, decided and reached at 0.29 m (270 s). The step ran in that one search only. A first
 version of the rule gained nothing: it looked only at how near the floor behind the thing was. One
-search each in one home, the two sides not driven in the same hour.
+search each in one home, the two sides not driven in the same hour. The bottle took 14 s longer than
+before (134 against 120 s) and the teddy 19 s longer (149 against 130 s), although the step did not
+run in either search: not explained.
 
 ## 5. Staleness
 
