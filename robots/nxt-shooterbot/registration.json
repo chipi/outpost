@@ -6,6 +6,12 @@
   "profile": "profile.json",
   "status": "active",
   "image": "image.png",
+  "parts": [
+    {"called": "Computer", "at": [0.45, 0.26]},
+    {"called": "Distance", "at": [0.76, 0.49], "sensor": "ultrasonic"},
+    {"called": "Colour", "at": [0.76, 0.65], "sensor": "colour"},
+    {"called": "Tracks", "at": [0.17, 0.62], "drive": true}
+  ],
   "environments": {
     "mujoco": {"status": "verified", "verified": {"at": "2026-12-23", "by": "make test-core-path VERIFY=1", "commit": "5eb732af1e2cfebd1aed3a11235dd20fa419e247", "profile_sha256": "ab353631f73f9d7101a59552cb571f76bebfef92fa0678a2a2968a7e5e2a1834", "check": "verified-mujoco.json"}},
     "real": {"status": "draft"}

@@ -10,15 +10,15 @@ import { createLayoutStore, DEFAULTS } from '../lib/layout/store.js';
 import { createLayoutMenu, FIRST, clone } from '../lib/layout/menu.js';
 
 const PANELS = [
-  { id: 'readiness', label: 'Readiness', tab: 'Overview', fold: true },
-  { id: 'alarms', label: 'Alarms, last 60 s', tab: 'Overview', fold: true },
-  { id: 'parts', label: 'Parts', tab: 'Overview', fold: true },
-  { id: 'body', label: 'Body summary', tab: 'Overview' },
+  { id: 'readiness', label: 'Readiness', tab: 'All checks', fold: true },
+  { id: 'alarms', label: 'Alarms, last 60 s', tab: 'All checks', fold: true },
+  { id: 'parts', label: 'Parts', tab: 'All checks', fold: true },
+  { id: 'body', label: 'Body summary', tab: 'All checks' },
   { id: 'joints', label: 'Part sheet and joints', tab: 'Body' },
 ];
 const WIDTHS = [
   { id: 'joints', label: 'Part sheet column', min: 280, max: 640, step: 20, dflt: 440, prop: '--rp-joints-w' },
-  { id: 'cards', label: 'Overview card, at least', min: 320, max: 640, step: 20, dflt: 420, prop: '--rp-card-min' },
+  { id: 'cards', label: 'Check card, at least', min: 320, max: 640, step: 20, dflt: 420, prop: '--rp-card-min' },
 ];
 
 // host: the robot page; setOpen(head, open): app.js's fold, which keeps S.open too
@@ -31,10 +31,10 @@ export function mount({ page, setOpen }) {
   const isHidden = (s, id) => s.panels.open[hiddenKey(id)] === true;
   const wOf = (s, w) => (Number.isFinite(s.widths[w.id]) ? Math.min(w.max, Math.max(w.min, s.widths[w.id])) : w.dflt);
 
-  // The Facts card is on the Overview too and is no layout panel: while it shows, the tab is not empty. It shows or hides when the robot's facts are read, not
+  // The Facts card is on the same tab and is no layout panel: while it shows, the tab is not empty. It shows or hides when the robot's facts are read, not
   // when the layout changes, so app.js asks for this again then.
   function emptyNote(s) {
-    page.querySelector('#rp-layout-empty').hidden = !PANELS.filter((p) => p.tab === 'Overview').every((p) => isHidden(s, p.id)) || !page.querySelector('#rp-robotfacts').hidden || !page.querySelector('#rp-camera').hidden;
+    page.querySelector('#rp-layout-empty').hidden = !PANELS.filter((p) => p.tab === 'All checks').every((p) => isHidden(s, p.id)) || !page.querySelector('#rp-robotfacts').hidden || !page.querySelector('#rp-camera').hidden;
   }
 
   function apply(s) {

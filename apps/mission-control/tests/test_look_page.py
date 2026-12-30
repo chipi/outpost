@@ -467,8 +467,8 @@ with sync_playwright() as p:
                 const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
                 return e && (e === b || b.contains(e)) ? 'button' : (e ? e.tagName + '#' + e.id + '.' + e.className : 'nothing'); }""", sid)
 
-        def lopen(tab_name="overview"):
-            boot(lp, BASE + "/#robot/duck-1" + ("" if tab_name == "overview" else "/" + tab_name), "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
+        def lopen(tab_name="checks"):
+            boot(lp, BASE + "/#robot/duck-1/" + tab_name, "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden")
             wait(lp, "document.getElementById('stop-robot').textContent === 'STOP Microduck'")
             wait(lp, "!!document.querySelector('#rp-layout-menu')")      # layout.js is mounted
 
@@ -834,7 +834,7 @@ with sync_playwright() as p:
             check(f"{view}: 'open duck-1' opens the robot at work", True)
 
         with soft(f"{view}: palette, panels and layouts"):
-            popen_page("#robot/duck-1")
+            popen_page("#robot/duck-1/checks")
             pp.evaluate("localStorage.removeItem('rl.layouts.control'); localStorage.removeItem('rl.layout.current.control')")
             pp.reload()
             wait(pp, "window.__mc && window.__mc.ready && !!document.querySelector('#rp-layout-menu')")
@@ -885,7 +885,7 @@ with sync_playwright() as p:
             pp.evaluate("localStorage.removeItem('rl.layouts.control'); localStorage.removeItem('rl.layout.current.control')")
 
         with soft(f"{view}: palette over the STOP bar"):
-            popen_page("#robot/duck-1")
+            popen_page("#robot/duck-1/checks")
             palette_via_key()
             check(f"{view}: with the palette open nothing covers STOP or STOP ALL", all(phit(s) == "button" for s in STOPS), [phit(s) for s in STOPS])
             z = pp.evaluate("[+getComputedStyle(document.querySelector('.pal')).zIndex, +getComputedStyle(document.querySelector('.stops')).zIndex]")
@@ -991,7 +991,7 @@ with sync_playwright() as p:
                 ep.click("#alarm")      # close the panel again
 
             with soft(f"{view}, {where}: evidence on the robot page"):
-                boot(ep, root + "#robot/duck-1", "!document.getElementById('robot-page').hidden && document.getElementById('stop-robot').textContent === 'STOP Microduck'")
+                boot(ep, root + "#robot/duck-1/checks", "!document.getElementById('robot-page').hidden && document.getElementById('stop-robot').textContent === 'STOP Microduck'")
                 wait(ep, "!!document.querySelector('#rp-alarms-body .alarmrows li')")
                 wait(ep, "!!document.querySelector('#readiness-checks li')")
                 if under:
@@ -1020,7 +1020,7 @@ with sync_playwright() as p:
                     want = f"{BASE}/web/three/#scene=room&run=duck%2Froom%2Fmc7-1700&view=3d&t=12.5&focus=robot"
                     check(f"{view}, {where}: a finished goal run's result links to the Observatory at the run's last moment (its elapsed time)", g.count() == 1 and g.get_attribute("href") == want, g.get_attribute("href"))
                     ep.screenshot(path=str(SHOTS_U24 / f"mc-run-evidence-{'phone-light' if size['width'] < 600 else 'desktop-dark'}.png"), full_page=True)
-                    ep.evaluate("location.hash = '#robot/duck-1'")
+                    ep.evaluate("location.hash = '#robot/duck-1/checks'")
                     wait(ep, "!document.getElementById('robot-page').hidden && !!document.querySelector('#readiness-checks li')")
                     ep.evaluate("""() => { const mc = window.__mc, r = mc.S.robots.find((x) => x.id === 'duck-1'); r.lock = {...r.lock, holder: 'someone', unreachable: false}; r.goal_run = 7; mc.renderRobotPage(); }""")
                     f = ep.locator("#readiness-checks [data-check=free] a.evidence")

@@ -527,8 +527,8 @@ with sync_playwright() as p:
         check("item 21: at 1100 px the Body tab has its two columns (desktop from 1100)", cols() == 2, cols())
         pg.set_viewport_size({"width": 1099, "height": 900})
         check("item 21: at 1099 px it has one (mobile up to 1099)", holds(pg, "getComputedStyle(document.querySelector('.bodygrid')).gridTemplateColumns.split(' ').length === 1"))
-        pg.evaluate("location.hash = '#robot/fake-1'")
-        wait(pg, "!document.getElementById('rp-overview').hidden && !document.getElementById('rp-robotfacts').hidden")
+        pg.evaluate("location.hash = '#robot/fake-1/checks'")
+        wait(pg, "!document.getElementById('rp-checks').hidden && !document.getElementById('rp-robotfacts').hidden")
         pg.click("#rp-layout")
         for pid in ("readiness", "alarms", "parts", "body"):
             pg.uncheck(f"#lay-show-{pid}")
@@ -537,8 +537,8 @@ with sync_playwright() as p:
         pg.reload()           # the layout (all hidden) is applied before the robot's facts are read: the Facts card then shows, and the note must go
         wait(pg, "window.__mc && window.__mc.ready && !document.getElementById('robot-page').hidden && !document.getElementById('rp-robotfacts').hidden")
         check("item 23: facts that arrive after the saved layout was applied take the note away", pg.locator("#rp-layout-empty").is_hidden())
-        pg.evaluate("location.hash = '#robot/fake-2'")          # no facts, no Facts card: with every panel hidden the tab is empty, and says so
-        wait(pg, "!document.getElementById('rp-overview').hidden && document.getElementById('rp-robotfacts').hidden")
+        pg.evaluate("location.hash = '#robot/fake-2/checks'")          # no facts, no Facts card: with every panel hidden the tab is empty, and says so
+        wait(pg, "!document.getElementById('rp-checks').hidden && document.getElementById('rp-robotfacts').hidden")
         check("item 23: the robot with no Facts card, every panel hidden: the note shows", pg.locator("#rp-layout-empty").is_visible())
         pg.context.close()
 

@@ -6,6 +6,11 @@
   "profile": "profile.json",
   "status": "active",
   "image": "image.png",
+  "parts": [
+    {"called": "Computer", "at": [0.545, 0.26]},
+    {"called": "Distance", "at": [0.76, 0.62], "sensor": "range"},
+    {"called": "Wheels", "at": [0.28, 0.73], "drive": true}
+  ],
   "environments": {
     "mujoco": {"status": "verified", "verified": {"at": "2026-12-30", "by": "make test-core-path VERIFY=1", "commit": "85102668e34f0f746207d2e4324120d0b4a9940a", "profile_sha256": "b14b57135cd9724c15e59fdb3ca03134e8bb788de9b995310d02fe84f1082b1e", "check": "verified-mujoco.json"}},
     "real": {"status": "draft"}

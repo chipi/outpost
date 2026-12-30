@@ -165,4 +165,20 @@ for bad in ({"called": ""}, {"does": 3}, {"does": "a\nb"}, {"called": "x" * 81})
         why = str(exc)
     check(f"refused: {str(bad)[:40]}", next(iter(bad)) in why and "one line of words" in why, why)
 
+at = [{"called": "Eyes", "at": [0.5, 0.2], "sensor": "range"}, {"called": "Wheels", "at": [0, 1], "drive": True}, {"called": "Computer", "at": [0.3, 0.3]}]
+got = registry.module("rover", inst({"rover": {"registration": str(reg({**GOOD, "parts": at}, "parts.json"))}}))
+check("the parts named on a robot's picture are read as PARTS, [] when left out", got.PARTS == at and pic.PARTS == [], got.PARTS)
+for bad in ({"called": "", "at": [0, 0]}, {"called": "Eyes"}, {"called": "Eyes", "at": [0.5]}, {"called": "Eyes", "at": [0.5, 1.2]}, {"called": "Eyes", "at": [0.5, True]},
+            {"called": "Eyes", "at": [0.5, 0.5], "drive": False}, {"called": "Eyes", "at": [0.5, 0.5], "mount": 1}, "Eyes"):
+    try:
+        registry.module("rover", inst({"rover": {"registration": str(reg({**GOOD, "parts": [bad]}, "badparts.json"))}}))
+        why = "accepted"
+    except RegistrationError as exc:
+        why = str(exc)
+    check(f"refused: the part {str(bad)[:60]}", "'parts'" in why, why)
+for f in sorted((Path(__file__).resolve().parents[3] / "robots").glob("*/registration.json")):
+    d = json.loads(f.read_text())
+    known = set(json.loads((f.parent / d["profile"]).read_text()).get("sensors") or {})
+    check(f"{f.parent.name}: a part on its picture that reads a sensor names one its profile has", {p["sensor"] for p in d.get("parts", []) if "sensor" in p} <= known, known)
+
 check.done()

@@ -250,7 +250,7 @@ class MissionControl:
         w = description.words(rt.cfg.robot)
         same = [x for x in self.robots.values() if x is not rt and w.get("called") and w["called"] in (x.cfg.label, description.words(x.cfg.robot).get("called"))]
         short = {"label": w["called"], "model": rt.cfg.label} if w.get("called") and not rt.cfg.label_given and not same else {}
-        return {**short, **({"does": w["does"]} if w.get("does") else {})}
+        return {**short, **{k: w[k] for k in ("does", "parts") if w.get(k)}}
 
     def _environment_brief(self, rt: RobotRuntime) -> dict:
         """What a robot with installation entries adds to its brief: the environment chosen, its state, and the choices (ADR-0040 decision 4)."""

@@ -120,6 +120,7 @@ body.on-mission > :is(header, footer, .stopfail, .alarms) { flex: none; }
   .mc-ask { position: sticky; bottom: 0; z-index: 3; padding-top: var(--sp-2); background: var(--surface-0); }
 }
 @media (max-width: 700px) {
+  .rp-crumbs:not([hidden]) + .mc-crumb { display: none; }      /* the page's heading says it, right under the bar */
   .fleet .rl-grid { grid-template-columns: 1fr; }
   .mc-ask { bottom: 72px; } .mc-box textarea { font-size: 16px; }
   .mc-facts { overflow: hidden; } .mc-line { gap: var(--sp-3); }

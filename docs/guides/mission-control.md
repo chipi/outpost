@@ -110,7 +110,11 @@ Mission Control and Observatory on free ports.
 
     ![The robots overview](../assets/screenshots/guides/mission-control/01-robot-list.png)
 
-2. **Open a robot's page** (`···`, then *Its page*, or `#robot/duck-1`). The Overview tab has
+2. **Open a robot's page** (`···`, then *Its page*, or `#robot/duck-1`). At the left it says in
+   plain words what needs you, problems first: it is not started, it does not answer, someone else
+   drives it, the battery is low, a camera does not work, an alarm. At the right is the robot, with
+   its parts named where they are and what each says now. The links under the list open the page's
+   other sections. *All checks* has the detail behind those words.
    *Readiness*: each named check with its value. The verdict is `check first` for a warning (a
    robot held by someone, or one that declares no guardrail at all, neither its own limits nor
    any it can enforce), and an unknown is not a pass. *Alarms, last 60 s* lists what the
@@ -132,7 +136,8 @@ Mission Control and Observatory on free ports.
    says where it comes from (LIVE from the robot's state, DESCRIPTION from `robot.urdf`, PROFILE)
    and what the robot does not send says NOT YET. A strip of tiles under the view lists every
    part. A joint with a recent alarm also changes colour on the model. This needs the robot's
-   meshes on the machine (`make robots`); without them the Overview card says so and nothing is
+   meshes on the machine (`make robots`); without them the *Body* card under *All checks* says so
+   and nothing is
    drawn. A wheeled or tracked robot has no joints in that sense: a motor the profile names
    (`joints.names`) is a *motor*, a wheel or idler it does not name has no motor and no encoder
    and says so, and the part list is titled Motors.

@@ -386,6 +386,10 @@ with sync_playwright() as p:
         pg.evaluate("location.hash = '#robot/fake-1'")
         wait(pg, "!document.getElementById('robot-page').hidden")
         wait(pg, "!!document.querySelector('#rp-title .real-badge')")
+        wait(pg, "!!document.querySelector('#rp-says .real-badge')")
+        fits("the REAL badge beside the robot's name on its page's front", "#rp-says .real-badge")
+        pg.evaluate("location.hash = '#robot/fake-1/checks'")
+        wait(pg, "!document.getElementById('rp-checks').hidden")
         fits("the REAL badge beside the robot page's name", "#rp-title .real-badge")
         close(pg)
 
