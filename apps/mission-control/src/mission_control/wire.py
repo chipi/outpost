@@ -198,6 +198,10 @@ class NavigatorClient:
         png = self._rpc("runner.picture", {"sha256": sha}, 2.0).get("png")
         return None if png is None else base64.b64decode(png)
 
+    def look(self, names: list) -> dict:
+        """What the camera sees by name, for a person who watches (`runner.look`): the latest boxes, at once."""
+        return self._rpc("runner.look", {"names": names} if names else {}, 3.0)
+
     def scene_map(self) -> dict:
         """The simulator's scene as the runner would hand it to a goal as its map (`scene.map`, libs/runner/CONTRACT.md), an occupancy grid."""
         return self._rpc("scene.map")

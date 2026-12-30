@@ -73,6 +73,7 @@ them.
 | `runner.status` | `{navigator_pid, truth_connections {checks, max}, goals, last_goal, placement}`: `placement` is null until the first `runner.place`; `last_goal.state` is `running` while the goal's watch has not seen it end (what the host service reads to refuse a `place` or a `down`); a `goal.status` that reads the goal ended finishes the watch before it answers, so a reader that has seen the end never finds `running` here |
 | `runner.truth` | `{pose: [x, y, yaw]}`: the simulator's truth now, read by the referee, which alone holds the truth port's token (ADR-0022: the host service gives it to no caller, not even through `/environments`); `{error: {code: "no_truth"}}` on a host with no truth, `placing` while the simulator is restarted, `truth_unreadable` when the read fails. The navigator is not behind it; the count of its connections to the truth is not touched |
 | `runner.picture {sha256}` | `{sha256, png}`: the small picture of a thing that a sighting's `evidence.picture` names, base64, or `png: null` when it is not held any more. The referee asks the camera process for it, which holds the last 200; no picture is taken and no model asked. The navigator gets the checksum and never the picture (ADR-0022) |
+| `runner.look {names?}` | what the camera sees by name, for a person who watches the live picture: `{status, model, boxes: [{label, confidence, distance_m, x0, y0, x1, y1}], captured_at_ns, width, height}`, the pixels those of the picture taken at `captured_at_ns`. `status` is `answer`, `starting` (asked, nothing yet), `unavailable` with a `reason`, or `off` when the camera process has no model for it (`sensors.<id>.look_model` of the profile, used only when the installation's `gateway.free` lists it). It answers at once with the latest and has the camera process ask the model again, at most once every 3 s and one ask at a time; with no call there is no ask. The referee answers it itself: nothing of it reaches the navigator, a goal, a recording or a score. |
 
 `start_pose` is `{x, y, yaw}` in the site frame, which for a simulated robot is the scene's. A
 goal with no `start_pose` never calls it: that goal continues where the robot stands.
@@ -634,7 +635,8 @@ the truth token for a face that needs one.
 older, it is given again, the same picture under the same `id` and `captured_at_ns`, and no turn is
 used; otherwise the call is a render at its turn, and a render that fails is `render_failed`. Without
 it every call is a render, as before. Only the simulated camera's reader sends it (500), so somebody
-watching the camera takes next to no views from the navigator; the perception process never does.
+watching the camera takes next to no views from the navigator; the perception process does so for
+`runner.look` alone, never for a goal's ask.
 
 ## 1.16: `budget.usd` and `progress.spend`, what a goal may cost and what it did
 

@@ -163,6 +163,44 @@ HOST["rows"].clear()
 st, b = call(f"/robots/{NXT}/readers")
 check("a host service that does not answer gives none, not an error", st == 200 and b["readers"] == [], (st, b))
 
+# ---- what a connected visual AI names in the picture: GET /robots/{id}/seen --------------------------------------------------------------------------------------------------------------------
+rt = mc.robot(NXT)
+nav, asked_for = rt.navigator, []
+
+
+class Looks:
+    def __init__(self, reply):
+        self.reply = reply
+
+    def look(self, names):
+        asked_for.append(names)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+BOX = {"label": "mug", "confidence": None, "distance_m": 1.2, "x0": 1.0, "y0": 2.0, "x1": 3.0, "y1": 4.0}
+try:
+    rt.navigator = Looks({"status": "answer", "boxes": [BOX], "captured_at_ns": 7, "width": 640, "height": 480, "model": "m"})
+    st, b = call(f"/robots/{NXT}/seen")
+    check("the boxes of the connected visual AI, as the referee gives them", st == 200 and b["status"] == "answer" and b["boxes"] == [BOX] and asked_for == [[]], b)
+    mc.sites.create("Seen", "seen")
+    mc.sites.merge_run_objects("seen", [{"id": "b1", "kind": "red_cube", "x": 1.0, "y": 0.5, "n": 4, "confirmed": True, "confidence": 0.9, "evidence": [{"captured_at_ns": 1}]}], NXT, {}, {"assoc_m": 0.15, "unique_m": 0.15})
+    mc.assign_site(NXT, "seen")
+    before = mc.sites.objects("seen")
+    call(f"/robots/{NXT}/seen")
+    check("... asked for what this home remembers, by name", asked_for[-1] == ["red cube"], asked_for)
+    check("... and nothing it says becomes a remembered thing", mc.sites.objects("seen") == before)
+    rt.navigator = Looks(ConnectionError("gone"))
+    st, b = call(f"/robots/{NXT}/seen")
+    check("a referee that does not answer: 200, unavailable with the reason", st == 200 and b["status"] == "unavailable" and "gone" in b["reason"] and b["boxes"] == [], b)
+    rt.navigator = Looks({"error": {"code": "look_unreadable", "message": "no"}})
+    check("... and so is one that could not ask", call(f"/robots/{NXT}/seen")[1]["status"] == "unavailable")
+    rt.navigator = object()
+    check("a robot with nothing to ask: off", call(f"/robots/{NXT}/seen")[1]["status"] == "off")
+finally:
+    rt.navigator = nav
+
 server.shutdown()
 mc.close()
 shutil.rmtree(tmp, True)

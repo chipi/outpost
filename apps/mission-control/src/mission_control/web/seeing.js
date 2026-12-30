@@ -1,9 +1,12 @@
 // What the robot sees, by name: boxes over the camera's live picture and the list beside it. The boxes are the reader's detections (libs/web/viewer, `detections()`): a real camera's own
 // recognition and any other source arrive in the same form, so nothing here knows which it is. Green: this home remembers a thing of that name. Blue: recognised, and new here.
 // Display only: nothing is sent to the camera, the robot or its memory, and a robot whose reader names nothing has no switch.
+import { follower } from "./follow.js";
+
 const WORDS = { known: "Known", new: "New here" };
 const CALLED = { cup: "mug", "sports ball": "ball", "teddy bear": "teddy" };      // a recognition list's word for what the lab's things are called
 const STALE_S = 3, EVERY_MS = 200, CROP = 52;
+const ASK_MS = 1000, ASKED_STALE_S = 12;       // how often a connected visual AI is asked for its latest answer; how old that may get, its boxes followed from picture to picture meanwhile
 
 export const nameOf = (label) => { const n = String(label).trim().toLowerCase().replace(/_/g, " "); return CALLED[n] || n; };
 
@@ -19,8 +22,20 @@ export function named(boxes, things) {
   });
 }
 
-export function mount(box, viewer, { h, things }) {
-  const S = { on: true, show: { known: true, new: true }, drawn: 0 };
+// `ask`: what a connected visual AI says it sees (`GET /robots/{id}/seen`), for a camera that names nothing itself; asked only while this panel is open, the switch is on and the page is in view
+export function mount(box, viewer, { h, things, ask = null }) {
+  const S = { on: true, show: { known: true, new: true }, drawn: 0, said: null, asking: false };
+  const F = follower();
+  const own = () => { const d = viewer.detections(); return d && d.seen ? d : null; };
+  async function look() {
+    if (!ask || S.asking || !S.on || own() || document.hidden || !viewer.colourCanvas()) return;
+    S.asking = true;
+    try {
+      S.said = await ask();
+      if (S.said.status === "answer") F.answered(S.said.captured_at_ns / 1e9, S.said.boxes, S.said.width, S.said.height);
+    } catch (e) { S.said = { status: "unavailable", reason: "failed" }; }
+    finally { S.asking = false; }
+  }
   const layer = h("div", { class: "see-layer" }), list = h("div", { class: "see-list" });
   const sw = h("button", { class: "see-sw", type: "button", role: "switch", "aria-checked": "true", onclick: () => { S.on = !S.on; paint(true); } }, h("span", { "aria-hidden": "true" }), "Name what it sees");
   const chips = Object.fromEntries(Object.keys(WORDS).map((k) => [k, h("button", { class: "see-chip", type: "button", "data-see": k, "aria-pressed": "true", onclick: () => { S.show[k] = !S.show[k]; paint(true); } })]));
@@ -37,13 +52,16 @@ export function mount(box, viewer, { h, things }) {
   };
 
   function paint(crops) {
-    const d = viewer.detections(), picture = viewer.colourCanvas(), can = Boolean(d && d.seen);
+    const mine = own(), picture = viewer.colourCanvas(), asked = !mine && S.said && S.said.status !== "off", can = Boolean(mine || asked);
+    if (asked && picture) F.picture(picture, viewer.colourDeviceTime());
+    const d = mine || (picture ? { width: picture.width, height: picture.height } : null);
     sw.hidden = !can;
     more.hidden = !can || !S.on;
     sw.setAttribute("aria-checked", String(S.on));
     if (picture && layer.parentNode !== picture.parentNode) picture.parentNode.append(layer);
-    const last = can && d.history.length ? d.history[d.history.length - 1] : null, fresh = last && performance.now() / 1000 - last[0] < STALE_S;
-    const all = S.on && fresh && picture ? named(last[1], things()) : [], shown = all.filter((r) => S.show[r.state]);
+    const last = mine && mine.history.length ? mine.history[mine.history.length - 1] : null, fresh = last && performance.now() / 1000 - last[0] < STALE_S;
+    const now = fresh ? last[1] : asked && picture && F.age() < ASKED_STALE_S ? F.boxes(d.width, d.height) : [];
+    const all = S.on && picture ? named(now, things()) : [], shown = all.filter((r) => S.show[r.state]);
     for (const [k, c] of Object.entries(chips)) { c.setAttribute("aria-pressed", String(S.show[k])); c.textContent = `${WORDS[k]} ${all.filter((r) => r.state === k).length}`; }
     keep(layer, shown, (r) => h("div", { class: "see-box", "data-key": r.key }, h("span", { class: "see-tag" })), (e, r) => {
       const pc = (v, of) => `${(100 * v / of).toFixed(2)}%`;
@@ -55,7 +73,7 @@ export function mount(box, viewer, { h, things }) {
     });
     if (!can) return say(picture ? "Nothing here names what the camera sees. A camera with recognition built in does, or a connected visual AI." : "Waiting for the camera's picture.");
     if (!S.on) return say("Naming is off. The camera shows its plain picture.");
-    if (!shown.length) return say(all.length ? "What is in view is hidden by the filters." : "Nothing it can name is in view.");
+    if (!shown.length) return say(all.length ? "What is in view is hidden by the filters." : asked && S.said.status === "starting" ? "The visual AI is looking." : asked && S.said.status !== "answer" ? "The visual AI does not answer now. The camera's picture is live." : "Nothing it can name is in view.");
     if (list.dataset.says) { delete list.dataset.says; list.replaceChildren(); }
     keep(list, shown, (r) => h("div", { class: "see-row", "data-key": r.key }, h("canvas", { width: CROP, height: CROP, "aria-hidden": "true" }), h("span", null, h("b"), h("small")), h("span", { class: "see-m" })), (e, r) => {
       const [cut, text, m] = e.children;
@@ -71,6 +89,8 @@ export function mount(box, viewer, { h, things }) {
     });
   }
   const timer = setInterval(() => paint(S.drawn++ % 5 === 0), EVERY_MS);      // a row's small picture once a second
+  const asks = setInterval(look, ASK_MS);
+  look();
   paint(true);
-  return { destroy() { clearInterval(timer); } };
+  return { destroy() { clearInterval(timer); clearInterval(asks); } };
 }
