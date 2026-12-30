@@ -103,6 +103,47 @@ class JsonlLog:
                 f.write(line + "\n")
 
 
+class LateLog:
+    """A log written behind its caller: an entry is stamped and handed over, a thread writes it. The gate says what happens while it holds its lock, a STOP before the stop itself, and a busy disk
+    can hold a write up for seconds: neither may wait for it. The thread ends when nothing came for `idle_s` and the interpreter waits for it, so nothing is lost at an ordinary exit;
+    `flush` waits until everything handed over is written. An entry the disk refuses is said on stderr."""
+
+    def __init__(self, log, wall=time.time, idle_s: float = 0.25):
+        self._log, self._wall, self._idle_s = log, wall, idle_s
+        self._cv = threading.Condition()
+        self._waiting = []
+        self._writing = False
+        self._thread = None
+
+    def __call__(self, entry: dict) -> None:
+        entry = {"at": round(self._wall(), 3), **entry}
+        with self._cv:
+            self._waiting.append(entry)
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="gate-log", daemon=False)
+                self._thread.start()
+            self._cv.notify_all()
+
+    def _run(self) -> None:
+        while True:
+            with self._cv:
+                self._writing = False
+                self._cv.notify_all()
+                if not self._cv.wait_for(lambda: self._waiting, self._idle_s):
+                    self._thread = None
+                    return
+                entries, self._waiting, self._writing = self._waiting, [], True
+            for entry in entries:
+                try:
+                    self._log(entry)
+                except (OSError, ValueError, TypeError) as exc:
+                    print(f"gate log: an event was not written ({type(exc).__name__}: {exc}): {entry.get('event')}", file=sys.stderr)
+
+    def flush(self, timeout_s: float = 5.0) -> bool:
+        with self._cv:
+            return self._cv.wait_for(lambda: not self._waiting and not self._writing, timeout_s)
+
+
 def load_names(path: Path) -> frozenset:
     """The takeover list (RFC-0017 §8 question 1): one client name per line; blank lines and
     # comments are skipped. A missing file is an empty list: nobody may take over."""

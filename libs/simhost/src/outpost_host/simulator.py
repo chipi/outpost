@@ -12,7 +12,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from outpost_host import lock
+from outpost_host import lock, memlog
 from outpost_host.host import Host
 
 DEFAULT_SCENE = "apartment_backlash"
@@ -203,6 +203,9 @@ def reset(host: Host, scene: str = DEFAULT_SCENE, operators_own: bool = False) -
     script = duck_sim(host)
     stop_mapd(host)
     subprocess.run([script, "down"], env=env, capture_output=True, timeout=120)
+    host.state.mkdir(parents=True, exist_ok=True)
+    for name in ("body", "ether", *(f"{host.robot}{part}" for part in ("", "-tof", "-config", "-updater", "-media"))):
+        memlog.at(host.state / f"{name}.log")        # duck-sim opens its programs' logs itself, through the links
     up = subprocess.run([script, "up"], env=env, capture_output=True, text=True, timeout=300)
     if "standing" not in up.stdout:
         raise RuntimeError(f"duck-sim up did not stand the duck:\n{up.stdout[-800:]}{up.stderr[-400:]}")
@@ -217,7 +220,7 @@ def reset(host: Host, scene: str = DEFAULT_SCENE, operators_own: bool = False) -
     (st / f"{robot}-map.json").unlink(missing_ok=True)
     # A stopped mapd leaves its socket file behind; an old file must not pass for a listening mapd.
     sockets["map"].unlink(missing_ok=True)
-    log = open(st / "mapd.log", "w")
+    log = open(memlog.at(st / "mapd.log"), "w")
     proc = own(subprocess.Popen([str(host.microduck / "target" / "debug" / "mapd"), "--config", str(cfg),
                              "--robot-socket", str(sockets["robot"]), "--tof-socket", str(sockets["depth"]),
                              "--socket", str(sockets["map"]), "--map", str(st / f"{robot}-map.json")],

@@ -38,6 +38,10 @@ def _fstype(path: str) -> str | None:
     return best[1] if best else None
 
 
+def on_tmpfs(path) -> bool:
+    return _fstype(str(Path(path).resolve())) == "tmpfs"
+
+
 def scratch_root(candidates: tuple = SCRATCH_CANDIDATES, fstype=_fstype, statvfs=os.statvfs, usable=lambda p: os.path.isdir(p) and os.access(p, os.W_OK)) -> Path | None:
     """Where the stack's working folder goes: OUTPOST_SCRATCH if set (a folder; "disk" for none), else the first tmpfs with room, else None (the TMPDIR).
     The W7 stall trace (2026-12-15): of three full test-core-path ROBOT=duck ENV=pollen runs with the folder on the machine's btrfs on dm-crypt one passed, two failed by guardrail

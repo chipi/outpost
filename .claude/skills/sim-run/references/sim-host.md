@@ -4,8 +4,9 @@
   (`outpost-host serve`; `outpost-host up duck pollen`) from the installation: the `environments`
   entry for `duck` in `pollen` (the service's URL, the spawn pose) and `simulators.pollen` (Pollen's
   `microduck` and `microduck_rl` checkouts, and `cargo_bin`). Its state folder, sockets
-  and logs are `<installation.state>/host/duck-pollen/`; its body server's port is a free one picked
-  at `up`. `outpost-host environments` and `outpost-host status` show what is up.
+  and logs are `<installation.state>/host/duck-pollen/` (the logs are links into memory, gone after
+  a restart: `libs/simhost/README.md`, "The disk stays out of a run"); its body server's port is a
+  free one picked at `up`. `outpost-host environments` and `outpost-host status` show what is up.
 - Pollen is pinned at `094d4bb4` (`robots/duck/sim/pollen-pins.json`). `outpost-host check` lists
   what the checkouts may carry on top (our patch to `scripts/duck-sim`, our scene file).
 - `outpost_host.duck_sim()` refuses a `duck-sim` that still has the sudo check, so a runner fails at

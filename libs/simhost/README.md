@@ -187,3 +187,30 @@ There is no host file: `outpost-host show | init | reset | down`, `$ROBOTICS_LAB
 `tests/test_lock.py`, `tests/test_lock_command.py` and `tests/test_service.py` (fake drivers, no
 simulator) run in `make test-libs`; `make test-host` runs the kinds on real MuJoCo; `make
 test-core-path` is the whole path.
+
+## The disk stays out of a run
+
+A program that drives or simulates a robot writes from the loop that does it, and on a shared machine
+a busy disk can hold one write up for seconds. The duck's control program stood still that way and
+the duck fell (2026-12-29). So, for every robot and every simulator:
+
+| What is written | Where it goes | Kept |
+| --- | --- | --- |
+| The text log of each program the host service starts | memory (`outpost_host.memlog`), through a link at its usual path | until the machine restarts |
+| A run's recording, log and trail | the disk, on a thread of its own (`runfile.behind`) | yes |
+| The gate's event log | the disk, on a thread of its own (`robotgate.LateLog`): the gate logs a STOP before it stops | yes |
+
+`memlog` uses the first memory file system with room (`runfile.scratch`), `OUTPOST_SCRATCH` over it,
+and a plain file when there is none. A new program is started with its log opened through
+`memlog.at`. Not covered: a navigator's `payload.log` in a run's folder is on the disk (it is written
+at the start and the end), and a real robot's own programs log on the robot.
+
+Others met the same and did the same. LinkedIn's servers stopped for 4 to 11 s in the writes of their
+own logs and moved them to memory
+([2016](https://engineering.linkedin.com/blog/2016/02/eliminating-large-jvm-gc-pauses-caused-by-background-io-traffic)).
+ROS 2 lists logging and disk access among what a control loop must not wait for, and hands data to
+another thread ([design notes](https://design.ros2.org/articles/realtime_background.html),
+[realtime_tools](https://docs.ros.org/en/jazzy/p/realtime_tools)). PX4 and its simulators wait for
+each other, so a slow machine makes a run slow and not wrong
+([simulation](https://docs.px4.io/main/en/simulation/index)); ours do so on the simulated clock
+(RFC-0062), the duck's simulator does not yet.
