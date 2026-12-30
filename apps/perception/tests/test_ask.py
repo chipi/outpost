@@ -12,11 +12,12 @@ import shutil
 import struct
 import threading
 import time
+import types
 import zlib
 from pathlib import Path
 
 from outpost_modelgate import Gateway
-from outpost_perception import ask, cli, colour, config, gatewayconf, record, runclock
+from outpost_perception import ask, cli, colour, config, control, gatewayconf, record, runclock
 from rig import HEIGHT, PROFILE, REPO, T0, WIDTH, Checks, Face, fakes, points, scratch
 from runfile import mcapio, modelcallmsg, perceptioncontract as pc, perceptionmsg, profile, steppedclock
 
@@ -386,6 +387,23 @@ for name, prices, usd, asks, spent, last in (
         r.asker.ask_once()
     check(f"money: {name}", r.asker.counts["calls"] == asks and abs(r.asker.counts["cost_usd"] - spent) < 1e-9 and r.asker.final == last, (r.asker.counts, r.asker.final))
     r.close()
+
+r = Rig("free-cap", priced(None))
+r.asker.free = True
+r.asker.begin(max_s=3 * cfg.period_s, max_usd=0.02)
+for _ in range(8):
+    r.asker.ask_once()
+check("a free model's goal still ends its asks: its time over the period", r.asker.counts["calls"] == 3 and r.asker.final == "goal_cap", (r.asker.counts, r.asker.final))
+r.close()
+for free, max_s, refused in ((True, None, True), (True, 60.0, False), (False, None, False)):
+    made = []
+    ctl = control.Control(types.SimpleNamespace(start=lambda s: "x"), lambda *a: made.append(a) or types.SimpleNamespace(start=lambda: None), free=free)
+    try:
+        ctl.start({"max_usd": 0.5, "max_s": max_s})
+        said = None
+    except Exception as exc:
+        said = str(exc)
+    check(f"a goal with {'no time' if max_s is None else 'a time'} on a {'free' if free else 'priced'} model is {'refused: nothing would end its asks' if refused else 'started'}", (said is not None) == refused and bool(made) != refused, said)
 
 # ---- the colour at the point (colour.py): a grey object a model calls blue is no blue cube ----------------------------------------------------------
 def painted(squares, half=6, filtered=False):

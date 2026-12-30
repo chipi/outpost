@@ -44,7 +44,8 @@ def refusal(code: str, message: str) -> RpcError:
 class Control:
     """The state behind the seam: who is the controller, and the goal's recording and loop. `start_goal(max_s)` -> a Loop (already started) and `recording`: the process's own."""
 
-    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True, can_name=lambda names: False, pictures=None):
+    def __init__(self, recording: Recording, make_loop, say=lambda m: None, costs: bool = True, can_name=lambda names: False, pictures=None, free: bool = False):
+        self.free = free            # its replies count as 0, so no sum ever ends a goal's asks: the goal's time has to
         self.costs = costs          # its calls may cost money (every gateway but a test's stand-in): no goal starts without saying how much
         self.recording, self.make_loop, self.say, self.can_name = recording, make_loop, say, can_name
         self.pictures = {} if pictures is None else pictures      # {sha256: PNG}, the process's
@@ -91,6 +92,8 @@ class Control:
             raise refusal("cannot_name", f"this robot's profile gives no size for a thing it does not list: it cannot look for {', '.join(names)}")
         if self.costs and max_usd is None:
             raise refusal("no_budget", "a goal that asks a model says what it may spend (`max_usd`): the goal's budget.usd")
+        if self.free and max_s is None:
+            raise refusal("no_budget", "a goal that asks a free model says how long it may take (`max_s`): no sum of money ends its asks")
         with self._lock:
             if self.loop is not None:
                 raise refusal("recording", "a recording is already running")
