@@ -29,6 +29,7 @@ class PartRecording:
         self.path: Path | None = None       # the file the reader is writing; None until `start`, and when no stream was running
         self.none: str | None = None        # why there is no recording, when there is none
         self._sock = self._fh = None
+        self._answers = True        # False once a call on this connection got no answer: nothing more is asked on it
         self._n = 0
         self.began = self.stopped_at = None     # time.monotonic() at the recording's start and stop
 
@@ -39,6 +40,7 @@ class PartRecording:
             self._fh.flush()
             reply = json.loads(self._fh.readline())
         except (OSError, ValueError) as exc:
+            self._answers = False
             raise PartRefused(f"the {self.what} at {self.control} did not answer {method}: {exc}") from None
         if not isinstance(reply, dict) or reply.get("id") != self._n:
             raise PartRefused(f"the {self.what} at {self.control} answered {method} with something that is not a reply: {str(reply)[:200]}")
@@ -116,6 +118,11 @@ class PartRecording:
         return self.cap_s is not None and self.began is not None and (self.stopped_at or time.monotonic()) - self.began > self.cap_s
 
     def close(self) -> None:
+        if self._fh is not None and self._answers:
+            try:
+                self._call("controller.release")        # answered, so the next goal finds it free; a closed connection is only noticed some time later
+            except PartRefused:
+                pass
         sock, fh, self._sock, self._fh = self._sock, self._fh, None, None
         for c in (fh, sock):            # the file object first: a socket closed with its makefile open stays connected, and the reader keeps its controller
             if c is not None:
