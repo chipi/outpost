@@ -624,5 +624,15 @@ runs with a fall (ch30-s507, s508, ch31-s504) were void by that rule and were re
 one. **Why the control program stops is not known.** The score stands and is not re-read; whether
 such a stop voids a run in a later round is the operator's to decide, before that round.
 
+**The control program's stops: the likely cause, not proven (2026-12-30).** `robotd` writes its
+text log from the loop that balances the duck, with nothing in between (`tracing_subscriber`
+straight to stderr, which the host service sends to a file), so a write the disk holds up holds up
+the loop. In this round the file was on the disk. All seven stops over 1 s came between 20:44 and
+22:58, while programs waited for the disk 5 to 46 % of the time; none came later, when it was
+mostly quiet. Memory read back from disk does not explain the longest: 1,300 page reads on the
+whole machine in that run. The 68 duck runs with the folder in memory had no stop, but at about
+one in a hundred that proves nothing. Next: hold the log up on purpose and see the loop stop; then
+take the log off the loop's path, in our host service, and repeat.
+
 **Not covered:** the eight other failed runs (four stalls, three "no room to turn", one time-out),
 not read one by one here; a real duck; a real floor.
