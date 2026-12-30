@@ -616,14 +616,16 @@ profile without `moving_period_s` asks at one pace, as before.
 
 **Beside contract 2 (2026-12-30): `too_near`.** `hello` also gives `also: ["too_near"]`, and
 `perception.detect {too_near: true}` adds `too_near: [{kind, x, y}]` to the result. It names things
-the goal asked for in its own words (`depth_only`) that have no depth because they stand nearer than
-the camera measures. `(x, y)` is the floor behind the thing, in the robot's frame: the farthest it
-can be. It is a direction and never a place. A navigator that does not ask gets the result it always
-got, so the number stays 2. It is claimed only from a picture taken standing, since the mount's tilt
-is a standing robot's, and only over floor nearer than `range_min_m`. A thing on a table or a shelf
-hides floor farther off, so nothing is said of it (not covered). It is not in the recording; the
-navigator's `perception` event has each one's kind and point on the map with where the robot stood
-(`stood`), and its counts have `too_near`. Why: in the drives of
+the goal asked for in its own words (`depth_only`) that have no depth because they stand nearer
+than the camera measures. `(x, y)`, in the robot's frame, is the farthest it can be. It is a
+direction and never a place. A navigator that does not ask gets the result it always got, so the
+number stays 2. It is claimed only from a picture taken standing, since the mount's tilt is a
+standing robot's, and only when the floor behind the thing's pixel is nearer than `range_min_m`, or
+is within 0.9 of `range_m` and has no depth in a picture that has some. A hole in a real camera's
+depth (glass, a black or shiny thing) looks the same and costs a needless drive, two a goal at
+most. A thing higher than the camera hides no floor, so nothing is said of it (not covered). It is
+not in the recording; the navigator's `perception` event has each one's kind and point on the map
+with where the robot stood (`stood`), and its counts have `too_near`. Why: in the drives of
 2026-12-30 the model named a ball four times from 0.33 m, and the navigator got an empty answer.
 
 **One result, two carriers.** The result of `perception.detect` is the result of one finished ask.

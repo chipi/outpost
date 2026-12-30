@@ -191,7 +191,7 @@ class Asker:
             self._say(f"the colours of {frame['id']} were not checked: {unread}")
         too_near = []
         found, dropped, unranged = convert.detections(items, self.cfg.segment, self.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
-                                                      self.cfg.assoc_m, doc["model"], evidence, near_m=self.cfg.range_min_m, too_near=too_near)
+                                                      self.cfg.assoc_m, doc["model"], evidence, near_m=self.cfg.range_min_m, far_m=self.cfg.range_m, too_near=too_near)
         dropped += off_colour
         self._cut_out(frame, found, got["intrinsics"]["fx"])
         self.counts["unranged"] += unranged

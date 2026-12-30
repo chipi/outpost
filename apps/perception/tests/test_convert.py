@@ -144,9 +144,9 @@ blind = [0] * (WIDTH * HEIGHT)
 named = {**V, "ball": {"radius_m": 0.08, "z0": 0.0, "z1": 0.3, "depth_only": True}}
 
 
-def near_of(v, u=320.0, depth=blind, label="ball", near_m=0.8):
+def near_of(v, u=320.0, depth=blind, label="ball", near_m=0.8, far_m=4.0):
     got = []
-    found = convert.detections([{"label": label, "x": u, "y": v, "confidence": None}], "vision.point", named, INTRINSICS, M, depth, cfg.unscored_confidence, 0.15, "m", EVIDENCE, near_m=near_m, too_near=got)
+    found = convert.detections([{"label": label, "x": u, "y": v, "confidence": None}], "vision.point", named, INTRINSICS, M, depth, cfg.unscored_confidence, 0.15, "m", EVIDENCE, near_m=near_m, far_m=far_m, too_near=got)
     return found, got
 
 
@@ -154,7 +154,15 @@ def near_of(v, u=320.0, depth=blind, label="ball", near_m=0.8):
 floor = convert.on_plane(M, INTRINSICS, 320.0, 258.0, 0.0)
 check("a named thing with no depth, over floor nearer than the camera measures, is too near: a direction, and never a detection", found == [] and unranged == 1 and [n["kind"] for n in got] == ["ball"], (found, got))
 check("... with the floor it hides as the farthest it can be", bool(got) and floor[1] < 0.8 and close(got[0]["x"], floor[0][0], 1e-3) and close(got[0]["y"], floor[0][1], 1e-3), (got, floor))
-check("... one over floor farther than that says nothing: no depth there may mean anything", near_of(180.0)[1] == [], near_of(180.0))
+# the ball of 2026-12-30 at 0.6 m: the model points at its middle, over floor the camera could measure, and there is no depth there
+hole = [0 if 100 <= i // WIDTH <= 300 else 2000 for i in range(WIDTH * HEIGHT)]
+mid = convert.on_plane(M, INTRINSICS, 320.0, 180.0, 0.0)
+_, got = near_of(180.0, depth=hole)
+check("one with no depth over floor the camera measures is too near as well: something hides that floor", 0.8 < mid[1] < 3.6 and [n["kind"] for n in got] == ["ball"], (mid, got))
+edge = (M["x_m"] + (mid[0][0] - M["x_m"]) * 0.8 / mid[1], M["y_m"] + (mid[0][1] - M["y_m"]) * 0.8 / mid[1])
+check("... and is at most the camera's least depth away, not as far as that floor", bool(got) and close(got[0]["x"], edge[0], 1e-3) and close(got[0]["y"], edge[1], 1e-3), (got, edge))
+check("... not over floor beyond the camera's reach: no depth is right there", near_of(180.0, depth=hole, far_m=mid[1])[1] == [])
+check("... nor from a depth picture with no reading at all: that camera measured nothing", near_of(180.0)[1] == [])
 check("... nor one above the horizon, a thing on a shelf", near_of(20.0)[1] == [])
 check("... nor one with a depth: it is a detection", near_of(258.0, depth=flat)[1] == [] and len(near_of(258.0, depth=flat)[0][0]) == 1)
 check("a listed kind keeps its place by the floor", near_of(258.0, label="red cube")[1] == [] and len(near_of(258.0, label="red cube")[0][0]) == 1)
