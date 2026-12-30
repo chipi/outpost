@@ -192,7 +192,7 @@ check("a process that says it can is asked for what was too near to be placed", 
 check("such a thing is kept with where the robot stood, on the map", [(k, round(x, 2), round(y, 2)) for k, x, y in intake.placed[-1].get("too_near", ())] == [("green_cube", 6.0, 0.1)], intake.placed[-1])
 check("... it is no object, nor a part of one", [(q.kind, q.x, q.n) for q in nav.semantic.objects] == had and in_part == [])
 check("... nor one that is far or cut: neither sends the robot closer to it", intake.placed[-1]["toward"] == [] and intake.placed[-1]["at"] == [] and intake.far == far_before, (intake.placed[-1], intake.far))
-check("... the run says it and counts it", intake.counts.get("too_near") == 1 and nav.rows[-2].get("too_near") == ["green_cube"], (intake.counts, nav.rows[-2]))
+check("... the run says where, and from where, and counts it", intake.counts.get("too_near") == 1 and nav.rows[-2].get("too_near") == [{"kind": "green_cube", "x": 6.0, "y": 0.1}] and nav.rows[-2].get("stood") == [5.5, 0.0], (intake.counts, nav.rows[-2]))
 # arrived at a known thing, close by and to one side, the picture often cuts it: it is still there (11 such sightings in the three drives of 2026-12-30)
 def arrived(place, key):
     seeker = object.__new__(Seeker)
