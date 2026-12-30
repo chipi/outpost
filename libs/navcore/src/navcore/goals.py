@@ -17,7 +17,8 @@ HELD_WHY = "the safety stop holds the robot here, whatever the route"
 STALLED_WHY = f"{NO_PROGRESS_S:.0f} s without getting closer, by its own map"
 
 # The navigator's fixes under test, each off unless named (--nav-fix; docs/wip/LEARNING-ARC-FINDINGS.md, the navigator's failures):
-# stuck-gap: a gap in the stuck watch's samples (a look, a glance) breaks its window (category E)
+# stuck-gap: always on since 2026-12-30, the name still taken: a gap in the stuck watch's samples (a look, a glance) breaks its window (category E). Of 391 recorded duck drives four ended "stuck";
+# three had stood for a look, and the one that was pressed against a pillar is still found
 # detour: a new route longer than the best so far counts progress from its own length (category B)
 # narrow: no way at the goal's lethal ring, a plan at the profile's footprint.narrow_lethal_m (a doorway the memory narrowed by a
 # few cm; 0.10 for every plan passed v2's doors 14 of 16 against 7 of 16 and came within the footprint of 5 boxes in clutter
