@@ -108,7 +108,7 @@ class Explorer:
 
     def go_to_object(self, obj, pose: tuple, costs, timeout_s: float = GO_TIMEOUT_S, face=None, back_m: float = 0.0) -> dict:
         """Go and stand in front of a found object: the approach point (semantic_map.approach, on cells the cost map
-        does not block, `back_m` farther from it than the profile's stand), then turn to face it (`face(heading)` when given, else `turn`). A "found" event with the outcome (its truth is the evaluator's)."""
+        does not block, `back_m` farther from it than the profile's stand), then turn to face it (`face(heading)` when given, else `turn`); with `face`, a robot that may back out does so first when it has no room to turn. A "found" event with the outcome (its truth is the evaluator's)."""
         def free(p):     # not lethal, and room to turn there (the hold-off lesson: a stand with no room is a trap)
             c = costs.cell(*p)
             return (not costs.inside(*c) or costs.at(*c) < LETHAL_COST) and \
@@ -126,6 +126,8 @@ class Explorer:
             return {"status": "refused", "why": why}
         out = self.nav.go_to(stand[:2], timeout_s)
         if out["status"] == "reached":
+            if face is not None and getattr(self.nav, "_back", None) and not self.room_to_turn():
+                self.nav.back_out("no room to turn to the object")
             now = self.nav.loc.pose()
             if face is not None:
                 face(math.atan2(obj.y - now[1], obj.x - now[0]) if now is not None else stand[2])
