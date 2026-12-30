@@ -16,7 +16,7 @@ const STATE = {
 };
 const ENDED_WITH_RESULT = ['done', 'stopped_with_checkpoint', 'interrupted', 'failed'];
 
-async function control(method, path, body) {
+export async function control(method, path, body) {
   let token = null;
   try { token = localStorage.getItem('mc-token'); } catch (e) { /* storage may be off */ }      // Mission Control's ordinary token, for its own API only; an approver token is never stored
   const r = await fetch(`${CONTROL}api/v1/${path}`, { method, headers: { 'x-client': 'operator', ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -26,6 +26,14 @@ async function control(method, path, body) {
   if (!r.ok || !out) throw new Error(out?.error?.message ?? `Mission Control answered ${r.status}`);
   return out;
 }
+
+// a thing's picture, straight from Mission Control: an <img> sends no header, so its ordinary token goes in the address, as Mission Control's own page does it
+export function thingPicture(site, object, sha) {
+  let token = null;
+  try { token = localStorage.getItem('mc-token'); } catch (e) { /* storage may be off */ }
+  return `${CONTROL}api/v1/sites/${encodeURIComponent(site)}/objects/${encodeURIComponent(object)}/picture?v=${sha.slice(0, 12)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+}
+export const controlHere = () => CONTROL !== null;
 
 // request id -> Mission Control's request; `why` is said when it could not be asked
 export const asked = { requests: new Map(), why: CONTROL ? null : 'Open the Workshop through the Observatory to launch: on its own address it cannot reach Mission Control.', at: 0 };

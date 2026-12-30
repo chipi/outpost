@@ -4,6 +4,7 @@ import { api, badge, click, fail, h, pills, plural, put, setThing, shell } from 
 import { fold, pageHead, stateMark } from '../lib/parts/parts.js';
 import { goalFields, setsFields } from './projectgoal.js';
 import { askControl, asked, launchView, promoteHref } from './projectlaunch.js';
+import { practice } from './projectpractice.js';
 import { headline, wall } from './projectwall.js';
 import { area, CONCLUSION, concluded, day, field, form, num, orNull, outcomeBadge, pick, refFields, refView, short, text, val } from './projectkit.js';
 
@@ -227,7 +228,7 @@ function draw() {
   head.firstElementChild.append(h('p', { id: 'project-line' }, stateMark({ status: status[0], word: status[1] }), h('span', null, headline(P))));
   const changed = P.lock ? (P.amendments.length ? 'changed' : 'locked') : 'not locked';
   main.classList.add('wide', 'shelf');
-  put(main, chain, head, front?.el ?? h('p', { class: 'pw-none', id: 'pw-empty' }, 'No results yet. Each attempt\'s bar and the test rooms show here once its counts are recorded.'),
+  put(main, chain, head, front?.el ?? h('p', { class: 'pw-none', id: 'pw-empty' }, 'No results yet. Each attempt\'s bar and the test rooms show here once its counts are recorded.'), P.kind === 'vision' ? practice(P, can, reload) : null,
     h('div', { class: 'rl-folds' },
       kept('goal', 'Why this project, and what counts as better', changed, [h('div', { id: 'problem' }, para(P.problem)), goalView(P.goal), lockView(), can && !P.lock ? [goalEdit(), goalLock()] : null, can && P.lock ? goalAmend() : null]),
       kept('attempts', 'Attempts', plural(P.attempts.length, 'attempt'), [P.attempts.length ? P.attempts.map(attemptView) : h('p', { class: 'muted', id: 'no-attempts' }, 'No attempts yet.'), can ? attemptForm() : null]),

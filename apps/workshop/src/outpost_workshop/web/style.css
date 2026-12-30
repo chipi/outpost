@@ -1024,3 +1024,25 @@ input[type="file"].ui-input::file-selector-button { height: 24px; margin-right: 
 .seen-num { color: var(--text-2); }
 .seen-num b { color: var(--text-1); font-size: calc(var(--fs-5) * 1.6); font-weight: 500; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .seen-two { grid-template-columns: minmax(0, 1fr); } .rec-row, .rec-scale { grid-template-columns: 52px 76px minmax(0, 1fr) 52px; gap: 0 var(--sp-2); padding-right: var(--sp-3); } .seen-side input[type="range"] { min-height: var(--tap-min); } }
+.rec-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+
+/* what a vision project practises (projectpractice.js) */
+.pp-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.pp-head h2, .pp-head p, .pp h3 { margin: 0; }
+.pp-head .grow { flex: 1; }
+.pp-lists { display: grid; gap: var(--sp-4); }
+.pp-lists > section { display: grid; gap: var(--sp-2); }
+.pp h3 { font-size: var(--fs-3); font-weight: 600; }
+.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-3); }
+.pp-tile { position: relative; display: grid; padding: 0; overflow: hidden; font: inherit; color: inherit; text-align: left; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-3); cursor: pointer; }
+.pp-tile:not(:disabled):hover { border-color: var(--line-hover); }
+.pp-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pp-pic { display: grid; place-items: center; height: 116px; background: linear-gradient(var(--drawn-wall) 0 64%, var(--drawn-floor) 64%); }
+.pp-pic img { height: 88px; max-width: 80%; object-fit: contain; }
+.pp-tile > i { position: absolute; top: 8px; left: 8px; width: 20px; height: 20px; border: 2px solid #fff; border-radius: 50%; background: #0009; }
+.pp-tile[aria-pressed="true"] > i { background: var(--accent); }
+.pp-tile[aria-pressed="true"] > i::after { content: ""; position: absolute; left: 6px; top: 2px; width: 4px; height: 9px; border: solid var(--accent-on); border-width: 0 2px 2px 0; rotate: 42deg; }
+.pp-text { display: grid; gap: 2px; padding: var(--sp-2) 10px 10px; }
+.pp-text b { font-weight: 500; }
+.pp-text span { color: var(--text-2); font-size: var(--fs-2); }
+@media (max-width: 760px) { .pp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

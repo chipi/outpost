@@ -1,6 +1,6 @@
 // A camera page's two parts on what a model can recognise (`GET /sensors/{id}/recognition`): what was tested and what was missed, and how big a thing looks from a distance.
 // Every number is the server's; the page places a picture by it and computes nothing else.
-import { click, h, put } from './common.js';
+import { api, click, h, put } from './common.js';
 
 const on = (e, name, f) => { e.addEventListener(name, f); return e; };
 
@@ -42,11 +42,15 @@ function tested(t) {
     about.textContent = `Asked ${t.not_there.asked} times for something that was not there, it ${n ? `pointed at something else ${n === 1 ? 'once' : `${n} times`}` : 'never pointed at something else'}.`;
   }
   draw();
+  api('projects').then((r) => {       // the newest open vision project, where a person picks what to practise; without one, the list, where one is started
+    const p = r.projects.find((x) => x.kind === 'vision' && x.status === 'open');
+    if (p) document.getElementById('rec-practise')?.setAttribute('href', `projects/${encodeURIComponent(p.id)}#practice`);
+  }).catch(() => {});
   const marks = Array.from({ length: hi - lo + 1 }, (_, i) => h('span', { style: `left:${100 * i / (hi - lo)}%` }, i ? `${lo + i} m` : `${lo} m away`));
   return h('section', { class: 'shelf-sec', id: 'recognises' }, h('div', { class: 'rec-head' }, h('h2', null, 'What can it recognise?'),
     h('p', null, t.where === 'simulator' ? 'Tested on drawn things in the simulator, not on a real camera yet' : 'Tested on a real camera'), h('span', { class: 'grow' }),
     h('span', { class: 'rec-key' }, h('span', null, h('i'), 'recognised'), h('span', null, h('i', { class: 'no' }), 'missed')), pick), list,
-  h('div', { class: 'rec-scale', 'aria-hidden': 'true' }, h('div', null, marks)), about);
+  h('div', { class: 'rec-scale', 'aria-hidden': 'true' }, h('div', null, marks)), h('div', { class: 'rec-do' }, h('a', { class: 'ui-btn ui-btn--primary', id: 'rec-practise', href: 'projects' }, 'Practise what it missed'), about));
 }
 
 function seen(s) {

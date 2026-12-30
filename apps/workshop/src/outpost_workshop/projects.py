@@ -47,8 +47,11 @@ ROLES = {"select_on": "picks a checkpoint inside one attempt", "choose_on": "ran
          "must_hold": "checks that what already works still works", "decide_on": "decides whether the chosen one is better than the baseline"}
 REF_TYPES = {"request": "Mission Control request", "job": "trainer job", "training_run": "training run", "model": "model by its sha256", "evaluation": "evaluation",
              "lab_run": "lab run", "external": "record outside the lab"}
-LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "launches": 20, "scores": 400, "limits": 20, "rooms": 200, "boxes": 80,
+LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "launches": 20, "scores": 400, "limits": 20, "rooms": 200, "boxes": 80, "practice": 100,
           "title": 120, "problem": 4000, "text": 2000, "line": 200, "reason": 1000}
+
+
+PRACTICE_FROM = ("test", "corrected")      # why a thing is on the list: a test's model missed it, or a person said in Mission Control what it is
 
 
 class ProjectError(Exception):
@@ -389,10 +392,31 @@ def parse_lock(body) -> dict:
 PARSERS["lock_goal"] = parse_lock
 
 
+def parse_practice(body) -> dict:
+    """What a person chose for a vision model to practise, the whole list each time: names of things, never a test's pictures. A model trained on the pictures it is tested with passes that test and shows nothing."""
+    raw = _only(body, {"things"}, {"things"}, "the practice list")["things"]
+    if not isinstance(raw, list) or len(raw) > LIMITS["practice"]:
+        raise bad(f"things is a list of at most {LIMITS['practice']}")
+    out = []
+    for t in raw:
+        t = _only(t, {"name", "from", "taken_for", "object"}, {"name", "from"}, "a thing to practise")
+        if t["from"] not in PRACTICE_FROM:
+            raise bad(f"from is one of {list(PRACTICE_FROM)}")
+        if t["from"] == "test" and (t.get("object") is not None or t.get("taken_for") is not None):
+            raise bad("a thing the test missed has no object and no word it was taken for")
+        out.append({"name": _str(t["name"], "name", 80), "from": t["from"], "taken_for": _str(t.get("taken_for"), "taken_for", 80, False), "object": _str(t.get("object"), "object", 200, t["from"] == "corrected")})
+    if len({(t["from"], t["object"] or t["name"]) for t in out}) != len(out):
+        raise bad("a thing is in the list twice")
+    return {"things": out}
+
+
+PARSERS["practice"] = parse_practice
+
+
 # ---- the fold ----
 def new_project() -> dict:
     return {"id": None, "format": None, "title": None, "problem": None, "kind": None, "robot": None, "environment": None, "created_at": None, "created_by": None, "baseline": None,
-            "baseline_scores": [], "rooms": {}, "baseline_refs": [], "refs": [], "goal": None, "sets": [], "lock": None, "amendments": [], "edits": 0, "attempts": [], "draft": None, "conclusion": None,
+            "baseline_scores": [], "rooms": {}, "baseline_refs": [], "refs": [], "goal": None, "sets": [], "lock": None, "amendments": [], "edits": 0, "attempts": [], "draft": None, "conclusion": None, "practice": None,
             "status": "open", "updated_at": None, "events": 0}
 
 
@@ -498,6 +522,10 @@ def apply(p: dict, ev: dict) -> None:
         if ev["set"] not in {s["name"] for s in p["sets"]}:
             raise ProjectError(422, "no_such_set", f"this project has no test set {ev['set']!r} (it has {[s['name'] for s in p['sets']] or 'none'})")
         p["rooms"][ev["set"]] = ev["rooms"]
+    elif kind == "practice":
+        if p["kind"] != "vision":
+            raise ProjectError(409, "not_vision", "things to practise are a vision project's: a robot policy practises in rooms")
+        p["practice"] = {"things": ev["things"], "at": at, "by": by}
     elif kind == "draft_conclusion":
         _check_winner(p, ev, False)
         p["draft"] = {k: ev[k] for k in ("outcome", "winner", "reason", "learned")} | {"at": at, "by": by}

@@ -139,6 +139,20 @@ class Store(StoreCase):
         p = self.store.create(make(kind="vision", robot=None, environment=None), "operator")
         self.assertEqual((p["kind"], p["robot"]), ("vision", None))
 
+    def test_what_a_vision_project_practises_is_a_persons_pick_and_the_last_one_counts(self):
+        pid = self.store.create(make(kind="vision", robot=None, environment=None), "operator")["id"]
+        self.assertIsNone(self.store.read(pid)["practice"])
+        mug = {"name": "Mug", "from": "test"}
+        mine = {"name": "Mug", "from": "corrected", "object": "home/o1", "taken_for": "bowl"}
+        self.assertEqual([t["from"] for t in self.w(pid, "practice", {"things": [mug, mine]})["practice"]["things"]], ["test", "corrected"])
+        p = self.w(pid, "practice", {"things": [mine]})
+        self.assertEqual((p["practice"]["things"], p["practice"]["by"]), ([mine], "operator"))
+        self.assertEqual(self.w(pid, "practice", {"things": []})["practice"]["things"], [])
+        for wrong in ({}, {"things": "mug"}, {"things": [{"name": "Mug"}]}, {"things": [{"name": "Mug", "from": "a guess"}]}, {"things": [mug, mug]}, {"things": [{"name": "Mug", "from": "corrected"}]},
+                      {"things": [{**mug, "picture": "mug-missed-1.png"}]}, {"things": [{**mug, "taken_for": "bowl"}]}, {"things": [{"name": f"t{i}", "from": "test"} for i in range(101)]}):
+            self.refused("bad_request", self.w, pid, "practice", wrong)
+        self.refused("not_vision", self.w, self.new(), "practice", {"things": [mug]})
+
     def test_a_chain_break_is_reported_and_refuses_writes(self):
         pid = self.new()
         self.w(pid, "add_attempt", attempt())

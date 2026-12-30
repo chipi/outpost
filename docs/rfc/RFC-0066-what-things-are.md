@@ -2,7 +2,10 @@
 
 **Status:** Accepted 2026-12-30 (the operator, on this plan and its mockup: "close both plans and
 start building this"), with both answers of section 11. Step T1 is built (the notes, the pictures
-and the page *My place*); its proof by a drive is still open. Nothing else is built.
+and the page *My place*); its proof by a drive is still open. Step T6's three screens are built: a
+camera's recognition by distance, *Put a thing in* for a world, and *What to practise* for a vision
+project. A pick is kept as names; no practice picture is made from it yet, so T6's proof is open too.
+Nothing else is built.
 **Date:** 2026-12-30
 **Follows:** [RFC-0016](RFC-0016-objects-and-semantic-map.md) (the kinds catalogue),
 [RFC-0061](RFC-0061-say-it-and-the-robot-works-it-out.md) step S5 (any object, by its words),
