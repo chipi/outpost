@@ -119,7 +119,7 @@ def goal(a) -> int:
         done = {"within_m": 0.35, "facing_deg": 45.0, "within_s": a.within_s}
     else:
         kind, params, budget, done = "point", {"x": goal_xy[0], "y": goal_xy[1]}, None, {"within_m": 0.25, "within_s": a.within_s}
-    spec = {"kind": kind, "params": params, "budget": {**(budget or {}), "usd": a.usd}, "conditions": {"done_when": done, "guardrails": []}, "seed": {"objects": [], "areas": []},
+    spec = {"kind": kind, "params": params, "budget": {**(budget or {}), "usd": a.usd}, "conditions": {"done_when": done, "guardrails": []}, "seed": {"objects": a.remembered, "areas": []},
             "goal_run": {"id": 1, "name": "c9", "kind": kind, "robot": ROBOT, "site": None}, "start_pose": dict(zip(("x", "y", "yaw"), start)), "map_mode": "scene"}
     started = ref("goal.start", **spec)
     print("goal.start:", json.dumps({k: started.get(k) for k in ("run_key", "state", "error")}))
@@ -167,6 +167,12 @@ def goal(a) -> int:
     return 0
 
 
+def remembered(text: str) -> dict:
+    kind, x, y = text.split(",")
+    x, y = float(x), float(y)
+    return {"id": f"{kind}@{x:g},{y:g}", "kind": kind, "x": x, "y": y, "n": 5, "confirmed": True, "confidence": 0.9, "label": None, "last_seen": time.time(), "parts": [[x, y, 0.05, 0.05, 0.0, 0.0, 0.1]]}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -187,6 +193,7 @@ def main() -> int:
     g.add_argument("--start", type=lambda t: [float(v) for v in t.split(",")], default=START, help="x,y,yaw of the placement (default 0,2.3,1.5708: facing +y, the cubes behind it)")
     g.add_argument("--goal", type=lambda t: [float(v) for v in t.split(",")], default=list(GOAL), help="x,y of the goal (default 1.0,2.3)")
     g.add_argument("--search", action="store_true", help="with --object: go on through the rooms until it is seen (RFC-0061)")
+    g.add_argument("--remembered", type=remembered, action="append", default=[], metavar="KIND,X,Y", help="the site last had a thing of KIND there, as Mission Control would say it: `red_cube,1.2,0`; may be given again (RFC-0065)")
     g.add_argument("--object", metavar="NAME", help="go to this object through perception instead (RFC-0058): `red cube`")
     a = ap.parse_args()
     return {"prepare": prepare, "fake-gateway": fake_gateway, "goal": goal}[a.cmd](a)
