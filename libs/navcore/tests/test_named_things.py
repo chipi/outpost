@@ -6,6 +6,7 @@ import threading
 import types
 
 from navcore.perception import Intake, look
+from navcore.plugins import perception_sensor
 from navcore.seen import Seeker
 from runfile.perceptioncontract import check_result
 from worldmodel.objects import Limits
@@ -30,7 +31,7 @@ def known(*places, kind="teddy"):
 def rig(m, search=False):
     """A seeker whose navigator stands at POSE, and `answer(...)`, which serves one more result of the model through the navigator's own reading of it."""
     trail = types.SimpleNamespace(at=lambda t: (POSE, "interpolated"))
-    nav = types.SimpleNamespace(perception_info=INFO, perception_hfov_deg=69.0, semantic=m, _sem_lock=threading.RLock(), abort=None, limits=LIMITS, intake=Intake(INFO, trail), frames_on=False, _t0=0.0,
+    nav = types.SimpleNamespace(perception_info=INFO, perception_hfov_deg=69.0, perception_near_m=0.8, semantic=m, _sem_lock=threading.RLock(), abort=None, limits=LIMITS, intake=Intake(INFO, trail), frames_on=False, _t0=0.0,
                                 state=types.SimpleNamespace(latest={"t_ns": 0}), localisation=types.SimpleNamespace(pose=lambda: POSE, to_map=lambda odom: odom), record=lambda **kw: None, keep_lease=lambda: None)
     nav.loc = nav.localisation
     s = Seeker(nav, types.SimpleNamespace(note=lambda **kw: None), "teddy", "teddy", 5.0, search=search)
@@ -65,6 +66,11 @@ check("... one of the two answers is enough, as for a thing with a place", arriv
 check("a direction that passes beside its place is not it", (arrive(AT, ray(35.0), ray(35.0)) or "").startswith("target_not_where_it_was"))
 check("nor is one of another kind", (arrive(AT, ray(0.0, "mug"), ray(0.0, "mug")) or "").startswith("target_not_where_it_was"))
 check("nor one that points away from it", (arrive(AT, ray(180.0), ray(180.0)) or "").startswith("target_not_where_it_was"))
+
+check("the same direction from 1.5 m, where the camera would have a depth of it: what it points at is not there", (arrive((2.58, 0.0), ray(0.0), ray(0.0)) or "").startswith("target_not_where_it_was"))
+check("... just outside the camera's nearest depth too, and just inside it counts", (arrive((1.90, 0.0), ray(0.0), ray(0.0)) or "").startswith("target_not_where_it_was") and arrive((1.86, 0.0), ray(0.0)) is None)
+camera = {"kind": "depth_image", "source": "image", "hfov_deg": 60.0, "range_min_m": 0.33}
+check("the nearest depth is the profile's own", perception_sensor.of({"sensors": {"cam": camera, "perception": {"lost_after_s": 9.0}}}).near_m == 0.33)
 
 m = known((3.0, 0.0))
 s, answer = rig(m)

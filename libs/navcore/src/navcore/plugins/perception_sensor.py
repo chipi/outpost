@@ -8,6 +8,7 @@ class PerceptionSensor:
         self.kinds = {k: {"aliases": v.get("aliases", [])} for k, v in own.get("vocabulary", {}).items()}      # names only: a perceived kind is no landmark and hints at no room (RFC-0053 Q32)
         self.any_name = any_name        # the robot also looks for a thing by a name the profile does not list: its recogniser says so (`any_name`), the one switch Mission Control reads too
         self.hfov_deg = float(camera["hfov_deg"])
+        self.near_m = float(camera.get("range_min_m", 0.0))     # the nearest its depth can read: a thing seen closer than this has a direction and no place; not said, no direction is taken
         self.latency_ms = float(camera.get("latency_ms", 0.0))
 
     def kinds_for(self, names) -> dict:

@@ -123,7 +123,7 @@ def judged(thing: str, state: str | None, end: tuple, objects: list) -> dict:
 
 
 def drive(s, goal: dict, scene: dict) -> dict:
-    st, b = s.api("POST", "/goal-runs", {"goal": {"kind": "go_to_object", "params": {"kind": goal["thing"], "via": "perception", "search": True}, "done_when": {"within_s": WITHIN_S}},
+    st, b = s.api("POST", "/goal-runs", {"goal": {"kind": "go_to_object", "params": {"kind": goal["thing"], "via": "perception", "search": True}, "budget": {"minutes": WITHIN_S / 60}, "done_when": {"within_s": WITHIN_S}},
                                          "robots": [ROBOT], "map_mode": "scene", "start_pose": pose(goal["start"])})
     if st != 201:
         return {**goal, "state": "refused", "reason": str(b)[:300], "passed": False}

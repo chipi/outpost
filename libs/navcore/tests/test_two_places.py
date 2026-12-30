@@ -162,7 +162,7 @@ nav = Navigator.__new__(Navigator)
 nav.limits, nav.profile, nav._closing = LIMITS, None, threading.Event()
 import navcore.navigator as N  # noqa: E402
 
-N.perception_sensor = types.SimpleNamespace(of=lambda p: types.SimpleNamespace(hfov_deg=69.0, latency_ms=0, lost_after_s=9.0))
+N.perception_sensor = types.SimpleNamespace(of=lambda p: types.SimpleNamespace(hfov_deg=69.0, near_m=0.8, latency_ms=0, lost_after_s=9.0))
 N.thread = lambda *a: types.SimpleNamespace(start=lambda: None)
 nav.enable_perception(types.SimpleNamespace(info={"max_answer_age_s": 8.0, "period_s": 3.0, "range_m": 4.0, "segment": "vision.point", "budget": None}), {"blue_cube": {}})
 check("a navigator that reads a remote model's answers asks for two places", nav.semantic.places_needed == 2)

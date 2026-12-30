@@ -270,14 +270,15 @@ class Seeker:
 
     def still_there(self, obj) -> str | None:
         """None when an answer to a picture taken after the arrival has the target within `assoc_m` of where it was tracked, cut by the picture's side or not, or has it in a direction that passes that
-        near to there: this close the camera may have no depth, and a thing the goal named has then no place (find-things run 1, 2026-12-30). Else why not."""
+        near to there while the camera stands nearer to it than its depth can read: a thing the goal named has then no place (find-things run 1, 2026-12-30). From farther off no depth means
+        something else, a thing out of reach or a gap, and the direction says nothing of this place. Else why not."""
         self.nav.intake.moving = False
         t_ns, at, until = self.now_ns(), (obj.x, obj.y), time.monotonic() + self.wait_s * ARRIVAL_ANSWERS
         self.arrived_ns = t_ns
         while not self.over() and time.monotonic() < until:
             got = self.since(t_ns)
             if any(k == obj.kind and math.dist((x, y), at) <= self.nav.limits.assoc_m for a in got for k, x, y in [*a["at"], *a.get("toward", ())]) \
-                    or any(k == obj.kind and passes((x, y), heading, at) <= self.nav.limits.assoc_m for a in got for k, x, y, heading in a.get("rays", ())):
+                    or any(k == obj.kind and math.dist((x, y), at) < self.nav.perception_near_m and passes((x, y), heading, at) <= self.nav.limits.assoc_m for a in got for k, x, y, heading in a.get("rays", ())):
                 return None
             if len(got) >= ARRIVAL_ANSWERS:
                 return f"target_not_where_it_was: the robot stands where the {self.wanted[obj.kind]} was seen and {len(got)} answers do not have it there"

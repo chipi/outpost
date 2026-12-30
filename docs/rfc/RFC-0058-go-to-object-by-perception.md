@@ -577,7 +577,12 @@ two answers, which is 6 s. Moving targets in motion are not supported.
   in both answers. The depth camera reads nothing nearer than 0.8 m, and a thing the goal named is
   placed by a depth or not at all, so both answers were lost. Such an answer now carries which way
   the thing is (`toward`, RFC-0053 3.2), and the arrival accepts it when that direction passes
-  within `assoc_m` of the place the robot drove to. It places nothing and counts for nothing else.
+  within `assoc_m` of the place the robot drove to, and only while the camera stands nearer to that
+  place than its nearest depth (`range_min_m` of the profile). It places nothing and counts for
+  nothing else. **Known limit:** a direction says nothing about distance. Near a wrong place, a
+  thing of the kind farther along the same line, where the depth has no reading either, would still
+  be taken for it. So goals by name are reported by the simulator's truth, "said reached" beside
+  "was there".
 - **With `search`, a wrong guess does not end the goal.** The mug and the ball were wrong guesses in
   the first 45 s, and the goal ended there with most of the home unseen. The search now goes on over
   the floor not seen yet, as one for several kinds already did. It ends `not_found` when the guesses

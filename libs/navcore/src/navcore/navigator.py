@@ -2166,7 +2166,7 @@ class Navigator:
         self.semantic.limits = self.limits
         self.semantic.places_needed = 2
         self._trail = perception.PoseTrail(client.info["max_answer_age_s"] + client.info["period_s"])
-        self.perception_info, self.perception_hfov_deg = client.info, sensor.hfov_deg
+        self.perception_info, self.perception_hfov_deg, self.perception_near_m = client.info, sensor.hfov_deg, sensor.near_m
         self.intake = perception.Intake(client.info, self._trail, sensor.latency_ms)
         self.sighted_costs = True
         thread("nav-perception", perception.watch, (self, client, self.intake, sensor.hfov_deg, sensor.lost_after_s)).start()
