@@ -59,6 +59,11 @@ No more long rounds of single searches: 16 a side cannot tell 13 from 10.
   thing's size there; the full one puts in the depth camera's points, which measure where it
   stands. In both, the target itself must stay reachable, and a false sighting must not shut a
   way.
+- **What the echo sensor adds near by,** where the depth camera is blind (nearer than 0.8 m). It
+  sits 0.05 m above the floor, nine flat rays over 30 degrees in the simulator. Calculated for a
+  thing in the robot's way at 0.3 to 0.8 m: a cube, a mug, a tennis ball, a bottle and a teddy
+  bear are always heard, a book standing edge on in about 6 to 9 of 10 places, a book lying flat
+  never. A soft toy may swallow a real sensor's sound; the simulator does not show that.
 - **Step 8 before 9.** Whatever is tried when stuck then passes the same stop.
 
 ## The duck, checked first (2026-12-29)
