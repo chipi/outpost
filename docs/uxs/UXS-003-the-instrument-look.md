@@ -102,9 +102,9 @@ The operator chose these four rules on 2026-12-21:
 
 And with them:
 
-- **The bar** is `--surface-3`, 48 px (Mission Control 52 px for STOP): the brand mark, the
-  app switcher in every app, the crumbs, the page's own segments, the pills, Commands, the
-  theme switch, STOP.
+- **The bar** is `--surface-3`, 48 px: the brand mark, the app switcher in every app, the
+  crumbs, the page's own segments, the pills, STOP in Mission Control, then Commands and the
+  theme switch, which end the bar at the same place in every app (operator, 2026-12-30).
 - **The footer** says where every number on the page comes from, in four words: **Real** (or
   **Live** on a live page), **Derived**, **Not shown**, **Example**. A mockup lists every
   invented part under Example.
