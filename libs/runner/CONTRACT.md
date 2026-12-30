@@ -661,8 +661,9 @@ profile, in the variant it runs, names the localisation `map_fix@1`, the runner 
 navigator with `--view <socket>`, the host's `<robot>-view.sock`. It answers one method,
 `range.view`: the depth picture as a flat view of distances in the robot's frame, `{status:
 "answer", captured_at_ns, points: [[x, y], ...]}`, or `{status: "unavailable", reason}` with
-`no_camera` or `render_failed`. It never gives a picture: the image socket stays the perception
-process's alone (RFC-0053 Q15).
+`no_camera` or `render_failed`. It never gives a picture: the image socket is held by
+the perception process and the simulated camera's reader, and never by the navigator (RFC-0053 Q15,
+amended 2026-12-30).
 
 On a map it knows, the navigator asks for a view every 0.4 s and puts its position right on the
 map's walls with it. What it remembers (boxes, obstacles) stays where it was put. Without a map or
@@ -721,8 +722,9 @@ paints them on the home map.
 Additive: no method changes. A runner starts a navigator with `--perception <socket>` when the
 robot's perception process serves the perception seam (RFC-0053 section 3.2), and with exactly the
 command of 1.12 otherwise. The socket is the `navigator_socket` of the host service's `perception`
-row. The row's `socket` is the image socket, which the process alone holds: it is in neither the
-navigator's command nor its environment (ADR-0022). An off or failed row hands nothing.
+row. The row's `socket` is the image socket, which the process and the simulated camera's reader
+hold (RFC-0053 Q15): it is in neither the navigator's command nor its environment (ADR-0022). An
+off or failed row hands nothing.
 
 The generic navigator (`navcore.generic`, `navcore.generic_payload`) takes the option for a robot
 whose profile, in the variant it runs, has a sensor of the kind `perception`, and refuses it for any
