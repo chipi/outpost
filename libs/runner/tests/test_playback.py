@@ -48,5 +48,20 @@ p = subprocess.run(cmd, capture_output=True, text=True, env=ENV)
 out = json.loads(p.stdout) if p.returncode == 0 else {}
 check("the whole command: this code's position is the drive's own", out.get("apart", {}).get("answered_otherwise") == 0 and out["apart"]["m"]["max"] < 1e-9, (p.returncode, out, p.stderr[-300:]))
 check("... and its error is against the truth of the same moments", out.get("error_m", {}).get("of", 0) >= 38 and abs(out["error_m"]["median"] - 0.1) < 0.002 and abs(out["error_m"]["worst"] - 0.1) < 0.02, out.get("error_m"))
+SET = [*cmd, "--set", "made-set", "--as", "new"]
+p = subprocess.run(SET, capture_output=True, text=True, env=ENV)
+check("--set without the drive's record: refused, and nothing is kept", p.returncode != 0 and "runner.json" in p.stderr and not (tmp / "data" / "playbacks").exists(), p.stderr[-300:])
+(run / "runner.json").write_text(json.dumps({"key": "ev3-base-oak/made/r1"}))
+p = subprocess.run(SET, capture_output=True, text=True, env=ENV)
+kept_file = tmp / "data" / "playbacks" / "made-set" / "new" / "ev3-base-oak~made~r1.json"
+kept = json.loads(kept_file.read_text()) if kept_file.is_file() else {}
+check("--set keeps the drive under its own name: both paths, how far off, the code", p.returncode == 0 and kept.get("run") == "ev3-base-oak/made/r1" and kept["error_m"] == json.loads(p.stdout)["error_m"]
+      and len(kept["points"][0]) == 5 and abs(kept["points"][5][4] - 0.1) < 0.02 and len(kept["truth"][0]) == 4 and kept["code"], (p.stderr[-300:], str(kept)[:200]))
+p = subprocess.run([*cmd, "--set", "../out", "--as", "new"], capture_output=True, text=True, env=ENV)
+check("a set's name is never a path", p.returncode == 2 and "--set is letters" in p.stderr, p.stderr[-200:])
+p = subprocess.run([*cmd, "--set", "made-set"], capture_output=True, text=True, env=ENV)
+check("--set needs to know which side this is", p.returncode == 2 and "go together" in p.stderr, p.stderr[-200:])
+long = playback.thinned([(k, k) for k in range(5000)])
+check("a long drive is thinned and keeps its end", len(long) <= playback.KEEP_MAX + 1 and long[0] == (0, 0) and long[-1] == (4999, 4999), len(long))
 print("PLAYBACK-CMD", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

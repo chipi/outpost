@@ -40,7 +40,8 @@ operator's file, all six failed "which robot?".
 **The Observatory, two runs side by side (the operator, 2026-12-30: "on backlog"):** pick two runs and
 see them together on one page: both on the same plan, played on one clock or lined up at a chosen
 event, with where the robot was and where it believed it was, and the numbers that differ. Used for
-before and after comparisons, which are drawn by hand from two runs today. Not designed yet.
+before and after comparisons. **Built 2026-12-30** as `/drives?a=&b=`: one clock, lined up at the
+start; open it from a compared pair. Not built: lining up at a chosen event.
 
 **The order of the work (the operator, 2026-12-30):**
 
