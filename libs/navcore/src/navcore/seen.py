@@ -166,9 +166,11 @@ class Seeker:
             until = time.monotonic() + ECHO_S
             while time.monotonic() < until:
                 if self.nav.something_at(obj):
+                    self.explorer.note(event="stands_there", object=obj.oid, there=True, turned_deg=round(math.degrees(turn), 1))
                     return True
                 self.nav.keep_lease()
                 time.sleep(POLL_S)
+        self.explorer.note(event="stands_there", object=obj.oid, there=False, turned_deg=None)
         return False
 
     def visit_named(self, obj) -> tuple:
