@@ -7,7 +7,7 @@ const MC_PANELS = {        // panel -> its name, its sections, the view it needs
   details: ["About this robot", ["robots", "mc-links"]],
   drive: ["Drive it by hand", ["goal-panel", "runs", "library"], "map"],
   drives: ["Its drives", ["runs", "robot-runs"], "map"],
-  places: ["Rooms, things and maps", ["areas", "maps"], "map"],
+  places: ["Rooms and maps", ["areas", "maps"], "map"],
   earlier: ["Earlier requests", ["earlier"]],
   models: ["Trained models", ["winners"]],
   training: ["Training requests", ["training"]],
@@ -18,12 +18,13 @@ const MC = { view: null, live: null, shown: null, kit: null, tools: {}, open: {}
 function mcPlace() {
   if (route()) return { page: "robot", id: routeId() };
   const m = /^#mission\/([^/]+)(?:\/([a-z]+))?$/.exec(location.hash);
+  if (m && m[2] === "things") return { page: "things", id: decodeURIComponent(m[1]) };
   if (m) return { page: "mission", id: decodeURIComponent(m[1]), panel: MC_PANELS[m[2]] ? m[2] : null };
   const shared = /^#training(?:\/|$)/.test(location.hash) ? "training" : /^#models?(?:\/|$)/.test(location.hash) ? "models" : location.hash === "#events" ? "events" : null;
   return shared ? { page: "shared", panel: shared } : { page: "fleet" };
 }
 const missionOf = (id, panel) => "#mission/" + encodeURIComponent(id) + (panel ? "/" + panel : "");
-function goPanel(panel) { const at = mcPlace(); if (at.page === "mission" && at.panel !== panel) location.hash = missionOf(at.id, panel); }
+function goPanel(panel) { const at = mcPlace(); if ((at.page === "mission" || at.page === "things") && at.panel !== panel) location.hash = missionOf(at.id, panel); }
 
 /* --- what a robot is doing, in two words. What needs a person comes first, then what is wrong; "Ready" is only what is left --------------------- */
 const MC_BRINGING = ["starting", "placing"];
@@ -121,7 +122,7 @@ async function loadEarlier() {
 }
 function paintLinks(r) {
   const row = (href, name, line) => h("a", { class: "mc-row", href }, h("b", null, name), h("span", null, line));
-  syncKids($("mc-links"), row(missionOf(r.id, "drive"), "Drive it by hand", "A point, an area or a thing you choose; saved goals"), row(missionOf(r.id, "places"), "Rooms, things and maps", "What it knows here, and what you name"),
+  syncKids($("mc-links"), row(missionOf(r.id, "things"), "My place", "What it has seen here: correct it, name it, forget it"), row(missionOf(r.id, "drive"), "Drive it by hand", "A point, an area or a thing you choose; saved goals"), row(missionOf(r.id, "places"), "Rooms and maps", "Draw a room, keep a map"),
     row(missionOf(r.id, "drives"), "Its drives", "What it did, and each drive in the Observatory"), row(missionOf(r.id, "models"), "Trained models", "Put one on a simulated robot, or take it off"),
     row(hashOf(r.id), "Its page", "Sensors, camera, body, settings, calibration"), row(missionOf(r.id, "events"), "Events", "Everything Mission Control heard"));
 }
@@ -211,17 +212,23 @@ function renderMission() {
   $("mission").hidden = !(mission || shared);
   $("mission").classList.toggle("alone", shared);
   $("mc-show").hidden = shared;
+  const things = at.page === "things";
+  $("place").hidden = !things;
   document.body.classList.toggle("on-mission", mission);
-  document.body.classList.toggle("on-fleet", at.page === "fleet" || shared);
-  $("stop-robot").hidden = !(mission || at.page === "robot");
-  $("rp-crumbs").hidden = !(mission || at.page === "robot");
-  const title = document.querySelector("h1.sr"), here = mission && S.robots.find((x) => x.id === at.id), name = here ? `${here.label}, ${mcState(here)[1]}` : shared ? MC_PANELS[at.panel][0] : "Robots";
+  document.body.classList.toggle("on-fleet", at.page === "fleet" || shared || things);
+  $("stop-robot").hidden = !(mission || things || at.page === "robot");
+  $("rp-crumbs").hidden = !(mission || things || at.page === "robot");
+  const title = document.querySelector("h1.sr"), here = mission && S.robots.find((x) => x.id === at.id), name = here ? `${here.label}, ${mcState(here)[1]}` : shared ? MC_PANELS[at.panel][0] : things ? "My place" : "Robots";
   if (title.textContent !== name) title.textContent = name;        // the page's heading for a reader that does not see it
-  if (mission) paintPicker(at.id);
+  if (mission || things) paintPicker(at.id);
   paintElsewhere(at);
   if (MC.where && !mission) closeWhere();
   if (at.page === "fleet") { renderFleet(); return; }
   if (at.page === "robot") return;
+  if (things) {
+    if (S.robots.some((x) => x.id === at.id) && S.robot !== at.id) guard(() => selectRobot(at.id, true))(); else renderPlace();
+    return;
+  }
   paintSide(at);
   if (shared) return;
   const r = S.robots.find((x) => x.id === at.id);

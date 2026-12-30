@@ -1,17 +1,20 @@
-"""Mission Control's page: the site's objects and naming one (RFC-0014 section 3.5.2, 2A), in headless Chromium as test_page_review.py does it: the real
-server (two fake robots), objects merged into a site by the server's own call, the page driven by what a person does, a request held by the
-browser's route where the check is that an answer, not a refetch, put the name on the page. No fixed sleeps.
+"""Mission Control's page: My place (RFC-0066 T1), what the robots have seen at a site: the tiles by room, a thing's card, correcting it, naming it, forgetting it and taking it back, two
+records that are one thing, and a name a goal can use. In headless Chromium as test_page_review.py does it: the real server (two fake robots), things merged into a site by the server's own
+call, the page driven by what a person does. No fixed sleeps.
 
 Runs in the viewer's environment (see test_page.py): make test-mission-control-pages"""
 
 import atexit
+import hashlib
 import json
 import shutil
+import struct
 import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -65,15 +68,26 @@ def until(pg, pred, timeout=4.0):
 
 errors = []
 
-# a site with a Kitchen, two objects in the site's frame (the mug inside it), the robot there
+
+def png(rgb):
+    chunk = lambda kind, body: struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))      # noqa: E731
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\0" + bytes(rgb) * 8) * 8)) + chunk(b"IEND", b"")
+
+
+# a place with a kitchen and a hall: a mug noted twice 0.16 m apart, a bottle that is not sure yet, a chair outside every room
 SITE = call("POST", "/sites", {"name": "lab", "kind": "room"})["site"]["id"]
 call("POST", f"/sites/{SITE}/areas", {"name": "Kitchen", "outline": [[0, 0], [2, 0], [2, 2], [0, 2]]})
+call("POST", f"/sites/{SITE}/areas", {"name": "Hall", "outline": [[2, 0], [4, 0], [4, 2], [2, 2]]})
 call("PUT", "/robots/fake-1/site", {"site": SITE})
-mc.sites.merge_run_objects(SITE, [{"id": "n1", "kind": "mug", "x": 0.5, "y": 0.5, "confidence": 0.9, "n": 3, "confirmed": True},
-                                  {"id": "n2", "kind": "chair", "x": 5.0, "y": 5.0, "confidence": 0.6, "n": 1}], "fake-1", {}, ERROR_BUDGET)
-OBJS = {o["kind"]: o["id"] for o in call("GET", f"/sites/{SITE}/objects")["objects"]}
-MUG, CHAIR = OBJS["mug"], OBJS["chair"]
-row = lambda oid: f"#object-list [data-object='{oid}']"   # noqa: E731
+NEAR = {"assoc_m": 0.15, "unique_m": 0.15}
+SEEN = [("n1", "mug", 0.5, 0.5, 5), ("n2", "mug", 0.66, 0.5, 3), ("n3", "red_ball", 3.0, 1.0, 4), ("n4", "bottle", 1.5, 1.5, 1), ("n5", "chair", 5.0, 5.0, 3)]
+mc.sites._budget_of = lambda robot: NEAR
+mc.sites.merge_run_objects(SITE, [{"id": i, "kind": k, "x": x, "y": y, "confidence": 0.9, "n": n, "confirmed": n >= 3} for i, k, x, y, n in SEEN], "fake-1", {}, NEAR)
+MUG, MUG2, BALL, BOTTLE, CHAIR = [f"obj-{k}" for k in range(1, 6)]
+shot = png((200, 40, 40))
+mc.sites.keep_picture(SITE, MUG, hashlib.sha256(shot).hexdigest(), 40, shot)
+tile = lambda oid: f"#place [data-thing='{oid}']"       # noqa: E731
+site = lambda: {o["id"]: o for o in call("GET", f"/sites/{SITE}/objects")["objects"]}       # noqa: E731
 
 with sync_playwright() as p:
     browser = launch(p)
@@ -88,86 +102,133 @@ with sync_playwright() as p:
 
     def go(pg):
         boot(pg, BASE + "/", "window.__mc && window.__mc.ready")
-        open_robot(pg, "fake-1", "places")            # the objects are in "Rooms, things and maps"; the goal form is in "Drive it by hand"
+        pg.evaluate("location.hash = '#mission/fake-1/things'")
+        wait(pg, "([s]) => !!document.querySelector(s)", arg=[tile(MUG)])
 
     def reqs(pg):
         seen = []
         pg.on("request", lambda r: seen.append((r.method, r.url.split("/api/v1", 1)[-1], r.post_data)) if "/api/v1" in r.url else None)
         return seen
 
-    # --- the site's objects are listed: id, kind, label if any, confidence, area ------------------------------------------------------------
+    def write(pg, key, text):
+        """Correct one line of the open card."""
+        pg.click(f"#pl-card [data-edit={key}]")
+        pg.fill("#pl-card form input", text)
+        pg.press("#pl-card form input", "Enter")
+        return holds(pg, "() => !document.querySelector('#pl-card form')")
+
+    # --- the way in ------------------------------------------------------------------------------------------------------------------------
     pg = newpage()
-    go(pg)
-    holds(pg, f"!!document.querySelector(\"{row(MUG)}\")")
-    mug = pg.locator(row(MUG)).inner_text() if pg.locator(row(MUG)).count() else ""
-    chair = pg.locator(row(CHAIR)).inner_text() if pg.locator(row(CHAIR)).count() else ""
-    check("objects: each object is listed with its id, kind, confidence and the area that holds it", all(s in mug for s in (MUG, "mug", "0.90", "Kitchen")), mug)
-    check("objects: one outside every area says no area, and a confidence of its own", "chair" in chair and "0.60" in chair and "Kitchen" not in chair, chair)
+    boot(pg, BASE + "/", "window.__mc && window.__mc.ready")
+    open_robot(pg, "fake-1", "places")
+    check("the rooms' panel says how many things there are and leads to My place", holds(pg, "document.getElementById('things-sum').textContent.startsWith('5 things')"), pg.inner_text("#to-things"))
+    pg.click("#to-things")
+    check("... which is a page of its own, with STOP for this robot still there", holds(pg, "([s]) => !!document.querySelector(s)", arg=[tile(MUG)]) and pg.is_visible("#place") and pg.is_visible("#stop-robot")
+          and pg.is_visible("#stop-all") and not pg.is_visible("#mission"))
 
-    # --- naming: the answer puts the name on the page at once (the refetch is held), and the post is the contract's ----------------------------
-    seen = reqs(pg)
-    held = []
-    pg.route(f"**/api/v1/sites/{SITE}/objects", lambda r: held.append(r) if r.request.method == "GET" else r.continue_())
-    pg.fill(f"{row(MUG)} input", "my mug")
-    pg.click(f"{row(MUG)} [data-action=name]")
-    check("naming: the press posts {label} to the object's label route", until(pg, lambda: any(
-        s[0] == "POST" and s[1] == f"/sites/{SITE}/objects/{MUG}/label" and json.loads(s[2]) == {"label": "my mug"} for s in seen)), [s[:2] for s in seen])
-    until(pg, lambda: held)       # the object-named event's refetch is out and held: what shows now came from the answer
-    check("naming: the name is on the page at once, from the answer (the objects refetch is still held)",
-          bool(held) and holds(pg, "([sel, n]) => document.querySelector(sel + ' .olabel')?.textContent === n", arg=[row(MUG), "my mug"]),
-          pg.locator(row(MUG)).inner_text())
-    pg.unroute(f"**/api/v1/sites/{SITE}/objects")
-    check("naming: and the page's own state has it", pg.evaluate("window.__mc.S.objects.find((o) => o.kind === 'mug').label") == "my mug")
+    # --- the tiles --------------------------------------------------------------------------------------------------------------------------
+    rooms = pg.evaluate("[...document.querySelectorAll('.pl-room')].map((r) => [r.querySelector('h3').textContent, [...r.querySelectorAll('[data-thing]')].map((t) => t.dataset.thing)])")
+    check("things are shown by room, the sure ones first, and what is outside every room last", rooms == [["Hall", [BALL]], ["Kitchen", [MUG, MUG2, BOTTLE]], ["Outside every room", [CHAIR]]], rooms)
+    check("a thing that is not sure yet says so, and a sure one does not", "Not sure yet" in pg.inner_text(tile(BOTTLE)) and "Not sure" not in pg.inner_text(tile(MUG)))
+    check("a thing with a picture shows it; one without says there is none", holds(pg, "([s]) => document.querySelector(s + ' img')?.naturalWidth === 8", arg=[tile(MUG)]) and "No picture yet" in pg.inner_text(tile(BALL)))
+    dot = pg.evaluate("([s]) => { const b = document.querySelector(s + ' .pl-mini [data-on=true]').getBoundingClientRect(), c = document.querySelector(s + ' .pl-mini circle').getBoundingClientRect(), x = c.x + c.width / 2, y = c.y + c.height / 2; return x > b.x && x < b.right && y > b.y && y < b.bottom; }", [tile(BALL)])
+    check("the small map has a dot in the thing's own room", dot is True)
+    pg.click("[data-room=Kitchen]")
+    check("a room's button shows that room alone", pg.evaluate("[...document.querySelectorAll('.pl-room h3')].map((e) => e.textContent)") == ["Kitchen"])
+    pg.click("[data-room='']")
 
-    # --- the object-named event: someone else names one ----------------------------------------------------------------------------------
+    # --- one thing noted twice ---------------------------------------------------------------------------------------------------------------
+    ask = pg.inner_text(".pl-ask")
+    check("two of a sort close together are asked about", "Is this one mug?" in ask and "16 cm apart" in ask, ask)
+    pg.click("[data-same=yes]")
+    check("'It is one' leaves one, and the question goes", holds(pg, "([s]) => !document.querySelector(s) && !document.querySelector('.pl-ask')", arg=[tile(MUG2)]) and set(site()) == {MUG, BALL, BOTTLE, CHAIR})
+
+    # --- the card: who says what, and a person's word -----------------------------------------------------------------------------------------
+    pg.click(tile(MUG))
+    facts = pg.inner_text(".pl-facts")
+    check("a tile opens the thing's card: what it is and who says so", pg.inner_text("#pl-card h2") == "Mug" and "the camera" in facts and "assumed" in facts and "Kitchen" in facts, facts)
+    check("... and that it was noted twice", "8 times" in pg.inner_text(".pl-n") and "2 things that you said are one" in pg.inner_text(".pl-n"), pg.inner_text(".pl-n"))
+    write(pg, "is", "Cup")
+    check("a correction is kept as yours, and the camera's word stays readable under it", holds(pg, "document.querySelector('#pl-card h2').textContent === 'Cup'") and "the camera said mug" in pg.inner_text(".pl-facts")
+          and pg.locator(".pl-facts li").first.locator(".who").inner_text() == "you" and site()[MUG]["note"]["is"] == {"value": "Cup", "by": "person"} and site()[MUG]["kind"] == "mug", pg.inner_text(".pl-facts"))
+    write(pg, "colour", "white")
+    pg.click("#pl-card [data-edit=moves]")
+    check("its colour and whether it moves too", until(pg, lambda: site()[MUG]["note"]["moves"] == {"value": False, "by": "person"} and site()[MUG]["note"]["colour"] == {"value": "white", "by": "person"})
+          and holds(pg, "document.querySelector('#pl-card [data-edit=moves]').textContent === 'Stays where it is'"), site()[MUG]["note"])
+
+    # --- naming ------------------------------------------------------------------------------------------------------------------------------
+    write(pg, "name", "my mug")
+    check("a name is on the card and the tile", holds(pg, "([s]) => document.querySelector('#pl-card h2').textContent === 'my mug' && document.querySelector(s + ' b').textContent === 'my mug'", arg=[tile(MUG)]))
     call("POST", f"/sites/{SITE}/objects/{CHAIR}/label", {"label": "the blue chair"})
-    check("event: an object named elsewhere shows its name here (object-named)", holds(pg, "([sel, n]) => document.querySelector(sel + ' .olabel')?.textContent === n",
-          arg=[row(CHAIR), "the blue chair"]), pg.locator(row(CHAIR)).inner_text())
+    check("a thing named elsewhere shows its name here by itself", holds(pg, "([s]) => document.querySelector(s + ' b').textContent === 'the blue chair'", arg=[tile(CHAIR)]))
+    write(pg, "name", "The Blue Chair")
+    check("a name another thing has is refused in words, and the old one stays", holds(pg, "document.getElementById('toast').textContent.includes('already called') && !document.getElementById('toast').hidden")
+          and site()[MUG]["label"] == "my mug", pg.inner_text("#toast"))
+    pg.keyboard.press("Escape")
+    check("Escape leaves the writing, and once more the card; the tile has the focus again", holds(pg, "!document.querySelector('#pl-card form') && !document.getElementById('pl-card').hidden"))
+    pg.keyboard.press("Escape")
+    check("... the card is closed", holds(pg, "([s]) => document.getElementById('pl-card').hidden && document.activeElement === document.querySelector(s)", arg=[tile(MUG)]))
 
-    # --- a name another object has: the error is said, the old name stays ----------------------------------------------------------------
-    pg.fill(f"{row(MUG)} input", "The Blue Chair")
-    pg.click(f"{row(MUG)} [data-action=name]")
-    check("error: a name taken says so", holds(pg, "document.getElementById('toast').textContent.includes('already called') && !document.getElementById('toast').hidden"),
-          pg.locator("#toast").inner_text())
-    check("error: and the object keeps the name it had", call("GET", f"/sites/{SITE}/objects")["objects"][0]["label"] == "my mug"
-          and pg.locator(f"{row(MUG)} .olabel").inner_text() == "my mug")
-
-    # --- where a goal can use the name: the goal form --------------------------------------------------------------------------------------
-    pg.click(f"{row(MUG)} [data-action=use]")
-    check("goal: Use in a goal opens the panel with the goal form, so what it filled is seen", until(pg, lambda: pg.evaluate("location.hash") == "#mission/fake-1/drive" and pg.is_visible("#g-obj")), pg.evaluate("location.hash"))
-    check("goal: Use in a goal sets 'go to object' by label with the name", pg.evaluate("[document.getElementById('g-kind').value, document.getElementById('g-objby').value, document.getElementById('g-obj').value]")
-          == ["go_to_object", "label", "my mug"], pg.evaluate("[document.getElementById('g-kind').value, document.getElementById('g-objby').value, document.getElementById('g-obj').value]"))
+    # --- Go there: the goal form, filled and not started ---------------------------------------------------------------------------------------
+    seen = reqs(pg)
+    pg.click(tile(MUG))
+    pg.click("#pl-go")
+    check("Go there opens the form that sends it, filled with the name; nothing has moved", until(pg, lambda: pg.evaluate("location.hash") == "#mission/fake-1/drive" and pg.is_visible("#g-obj"))
+          and pg.evaluate("[document.getElementById('g-kind').value, document.getElementById('g-objby').value, document.getElementById('g-obj').value]") == ["go_to_object", "label", "my mug"]
+          and not any(s[0] == "POST" for s in seen), pg.evaluate("location.hash"))
     labels = pg.evaluate("[...document.querySelectorAll('#g-obj-list option')].map((o) => o.value).sort()")
     check("goal: the label field suggests the site's names", labels == ["my mug", "the blue chair"], labels)
     pg.select_option("#g-objby", "kind")
-    check("goal: by kind it suggests the kinds", pg.evaluate("[...document.querySelectorAll('#g-obj-list option')].map((o) => o.value).sort()") == ["chair", "mug"])
+    check("goal: by kind it suggests the kinds", pg.evaluate("[...document.querySelectorAll('#g-obj-list option')].map((o) => o.value).sort()") == ["bottle", "chair", "mug", "red_ball"])
     pg.select_option("#g-objby", "label")
     pg.fill("#g-obj", "my mug")
     pg.click("#g-run")
     check("goal: Run now posts the go_to_object goal by that label", until(pg, lambda: any(
         s[0] == "POST" and s[1] == "/goal-runs" and json.loads(s[2])["goal"]["params"] == {"label": "my mug"} for s in seen)), [s[:2] for s in seen if s[0] == "POST"])
 
-    open_robot(pg, "fake-1", "places")
-    # --- clearing --------------------------------------------------------------------------------------------------------------------------
-    pg.fill(f"{row(MUG)} input", "")
-    pg.click(f"{row(MUG)} [data-action=name]")
-    check("clear: an empty name posts {label: null}", until(pg, lambda: any(
-        s[0] == "POST" and s[1].endswith(f"/{MUG}/label") and json.loads(s[2]) == {"label": None} for s in seen)))
-    check("clear: and the label is gone from the row", holds(pg, "(sel) => !document.querySelector(sel + ' .olabel')", arg=row(MUG)))
+    # --- clearing a name, forgetting, taking back ------------------------------------------------------------------------------------------------
+    pg.evaluate("location.hash = '#mission/fake-1/things'")
+    pg.click(tile(MUG))
+    write(pg, "name", "")
+    check("an empty name clears it", until(pg, lambda: site()[MUG]["label"] is None) and holds(pg, "document.querySelector('#pl-card h2').textContent === 'Cup'"))
+    pg.click("#pl-forget")
+    check("Forget it takes the thing off the page and offers to undo it", holds(pg, "([s]) => !document.querySelector(s) && !!document.getElementById('pl-undo')", arg=[tile(MUG)]) and MUG not in site())
+    pg.click("#pl-undo")
+    check("Undo brings it back as it was", holds(pg, "([s]) => !!document.querySelector(s) && !document.getElementById('pl-undo')", arg=[tile(MUG)]) and site()[MUG]["note"]["is"]["value"] == "Cup")
+    pg.click(tile(MUG))
+    pg.click("#pl-forget")
+    pg.click(".pl-gone summary")
+    pg.click(f"[data-gone='{MUG}'] .danger")
+    check("one press of Delete for good deletes nothing", holds(pg, "document.querySelector('.pl-gone .danger').textContent === 'Sure?'") and [o["id"] for o in call("GET", f"/sites/{SITE}/objects")["forgotten"]] == [MUG])
+    pg.click(f"[data-gone='{MUG}'] .danger")
+    check("the second does", until(pg, lambda: call("GET", f"/sites/{SITE}/objects")["forgotten"] == []) and holds(pg, "!document.querySelector('.pl-gone')"))
     pg.context.close()
 
-    # --- a phone: the list and its controls are on screen, the page does not scroll sideways ------------------------------------------------
+    # --- a robot with no place, and a place with nothing in it ------------------------------------------------------------------------------------
+    pg = newpage()
+    boot(pg, BASE + "/", "window.__mc && window.__mc.ready")
+    pg.evaluate("location.hash = '#mission/fake-2/things'")
+    check("a robot that is in no place says so", holds(pg, "document.querySelector('.pl-none')?.textContent.includes('is not in a place yet')"))
+    EMPTY = call("POST", "/sites", {"name": "new", "kind": "room"})["site"]["id"]
+    call("PUT", "/robots/fake-2/site", {"site": EMPTY})
+    pg.reload()
+    check("an empty place says what to do", holds(pg, "document.querySelector('.pl-none')?.textContent.includes('has not seen anything here yet')"))
+    pg.context.close()
+
+    # --- a phone ------------------------------------------------------------------------------------------------------------------------------------
     pg = newpage(400, 800)
-    go(pg)
-    holds(pg, f"!!document.querySelector(\"{row(MUG)}\")")
-    pg.locator("#object-list").scroll_into_view_if_needed()
-    box = pg.evaluate("""(sel) => { const r = (s) => { const e = document.querySelector(sel + ' ' + s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.right, b.width]; };
-      return { input: r('input'), btn: r('[data-action=name]'), w: window.innerWidth, sw: document.documentElement.scrollWidth }; }""", row(MUG))
-    check("phone: the name field and its button are inside the 400 px screen", bool(box["input"]) and bool(box["btn"]) and box["input"][0] >= 0 and box["input"][1] <= 400
-          and box["btn"][0] >= 0 and box["btn"][1] <= 400 and box["input"][2] > 80, box)
-    check("phone: no horizontal page scroll", box["sw"] <= box["w"], box)
+    go_tile = tile(BALL)
+    boot(pg, BASE + "/", "window.__mc && window.__mc.ready")
+    pg.evaluate("location.hash = '#mission/fake-1/things'")
+    wait(pg, "([s]) => !!document.querySelector(s)", arg=[go_tile])
+    check("phone: no horizontal page scroll", pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+    pg.click(go_tile)
+    box = pg.evaluate("(() => { const b = document.getElementById('pl-card').getBoundingClientRect(), s = document.getElementById('stop-robot').getBoundingClientRect(), t = document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2); return { left: b.left, right: b.right, stop: !!t.closest('#stop-robot') }; })()")
+    check("phone: the card is on the screen and never over STOP", box["left"] >= 0 and box["right"] <= 400 and box["stop"], box)
     pg.context.close()
     browser.close()
 
-check("no script error and no console error in the whole session", not errors, errors[:5])
+check("no page error and no console error", not errors, errors)
+mc.close()
+srv.shutdown()
 finish("test_page_objects")
