@@ -201,14 +201,15 @@ planner's, the ticks and the answer. The navigator reports the floor each answer
 and the objects it confirmed (contract 1.14), and the map paints them. Not in it: the picture the
 object was found in, which the mockup showed: no route serves it yet.
 
-**S5, built 2026-12-30 and switched off: no robot has driven to an unlisted thing.** "Find the red
+**S5, built 2026-12-30 and switched off on every registered robot.** "Find the red
 ball" is a search for `red_ball`: the goal's `kind` (or `kinds`) carries the words. A word the
 profile lists is that kind, with its size and its colour check. Any other is asked of the vision
 model beside the listed kinds, for that goal only, and is placed by the depth camera or not at all,
 with the profile's assumed `unlisted` size. A robot is offered it when its perception recogniser says
 `any_name: true`; none does. Two things come first: the route must keep clear of what the depth
 camera measures (today it does not use what a remote model saw), and then a comparison in the
-simulator. Tried on the navigator's own server with a stand-in robot and a stand-in model only.
+simulator. First driven on 2026-12-30, on a copy of a profile with `any_name` on: 2 of 5 things found
+in one home (RFC-0058 section 4).
 
 ## 10. Not covered
 

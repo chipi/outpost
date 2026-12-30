@@ -202,6 +202,10 @@ that a mug, ball, bottle or teddy 0.3 to 0.8 m ahead is always heard, a book on 
 96 %
 of places, and a book lying flat never. A real soft toy may swallow the sound.
 
+**First drives (2026-12-30):** five goals in one home, on a copy of the profile with the switch on:
+the bottle and the teddy reached; the mug, the ball and the book not (reasons: RFC-0058 section 4).
+The 50 goals of this step are not run, and the switch stays off on the registered robot.
+
 T4 is a new field of the goal (navigator contract 1.17). The robotics lab agreed on 2026-12-30 that
 it
 fits, and that this session builds it.

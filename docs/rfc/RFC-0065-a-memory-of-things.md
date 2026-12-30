@@ -60,7 +60,9 @@ things can end the search.
 ## 4. How a search uses it
 
 1. The robot has a memory of the thing: it drives to where it can see that place and looks.
-2. The model names it there: the robot goes up to it and checks on arrival, as today.
+2. The model names it there: the robot goes up to it and checks on arrival, as today. A thing the
+   goal names and nobody listed is decided from about a metre first (RFC-0058 section 4, built
+   2026-12-30 where the profile has `decide_m`).
 3. The place is in clear view and two answers, from two different standing places, do not have it:
    the thing is marked `not there`, with the time. The search goes on in that room, then in the
    likely rooms, then in the rest. Two pictures from one place would repeat one mistake.
