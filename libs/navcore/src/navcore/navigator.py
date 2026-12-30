@@ -1101,6 +1101,11 @@ class Navigator:
             return False
         return find(gv.frame, gv.pose or pose, obj.parts, self.limits.assoc_m, self._map_raw["res_m"] if self._map_raw else 0.0) is not None
 
+    def _reads_floor(self, view) -> bool:
+        """Does a placed frame say that its nearest return is the floor, with nothing low on it?"""
+        rel = getattr(view, "rel", None) if view is not None and view.ok and self._is_placed(view) else None
+        return bool(rel) and min(rel, key=lambda p: math.hypot(p[0], p[1]))[3] == "floor" and not self.range.low_points(view.frame, view.state)
+
     def _remember_stop(self, near: float | None, pose: tuple) -> None:
         """What a reflex stop leaves in the memory: the newest frame's returns, or with none the nearest return straight ahead."""
         gv = self._newest_view()       # the newest frame with its pose: the newest placed one while the newest still waits (its block and echo set the stop, not its geometry)
@@ -1115,6 +1120,8 @@ class Navigator:
             self._log_echo(gv, "reflex", "stored" if new else "already_known", gv.pose or pose, seen[0])
         elif gv is not None and not self._is_placed(gv):
             self._log_echo(gv, "reflex", "no_pose", None)
+        if not seen and self._block is None and near is not None and self._reads_floor(gv):
+            return      # the nearest return is the floor in front of a head that looked down: a point there stands in a way that is open
         if not seen:   # no geometry (no state yet): the nearest return straight ahead
             ahead = near / 1000.0 if near is not None else self._block      # one of the two made the stop
             self.blocked.append((pose[0] + ahead * math.cos(pose[2]), pose[1] + ahead * math.sin(pose[2])))
