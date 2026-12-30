@@ -23,7 +23,7 @@ from pathlib import Path
 
 from outpost_modelgate.keyfile import KeyFileError
 
-from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, convert, gatewayconf, imageclient, record, runclock, seam
+from outpost_perception import CONTROL_CONTRACT, PROTOCOL, ask, config, control, convert, gatewayconf, imageclient, look, record, runclock, seam
 
 STEPPED_IMAGE_S = 60.0      # a stepped run stands still while the machine holds the simulator: only the clock's own limit ends the wait for a picture
 READY_S = 30.0      # chosen, as the reader's and the face's: the face binds its socket after the host service started the robot
@@ -34,9 +34,9 @@ def die(message: str):
     raise SystemExit(2)
 
 
-def check_size(cfg: config.Config, registry) -> None:
+def check_size(cfg: config.Config, registry, segment: str | None = None) -> None:
     """The camera's size against the model's limit, once, at start (RFC-0053 4.3, Size): a profile that does not fit fails early and not as a `refused` on every call."""
-    entry, why = registry.resolve(cfg.segment)
+    entry, why = registry.resolve(segment or cfg.segment)
     if entry is None:
         die(why)
     side = max(cfg.width_px, cfg.height_px)
@@ -58,7 +58,7 @@ def wait_for_image(path, ready_s: float) -> None:
         time.sleep(0.2)
 
 
-def build(args, registry, key, gateway=None):
+def build(args, registry, key, gateway=None, look_gateway=None):
     """The process's parts: (the control server, the asker's factory). `gateway`: a test's own; None builds the library's from `registry`."""
     cfg = config.load(args.profile)
     check_size(cfg, registry)
@@ -71,11 +71,18 @@ def build(args, registry, key, gateway=None):
     asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), free=getattr(args, "free", False), keep_depth=True, run_clock=clock,
                       **({} if clock is None else {"image": functools.partial(imageclient.image, timeout=STEPPED_IMAGE_S)}), say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
 
+    looks = getattr(args, "look_model", None)
+    seeing = None
+    if looks and clock is None:         # a stepped run's clock stands still while a model works: nobody watches one
+        reg = gatewayconf.registry(args.gateway_base, looks, args.look_coords)
+        check_size(cfg, reg, "vision.detect")
+        seeing = look.Look(cfg, args.image_socket, look_gateway or gatewayconf.gateway_for(reg), key, looks, say=asker._say)
+
     def make_loop(max_s, max_usd=None, names=()):
         asker.begin(max_s, max_usd, names)
         return ask.Loop(asker)
 
-    return cfg, control.Control(rec, make_loop, say=asker._say, pictures=asker.pictures, costs=not getattr(args, "stand_in", False), free=getattr(args, "free", False),
+    return cfg, control.Control(rec, make_loop, say=asker._say, pictures=asker.pictures, costs=not getattr(args, "stand_in", False), free=getattr(args, "free", False), look=seeing,
                                 can_name=lambda names: cfg.unlisted is not None or all(convert.kind_of(n, cfg.vocabulary) for n in names)), asker
 
 
@@ -96,7 +103,7 @@ def serve(args, registry=None, key=None, gateway=None) -> None:
     address = Path(args.address_file)
     tmp = address.with_name(address.name + ".tmp")
     tmp.write_text(json.dumps({"name": args.name, "pid": os.getpid(), "control": server.address, "contract": CONTROL_CONTRACT, "image": str(args.image_socket),
-                               "recordings_dir": str(Path(args.state) / "recordings"), "labels": cfg.labels, "segment": cfg.segment,
+                               "recordings_dir": str(Path(args.state) / "recordings"), "labels": cfg.labels, "segment": cfg.segment, "look": ctl.look is not None,
                                **({"navigator_socket": str(args.navigator_socket)} if navigator else {})}))
     tmp.replace(address)        # whole or not at all: the host service reads it as soon as it exists
     print(f"{PROTOCOL}: control {server.address}, image socket {args.image_socket}, segment {cfg.segment}", file=sys.stderr, flush=True)
@@ -126,6 +133,8 @@ def main(argv=None) -> None:
     s.add_argument("--gateway-base", help="the installation's gateway.base_url")
     s.add_argument("--model", help="the alias of the model this process asks (the installation's first gateway alias)")
     s.add_argument("--coords", help="that alias's coordinate convention: pixels, xy1000 or yx1000")
+    s.add_argument("--look-model", help="the alias of a free model that names what the camera sees for a person who watches (look.py); none: nothing does")
+    s.add_argument("--look-coords", help="that alias's coordinate convention for a box")
     s.add_argument("--stand-in", action="store_true", help="the gateway is a test's fake (the installation's gateway.stand_in): every recording says so, and its run is never labelled live")
     s.add_argument("--free", action="store_true", help="the installation says this model costs nothing (gateway.free): a reply that names no price counts as 0 against the goal's spending limit, not at the assumed price")
     s.add_argument("--keep-frames", type=Path, help="a diagnostic: keep every frame sent to the model in this folder, named by its image_sha256 (the call record's), with each frame's depth beside it as <image_sha256>.depth.png")

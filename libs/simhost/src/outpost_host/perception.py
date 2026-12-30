@@ -66,11 +66,28 @@ def _off(job, reason: str) -> dict:
     return {"name": job.robot, "state": "off", "reason": " ".join(str(reason).split())[:500]}
 
 
+def look_of(job) -> tuple:
+    """((alias, coordinate convention), None) of the model that names what the camera sees for a person who watches, or (None, why nothing does): `sensors.<id>.look_model`, and only one the
+    installation's gateway block lists as free, since it is asked for as long as somebody watches."""
+    entry, gateway = _sensor(job), job.installation.gateway
+    alias, coords = entry.get("look_model"), entry.get("look_coords")
+    if not alias or not coords:
+        return None, "the robot's profile names no model for the live picture (look_model, look_coords)"
+    if alias not in gateway.aliases:
+        return None, f"the model for the live picture, {alias}, is not in this installation's gateway block"
+    if alias not in gateway.free:
+        return None, f"the model for the live picture, {alias}, is not one this installation says is free"
+    return (alias, coords), None
+
+
+def _sensor(job) -> dict:
+    sensors = profile.load_profile(_profile(job), "sim").data.get("sensors") or {}
+    return next((e for i, e in sensors.items() if isinstance(e, dict) and e.get("kind", i) == "perception"), {})
+
+
 def model_of(job) -> str | None:
     """The gateway alias the robot's profile names for the perception sensor (`sensors.<id>.model`, the simulator's variant, rule 1), or None when it names none."""
-    sensors = profile.load_profile(_profile(job), "sim").data.get("sensors") or {}
-    entry = next((e for i, e in sensors.items() if isinstance(e, dict) and e.get("kind", i) == "perception"), {})
-    return entry.get("model")
+    return _sensor(job).get("model")
 
 
 def _read_address(job) -> dict | None:
@@ -86,7 +103,7 @@ def _row(job, doc: dict) -> dict:
     a part from: the service and the runner are on one machine), its pid (the runner counts its connections to the truth, RFC-0053 3.3) and the socket it serves the navigator (`navigator_socket`,
     RFC-0058 a2: the referee hands it on as `--perception`; `socket` is the image's and is never handed on)."""
     return {"name": doc.get("name", job.robot), "socket": doc["image"], "control": doc["control"], "recordings_dir": doc["recordings_dir"], "pid": doc["pid"], "contract": doc["contract"],
-            **({"navigator_socket": doc["navigator_socket"]} if doc.get("navigator_socket") else {})}
+            "look": doc.get("look") is True, **({"navigator_socket": doc["navigator_socket"]} if doc.get("navigator_socket") else {})}
 
 
 def _hello(address: str) -> bool:
@@ -136,12 +153,16 @@ class Perception:
         if alias not in gateway.aliases:
             return _off(job, f"the profile's perception model {alias!r} is not one of the gateway block's aliases ({known}): no other model is asked in its place")
         coords = gateway.aliases[alias]
+        look, why_not = look_of(job)
+        if why_not:
+            job.report(f"nothing names what the camera sees for who watches it: {why_not}")
         self.stop(job)
         address = address_file(job)
         state = job.state / STATE
         state.mkdir(parents=True, exist_ok=True)
         argv = [str(program), "serve", "--profile", str(_profile(job)), "--image-socket", str(image), "--navigator-socket", str(image.with_name(f"{job.robot}-perception.sock")), "--state", str(state), "--address-file", str(address), "--name", job.robot,
                 "--gateway-base", gateway.base_url, "--model", alias, "--coords", coords,
+                *(["--look-model", look[0], "--look-coords", look[1]] if look else []),
                 *(["--clock", str(clock)] if clock else []), *(["--stand-in"] if gateway.stand_in else []), *(["--free"] if alias in gateway.free else []), *(["--keep-frames", str(state / "frames")] if self.keep_frames else [])]
         environ = {**(self.environ if self.environ is not None else os.environ), childenv.VISION_KEY_FILE: str(gateway.key_file)}
         job.report("starting the perception process")

@@ -81,6 +81,11 @@ def register(name: str) -> str:
         else:
             doc["variants"]["sim"]["sensors"]["perception"]["model"] = "robot-nope"
         text = json.dumps(doc)
+    if name == "p1":        # a model for the live picture, beside the goal's
+        doc = json.loads(text)
+        doc["variants"]["sim"]["sensors"]["perception"].update(look_model="robot-vlm", look_coords="yx1000")
+        doc["variants"]["sim"]["sensors"]["perception"]["provenance"]["look_model"] = "chosen"
+        text = json.dumps(doc)
     (folder / "profile.json").write_text(text)
     (folder / "registration.json").write_text(json.dumps({**REG, "name": name}))
     return str(folder / "registration.json")
@@ -378,6 +383,8 @@ for lab, given in ((free, True), (other, False)):
     svc2, url2 = start(Perception(program=OK), lab=lab)
     st = up(url2, "p1")
     said = json.loads((folder("p1") / "perception" / "argv.json").read_text())
+    check(f"the model for the live picture is given only when the installation says it is free: {'not here' if given else 'here'}",
+          ("--look-model" in said) == (not given) and (given or said[said.index("--look-model") + 1:said.index("--look-model") + 4] == ["robot-vlm", "--look-coords", "yx1000"]), said)
     check(f"`gateway.free` {'names this model: the process is given `--free`' if given else 'names another model: it is not'}", st["state"] == "up" and ("--free" in said) == given, said)
     down(url2, "p1")
     svc2.shutdown()

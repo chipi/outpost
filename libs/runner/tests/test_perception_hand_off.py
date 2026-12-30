@@ -226,6 +226,17 @@ try:
     got, none = r.call("runner.picture", {"sha256": shown["sha256"]}), r.call("runner.picture", {"sha256": "0" * 64})
     check("the referee gives the small picture a sighting names, from the process itself; one it does not hold is null; the navigator was asked for neither (ADR-0022)",
           hashlib.sha256(base64.b64decode(got.get("png") or "")).hexdigest() == shown["sha256"] and none == {"sha256": "0" * 64, "png": None} and "runner.picture" not in asked, (shown, str(got)[:200], none))
+    check("no model for the live picture: the referee says off, and asks nobody", r.call("runner.look", {}) == {"status": "off", "boxes": []})
+    r.perception = {**r.perception, "look": True}
+    said = r.call("runner.look", {"names": ["mug"]})
+    check("a process that has none after all: the reason, not a crash", said.get("error", {}).get("code") == "look_unreadable", said)
+    heard = []
+    r._ask_perception = lambda method, params: heard.append((method, params)) or {"result": {"status": "answer", "boxes": [], "model": "m"}}
+    said = r.call("runner.look", {"names": ["mug"]})
+    del r._ask_perception
+    r.perception = {k: v for k, v in r.perception.items() if k != "look"}
+    check("`runner.look` gives the process's answer as it is, and the navigator is asked for nothing (ADR-0022)", said == {"status": "answer", "boxes": [], "model": "m"}
+          and heard == [("look", {"names": ["mug"]})] and "runner.look" not in asked, (said, heard))
     check("every record of it that was written is in the official run: the run's calls and answers are the file's", sum(1 for p in sensor_recs if p["topic"] == "/perception/calls") == len(calls_file)
           and sum(1 for p in sensor_recs if p["topic"] == "/perception/answers") == len(answers_file), (len(sensor_recs), len(calls_file), len(answers_file)))
     spend = summary["perception_part"].get("spend") or {}

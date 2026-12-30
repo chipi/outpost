@@ -1556,6 +1556,12 @@ same time; deploying is the operator's (AGENTS.md section 1).
 socket is held by the perception process only; the navigator is handed two other sockets (3.4);
 the alternative, the same socket with a caller check, was not chosen.
 
+**The live look (built 2026-12-30, on stand-ins only).** For a person who watches the live picture
+the perception process may ask a second model, one that costs nothing, what it sees
+(`runner.look`, libs/runner/CONTRACT.md): at most once every 3 s, one ask at a time, and none when
+nobody calls. It is apart from the goal's asks: not recorded, not scored, not remembered, and not
+given to the navigator. A profile names the model (`look_model`, `look_coords`); none does yet.
+
 **Amended 2026-12-30: a second holder, the simulated camera's reader.** The host service starts
 `outpost-sensor serve --device simcamera` on the image socket of a simulated robot whose depth
 camera is rendered, so Mission Control can show the picture (`libs/sensor/CONTRACT.md`, "The

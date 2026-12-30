@@ -250,9 +250,11 @@ SENSOR_KINDS = {
     # and `hue_deg`, the hues its colour may have: a point the model gives for it is kept when `colour_share_min` of the `colour_window_px` square round it, in the picture the model saw, has one of them
     # at `colour_saturation_min` and `colour_value_min` or more (all four, or no row with a `hue_deg`). `unlisted`, optional, is the nominal size of a thing a goal names and the vocabulary does not:
     # without it such a goal is refused. `decide_m`, optional, is how far from such a thing's centre the robot's centre stands to decide what it is, before it drives up to it. `lookalikes`, optional, are
-    # other names put in the question beside such a thing's: an answer with one of them is recorded and is not the thing
+    # other names put in the question beside such a thing's: an answer with one of them is recorded and is not the thing. `look_model`, optional, is the alias of a model that names what the camera sees
+    # for a person who watches the live picture, never for a goal, and `look_coords` how it gives a box: the host service uses it only when the installation says it costs nothing
     "perception": {**SENSOR_ID, "segment": "str", "model": "alias", "period_s": "pos", "moving_period_s": "pos", "answer_delay_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos",
-                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "colour_window_px": "int", "colour_saturation_min": "pos", "colour_value_min": "pos", "colour_share_min": "pos", "vocabulary": "vocab", "unlisted": "unlisted", "decide_m": "pos", "lookalikes": "strs"},
+                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "colour_window_px": "int", "colour_saturation_min": "pos", "colour_value_min": "pos", "colour_share_min": "pos", "vocabulary": "vocab", "unlisted": "unlisted", "decide_m": "pos", "lookalikes": "strs",
+                   "look_model": "alias", "look_coords": "str"},
 }
 
 
