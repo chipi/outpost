@@ -39,6 +39,7 @@ import threading
 
 from duck.plugins.depth_impair import DepthImpairment
 from navcore.interfaces import DropRules
+from runfile import told
 
 STEP_M = 0.05       # the floor-view probe spacing, along and across: the floor cells are 5 cm (run.FLOOR_CELL_M)
 
@@ -185,8 +186,9 @@ class Tof8x8:
     # ---- the stream ------------------------------------------------------------------------------------------------------
     def open(self, path) -> None:
         """tof.stream in a thread; keeps the nearest valid distance in the central columns."""
+        self._path = str(path)
         self._sock = socket.socket(socket.AF_UNIX)
-        self._sock.connect(str(path))
+        self._sock.connect(self._path)
         self._sock.settimeout(1.0)
         self._f = self._sock.makefile("rw")
         self._f.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tof.stream"}) + "\n")
@@ -205,6 +207,8 @@ class Tof8x8:
             msg = json.loads(line)
             if msg.get("method") != "tof.frame":
                 continue
+            if (kept := told.kept()) is not None:
+                kept.heard(self._path, "stream", line)        # as the sensor sent it, before the simulated faults
             fr = self.impairment.apply(msg["params"])
             if fr is None:
                 continue
