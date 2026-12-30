@@ -159,5 +159,11 @@ until it passes.
    three times, or a sure one. One seen three times from a single place is neither: it stays listed
    as not sure until the robot goes to look, and then it is found or dropped (RFC-0058 section 4).
    Whether later views without it should also count against it is open.
+   Compared before and after on 2026-12-30: one home, four starts, three boxes, a colour stand-in for
+   the vision model. Both sides found 12 of 12 with no false "reached"; one box was listed twice
+   before and none after. After was slower from all four starts, 979 s and 1153 s together. Start
+   3's 105 s began with a look where a table leg hid the box; 23 s of start 4 are unexplained. The
+   cost of the rule is not shown to be zero: if the next comparison is slower again, look at that
+   first.
 4. **Robots with different eyes.** A thing the camera robot remembers is offered to any robot at the
    site as a place to go to. Only a robot with a camera can check it. Not designed here.
