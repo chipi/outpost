@@ -155,5 +155,9 @@ until it passes.
    forgotten by hand.
 2. **Two alike.** Two red balls 0.1 m apart become one record at today's gate of 0.15 m. Accepted
    for now.
-3. **Robots with different eyes.** A thing the camera robot remembers is offered to any robot at the
+3. **Seen often, from one place, and then never again.** Looking forgets a thing seen fewer than
+   three times, or a sure one. One seen three times from a single place is neither: it stays listed
+   as not sure until the robot goes to look, and then it is found or dropped (RFC-0058 section 4).
+   Whether later views without it should also count against it is open.
+4. **Robots with different eyes.** A thing the camera robot remembers is offered to any robot at the
    site as a place to go to. Only a robot with a camera can check it. Not designed here.

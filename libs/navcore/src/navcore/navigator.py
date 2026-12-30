@@ -1063,13 +1063,13 @@ class Navigator:
         return explains is not None and explains(frame, pose, self._map_raw or self.mapd_grid(), self.ring_m)
 
     def _at_its_object(self, frame: dict, pts: list, pose: tuple) -> list:
-        """The echo's point moved to the confirmed object that gave it, when one did: on the axis it would stand in a way that is open beside the object, and the object itself would not be in the
+        """The echo's point moved to the object that gave it, when one seen often enough did, from however few places (an echo of it is as real as from two): on the axis it would stand in a way that is open beside the object, and the object itself would not be in the
         memory (2026-12-29). Only for a sensor whose echo can come from off its axis, as `_known_wall`."""
         find, semantic = getattr(self.range, "from_object", None), getattr(self, "semantic", None)
         if not pts or find is None or semantic is None:
             return pts
         with self._sem_lock:
-            parts = [q for o in semantic.confirmed() for q in o.parts]
+            parts = [q for o in semantic.answered() for q in o.parts]
         at = find(frame, pose, parts, self.ring_m, self._map_raw["res_m"] if self._map_raw else 0.0)
         return pts if at is None else [at]
 

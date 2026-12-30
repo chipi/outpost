@@ -146,6 +146,18 @@ m, s, notes = arrival([[], [REAL]] + [[]] * 20)
 stood, why = s.visit(s.known())
 check("... and one stray answer holds it for a few more only", stood is None and not s.known() and notes[-1]["event"] == "seen_beside" and notes[-1]["found"] is False and notes[-1]["answers"] <= 8, notes[-1])
 
+# ---- a mistake the model repeats from the same view ----
+m, s, notes = arrival([])
+s.beside = lambda kind: None
+visits, s.go = [], lambda obj: visits.append(obj.oid) or {"status": "reached", "stand": (2.7, 0.0, 0.0)}
+s.still_there = lambda obj: "target_not_where_it_was: not there"
+for _ in range(12):
+    if s.known():
+        s.visit(s.known())
+    see(m, (0.0, 0.0, 0.0), times=3)        # and the far view says it again
+check("a thing that is not there, and that the same far view keeps reporting, is driven to twice and no more", visits == ["blue_cube_1"] * 2 and len(m.objects) == 1, (visits, len(m.objects)))
+check("... and it is not sure either", not m.confirmed(), m.objects[0].summary())
+
 nav = Navigator.__new__(Navigator)
 nav.limits, nav.profile, nav._closing = LIMITS, None, threading.Event()
 import navcore.navigator as N  # noqa: E402
