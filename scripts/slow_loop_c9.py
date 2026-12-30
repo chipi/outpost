@@ -37,7 +37,7 @@ def prepare(a) -> int:
     base = a.gateway_base or read_key_file(key_file, var="LITELLM_API_BASE")
     robot = {"registration": str(REPO / "robots" / ROBOT / "registration.json")}
     inst = {"installation": 1, "data": str(d / "data"), "index": str(d / "state" / "index.sqlite"), "state": str(d / "state"),
-            "environments": [{"robot": ROBOT, "environment": ENV, "host": f"http://127.0.0.1:{a.port}"}],
+            "environments": [{"robot": ROBOT, "environment": ENV, "host": f"http://127.0.0.1:{a.port}", **({"referee": {"inputs": True}} if a.inputs else {})}],
             "robots": {ROBOT: robot},
             "gateway": {"base_url": base, "key_file": str(key_file.resolve()), "aliases": {"robot-er2": "yx1000"}, **({"stand_in": True} if a.fake_key else {})}}
     (d / "installation.json").write_text(json.dumps(inst, indent=1))
@@ -175,6 +175,7 @@ def main() -> int:
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--key-file", required=True)
     p.add_argument("--gateway-base", help="default: LITELLM_API_BASE of the key file")
+    p.add_argument("--inputs", action="store_true", help="keep what the navigator is told, for a playback (RFC-0067)")
     p.add_argument("--fake-key", action="store_true", help="write the key file with a fake key (the zero-cost run)")
     f = sub.add_parser("fake-gateway")
     f.add_argument("dir")
