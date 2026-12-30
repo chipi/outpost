@@ -190,7 +190,7 @@ the work was in use.
 - [RFC-0066 — What things are: asked when needed, noted when seen](RFC-0066-what-things-are.md)
   (Accepted, 2026-12-30: step T1 is built, its proof by a drive is open; nothing else is built)
 - [RFC-0067 — Playback: a recorded drive through today's navigator](RFC-0067-playback-a-recorded-drive-through-todays-navigator.md)
-  (Draft, 2026-12-30, reviewed: what the navigator was told during a drive, given to today's code; the
-  position first; it never judges the driving)
+  (Accepted, 2026-12-30; not built: what the navigator was told during a drive, given to today's
+  code, the position first, with a test of its worth; it never judges the driving)
 
 The map of how the pieces fit, from these RFCs: [How the platform fits together](../architecture.md).

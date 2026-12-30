@@ -49,7 +49,7 @@ before and after comparisons, which are drawn by hand from two runs today. Not d
    part before it.
 3. **Replay** (below): built before any training, once its design
    ([RFC-0067](../rfc/RFC-0067-playback-a-recorded-drive-through-todays-navigator.md), "playback")
-   is reviewed and the operator has accepted it.
+   is accepted (2026-12-30), with a test of its worth against real drives (its section 7).
 4. **Milestone B:** the learned driver is trained again.
 5. **Milestone C:** the learned driver against the rules, on the same rooms. **The safety guard**
    (below) is built during it.
@@ -67,7 +67,7 @@ If the final round does not pass, its cause comes before replay.
   new. It is meant to answer in minutes what a round answers in hours. It cannot judge the driving:
   once the new code would turn differently, the recording no longer fits. Today `duck.replay`
   (ADR-0014) checks the duck's depth frames, and about a dozen probes each replay one part. Theirs:
-  [rosbag2](https://github.com/ros2/rosbag2). Design: RFC-0067, a draft.
+  [rosbag2](https://github.com/ros2/rosbag2). Design: RFC-0067.
 - **One safety guard under the navigator** (step 8 of [the navigation plan](NAVIGATION-PLAN.md)):
   it checks every movement command, slows the robot near things and stops it, whatever the
   navigator or a learned driver wants. Theirs: Nav2's
