@@ -81,9 +81,18 @@ def kind_of(label: str, vocabulary: dict) -> str | None:
     return None
 
 
+def is_cut(row: dict, box: dict | None, u: float, z: float, intr: dict) -> bool:
+    """Whether the picture's side cuts the thing: a box that touches it, or a point so near it that a thing of the kind's width at that distance would reach past it. What is seen is then a part,
+    whose middle is not the thing's and whose size says nothing (a sliver of a blue bed is a blue cube)."""
+    if box is not None:
+        return box["x0"] < 1.0 or box["x1"] > intr["width"] - 1.0
+    half = row["radius_m"] / z * intr["fx"]
+    return u < half or u > intr["width"] - half
+
+
 def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: dict, depth: list | None, unscored: float, assoc_m: float, model: str, evidence: dict) -> tuple:
     """(the answer's detections, `dropped`, the count that could not be given a range). Seam 7's nine keys and an `evidence` object; one detection per kind within `assoc_m` of another, since the
-    semantic map counts one sighting per detection. A row with `depth_only` (a thing the goal named, whose height nobody declared: `ask.Asker.begin`) is placed by a depth or not at all.
+    semantic map counts one sighting per detection. One cut by the picture's side is marked `cut` in its evidence: its direction is known, its place is not. A row with `depth_only` (a thing the goal named, whose height nobody declared: `ask.Asker.begin`) is placed by a depth or not at all.
     A label outside the vocabulary is dropped and counted; an item with neither a depth nor a ground range is not a detection (counted, said by the caller)."""
     found, dropped, unranged = [], {}, 0
     for item in items:
@@ -117,8 +126,11 @@ def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: d
         scored = item.get("confidence") is not None
         det = {"kind": kind, "x": round(point[0], 4), "y": round(point[1], 4), "radius": round(radius, 4), "z0": row["z0"], "z1": row["z1"],
                "range_m": round(math.hypot(point[0], point[1]), 4), "confidence": float(item["confidence"] if scored else unscored), "source": f"perception:{model}",
-               "evidence": {**evidence, "px": [u, v] if box is None else [box["x0"], box["y0"], box["x1"], box["y1"]], "scored": scored, "ranged_by": ranged}}
+               "evidence": {**evidence, "px": [u, v] if box is None else [box["x0"], box["y0"], box["x1"], box["y1"]], "scored": scored, "ranged_by": ranged,
+                            **({"cut": True} if is_cut(row, box, u, z, intr) else {})}}
         twin = next((d for d in found if d["kind"] == kind and math.hypot(d["x"] - det["x"], d["y"] - det["y"]) <= assoc_m), None)
         if twin is None:
             found.append(det)
+        elif twin["evidence"].get("cut") and not det["evidence"].get("cut"):
+            found[found.index(twin)] = det
     return found, [{"label": k, "n": n} for k, n in dropped.items()], unranged

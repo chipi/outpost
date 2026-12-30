@@ -1021,7 +1021,7 @@ the RFC-0039 revision's R3 fixes and tests.
 | `range_m` | `hypot(x, y)`, the planar distance to the disc's centre | |
 | `confidence` | the model's, when it gives one; else the profile's `unscored_confidence` (Q34) | ER 2 gives none (RFC-0052 section 1); seam 7 requires a number in 0 to 1 (`cameracontract.py:61`), so `null` cannot pass |
 | `source` | `perception:<model alias>` (3.2) | the alias is the registry's, from the answer's `model` |
-| `evidence` | `{frame_id, answer_seq, captured_at_ns, request_sha256, px, scored, ranged_by}` | `px` is the point or the box in pixels; `scored` is false for an unscored model; `ranged_by` is `depth` or `ground_plane`; `request_sha256` ties the sighting to its line in `/perception/calls`. **No image data**: the evidence is kept three deep per object (`EVIDENCE_KEEP`, `semantic_map.py:21`) and written to the run in the `semantic` event (`navigator.py:1871`) |
+| `evidence` | `{frame_id, answer_seq, captured_at_ns, request_sha256, px, scored, ranged_by}`, and `cut: true` for a thing the picture's side cuts | `px` is the point or the box in pixels; `scored` is false for an unscored model; `ranged_by` is `depth` or `ground_plane`; a `cut` one is a direction to look in and never a place (2026-12-30); `request_sha256` ties the sighting to its line in `/perception/calls`. **No image data**: the evidence is kept three deep per object (`EVIDENCE_KEEP`, `semantic_map.py:21`) and written to the run in the `semantic` event (`navigator.py:1871`) |
 
 The process sends **at most one detection per kind within `assoc_m` of another in one answer**: it
 merges its own duplicates, because `integrate` counts one sighting per detection (`:189`), so two
