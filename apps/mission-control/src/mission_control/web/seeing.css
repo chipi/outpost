@@ -43,7 +43,13 @@
 .see-row b { display: block; font-weight: 600; }
 .see-row small, .see-m, .see-none { color: var(--text-2); }
 .see-m { font-variant-numeric: tabular-nums; }
+.see-past { margin-top: var(--sp-5, 20px); }
+.see-past-head { display: flex; justify-content: space-between; align-items: baseline; }
+.see-clear { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-2); cursor: pointer; }
+.see-clear:hover { color: inherit; }
+.see-pop.past { left: auto; right: 12px; }
+.see-pop > canvas { display: block; width: 100%; height: 132px; margin-bottom: var(--sp-3); border-radius: 8px; background: var(--photo-ground); object-fit: contain; }
 .see-none { margin: 0; padding: var(--sp-4); border: 1px dashed var(--line-subtle); border-radius: 10px; }
 .see [hidden] { display: none; }
-@container (max-width: 760px) { .see { grid-template-columns: minmax(0, 1fr); } .see-pop, .see-pop.left { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; } }
+@container (max-width: 760px) { .see { grid-template-columns: minmax(0, 1fr); } .see-pop, .see-pop.left, .see-pop.past { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; } }
 @media (prefers-reduced-motion: reduce) { .see-box { transition: none; } }
