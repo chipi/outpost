@@ -90,9 +90,11 @@ def is_cut(row: dict, box: dict | None, u: float, z: float, intr: dict) -> bool:
     return u < half or u > intr["width"] - half
 
 
-def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: dict, depth: list | None, unscored: float, assoc_m: float, model: str, evidence: dict) -> tuple:
+def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: dict, depth: list | None, unscored: float, assoc_m: float, model: str, evidence: dict,
+               near_m: float = 0.0, too_near: list | None = None) -> tuple:
     """(the answer's detections, `dropped`, the count that could not be given a range). Seam 7's nine keys and an `evidence` object; one detection per kind within `assoc_m` of another, since the
     semantic map counts one sighting per detection. One cut by the picture's side is marked `cut` in its evidence: its direction is known, its place is not. A row with `depth_only` (a thing the goal named, whose height nobody declared: `ask.Asker.begin`) is placed by a depth or not at all.
+    `too_near`: a list that gets {kind, x, y} for each such thing seen over floor nearer than `near_m`, the least depth the camera measures: it hides that floor, so (x, y), the floor there, is the farthest it can be.
     A label outside the vocabulary is dropped and counted; an item with neither a depth nor a ground range is not a detection (counted, said by the caller)."""
     found, dropped, unranged = [], {}, 0
     for item in items:
@@ -111,6 +113,9 @@ def detections(items: list, segment: str, vocabulary: dict, intr: dict, mount: d
             ranged, point = "depth", behind_face(mount, at_depth(mount, intr, u, v, z), row["radius_m"])
         elif row.get("depth_only"):
             unranged += 1
+            hit = on_plane(mount, intr, u, v, 0.0)
+            if too_near is not None and hit is not None and hit[1] < near_m:
+                too_near.append({"kind": kind, "x": round(hit[0][0], 4), "y": round(hit[0][1], 4)})
             continue
         else:
             plane = (row["z0"] + row["z1"]) / 2.0 if box is None else 0.0        # a point is the object's middle, a box's bottom edge is on the floor

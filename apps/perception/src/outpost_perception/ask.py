@@ -53,6 +53,7 @@ class Asker:
         self.keep_frames = Path(keep_frames) if keep_frames else None      # a diagnostic, not a robot value: every frame sent is kept under its image_sha256
         self.keep_depth = keep_depth      # with it, the frame's depth too, beside the frame (`_keep`)
         self._lock = threading.Lock()
+        self.too_near = []              # of the latest answer: named things nearer than the camera measures, for a navigator that asks (`served`)
         self.moving = False             # what the navigator last said (`pace`); standing until it says otherwise
         self.paced = threading.Event()  # set by a change of pace: the loop's wait is worked out again
         self._goal = 0                  # which goal an ask belongs to: one that comes back in the next goal is not its
@@ -98,6 +99,7 @@ class Asker:
                 return None
             self.seq += 1
             final = kw.pop("final", False) or pc.is_final(reason, self.refused_in_a_row)
+            self.too_near = kw.pop("too_near", [])
             res = self.result(status, reason, answered=self._clock(), final=final, **kw)
             if status == "answer":
                 self.counts["answers"] += 1
@@ -109,13 +111,13 @@ class Asker:
             self.recording.write_answer({**{k: v for k, v in res.items() if k != "wall_ns"}, "frame_id": frame_id, "request_sha256": sha})
             return res
 
-    def served(self) -> dict:
+    def served(self, too_near: bool = False) -> dict:
         """`latest` as the seam's socket gives it now (3.2), with this request's own clock. After the goal's end it is `starting` again: an answer belongs to its goal, and the next goal's navigator
         may ask before its `record.start`."""
         with self._lock:
             if self._closed:
-                return {**self.result("unavailable", "starting"), "seq": 0}
-            return {**self.latest, "wall_ns": self._clock()}
+                return {**self.result("unavailable", "starting"), "seq": 0, **({"too_near": []} if too_near else {})}
+            return {**self.latest, "wall_ns": self._clock(), **({"too_near": list(self.too_near)} if too_near else {})}
 
     def price(self) -> float:
         """What the next call is taken to cost: the dearest so far, a free model's 0 included, or while no reply has named a price PRICE_ASSUMED_USD, 0 for a model the installation says is free."""
@@ -132,7 +134,7 @@ class Asker:
         if self.max_usd is not None and self.counts["cost_usd"] + self.price() > self.max_usd:      # before the call: the limit is passed by at most what a call costs above the dearest before it
             return self._finish("unavailable", "mission_budget", final=True)
         self.counts["asks"] += 1
-        goal = self._goal
+        goal, standing = self._goal, not self.moving
         try:
             got = self._image(self.image_path)
         except imageclient.ImageError as exc:
@@ -187,14 +189,16 @@ class Asker:
         items, off_colour, unread = colour.sift(doc["items"], frame, self.vocabulary, self.cfg.colour, convert.kind_of)
         if unread:
             self._say(f"the colours of {frame['id']} were not checked: {unread}")
+        too_near = []
         found, dropped, unranged = convert.detections(items, self.cfg.segment, self.vocabulary, got["intrinsics"], self.cfg.mount, depth, self.cfg.unscored_confidence,
-                                                      self.cfg.assoc_m, doc["model"], evidence)
+                                                      self.cfg.assoc_m, doc["model"], evidence, near_m=self.cfg.range_min_m, too_near=too_near)
         dropped += off_colour
         self._cut_out(frame, found, got["intrinsics"]["fx"])
         self.counts["unranged"] += unranged
         if unranged:
             self._say(f"{unranged} item(s) of {frame['id']} had no depth and no ground range: not detections")
-        return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha, goal=goal)
+        return self._finish("answer", None, captured_at_ns=captured, detections=found, dropped=dropped, frame_id=frame["id"], sha=sha, goal=goal,
+                            too_near=too_near if standing and not self.moving else [])      # the mount's tilt is a standing robot's
 
     def _cut_out(self, frame: dict, found: list, fx: float) -> None:
         """Each thing seen whole gets a small picture: its checksum and the thing's width in it go with the sighting, the picture itself to who asks for it."""

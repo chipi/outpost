@@ -1,9 +1,10 @@
 """The perception seam: the socket a navigator asks for what the model saw (RFC-0053 3.2, `runfile.perceptioncontract`, contract 2). Newline JSON-RPC 2.0 on a Unix socket of its owner's: it
 starts no ask and gives no picture, and the one thing it takes is whether the robot is driving.
 
-    hello               {name: "outpost-perception", version, contract: 2, labels}     labels: the vocabulary's kinds, which a detection's `kind` is one of
+    hello               {name: "outpost-perception", version, contract: 2, labels, also}     labels: the vocabulary's kinds, which a detection's `kind` is one of; also: what may be asked for beside contract 2
     perception.info     {period_s, range_m, max_answer_age_s, segment, budget}
-    perception.detect   the latest finished ask of the goal that is running (`Asker.served`), the same result the recording holds
+    perception.detect   the latest finished ask of the goal that is running (`Asker.served`), the same result the recording holds;
+                        with {too_near: true} also the named things nearer than the camera measures, [{kind, x, y}]: a direction, never a place
     perception.pace     {moving} -> {moving}: driving (asks at the profile's moving_period_s) or standing (period_s). Standing until told, and again when the connection that said driving closes
 """
 
@@ -14,7 +15,7 @@ import threading
 from pathlib import Path
 
 from runfile import jsonrpc
-from runfile.perceptioncontract import PERCEPTION_CONTRACT
+from runfile.perceptioncontract import ALSO, PERCEPTION_CONTRACT
 
 from outpost_perception import PROTOCOL
 from outpost_perception.record import program_version
@@ -54,12 +55,14 @@ class Server(socketserver.ThreadingUnixStreamServer):
 
     def call(self, method: str, params: dict) -> dict:
         if method == "hello":
-            return {"name": PROTOCOL, "version": program_version(), "contract": PERCEPTION_CONTRACT, "labels": list(self.cfg.vocabulary)}
+            return {"name": PROTOCOL, "version": program_version(), "contract": PERCEPTION_CONTRACT, "labels": list(self.cfg.vocabulary), "also": list(ALSO)}
         if method == "perception.info":
             c = self.cfg
             return {"period_s": c.period_s, "range_m": c.range_m, "max_answer_age_s": c.max_answer_age_s, "segment": c.segment, "budget": self.asker.budget}
         if method == "perception.detect":
-            return self.asker.served()
+            if not (params == {} or set(params) == {"too_near"} and isinstance(params["too_near"], bool)):
+                raise ValueError("perception.detect takes nothing, or {too_near: true or false}")
+            return self.asker.served(**params)
         if method == "perception.pace":
             if set(params) != {"moving"} or not isinstance(params["moving"], bool):
                 raise ValueError("perception.pace takes {moving: true or false}")

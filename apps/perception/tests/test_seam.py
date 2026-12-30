@@ -122,4 +122,21 @@ r.server = seam.Server(r.path, cfg, r.asker).start()
 r.client = jsonrpc.Client(r.path)
 check("a file a killed process left at the path is replaced", r.client.call("hello")["name"] == "outpost-perception")
 r.close()
+# ---- a thing too near for the depth camera is told only to a navigator that asks for it ----
+naming = dataclasses.replace(cfg, unlisted={"radius_m": 0.08, "z0": 0.0, "z1": 0.3}, range_min_m=0.8)       # the OAK-D Lite's of ev3-base-oak
+r = Rig("near", good(("ball", 320, 258)), depth_mm=0)
+r.asker.cfg = naming
+r.asker.begin(names=["ball"])
+r.asker.ask_once()
+plain, asked = r.client.call("perception.detect"), r.client.call("perception.detect", {"too_near": True})
+check("hello says that it can be asked for, and the contract's number stays: a navigator that does not know it goes on as before", r.client.call("hello").get("also") == ["too_near"] and pc.PERCEPTION_CONTRACT == 2)
+check("one that does not ask gets the answer it always got", set(plain) == set(pc.RESULT_KEYS) and plain["detections"] == [] and pc.check_result(plain) == [], plain)
+check("one that asks gets the direction beside it", [n["kind"] for n in asked.get("too_near", ())] == ["ball"] and pc.check_result(asked) == [], asked)
+r.asker.pace(True)
+r.asker.ask_once()
+check("a picture taken while driving claims nothing: the camera tips when the robot brakes", r.client.call("perception.detect", {"too_near": True}).get("too_near") == [], r.client.call("perception.detect", {"too_near": True}))
+r.asker.pace(False)
+r.asker.stop()
+r.close()
+
 check.done()

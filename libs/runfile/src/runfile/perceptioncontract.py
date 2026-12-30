@@ -16,6 +16,7 @@ Standard library only and importing nothing of the repository's but the camera c
 from runfile.cameracontract import DETECTION_KEYS
 
 PERCEPTION_CONTRACT = 2       # 2 (2026-12-28, the operator): `perception.pace`, the one thing a navigator tells the process
+ALSO = ("too_near",)          # beside contract 2 (2026-12-30): sent only to a navigator that asks for it, so that one that does not know it reads what it always read
 STATUSES = ("answer", "unavailable")
 # the gateway's reasons for an ask (RFC-0052 section 1.1); `goal_ended` is in the call record only, never in a result: the goal is over when it occurs (Q27)
 GATEWAY_REASONS = ("timeout", "over_budget", "parse_failure", "cache_miss", "refused", "unavailable")
@@ -80,7 +81,7 @@ def check_result(result, recorded: bool = False) -> list:
     if not isinstance(result, dict):
         return [f"the result is {result!r}, not an object"]
     want = {k for k in RESULT_KEYS if recorded is False or k != "wall_ns"} | ({*RECORDED_KEYS} if recorded else set())
-    optional = {"reason"}
+    optional = {"reason"} | (set() if recorded else {"too_near"})
     out = []
     if not want <= set(result) or set(result) - want - optional:
         out.append(f"keys are {sorted(result)}, must be {sorted(want)} and optionally reason")
@@ -114,6 +115,11 @@ def check_result(result, recorded: bool = False) -> list:
     else:
         for i, d in enumerate(found):
             out += _check_detection(f"detections[{i}]", d)
+    near = result.get("too_near", [])
+    if not isinstance(near, list) or not all(isinstance(d, dict) and set(d) == {"kind", "x", "y"} and _text(d["kind"]) and _number(d["x"]) and _number(d["y"]) for d in near):
+        out.append(f"too_near is {near!r}, not a list of {{kind, x, y}}")
+    elif near and result["status"] != "answer":
+        out.append("an unavailable result has something too near: it is no information, never something seen")
     dropped = result["dropped"]
     if not isinstance(dropped, list) or not all(isinstance(d, dict) and set(d) == {"label", "n"} and _text(d["label"]) and _int(d["n"]) and d["n"] > 0 for d in dropped):
         out.append(f"dropped is {dropped!r}, not a list of {{label, n}}")

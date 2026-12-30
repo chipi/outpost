@@ -91,4 +91,8 @@ for name, change in {"hello: another contract": {"hello": {"name": "outpost-perc
 check("a call that raises is a problem, not a crash", any("raised" in g for g in pc.check_perception(lambda m, p: 1 / 0)))
 check("a budget of two numbers conforms", pc.check_perception(seam(ROWS["answer"], **{"perception.info": {"period_s": 3.0, "range_m": 3.0, "max_answer_age_s": 8.0, "segment": "vision.point",
                                                                                                          "budget": {"spent_usd": 0.5, "max_usd": 5.0}}})) == [])
+near = [{"kind": "ball", "x": 0.5, "y": 0.1}]
+check("an answer may say what was too near to be placed, when it was asked", pc.check_result({**ROWS["answer"], "too_near": near}) == [])
+check("must fail: such a thing with a range, as if it had a place", any("too_near" in g for g in pc.check_result({**ROWS["answer"], "too_near": [{**near[0], "range_m": 0.5}]})))
+check("must fail: it is in no recording, whose message has no field for it", pc.check_result({**{k: v for k, v in ROWS["answer"].items() if k != "wall_ns"}, "frame_id": None, "request_sha256": None, "too_near": near}, recorded=True) != [])
 check.done()
