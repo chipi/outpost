@@ -1094,6 +1094,13 @@ class Navigator:
             return 0.0
         return max(0.0, min(math.dist(at[:2], q) for part in obj.parts for q in part.outline()) - math.hypot(*echo))
 
+    def something_at(self, obj) -> bool:
+        """Whether the range sensor's newest frame has an echo where a known object is, to `assoc_m`: something stands there, and what it is this cannot say."""
+        find, gv, pose = getattr(self.range, "from_object", None), self._newest_view(), self.localisation.pose()
+        if find is None or pose is None or gv is None or not gv.ok or not self._is_placed(gv):
+            return False
+        return find(gv.frame, gv.pose or pose, obj.parts, self.limits.assoc_m, self._map_raw["res_m"] if self._map_raw else 0.0) is not None
+
     def _remember_stop(self, near: float | None, pose: tuple) -> None:
         """What a reflex stop leaves in the memory: the newest frame's returns, or with none the nearest return straight ahead."""
         gv = self._newest_view()       # the newest frame with its pose: the newest placed one while the newest still waits (its block and echo set the stop, not its geometry)
@@ -2176,7 +2183,7 @@ class Navigator:
         self.semantic.limits = self.limits
         self.semantic.places_needed = 2
         self._trail = perception.PoseTrail(client.info["max_answer_age_s"] + client.info["period_s"])
-        self.perception_info, self.perception_hfov_deg = client.info, sensor.hfov_deg
+        self.perception_info, self.perception_hfov_deg, self.decide = client.info, sensor.hfov_deg, sensor.decide
         self.intake = perception.Intake(client.info, self._trail, sensor.latency_ms)
         self.sighted_costs = True
         thread("nav-perception", perception.watch, (self, client, self.intake, sensor.hfov_deg, sensor.lost_after_s)).start()

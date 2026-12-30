@@ -11,7 +11,7 @@ from navcore.decision import decision
 from navcore.explorer import Explorer, wrap
 from navcore.follow import FollowState, Twist
 from navcore.grid import EmptyMap
-from navcore.viewpoints import Viewpoints
+from navcore.viewpoints import Viewpoints, sees_through
 from worldmodel.semantic_map import CONFIRM_N
 from worldmodel.site import inside
 
@@ -20,6 +20,9 @@ LOOK_ANSWERS = 6        # a heading is held for this many answers at most: three
 TARGETS = 2             # D6: the target, and once another of its kind when the first fails
 POLL_S = 0.05
 SURE = 0.75             # a search counts the floor out to this share of the range an object can be placed at: the paid runs of 2026-12-27 had cubes missed at the far end of it
+DECIDE_ANSWERS, DECIDE_AGREE = 3, 2     # what a named thing is: so many new answers from the place to look from, and so many of them have to name it there
+DECIDE_STEP_M = 0.25    # with no room at the profile's distance, others this far apart are tried
+VISITS = 2              # a place decided on is gone to once more when it is seen again, then not again in this goal
 LEGS_LOST = 5           # a search ends after this many places the robot could not get to
 TURN_S, TURN_TRIES = 8.0, 3     # one turn takes at most this long (explorer.turn's), and is corrected from rest this many times at most
 
@@ -40,6 +43,7 @@ class Seeker:
         self.face_tol = math.radians(nav.perception_hfov_deg - 360.0 / self.steps) / 2     # two neighbouring looks, each this far off, still leave no gap between their fields
         self.failed = set()
         self.gone = {}          # an object that was not where it was tracked on arrival: how often it had been seen by then
+        self.tried = []         # the places of named things decided on: {kind, x, y, times, outcome, n: {object id: how often it had been seen by then}}
         self.lost = 0           # places of the search the robot could not get to
         # `looked_from` keeps where the robot believed it was at each look: a later correction of the belief does not move them
         self.places, self.unanswered, self.looked_from = 1, 0, []      # of the search so far: places looked from, headings nobody answered for, the answered looks before it began (x, y, heading)
@@ -71,8 +75,138 @@ class Seeker:
                 if o.n >= self.gone.get(o.oid, math.inf) + CONFIRM_N:
                     self.gone[o.oid] = math.inf
                     self.failed.discard(o.oid)
-            found = [o for o in self.nav.semantic.answered() if o.kind in self.wanted and o.oid not in self.failed and (self.within is None or inside((o.x, o.y), self.within))]
+            found = [o for o in self.nav.semantic.answered() if o.kind in self.wanted and o.oid not in self.failed and self.open(o) and (self.within is None or inside((o.x, o.y), self.within))]
         return sorted(found, key=lambda o: math.dist((o.x, o.y), pose[:2])) if pose else found
+
+    # ---- a thing the goal names and the profile does not list ----------------------------------------------------------------
+    def is_named(self, kind: str) -> bool:
+        return bool(self.nav.semantic.kinds.get(kind, {}).get("named"))
+
+    def place_of(self, o) -> dict | None:
+        """The place already decided on that an object stands at: a second record beside a dropped one is that place, not a new one."""
+        return next((p for p in self.tried if p["kind"] == o.kind and math.dist((p["x"], p["y"]), (o.x, o.y)) <= 2 * self.nav.limits.assoc_m), None)
+
+    def open(self, o) -> bool:
+        """Whether an object may still be gone to: a place decided on only once, and seen since as often as a new object needs."""
+        p = self.place_of(o)
+        return p is None or p["times"] < VISITS and o.n >= p["n"].get(o.oid, 0) + CONFIRM_N
+
+    def close(self, o, outcome: str) -> None:
+        p = self.place_of(o)
+        if p is None:
+            p = {"kind": o.kind, "x": o.x, "y": o.y, "times": 0, "n": {}}
+            self.tried.append(p)
+        p["times"], p["outcome"], p["n"][o.oid] = p["times"] + 1, outcome, o.n
+
+    def unchecked(self) -> str:
+        """What a search has to add when it could not look at something it saw: it has not looked everywhere."""
+        left = [p for p in self.tried if p["outcome"] == "unchecked" and p["kind"] in self.wanted]
+        return "".join(f"; what may be the {self.wanted[p['kind']]} at {p['x']:.1f}, {p['y']:.1f} could not be checked" for p in left)
+
+    def decide(self, obj) -> tuple:
+        """("it", the object where the near answers have it), ("not_it", why) or ("unchecked", why): what a named thing is, decided from where it is whole in the picture and has a depth, and from
+        another place than it was seen from so far. The same view gives the same mistake again, and one answer beside a thing says little (find-things run 2, 2026-12-30: a teddy bear taken for a ball)."""
+        band, nav, name = self.nav.decide, self.nav, self.wanted[obj.kind]
+        if band is None:
+            return "unchecked", "the profile has no distance to decide a named thing from"
+        with nav._sem_lock:
+            before = list(obj.seen_from)
+        steps = int((band.far_m - band.near_m) / DECIDE_STEP_M) + 1
+        others = [band.at_m + s * k * DECIDE_STEP_M for k in range(1, steps + 1) for s in (-1, 1)]
+        why = "no place to look at it from"
+        for d in [band.at_m, *(d for d in others if band.near_m <= d <= band.far_m)]:
+            if self.over():
+                return "unchecked", "the time was spent"
+            try:
+                costs = self.costs()
+            except EmptyMap:
+                return "unchecked", "the map is empty"
+            out = self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0), face=self.face, back_m=d - band.radius_m - nav.limits.stand_m, apart=before,
+                                             sees=lambda p: self.clear(p, obj))
+            if out["status"] == "reached":
+                break
+            why = out.get("why") or out["status"]
+        else:
+            return "unchecked", why
+        nav.intake.moving = False
+        t_ns, until, near = self.now_ns(), time.monotonic() + self.wait_s, 2 * nav.limits.assoc_m
+        n, at = 0, []
+        while not self.over() and time.monotonic() < until and not nav.intake.final:
+            got = self.since(t_ns)[:DECIDE_ANSWERS]
+            if len(got) > n:
+                n, until = len(got), time.monotonic() + self.wait_s
+                at = [min(own, key=lambda q: math.dist(q, (obj.x, obj.y))) for a in got if (own := [(x, y) for k, x, y in a["at"] if k == obj.kind and math.dist((x, y), (obj.x, obj.y)) <= near])]
+                if len(at) >= DECIDE_AGREE:
+                    with nav._sem_lock:
+                        same = [o for o in nav.semantic.objects if o.kind == obj.kind and not o.gone]
+                    return "it", min(same, key=lambda o: math.dist((o.x, o.y), at[-1]), default=obj)
+                if n - len(at) > DECIDE_ANSWERS - DECIDE_AGREE:
+                    return "not_it", f"{n - len(at)} of {n} answers from {d:.2f} m do not have the {name} there"
+            nav.keep_lease()
+            time.sleep(POLL_S)
+        return "unchecked", f"{n} answers came at the place to look from, too few to decide"
+
+    def clear(self, p: tuple, obj) -> bool:
+        """No wall of the map between a place to look from and the near side of the thing: behind one the camera has nothing there, and nothing would read as another thing."""
+        raw = getattr(self.nav, "_map_raw", None)
+        if raw is None:
+            return True
+        d = math.dist(p, (obj.x, obj.y))
+        t = max(d - self.nav.decide.radius_m, 0.0) / d if d else 0.0
+        return sees_through(raw, p, (p[0] + (obj.x - p[0]) * t, p[1] + (obj.y - p[1]) * t))
+
+    def visit_named(self, obj) -> tuple:
+        """`visit` for a named thing: decided first, then driven up to, where only that something still stands there is asked."""
+        name = self.wanted[obj.kind]
+        outcome, got = self.decide(obj)
+        self.explorer.note(event="decided", object=obj.oid, kind=obj.kind, outcome=outcome, why=got if outcome != "it" else None,
+                           decision=decision("decided", f"it is the {name}" if outcome == "it" else got, object=obj.oid, outcome=outcome))
+        if outcome != "it":
+            self.close(obj, outcome)
+            if outcome == "not_it":
+                with self.nav._sem_lock:
+                    self.nav.semantic.drop(obj.oid, obj.last_t)
+            return None, f"{outcome}: {got}"
+        place = self.place_of(got)
+        if place is not None:
+            place["outcome"] = outcome
+        self.nav.intake.moving = True
+        out = self.go(got)
+        self.nav.intake.moving = False
+        until = time.monotonic() + self.wait_s
+        while out["status"] == "reached" and not self.over() and time.monotonic() < until:
+            if self.nav.something_at(got):
+                with self.nav._sem_lock:
+                    self.nav.semantic.stood_at(got.oid)
+                return {"object": {"id": got.oid, "seed": None, "kind": got.kind, "x": round(got.x, 3), "y": round(got.y, 3), "label": None, "frame": "site"},
+                        "stand": dict(zip(("x", "y", "yaw"), out["stand"]), frame="site"), "seen_on_arrival": True}, None
+            self.nav.keep_lease()
+            time.sleep(POLL_S)
+        last = f"the {name} was seen from near by, and nothing stands there on arrival" if out["status"] == "reached" else f"the {name} was found but the robot could not get to it: {out.get('why') or out['status']}"
+        self.explorer.note(event="target_failed", object=got.oid, why=last, decision=decision("target_failed", last, object=got.oid))
+        self.failed |= {obj.oid, got.oid}
+        return None, last
+
+    def find_named(self) -> tuple:
+        """`find` for a named thing: a wrong guess costs the drive to look at it and no more, and the search goes on. `not_found` only when all that was seen was decided on."""
+        ok, why = self.look_round()
+        last = None
+        while ok and not self.over():
+            known = self.known()
+            if known:
+                stood, said = self.visit(known)
+                if stood:
+                    return "reached", None, stood
+                last = last if said.startswith(("not_it", "unchecked")) else said
+            elif self.search_on:
+                ok, why = self.search(0)
+            else:
+                ok, why = False, self.nothing(0)
+        if ok:
+            why = "failed", "the time was spent"
+        state, reason = why
+        left = self.unchecked()
+        return "failed" if last or left else state, (last or reason) + left, None
 
     # ---- turning ---------------------------------------------------------------------------------------------------------
     def face(self, heading: float) -> bool:
@@ -302,6 +436,8 @@ class Seeker:
             self.nav.intake.moving = False
 
     def find(self) -> tuple:
+        if self.is_named(next(iter(self.wanted))):
+            return self.find_named()
         ok, why = self.look_round()
         if not ok:
             return (*why, None)
@@ -323,6 +459,9 @@ class Seeker:
         self.explorer.note(event="target", object=obj.summary(), candidates=others,
                            decision=decision("target", f"the nearest {name} of {len(known)} confirmed", object=obj.oid, known=len(known)))
         self.nav.intake.moving = True
+        if self.is_named(obj.kind):
+            stood, last = self.visit_named(obj)
+            return ({**stood, "candidates": others}, None) if stood else (None, last)
         out = self.go(obj)
         if out["status"] == "reached":
             last = self.still_there(obj)
@@ -368,4 +507,4 @@ class Seeker:
             return "reached", None, result
         state, reason = why or ("failed", f"the time was spent, and no {self.name} is found")
         cut = time.monotonic() >= self.end or self.lost >= LEGS_LOST
-        return "failed" if state == "not_found" and cut else state, reason + "".join(f"; {w}" for w in missed.values()), result
+        return "failed" if state == "not_found" and (cut or self.unchecked()) else state, reason + "".join(f"; {w}" for w in missed.values()), result
