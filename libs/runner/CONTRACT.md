@@ -708,6 +708,11 @@ For a goal that finds its object through perception on a map it was given, `goal
   It is the robot's own account from its believed pose, not what the model noticed.
 - `seen_objects`: `[{kind, x, y}]`, the objects this goal has confirmed so far.
 
+What a remote model saw is confirmed only when it was seen from two places the robot stood at, or by
+the robot standing in front of it (RFC-0058 section 4, 2026-12-30). So `seen_objects`, and the
+objects in the result of an `explore` or an `inventory` of such a robot, leave out a thing seen from
+one place alone. `goal.status`'s `objects` has it, with `confirmed: false` and `places: 1`.
+
 The navigator works both out (`navcore.viewpoints.outline`); Mission Control passes them through and
 paints them on the home map.
 
