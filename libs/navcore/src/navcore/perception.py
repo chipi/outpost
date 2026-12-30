@@ -8,6 +8,7 @@ now. `Intake.take` decides what one served result is worth, with no socket and n
 from __future__ import annotations
 
 import collections
+import dataclasses
 import math
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from worldmodel.semantic_map import Detection
 
 POLL_S = 0.25           # chosen: how often the socket is asked; an answer comes every few seconds and waits at most this long
 PLACED_KEEP = 64        # the placed answers a goal may still ask about: many more than one heading or one arrival waits for
+SURE_TRIES = 3          # corrections come a few a second and the two reads take microseconds: a second try is rare
 TRAIL_HZ = 100.0        # the fastest state stream the trail is sized for (20 Hz today): a bound on its memory, not a rate
 
 
@@ -147,6 +149,27 @@ def seen(d: Detection) -> dict:
             "confidence": d.confidence, "source": d.source, **({"evidence": d.evidence} if d.evidence else {})}
 
 
+def stood(loc, odom: tuple, t_ns: int) -> tuple:
+    """(the pose of the picture on the map, how sure it was or None for not known), both of one belief: a correction is taken on another thread, so when one lands between the two they are
+    asked again. Only some localisations can say how sure they are (`map_fix@1`); one that says nothing is not known, never sure."""
+    ask = getattr(loc, "sure_at", None)
+    pose = loc.to_map(odom)
+    if ask is None or pose is None:
+        return pose, None
+    for _ in range(SURE_TRIES):
+        sure, again = ask(t_ns), loc.to_map(odom)
+        if again == pose:
+            return pose, sure
+        pose = again
+    return pose, None
+
+
+def seen_from(d: Detection, pose: tuple, sure: dict | None) -> Detection:
+    """The detection with where it was seen from in its evidence: the robot's pose, the thing from there (x ahead, y left) and how sure the pose was. It is kept so that a thing can be placed
+    again when the pose turns out wrong; nothing decides by it."""
+    return dataclasses.replace(d, evidence={**(d.evidence or {}), "seen_from": {"pose": [round(v, 4) for v in pose], "at": [round(d.x, 3), round(d.y, 3)], "sure": sure}})
+
+
 def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     """One question to the seam, and what follows from a new answer: the run's `perception` event, and for a placed one its `sighting` and the semantic map. Returns what `take` gave."""
     if nav.localisation.pose() is None or (nav.frames_on and nav.loc.memory_pending()):
@@ -154,7 +177,7 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     got = intake.take(client.detect())
     if got is None:
         return None
-    pose = nav.localisation.to_map(got["odom"]) if got["odom"] is not None else None
+    pose, sure = stood(nav.localisation, got["odom"], got["captured_ns"]) if got["odom"] is not None else (None, None)
     nav.record(event="perception", **{k: got[k] for k in ("seq", "status", "reason", "final", "age_ms", "dropped", "why")},
                found=len(got["found"]), bearings=[{"kind": d.kind, "bearing_deg": round(math.degrees(math.atan2(d.y, d.x)), 1)} for d in got["bearings"]])
     if pose is None:
@@ -162,7 +185,7 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     intake.looks.append(tuple(pose))
     nav.record(event="sighting", pose=[round(v, 4) for v in pose], hfov_deg=hfov_deg, range_m=intake.range_m, seen=[seen(d) for d in got["found"]], seq=got["seq"], age_ms=got["age_ms"])
     with nav._sem_lock:
-        changes = nav.semantic.integrate(got["found"], pose, time.monotonic() - nav._t0)
+        changes = nav.semantic.integrate([seen_from(d, pose, sure) for d in got["found"]], pose, time.monotonic() - nav._t0)
         objects = [o.summary() for o in nav.semantic.objects] if got["found"] else None
     parts = [(d.kind, d.part().moved(pose)) for d in got["found"]]
     intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts]})      # after the map has it: a reader of this finds the object there
