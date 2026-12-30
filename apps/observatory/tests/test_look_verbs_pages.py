@@ -356,7 +356,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     pg.evaluate("window.miniview.load('empty-floor', 'duck/empty-floor/replay1')")
     ready()
     bx = pg.evaluate("(() => { const r = document.getElementById('paletteBtn').getBoundingClientRect(); return [r.width, r.height, r.left, r.right]; })()")
-    check("on a phone the Commands button is on screen, the icon alone, 30 px square", bx[2] >= 0 and bx[3] <= 390 and bx[0] == 30 and bx[1] == 30, bx)
+    check("on a phone the Commands button is on screen, the icon alone, 44 px square", bx[2] >= 0 and bx[3] <= 390 and bx[0] == 44 and bx[1] == 44, bx)
     check("(setup) the phone shot is on the light theme", pg.evaluate("document.documentElement.dataset.theme") == "light")
     pg.click("#paletteBtn")
     pg.wait_for_function(OPEN)

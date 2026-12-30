@@ -148,6 +148,8 @@
 /* a phone: the same right end, a thumb's size, 12 px from the edge */
 @media (max-width: 719.98px) {
   .ui-topbar { --bar-ctl: var(--tap-min); padding-inline: var(--sp-3); }
+  /* the script collapses the switcher a frame after the page narrows: until then the other two would push the page wider than the screen */
+  .ui-switcher:not([data-compact]) li:not(:has([aria-current])) { display: none; }
   .ui-topbar [data-slot="commands"] { margin-left: auto; } .ui-cmd { width: var(--tap-min); height: var(--tap-min); }
 }
 
