@@ -60,5 +60,25 @@ check("a look between two walks, a gap over max_gap_s breaks the window: not stu
 w3 = StuckWatch(*WATCH, max_gap_s=0.5)
 check("max_gap_s: a stuck walk with no gap is still stuck", walk(w3, 6.0, 0.015) is not None)
 
+
+
+def look_in_a_goal():
+    """ch27-s4 and ch26-s3 of 2026-12-30: a goal leg with a short walk, a stand of 2.2 s for a look at the floor, and a walk that is slow to start, then goes."""
+    from navsim import build
+
+    def hook(nav, n):
+        if n == 6:
+            sim.v = (0.0, 0.0, 0.0)
+            clock.t += 2.2
+        if n == 16:
+            sim.speed = 1.0
+
+    clock, sim, nav = build((1.0, 2.5, 0.0), speed=0.05, hook=hook)
+    return nav.go_to((3.0, 2.5), 40)
+
+
+ended = look_in_a_goal()
+check("a goal leg: standing for a look is not walking without moving, and the goal is reached", ended.get("status") == "reached", ended)
+
 print("STUCK", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)

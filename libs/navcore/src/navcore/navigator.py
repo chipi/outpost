@@ -1718,8 +1718,7 @@ class Navigator:
         self._tell_map()
         path, planned_at, st = None, 0.0, FollowState()
         plan_took = 0.0      # how long the last plan took: the first leg's has not been made
-        stuck = StuckWatch(self.loco.stuck.window_s, self.loco.stuck.moved_max_m,
-                           max_gap_s=STUCK_MAX_GAP_S if "stuck-gap" in self.nav_fixes else None)
+        stuck = StuckWatch(self.loco.stuck.window_s, self.loco.stuck.moved_max_m, max_gap_s=STUCK_MAX_GAP_S)
         following = None     # the path being followed; a replan keeps it unless it is blocked or much longer
         tight = False        # a tight pivot was logged this leg
         self._pace = pacing.CRUISE
