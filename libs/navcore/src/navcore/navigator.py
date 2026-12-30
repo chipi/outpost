@@ -184,7 +184,7 @@ class Navigator:
     _fix_last = None          # fix event kind -> [last time, firings suppressed since]; made on first use (_fix_event)
     nav_fixes = frozenset()   # the fixes under test (NAV_FIXES), none by default
     goal_clearance_m = None   # the goal's own lethal ring (go_to's clearance_m), None: the profile's
-    _back = _driven = None     # (max_m, mps) of locomotion.back and the ground just driven: a robot that may back out (back_out); None for one that may not
+    _back = _driven = None     # (retrace_m, retrace_mps) of locomotion.back and the ground just driven: a robot that may back out (back_out); None for one that may not
     _backing = False
     recover_refusals = False  # a goal leg refused at its pose (no room to turn, start boxed in) recovers and tries again (go_to)
     map_source = None         # where the planner's grid comes from (navcore.interfaces.MapSource): the localisation's live map, else the free box (configure); a run may set another
@@ -813,10 +813,10 @@ class Navigator:
 
     def _allow_back(self, may) -> None:
         """`locomotion.back` of the robot's profile; None: it never backs."""
-        self._back, self._driven = (None, None) if may is None else ((may.max_m, may.mps), trail.Trail(may.max_m))
+        self._back, self._driven = (None, None) if may is None else ((may.retrace_m, may.retrace_mps), trail.Trail(may.retrace_m))
 
     def back_out(self, why: str) -> bool:
-        """Back over the ground just driven until there is room to turn (trail.py), slowly and at most `locomotion.back.max_m`. It ends sooner when the trail does, when the way back is not behind
+        """Back over the ground just driven until there is room to turn (trail.py), slowly and at most `locomotion.back.retrace_m`. It ends sooner when the trail does, when the way back is not behind
         the robot, when its place does not change while it is told to move, or on a stop. True when there is room to turn at the end."""
         max_m, mps = self._back
         start, stood = self.localisation.pose(), StuckWatch(self.loco.stuck.window_s, self.loco.stuck.moved_max_m)

@@ -1,5 +1,5 @@
 """The ground a robot has just driven, and driving back over it (docs/wip/NAVIGATION-PLAN.md step 5). No robot here has a sensor behind it, so what it drove a moment ago is the only ground behind
-it that is known to be free. Off for a profile without `locomotion.back` ({max_m, mps}); the duck does not walk backwards and has none."""
+it that is known to be free. Off for a profile without `locomotion.back` ({retrace_m, retrace_mps}); the duck does not walk backwards and has none."""
 
 import math
 
