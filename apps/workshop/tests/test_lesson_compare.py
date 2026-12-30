@@ -78,7 +78,7 @@ class RenderD435(Served):
 
     def test_the_d435_page_lists_the_lesson(self):
         page = self.j("/api/v1/sensors/d435")[1]
-        self.assertEqual([x["id"] for x in page["lessons"]], ["stereo-depth", "camera-image"])
+        self.assertEqual([x["id"] for x in page["lessons"]], ["stereo-depth", "recognition", "camera-image"])
         self.assertEqual([c["lesson"] for c in page["checks"]], ["camera-image"])
 
 
