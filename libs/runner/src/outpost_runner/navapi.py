@@ -474,6 +474,7 @@ class CalibrationWatch:
 
 
 class NavRunner:
+    _starts = 0                # how many navigators this referee has started
     placing = False             # True while the navigator is stopped for a restart of the simulator (runner.place): its methods answer {error: placing}
     placement: dict | None = None     # runner.place's state, the one `runner.status` keeps (None until the first)
     host_service: HostService | None = None
@@ -487,7 +488,7 @@ class NavRunner:
                  host_service: str | None = None, no_truth: bool = False,
                  scene_root: Path | None = None, face: Path | None = None, reader_routes: tuple = (), reader: str | None = None,
                  perception: dict | None = None, inputs: bool = False):
-        self.inputs, self._starts = inputs, 0                   # --inputs: each navigator this starts keeps what it is told in a file of its own (RFC-0067)
+        self.inputs = inputs                                    # --inputs: each navigator this starts keeps what it is told in a file of its own (RFC-0067)
         self.no_truth = no_truth                                # --no-truth: the simulator's truth port is not read, as on a real robot (also after a restart)
         self.truth_known = outpost_host.truth_address(host)    # kept when the truth is not read: the connections to it are still counted (ADR-0022)
         host = blind(host) if no_truth else host
