@@ -29,7 +29,7 @@ REPLY = {"items": [], "cost": None, "status": "answer"}
 
 def image(path, max_age_ms=None):
     images.append(max_age_ms)
-    return {"status": "answer", "intrinsics": {**INTRINSICS, "width": W, "height": H, "fx": 50.0}, "depth": {"values": [1500] * (W * H)},
+    return {"status": "answer", "intrinsics": {**INTRINSICS, "width": W, "height": H, "fx": 50.0, "fy": 50.0, "cx": W / 2, "cy": H / 2}, "depth": {"values": [1500] * (W * H)},
             "frame": {"id": "oak-1", "width": W, "height": H, "encoding": "png", "data": base64.b64encode(PICTURE).decode(), "captured_at_ns": 7, "origin": ORIGIN[0]}}
 
 
@@ -39,8 +39,8 @@ ORIGIN = ["sim"]
 class Gateway:
     def call(self, request, key, meta):
         asked.append(request)
-        doc = {"status": "answer", "items": REPLY["items"]} if REPLY["status"] == "answer" else {"status": "unavailable", "reason": REPLY["status"]}
-        return doc, {"cost_usd": REPLY["cost"], "mode": "live"}
+        doc = {"status": "answer", "model": "m", "items": REPLY["items"]} if REPLY["status"] == "answer" else {"status": "unavailable", "reason": REPLY["status"]}
+        return doc, {"cost_usd": REPLY["cost"], "mode": "live", "request_sha256": "0" * 64}
 
 
 cfg = config.load(PROFILE)
@@ -73,16 +73,17 @@ while lk._out is not None:
 got = lk.latest
 check("the boxes come with a distance, and the time and size of the picture they are of",
       [(b["label"], b["distance_m"], b["x0"]) for b in got["boxes"]] == [("red cube", 1.5, 4.0), ("ball", 1.5, 40.0)] and (got["captured_at_ns"], got["width"]) == (7, W), got)
+check("... and where each is from the robot: a thing left of the picture's middle is on its left", all(b["at"][0] > 0.5 for b in got["boxes"]) and got["boxes"][0]["at"][1] > 0 > got["boxes"][1]["at"][1], [b["at"] for b in got["boxes"]])
 check("... a listed colour that is not there is left out, and one on a thing far wider than the listed one", len(got["boxes"]) == 2)
 check("asked by box, for the profile's names, this home's and the lookalikes, each once", asked[0]["segment"] == "vision.detect" and asked[0]["query"]["labels"] == ["red cube", "blue mug", "ball", "mug"], asked[0]["query"])
 check("the picture is one the robot's own view just made when there is one: no turn of the camera's is taken", images == [500], images)
-for t in (0.5, 1.0, 2.0, 2.9):
+for t in (0.5, 2.0, 4.9):
     clock[0] = t
     settled(lk)
-check("asked again within 3 s: the latest answer, and no new ask", len(asked) == 1)
-clock[0] = 3.0
+check("asked again within 5 s: the latest answer, and no new ask", len(asked) == 1)
+clock[0] = 5.0
 settled(lk)
-check("... and one more after them: at most 20 a minute", len(asked) == 2)
+check("... and one more after them: at most 12 a minute", len(asked) == 2)
 clock[0] = 600.0
 check("ten minutes with nobody asking: no ask", len(asked) == 2)
 
@@ -102,10 +103,10 @@ while slow._out is not None:
 REPLY["status"] = "timeout"
 lk, n, clock[0] = make(), len(asked), 1000.0
 said = settled(lk)
-clock[0] += 3.1
+clock[0] += 5.1
 settled(lk)
 check("an ask without an answer says why, and the next waits twice as long", said["status"] == "unavailable" and said["reason"] == "timeout" and not said["boxes"] and len(asked) == n + 1, (said, len(asked) - n))
-clock[0] += 3.0
+clock[0] += 5.0
 settled(lk)
 check("... then is made", len(asked) == n + 2)
 
@@ -133,6 +134,13 @@ class Recording:
 
 asker = ask.Asker(cfg, "/x/i.sock", Gateway(), "k", Recording(), image=image)
 before = ({k: v for k, v in asker.served().items() if k != "wall_ns"}, dict(asker.counts), asker.seq)
+images.clear()
+REPLY["items"] = [{"label": "ball", "x": 45.0, "y": 15.0}]
+asker.ask_once()
+check("a goal's own ask never takes a picture that was made before it: only a look may", images == [None], images)
+before = ({k: v for k, v in asker.served().items() if k != "wall_ns"}, dict(asker.counts), asker.seq)
+Recording.wrote.clear()
+REPLY["items"] = [box("ball", 40, 10, 50, 20)]
 lk = make()
 ctl = control.Control(Recording(), None, look=lk)
 ctl.call(object(), "look", {"names": ["mug"]})
@@ -154,4 +162,10 @@ try:
 except control.RpcError as exc:
     check("a process with no free model says so", exc.data == {"code": "no_look"}, exc.data)
 
+lk, n, going = make(), len(asked), [True]
+lk.held = lambda: going[0]
+said = lk.seen()
+check("while a goal asks the same model the look gives way: nothing is asked, and it says so", said["reason"] == "goal_asking" and not said["boxes"] and len(asked) == n and lk._out is None, said)
+going[0] = False
+check("... and goes on after it", settled(lk)["status"] == "answer" and len(asked) == n + 1)
 check.done()

@@ -10,7 +10,7 @@ import time
 from outpost_perception import colour, convert, imageclient
 
 MAX_AGE_MS = 500        # the picture is the robot's own last render when it is this young: who watches takes no view from the navigator (libs/runner/CONTRACT.md)
-PERIOD_S, PERIOD_MAX_S = 3.0, 60.0       # chosen: from one ask to the next at the least, so at most 20 a minute, and one at a time; doubled for each ask in a row without an answer
+PERIOD_S, PERIOD_MAX_S = 5.0, 60.0       # chosen: from one ask to the next at the least, so at most 12 a minute, and one at a time; doubled for each ask in a row without an answer
 WIDEST = 3.0            # chosen: a box over this many times as wide as the profile says a listed thing is, at its distance, is something else of that colour
 
 
@@ -21,6 +21,7 @@ class Look:
         self._lock = threading.Lock()
         self._out, self._after, self._missed, self._priced = None, float("-inf"), 0, False
         self.latest = {"status": "starting", "boxes": []}
+        self.held = lambda: False       # true while the look gives way: a goal asks the same model, whose server answers one at a time (measured 2026-12-30: a goal's ask took 1 s longer)
 
     def labels(self, names) -> list:
         listed = [k.replace("_", " ") for k in self.cfg.vocabulary]
@@ -33,6 +34,8 @@ class Look:
 
     def seen(self, names=()) -> dict:
         """The latest boxes, `{status, model, boxes, captured_at_ns?, width?, height?, reason?}`, and the next ask on its way. `names`: what this home calls its things, asked for beside the profile's."""
+        if self.held():
+            return {"status": "unavailable", "reason": "goal_asking", "boxes": [], "model": self.model}
         with self._lock:
             if self._out is None and not self._priced and self._clock() >= self._after:
                 self._after = self._clock() + PERIOD_S
@@ -82,5 +85,6 @@ class Look:
             z = convert.depth_at(depth, frame["width"], frame["height"], i["x"], i["y"]) if depth is not None else None
             if kind and z is not None and (b["x1"] - b["x0"]) * z / intr["fx"] > WIDEST * 2 * self.cfg.vocabulary[kind]["radius_m"]:
                 continue
-            out.append({"label": i["label"], "confidence": i.get("confidence"), "distance_m": None if z is None else round(z, 2), **{k: round(float(b[k]), 1) for k in ("x0", "y0", "x1", "y1")}})
+            at = None if z is None else convert.at_depth(self.cfg.mount, intr, i["x"], i["y"], z)
+            out.append({**({} if at is None else {"at": [round(at[0], 3), round(at[1], 3)]}), "label": i["label"], "confidence": i.get("confidence"), "distance_m": None if z is None else round(z, 2), **{k: round(float(b[k]), 1) for k in ("x0", "y0", "x1", "y1")}})
         return out

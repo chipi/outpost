@@ -169,9 +169,32 @@ try:
         page.wait_for_function("document.querySelector('.see-side').textContent.includes('The visual AI is looking')")
         check("a connected visual AI that has not answered yet: it says so, and draws nothing", page.locator(".see-sw").is_visible() and not boxes(page))
         BOX = {"confidence": None, "distance_m": 1.2, "x0": 0.4, "y0": 0.4, "x1": 0.6, "y1": 0.6}
-        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "block"}, {**BOX, "label": "mug", "x0": 0.1, "x1": 0.3}]})
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "block"}, {**BOX, "label": "mug", "at": [1.2, 0.1], "x0": 0.1, "x1": 0.3}]})
         page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 2")
         check("its boxes are drawn as a camera's own are: known green, new blue", sorted((b["text"], b["see"]) for b in boxes(page)) == [("Block 1.2 m", "known"), ("Mug 1.2 m", "new")], boxes(page))
+        # a click: what is known of a thing, or the way to remember one that is new
+        page.click(".see-box[data-see=known]")
+        check("a click on a known thing says so and leads to what the robot knows", "remembers one" in page.locator(".see-pop").inner_text() and page.locator(".see-pop a").get_attribute("href").startswith("#mission/"),
+              page.locator(".see-pop").inner_text())
+        page.keyboard.press("Escape")
+        check("... Escape closes it, and the box has the focus again", page.locator(".see-pop").count() == 0 and page.evaluate("document.activeElement.classList.contains('see-box')"))
+        page.click(".see-row[data-see=new]")
+        check("a new thing is offered under its name, ready to change", page.locator(".see-pop input").input_value() == "Mug", page.locator(".see-pop").inner_text())
+        inside = page.evaluate("() => { const p = document.querySelector('.see-pop').getBoundingClientRect(), s = document.querySelector('#rp-camera').getBoundingClientRect(); return p.left >= s.left && p.right <= s.right && p.top >= s.top && p.bottom <= s.bottom; }")
+        check("... in a window that is all in view", inside)
+        if os.environ.get("SEE_SHOTS"):
+            page.locator("#rp-camera").screenshot(path=os.environ["SEE_SHOTS"] + "/new.png")
+        page.click(".see-pop button[type=submit]")
+        page.wait_for_function("!document.querySelector('.see-pop .see-wrong').hidden")
+        check("a refusal is said in the window, which stays", "during a mission" in page.locator(".see-wrong").inner_text() and failed.pop().startswith("http 409"), page.locator(".see-wrong").inner_text())
+        errors[:] = [e for e in errors if "409" not in e]
+        mc.robot(NXT).cfg.error_budget = BUDGET
+        mc.robot(NXT).navigator.pose_at = lambda ns: {"x": 1.0, "y": 1.0, "yaw": 0.0}
+        page.fill(".see-pop input", "Tea cup")
+        page.click(".see-pop button[type=submit]")
+        page.wait_for_function("!document.querySelector('.see-pop')")
+        kept = [(o["note"]["is"]["value"], o["x"], o["y"]) for o in mc.sites.objects("home") if o["kind"] == "mug"]
+        check("... and with a place known it is remembered under the name that was given", kept == [("Tea cup", 2.2, 1.1)], kept)
         page.click(".see-sw")
         page.wait_for_timeout(300)
         n = asks()
@@ -187,6 +210,17 @@ try:
         n = asks()
         page.wait_for_timeout(2500)
         check("the panel closed: nothing is asked", asks() == n, (n, asks()))
+        page.context.close()
+
+        say(reader("noinference"))
+        page = session(width=390, theme="light", script=STAND_IN)
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "ball", "at": [1.2, 0.1], "x0": 0.7, "x1": 0.95}]})
+        page.click(".see-box")
+        check("on a phone the window is inside the picture and the live picture is the first one", page.evaluate("""() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), p = b('.see-pop'), s = b('.see-layer');
+              return p.left >= s.left && p.right <= s.right && document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#rp-camera .vw-panel')].every((e) => e.contains(document.querySelector('.see-layer')) || !e.offsetHeight || e.getBoundingClientRect().top >= s.bottom - 1); }"""),
+              page.evaluate("[...document.querySelectorAll('#rp-camera .vw-panel, .see-layer, .see-pop')].map((e) => { const r = e.getBoundingClientRect(); return [e.className, r.left, r.right, r.top, r.bottom].join(' '); })"))
+        if os.environ.get("SEE_SHOTS"):
+            page.locator("#rp-camera").screenshot(path=os.environ["SEE_SHOTS"] + "/phone.png")
         page.context.close()
 
         say(reader("noinference"))

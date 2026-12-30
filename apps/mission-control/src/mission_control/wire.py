@@ -5,7 +5,9 @@ It is a Unix socket here; the LEGO gate's (lego.py) is TCP and overrides `_open`
 to outpost-runner referee, for goal runs: goal.start, goal.status, goal.cancel. Any robot with a navigator is given it, the duck's and the LEGO robots' alike."""
 
 import base64
+import collections
 import json
+import math
 import os
 import re
 import socket
@@ -18,6 +20,8 @@ from runfile.navcontract import ContractError, ENDS, check_calibration_state, ch
 
 CALL_TIMEOUT_S = 5.0
 POLL_EVERY_S = 0.2
+POSES_KEPT = 300            # a minute of polls: a person names a thing in a picture they are looking at now
+POSE_STEP_M, POSE_STEP_RAD = 0.2, 0.3       # chosen: more than this between two polls, and where the robot was in the middle is a guess
 # what the navigator server says when its own link to the robot or mapd fails around a simulator reset (a JSON-RPC internal error naming the exception)
 NAVIGATOR_LINK_ERRORS = ("ConnectionRefusedError", "ConnectionResetError", "BrokenPipeError", "ConnectionAbortedError", "TimeoutError")
 FAILS_BEFORE_LOST = 15    # polls in a row that fail before the navigator is called gone (3 s)
@@ -147,6 +151,7 @@ class NavigatorClient:
         self._status: dict = {"state": "idle"}
         self._dn, self._ov, self._fails, self._last = 0, -1, 0, -1e9
         self.on_start = None        # called with goal.start's answer when a goal has started (the adapter reads its profile then)
+        self._poses = collections.deque(maxlen=POSES_KEPT)     # (wall clock ns, where the navigator believes the robot is), of the last polls: for a thing a person names in the live picture
         self.on_anomaly = None      # called with each anomaly the navigator raises (contract 1.1's goal.status `anomalies`)
         self._an = 0
 
@@ -300,6 +305,20 @@ class NavigatorClient:
     def calibration_cancel(self) -> None:
         self._rpc("calibration.cancel")
 
+    def pose_at(self, wall_ns: int) -> dict | None:
+        """Where the navigator believed the robot stood at `wall_ns`, between the two answers of `goal.status` around it: {x, y, yaw} in the site frame. None when no goal ran then, when the two are
+        more than a second apart, or when the robot moved so much between them that a thing it saw would be put in the wrong place."""
+        before = next((p for p in reversed(self._poses) if p[0] <= wall_ns), None)
+        after = next((p for p in self._poses if p[0] >= wall_ns), None)
+        if before is None or after is None or after[0] - before[0] > 1e9:
+            return None
+        (t0, a), (t1, b) = before, after
+        turn = math.remainder(b["yaw"] - a["yaw"], math.tau)
+        if math.hypot(b["x"] - a["x"], b["y"] - a["y"]) > POSE_STEP_M or abs(turn) > POSE_STEP_RAD:
+            return None
+        k = (wall_ns - t0) / (t1 - t0) if t1 > t0 else 0.0
+        return {"x": a["x"] + k * (b["x"] - a["x"]), "y": a["y"] + k * (b["y"] - a["y"]), "yaw": a["yaw"] + k * turn}
+
     def settle(self, seconds: float) -> None:
         """Poll until the run has ended or `seconds` are up: a STOP or a cancel is seen by the navigator at its next tick."""
         end = time.monotonic() + seconds
@@ -316,6 +335,7 @@ class NavigatorClient:
 
     def _poll(self) -> None:
         try:
+            asked = time.time_ns()
             st = self._rpc("goal.status", {"decisions_since": self._dn, "objects_since": self._ov, "anomalies_since": self._an})
             self._fails = 0
         except (OSError, RuntimeError, ValueError) as exc:
@@ -324,6 +344,9 @@ class NavigatorClient:
                 self._active = False
                 self._status = {"state": "interrupted", "reason": f"the navigator server stopped answering: {exc}"}
             return
+        pose = (st.get("progress") or {}).get("pose")
+        if isinstance(pose, dict) and pose.get("frame") == "site":
+            self._poses.append(((asked + time.time_ns()) // 2, {k: float(pose[k]) for k in ("x", "y", "yaw")}))
         for d in st.get("decisions", []):
             self._on_decision(d["text"], rule=d.get("rule"), values=d.get("values") or {}, n=d["n"])
         self._dn = st.get("decisions_n", self._dn)
