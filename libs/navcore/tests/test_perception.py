@@ -176,6 +176,23 @@ fresh = Intake(INFO, trail())
 fresh.take(answer(1, T0 + 9 * S, cut))
 check("... and the end of a search does not say it was too far", fresh.far == set() and fresh.counts["bearings"] == 1, fresh.far)
 check("... it is kept as where to look next, apart from what was placed", intake.placed[-1]["at"] == [] and [(k, round(x, 2), round(y, 2)) for k, x, y in intake.placed[-1]["toward"]] == [("green_cube", 6.5, 0.5)], intake.placed[-1])
+# too near for the depth camera: a direction of a kind of its own, asked for only of a process that can say it
+asked = []
+seam.call, plain_call = (lambda method, params: asked.append((method, params)) or {**plain_call(method, params), **({"also": ["too_near"]} if method == "hello" else {})}), seam.call
+knows = PerceptionClient(seam.path)
+seam.now = {**answer(30, T0 + 11 * S, age_s=1.0), "too_near": [{"kind": "green_cube", "x": 0.5, "y": 0.1}]}
+far_before = set(intake.far)
+in_part, had = [], [(q.kind, q.x, q.n) for q in nav.semantic.objects]
+whole, nav.semantic.in_part = nav.semantic.in_part, lambda cut, pose: in_part.extend(cut)
+look(nav, knows, intake, 69.0)
+nav.semantic.in_part = whole
+knows.close()
+seam.call = plain_call
+check("a process that says it can is asked for what was too near to be placed", ("perception.detect", {"too_near": True}) in asked, asked)
+check("such a thing is kept with where the robot stood, on the map", [(k, round(x, 2), round(y, 2)) for k, x, y in intake.placed[-1].get("too_near", ())] == [("green_cube", 6.0, 0.1)], intake.placed[-1])
+check("... it is no object, nor a part of one", [(q.kind, q.x, q.n) for q in nav.semantic.objects] == had and in_part == [])
+check("... nor one that is far or cut: neither sends the robot closer to it", intake.placed[-1]["toward"] == [] and intake.placed[-1]["at"] == [] and intake.far == far_before, (intake.placed[-1], intake.far))
+check("... the run says it and counts it", intake.counts.get("too_near") == 1 and nav.rows[-2].get("too_near") == ["green_cube"], (intake.counts, nav.rows[-2]))
 # arrived at a known thing, close by and to one side, the picture often cuts it: it is still there (11 such sightings in the three drives of 2026-12-30)
 def arrived(place, key):
     seeker = object.__new__(Seeker)

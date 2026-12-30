@@ -12,7 +12,7 @@ from navcore.explorer import Explorer, wrap
 from navcore.follow import FollowState, Twist
 from navcore.grid import EmptyMap
 from navcore.viewpoints import Viewpoints, sees_through
-from worldmodel.semantic_map import CONFIRM_N
+from worldmodel.semantic_map import CONFIRM_N, Detection, Tracked
 from worldmodel.site import inside
 
 ARRIVAL_ANSWERS = 2     # RFC-0058 D6: a model answers nothing one time in five, so one empty answer after the arrival is not enough to call the target gone
@@ -24,6 +24,7 @@ DECIDE_ANSWERS, DECIDE_AGREE = 3, 2     # what a named thing is: so many new ans
 ECHO_S = 0.5            # the range sensor is asked for this long along one heading: several of its frames
 DECIDE_STEP_M = 0.25    # with no room at the profile's distance, others this far apart are tried
 VISITS = 2              # a place decided on is gone to once more when it is seen again, then not again in this goal
+NEAR_LOOKS = 2          # a goal steps off at most this often to look at something it saw from too near
 LEGS_LOST = 5           # a search ends after this many places the robot could not get to
 TURN_S, TURN_TRIES = 8.0, 3     # one turn takes at most this long (explorer.turn's), and is corrected from rest this many times at most
 
@@ -45,6 +46,7 @@ class Seeker:
         self.failed = set()
         self.gone = {}          # an object that was not where it was tracked on arrival: how often it had been seen by then
         self.tried = []         # the places of named things decided on: {kind, x, y, times, outcome, n: {object id: how often it had been seen by then}}
+        self.near, self.began_ns = [], 0        # what was seen too near to be placed and looked at from further off: {kind, x, y, outcome}; when the goal began
         self.lost = 0           # places of the search the robot could not get to
         # `looked_from` keeps where the robot believed it was at each look: a later correction of the belief does not move them
         self.places, self.unanswered, self.looked_from = 1, 0, []      # of the search so far: places looked from, headings nobody answered for, the answered looks before it began (x, y, heading)
@@ -101,7 +103,7 @@ class Seeker:
 
     def unchecked(self) -> str:
         """What a search has to add when it could not look at something it saw: it has not looked everywhere."""
-        left = [p for p in self.tried if p["outcome"] == "unchecked" and p["kind"] in self.wanted]
+        left = [p for p in self.tried + self.near if p["outcome"] == "unchecked" and p["kind"] in self.wanted]
         return "".join(f"; what may be the {self.wanted[p['kind']]} at {p['x']:.1f}, {p['y']:.1f} could not be checked" for p in left)
 
     def decide(self, obj) -> tuple:
@@ -112,22 +114,8 @@ class Seeker:
             return "unchecked", "the profile has no distance to decide a named thing from"
         with nav._sem_lock:
             before = list(obj.seen_from)
-        steps = int((band.far_m - band.near_m) / DECIDE_STEP_M) + 1
-        others = [band.at_m + s * k * DECIDE_STEP_M for k in range(1, steps + 1) for s in (-1, 1)]
-        why = "no place to look at it from"
-        for d in [band.at_m, *(d for d in others if band.near_m <= d <= band.far_m)]:
-            if self.over():
-                return "unchecked", "the time was spent"
-            try:
-                costs = self.costs()
-            except EmptyMap:
-                return "unchecked", "the map is empty"
-            out = self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0), face=self.face, back_m=d - band.radius_m - nav.limits.stand_m, apart=before,
-                                             sees=lambda p: self.clear(p, obj))
-            if out["status"] == "reached":
-                break
-            why = out.get("why") or out["status"]
-        else:
+        d, why = self.stand_off(obj, band.at_m, band.near_m, band.far_m, before)
+        if d is None:
             return "unchecked", why
         nav.intake.moving = False
         t_ns, until, near = self.now_ns(), time.monotonic() + self.wait_s, 2 * nav.limits.assoc_m
@@ -146,6 +134,62 @@ class Seeker:
             nav.keep_lease()
             time.sleep(POLL_S)
         return "unchecked", f"{n} answers came at the place to look from, too few to decide"
+
+    def stand_off(self, obj, first_m: float, near_m: float, far_m: float, apart=()) -> tuple:
+        """Drive to a place `first_m` from an object with a clear line to it, or as near that as there is room for between the two others: (the distance, None), or (None, why not)."""
+        nav, why = self.nav, "no place to look at it from"
+        others = [first_m + s * k * DECIDE_STEP_M for k in range(1, int((far_m - near_m) / DECIDE_STEP_M) + 2) for s in (-1, 1)]
+        for d in [first_m, *(d for d in others if near_m <= d <= far_m)]:
+            if self.over():
+                return None, "the time was spent"
+            try:
+                costs = self.costs()
+            except EmptyMap:
+                return None, "the map is empty"
+            out = self.explorer.go_to_object(obj, nav.loc.pose(), costs, timeout_s=max(self.end - time.monotonic(), 0.0), face=self.face, back_m=d - nav.decide.radius_m - nav.limits.stand_m,
+                                             apart=apart, sees=lambda p: self.clear(p, obj))
+            if out["status"] == "reached":
+                return d, None
+            why = out.get("why") or out["status"]
+        return None, why
+
+    def too_near(self) -> tuple | None:
+        """The latest named thing seen from nearer than the camera measures and not looked at since: (it, half the stretch it may stand in), or None. It is between the robot and the floor it hides."""
+        r = 2 * self.nav.limits.assoc_m
+        for a in reversed(self.since(self.began_ns)):
+            for kind, fx, fy in a.get("too_near", ()):
+                (sx, sy), x, y = a["stood"], (a["stood"][0] + fx) / 2, (a["stood"][1] + fy) / 2
+                known = any(p["kind"] == kind and math.dist((p["x"], p["y"]), (x, y)) <= r for p in self.near + self.tried)
+                if kind in self.wanted and self.is_named(kind) and not known and (self.within is None or inside((x, y), self.within)):
+                    part = Detection(kind=kind, x=x, y=y, radius=self.nav.decide.radius_m, z0=0.0, z1=0.1, range_m=0.0, confidence=0.0, source="too_near").part()
+                    return Tracked(f"{kind}_near", kind, x, y, [part]), math.dist((sx, sy), (fx, fy)) / 2
+        return None
+
+    def from_further(self) -> bool:
+        """Whether a named thing is known after a look from further off at one seen from too near: that has a direction and no place, so the robot drives to where it would have one, by the ordinary
+        route, and looks. What it sees there is decided like any other sighting; the near answer itself confirms nothing (the ball of 2026-12-30: named four times from 0.33 m, and driven past)."""
+        nav, band = self.nav, self.nav.decide
+        while band is not None and len(self.near) < NEAR_LOOKS and not self.known() and not self.over() and not nav.intake.final:
+            got = self.too_near()
+            if got is None:
+                return False
+            obj, half = got
+            nav.intake.moving = True
+            d, why = self.stand_off(obj, band.at_m + half, band.near_m + half, band.far_m - half)
+            answers = 0
+            if d is not None:
+                for _ in range(ARRIVAL_ANSWERS):        # one empty answer is not nothing there
+                    answers += self.look_here()
+                    if self.known():
+                        break
+                if answers and self.views is not None:
+                    x, y, yaw = nav.loc.pose()
+                    self.views.seen |= self.views.sector((x, y), yaw, math.radians(nav.perception_hfov_deg) / 2)
+            outcome = "seen" if self.known() else "not_it" if answers else "unchecked"
+            self.near.append({"kind": obj.kind, "x": obj.x, "y": obj.y, "outcome": outcome})
+            self.explorer.note(event="from_further", kind=obj.kind, at=[round(obj.x, 2), round(obj.y, 2)], from_m=None if d is None else round(d, 2), answers=answers, outcome=outcome, why=why,
+                               decision=decision("from_further", f"the {self.wanted[obj.kind]} was seen from too near to say where: look again from further off", outcome=outcome))
+        return bool(self.known())
 
     def clear(self, p: tuple, obj) -> bool:
         """No wall of the map between a place to look from and the near side of the thing: behind one the camera has nothing there, and nothing would read as another thing."""
@@ -299,6 +343,8 @@ class Seeker:
                                    confirmed=bool(self.known()))
                 if self.known():
                     return True, None
+        if self.from_further():
+            return True, None
         self.looked_from = []       # the round is complete: the search counts all the floor round here
         unanswered = sum(q["answers"] == 0 for q in looks)
         if self.search_on and not self.over() and not self.nav.intake.final and self.nav.intake.counts["placed"]:
@@ -358,9 +404,11 @@ class Seeker:
                                    confirmed=bool(self.known()))
                 if answers:
                     views.seen |= views.sector(stood[:2], stood[2], half)
-                if self.known():
+                self.unanswered += not answers and not self.known()
+                if self.known() or self.from_further():
                     return True, None
-                self.unanswered += not answers
+                if math.dist(nav.loc.pose()[:2], at) > nav.limits.vantage_m:
+                    break       # it drove off to look: the headings left are another place's
             views.drop(costs, stand)
         return False, self.nothing(self.unanswered, self.places)
 
@@ -444,6 +492,7 @@ class Seeker:
 
     def run(self) -> tuple:
         """(state, reason, result) of the goal. While it runs the vision process is told when the robot drives and when it stands to look, so that few pictures are spent on the way."""
+        self.began_ns = self.now_ns()
         try:
             return self.find_several() if self.several else self.find()
         finally:

@@ -614,6 +614,17 @@ out were taken on the way. It starts no ask, moves no cap and carries nothing el
 pace is standing until told otherwise, and again when the connection that said "driving" closes. A
 profile without `moving_period_s` asks at one pace, as before.
 
+**Beside contract 2 (2026-12-30): `too_near`.** `hello` also gives `also: ["too_near"]`, and
+`perception.detect {too_near: true}` adds `too_near: [{kind, x, y}]` to the result. It names things
+the goal asked for in its own words (`depth_only`) that have no depth because they stand nearer than
+the camera measures. `(x, y)` is the floor behind the thing, in the robot's frame: the farthest it
+can be. It is a direction and never a place. A navigator that does not ask gets the result it always
+got, so the number stays 2. It is claimed only from a picture taken standing, since the mount's tilt
+is a standing robot's, and only over floor nearer than `range_min_m`. A thing on a table or a shelf
+hides floor farther off, so nothing is said of it (not covered). It is not in the recording; the
+navigator's `perception` event names the kinds, and its counts have `too_near`. Why: in the drives of
+2026-12-30 the model named a ball four times from 0.33 m, and the navigator got an empty answer.
+
 **One result, two carriers.** The result of `perception.detect` is the result of one finished ask.
 In stage (c) the process writes it to its recording, one message per finished ask (3.8.6); in
 stage (a) it also serves the latest one on the socket. Stage (c) therefore proves the object that
