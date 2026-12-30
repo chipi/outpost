@@ -4,6 +4,7 @@ since step 3's shape); no reader, no gate, no simulator.
 Run: cd apps/mission-control && uv run python tests/test_readers_api.py"""
 
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -191,6 +192,43 @@ try:
     call(f"/robots/{NXT}/seen")
     check("... asked for what this home remembers, by name", asked_for[-1] == ["red cube"], asked_for)
     check("... and nothing it says becomes a remembered thing", mc.sites.objects("seen") == before)
+
+    # ---- a person remembers one of them: its place is the robot's when the picture was taken, and the box's from it --------------------------------------------------------------------------
+    from mission_control.wire import NavigatorClient
+    real = NavigatorClient("127.0.0.1:1")
+    answers = iter([(1.0, 2.0, 0.0), (1.0, 2.0, 0.1), (1.0, 2.0, 1.5)])
+
+    def status(method, params=None, timeout=5.0):
+        x, y, yaw = next(answers)
+        return {"state": "running", "progress": {"pose": {"x": x, "y": y, "yaw": yaw, "frame": "site"}}}
+    real._rpc = status
+    for _ in range(3):
+        real._poll()
+    (t0, _), (t1, _), (t2, _) = real._poses
+    check("where the robot was between two polls, when it turned little", abs(real.pose_at((t0 + t1) // 2)["yaw"] - 0.05) < 0.01 and real.pose_at(t0)["x"] == 1.0, real.pose_at((t0 + t1) // 2))
+    check("... not while it turned fast, nor before or after the polls", real.pose_at((t1 + t2) // 2) is None and real.pose_at(t0 - 1) is None and real.pose_at(t2 + 1) is None)
+
+    def post(body):
+        req = urllib.request.Request(f"{BASE}/robots/{NXT}/seen/remember", json.dumps(body).encode(), {"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read())
+    rt.navigator.pose_at = lambda ns: {"x": 3.0, "y": 1.0, "yaw": math.pi / 2} if ns == 7 else None
+    st, b = post({"label": "ball", "at": [1.0, 0.5], "captured_at_ns": 8})
+    check("a picture taken when the robot's place was not known: refused in words, and nothing is remembered", st == 409 and b["error"]["code"] == "no_place" and mc.sites.objects("seen") == before, b)
+    check("a robot whose profile says nothing of how exact its places are: refused, as its own sightings are", post({"label": "ball", "at": [1.0, 0.5], "captured_at_ns": 7})[1]["error"]["code"] == "no_error_budget")
+    rt.cfg.error_budget = {"assoc_m": 0.15, "unique_m": 0.15}
+    st, b = post({"label": "ball", "at": [1.0, 0.5], "captured_at_ns": 7, "name": "Globe"})
+    o = b.get("object") or {}
+    check("remembered: at the robot's place turned by its heading, under the person's name, with who said it", st == 200 and (o["x"], o["y"]) == (2.5, 2.0) and o["note"]["is"] == {"value": "Globe", "by": "person"}
+          and o["confirmed"] and o["kind"] == "ball" and len(mc.sites.objects("seen")) == len(before) + 1, b)
+    mc.sites.forget("seen", o["id"])
+    st, b = post({"label": "ball", "at": [1.05, 0.5], "captured_at_ns": 7})
+    check("... the same thing again is that thing, back from the forgotten, and no second one", st == 200 and b["object"]["id"] == o["id"] and not b["object"]["forgotten"] and len(mc.sites.objects("seen")) == len(before) + 1, b)
+    for what, change in (("no distance", {"at": None}), ("a place no camera measures", {"at": [400, 0]}), ("a name that is not words", {"name": "<b>"}), ("no time", {"captured_at_ns": None})):
+        check(f"{what}: refused", post({"label": "ball", "at": [1.0, 0.5], "captured_at_ns": 7, **change})[0] == 422, change)
     rt.navigator = Looks(ConnectionError("gone"))
     st, b = call(f"/robots/{NXT}/seen")
     check("a referee that does not answer: 200, unavailable with the reason", st == 200 and b["status"] == "unavailable" and "gone" in b["reason"] and b["boxes"] == [], b)

@@ -82,8 +82,11 @@ def build(args, registry, key, gateway=None, look_gateway=None):
         asker.begin(max_s, max_usd, names)
         return ask.Loop(asker)
 
-    return cfg, control.Control(rec, make_loop, say=asker._say, pictures=asker.pictures, costs=not getattr(args, "stand_in", False), free=getattr(args, "free", False), look=seeing,
-                                can_name=lambda names: cfg.unlisted is not None or all(convert.kind_of(n, cfg.vocabulary) for n in names)), asker
+    ctl = control.Control(rec, make_loop, say=asker._say, pictures=asker.pictures, costs=not getattr(args, "stand_in", False), free=getattr(args, "free", False), look=seeing,
+                                can_name=lambda names: cfg.unlisted is not None or all(convert.kind_of(n, cfg.vocabulary) for n in names))
+    if seeing is not None and looks == args.model:
+        seeing.held = lambda: ctl.loop is not None
+    return cfg, ctl, asker
 
 
 def serve(args, registry=None, key=None, gateway=None) -> None:
