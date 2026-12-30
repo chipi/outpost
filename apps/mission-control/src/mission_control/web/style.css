@@ -668,7 +668,8 @@ footer.status { border-top: 1px solid var(--line); }
 
 /* the Trained models panel (RFC-0059 P4): the winner a project's link brings, then each simulated robot and what it runs */
 #winners-body, #winners-list { display: grid; gap: var(--sp-3); }
-#winners-list { max-width: 760px; } .wn-put .tr-held .btn { justify-self: start; }
+#winners > .foldbody { padding: 0; } .wn-title { margin: 0; font-size: 20px; font-weight: 600; color: var(--text-1); } .wn-title + .tr-hint, .wn-tile .tr-hint { font-size: var(--fs-base); color: var(--text-2); } .wn-title + .tr-hint { margin: calc(-1 * var(--sp-2)) 0 var(--sp-2); }
+.wn-offer { max-width: 760px; } .wn-put .tr-held .btn { justify-self: start; }
 .wn-card { display: grid; gap: var(--sp-3); min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface-1); }
 .wn-offer { border-color: var(--accent); } .wn-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wn-compare { display: grid; gap: var(--sp-3); }
@@ -676,7 +677,10 @@ footer.status { border-top: 1px solid var(--line); }
 .wn-side > span:first-child { color: var(--text-2); overflow-wrap: anywhere; } .wn-side b { font-size: var(--fs-4); font-weight: 600; } .wn-side small { color: var(--text-3); font-size: var(--fs-2); font-weight: 400; }
 .wn-side > span:last-child { grid-column: 1 / -1; color: var(--text-3); font-size: var(--fs-2); } .wn-side > .wn-touch:last-child { color: var(--status-warn-on); }
 .wn-bar { grid-column: 1 / -1; height: 8px; border-radius: var(--radius-1); background: var(--line-subtle); overflow: hidden; } .wn-bar > i { display: block; height: 100%; background: var(--text-3); } .wn-new .wn-bar > i { background: var(--accent); }
-.wn-back { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); } .wn-put .btn.primary { width: 100%; justify-content: center; }
+.wn-tile { cursor: default; align-content: start; } .wn-tile:hover { border-color: var(--line); } .wn-tile:hover .rl-pic > img { transform: none; } .wn-tile[data-model]:not([data-model=""]) { border-color: var(--accent); }
+.wn-what { position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--photo-veil); color: var(--photo-ink); font-size: var(--fs-2); line-height: 1.3; } .wn-what[data-on="true"] { background: var(--accent); color: var(--accent-on); font-weight: 600; }
+.wn-tile .rl-text { display: grid; gap: var(--sp-1); padding: 16px; } .wn-tile .rl-text > b { font-size: var(--fs-4); font-weight: 600; } .wn-tile p { margin: 0; overflow-wrap: anywhere; } .wn-line { color: var(--text-1); } .wn-tile .fold { margin-top: var(--sp-2); }
+.wn-back { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); } .wn-back input { flex: 1 1 100%; } .wn-back input[hidden] { display: none; } .wn-back a.btn { text-decoration: none; } .wn-put .btn.primary { width: 100%; justify-content: center; }
 .wn-need { display: grid; gap: var(--sp-2); justify-items: start; } .wn-need code { max-width: 100%; padding: var(--sp-2); border-radius: var(--radius-2); background: var(--surface-0); font-size: var(--fs-2); overflow-wrap: anywhere; }
 .wn-ok { color: var(--status-ok); }
 

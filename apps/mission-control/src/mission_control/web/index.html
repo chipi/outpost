@@ -25,6 +25,7 @@
   <span id="rp-crumbs" class="rp-crumbs" hidden><span class="ui-crumbs-sep" aria-hidden="true">/</span>
     <span class="picker"><span class="lbl">Robot</span><select id="rp-picker" aria-label="Choose a robot"></select></span>
   </span>
+  <span id="mc-crumb" class="mc-crumb" hidden></span>
   <span id="tokenbox" hidden class="row">
     <input id="token" type="password" placeholder="Access token" aria-label="Access token" autocomplete="off">
     <button id="token-set" class="btn sm" type="button">Use</button>
@@ -270,7 +271,8 @@
   <section id="winners" class="panel" aria-label="Trained models">
     <button id="winners-head" class="shead panelhead" type="button" data-collapse="home-winners" aria-expanded="false" aria-controls="winners-body"><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Trained models<span class="sp"></span><span id="winners-sum" class="sum"></span></button>
     <div id="winners-body" class="foldbody" hidden>
-      <p class="tr-hint">Simulated robots only. A model is used from the robot's next goal.</p>
+      <h2 class="wn-title">What drives each robot</h2>
+      <p class="tr-hint">A trained model is for simulated robots only, and is used from the next request.</p>
       <div id="winners-list"></div>
     </div>
   </section>
