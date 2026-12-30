@@ -106,12 +106,12 @@ class Explorer:
         self.nav.move(Twist())
         return True
 
-    def go_to_object(self, obj, pose: tuple, costs, timeout_s: float = GO_TIMEOUT_S, face=None, back_m: float = 0.0) -> dict:
+    def go_to_object(self, obj, pose: tuple, costs, timeout_s: float = GO_TIMEOUT_S, face=None, back_m: float = 0.0, apart=(), sees=lambda p: True) -> dict:
         """Go and stand in front of a found object: the approach point (semantic_map.approach, on cells the cost map
         does not block, `back_m` farther from it than the profile's stand), then turn to face it (`face(heading)` when given, else `turn`); with `face`, a robot that may back out does so first when it has no room to turn. A "found" event with the outcome (its truth is the evaluator's)."""
-        def free(p):     # not lethal, and room to turn there (the hold-off lesson: a stand with no room is a trap)
+        def free(p):     # not lethal, farther than `vantage_m` from every place of `apart` and with the object in view (`sees`), and room to turn there (the hold-off lesson: a stand with no room is a trap)
             c = costs.cell(*p)
-            return (not costs.inside(*c) or costs.at(*c) < LETHAL_COST) and \
+            return all(math.dist(p, q[:2]) > self.nav.semantic.limits.vantage_m for q in apart) and sees(p) and (not costs.inside(*c) or costs.at(*c) < LETHAL_COST) and \
                 clearance(costs, p, self.nav.pivot_obstacle_m) >= self.nav.pivot_obstacle_m
         with self.nav._sem_lock:
             stands = self.nav.semantic.approaches(obj, pose, free, self.nav.semantic.limits.stand_m + back_m)

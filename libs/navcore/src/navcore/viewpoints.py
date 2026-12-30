@@ -29,6 +29,17 @@ def outline(raw: dict, pose: tuple, half: float, range_m: float) -> list:
     return out
 
 
+def sees_through(raw: dict, a: tuple, b: tuple) -> bool:
+    """No wall, and nothing unknown, between two points of a wall map."""
+    res, w, h = raw["res_m"], raw["width"], raw["height"]
+    n = math.ceil(math.dist(a, b) / (res / 2)) + 1
+    for k in range(1, n):
+        x, y = (math.floor((p + (q - p) * k / n - o) / res) for p, q, o in zip(a, b, raw["origin"]))
+        if not (0 <= x < w and 0 <= y < h) or raw["cells"][y * w + x] != ".":
+            return False
+    return True
+
+
 class Viewpoints:
     def __init__(self, raw: dict, range_m: float, room_m: float, within=lambda p: True):
         """`raw`: the map's cells ("#" wall, "." floor); `range_m`: how far a look finds an object; `room_m`: the clearance the robot turns in; `within(point)`: the floor asked about."""
@@ -44,12 +55,7 @@ class Viewpoints:
 
     def clear(self, a: tuple, b: tuple) -> bool:
         """No wall, and nothing unknown, between two points of the map."""
-        n = math.ceil(math.dist(a, b) / (self.res / 2)) + 1
-        for k in range(1, n):
-            x, y = (math.floor((p + (q - p) * k / n - o) / self.res) for p, q, o in zip(a, b, self.origin))
-            if not (0 <= x < self.w and 0 <= y < self.h) or self.cells[y * self.w + x] != ".":
-                return False
-        return True
+        return sees_through({"res_m": self.res, "origin": self.origin, "width": self.w, "height": self.h, "cells": self.cells}, a, b)
 
     def view(self, at: tuple) -> frozenset:
         """The floor a whole look round from `at` shows."""

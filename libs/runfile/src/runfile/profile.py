@@ -249,9 +249,9 @@ SENSOR_KINDS = {
     # conversion only, since a world builds the camera from the mount and tips the body itself; `vocabulary` is the kinds the model is asked for, each with its nominal size (a declared prior, never read from the scene) and, optionally, other names for it
     # and `hue_deg`, the hues its colour may have: a point the model gives for it is kept when `colour_share_min` of the `colour_window_px` square round it, in the picture the model saw, has one of them
     # at `colour_saturation_min` and `colour_value_min` or more (all four, or no row with a `hue_deg`). `unlisted`, optional, is the nominal size of a thing a goal names and the vocabulary does not:
-    # without it such a goal is refused
+    # without it such a goal is refused. `decide_m`, optional, is how far from such a thing's centre the robot's centre stands to decide what it is, before it drives up to it
     "perception": {**SENSOR_ID, "segment": "str", "model": "alias", "period_s": "pos", "moving_period_s": "pos", "answer_delay_s": "pos", "max_answer_age_s": "pos", "lost_after_s": "pos", "unscored_confidence": "pos",
-                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "colour_window_px": "int", "colour_saturation_min": "pos", "colour_value_min": "pos", "colour_share_min": "pos", "vocabulary": "vocab", "unlisted": "unlisted"},
+                   "assoc_m": "pos", "standing_pitch_deg": "num", "standing_z_m": "num", "colour_window_px": "int", "colour_saturation_min": "pos", "colour_value_min": "pos", "colour_share_min": "pos", "vocabulary": "vocab", "unlisted": "unlisted", "decide_m": "pos"},
 }
 
 
