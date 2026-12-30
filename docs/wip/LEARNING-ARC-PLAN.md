@@ -690,42 +690,53 @@ rules. Read with `run-analysis` and from the runs' own events:
 **Not covered:** whether the moved positions cause the failures (runs that arrive were not counted for
 comparison); where ch29-s505's false obstacle came from; a real duck; a real floor.
 
-## Milestone B, started again (draft, 2026-12-31; not yet reviewed)
+## Milestone B, started again (draft 2, 2026-12-31, after the advisor's review; for the operator)
 
-The operator said to prepare B on 2026-12-31. No training runs before a go for that run.
+The operator said to prepare B on 2026-12-31. No training runs before a go for that run. The advisor
+(Fable) reviewed draft 1 the same night; what it changed is said below.
 
 **What changed since B was written (2026-12-01).** Then the rules arrived in 23 of 40 runs of
-`avoidance_v2` and the best learned model, M2a, in 21. Since then the navigator around both was
-repaired, and only the rules were driven on it. In the saved runs since 2026-12-28 the rules arrive
-in all 64 runs of v1's rooms, and nearly every failure in v2's and the hidden rooms is in a few
-scenes (ch25-s2, ch26-s2, ch26-s3, ch27-s4, ch30-s501, ch30-s502). M2a has not been driven on
-today's navigator at all.
+`avoidance_v2` and the best learned model, M2a (`model_200`, sha256 `d56ca913...`), in 21. Since then
+the navigator around both was repaired, and only the rules were driven on it. In the two final
+rounds the rules' failures were the navigator's own refusals and stalls ("no room to turn", "15 s
+without getting closer"), and in those states the learned model is mostly not asked: a turn on the
+spot and a stand pass it by (`learned.py`).
 
-**So the first question is not how to train, but where a learned driver could still be better.** Where
-the rules arrive every time, nothing better can be shown there by counting arrivals.
+**So a learned driver of this kind can probably not win by arriving more often** (the advisor, and
+this session agrees from the same records). What it could be better at: the time to the goal, fewer
+stops and new plans, more distance to things, and a worse sensor.
 
 | Step | What | What it decides | Needs |
 | --- | --- | --- | --- |
-| B0 | **Drive M2a as it is, against the rules, on today's navigator.** Same rooms and seeds, sides interleaved: the harder rooms that never counted for A (challenges 24, 25 and 28, seeds 1 to 8) and v1's 30 as the guard | whether there is room to win, whether M2a is near the rules at all, and what it fails on now | the simulator, about half a day; no training |
-| B1 | **Read every failure of B0** with the `run-analysis` skill, both sides, with the rule of 2026-12-01: "and then what", would the run have arrived without it | the one change to train, or that none is worth it | reading |
-| B2 | **One change to the training**, its reason and its pass line written before | what the training is for | the operator's yes to the change |
-| B3 | **The checks before a training**: the CPU tests with the step's task, then a watched first few minutes in place of a smoke gate of its own (the advisor's review of G1) | that hours of training are not lost to a broken setup | this computer |
+| B0 | **Drive M2a as it is, against the rules, on today's navigator** (below) | whether M2a still drives, how near the rules it is, and at what it is better, if anything | the simulator, about 4 hours; no training |
+| B1 | **Read every failure of B0** with the `run-analysis` skill, and whether the model was driving just before it | the one thing to train, or that no local controller reaches these failures | reading |
+| B2 | **One change to the training**, its reason and pass line written before | what the training is for | the operator's yes to the change |
+| B3 | **The checks before it:** the CPU tests with the step's task, then a watched first few minutes (the advisor's review of G1) | that hours are not lost to a broken setup | this computer |
 | B4 | **One training run** | the new model | the operator's go for that run, and the machine's owner |
-| B5 | **The new model against M2a and the rules**, B0's rooms again | B done, or back to B1 | the simulator |
+| B5 | **The new model against the rules and M2a**, B0's rooms again | B done, or back to B1 | the simulator |
 
-**B is done when** a newly trained model drives today's navigator at least as well as M2a does in B0,
-by a line written before the training, and it is known where, if anywhere, it is better than the
-rules. Beating the rules is C, not B.
+**B0's rooms and counts.** Sides interleaved, same rooms, same sensor noise, one version of the code:
 
-**What of the old plan is not taken over as it was.** Step 2d (a floor under the learned forward
-speed) was to be next, but its own check said it explained 1 of M2a's 19 failures. It is one candidate
-for B2, not the plan. The scene test ranks models differently from the lab, so it may stop a model,
-never choose one.
+- v2's 17 rooms at or above the floor (ch25-s2, ch26 and ch27 seeds 1 to 8), three times a side.
+- v1's 30, once a side: what works must still work.
+- The 23 rooms under the floor (challenges 24 and 28, and the rest of 25), once a side: **reported,
+  never counted** (ADR-0030 decisions 4 and 6). Draft 1 had put B0 mainly there; that was wrong.
+- Not the hidden rooms (29 to 31, seeds 501 to 508): they are the navigator's (RFC-0059 section 4.1).
 
-**Open, for the review:**
+**B is done when** a newly trained model, on those 17 rooms, arrives at most 3 times fewer than the
+rules in 51 drives, touches or falls no more often than they do, keeps v1's rooms, is no worse than
+M2a, and it is known at what it is better than the rules, if anything. Beating the rules is C.
 
-1. Is "arrives" still the right measure for C where the rules arrive nearly every time? Others we
-   record: time to the goal, closest distance, stops, and how it does with a worse sensor.
-2. Does B0 need more than one run a room to say anything?
-3. Is a residual on top of the rules' path still the right thing to train, now that the failures are
-   the navigator's own refusals and not the driving?
+**For the operator, before C (not needed for B):** ADR-0028 decision 5 says a learned driver is adopted
+when it "beats the rules on the harder set". By arrivals there is hardly anything left to beat inside
+the rooms that count. The advisor's proposal, which this session supports: it arrives about as often
+as the rules, with no more touches or falls, and is clearly better at one thing named before the
+test, the time to the goal first.
+
+**Kept from the old plan:** a residual on the follower's command is still what is trained; it is built
+and tested, and M2a was close to the rules. **Not taken over as it was:** step 2d (a floor under the
+learned forward speed) explained 1 of M2a's 19 failures. It is one candidate for B2, not the plan.
+The scene test ranks models differently from the lab: it may stop a model, never choose one.
+
+**Not checked:** the training code and its machine today; whether time to the goal differs at all
+between the two (B0 shows it).
