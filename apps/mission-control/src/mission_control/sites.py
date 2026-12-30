@@ -26,6 +26,10 @@ from .store import dumps, loads
 POSITION_BLEND = 0.3
 MAX_EVIDENCE = 5
 EXPORT_FORMAT = "mission-control-site"
+# What a person may say of a thing (RFC-0066 section 5). Beside these a note holds what a person did with it: `forgotten`, `same_as` (another record of the one thing) and `apart:<id>` (not that one)
+NOTE_FIELDS = ("is", "colour", "moves")
+COLOURS = ("red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "white", "grey")
+ASK_SAME = 2.0          # two things of one kind are asked about up to this many times the robot's own distance for one thing: the doubles of 2026-12-30 were 1.0 to 1.7 times it apart
 # A site's maps (RFC-0040 section 3.1): the sources a map may have, which of them this build imports (the rest need a converter: steps S4
 # to S6), the stored format, and the names of the stored pair (its folder is named for its sha256)
 MAP_SOURCES = ("floor_plan", "scan", "grid_file", "live")
@@ -653,6 +657,28 @@ class Sites:
 
     # --- objects -------------------------------------------------------------------------------
 
+    def _notes(self, sid: str) -> dict:
+        """{object id: {field: {value, by, at}}} of the site."""
+        out = {}
+        for r in self.store.all("SELECT * FROM object_notes WHERE site_id = ?", (sid,)):
+            out.setdefault(r["object_id"], {})[r["field"]] = {"value": loads(r["value"]), "by": r["by"], "at": r["at"]}
+        return out
+
+    def _say(self, sid: str, oid: str, field: str, value, by: str = "person") -> None:
+        if value is None:
+            self.store.execute("DELETE FROM object_notes WHERE site_id = ? AND object_id = ? AND field = ?", (sid, oid, field))
+        else:
+            self.store.execute("INSERT OR REPLACE INTO object_notes (site_id, object_id, field, value, by, at) VALUES (?,?,?,?,?,?)", (sid, oid, field, dumps(value), by, self._wall()))
+
+    @staticmethod
+    def _noted(row: dict, said: dict) -> dict:
+        """What the thing is, its colour and whether it can be moved, each with who says so: a person's word, else what the camera's kind says, else what is assumed."""
+        words = row["kind"].split("_")
+        first = {"is": {"value": " ".join(words), "by": "camera"},
+                 "colour": {"value": words[0], "by": "camera"} if words[0] in COLOURS and len(words) > 1 else None,
+                 "moves": {"value": False, "by": "catalogue"} if row["permanence"] == "fixed" else {"value": True, "by": "assumed"}}
+        return {f: {k: said[f][k] for k in ("value", "by")} if f in said else first[f] for f in NOTE_FIELDS}
+
     def _object_view(self, row: dict, areas=None) -> dict:
         areas = areas if areas is not None else self._area_rows(row["site_id"])
         holder = None
@@ -671,25 +697,117 @@ class Sites:
             "area": holder[1] if holder else None,
         }
 
-    def objects(self, sid: str) -> list:
+    def _things(self, sid: str) -> list:
+        """The things of the site, the forgotten ones too: records a person said are one are one thing, under the id and at the place of the one they were joined to."""
         self._row(sid)
-        areas = self._area_rows(sid)
-        rows = self.store.all("SELECT * FROM objects WHERE site_id = ? ORDER BY first_seen, rowid", (sid,))
-        return [self._object_view(r, areas) for r in rows]
+        areas, notes = self._area_rows(sid), self._notes(sid)
+        rows = {r["id"]: r for r in self.store.all("SELECT * FROM objects WHERE site_id = ? ORDER BY first_seen, rowid", (sid,))}
+        joined = {}
+        for oid in rows:
+            to = notes.get(oid, {}).get("same_as", {}).get("value")
+            joined.setdefault(to if to in rows else oid, []).append(oid)
+        out = []
+        for oid, row in rows.items():
+            if oid not in joined:
+                continue
+            views = [self._object_view(row, areas)] + [self._object_view(rows[i], areas) for i in joined[oid] if i != oid]
+            said = {f: n for i in reversed([v["id"] for v in views]) for f, n in notes.get(i, {}).items() if f in NOTE_FIELDS}
+            seen = sorted((e for v in views for e in v["evidence"]), key=lambda e: e.get("captured_at_ns", 0))
+            out.append({**views[0], "confirmed": any(v["confirmed"] for v in views), "confidence": max(v["confidence"] for v in views), "n": sum(v["n"] for v in views),
+                        "first_seen": min(v["first_seen"] for v in views), "last_seen": max(v["last_seen"] for v in views),
+                        "seen_by": list(dict.fromkeys(r for v in views for r in v["seen_by"])), "evidence": seen[-MAX_EVIDENCE:],
+                        "note": self._noted(row, said), "records": [v["id"] for v in views], "forgotten": "forgotten" in notes.get(oid, {})})
+        return out
+
+    def objects(self, sid: str) -> list:
+        """The things of the site as a person left them: none that is forgotten. `maybe_same`: the thing this one may be a second record of, for a person to say."""
+        things = [t for t in self._things(sid) if not t["forgotten"]]
+        notes = self._notes(sid)
+        apart = {frozenset((a, f.split(":", 1)[1])) for a, said in notes.items() for f in said if f.startswith("apart:")}
+        reach = {t["id"]: ASK_SAME * max((b["assoc_m"] for b in map(self._budget_of, t["seen_by"]) if b and b.get("assoc_m")), default=0.0) for t in things}
+        for t in things:
+            near = [(math.dist((t["x"], t["y"]), (o["x"], o["y"])), o["id"]) for o in things
+                    if o is not t and o["note"]["is"]["value"].lower() == t["note"]["is"]["value"].lower() and frozenset((o["id"], t["id"])) not in apart]
+            near = [(d, i) for d, i in near if d <= max(reach[t["id"]], reach[i])]
+            t["maybe_same"] = min(near)[1] if near else None
+        return things
+
+    def forgotten(self, sid: str) -> list:
+        return [t for t in self._things(sid) if t["forgotten"]]
 
     def object(self, sid: str, oid: str) -> dict:
-        self._row(sid)
-        row = self.store.one("SELECT * FROM objects WHERE site_id = ? AND id = ?", (sid, oid))
-        if row is None:
-            raise not_found("object", oid)
-        return self._object_view(row)
+        """One thing, forgotten or not; for a record that was joined to another, the thing it is part of."""
+        for t in self._things(sid):
+            if oid in t["records"]:
+                return t
+        raise not_found("object", oid)
+
+    def note(self, sid: str, oid: str, values: dict) -> dict:
+        """A person says what a thing is, its colour, or whether it can be moved; null takes their word back and what the camera said shows again."""
+        thing = self.object(sid, oid)
+        if not isinstance(values, dict) or not values or set(values) - set(NOTE_FIELDS):
+            raise invalid(f"say one or more of {', '.join(NOTE_FIELDS)}")
+        clean = {}
+        for f, v in values.items():
+            if v is not None and f == "moves" and not isinstance(v, bool):
+                raise invalid("moves is true or false")
+            clean[f] = v if v is None or f == "moves" else _name(v, f)[:60]
+        with self.store.transaction():
+            for f, v in clean.items():
+                for i in thing["records"]:
+                    self._say(sid, i, f, None)
+                self._say(sid, thing["id"], f, v)
+        return self.object(sid, oid)
+
+    def forget(self, sid: str, oid: str, forever: bool = False) -> dict | None:
+        """A thing is hidden, and nobody looks for it, until it is seen again or a person takes it back. `forever`: its records go, which nothing brings back."""
+        thing = self.object(sid, oid)
+        with self.store.transaction():
+            if forever:
+                for i in reversed(thing["records"]):
+                    self.store.execute("DELETE FROM object_notes WHERE site_id = ? AND object_id = ?", (sid, i))
+                    self.store.execute("DELETE FROM objects WHERE site_id = ? AND id = ?", (sid, i))
+                return None
+            self._say(sid, thing["id"], "forgotten", True)
+        return self.object(sid, oid)
+
+    def remember(self, sid: str, oid: str) -> dict:
+        self._say(sid, self.object(sid, oid)["id"], "forgotten", None)
+        return self.object(sid, oid)
+
+    def same(self, sid: str, oid: str, other: str, same: bool | None) -> list:
+        """A person says two things are one (true), or are two (false), or takes that back (null). One thing stands where the one seen more often does. The records stay as they are: sightings go
+        on being matched to each. Returns the things the two are now."""
+        if same is not None and not isinstance(same, bool):
+            raise invalid("same is true, false or null")
+        a, b = self.object(sid, oid), self.object(sid, other)
+        if a["id"] == b["id"] and same is not None or oid == other:
+            raise conflict("one_thing", f"{oid} and {other} are one thing already")
+        with self.store.transaction():
+            for x, y in ((oid, other), (other, oid)):
+                self._say(sid, x, f"apart:{y}", None)
+            if same is None:
+                for i in (oid, other):
+                    if i != a["id"]:
+                        self._say(sid, i, "same_as", None)
+            elif same:
+                keep, gone = (a, b) if a["n"] >= b["n"] else (b, a)
+                if keep["label"] is None and gone["label"] is not None:
+                    self.store.execute("UPDATE objects SET label = NULL WHERE site_id = ? AND id = ?", (sid, gone["id"]))
+                    self.store.execute("UPDATE objects SET label = ? WHERE site_id = ? AND id = ?", (gone["label"], sid, keep["id"]))
+                for i in gone["records"]:
+                    self._say(sid, i, "same_as", keep["id"])
+                    self._say(sid, i, "forgotten", None)
+            else:
+                self._say(sid, a["id"], f"apart:{b['id']}", True)
+        return [self.object(sid, i) for i in dict.fromkeys(self.object(sid, i)["id"] for i in (oid, other))]
 
     def label(self, sid: str, oid: str, label) -> dict:
         """The operator names an object ("this is my desk"). A label is unique in the site."""
-        self.object(sid, oid)
+        oid = self.object(sid, oid)["id"]
         if label is not None:
             label = _name(label, "label")
-            for o in self.objects(sid):
+            for o in self._things(sid):
                 if o["label"] and o["label"].lower() == label.lower() and o["id"] != oid:
                     raise conflict("label_taken", f"{o['id']} is already called {o['label']!r}")
         self.store.execute("UPDATE objects SET label = ? WHERE site_id = ? AND id = ?", (label, sid, oid))
@@ -797,7 +915,8 @@ class Sites:
 
     def seed(self, sid: str) -> dict:
         """What a navigator is seeded with (§3.5.2): the confirmed objects and the areas' outlines."""
-        return {"objects": [o for o in self.objects(sid) if o["confirmed"]],
+        kind = lambda o: "_".join(o["note"]["is"]["value"].lower().split()) if o["note"]["is"]["by"] == "person" else o["kind"]      # looked for by what a person says it is
+        return {"objects": [{**o, "kind": kind(o)} for o in self.objects(sid) if o["confirmed"]],
                 "areas": [{"id": a["id"], "name": a["name"], "type": a["type"], "outline": a["outline"]}
                           for a in self.areas(sid)]}
 
@@ -852,6 +971,8 @@ class Sites:
                 (blend(row["x"], rep["x"]), blend(row["y"], rep["y"]), dumps(rep.get("parts") or loads(row["parts"])),
                  int(confirmed), float(rep.get("landmark", 0.0)), float(rep.get("confidence", 0.0)), gained, now,
                  dumps(seen_by), dumps(evidence), sid, row["id"]))
+            if gained:          # a forgotten thing that is seen again is back
+                self._say(sid, self.object(sid, row["id"])["id"], "forgotten", None)
             if gained or confirmed != was_confirmed:
                 changes.append(("confirmed" if confirmed and not was_confirmed else "updated", row["id"]))
         return changes

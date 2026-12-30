@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 # version -> what takes a store of that version to the next.
 MIGRATIONS = {
@@ -74,6 +74,10 @@ CREATE TRIGGER promotions_no_delete BEFORE DELETE ON promotions BEGIN SELECT RAI
     # to 15 (RFC-0063): what was last written into a site for each room of a made world, so a person's own change to an area is seen and left alone. New table only
     14: """CREATE TABLE world_rooms (
   site_id TEXT NOT NULL REFERENCES sites(id), room TEXT NOT NULL, area_id TEXT NOT NULL, name TEXT NOT NULL, outline TEXT NOT NULL, PRIMARY KEY (site_id, room));""",
+    # to 16 (RFC-0066 T1): what is noted of a thing of a site, one row a value, and who said it. `objects` keeps what the camera said, which sightings are matched by. New table only
+    15: """CREATE TABLE object_notes (
+  site_id TEXT NOT NULL, object_id TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL, by TEXT NOT NULL, at REAL NOT NULL,
+  PRIMARY KEY (site_id, object_id, field), FOREIGN KEY (site_id, object_id) REFERENCES objects(site_id, id));""",
 }
 
 SCHEMA = """
@@ -118,6 +122,9 @@ CREATE TABLE tasks (
 CREATE TABLE world_rooms (
   site_id TEXT NOT NULL REFERENCES sites(id), room TEXT NOT NULL, area_id TEXT NOT NULL, name TEXT NOT NULL, outline TEXT NOT NULL,
   PRIMARY KEY (site_id, room));
+CREATE TABLE object_notes (
+  site_id TEXT NOT NULL, object_id TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL, by TEXT NOT NULL, at REAL NOT NULL,
+  PRIMARY KEY (site_id, object_id, field), FOREIGN KEY (site_id, object_id) REFERENCES objects(site_id, id));
 CREATE TABLE decisions (
   run_id INTEGER NOT NULL REFERENCES goal_runs(id), n INTEGER NOT NULL, at REAL NOT NULL,
   text TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, n));

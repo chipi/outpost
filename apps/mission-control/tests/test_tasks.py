@@ -171,10 +171,10 @@ with tempfile.TemporaryDirectory() as tmp:
     want = fresh.one("SELECT sql FROM sqlite_master WHERE name = 'tasks'")["sql"]
     fresh.close()
     db = sqlite3.connect(path)
-    db.executescript("DROP TABLE tasks; DROP TABLE promotions; DROP TABLE world_rooms; PRAGMA user_version = 12;")
+    db.executescript("DROP TABLE tasks; DROP TABLE promotions; DROP TABLE world_rooms; DROP TABLE object_notes; PRAGMA user_version = 12;")
     db.close()
     old = Store(path)
-    check("a store of version 12 gains the tasks table a new one has", SCHEMA_VERSION == 15 and old.one("SELECT sql FROM sqlite_master WHERE name = 'tasks'")["sql"] == want)
+    check("a store of version 12 gains the tasks table a new one has", SCHEMA_VERSION == 16 and old.one("SELECT sql FROM sqlite_master WHERE name = 'tasks'")["sql"] == want)
     old.close()
 
 # --- the command line, against a running Mission Control ---------------------------------------------------------------------
