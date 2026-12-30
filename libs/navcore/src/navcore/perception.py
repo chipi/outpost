@@ -194,9 +194,10 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     if got is None:
         return None
     pose, sure = stood(nav.localisation, got["odom"], got["captured_ns"]) if got["odom"] is not None else (None, None)
+    near = [(n["kind"], *on_map(n, pose)) for n in got["too_near"]] if pose is not None else []
     nav.record(event="perception", **{k: got[k] for k in ("seq", "status", "reason", "final", "age_ms", "dropped", "why")},
                found=len(got["found"]), bearings=[{"kind": d.kind, "bearing_deg": round(math.degrees(math.atan2(d.y, d.x)), 1)} for d in got["bearings"]],
-               **({"too_near": [n["kind"] for n in got["too_near"]]} if got["too_near"] else {}))
+               **({"too_near": [{"kind": k, "x": round(x, 3), "y": round(y, 3)} for k, x, y in near], "stood": [round(v, 3) for v in pose[:2]]} if near else {}))
     if pose is None:
         return got
     intake.looks.append(tuple(pose))
@@ -211,7 +212,7 @@ def look(nav, client, intake: Intake, hfov_deg: float) -> dict | None:
     parts = [(d.kind, d.part().moved(pose)) for d in got["found"]]
     toward = [(d.kind, d.part().moved(pose)) for d in cut]
     intake.placed.append({"captured_ns": got["captured_ns"], "at": [(k, q.x, q.y) for k, q in parts], "toward": [(k, q.x, q.y) for k, q in toward],
-                          **({"too_near": [(n["kind"], *on_map(n, pose)) for n in got["too_near"]], "stood": tuple(pose[:2])} if got["too_near"] else {})})      # after the map has it: a reader of this finds the object there
+                          **({"too_near": near, "stood": tuple(pose[:2])} if near else {})})      # after the map has it: a reader of this finds the object there
     if objects is not None:
         nav.record(event="semantic", changes=[[c, o.oid] for c, o in changes], objects=objects)
     return got

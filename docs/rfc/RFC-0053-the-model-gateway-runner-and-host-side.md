@@ -622,7 +622,8 @@ can be. It is a direction and never a place. A navigator that does not ask gets 
 got, so the number stays 2. It is claimed only from a picture taken standing, since the mount's tilt
 is a standing robot's, and only over floor nearer than `range_min_m`. A thing on a table or a shelf
 hides floor farther off, so nothing is said of it (not covered). It is not in the recording; the
-navigator's `perception` event names the kinds, and its counts have `too_near`. Why: in the drives of
+navigator's `perception` event has each one's kind and point on the map with where the robot stood
+(`stood`), and its counts have `too_near`. Why: in the drives of
 2026-12-30 the model named a ball four times from 0.33 m, and the navigator got an empty answer.
 
 **One result, two carriers.** The result of `perception.detect` is the result of one finished ask.
