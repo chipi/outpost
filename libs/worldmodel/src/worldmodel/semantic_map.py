@@ -203,6 +203,14 @@ class SemanticMap:
                 o.evidence = (o.evidence + [d.evidence])[-EVIDENCE_KEEP:]
         return changes
 
+    def in_part(self, detections: list, pose: tuple) -> None:
+        """The look also had these, cut by the picture's side: a part of a thing has no place, so nothing is added, counted or moved by it, but a known thing of its kind there is not missed in this look.
+        Between integrate() and forget()."""
+        for d in detections:
+            part = d.part().moved(pose)
+            gate = self.limits.unique_m if self.kinds.get(d.kind, {}).get("unique") else self.limits.assoc_m
+            self._matched |= {o.oid for o in self.objects if o.kind == d.kind and math.dist((o.x, o.y), (part.x, part.y)) <= gate}
+
     def forget(self, pose: tuple, hfov_deg: float, range_m: float, grid: dict = None, t: float = 0.0, sighted: bool = False) -> list:
         """After a look's integrate(): each confirmed object that should be in the camera's view — inside the field and
         range (FORGET_FOV of both) with the whole sight line mapped and free in mapd's grid (sight_clear) — and was not matched in this look
