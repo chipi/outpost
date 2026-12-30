@@ -44,7 +44,10 @@ The operator's, after an advisor read the code and the recordings:
    m, there at a stand too and not explained, for a part of the delay. So the certainty keeps its
    allowance (`UNRECKONED_SD`).
 4. One three-box run with the real AI, with the operator's go for the cost.
-5. Step 8, then step 9. Step 10 stays last.
+5. Changed later that day (the operator): with the paid run passed, this work is closed. Steps 8,
+   9 and 10 go to the backlog, and the work goes back to milestone A ([the
+   plan](LEARNING-ARC-PLAN.md)), first to why the duck's control program stops, the cause of its
+   last round's two falls.
 
 Left from the five drives, for step 9: a look round with no room to turn does not back out (3
 times, late in one drive). The 15 s lost beside the sofa in every drive, and at the red box in
