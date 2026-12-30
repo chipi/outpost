@@ -220,6 +220,7 @@ function renderMission() {
   $("fleet").hidden = at.page !== "fleet";
   $("mission").hidden = !(mission || shared);
   $("mission").classList.toggle("alone", shared);
+  $("mission").classList.toggle("tiles", shared && at.panel === "models");
   $("mc-show").hidden = shared;
   const things = at.page === "things";
   $("place").hidden = !things;
@@ -227,6 +228,9 @@ function renderMission() {
   document.body.classList.toggle("on-fleet", at.page === "fleet" || shared || things);
   $("stop-robot").hidden = !(mission || things || at.page === "robot");
   $("rp-crumbs").hidden = !(mission || things || at.page === "robot");
+  $("mc-crumb").hidden = !shared;
+  if (at.page === "fleet") $("rp-back").setAttribute("aria-current", "page"); else $("rp-back").removeAttribute("aria-current");
+  if (shared && $("mc-crumb").textContent !== "/" + MC_PANELS[at.panel][0]) setKids($("mc-crumb"), [h("span", { class: "ui-crumbs-sep", "aria-hidden": "true" }, "/"), h("b", null, MC_PANELS[at.panel][0])]);
   const title = document.querySelector("h1.sr"), here = mission && S.robots.find((x) => x.id === at.id), name = here ? `${here.label}, ${mcState(here)[1]}` : shared ? MC_PANELS[at.panel][0] : things ? "My place" : "Robots";
   if (title.textContent !== name) title.textContent = name;        // the page's heading for a reader that does not see it
   if (mission || things) paintPicker(at.id);
