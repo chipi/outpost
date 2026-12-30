@@ -18,7 +18,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-2); font-weight: 600; color: var(--text-2); }
 h3 { margin: 10px 0 var(--sp-1); font-size: var(--fs-3); font-weight: 600; }
 
-.top { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4); min-height: 52px; }   /* the bar itself is .ui-topbar (libs/web/ui.css); this only wraps it on a phone, where STOP sits in it */
+.top { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); padding: 3px var(--sp-4); }   /* the bar itself is .ui-topbar (libs/web/ui.css); this only wraps it on a phone, where STOP sits in it */
 .mark { font-weight: 600; display: flex; align-items: center; gap: var(--sp-2); }
 .mark [data-slot="brand"] { display: inline-flex; }
 .grow { flex: 1; }
@@ -392,12 +392,14 @@ fieldset.stgroup legend { padding: 0 6px; font-family: var(--font-mono); font-si
 @media (max-width: 700px) {
   body { padding-bottom: 96px; }
   body.on-robot .mark { display: none; }
+  /* with a robot open its name needs the row: the app is its icon, its name kept for a screen reader */
+  .top:has(.rp-crumbs:not([hidden])) .ui-switcher-toggle .ui-switcher-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .picker .lbl { display: none; }
   .crumbs { flex: 1; }
   .picker { flex: 1; min-width: 0; padding: 0; }
   .picker select { width: 100%; }
   #conn { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .top { padding: var(--sp-1) var(--sp-3); }
+  .top { padding: 2px var(--sp-3); }
   .stops { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-stop); gap: var(--sp-2); padding: 10px var(--sp-3) calc(14px + env(safe-area-inset-bottom)); background: var(--surface-3); border-top: 1px solid var(--line-strong); }
   .stop { flex: 1; min-height: var(--stop-h); border-radius: var(--radius-3); font-size: var(--fs-4); }
   /* STOP ALL left, the robot's STOP right and wider, under the thumb, as on a desktop and in the mockup (UXS-003) */

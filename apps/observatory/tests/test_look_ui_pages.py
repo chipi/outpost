@@ -259,7 +259,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.set_viewport_size({"width": 1100, "height": 300})
     wide = page.evaluate("""(() => { const sw = document.querySelector('#sw-a .ui-switcher'), ul = sw.querySelector('ul'), t = sw.querySelector('.ui-switcher-toggle');
       return {compact: sw.hasAttribute('data-compact'), list: ul.getBoundingClientRect().width > 0, toggle: t.getBoundingClientRect().width > 0, h: Math.round(ul.getBoundingClientRect().height)}; })()""")
-    check("at 1100 px with room, the switcher is the segmented control, 24 px tall, and the toggle is hidden", not wide["compact"] and wide["list"] and not wide["toggle"] and wide["h"] <= 26, wide)
+    check("at 1100 px with room, the switcher is the three apps in a row, 32 px tall, and the toggle is hidden", not wide["compact"] and wide["list"] and not wide["toggle"] and wide["h"] == 32, wide)
     sect = page.evaluate("""import('/lib/brand.js').then(async (m) => {
       const d = document.createElement('div'); d.className = 'ui-topbar'; d.id = 'sw-sect';
       d.innerHTML = '<span data-slot="brand"></span><span data-slot="crumbs"></span><nav data-slot="nav"></nav>'; document.body.append(d);
@@ -330,8 +330,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         widths[w] = page.evaluate("""(() => { const b = document.querySelector('#bar3 .ui-cmd'), v = (s) => getComputedStyle(b.querySelector(s)).display !== 'none';
           return [v('.ui-cmd-word'), v('kbd'), Math.round(b.getBoundingClientRect().height)]; })()""")
     page.set_viewport_size({"width": 1280, "height": 800})
-    check("... the word shows from 1500 px, the key from 1000 px, the icon always; 30 px tall",
-          widths == {1600: [True, True, 30], 1280: [False, True, 30], 900: [False, False, 30]}, widths)
+    check("... the word shows from 1500 px, the key from 1000 px, the icon always; 32 px tall",
+          widths == {1600: [True, True, 32], 1280: [False, True, 32], 900: [False, False, 32]}, widths)
     no_opt = page.evaluate("""import('/lib/brand.js').then((m) => {
       const d = document.createElement('div'); d.innerHTML = '<span data-slot="brand"></span><nav data-slot="nav"></nav>';
       try { const h = m.mountTopBar(d, {app: 'control'}); return h.commands === null && !d.querySelector('.ui-crumbs, .ui-cmd'); } catch (e) { return e.message; } })""")
@@ -439,7 +439,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             out.push({id: e.id || e.textContent.trim().slice(0, 14), left: r.left, right: r.right, h: r.height, clipped: !e.classList.contains('pill') && e.scrollWidth > e.clientWidth + 1});
           }
           return {W, bar: top.getBoundingClientRect().height, out}; })()""")
-        bad = [o for o in bar["out"] if o["right"] > bar["W"] + 0.5 or o["left"] < -0.5 or o["h"] > 30 or o["clipped"]]
+        bad = [o for o in bar["out"] if o["right"] > bar["W"] + 0.5 or o["left"] < -0.5 or o["h"] > 32 or o["clipped"]]
         # UXS-003: the bar holds the brand, the switcher, the crumbs (Scenes / scene / run), the page switch, the pills, Commands and the theme; the layout
         # and frame segments are in the map's tools
         check("at 1440 px no top-bar control is clipped, off screen or wrapped, with long scene, run and robot names", not bad and len(bar["out"]) >= 10 and bar["bar"] == 48, [bad, bar["bar"], len(bar["out"])])
@@ -476,7 +476,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         probe_tn = pg.evaluate("""(() => ['tin', 'kin'].map((id) => getComputedStyle(document.getElementById(id)).fontVariantNumeric.includes('tabular-nums')))()""")
         check("the time and tick readouts use tabular figures", all(probe_tn), probe_tn)
         shell_btn = pg.evaluate("[document.getElementById('paletteBtn').getBoundingClientRect().height, document.getElementById('exportBtn').hidden, document.getElementById('paletteBtn').closest('[data-slot=commands]') !== null]")
-        check("the bar's Commands button is the shared one (UXS-003 rule 2), 30 px tall, and Export lives behind it", shell_btn == [30, True, True], shell_btn)
+        check("the bar's Commands button is the shared one (UXS-003 rule 2), 32 px tall, and Export lives behind it", shell_btn == [32, True, True], shell_btn)
 
         # the theme: the legacy key is read, rl.theme is written, and both keep working
         pg.evaluate("localStorage.clear(); localStorage.setItem('miniview.theme', 'light')")

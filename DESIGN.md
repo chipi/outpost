@@ -292,20 +292,23 @@ with a 1 px offset and a 4 px `--accent-ring` halo.
 
 ### Top bar (`.ui-topbar`)
 
-`--surface-3` ground, 1 px `--line` bottom border, **48 px** in every app and density; Mission
-Control's `.top` is a **52 px** minimum for STOP. Slots in order: brand mark and app switcher,
-crumbs, the page's segments and pills, **Commands**, theme switch, then STOP where the app has one.
+`--surface-3` ground, 1 px `--line` bottom border, **48 px** in every app and density.
+Slots in order: brand mark and app switcher, crumbs, the page's segments and pills, STOP where the
+app has one, then **Commands** and the theme switch. The right end is the same in every app
+(operator, 2026-12-30): those two, 32 px, 12 px apart, 16 px from the edge; anything a page adds
+stands before them, towards the middle.
 `brand.js` fills brand, nav, crumbs and commands and refuses a slot that holds STOP.
 
 - **Brand mark**: a 16 px ring in `--accent` with a dot in `--text-1`.
-- **App switcher**: Observatory, Mission Control, Workshop as a 24 px segmented control; the current
-  is `aria-current`, `--surface-selected`. Collapsed it is the app name with a caret that opens the
-  list.
+- **App switcher**: Observatory, Mission Control, Workshop, each a 16 px icon and its name, 32 px
+  tall, no frame; the current is `aria-current`, filled `--surface-0`, its icon in `--accent-text`.
+  Short of width the other two keep their icon only (`data-tight`); collapsed (`data-compact`) it is
+  the current app with a caret that opens the list.
 - **Crumbs** (UXS-003 rule 1): `<section ▾> / <thing>`; the section opens a menu of the app's
   sections; the last part is the page, `--text-1` 500. Examples are in UXS-003.
-- **Commands** (rule 2): one 30 px button, icon, word "Commands" and `Ctrl K`; word hidden under
+- **Commands** (rule 2): one 32 px button, icon, word "Commands" and `Ctrl K`; word hidden under
   1500 px, key under 1000 px. The palette loads only on first ask (`lazy.js`).
-- **Theme switch**: an icon button in the `theme` slot, last before STOP.
+- **Theme switch**: a 32 px icon button in the `theme` slot, always last.
 
 ### STOP
 

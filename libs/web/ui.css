@@ -66,42 +66,50 @@
 /* top bar: the brand, the nav and the theme control sit in slots (brand.js fills the first two); anything else in the bar, STOP included, is the app's */
 /* UXS-003: the bar is 48 px in every app and density (Mission Control's own .top makes it 52 px for STOP) */
 .ui-topbar {
-  display: flex; align-items: center; gap: var(--sp-3); box-sizing: border-box; min-height: 48px; padding: 0 var(--pad);
+  display: flex; align-items: center; gap: var(--sp-3); box-sizing: border-box; min-height: 48px; padding: 0 var(--sp-4);
   background: var(--surface-3); border-bottom: 1px solid var(--line); color: var(--text-1); font: var(--fs-base) / var(--lh-tight) var(--font-ui);
 }
 .ui-topbar [data-slot="nav"] { display: flex; align-items: center; gap: var(--sp-1); flex: 1; min-width: 0; }
-.ui-topbar [data-slot="theme"] { display: flex; align-items: center; margin-left: auto; }
+/* the right end is the same in every app: Commands, then the theme, one size, one gap, one distance from the edge. Whatever else a page or an app puts in
+   the bar, STOP included, stands before them, towards the middle */
+.ui-topbar [data-slot="theme"] { display: flex; align-items: center; flex: none; margin-left: auto; }
+.ui-topbar [data-slot="commands"] + [data-slot="theme"], .ui-topbar [data-slot="commands"] ~ [data-slot="theme"] { margin-left: 0; }
+.ui-topbar [data-slot="theme"] > button { display: inline-grid; place-items: center; width: var(--bar-ctl); height: var(--bar-ctl); min-height: 0; padding: 0; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--surface-0); color: var(--text-2); }
+.ui-topbar [data-slot="theme"] > button:hover { background: var(--surface-hover); color: var(--text-1); }
+.ui-topbar [data-slot="theme"] > button svg { width: 16px; height: 16px; }
 .ui-brand { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--text-1); font-weight: 600; text-decoration: none; border-radius: var(--radius-2); }
-/* the app switcher (brand.js), in the brand slot after the mark: the three apps as a segmented control, 24 px like the Observatory's .seg; collapsed
-   (data-compact: under 720 px, or the bar short of width) to the current app's name and a caret that opens the list as a menu */
-.ui-brand + .ui-switcher { margin-left: var(--sp-1); }
+/* the app switcher (brand.js), in the brand slot after the mark: each app its icon and name, the one you are in filled; a hairline ends it. Short of
+   width (data-tight) the other two are icons; collapsed (data-compact: under 720 px, or still short) the current app and a caret that opens the list */
+.ui-topbar { --bar-ctl: 32px; }
+.ui-brand + .ui-switcher { margin-left: var(--sp-2); }
 .ui-topbar [data-slot="brand"] { display: inline-flex; align-items: center; }
+.ui-topbar [data-slot="brand"]:has(.ui-switcher)::after { content: ""; flex: none; width: 1px; height: 20px; margin-left: var(--sp-3); background: var(--line-strong); }
 .ui-switcher { position: relative; display: inline-flex; flex: none; font-size: var(--fs-base); font-weight: 400; }
-.ui-switcher ul { display: inline-flex; margin: 0; padding: 0; list-style: none; height: min(var(--ctl-h), 24px); overflow: hidden;
-  border: 1px solid var(--control-border); border-radius: var(--radius-2); background: var(--surface-field); }
-.ui-switcher li + li { border-left: 1px solid var(--line); }
-.ui-switcher a { display: inline-flex; align-items: center; height: 100%; padding: 0 var(--sp-2); white-space: nowrap; box-sizing: border-box;
-  color: var(--text-2); text-decoration: none; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.ui-switcher ul { display: inline-flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ui-switcher a, .ui-switcher-toggle { display: inline-flex; align-items: center; gap: 7px; height: var(--bar-ctl); padding: 0 10px; box-sizing: border-box; white-space: nowrap;
+  border: 0; border-radius: var(--radius-2); color: var(--text-2); text-decoration: none; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.ui-switcher-icon { display: inline-flex; flex: none; } .ui-switcher-icon svg { width: 16px; height: 16px; }
 .ui-switcher a[href]:hover { background: var(--surface-hover); color: var(--text-1); }
-.ui-switcher a[aria-current="page"] { background: var(--surface-selected); color: var(--text-1); }
-.ui-switcher a[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
-.ui-switcher-toggle { display: none; align-items: center; gap: var(--sp-1); height: min(var(--ctl-h), 24px); padding: 0 var(--sp-1); white-space: nowrap; font: inherit;
-  color: var(--text-1); background: var(--surface-selected); border: 1px solid var(--control-border); border-radius: var(--radius-2); cursor: pointer; }
+.ui-switcher a[aria-current="page"] { background: var(--surface-0); color: var(--text-1); }
+.ui-switcher a[aria-current="page"] .ui-switcher-icon, .ui-switcher-toggle .ui-switcher-icon { color: var(--accent-text); }
+.ui-switcher a[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.ui-switcher[data-tight]:not([data-compact]) a:not([aria-current]) { width: var(--bar-ctl); padding: 0; justify-content: center; }
+.ui-switcher[data-tight]:not([data-compact]) a:not([aria-current]) .ui-switcher-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ui-switcher-toggle { display: none; font: inherit; color: var(--text-1); background: var(--surface-0); cursor: pointer; }
 .ui-switcher-toggle:hover { background: var(--surface-hover); }
 .ui-switcher[data-compact] .ui-switcher-toggle { display: inline-flex; }
 /* collapsed, the switcher's button names the app and carries the way home, so the mark gives its width to the bar too */
 .ui-brand:has(+ .ui-switcher[data-compact]) { display: none; }
 .ui-brand + .ui-switcher[data-compact] { margin-left: 0; }
-.ui-switcher[data-compact] ul { display: none; position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: var(--z-popover); flex-direction: column;
-  height: auto; min-width: 100%; overflow: visible; box-shadow: var(--elev-2); }
+.ui-switcher[data-compact] ul { display: none; position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: var(--z-popover); flex-direction: column; min-width: 100%;
+  padding: var(--sp-1); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-2); box-shadow: var(--elev-2); }
 .ui-switcher[data-compact][data-open] ul { display: flex; }
-.ui-switcher[data-compact] li + li { border-left: 0; border-top: 1px solid var(--line); }
-.ui-switcher[data-compact] a { height: min(var(--ctl-h), 24px); }
 /* the mark (UXS-003): a ring in the accent with a dot in the value colour */
 .ui-brand-mark { flex: none; box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid var(--accent); border-radius: 50%;
   background: radial-gradient(circle, var(--text-1) 0 2.2px, transparent 2.7px); }
 .ui-topbar [data-slot="nav"] a {
-  display: inline-flex; align-items: center; height: var(--ctl-h); padding: 0 var(--pad); border-radius: var(--radius-2);
+  display: inline-flex; align-items: center; height: var(--bar-ctl); padding: 0 10px; border-radius: var(--radius-2);
   color: var(--text-2); text-decoration: none; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .ui-topbar [data-slot="nav"] a:hover { background: var(--surface-hover); color: var(--text-1); }
@@ -130,13 +138,18 @@
 
 /* One Commands button (UXS-003 rule 2): the word goes under 1500 px, the key under 1000 px. */
 .ui-topbar [data-slot="commands"] { display: flex; align-items: center; flex: none; }
-.ui-cmd { display: inline-flex; align-items: center; gap: var(--sp-2); height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-2);
+.ui-cmd { display: inline-flex; align-items: center; gap: var(--sp-2); height: 32px; box-sizing: border-box; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-2);
   background: var(--surface-0); color: var(--text-2); font: inherit; white-space: nowrap; cursor: pointer; }
 .ui-cmd:hover { background: var(--surface-hover); color: var(--text-1); }
 .ui-cmd svg { width: 15px; height: 15px; flex: none; }
 .ui-kbd { font: 500 var(--fs-1) var(--font-mono); color: var(--text-3); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 5px; }
 @media (max-width: 1500px) { .ui-cmd-word { display: none; } }
-@media (max-width: 1000px) { .ui-cmd .ui-kbd { display: none; } .ui-cmd { width: 30px; padding: 0; justify-content: center; } }
+@media (max-width: 1000px) { .ui-cmd .ui-kbd { display: none; } .ui-cmd { width: 32px; padding: 0; justify-content: center; } }
+/* a phone: the same right end, a thumb's size, 12 px from the edge */
+@media (max-width: 719.98px) {
+  .ui-topbar { --bar-ctl: var(--tap-min); padding-inline: var(--sp-3); }
+  .ui-topbar [data-slot="commands"] { margin-left: auto; } .ui-cmd { width: var(--tap-min); height: var(--tap-min); }
+}
 
 /* The provenance footer (UXS-003): where every number on the page comes from, in four fixed words (provenance.js). */
 .ui-prov { display: flex; align-items: center; gap: var(--sp-5); min-width: 0; padding: 0 var(--sp-4); border-top: 1px solid var(--line); background: var(--surface-1);

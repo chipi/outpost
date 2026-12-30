@@ -2,7 +2,8 @@
 // (the headline is the API's, each pair's sentences are the debrief rules'). window.__compare is the tests' handle: {ready, select(id), state()}.
 import { mountProvenance } from '../../lib/provenance.js';
 import { glyph } from '../../lib/status.js';
-import { API, $, el, json, mountPage, num, when } from './common.js';
+import { API, $, el, json, num, when } from './common.js';
+import { mountPage } from '../training/common.js';
 
 const [a, b] = location.pathname.split('/').filter(Boolean).map(decodeURIComponent).slice(-2);
 const debriefHref = (key) => `../../debrief/${key.split('/').map(encodeURIComponent).join('/')}`;
@@ -16,7 +17,7 @@ function verdictOf(r) {
 const S = { body: null, rows: [], sel: null, ready: false };
 window.__compare = { ready: false, select: (id) => select(id), state: () => ({ sel: S.sel, rows: S.rows.map((r) => r.id) }) };
 
-mountPage({ path: [{ label: 'Evaluations', href: '../../evaluations' }, { label: `${a} against ${b}` }] });
+mountPage([{ label: `${a} against ${b}` }], () => [], 'Evaluations');
 
 // the digits of a sentence, in Mono and underlined, as the debrief's numbers are
 function withNumbers(text, cls = 'cp-n') {

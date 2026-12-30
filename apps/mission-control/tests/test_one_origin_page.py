@@ -43,6 +43,10 @@ SHOTS = Path(os.environ.get("MISSION_CONTROL_SHOTS", Path.home() / ".cache" / "r
 SHOTS.mkdir(parents=True, exist_ok=True)
 
 
+END = """() => { const at = (q) => { const r = document.querySelector('.ui-topbar ' + q).getBoundingClientRect(); return [Math.round(innerWidth - r.right), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
+  const s = document.querySelector('.ui-topbar .stops'); return {commands: at('.ui-cmd'), theme: at('[data-slot=theme] button'), stop: s && Math.round(innerWidth - s.getBoundingClientRect().right)}; }"""   # where the bar ends
+
+
 def box_stl(sx, sy, sz) -> bytes:
     v = [(x, y, z) for x in (-sx / 2, sx / 2) for y in (-sy / 2, sy / 2) for z in (0.0, sz)]
     faces = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]
@@ -257,6 +261,18 @@ with sync_playwright() as p:
         errors[:] = [e for e in errors if "403" not in e]
         page.unroute("**/workshop/api/v1/projects/*")
 
+        was = page.viewport_size
+        for width, edge, size in ((1440, 16, 32), (390, 12, 44)):
+            page.set_viewport_size({"width": width, "height": 900})
+            boot(page, BASE + "/control/", "window.__mc && window.__mc.ready")
+            here = page.evaluate(END)
+            page.goto(BASE + "/web/three/")
+            page.wait_for_load_state("networkidle")
+            there = page.evaluate(END)
+            right = lambda bar: [[bar[k][0], *bar[k][2:]] for k in ("commands", "theme")]
+            check(f"at {width} px the bar ends the same in both apps: Commands, then the theme, {size} px tall and {edge} px from the edge", right(here) == right(there) and right(here)[1] == [edge, size, size], (here, there))
+            check(f"at {width} px only Mission Control has STOP: before them on a desktop, at the bottom of a phone", there["stop"] is None and (here["stop"] > here["commands"][0] + here["commands"][2] if width > 700 else here["stop"] == 0), (here, there))
+        page.set_viewport_size(was)
         page.goto(BASE + "/web/three/")
         page.wait_for_load_state("networkidle")
         check("the Observatory's own page loads from the same address", page.url.startswith(BASE + "/web/three/") and page.title().strip() != "", (page.url, page.title()))

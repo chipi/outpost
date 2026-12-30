@@ -36,10 +36,19 @@ export function switchHref(key, app, { root = MOUNT, observatory = null } = {}) 
 
 const WHY_DISABLED = "This page is not served behind the Observatory and was not given the Observatory's address, so it cannot say where this app is";
 const ORDER = ['observatory', 'control', 'workshop'];   // the switcher's order, not APPS's
+// one drawing per app, beside its name in the switcher: watch it again, send it somewhere, build and test it
+const ICON = {
+  observatory: '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>',
+  control: '<path d="M14 2L2 7l5 2 2 5z"/>',
+  workshop: '<path d="M13.6 4.4l-2.2 2.2-2-2 2.2-2.2a3.6 3.6 0 0 0-4.7 4.7L2.3 11.7a1.4 1.4 0 0 0 2 2l4.6-4.6a3.6 3.6 0 0 0 4.7-4.7z"/>',
+};
+const iconOf = (key) => { const s = document.createElement('span'); s.className = 'ui-switcher-icon'; s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${ICON[key]}</svg>`; return s; };
 const NARROW = '(max-width: 719.98px)';
 
-// The app switcher: the three apps as a list of links, the current one aria-current="page". It shows as a segmented control; under 720 px, or when
-// the bar has run short of width (it wraps or overflows), it collapses to the current app's name and a caret that opens the same list as a menu
+// The app switcher: the three apps as a list of links, each its icon and name, the current one aria-current="page". When the bar runs short of width
+// (it wraps or overflows) the other two keep their icon only (data-tight; the name stays for a screen reader and as the tooltip). When that is not
+// enough, and always under 720 px, it collapses to the current app's name and a caret that opens the same list as a menu
 // (Escape closes it). The bar's other children, STOP included, are never touched: the switcher is what gives way, first.
 function switcher(bar, app, opts) {
   const root = document.createElement('nav');
@@ -50,12 +59,12 @@ function switcher(bar, app, opts) {
   const toggle = document.createElement('button');
   toggle.type = 'button'; toggle.className = 'ui-switcher-toggle';
   toggle.setAttribute('aria-haspopup', 'true'); toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', id);
-  toggle.append(APPS[app].name, Object.assign(document.createElement('span'), { className: 'ui-switcher-caret', textContent: '▾' }));
+  toggle.append(iconOf(app), Object.assign(document.createElement('span'), { className: 'ui-switcher-name', textContent: APPS[app].name }), Object.assign(document.createElement('span'), { className: 'ui-switcher-caret', textContent: '▾' }));
   toggle.lastChild.setAttribute('aria-hidden', 'true');
   const links = {};
   for (const key of ORDER) {
     const li = document.createElement('li'), a = document.createElement('a');
-    a.textContent = APPS[key].name;
+    a.append(iconOf(key), Object.assign(document.createElement('span'), { className: 'ui-switcher-name', textContent: APPS[key].name }));
     if (key === app) a.setAttribute('aria-current', 'page');
     links[key] = a; li.append(a); list.append(li);
   }
@@ -64,7 +73,7 @@ function switcher(bar, app, opts) {
   const resolve = (observatory) => {
     for (const key of ORDER) {
       const a = links[key], href = switchHref(key, app, { root: opts.root, observatory });
-      if (href) { a.href = href; a.removeAttribute('aria-disabled'); a.removeAttribute('title'); }
+      if (href) { a.href = href; a.removeAttribute('aria-disabled'); if (key === app) a.removeAttribute('title'); else a.title = APPS[key].name; }
       else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); a.title = WHY_DISABLED; }
     }
   };
@@ -94,8 +103,11 @@ function switcher(bar, app, opts) {
   let queued = false;
   const fit = () => {
     queued = false;
+    root.removeAttribute('data-tight');
     if (mq.matches) return set(true);
     set(false);
+    if (!pressed()) return;
+    root.setAttribute('data-tight', '');
     set(pressed());
   };
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(fit); } };
