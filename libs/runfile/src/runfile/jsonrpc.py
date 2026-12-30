@@ -11,6 +11,8 @@ import json
 import socket
 import threading
 
+from . import told
+
 PARSE_ERROR = -32700        # the line is not JSON; its id cannot be read
 INVALID_REQUEST = -32600    # JSON, but not a request (not an object, or no method)
 METHOD_NOT_FOUND = -32601   # no such method on this socket
@@ -101,7 +103,7 @@ class Client:
     exception to raise (the gate's lease refusals); it gives None for the rest, which are an `RpcError`."""
 
     def __init__(self, path, timeout: float = 5.0, hello: dict | None = None, check_hello=None, errors=None):
-        self._errors = errors
+        self._errors, self._path = errors, str(path)
         self._sock = socket.socket(socket.AF_UNIX)
         self._sock.settimeout(timeout)
         self._sock.connect(str(path))
@@ -118,6 +120,23 @@ class Client:
                 raise
 
     def call(self, method: str, params: dict | None = None) -> dict:
+        kept = told.kept()
+        asked = kept.now() if kept else None
+        try:
+            line, msg = self._ask(method, params)
+        except Exception as exc:
+            if kept:
+                kept.heard(self._path, "call", None, method=method, params=params, asked=asked, failed=type(exc).__name__)
+            raise
+        if kept:
+            kept.heard(self._path, "call", line, method=method, params=params, asked=asked)
+        if "error" in msg:
+            raised = self._errors(method, msg["error"]) if self._errors else None
+            raise raised or RpcError(method, msg["error"])
+        return msg.get("result", {})
+
+    def _ask(self, method: str, params: dict | None) -> tuple:
+        """The reply to one request: (its line, the message)."""
         with self._lock:
             self._id += 1
             req = {"jsonrpc": "2.0", "id": self._id, "method": method}
@@ -131,11 +150,7 @@ class Client:
                     raise ConnectionError(f"{method}: the connection was closed before the reply")
                 msg = json.loads(line)
                 if msg.get("id") == self._id:
-                    break
-        if "error" in msg:
-            raised = self._errors(method, msg["error"]) if self._errors else None
-            raise raised or RpcError(method, msg["error"])
-        return msg.get("result", {})
+                    return line, msg
 
     def close(self) -> None:
         """Ends the connection now: closing the socket alone leaves it open for as long as `_f`, the file made of it, is held."""
@@ -162,7 +177,7 @@ class Stream:
                  timeout: float = 1.0, confirm: bool = False):
         self.latest = None
         self.error = None
-        self._notification, self._on_message = notification, on_message
+        self._notification, self._on_message, self._path = notification, on_message, str(path)
         self._stop = threading.Event()
         self._confirm, self._answered = confirm, threading.Event()
         if confirm:
@@ -197,6 +212,8 @@ class Stream:
                 for line in lines:
                     msg = json.loads(line)
                     if msg.get("method") == self._notification:
+                        if (kept := told.kept()) is not None:
+                            kept.heard(self._path, "stream", line)
                         self.latest = msg["params"]
                         try:
                             if self._on_message:
