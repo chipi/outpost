@@ -1,10 +1,10 @@
 # RFC-0067: Playback: a recorded drive through today's navigator
 
-**Status:** Draft, 2026-12-30. Nothing is built. The operator asked for this document first, written
-and reviewed, before any code. An advisor reviewed the first draft against the code the same day
-("accept with changes"); this is the text after it (section 10). If accepted, it is built after
-milestone A's final round and before milestone B ([open items](../wip/OPEN-ITEMS.md), "The order of
-the work").
+**Status:** Accepted by the operator, 2026-12-30, to be built after milestone A's final round and
+before milestone B ([open items](../wip/OPEN-ITEMS.md), "The order of the work"). Nothing is built.
+The operator asked with it for a test, before and after, that shows whether playback is worth
+having: section 7. An advisor reviewed the text against the code twice before that (section 11);
+section 7 was written after those reviews.
 **Date:** 2026-12-30
 **Builds on:** [ADR-0014](../adr/ADR-0014-replay-logging.md) (the duck's depth frames are recorded
 for replay), [RFC-0062](RFC-0062-one-simulated-clock.md) (the stepped clock),
@@ -195,8 +195,8 @@ A fixed set per robot, listed by checksum. A run that went wrong in a way worth 
 | --- | --- | --- |
 | 1 | The recording (4.1), for the duck and the LEGO robots | a few drives hold every row of section 3; its size and its cost to a tick are measured |
 | 2 | The position alone: the camera robot recorded on the stepped clock, then the duck | the camera robot's positions come out exactly, twice; for the duck a limit is written first and most of ten drives in known rooms stay within it |
-| 3 | Does it tell the truth? The same code twice; a change known to help (the camera robot's map correction, against wheels alone); one broken on purpose | no difference; better; worse |
-| 4 | The set of recordings, and one page that says how to use it | the next change to the duck's position is sorted by it before its round |
+| 3 | The test of its worth, first part (7.1): five questions, answered by playback and by driving | the rule of 7.1, written before the first answer |
+| 4 | The set of recordings, one page that says how to use it, and the test's second part (7.2) on the duck's next position change | the rule of 7.2 |
 
 **Second part, only when a question needs it, and with the operator's go then:**
 
@@ -207,12 +207,65 @@ A fixed set per robot, listed by checksum. A run that went wrong in a way worth 
 | 7 | The duck, recorded in real time | the limit is written first; most of ten drives in known rooms stay within it, and the share covered is told |
 
 **Where it stops.** If step 2 is not exact for the camera robot, the recording has a hole: found, or
-it ends there. If step 3 gives a wrong answer to a known question, it ends there too. If step 5 is
+it ends there. If step 3 fails its rule, it ends there too. If step 5 is
 not exact, the second part ends.
 
 How long the steps take is not estimated here.
 
-## 7. Risks
+## 7. The test of its worth: before and after
+
+Two things have to be true for playback to be worth having: **its answer is the one driving gives,**
+and **it comes much sooner.** Both are measured against the way we work today, which is driving
+before and after each change.
+
+### 7.1 Five questions, answered both ways
+
+On the camera robot, because its drives on the stepped clock are cheap enough to make many.
+
+| | The change | Expected |
+| --- | --- | --- |
+| 1 | none: the same code twice | no difference |
+| 2 | the map correction on, against wheels alone | better (known from driving) |
+| 3 | the gyro's rest rule off, wheels alone in both | worse (from its design, not known from a comparison) |
+| 4 | the views matched against a finer map | better (calculated only, never driven) |
+| 5 | broken on purpose: each view stamped 0.3 s late | worse |
+
+For each: playback answers first, on ten recorded drives of the old code, and its answer is written
+down with the time it took. Then the same question is driven, old and new, on the same ten starts.
+The measure is one for both: how far the believed position is from the true one, the median over
+each drive and the worst moment. "Better" and "worse" need the same direction in at least 9 of 10
+drives; else the answer is "no difference".
+
+The rule. It has passed when:
+
+- no answer is the opposite of the driven one, and at most one says "no difference" where driving
+  shows one or the reverse;
+- questions 1 and 5 are both right (a tool that sees a change where there is none, or misses a
+  broken one, is not used);
+- each answer took at most a tenth of the time its 20 drives last in real time, which is what they
+  would cost on the duck.
+
+### 7.2 One real change, on the duck
+
+The duck's next position change (put right from its own depth sensor) is made with playback: the
+versions tried are compared by it, and each one's answer and time is written down. **The version
+playback says is best then has to win by driving,** before and after, in known rooms, by a rule
+written first.
+
+- If it wins, playback did its work, and we know how many versions were sorted out without a drive.
+- If it does not, playback misled us once on the thing it is for. It is not used to choose again
+  until the reason is found.
+
+What is reported: versions tried, hours of playback, hours of driving, and how many of the drives'
+answers playback had right. How many hours were saved is an estimate and is called one: nobody
+drives the versions that were dropped.
+
+### 7.3 After that
+
+Every later change that is both played and driven adds a line to the same table. Three opposite
+answers in the last ten, and its use stops until they are explained.
+
+## 8. Risks
 
 - **The recording changes the drive.** One more file, and text made of each state and frame on the
   threads that read them. Step 1 measures it; the final round of milestone A runs without it.
@@ -222,22 +275,20 @@ How long the steps take is not estimated here.
   The position alone starts no program. The whole navigator is started by the runner's own command
   and no robot is brought up. Neither is a way to run a robot.
 
-## 8. Not covered
+## 9. Not covered
 
 The Observatory showing two runs side by side (its own item in the backlog; it could show a playback
 next to its recording). Learned drivers: their training data has its own path. Pictures. The robots'
 real hardware.
 
-## 9. Questions for the operator
+## 10. Decided by the operator, 2026-12-30
 
-1. **The position alone first, and the whole navigator only if a question needs it?** Recommended:
-   yes. It is the small part, the whole drive counts, and it is what the duck's next position work
-   needs.
-2. **Is the recording always on?** Recommended: off until step 1 has measured its size and cost;
-   then on for test rounds.
-3. **The hidden rooms stay out of the set** (4.5). Recommended: yes.
+1. The position alone is built first, the whole navigator only if a question needs it, with a new go.
+2. The recording is off until step 1 has measured its size and cost; then on for test rounds.
+3. The hidden rooms stay out of the set (4.5).
+4. Its worth is tested before it is relied on (section 7).
 
-## 10. What the review changed
+## 11. What the review changed
 
 The first draft played the whole navigator only, and said the believed position still counts after
 the parting. The advisor showed in the code that it does not: the moments of a fix, a look and a
