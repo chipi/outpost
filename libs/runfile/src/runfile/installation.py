@@ -82,7 +82,7 @@ DEFAULT = Path("~/.config/outpost/installation.json")
 KEYS = {"installation", "data", "index", "observatory", "state", "robots", "environments", "simulators", "telemetry", "runs", "models",
         "units", "readers", "catalog", "catalogs", "gateway", "import_key_file", "trainers", "train_service", "approval_key_file"}
 GATEWAY_KEYS = {"base_url", "key_file", "aliases"}
-GATEWAY_OPTIONAL = {"allow_test_frames", "stand_in"}
+GATEWAY_OPTIONAL = {"allow_test_frames", "stand_in", "free"}
 GATEWAY_COORDS = ("pixels", "xy1000", "yx1000")      # a model's own coordinate convention (RFC-0052 section 6; outpost_modelgate's COORDS)
 TRAINER_KEYS = {"name", "kind", "accelerator", "memory_gb"}
 TRAINER_OPTIONAL = {"owner", "rate_usd_per_h", "max_runtime", "keep_clear", "ends_before", "setup_min", "teardown_min"}
@@ -199,6 +199,7 @@ class ModelGateway:
     aliases: dict                         # model alias -> the coordinate convention that model answers in
     allow_test_frames: bool = False       # a fake or simulated reader's frame may be held and sent as origin `sim` (a demo or a test); never as `real`
     stand_in: bool = False                # what answers at base_url is a test's fake, no model: the perception process's recording and the run's check say `stand-in`, never `live`
+    free: tuple = ()                      # the aliases that cost nothing: a reply of theirs that names no price counts as 0 (LiteLLM leaves its cost header out at a price of 0); any other's counts at an assumed price
 
 
 @dataclass(frozen=True)
@@ -491,7 +492,10 @@ def _gateway(raw, bad) -> ModelGateway:
         raise bad("gateway.allow_test_frames must be true or false")
     if not isinstance(raw.get("stand_in", False), bool):
         raise bad("gateway.stand_in must be true or false")
-    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(aliases), raw.get("allow_test_frames", False), raw.get("stand_in", False))
+    free = raw.get("free", [])
+    if not (isinstance(free, list) and all(isinstance(a, str) and a in aliases for a in free)):
+        raise bad("gateway.free must be a list of names from gateway.aliases: the models that cost nothing")
+    return ModelGateway(raw["base_url"], _path(raw["key_file"]), dict(aliases), raw.get("allow_test_frames", False), raw.get("stand_in", False), tuple(free))
 
 
 def _port(v) -> bool:

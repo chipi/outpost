@@ -42,8 +42,9 @@ def depth_png(width: int, height: int, values: list) -> bytes:
 
 class Asker:
     def __init__(self, config: Config, image_path, gateway: Gateway, key: str, recording, clock_ns=time.time_ns, image=imageclient.image, say=lambda m: None, keep_frames=None, keep_depth=False,
-                 run_clock=None):
-        """`run_clock`: a stepped run's (`runclock.RunClock`), then `clock_ns` is its own; None on real time."""
+                 run_clock=None, free=False):
+        """`run_clock`: a stepped run's (`runclock.RunClock`), then `clock_ns` is its own; None on real time. `free`: the installation says the model costs nothing (`gateway.free`)."""
+        self.free = free
         self.run_clock = run_clock
         self.pictures = OrderedDict()       # {sha256: PNG}, the control seam's `picture` answers from it
         clock_ns = clock_ns if run_clock is None else run_clock.time_ns
@@ -114,8 +115,8 @@ class Asker:
             return {**self.latest, "wall_ns": self._clock()}
 
     def price(self) -> float:
-        """What the next call is taken to cost: the dearest so far, a free model's 0 included, or PRICE_ASSUMED_USD while no reply has named a price."""
-        return PRICE_ASSUMED_USD if self.dearest is None else self.dearest
+        """What the next call is taken to cost: the dearest so far, a free model's 0 included, or while no reply has named a price PRICE_ASSUMED_USD, 0 for a model the installation says is free."""
+        return (0.0 if self.free else PRICE_ASSUMED_USD) if self.dearest is None else self.dearest
 
     # ---- one ask --------------------------------------------------------------------------------------------------------------------------------
 

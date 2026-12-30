@@ -2,7 +2,7 @@
 host service gives it a replaced environment, `runfile.childenv.perception_env`), it checks that the profile fits the model and that the image socket answers, binds its control seam on a loopback
 port, writes its address file (the host service waits for it, as for a reader), and waits. It asks a model only between a controller's `record.start` and `record.stop`.
 
-    outpost-perception serve --profile P --image-socket S --state DIR --address-file F --gateway-base URL --model ALIAS --coords CONVENTION [--navigator-socket N] [--keep-frames DIR] [--name N] [--ready-s 30]
+    outpost-perception serve --profile P --image-socket S --state DIR --address-file F --gateway-base URL --model ALIAS --coords CONVENTION [--free] [--navigator-socket N] [--keep-frames DIR] [--name N] [--ready-s 30]
 
 The gateway is the installation's `gateway` block, which the host service reads and hands over: the base, the segment's alias and its coordinate convention as arguments, the key file's path in
 `OUTPOST_MODELGATE_KEY_FILE_VISION`.
@@ -68,7 +68,7 @@ def build(args, registry, key, gateway=None):
     gw = gateway or gatewayconf.gateway_for(registry, clock)
     timing = {} if clock is None else {"clock_ns": clock.time_ns, "stepped": True}
     rec = record.Recording(Path(args.state) / "recordings", cfg.segment, stand_in=getattr(args, "stand_in", False), **timing)
-    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), keep_depth=True, run_clock=clock,
+    asker = ask.Asker(cfg, args.image_socket, gw, key, rec, keep_frames=getattr(args, "keep_frames", None), free=getattr(args, "free", False), keep_depth=True, run_clock=clock,
                       **({} if clock is None else {"image": functools.partial(imageclient.image, timeout=STEPPED_IMAGE_S)}), say=lambda m: print(f"{PROTOCOL}: {m}", file=sys.stderr, flush=True))
 
     def make_loop(max_s, max_usd=None, names=()):
@@ -127,6 +127,7 @@ def main(argv=None) -> None:
     s.add_argument("--model", help="the alias of the model this process asks (the installation's first gateway alias)")
     s.add_argument("--coords", help="that alias's coordinate convention: pixels, xy1000 or yx1000")
     s.add_argument("--stand-in", action="store_true", help="the gateway is a test's fake (the installation's gateway.stand_in): every recording says so, and its run is never labelled live")
+    s.add_argument("--free", action="store_true", help="the installation says this model costs nothing (gateway.free): a reply that names no price counts as 0 against the goal's spending limit, not at the assumed price")
     s.add_argument("--keep-frames", type=Path, help="a diagnostic: keep every frame sent to the model in this folder, named by its image_sha256 (the call record's), with each frame's depth beside it as <image_sha256>.depth.png")
     s.add_argument("--clock", type=Path, metavar="SOCK", help="a stepped run's clock (RFC-0062), served by the simulator's gate program: the asks and the answers follow it")
     s.add_argument("--name", default="perception")

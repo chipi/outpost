@@ -376,6 +376,17 @@ for name, prices, usd, asks, spent, last in (
     check(f"money: {name}", r.asker.counts["calls"] == asks and abs(r.asker.counts["cost_usd"] - spent) < 1e-9 and r.asker.final == last and pc.check_result(got[-1]) == [], (r.asker.counts, r.asker.final))
     r.close()
 
+for name, prices, usd, asks, spent, last in (
+        ("a model the installation says is free and whose replies name no price is never cut (LiteLLM leaves the header out at a price of 0)", (None,), 0.02, 8, 0.0, None),
+        ("one said to be free whose reply names a price is counted at it, and cut", (None, 0.009), 0.02, 3, 0.018, "mission_budget")):
+    r = Rig("free-" + str(abs(hash(name)) % 10**6), priced(*prices))
+    r.asker.free = True
+    r.asker.begin(max_usd=usd)
+    for _ in range(8):
+        r.asker.ask_once()
+    check(f"money: {name}", r.asker.counts["calls"] == asks and abs(r.asker.counts["cost_usd"] - spent) < 1e-9 and r.asker.final == last, (r.asker.counts, r.asker.final))
+    r.close()
+
 # ---- the colour at the point (colour.py): a grey object a model calls blue is no blue cube ----------------------------------------------------------
 def painted(squares, half=6, filtered=False):
     """The picture as the image face writes it: grey, with a square of `rgb` round each `(x, y, rgb)`."""
