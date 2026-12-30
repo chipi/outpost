@@ -1,6 +1,7 @@
 # RFC-0065: A memory of things: what was seen, where, and whether it is still there
 
-**Status:** Proposed 2026-12-29. Step M1 is built (2026-12-30): a camera search is told where the site
+**Status:** Proposed 2026-12-29. Step M1 is built (2026-12-30): a camera search is told where the
+site
 last had what it looks for, and does nothing with it yet.
 **Date:** 2026-12-29
 **Follows:** [RFC-0016](RFC-0016-objects-and-semantic-map.md) (the semantic map),
@@ -32,7 +33,8 @@ Most of a memory exists. Read in the code on 2026-12-29, not run:
 2. **A remembered thing is not an obstacle.** It reaches no cost map. What the robot must not touch
    is the depth camera's and the range sensors' to say.
 3. **A remembered thing corrects no position.** Small things get moved. The walls do that work.
-4. **The memory holds what a robot saw.** No simulator truth and no scene file reaches it (ADR-0022).
+4. **The memory holds what a robot saw.** No simulator truth and no scene file reaches it
+(ADR-0022).
 5. **One record for one thing.** Whoever needs a thing later reads this record and keeps no second.
 
 ## 3. What is remembered
@@ -47,7 +49,9 @@ One record in the site's frame, the one Mission Control has:
 - whether it is fixed or can be moved, when the catalogue says; else it can be moved;
 - whether it was looked for and not seen since, and when.
 
-The new values go into the record's `evidence`, which is JSON, so the store keeps its version.
+What a camera sighting adds (where it was seen from, how sure that was) goes into the record's
+`evidence`, which is JSON and keeps the last five. What must stay goes into a table of its own
+(RFC-0066 section 11).
 
 **Things seen in passing cost nothing more.** A question names several things so that lookalikes
 compete for a name. Every one the model points at is a sighting for the memory. Only the goal's own
@@ -69,9 +73,11 @@ things can end the search.
 **In clear view** is the depth camera's answer; the map only picks where to stand, since it does not
 know a bag put down there since. For the same frame as the picture, all of these hold:
 
-- the place is inside the picture, with a margin for how unsure the position is plus the thing's size;
+- the place is inside the picture, with a margin for how unsure the position is plus the thing's
+  size;
 - it is within the distance at which the model has been shown to name such a thing;
-- the depth measured there is at the place or behind it, not in front of it. No depth there counts as
+- the depth measured there is at the place or behind it, not in front of it. No depth there counts
+  as
   not clear.
 
 **One remembered place gets few tries:** two standing places, and a third only when one of them had
@@ -91,7 +97,7 @@ memories of one kind, the robot tries the newer first, unless the older is in th
   that was not there on the last look is drawn faint.
 - While it runs, the task says which it is doing: "I saw it by the window, looking there first", or
   "It is not there any more, searching the room".
-- A thing can be named, and forgotten, by hand.
+- A thing can be named, and forgotten, by hand (RFC-0066 step T1).
 
 ## 6. Steps
 
@@ -103,8 +109,10 @@ memories of one kind, the robot tries the newer first, unless the older is in th
 | M4 | The map and the task's words in Mission Control | |
 | M5 | Likely rooms first | `navcore/seen.py` |
 
-**M1, built 2026-12-30.** `navcore.server.places_of` takes the site's objects of the goal's own kinds,
-the coloured cubes and things outside `kinds.json` included. The run's log has them (`remembered`) and
+**M1, built 2026-12-30.** `navcore.server.places_of` takes the site's objects of the goal's own
+kinds,
+the coloured cubes and things outside `kinds.json` included. The run's log has them (`remembered`)
+and
 no robot drives differently. They are kept apart from the search's own map, where a confirmed object
 counts as found. The table in section 1 is as it was before this step.
 
@@ -124,13 +132,15 @@ sides, the free colour reader first.
   moved, and the two are judged apart.
 - **It helps** when the 12 that stayed need at most half the pictures and half the distance of the
   side without memory, with no fewer things found.
-- **A moved thing** may cost one remembered place more: the drive to it and its looks. More than that
+- **A moved thing** may cost one remembered place more: the drive to it and its looks. More than
+  that
   fails it.
 - **It is refused** by a false find at a remembered place, by more false finds than the side without
   memory, or by one moved thing found without the memory and not with it.
 - **No result:** a run with a real-time factor under 0.95, or a gap over 1 s in the true positions.
   It is run again. The sides alternate, in an order written down before the first run.
-- **First a trial** in one layout, which does not count. All of it waits until the robot can back out
+- **First a trial** in one layout, which does not count. All of it waits until the robot can back
+  out
   of a tight place, or having no room to turn would decide much of it.
 - **Likely rooms** (M5) are tried apart, in homes where 7 of 10 things are where one expects them
   and 3 are not. They stay only if the whole set needs less distance; the 3 are reported by
