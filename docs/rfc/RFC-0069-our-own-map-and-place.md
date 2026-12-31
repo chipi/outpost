@@ -227,7 +227,7 @@ never by the module.
 | --- | --- |
 | Depth alone is not good enough | known after step 2, before a robot depends on it. The lidar is on hand |
 | A wrong recognition bends the whole map | the four conditions of section 4; a test made to provoke it |
-| The OAK measures blank walls badly | the worse simulator setting; the real answer is step 6 |
+| The OAK measures blank walls badly | a short recording with the camera, standing still, can say it early (the operator's); the full answer is step 6 |
 | Too slow for the robot's computer | time is measured from step 0 |
 | `maploc`'s core does not take to driving | known after step 0; then Python, on the same method |
 
