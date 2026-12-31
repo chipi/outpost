@@ -9,7 +9,7 @@ A thing seen by the band above and one too low for it are asked of different ray
 import math
 
 LOOKS = 3
-BEYOND_M = 0.15             # a ray that ends this much behind a place passed through it: more than a view's noise and the belief's error within a few seconds
+PAST_M = 0.15             # a ray that ends this much behind a place passed through it: more than a view's noise and the belief's error within a few seconds
 SIDE_M = 0.05               # the rays on both sides of a place must pass too: one ray beside a thin leg is no answer about the leg
 GAP_M = 0.035               # rays farther apart than this at a place leave a hole a leg fits in: a thing too near for the camera gives no return, and that is not a look at it
 KEEP_M = 0.03               # two sightings nearer than this are one point (the navigator's spacing)
@@ -84,6 +84,6 @@ class _Rays:
         edges = [-side, *(a for a, _ in near), side]
         if any((q - p) * d > GAP_M for p, q in zip(edges, edges[1:])):
             return None
-        if any(abs(r - d) < BEYOND_M for _, r in near):
+        if any(abs(r - d) < PAST_M for _, r in near):
             return False
-        return True if all(r >= d + BEYOND_M for _, r in near) else None
+        return True if all(r >= d + PAST_M for _, r in near) else None

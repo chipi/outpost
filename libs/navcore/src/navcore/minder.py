@@ -47,10 +47,10 @@ class Minder:
         if pose is None:
             return              # no place for its instant: a wrong point is worse than a missing one the next view gives
         new, gone = self.near.take(pose, *([tuple(p[:2]) for p in got.get(k) or []] for k in ("points", "free", "low", "low_clear")), tuple((got.get("origin") or (0.0, 0.0))[:2]))
+        self.nav.blocked.extend(new)        # before the clearing below, which leaves the camera's memory with what is in `blocked`
         if gone:
             lost = set(gone)
             self.nav._keep_blocked([b for b in self.nav.blocked if b not in lost])
-        self.nav.blocked.extend(new)
 
     def _pose_at(self, t_ns: int) -> tuple | None:
         held = list(self.nav.loc._odom)

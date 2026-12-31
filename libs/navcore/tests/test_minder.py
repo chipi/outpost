@@ -167,6 +167,18 @@ nav._own.sight({"captured_at_ns": 999, "points": [[1.0, 0.5]]})
 nav._own.take()
 check("a picture of an instant without odometry adds nothing", len(nav.blocked) == 3)
 
+nav = Nav()
+nav._keep_blocked = lambda keep: (setattr(nav, "blocked", keep), nav._own.near.keep(keep))      # as the navigator's
+nav.loc._odom = [(t, (0.0, 0.0, 0.0)) for t in range(0, 1000, 10)]
+fan = lambda at: [[at(k / 50.0) * math.cos(k / 50.0), at(k / 50.0) * math.sin(k / 50.0)] for k in range(-20, 21)]
+nav._own.sight({"captured_at_ns": 5, "points": [[1.0, 0.0]]})
+nav._own.take()
+for k in range(3):
+    nav._own.sight({"captured_at_ns": 15 + 10 * k, "points": fan(lambda a: 1.2 if k == 2 and a > 0.2 else 3.0)})
+    nav._own.take()
+check("a thing gone and a new one in the same view: the new one is remembered as the camera's, to be forgotten in its turn", nav.blocked and (1.0, 0.0) not in nav.blocked and set(nav.blocked) == set(nav._own.near.points()),
+      (nav.blocked, nav._own.near.points()))
+
 # ---- the tour ----
 nav = Nav()
 ex = HomeExplorer(nav, Path(tempfile.mkdtemp(prefix="minder-")))
