@@ -55,6 +55,7 @@ class Nav:
     ring_m, pivot_obstacle_m, pivot_drop_m, mapd = 0.15, 0.16, 0.0, None
 
     def __init__(self):
+        self.fp, self._following = types.SimpleNamespace(radius_m=0.11), None
         self.localisation = self.loc = Loc(self)
         self.loc._odom, self.blocked, self.drops, self._moves, self.events, self.sent = [], [], [], [], [], []
         self.seen, self.t0, self._t0, self.on_lost = [["?"] * 120 for _ in WALL], 0.0, 0.0, None

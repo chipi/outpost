@@ -687,8 +687,8 @@ is not in this tree.
   true or false (`bad_place` otherwise), and `bad_place` when no map is being drawn. There is no way
   yet to leave a map on a real robot but a restart of the referee.
 - **`range.view`** (the view socket) asked with `{map: true}` adds to `points`: `free`, `low`,
-  `low_clear`, `origin`, `sensor`, `sigma_m` and `field {fov_rad, near_m, far_m}`; see "The launch
-  argument `--view`". Asked without, it answers as before.
+  `low_clear`, `floor`, `floor_missing`, `origin`, `sensor`, `sigma_m` and `field {fov_rad,
+  near_m, far_m}`; see "The launch argument `--view`". Asked without, it answers as before.
 
 ## 1.16: `budget.usd` and `progress.spend`, what a goal may cost and what it did
 
@@ -731,6 +731,16 @@ and `field {fov_rad, near_m, far_m}`; `free` and `field` only when the profile n
 It never gives a picture: the image socket is held by
 the perception process and the simulated camera's reader, and never by the navigator (RFC-0053 Q15,
 amended 2026-12-30).
+
+`floor` and `floor_missing` say where, within the same 1.8 m, the camera saw the floor and where a
+ray went through the floor's height and met something 5 cm or more under it (a stairwell), each
+place once per 5 cm. A robot that draws its own map keeps away from a place that was missing in
+three views in a row, and stops before floor its camera has not seen. Where it was put down, floor
+nearer than its camera measures is taken as given. A robot whose views say nothing of the floor (a
+lidar alone) is not held to this, and nothing here keeps it from a stairwell.
+
+In the LEGO robots' simulator a scene's `drop` hazard is a hole: the camera sees into it, and a
+robot whose middle comes over it falls. A challenge room (`kind: challenge`) keeps its flat floor.
 
 On a map it knows, the navigator asks for a view every 0.4 s and puts its position right on the
 map's walls with it. What it remembers (boxes, obstacles) stays where it was put. Without a map or

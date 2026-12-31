@@ -1,0 +1,114 @@
+"""Which floor the camera of a robot that draws its own map has seen, and where it saw that there is none (`own_map@1`, RFC-0069 step 4). Its map says what stands on the floor, never that
+there is a floor: a stairwell is as empty as a corridor on it (2026-12-31, the first tours of a home drove across one).
+
+    take(pose, floor, missing)   one view, in the robot's frame: `floor` the places where it saw the floor, `missing` where it saw something lower through it
+    points(robot, ring_m)        what the planner keeps the robot's ring away from: every missing place, and the unseen ones it came up to
+    unseen(way)                  the first place on a way, a few decimetres ahead, whose floor nobody saw
+
+A place is missing after LOOKS views in a row and floor again after LOOKS in a row, so one bad picture neither closes a way nor opens one. Where the robot has stood is floor. So is what lies round
+the place it was put down at: that is nearer than its camera measures, and whoever put it there saw it.
+
+A robot with nothing that sees the floor (a lidar alone) is not held to any of this, and nothing here keeps it from a stairwell."""
+
+import math
+
+CELL_M = 0.05
+LOOKS = 3
+NEXT_M = 0.10               # a place counts as seen when the floor was seen this near it: a view's rays leave small gaps
+STEP_M = 0.05
+
+
+class Ground:
+    def __init__(self, body_m: float):
+        self.body_m = body_m
+        self.given_m = 0.0              # how far round its first place the floor is taken as given: the camera's nearest, once a view says it
+        self._at = (0.0, 0.0, 0.0)      # where this memory's own frame lies on the map: a moved frame moves this and no cell
+        self._began: tuple | None = None
+        self._floor: set = set()
+        self._missing: dict = {}        # cell -> [looks in a row that say missing, looks in a row that say floor, whether it counts as missing]
+        self._shut: set = set()         # unseen places the robot came up to; seen as floor, they open again
+
+    def move(self, d: tuple) -> None:
+        """The map's frame changed by d (x, y, yaw)."""
+        x, y, a = self._at
+        c, s = math.cos(d[2]), math.sin(d[2])
+        self._at = (d[0] + c * x - s * y, d[1] + s * x + c * y, a + d[2])
+
+    def take(self, pose: tuple, floor: list, missing: list, near_m: float = 0.0) -> bool:
+        """True when a place became missing or stopped being it."""
+        self._stand(pose)
+        self.given_m = max(self.given_m, near_m)
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+
+        def cells(points):
+            return {self._cell((pose[0] + c * x - s * y, pose[1] + s * x + c * y)) for x, y in points}
+        gone = cells(missing)
+        seen = cells(floor) - gone
+        self._floor |= seen
+        self._shut -= seen
+        changed = False
+        for q in gone:
+            e = self._missing.setdefault(q, [0, 0, False])
+            e[0], e[1] = e[0] + 1, 0
+            if e[0] >= LOOKS and not e[2]:
+                e[2] = changed = True
+        for q in seen & self._missing.keys():
+            e = self._missing[q]
+            e[0], e[1] = 0, e[1] + 1
+            if e[1] >= LOOKS:
+                changed = changed or e[2]
+                del self._missing[q]
+        return changed
+
+    def points(self, robot: tuple | None = None, ring_m: float = 0.0) -> list:
+        """An unseen place within `ring_m` of the robot is left out: it holds the robot (`unseen`), and as a thing to stay away from it would shut the robot in where it stands."""
+        shut = [p for p in map(self._place, self._shut) if robot is None or math.dist(p, robot[:2]) > ring_m]
+        return [self._place(q) for q, e in self._missing.items() if e[2]] + shut
+
+    def missing(self) -> int:
+        return sum(e[2] for e in self._missing.values())
+
+    def unseen(self, way: list) -> tuple | None:
+        for a, b in zip(way, way[1:]):
+            n = max(1, math.ceil(math.dist(a[:2], b[:2]) / STEP_M))
+            for i in range(1, n + 1):
+                p = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+                if not self._known(p):
+                    return p
+        return None
+
+    def shut(self, p: tuple) -> bool:
+        """An unseen place on the way is one to stay away from until its floor is seen. False: it was one already."""
+        q = self._cell(p)
+        had = q in self._shut
+        self._shut.add(q)
+        return not had
+
+    def _known(self, p: tuple) -> bool:
+        local = self._local(p)
+        if self._began is not None and math.dist(local, self._began) <= self.given_m + self.body_m:
+            return True
+        cx, cy = self._cell(p)
+        r = round(NEXT_M / CELL_M)
+        return any((cx + dx, cy + dy) in self._floor for dx in range(-r, r + 1) for dy in range(-r, r + 1) if math.hypot(dx, dy) * CELL_M <= NEXT_M)
+
+    def _stand(self, pose: tuple) -> None:
+        if self._began is None:
+            self._began = self._local(pose)
+        cx, cy = self._cell(pose)
+        r = math.ceil(self.body_m / CELL_M)
+        self._floor |= {(cx + dx, cy + dy) for dx in range(-r, r + 1) for dy in range(-r, r + 1) if math.hypot(dx, dy) * CELL_M <= self.body_m}
+
+    def _local(self, p: tuple) -> tuple:
+        c, s = math.cos(self._at[2]), math.sin(self._at[2])
+        x, y = p[0] - self._at[0], p[1] - self._at[1]
+        return (c * x + s * y, c * y - s * x)
+
+    def _cell(self, p: tuple) -> tuple:
+        x, y = self._local(p)
+        return (math.floor(x / CELL_M), math.floor(y / CELL_M))
+
+    def _place(self, q: tuple) -> tuple:
+        x, y = (q[0] + 0.5) * CELL_M, (q[1] + 0.5) * CELL_M
+        c, s = math.cos(self._at[2]), math.sin(self._at[2])
+        return (self._at[0] + c * x - s * y, self._at[1] + s * x + c * y)

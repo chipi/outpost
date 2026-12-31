@@ -69,6 +69,42 @@ def low(values, width: int, height: int, k: dict, mount: dict, reach_m: float, c
     return things, clear
 
 
+BELOW_M = 0.05                 # a surface this far under the floor is seen through a hole in it: more than a body's tilt and a view's noise make of a floor within `reach_m`
+FLOOR_ROWS = 160
+FLOOR_CELL_M = 0.05
+
+
+def ground(values, width: int, height: int, k: dict, mount: dict, reach_m: float, columns: int = COLUMNS) -> tuple:
+    """(floor, missing) within `reach_m`, each place once per FLOOR_CELL_M: where the floor was seen, and where a ray went through the floor's height and met something BELOW_M or more under
+    it. A missing place is where the ray crossed the floor's height, which is inside the hole, not what it met down there. A ray that met nothing says nothing."""
+    rot = _rotation(mount)
+    floor, missing = {}, {}
+    for i in range(columns):
+        u = int((i + 0.5) * width / columns)
+        a = -(u + 0.5 - k["cx"]) / k["fx"]
+        for j in range(FLOOR_ROWS):
+            v = int((j + 0.5) * height / FLOOR_ROWS)
+            mm = values[v * width + u]
+            if not mm:
+                continue
+            b = -(v + 0.5 - k["cy"]) / k["fy"]
+            dx, dy, dz = (r[0] + r[1] * a + r[2] * b for r in rot)
+            z = mm / 1000.0
+            up = z * dz + mount["z_m"]
+            if up >= LOW_M[0] or dz >= 0:
+                continue
+            if up <= -BELOW_M:
+                z, into = -mount["z_m"] / dz, missing
+            elif up > -LOW_M[0]:
+                into = floor
+            else:
+                continue
+            if math.hypot(z * dx, z * dy) <= reach_m:
+                x, y = z * dx + mount["x_m"], z * dy + mount["y_m"]
+                into.setdefault((math.floor(x / FLOOR_CELL_M), math.floor(y / FLOOR_CELL_M)), (round(x, 3), round(y, 3)))
+    return list(floor.values()), list(missing.values())
+
+
 def free(values, width: int, height: int, k: dict, mount: dict, far_m: float, columns: int = COLUMNS, band: tuple = BAND_M) -> list:
     """The end points, in the robot's frame, of the columns whose ray met nothing up to `far_m`: a row with no return whose ray is still inside the band at `far_m`
     (it started in the band, so it never left it: a ray that goes up over a low thing or down to a floor is no free ray), in a column with no band point. The row that

@@ -36,7 +36,7 @@ BLOCK = {"kind": "depth_image", "sensor": "oak", "source": "image", "width_px": 
 K = depthcamera.intrinsics(BLOCK)
 
 
-def render_of(wall_x=None, box=None):
+def render_of(wall_x=None, box=None, hole=None):
     """The gate's answer for a floor, a wall across x = wall_x (if any) and a box (x, y0, y1, top): each pixel's ray met with each plane, float32 metres along the optical axis."""
     rot, out = depthslice._rotation(MOUNT), []
     for v in range(H):
@@ -44,6 +44,8 @@ def render_of(wall_x=None, box=None):
             d = (1.0, -(u + 0.5 - K["cx"]) / K["fx"], -(v + 0.5 - K["cy"]) / K["fy"])
             dx, dy, dz = (sum(r[i] * d[i] for i in range(3)) for r in rot)
             hits = [-MOUNT["z_m"] / dz] if dz < -1e-9 else []
+            if hole and hits and hole[0] < MOUNT["x_m"] + hits[0] * dx < hole[1] and hole[2] < hits[0] * dy < hole[3]:       # through it, onto its bottom or its far side
+                hits = [min(-(MOUNT["z_m"] + hole[4]) / dz, (hole[1] - MOUNT["x_m"]) / dx)]
             for x, y0, y1, top in ([(wall_x, -9, 9, 2.0)] if wall_x else []) + ([box] if box else []):
                 if dx > 1e-9:
                     t = (x - MOUNT["x_m"]) / dx
@@ -73,8 +75,12 @@ def view_of(render, block=BLOCK, **kw):
 
 # ---- what the fields say ---------------------------------------------------------------------------------------------------------
 open_space = view_of(render_of())
-check("a view carries points, free, low, low_clear, origin, sensor, sigma_m and field",
-      {"status", "captured_at_ns", "points", "free", "low", "low_clear", "origin", "sensor", "sigma_m", "field"} == set(open_space), sorted(open_space))
+check("a view carries points, free, low, low_clear, floor, floor_missing, origin, sensor, sigma_m and field",
+      {"status", "captured_at_ns", "points", "free", "low", "low_clear", "floor", "floor_missing", "origin", "sensor", "sigma_m", "field"} == set(open_space), sorted(open_space))
+check("on a whole floor the floor is seen, and none is missing", len(open_space["floor"]) > 100 and open_space["floor_missing"] == [], (len(open_space["floor"]), open_space["floor_missing"][:3]))
+pit = view_of(render_of(hole=(1.2, 1.7, -0.3, 0.3, 0.4)))
+check("a hole 0.4 m deep is missing floor, every place of it inside the hole", len(pit["floor_missing"]) >= 8 and all(1.2 <= x <= 1.7 and -0.3 <= y <= 0.3 for x, y in pit["floor_missing"]), pit["floor_missing"][:4])
+check("and no floor is seen in it", not any(1.22 < x < 1.6 and -0.28 < y < 0.28 for x, y in pit["floor"]), [p for p in pit["floor"] if 1.22 < p[0] < 1.6 and abs(p[1]) < 0.28][:4])
 check("origin is the mount's [x, y, z], the sensor its id, sigma_m the profile's noise.range_sd_m", open_space["origin"] == [0.08, 0.0, 0.145] and open_space["sensor"] == "oak" and open_space["sigma_m"] == 0.02, open_space)
 check("field is the horizontal view in radians and the camera's near and far limits",
       abs(open_space["field"]["fov_rad"] - math.radians(69.0)) < 1e-9 and open_space["field"]["near_m"] == 0.8 and open_space["field"]["far_m"] == 4.0, open_space["field"])

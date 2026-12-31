@@ -51,7 +51,8 @@ class MjWorld:
 
     def __init__(self, boxes: list, bounds: list | None, params: WorldParams | None = None, start: tuple = (0.0, 0.0, 0.0),
                  scene_id: str = "", scene_sha256: str = "", scene_path: str = "", scene_checksum: str = "",
-                 robot: Path | str | None = None, objects: list | tuple = (), markings: list | tuple = (), ground: dict | None = None):
+                 robot: Path | str | None = None, objects: list | tuple = (), markings: list | tuple = (), ground: dict | None = None,
+                 drops: list | tuple = ()):
         self.params = params or WorldParams()
         self.params.validate()
         self.scene_id, self.scene_sha256 = scene_id, scene_sha256
@@ -64,11 +65,14 @@ class MjWorld:
         self._boxes = boxes
         check_start(boxes, bounds, self.params, start)
         spec = mujoco.MjSpec.from_file(str(robot))
-        mj_scene.add_scene(spec, boxes, bounds, objects, markings, ground)
+        mj_scene.add_scene(spec, boxes, bounds, objects, markings, ground, drops)
         self._add_ultrasonic(spec)
         self._kit_sites = self._add_kit(spec)
         self.model = spec.compile()
         self.data = mujoco.MjData(self.model)
+        self.drops = [tuple(d) for d in drops]
+        self._floor = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+        self._floor_bits = int(self.model.geom_contype[self._floor]), int(self.model.geom_conaffinity[self._floor])
         self._box_geoms = np.array([mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, b.name) for b in boxes], dtype=int)
         self.contact = False
         self._carry = 0.0                 # physics time owed to MuJoCo's step, so odd-length steps lose nothing over a run
@@ -297,11 +301,19 @@ class MjWorld:
         if start is not None:
             check_start(self._boxes, self.bounds, self.params, start)         # raises ValueError for a pose inside a box or outside the bounds
             self.start = start
+        self._carried(True)
         self._place(self.start, self._rest_z)
         self._carry = 0.0
         self.contact = False
         if self._track is not None:
             self.track_posture()
+
+    def _carried(self, on: bool) -> None:
+        self.model.geom_contype[self._floor], self.model.geom_conaffinity[self._floor] = self._floor_bits if on else (0, 0)
+
+    def _over_drop(self) -> bool:
+        x, y = self.data.qpos[self._free_qpos:self._free_qpos + 2]
+        return any(x0 < x < x1 and y0 < y < y1 for x0, x1, y0, y1 in self.drops)
 
     def pose(self) -> tuple:
         q = self._free_qpos
@@ -359,6 +371,8 @@ class MjWorld:
         # touching at any physics step of this one: a robot pushed against a wall hops by a millimetre and would flicker if only the last were read
         self.contact = False
         for _ in range(n):
+            if self.drops and self._over_drop():
+                self._carried(False)      # its middle is over the hole: it falls, and stays fallen until a reset
             mujoco.mj_step(self.model, self.data)
             c = self.data.contact[:self.data.ncon]
             self.contact = self.contact or bool(np.isin(c.geom1, self._box_geoms).any() or np.isin(c.geom2, self._box_geoms).any())

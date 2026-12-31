@@ -1,0 +1,150 @@
+"""The floor a robot that draws its own map has seen, and the floor that is not there (navcore.ground, minder). No robot, no simulator.
+
+    cd libs/navcore && uv run --frozen python tests/test_ground.py
+"""
+
+import json
+import math
+import sys
+import types
+from pathlib import Path
+
+from navcore import minder
+from navcore.grid import LETHAL_COST, CostGrid, plan
+from navcore.ground import CELL_M, LOOKS, Ground
+from navcore.navigator import Navigator
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{str(detail)[:300]}]" if detail != "" else ""))
+    if not cond:
+        failures.append(name)
+
+
+HOLE = (1.0, 1.4, -0.35, 0.35)
+
+
+def view(pose, hole=HOLE):
+    """What a camera that measures from 0.8 to 1.8 m says of the floor, in the robot's frame."""
+    floor, missing = [], []
+    for i in range(-20, 21):
+        for j in range(21):
+            r, a = 0.8 + j * 0.05, i * math.radians(34) / 20
+            x, y = r * math.cos(a), r * math.sin(a)
+            c, s = math.cos(pose[2]), math.sin(pose[2])
+            mx, my = pose[0] + c * x - s * y, pose[1] + s * x + c * y
+            (missing if hole and hole[0] < mx < hole[1] and hole[2] < my < hole[3] else floor).append((x, y))
+    return floor, missing
+
+
+# ---- a place without floor -------------------------------------------------------------------------------------------------------
+g = Ground(0.11)
+changes = [g.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0)), 0.8) for _ in range(LOOKS)]
+check("a hole counts after LOOKS views in a row and not before", changes == [False] * (LOOKS - 1) + [True] and g.points(), changes)
+check("every point of it lies in the hole, but for the cell its edge cuts", all(HOLE[0] - CELL_M < x < HOLE[1] + CELL_M and HOLE[2] - CELL_M < y < HOLE[3] + CELL_M for x, y in g.points()))
+n = len(g.points())
+for _ in range(50):
+    g.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0)), 0.8)
+check("looked at on and on it stays the same points", len(g.points()) == n, (n, len(g.points())))
+one = Ground(0.11)
+one.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0)), 0.8)
+for _ in range(5):
+    one.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0), None), 0.8)
+one.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0)), 0.8)
+check("one bad picture now and then closes nothing", not one.points())
+back = [g.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0), None), 0.8) for _ in range(LOOKS)]
+check("seen as floor LOOKS times in a row, it is floor again", back == [False] * (LOOKS - 1) + [True] and not g.points(), (back, len(g.points())))
+
+# ---- the frame of the map moves ---------------------------------------------------------------------------------------------------
+g = Ground(0.11)
+for _ in range(LOOKS):
+    g.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0)), 0.8)
+was = g.points()
+for _ in range(40):
+    g.move((0.02, -0.01, 0.01))
+    g.move((0.013, 0.004, -0.01))
+c, s, moved = 1.0, 0.0, was
+for _ in range(40):
+    for d in ((0.02, -0.01, 0.01), (0.013, 0.004, -0.01)):
+        c, s = math.cos(d[2]), math.sin(d[2])
+        moved = [(d[0] + c * x - s * y, d[1] + s * x + c * y) for x, y in moved]
+check("eighty small moves of the map's frame carry it along with no rounding", max(math.dist(a, b) for a, b in zip(moved, g.points())) < 1e-6)
+
+# ---- floor nobody saw -------------------------------------------------------------------------------------------------------------
+g = Ground(0.11)
+g.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0), None), 0.8)
+check("where it starts it is not locked in: every way out as far as its camera's nearest is taken as given",
+      all(g.unseen([(0.0, 0.0), (0.8 * math.cos(a), 0.8 * math.sin(a))]) is None for a in [k * math.tau / 16 for k in range(16)]))
+check("and on over the floor it saw", g.unseen([(0.0, 0.0), (1.7, 0.0)]) is None)
+off = g.unseen([(0.0, 0.0), (-1.5, 0.0)])
+check("behind it, past that, nobody saw the floor", off is not None and -1.1 < off[0] < -0.9, off)
+check("said once", g.shut(off) and not g.shut(off))
+check("and the place is one to stay away from", any(math.dist(p, off) < 0.05 for p in g.points()))
+g.take((-0.0, 0.0, math.pi), *view((0.0, 0.0, math.pi), None), 0.8)
+check("until the camera sees its floor", not g.points() and g.unseen([(0.0, 0.0), (-1.5, 0.0)]) is None, g.points())
+g.take((-3.0, 1.0, 0.0), [], [], 0.8)
+check("where the robot stands is floor", g.unseen([(-3.0, 1.0), (-2.95, 1.0)]) is None)
+
+# ---- the minder stops, and the plan goes round -------------------------------------------------------------------------------------
+sent, said = [], []
+nav = types.SimpleNamespace(ring_m=0.15, loco=types.SimpleNamespace(cruise_mps=0.5, brake_mps2=1.0), fp=types.SimpleNamespace(radius_m=0.11), move=lambda tw: sent.append(tw.vx), record=lambda **e: said.append(e["event"]), blocked=[], _keep_blocked=None,
+                            loc=types.SimpleNamespace(_odom=[(0, (0, 0, 0)), (10, (0, 0, 0))]), abort=None,
+                            localisation=types.SimpleNamespace(pose=lambda: (0.9, 0.0, 0.0), to_map=lambda p: p, rest=None, lost=False, ended=False))
+m = minder.Minder(nav)
+st = types.SimpleNamespace(target_index=0)
+nav._following = ([(1.5, 0.0), (2.5, 0.0)], st)
+m.ground.take((0.0, 0.0, 0.0), [], [], 0.8)
+m.mind()
+check("a robot whose sensors say nothing of the floor is not held", not sent and not said)
+m.sight({"captured_at_ns": 5, "points": [], "field": {"near_m": 0.8}, "floor": [], "floor_missing": []})
+m.take()
+m.mind()
+check("floor unseen just ahead of it: it stops, says so, and asks for a new plan", sent and sent[-1] == 0.0 and said == ["floor_unseen"] and m.plan_again() and not m.plan_again(), (sent, said))
+sent.clear()
+for _ in range(20):
+    m.ground.take((0.0, 0.0, 0.0), *view((0.0, 0.0, 0.0), None), 0.8)
+m.mind()
+check("how far it looks ahead is its own stopping distance: its radius, 0.4 s at its speed, and its braking", abs(m._stop_m() - (0.11 + 0.2 + 0.125)) < 1e-9, m._stop_m())
+check("seen, it drives on", not sent and not m.plan_again(), sent)
+floor, missing = view((0.0, 0.0, 0.0))
+for _ in range(LOOKS):
+    m.sight({"captured_at_ns": 5, "points": [], "field": {"near_m": 0.8}, "floor": floor, "floor_missing": missing})
+    m.take()
+check("a hole in the camera's views is said once and planned again for", said.count("floor_missing") == 1 and m.plan_again(), said)
+
+other = types.SimpleNamespace(keepout=[(1.0, 2.0)], semantic=None, object_costs=False, sighted_costs=False, _own=None)
+check("the planner's points of a robot that draws no map are what they were", Navigator.semantic_points(other) == [(1.0, 2.0)])
+other._own = m
+check("of one that does, the hole's with them", len(Navigator.semantic_points(other)) == 1 + len(m.ground.points()) > 1)
+feet = Ground(0.11)
+feet.take((0.0, 0.0, 0.0), [], [])
+feet.shut((0.2, 0.0))
+check("an unseen place at its feet holds the robot and does not shut it in; from farther off it is one to stay away from",
+      feet.points((0.1, 0.0, 0.0), 0.15) == [] and len(feet.points((-0.2, 0.0, 0.0), 0.15)) == 1 and feet.unseen([(0.0, 0.0), (0.3, 0.0)]) is not None)
+
+# ---- a home's landing beside its stairwell -----------------------------------------------------------------------------------------
+REPO = Path(__file__).resolve().parents[3]
+home = json.loads((REPO / "scenes" / "apartment" / "scene.json").read_text())
+fp = json.loads((REPO / "robots" / "ev3-base-oak" / "profile.json").read_text())["footprint"]
+x0, x1, y0, y1 = home["bounds"]
+w, h = round((x1 - x0) / 0.05), round((y1 - y0) / 0.05)
+cells = ["."] * (w * h)
+for b in home["boxes"]:
+    if b["z1"] <= 0.05 or b["z0"] >= fp["height_m"]:
+        continue
+    for i in range(max(0, int((b["cx"] - b["hx"] - x0) / 0.05)), min(w, math.ceil((b["cx"] + b["hx"] - x0) / 0.05))):
+        for j in range(max(0, int((b["cy"] - b["hy"] - y0) / 0.05)), min(h, math.ceil((b["cy"] + b["hy"] - y0) / 0.05))):
+            cells[j * w + i] = "#"
+drop = home["hazards"][0]
+hole = [(drop["x0"] + (i + 0.5) * 0.05, drop["y0"] + (j + 0.5) * 0.05) for i in range(round((drop["x1"] - drop["x0"]) / 0.05)) for j in range(round((drop["y1"] - drop["y0"]) / 0.05))]
+costs = CostGrid.from_map_grid({"res_m": 0.05, "origin": [x0, y0], "width": w, "height": h, "cells": "".join(cells)}, lethal_m=fp["lethal_m"], inflate_m=fp["inflate_m"]).with_points(hole)
+for name, at in {"kitchen": (-3.25, 1.75), "living": (-1.85, -1.95), "corridor": (-0.15, -2.35), "bath": (2.65, -1.85), "office": (1.95, 0.05), "bedroom": (2.45, 2.45)}.items():
+    way = plan(costs, (0.0, 2.3), at)
+    near = min((math.dist(p, q) for p in way or [] for q in hole), default=math.inf)
+    check(f"with the stairwell closed and the rings as the profile has them there is a way to the {name}, off the hole", bool(way) and near >= fp["lethal_m"], (len(way or []), round(near, 2)))
+    check(f"and it crosses no lethal cell ({name})", all(costs.at(*costs.cell(*p)) < LETHAL_COST for p in way or []))
+
+print("FAIL" if failures else "PASS", len(failures))
+sys.exit(1 if failures else 0)

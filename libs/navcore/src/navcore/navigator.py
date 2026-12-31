@@ -483,6 +483,7 @@ class Navigator:
         self._seen = {(round(q[0] / LAYER_SPACING_M), round(q[1] / LAYER_SPACING_M)) for q in self.blocked}
         if (own := getattr(self, "_own", None)) is not None:       # (a test takes this method alone, for a memory that is no navigator)
             own.near.move(mv)
+            own.ground.move(d)
         self._low = memory.moved_low(self._low, mv)
         self.drops = [mv(p) for p in self.drops]
         self.edges = [mv(p) for p in self.edges]
@@ -1768,6 +1769,8 @@ class Navigator:
                 minded_at = time.monotonic()
                 if (ended := self._own.mind()) is not None:
                     return ended
+                if self._own.plan_again():
+                    path = None
                 progress.pause(time.monotonic() - minded_at)      # a stand or a look round is not time without progress; it does count against `timeout_s`, the limit the goal was given
             if len(self._moves) > moves_seen:
                 # the memory moved with the belief's frame: the goal, a place in the world, and the path to it move too
@@ -2229,11 +2232,12 @@ class Navigator:
     def semantic_points(self) -> list:
         """The semantic cost layer's points; none unless enable_objects(costs=True) or enable_perception: every grid the brain builds is
         then the one it built before objects existed."""
+        kept = list(self.keepout) + (self._own.no_floor() if self._own is not None else [])      # no floor there, for a robot that draws its own map
         if self.semantic is None or not (self.object_costs or self.sighted_costs):
-            return list(self.keepout)
+            return kept
         seen = list(self.blocked)
         with self._sem_lock:
-            return list(self.keepout) + self.semantic.blocking_points(seen=seen, sighted=self.sighted_costs)     # only where the depth sensor has no points
+            return kept + self.semantic.blocking_points(seen=seen, sighted=self.sighted_costs)     # only where the depth sensor has no points
 
     def log_written(self) -> None:
         """Every row so far is in ticks.jsonl: at a goal's end, before its runner reads it. Never while driving."""

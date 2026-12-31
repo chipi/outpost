@@ -13,10 +13,12 @@ import threading
 from navcore.clock import time
 from navcore.decision import decision
 from navcore.follow import Twist
+from navcore.ground import Ground
 from navcore.near import Near
 
 NEAR_M = 1.5                # how far from the robot what the camera saw is remembered beside the map: past it the map has a second or two to draw it
 PLACE_S = 10.0              # how long a first place on its own map is waited for
+REACT_S = 0.4               # between two views of the camera: how long it drives on what the last one said
 SETTLE_S = 1.0              # after a stop or a turn: long enough for a new view to be answered
 TURNS = 8
 TURN_S = 4.0
@@ -26,6 +28,8 @@ TICK_S = 0.1
 class Minder:
     def __init__(self, nav):
         self.nav, self.near = nav, Near(NEAR_M)
+        self.ground = Ground(nav.fp.radius_m)
+        self._again = self._sees_floor = False
         self.field: dict | None = None      # what the sensor sees at once, as its views say: {fov_rad, near_m, far_m}
         self._view: dict | None = None
         self._lock = threading.Lock()
@@ -48,6 +52,11 @@ class Minder:
         if pose is None:
             return              # no place for its instant: a wrong point is worse than a missing one the next view gives
         new, gone = self.near.take(pose, *([tuple(p[:2]) for p in got.get(k) or []] for k in ("points", "free", "low", "low_clear")), tuple((got.get("origin") or (0.0, 0.0))[:2]))
+        self._sees_floor = self._sees_floor or "floor" in got
+        if self.ground.take(pose, *([tuple(p[:2]) for p in got.get(k) or []] for k in ("floor", "floor_missing")), (self.field or {}).get("near_m", 0.0)):
+            self._again = True
+            self.nav.record(event="floor_missing", pose=pose, places=self.ground.missing(),
+                            decision=decision("floor_missing", "the camera saw through the floor: planned round it", places=self.ground.missing()))
         self.nav.blocked.extend(new)        # before the clearing below, which leaves the camera's memory with what is in `blocked`
         if gone:
             lost = set(gone)
@@ -68,9 +77,50 @@ class Minder:
         self._busy, self.gave_up = True, None
         try:
             self._stand_if_due()
-            return self._no_place() or self._find_again()
+            ended = self._no_place() or self._find_again()
+            if ended is None:
+                self._floor_ahead()
+            return ended
         finally:
             self._busy = False
+
+    def no_floor(self) -> list:
+        return self.ground.points(self.nav.localisation.pose(), self.nav.ring_m)
+
+    def plan_again(self) -> bool:
+        """Whether what is known of the floor changed since the last time this was asked."""
+        again, self._again = self._again, False
+        return again
+
+    def _stop_m(self) -> float:
+        """How far ahead of its middle the floor must have been seen for it to stop with its body still on floor it knows: its radius, what it drives before it knows, and its braking."""
+        loco = self.nav.loco
+        v, brake = loco.cruise_mps, getattr(loco, "brake_mps2", None)
+        return self.nav.fp.radius_m + v * REACT_S + (v * v / (2.0 * brake) if brake else 0.0)
+
+    def _floor_ahead(self) -> None:
+        """It does not drive onto floor nobody saw: it stops, stays away from the place until its camera has seen it, and plans again."""
+        pose, following = self.nav.localisation.pose(), self.nav._following
+        if not self._sees_floor or pose is None or following is None:
+            return
+        path, st = following
+        way, left = [tuple(pose[:2])], self._stop_m()
+        for p in path[st.target_index:]:
+            d = math.dist(way[-1], p[:2])
+            if d >= left:
+                k = left / d
+                way.append((way[-1][0] + k * (p[0] - way[-1][0]), way[-1][1] + k * (p[1] - way[-1][1])))
+                break
+            way.append(tuple(p[:2]))
+            left -= d
+        at = self.ground.unseen(way)
+        if at is None:
+            return
+        self.nav.move(Twist())
+        self._again = True
+        if self.ground.shut(at):
+            self.nav.record(event="floor_unseen", pose=pose, at=[round(v, 3) for v in at],
+                            decision=decision("floor_unseen", "its camera has not seen the floor ahead: it stopped and plans another way", at=[round(v, 2) for v in at]))
 
     def _stand_if_due(self) -> None:
         rest, now = self.nav.localisation.rest, time.monotonic()
