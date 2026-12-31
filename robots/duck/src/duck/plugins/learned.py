@@ -11,7 +11,7 @@ input only and misses an infinite one (R1/C4).
 The observation is checked slot by slot against what `microduck-nav` trains on (docs/wip/RESEARCH-R4-OBS-PARITY.md) and, for five
 constructed states, against the vectors its own observation functions build (tests/fixtures/obs_parity.json, in test_local_controller.py).
 What cannot match is listed there: the model is queried every navigator tick (0.1 s), not every 0.02 s control step, and the duck's
-command has no lateral part unless the `lateral` option is on (then the residual's sideways reaches the walker and the observation's applied lateral is the one sent); with `floor` on, a model forward command between 0 and the walker's slowest speed is sent as that speed.
+command has no lateral part unless the `lateral` option is on (then the residual's sideways reaches the walker and the observation's applied lateral is the one sent); with `floor` on, a model forward command between 0 and the walker's slowest speed is sent as that speed, and the model goes on from its own.
 
 Two deployment differences from training, both on purpose (docs/wip/HANDOVER-TRAINING-2026-11-26.md, "What R5 found"): the policy's depth
 drops the floor returns training's sensor impairment drops (`far_floor`; the navigator's own planner, guards and map keep the full frame),
@@ -304,6 +304,7 @@ class Learned:
 
     def reset(self) -> None:
         self.residual.reset()
+        self.lifted_from = None     # the model's own forward speed when its last command was lifted to the walker's slowest (`floor`)
         self.previous_action = np.zeros(ACTION_DIM)
         self.joint_velocity = np.zeros(len(NAV_JOINTS))
         self.decision = "idle"      # what the last tick did: "pivot" (the request passed through), "model", "idle" (nothing to ask the model) or "brake"
@@ -321,13 +322,21 @@ class Learned:
     def _twist(self, cmd, floored: bool = False) -> Twist:
         """The residual's command as the walker's: its sideways part reaches it only with `lateral` on (the default drops it, as before);
         `floored` (the model's own command, not the brake or an idle tick) with `floor` on lifts a forward command between 0 and the walker's
-        slowest speed to it, since under it the walker stands still."""
-        vx = float(cmd[0])
+        slowest speed to it, since under it the walker stands still. The lift is for the legs only: the model goes on from its own command
+        (`_own`), or it could never slow to a stop."""
+        vx, self.lifted_from = float(cmd[0]), None
         if floored and self.floor and 0.0 < vx < self.slowest:
-            vx = self.slowest
+            vx, self.lifted_from = self.slowest, vx
         return Twist(vx, float(cmd[2]), float(cmd[1]) if self.lateral else 0.0)
 
+    def _own(self, applied):
+        """The applied command as the model gave it: when the last one was lifted and went to the walker as sent, its forward speed before the lift."""
+        if self.lifted_from is None or applied.vx != self.slowest:
+            return applied
+        return Twist(self.lifted_from, applied.vyaw, getattr(applied, "vy", 0.0))
+
     def command(self, requested, ranges, body, applied):
+        applied = self._own(applied)
         try:
             return self._command(requested, ranges, body, applied)
         except Exception as exc:        # noqa: BLE001 - whatever the model or an input does, the answer is the brake
