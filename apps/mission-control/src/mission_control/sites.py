@@ -718,7 +718,7 @@ class Sites:
                         "first_seen": min(v["first_seen"] for v in views), "last_seen": max(v["last_seen"] for v in views),
                         "seen_by": list(dict.fromkeys(r for v in views for r in v["seen_by"])), "evidence": seen[-MAX_EVIDENCE:],
                         "picture": max((notes[i]["picture"]["value"] for i in joined[oid] if "picture" in notes.get(i, {})), key=lambda p: p["px"], default={"sha256": None})["sha256"],
-                        "note": self._noted(row, said), "records": [v["id"] for v in views], "forgotten": "forgotten" in notes.get(oid, {})})
+                        "note": self._noted(row, said), "records": [v["id"] for v in views], "forgotten": "forgotten" in notes.get(oid, {}), "forgotten_by": notes.get(oid, {}).get("forgotten", {}).get("by")})
         return out
 
     def objects(self, sid: str) -> list:
@@ -968,11 +968,11 @@ class Sites:
 
     def merge_run_objects(self, sid: str, reported: list, robot: str, assoc: dict, error_budget: dict | None) -> list:
         """Fold a run's objects into the site's (§3.5.2). `reported` is the navigator's map (the whole map
-        each time); `assoc` is the run's own memory, {"ids": {navigator id: site id}, "n": {navigator
+        each time); `assoc` is the run's own memory, {"ids": {navigator id: site id}, "gone": the ones it ruled out, "n": {navigator
         id: sightings already counted}}, which a caller keeps for the run's life because navigator ids
         belong to one run. A navigator object that is
         new to the run joins a site object of its kind within the association gate (wider for a kind
-        a site has one of), else it becomes a new site object with a new id. Labels are the operator's
+        a site has one of), else it becomes a new site object with a new id. One never sure that the navigator found to be nothing or another thing (`gone`) is forgotten until it is seen again, unless a person said something of it. Labels are the operator's
         and are never touched here. Returns [(change, site object id)]. All or nothing: a failure midway rolls the site's objects back and
         leaves `assoc` as it was, so the same map sent again is merged whole. `error_budget` is the reporting robot's: the gate's two
         widths are its `assoc_m` and `unique_m` (`match_limits`: a robot without them is refused `no_error_budget`, when it reports any)."""
@@ -996,6 +996,8 @@ class Sites:
                 row = self.store.one("SELECT * FROM objects WHERE site_id = ? AND id = ?", (sid, ids[nid]))
             if row is None:
                 row = self._nearest(sid, rep, *limits)
+            if row is None and rep.get("gone"):
+                continue            # ruled out before it was ever told
             if row is None:
                 changes.append(("new", self._insert_object(sid, rep, robot, now, assoc)))
                 counted[nid] = n_total
@@ -1021,6 +1023,13 @@ class Sites:
                 self._say(sid, self.object(sid, row["id"])["id"], "forgotten", None)
             if gained or confirmed != was_confirmed:
                 changes.append(("confirmed" if confirmed and not was_confirmed else "updated", row["id"]))
+            if not rep.get("gone"):
+                assoc.setdefault("gone", {}).pop(nid, None)
+            elif nid not in assoc.setdefault("gone", {}):       # once a drive, so that a person who takes it back is not overruled by the next report
+                assoc["gone"][nid] = True
+                if not confirmed and row["label"] is None and self.store.one("SELECT 1 FROM object_notes WHERE site_id = ? AND object_id = ? AND by = 'person'", (sid, row["id"])) is None:
+                    self._say(sid, row["id"], "forgotten", True, by="robot")
+                    changes.append(("forgotten", row["id"]))
         return changes
 
     def _nearest_for_import(self, sid: str, o: dict):
