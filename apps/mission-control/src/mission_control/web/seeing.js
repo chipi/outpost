@@ -11,7 +11,7 @@ const SUGGESTED = ["Mug", "Shoe", "Toy"];
 const CALLED = { cup: "mug", "sports ball": "ball", "teddy bear": "teddy" };      // a recognition list's word for what the lab's things are called
 const STALE_S = 3, EVERY_MS = 200, CROP = 52;
 const PAST_S = 300, PAST_MAX = 5, SAME_M = 0.3;      // chosen: how long and how many things that left the view are kept, and how near two of one name are one thing
-const SHOT_W = 320, SHOTS_S = 15, PHOTO = 132;       // the pictures of the last seconds, small: a thing is shown as it was in the picture the model saw
+const SHOT_W = 320, SHOTS_S = 15, SHOT_OFF_S = 0.3, PHOTO = 132;       // the pictures of the last seconds, small: a thing is shown as it was in the picture the model saw
 const ASK_MS = 1000, ASKED_STALE_S = 12, STANDS_STALE_S = 4;       // how often a connected visual AI is asked for its latest answer; how old that may get, its boxes followed from picture to picture meanwhile
 
 export const nameOf = (label) => { const n = String(label).trim().toLowerCase().replace(/_/g, " "); return CALLED[n] || n; };
@@ -23,6 +23,7 @@ export function named(boxes, things) {
   return boxes.map((b) => {
     const n = nameOf(b.label), k = count[n] || 0;
     nth[n] = (nth[n] || 0) + 1;
+    if (b.known) return { ...b, key: `${n}#${nth[n]}`, name: b.known[0].toUpperCase() + b.known.slice(1), state: "known", says: "This home remembers it here" };
     return { ...b, key: `${n}#${nth[n]}`, name: n[0].toUpperCase() + n.slice(1), state: k ? "known" : "new",
       says: k > 1 ? `This home remembers ${k} of these` : k ? "This home remembers one" : "Not in this home's memory yet" };
   });
@@ -57,7 +58,7 @@ export function mount(box, viewer, { h, things, ask = null, remember = null, pag
     const t = said.captured_at_ns / 1e9;
     if (S.last === t) return;
     S.last = t;
-    const from = S.shots.find((f) => Math.abs(f.t - t) <= 0.1);
+    const near = S.shots.reduce((a, f) => (!a || Math.abs(f.t - t) < Math.abs(a.t - t) ? f : a), null), from = near && Math.abs(near.t - t) <= SHOT_OFF_S ? near : null;      // two pictures a second come here: the model's own is seldom one of them
     for (const r of named(said.boxes, things())) {
       if (r.state !== "new" || !r.place) continue;
       const cut = h("canvas", { width: PHOTO, height: PHOTO }), k = SHOT_W / said.width, side = 1.4 * k * Math.max(r.x1 - r.x0, r.y1 - r.y0, 8 / k);
