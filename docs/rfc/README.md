@@ -188,6 +188,7 @@ the work was in use.
   (Accepted, 2026-12-28)
 - [RFC-0065 — A memory of things: what was seen, where, and whether it is still there](RFC-0065-a-memory-of-things.md)
 - [RFC-0066 — What things are: asked when needed, noted when seen](RFC-0066-what-things-are.md)
+- [RFC-0068 — The robot knows the home from the first day](RFC-0068-the-robot-knows-the-home.md)
   (Accepted, 2026-12-30: step T1 is built, its proof by a drive is open; nothing else is built)
 - [RFC-0067 — Playback: a recorded drive through today's navigator](RFC-0067-playback-a-recorded-drive-through-todays-navigator.md)
   (Accepted, 2026-12-30; not built: what the navigator was told during a drive, given to today's
