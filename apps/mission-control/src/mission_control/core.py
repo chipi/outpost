@@ -38,6 +38,7 @@ PLACE_POLL_S = 0.5          # how often a queued run asks its navigator server f
 PLACE_FAILS = 10            # polls in a row with no answer before a placement is called lost
 PLACE_STALL_S = 540.0       # a placement that has not moved (its shown state, its host's progress step) for this long fails the run; never a bound on the total: the duck's up or place may take 12 restarts of 420 s. The referee gives up on the host service after 480 s with no step (navapi.PLACE_STALL_S), so its own answer is read first
 SEEN_WITHIN_M = 10.0        # a thing named in the live picture is no farther from the robot than this: past it the numbers are not a depth camera's
+POSE_WAIT_S = 0.4               # a picture taken just now waits this long for the navigator's next pose, which comes five times a second
 ON_MAP_M = 0.1                  # chosen: what stands this near a wall or furniture of the map is that (a search of 2026-12-31: 7 wrong marks at 0.0 m, 35 right ones from 0.34 m)
 REMEMBERED_WITHIN_M = 0.3       # chosen: a thing that stands this near a remembered place is that thing (places came out 0.07 and 0.08 m off, 2026-12-31)
 LOOKED_FOR, LOOKED_FOR_MAX = re.compile(r"[^\W\d_][\w' -]{0,39}"), 20      # what a home calls a thing, as the camera process takes a name (outpost_perception.control)
@@ -327,12 +328,15 @@ class MissionControl:
         known = lambda said: {**said, "boxes": [{**b, **self._remembered_at(site, b["place"])} if b.get("place") else b for b in said["boxes"]]}
         got = known(self._placed(rt, got))
         if got.get("standing"):
+            end = time.monotonic() + POSE_WAIT_S
+            while act is not None and got["standing"]["boxes"] and self._pose_at(rt, got["standing"].get("captured_at_ns")) is None and time.monotonic() < end:
+                time.sleep(0.05)
             there = self._placed(rt, got["standing"])
-            got = {**got, "standing": known({**there, "boxes": [b for b in there["boxes"] if not (b.get("place") and self._on_map(rt, act, b["place"]))]})}
+            got = {**got, "standing": known({**there, "boxes": [b for b in there["boxes"] if not self._on_map(rt, act, b.get("place"))]})}
         return got
 
-    def _on_map(self, rt, act, place: list) -> bool:
-        """Whether the map the run was given has a wall or furniture within ON_MAP_M of `place`: the camera's mark is of that. False with no such map."""
+    def _on_map(self, rt, act, place: list | None) -> bool:
+        """Whether the map the run was given has a wall or furniture within ON_MAP_M of `place`: the camera's mark is of that. One with no place cannot be told from those. False with no such map."""
         if act is None or not act.map or act.map["mode"] == "live":
             return False
         if act.grid is None:
@@ -343,6 +347,8 @@ class MissionControl:
         g = act.grid
         if not g:
             return False
+        if place is None:
+            return True
         res, n = g["resolution_m"], math.ceil(ON_MAP_M / g["resolution_m"])
         i, j = (int((place[k] - g["origin"][k]) // res) for k in (0, 1))
         return any(g["data"][y * g["width"] + x] == 100 and math.dist(place, (g["origin"][0] + (x + 0.5) * res, g["origin"][1] + (y + 0.5) * res)) <= ON_MAP_M
