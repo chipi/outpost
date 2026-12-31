@@ -104,3 +104,7 @@ goals); a robot that draws its own map has to stop now and then. The rule was ch
 after the trial and before the first counted route: it judges the share of right turns missed,
 fitted beside the drift (median 4.2 % without, 1.9 % with; the fit takes some of the drift for
 turns, so the difference counts and not the numbers).
+
+**Since the evening of 2026-12-31 the value is 0.025** (the operator's yes): the robot measured it
+itself, by a wall it saw with its own camera, five runs of five (`TURN-CALIBRATION.md`). The table
+above is with 0.02.

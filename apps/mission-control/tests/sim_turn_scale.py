@@ -23,6 +23,20 @@ ROOM = {"world": 1, "name": "One wall to turn by", "kind": "room", "steps": [
     {"do": "site", "size": [5, 6], "start": [3.5, 3, 0]}, {"do": "room", "name": "Room", "rect": [0, 5, 0, 6]}]}
 
 
+def with_share(v: float, folder: Path) -> Path:
+    """The registered profile with another gyro_cw_short (none at 0), written in `folder`."""
+    own = json.loads((REPO / "robots" / ROBOT / "profile.json").read_text())
+    odo = own["variants"]["sim"]["localisation"]["odometry"]
+    if v:
+        odo["gyro_cw_short"] = v
+    else:
+        odo.pop("gyro_cw_short")
+        odo["provenance"].pop("gyro_cw_short")
+    path = folder / f"profile-{v:g}.json"
+    path.write_text(json.dumps(own, indent=1))
+    return path
+
+
 def measured(s) -> dict:
     path = f"/robots/{ROBOT}/calibration"
     listed = [p["id"] for p in s.j("GET", path)["calibration"]["procedures"]]
@@ -52,16 +66,7 @@ def main() -> None:
     a.out.mkdir(parents=True)
     found = {}
     for v in (float(x) for x in a.start.split(",")):
-        own = json.loads((REPO / "robots" / ROBOT / "profile.json").read_text())
-        odo = own["variants"]["sim"]["localisation"]["odometry"]
-        if v:
-            odo["gyro_cw_short"] = v
-        else:
-            odo.pop("gyro_cw_short")
-            odo["provenance"].pop("gyro_cw_short")
-        profile = a.out / f"profile-{v:g}.json"
-        profile.write_text(json.dumps(own, indent=1))
-        with WithWorkshop(ROBOT, ENV, prefix="tc-", seed_profile=profile) as s:
+        with WithWorkshop(ROBOT, ENV, prefix="tc-", seed_profile=with_share(v, a.out)) as s:
             try:
                 if not wait_for(lambda: s.worlds("GET")[0] == 200, 60):
                     raise Stop("the Workshop did not come up: " + s.log_tail("workshop", 600))

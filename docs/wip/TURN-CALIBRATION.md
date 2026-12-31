@@ -110,7 +110,10 @@ Left turns were counted right each time. With 5 cm of noise on every ray and a 2
 at each stand, in `test_turncal.py` and not in the simulator: 60 runs, none at the wrong wall, none
 refused, the worst 0.12 in 100 off.
 
-Not run yet: the start in `apartment`, the square, and the five routes with the new value.
+Again from 0.02 on build 2ee7628b (the lab's three findings fixed): 0.025 in the empty room, and
+0.025 in `apartment`, 1.34 m from a wall in a furnished room, both within the rule.
+
+Not run yet: the square, and new drives with the new value.
 
 ## Settled with the lab
 
