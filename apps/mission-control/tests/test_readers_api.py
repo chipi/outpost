@@ -231,6 +231,13 @@ try:
     rt.navigator.reply = {"status": "no_model", "boxes": [], "standing": {"captured_at_ns": 7, "width": 640, "height": 480, "boxes": [{"at": [1.25, 0.75], "x0": 1}, {"at": [1.0, 0.5], "x0": 2}]}}
     left = call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"]
     check("a mark on a wall or furniture of the map the goal was given is left out", [q["x0"] for q in left] == [2], left)
+    late = [None, None, {"x": 3.0, "y": 1.0, "yaw": math.pi / 2}]
+    was, rt.navigator.pose_at = rt.navigator.pose_at, lambda ns: late.pop(0) if len(late) > 1 else late[0]
+    left = call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"]
+    check("... a picture newer than the robot's last report waits for the next one", all(q.get("place") for q in left) and len(late) == 1, (left, late))
+    rt.navigator.pose_at = lambda ns: None
+    check("... and one whose place stays unknown is left out, since it may be furniture", call(f"/robots/{NXT}/seen")[1]["standing"]["boxes"] == [])
+    rt.navigator.pose_at = was
     rt.active = held
     rt.navigator.reply = {"status": "answer", "boxes": [{**BOX, "at": [1.0, 0.5]}, BOX], "captured_at_ns": 8}
     check("a box has no place when the robot's own was not known", all("place" not in q for q in call(f"/robots/{NXT}/seen")[1]["boxes"]))

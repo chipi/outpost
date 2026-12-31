@@ -169,7 +169,7 @@ try:
         page.wait_for_function("document.querySelector('.see-side').textContent.includes('The visual AI is looking')")
         check("a connected visual AI that has not answered yet: it says so, and draws nothing", page.locator(".see-sw").is_visible() and not boxes(page))
         BOX = {"confidence": None, "distance_m": 1.2, "x0": 0.4, "y0": 0.4, "x1": 0.6, "y1": 0.6}
-        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "block"}, {**BOX, "label": "mug", "at": [1.2, 0.1], "x0": 0.1, "x1": 0.3}]})
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "block"}, {**BOX, "label": "mug", "at": [1.2, 0.1], "place": [2.2, 1.1], "x0": 0.1, "x1": 0.3}]})
         page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 2")
         check("its boxes are drawn as a camera's own are: known green, new blue", sorted((b["text"], b["see"]) for b in boxes(page)) == [("Block 1.2 m", "known"), ("Mug 1.2 m", "new")], boxes(page))
         # a click: what is known of a thing, or the way to remember one that is new
@@ -224,8 +224,13 @@ try:
         answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "teddy", "known": "thing three", "place": [2.2, 1.1]}]})
         page.wait_for_function(f"[...document.querySelectorAll('{LAYER}')].some((e) => e.textContent.startsWith('Thing three'))")
         check("a thing the AI names at a remembered place has the name this home gave it, and is not offered again", [b["see"] for b in boxes(page)] == ["known"], boxes(page))
+        answers({"status": "answer", "model": "m", "width": 1, "height": 1, "boxes": [{**BOX, "label": "kite", "at": [1.2, 0.1]}]})
+        page.wait_for_function(f"[...document.querySelectorAll('{LAYER}')].some((e) => e.textContent.startsWith('Kite'))")
+        page.click(".see-box[data-see=new]")
+        check("a thing seen while the robot's place is not known says so at once, and asks for no name", "during a mission" in page.locator(".see-pop").inner_text() and not page.locator(".see-pop input").count(), page.locator(".see-pop").inner_text())
+        page.keyboard.press("Escape")
         # what stands there and nobody named: no model is needed for it
-        STANDS = {"distance_m": 1.4, "at": [1.5, -0.2], "wide_m": 0.1, "high_m": 0.1, "y0": 0.4, "y1": 0.6}
+        STANDS = {"distance_m": 1.4, "at": [1.5, -0.2], "place": [2.5, 0.8], "wide_m": 0.1, "high_m": 0.1, "y0": 0.4, "y1": 0.6}
         standing = lambda *b: answers({"status": "no_model", "boxes": [], "standing": {"width": 1, "height": 1, "boxes": list(b)}})
         standing({**STANDS, "x0": 0.1, "x1": 0.25, "known": "tea cup"}, {**STANDS, "x0": 0.5, "x1": 0.65})
         page.wait_for_function(f"document.querySelectorAll('{LAYER}').length === 2")
