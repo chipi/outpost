@@ -746,6 +746,25 @@ own turns on the spot (`pivot` on), `lateral` and `floor` off.
   the 81 drives 10 % of its walking ticks ask for less than 0.2 m/s, the rules' none. It caused
   2 of 8 failures: a candidate for B2, still not the plan.
 
+**B1, the failures read (2026-12-31).** Of the model's 8 failures, one kind is the model's own:
+
+- **The four "15 s without getting closer" are not the driver's.** The duck walked 2.6 to 3.4 m in
+  its last 25 s and ended 0.2 to 1.3 m from where it began them: the route changed under it. Two
+  drives of the rules ended the same way (2.3 and 3.1 m walked). That is the navigator's; `detour`
+  is being compared for it.
+- **The two that marched on the spot are the driver's.** The navigator asked for 0.30 m/s from
+  standing, the model made it 0.05 to 0.11, and the duck does not walk under 0.2. Such stretches
+  of 0.5 s or longer add up to 122 s, in 61 of all 104 drives of the model, and to none in the
+  rules' drives. Most dips under 0.2 are a single tick and do no harm.
+- The touch and the "no room to turn" are one drive each: too few to train for.
+
+**So the candidate for B2 is the slow speed, and it is tested without training first.** The option
+`floor` lifts a forward speed between 0 and 0.2 to 0.2 on its way to the legs. November's review
+held it back because it latched: the model went on from the lifted speed and could never slow to a
+stop. That is reproduced by a test and mended (87f94189). The old model with and without it, 188
+drives, is queued behind the `detour` comparison; the rule was written before any drive. If it
+does its work and harms nothing, the next training has the same lift inside it, as its one change.
+
 **Where the time goes (read after B0, no test).** The rules' 47 arrivals in the rooms that count took
 50.9 s on average: 10.3 s before the first plan, 12.2 s stopped to look at floor not seen yet (3.7
 looks a drive), about 26 s walking. The local driver, learned or rules, decides only the walking. All
