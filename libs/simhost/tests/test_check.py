@@ -5,6 +5,7 @@ one the setup applies (both read it from the patch), and the files it allows bey
 
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -28,5 +29,13 @@ check("outpost-host check allows every file the odometry patch changes", all(f" 
 check("... and the duck-sim patch's script", " M scripts/duck-sim" in hc.ALLOWED["microduck"])
 check("the odometry patch carries the marker outpost-host setup looks for, once", (patches / "robotd-odometry-scale.patch").read_text().count(hs.ODOMETRY_PATCHED) == 1)
 check("... and the marker of any version is in this one's, so setup can take an older one off first", hs.ODOMETRY_ANY in hs.ODOMETRY_PATCHED)
+with tempfile.TemporaryDirectory() as tmp:
+    lib = Path(tmp) / "odometry" / "src" / "lib.rs"
+    lib.parent.mkdir(parents=True)
+    for what, text, want in (("this version", f"/// {hs.ODOMETRY_PATCHED}: the distance", "PASS"), ("an older version, whose robotd ignores the settings we write", f"/// {hs.ODOMETRY_ANY}): the distance", "FAIL"),
+                             ("no patch of ours", "pub struct Odometry;", "FAIL")):
+        lib.write_text(text)
+        got = hc.odometry_patch(Path(tmp))
+        check(f"the machine check on robotd's odometry, {what}: {want}", got[0] == want and (want == "PASS" or "outpost-host setup" in got[2]), got)
 print("HOST-CHECK SELF-TEST", "FAIL " + ", ".join(failures) if failures else "PASS")
 sys.exit(1 if failures else 0)
