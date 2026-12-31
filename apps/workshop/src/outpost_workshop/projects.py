@@ -348,8 +348,8 @@ def parse_by_scene(raw, scenes: int, runs: int, passes: int, contacts: int):
 
 
 def parse_rooms(body) -> dict:
-    """The shapes of a set's scenes, seen from above, to draw them: `{set, rooms: [{id, family?, start, goal, boxes: [[name, x, y, half_x, half_y, yaw]]}]}`, metres and radians. A drawing only."""
-    b = _only(body, {"set", "rooms"}, {"set", "rooms"}, "the rooms")
+    """The shapes of a set's scenes, seen from above, to draw them, and the set's name in plain words: `{set, title?, rooms: [{id, family?, start, goal, boxes: [[name, x, y, half_x, half_y, yaw]]}]}`, metres and radians. A drawing only."""
+    b = _only(body, {"set", "title", "rooms"}, {"set", "rooms"}, "the rooms")
     if not isinstance(b["rooms"], list) or not 1 <= len(b["rooms"]) <= LIMITS["rooms"]:
         raise bad(f"rooms is a list of 1 to {LIMITS['rooms']} rooms")
     out, seen = [], set()
@@ -372,7 +372,8 @@ def parse_rooms(body) -> dict:
                 raise bad("a box is [name, x, y, half_x, half_y, yaw]")
             boxes.append([_str(q[0], "a box's name", 64), _number(q[1], "a box's x"), _number(q[2], "a box's y"), _number(q[3], "a box's half_x", 0), _number(q[4], "a box's half_y", 0), _number(q[5], "a box's yaw", -7, 7)])
         out.append({"id": sid, "family": _str(x.get("family"), "a room's family", 64, False), **points, "boxes": boxes})
-    return {"set": _str(b["set"], "set", 64), "rooms": out}
+    title = _str(b.get("title"), "the set's title", 64, False)
+    return {"set": _str(b["set"], "set", 64), "rooms": out} | ({"title": title} if title else {})
 
 
 def parse_scores(body) -> dict:
@@ -459,7 +460,7 @@ PARSERS["practice"] = parse_practice
 # ---- the fold ----
 def new_project() -> dict:
     return {"id": None, "format": None, "title": None, "problem": None, "kind": None, "robot": None, "environment": None, "created_at": None, "created_by": None, "baseline": None,
-            "baseline_scores": [], "rooms": {}, "baseline_refs": [], "refs": [], "goal": None, "sets": [], "lock": None, "amendments": [], "edits": 0, "attempts": [], "draft": None, "conclusion": None, "practice": None,
+            "baseline_scores": [], "rooms": {}, "titles": {}, "baseline_refs": [], "refs": [], "goal": None, "sets": [], "lock": None, "amendments": [], "edits": 0, "attempts": [], "draft": None, "conclusion": None, "practice": None,
             "status": "open", "updated_at": None, "events": 0}
 
 
@@ -571,6 +572,8 @@ def apply(p: dict, ev: dict) -> None:
         if ev["set"] not in {s["name"] for s in p["sets"]}:
             raise ProjectError(422, "no_such_set", f"this project has no test set {ev['set']!r} (it has {[s['name'] for s in p['sets']] or 'none'})")
         p["rooms"][ev["set"]] = ev["rooms"]
+        if ev.get("title"):
+            p["titles"][ev["set"]] = ev["title"]        # beside the sets: an edit of the plan replaces those
     elif kind == "practice":
         if p["kind"] != "vision":
             raise ProjectError(409, "not_vision", "things to practise are a vision project's: a robot policy practises in rooms")
@@ -611,7 +614,7 @@ def present(p: dict, pid: str, chain: dict) -> dict:
         base = p["baseline"]["commit"]
         for sc in [*p["baseline_scores"], *(s for a in p["attempts"] for s in a["scores"])]:
             sc["comparable"] = same_commit(sc["commit"], base)
-        out["sets"] = [{**s, "role_text": ROLES[s["role"]]} for s in p["sets"]]
+        out["sets"] = [{**s, "title": p["titles"].get(s["name"]), "role_text": ROLES[s["role"]]} for s in p["sets"]]
         out["decisions"] = decisions(p)
         out["goal_sha256"] = goal_sha256(p["goal"])
         out["goal_state"] = ("amended" if p["amendments"] else "locked") if p["lock"] else "open"

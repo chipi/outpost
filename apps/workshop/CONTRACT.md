@@ -1145,7 +1145,7 @@ of 2 MiB) it is slow, and nothing is cached.
 | `POST /projects/{id}/outcome` | `{attempt, state, reason?}` |
 | `POST /projects/{id}/scores` | `{target, set, passes, scenes, runs_per_scene, contacts, commit, source, by_scene?}`; `by_scene` is `[{scene, passes, contacts, drives?}]`, one for each scene, and must add up to the totals (`400`); without it the answer has `by_scene: null`. `drives` (2026-12-31), for every scene or for none, is `[{run, passed, ended, contacts, path?}]`, each drive of the scene: its key in the Observatory, whether it counted, the runner's code for how it ended (`runfile.ending`; an unknown one is kept), touches, and where it went, 2 to 40 points `[x, y]` in metres **in the frame of the set's `rooms` drawing**: whoever sends it brings it there. They add up to the scene's counts. A score sent again that is the same in everything but the drives it lacked (commit by prefix, source equal) gets them and stays one score, with its first date; any other is a new one |
 | `GET /projects/{id}/drives?set=&scene=` (2026-12-31) | `{set, scene, runs: {<run>: {path, href} or null}, why}`: the Observatory's page of each drive behind one scene's counts, `null` for one this Observatory does not have; no Observatory named: `runs` is empty and `why` says so |
-| `POST /projects/{id}/rooms` | `{set, rooms: [{id, family?, start, goal, boxes: [[name, x, y, half_x, half_y, yaw]]}]}`, metres and radians: the shapes of a set's scenes, to draw them. The newest is kept as `rooms[set]`; it is a drawing and no score reads it |
+| `POST /projects/{id}/rooms` | `{set, title?, rooms: [{id, family?, start, goal, boxes: [[name, x, y, half_x, half_y, yaw]]}]}`, metres and radians: the shapes of a set's scenes, to draw them. The newest is kept as `rooms[set]`; it is a drawing and no score reads it. `title` is the set's name in plain words, shown with `set` and given back on `sets[]`; left out, the one there stays |
 | `POST /projects/{id}/practice` | a vision project's: `{things: [{name, from: test or corrected, taken_for?, object?}]}`, at most 100, the whole list each time; kept as `practice {things, at, by}`. Names only: a test's own pictures are never practised on. `object` is `site/thing` in Mission Control. `409 not_vision` for a robot policy |
 | `POST /projects/{id}/goal` | `{problem?, baseline?, goal?, sets?}`; `409 goal_locked` after the lock |
 | `POST /projects/{id}/goal/lock` | `{confirm: true}` |
@@ -1218,7 +1218,8 @@ one of them did in each, one room large, and a strip of what is used today and e
 `?set=&who=&cmp=&room=&why=` keep what is chosen;
 the goal, the attempts, what was learned and the rest are
 folds, with a form for every write)
-draw the API's answer. The page works out one thing: which rooms differ between two of them. A
+draw the API's answer. The page works out one thing: which rooms differ between two of them,
+where one drive apart is shown as maybe luck. A
 project with a `decide_on` set also shows "Is it better?", the API's `decisions`: `[{set, attempt,
 verdict (better, worse, not_shown, or null), words, p, level, up, down, level_scenes}]`, RFC-0059
 section 4.2's rule (`runfile.decision`) on the passes of each scene, against what is used today. The

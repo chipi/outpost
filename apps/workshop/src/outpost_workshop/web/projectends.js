@@ -48,12 +48,13 @@ export function whyNot({ who, cmp, state, change }) {
 
 // Is this attempt better than what is used today, and where to look next. The verdict is the API's (`decisions`, the rule written with the goal); where the rule has not judged, it says why not. The
 // next step is a count: the reason most of its failed drives share.
-const VERDICT = { better: ['ok', 'Better'], worse: ['error', 'Worse'], not_shown: ['neutral', 'No difference shown'] };
+const VERDICT = { better: ['ok', 'Better'], worse: ['error', 'Worse'], not_shown: ['neutral', 'No difference shown'], good_enough: ['ok', 'Good enough'], not_good_enough: ['error', 'Not good enough'] };
 export function advice({ P, set, who, base, change }) {
   if (who.id === 'baseline' || !who.score || !base?.score) return null;
   const verdict = (P.decisions ?? []).find((x) => x.attempt === who.id && x.set === set);
   const judged = (d) => (verdict?.verdict ? d.scores.find((s) => s.set === set) : d.score);     // the rule reads each side's first result on the set
   const a = judged(who), b = judged(base), of = (s) => s.scenes * s.runs_per_scene;
+  const enough = P.goal.decision_rule.good_enough;
   const d = verdict, role = P.sets.find((s) => s.name === set).role;
   const [state, word] = VERDICT[d?.verdict] ?? ['neutral', 'Not decided'];
   const why = { better: 'Luck alone would rarely give a difference this large.', worse: 'Luck alone would rarely give a difference this large.', not_shown: 'The difference is small enough to be luck. That does not mean they are equal.' }[d?.verdict]
@@ -68,8 +69,8 @@ export function advice({ P, set, who, base, change }) {
   const rooms = new Set(missed.filter((x) => x.ended === code).map((x) => x.scene)).size;
   const go = code ? h('button', { type: 'button', class: 'ui-btn', id: 'pa-look', 'data-focus': 'pa-look' }, rooms === 1 ? 'Show the room' : `Show the ${rooms} rooms`) : null;
   go?.addEventListener('click', () => change({ why: code, room: missed.find((x) => x.ended === code).scene }));
-  return h('section', { class: 'pa', id: 'pa', 'data-verdict': d?.verdict ?? 'none', 'aria-label': 'Is it better?' },
-    h('div', null, h('span', { class: 'pa-q' }, 'Is it better than what is used today?'), h('b', { class: 'pa-word', 'data-status': state }, word), h('p', null, why, later)),
+  return h('section', { class: 'pa', id: 'pa', 'data-verdict': d?.verdict ?? 'none', 'aria-label': enough ? 'Is it good enough?' : 'Is it better?' },
+    h('div', null, h('span', { class: 'pa-q' }, enough ? 'Is it good enough to replace what is used today?' : 'Is it better than what is used today?'), h('b', { class: 'pa-word', 'data-status': state }, word), h('p', null, why, later)),
     h('div', { class: 'pa-rows' }, h('div', { class: 'pa-row pa-top' }, h('span'), h('span', { 'data-side': 'who' }, h('i', { 'aria-hidden': 'true' }), who.label), h('span', { 'data-side': 'cmp' }, h('i', { 'aria-hidden': 'true' }), base.label)),
       row('Goals reached', a.passes, b.passes, of(a), of(b)), row(each ? 'Drives with a touch' : 'Touches', touched(a), touched(b), each ? of(a) : most, each ? of(b) : most)),
     h('div', null, h('span', { class: 'pa-q' }, 'Look at this next'), code ? [h('b', { class: 'pa-next' }, endWord(code)), h('p', null, `${k} of its ${missed.length} failed drives ended this way.`), go] : h('p', null, known.length ? 'No failed drive to look at.' : 'How each drive ended was not recorded.')));

@@ -26,7 +26,7 @@ export function room(r, big = false, ways = []) {
       ...('data-missed' in is ? [s('path', { d: `M${x - m} ${-y - m}l${2 * m} ${2 * m}m0 ${-2 * m}l${-2 * m} ${2 * m}`, class: 'pe-way pe-end', 'data-line': run, ...is })] : [])]; }));
 }
 
-const GLYPH = { hit: '✕', yes: '✓', part: '◐', no: '–', up: '▲', down: '▼', both: '✓', neither: '–' };
+const GLYPH = { hit: '✕', yes: '✓', part: '◐', no: '–', up: '▲', down: '▼', near: '≈', both: '✓', some: '◐', neither: '–' };
 const mark1 = (x, runs) => (x.contacts ? 'hit' : x.passes === runs ? 'yes' : x.passes ? 'part' : 'no');
 const did = (x, runs) => {
   const reached = runs > 1 ? `reached the goal ${x.passes} of ${runs} times` : x.passes ? 'reached the goal' : 'did not get there';
@@ -48,7 +48,7 @@ export function wall(P, state, change) {
   const mine = who.score?.by_scene ?? null;
   const theirs = cmp && new Map(cmp.score.by_scene.map((x) => [x.scene, x]));
 
-  const pickSet = sets.length > 1 ? h('label', null, 'Rooms ', h('select', { class: 'ui-input', id: 'pw-set' }, sets.map((x) => h('option', { value: x.name, selected: x.name === set }, x.name)))) : null;
+  const pickSet = sets.length > 1 ? h('label', null, 'Rooms ', h('select', { class: 'ui-input', id: 'pw-set' }, sets.map((x) => h('option', { value: x.name, selected: x.name === set }, x.title ? `${x.title} (${x.name})` : x.name)))) : null;
   pickSet?.querySelector('select').addEventListener('change', (e) => change({ set: e.target.value, room: '', why: '' }));
   const pickCmp = mine ? h('label', null, 'compared with ', h('select', { class: 'ui-input', id: 'pw-cmp' }, h('option', { value: '' }, 'nobody'), drivers.filter((d) => d.id !== who.id && d.score?.by_scene).map((d) => h('option', { value: d.id, selected: d.id === cmp?.id }, d.label)))) : null;
   pickCmp?.querySelector('select').addEventListener('change', (e) => change({ cmp: e.target.value }));
@@ -59,9 +59,11 @@ export function wall(P, state, change) {
     const y = theirs.get(x.scene);
     if (!y) return 'no';
     const a = share(x, who.score.runs_per_scene), b = share(y, cmp.score.runs_per_scene);
-    return a > b ? 'up' : a < b ? 'down' : a ? 'both' : 'neither';
+    if (a === b) return a === 1 ? 'both' : a ? 'some' : 'neither';
+    if (Math.abs(a - b) * Math.min(who.score.runs_per_scene, cmp.score.runs_per_scene) < 1.5) return 'near';     // one drive apart is no more than luck gives
+    return a > b ? 'up' : 'down';
   };
-  const legend = cmp ? [['up', `${who.label} did better`], ['down', `${cmp.label} did better`], ['both', 'the same'], ['neither', 'neither got there']]
+  const legend = cmp ? [['up', `${who.label} got there more often`], ['down', `${cmp.label} got there more often`], ['near', 'one drive apart: may be luck'], ['both', 'both always'], ['some', 'both equally, not always'], ['neither', 'neither got there']]
     : [['yes', 'reached the goal'], ['part', 'sometimes'], ['hit', 'hit something'], ['no', 'did not get there']];
   const counts = {};
   for (const x of mine ?? []) counts[markOf(x)] = (counts[markOf(x)] ?? 0) + 1;

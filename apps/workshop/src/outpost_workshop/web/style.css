@@ -856,10 +856,10 @@ table.pscores th { white-space: nowrap; }
 .pw-key > span { display: inline-flex; align-items: center; gap: 6px; }
 .pw-key b { color: var(--text-1); font-weight: 600; }
 [data-mark] { --m: var(--text-3); }
-[data-mark="yes"], [data-mark="both"] { --m: var(--status-ok); } [data-mark="hit"] { --m: var(--status-error); } [data-mark="part"] { --m: var(--status-warn); }
+[data-mark="yes"], [data-mark="both"] { --m: var(--status-ok); } [data-mark="hit"] { --m: var(--status-error); } [data-mark="part"], [data-mark="some"] { --m: var(--status-warn); }
 [data-mark="up"] { --m: var(--accent); } [data-mark="down"] { --m: var(--kind-picture); }
 .pw-gl { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-1); background: var(--m); color: var(--surface-0); font: 600 var(--fs-1) / 1 var(--font-ui); }
-.pw-gl[data-mark="no"], .pw-gl[data-mark="neither"] { background: var(--surface-3); color: var(--text-1); }
+.pw-gl[data-mark="no"], .pw-gl[data-mark="neither"], .pw-gl[data-mark="near"] { background: var(--surface-3); color: var(--text-1); }
 .pw-two { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: var(--sp-4); align-items: start; }
 div.pw-wall { display: grid; gap: 6px; min-width: 0; }
 .pw-kind[data-named] { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 6px; align-items: center; }

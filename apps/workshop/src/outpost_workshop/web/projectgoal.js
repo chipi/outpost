@@ -20,7 +20,8 @@ export function goalFields(prefix, g = {}) {
       field('Runs per scene', runs, 'Three is the default: one run per scene sees almost nothing.'), field('Candidates a deciding set may serve', cands, 'More than one makes each reading stricter.'),
       field('Decision rule, in words', note)],
     read: () => ({ measure: val(measure), direction: direction.value, limits: limits.value.split('\n').map((x) => x.trim()).filter(Boolean),
-      decision_rule: { runs_per_scene: Number(runs.value), alpha: 0.05, candidates_per_set: Number(cands.value), text: orNull(val(note)) } }),
+      decision_rule: { runs_per_scene: Number(runs.value), alpha: rule.alpha ?? 0.05, candidates_per_set: Number(cands.value), text: orNull(val(note)),
+      ...(rule.good_enough ? { good_enough: rule.good_enough } : {}) } }),       // no field for it here: an edit keeps what the goal has
   };
 }
 
