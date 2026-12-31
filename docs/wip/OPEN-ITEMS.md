@@ -61,6 +61,11 @@ start; open it from a compared pair. Not built: lining up at a chosen event.
 
 Milestone B is the step under way.
 
+**Beside it: our own map and place (SLAM), RFC-0069 on branch `knows-home`.** The operator gave all
+of it to the Computer vision session on 2026-12-31, the navigator's side and the duck's exploring
+drives included. A change to shared driving code is shown to the robotics lab first, and the duck's
+driving stays as it is between milestone B's baseline and its final test.
+
 **Learned from ROS 2, built our own way (the operator, 2026-12-30).** ROS 2 is not our base
 (ADR-0001); its good ideas are looked for and built here in our own way:
 
