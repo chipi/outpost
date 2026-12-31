@@ -1,12 +1,14 @@
 // The front of a project's page (RFC-0059): who drives (what is used today and every attempt, each with its bar), the test rooms seen from above coloured by how it did in each, and
 // one room large. It draws the counts and the rooms the API holds and works out only which rooms differ between two of them: no verdict, no p-value, no ranking.
 import { h, plural } from './common.js';
+import { advice, lines, roomDrives, whyNot } from './projectends.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, ...kids) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
 
-// a room from above: x to the right, y up, in metres; walls are quieter than the things in the way
-export function room(r, big = false) {
+// a room from above: x to the right, y up, in metres; walls are quieter than the things in the way, and a chair's seat is an outline: a small robot walks under it
+// `ways` are the drives to draw in it (projectends.js `lines`)
+export function room(r, big = false, ways = []) {
   const pts = [r.start, r.goal, ...r.boxes.flatMap(([, x, y, hx, hy, yaw]) => { const c = Math.cos(yaw), n = Math.sin(yaw); return [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => [x + i * hx * c - j * hy * n, y + i * hx * n + j * hy * c]); })];
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), m = 0.1;
   const x0 = Math.min(...xs) - m, x1 = Math.max(...xs) + m, y0 = Math.min(...ys) - m, y1 = Math.max(...ys) + m;
@@ -17,8 +19,11 @@ export function room(r, big = false) {
   }
   const dot = big ? 0.09 : 0.13;
   return s('svg', { viewBox: `${x0} ${-y1} ${x1 - x0} ${y1 - y0}`, 'aria-hidden': 'true' }, ...grid,
-    ...r.boxes.map(([name, x, y, hx, hy, yaw]) => s('rect', { x: -hx, y: -hy, width: 2 * hx, height: 2 * hy, transform: `translate(${x} ${-y}) rotate(${-yaw * 180 / Math.PI})`, class: /^(room|door|wall)/.test(name) ? 'pw-wall' : 'pw-box' })),
-    s('circle', { cx: r.start[0], cy: -r.start[1], r: dot, class: 'pw-start' }), s('circle', { cx: r.goal[0], cy: -r.goal[1], r: dot, class: 'pw-goal' }), s('circle', { cx: r.goal[0], cy: -r.goal[1], r: 0.04, class: 'pw-goal-dot' }));
+    ...r.boxes.map(([name, x, y, hx, hy, yaw]) => s('rect', { x: -hx, y: -hy, width: 2 * hx, height: 2 * hy, transform: `translate(${x} ${-y}) rotate(${-yaw * 180 / Math.PI})`, class: /^(room|door|wall)/.test(name) ? 'pw-wall' : /seat$/.test(name) ? 'pw-over' : 'pw-box' })),
+    s('circle', { cx: r.start[0], cy: -r.start[1], r: dot, class: 'pw-start' }), s('circle', { cx: r.goal[0], cy: -r.goal[1], r: dot, class: 'pw-goal' }), s('circle', { cx: r.goal[0], cy: -r.goal[1], r: 0.04, class: 'pw-goal-dot' }),
+    ...ways.flatMap(({ path, run, ...is }) => { const [x, y] = path.at(-1), m = big ? 0.07 : 0.11; return [
+      s('polyline', { points: path.map((q) => `${q[0]},${-q[1]}`).join(' '), class: 'pe-way', 'data-line': run, ...is }),
+      ...('data-missed' in is ? [s('path', { d: `M${x - m} ${-y - m}l${2 * m} ${2 * m}m0 ${-2 * m}l${-2 * m} ${2 * m}`, class: 'pe-way pe-end', 'data-line': run, ...is })] : [])]; }));
 }
 
 const GLYPH = { hit: '✕', yes: '✓', part: '◐', no: '–', up: '▲', down: '▼', both: '✓', neither: '–' };
@@ -44,7 +49,7 @@ export function wall(P, state, change) {
   const theirs = cmp && new Map(cmp.score.by_scene.map((x) => [x.scene, x]));
 
   const pickSet = sets.length > 1 ? h('label', null, 'Rooms ', h('select', { class: 'ui-input', id: 'pw-set' }, sets.map((x) => h('option', { value: x.name, selected: x.name === set }, x.name)))) : null;
-  pickSet?.querySelector('select').addEventListener('change', (e) => change({ set: e.target.value, room: '' }));
+  pickSet?.querySelector('select').addEventListener('change', (e) => change({ set: e.target.value, room: '', why: '' }));
   const pickCmp = mine ? h('label', null, 'compared with ', h('select', { class: 'ui-input', id: 'pw-cmp' }, h('option', { value: '' }, 'nobody'), drivers.filter((d) => d.id !== who.id && d.score?.by_scene).map((d) => h('option', { value: d.id, selected: d.id === cmp?.id }, d.label)))) : null;
   pickCmp?.querySelector('select').addEventListener('change', (e) => change({ cmp: e.target.value }));
 
@@ -73,6 +78,7 @@ export function wall(P, state, change) {
     choose(list[to]);
   });
 
+  const why = mine ? whyNot({ who, cmp, state, change }) : null;
   let body;
   if (!mine) {
     body = h('p', { class: 'pw-none', id: 'pw-totals' }, who.score ? `${who.label}: only the totals were recorded for ${set}, not each room.` : `${who.label} has no result on ${set} yet.`);
@@ -81,10 +87,11 @@ export function wall(P, state, change) {
     const families = new Map();
     for (const x of mine) { const f = shapes.get(x.scene)?.family ?? ''; families.set(f, [...(families.get(f) ?? []), x]); }
     const numbers = new Map([...families.values()].flatMap((l) => l.map((x, i) => [x.scene, i + 1])));
+    const ways = (scene) => lines(scene, mine, theirs, why?.on);
     const tile = (x) => {
-      const m = markOf(x), b = h('button', { type: 'button', class: 'pw-room', 'data-room': x.scene, 'data-mark': m, 'data-focus': `room-${x.scene}`, tabindex: x === at ? '0' : '-1', 'aria-pressed': String(x === at),
+      const m = markOf(x), b = h('button', { type: 'button', class: 'pw-room', 'data-room': x.scene, 'data-mark': m, 'data-focus': `room-${x.scene}`, 'data-dim': why?.rooms && !why.rooms.has(x.scene) ? '' : null, tabindex: x === at ? '0' : '-1', 'aria-pressed': String(x === at),
         'aria-label': `${shapes.get(x.scene)?.family ? shapes.get(x.scene).family + ', room' : 'Room'} ${numbers.get(x.scene)}: ${who.label} ${did(x, who.score.runs_per_scene)}${cmp && theirs.has(x.scene) ? `, ${cmp.label} ${did(theirs.get(x.scene), cmp.score.runs_per_scene)}` : ''}` },
-      shapes.has(x.scene) ? room(shapes.get(x.scene)) : h('span', { class: 'pw-num' }, numbers.get(x.scene)), glyph(m));
+      shapes.has(x.scene) ? room(shapes.get(x.scene), false, ways(x.scene)) : h('span', { class: 'pw-num' }, numbers.get(x.scene)), glyph(m));
       b.addEventListener('click', () => change({ room: x.scene }));
       return b;
     };
@@ -109,11 +116,12 @@ export function wall(P, state, change) {
     });
     const shape = shapes.get(at.scene), played = drivers.filter((d) => d.score?.by_scene).map((d) => [d, d.score.by_scene.find((x) => x.scene === at.scene)]).filter(([, x]) => x);
     const reached = played.filter(([, x]) => x.passes).length;
-    body = h('div', { class: 'pw-two' }, rooms, h('aside', { class: 'pw-side', id: 'pw-room', 'aria-live': 'polite' }, shape ? h('div', { class: 'pw-big' }, room(shape, true)) : null,
+    body = h('div', { class: 'pw-two' }, rooms, h('aside', { class: 'pw-side', id: 'pw-room', 'aria-live': 'polite' }, shape ? h('div', { class: 'pw-big' }, room(shape, true, ways(at.scene))) : null,
       h('div', { class: 'pw-txt' }, h('b', { title: at.scene }, `${shape?.family ? `${shape.family}, room` : 'Room'} ${numbers.get(at.scene)}`),
         h('p', null, `${who.label} ${did(at, who.score.runs_per_scene)}.`, cmp && theirs.has(at.scene) ? ` ${cmp.label} ${did(theirs.get(at.scene), cmp.score.runs_per_scene)}.` : ''),
         h('span', { class: 'pw-votes', role: 'img', 'aria-label': played.map(([d, x]) => `${d.label} ${did(x, d.score.runs_per_scene)}`).join(', ') }, played.map(([d, x]) => h('i', { 'data-mark': mark1(x, d.score.runs_per_scene), 'data-on': d.id === who.id, title: `${d.label}: ${did(x, d.score.runs_per_scene)}` }))),
-        h('p', { class: 'muted' }, reached ? `${reached} of ${played.length} reached this goal` : 'Nobody has reached this goal yet'))));
+        h('p', { class: 'muted' }, reached ? `${reached} of ${played.length} reached this goal` : 'Nobody has reached this goal yet'),
+        roomDrives({ pid: P.id, set, scene: at.scene, sides: [[who, at], ...(cmp && theirs.has(at.scene) ? [[cmp, theirs.get(at.scene)]] : [])] }))));
   }
 
   const dock = h('div', { class: 'pw-dock scrolls', role: 'group', 'aria-label': 'Who drives, use the arrow keys', id: 'pw-dock', 'data-flat': '1' }, drivers.map((d) => {
@@ -128,7 +136,7 @@ export function wall(P, state, change) {
   roving(dock, '.pw-try', (b) => { b.focus(); b.click(); });
   const other = who.score && !who.score.comparable ? ' Played with another version of the software than what is used today, so the counts do not compare one to one.' : '';
   const says = h('p', { class: 'pw-says', id: 'pw-says' }, who.change, /[.!?]$/.test(who.change) ? '' : '.', other ? h('span', { 'data-not-same': '' }, other) : null);
-  return { el: h('div', { id: 'pw' }, bar, says, body), dock };
+  return { el: h('div', { id: 'pw' }, bar, says, advice({ P, set, who, base: drivers[0], change }), why?.el, body), dock };
 }
 
 // one sentence of counts for the head: what is used today and the most any attempt reached on the same rooms, at the same version; never which is better

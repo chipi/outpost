@@ -14,6 +14,7 @@ What this module decides (each is one place to change):
    the goal or the sets, dated, with a reason and the old text kept in the event;
  - a score is counts per set and the commit it was played at, with its source as a typed reference. A score at a commit other than the baseline's is kept and marked `comparable: false`;
  - a score may carry each scene's own result (`by_scene`), which must add up to its totals, and a set may carry its rooms' shapes (`record_rooms`, the newest is drawn); both are optional;
+ - a score sent again with the drives it lacked is the same score told in full, not a second one: the set was read once (`_same_but_drives`);
  - a reference is typed and names a thing by its own id or checksum, never a copy of it; `external` is a record outside the lab and says so."""
 import errno
 import fcntl
@@ -28,7 +29,7 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
-from runfile import decision
+from runfile import decision, keys
 
 FORMAT = 1
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[0-9]{1,2})?")   # a slug of the title, the date, and a number only when the id was taken
@@ -47,7 +48,7 @@ ROLES = {"select_on": "picks a checkpoint inside one attempt", "choose_on": "ran
          "must_hold": "checks that what already works still works", "decide_on": "decides whether the chosen one is better than the baseline"}
 REF_TYPES = {"request": "Mission Control request", "job": "trainer job", "training_run": "training run", "model": "model by its sha256", "evaluation": "evaluation",
              "lab_run": "lab run", "external": "record outside the lab"}
-LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "launches": 20, "scores": 400, "limits": 20, "rooms": 200, "boxes": 80, "practice": 100,
+LIMITS = {"projects": 500, "events": 1000, "event_bytes": 65536, "file_bytes": 2 << 20, "attempts": 200, "sets": 12, "refs": 50, "launches": 20, "scores": 400, "limits": 20, "rooms": 200, "boxes": 80, "path": 40, "practice": 100,
           "title": 120, "problem": 4000, "text": 2000, "line": 200, "reason": 1000}
 
 
@@ -284,23 +285,58 @@ def _scene_id(v) -> str:
     return v
 
 
+ENDED = re.compile(r"[a-z][a-z_]{0,39}")
+
+
+def parse_drives(raw, sid: str, runs: int, passes: int, contacts: int) -> list:
+    """One scene's drives, `[{run, passed, ended, contacts, path?}]`: the run's key in the Observatory, whether it counted, the runner's code for how it ended (`runfile.ending`; one this version does not
+    know is kept, and the page shows it as it is) and whether it touched something. `path` is where it really went, `[[x, y], ...]` in metres in the frame of the set's drawing (`record_rooms`), which a run's own may be turned against: whoever sends it brings it there. Thinned before it is sent; a drawing only. They add up to the scene's own counts."""
+    if not isinstance(raw, list) or len(raw) != runs:
+        raise bad(f"the scene {sid!r} was driven {runs} times: drives lists each of them")
+    out = []
+    for x in raw:
+        x = _only(x, {"run", "passed", "ended", "contacts", "path"}, {"run", "passed", "ended", "contacts"}, "a drive")
+        try:
+            keys.split_key(x["run"])
+        except (ValueError, TypeError, AttributeError):
+            raise bad("a drive's run is its key in the Observatory, robot/scene/run") from None
+        if not isinstance(x["passed"], bool) or not (isinstance(x["ended"], str) and ENDED.fullmatch(x["ended"])):
+            raise bad("a drive's passed is true or false, and its ended a code in lower-case letters and _")
+        out.append({"run": x["run"], "passed": x["passed"], "ended": x["ended"], "contacts": _int(x["contacts"], "a drive's contacts", 0, 10_000_000)})
+        if x.get("path") is not None:
+            if not isinstance(x["path"], list) or not 2 <= len(x["path"]) <= LIMITS["path"] or not all(isinstance(q, list) and len(q) == 2 for q in x["path"]):
+                raise bad(f"a drive's path is 2 to {LIMITS['path']} points [x, y] in metres")
+            out[-1]["path"] = [[_number(v, "a point of a path") for v in q] for q in x["path"]]
+    got = (sum(d["passed"] for d in out), sum(d["contacts"] for d in out))
+    if got != (passes, contacts):
+        raise bad(f"the drives of {sid!r} add up to {got[0]} passes and {got[1]} contacts, and the scene says {passes} and {contacts}")
+    return out
+
+
 def parse_by_scene(raw, scenes: int, runs: int, passes: int, contacts: int):
-    """Each scene's own result, `[{scene, passes, contacts}]`, or None when only the totals are known. It must add up to the totals beside it: a score never says two things."""
+    """Each scene's own result, `[{scene, passes, contacts, drives?}]`, or None when only the totals are known. It must add up to the totals beside it: a score never says two things."""
     if raw is None:
         return None
     if not isinstance(raw, list) or len(raw) > LIMITS["rooms"]:
         raise bad(f"by_scene is a list of at most {LIMITS['rooms']} scenes")
     out, seen = [], set()
     for x in raw:
-        x = _only(x, {"scene", "passes", "contacts"}, {"scene", "passes", "contacts"}, "a scene's result")
+        x = _only(x, {"scene", "passes", "contacts", "drives"}, {"scene", "passes", "contacts"}, "a scene's result")
         sid = _scene_id(x["scene"])
         if sid in seen:
             raise bad(f"the scene {sid!r} is listed twice in by_scene")
         seen.add(sid)
         out.append({"scene": sid, "passes": _int(x["passes"], "a scene's passes", 0, runs), "contacts": _int(x["contacts"], "a scene's contacts", 0, 10_000_000)})
+        if "drives" in x:
+            out[-1]["drives"] = parse_drives(x["drives"], sid, runs, out[-1]["passes"], out[-1]["contacts"])
     got = (len(out), sum(x["passes"] for x in out), sum(x["contacts"] for x in out))
     if got != (scenes, passes, contacts):
         raise bad(f"by_scene adds up to {got[0]} scenes, {got[1]} passes and {got[2]} contacts, and the score says {scenes}, {passes} and {contacts}")
+    listed = [d["run"] for x in out for d in x.get("drives", ())]
+    if listed and not all("drives" in x for x in out):
+        raise bad("drives are given for every scene or for none")
+    if len(set(listed)) != len(listed):
+        raise bad("a drive is listed twice in by_scene")
     return out
 
 
@@ -515,6 +551,12 @@ def apply(p: dict, ev: dict) -> None:
         if ev["set"] not in {s["name"] for s in p["sets"]}:
             raise ProjectError(422, "no_such_set", f"this project has no test set {ev['set']!r} (it has {[s['name'] for s in p['sets']] or 'none'})")
         held = p["baseline_scores"] if ev["target"] == "baseline" else _attempt(p, ev["target"])["scores"]
+        if any("drives" in x for x in ev.get("by_scene") or ()):
+            told = next((s for s in held if _same_but_drives(s, ev)), None)
+            if told:        # the drives behind a score already here: the same score told in full, not a second reading of the set
+                told["by_scene"] = ev["by_scene"]
+                p["events"], p["updated_at"] = p["events"] + 1, at
+                return
         if sum(len(a["scores"]) for a in p["attempts"]) + len(p["baseline_scores"]) >= LIMITS["scores"]:
             raise ProjectError(409, "limit", f"a project holds at most {LIMITS['scores']} scores")
         held.append({k: ev[k] for k in ("set", "passes", "scenes", "runs_per_scene", "contacts", "commit", "source")} | {"by_scene": ev.get("by_scene"), "at": at, "by": by})
@@ -537,6 +579,15 @@ def apply(p: dict, ev: dict) -> None:
         raise ProjectError(409, "bad_history", f"an event of kind {kind!r}")
     p["events"] += 1
     p["updated_at"] = at
+
+
+def _same_but_drives(score: dict, ev: dict) -> bool:
+    """Whether the event says a score already held again, and only adds the drives it was held without."""
+    if not score["by_scene"] or any("drives" in x for x in score["by_scene"]):
+        return False
+    counts = lambda rows: sorted((x["scene"], x["passes"], x["contacts"]) for x in rows)      # noqa: E731
+    return (all(score[k] == ev[k] for k in ("set", "passes", "scenes", "runs_per_scene", "contacts", "source")) and same_commit(score["commit"], ev["commit"])
+            and counts(score["by_scene"]) == counts(ev["by_scene"]))
 
 
 def _check_winner(p: dict, ev: dict, final: bool) -> None:
