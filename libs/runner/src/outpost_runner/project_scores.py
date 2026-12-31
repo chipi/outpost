@@ -162,6 +162,9 @@ def send(base: str, pid: str, s: dict, rooms: list = ()) -> str:
     there = [x for x in rows_of(project, s["target"]) if x["set"] == s["set"] and x["source"] == s["source"]]
     if any(not keeps or has_drives(x) or bare(x) != bare(s) for x in there):       # the same score with its drives added is the one thing that may be sent again
         raise Refused(f"{s['target']} has a score on {s['set']} from {s['source']['id']} already")
+    twin = next((x for x in rows_of(project, s["target"]) if x["set"] == s["set"] and x["source"] != s["source"] and not has_drives(x) and bare(x) == bare(s)), None)
+    if twin:        # a second score would stand beside the first, and the first is the one that counts
+        raise Refused(f"{s['target']} has this very score on {s['set']} from {twin['source']['id']}, without its drives: give --source {twin['source']['id']} if these are its drives")
     if keeps and rooms and (new := rooms_to_send(project, s["set"], list(rooms))):
         ask(at + "/rooms", {"set": s["set"], "rooms": new})
     body = s if keeps else {**s, "by_scene": [{k: v for k, v in b.items() if k != "drives"} for b in s["by_scene"]]}

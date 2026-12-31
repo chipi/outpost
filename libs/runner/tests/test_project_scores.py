@@ -137,6 +137,9 @@ with tempfile.TemporaryDirectory() as d:
     Shop.project, Shop.merge = {"baseline_scores": [], "attempts": [{"id": "a1", "scores": [old]}]}, True
     code, out, err = run(*args, "--target", "a1", "--send")
     check("a score entered before without its drives may be sent again with them", code == 0 and "drives" in Shop.got[2][2]["by_scene"][0], (code, err))
+    Shop.project = {"baseline_scores": [], "attempts": [{"id": "a1", "scores": [{**old, "source": {"type": "lab_run", "id": "its-own-name"}}]}]}
+    code, out, err = run(*args, "--target", "a1", "--send")
+    check("the same score under another source's name is refused, and the name to give is said", code == 2 and "--source its-own-name" in err and len(Shop.got) == 3, (code, err))
     Shop.project = {"baseline_scores": [], "attempts": [{"id": "a1", "scores": [{**old, "contacts": 0}]}]}
     code, out, err = run(*args, "--target", "a1", "--send")
     check("... but not one that says something else", code == 2 and "already" in err and len(Shop.got) == 3, (code, err))
