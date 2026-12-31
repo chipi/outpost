@@ -227,6 +227,36 @@ three maps drawn in each of three homes and ten drives on each: of 90, at most 6
 on the true map, by the truth and not by the robot's belief, with no more touches. This changes
 how the robot drives, so it is compared before and after.
 
+### The comparison: several robots, one unknown home
+
+The operator's test of the whole, 2026-12-31. Each robot is put in the simulated apartment,
+Pollen's home of six rooms, at the same start and with no map. All get the same goal: map the
+whole place and name the things in it. Then they are compared.
+
+| Robot | Draws the map with | Names things with |
+| --- | --- | --- |
+| Camera robot, depth only | its depth camera, `libs/slam` | its colour camera and vision model |
+| Camera robot with the lidar | the lidar, `libs/slam` | the same |
+| Duck | its 8 by 8 sensor, `mapd` | nothing, until its simulated camera is connected; its names are then left out, not counted as misses |
+
+**Two simulator programs, one physics.** The duck walks only in Pollen's simulator and the wheeled
+robots only in ours. Both are MuJoCo and both load this home from the same scene file. A page that
+compares them says so. The LEGO robots with one distance sensor cannot map and do not take part.
+
+| Compared | How |
+| --- | --- |
+| The map | share of the true walls there, how far walls are off, doors shut or walls opened by mistake |
+| The rooms | how many of those it can reach were seen |
+| The things | found, named right, named wrong, and how far from their true place |
+| The drive | time, metres, touches, largest error of its own place, times lost, ended by itself |
+| The cost | what the vision model cost |
+
+Three drives for each robot; one drive says too little. The things are the same for all, stand on
+the floor where every robot can see them, and are listed before the first drive. **First** the
+wheeled robot follows one given route with both sensors, which tests the maps alone (step 2).
+**Then** each robot finds its own way (step 4). The Observatory shows the drives beside each
+other, with the true home under each map.
+
 **Who:** the computer vision session builds steps 0 to 3 and 5. The robotics lab builds step 4,
 after its training goal; its last part is built together. Step 6 is the operator's. Steps 0 to 3
 move no robot, except the simulated one for the recordings. The truth is read by the tests and
