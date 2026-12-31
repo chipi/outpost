@@ -54,6 +54,16 @@ def judge(diffs, readings: int = 1, alpha: float = ALPHA) -> dict:
             "up": sum(d > 0 for d in diffs), "down": sum(d < 0 for d in diffs), "level_scenes": sum(d == 0 for d in diffs)}
 
 
+def good_enough(baseline: int, candidate: int, at_most_fewer: int) -> dict:
+    """RFC-0059 section 4.2a, for a goal that asks for no more than "about as good": the candidate's passes against the baseline's over the same scenes and repeats. A count, not a test: what it can
+    tell apart is in that section. {verdict: good_enough | not_good_enough, fewer} (fewer is negative when the candidate passed more). The limits are the caller's."""
+    for n in (baseline, candidate, at_most_fewer):
+        if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+            raise ValueError("passes and the margin are whole numbers from 0")
+    fewer = baseline - candidate
+    return {"verdict": "good_enough" if fewer <= at_most_fewer else "not_good_enough", "fewer": fewer}
+
+
 def decide(baseline: dict, candidate: dict, readings: int = 1) -> dict:
     """`candidate` against `baseline`, two evaluations of one set (evaluation_pairs.read). `readings` is how many candidates the project said beforehand the set would serve: each is read
     at 0.05 / readings. {verdict: better | worse | not_shown | None, why (with no verdict), p, level, scenes, runs_per_scene, passes: {baseline, candidate, of}, up, down, level_scenes,

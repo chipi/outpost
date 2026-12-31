@@ -1101,7 +1101,11 @@ on a read.
 | `conclude` | `outcome` (`winner`, `none_good_enough`, `stopped`), `winner`, `reason`, `learned` | a winner names an existing attempt recorded as `done`, and only with the outcome `winner`; after it every write is `409 concluded` |
 
 The goal is `{measure, direction (higher|lower), limits [text], decision_rule {runs_per_scene 1..20
-(3), alpha (0.05), candidates_per_set 1..10 (1), text?}}`.
+(3), alpha (0.05), candidates_per_set 1..10 (1), text?, good_enough? {at_most_fewer, drives}}}`.
+`good_enough` (RFC-0059 section 4.2a, 2026-12-31) makes the goal ask whether an attempt is about as
+good as what is used today, not whether it is better: at most `at_most_fewer` passes fewer over at
+least `drives` drives a side. It is left out of a goal that does not ask it, and an older Workshop
+shows a project that has it as a broken chain.
 A set is `{name, role, scenes?, note?}` with one role of `select_on`, `choose_on`, `must_hold`,
 `decide_on`.
 
@@ -1218,6 +1222,12 @@ draw the API's answer. The page works out one thing: which rooms differ between 
 project with a `decide_on` set also shows "Is it better?", the API's `decisions`: `[{set, attempt,
 verdict (better, worse, not_shown, or null), words, p, level, up, down, level_scenes}]`, RFC-0059
 section 4.2's rule (`runfile.decision`) on the passes of each scene, against what is used today. The
+With `good_enough` in the goal the verdict is `good_enough`, `not_good_enough` or null, `p` and the
+scene counts are null, and three fields are added: `fewer` (negative when the attempt passed more),
+`at_most_fewer`, and `broken`, the limits not kept in words: more touches or falls than today's,
+or a pass lost, a touch or a fall on a `must_hold` set (falls only when the scores list their drives,
+and the words say when they do not). There is no verdict until every `must_hold` set is scored for
+both. The page does not show these yet. In both, the
 first `candidates_per_set` attempts read on the set, each by its first score; no verdict when the
 goal was not locked before or was changed after, or when the commit, the scenes or the number of runs
 differ. For an attempt the same answer stands in front (2026-12-31), with both sides' counts and the

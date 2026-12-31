@@ -422,6 +422,68 @@ class Store(StoreCase):
         self.assertEqual([(x["attempt"], x["verdict"]) for x in p["decisions"]], [("a1", "not_shown"), ("a2", None)])
         self.assertIn("needs a new set", p["decisions"][1]["words"])
 
+    def enough(self, was=45, got=40, touched=(1, 1), hold=((9, 0), (9, 0)), fewer=6, drives=51, falls=None, **over):
+        """A goal that asks for "good enough": 17 scenes three times a side, and one set of 3 scenes that must hold ((passes, contacts) of today's and the attempt's, None for not scored)."""
+        def told(name, scenes, passes, contacts, who, fell):
+            rows = [{"scene": f"{name}{i}", "passes": min(3, max(0, passes - 3 * i)), "contacts": contacts if i == 0 else 0} for i in range(scenes)]
+            if fell is not None:
+                left = fell
+                for i, r in enumerate(rows):
+                    r["drives"] = []
+                    for k in range(3):
+                        ended = "reached" if k < r["passes"] else "fall" if left else "no_closer"
+                        left -= ended == "fall"
+                        r["drives"].append({"run": f"duck/{name}{i}/r{who}{k}", "passed": k < r["passes"], "ended": ended, "contacts": r["contacts"] if k == 0 else 0})
+            return score(set=name, scenes=scenes, runs_per_scene=3, passes=passes, contacts=contacts, by_scene=rows)
+        pid = self.new(sets=[{"name": "new", "role": "decide_on"}, {"name": "v1", "role": "must_hold"}],
+                       goal=goal(decision_rule={"runs_per_scene": 3, "good_enough": {"at_most_fewer": fewer, "drives": drives}}))
+        self.w(pid, "add_attempt", attempt())
+        for who, h in (("baseline", hold[0]), ("a1", hold[1])):
+            if who == "a1":
+                self.w(pid, "lock_goal", {"confirm": True})
+            if h:
+                self.w(pid, "record_scores", {**told("v1", 3, *h, who, None if falls is None else 0), "target": who})
+            p = self.w(pid, "record_scores", {**told("new", 17, was if who == "baseline" else got, touched[who == "a1"], who, falls and falls[who == "a1"]), "target": who, **(over if who == "a1" else {})})
+        return p["decisions"][0]
+
+    def test_a_goal_that_asks_for_good_enough_is_answered_so(self):
+        for got, verdict, fewer in ((39, "good_enough", 6), (38, "not_good_enough", 7), (47, "good_enough", -2)):      # the margin itself passes, one more does not
+            d = self.enough(got=got)
+            self.assertEqual((d["verdict"], d["fewer"], d["at_most_fewer"], d["broken"], d["p"]), (verdict, fewer, 6, [], None))
+        self.assertIn("Good enough: 47 of 51 against 45, 2 more; at most 6 fewer was agreed.", d["words"])
+        self.assertNotIn("etter", d["words"])
+        self.assertNotIn("equal", d["words"])
+
+    def test_good_enough_needs_the_limits_kept(self):
+        for kw, why in (({"touched": (1, 2)}, "2 times, today's 1"), ({"hold": ((9, 0), (8, 0))}, "8 against 9"), ({"hold": ((9, 0), (9, 1))}, "must keep working, it touched")):
+            d = self.enough(got=45, **kw)
+            self.assertEqual((d["verdict"], len(d["broken"])), ("not_good_enough", 1), why)
+            self.assertIn(why, d["words"])
+            self.assertIn("no proof", d["words"])
+
+    def test_good_enough_counts_falls_when_the_drives_are_listed(self):
+        d = self.enough(got=45, falls=(1, 2))
+        self.assertEqual((d["verdict"], d["broken"]), ("not_good_enough", ["it fell 2 times, today's 1"]))
+        d = self.enough(got=45, falls=(1, 1))
+        self.assertEqual((d["verdict"], d["broken"]), ("good_enough", []))
+        self.assertNotIn("Falls are not counted", d["words"])
+        self.assertIn("Falls are not counted here", self.enough(got=45)["words"])
+
+    def test_good_enough_has_no_verdict_before_all_of_it_was_played(self):
+        for kw, why in (({"drives": 102}, "102 drives a side were agreed and 51"), ({"hold": ((9, 0), None)}, "for this attempt"), ({"hold": (None, (9, 0))}, "for what is used today"),
+                        ({"commit": OTHER}, "different commits")):
+            d = self.enough(**kw)
+            self.assertIsNone(d["verdict"], why)
+            self.assertIn(why, d["words"])
+
+    def test_the_margin_is_part_of_the_goal_and_an_old_goal_keeps_its_hash(self):
+        self.assertNotIn("good_enough", pr.parse_goal(goal())["decision_rule"])
+        for raw in ({"at_most_fewer": 6}, {"at_most_fewer": -1, "drives": 102}, {"at_most_fewer": 103, "drives": 102}, {"at_most_fewer": 6, "drives": 102, "sure": True}):
+            with self.assertRaises(pr.ProjectError):
+                pr.parse_goal(goal(decision_rule={"good_enough": raw}))
+        with self.assertRaises(pr.ProjectError):
+            pr.parse_goal(goal(direction="lower", decision_rule={"good_enough": {"at_most_fewer": 6, "drives": 102}}))
+
     def test_a_project_with_no_set_for_deciding_has_no_verdict(self):
         pid = self.new()
         self.w(pid, "add_attempt", attempt())
