@@ -237,6 +237,17 @@ right". So a drive can be played again through a newer module, and the two maps 
 3. Choosing where to go on a map that still grows. The camera robot has nothing for this yet.
 4. The choice in Mission Control.
 
+**Part 1, decided on the recordings of 2026-12-31:** the planner reads the growing map, and beside
+it a short memory of the last seconds of depth. The map alone is not enough. On four routes
+through the apartment, a thin leg was in the map 0.8 to 2.2 s after it was first seen (median of
+each route), about 0.4 to 1.1 m of driving at cruise speed, and in 12 of 62 sightings nearer than
+1.3 m it was not in the map. Of 28 legs that had been in the map, one was gone when it was last
+seen. Nothing under 8 cm reaches the map at all: the view starts there, and the scene has four
+things 7 cm high. The short memory therefore also takes what is lower, down to what the depth
+camera can tell from the floor; that height is not measured yet. Still to be tested, with the
+plug: a wall and the robot's place move in one update when the map is put right, and a chair taken
+away leaves the map when it is looked at again.
+
 The tour passes when it ends by itself and every reachable room is on the map. Driving passes with
 three maps drawn in each of three homes and ten drives on each: of 90, at most 6 fewer arrive than
 on the true map, by the truth and not by the robot's belief, with no more touches. This changes
