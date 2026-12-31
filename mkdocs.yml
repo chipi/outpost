@@ -167,8 +167,9 @@ nav:
     - "RFC-0064 — The harness: a job, its tools, its limits": rfc/RFC-0064-the-harness.md
     - "RFC-0065 — A memory of things": rfc/RFC-0065-a-memory-of-things.md
     - "RFC-0066 — What things are": rfc/RFC-0066-what-things-are.md
-    - "RFC-0068: The robot knows the home": rfc/RFC-0068-the-robot-knows-the-home.md
     - "RFC-0067 — Playback: a recorded drive through today's navigator": rfc/RFC-0067-playback-a-recorded-drive-through-todays-navigator.md
+    - "RFC-0068: The robot knows the home": rfc/RFC-0068-the-robot-knows-the-home.md
+    - "RFC-0069: Our own map and place": rfc/RFC-0069-our-own-map-and-place.md
   - Product (PRD):
     - Overview: prd/README.md
     - PRD-001 — The Observatory (was miniview): prd/PRD-001-miniview.md

@@ -90,21 +90,17 @@ Drawing the map while finding the own place on it is SLAM. What there is, and wh
 | Finding the own place after being lifted, or on the next day | missing; a start is given by a person |
 | Keeping the map, one for each home | built: a site holds its maps (RFC-0040) |
 
-**The lidar first.** RFC-0039 (accepted) names the RPLIDAR C1 with SLAM Toolbox as the first map
-source of the LEGO robots. The operator has one, and this robot's profile models it: a full turn,
-12 m far. The depth picture is 69 degrees wide and here used from 0.8 to 4 m, so it sees too
-little at once to be the only source. The two do different work: **the lidar draws the walls and
-finds the place; the depth picture finds what stands lower or higher than the lidar's plane, at
-0.205 m.**
+**A lidar is not needed, and helps.** The map must also be drawn from a depth camera alone: the
+duck and the camera robot have one each. The depth picture sees 69 degrees at once, so the robot
+turns round to look. With the RPLIDAR C1, which the operator has and this robot's profile models,
+the walls are easier and more exact, and the depth picture adds what stands lower or higher than
+the lidar's plane, at 0.205 m.
 
-**Known software before our own.** Loop closure is where a home-made mapper fails. The robotics
-lab compares three on the same saved simulator drives, before anything is built: SLAM Toolbox
-(needs ROS 2, which this robot's stack does not use), RTAB-Map (takes depth pictures, lidar and
-wheels, also without ROS), and our own scan match taken further. The judge is the map's test in
-section 10. New software is the operator's to allow. No version, licence or speed of either was
-checked for this text.
+**A module of our own, on settled principles** (the operator's wish, 2026-12-31):
+[RFC-0069](RFC-0069-our-own-map-and-place.md). Known software (SLAM Toolbox, RTAB-Map) is what it
+is compared with, if the operator allows installing it.
 
-**The simulator's lidar is no proof for the real one.** Glass, mirrors, black furniture and thick
+**The simulator is no proof for a real home.** Glass, mirrors, black furniture and thick
 carpet are not in the simulator. The first real map is a drive of its own, with the operator
 there.
 
@@ -243,7 +239,7 @@ plan is changed, not the bar.
 
 | Part | Where | Who |
 | --- | --- | --- |
-| **The map of a new home** (SLAM, section 4): the comparison first, then the map with the position while it is drawn. The largest part | `libs/navcore` | the robotics lab |
+| **The map of a new home** (SLAM, RFC-0069): the module, then its place in the navigator. The largest part | `libs/slam`, `libs/navcore` | to be agreed; the navigator's side is the robotics lab's |
 | Rooms from the map | `libs/worldmodel` | the robotics lab, which checks first whether the duck's room areas fit |
 | The depth picture as an obstacle source, then names no longer blocking; before the tour | `libs/navcore` | the robotics lab |
 | The tour, on the search that is there (`viewpoints.py`, `seen.py`), with an end, two sides, a list to see again, and going on after a stop | `libs/navcore` | the robotics lab |
@@ -269,5 +265,5 @@ Whether a thing is dangerous or dear. Inside closed cupboards. Outdoors. Taking 
    without doubt. Open Images has open licences, but no depth and not only homes. ARKitScenes is real
    homes with depth, but labels furniture only and is not clear on sending. The operator's own home,
    photographed low, would be the truest.
-5. Which of the three mappers of section 4? And does the lidar stay on the robot for good, or only
-   until the depth picture alone is good enough?
+5. Is a depth camera alone exact enough for a home, or does the lidar stay on? RFC-0069's second
+   test says.
