@@ -400,21 +400,18 @@ camera alone. A full 3D model. Drawing while carried by hand.
 3. Does the duck change to our module, or keep `mapd`? Its simulated drives cannot say: its wheels
    are almost the truth there, and in 159 of them `mapd`'s corrections helped no more often than
    chance. Later, with the robotics lab.
+4. **Leaving a map on a real robot.** A new map is begun there only when asked for, but a map
+   being drawn can be left only by a restart of the referee. An act for it is needed before a real
+   robot draws one.
+5. **The lidar's way in, after the depth camera's first drive.** Nothing serves the simulated
+   lidar's scan yet. It goes the way the depth picture goes: the view server in the host service
+   reads the truth port, and the mapper gets a socket. Only what a real lidar gives leaves that
+   socket: distances by bearing, the time, the mount, the noise and the limits from the profile,
+   never the simulator's true pose. A robot without a lidar gets nothing new, and no gate port
+   gets a method only a simulator has.
 
 Sources: [maploc](https://github.com/pollen-robotics/microduck) (read in the local copy at
 094d4bb4), [RTAB-Map](https://arxiv.org/abs/2403.06341),
 [Cartographer](https://github.com/cartographer-project/cartographer), [SLAM
 Toolbox](https://github.com/SteveMacenski/slam_toolbox),
 [GTSAM](https://github.com/borglab/gtsam), [small_gicp](https://github.com/koide3/small_gicp).
-
-**From building step 4 (2026-12-31):**
-
-- **Leaving a map on a real robot.** A new map is begun there only when asked for, but a map being
-  drawn can be left only by a restart of the referee. An act for it is needed before a real robot
-  draws one.
-- **The lidar's way in, after the depth camera's first drive.** Nothing serves the simulated
-  lidar's scan yet. It goes the way the depth picture goes: the view server in the host service
-  reads the truth port, and the mapper gets a socket. Only what a real lidar gives leaves that
-  socket: distances by bearing, the time, the mount, the noise and the limits from the profile,
-  never the simulator's true pose. A robot without a lidar gets nothing new, and no gate port gets
-  a method only a simulator has.
